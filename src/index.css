@@ -1,0 +1,102 @@
+@import "tailwindcss";
+@import "katex/dist/katex.min.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  html {
+    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    scroll-behavior: smooth;
+  }
+
+  code, pre {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+}
+
+/* KaTeX & mhchem chemistry polish */
+.katex-display {
+  margin: 0.75rem 0;
+  padding: 0.65rem 0.9rem;
+  overflow-x: auto;
+  overflow-y: hidden;
+  border-radius: 0.75rem;
+  background-color: rgba(241, 245, 249, 0.75);
+}
+
+.dark .katex-display {
+  background-color: rgba(15, 23, 42, 0.7);
+}
+
+.katex {
+  font-size: 1.04em;
+}
+
+.chem-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.75rem 0;
+  font-size: 0.92rem;
+}
+
+.chem-prose th,
+.chem-prose td {
+  border: 1px solid rgb(203 213 225);
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+}
+
+.dark .chem-prose th,
+.dark .chem-prose td {
+  border-color: rgb(51 65 85);
+}
+
+.chem-prose th {
+  background-color: rgb(241 245 249);
+  font-weight: 600;
+}
+
+.dark .chem-prose th {
+  background-color: rgb(30 41 59);
+}
+
+.chem-prose ul {
+  list-style-type: disc;
+  padding-left: 1.35rem;
+  margin: 0.4rem 0;
+}
+
+.chem-prose ol {
+  list-style-type: decimal;
+  padding-left: 1.35rem;
+  margin: 0.4rem 0;
+}
+
+.chem-prose h1,
+.chem-prose h2,
+.chem-prose h3 {
+  font-weight: 700;
+  margin-top: 1rem;
+  margin-bottom: 0.45rem;
+}
+
+.chem-prose h2 {
+  font-size: 1.15rem;
+}
+
+.chem-prose h3 {
+  font-size: 1.02rem;
+}
+
+.chem-prose p {
+  margin: 0.35rem 0;
+  line-height: 1.65;
+}
+
+.chem-prose p:first-child {
+  margin-top: 0;
+}
+
+.chem-prose p:last-child {
+  margin-bottom: 0;
+}

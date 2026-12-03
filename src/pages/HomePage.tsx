@@ -1,0 +1,333 @@
+import React, { useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import {
+  ArrowRight,
+  Atom,
+  Beaker,
+  BookOpen,
+  Clock,
+  FlaskConical,
+  GraduationCap,
+  Search,
+  Sparkles,
+  Trophy,
+  Users,
+  Wand2,
+} from 'lucide-react';
+import { supabase } from '../lib/supabase';
+import type { Course, Quiz } from '../types/database';
+import { MathChemRenderer } from '../components/MathChemRenderer';
+
+export const HomePage: React.FC = () => {
+  const [courses, setCourses] = useState<Course[]>([]);
+  const [quizzes, setQuizzes] = useState<Quiz[]>([]);
+  const [search, setSearch] = useState('');
+  const [loading, setLoading] = useState(true);
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      const [coursesRes, quizzesRes] = await Promise.all([
+        supabase.from('courses').select('*').order('is_official', { ascending: false }).order('code'),
+        supabase
+          .from('quizzes')
+          .select('*, course:courses(*), author:profiles(id, full_name, student_class), questions(count)')
+          .eq('visibility', 'public')
+          .order('is_official', { ascending: false })
+          .order('created_at', { ascending: false })
+          .limit(6),
+      ]);
+
+      if (!active) return;
+      if (coursesRes.data) setCourses(coursesRes.data as Course[]);
+      if (quizzesRes.data) {
+        const mapped = (quizzesRes.data as Array<Quiz & { questions?: Array<{ count: number }> }>).map(
+          (q) => ({
+            ...q,
+            question_count: q.questions?.[0]?.count ?? 0,
+          }),
+        );
+        setQuizzes(mapped);
+      }
+      setLoading(false);
+    }
+    load();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    navigate(`/courses${search.trim() ? `?q=${encodeURIComponent(search.trim())}` : ''}`);
+  };
+
+  return (
+    <div className="mx-auto max-w-7xl space-y-12 px-4 py-8 sm:px-6">
+      {/* Hero Banner (LetQA-inspired clean & academic HNUE ChemHub) */}
+      <section className="relative overflow-hidden rounded-3xl border border-slate-200/80 bg-gradient-to-br from-indigo-600 via-blue-700 to-emerald-600 p-7 text-white shadow-xl sm:p-10 dark:border-slate-800">
+        <div className="pointer-events-none absolute -top-20 -right-20 h-72 w-72 rounded-full bg-white/10 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-24 left-1/3 h-64 w-64 rounded-full bg-emerald-400/20 blur-3xl" />
+
+        <div className="relative z-10 grid items-center gap-8 lg:grid-cols-12">
+          <div className="space-y-5 lg:col-span-7">
+            <div className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3.5 py-1 text-xs font-semibold backdrop-blur-xs">
+              <GraduationCap className="h-4 w-4 text-emerald-300" />
+              Trường Đại học Sư phạm Hà Nội • Khoa Hóa học
+            </div>
+
+            <h1 className="text-3xl leading-tight font-extrabold tracking-tight sm:text-4xl lg:text-5xl">
+              Ôn Thi Trắc Nghiệm Hóa Học{' '}
+              <span className="text-emerald-200">Miễn Phí & Không Giới Hạn</span>
+            </h1>
+
+            <p className="max-w-2xl text-sm leading-relaxed text-blue-100 sm:text-base">
+              Tải lên slide, giáo trình PDF/Word để AI tạo đề chuẩn{' '}
+              <code className="rounded bg-white/15 px-1.5 py-0.5 text-xs text-white">\ce&#123;...&#125;</code>{' '}
+              & LaTeX, lưu ngân hàng đề online cho cả lớp cùng thi thử, ôn tập giải thích chi tiết
+              và tự động gom lại các câu hay sai.
+            </p>
+
+            <form onSubmit={handleSearchSubmit} className="flex max-w-xl flex-col gap-2.5 sm:flex-row">
+              <div className="relative flex-1">
+                <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Tìm học phần, bộ đề (Hóa hữu cơ, Hóa lý, Nhiệt động...)"
+                  className="w-full rounded-2xl bg-white py-3 pr-4 pl-10 text-sm text-slate-900 placeholder:text-slate-400 shadow-lg outline-none focus:ring-2 focus:ring-emerald-300"
+                />
+              </div>
+              <button
+                type="submit"
+                className="inline-flex items-center justify-center gap-2 rounded-2xl bg-emerald-400 px-5 py-3 text-sm font-bold text-slate-950 shadow-lg transition hover:bg-emerald-300"
+              >
+                Tìm kiếm <ArrowRight className="h-4 w-4" />
+              </button>
+            </form>
+
+            <div className="flex flex-wrap gap-3 pt-1">
+              <Link
+                to="/create"
+                className="inline-flex items-center gap-2 rounded-xl bg-white/15 px-4 py-2.5 text-sm font-semibold text-white backdrop-blur-xs transition hover:bg-white/25"
+              >
+                <Wand2 className="h-4 w-4 text-emerald-300" />
+                Tạo đề từ tài liệu bằng AI
+              </Link>
+              <Link
+                to="/notes"
+                className="inline-flex items-center gap-2 rounded-xl bg-white/15 px-4 py-2.5 text-sm font-semibold text-white backdrop-blur-xs transition hover:bg-white/25"
+              >
+                <BookOpen className="h-4 w-4 text-amber-200" />
+                Kho tóm tắt lý thuyết
+              </Link>
+            </div>
+          </div>
+
+          {/* Live Chemistry LaTeX Preview Card */}
+          <div className="lg:col-span-5">
+            <div className="rounded-2xl border border-white/20 bg-white/95 p-5 text-slate-900 shadow-2xl dark:bg-slate-900/95 dark:text-slate-100">
+              <div className="mb-3 flex items-center justify-between text-xs font-semibold text-indigo-600 dark:text-indigo-400">
+                <span className="inline-flex items-center gap-1.5">
+                  <Sparkles className="h-4 w-4" /> Hiển thị chuẩn Hóa học & LaTeX
+                </span>
+                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
+                  KaTeX + mhchem
+                </span>
+              </div>
+              <div className="space-y-3 text-sm">
+                <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-950">
+                  <MathChemRenderer content="Cân bằng: $\ce{2KMnO4 + 16HCl -> 2KCl + 2MnCl2 + 5Cl2 ^ + 8H2O}$" />
+                </div>
+                <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-950">
+                  <MathChemRenderer content="Nhiệt động học: $$\Delta G^\circ = \Delta H^\circ - T\Delta S^\circ = -RT\ln K$$" />
+                </div>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Hỗ trợ đầy đủ phương trình phản ứng, mũi tên thuận nghịch, đồng vị, cơ chế hữu cơ và
+                  công thức Toán - Lý - Hóa.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Feature Highlights (LetQA style) */}
+      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {[
+          {
+            icon: Wand2,
+            color: 'text-indigo-600 bg-indigo-50 dark:bg-indigo-950/50 dark:text-indigo-400',
+            title: 'Up tài liệu -> AI tạo đề',
+            desc: 'Đọc trực tiếp PDF slide, DOCX hoặc văn bản bằng Gemini AI, kèm chế độ copy-paste prompt vô hạn.',
+          },
+          {
+            icon: Clock,
+            color: 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/50 dark:text-emerald-400',
+            title: '3 chế độ luyện thi',
+            desc: 'Thi thử bấm giờ, Ôn tập xem giải thích ngay, và Cày lại các câu bạn từng làm sai.',
+          },
+          {
+            icon: Users,
+            color: 'text-amber-600 bg-amber-50 dark:bg-amber-950/50 dark:text-amber-400',
+            title: 'Chia sẻ cho cả lớp',
+            desc: 'Gửi link hoặc mã đề 6 ký tự cho bạn cùng lớp vào làm chung, góp ý sửa lỗi câu hỏi.',
+          },
+          {
+            icon: Trophy,
+            color: 'text-rose-600 bg-rose-50 dark:bg-rose-950/50 dark:text-rose-400',
+            title: 'Bảng xếp hạng & Thống kê',
+            desc: 'Theo dõi điểm số, tốc độ làm bài của cả lớp và tiến độ từng học phần theo kỳ học.',
+          },
+        ].map((item) => {
+          const Icon = item.icon;
+          return (
+            <div
+              key={item.title}
+              className="rounded-2xl border border-slate-200 bg-white p-5 transition hover:-translate-y-0.5 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
+            >
+              <div className={`mb-3 inline-flex rounded-xl p-2.5 ${item.color}`}>
+                <Icon className="h-5 w-5" />
+              </div>
+              <h3 className="font-bold text-slate-900 dark:text-white">{item.title}</h3>
+              <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                {item.desc}
+              </p>
+            </div>
+          );
+        })}
+      </section>
+
+      {/* HNUE Chemistry Courses Grid */}
+      <section className="space-y-4">
+        <div className="flex items-end justify-between">
+          <div>
+            <h2 className="text-xl font-extrabold text-slate-900 dark:text-white sm:text-2xl">
+              Học phần Khoa Hóa học — HNUE
+            </h2>
+            <p className="text-sm text-slate-500 dark:text-slate-400">
+              Chọn môn học để xem bộ đề trắc nghiệm và tóm tắt lý thuyết
+            </p>
+          </div>
+          <Link
+            to="/courses"
+            className="inline-flex items-center gap-1 text-sm font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
+          >
+            Xem tất cả <ArrowRight className="h-4 w-4" />
+          </Link>
+        </div>
+
+        {loading ? (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {[1, 2, 3].map((n) => (
+              <div
+                key={n}
+                className="h-32 animate-pulse rounded-2xl bg-slate-200/70 dark:bg-slate-800/70"
+              />
+            ))}
+          </div>
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {courses.slice(0, 9).map((course) => (
+              <Link
+                key={course.id}
+                to={`/courses/${course.id}`}
+                className="group flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 transition hover:border-indigo-400 hover:shadow-md dark:border-slate-800 dark:bg-slate-900 dark:hover:border-indigo-500"
+              >
+                <div>
+                  <div className="mb-2.5 flex items-center justify-between">
+                    <span className="rounded-lg bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+                      {course.code}
+                    </span>
+                    <span className="text-[11px] font-medium text-slate-400">
+                      {course.category}
+                    </span>
+                  </div>
+                  <h3 className="text-base font-bold text-slate-900 group-hover:text-indigo-600 dark:text-white dark:group-hover:text-indigo-400">
+                    {course.name}
+                  </h3>
+                  <p className="mt-1 line-clamp-2 text-xs text-slate-500 dark:text-slate-400">
+                    {course.description}
+                  </p>
+                </div>
+                <div className="mt-4 flex items-center justify-between text-xs font-semibold text-indigo-600 dark:text-indigo-400">
+                  <span>Vào ôn tập</span>
+                  <ArrowRight className="h-3.5 w-3.5 transition group-hover:translate-x-1" />
+                </div>
+              </Link>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Featured Quizzes */}
+      <section className="space-y-4">
+        <div className="flex items-end justify-between">
+          <div>
+            <h2 className="text-xl font-extrabold text-slate-900 dark:text-white sm:text-2xl">
+              Đề thi thử mới nhất
+            </h2>
+            <p className="text-sm text-slate-500 dark:text-slate-400">
+              Vào làm ngay các bộ đề mẫu Hóa Đại cương, Hữu cơ hoặc đề do bạn cùng lớp chia sẻ
+            </p>
+          </div>
+          <Link
+            to="/create"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+          >
+            <Beaker className="h-3.5 w-3.5" /> Đóng góp đề mới
+          </Link>
+        </div>
+
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+          {quizzes.map((quiz) => (
+            <div
+              key={quiz.id}
+              className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 transition hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
+            >
+              <div>
+                <div className="mb-2.5 flex flex-wrap items-center gap-2">
+                  {quiz.course && (
+                    <span className="rounded-lg bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                      {quiz.course.name}
+                    </span>
+                  )}
+                  <span className="rounded-lg bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                    Mã: {quiz.share_code}
+                  </span>
+                </div>
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">{quiz.title}</h3>
+                {quiz.description && (
+                  <div className="mt-1.5 line-clamp-2 text-xs text-slate-500 dark:text-slate-400">
+                    <MathChemRenderer content={quiz.description} />
+                  </div>
+                )}
+              </div>
+
+              <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs dark:border-slate-800">
+                <div className="flex items-center gap-3 text-slate-500 dark:text-slate-400">
+                  <span className="inline-flex items-center gap-1">
+                    <Atom className="h-3.5 w-3.5 text-indigo-500" />
+                    {quiz.question_count ?? 0} câu
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <Clock className="h-3.5 w-3.5 text-emerald-500" />
+                    {quiz.time_limit_minutes} phút
+                  </span>
+                </div>
+                <Link
+                  to={`/quiz/${quiz.id}`}
+                  className="inline-flex items-center gap-1 rounded-xl bg-indigo-50 px-3 py-1.5 font-semibold text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:text-indigo-300 dark:hover:bg-indigo-950"
+                >
+                  <FlaskConical className="h-3.5 w-3.5" /> Làm bài
+                </Link>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+};

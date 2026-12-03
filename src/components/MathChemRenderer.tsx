@@ -1,0 +1,179 @@
+import React from 'react';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import remarkMath from 'remark-math';
+import rehypeKatex from 'rehype-katex';
+import 'katex/contrib/mhchem';
+
+/**
+ * Normalizes LaTeX delimiters and chemistry macros (\ce{...}, \pu{...})
+ * so AI-generated and user-authored content renders reliably without crashing.
+ */
+export function normalizeMathAndChem(input: string): string {
+  if (!input) return '';
+
+  // Normalize line endings and escaped newlines that sometimes leak from JSON pastes
+  let text = input.replace(/\r\n/g, '\n');
+
+  // Split by fenced code blocks and inline code so we never alter code snippets
+  const segments = text.split(/(```[\s\S]*?```|`[^`\n]+`)/g);
+
+  const normalized = segments.map((seg, idx) => {
+    // Odd indices are code blocks / inline code
+    if (idx % 2 === 1) return seg;
+
+    // Convert \[ ... \] to $$ ... $$ (ensure newlines for block display math)
+    let out = seg.replace(/\\\[([\s\S]*?)\\\]/g, (_m, inner: string) => {
+      const trimmed = inner.trim();
+      return `\n$$\n${trimmed}\n$$\n`;
+    });
+
+    // Convert \( ... \) to $ ... $
+    out = out.replace(/\\\(([\s\S]*?)\\\)/g, (_m, inner: string) => {
+      return `$${inner.trim()}$`;
+    });
+
+    // Auto-wrap bare \ce{...} or \pu{...} that are outside $...$ or $$...$$
+    out = wrapBareChemMacros(out);
+
+    return out;
+  });
+
+  return normalized.join('');
+}
+
+function readBalancedBraces(str: string, startBraceIdx: number): number {
+  let depth = 0;
+  for (let i = startBraceIdx; i < str.length; i++) {
+    if (str[i] === '\\') {
+      i++;
+      continue;
+    }
+    if (str[i] === '{') depth++;
+    else if (str[i] === '}') {
+      depth--;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
+function wrapBareChemMacros(text: string): string {
+  let result = '';
+  let i = 0;
+  let inSingleDollar = false;
+  let inDoubleDollar = false;
+
+  while (i < text.length) {
+    if (text[i] === '\\' && text[i + 1] === '$') {
+      result += '\\$';
+      i += 2;
+      continue;
+    }
+
+    if (text[i] === '$' && text[i + 1] === '$') {
+      inDoubleDollar = !inDoubleDollar;
+      result += '$$';
+      i += 2;
+      continue;
+    }
+
+    if (text[i] === '$' && !inDoubleDollar) {
+      inSingleDollar = !inSingleDollar;
+      result += '$';
+      i += 1;
+      continue;
+    }
+
+    if (!inSingleDollar && !inDoubleDollar && (text.startsWith('\\ce{', i) || text.startsWith('\\pu{', i))) {
+      const braceStart = i + 3;
+      const braceEnd = readBalancedBraces(text, braceStart);
+      if (braceEnd !== -1) {
+        const macro = text.slice(i, braceEnd + 1);
+        result += `$${macro}$`;
+        i = braceEnd + 1;
+        continue;
+      }
+    }
+
+    result += text[i];
+    i++;
+  }
+
+  return result;
+}
+
+interface ErrorBoundaryState {
+  hasError: boolean;
+}
+
+class RenderErrorBoundary extends React.Component<
+  { fallback: string; children: React.ReactNode },
+  ErrorBoundaryState
+> {
+  constructor(props: { fallback: string; children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError(): ErrorBoundaryState {
+    return { hasError: true };
+  }
+
+  componentDidUpdate(prevProps: { fallback: string }) {
+    if (prevProps.fallback !== this.props.fallback && this.state.hasError) {
+      this.setState({ hasError: false });
+    }
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return <span className="whitespace-pre-wrap">{this.props.fallback}</span>;
+    }
+    return this.props.children;
+  }
+}
+
+interface MathChemRendererProps {
+  content: string;
+  className?: string;
+  inline?: boolean;
+}
+
+export const MathChemRenderer: React.FC<MathChemRendererProps> = ({
+  content,
+  className = '',
+  inline = false,
+}) => {
+  const prepared = React.useMemo(() => normalizeMathAndChem(content), [content]);
+
+  return (
+    <RenderErrorBoundary fallback={content}>
+      <div className={`chem-prose ${inline ? 'inline-block' : ''} ${className}`}>
+        <ReactMarkdown
+          remarkPlugins={[remarkGfm, [remarkMath, { singleDollarTextMath: true }]]}
+          rehypePlugins={[
+            [
+              rehypeKatex,
+              {
+                throwOnError: false,
+                strict: false,
+                trust: true,
+                errorColor: '#ef4444',
+              },
+            ],
+          ]}
+          components={
+            inline
+              ? {
+                  p: ({ children }) => <span>{children}</span>,
+                }
+              : undefined
+          }
+        >
+          {prepared}
+        </ReactMarkdown>
+      </div>
+    </RenderErrorBoundary>
+  );
+};

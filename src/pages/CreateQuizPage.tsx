@@ -1,0 +1,850 @@
+import React, { useEffect, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import mammoth from 'mammoth';
+import {
+  AlertCircle,
+  Check,
+  CheckCircle2,
+  ClipboardCopy,
+  Eye,
+  FileText,
+  FileUp,
+  KeyRound,
+  Plus,
+  Save,
+  Sparkles,
+  Trash2,
+  Wand2,
+} from 'lucide-react';
+import { supabase } from '../lib/supabase';
+import { useAuth } from '../lib/auth';
+import {
+  buildCopyPastePrompt,
+  generateQuizWithAI,
+  getPersonalGeminiKey,
+  parseQuestionsFromRawJson,
+} from '../lib/ai';
+import type { Course, Difficulty, DraftQuestion, Visibility } from '../types/database';
+import { MathChemRenderer } from '../components/MathChemRenderer';
+
+function makeShareCode(): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let out = '';
+  for (let i = 0; i < 6; i++) {
+    out += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return out;
+}
+
+function fileToBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = String(reader.result || '');
+      const comma = result.indexOf(',');
+      resolve(comma >= 0 ? result.slice(comma + 1) : result);
+    };
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+}
+
+export const CreateQuizPage: React.FC = () => {
+  const { quizId } = useParams();
+  const isEditing = Boolean(quizId);
+  const { user } = useAuth();
+  const navigate = useNavigate();
+
+  const [courses, setCourses] = useState<Course[]>([]);
+  const [activeTab, setActiveTab] = useState<'ai' | 'prompt' | 'manual'>(isEditing ? 'manual' : 'ai');
+
+  // Quiz metadata
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [courseId, setCourseId] = useState('');
+  const [visibility, setVisibility] = useState<Visibility>('public');
+  const [timeLimit, setTimeLimit] = useState(25);
+  const [shuffleQuestions, setShuffleQuestions] = useState(true);
+  const [shuffleOptions, setShuffleOptions] = useState(true);
+
+  // AI / Source input
+  const [topic, setTopic] = useState('');
+  const [questionCount, setQuestionCount] = useState(10);
+  const [difficulty, setDifficulty] = useState<'mixed' | Difficulty>('mixed');
+  const [sourceText, setSourceText] = useState('');
+  const [attachedFile, setAttachedFile] = useState<{
+    name: string;
+    mimeType: string;
+    base64: string;
+  } | null>(null);
+  const [generating, setGenerating] = useState(false);
+  const [aiStatus, setAiStatus] = useState('');
+  const [error, setError] = useState('');
+
+  // Prompt copy-paste state
+  const [copiedPrompt, setCopiedPrompt] = useState(false);
+  const [rawJsonInput, setRawJsonInput] = useState('');
+
+  // Draft questions editor
+  const [questions, setQuestions] = useState<DraftQuestion[]>([]);
+  const [previewIdx, setPreviewIdx] = useState<Record<string, boolean>>({});
+  const [saving, setSaving] = useState(false);
+
+  const personalKeyPresent = Boolean(getPersonalGeminiKey());
+
+  useEffect(() => {
+    supabase
+      .from('courses')
+      .select('*')
+      .order('is_official', { ascending: false })
+      .order('code')
+      .then(({ data }) => {
+        if (data) {
+          const list = data as Course[];
+          setCourses(list);
+          if (!courseId && list.length) setCourseId(list[0].id);
+        }
+      });
+  }, []);
+
+  useEffect(() => {
+    if (!quizId) return;
+    async function loadExisting() {
+      const [qRes, qsRes] = await Promise.all([
+        supabase.from('quizzes').select('*').eq('id', quizId).single(),
+        supabase.from('questions').select('*').eq('quiz_id', quizId).order('order_index'),
+      ]);
+      if (qRes.data) {
+        const q = qRes.data;
+        setTitle(q.title);
+        setDescription(q.description);
+        setCourseId(q.course_id || '');
+        setVisibility(q.visibility);
+        setTimeLimit(q.time_limit_minutes);
+        setShuffleQuestions(q.shuffle_questions);
+        setShuffleOptions(q.shuffle_options);
+      }
+      if (qsRes.data) {
+        setQuestions(
+          qsRes.data.map((item) => {
+            const opts = Array.isArray(item.options) ? item.options : [];
+            return {
+              tempId: item.id,
+              content: item.content,
+              options: [opts[0] || '', opts[1] || '', opts[2] || '', opts[3] || ''],
+              correct_index: item.correct_index,
+              explanation: item.explanation || '',
+              difficulty: item.difficulty,
+            };
+          }),
+        );
+      }
+    }
+    loadExisting();
+  }, [quizId]);
+
+  const selectedCourseName = courses.find((c) => c.id === courseId)?.name || 'Hóa học';
+
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError('');
+
+    try {
+      const lower = file.name.toLowerCase();
+      if (lower.endsWith('.txt') || lower.endsWith('.md')) {
+        const text = await file.text();
+        setSourceText((prev) => (prev ? `${prev}\n\n${text}` : text));
+        setAttachedFile(null);
+        setAiStatus(`Đã đọc nội dung văn bản từ ${file.name}`);
+      } else if (lower.endsWith('.docx')) {
+        const arrayBuf = await file.arrayBuffer();
+        const res = await mammoth.extractRawText({ arrayBuffer: arrayBuf });
+        setSourceText((prev) => (prev ? `${prev}\n\n${res.value}` : res.value));
+        setAttachedFile(null);
+        setAiStatus(`Đã trích xuất chữ từ file Word ${file.name}`);
+      } else if (
+        file.type === 'application/pdf' ||
+        file.type.startsWith('image/') ||
+        lower.endsWith('.pdf')
+      ) {
+        if (file.size > 12 * 1024 * 1024) {
+          throw new Error('File PDF/ảnh tối đa 12MB để AI xử lý nhanh và không quá tải.');
+        }
+        const base64 = await fileToBase64(file);
+        setAttachedFile({
+          name: file.name,
+          mimeType: file.type || 'application/pdf',
+          base64,
+        });
+        setAiStatus(`Đã đính kèm ${file.name} — Gemini sẽ đọc trực tiếp cả công thức & hình vẽ.`);
+      } else {
+        throw new Error('Định dạng chưa hỗ trợ. Hãy chọn PDF, DOCX, TXT, MD hoặc ảnh chụp đề.');
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không đọc được file.');
+    }
+  };
+
+  const handleGenerateAI = async () => {
+    setError('');
+    setAiStatus('');
+    if (!sourceText.trim() && !attachedFile && !topic.trim()) {
+      setError('Hãy nhập chủ đề, dán tài liệu hoặc tải file PDF/DOCX lên để AI tạo đề.');
+      return;
+    }
+    setGenerating(true);
+    try {
+      const { questions: generated, source } = await generateQuizWithAI({
+        courseName: selectedCourseName,
+        topic: topic.trim() || title.trim(),
+        textContent: sourceText,
+        fileBase64: attachedFile?.base64,
+        fileMimeType: attachedFile?.mimeType,
+        questionCount,
+        difficulty,
+      });
+
+      setQuestions((prev) => [...prev, ...generated]);
+      if (!title.trim()) {
+        setTitle(
+          topic.trim()
+            ? `Ôn tập ${topic.trim()} (${selectedCourseName})`
+            : `Đề ôn tập ${selectedCourseName}`,
+        );
+      }
+      setAiStatus(
+        `Đã tạo xong ${generated.length} câu hỏi (${
+          source === 'personal-key' ? 'dùng Key cá nhân' : 'dùng AI chung của lớp'
+        }). Hãy kiểm tra nhanh bên dưới trước khi lưu!`,
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Lỗi khi gọi AI tạo đề.');
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  const promptText = buildCopyPastePrompt({
+    courseName: selectedCourseName,
+    topic: topic.trim() || title.trim() || selectedCourseName,
+    textContent: sourceText,
+    questionCount,
+    difficulty,
+  });
+
+  const handleCopyPrompt = () => {
+    navigator.clipboard.writeText(promptText);
+    setCopiedPrompt(true);
+    setTimeout(() => setCopiedPrompt(false), 2000);
+  };
+
+  const handleImportJson = () => {
+    setError('');
+    try {
+      const parsed = parseQuestionsFromRawJson(rawJsonInput);
+      setQuestions((prev) => [...prev, ...parsed]);
+      setRawJsonInput('');
+      setAiStatus(`Đã nhập thành công ${parsed.length} câu hỏi từ JSON!`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'JSON không đúng định dạng.');
+    }
+  };
+
+  const addBlankQuestion = () => {
+    setQuestions((prev) => [
+      ...prev,
+      {
+        tempId: `manual-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        content: '',
+        options: ['', '', '', ''],
+        correct_index: 0,
+        explanation: '',
+        difficulty: 'medium',
+      },
+    ]);
+  };
+
+  const updateQuestion = (idx: number, patch: Partial<DraftQuestion>) => {
+    setQuestions((prev) => prev.map((q, i) => (i === idx ? { ...q, ...patch } : q)));
+  };
+
+  const updateOption = (qIdx: number, optIdx: number, val: string) => {
+    setQuestions((prev) =>
+      prev.map((q, i) => {
+        if (i !== qIdx) return q;
+        const nextOpts: [string, string, string, string] = [...q.options] as [
+          string,
+          string,
+          string,
+          string,
+        ];
+        nextOpts[optIdx] = val;
+        return { ...q, options: nextOpts };
+      }),
+    );
+  };
+
+  const handleSaveQuiz = async () => {
+    if (!user) {
+      navigate('/login', { state: { from: '/create' } });
+      return;
+    }
+    if (!title.trim()) {
+      setError('Vui lòng nhập tiêu đề cho bộ đề.');
+      return;
+    }
+    if (questions.length === 0) {
+      setError('Bộ đề cần ít nhất 1 câu hỏi.');
+      return;
+    }
+
+    setError('');
+    setSaving(true);
+    try {
+      let savedQuizId = quizId;
+
+      if (isEditing && quizId) {
+        const { error: uErr } = await supabase
+          .from('quizzes')
+          .update({
+            course_id: courseId || null,
+            title: title.trim(),
+            description: description.trim(),
+            visibility,
+            time_limit_minutes: timeLimit,
+            shuffle_questions: shuffleQuestions,
+            shuffle_options: shuffleOptions,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', quizId);
+        if (uErr) throw uErr;
+
+        await supabase.from('questions').delete().eq('quiz_id', quizId);
+      } else {
+        const { data: created, error: cErr } = await supabase
+          .from('quizzes')
+          .insert({
+            course_id: courseId || null,
+            title: title.trim(),
+            description: description.trim(),
+            author_id: user.id,
+            visibility,
+            share_code: makeShareCode(),
+            time_limit_minutes: timeLimit,
+            shuffle_questions: shuffleQuestions,
+            shuffle_options: shuffleOptions,
+            source_type: activeTab === 'ai' ? 'ai' : activeTab === 'prompt' ? 'prompt' : 'manual',
+            is_official: false,
+          })
+          .select('id')
+          .single();
+
+        if (cErr || !created) throw cErr || new Error('Không thể tạo bộ đề.');
+        savedQuizId = created.id;
+      }
+
+      const rows = questions.map((q, idx) => ({
+        quiz_id: savedQuizId!,
+        content: q.content.trim() || `Câu hỏi ${idx + 1}`,
+        options: q.options.map((o, oi) => o.trim() || `Phương án ${oi + 1}`),
+        correct_index: q.correct_index,
+        explanation: q.explanation.trim(),
+        difficulty: q.difficulty,
+        order_index: idx,
+      }));
+
+      const { error: qErr } = await supabase.from('questions').insert(rows);
+      if (qErr) throw qErr;
+
+      navigate(`/quiz/${savedQuizId}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Có lỗi khi lưu bộ đề vào Supabase.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (!user) {
+    return (
+      <div className="mx-auto max-w-xl px-4 py-16 text-center">
+        <div className="rounded-3xl border border-slate-200 bg-white p-8 dark:border-slate-800 dark:bg-slate-900">
+          <Wand2 className="mx-auto mb-3 h-10 w-10 text-indigo-500" />
+          <h1 className="text-xl font-extrabold text-slate-900 dark:text-white">
+            Đăng nhập để tạo & lưu bộ đề online
+          </h1>
+          <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
+            Tạo bộ đề từ PDF/Word/Text và nhận ngay link chia sẻ cho bạn bè Khoa Hóa học HNUE làm
+            chung.
+          </p>
+          <Link
+            to="/login"
+            state={{ from: '/create' }}
+            className="mt-5 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-indigo-700"
+          >
+            Đăng nhập ngay
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+        <div>
+          <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">
+            {isEditing ? 'Chỉnh Sửa Bộ Đề' : 'Tạo Bộ Đề Trắc Nghiệm Mới'}
+          </h1>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+            Tạo 1 lần từ tài liệu hoặc prompt → Lưu vĩnh viễn → Cả lớp thi thử & ôn câu sai miễn phí
+          </p>
+        </div>
+        <div className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-800 dark:bg-slate-900">
+          <KeyRound className={`h-4 w-4 ${personalKeyPresent ? 'text-emerald-500' : 'text-indigo-500'}`} />
+          <span>
+            {personalKeyPresent
+              ? 'Đang dùng Gemini Key cá nhân'
+              : 'Đang dùng AI chung (hoặc nhập key riêng ở Cài đặt)'}
+          </span>
+        </div>
+      </div>
+
+      {/* Quiz Metadata Card */}
+      <div className="grid gap-4 rounded-2xl border border-slate-200 bg-white p-5 sm:grid-cols-12 dark:border-slate-800 dark:bg-slate-900">
+        <div className="sm:col-span-6">
+          <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">
+            Tên bộ đề *
+          </label>
+          <input
+            type="text"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="VD: Ôn tập Chương 3 - Cân bằng axit bazơ (Hóa phân tích)"
+            className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950"
+          />
+        </div>
+
+        <div className="sm:col-span-4">
+          <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">
+            Học phần (Khoa Hóa học HNUE)
+          </label>
+          <select
+            value={courseId}
+            onChange={(e) => setCourseId(e.target.value)}
+            className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm outline-none dark:border-slate-700 dark:bg-slate-950"
+          >
+            {courses.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.code} — {c.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="sm:col-span-2">
+          <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">
+            Thời gian (phút)
+          </label>
+          <input
+            type="number"
+            min={1}
+            max={180}
+            value={timeLimit}
+            onChange={(e) => setTimeLimit(Number(e.target.value) || 20)}
+            className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm outline-none dark:border-slate-700 dark:bg-slate-950"
+          />
+        </div>
+
+        <div className="sm:col-span-6">
+          <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">
+            Mô tả ngắn (hỗ trợ LaTeX / \ce&#123;&#125;)
+          </label>
+          <input
+            type="text"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="VD: Bám sát đề cương giữa kỳ K73..."
+            className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm outline-none dark:border-slate-700 dark:bg-slate-950"
+          />
+        </div>
+
+        <div className="sm:col-span-3">
+          <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">
+            Quyền chia sẻ
+          </label>
+          <select
+            value={visibility}
+            onChange={(e) => setVisibility(e.target.value as Visibility)}
+            className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm outline-none dark:border-slate-700 dark:bg-slate-950"
+          >
+            <option value="public">Công khai (Cả lớp thấy)</option>
+            <option value="unlisted">Chỉ ai có link / mã đề</option>
+            <option value="private">Riêng tư (Chỉ mình tôi)</option>
+          </select>
+        </div>
+
+        <div className="flex flex-col justify-end gap-1.5 sm:col-span-3">
+          <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+            <input
+              type="checkbox"
+              checked={shuffleQuestions}
+              onChange={(e) => setShuffleQuestions(e.target.checked)}
+              className="rounded text-indigo-600"
+            />
+            Trộn thứ tự câu hỏi khi thi
+          </label>
+          <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+            <input
+              type="checkbox"
+              checked={shuffleOptions}
+              onChange={(e) => setShuffleOptions(e.target.checked)}
+              className="rounded text-indigo-600"
+            />
+            Đảo đáp án A/B/C/D khi thi
+          </label>
+        </div>
+      </div>
+
+      {/* Mode Tabs */}
+      {!isEditing && (
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+          <div className="mb-5 flex flex-wrap gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
+            <button
+              type="button"
+              onClick={() => setActiveTab('ai')}
+              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
+                activeTab === 'ai'
+                  ? 'bg-indigo-600 text-white'
+                  : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+              }`}
+            >
+              <Sparkles className="h-4 w-4" /> 1. Up tài liệu & AI tạo đề
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('prompt')}
+              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
+                activeTab === 'prompt'
+                  ? 'bg-indigo-600 text-white'
+                  : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+              }`}
+            >
+              <ClipboardCopy className="h-4 w-4" /> 2. Copy Prompt (Free vô hạn)
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('manual')}
+              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
+                activeTab === 'manual'
+                  ? 'bg-indigo-600 text-white'
+                  : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+              }`}
+            >
+              <FileText className="h-4 w-4" /> 3. Tự soạn thủ công
+            </button>
+          </div>
+
+          {(activeTab === 'ai' || activeTab === 'prompt') && (
+            <div className="space-y-4">
+              <div className="grid gap-3 sm:grid-cols-4">
+                <input
+                  type="text"
+                  value={topic}
+                  onChange={(e) => setTopic(e.target.value)}
+                  placeholder="Chủ đề trọng tâm (VD: Cân bằng phức chất)"
+                  className="rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm sm:col-span-2 dark:border-slate-700 dark:bg-slate-950"
+                />
+                <select
+                  value={questionCount}
+                  onChange={(e) => setQuestionCount(Number(e.target.value))}
+                  className="rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+                >
+                  {[5, 10, 15, 20, 30, 40].map((n) => (
+                    <option key={n} value={n}>
+                      {n} câu hỏi
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={difficulty}
+                  onChange={(e) => setDifficulty(e.target.value as 'mixed' | Difficulty)}
+                  className="rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+                >
+                  <option value="mixed">Mức độ hỗn hợp</option>
+                  <option value="easy">Cơ bản</option>
+                  <option value="medium">Trung bình</option>
+                  <option value="hard">Vận dụng cao</option>
+                </select>
+              </div>
+
+              <div className="grid gap-4 lg:grid-cols-2">
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-slate-600 dark:text-slate-400">
+                    Tải lên tài liệu (PDF slide, DOCX, TXT, hoặc ảnh đề thi)
+                  </label>
+                  <label className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 p-5 text-center transition hover:border-indigo-400 dark:border-slate-700 dark:bg-slate-950">
+                    <FileUp className="mb-2 h-7 w-7 text-indigo-500" />
+                    <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                      {attachedFile
+                        ? `Đã chọn: ${attachedFile.name}`
+                        : 'Bấm chọn file PDF / DOCX / TXT / Ảnh'}
+                    </span>
+                    <span className="mt-1 text-[11px] text-slate-400">
+                      PDF & Ảnh được AI đọc trực tiếp cả công thức hóa học
+                    </span>
+                    <input
+                      type="file"
+                      accept=".pdf,.docx,.txt,.md,image/*"
+                      onChange={handleFileUpload}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-slate-600 dark:text-slate-400">
+                    Hoặc dán nội dung giáo trình / đề cương vào đây
+                  </label>
+                  <textarea
+                    rows={5}
+                    value={sourceText}
+                    onChange={(e) => setSourceText(e.target.value)}
+                    placeholder="Dán đoạn lý thuyết, phương trình phản ứng hoặc nội dung bài giảng..."
+                    className="w-full rounded-2xl border border-slate-300 bg-slate-50 p-3 text-xs outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
+                  />
+                </div>
+              </div>
+
+              {activeTab === 'ai' ? (
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    disabled={generating}
+                    onClick={handleGenerateAI}
+                    className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-emerald-600 px-5 py-2.5 text-sm font-bold text-white shadow-md transition hover:opacity-95 disabled:opacity-60"
+                  >
+                    <Wand2 className="h-4 w-4" />
+                    {generating ? 'AI đang đọc tài liệu & soạn đề...' : 'Tạo câu hỏi bằng Gemini AI'}
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                      Bước 1: Copy Prompt này ném vào Gemini / ChatGPT web miễn phí
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleCopyPrompt}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white"
+                    >
+                      {copiedPrompt ? <Check className="h-3.5 w-3.5" /> : <ClipboardCopy className="h-3.5 w-3.5" />}
+                      {copiedPrompt ? 'Đã copy Prompt' : 'Copy Prompt'}
+                    </button>
+                  </div>
+                  <pre className="max-h-32 overflow-auto rounded-xl bg-white p-3 text-[11px] text-slate-600 dark:bg-slate-900 dark:text-slate-300">
+                    {promptText}
+                  </pre>
+
+                  <div className="space-y-2 pt-2">
+                    <span className="block text-xs font-bold text-slate-700 dark:text-slate-200">
+                      Bước 2: Dán đoạn JSON kết quả AI trả về vào đây
+                    </span>
+                    <textarea
+                      rows={4}
+                      value={rawJsonInput}
+                      onChange={(e) => setRawJsonInput(e.target.value)}
+                      placeholder='[{"content": "...", "options": ["...", "...", "...", "..."], "correct_index": 0, "explanation": "..."}]'
+                      className="w-full rounded-xl border border-slate-300 bg-white p-3 font-mono text-xs dark:border-slate-700 dark:bg-slate-900"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleImportJson}
+                      className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700"
+                    >
+                      Nhập danh sách câu hỏi từ JSON
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {activeTab === 'manual' && (
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Bấm <strong>"+ Thêm câu hỏi"</strong> bên dưới để tự soạn câu hỏi kèm công thức Hóa học{' '}
+              <code>$\ce&#123;...&#125;$</code> và xem trước trực tiếp.
+            </p>
+          )}
+        </div>
+      )}
+
+      {error && (
+        <div className="flex items-start gap-2 rounded-2xl bg-rose-50 p-4 text-sm text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {aiStatus && (
+        <div className="flex items-start gap-2 rounded-2xl bg-emerald-50 p-4 text-sm text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>{aiStatus}</span>
+        </div>
+      )}
+
+      {/* Question Review & Editor List */}
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">
+            Danh sách câu hỏi ({questions.length} câu)
+          </h2>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={addBlankQuestion}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              <Plus className="h-4 w-4" /> Thêm câu hỏi
+            </button>
+            <button
+              type="button"
+              disabled={saving || questions.length === 0}
+              onClick={handleSaveQuiz}
+              className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2 text-xs font-bold text-white shadow-md hover:bg-indigo-700 disabled:opacity-50"
+            >
+              <Save className="h-4 w-4" />
+              {saving ? 'Đang lưu bộ đề...' : isEditing ? 'Cập nhật bộ đề' : 'Xuất bản bộ đề'}
+            </button>
+          </div>
+        </div>
+
+        {questions.map((q, qIdx) => {
+          const isPreview = Boolean(previewIdx[q.tempId]);
+          return (
+            <div
+              key={q.tempId}
+              className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="rounded-lg bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+                  Câu {qIdx + 1}
+                </span>
+                <div className="flex items-center gap-2">
+                  <select
+                    value={q.difficulty}
+                    onChange={(e) =>
+                      updateQuestion(qIdx, { difficulty: e.target.value as Difficulty })
+                    }
+                    className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-950"
+                  >
+                    <option value="easy">Dễ</option>
+                    <option value="medium">Trung bình</option>
+                    <option value="hard">Khó</option>
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPreviewIdx((prev) => ({ ...prev, [q.tempId]: !prev[q.tempId] }))
+                    }
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+                  >
+                    <Eye className="h-3.5 w-3.5" />
+                    {isPreview ? 'Sửa text' : 'Xem LaTeX'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setQuestions((prev) => prev.filter((_, idx) => idx !== qIdx))
+                    }
+                    className="rounded-lg p-1.5 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                    title="Xóa câu này"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+
+              {isPreview ? (
+                <div className="space-y-3 rounded-xl bg-slate-50 p-4 dark:bg-slate-950">
+                  <div className="text-sm font-semibold">
+                    <MathChemRenderer content={q.content} />
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {q.options.map((opt, oIdx) => (
+                      <div
+                        key={oIdx}
+                        className={`rounded-xl border p-2.5 text-xs ${
+                          q.correct_index === oIdx
+                            ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/30'
+                            : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900'
+                        }`}
+                      >
+                        <strong className="mr-1.5">{String.fromCharCode(65 + oIdx)}.</strong>
+                        <MathChemRenderer content={opt} inline />
+                      </div>
+                    ))}
+                  </div>
+                  {q.explanation && (
+                    <div className="border-t border-slate-200 pt-2 text-xs text-slate-600 dark:border-slate-800 dark:text-slate-300">
+                      <strong>Giải thích: </strong>
+                      <MathChemRenderer content={q.explanation} />
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <>
+                  <textarea
+                    rows={2}
+                    value={q.content}
+                    onChange={(e) => updateQuestion(qIdx, { content: e.target.value })}
+                    placeholder="Nội dung câu hỏi (VD: Cho $\ce{H2SO4}$ tác dụng với...)"
+                    className="w-full rounded-xl border border-slate-300 bg-slate-50 p-2.5 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
+                  />
+
+                  <div className="grid gap-2.5 sm:grid-cols-2">
+                    {q.options.map((opt, oIdx) => (
+                      <div key={oIdx} className="flex items-center gap-2">
+                        <input
+                          type="radio"
+                          name={`correct-${q.tempId}`}
+                          checked={q.correct_index === oIdx}
+                          onChange={() => updateQuestion(qIdx, { correct_index: oIdx })}
+                          title="Đánh dấu là đáp án đúng"
+                          className="h-4 w-4 text-emerald-600"
+                        />
+                        <span className="text-xs font-bold text-slate-500">
+                          {String.fromCharCode(65 + oIdx)}.
+                        </span>
+                        <input
+                          type="text"
+                          value={opt}
+                          onChange={(e) => updateOption(qIdx, oIdx, e.target.value)}
+                          placeholder={`Phương án ${String.fromCharCode(65 + oIdx)}`}
+                          className={`flex-1 rounded-xl border px-3 py-1.5 text-xs outline-none ${
+                            q.correct_index === oIdx
+                              ? 'border-emerald-400 bg-emerald-50/40 dark:border-emerald-700 dark:bg-emerald-950/20'
+                              : 'border-slate-300 bg-slate-50 dark:border-slate-700 dark:bg-slate-950'
+                          }`}
+                        />
+                      </div>
+                    ))}
+                  </div>
+
+                  <textarea
+                    rows={2}
+                    value={q.explanation}
+                    onChange={(e) => updateQuestion(qIdx, { explanation: e.target.value })}
+                    placeholder="Giải thích chi tiết đáp án (hỗ trợ LaTeX & $\ce{...}$)"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-xs outline-none focus:border-indigo-500 dark:border-slate-800 dark:bg-slate-950"
+                  />
+                </>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};

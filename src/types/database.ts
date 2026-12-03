@@ -1,0 +1,113 @@
+export type Visibility = 'public' | 'unlisted' | 'private';
+export type Difficulty = 'easy' | 'medium' | 'hard';
+export type QuizMode = 'exam' | 'study' | 'mistakes';
+export type SourceType = 'ai' | 'prompt' | 'manual' | 'official';
+
+export interface Profile {
+  id: string;
+  full_name: string;
+  student_class: string;
+  avatar_url: string;
+  created_at: string;
+}
+
+export interface Course {
+  id: string;
+  code: string;
+  name: string;
+  category: string;
+  description: string;
+  icon: string;
+  color: string;
+  is_official: boolean;
+  created_by: string | null;
+  created_at: string;
+}
+
+export interface StudyNote {
+  id: string;
+  course_id: string;
+  title: string;
+  summary: string;
+  content: string;
+  author_id: string | null;
+  is_official: boolean;
+  created_at: string;
+  updated_at: string;
+  course?: Course;
+  author?: Profile;
+}
+
+export interface Quiz {
+  id: string;
+  course_id: string | null;
+  title: string;
+  description: string;
+  author_id: string | null;
+  visibility: Visibility;
+  share_code: string;
+  time_limit_minutes: number;
+  shuffle_questions: boolean;
+  shuffle_options: boolean;
+  source_type: SourceType;
+  is_official: boolean;
+  created_at: string;
+  updated_at: string;
+  course?: Course | null;
+  author?: Profile | null;
+  question_count?: number;
+  attempt_count?: number;
+}
+
+export interface Question {
+  id: string;
+  quiz_id: string;
+  content: string;
+  options: string[];
+  correct_index: number;
+  explanation: string;
+  difficulty: Difficulty;
+  order_index: number;
+  created_at: string;
+}
+
+export interface DraftQuestion {
+  tempId: string;
+  content: string;
+  options: [string, string, string, string];
+  correct_index: number;
+  explanation: string;
+  difficulty: Difficulty;
+}
+
+export interface Attempt {
+  id: string;
+  quiz_id: string;
+  user_id: string;
+  mode: QuizMode;
+  score: number;
+  correct_count: number;
+  total_questions: number;
+  duration_seconds: number;
+  completed_at: string;
+  profile?: Profile | null;
+  quiz?: Quiz | null;
+}
+
+export interface AttemptAnswer {
+  id: string;
+  attempt_id: string;
+  question_id: string;
+  selected_index: number | null;
+  is_correct: boolean;
+  created_at: string;
+}
+
+export interface QuestionReport {
+  id: string;
+  question_id: string;
+  reporter_id: string;
+  reason: string;
+  status: 'open' | 'resolved';
+  created_at: string;
+}

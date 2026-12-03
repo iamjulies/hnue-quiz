@@ -1,0 +1,167 @@
+import React, { useEffect, useState } from 'react';
+import { KeyRound, Save, User, X, CheckCircle2, ExternalLink } from 'lucide-react';
+import { getPersonalGeminiKey, setPersonalGeminiKey } from '../lib/ai';
+import { useAuth } from '../lib/auth';
+import { supabase } from '../lib/supabase';
+
+interface SettingsModalProps {
+  open: boolean;
+  onClose: () => void;
+}
+
+export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) => {
+  const { user, profile, refreshProfile } = useAuth();
+  const [apiKey, setApiKey] = useState('');
+  const [fullName, setFullName] = useState('');
+  const [studentClass, setStudentClass] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      setApiKey(getPersonalGeminiKey());
+      setFullName(profile?.full_name || '');
+      setStudentClass(profile?.student_class || '');
+      setMessage(null);
+    }
+  }, [open, profile]);
+
+  if (!open) return null;
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    setMessage(null);
+
+    try {
+      setPersonalGeminiKey(apiKey);
+      if (user) {
+        const { error } = await supabase
+          .from('profiles')
+          .upsert(
+            {
+              id: user.id,
+              full_name: fullName.trim() || 'Sinh viên Hóa học',
+              student_class: studentClass.trim(),
+            },
+            { onConflict: 'id' },
+          );
+        if (error) throw error;
+        await refreshProfile();
+      }
+      setMessage('Đã lưu cài đặt thành công!');
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : 'Có lỗi khi lưu cài đặt.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
+      <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900">
+        <div className="mb-4 flex items-center justify-between">
+          <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+            Cài đặt cá nhân & Gemini API Key
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSave} className="space-y-5">
+          {user && (
+            <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/60">
+              <div className="flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-slate-200">
+                <User className="h-4 w-4 text-indigo-500" />
+                Thông tin sinh viên Khoa Hóa học
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+                  Họ và tên hiển thị trên bảng xếp hạng
+                </label>
+                <input
+                  type="text"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  placeholder="VD: Nguyễn Minh Anh"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+                  Lớp / Khóa (HNUE)
+                </label>
+                <input
+                  type="text"
+                  value={studentClass}
+                  onChange={(e) => setStudentClass(e.target.value)}
+                  placeholder="VD: K73A - Sư phạm Hóa học"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900"
+                />
+              </div>
+            </div>
+          )}
+
+          <div className="space-y-2.5 rounded-xl border border-indigo-200/70 bg-indigo-50/50 p-4 dark:border-indigo-900/50 dark:bg-indigo-950/20">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-sm font-semibold text-indigo-900 dark:text-indigo-200">
+                <KeyRound className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+                Gemini API Key cá nhân (Tùy chọn)
+              </div>
+              <a
+                href="https://aistudio.google.com/apikey"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+              >
+                Lấy key miễn phí <ExternalLink className="h-3 w-3" />
+              </a>
+            </div>
+            <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+              Web hỗ trợ cả <strong>API Key chung của lớp</strong> (trên Supabase) lẫn{' '}
+              <strong>Key cá nhân</strong> (chỉ lưu trong trình duyệt của bạn). Nếu nhập key riêng,
+              bạn sẽ tạo đề trực tiếp không lo đụng giới hạn dùng chung.
+            </p>
+            <input
+              type="password"
+              value={apiKey}
+              onChange={(e) => setApiKey(e.target.value)}
+              placeholder="AIzaSy... (để trống nếu dùng key chung của lớp)"
+              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900"
+            />
+          </div>
+
+          {message && (
+            <div className="flex items-center gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
+              <span>{message}</span>
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              Đóng
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+            >
+              <Save className="h-4 w-4" />
+              {saving ? 'Đang lưu...' : 'Lưu cài đặt'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};
