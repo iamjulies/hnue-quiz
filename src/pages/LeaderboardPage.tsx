@@ -403,110 +403,163 @@ export const LeaderboardPage: React.FC = () => {
         </div>
       ) : (
         <>
-          {/* Top 3 Podium (Mobile: 1 -> 2 -> 3, Desktop md+: 2 - 1 - 3) */}
-          <div className="grid items-end gap-4 md:grid-cols-3">
-            {podiumSlots.map(({ entry, rank }) => {
-              const isFirst = rank === 1;
-              const isSecond = rank === 2;
-              const badge = isFirst ? '🥇' : isSecond ? '🥈' : '🥉';
-              const orderClass = isFirst
-                ? 'order-1 md:order-2'
-                : isSecond
-                  ? 'order-2 md:order-1'
-                  : 'order-3 md:order-3';
-              const heightClass = isFirst
-                ? 'md:min-h-[296px]'
-                : isSecond
-                  ? 'md:min-h-[256px]'
-                  : 'md:min-h-[232px]';
-              const courseTarget =
-                tab === 'course' && selectedCourseId ? `/courses/${selectedCourseId}` : '/courses';
+          {/* 3D Olympic Top 3 Podium (Mobile: 1 -> 2 -> 3, Desktop md+: 2 - 1 - 3) */}
+          <div className="relative overflow-hidden rounded-3xl border border-slate-200/80 bg-gradient-to-b from-indigo-50/70 via-white to-slate-50/90 p-5 shadow-xs sm:p-7 dark:border-slate-800 dark:from-slate-900 dark:via-slate-900 dark:to-slate-950">
+            {/* Ambient Stage Spotlights */}
+            <div className="pointer-events-none absolute -top-12 left-1/2 h-48 w-72 -translate-x-1/2 rounded-full bg-amber-400/20 blur-3xl dark:bg-amber-400/15" />
+            <div className="pointer-events-none absolute top-12 left-1/4 h-36 w-36 -translate-x-1/2 rounded-full bg-violet-400/15 blur-3xl dark:bg-indigo-500/15" />
 
-              if (!entry) {
-                return (
-                  <div
-                    key={`placeholder-${rank}`}
-                    className={`flex flex-col items-center justify-center rounded-3xl border border-dashed border-slate-300 bg-slate-50/80 p-5 text-center dark:border-slate-700 dark:bg-slate-900/50 ${orderClass} ${heightClass}`}
-                  >
-                    <div className="mb-2 text-2xl opacity-50">{badge}</div>
-                    <span className="rounded-full bg-slate-200/80 px-2.5 py-0.5 text-[11px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                      Hạng #{rank}
+            <div className="relative z-10 grid items-end gap-4 pt-2 md:grid-cols-3 md:gap-5">
+              {podiumSlots.map(({ entry, rank }) => {
+                const isFirst = rank === 1;
+                const isSecond = rank === 2;
+                const badge = isFirst ? '🥇' : isSecond ? '🥈' : '🥉';
+                const orderClass = isFirst
+                  ? 'order-1 md:order-2'
+                  : isSecond
+                    ? 'order-2 md:order-1'
+                    : 'order-3 md:order-3';
+                const courseTarget =
+                  tab === 'course' && selectedCourseId ? `/courses/${selectedCourseId}` : '/courses';
+
+                const pedestalBase = isFirst ? (
+                  <div className="relative flex h-16 flex-col items-center justify-center overflow-hidden rounded-b-3xl border-t-4 border-yellow-200/90 bg-gradient-to-b from-amber-400 via-yellow-500 to-amber-600 px-3 text-amber-950 shadow-lg shadow-amber-500/25 md:h-28 dark:border-amber-300/70">
+                    <div className="pointer-events-none absolute inset-x-0 top-0 h-2 bg-white/25" />
+                    <span className="text-3xl leading-none font-black tracking-tight drop-shadow-xs md:text-5xl">
+                      1
                     </span>
-                    <p className="mt-2.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
-                      Vị trí Top {rank} đang chờ bạn
-                    </p>
-                    <Link
-                      to={courseTarget}
-                      className="mt-3 rounded-xl border border-indigo-200 bg-white px-3 py-1.5 text-[11px] font-bold text-indigo-600 transition hover:bg-indigo-50 dark:border-indigo-900/60 dark:bg-slate-900 dark:text-indigo-400 dark:hover:bg-indigo-950/40"
-                    >
-                      Làm đề ghi điểm →
-                    </Link>
+                    <span className="mt-1 text-[10px] font-black tracking-widest uppercase opacity-90">
+                      Quán quân • Top 1
+                    </span>
+                  </div>
+                ) : isSecond ? (
+                  <div className="relative flex h-12 flex-col items-center justify-center overflow-hidden rounded-b-3xl border-t-4 border-white/80 bg-gradient-to-b from-slate-300 via-slate-400 to-slate-500 px-3 text-slate-900 shadow-md md:h-20 dark:border-slate-300/60 dark:from-slate-500 dark:via-slate-600 dark:to-slate-700 dark:text-white">
+                    <div className="pointer-events-none absolute inset-x-0 top-0 h-1.5 bg-white/25" />
+                    <span className="text-2xl leading-none font-black md:text-4xl">2</span>
+                    <span className="mt-0.5 text-[10px] font-bold tracking-wider uppercase opacity-80">
+                      Top 2
+                    </span>
+                  </div>
+                ) : (
+                  <div className="relative flex h-10 flex-col items-center justify-center overflow-hidden rounded-b-3xl border-t-4 border-orange-200/80 bg-gradient-to-b from-orange-400 via-amber-600 to-amber-800 px-3 text-orange-50 shadow-md md:h-14 dark:border-orange-300/50">
+                    <div className="pointer-events-none absolute inset-x-0 top-0 h-1.5 bg-white/20" />
+                    <span className="text-xl leading-none font-black md:text-3xl">3</span>
                   </div>
                 );
-              }
 
-              const name = entry.profile?.full_name?.trim() || 'Thành viên';
-              const sub = entry.profile?.student_class || entry.profile?.school || '';
-              const borderStyle = isFirst
-                ? 'border-amber-300 bg-gradient-to-b from-amber-50/95 via-amber-50/30 to-white shadow-lg ring-2 ring-amber-300/50 dark:border-amber-600/80 dark:from-amber-950/40 dark:via-amber-950/15 dark:to-slate-900 dark:ring-amber-600/30'
-                : isSecond
-                  ? 'border-slate-300 bg-gradient-to-b from-slate-100/90 to-white shadow-sm dark:border-slate-700 dark:from-slate-800/50 dark:to-slate-900'
-                  : 'border-orange-200 bg-gradient-to-b from-orange-50/80 to-white shadow-sm dark:border-orange-900/60 dark:from-orange-950/25 dark:to-slate-900';
+                if (!entry) {
+                  return (
+                    <div key={`placeholder-${rank}`} className={`flex min-w-0 flex-col ${orderClass}`}>
+                      <div className="flex flex-1 flex-col items-center justify-center rounded-t-3xl border border-b-0 border-dashed border-slate-300 bg-white/75 p-5 text-center backdrop-blur-xs dark:border-slate-700 dark:bg-slate-900/65">
+                        <div className="mb-2 text-2xl opacity-50">{badge}</div>
+                        <span className="rounded-full bg-slate-200/80 px-2.5 py-0.5 text-[11px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                          Hạng #{rank}
+                        </span>
+                        <p className="mt-2 text-xs font-semibold text-slate-500 dark:text-slate-400">
+                          Vị trí Top {rank} đang chờ bạn
+                        </p>
+                        <Link
+                          to={courseTarget}
+                          className="mt-3 rounded-xl border border-indigo-200 bg-white px-3 py-1.5 text-[11px] font-bold text-indigo-600 transition hover:bg-indigo-50 dark:border-indigo-900/60 dark:bg-slate-950 dark:text-indigo-400 dark:hover:bg-indigo-950/40"
+                        >
+                          Làm đề ghi điểm →
+                        </Link>
+                      </div>
+                      {pedestalBase}
+                    </div>
+                  );
+                }
 
-              return (
-                <Link
-                  key={entry.userId}
-                  to={`/user/${entry.userId}`}
-                  className={`group flex flex-col items-center justify-between rounded-3xl border p-5 text-center transition hover:-translate-y-0.5 hover:shadow-lg ${orderClass} ${heightClass} ${borderStyle}`}
-                >
-                  <div className="flex w-full flex-col items-center">
-                    <div className="mb-2 flex items-center gap-1.5">
-                      <span className="text-2xl">{badge}</span>
-                      {isFirst ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-black text-amber-800 dark:bg-amber-950/80 dark:text-amber-300">
-                          <Crown className="h-3 w-3" /> #1
-                        </span>
-                      ) : (
-                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                          #{rank}
-                        </span>
+                const name = entry.profile?.full_name?.trim() || 'Thành viên';
+                const sub = entry.profile?.student_class || entry.profile?.school || '';
+                const cardStyle = isFirst
+                  ? 'border-amber-300/90 bg-gradient-to-b from-amber-50/95 via-white to-white shadow-[0_10px_30px_-8px_rgba(251,191,36,0.35)] dark:border-amber-500/60 dark:from-amber-950/45 dark:via-slate-900 dark:to-slate-900'
+                  : isSecond
+                    ? 'border-slate-300/90 bg-gradient-to-b from-slate-100/90 via-white to-white shadow-[0_8px_24px_-8px_rgba(148,163,184,0.35)] dark:border-slate-600/80 dark:from-slate-800/60 dark:via-slate-900 dark:to-slate-900'
+                    : 'border-orange-300/80 bg-gradient-to-b from-orange-50/85 via-white to-white shadow-[0_8px_24px_-8px_rgba(251,146,60,0.28)] dark:border-amber-800/70 dark:from-orange-950/30 dark:via-slate-900 dark:to-slate-900';
+
+                const avatarClass = isFirst
+                  ? 'ring-4 ring-amber-400/80 ring-offset-2 ring-offset-amber-50 shadow-[0_0_30px_rgba(251,191,36,0.45)] dark:ring-offset-slate-900'
+                  : isSecond
+                    ? 'ring-2 ring-slate-300 ring-offset-2 ring-offset-white shadow-md dark:ring-slate-500 dark:ring-offset-slate-900'
+                    : 'ring-2 ring-orange-300 ring-offset-2 ring-offset-white shadow-md dark:ring-amber-700 dark:ring-offset-slate-900';
+
+                return (
+                  <Link
+                    key={entry.userId}
+                    to={`/user/${entry.userId}`}
+                    className={`group flex min-w-0 flex-col transition-all duration-300 hover:-translate-y-1.5 ${orderClass}`}
+                  >
+                    <div
+                      className={`relative flex flex-col items-center overflow-hidden rounded-t-3xl border border-b-0 p-5 text-center ${cardStyle}`}
+                    >
+                      {isFirst && (
+                        <>
+                          <div className="pointer-events-none absolute -top-10 left-1/2 h-32 w-32 -translate-x-1/2 rounded-full bg-amber-400/25 blur-2xl dark:bg-amber-400/20" />
+                          <div className="animate-podium-shimmer pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/45 to-transparent dark:via-amber-200/15" />
+                        </>
                       )}
+
+                      <div className="relative z-10 flex w-full flex-col items-center">
+                        {isFirst ? (
+                          <div className="animate-float-slow mb-1.5 flex items-center justify-center">
+                            <Crown className="h-7 w-7 fill-amber-400 text-amber-500 drop-shadow-[0_2px_8px_rgba(251,191,36,0.65)]" />
+                          </div>
+                        ) : (
+                          <div className="mb-2 flex items-center gap-1.5">
+                            <span className="text-xl">{badge}</span>
+                            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                              #{rank}
+                            </span>
+                          </div>
+                        )}
+
+                        <UserAvatar
+                          src={entry.profile?.avatar_url}
+                          name={name}
+                          size={isFirst ? 'lg' : 'md'}
+                          className={avatarClass}
+                        />
+                        <h3 className="mt-3 max-w-full truncate text-base font-extrabold text-slate-900 group-hover:text-indigo-600 dark:text-white dark:group-hover:text-indigo-400">
+                          {name}
+                        </h3>
+                        {sub && (
+                          <p className="mt-0.5 max-w-full truncate text-xs text-slate-500 dark:text-slate-400">
+                            {sub}
+                          </p>
+                        )}
+
+                        {isFirst ? (
+                          <div className="relative mt-3 inline-flex items-center gap-1.5 overflow-hidden rounded-full bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 px-4 py-1.5 text-xs font-black text-amber-950 shadow-md shadow-amber-500/25">
+                            <span className="animate-podium-shimmer pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-white/55 to-transparent" />
+                            <Flame className="relative z-10 h-3.5 w-3.5 text-rose-600" />
+                            <span className="relative z-10">
+                              {entry.totalXp.toLocaleString('vi-VN')} XP
+                            </span>
+                          </div>
+                        ) : (
+                          <div className="mt-3 inline-flex items-center gap-1 rounded-full bg-indigo-600 px-3.5 py-1 text-xs font-black text-white shadow-xs">
+                            <Flame className="h-3.5 w-3.5 text-amber-300" />
+                            {entry.totalXp.toLocaleString('vi-VN')} XP
+                          </div>
+                        )}
+
+                        <div className="mt-2.5 flex items-center gap-4 text-[11px] text-slate-500 dark:text-slate-400">
+                          <span>
+                            <strong>{entry.quizzesCompleted}</strong> đề
+                          </span>
+                          <span>
+                            TB: <strong>{entry.avgScore.toFixed(2)}</strong>
+                          </span>
+                        </div>
+                      </div>
                     </div>
 
-                    <UserAvatar
-                      src={entry.profile?.avatar_url}
-                      name={name}
-                      size={isFirst ? 'lg' : 'md'}
-                      className="shadow-md"
-                    />
-                    <h3 className="mt-3 max-w-full truncate text-base font-extrabold text-slate-900 group-hover:text-indigo-600 dark:text-white dark:group-hover:text-indigo-400">
-                      {name}
-                    </h3>
-                    {sub && (
-                      <p className="mt-0.5 max-w-full truncate text-xs text-slate-500 dark:text-slate-400">
-                        {sub}
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="mt-4 flex flex-col items-center">
-                    <div className="inline-flex items-center gap-1 rounded-full bg-indigo-600 px-3.5 py-1 text-xs font-black text-white">
-                      <Flame className="h-3.5 w-3.5 text-amber-300" />
-                      {entry.totalXp.toLocaleString('vi-VN')} XP
-                    </div>
-
-                    <div className="mt-2.5 flex items-center gap-4 text-[11px] text-slate-500 dark:text-slate-400">
-                      <span>
-                        <strong>{entry.quizzesCompleted}</strong> đề
-                      </span>
-                      <span>
-                        TB: <strong>{entry.avgScore.toFixed(2)}</strong>
-                      </span>
-                    </div>
-                  </div>
-                </Link>
-              );
-            })}
+                    {pedestalBase}
+                  </Link>
+                );
+              })}
+            </div>
           </div>
 
           {/* Detail Table (Rank #4+) */}

@@ -129,3 +129,37 @@
 .chem-prose p:last-child {
   margin-bottom: 0;
 }
+
+/* 3D Olympic Leaderboard Podium animations */
+@keyframes floatSlow {
+  0%, 100% {
+    transform: translateY(0px) rotate(-2deg);
+  }
+  50% {
+    transform: translateY(-6px) rotate(2deg);
+  }
+}
+
+@keyframes podiumShimmer {
+  0% {
+    transform: translateX(-150%) skewX(-20deg);
+  }
+  55%, 100% {
+    transform: translateX(260%) skewX(-20deg);
+  }
+}
+
+.animate-float-slow {
+  animation: floatSlow 3.4s ease-in-out infinite;
+}
+
+.animate-podium-shimmer {
+  animation: podiumShimmer 3.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-float-slow,
+  .animate-podium-shimmer {
+    animation: none;
+  }
+}
