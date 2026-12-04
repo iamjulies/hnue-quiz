@@ -7,6 +7,10 @@ const corsHeaders = {
 };
 
 const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-2.5-flash"];
+const PER_MODEL_TIMEOUT_MS = 50_000;
+const TOTAL_WALL_BUDGET_MS = 110_000;
+const TIMEOUT_FRIENDLY_ERROR =
+  "AI xử lý tài liệu quá lâu. Hãy thử giảm số câu mỗi lần tạo (10–15 câu), chia nhỏ tài liệu, hoặc nhập Gemini API Key cá nhân trong Cài đặt để chạy trực tiếp.";
 
 const RESPONSE_SCHEMA = {
   type: "OBJECT",
@@ -37,6 +41,8 @@ Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
   }
+
+  const requestStartedAt = Date.now();
 
   try {
     const rawKey = req.headers.get("x-gemini-api-key") || Deno.env.get("GEMINI_API_KEY") || "";
@@ -101,7 +107,9 @@ Deno.serve(async (req: Request) => {
         : "";
 
     const parts: Array<Record<string, unknown>> = [
-      { text: `${instruction}${fileNote}\n\nTài liệu:\n${textContent.trim() || "Hãy đọc kỹ toàn bộ nội dung trong các tệp đính kèm."}` },
+      {
+        text: `${instruction}${fileNote}\n\nTài liệu:\n${textContent.trim() || "Hãy đọc kỹ toàn bộ nội dung trong các tệp đính kèm."}`,
+      },
     ];
 
     for (const f of binaryFiles) {
@@ -112,65 +120,104 @@ Deno.serve(async (req: Request) => {
     let lastError = "Không thể kết nối tới Gemini API.";
 
     for (const model of GEMINI_MODELS) {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contents: [{ role: "user", parts }],
-            generationConfig: {
-              temperature: 0.35,
-              responseMimeType: "application/json",
-              responseSchema: RESPONSE_SCHEMA,
-            },
-          }),
-        },
-      );
-
-      if (!res.ok) {
-        const errText = await res.text();
-        if (
-          res.status === 401 ||
-          errText.includes("API_KEY_INVALID") ||
-          errText.includes("API key not valid")
-        ) {
-          return new Response(
-            JSON.stringify({
-              error: "GEMINI_API_KEY trên hệ thống không hợp lệ. Vui lòng kiểm tra lại secret hoặc nhập API Key cá nhân (AIza...) trong Cài đặt.",
-            }),
-            { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
-          );
-        }
-        lastStatus = res.status;
-        lastError = `Model ${model} lỗi (${res.status}): ${errText.slice(0, 220)}`;
-        continue;
+      const elapsed = Date.now() - requestStartedAt;
+      const remaining = TOTAL_WALL_BUDGET_MS - elapsed;
+      if (remaining < 8_000) {
+        return new Response(
+          JSON.stringify({ error: TIMEOUT_FRIENDLY_ERROR }),
+          { status: 504, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+        );
       }
 
-      const geminiJson = await res.json();
-      const outText = geminiJson?.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (!outText) {
-        lastError = `Model ${model} trả về rỗng.`;
-        continue;
-      }
+      const timeoutMs = Math.min(PER_MODEL_TIMEOUT_MS, remaining);
+      const controller = new AbortController();
+      const timerId = setTimeout(() => controller.abort(), timeoutMs);
 
       try {
-        const parsed = JSON.parse(outText);
-        return new Response(JSON.stringify({ ...parsed, model }), {
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
-      } catch {
-        return new Response(outText, {
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            signal: controller.signal,
+            body: JSON.stringify({
+              contents: [{ role: "user", parts }],
+              generationConfig: {
+                temperature: 0.35,
+                responseMimeType: "application/json",
+                responseSchema: RESPONSE_SCHEMA,
+              },
+            }),
+          },
+        );
+
+        if (!res.ok) {
+          const errText = await res.text();
+          if (
+            res.status === 401 ||
+            errText.includes("API_KEY_INVALID") ||
+            errText.includes("API key not valid")
+          ) {
+            return new Response(
+              JSON.stringify({
+                error:
+                  "GEMINI_API_KEY trên hệ thống không hợp lệ. Vui lòng kiểm tra lại secret hoặc nhập API Key cá nhân (AIza...) trong Cài đặt.",
+              }),
+              { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+            );
+          }
+          lastStatus = res.status;
+          lastError = `Model ${model} lỗi (${res.status}): ${errText.slice(0, 220)}`;
+          continue;
+        }
+
+        const geminiJson = await res.json();
+        const outText = geminiJson?.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (!outText) {
+          lastError = `Model ${model} trả về rỗng.`;
+          continue;
+        }
+
+        try {
+          const parsed = JSON.parse(outText);
+          return new Response(JSON.stringify({ ...parsed, model }), {
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        } catch {
+          return new Response(outText, {
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        }
+      } catch (fetchErr) {
+        const isAbort =
+          fetchErr instanceof DOMException
+            ? fetchErr.name === "AbortError"
+            : String(fetchErr).includes("AbortError");
+        if (isAbort) {
+          lastStatus = 504;
+          lastError = `Model ${model} quá thời gian phản hồi (${Math.round(timeoutMs / 1000)}s).`;
+          if (Date.now() - requestStartedAt >= TOTAL_WALL_BUDGET_MS - 8_000) {
+            return new Response(
+              JSON.stringify({ error: TIMEOUT_FRIENDLY_ERROR }),
+              { status: 504, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+            );
+          }
+          continue;
+        }
+        lastError = fetchErr instanceof Error ? fetchErr.message : String(fetchErr);
+      } finally {
+        clearTimeout(timerId);
       }
     }
 
     return new Response(
       JSON.stringify({
-        error: `Đã thử fallback (${GEMINI_MODELS.join(" -> ")}) nhưng Gemini đều báo lỗi: ${lastError}`,
+        error:
+          lastStatus === 504
+            ? TIMEOUT_FRIENDLY_ERROR
+            : `Đã thử fallback (${GEMINI_MODELS.join(" -> ")}) nhưng Gemini đều báo lỗi: ${lastError}`,
       }),
-      { status: lastStatus >= 400 ? 502 : 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      { status: lastStatus === 504 ? 504 : 502, headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );
   } catch (err) {
     return new Response(

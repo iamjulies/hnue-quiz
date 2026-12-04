@@ -101,16 +101,22 @@ export function buildCopyPastePrompt(params: GenerateQuizParams): string {
 
   return `${buildQuizSystemInstruction(params)}
 
-YÊU CẦU ĐẦU RA JSON (Chỉ trả về 1 mảng JSON thuần, không thêm lời bình luận):
+YÊU CẦU ĐỊNH DẠNG ĐẦU RA JSON (BẮT BUỘC TUÂN THỦ):
+- Xuất TOÀN BỘ kết quả vào DUY NHẤT 1 khối code block \`\`\`json ... \`\`\` (KHÔNG thêm bất kỳ lời chào, giải thích hay văn bản nào bên ngoài khối code block).
+- Trong mọi chuỗi JSON, BẮT BUỘC dùng dấu gạch chéo kép \\\\ cho toàn bộ lệnh LaTeX và Hóa học (VD: "$\\\\ce{H2SO4}$", "$$\\\\Delta G^\\\\circ = \\\\Delta H^\\\\circ - T\\\\Delta S^\\\\circ$$", "\\\\frac{a}{b}", "\\\\text{kJ}") để JSON hợp lệ 100%, không bị lỗi escape.
+
+Mẫu cấu trúc JSON:
+\`\`\`json
 [
   {
-    "content": "Nội dung câu hỏi (có thể dùng $\\\\ce{...}$ và LaTeX $...$)",
+    "content": "Nội dung câu hỏi (dùng $\\\\ce{...}$ và LaTeX $...$ với dấu gạch chéo kép)",
     "options": ["Phương án A", "Phương án B", "Phương án C", "Phương án D"],
     "correct_index": 0,
     "explanation": "Giải thích chi tiết đáp án đúng",
     "difficulty": "easy"
   }
 ]
+\`\`\`
 ${fileSection}
 NỘI DUNG TÀI LIỆU THAM KHẢO:
 ${
@@ -121,12 +127,212 @@ ${
 }`;
 }
 
-export function parseQuestionsFromRawJson(raw: string): DraftQuestion[] {
+const LATEX_N_COMMANDS =
+  /^(?:nu|neq|ne|nabla|newline|neg|notin|nless|ngtr|nleq|ngeq|nleftrightarrow|nRightarrow|nolimits|normalsize|natural|nsim|nmid|nparallel|nsubseteq)(?![a-zA-Z])/;
+
+/**
+ * Repairs unescaped LaTeX/chemistry backslashes (e.g. \ce, \Delta, \frac, \text, \rightarrow)
+ * and raw line breaks / trailing commas inside malformed JSON strings.
+ */
+export function repairMalformedJson(raw: string): string {
+  let out = '';
+  let inString = false;
+
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+
+    if (!inString) {
+      if (ch === '"') {
+        inString = true;
+      }
+      out += ch;
+      continue;
+    }
+
+    if (ch === '"') {
+      inString = false;
+      out += ch;
+      continue;
+    }
+
+    if (ch === '\r') {
+      if (raw[i + 1] === '\n') {
+        out += '\\n';
+        i++;
+      } else {
+        out += '\\r';
+      }
+      continue;
+    }
+
+    if (ch === '\n') {
+      out += '\\n';
+      continue;
+    }
+
+    if (ch === '\t') {
+      out += '\\t';
+      continue;
+    }
+
+    if (ch === '\\') {
+      const next = raw[i + 1];
+      if (next === undefined) {
+        out += '\\\\';
+        continue;
+      }
+
+      if (next === '"' || next === '\\' || next === '/') {
+        out += '\\' + next;
+        i++;
+        continue;
+      }
+
+      if (next === 'u' && /^[0-9a-fA-F]{4}$/.test(raw.slice(i + 2, i + 6))) {
+        out += raw.slice(i, i + 6);
+        i += 5;
+        continue;
+      }
+
+      if (next === 't' || next === 'f' || next === 'b') {
+        const afterNext = raw[i + 2];
+        // LaTeX commands like \text, \times, \to, \frac, \beta start with \t, \f, \b followed by a letter
+        if (afterNext && /[a-zA-Z]/.test(afterNext)) {
+          out += '\\\\' + next;
+        } else {
+          out += '\\' + next;
+        }
+        i++;
+        continue;
+      }
+
+      if (next === 'r') {
+        const afterNext = raw[i + 2];
+        // LaTeX commands like \rightarrow, \right, \rho
+        if (afterNext && /[a-zA-Z]/.test(afterNext)) {
+          out += '\\\\r';
+        } else {
+          out += '\\r';
+        }
+        i++;
+        continue;
+      }
+
+      if (next === 'n') {
+        if (LATEX_N_COMMANDS.test(raw.slice(i + 1))) {
+          out += '\\\\n';
+        } else {
+          out += '\\n';
+        }
+        i++;
+        continue;
+      }
+
+      // Any other backslash escape (\c, \D, \a, \s, \{, \}, etc.) -> escape the backslash
+      out += '\\\\' + next;
+      i++;
+      continue;
+    }
+
+    out += ch;
+  }
+
+  // Remove trailing commas outside strings: ,] or ,}
+  return stripTrailingCommas(out);
+}
+
+function stripTrailingCommas(text: string): string {
+  let result = '';
+  let inString = false;
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '"' && (i === 0 || text[i - 1] !== '\\')) {
+      inString = !inString;
+      result += ch;
+      continue;
+    }
+    if (!inString && ch === ',') {
+      let j = i + 1;
+      while (j < text.length && /\s/.test(text[j])) j++;
+      if (text[j] === ']' || text[j] === '}') {
+        continue;
+      }
+    }
+    result += ch;
+  }
+
+  return result;
+}
+
+function extractCompleteQuestionObjects(text: string): unknown[] {
+  const objects: unknown[] = [];
+  let inString = false;
+  let depth = 0;
+  let start = -1;
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inString) {
+      if (ch === '\\') {
+        i++;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+
+    if (ch === '"') {
+      inString = true;
+      continue;
+    }
+
+    if (ch === '{') {
+      if (depth === 0) start = i;
+      depth++;
+    } else if (ch === '}') {
+      if (depth > 0) depth--;
+      if (depth === 0 && start !== -1) {
+        const snippet = text.slice(start, i + 1);
+        start = -1;
+        // Skip outer wrapper object if it contains a nested questions array
+        if (snippet.includes('"questions"') && snippet.indexOf('{', 1) !== -1) {
+          const inner = extractCompleteQuestionObjects(snippet.slice(1, -1));
+          if (inner.length > 0) {
+            objects.push(...inner);
+            continue;
+          }
+        }
+        try {
+          const parsed = JSON.parse(snippet) as Record<string, unknown>;
+          if (parsed && (parsed.content || parsed.question) && Array.isArray(parsed.options)) {
+            objects.push(parsed);
+          }
+        } catch {
+          try {
+            const repaired = JSON.parse(repairMalformedJson(snippet)) as Record<string, unknown>;
+            if (repaired && (repaired.content || repaired.question) && Array.isArray(repaired.options)) {
+              objects.push(repaired);
+            }
+          } catch {
+            // ignore broken snippet
+          }
+        }
+      }
+    }
+  }
+
+  return objects;
+}
+
+function extractJsonCandidate(raw: string): string {
   let cleaned = raw.trim();
 
   const fenceMatch = cleaned.match(/```(?:json)?\s*([\s\S]*?)```/i);
   if (fenceMatch) {
     cleaned = fenceMatch[1].trim();
+  } else if (cleaned.startsWith('```')) {
+    cleaned = cleaned.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim();
   }
 
   const firstBracket = cleaned.indexOf('[');
@@ -143,7 +349,35 @@ export function parseQuestionsFromRawJson(raw: string): DraftQuestion[] {
     }
   }
 
-  const parsed: unknown = JSON.parse(cleaned);
+  return cleaned;
+}
+
+export function parseQuestionsFromRawJson(raw: string): DraftQuestion[] {
+  const cleaned = extractJsonCandidate(raw);
+
+  let parsed: unknown;
+  let lastParseErr: unknown = null;
+
+  try {
+    parsed = JSON.parse(cleaned);
+  } catch (err1) {
+    lastParseErr = err1;
+    try {
+      parsed = JSON.parse(repairMalformedJson(cleaned));
+    } catch (err2) {
+      lastParseErr = err2;
+      const recovered = extractCompleteQuestionObjects(cleaned);
+      if (recovered.length > 0) {
+        parsed = recovered;
+      } else {
+        const errMsg = lastParseErr instanceof Error ? lastParseErr.message : 'JSON không hợp lệ';
+        throw new Error(
+          `Không thể đọc dữ liệu JSON (${errMsg}). Hãy kiểm tra dấu ngoặc hoặc chọn "Sửa JSON tự động" nếu có API key.`,
+        );
+      }
+    }
+  }
+
   const list = Array.isArray(parsed)
     ? parsed
     : parsed && typeof parsed === 'object' && Array.isArray((parsed as { questions?: unknown[] }).questions)
@@ -221,6 +455,59 @@ function isInvalidApiKeyError(status: number, bodyText: string): boolean {
     bodyText.includes('API key not valid') ||
     bodyText.includes('API_KEY_HTTP_REFERRER_BLOCKED')
   );
+}
+
+/**
+ * Uses Gemini (if personal API key is configured) to salvage badly broken or truncated JSON.
+ */
+export async function repairJsonWithAI(rawJson: string): Promise<DraftQuestion[]> {
+  const apiKey = sanitizeApiKey(getPersonalGeminiKey());
+  if (!apiKey || !apiKey.startsWith('AIza')) {
+    throw new Error('Cần nhập Gemini API Key cá nhân trong Cài đặt để dùng tính năng nhờ AI sửa JSON.');
+  }
+
+  for (const model of GEMINI_MODELS) {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
+        apiKey,
+      )}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                {
+                  text: `Hãy sửa đoạn JSON câu hỏi trắc nghiệm bị lỗi cú pháp/escape dưới đây thành JSON chuẩn theo schema (giữ nguyên toàn bộ công thức hóa học \\ce{...} và LaTeX $...$):\n\n${rawJson.slice(
+                    0,
+                    30000,
+                  )}`,
+                },
+              ],
+            },
+          ],
+          generationConfig: {
+            temperature: 0,
+            responseMimeType: 'application/json',
+            responseSchema: GEMINI_RESPONSE_SCHEMA,
+          },
+        }),
+      },
+    );
+
+    if (!res.ok) continue;
+    const data = (await res.json()) as {
+      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+    };
+    const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (text) {
+      return parseQuestionsFromRawJson(text);
+    }
+  }
+
+  throw new Error('Không thể tự động sửa đoạn JSON này bằng AI.');
 }
 
 async function callGeminiDirect(
@@ -319,23 +606,51 @@ async function callGeminiDirect(
   throw new Error(`Đã thử lần lượt các model Gemini nhưng đều thất bại. Chi tiết: ${lastError}`);
 }
 
-async function extractEdgeFunctionErrorMessage(error: unknown): Promise<string> {
+function formatFriendlyTimeoutIf546(status: number | undefined, rawText: string): string | null {
+  if (
+    status === 546 ||
+    /WallClockTime|WORKER_RESOURCE_LIMIT|546/i.test(rawText)
+  ) {
+    return 'Edge Function của Supabase đã chạm giới hạn thời gian 150s (546 WORKER_RESOURCE_LIMIT) do tài liệu lớn hoặc AI phản hồi chậm. Hãy giảm số câu mỗi lần tạo (10–15 câu), tách nhỏ tệp PDF, hoặc nhập Gemini API Key cá nhân trong Cài đặt để chạy trực tiếp không qua Edge Function.';
+  }
+  return null;
+}
+
+export async function extractInvokeErrorMessage(error: unknown): Promise<string> {
   const errObj = error as { message?: string; context?: unknown } | null;
   const ctx = errObj?.context;
+  let httpStatus: number | undefined;
 
   if (ctx && typeof (ctx as Response).clone === 'function') {
+    const resp = ctx as Response;
+    httpStatus = resp.status;
     try {
-      const cloned = (ctx as Response).clone();
-      const json = (await cloned.json().catch(() => null)) as { error?: unknown; message?: unknown } | null;
-      if (json?.error) return String(json.error);
-      if (json?.message) return String(json.message);
+      const cloned = resp.clone();
+      const json = (await cloned.json().catch(() => null)) as {
+        error?: unknown;
+        msg?: unknown;
+        message?: unknown;
+      } | null;
 
-      const text = await (ctx as Response).text().catch(() => '');
+      const jsonText = json?.error ?? json?.msg ?? json?.message;
+      if (jsonText) {
+        const s = String(jsonText);
+        return formatFriendlyTimeoutIf546(httpStatus, s) || s;
+      }
+
+      const text = await resp.text().catch(() => '');
       if (text) {
+        const timeoutMsg = formatFriendlyTimeoutIf546(httpStatus, text);
+        if (timeoutMsg) return timeoutMsg;
+
         try {
-          const parsed = JSON.parse(text) as { error?: unknown; message?: unknown };
-          if (parsed?.error) return String(parsed.error);
-          if (parsed?.message) return String(parsed.message);
+          const parsed = JSON.parse(text) as {
+            error?: unknown;
+            msg?: unknown;
+            message?: unknown;
+          };
+          const pText = parsed?.error ?? parsed?.msg ?? parsed?.message;
+          if (pText) return String(pText);
         } catch {
           return text.slice(0, 260);
         }
@@ -344,15 +659,27 @@ async function extractEdgeFunctionErrorMessage(error: unknown): Promise<string> 
       // ignore context read failure
     }
   } else if (ctx && typeof ctx === 'object') {
-    const rec = ctx as { error?: unknown; message?: unknown };
-    if (rec.error) return String(rec.error);
-    if (rec.message) return String(rec.message);
+    const rec = ctx as { status?: number; error?: unknown; msg?: unknown; message?: unknown };
+    httpStatus = typeof rec.status === 'number' ? rec.status : undefined;
+    const objMsg = rec.error ?? rec.msg ?? rec.message;
+    if (objMsg) {
+      const s = String(objMsg);
+      return formatFriendlyTimeoutIf546(httpStatus, s) || s;
+    }
   } else if (typeof ctx === 'string' && ctx.trim()) {
-    return ctx.trim();
+    return formatFriendlyTimeoutIf546(httpStatus, ctx) || ctx.trim();
+  }
+
+  const fallback = errObj?.message || '';
+  const timeoutFromFallback = formatFriendlyTimeoutIf546(httpStatus, fallback);
+  if (timeoutFromFallback) return timeoutFromFallback;
+
+  if (httpStatus === 504) {
+    return 'AI xử lý tài liệu quá lâu (504). Hãy giảm số câu mỗi lần tạo (10–15 câu), chia nhỏ tài liệu, hoặc nhập Gemini API Key cá nhân trong Cài đặt để chạy trực tiếp.';
   }
 
   return (
-    errObj?.message ||
+    fallback ||
     'Không gọi được Edge Function AI chung. Bạn có thể nhập Gemini API Key cá nhân trong Cài đặt hoặc dùng tab Copy Prompt.'
   );
 }
@@ -371,7 +698,7 @@ export async function generateQuizWithAI(
   });
 
   if (error) {
-    const realMessage = await extractEdgeFunctionErrorMessage(error);
+    const realMessage = await extractInvokeErrorMessage(error);
     throw new Error(realMessage);
   }
 

@@ -7,10 +7,13 @@ import {
   Check,
   CheckCircle2,
   ClipboardCopy,
+  Download,
   Eye,
+  FileJson,
   FileText,
   FileUp,
   KeyRound,
+  Loader2,
   Plus,
   Save,
   Sparkles,
@@ -25,6 +28,7 @@ import {
   generateQuizWithAI,
   getPersonalGeminiKey,
   parseQuestionsFromRawJson,
+  repairJsonWithAI,
 } from '../lib/ai';
 import type { Course, Difficulty, DraftQuestion, Visibility } from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
@@ -97,12 +101,14 @@ export const CreateQuizPage: React.FC = () => {
   const [sourceText, setSourceText] = useState('');
   const [uploadedFiles, setUploadedFiles] = useState<UploadedFileItem[]>([]);
   const [generating, setGenerating] = useState(false);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [aiStatus, setAiStatus] = useState('');
   const [error, setError] = useState('');
 
   // Prompt copy-paste state
   const [copiedPrompt, setCopiedPrompt] = useState(false);
   const [rawJsonInput, setRawJsonInput] = useState('');
+  const [importingJson, setImportingJson] = useState(false);
 
   // Draft questions editor
   const [questions, setQuestions] = useState<DraftQuestion[]>([]);
@@ -110,6 +116,18 @@ export const CreateQuizPage: React.FC = () => {
   const [saving, setSaving] = useState(false);
 
   const personalKeyPresent = Boolean(getPersonalGeminiKey());
+
+  useEffect(() => {
+    if (!generating) {
+      setElapsedSeconds(0);
+      return;
+    }
+    setElapsedSeconds(0);
+    const id = window.setInterval(() => {
+      setElapsedSeconds((prev) => prev + 1);
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [generating]);
 
   useEffect(() => {
     supabase
@@ -333,16 +351,75 @@ export const CreateQuizPage: React.FC = () => {
     setTimeout(() => setCopiedPrompt(false), 2000);
   };
 
-  const handleImportJson = () => {
+  const handleImportJson = async (overrideRaw?: string) => {
+    const input = (overrideRaw ?? rawJsonInput).trim();
+    if (!input) {
+      setError('Vui lòng dán nội dung JSON hoặc chọn tệp .json để nhập câu hỏi.');
+      return;
+    }
     setError('');
+    setImportingJson(true);
     try {
-      const parsed = parseQuestionsFromRawJson(rawJsonInput);
+      let parsed: DraftQuestion[];
+      try {
+        parsed = parseQuestionsFromRawJson(input);
+      } catch (parseErr) {
+        if (getPersonalGeminiKey()) {
+          parsed = await repairJsonWithAI(input);
+        } else {
+          throw parseErr;
+        }
+      }
       setQuestions((prev) => [...prev, ...parsed]);
-      setRawJsonInput('');
+      if (!overrideRaw) setRawJsonInput('');
       setAiStatus(`Đã nhập thành công ${parsed.length} câu hỏi từ JSON!`);
     } catch (err) {
+      if (overrideRaw) setRawJsonInput(overrideRaw);
       setError(err instanceof Error ? err.message : 'JSON không đúng định dạng.');
+    } finally {
+      setImportingJson(false);
     }
+  };
+
+  const handleJsonFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const content = await file.text();
+      await handleImportJson(content);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không đọc được tệp .json.');
+    }
+  };
+
+  const handleExportJson = () => {
+    if (questions.length === 0) return;
+    const payload = {
+      title: title.trim() || `Bộ đề ${selectedCourseName}`,
+      description: description.trim(),
+      time_limit_minutes: timeLimit,
+      questions: questions.map(({ content, options, correct_index, explanation, difficulty: diff }) => ({
+        content,
+        options,
+        correct_index,
+        explanation,
+        difficulty: diff,
+      })),
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const safeName = (title.trim() || 'bo-de-hnue')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '');
+    a.href = url;
+    a.download = `${safeName || 'bo-de-hnue'}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   const addBlankQuestion = () => {
@@ -755,16 +832,39 @@ export const CreateQuizPage: React.FC = () => {
               </div>
 
               {activeTab === 'ai' ? (
-                <div className="flex justify-end">
-                  <button
-                    type="button"
-                    disabled={generating}
-                    onClick={handleGenerateAI}
-                    className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-emerald-600 px-5 py-2.5 text-sm font-bold text-white shadow-md transition hover:opacity-95 disabled:opacity-60"
-                  >
-                    <Wand2 className="h-4 w-4" />
-                    {generating ? 'AI đang đọc tài liệu & soạn đề...' : 'Tạo câu hỏi bằng Gemini AI'}
-                  </button>
+                <div className="space-y-3">
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      disabled={generating}
+                      onClick={handleGenerateAI}
+                      className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-emerald-600 px-5 py-2.5 text-sm font-bold text-white shadow-md transition hover:opacity-95 disabled:opacity-70"
+                    >
+                      {generating ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Wand2 className="h-4 w-4" />
+                      )}
+                      {generating
+                        ? `Đang phân tích tài liệu & soạn đề... (${elapsedSeconds}s)`
+                        : 'Tạo câu hỏi bằng Gemini AI'}
+                    </button>
+                  </div>
+
+                  {generating && (
+                    <div className="flex items-start gap-3 rounded-2xl border border-indigo-200 bg-indigo-50/70 p-4 text-xs text-indigo-900 dark:border-indigo-900/60 dark:bg-indigo-950/30 dark:text-indigo-200">
+                      <Loader2 className="mt-0.5 h-5 w-5 shrink-0 animate-spin text-indigo-600 dark:text-indigo-400" />
+                      <div className="space-y-1">
+                        <div className="font-bold">
+                          AI đang xử lý tài liệu ({elapsedSeconds}s)...
+                        </div>
+                        <p className="text-indigo-700/90 dark:text-indigo-300/90">
+                          Tài liệu PDF hoặc nhiều trang có thể mất 20–60 giây để đọc công thức hóa học
+                          và biên soạn câu hỏi chuẩn danh pháp IUPAC. Vui lòng không đóng tab này.
+                        </p>
+                      </div>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950">
@@ -798,7 +898,7 @@ export const CreateQuizPage: React.FC = () => {
 
                   <div className="space-y-2 pt-2">
                     <span className="block text-xs font-bold text-slate-700 dark:text-slate-200">
-                      Bước 2: Dán đoạn JSON kết quả AI trả về vào đây
+                      Bước 2: Dán đoạn JSON kết quả AI trả về hoặc chọn tệp .json từ máy
                     </span>
                     <textarea
                       rows={4}
@@ -807,13 +907,27 @@ export const CreateQuizPage: React.FC = () => {
                       placeholder='[{"content": "...", "options": ["...", "...", "...", "..."], "correct_index": 0, "explanation": "..."}]'
                       className="w-full rounded-xl border border-slate-300 bg-white p-3 font-mono text-xs dark:border-slate-700 dark:bg-slate-900"
                     />
-                    <button
-                      type="button"
-                      onClick={handleImportJson}
-                      className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700"
-                    >
-                      Nhập danh sách câu hỏi từ JSON
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={importingJson}
+                        onClick={() => handleImportJson()}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
+                      >
+                        {importingJson && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                        {importingJson ? 'Đang xử lý JSON...' : 'Nhập danh sách câu hỏi từ JSON'}
+                      </button>
+                      <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800">
+                        <FileJson className="h-3.5 w-3.5 text-indigo-500" />
+                        Chọn file .json
+                        <input
+                          type="file"
+                          accept=".json,application/json"
+                          onChange={handleJsonFileUpload}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
                   </div>
                 </div>
               )}
@@ -849,7 +963,15 @@ export const CreateQuizPage: React.FC = () => {
           <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">
             Danh sách câu hỏi ({questions.length} câu)
           </h2>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={questions.length === 0}
+              onClick={handleExportJson}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              <Download className="h-4 w-4" /> Tải đề .json
+            </button>
             <button
               type="button"
               onClick={addBlankQuestion}
