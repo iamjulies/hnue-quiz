@@ -117,12 +117,20 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
   }
 
   lines.push(
-    'QUY TẮC THIẾT KẾ 4 PHƯƠNG ÁN TRẮC NGHIỆM (BẮT BUỘC):',
+    'QUY TẮC THIẾT KẾ 4 PHƯƠNG ÁN TRẮC NGHIỆM CHỐNG ĐOÁN MÒ & CHUẨN SƯ PHẠM (BẮT BUỘC):',
     '- Độ dài, văn phong và cấu trúc ngữ pháp của cả 4 phương án A, B, C, D PHẢI tương đương nhau (chênh lệch độ dài giữa các phương án không quá 20–30%).',
     '- TUYỆT ĐỐI KHÔNG viết đáp án đúng dài hơn hoặc chi tiết hơn hẳn 3 phương án nhiễu; không nhồi lời giải thích hay mệnh đề phụ chứng minh vào trong nội dung phương án (mọi giải thích chỉ đặt ở trường "explanation").',
+    '- CẤM TUYỆT ĐỐI dùng các phương án gộp hoặc phụ thuộc thứ tự như "Tất cả đều đúng", "Tất cả đều sai", "Cả A và B đều đúng", "Cả B và C...", "Không có phương án nào đúng" (để tương thích hoàn toàn khi hệ thống trộn thứ tự đáp án).',
+    '- KHÔNG lạm dụng các từ tuyệt đối ("luôn luôn", "tất cả", "duy nhất", "mọi", "không bao giờ", "hoàn toàn") làm dấu hiệu nhận biết phương án nhiễu; nếu cần đánh giá tính khái quát, phải cài đặt cân đối về ngữ khí giữa các lựa chọn.',
+    '- KHÔNG copy nguyên văn cụm từ khóa đặc trưng ở câu dẫn vào riêng đáp án đúng; hãy diễn đạt lại (paraphrase) theo bản chất khoa học hoặc dùng từ khóa tương đương xuất hiện đồng đều ở nhiều phương án để chống chọn theo mặt chữ.',
+    '- Khi câu hỏi có 2 vế hoặc 2 yếu tố trở lên, ưu tiên thiết kế 4 phương án theo ma trận đối xứng 2x2 (VD: tăng–tăng, tăng–giảm, giảm–tăng, giảm–giảm; hoặc đúng–đúng, đúng–sai, sai–đúng, sai–sai) để tránh loại trừ 1 chiều.',
+    '- Với câu hỏi lý thuyết tổng hợp, có thể xen kẽ dạng cho 4 nhận định đánh số (1), (2), (3), (4) trong câu dẫn rồi hỏi số lượng nhận định đúng hoặc tổ hợp các nhận định đúng (VD: "(1), (3)"), nhưng chỉ dùng tối đa khoảng 20% tổng số câu hỏi và giữ độ khó vừa sức, rõ ràng, chuẩn ra đề ĐH / Bộ GD&ĐT.',
     isChem
-      ? '- Các phương án nhiễu phải hợp lý về mặt khoa học (dựa trên lỗi sai thường gặp của sinh viên như nhầm hệ số cân bằng, ngược dấu nhiệt động học ΔH/ΔG/ΔS, nhầm cơ chế phản ứng, nhầm danh pháp IUPAC).'
-      : '- Các phương án nhiễu phải hợp lý về mặt học thuật của đúng chuyên ngành (dựa trên lỗi tư duy, khái niệm dễ nhầm lẫn hoặc sai sót tính toán thường gặp của người học).',
+      ? '- Với câu tính toán và bài tập định lượng, tạo 3 phương án nhiễu từ các lỗi sai thực tế phổ biến (quên đổi đơn vị, nhầm hệ số cân bằng/tỉ lệ mol, ngược dấu nhiệt động học ΔH/ΔG/ΔS, tính theo chất dư thay vì chất hết) và BẮT BUỘC giữ đồng nhất định dạng biểu diễn, đơn vị và số chữ số thập phân ở cả 4 phương án.'
+      : '- Với câu tính toán hoặc định lượng (nếu có), tạo 3 phương án nhiễu từ các lỗi sai phổ biến (quên đổi đơn vị, nhầm hệ số, ngược dấu, sai công thức biến đổi) và BẮT BUỘC giữ đồng nhất định dạng biểu diễn, đơn vị và số chữ số thập phân ở cả 4 phương án.',
+    isChem
+      ? '- Các phương án nhiễu lý thuyết phải hợp lý về mặt khoa học (nhầm cơ chế phản ứng, nhầm xu hướng biến thiên tính chất, nhầm danh pháp IUPAC) nhưng vừa sức, không đánh đố vụn vặt.'
+      : '- Các phương án nhiễu lý thuyết phải hợp lý về mặt học thuật của đúng chuyên ngành (dựa trên lỗi tư duy hoặc khái niệm dễ nhầm lẫn của người học) nhưng vừa sức, không đánh đố vụn vặt.',
     '- Phân bố ngẫu nhiên "correct_index" đều giữa 0, 1, 2, 3 trong toàn bộ bộ câu hỏi (không dồn đáp án đúng vào một vị trí cố định).',
   );
 
