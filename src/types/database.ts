@@ -89,6 +89,7 @@ export interface Attempt {
   correct_count: number;
   total_questions: number;
   duration_seconds: number;
+  tab_switch_count?: number;
   completed_at: string;
   profile?: Profile | null;
   quiz?: Quiz | null;

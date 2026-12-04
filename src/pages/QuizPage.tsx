@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -10,6 +10,7 @@ import {
   Clock,
   Copy,
   Edit3,
+  EyeOff,
   Flag,
   FlaskConical,
   HelpCircle,
@@ -17,6 +18,7 @@ import {
   RotateCcw,
   Sparkles,
   Trophy,
+  X,
   XCircle,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
@@ -27,6 +29,53 @@ import { MathChemRenderer } from '../components/MathChemRenderer';
 interface PreparedQuestion extends Question {
   /** Permutation array: displayIndex -> originalIndex */
   optionOrder: number[];
+}
+
+interface QuizDraft {
+  quizId: string;
+  mode: QuizMode;
+  questionOrders: Array<{ id: string; optionOrder: number[] }>;
+  currentIndex: number;
+  answers: Record<string, number>;
+  flagged: Record<string, boolean>;
+  secondsLeft: number;
+  elapsedSeconds: number;
+  tabSwitchCount: number;
+  savedAt: string;
+}
+
+function getDraftKey(quizId: string): string {
+  return `hnue-quiz-draft-${quizId}`;
+}
+
+function loadDraft(quizId: string): QuizDraft | null {
+  try {
+    const raw = localStorage.getItem(getDraftKey(quizId));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as QuizDraft;
+    if (!parsed || parsed.quizId !== quizId || !Array.isArray(parsed.questionOrders)) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function saveDraft(draft: QuizDraft): void {
+  try {
+    localStorage.setItem(getDraftKey(draft.quizId), JSON.stringify(draft));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function clearDraft(quizId: string): void {
+  try {
+    localStorage.removeItem(getDraftKey(quizId));
+  } catch {
+    // ignore storage errors
+  }
 }
 
 function shuffleArray<T>(arr: T[]): T[] {
@@ -65,8 +114,12 @@ export const QuizPage: React.FC = () => {
   const [flagged, setFlagged] = useState<Record<string, boolean>>({});
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [tabSwitchCount, setTabSwitchCount] = useState(0);
+  const [tabWarning, setTabWarning] = useState<string | null>(null);
+  const [pendingDraft, setPendingDraft] = useState<QuizDraft | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const wasHiddenRef = useRef(false);
 
   // Report modal/inline
   const [reportingId, setReportingId] = useState<string | null>(null);
@@ -100,6 +153,19 @@ export const QuizPage: React.FC = () => {
       const qs = (qsRes.data as Question[]) || [];
       setRawQuestions(qs);
       setLeaderboard((lbRes.data as Attempt[]) || []);
+
+      if (quizId && qs.length > 0) {
+        const saved = loadDraft(quizId);
+        if (saved && saved.questionOrders.length > 0) {
+          const qMap = new Set(qs.map((item) => item.id));
+          const validCount = saved.questionOrders.filter((o) => qMap.has(o.id)).length;
+          if (validCount > 0) {
+            setPendingDraft(saved);
+          } else {
+            clearDraft(quizId);
+          }
+        }
+      }
 
       if (user && qs.length > 0) {
         const qIds = qs.map((q) => q.id);
@@ -169,6 +235,108 @@ export const QuizPage: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [secondsLeft, phase, mode]);
 
+  // Warn user before leaving/reloading page while quiz is running
+  useEffect(() => {
+    if (phase !== 'running') return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [phase]);
+
+  // Auto-save progress draft to localStorage while running
+  useEffect(() => {
+    if (phase !== 'running' || !quizId || sessionQuestions.length === 0) return;
+    saveDraft({
+      quizId,
+      mode,
+      questionOrders: sessionQuestions.map((q) => ({ id: q.id, optionOrder: q.optionOrder })),
+      currentIndex,
+      answers,
+      flagged,
+      secondsLeft,
+      elapsedSeconds,
+      tabSwitchCount,
+      savedAt: new Date().toISOString(),
+    });
+  }, [
+    phase,
+    quizId,
+    mode,
+    sessionQuestions,
+    currentIndex,
+    answers,
+    flagged,
+    secondsLeft,
+    elapsedSeconds,
+    tabSwitchCount,
+  ]);
+
+  // Track tab switches / window minimization in exam mode
+  useEffect(() => {
+    if (phase !== 'running' || mode !== 'exam') {
+      wasHiddenRef.current = false;
+      return;
+    }
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        wasHiddenRef.current = true;
+        setTabSwitchCount((prev) => prev + 1);
+      } else if (document.visibilityState === 'visible' && wasHiddenRef.current) {
+        wasHiddenRef.current = false;
+        setTabSwitchCount((latest) => {
+          setTabWarning(
+            `Phát hiện bạn vừa rời tab hoặc ẩn cửa sổ thi (tổng ${latest} lần). Số lần chuyển tab sẽ được lưu kèm kết quả.`,
+          );
+          return latest;
+        });
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+  }, [phase, mode]);
+
+  const restoreSavedDraft = () => {
+    if (!pendingDraft || rawQuestions.length === 0) return;
+    const byId = new Map(rawQuestions.map((q) => [q.id, q]));
+    const restoredQuestions: PreparedQuestion[] = [];
+    for (const item of pendingDraft.questionOrders) {
+      const base = byId.get(item.id);
+      if (!base) continue;
+      const validOrder =
+        Array.isArray(item.optionOrder) && item.optionOrder.length === base.options.length
+          ? item.optionOrder
+          : base.options.map((_, i) => i);
+      restoredQuestions.push({ ...base, optionOrder: validOrder });
+    }
+    if (restoredQuestions.length === 0) {
+      if (quizId) clearDraft(quizId);
+      setPendingDraft(null);
+      return;
+    }
+
+    setMode(pendingDraft.mode);
+    setSessionQuestions(restoredQuestions);
+    setCurrentIndex(Math.min(pendingDraft.currentIndex || 0, restoredQuestions.length - 1));
+    setAnswers(pendingDraft.answers || {});
+    setFlagged(pendingDraft.flagged || {});
+    setSecondsLeft(pendingDraft.secondsLeft ?? (quiz?.time_limit_minutes || 20) * 60);
+    setElapsedSeconds(pendingDraft.elapsedSeconds || 0);
+    setTabSwitchCount(pendingDraft.tabSwitchCount || 0);
+    setTabWarning(null);
+    setPendingDraft(null);
+    setPhase('running');
+  };
+
+  const discardSavedDraft = () => {
+    if (quizId) clearDraft(quizId);
+    setPendingDraft(null);
+  };
+
   const startSession = (chosenMode: QuizMode, customSubset?: Question[]) => {
     if (!quiz) return;
     let pool = customSubset || rawQuestions;
@@ -177,6 +345,9 @@ export const QuizPage: React.FC = () => {
       pool = rawQuestions.filter((q) => wrongQuestionIds.has(q.id));
     }
     if (pool.length === 0) return;
+
+    clearDraft(quiz.id);
+    setPendingDraft(null);
 
     const orderedQuestions = quiz.shuffle_questions ? shuffleArray(pool) : [...pool];
     const prepared: PreparedQuestion[] = orderedQuestions.map((q) => {
@@ -193,6 +364,8 @@ export const QuizPage: React.FC = () => {
     setAnswers({});
     setFlagged({});
     setElapsedSeconds(0);
+    setTabSwitchCount(0);
+    setTabWarning(null);
     setSecondsLeft((quiz.time_limit_minutes || 20) * 60);
     setPhase('running');
   };
@@ -219,6 +392,11 @@ export const QuizPage: React.FC = () => {
     if (submitting || phase !== 'running') return;
     setSubmitting(true);
     setPhase('result');
+    setTabWarning(null);
+    if (quiz) clearDraft(quiz.id);
+    setPendingDraft(null);
+
+    const finalTabSwitches = mode === 'exam' ? tabSwitchCount : 0;
 
     if (user && quiz) {
       try {
@@ -232,6 +410,7 @@ export const QuizPage: React.FC = () => {
             correct_count: correctCount,
             total_questions: sessionQuestions.length,
             duration_seconds: elapsedSeconds,
+            tab_switch_count: finalTabSwitches,
           })
           .select('*')
           .single();
@@ -324,8 +503,48 @@ export const QuizPage: React.FC = () => {
 
   // ==================== LOBBY SCREEN ====================
   if (phase === 'lobby') {
+    const draftAnswered = pendingDraft ? Object.keys(pendingDraft.answers || {}).length : 0;
     return (
       <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
+        {pendingDraft && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200">
+            <div className="space-y-0.5">
+              <div className="font-bold">
+                Phát hiện bài làm dở chưa nộp (
+                {pendingDraft.mode === 'exam'
+                  ? 'Thi thử'
+                  : pendingDraft.mode === 'study'
+                    ? 'Ôn tập'
+                    : 'Ôn câu sai'}
+                )
+              </div>
+              <p className="text-xs text-amber-800 dark:text-amber-300">
+                Đã chọn {draftAnswered}/{pendingDraft.questionOrders.length} câu
+                {pendingDraft.mode === 'exam'
+                  ? ` • Còn ${formatDuration(pendingDraft.secondsLeft)}`
+                  : ''}
+                . Lưu tự động lúc {new Date(pendingDraft.savedAt).toLocaleTimeString('vi-VN')}.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={discardSavedDraft}
+                className="rounded-xl border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 dark:border-amber-700 dark:bg-slate-900 dark:text-amber-200"
+              >
+                Xóa nháp
+              </button>
+              <button
+                type="button"
+                onClick={restoreSavedDraft}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-4 py-1.5 text-xs font-bold text-white hover:bg-amber-600"
+              >
+                <Play className="h-3.5 w-3.5" /> Khôi phục làm tiếp
+              </button>
+            </div>
+          </div>
+        )}
+
         <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8 dark:border-slate-800 dark:bg-slate-900">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="space-y-2">
@@ -481,7 +700,8 @@ export const QuizPage: React.FC = () => {
                     <th className="py-2.5 pr-3">Lớp</th>
                     <th className="py-2.5 pr-3">Điểm (hệ 10)</th>
                     <th className="py-2.5 pr-3">Số câu đúng</th>
-                    <th className="py-2.5">Thời gian</th>
+                    <th className="py-2.5 pr-3">Thời gian</th>
+                    <th className="py-2.5">Chuyển tab</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -502,7 +722,18 @@ export const QuizPage: React.FC = () => {
                       <td className="py-3 pr-3 text-slate-600 dark:text-slate-300">
                         {row.correct_count}/{row.total_questions}
                       </td>
-                      <td className="py-3 text-slate-500">{formatDuration(row.duration_seconds)}</td>
+                      <td className="py-3 pr-3 text-slate-500">{formatDuration(row.duration_seconds)}</td>
+                      <td className="py-3">
+                        {row.mode !== 'exam' ? (
+                          <span className="text-xs text-slate-400">—</span>
+                        ) : (row.tab_switch_count ?? 0) > 0 ? (
+                          <span className="rounded-md bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-700 dark:bg-amber-950/50 dark:text-amber-300">
+                            {row.tab_switch_count} lần
+                          </span>
+                        ) : (
+                          <span className="text-xs text-emerald-600 dark:text-emerald-400">0 lần</span>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -548,6 +779,22 @@ export const QuizPage: React.FC = () => {
               <div className="text-xs font-medium text-slate-500">Thời gian</div>
             </div>
           </div>
+
+          {mode === 'exam' && (
+            <div className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3.5 py-1 text-xs font-semibold text-slate-600 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300">
+              <EyeOff className="h-3.5 w-3.5 text-slate-400" />
+              Số lần chuyển tab trong lúc thi:{' '}
+              <span
+                className={
+                  tabSwitchCount > 0
+                    ? 'font-bold text-amber-600 dark:text-amber-400'
+                    : 'font-bold text-emerald-600 dark:text-emerald-400'
+                }
+              >
+                {tabSwitchCount} lần
+              </span>
+            </div>
+          )}
 
           {!user && (
             <p className="mt-4 text-xs text-amber-600 dark:text-amber-400">
@@ -683,21 +930,31 @@ export const QuizPage: React.FC = () => {
           </h1>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           <div className="rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
             Đã làm: {answeredCount}/{sessionQuestions.length}
           </div>
           {mode === 'exam' && (
-            <div
-              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 font-mono text-xs font-bold ${
-                secondsLeft < 120
-                  ? 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300'
-                  : 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
-              }`}
-            >
-              <Clock className="h-3.5 w-3.5" />
-              {formatDuration(secondsLeft)}
-            </div>
+            <>
+              <div
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 font-mono text-xs font-bold ${
+                  secondsLeft < 120
+                    ? 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300'
+                    : 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
+                }`}
+              >
+                <Clock className="h-3.5 w-3.5" />
+                {formatDuration(secondsLeft)}
+              </div>
+              {tabSwitchCount > 0 && (
+                <div
+                  title="Số lần chuyển tab hoặc ẩn cửa sổ trong bài thi"
+                  className="inline-flex items-center gap-1 rounded-xl bg-amber-100 px-2.5 py-1.5 text-xs font-bold text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
+                >
+                  <EyeOff className="h-3.5 w-3.5" /> {tabSwitchCount}
+                </div>
+              )}
+            </>
           )}
           <button
             type="button"
@@ -708,6 +965,23 @@ export const QuizPage: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {tabWarning && (
+        <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+            <span>{tabWarning}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setTabWarning(null)}
+            className="rounded-lg p-1 hover:bg-amber-200/60 dark:hover:bg-amber-900/50"
+            title="Đóng thông báo"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Main Question Card */}

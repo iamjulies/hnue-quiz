@@ -95,6 +95,7 @@ Deno.serve(async (req: Request) => {
         ? "NGUYÊN TẮC BÁM SÁT TÀI LIỆU (BẮT BUỘC): Phải bám sát tuyệt đối nội dung trong các tệp đính kèm và văn bản được cung cấp; ưu tiên phản ứng, số liệu, hằng số, định nghĩa có trong tài liệu. Không tự bịa kiến thức ngoài luồng nếu tài liệu đã nêu."
         : "",
       "QUY TẮC DANH PHÁP HÓA HỌC (BẮT BUỘC): Bắt buộc dùng danh pháp IUPAC chuẩn quốc tế theo CT GDPT 2018 và giáo trình Hóa học hiện hành (VD: ethanoic acid, propan-2-ol, propanone, potassium permanganate, iron(II) sulfate, sulfuric acid, sodium hydroxide, copper, oxygen, hydrogen, benzene, ethanal). Không dùng tên phiên âm cũ.",
+      "QUY TẮC THIẾT KẾ 4 PHƯƠNG ÁN (BẮT BUỘC): Độ dài, văn phong và cấu trúc ngữ pháp của cả 4 phương án A, B, C, D PHẢI tương đương nhau (chênh lệch độ dài không quá 20–30%). TUYỆT ĐỐI KHÔNG viết đáp án đúng dài hơn hoặc chi tiết hơn hẳn 3 phương án nhiễu; không nhồi lời giải thích vào phương án (chỉ đặt ở explanation). Phương án nhiễu phải hợp lý về khoa học (nhầm hệ số, ngược dấu nhiệt động học, nhầm cơ chế, nhầm danh pháp IUPAC). Phân bố ngẫu nhiên correct_index đều giữa 0, 1, 2, 3.",
       `Mọi công thức hóa học phải dùng mhchem dạng $${bs}ce{...}$ và công thức toán dùng LaTeX $...$ hoặc $$...$$.`,
       "Không ghi tiền tố A. B. C. D. trong options. Có giải thích chi tiết trong explanation.",
     ]
