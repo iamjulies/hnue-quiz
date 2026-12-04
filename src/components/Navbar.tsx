@@ -55,11 +55,10 @@ export const Navbar: React.FC = () => {
 
   const navItems = [
     { to: '/homepage', label: 'Trang chủ', icon: FlaskConical },
-    { to: '/courses', label: 'Kho đề & Học phần', icon: BookOpen },
+    { to: '/courses', label: 'Kho đề', icon: BookOpen },
     { to: '/notes', label: 'Lý thuyết', icon: Sparkles },
     { to: '/create', label: 'Tạo đề AI', icon: PlusCircle },
-    { to: '/leaderboard', label: 'Bảng xếp hạng', icon: Trophy },
-    { to: '/user/profile', label: 'Hồ sơ & Thống kê', icon: LayoutDashboard },
+    { to: '/leaderboard', label: 'Xếp hạng', icon: Trophy },
   ];
 
   const displayName = profile?.full_name?.trim() || user?.email?.split('@')[0] || 'Thành viên';
@@ -81,13 +80,13 @@ export const Navbar: React.FC = () => {
                   FREE
                 </span>
               </div>
-              <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              <p className="hidden text-[11px] font-medium text-slate-500 sm:block dark:text-slate-400">
                 Ôn thi trắc nghiệm • ĐHSP Hà Nội
               </p>
             </div>
           </Link>
 
-          <nav className="hidden items-center gap-1 lg:flex">
+          <nav className="hidden items-center gap-1 xl:flex">
             {navItems.map((item) => {
               const Icon = item.icon;
               return (
@@ -95,7 +94,7 @@ export const Navbar: React.FC = () => {
                   key={item.to}
                   to={item.to}
                   className={({ isActive }) =>
-                    `inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition xl:text-sm ${
+                    `inline-flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-sm font-semibold transition ${
                       isActive
                         ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
                         : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-900 dark:hover:text-white'
@@ -109,15 +108,15 @@ export const Navbar: React.FC = () => {
             })}
           </nav>
 
-          <div className="flex items-center gap-2">
-            <form onSubmit={handleJoinCode} className="relative hidden md:block">
+          <div className="flex shrink-0 items-center gap-2">
+            <form onSubmit={handleJoinCode} className="relative hidden xl:block">
               <Hash className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
               <input
                 type="text"
                 value={shareCode}
                 onChange={(e) => setShareCode(e.target.value)}
-                placeholder="Mã đề (VD: CHEM01)"
-                className="w-36 rounded-xl border border-slate-200 bg-slate-50 py-1.5 pr-2.5 pl-7 text-xs font-medium text-slate-900 uppercase outline-none transition focus:w-44 focus:border-indigo-500 focus:bg-white dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100 dark:focus:bg-slate-950"
+                placeholder="Mã đề..."
+                className="w-24 rounded-xl border border-slate-200 bg-slate-50 py-1.5 pr-2.5 pl-7 text-xs font-medium text-slate-900 uppercase outline-none transition-all focus:w-32 focus:border-indigo-500 focus:bg-white dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100 dark:focus:bg-slate-950"
               />
               {codeError && (
                 <span className="absolute top-full right-0 mt-1 rounded-lg bg-rose-600 px-2 py-1 text-[11px] text-white shadow">
@@ -169,7 +168,7 @@ export const Navbar: React.FC = () => {
             ) : (
               <Link
                 to="/login"
-                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700"
+                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700"
               >
                 <LogIn className="h-3.5 w-3.5" />
                 Đăng nhập
@@ -179,7 +178,7 @@ export const Navbar: React.FC = () => {
             <button
               type="button"
               onClick={() => setMobileOpen((o) => !o)}
-              className="rounded-xl border border-slate-200 p-2 text-slate-600 lg:hidden dark:border-slate-800 dark:text-slate-300"
+              className="rounded-xl border border-slate-200 p-2 text-slate-600 xl:hidden dark:border-slate-800 dark:text-slate-300"
             >
               {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
             </button>
@@ -187,7 +186,7 @@ export const Navbar: React.FC = () => {
         </div>
 
         {mobileOpen && (
-          <div className="border-t border-slate-200 bg-white px-4 py-3 lg:hidden dark:border-slate-800 dark:bg-slate-950">
+          <div className="border-t border-slate-200 bg-white px-4 py-3 xl:hidden dark:border-slate-800 dark:bg-slate-950">
             {user && (
               <Link
                 to="/user/profile"
@@ -240,6 +239,20 @@ export const Navbar: React.FC = () => {
                   </NavLink>
                 );
               })}
+              <NavLink
+                to="/user/profile"
+                onClick={() => setMobileOpen(false)}
+                className={({ isActive }) =>
+                  `flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-medium ${
+                    isActive
+                      ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
+                      : 'text-slate-700 dark:text-slate-300'
+                  }`
+                }
+              >
+                <LayoutDashboard className="h-4 w-4" />
+                Hồ sơ & Thống kê
+              </NavLink>
               {user && (
                 <button
                   type="button"
