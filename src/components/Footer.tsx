@@ -93,7 +93,7 @@ export const Footer: React.FC = () => {
         </div>
 
         <div className="mt-8 border-t border-slate-200/80 pt-5 text-center text-xs text-slate-500 dark:border-slate-800/80 dark:text-slate-400">
-          Copyright © 2026 HNUE Quiz • Phát triển bởi @iamjulies. All rights reserved.
+          Copyright © 2026 HNUE Quiz • Phát triển bởi @iamjulies. All rights reserved. • build.{__BUILD_NUMBER__}
         </div>
       </div>
     </footer>
