@@ -20,33 +20,47 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const loadProfile = useCallback(async (uid: string, fallbackName?: string) => {
-    const { data, error } = await supabase
-      .from('profiles')
-      .select('*')
-      .eq('id', uid)
-      .maybeSingle();
-
-    if (!error && data) {
-      setProfile(data as Profile);
-      return;
-    }
-
-    if (!data) {
-      const defaultName = fallbackName || 'Thành viên';
-      const { data: created } = await supabase
+  const loadProfile = useCallback(
+    async (
+      uid: string,
+      fallbackName?: string,
+      metadata?: { school?: string; faculty?: string; student_class?: string },
+    ) => {
+      const { data, error } = await supabase
         .from('profiles')
-        .upsert(
-          { id: uid, full_name: defaultName, student_class: '', school: '', bio: '' },
-          { onConflict: 'id' },
-        )
         .select('*')
+        .eq('id', uid)
         .maybeSingle();
-      if (created) {
-        setProfile(created as Profile);
+
+      if (!error && data) {
+        setProfile(data as Profile);
+        return;
       }
-    }
-  }, []);
+
+      if (!data) {
+        const defaultName = fallbackName || 'Thành viên';
+        const { data: created } = await supabase
+          .from('profiles')
+          .upsert(
+            {
+              id: uid,
+              full_name: defaultName,
+              student_class: metadata?.student_class?.trim() || '',
+              faculty: metadata?.faculty?.trim() || '',
+              school: metadata?.school?.trim() || '',
+              bio: '',
+            },
+            { onConflict: 'id' },
+          )
+          .select('*')
+          .maybeSingle();
+        if (created) {
+          setProfile(created as Profile);
+        }
+      }
+    },
+    [],
+  );
 
   const refreshProfile = useCallback(async () => {
     if (user) {
@@ -62,9 +76,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setSession(data.session);
       setUser(data.session?.user ?? null);
       if (data.session?.user) {
+        const meta = data.session.user.user_metadata as
+          | { full_name?: string; school?: string; faculty?: string; student_class?: string }
+          | undefined;
         loadProfile(
           data.session.user.id,
-          data.session.user.user_metadata?.full_name || data.session.user.email?.split('@')[0],
+          meta?.full_name || data.session.user.email?.split('@')[0],
+          meta,
         ).finally(() => {
           if (active) setLoading(false);
         });
@@ -79,9 +97,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setSession(nextSession);
       setUser(nextSession?.user ?? null);
       if (nextSession?.user) {
+        const meta = nextSession.user.user_metadata as
+          | { full_name?: string; school?: string; faculty?: string; student_class?: string }
+          | undefined;
         loadProfile(
           nextSession.user.id,
-          nextSession.user.user_metadata?.full_name || nextSession.user.email?.split('@')[0],
+          meta?.full_name || nextSession.user.email?.split('@')[0],
+          meta,
         );
       } else {
         setProfile(null);

@@ -7,58 +7,128 @@ export function getInitials(name: string): string {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
-/**
- * Compresses and center-crops an image file to a lightweight square data URL (< 40KB)
- * so it can be stored directly in `profiles.avatar_url` without needing Storage buckets.
- */
-export async function resizeImageToDataUrl(file: File): Promise<string> {
+export const AVATAR_PREVIEW_PX = 224;
+export const AVATAR_EXPORT_PX = 192;
+
+export function loadImageFile(file: File): Promise<{ img: HTMLImageElement; objectUrl: string }> {
   if (!file.type.startsWith('image/')) {
-    throw new Error('Vui lòng chọn tệp hình ảnh (PNG, JPG, WebP...).');
+    return Promise.reject(new Error('Vui lòng chọn tệp hình ảnh (PNG, JPG, WebP...).'));
   }
   if (file.size > 10 * 1024 * 1024) {
-    throw new Error('Ảnh gốc quá lớn (tối đa 10MB).');
+    return Promise.reject(new Error('Ảnh gốc quá lớn (tối đa 10MB).'));
   }
 
   const objectUrl = URL.createObjectURL(file);
-  try {
-    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const image = new Image();
-      image.onload = () => resolve(image);
-      image.onerror = () => reject(new Error('Không thể đọc tệp ảnh này.'));
-      image.src = objectUrl;
-    });
-
-    const side = Math.min(img.naturalWidth || img.width, img.naturalHeight || img.height);
-    const sx = Math.max(0, ((img.naturalWidth || img.width) - side) / 2);
-    const sy = Math.max(0, ((img.naturalHeight || img.height) - side) / 2);
-
-    const attemptEncode = (targetPx: number, mime: string, quality: number): string => {
-      const canvas = document.createElement('canvas');
-      canvas.width = targetPx;
-      canvas.height = targetPx;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) throw new Error('Trình duyệt không hỗ trợ xử lý ảnh Canvas.');
-      ctx.drawImage(img, sx, sy, side, side, 0, 0, targetPx, targetPx);
-      return canvas.toDataURL(mime, quality);
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve({ img: image, objectUrl });
+    image.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      reject(new Error('Không thể đọc tệp ảnh này.'));
     };
+    image.src = objectUrl;
+  });
+}
 
-    const attempts: Array<[number, string, number]> = [
-      [160, 'image/webp', 0.82],
-      [160, 'image/jpeg', 0.82],
-      [140, 'image/jpeg', 0.72],
-      [120, 'image/jpeg', 0.65],
-    ];
+function getEffectiveImageSize(
+  img: HTMLImageElement,
+  rotationDeg: number,
+): { effW: number; effH: number } {
+  const iw = img.naturalWidth || img.width || 1;
+  const ih = img.naturalHeight || img.height || 1;
+  const rotated = ((rotationDeg % 180) + 180) % 180 !== 0;
+  return rotated ? { effW: ih, effH: iw } : { effW: iw, effH: ih };
+}
 
-    for (const [px, mime, q] of attempts) {
-      const dataUrl = attemptEncode(px, mime, q);
-      // Approximate base64 byte size
-      const byteSize = Math.ceil((dataUrl.length * 3) / 4);
-      if (byteSize <= 40 * 1024 && dataUrl.startsWith(`data:${mime}`)) {
-        return dataUrl;
-      }
+export function clampAvatarOffset(
+  img: HTMLImageElement,
+  opts: { zoom: number; rotationDeg: number; offsetX: number; offsetY: number; previewSize?: number },
+): { offsetX: number; offsetY: number } {
+  const previewSize = opts.previewSize ?? AVATAR_PREVIEW_PX;
+  const { effW, effH } = getEffectiveImageSize(img, opts.rotationDeg);
+  const coverScale = Math.max(previewSize / effW, previewSize / effH);
+  const drawW = effW * coverScale * opts.zoom;
+  const drawH = effH * coverScale * opts.zoom;
+  const maxPanX = Math.max(0, (drawW - previewSize) / 2);
+  const maxPanY = Math.max(0, (drawH - previewSize) / 2);
+
+  return {
+    offsetX: Math.min(maxPanX, Math.max(-maxPanX, opts.offsetX)),
+    offsetY: Math.min(maxPanY, Math.max(-maxPanY, opts.offsetY)),
+  };
+}
+
+export function renderTransformedAvatarCanvas(
+  ctx: CanvasRenderingContext2D,
+  size: number,
+  img: HTMLImageElement,
+  opts: { zoom: number; rotationDeg: number; offsetX: number; offsetY: number; previewSize?: number },
+): void {
+  const previewSize = opts.previewSize ?? AVATAR_PREVIEW_PX;
+  const iw = img.naturalWidth || img.width || 1;
+  const ih = img.naturalHeight || img.height || 1;
+  const { effW, effH } = getEffectiveImageSize(img, opts.rotationDeg);
+  const coverScale = Math.max(size / effW, size / effH);
+  const ratio = size / previewSize;
+
+  ctx.clearRect(0, 0, size, size);
+  ctx.save();
+  ctx.translate(size / 2 + opts.offsetX * ratio, size / 2 + opts.offsetY * ratio);
+  ctx.rotate((opts.rotationDeg * Math.PI) / 180);
+  const drawScale = coverScale * opts.zoom;
+  ctx.scale(drawScale, drawScale);
+  ctx.drawImage(img, -iw / 2, -ih / 2, iw, ih);
+  ctx.restore();
+}
+
+/**
+ * Exports a user-cropped, zoomed, rotated circular avatar at 192x192px (< 45KB).
+ */
+export function exportCroppedAvatarDataUrl(
+  img: HTMLImageElement,
+  opts: { zoom: number; rotationDeg: number; offsetX: number; offsetY: number; previewSize?: number },
+): string {
+  const attemptEncode = (mime: string, quality: number): string => {
+    const canvas = document.createElement('canvas');
+    canvas.width = AVATAR_EXPORT_PX;
+    canvas.height = AVATAR_EXPORT_PX;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Trình duyệt không hỗ trợ xử lý ảnh Canvas.');
+    renderTransformedAvatarCanvas(ctx, AVATAR_EXPORT_PX, img, opts);
+    return canvas.toDataURL(mime, quality);
+  };
+
+  const attempts: Array<[string, number]> = [
+    ['image/webp', 0.86],
+    ['image/jpeg', 0.86],
+    ['image/jpeg', 0.74],
+    ['image/jpeg', 0.6],
+  ];
+
+  for (const [mime, q] of attempts) {
+    const dataUrl = attemptEncode(mime, q);
+    const byteSize = Math.ceil((dataUrl.length * 3) / 4);
+    if (byteSize <= 45 * 1024 && dataUrl.startsWith(`data:${mime}`)) {
+      return dataUrl;
     }
+  }
 
-    return attemptEncode(112, 'image/jpeg', 0.6);
+  return attemptEncode('image/jpeg', 0.5);
+}
+
+/**
+ * Compresses and center-crops an image file to a lightweight 192x192 data URL
+ * so it can be stored directly in `profiles.avatar_url` without needing Storage buckets.
+ */
+export async function resizeImageToDataUrl(file: File): Promise<string> {
+  const { img, objectUrl } = await loadImageFile(file);
+  try {
+    return exportCroppedAvatarDataUrl(img, {
+      zoom: 1,
+      rotationDeg: 0,
+      offsetX: 0,
+      offsetY: 0,
+    });
   } finally {
     URL.revokeObjectURL(objectUrl);
   }

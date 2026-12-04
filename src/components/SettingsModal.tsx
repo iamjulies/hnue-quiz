@@ -1,14 +1,19 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
-  KeyRound,
-  Save,
-  User,
-  X,
+  AlertTriangle,
+  Check,
   CheckCircle2,
   ExternalLink,
-  AlertTriangle,
-  Upload,
+  KeyRound,
+  Move,
+  RotateCcw,
+  RotateCw,
+  Save,
   Trash2,
+  Upload,
+  User,
+  X,
+  ZoomIn,
 } from 'lucide-react';
 import {
   getPersonalGeminiKey,
@@ -18,11 +23,27 @@ import {
 } from '../lib/ai';
 import { useAuth } from '../lib/auth';
 import { supabase } from '../lib/supabase';
-import { resizeImageToDataUrl, UserAvatar } from './UserAvatar';
+import {
+  AVATAR_PREVIEW_PX,
+  clampAvatarOffset,
+  exportCroppedAvatarDataUrl,
+  loadImageFile,
+  renderTransformedAvatarCanvas,
+  UserAvatar,
+} from './UserAvatar';
 
 interface SettingsModalProps {
   open: boolean;
   onClose: () => void;
+}
+
+interface AvatarCropSession {
+  img: HTMLImageElement;
+  objectUrl: string;
+  zoom: number;
+  rotationDeg: number;
+  offsetX: number;
+  offsetY: number;
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) => {
@@ -30,26 +51,60 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
   const [apiKey, setApiKey] = useState('');
   const [fullName, setFullName] = useState('');
   const [school, setSchool] = useState('');
+  const [faculty, setFaculty] = useState('');
   const [studentClass, setStudentClass] = useState('');
   const [bio, setBio] = useState('');
   const [avatarUrl, setAvatarUrl] = useState('');
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [avatarError, setAvatarError] = useState<string | null>(null);
+  const [cropSession, setCropSession] = useState<AvatarCropSession | null>(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+
+  const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const dragOriginRef = useRef<{
+    pointerId: number;
+    clientX: number;
+    clientY: number;
+    originX: number;
+    originY: number;
+  } | null>(null);
+
+  const closeCropper = () => {
+    setCropSession((prev) => {
+      if (prev?.objectUrl) URL.revokeObjectURL(prev.objectUrl);
+      return null;
+    });
+  };
 
   useEffect(() => {
     if (open) {
       setApiKey(getPersonalGeminiKey());
       setFullName(profile?.full_name || '');
       setSchool(profile?.school || '');
+      setFaculty(profile?.faculty || '');
       setStudentClass(profile?.student_class || '');
       setBio(profile?.bio || '');
       setAvatarUrl(profile?.avatar_url || '');
       setAvatarError(null);
       setMessage(null);
+    } else {
+      closeCropper();
     }
   }, [open, profile]);
+
+  useEffect(() => {
+    if (!cropSession || !previewCanvasRef.current) return;
+    const ctx = previewCanvasRef.current.getContext('2d');
+    if (!ctx) return;
+    renderTransformedAvatarCanvas(ctx, AVATAR_PREVIEW_PX, cropSession.img, {
+      zoom: cropSession.zoom,
+      rotationDeg: cropSession.rotationDeg,
+      offsetX: cropSession.offsetX,
+      offsetY: cropSession.offsetY,
+      previewSize: AVATAR_PREVIEW_PX,
+    });
+  }, [cropSession]);
 
   if (!open) return null;
 
@@ -68,10 +123,92 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
     setAvatarError(null);
     setAvatarBusy(true);
     try {
-      const compressed = await resizeImageToDataUrl(file);
-      setAvatarUrl(compressed);
+      const { img, objectUrl } = await loadImageFile(file);
+      setCropSession((prev) => {
+        if (prev?.objectUrl) URL.revokeObjectURL(prev.objectUrl);
+        return {
+          img,
+          objectUrl,
+          zoom: 1,
+          rotationDeg: 0,
+          offsetX: 0,
+          offsetY: 0,
+        };
+      });
     } catch (err) {
-      setAvatarError(err instanceof Error ? err.message : 'Không thể xử lý ảnh đại diện.');
+      setAvatarError(err instanceof Error ? err.message : 'Không thể đọc tệp ảnh đại diện.');
+    } finally {
+      setAvatarBusy(false);
+    }
+  };
+
+  const updateCropTransform = (patch: Partial<Pick<AvatarCropSession, 'zoom' | 'rotationDeg' | 'offsetX' | 'offsetY'>>) => {
+    setCropSession((prev) => {
+      if (!prev) return null;
+      const nextZoom = patch.zoom ?? prev.zoom;
+      const nextRot = patch.rotationDeg ?? prev.rotationDeg;
+      const clamped = clampAvatarOffset(prev.img, {
+        zoom: nextZoom,
+        rotationDeg: nextRot,
+        offsetX: patch.offsetX ?? prev.offsetX,
+        offsetY: patch.offsetY ?? prev.offsetY,
+        previewSize: AVATAR_PREVIEW_PX,
+      });
+      return {
+        ...prev,
+        zoom: nextZoom,
+        rotationDeg: nextRot,
+        offsetX: clamped.offsetX,
+        offsetY: clamped.offsetY,
+      };
+    });
+  };
+
+  const handleCropPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!cropSession) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragOriginRef.current = {
+      pointerId: e.pointerId,
+      clientX: e.clientX,
+      clientY: e.clientY,
+      originX: cropSession.offsetX,
+      originY: cropSession.offsetY,
+    };
+  };
+
+  const handleCropPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const drag = dragOriginRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    const dx = e.clientX - drag.clientX;
+    const dy = e.clientY - drag.clientY;
+    updateCropTransform({
+      offsetX: drag.originX + dx,
+      offsetY: drag.originY + dy,
+    });
+  };
+
+  const handleCropPointerEnd = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (dragOriginRef.current?.pointerId === e.pointerId) {
+      dragOriginRef.current = null;
+    }
+  };
+
+  const handleApplyCrop = () => {
+    if (!cropSession) return;
+    setAvatarError(null);
+    setAvatarBusy(true);
+    try {
+      const dataUrl = exportCroppedAvatarDataUrl(cropSession.img, {
+        zoom: cropSession.zoom,
+        rotationDeg: cropSession.rotationDeg,
+        offsetX: cropSession.offsetX,
+        offsetY: cropSession.offsetY,
+        previewSize: AVATAR_PREVIEW_PX,
+      });
+      setAvatarUrl(dataUrl);
+      closeCropper();
+    } catch (err) {
+      setAvatarError(err instanceof Error ? err.message : 'Không thể cắt và nén ảnh đại diện.');
     } finally {
       setAvatarBusy(false);
     }
@@ -93,6 +230,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
               id: user.id,
               full_name: fullName.trim() || user.email?.split('@')[0] || 'Thành viên',
               school: school.trim(),
+              faculty: faculty.trim(),
               student_class: studentClass.trim(),
               bio: bio.trim(),
               avatar_url: avatarUrl.trim(),
@@ -136,52 +274,157 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
                 Hồ sơ cá nhân & Ảnh đại diện
               </div>
 
-              {/* Avatar Controls */}
-              <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3 sm:flex-row sm:items-center dark:border-slate-800 dark:bg-slate-900">
-                <UserAvatar src={avatarUrl} name={previewName} size="lg" />
-                <div className="min-w-0 flex-1 space-y-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:text-indigo-300 dark:hover:bg-indigo-950">
-                      <Upload className="h-3.5 w-3.5" />
-                      {avatarBusy ? 'Đang nén ảnh...' : 'Tải ảnh từ máy'}
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={handleAvatarUpload}
-                        className="hidden"
+              {/* Avatar Controls or Interactive Canvas Cropper */}
+              {cropSession ? (
+                <div className="space-y-3 rounded-xl border border-indigo-200 bg-white p-4 dark:border-indigo-900/60 dark:bg-slate-900">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="inline-flex items-center gap-1.5 font-bold text-indigo-700 dark:text-indigo-300">
+                      <Move className="h-3.5 w-3.5" /> Kéo ảnh để căn giữa vòng tròn
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCropSession((prev) =>
+                          prev
+                            ? { ...prev, zoom: 1, rotationDeg: 0, offsetX: 0, offsetY: 0 }
+                            : null,
+                        )
+                      }
+                      className="text-[11px] font-semibold text-slate-500 hover:text-indigo-600 dark:text-slate-400"
+                    >
+                      Đặt lại
+                    </button>
+                  </div>
+
+                  <div className="flex justify-center">
+                    <div
+                      className="relative overflow-hidden rounded-2xl bg-slate-950 shadow-inner select-none"
+                      style={{ width: AVATAR_PREVIEW_PX, height: AVATAR_PREVIEW_PX }}
+                    >
+                      <canvas
+                        ref={previewCanvasRef}
+                        width={AVATAR_PREVIEW_PX}
+                        height={AVATAR_PREVIEW_PX}
+                        onPointerDown={handleCropPointerDown}
+                        onPointerMove={handleCropPointerMove}
+                        onPointerUp={handleCropPointerEnd}
+                        onPointerCancel={handleCropPointerEnd}
+                        className="h-full w-full cursor-grab touch-none active:cursor-grabbing"
                       />
-                    </label>
-                    {avatarUrl && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setAvatarUrl('');
-                          setAvatarError(null);
-                        }}
-                        className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2.5 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:border-rose-900/60 dark:text-rose-400 dark:hover:bg-rose-950/40"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" /> Xóa avatar
-                      </button>
+                      {/* Circular Mask Overlay */}
+                      <div className="pointer-events-none absolute inset-0 rounded-full border-2 border-white/95 shadow-[0_0_0_999px_rgba(2,6,23,0.62)]" />
+                    </div>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    <div className="flex items-center gap-3">
+                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 dark:text-slate-300">
+                        <ZoomIn className="h-3.5 w-3.5 text-indigo-500" />
+                        Zoom
+                      </span>
+                      <input
+                        type="range"
+                        min={1}
+                        max={3}
+                        step={0.05}
+                        value={cropSession.zoom}
+                        onChange={(e) => updateCropTransform({ zoom: Number(e.target.value) })}
+                        className="h-1.5 flex-1 cursor-pointer accent-indigo-600"
+                      />
+                      <span className="w-9 text-right font-mono text-xs font-bold text-slate-600 dark:text-slate-300">
+                        {cropSession.zoom.toFixed(1)}x
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateCropTransform({ rotationDeg: cropSession.rotationDeg - 90 })
+                          }
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" /> Xoay trái 90°
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateCropTransform({ rotationDeg: cropSession.rotationDeg + 90 })
+                          }
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800"
+                        >
+                          <RotateCw className="h-3.5 w-3.5" /> Xoay phải 90°
+                        </button>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={closeCropper}
+                          className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                        >
+                          Hủy
+                        </button>
+                        <button
+                          type="button"
+                          disabled={avatarBusy}
+                          onClick={handleApplyCrop}
+                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
+                        >
+                          <Check className="h-3.5 w-3.5" /> Áp dụng ảnh
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3 sm:flex-row sm:items-center dark:border-slate-800 dark:bg-slate-900">
+                  <UserAvatar src={avatarUrl} name={previewName} size="lg" />
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:text-indigo-300 dark:hover:bg-indigo-950">
+                        <Upload className="h-3.5 w-3.5" />
+                        {avatarBusy ? 'Đang nạp ảnh...' : 'Tải ảnh từ máy'}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={handleAvatarUpload}
+                          className="hidden"
+                        />
+                      </label>
+                      {avatarUrl && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAvatarUrl('');
+                            setAvatarError(null);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2.5 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:border-rose-900/60 dark:text-rose-400 dark:hover:bg-rose-950/40"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" /> Xóa avatar
+                        </button>
+                      )}
+                    </div>
+                    <input
+                      type="text"
+                      value={avatarUrl.startsWith('data:image/') ? '' : avatarUrl}
+                      onChange={(e) => setAvatarUrl(e.target.value)}
+                      placeholder={
+                        avatarUrl.startsWith('data:image/')
+                          ? 'Đã áp dụng ảnh 192×192 nén từ máy (dán URL mới để thay thế)'
+                          : 'Hoặc dán link ảnh URL (https://...)'
+                      }
+                      className="w-full rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
+                    />
+                    {avatarError && (
+                      <p className="text-[11px] font-medium text-rose-600 dark:text-rose-400">
+                        {avatarError}
+                      </p>
                     )}
                   </div>
-                  <input
-                    type="text"
-                    value={avatarUrl.startsWith('data:image/') ? '' : avatarUrl}
-                    onChange={(e) => setAvatarUrl(e.target.value)}
-                    placeholder={
-                      avatarUrl.startsWith('data:image/')
-                        ? 'Đã nạp ảnh nén từ máy (dán URL mới để thay thế)'
-                        : 'Hoặc dán link ảnh URL (https://...)'
-                    }
-                    className="w-full rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
-                  />
-                  {avatarError && (
-                    <p className="text-[11px] font-medium text-rose-600 dark:text-rose-400">
-                      {avatarError}
-                    </p>
-                  )}
                 </div>
-              </div>
+              )}
 
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
@@ -195,7 +438,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
                   className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                 />
               </div>
-              <div className="grid gap-3 sm:grid-cols-2">
+
+              <div className="grid gap-3 sm:grid-cols-3">
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
                     Trường / Đơn vị (tùy chọn)
@@ -210,17 +454,30 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
-                    Lớp / Ngành học (tùy chọn)
+                    Khoa / Ngành (tùy chọn)
+                  </label>
+                  <input
+                    type="text"
+                    value={faculty}
+                    onChange={(e) => setFaculty(e.target.value)}
+                    placeholder="VD: Khoa Hóa học"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+                    Lớp / Khóa (tùy chọn)
                   </label>
                   <input
                     type="text"
                     value={studentClass}
                     onChange={(e) => setStudentClass(e.target.value)}
-                    placeholder="VD: K73A - Sư phạm Hóa"
+                    placeholder="VD: K76K"
                     className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                   />
                 </div>
               </div>
+
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
                   Giới thiệu ngắn (tùy chọn)
@@ -288,7 +545,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
             </button>
             <button
               type="submit"
-              disabled={saving || avatarBusy}
+              disabled={saving || avatarBusy || Boolean(cropSession)}
               className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
             >
               <Save className="h-4 w-4" />

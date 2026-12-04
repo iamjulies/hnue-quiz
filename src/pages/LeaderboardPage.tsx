@@ -15,6 +15,7 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 import { filterVisibleCourses } from '../lib/courses';
 import { getCourseColor } from '../lib/courseColors';
+import { formatProfileAffiliation } from '../lib/profile';
 import type { Course, Profile } from '../types/database';
 import { UserAvatar } from '../components/UserAvatar';
 
@@ -154,7 +155,7 @@ export const LeaderboardPage: React.FC = () => {
         supabase
           .from('attempts')
           .select(
-            'id, quiz_id, user_id, score, correct_count, total_questions, duration_seconds, profile:profiles(id, full_name, student_class, school, avatar_url), quiz:quizzes!inner(id, course_id, visibility)',
+            'id, quiz_id, user_id, score, correct_count, total_questions, duration_seconds, profile:profiles(id, full_name, student_class, faculty, school, avatar_url), quiz:quizzes!inner(id, course_id, visibility)',
           )
           .eq('quiz.visibility', 'public')
           .limit(5000),
@@ -471,7 +472,7 @@ export const LeaderboardPage: React.FC = () => {
                 }
 
                 const name = entry.profile?.full_name?.trim() || 'Thành viên';
-                const sub = entry.profile?.student_class || entry.profile?.school || '';
+                const sub = formatProfileAffiliation(entry.profile);
                 const cardStyle = isFirst
                   ? 'border-amber-300/90 bg-gradient-to-b from-amber-50/95 via-white to-white shadow-[0_10px_30px_-8px_rgba(251,191,36,0.35)] dark:border-amber-500/60 dark:from-amber-950/45 dark:via-slate-900 dark:to-slate-900'
                   : isSecond
@@ -587,7 +588,7 @@ export const LeaderboardPage: React.FC = () => {
                     <tr className="border-b border-slate-200 text-xs text-slate-500 dark:border-slate-800">
                       <th className="py-2.5 pr-3">Hạng</th>
                       <th className="py-2.5 pr-3">Thành viên</th>
-                      <th className="py-2.5 pr-3">Lớp / Trường</th>
+                      <th className="py-2.5 pr-3">Lớp / Khoa / Trường</th>
                       <th className="py-2.5 pr-3">Số đề đã làm</th>
                       <th className="py-2.5 pr-3">Điểm TB</th>
                       <th className="py-2.5 text-right">Tổng XP</th>
@@ -623,7 +624,7 @@ export const LeaderboardPage: React.FC = () => {
                             </Link>
                           </td>
                           <td className="py-3 pr-3 text-slate-500 dark:text-slate-400">
-                            {entry.profile?.student_class || entry.profile?.school || '—'}
+                            {formatProfileAffiliation(entry.profile) || '—'}
                           </td>
                           <td className="py-3 pr-3 font-medium text-slate-700 dark:text-slate-300">
                             {entry.quizzesCompleted}

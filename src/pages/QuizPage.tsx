@@ -27,6 +27,7 @@ import {
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 import { getCourseColor } from '../lib/courseColors';
+import { formatProfileAffiliation } from '../lib/profile';
 import { useQuizSession } from '../lib/quizSession';
 import type { Attempt, Question, Quiz, QuizMode, QuizRating } from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
@@ -168,7 +169,7 @@ export const QuizPage: React.FC = () => {
         supabase.from('questions').select('*').eq('quiz_id', quizId).order('order_index'),
         supabase
           .from('attempts')
-          .select('*, profile:profiles(id, full_name, student_class, school, avatar_url)')
+          .select('*, profile:profiles(id, full_name, student_class, faculty, school, avatar_url)')
           .eq('quiz_id', quizId)
           .order('score', { ascending: false })
           .order('duration_seconds', { ascending: true })
@@ -517,7 +518,7 @@ export const QuizPage: React.FC = () => {
           // Refresh leaderboard
           const { data: lbRes } = await supabase
             .from('attempts')
-            .select('*, profile:profiles(id, full_name, student_class, school, avatar_url)')
+            .select('*, profile:profiles(id, full_name, student_class, faculty, school, avatar_url)')
             .eq('quiz_id', quiz.id)
             .order('score', { ascending: false })
             .order('duration_seconds', { ascending: true })
@@ -843,7 +844,7 @@ export const QuizPage: React.FC = () => {
                         </Link>
                       </td>
                       <td className="py-3 pr-3 text-slate-500">
-                        {row.profile?.student_class || row.profile?.school || '—'}
+                        {formatProfileAffiliation(row.profile) || '—'}
                       </td>
                       <td className="py-3 pr-3 font-extrabold text-indigo-600 dark:text-indigo-400">
                         {Number(row.score).toFixed(2)}

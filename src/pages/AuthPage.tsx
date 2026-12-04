@@ -4,6 +4,7 @@ import {
   Lock,
   Mail,
   User,
+  BookOpen,
   GraduationCap,
   Building2,
   AlertCircle,
@@ -17,6 +18,7 @@ export const AuthPage: React.FC = () => {
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [school, setSchool] = useState('');
+  const [faculty, setFaculty] = useState('');
   const [studentClass, setStudentClass] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -48,6 +50,7 @@ export const AuthPage: React.FC = () => {
             data: {
               full_name: fullName.trim() || email.split('@')[0] || 'Thành viên',
               school: school.trim(),
+              faculty: faculty.trim(),
               student_class: studentClass.trim(),
             },
             emailRedirectTo: `${window.location.origin}/hnue-quiz/#/homepage`,
@@ -173,7 +176,23 @@ export const AuthPage: React.FC = () => {
 
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">
-                  Lớp / Ngành học (tùy chọn)
+                  Khoa / Ngành (tùy chọn)
+                </label>
+                <div className="relative">
+                  <BookOpen className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    value={faculty}
+                    onChange={(e) => setFaculty(e.target.value)}
+                    placeholder="VD: Khoa Hóa học"
+                    className="w-full rounded-xl border border-slate-300 bg-slate-50 py-2.5 pr-3 pl-9 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">
+                  Lớp / Khóa (tùy chọn)
                 </label>
                 <div className="relative">
                   <GraduationCap className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -181,7 +200,7 @@ export const AuthPage: React.FC = () => {
                     type="text"
                     value={studentClass}
                     onChange={(e) => setStudentClass(e.target.value)}
-                    placeholder="VD: K73A - Sư phạm Hóa"
+                    placeholder="VD: K76K"
                     className="w-full rounded-xl border border-slate-300 bg-slate-50 py-2.5 pr-3 pl-9 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
                   />
                 </div>

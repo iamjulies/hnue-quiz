@@ -3,7 +3,6 @@ import { Link, useLocation, useParams } from 'react-router-dom';
 import {
   Atom,
   BookOpen,
-  Building2,
   Calendar,
   Clock,
   FlaskConical,
@@ -17,6 +16,7 @@ import {
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 import { getCourseColor } from '../lib/courseColors';
+import { formatProfileAffiliation } from '../lib/profile';
 import type { Profile, Quiz, StudyNote } from '../types/database';
 import { UserAvatar } from '../components/UserAvatar';
 import { MathChemRenderer } from '../components/MathChemRenderer';
@@ -157,6 +157,7 @@ export const PublicProfilePage: React.FC = () => {
 
   const isSelf = user?.id === profile.id;
   const displayName = profile.full_name?.trim() || 'Thành viên';
+  const affiliation = formatProfileAffiliation(profile);
   const joinedDate = new Date(profile.created_at).toLocaleDateString('vi-VN');
 
   return (
@@ -177,16 +178,10 @@ export const PublicProfilePage: React.FC = () => {
               </h1>
 
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
-                {profile.school && (
-                  <span className="inline-flex items-center gap-1 font-medium text-slate-700 dark:text-slate-300">
-                    <Building2 className="h-3.5 w-3.5 text-indigo-500" />
-                    {profile.school}
-                  </span>
-                )}
-                {profile.student_class && (
-                  <span className="inline-flex items-center gap-1 font-medium text-slate-700 dark:text-slate-300">
-                    <GraduationCap className="h-3.5 w-3.5 text-emerald-500" />
-                    {profile.student_class}
+                {affiliation && (
+                  <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300">
+                    <GraduationCap className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                    {affiliation}
                   </span>
                 )}
                 <span className="inline-flex items-center gap-1">
