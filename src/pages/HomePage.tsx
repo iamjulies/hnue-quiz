@@ -87,20 +87,20 @@ export const HomePage: React.FC = () => {
   };
 
   return (
-    <div className="mx-auto max-w-7xl space-y-12 px-4 py-8 sm:px-6">
+    <div className="mx-auto max-w-7xl space-y-12 px-4 py-6 sm:px-6 sm:py-8">
       {/* Hero Banner (LetQA-inspired clean & academic HNUE ChemHub) */}
-      <section className="relative overflow-hidden rounded-3xl border border-slate-200/80 bg-gradient-to-br from-indigo-600 via-blue-700 to-emerald-600 p-7 text-white shadow-xl sm:p-10 dark:border-slate-800">
+      <section className="relative overflow-hidden rounded-3xl border border-slate-200/80 bg-gradient-to-br from-indigo-600 via-blue-700 to-emerald-600 p-5 text-white shadow-xl sm:p-10 dark:border-slate-800">
         <div className="pointer-events-none absolute -top-20 -right-20 h-72 w-72 rounded-full bg-white/10 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-24 left-1/3 h-64 w-64 rounded-full bg-emerald-400/20 blur-3xl" />
 
-        <div className="relative z-10 grid items-center gap-8 lg:grid-cols-12">
-          <div className="space-y-5 lg:col-span-7">
-            <div className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3.5 py-1 text-xs font-semibold backdrop-blur-xs">
-              <GraduationCap className="h-4 w-4 text-emerald-300" />
-              HNUE Quiz • Trường Đại học Sư phạm Hà Nội
+        <div className="relative z-10 grid items-center gap-6 sm:gap-8 lg:grid-cols-12">
+          <div className="min-w-0 space-y-5 lg:col-span-7">
+            <div className="inline-flex max-w-full items-center gap-2 rounded-full bg-white/15 px-3.5 py-1 text-xs font-semibold backdrop-blur-xs">
+              <GraduationCap className="h-4 w-4 shrink-0 text-emerald-300" />
+              <span className="truncate">HNUE Quiz • Trường Đại học Sư phạm Hà Nội</span>
             </div>
 
-            <h1 className="text-3xl leading-tight font-extrabold tracking-tight sm:text-4xl lg:text-5xl">
+            <h1 className="text-2xl leading-tight font-extrabold tracking-tight sm:text-4xl lg:text-5xl">
               Ôn Thi Trắc Nghiệm ĐHSP Hà Nội{' '}
               <span className="text-emerald-200">Miễn Phí & Không Giới Hạn</span>
             </h1>
@@ -113,7 +113,7 @@ export const HomePage: React.FC = () => {
             </p>
 
             <form onSubmit={handleSearchSubmit} className="flex max-w-xl flex-col gap-2.5 sm:flex-row">
-              <div className="relative flex-1">
+              <div className="relative min-w-0 flex-1">
                 <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
                 <input
                   type="text"
@@ -125,7 +125,7 @@ export const HomePage: React.FC = () => {
               </div>
               <button
                 type="submit"
-                className="inline-flex items-center justify-center gap-2 rounded-2xl bg-emerald-400 px-5 py-3 text-sm font-bold text-slate-950 shadow-lg transition hover:bg-emerald-300"
+                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-2xl bg-emerald-400 px-5 py-3 text-sm font-bold text-slate-950 shadow-lg transition hover:bg-emerald-300"
               >
                 Tìm kiếm <ArrowRight className="h-4 w-4" />
               </button>
@@ -134,37 +134,37 @@ export const HomePage: React.FC = () => {
             <div className="flex flex-wrap gap-3 pt-1">
               <Link
                 to="/create"
-                className="inline-flex items-center gap-2 rounded-xl bg-white/15 px-4 py-2.5 text-sm font-semibold text-white backdrop-blur-xs transition hover:bg-white/25"
+                className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/20 px-4 py-2.5 text-sm font-semibold text-white shadow-xs backdrop-blur-xs transition hover:bg-white/30"
               >
-                <Wand2 className="h-4 w-4 text-emerald-300" />
+                <Wand2 className="h-4 w-4 shrink-0 text-emerald-200" />
                 Tạo đề từ tài liệu bằng AI
               </Link>
               <Link
                 to="/notes"
-                className="inline-flex items-center gap-2 rounded-xl bg-white/15 px-4 py-2.5 text-sm font-semibold text-white backdrop-blur-xs transition hover:bg-white/25"
+                className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/15 px-4 py-2.5 text-sm font-semibold text-white backdrop-blur-xs transition hover:bg-white/25"
               >
-                <BookOpen className="h-4 w-4 text-amber-200" />
+                <BookOpen className="h-4 w-4 shrink-0 text-amber-200" />
                 Kho tóm tắt lý thuyết
               </Link>
             </div>
           </div>
 
           {/* Live Chemistry LaTeX Preview Card */}
-          <div className="lg:col-span-5">
-            <div className="rounded-2xl border border-white/20 bg-white/95 p-5 text-slate-900 shadow-2xl dark:bg-slate-900/95 dark:text-slate-100">
-              <div className="mb-3 flex items-center justify-between text-xs font-semibold text-indigo-600 dark:text-indigo-400">
+          <div className="min-w-0 lg:col-span-5">
+            <div className="rounded-2xl border border-white/20 bg-white/95 p-4 text-slate-900 shadow-2xl sm:p-5 dark:bg-slate-900/95 dark:text-slate-100">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-indigo-600 dark:text-indigo-400">
                 <span className="inline-flex items-center gap-1.5">
-                  <Sparkles className="h-4 w-4" /> Hiển thị chuẩn Hóa học & LaTeX
+                  <Sparkles className="h-4 w-4 shrink-0" /> Hiển thị chuẩn Hóa học & LaTeX
                 </span>
                 <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
                   KaTeX + mhchem
                 </span>
               </div>
-              <div className="space-y-3 text-sm">
-                <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-950">
+              <div className="space-y-3 text-xs sm:text-sm">
+                <div className="max-w-full overflow-x-auto rounded-xl bg-slate-50 p-3 text-xs sm:text-sm dark:bg-slate-950">
                   <MathChemRenderer content="Cân bằng: $\ce{2KMnO4 + 16HCl -> 2KCl + 2MnCl2 + 5Cl2 ^ + 8H2O}$" />
                 </div>
-                <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-950">
+                <div className="max-w-full overflow-x-auto rounded-xl bg-slate-50 p-3 text-xs sm:text-sm dark:bg-slate-950">
                   <MathChemRenderer content="Nhiệt động học: $$\Delta G^\circ = \Delta H^\circ - T\Delta S^\circ = -RT\ln K$$" />
                 </div>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
