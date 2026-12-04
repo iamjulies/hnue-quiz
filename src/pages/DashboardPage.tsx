@@ -36,6 +36,7 @@ import {
 import { formatProfileAffiliation } from '../lib/profile';
 import type { Attempt, Question, Quiz } from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
+import { FollowListModal } from '../components/FollowListModal';
 import { SettingsModal } from '../components/SettingsModal';
 import { UserAvatar } from '../components/UserAvatar';
 
@@ -64,6 +65,8 @@ interface DashboardCachePayload {
   attempts: Attempt[];
   myQuizzes: Quiz[];
   wrongItems: WrongQuestionItem[];
+  followersCount: number;
+  followingCount: number;
 }
 
 export const DashboardPage: React.FC = () => {
@@ -83,6 +86,13 @@ export const DashboardPage: React.FC = () => {
   const [myQuizzes, setMyQuizzes] = useState<Quiz[]>(
     () => initialDashboardCache?.data.myQuizzes ?? [],
   );
+  const [followersCount, setFollowersCount] = useState<number>(
+    () => initialDashboardCache?.data.followersCount ?? 0,
+  );
+  const [followingCount, setFollowingCount] = useState<number>(
+    () => initialDashboardCache?.data.followingCount ?? 0,
+  );
+  const [followModalTab, setFollowModalTab] = useState<'followers' | 'following' | null>(null);
   const [loading, setLoading] = useState<boolean>(() =>
     user ? !initialDashboardCache : true,
   );
@@ -96,6 +106,8 @@ export const DashboardPage: React.FC = () => {
     if (!user) {
       setTab((prev) => (prev === 'my-quizzes' ? 'stats' : prev));
       setMyQuizzes([]);
+      setFollowersCount(0);
+      setFollowingCount(0);
       const guestRecords = getGuestAttempts();
       setAttempts(guestRecordsToAttempts(guestRecords));
 
@@ -128,7 +140,7 @@ export const DashboardPage: React.FC = () => {
     const cacheKey = `dashboard:${userId}`;
 
     async function fetchDashboardPayload(): Promise<DashboardCachePayload> {
-      const [attRes, myQRes, ansRes] = await Promise.all([
+      const [attRes, myQRes, ansRes, followersRes, followingRes] = await Promise.all([
         supabase
           .from('attempts')
           .select('*, quiz:quizzes(id, title, share_code, course:courses(id, code, name, category))')
@@ -145,6 +157,14 @@ export const DashboardPage: React.FC = () => {
           .select('question_id, is_correct, created_at, question:questions(*, quiz:quizzes(id, title))')
           .order('created_at', { ascending: false })
           .limit(200),
+        supabase
+          .from('user_follows')
+          .select('*', { count: 'exact', head: true })
+          .eq('following_id', userId),
+        supabase
+          .from('user_follows')
+          .select('*', { count: 'exact', head: true })
+          .eq('follower_id', userId),
       ]);
 
       const nextAttempts = (attRes.data as Attempt[]) ?? [];
@@ -217,6 +237,8 @@ export const DashboardPage: React.FC = () => {
         attempts: nextAttempts,
         myQuizzes: nextMyQuizzes,
         wrongItems: nextWrongItems,
+        followersCount: followersRes.count ?? 0,
+        followingCount: followingRes.count ?? 0,
       };
     }
 
@@ -228,6 +250,8 @@ export const DashboardPage: React.FC = () => {
           setAttempts(payload.attempts);
           setMyQuizzes(payload.myQuizzes);
           setWrongItems(payload.wrongItems);
+          setFollowersCount(payload.followersCount);
+          setFollowingCount(payload.followingCount);
         },
         {
           isActive: () => active,
@@ -486,6 +510,28 @@ export const DashboardPage: React.FC = () => {
                   <p className="pt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
                     {profile.bio}
                   </p>
+                )}
+
+                {!isGuestMode && user && (
+                  <div className="flex flex-wrap items-center gap-3 pt-1.5 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => setFollowModalTab('followers')}
+                      className="inline-flex items-center gap-1 rounded-lg px-2 py-1 transition hover:bg-indigo-50 hover:text-indigo-700 dark:hover:bg-indigo-950/50 dark:hover:text-indigo-300"
+                    >
+                      <strong className="text-slate-900 dark:text-white">{followersCount}</strong>
+                      <span className="text-slate-500 dark:text-slate-400">Người theo dõi</span>
+                    </button>
+                    <span className="text-slate-300 dark:text-slate-700">•</span>
+                    <button
+                      type="button"
+                      onClick={() => setFollowModalTab('following')}
+                      className="inline-flex items-center gap-1 rounded-lg px-2 py-1 transition hover:bg-indigo-50 hover:text-indigo-700 dark:hover:bg-indigo-950/50 dark:hover:text-indigo-300"
+                    >
+                      <strong className="text-slate-900 dark:text-white">{followingCount}</strong>
+                      <span className="text-slate-500 dark:text-slate-400">Đang theo dõi</span>
+                    </button>
+                  </div>
                 )}
               </div>
             </div>
@@ -1105,6 +1151,24 @@ export const DashboardPage: React.FC = () => {
 
       {!isGuestMode && (
         <SettingsModal open={editProfileOpen} onClose={() => setEditProfileOpen(false)} />
+      )}
+
+      {!isGuestMode && user && (
+        <FollowListModal
+          userId={user.id}
+          initialTab={followModalTab ?? 'followers'}
+          open={followModalTab !== null}
+          onClose={() => setFollowModalTab(null)}
+          titleName={displayName}
+          onCountsSync={({ followersCount: f1, followingCount: f2 }) => {
+            setFollowersCount(f1);
+            setFollowingCount(f2);
+          }}
+          onFollowingDelta={(delta) => {
+            setFollowingCount((c) => Math.max(0, c + delta));
+            invalidateCache('dashboard:');
+          }}
+        />
       )}
     </>
   );

@@ -15,9 +15,11 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
+import { invalidateCache } from '../lib/cache';
 import { getCourseColor } from '../lib/courseColors';
 import { formatProfileAffiliation } from '../lib/profile';
 import type { Profile, Quiz, StudyNote } from '../types/database';
+import { FollowListModal } from '../components/FollowListModal';
 import { UserAvatar } from '../components/UserAvatar';
 import { MathChemRenderer } from '../components/MathChemRenderer';
 
@@ -33,6 +35,7 @@ export const PublicProfilePage: React.FC = () => {
   const [followingCount, setFollowingCount] = useState(0);
   const [isFollowing, setIsFollowing] = useState(false);
   const [followBusy, setFollowBusy] = useState(false);
+  const [followModalTab, setFollowModalTab] = useState<'followers' | 'following' | null>(null);
   const [tab, setTab] = useState<'quizzes' | 'notes'>('quizzes');
   const [loading, setLoading] = useState(true);
 
@@ -110,6 +113,8 @@ export const PublicProfilePage: React.FC = () => {
       if (!error) {
         setIsFollowing(false);
         setFollowerCount((c) => Math.max(0, c - 1));
+        invalidateCache('quizzes:courses:');
+        invalidateCache('dashboard:');
       }
     } else {
       const { error } = await supabase.from('user_follows').insert({
@@ -119,6 +124,8 @@ export const PublicProfilePage: React.FC = () => {
       if (!error) {
         setIsFollowing(true);
         setFollowerCount((c) => c + 1);
+        invalidateCache('quizzes:courses:');
+        invalidateCache('dashboard:');
       }
     }
 
@@ -196,16 +203,24 @@ export const PublicProfilePage: React.FC = () => {
                 </p>
               )}
 
-              <div className="flex flex-wrap items-center gap-4 pt-1 text-xs">
-                <span>
+              <div className="flex flex-wrap items-center gap-3 pt-1 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setFollowModalTab('followers')}
+                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 transition hover:bg-indigo-50 hover:text-indigo-700 dark:hover:bg-indigo-950/50 dark:hover:text-indigo-300"
+                >
                   <strong className="text-slate-900 dark:text-white">{followerCount}</strong>{' '}
                   <span className="text-slate-500 dark:text-slate-400">Người theo dõi</span>
-                </span>
-                <span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFollowModalTab('following')}
+                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 transition hover:bg-indigo-50 hover:text-indigo-700 dark:hover:bg-indigo-950/50 dark:hover:text-indigo-300"
+                >
                   <strong className="text-slate-900 dark:text-white">{followingCount}</strong>{' '}
                   <span className="text-slate-500 dark:text-slate-400">Đang theo dõi</span>
-                </span>
-                <span>
+                </button>
+                <span className="px-1">
                   <strong className="text-slate-900 dark:text-white">{quizzes.length}</strong>{' '}
                   <span className="text-slate-500 dark:text-slate-400">Bộ đề công khai</span>
                 </span>
@@ -378,6 +393,24 @@ export const PublicProfilePage: React.FC = () => {
           ))}
         </div>
       )}
+
+      <FollowListModal
+        userId={profile.id}
+        initialTab={followModalTab ?? 'followers'}
+        open={followModalTab !== null}
+        onClose={() => setFollowModalTab(null)}
+        titleName={displayName}
+        onCountsSync={({ followersCount: f1, followingCount: f2 }) => {
+          setFollowerCount(f1);
+          setFollowingCount(f2);
+        }}
+        onTargetFollowChange={(targetId, isNowFollowing) => {
+          if (targetId === profile.id) {
+            setIsFollowing(isNowFollowing);
+          }
+          invalidateCache('dashboard:');
+        }}
+      />
     </div>
   );
 };
