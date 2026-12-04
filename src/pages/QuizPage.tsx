@@ -17,6 +17,7 @@ import {
   Flag,
   FlaskConical,
   HelpCircle,
+  Loader2,
   PauseCircle,
   Play,
   Printer,
@@ -212,6 +213,7 @@ export const QuizPage: React.FC = () => {
   const [bookmarkBusy, setBookmarkBusy] = useState(false);
   const [showPrintMenu, setShowPrintMenu] = useState(false);
   const [printIncludeAnswers, setPrintIncludeAnswers] = useState(false);
+  const [preparingPrint, setPreparingPrint] = useState(false);
   const printMenuRef = useRef<HTMLDivElement | null>(null);
   const wasHiddenRef = useRef(false);
 
@@ -835,14 +837,45 @@ export const QuizPage: React.FC = () => {
     }
   };
 
-  const handlePrintExam = (includeAnswers: boolean) => {
+  useEffect(() => {
+    const handleAfterPrint = () => {
+      setPreparingPrint(false);
+    };
+    window.addEventListener('afterprint', handleAfterPrint);
+    return () => window.removeEventListener('afterprint', handleAfterPrint);
+  }, []);
+
+  const handlePrintExam = async (includeAnswers: boolean) => {
+    if (preparingPrint) return;
     setPrintIncludeAnswers(includeAnswers);
     setShowPrintMenu(false);
-    window.requestAnimationFrame(() => {
-      window.setTimeout(() => {
-        window.print();
-      }, 60);
-    });
+    setPreparingPrint(true);
+
+    try {
+      await new Promise<void>((resolve) => {
+        window.requestAnimationFrame(() => {
+          window.requestAnimationFrame(() => resolve());
+        });
+      });
+
+      if ('fonts' in document) {
+        await Promise.allSettled([
+          document.fonts.load('12pt KaTeX_Main'),
+          document.fonts.load('12pt KaTeX_Math'),
+        ]);
+        await document.fonts.ready;
+      }
+
+      await new Promise<void>((resolve) => {
+        window.requestAnimationFrame(() => {
+          window.setTimeout(() => resolve(), 150);
+        });
+      });
+
+      window.print();
+    } finally {
+      setPreparingPrint(false);
+    }
   };
 
   const handleSubmitReport = async (questionId: string) => {
@@ -1017,13 +1050,17 @@ export const QuizPage: React.FC = () => {
               <div className="relative" ref={printMenuRef}>
                 <button
                   type="button"
-                  disabled={rawQuestions.length === 0}
+                  disabled={rawQuestions.length === 0 || preparingPrint}
                   onClick={() => setShowPrintMenu((v) => !v)}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800"
                 >
-                  <Printer className="h-4 w-4" />
-                  In / Xuất PDF
-                  <ChevronDown className="h-3.5 w-3.5 opacity-70" />
+                  {preparingPrint ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Printer className="h-4 w-4" />
+                  )}
+                  {preparingPrint ? 'Đang tải font in...' : 'In / Xuất PDF'}
+                  {!preparingPrint && <ChevronDown className="h-3.5 w-3.5 opacity-70" />}
                 </button>
 
                 {showPrintMenu && (
@@ -1246,8 +1283,14 @@ export const QuizPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Dedicated Printable Exam Paper (hidden on screen, visible on print) */}
-      <div className="print-exam-sheet hidden print:block">
+      {/* Dedicated Printable Exam Paper (off-screen preloaded while preparingPrint, visible on print) */}
+      <div
+        className={`print-exam-sheet ${
+          preparingPrint
+            ? 'fixed top-0 -left-[9999px] opacity-0 pointer-events-none print:static print:left-0 print:opacity-100 print:block'
+            : 'hidden print:block'
+        }`}
+      >
         <header className="mb-5 grid grid-cols-2 items-start gap-6 border-b-2 border-black pb-3">
           <div className="text-left">
             <h1 className="text-[14pt] font-bold uppercase leading-snug">{quiz.title}</h1>
