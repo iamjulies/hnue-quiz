@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  AlertTriangle,
   Award,
   BarChart3,
   BookOpen,
@@ -93,12 +94,37 @@ export const DashboardPage: React.FC = () => {
 
       if (attRes.data) setAttempts(attRes.data as Attempt[]);
       if (myQRes.data) {
-        setMyQuizzes(
-          (myQRes.data as Array<Quiz & { questions?: Array<{ count: number }> }>).map((q) => ({
-            ...q,
-            question_count: q.questions?.[0]?.count ?? 0,
-          })),
-        );
+        const rawMine = myQRes.data as Array<Quiz & { questions?: Array<{ count: number }> }>;
+        const myQuizIds = new Set(rawMine.map((q) => q.id));
+        const reportCounts = new Map<string, number>();
+
+        if (myQuizIds.size > 0) {
+          const { data: repData } = await supabase
+            .from('question_reports')
+            .select('id, question:questions!inner(quiz_id)')
+            .eq('status', 'open');
+          if (repData && active) {
+            for (const row of repData as unknown as Array<{
+              id: string;
+              question?: { quiz_id?: string } | null;
+            }>) {
+              const qid = row.question?.quiz_id;
+              if (qid && myQuizIds.has(qid)) {
+                reportCounts.set(qid, (reportCounts.get(qid) ?? 0) + 1);
+              }
+            }
+          }
+        }
+
+        if (active) {
+          setMyQuizzes(
+            rawMine.map((q) => ({
+              ...q,
+              question_count: q.questions?.[0]?.count ?? 0,
+              open_reports_count: reportCounts.get(q.id) ?? 0,
+            })),
+          );
+        }
       }
 
       if (ansRes.data) {
@@ -455,6 +481,17 @@ export const DashboardPage: React.FC = () => {
             }`}
           >
             <BookOpen className="h-3.5 w-3.5" /> Bộ đề tôi tạo ({myQuizzes.length})
+            {(() => {
+              const totalOpen = myQuizzes.reduce(
+                (sum, q) => sum + (q.open_reports_count ?? 0),
+                0,
+              );
+              return totalOpen > 0 ? (
+                <span className="rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
+                  {totalOpen}
+                </span>
+              ) : null;
+            })()}
           </button>
         </div>
 
@@ -823,6 +860,14 @@ export const DashboardPage: React.FC = () => {
                             ? 'Qua link'
                             : 'Riêng tư'}
                       </span>
+                      {(q.open_reports_count ?? 0) > 0 && (
+                        <Link
+                          to={`/edit/${q.id}`}
+                          className="inline-flex items-center gap-1 rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-700 hover:bg-rose-200 dark:bg-rose-950/60 dark:text-rose-300"
+                        >
+                          <AlertTriangle className="h-3 w-3" /> {q.open_reports_count} báo lỗi
+                        </Link>
+                      )}
                     </div>
                     <h3 className="mt-1 truncate text-sm font-bold text-slate-900 dark:text-white">
                       {q.title}

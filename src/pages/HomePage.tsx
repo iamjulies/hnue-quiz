@@ -10,6 +10,7 @@ import {
   GraduationCap,
   Search,
   Sparkles,
+  Star,
   Trophy,
   Users,
   Wand2,
@@ -17,6 +18,7 @@ import {
 import { supabase } from '../lib/supabase';
 import { COURSE_FILTER_TABS, filterVisibleCourses } from '../lib/courses';
 import { getCourseColor } from '../lib/courseColors';
+import { aggregateRatingsByQuiz } from '../lib/ratings';
 import type { Course, Quiz } from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
 
@@ -46,12 +48,29 @@ export const HomePage: React.FC = () => {
       if (!active) return;
       if (coursesRes.data) setCourses(filterVisibleCourses(coursesRes.data as Course[]));
       if (quizzesRes.data) {
-        const mapped = (quizzesRes.data as Array<Quiz & { questions?: Array<{ count: number }> }>).map(
-          (q) => ({
+        const rawQuizzes = quizzesRes.data as Array<Quiz & { questions?: Array<{ count: number }> }>;
+        const quizIds = rawQuizzes.map((q) => q.id);
+        let ratingMap = new Map<string, { avg: number; count: number }>();
+        if (quizIds.length > 0) {
+          const { data: rData } = await supabase
+            .from('quiz_ratings')
+            .select('quiz_id, rating')
+            .in('quiz_id', quizIds);
+          if (rData && active) {
+            ratingMap = aggregateRatingsByQuiz(
+              rData as Array<{ quiz_id: string; rating: number }>,
+            );
+          }
+        }
+        const mapped = rawQuizzes.map((q) => {
+          const r = ratingMap.get(q.id);
+          return {
             ...q,
             question_count: q.questions?.[0]?.count ?? 0,
-          }),
-        );
+            rating_avg: r?.avg ?? 0,
+            rating_count: r?.count ?? 0,
+          };
+        });
         setQuizzes(mapped);
       }
       setLoading(false);
@@ -395,6 +414,12 @@ export const HomePage: React.FC = () => {
                     <Clock className="h-3.5 w-3.5 text-emerald-500" />
                     {quiz.time_limit_minutes} phút
                   </span>
+                  {(quiz.rating_count ?? 0) > 0 && (
+                    <span className="inline-flex items-center gap-1 font-semibold text-amber-600 dark:text-amber-400">
+                      <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+                      {Number(quiz.rating_avg).toFixed(1)} ({quiz.rating_count})
+                    </span>
+                  )}
                 </div>
                 <Link
                   to={`/quiz/${quiz.id}`}

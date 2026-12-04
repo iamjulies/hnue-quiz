@@ -19,6 +19,7 @@ import {
   Play,
   RotateCcw,
   Sparkles,
+  Star,
   Trophy,
   X,
   XCircle,
@@ -27,10 +28,11 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 import { getCourseColor } from '../lib/courseColors';
 import { useQuizSession } from '../lib/quizSession';
-import type { Attempt, Question, Quiz, QuizMode } from '../types/database';
+import type { Attempt, Question, Quiz, QuizMode, QuizRating } from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
 import { UserAvatar } from '../components/UserAvatar';
 import { GuestNoticeBanner } from '../components/GuestNoticeBanner';
+import { QuizRatingSection } from '../components/QuizRatingSection';
 
 interface PreparedQuestion extends Question {
   /** Permutation array: displayIndex -> originalIndex */
@@ -124,6 +126,8 @@ export const QuizPage: React.FC = () => {
   const [leaderboard, setLeaderboard] = useState<Attempt[]>([]);
   const [wrongQuestionIds, setWrongQuestionIds] = useState<Set<string>>(new Set());
   const [openReportsCount, setOpenReportsCount] = useState(0);
+  const [ratings, setRatings] = useState<QuizRating[]>([]);
+  const [hasUserAttempted, setHasUserAttempted] = useState(false);
   const [loading, setLoading] = useState(true);
 
   // Quiz session state
@@ -154,7 +158,7 @@ export const QuizPage: React.FC = () => {
 
     async function load() {
       setLoading(true);
-      const [qRes, qsRes, lbRes] = await Promise.all([
+      const [qRes, qsRes, lbRes, ratingsRes, myAttRes] = await Promise.all([
         supabase
           .from('quizzes')
           .select('*, course:courses(*), author:profiles(id, full_name, student_class)')
@@ -168,6 +172,18 @@ export const QuizPage: React.FC = () => {
           .order('score', { ascending: false })
           .order('duration_seconds', { ascending: true })
           .limit(15),
+        supabase
+          .from('quiz_ratings')
+          .select('*, profile:profiles(id, full_name, student_class, avatar_url)')
+          .eq('quiz_id', quizId)
+          .order('updated_at', { ascending: false }),
+        user
+          ? supabase
+              .from('attempts')
+              .select('id', { count: 'exact', head: true })
+              .eq('quiz_id', quizId)
+              .eq('user_id', user.id)
+          : Promise.resolve({ count: 0 }),
       ]);
 
       if (!active) return;
@@ -175,6 +191,8 @@ export const QuizPage: React.FC = () => {
       const qs = (qsRes.data as Question[]) || [];
       setRawQuestions(qs);
       setLeaderboard((lbRes.data as Attempt[]) || []);
+      setRatings((ratingsRes.data as QuizRating[]) || []);
+      setHasUserAttempted((myAttRes.count ?? 0) > 0);
 
       if (quizId && qs.length > 0) {
         const saved = loadDraft(quizId);
@@ -473,6 +491,7 @@ export const QuizPage: React.FC = () => {
           .single();
 
         if (!aErr && attemptRow) {
+          setHasUserAttempted(true);
           const answerRows = sessionQuestions.map((q) => ({
             attempt_id: attemptRow.id,
             question_id: q.id,
@@ -557,6 +576,11 @@ export const QuizPage: React.FC = () => {
       </div>
     );
   }
+
+  const ratingAvg =
+    ratings.length > 0
+      ? Number((ratings.reduce((sum, r) => sum + Number(r.rating), 0) / ratings.length).toFixed(1))
+      : 0;
 
   // ==================== LOBBY SCREEN ====================
   if (phase === 'lobby') {
@@ -649,6 +673,12 @@ export const QuizPage: React.FC = () => {
                     <strong className="text-slate-800 dark:text-slate-200">Thành viên</strong>
                   )}
                 </span>
+                {ratings.length > 0 && (
+                  <span className="inline-flex items-center gap-1 font-bold text-amber-600 dark:text-amber-400">
+                    <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+                    {ratingAvg.toFixed(1)} ({ratings.length})
+                  </span>
+                )}
               </div>
             </div>
 
@@ -752,6 +782,15 @@ export const QuizPage: React.FC = () => {
             </button>
           </div>
         </div>
+
+        {/* Quiz Ratings */}
+        <QuizRatingSection
+          quizId={quiz.id}
+          userId={user?.id}
+          hasAttempted={hasUserAttempted}
+          ratings={ratings}
+          onRatingsChange={setRatings}
+        />
 
         {/* Leaderboard */}
         <div className="rounded-3xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
@@ -918,6 +957,16 @@ export const QuizPage: React.FC = () => {
             </button>
           </div>
         </div>
+
+        {/* Rating prompt on result */}
+        <QuizRatingSection
+          quizId={quiz.id}
+          userId={user?.id}
+          hasAttempted={hasUserAttempted}
+          submittingAttempt={submitting}
+          ratings={ratings}
+          onRatingsChange={setRatings}
+        />
 
         {/* Detailed Answer Review */}
         <div className="space-y-4">

@@ -37,7 +37,13 @@ import {
   groupCoursesByCategory,
   validateNewCourse,
 } from '../lib/courses';
-import type { Course, Difficulty, DraftQuestion, Visibility } from '../types/database';
+import type {
+  Course,
+  Difficulty,
+  DraftQuestion,
+  QuestionReport,
+  Visibility,
+} from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
 
 const MAX_FILES = 5;
@@ -131,6 +137,11 @@ export const CreateQuizPage: React.FC = () => {
   const [previewIdx, setPreviewIdx] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState(false);
 
+  // Author question reports inbox
+  const [quizReports, setQuizReports] = useState<QuestionReport[]>([]);
+  const [resolvingReportId, setResolvingReportId] = useState<string | null>(null);
+  const [showResolvedReports, setShowResolvedReports] = useState(false);
+
   const personalKeyPresent = Boolean(getPersonalGeminiKey());
 
   useEffect(() => {
@@ -221,11 +232,13 @@ export const CreateQuizPage: React.FC = () => {
 
   useEffect(() => {
     if (!quizId) return;
+    let active = true;
     async function loadExisting() {
       const [qRes, qsRes] = await Promise.all([
         supabase.from('quizzes').select('*').eq('id', quizId).single(),
         supabase.from('questions').select('*').eq('quiz_id', quizId).order('order_index'),
       ]);
+      if (!active) return;
       if (qRes.data) {
         const q = qRes.data;
         setTitle(q.title);
@@ -251,10 +264,39 @@ export const CreateQuizPage: React.FC = () => {
             };
           }),
         );
+
+        if (user?.id && qRes.data?.author_id === user.id && qsRes.data.length > 0) {
+          const qIds = qsRes.data.map((item) => item.id);
+          const { data: repData } = await supabase
+            .from('question_reports')
+            .select('*, reporter:profiles(id, full_name, student_class)')
+            .in('question_id', qIds)
+            .order('created_at', { ascending: false });
+          if (repData && active) {
+            setQuizReports(repData as QuestionReport[]);
+          }
+        }
       }
     }
     loadExisting();
-  }, [quizId]);
+    return () => {
+      active = false;
+    };
+  }, [quizId, user?.id]);
+
+  const handleResolveReport = async (reportId: string) => {
+    setResolvingReportId(reportId);
+    const { error: uErr } = await supabase
+      .from('question_reports')
+      .update({ status: 'resolved' })
+      .eq('id', reportId);
+    setResolvingReportId(null);
+    if (!uErr) {
+      setQuizReports((prev) =>
+        prev.map((r) => (r.id === reportId ? { ...r, status: 'resolved' } : r)),
+      );
+    }
+  };
 
   const selectedCourse = courses.find((c) => c.id === courseId);
   const selectedCourseName = selectedCourse?.name || 'Học phần đại học';
@@ -664,6 +706,119 @@ export const CreateQuizPage: React.FC = () => {
           </span>
         </div>
       </div>
+
+      {/* Author Reports Inbox (when editing) */}
+      {isEditing && quizReports.length > 0 && (() => {
+        const openCount = quizReports.filter((r) => r.status === 'open').length;
+        const visibleReports = showResolvedReports
+          ? quizReports
+          : quizReports.filter((r) => r.status === 'open');
+        const questionMetaById = new Map(
+          questions.map((q, idx) => [q.tempId, { num: idx + 1, content: q.content }]),
+        );
+
+        return (
+          <div className="space-y-3 rounded-2xl border border-amber-300/80 bg-amber-50/70 p-5 dark:border-amber-800/70 dark:bg-amber-950/25">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="h-5 w-5 text-amber-600 dark:text-amber-400" />
+                <h2 className="text-sm font-extrabold text-amber-950 dark:text-amber-100">
+                  Báo lỗi câu hỏi từ người học ({openCount} chưa xử lý / {quizReports.length} tổng)
+                </h2>
+              </div>
+              {quizReports.length > openCount && (
+                <button
+                  type="button"
+                  onClick={() => setShowResolvedReports((v) => !v)}
+                  className="rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100 dark:border-amber-800 dark:bg-slate-900 dark:text-amber-200"
+                >
+                  {showResolvedReports ? 'Chỉ xem chưa xử lý' : `Xem cả đã sửa (${quizReports.length - openCount})`}
+                </button>
+              )}
+            </div>
+
+            {visibleReports.length === 0 ? (
+              <p className="text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                Tất cả báo lỗi của bộ đề này đã được đánh dấu đã sửa!
+              </p>
+            ) : (
+              <div className="space-y-2.5">
+                {visibleReports.map((rep) => {
+                  const qMeta = questionMetaById.get(rep.question_id);
+                  const isOpen = rep.status === 'open';
+                  return (
+                    <div
+                      key={rep.id}
+                      className={`flex flex-col justify-between gap-3 rounded-xl border bg-white p-3.5 sm:flex-row sm:items-start dark:bg-slate-900 ${
+                        isOpen
+                          ? 'border-amber-200 dark:border-amber-800/60'
+                          : 'border-slate-200 opacity-80 dark:border-slate-800'
+                      }`}
+                    >
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2 text-xs">
+                          <span className="rounded bg-indigo-50 px-2 py-0.5 font-bold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+                            {qMeta ? `Câu ${qMeta.num}` : 'Câu hỏi'}
+                          </span>
+                          <span
+                            className={`rounded px-2 py-0.5 text-[11px] font-bold ${
+                              isOpen
+                                ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
+                                : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                            }`}
+                          >
+                            {isOpen ? 'Chờ xử lý' : 'Đã sửa'}
+                          </span>
+                          <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                            Người báo: <strong>{rep.reporter?.full_name || 'Thành viên'}</strong>
+                            {rep.reporter?.student_class ? ` (${rep.reporter.student_class})` : ''} •{' '}
+                            {new Date(rep.created_at).toLocaleString('vi-VN')}
+                          </span>
+                        </div>
+                        {qMeta?.content && (
+                          <div className="line-clamp-2 text-xs text-slate-600 dark:text-slate-300">
+                            <MathChemRenderer content={qMeta.content} />
+                          </div>
+                        )}
+                        <p className="rounded-lg bg-amber-50/80 px-2.5 py-1.5 text-xs font-medium text-amber-950 dark:bg-amber-950/40 dark:text-amber-200">
+                          Lý do: {rep.reason}
+                        </p>
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-2">
+                        {qMeta && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              document
+                                .getElementById(`draft-q-${rep.question_id}`)
+                                ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                            }}
+                            className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                          >
+                            Tới câu {qMeta.num}
+                          </button>
+                        )}
+                        {isOpen && (
+                          <button
+                            type="button"
+                            disabled={resolvingReportId === rep.id}
+                            onClick={() => handleResolveReport(rep.id)}
+                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+                          >
+                            <Check className="h-3.5 w-3.5" />
+                            {resolvingReportId === rep.id ? 'Đang lưu...' : 'Đánh dấu đã sửa'}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Quiz Metadata Card */}
       <div className="grid gap-4 rounded-2xl border border-slate-200 bg-white p-5 sm:grid-cols-12 dark:border-slate-800 dark:bg-slate-900">
@@ -1178,6 +1333,7 @@ export const CreateQuizPage: React.FC = () => {
           return (
             <div
               key={q.tempId}
+              id={`draft-q-${q.tempId}`}
               className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">

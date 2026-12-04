@@ -59,6 +59,9 @@ export interface Quiz {
   author?: Profile | null;
   question_count?: number;
   attempt_count?: number;
+  rating_avg?: number;
+  rating_count?: number;
+  open_reports_count?: number;
 }
 
 export interface Question {
@@ -108,6 +111,16 @@ export interface AttemptAnswer {
   created_at: string;
 }
 
+export interface QuizRating {
+  quiz_id: string;
+  user_id: string;
+  rating: number;
+  comment: string;
+  created_at: string;
+  updated_at: string;
+  profile?: Pick<Profile, 'id' | 'full_name' | 'student_class' | 'avatar_url'> | null;
+}
+
 export interface QuestionReport {
   id: string;
   question_id: string;
@@ -115,4 +128,6 @@ export interface QuestionReport {
   reason: string;
   status: 'open' | 'resolved';
   created_at: string;
+  question?: Pick<Question, 'id' | 'content' | 'order_index' | 'quiz_id'> | null;
+  reporter?: Pick<Profile, 'id' | 'full_name' | 'student_class'> | null;
 }

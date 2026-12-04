@@ -10,6 +10,7 @@ import {
   FlaskConical,
   Plus,
   Search,
+  Star,
   Trash2,
   Edit3,
 } from 'lucide-react';
@@ -24,6 +25,7 @@ import {
   validateNewCourse,
 } from '../lib/courses';
 import { getCourseColor } from '../lib/courseColors';
+import { aggregateRatingsByQuiz } from '../lib/ratings';
 import type { Course, Quiz } from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
 import { GuestNoticeBanner } from '../components/GuestNoticeBanner';
@@ -40,6 +42,7 @@ export const CoursesPage: React.FC = () => {
   const [query, setQuery] = useState(searchParams.get('q') || '');
   const [onlyMine, setOnlyMine] = useState(false);
   const [onlyFollowing, setOnlyFollowing] = useState(false);
+  const [sortBy, setSortBy] = useState<'newest' | 'highest_rated'>('newest');
   const [followingIds, setFollowingIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -59,13 +62,14 @@ export const CoursesPage: React.FC = () => {
 
   const loadData = async () => {
     setLoading(true);
-    const [cRes, qRes, fRes] = await Promise.all([
+    const [cRes, qRes, rRes, fRes] = await Promise.all([
       supabase.from('courses').select('*').order('is_official', { ascending: false }).order('code'),
       supabase
         .from('quizzes')
         .select('*, course:courses(*), author:profiles(id, full_name, student_class), questions(count)')
         .order('is_official', { ascending: false })
         .order('created_at', { ascending: false }),
+      supabase.from('quiz_ratings').select('quiz_id, rating'),
       user
         ? supabase.from('user_follows').select('following_id').eq('follower_id', user.id)
         : Promise.resolve({ data: null }),
@@ -73,11 +77,19 @@ export const CoursesPage: React.FC = () => {
 
     if (cRes.data) setAllCourses(cRes.data as Course[]);
     if (qRes.data) {
+      const ratingMap = rRes.data
+        ? aggregateRatingsByQuiz(rRes.data as Array<{ quiz_id: string; rating: number }>)
+        : new Map();
       const mapped = (qRes.data as Array<Quiz & { questions?: Array<{ count: number }> }>).map(
-        (q) => ({
-          ...q,
-          question_count: q.questions?.[0]?.count ?? 0,
-        }),
+        (q) => {
+          const r = ratingMap.get(q.id);
+          return {
+            ...q,
+            question_count: q.questions?.[0]?.count ?? 0,
+            rating_avg: r?.avg ?? 0,
+            rating_count: r?.count ?? 0,
+          };
+        },
       );
       setQuizzes(mapped);
     }
@@ -95,7 +107,7 @@ export const CoursesPage: React.FC = () => {
 
   const filteredQuizzes = useMemo(() => {
     const qLower = query.trim().toLowerCase();
-    return quizzes.filter((quiz) => {
+    const list = quizzes.filter((quiz) => {
       if (selectedCategory !== 'Tất cả' && quiz.course?.category !== selectedCategory) return false;
       if (selectedCourseId !== 'all' && quiz.course_id !== selectedCourseId) return false;
       if (onlyMine && quiz.author_id !== user?.id) return false;
@@ -109,7 +121,31 @@ export const CoursesPage: React.FC = () => {
         (quiz.course?.code.toLowerCase().includes(qLower) ?? false)
       );
     });
-  }, [quizzes, selectedCategory, selectedCourseId, onlyMine, onlyFollowing, followingIds, user?.id, query]);
+
+    if (sortBy === 'highest_rated') {
+      return [...list].sort((a, b) => {
+        const aAvg = a.rating_avg ?? 0;
+        const bAvg = b.rating_avg ?? 0;
+        if (bAvg !== aAvg) return bAvg - aAvg;
+        const aCnt = a.rating_count ?? 0;
+        const bCnt = b.rating_count ?? 0;
+        if (bCnt !== aCnt) return bCnt - aCnt;
+        return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+      });
+    }
+
+    return list;
+  }, [
+    quizzes,
+    selectedCategory,
+    selectedCourseId,
+    onlyMine,
+    onlyFollowing,
+    followingIds,
+    user?.id,
+    query,
+    sortBy,
+  ]);
 
   const handleCopyShareLink = (quiz: Quiz) => {
     const url = `${window.location.origin}/hnue-quiz/#/quiz/${quiz.id}`;
@@ -374,6 +410,15 @@ export const CoursesPage: React.FC = () => {
               </optgroup>
             ))}
           </select>
+          <select
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as 'newest' | 'highest_rated')}
+            aria-label="Sắp xếp bộ đề"
+            className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
+          >
+            <option value="newest">Mới nhất</option>
+            <option value="highest_rated">Đánh giá cao nhất</option>
+          </select>
           {user && (
             <>
               <button
@@ -494,6 +539,12 @@ export const CoursesPage: React.FC = () => {
                       <Clock className="h-3.5 w-3.5 text-emerald-500" />
                       {quiz.time_limit_minutes}p
                     </span>
+                    {(quiz.rating_count ?? 0) > 0 && (
+                      <span className="inline-flex items-center gap-1 font-semibold text-amber-600 dark:text-amber-400">
+                        <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+                        {Number(quiz.rating_avg).toFixed(1)} ({quiz.rating_count})
+                      </span>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-1.5">
