@@ -1039,7 +1039,7 @@ export const QuizPage: React.FC = () => {
                     }
 
                     return (
-                      <div key={dispIdx} className={`rounded-xl border p-3 text-xs ${cls}`}>
+                      <div key={dispIdx} className={`rounded-xl border p-3.5 text-sm leading-relaxed ${cls}`}>
                         <strong className="mr-1.5">{String.fromCharCode(65 + dispIdx)}.</strong>
                         <MathChemRenderer content={q.options[origIdx]} inline />
                       </div>
@@ -1048,7 +1048,7 @@ export const QuizPage: React.FC = () => {
                 </div>
 
                 {q.explanation && (
-                  <div className="mt-3 rounded-xl bg-slate-50 p-3.5 text-xs text-slate-700 dark:bg-slate-950 dark:text-slate-300">
+                  <div className="mt-3 rounded-xl bg-slate-50 p-4 text-sm leading-relaxed text-slate-700 dark:bg-slate-950 dark:text-slate-300">
                     <strong className="text-indigo-600 dark:text-indigo-400">Giải thích: </strong>
                     <MathChemRenderer content={q.explanation} />
                   </div>
@@ -1194,7 +1194,7 @@ export const QuizPage: React.FC = () => {
             </div>
 
             {showInstantFeedback && activeQ.explanation && (
-              <div className="mt-5 rounded-2xl border border-indigo-200 bg-indigo-50/60 p-4 text-xs leading-relaxed text-slate-800 dark:border-indigo-900/60 dark:bg-indigo-950/30 dark:text-slate-200">
+              <div className="mt-5 rounded-2xl border border-indigo-200 bg-indigo-50/60 p-4 text-sm leading-relaxed text-slate-800 dark:border-indigo-900/60 dark:bg-indigo-950/30 dark:text-slate-200">
                 <div className="mb-1 font-bold text-indigo-700 dark:text-indigo-300">
                   Giải thích chi tiết:
                 </div>

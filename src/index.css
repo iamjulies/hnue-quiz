@@ -43,7 +43,16 @@
 }
 
 .katex {
-  font-size: 1.04em;
+  font-size: 1.15em;
+  line-height: 1.4;
+}
+
+.katex .mfrac {
+  font-size: 1.12em;
+}
+
+.katex-display .katex {
+  font-size: 1.2em;
 }
 
 .chem-prose table {

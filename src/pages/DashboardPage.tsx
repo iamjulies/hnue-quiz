@@ -806,7 +806,7 @@ export const DashboardPage: React.FC = () => {
                             onClick={() =>
                               setRevealedIds((prev) => ({ ...prev, [question.id]: idx }))
                             }
-                            className={`rounded-xl border p-3 text-left text-xs transition ${cls}`}
+                            className={`rounded-xl border p-3.5 text-left text-sm leading-relaxed transition ${cls}`}
                           >
                             <strong className="mr-1.5">{String.fromCharCode(65 + idx)}.</strong>
                             <MathChemRenderer content={opt} inline />
@@ -816,7 +816,7 @@ export const DashboardPage: React.FC = () => {
                     </div>
 
                     {picked !== undefined && question.explanation && (
-                      <div className="mt-3 rounded-xl bg-indigo-50/60 p-3 text-xs text-slate-700 dark:bg-indigo-950/30 dark:text-slate-300">
+                      <div className="mt-3 rounded-xl bg-indigo-50/60 p-3.5 text-sm leading-relaxed text-slate-700 dark:bg-indigo-950/30 dark:text-slate-300">
                         <strong>Giải thích: </strong>
                         <MathChemRenderer content={question.explanation} />
                       </div>

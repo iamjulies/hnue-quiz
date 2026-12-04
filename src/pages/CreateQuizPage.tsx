@@ -1426,7 +1426,7 @@ export const CreateQuizPage: React.FC = () => {
               {isPreview ? (
                 <div className="space-y-3 rounded-xl bg-slate-50 p-4 dark:bg-slate-950">
                   {q.passage?.trim() && (
-                    <div className="rounded-xl border border-indigo-200/80 bg-white p-3.5 text-xs leading-relaxed text-slate-700 dark:border-indigo-900/60 dark:bg-slate-900 dark:text-slate-200">
+                    <div className="rounded-xl border border-indigo-200/80 bg-white p-3.5 text-sm leading-relaxed text-slate-700 dark:border-indigo-900/60 dark:bg-slate-900 dark:text-slate-200">
                       <div className="mb-1 text-[11px] font-bold tracking-wide text-indigo-600 uppercase dark:text-indigo-400">
                         Đoạn văn dùng chung
                       </div>
@@ -1440,7 +1440,7 @@ export const CreateQuizPage: React.FC = () => {
                     {q.options.map((opt, oIdx) => (
                       <div
                         key={oIdx}
-                        className={`rounded-xl border p-2.5 text-xs ${
+                        className={`rounded-xl border p-3 text-sm leading-relaxed ${
                           q.correct_index === oIdx
                             ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/30'
                             : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900'
@@ -1452,7 +1452,7 @@ export const CreateQuizPage: React.FC = () => {
                     ))}
                   </div>
                   {q.explanation && (
-                    <div className="border-t border-slate-200 pt-2 text-xs text-slate-600 dark:border-slate-800 dark:text-slate-300">
+                    <div className="border-t border-slate-200 pt-2.5 text-sm leading-relaxed text-slate-600 dark:border-slate-800 dark:text-slate-300">
                       <strong>Giải thích: </strong>
                       <MathChemRenderer content={q.explanation} />
                     </div>
