@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { ExternalLink, FlaskConical } from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
 
 export const Footer: React.FC = () => {
   return (
@@ -10,8 +10,12 @@ export const Footer: React.FC = () => {
           {/* Cột 1 — Giới thiệu */}
           <div className="space-y-3">
             <Link to="/homepage" className="inline-flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 via-blue-600 to-emerald-500 text-white shadow-sm">
-                <FlaskConical className="h-4 w-4" />
+              <div className="h-9 w-9 overflow-hidden rounded-xl shadow-sm ring-1 ring-slate-200/70 dark:ring-slate-800">
+                <img
+                  src={`${import.meta.env.BASE_URL}logo.jpg`}
+                  alt="HNUE Quiz"
+                  className="h-full w-full object-cover"
+                />
               </div>
               <span className="text-base font-extrabold text-slate-900 dark:text-white">
                 HNUE Quiz

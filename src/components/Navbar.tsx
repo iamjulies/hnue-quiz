@@ -94,8 +94,12 @@ export const Navbar: React.FC = () => {
             onClick={handleGuardedLinkClick}
             className="flex min-w-0 items-center gap-2 sm:shrink-0 sm:gap-2.5"
           >
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 via-blue-600 to-emerald-500 text-white shadow-md shadow-indigo-500/20 sm:h-10 sm:w-10">
-              <FlaskConical className="h-4 w-4 sm:h-5 sm:w-5" />
+            <div className="h-8 w-8 shrink-0 overflow-hidden rounded-xl shadow-md shadow-indigo-500/20 ring-1 ring-slate-200/70 sm:h-10 sm:w-10 dark:ring-slate-800">
+              <img
+                src={`${import.meta.env.BASE_URL}logo.jpg`}
+                alt="HNUE Quiz"
+                className="h-full w-full object-cover"
+              />
             </div>
             <div className="min-w-0 leading-tight">
               <div className="flex items-center gap-1.5">

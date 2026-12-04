@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
-  FlaskConical,
   Lock,
   Mail,
   User,
@@ -76,8 +75,12 @@ export const AuthPage: React.FC = () => {
     <div className="mx-auto flex min-h-[calc(100vh-140px)] max-w-md items-center px-4 py-10">
       <div className="w-full rounded-3xl border border-slate-200 bg-white p-7 shadow-xl shadow-slate-200/40 dark:border-slate-800 dark:bg-slate-900 dark:shadow-none">
         <div className="mb-6 text-center">
-          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-600 to-emerald-500 text-white shadow-lg shadow-indigo-500/20">
-            <FlaskConical className="h-6 w-6" />
+          <div className="mx-auto mb-3 h-12 w-12 overflow-hidden rounded-2xl shadow-lg shadow-indigo-500/20 ring-1 ring-slate-200/70 dark:ring-slate-800">
+            <img
+              src={`${import.meta.env.BASE_URL}logo.jpg`}
+              alt="HNUE Quiz"
+              className="h-full w-full object-cover"
+            />
           </div>
           <h1 className="text-xl font-extrabold text-slate-900 dark:text-white">
             {mode === 'login' ? 'Đăng nhập HNUE Quiz' : 'Tạo tài khoản mới'}
