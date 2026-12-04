@@ -1,5 +1,8 @@
 import { supabase } from './supabase';
+import { stripCitationTags } from './text';
 import type { Difficulty, DraftQuestion } from '../types/database';
+
+export { stripCitationTags };
 
 const GEMINI_KEY_STORAGE = 'hnue-gemini-api-key';
 
@@ -291,6 +294,7 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
           '- CẤM TUYỆT ĐỐI phương án gộp/phụ thuộc thứ tự ("All of the above", "None of the above", "Both A and B"); không lạm dụng từ tuyệt đối ("always", "never", "all", "only") làm dấu hiệu nhận biết phương án nhiễu.',
           '- KHÔNG copy nguyên văn cụm từ khóa trong câu dẫn/đoạn văn vào riêng đáp án đúng; hãy diễn đạt lại (paraphrase) đúng nghĩa tương đương ở trình độ B1.',
           '- Phân bố ngẫu nhiên "correct_index" đều giữa 0, 1, 2, 3; KHÔNG ghi tiền tố "A. ", "B. ", "C. ", "D. " trong "options"; giải thích ngắn gọn bằng tiếng Việt trong "explanation".',
+          '- KHÔNG chèn thẻ trích dẫn nguồn dạng [cite...], [cite_start], [cite_end] vào câu hỏi, đoạn văn, phương án hay giải thích.',
         ]
       : [
           'QUY TẮC CỐT LÕI CHỐNG ĐOÁN MÒ & CHUẨN SƯ PHẠM (BẮT BUỘC):',
@@ -298,6 +302,7 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
           '- CẤM TUYỆT ĐỐI phương án gộp/phụ thuộc thứ tự ("Tất cả đều đúng", "Tất cả đều sai", "Cả A và B đều đúng"); không lạm dụng từ tuyệt đối ("luôn luôn", "tất cả", "duy nhất", "không bao giờ"); không copy nguyên văn cụm từ khóa ở câu dẫn vào riêng đáp án đúng.',
           '- Câu hỏi có ≥ 2 vế/yếu tố ưu tiên thiết kế 4 phương án đối xứng 2x2 (VD: tăng–tăng, tăng–giảm, giảm–tăng, giảm–giảm). Câu tổng hợp có thể xen kẽ tối đa ~20% dạng 4 nhận định (1)–(4) vừa sức chuẩn Bộ GD&ĐT. Câu tính toán giữ cùng định dạng/đơn vị/số chữ số thập phân ở cả 4 phương án.',
           '- Phân bố ngẫu nhiên "correct_index" đều giữa 0, 1, 2, 3; KHÔNG ghi tiền tố "A. ", "B. ", "C. ", "D. " trong "options"; giải thích chi tiết trong "explanation".',
+          '- KHÔNG chèn thẻ trích dẫn nguồn dạng [cite...], [cite_start], [cite_end] vào câu hỏi, đoạn văn, phương án hay giải thích.',
         ];
 
   const lines = [
@@ -654,8 +659,10 @@ export function parseQuestionsFromRawJson(raw: string): DraftQuestion[] {
 
   return list.map((item, idx) => {
     const obj = item as Record<string, unknown>;
-    const content = String(obj.content ?? obj.question ?? '').trim();
-    const rawOptions = Array.isArray(obj.options) ? obj.options.map((o) => String(o).trim()) : [];
+    const content = stripCitationTags(String(obj.content ?? obj.question ?? '')).trim();
+    const rawOptions = Array.isArray(obj.options)
+      ? obj.options.map((o) => stripCitationTags(String(o)).trim())
+      : [];
     while (rawOptions.length < 4) rawOptions.push(`Phương án ${rawOptions.length + 1}`);
     const options: [string, string, string, string] = [
       stripOptionPrefix(rawOptions[0]),
@@ -675,11 +682,11 @@ export function parseQuestionsFromRawJson(raw: string): DraftQuestion[] {
 
     return {
       tempId: `q-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 7)}`,
-      passage: typeof obj.passage === 'string' ? obj.passage.trim() : '',
+      passage: typeof obj.passage === 'string' ? stripCitationTags(obj.passage).trim() : '',
       content: content || `Câu hỏi ${idx + 1}`,
       options,
       correct_index: correctIdx,
-      explanation: String(obj.explanation ?? '').trim(),
+      explanation: stripCitationTags(String(obj.explanation ?? '')).trim(),
       difficulty,
     };
   });

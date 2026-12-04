@@ -4,6 +4,9 @@ import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import 'katex/contrib/mhchem';
+import { stripCitationTags } from '../lib/text';
+
+export { stripCitationTags };
 
 /**
  * Normalizes LaTeX delimiters and chemistry macros (\ce{...}, \pu{...})
@@ -12,9 +15,9 @@ import 'katex/contrib/mhchem';
 export function normalizeMathAndChem(input: string): string {
   if (!input) return '';
 
-  // Normalize line endings and escaped newlines that sometimes leak from JSON/SQL pastes
+  // Normalize line endings, strip leaked [cite...] tags, and fix escaped newlines
   // Avoid touching LaTeX commands like \nu, \neq, \nabla, \newline or escaped \\n
-  let text = input
+  const text = stripCitationTags(input)
     .replace(/\r\n/g, '\n')
     .replace(/(^|[^\\])\\n(?![a-zA-Z])/g, '$1\n')
     .replace(/(^|[^\\])\\n(?![a-zA-Z])/g, '$1\n');
