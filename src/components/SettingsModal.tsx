@@ -22,6 +22,7 @@ import {
   setPersonalGeminiKey,
 } from '../lib/ai';
 import { useAuth } from '../lib/auth';
+import { invalidateCache } from '../lib/cache';
 import { supabase } from '../lib/supabase';
 import {
   AVATAR_PREVIEW_PX,
@@ -238,6 +239,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
             { onConflict: 'id' },
           );
         if (error) throw error;
+        invalidateCache('leaderboard:');
+        invalidateCache('quizzes:');
+        invalidateCache('notes:');
         await refreshProfile();
       }
       setMessage('Đã lưu cài đặt thành công!');

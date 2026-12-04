@@ -16,39 +16,58 @@ import {
   Wand2,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
-import { COURSE_FILTER_TABS, filterVisibleCourses } from '../lib/courses';
+import { getCached, loadSWR } from '../lib/cache';
+import { COURSE_FILTER_TABS, COURSES_CACHE_KEY, fetchAllCourses, filterVisibleCourses } from '../lib/courses';
 import { getCourseColor } from '../lib/courseColors';
 import { aggregateRatingsByQuiz } from '../lib/ratings';
 import type { Course, Quiz } from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
 
+const HOME_QUIZZES_CACHE_KEY = 'quizzes:home';
+
 export const HomePage: React.FC = () => {
-  const [courses, setCourses] = useState<Course[]>([]);
-  const [quizzes, setQuizzes] = useState<Quiz[]>([]);
+  const initialCoursesCache = getCached<Course[]>(COURSES_CACHE_KEY);
+  const initialQuizzesCache = getCached<Quiz[]>(HOME_QUIZZES_CACHE_KEY);
+
+  const [courses, setCourses] = useState<Course[]>(() =>
+    initialCoursesCache ? filterVisibleCourses(initialCoursesCache.data) : [],
+  );
+  const [quizzes, setQuizzes] = useState<Quiz[]>(() => initialQuizzesCache?.data ?? []);
   const [selectedCategory, setSelectedCategory] = useState<string>('Tất cả');
   const [showAllCourses, setShowAllCourses] = useState(false);
   const [search, setSearch] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState<boolean>(() => !initialCoursesCache);
   const navigate = useNavigate();
 
   useEffect(() => {
     let active = true;
-    async function load() {
-      const [coursesRes, quizzesRes] = await Promise.all([
-        supabase.from('courses').select('*').order('is_official', { ascending: false }).order('code'),
-        supabase
+    const isActive = () => active;
+
+    void loadSWR<Course[]>(
+      COURSES_CACHE_KEY,
+      fetchAllCourses,
+      (list) => setCourses(filterVisibleCourses(list)),
+      {
+        isActive,
+        onLoading: (val) => setLoading(val),
+      },
+    );
+
+    void loadSWR<Quiz[]>(
+      HOME_QUIZZES_CACHE_KEY,
+      async () => {
+        const { data, error } = await supabase
           .from('quizzes')
-          .select('*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class), questions(count)')
+          .select(
+            '*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class), questions(count)',
+          )
           .eq('visibility', 'public')
           .order('is_official', { ascending: false })
           .order('created_at', { ascending: false })
-          .limit(6),
-      ]);
+          .limit(6);
 
-      if (!active) return;
-      if (coursesRes.data) setCourses(filterVisibleCourses(coursesRes.data as Course[]));
-      if (quizzesRes.data) {
-        const rawQuizzes = quizzesRes.data as Array<Quiz & { questions?: Array<{ count: number }> }>;
+        if (error) throw error;
+        const rawQuizzes = (data as Array<Quiz & { questions?: Array<{ count: number }> }>) ?? [];
         const quizIds = rawQuizzes.map((q) => q.id);
         let ratingMap = new Map<string, { avg: number; count: number }>();
         if (quizIds.length > 0) {
@@ -56,13 +75,13 @@ export const HomePage: React.FC = () => {
             .from('quiz_ratings')
             .select('quiz_id, rating')
             .in('quiz_id', quizIds);
-          if (rData && active) {
+          if (rData) {
             ratingMap = aggregateRatingsByQuiz(
               rData as Array<{ quiz_id: string; rating: number }>,
             );
           }
         }
-        const mapped = rawQuizzes.map((q) => {
+        return rawQuizzes.map((q) => {
           const r = ratingMap.get(q.id);
           return {
             ...q,
@@ -71,11 +90,11 @@ export const HomePage: React.FC = () => {
             rating_count: r?.count ?? 0,
           };
         });
-        setQuizzes(mapped);
-      }
-      setLoading(false);
-    }
-    load();
+      },
+      (mapped) => setQuizzes(mapped),
+      { isActive },
+    );
+
     return () => {
       active = false;
     };

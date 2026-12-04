@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
+import { getCached, invalidateCache, loadSWR } from '../lib/cache';
 import { getCourseColor } from '../lib/courseColors';
 import {
   GUEST_SYNCED_EVENT,
@@ -59,13 +60,32 @@ function formatTotalStudyTime(totalSec: number): string {
   return remMins > 0 ? `${hours} giờ ${remMins} phút` : `${hours} giờ`;
 }
 
+interface DashboardCachePayload {
+  attempts: Attempt[];
+  myQuizzes: Quiz[];
+  wrongItems: WrongQuestionItem[];
+}
+
 export const DashboardPage: React.FC = () => {
   const { user, profile } = useAuth();
+  const dashboardCacheKey = user ? `dashboard:${user.id}` : null;
+  const initialDashboardCache = dashboardCacheKey
+    ? getCached<DashboardCachePayload>(dashboardCacheKey)
+    : null;
+
   const [tab, setTab] = useState<'stats' | 'history' | 'mistakes' | 'my-quizzes'>('stats');
-  const [attempts, setAttempts] = useState<Attempt[]>([]);
-  const [wrongItems, setWrongItems] = useState<WrongQuestionItem[]>([]);
-  const [myQuizzes, setMyQuizzes] = useState<Quiz[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [attempts, setAttempts] = useState<Attempt[]>(
+    () => initialDashboardCache?.data.attempts ?? [],
+  );
+  const [wrongItems, setWrongItems] = useState<WrongQuestionItem[]>(
+    () => initialDashboardCache?.data.wrongItems ?? [],
+  );
+  const [myQuizzes, setMyQuizzes] = useState<Quiz[]>(
+    () => initialDashboardCache?.data.myQuizzes ?? [],
+  );
+  const [loading, setLoading] = useState<boolean>(() =>
+    user ? !initialDashboardCache : true,
+  );
   const [revealedIds, setRevealedIds] = useState<Record<string, number>>({});
   const [editProfileOpen, setEditProfileOpen] = useState(false);
   const [hoveredPoint, setHoveredPoint] = useState<number | null>(null);
@@ -104,19 +124,21 @@ export const DashboardPage: React.FC = () => {
       };
     }
 
-    async function load() {
-      setLoading(true);
+    const userId = user.id;
+    const cacheKey = `dashboard:${userId}`;
+
+    async function fetchDashboardPayload(): Promise<DashboardCachePayload> {
       const [attRes, myQRes, ansRes] = await Promise.all([
         supabase
           .from('attempts')
           .select('*, quiz:quizzes(id, title, share_code, course:courses(id, code, name, category))')
-          .eq('user_id', user!.id)
+          .eq('user_id', userId)
           .order('completed_at', { ascending: false })
           .limit(100),
         supabase
           .from('quizzes')
           .select('*, course:courses(*), questions(count)')
-          .eq('author_id', user!.id)
+          .eq('author_id', userId)
           .order('created_at', { ascending: false }),
         supabase
           .from('attempt_answers')
@@ -125,9 +147,9 @@ export const DashboardPage: React.FC = () => {
           .limit(200),
       ]);
 
-      if (!active) return;
+      const nextAttempts = (attRes.data as Attempt[]) ?? [];
+      let nextMyQuizzes: Quiz[] = [];
 
-      if (attRes.data) setAttempts(attRes.data as Attempt[]);
       if (myQRes.data) {
         const rawMine = myQRes.data as Array<Quiz & { questions?: Array<{ count: number }> }>;
         const myQuizIds = new Set(rawMine.map((q) => q.id));
@@ -138,7 +160,7 @@ export const DashboardPage: React.FC = () => {
             .from('question_reports')
             .select('id, question:questions!inner(quiz_id)')
             .eq('status', 'open');
-          if (repData && active) {
+          if (repData) {
             for (const row of repData as unknown as Array<{
               id: string;
               question?: { quiz_id?: string } | null;
@@ -151,17 +173,14 @@ export const DashboardPage: React.FC = () => {
           }
         }
 
-        if (active) {
-          setMyQuizzes(
-            rawMine.map((q) => ({
-              ...q,
-              question_count: q.questions?.[0]?.count ?? 0,
-              open_reports_count: reportCounts.get(q.id) ?? 0,
-            })),
-          );
-        }
+        nextMyQuizzes = rawMine.map((q) => ({
+          ...q,
+          question_count: q.questions?.[0]?.count ?? 0,
+          open_reports_count: reportCounts.get(q.id) ?? 0,
+        }));
       }
 
+      const nextWrongItems: WrongQuestionItem[] = [];
       if (ansRes.data) {
         const latestByQuestion = new Map<
           string,
@@ -183,26 +202,46 @@ export const DashboardPage: React.FC = () => {
           }
         }
 
-        const list: WrongQuestionItem[] = [];
         latestByQuestion.forEach((val) => {
           if (!val.isCorrect) {
-            list.push({
+            nextWrongItems.push({
               question: val.question,
               quizTitle: val.quizTitle,
               quizId: val.quizId,
             });
           }
         });
-        setWrongItems(list);
       }
 
-      setLoading(false);
+      return {
+        attempts: nextAttempts,
+        myQuizzes: nextMyQuizzes,
+        wrongItems: nextWrongItems,
+      };
     }
-    load();
+
+    const runLoad = () =>
+      loadSWR<DashboardCachePayload>(
+        cacheKey,
+        fetchDashboardPayload,
+        (payload) => {
+          setAttempts(payload.attempts);
+          setMyQuizzes(payload.myQuizzes);
+          setWrongItems(payload.wrongItems);
+        },
+        {
+          isActive: () => active,
+          onLoading: (val) => setLoading(val),
+        },
+      );
+
+    void runLoad();
 
     const handleGuestSynced = () => {
       if (active) {
-        void load();
+        invalidateCache('dashboard:');
+        invalidateCache('leaderboard:');
+        void runLoad();
       }
     };
     window.addEventListener(GUEST_SYNCED_EVENT, handleGuestSynced);

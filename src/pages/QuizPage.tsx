@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
+import { invalidateCache } from '../lib/cache';
 import { getCourseColor } from '../lib/courseColors';
 import { formatProfileAffiliation } from '../lib/profile';
 import { useQuizSession } from '../lib/quizSession';
@@ -562,6 +563,8 @@ export const QuizPage: React.FC = () => {
           });
 
           // Refresh leaderboard
+          invalidateCache('leaderboard:');
+          invalidateCache('dashboard:');
           const { data: lbRes } = await supabase
             .from('attempts')
             .select('*, profile:profiles(id, full_name, student_class, faculty, school, avatar_url)')

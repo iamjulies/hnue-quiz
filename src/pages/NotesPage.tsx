@@ -23,13 +23,19 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
+import { getCached, invalidateCache, loadSWR } from '../lib/cache';
 import {
   buildStudyNoteCopyPrompt,
   generateStudyNoteWithAI,
   getPersonalGeminiKey,
   stripCitationTags,
 } from '../lib/ai';
-import { filterVisibleCourses, groupCoursesByCategory } from '../lib/courses';
+import {
+  COURSES_CACHE_KEY,
+  fetchAllCourses,
+  filterVisibleCourses,
+  groupCoursesByCategory,
+} from '../lib/courses';
 import { getCourseColor } from '../lib/courseColors';
 import {
   EDGE_UPLOAD_BINARY_LIMIT_BYTES,
@@ -44,24 +50,38 @@ import { GuestNoticeBanner } from '../components/GuestNoticeBanner';
 
 const DEFAULT_NOTE_TEMPLATE =
   '## Công thức trọng tâm\n\n$$\\ce{A + B <=> C + D}$$\n\n- Ghi chú 1: $\\Delta G^\\circ = -RT\\ln K$';
+const NOTES_CACHE_KEY = 'notes:list';
 
 export const NotesPage: React.FC = () => {
   const { user } = useAuth();
   const [searchParams] = useSearchParams();
   const targetNoteId = searchParams.get('note');
-  const [allCourses, setAllCourses] = useState<Course[]>([]);
-  const [notes, setNotes] = useState<StudyNote[]>([]);
+
+  const initialCoursesCache = getCached<Course[]>(COURSES_CACHE_KEY);
+  const initialNotesCache = getCached<StudyNote[]>(NOTES_CACHE_KEY);
+
+  const [allCourses, setAllCourses] = useState<Course[]>(() => initialCoursesCache?.data ?? []);
+  const [notes, setNotes] = useState<StudyNote[]>(() => initialNotesCache?.data ?? []);
   const [selectedCourseId, setSelectedCourseId] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
-  const [activeNote, setActiveNote] = useState<StudyNote | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [activeNote, setActiveNote] = useState<StudyNote | null>(() => {
+    const cached = initialNotesCache?.data;
+    if (!cached?.length) return null;
+    const matched = targetNoteId ? cached.find((item) => item.id === targetNoteId) : undefined;
+    return matched || cached[0];
+  });
+  const [loading, setLoading] = useState<boolean>(() => !initialNotesCache);
 
   // Composer / Editor state
   const [composing, setComposing] = useState(false);
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [composerTab, setComposerTab] = useState<'ai' | 'prompt' | 'manual'>('ai');
   const [previewMode, setPreviewMode] = useState(false);
-  const [courseId, setCourseId] = useState('');
+  const [courseId, setCourseId] = useState(() => {
+    const raw = initialCoursesCache?.data;
+    if (!raw?.length) return '';
+    return filterVisibleCourses(raw)[0]?.id || '';
+  });
   const [title, setTitle] = useState('');
   const [summary, setSummary] = useState('');
   const [content, setContent] = useState(DEFAULT_NOTE_TEMPLATE);
@@ -91,36 +111,51 @@ export const NotesPage: React.FC = () => {
     return () => window.clearInterval(id);
   }, [generating]);
 
-  const loadData = async () => {
-    setLoading(true);
-    const [cRes, nRes] = await Promise.all([
-      supabase.from('courses').select('*').order('is_official', { ascending: false }).order('code'),
-      supabase
-        .from('study_notes')
-        .select('*, course:courses(*), author:profiles(id, full_name, student_class)')
-        .order('is_official', { ascending: false })
-        .order('created_at', { ascending: false }),
-    ]);
-    if (cRes.data) {
-      const raw = cRes.data as Course[];
-      setAllCourses(raw);
-      const visible = filterVisibleCourses(raw);
-      if (!courseId && visible.length) setCourseId(visible[0].id);
-    }
-    if (nRes.data) {
-      const list = nRes.data as StudyNote[];
-      setNotes(list);
-      if (list.length) {
-        const matched = targetNoteId ? list.find((item) => item.id === targetNoteId) : undefined;
-        setActiveNote((prev) => matched || prev || list[0]);
-      }
-    }
-    setLoading(false);
-  };
-
   useEffect(() => {
-    loadData();
-  }, []);
+    let active = true;
+    const isActive = () => active;
+
+    void loadSWR<Course[]>(
+      COURSES_CACHE_KEY,
+      fetchAllCourses,
+      (raw) => {
+        setAllCourses(raw);
+        const visible = filterVisibleCourses(raw);
+        if (visible.length) {
+          setCourseId((prev) => prev || visible[0].id);
+        }
+      },
+      { isActive },
+    );
+
+    void loadSWR<StudyNote[]>(
+      NOTES_CACHE_KEY,
+      async () => {
+        const { data, error } = await supabase
+          .from('study_notes')
+          .select('*, course:courses(*), author:profiles(id, full_name, student_class)')
+          .order('is_official', { ascending: false })
+          .order('created_at', { ascending: false });
+        if (error) throw error;
+        return (data as StudyNote[]) ?? [];
+      },
+      (list) => {
+        setNotes(list);
+        if (list.length) {
+          const matched = targetNoteId ? list.find((item) => item.id === targetNoteId) : undefined;
+          setActiveNote((prev) => matched || prev || list[0]);
+        }
+      },
+      {
+        isActive,
+        onLoading: (val) => setLoading(val),
+      },
+    );
+
+    return () => {
+      active = false;
+    };
+  }, [targetNoteId]);
 
   const courses = useMemo(
     () =>
@@ -322,6 +357,7 @@ export const NotesPage: React.FC = () => {
         const updated = data as StudyNote;
         setNotes((prev) => prev.map((n) => (n.id === updated.id ? updated : n)));
         setActiveNote(updated);
+        invalidateCache('notes:');
         setComposing(false);
         resetComposerForm();
       } else if (error) {
@@ -348,6 +384,7 @@ export const NotesPage: React.FC = () => {
       const created = data as StudyNote;
       setNotes((prev) => [created, ...prev]);
       setActiveNote(created);
+      invalidateCache('notes:');
       setComposing(false);
       resetComposerForm();
     } else if (error) {
@@ -360,6 +397,7 @@ export const NotesPage: React.FC = () => {
     const { error } = await supabase.from('study_notes').delete().eq('id', id);
     if (!error) {
       setNotes((prev) => prev.filter((n) => n.id !== id));
+      invalidateCache('notes:');
       if (activeNote?.id === id) setActiveNote(null);
       if (editingNoteId === id) {
         setComposing(false);

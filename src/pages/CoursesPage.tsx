@@ -16,10 +16,13 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
+import { getCached, invalidateCache, loadSWR } from '../lib/cache';
 import {
   COURSE_CATEGORIES,
   COURSE_FILTER_TABS,
+  COURSES_CACHE_KEY,
   CUSTOM_COURSE_DEFAULT_CATEGORY,
+  fetchAllCourses,
   filterVisibleCourses,
   groupCoursesByCategory,
   validateNewCourse,
@@ -30,21 +33,32 @@ import type { Course, Quiz } from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
 import { GuestNoticeBanner } from '../components/GuestNoticeBanner';
 
+interface CoursesQuizzesCachePayload {
+  quizzes: Quiz[];
+  followingIds: string[];
+}
+
 export const CoursesPage: React.FC = () => {
   const { courseId } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useAuth();
+  const quizzesCacheKey = `quizzes:courses:${user?.id ?? 'guest'}`;
 
-  const [allCourses, setAllCourses] = useState<Course[]>([]);
-  const [quizzes, setQuizzes] = useState<Quiz[]>([]);
+  const initialCoursesCache = getCached<Course[]>(COURSES_CACHE_KEY);
+  const initialQuizzesCache = getCached<CoursesQuizzesCachePayload>(quizzesCacheKey);
+
+  const [allCourses, setAllCourses] = useState<Course[]>(() => initialCoursesCache?.data ?? []);
+  const [quizzes, setQuizzes] = useState<Quiz[]>(() => initialQuizzesCache?.data.quizzes ?? []);
   const [selectedCategory, setSelectedCategory] = useState<string>('Tất cả');
   const [selectedCourseId, setSelectedCourseId] = useState<string>(courseId || 'all');
   const [query, setQuery] = useState(searchParams.get('q') || '');
   const [onlyMine, setOnlyMine] = useState(false);
   const [onlyFollowing, setOnlyFollowing] = useState(false);
   const [sortBy, setSortBy] = useState<'newest' | 'highest_rated'>('newest');
-  const [followingIds, setFollowingIds] = useState<Set<string>>(new Set());
-  const [loading, setLoading] = useState(true);
+  const [followingIds, setFollowingIds] = useState<Set<string>>(
+    () => new Set(initialQuizzesCache?.data.followingIds ?? []),
+  );
+  const [loading, setLoading] = useState<boolean>(() => !initialQuizzesCache);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   // Add custom course modal
@@ -60,28 +74,41 @@ export const CoursesPage: React.FC = () => {
     setSelectedCourseId(courseId || 'all');
   }, [courseId]);
 
-  const loadData = async () => {
-    setLoading(true);
-    const [cRes, qRes, rRes, fRes] = await Promise.all([
-      supabase.from('courses').select('*').order('is_official', { ascending: false }).order('code'),
-      supabase
-        .from('quizzes')
-        .select('*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class), questions(count)')
-        .order('is_official', { ascending: false })
-        .order('created_at', { ascending: false }),
-      supabase.from('quiz_ratings').select('quiz_id, rating'),
-      user
-        ? supabase.from('user_follows').select('following_id').eq('follower_id', user.id)
-        : Promise.resolve({ data: null }),
-    ]);
+  useEffect(() => {
+    let active = true;
+    const isActive = () => active;
 
-    if (cRes.data) setAllCourses(cRes.data as Course[]);
-    if (qRes.data) {
-      const ratingMap = rRes.data
-        ? aggregateRatingsByQuiz(rRes.data as Array<{ quiz_id: string; rating: number }>)
-        : new Map();
-      const mapped = (qRes.data as Array<Quiz & { questions?: Array<{ count: number }> }>).map(
-        (q) => {
+    void loadSWR<Course[]>(
+      COURSES_CACHE_KEY,
+      fetchAllCourses,
+      (list) => setAllCourses(list),
+      { isActive },
+    );
+
+    void loadSWR<CoursesQuizzesCachePayload>(
+      quizzesCacheKey,
+      async () => {
+        const [qRes, rRes, fRes] = await Promise.all([
+          supabase
+            .from('quizzes')
+            .select(
+              '*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class), questions(count)',
+            )
+            .order('is_official', { ascending: false })
+            .order('created_at', { ascending: false }),
+          supabase.from('quiz_ratings').select('quiz_id, rating'),
+          user
+            ? supabase.from('user_follows').select('following_id').eq('follower_id', user.id)
+            : Promise.resolve({ data: null }),
+        ]);
+
+        if (qRes.error) throw qRes.error;
+        const ratingMap = rRes.data
+          ? aggregateRatingsByQuiz(rRes.data as Array<{ quiz_id: string; rating: number }>)
+          : new Map();
+        const mapped = (
+          (qRes.data as Array<Quiz & { questions?: Array<{ count: number }> }>) ?? []
+        ).map((q) => {
           const r = ratingMap.get(q.id);
           return {
             ...q,
@@ -89,21 +116,26 @@ export const CoursesPage: React.FC = () => {
             rating_avg: r?.avg ?? 0,
             rating_count: r?.count ?? 0,
           };
-        },
-      );
-      setQuizzes(mapped);
-    }
-    if (fRes.data) {
-      setFollowingIds(new Set((fRes.data as Array<{ following_id: string }>).map((r) => r.following_id)));
-    } else {
-      setFollowingIds(new Set());
-    }
-    setLoading(false);
-  };
+        });
+        const fIds = fRes.data
+          ? (fRes.data as Array<{ following_id: string }>).map((r) => r.following_id)
+          : [];
+        return { quizzes: mapped, followingIds: fIds };
+      },
+      (payload) => {
+        setQuizzes(payload.quizzes);
+        setFollowingIds(new Set(payload.followingIds));
+      },
+      {
+        isActive,
+        onLoading: (val) => setLoading(val),
+      },
+    );
 
-  useEffect(() => {
-    loadData();
-  }, [user?.id]);
+    return () => {
+      active = false;
+    };
+  }, [quizzesCacheKey, user?.id]);
 
   const filteredQuizzes = useMemo(() => {
     const qLower = query.trim().toLowerCase();
@@ -161,6 +193,9 @@ export const CoursesPage: React.FC = () => {
     const { error } = await supabase.from('quizzes').delete().eq('id', quizId);
     if (!error) {
       setQuizzes((prev) => prev.filter((q) => q.id !== quizId));
+      invalidateCache('quizzes:');
+      invalidateCache('leaderboard:');
+      invalidateCache('dashboard:');
     }
   };
 
@@ -209,6 +244,7 @@ export const CoursesPage: React.FC = () => {
     if (!error && data) {
       const created = data as Course;
       setAllCourses((prev) => [...prev, created]);
+      invalidateCache('courses:');
       setSelectedCategory('Tất cả');
       setSelectedCourseId(created.id);
       setShowAddCourse(false);

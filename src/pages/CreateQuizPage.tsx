@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
+import { invalidateCache, loadSWR } from '../lib/cache';
 import {
   buildCopyPastePrompt,
   DIFFICULTY_OPTIONS,
@@ -39,7 +40,9 @@ import {
 import { getCourseColor } from '../lib/courseColors';
 import {
   COURSE_CATEGORIES,
+  COURSES_CACHE_KEY,
   CUSTOM_COURSE_DEFAULT_CATEGORY,
+  fetchAllCourses,
   filterVisibleCourses,
   groupCoursesByCategory,
   validateNewCourse,
@@ -483,24 +486,25 @@ export const CreateQuizPage: React.FC = () => {
   }, [generating]);
 
   useEffect(() => {
-    supabase
-      .from('courses')
-      .select('*')
-      .order('is_official', { ascending: false })
-      .order('code')
-      .then(({ data }) => {
-        if (data) {
-          const list = data as Course[];
-          setAllCourses(list);
-          const visible = filterVisibleCourses(list);
-          if (!isEditing) {
-            setCourseId((prev) => {
-              if (prev && list.some((c) => c.id === prev)) return prev;
-              return visible[0]?.id || '';
-            });
-          }
+    let active = true;
+    void loadSWR<Course[]>(
+      COURSES_CACHE_KEY,
+      fetchAllCourses,
+      (list) => {
+        setAllCourses(list);
+        const visible = filterVisibleCourses(list);
+        if (!isEditing) {
+          setCourseId((prev) => {
+            if (prev && list.some((c) => c.id === prev)) return prev;
+            return visible[0]?.id || '';
+          });
         }
-      });
+      },
+      { isActive: () => active },
+    );
+    return () => {
+      active = false;
+    };
   }, []);
 
   const courses = useMemo(
@@ -555,6 +559,7 @@ export const CreateQuizPage: React.FC = () => {
     if (!insertError && data) {
       const created = data as Course;
       setAllCourses((prev) => [...prev, created]);
+      invalidateCache('courses:');
       handleSelectCourse(created.id);
       setShowQuickCourse(false);
       setQuickCourseCode('');
@@ -1015,6 +1020,9 @@ export const CreateQuizPage: React.FC = () => {
         }
       }
 
+      invalidateCache('quizzes:');
+      invalidateCache('leaderboard:');
+      invalidateCache('dashboard:');
       navigate(`/quiz/${savedQuizId}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Có lỗi khi lưu bộ đề vào Supabase.');

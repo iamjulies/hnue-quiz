@@ -13,11 +13,14 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
-import { filterVisibleCourses } from '../lib/courses';
+import { getCached, loadSWR } from '../lib/cache';
+import { COURSES_CACHE_KEY, fetchAllCourses, filterVisibleCourses } from '../lib/courses';
 import { getCourseColor } from '../lib/courseColors';
 import { formatProfileAffiliation } from '../lib/profile';
 import type { Course, Profile } from '../types/database';
 import { UserAvatar } from '../components/UserAvatar';
+
+const LEADERBOARD_CACHE_KEY = 'leaderboard:attempts';
 
 interface RawLeaderboardAttempt {
   id: string;
@@ -140,46 +143,99 @@ function buildLeaderboard(
 
 export const LeaderboardPage: React.FC = () => {
   const { user } = useAuth();
+  const initialCoursesCache = getCached<Course[]>(COURSES_CACHE_KEY);
+  const initialAttemptsCache = getCached<RawLeaderboardAttempt[]>(LEADERBOARD_CACHE_KEY);
+
   const [tab, setTab] = useState<'global' | 'course'>('global');
-  const [courses, setCourses] = useState<Course[]>([]);
-  const [attempts, setAttempts] = useState<RawLeaderboardAttempt[]>([]);
-  const [selectedCourseId, setSelectedCourseId] = useState<string>('');
-  const [loading, setLoading] = useState(true);
+  const [courses, setCourses] = useState<Course[]>(() =>
+    initialCoursesCache ? filterVisibleCourses(initialCoursesCache.data) : [],
+  );
+  const [attempts, setAttempts] = useState<RawLeaderboardAttempt[]>(
+    () => initialAttemptsCache?.data ?? [],
+  );
+  const [selectedCourseId, setSelectedCourseId] = useState<string>(() => {
+    const courseList = initialCoursesCache ? filterVisibleCourses(initialCoursesCache.data) : [];
+    const attemptList = initialAttemptsCache?.data ?? [];
+    if (courseList.length === 0) return '';
+    const activeCourseIds = new Set(
+      attemptList.map((a) => a.quiz?.course_id).filter(Boolean) as string[],
+    );
+    const firstActive = courseList.find((c) => activeCourseIds.has(c.id)) || courseList[0];
+    return firstActive.id;
+  });
+  const [loading, setLoading] = useState<boolean>(() => !initialAttemptsCache);
 
   useEffect(() => {
     let active = true;
-    async function load() {
-      setLoading(true);
-      const [cRes, aRes] = await Promise.all([
-        supabase.from('courses').select('*').order('is_official', { ascending: false }).order('code'),
-        supabase
+    const isActive = () => active;
+
+    let latestCourses = initialCoursesCache ? filterVisibleCourses(initialCoursesCache.data) : [];
+    let latestAttempts = initialAttemptsCache?.data ?? [];
+
+    const syncDefaultCourse = (courseList: Course[], attemptList: RawLeaderboardAttempt[]) => {
+      if (courseList.length === 0) return;
+      const activeCourseIds = new Set(
+        attemptList.map((a) => a.quiz?.course_id).filter(Boolean) as string[],
+      );
+      const firstActive = courseList.find((c) => activeCourseIds.has(c.id)) || courseList[0];
+      setSelectedCourseId((prev) => prev || firstActive.id);
+    };
+
+    void loadSWR<Course[]>(
+      COURSES_CACHE_KEY,
+      fetchAllCourses,
+      (raw) => {
+        latestCourses = filterVisibleCourses(raw);
+        setCourses(latestCourses);
+        syncDefaultCourse(latestCourses, latestAttempts);
+      },
+      { isActive },
+    );
+
+    void loadSWR<RawLeaderboardAttempt[]>(
+      LEADERBOARD_CACHE_KEY,
+      async () => {
+        const { data: attemptsData, error: attemptsError } = await supabase
           .from('attempts')
           .select(
-            'id, quiz_id, user_id, score, correct_count, total_questions, duration_seconds, profile:profiles(id, full_name, student_class, faculty, school, avatar_url), quiz:quizzes!inner(id, course_id, visibility)',
+            'id, quiz_id, user_id, score, correct_count, total_questions, duration_seconds, quiz:quizzes!inner(id, course_id, visibility)',
           )
           .eq('quiz.visibility', 'public')
-          .limit(5000),
-      ]);
+          .limit(5000);
 
-      if (!active) return;
+        if (attemptsError) throw attemptsError;
 
-      const courseList = filterVisibleCourses((cRes.data as Course[]) || []);
-      const attemptList = (aRes.data as unknown as RawLeaderboardAttempt[]) || [];
-      setCourses(courseList);
-      setAttempts(attemptList);
+        const rawRows =
+          (attemptsData as unknown as Array<Omit<RawLeaderboardAttempt, 'profile'>>) ?? [];
+        const uniqueUserIds = Array.from(new Set(rawRows.map((r) => r.user_id).filter(Boolean)));
 
-      // Default to first course that actually has attempts, otherwise first course
-      if (courseList.length > 0) {
-        const activeCourseIds = new Set(
-          attemptList.map((a) => a.quiz?.course_id).filter(Boolean) as string[],
-        );
-        const firstActive = courseList.find((c) => activeCourseIds.has(c.id)) || courseList[0];
-        setSelectedCourseId((prev) => prev || firstActive.id);
-      }
+        let profileMap = new Map<string, Profile>();
+        if (uniqueUserIds.length > 0) {
+          const { data: profilesData } = await supabase
+            .from('profiles')
+            .select('id, full_name, student_class, faculty, school, avatar_url')
+            .in('id', uniqueUserIds);
+          if (profilesData) {
+            profileMap = new Map((profilesData as Profile[]).map((p) => [p.id, p]));
+          }
+        }
 
-      setLoading(false);
-    }
-    load();
+        return rawRows.map((row) => ({
+          ...row,
+          profile: profileMap.get(row.user_id) ?? null,
+        }));
+      },
+      (attemptList) => {
+        latestAttempts = attemptList;
+        setAttempts(attemptList);
+        syncDefaultCourse(latestCourses, attemptList);
+      },
+      {
+        isActive,
+        onLoading: (val) => setLoading(val),
+      },
+    );
+
     return () => {
       active = false;
     };

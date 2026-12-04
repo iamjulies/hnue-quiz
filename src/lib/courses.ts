@@ -1,4 +1,18 @@
+import { supabase } from './supabase';
 import type { Course } from '../types/database';
+
+export const COURSES_CACHE_KEY = 'courses:all';
+
+/** Fetch all courses ordered by official flag then code. */
+export async function fetchAllCourses(): Promise<Course[]> {
+  const { data, error } = await supabase
+    .from('courses')
+    .select('*')
+    .order('is_official', { ascending: false })
+    .order('code');
+  if (error) throw error;
+  return (data as Course[]) ?? [];
+}
 
 export const ARCHIVED_LEGACY_CATEGORY = 'Lưu trữ (Mã cũ)';
 
