@@ -25,10 +25,13 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 import {
   buildCopyPastePrompt,
+  ENGLISH_FOCUS_OPTIONS,
   generateQuizWithAI,
   getPersonalGeminiKey,
+  isEnglishContext,
   parseQuestionsFromRawJson,
   repairJsonWithAI,
+  type EnglishFocus,
 } from '../lib/ai';
 import {
   COURSE_CATEGORIES,
@@ -109,6 +112,7 @@ export const CreateQuizPage: React.FC = () => {
 
   // AI / Source input
   const [topic, setTopic] = useState('');
+  const [englishFocus, setEnglishFocus] = useState<EnglishFocus>('mixed_pet');
   const [questionCount, setQuestionCount] = useState(10);
   const [difficulty, setDifficulty] = useState<'mixed' | Difficulty>('mixed');
   const [sourceText, setSourceText] = useState('');
@@ -300,6 +304,11 @@ export const CreateQuizPage: React.FC = () => {
 
   const selectedCourse = courses.find((c) => c.id === courseId);
   const selectedCourseName = selectedCourse?.name || 'Học phần đại học';
+  const isEnglishCourse = isEnglishContext({
+    courseName: selectedCourseName,
+    courseCode: selectedCourse?.code,
+    courseCategory: selectedCourse?.category,
+  });
 
   const totalUploadedSize = uploadedFiles.reduce((sum, f) => sum + f.size, 0);
   const binaryFiles = uploadedFiles.filter((f) => f.kind === 'binary' && f.base64);
@@ -427,6 +436,7 @@ export const CreateQuizPage: React.FC = () => {
         courseCode: selectedCourse?.code,
         courseCategory: selectedCourse?.category,
         topic: topic.trim() || title.trim(),
+        englishFocus: isEnglishCourse ? englishFocus : undefined,
         textContent: combinedTextContent,
         files: binaryFiles.map((f) => ({
           name: f.name,
@@ -462,6 +472,7 @@ export const CreateQuizPage: React.FC = () => {
     courseCode: selectedCourse?.code,
     courseCategory: selectedCourse?.category,
     topic: topic.trim() || title.trim() || selectedCourseName,
+    englishFocus: isEnglishCourse ? englishFocus : undefined,
     textContent: combinedTextContent,
     attachedFileNames: binaryFiles.map((f) => f.name),
     questionCount,
@@ -1060,13 +1071,17 @@ export const CreateQuizPage: React.FC = () => {
                   type="text"
                   value={topic}
                   onChange={(e) => setTopic(e.target.value)}
-                  placeholder="Chủ đề trọng tâm (VD: Cân bằng phức chất)"
-                  className="rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm sm:col-span-2 dark:border-slate-700 dark:bg-slate-950"
+                  placeholder={
+                    isEnglishCourse
+                      ? 'Chủ đề / Unit (VD: Unit 4 - Travel, Cambridge B1 PET)'
+                      : 'Chủ đề trọng tâm (VD: Cân bằng phức chất)'
+                  }
+                  className="rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white sm:col-span-2 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
                 />
                 <select
                   value={questionCount}
                   onChange={(e) => setQuestionCount(Number(e.target.value))}
-                  className="rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+                  className="rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
                 >
                   {[5, 10, 15, 20, 30, 40].map((n) => (
                     <option key={n} value={n}>
@@ -1077,7 +1092,7 @@ export const CreateQuizPage: React.FC = () => {
                 <select
                   value={difficulty}
                   onChange={(e) => setDifficulty(e.target.value as 'mixed' | Difficulty)}
-                  className="rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+                  className="rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
                 >
                   <option value="mixed">Mức độ hỗn hợp</option>
                   <option value="easy">Cơ bản</option>
@@ -1085,6 +1100,39 @@ export const CreateQuizPage: React.FC = () => {
                   <option value="hard">Vận dụng cao</option>
                 </select>
               </div>
+
+              {isEnglishCourse && (
+                <div className="space-y-2 rounded-2xl border border-sky-200 bg-sky-50/70 p-4 dark:border-sky-900/60 dark:bg-sky-950/25">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-sky-800 dark:text-sky-200">
+                      <Sparkles className="h-3.5 w-3.5" />
+                      Chế độ soạn đề Tiếng Anh chuẩn Cambridge B1 Preliminary (PET)
+                    </span>
+                    <span className="rounded-full bg-sky-100 px-2.5 py-0.5 text-[11px] font-bold text-sky-700 dark:bg-sky-900/60 dark:text-sky-300">
+                      CEFR A2–B1 • Giải thích Tiếng Việt
+                    </span>
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                      Dạng bài / Kỹ năng
+                    </label>
+                    <select
+                      value={englishFocus}
+                      onChange={(e) => setEnglishFocus(e.target.value as EnglishFocus)}
+                      className="w-full rounded-xl border border-sky-200 bg-white px-3 py-2 text-xs font-medium text-slate-900 outline-none focus:border-sky-500 focus:bg-white sm:text-sm dark:border-sky-800 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
+                    >
+                      {ENGLISH_FOCUS_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="text-[11px] text-sky-800/80 dark:text-sky-300/80">
+                      {ENGLISH_FOCUS_OPTIONS.find((opt) => opt.value === englishFocus)?.hint}
+                    </p>
+                  </div>
+                </div>
+              )}
 
               <div className="grid gap-4 lg:grid-cols-2">
                 <div className="space-y-2.5">

@@ -42,6 +42,13 @@ type PromptProfile =
   | "pedagogy_psych"
   | "general";
 
+type EnglishFocus =
+  | "mixed_pet"
+  | "pet_part1"
+  | "pet_part3"
+  | "pet_part5"
+  | "vocab_grammar";
+
 const ENGLISH_PROFILE_REGEX =
   /ti[eế]ng\s*anh|\benglish\b|\bcambridge\b|\bpet\b|\bb1\b|\btoeic\b|\bielts\b/i;
 
@@ -100,7 +107,50 @@ function detectPromptProfile(
   return "general";
 }
 
-function getProfilePromptSection(profile: PromptProfile, courseName: string, bs: string): string[] {
+function getEnglishFocusLines(englishFocus: EnglishFocus = "mixed_pet"): string[] {
+  switch (englishFocus) {
+    case "pet_part1":
+      return [
+        "- BẮT BUỘC 100% câu hỏi thuộc định dạng Cambridge B1 PET Part 1 (Short Texts / Notices / Emails), KHÔNG trộn các dạng khác:",
+        "  * Mỗi câu hỏi là một văn bản ngắn độc lập (biển báo, thông báo, tin nhắn, ghi chú hoặc email ngắn dài 30–60 từ) đặt nguyên văn vào trường \"passage\".",
+        "  * \"content\" hỏi thông điệp, mục đích hoặc yêu cầu của văn bản (VD: \"What does this notice say?\", \"Why did Mark write this email?\"); 4 options diễn đạt lại ý nghĩa (paraphrase), tránh lặp nguyên văn từ khóa.",
+      ];
+    case "pet_part3":
+      return [
+        "- BẮT BUỘC 100% câu hỏi thuộc định dạng Cambridge B1 PET Part 3 (Reading Comprehension), KHÔNG tạo câu Cloze điền chỗ trống hay câu ngữ pháp rời:",
+        "  * Biên soạn bài đọc hoàn chỉnh dài 220–320 từ (nếu nhiều hơn 6 câu có thể chia 2 bài đọc, mỗi bài dùng cho 4–5 câu liên tiếp) và gán nguyên văn bài đọc GIỐNG HỆT NHAU từng ký tự vào trường \"passage\" của từng câu trong nhóm.",
+        "  * Các câu hỏi kiểm tra đúng kỹ năng PET Part 3: detail (paraphrased), writer's attitude/purpose, inference và main idea.",
+      ];
+    case "pet_part5":
+      return [
+        "- BẮT BUỘC 100% câu hỏi thuộc định dạng Cambridge B1 PET Part 5 (4-option Multiple-Choice Cloze), KHÔNG tạo câu đọc hiểu ý chính hay câu ngữ pháp đơn lẻ:",
+        "  * Biên soạn đoạn văn hoàn chỉnh dài 130–180 từ có các chỗ trống đánh số (1), (2), (3)... tương ứng với từng câu hỏi (nếu số câu > 8 có thể chia 2 đoạn văn, mỗi đoạn 5–6 chỗ trống) và gán nguyên văn đoạn văn GIỐNG HỆT NHAU từng ký tự vào \"passage\" của các câu trong nhóm.",
+        "  * \"content\" chỉ rõ vị trí chỗ trống (VD: \"Question (1): Choose the word that best fits gap (1).\"); 4 options BẮT BUỘC cùng từ loại và hợp ngữ pháp chỗ trống, kiểm tra collocations, phrasal verbs, prepositions, linking words.",
+      ];
+    case "vocab_grammar":
+      return [
+        "- BẮT BUỘC 100% câu hỏi thuộc dạng Vocabulary & Grammar in Context theo chuẩn Destination B1 / Cambridge PET, KHÔNG viết đoạn văn đọc hiểu hay bài Cloze nhiều câu:",
+        "  * Tất cả câu hỏi để \"passage\": \"\" (mỗi câu là câu đơn/ngữ cảnh ngắn độc lập có chỗ trống _____ hoặc hỏi cách dùng tương đương).",
+        "  * Bám sát từ vựng, collocations, phrasal verbs, word formation, thì động từ, câu điều kiện, bị động, mệnh đề quan hệ trong tài liệu; 4 options cùng cấu trúc/từ loại, độ dài tương đương, chứa lỗi gây nhầm ở trình độ A2–B1.",
+      ];
+    case "mixed_pet":
+    default:
+      return [
+        "- Phân bổ câu hỏi bám sát tài liệu theo đúng các dạng bài chuẩn Cambridge B1 Preliminary (PET) & Destination B1:",
+        "  * PET Part 1 (Short Texts / Notices / Emails): Các đoạn thông báo, tin nhắn, email ngắn (30–60 từ) đặt trong \"passage\", hỏi ý nghĩa hoặc mục đích.",
+        "  * PET Part 3 (Reading Comprehension): Đoạn văn (200–320 từ) đặt trong \"passage\" dùng chung cho 4–5 câu hỏi về detail (paraphrased), writer's attitude/purpose, inference, main idea (gán nguyên văn \"passage\" giống hệt nhau giữa các câu trong nhóm).",
+        "  * PET Part 5 (Multiple-Choice Cloze): Đoạn văn (130–180 từ) có các chỗ trống (1), (2), (3)... đặt trong \"passage\" (giống hệt nhau giữa các câu trong nhóm), kiểm tra collocations, phrasal verbs, prepositions, linking words (4 options phải cùng từ loại và hợp ngữ pháp chỗ trống).",
+        "  * Vocabulary & Grammar in Context: Các câu đơn lẻ (\"passage\": \"\") kiểm tra đúng ngữ pháp/từ vựng của Unit trong tài liệu, 4 phương án có độ dài tương đương, đều là các cấu trúc/từ dễ gây nhầm lẫn ở trình độ B1.",
+      ];
+  }
+}
+
+function getProfilePromptSection(
+  profile: PromptProfile,
+  courseName: string,
+  bs: string,
+  englishFocus?: EnglishFocus,
+): string[] {
   switch (profile) {
     case "chemistry":
       return [
@@ -119,11 +169,7 @@ function getProfilePromptSection(profile: PromptProfile, courseName: string, bs:
       return [
         "ĐẶC THÙ TIẾNG ANH CHUẨN CAMBRIDGE B1 PRELIMINARY (PET) & DESTINATION B1 (BẮT BUỘC):",
         "- Toàn bộ \"passage\" (nếu có), \"content\" và 4 \"options\" viết 100% bằng Tiếng Anh tự nhiên chuẩn CEFR A2–B1 (British/International English). Riêng \"explanation\" viết bằng Tiếng Việt ngắn gọn, chỉ rõ từ vựng/collocation/cấu trúc ngữ pháp hoặc dẫn chứng trong đoạn văn.",
-        "- Phân bổ câu hỏi bám sát tài liệu theo đúng các dạng bài chuẩn Cambridge B1 Preliminary (PET) & Destination B1:",
-        "  * PET Part 1 (Short Texts / Notices / Emails): Các đoạn thông báo, tin nhắn, email ngắn (30–60 từ) đặt trong \"passage\", hỏi ý nghĩa hoặc mục đích.",
-        "  * PET Part 3 (Reading Comprehension): Đoạn văn (200–320 từ) đặt trong \"passage\" dùng chung cho 4–5 câu hỏi về detail (paraphrased), writer's attitude/purpose, inference, main idea (gán nguyên văn \"passage\" giống hệt nhau giữa các câu trong nhóm).",
-        "  * PET Part 5 (Multiple-Choice Cloze): Đoạn văn (130–180 từ) có các chỗ trống (1), (2), (3)... đặt trong \"passage\" (giống hệt nhau giữa các câu trong nhóm), kiểm tra collocations, phrasal verbs, prepositions, linking words (4 options phải cùng từ loại và hợp ngữ pháp chỗ trống).",
-        "  * Vocabulary & Grammar in Context: Các câu đơn lẻ (\"passage\": \"\") kiểm tra đúng ngữ pháp/từ vựng của Unit trong tài liệu, 4 phương án có độ dài tương đương, đều là các cấu trúc/từ dễ gây nhầm lẫn ở trình độ B1.",
+        ...getEnglishFocusLines(englishFocus),
       ];
     case "politics_law":
       return [
@@ -179,6 +225,14 @@ Deno.serve(async (req: Request) => {
     const textContent = String(body.textContent || "");
     const count = Math.min(40, Math.max(3, Number(body.questionCount || 10)));
     const difficulty = String(body.difficulty || "mixed");
+    const rawFocus = String(body.englishFocus || "mixed_pet");
+    const englishFocus: EnglishFocus =
+      rawFocus === "pet_part1" ||
+      rawFocus === "pet_part3" ||
+      rawFocus === "pet_part5" ||
+      rawFocus === "vocab_grammar"
+        ? rawFocus
+        : "mixed_pet";
 
     const binaryFiles: Array<{ name?: string; mimeType: string; base64: string }> = [];
     if (Array.isArray(body.files)) {
@@ -233,7 +287,7 @@ Deno.serve(async (req: Request) => {
       hasSource
         ? "BÁM SÁT TÀI LIỆU (BẮT BUỘC): Bám sát tuyệt đối nội dung trong tệp đính kèm/văn bản được cung cấp; ưu tiên số liệu, định nghĩa, định lý và lập luận trong tài liệu, không bịa kiến thức ngoài luồng."
         : "",
-      ...getProfilePromptSection(profile, courseName, bs),
+      ...getProfilePromptSection(profile, courseName, bs, englishFocus),
       ...coreRules,
     ]
       .filter(Boolean)

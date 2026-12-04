@@ -41,11 +41,51 @@ export interface AttachedBinaryFile {
   base64: string;
 }
 
+export type EnglishFocus =
+  | 'mixed_pet'
+  | 'pet_part1'
+  | 'pet_part3'
+  | 'pet_part5'
+  | 'vocab_grammar';
+
+export const ENGLISH_FOCUS_OPTIONS: Array<{
+  value: EnglishFocus;
+  label: string;
+  hint: string;
+}> = [
+  {
+    value: 'mixed_pet',
+    label: 'Đề tổng hợp Reading & Use of English (PET Part 1 + Part 3 + Part 5 + Vocab/Grammar)',
+    hint: 'Phối hợp đầy đủ các dạng chuẩn Cambridge B1 PET theo tài liệu tải lên.',
+  },
+  {
+    value: 'pet_part1',
+    label: 'Chỉ PET Part 1 (Short Texts / Notices / Emails)',
+    hint: '100% văn bản ngắn 30–60 từ trong passage (biển báo, tin nhắn, email) hỏi ý nghĩa/mục đích.',
+  },
+  {
+    value: 'pet_part3',
+    label: 'Chỉ PET Part 3 (Reading Comprehension)',
+    hint: '100% đoạn văn 220–320 từ dùng chung passage cho 4–5 câu đọc hiểu sâu.',
+  },
+  {
+    value: 'pet_part5',
+    label: 'Chỉ PET Part 5 (4-option Multiple-Choice Cloze)',
+    hint: '100% đoạn văn 130–180 từ có chỗ trống (1), (2), (3)... trong passage; 4 đáp án cùng từ loại.',
+  },
+  {
+    value: 'vocab_grammar',
+    label: 'Chỉ Vocabulary & Grammar in Context (Destination B1)',
+    hint: '100% câu hỏi đơn lẻ (passage trống) luyện từ vựng, collocations & ngữ pháp theo Unit.',
+  },
+];
+
 export interface GenerateQuizParams {
   courseName: string;
   courseCode?: string;
   courseCategory?: string;
   topic: string;
+  englishFocus?: EnglishFocus;
   textContent?: string;
   files?: AttachedBinaryFile[];
   attachedFileNames?: string[];
@@ -148,7 +188,49 @@ export function isChemistryContext(params: {
   return detectPromptProfile(params.courseName, params.topic, params) === 'chemistry';
 }
 
-function getProfilePromptSection(profile: PromptProfile, courseLabel: string): string[] {
+function getEnglishFocusLines(englishFocus: EnglishFocus = 'mixed_pet'): string[] {
+  switch (englishFocus) {
+    case 'pet_part1':
+      return [
+        '- BẮT BUỘC 100% câu hỏi thuộc định dạng Cambridge B1 PET Part 1 (Short Texts / Notices / Emails), KHÔNG trộn các dạng khác:',
+        '  * Mỗi câu hỏi là một văn bản ngắn độc lập (biển báo, thông báo, tin nhắn, ghi chú hoặc email ngắn dài 30–60 từ) đặt nguyên văn vào trường "passage".',
+        '  * "content" hỏi thông điệp, mục đích hoặc yêu cầu của văn bản (VD: "What does this notice say?", "Why did Mark write this email?"); 4 options diễn đạt lại ý nghĩa (paraphrase), tránh lặp nguyên văn từ khóa.',
+      ];
+    case 'pet_part3':
+      return [
+        '- BẮT BUỘC 100% câu hỏi thuộc định dạng Cambridge B1 PET Part 3 (Reading Comprehension), KHÔNG tạo câu Cloze điền chỗ trống hay câu ngữ pháp rời:',
+        '  * Biên soạn bài đọc hoàn chỉnh dài 220–320 từ (nếu nhiều hơn 6 câu có thể chia 2 bài đọc, mỗi bài dùng cho 4–5 câu liên tiếp) và gán nguyên văn bài đọc GIỐNG HỆT NHAU từng ký tự vào trường "passage" của từng câu trong nhóm.',
+        '  * Các câu hỏi kiểm tra đúng kỹ năng PET Part 3: detail (paraphrased), writer\'s attitude/purpose, inference và main idea.',
+      ];
+    case 'pet_part5':
+      return [
+        '- BẮT BUỘC 100% câu hỏi thuộc định dạng Cambridge B1 PET Part 5 (4-option Multiple-Choice Cloze), KHÔNG tạo câu đọc hiểu ý chính hay câu ngữ pháp đơn lẻ:',
+        '  * Biên soạn đoạn văn hoàn chỉnh dài 130–180 từ có các chỗ trống đánh số (1), (2), (3)... tương ứng với từng câu hỏi (nếu số câu > 8 có thể chia 2 đoạn văn, mỗi đoạn 5–6 chỗ trống) và gán nguyên văn đoạn văn GIỐNG HỆT NHAU từng ký tự vào "passage" của các câu trong nhóm.',
+        '  * "content" chỉ rõ vị trí chỗ trống (VD: "Question (1): Choose the word that best fits gap (1)."); 4 options BẮT BUỘC cùng từ loại và hợp ngữ pháp chỗ trống, kiểm tra collocations, phrasal verbs, prepositions, linking words.',
+      ];
+    case 'vocab_grammar':
+      return [
+        '- BẮT BUỘC 100% câu hỏi thuộc dạng Vocabulary & Grammar in Context theo chuẩn Destination B1 / Cambridge PET, KHÔNG viết đoạn văn đọc hiểu hay bài Cloze nhiều câu:',
+        '  * Tất cả câu hỏi để "passage": "" (mỗi câu là câu đơn/ngữ cảnh ngắn độc lập có chỗ trống _____ hoặc hỏi cách dùng tương đương).',
+        '  * Bám sát từ vựng, collocations, phrasal verbs, word formation, thì động từ, câu điều kiện, bị động, mệnh đề quan hệ trong tài liệu; 4 options cùng cấu trúc/từ loại, độ dài tương đương, chứa lỗi gây nhầm ở trình độ A2–B1.',
+      ];
+    case 'mixed_pet':
+    default:
+      return [
+        '- Phân bổ câu hỏi bám sát tài liệu theo đúng các dạng bài chuẩn Cambridge B1 Preliminary (PET) & Destination B1:',
+        '  * PET Part 1 (Short Texts / Notices / Emails): Các đoạn thông báo, tin nhắn, email ngắn (30–60 từ) đặt trong "passage", hỏi ý nghĩa hoặc mục đích.',
+        '  * PET Part 3 (Reading Comprehension): Đoạn văn (200–320 từ) đặt trong "passage" dùng chung cho 4–5 câu hỏi về detail (paraphrased), writer\'s attitude/purpose, inference, main idea (gán nguyên văn "passage" giống hệt nhau giữa các câu trong nhóm).',
+        '  * PET Part 5 (Multiple-Choice Cloze): Đoạn văn (130–180 từ) có các chỗ trống (1), (2), (3)... đặt trong "passage" (giống hệt nhau giữa các câu trong nhóm), kiểm tra collocations, phrasal verbs, prepositions, linking words (4 options phải cùng từ loại và hợp ngữ pháp chỗ trống).',
+        '  * Vocabulary & Grammar in Context: Các câu đơn lẻ ("passage": "") kiểm tra đúng ngữ pháp/từ vựng của Unit trong tài liệu, 4 phương án có độ dài tương đương, đều là các cấu trúc/từ dễ gây nhầm lẫn ở trình độ B1.',
+      ];
+  }
+}
+
+function getProfilePromptSection(
+  profile: PromptProfile,
+  courseLabel: string,
+  englishFocus?: EnglishFocus,
+): string[] {
   switch (profile) {
     case 'chemistry':
       return [
@@ -167,11 +249,7 @@ function getProfilePromptSection(profile: PromptProfile, courseLabel: string): s
       return [
         'ĐẶC THÙ TIẾNG ANH CHUẨN CAMBRIDGE B1 PRELIMINARY (PET) & DESTINATION B1 (BẮT BUỘC):',
         '- Toàn bộ "passage" (nếu có), "content" và 4 "options" viết 100% bằng Tiếng Anh tự nhiên chuẩn CEFR A2–B1 (British/International English). Riêng "explanation" viết bằng Tiếng Việt ngắn gọn, chỉ rõ từ vựng/collocation/cấu trúc ngữ pháp hoặc dẫn chứng trong đoạn văn.',
-        '- Phân bổ câu hỏi bám sát tài liệu theo đúng các dạng bài chuẩn Cambridge B1 Preliminary (PET) & Destination B1:',
-        '  * PET Part 1 (Short Texts / Notices / Emails): Các đoạn thông báo, tin nhắn, email ngắn (30–60 từ) đặt trong "passage", hỏi ý nghĩa hoặc mục đích.',
-        '  * PET Part 3 (Reading Comprehension): Đoạn văn (200–320 từ) đặt trong "passage" dùng chung cho 4–5 câu hỏi về detail (paraphrased), writer\'s attitude/purpose, inference, main idea (gán nguyên văn "passage" giống hệt nhau giữa các câu trong nhóm).',
-        '  * PET Part 5 (Multiple-Choice Cloze): Đoạn văn (130–180 từ) có các chỗ trống (1), (2), (3)... đặt trong "passage" (giống hệt nhau giữa các câu trong nhóm), kiểm tra collocations, phrasal verbs, prepositions, linking words (4 options phải cùng từ loại và hợp ngữ pháp chỗ trống).',
-        '  * Vocabulary & Grammar in Context: Các câu đơn lẻ ("passage": "") kiểm tra đúng ngữ pháp/từ vựng của Unit trong tài liệu, 4 phương án có độ dài tương đương, đều là các cấu trúc/từ dễ gây nhầm lẫn ở trình độ B1.',
+        ...getEnglishFocusLines(englishFocus),
       ];
     case 'politics_law':
       return [
@@ -232,7 +310,7 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
     hasSourceMaterial
       ? 'BÁM SÁT TÀI LIỆU (BẮT BUỘC): Bám sát tuyệt đối nội dung trong tệp đính kèm/văn bản được cung cấp; ưu tiên số liệu, định nghĩa, định lý và lập luận trong tài liệu, không bịa kiến thức ngoài luồng.'
       : '',
-    ...getProfilePromptSection(profile, courseLabel),
+    ...getProfilePromptSection(profile, courseLabel, params.englishFocus),
     ...coreRules,
     'Trả về JSON hợp lệ theo schema được yêu cầu.',
   ];
@@ -256,7 +334,7 @@ export function buildCopyPastePrompt(params: GenerateQuizParams): string {
       : profile === 'math_it'
         ? '- Trong mọi chuỗi JSON, BẮT BUỘC dùng dấu gạch chéo kép \\\\ cho toàn bộ lệnh LaTeX (VD: "\\\\frac{a}{b}", "\\\\int_a^b f(x)\\\\,dx", "\\\\sigma^2") để JSON hợp lệ 100%.'
         : profile === 'english'
-          ? '- Giữ văn bản Tiếng Anh thuần mạch lạc trong JSON, không chèn ký hiệu LaTeX; thoát dấu ngoặc kép (\\") đúng chuẩn JSON.'
+          ? ''
           : '- Nếu có công thức dùng LaTeX, BẮT BUỘC dùng dấu gạch chéo kép \\\\ trong chuỗi JSON (VD: "\\\\frac{a}{b}", "\\\\sigma^2") để tránh lỗi escape.';
 
   const contentSample =
@@ -278,11 +356,17 @@ export function buildCopyPastePrompt(params: GenerateQuizParams): string {
       ? 'Giải thích ngắn gọn bằng tiếng Việt (cấu trúc ngữ pháp, collocation hoặc dẫn chứng trong đoạn văn)'
       : 'Giải thích chi tiết đáp án đúng bằng tiếng Việt';
 
+  const jsonRules = [
+    '- Xuất TOÀN BỘ kết quả vào DUY NHẤT 1 khối code block ```json ... ``` (KHÔNG thêm lời chào hay văn bản bên ngoài khối code block).',
+    latexRule,
+  ]
+    .filter(Boolean)
+    .join('\n');
+
   return `${buildQuizSystemInstruction(params)}
 
 YÊU CẦU ĐỊNH DẠNG ĐẦU RA JSON (BẮT BUỘC TUÂN THỦ):
-- Xuất TOÀN BỘ kết quả vào DUY NHẤT 1 khối code block \`\`\`json ... \`\`\` (KHÔNG thêm lời chào hay văn bản bên ngoài khối code block).
-${latexRule}
+${jsonRules}
 
 Mẫu cấu trúc JSON:
 \`\`\`json
