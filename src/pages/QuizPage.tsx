@@ -30,6 +30,7 @@ import { getCourseColor } from '../lib/courseColors';
 import { formatProfileAffiliation } from '../lib/profile';
 import { useQuizSession } from '../lib/quizSession';
 import { getGuestWrongQuestionIds, saveGuestAttempt } from '../lib/guestStorage';
+import { launchCelebrationFireworks } from '../lib/celebration';
 import type { Attempt, Question, Quiz, QuizMode, QuizRating } from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
 import { UserAvatar } from '../components/UserAvatar';
@@ -86,6 +87,38 @@ function clearDraft(quizId: string): void {
   } catch {
     // ignore storage errors
   }
+}
+
+const DIFFICULTY_BADGE_MAP: Record<Question['difficulty'], { label: string; cls: string }> = {
+  easy: {
+    label: 'Cơ bản',
+    cls: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300',
+  },
+  medium: {
+    label: 'Trung bình',
+    cls: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
+  },
+  hard: {
+    label: 'Vận dụng cao',
+    cls: 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300',
+  },
+};
+
+function DifficultyBadge({
+  difficulty,
+  compact = false,
+}: {
+  difficulty: Question['difficulty'];
+  compact?: boolean;
+}) {
+  const meta = DIFFICULTY_BADGE_MAP[difficulty] ?? DIFFICULTY_BADGE_MAP.medium;
+  return (
+    <span
+      className={`rounded-lg font-semibold ${compact ? 'px-2 py-0.5' : 'px-2.5 py-1'} text-[11px] ${meta.cls}`}
+    >
+      {meta.label}
+    </span>
+  );
 }
 
 function shuffleArray<T>(arr: T[]): T[] {
@@ -469,6 +502,16 @@ export const QuizPage: React.FC = () => {
     if (sessionQuestions.length === 0) return 0;
     return Number(((correctCount / sessionQuestions.length) * 10).toFixed(2));
   }, [correctCount, sessionQuestions.length]);
+
+  useEffect(() => {
+    if (phase !== 'result' || scoreOutOf10 < 8.5) {
+      return;
+    }
+    const stopCelebration = launchCelebrationFireworks();
+    return () => {
+      stopCelebration();
+    };
+  }, [phase, scoreOutOf10]);
 
   const submitQuiz = async () => {
     if (submitting || phase !== 'running') return;
@@ -916,16 +959,34 @@ export const QuizPage: React.FC = () => {
   // ==================== RESULT SUMMARY SCREEN ====================
   if (phase === 'result') {
     const wrongOnes = sessionQuestions.filter((q) => answers[q.id] !== q.correct_index);
+    const isHighScore = scoreOutOf10 >= 8.5;
     return (
       <div className="mx-auto max-w-5xl space-y-6 px-4 py-8 sm:px-6">
         <div className="rounded-3xl border border-slate-200 bg-white p-6 text-center shadow-sm sm:p-8 dark:border-slate-800 dark:bg-slate-900">
-          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-600 to-emerald-500 text-white shadow-lg">
-            <Award className="h-7 w-7" />
+          <div
+            className={`mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl text-white shadow-lg ${
+              isHighScore
+                ? 'bg-gradient-to-br from-amber-400 via-orange-500 to-rose-500 shadow-amber-500/30'
+                : 'bg-gradient-to-br from-indigo-600 to-emerald-500'
+            }`}
+          >
+            {isHighScore ? <Trophy className="h-7 w-7" /> : <Award className="h-7 w-7" />}
           </div>
           <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">
             Kết Quả Bài Làm
           </h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{quiz.title}</p>
+
+          {isHighScore && (
+            <div className="mx-auto mt-4 inline-flex items-center gap-2 rounded-full border border-amber-300 bg-gradient-to-r from-amber-50 via-yellow-50 to-orange-50 px-4 py-1.5 text-xs font-extrabold text-amber-700 shadow-xs dark:border-amber-700/60 dark:from-amber-950/50 dark:via-yellow-950/40 dark:to-orange-950/40 dark:text-amber-300">
+              <Sparkles className="h-4 w-4 shrink-0 text-amber-500" />
+              {scoreOutOf10 === 10
+                ? 'Tuyệt đối 10/10! Xuất sắc vượt trội — giữ vững phong độ nhé!'
+                : scoreOutOf10 >= 9
+                  ? 'Thành tích xuất sắc! Bạn đã nắm rất chắc kiến thức phần này!'
+                  : 'Chúc mừng bạn đạt điểm Giỏi! Tiếp tục phát huy nhé!'}
+            </div>
+          )}
 
           <div className="mx-auto mt-6 grid max-w-lg grid-cols-3 gap-3">
             <div className="rounded-2xl bg-indigo-50 p-4 dark:bg-indigo-950/40">
@@ -1043,15 +1104,18 @@ export const QuizPage: React.FC = () => {
                       : 'border-rose-200 dark:border-rose-900/60'
                   }`}
                 >
-                <div className="mb-2 flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-bold">
-                    {isCorrect ? (
-                      <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-                    ) : (
-                      <XCircle className="h-4 w-4 text-rose-500" />
-                    )}
-                    Câu {idx + 1}
-                  </span>
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold">
+                      {isCorrect ? (
+                        <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+                      ) : (
+                        <XCircle className="h-4 w-4 text-rose-500" />
+                      )}
+                      Câu {idx + 1}
+                    </span>
+                    <DifficultyBadge difficulty={q.difficulty} compact />
+                  </div>
                   <span
                     className={`rounded-lg px-2 py-0.5 text-[11px] font-bold ${
                       isCorrect
@@ -1138,13 +1202,7 @@ export const QuizPage: React.FC = () => {
                 <span className="rounded-lg bg-indigo-50 px-3 py-1 text-xs font-extrabold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
                   Câu {currentIndex + 1} / {sessionQuestions.length}
                 </span>
-                <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                  {activeQ.difficulty === 'easy'
-                    ? 'Cơ bản'
-                    : activeQ.difficulty === 'hard'
-                      ? 'Vận dụng cao'
-                      : 'Trung bình'}
-                </span>
+                {mode !== 'exam' && <DifficultyBadge difficulty={activeQ.difficulty} />}
               </div>
 
               <div className="flex items-center gap-2">
