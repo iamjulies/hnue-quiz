@@ -1,6 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { KeyRound, Save, User, X, CheckCircle2, ExternalLink } from 'lucide-react';
-import { getPersonalGeminiKey, setPersonalGeminiKey } from '../lib/ai';
+import { KeyRound, Save, User, X, CheckCircle2, ExternalLink, AlertTriangle } from 'lucide-react';
+import {
+  getPersonalGeminiKey,
+  isLikelyValidGeminiKey,
+  sanitizeApiKey,
+  setPersonalGeminiKey,
+} from '../lib/ai';
 import { useAuth } from '../lib/auth';
 import { supabase } from '../lib/supabase';
 
@@ -28,13 +33,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
 
   if (!open) return null;
 
+  const cleanedKey = sanitizeApiKey(apiKey);
+  const keyFormatWarning =
+    cleanedKey.length > 0 && !cleanedKey.startsWith('AIza')
+      ? 'Gemini API Key chuẩn từ Google AI Studio luôn bắt đầu bằng "AIza...". Hãy kiểm tra lại xem bạn có dán nhầm chuỗi khác không.'
+      : cleanedKey.length > 0 && !isLikelyValidGeminiKey(cleanedKey)
+        ? 'API Key có vẻ hơi ngắn hoặc chứa ký tự lạ. Hãy kiểm tra lại trước khi tạo đề.'
+        : '';
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
     setMessage(null);
 
     try {
-      setPersonalGeminiKey(apiKey);
+      setPersonalGeminiKey(cleanedKey);
+      setApiKey(cleanedKey);
       if (user) {
         const { error } = await supabase
           .from('profiles')
@@ -124,8 +138,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
             </div>
             <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
               Web hỗ trợ cả <strong>API Key chung của lớp</strong> (trên Supabase) lẫn{' '}
-              <strong>Key cá nhân</strong> (chỉ lưu trong trình duyệt của bạn). Nếu nhập key riêng,
-              bạn sẽ tạo đề trực tiếp không lo đụng giới hạn dùng chung.
+              <strong>Key cá nhân</strong> (chỉ lưu trong trình duyệt của bạn). Hệ thống tự động loại
+              bỏ khoảng trắng và dấu ngoặc kép thừa khi dán key.
             </p>
             <input
               type="password"
@@ -134,6 +148,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
               placeholder="AIzaSy... (để trống nếu dùng key chung của lớp)"
               className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900"
             />
+            {keyFormatWarning && (
+              <div className="flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span>{keyFormatWarning}</span>
+              </div>
+            )}
           </div>
 
           {message && (

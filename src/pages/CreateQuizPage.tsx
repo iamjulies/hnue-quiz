@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import mammoth from 'mammoth';
 import {
   AlertCircle,
+  AlertTriangle,
   Check,
   CheckCircle2,
   ClipboardCopy,
@@ -15,6 +16,7 @@ import {
   Sparkles,
   Trash2,
   Wand2,
+  X,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
@@ -26,6 +28,27 @@ import {
 } from '../lib/ai';
 import type { Course, Difficulty, DraftQuestion, Visibility } from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
+
+const MAX_FILES = 5;
+const MAX_FILE_SIZE_BYTES = 8 * 1024 * 1024; // 8MB / tệp
+const MAX_TOTAL_SIZE_BYTES = 15 * 1024 * 1024; // 15MB tổng dung lượng
+const EDGE_BINARY_LIMIT_BYTES = 6 * 1024 * 1024; // ~6MB payload Edge Function chung
+
+interface UploadedFileItem {
+  id: string;
+  name: string;
+  size: number;
+  mimeType: string;
+  kind: 'binary' | 'text';
+  base64?: string;
+  extractedText?: string;
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
 
 function makeShareCode(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -72,11 +95,7 @@ export const CreateQuizPage: React.FC = () => {
   const [questionCount, setQuestionCount] = useState(10);
   const [difficulty, setDifficulty] = useState<'mixed' | Difficulty>('mixed');
   const [sourceText, setSourceText] = useState('');
-  const [attachedFile, setAttachedFile] = useState<{
-    name: string;
-    mimeType: string;
-    base64: string;
-  } | null>(null);
+  const [uploadedFiles, setUploadedFiles] = useState<UploadedFileItem[]>([]);
   const [generating, setGenerating] = useState(false);
   const [aiStatus, setAiStatus] = useState('');
   const [error, setError] = useState('');
@@ -145,62 +164,136 @@ export const CreateQuizPage: React.FC = () => {
 
   const selectedCourseName = courses.find((c) => c.id === courseId)?.name || 'Hóa học';
 
+  const totalUploadedSize = uploadedFiles.reduce((sum, f) => sum + f.size, 0);
+  const binaryFiles = uploadedFiles.filter((f) => f.kind === 'binary' && f.base64);
+  const totalBinarySize = binaryFiles.reduce((sum, f) => sum + f.size, 0);
+  const exceedsEdgeLimit = !personalKeyPresent && totalBinarySize > EDGE_BINARY_LIMIT_BYTES;
+
+  const combinedTextContent = [
+    ...uploadedFiles
+      .filter((f) => f.kind === 'text' && f.extractedText)
+      .map((f) => `--- Nội dung từ tệp ${f.name} ---\n${f.extractedText}`),
+    sourceText.trim(),
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const selected = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (selected.length === 0) return;
     setError('');
 
+    const nextItems: UploadedFileItem[] = [];
+    let runningCount = uploadedFiles.length;
+    let runningBytes = totalUploadedSize;
+
     try {
-      const lower = file.name.toLowerCase();
-      if (lower.endsWith('.txt') || lower.endsWith('.md')) {
-        const text = await file.text();
-        setSourceText((prev) => (prev ? `${prev}\n\n${text}` : text));
-        setAttachedFile(null);
-        setAiStatus(`Đã đọc nội dung văn bản từ ${file.name}`);
-      } else if (lower.endsWith('.docx')) {
-        const arrayBuf = await file.arrayBuffer();
-        const res = await mammoth.extractRawText({ arrayBuffer: arrayBuf });
-        setSourceText((prev) => (prev ? `${prev}\n\n${res.value}` : res.value));
-        setAttachedFile(null);
-        setAiStatus(`Đã trích xuất chữ từ file Word ${file.name}`);
-      } else if (
-        file.type === 'application/pdf' ||
-        file.type.startsWith('image/') ||
-        lower.endsWith('.pdf')
-      ) {
-        if (file.size > 12 * 1024 * 1024) {
-          throw new Error('File PDF/ảnh tối đa 12MB để AI xử lý nhanh và không quá tải.');
+      for (const file of selected) {
+        if (runningCount >= MAX_FILES) {
+          throw new Error(`Tối đa chỉ được tải lên ${MAX_FILES} tệp cho mỗi lần tạo đề.`);
         }
-        const base64 = await fileToBase64(file);
-        setAttachedFile({
-          name: file.name,
-          mimeType: file.type || 'application/pdf',
-          base64,
-        });
-        setAiStatus(`Đã đính kèm ${file.name} — Gemini sẽ đọc trực tiếp cả công thức & hình vẽ.`);
-      } else {
-        throw new Error('Định dạng chưa hỗ trợ. Hãy chọn PDF, DOCX, TXT, MD hoặc ảnh chụp đề.');
+        if (file.size > MAX_FILE_SIZE_BYTES) {
+          throw new Error(
+            `Tệp "${file.name}" (${formatBytes(file.size)}) vượt quá giới hạn tối đa 8MB/tệp.`,
+          );
+        }
+        if (runningBytes + file.size > MAX_TOTAL_SIZE_BYTES) {
+          throw new Error(
+            `Tổng dung lượng tệp đính kèm vượt quá giới hạn tối đa 15MB. Hãy xóa bớt tệp cũ trước khi thêm.`,
+          );
+        }
+
+        const lower = file.name.toLowerCase();
+        const id = `${file.name}-${file.size}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+
+        if (lower.endsWith('.txt') || lower.endsWith('.md')) {
+          const text = await file.text();
+          nextItems.push({
+            id,
+            name: file.name,
+            size: file.size,
+            mimeType: 'text/plain',
+            kind: 'text',
+            extractedText: text,
+          });
+        } else if (lower.endsWith('.docx')) {
+          const arrayBuf = await file.arrayBuffer();
+          const res = await mammoth.extractRawText({ arrayBuffer: arrayBuf });
+          nextItems.push({
+            id,
+            name: file.name,
+            size: file.size,
+            mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            kind: 'text',
+            extractedText: res.value,
+          });
+        } else if (
+          file.type === 'application/pdf' ||
+          file.type.startsWith('image/') ||
+          lower.endsWith('.pdf')
+        ) {
+          const base64 = await fileToBase64(file);
+          nextItems.push({
+            id,
+            name: file.name,
+            size: file.size,
+            mimeType: file.type || 'application/pdf',
+            kind: 'binary',
+            base64,
+          });
+        } else {
+          throw new Error(
+            `Tệp "${file.name}" chưa hỗ trợ. Hãy chọn PDF, DOCX, TXT, MD hoặc ảnh chụp đề.`,
+          );
+        }
+
+        runningCount += 1;
+        runningBytes += file.size;
+      }
+
+      if (nextItems.length > 0) {
+        setUploadedFiles((prev) => [...prev, ...nextItems]);
+        setAiStatus(`Đã thêm ${nextItems.length} tệp tài liệu (${runningCount}/${MAX_FILES} tệp).`);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không đọc được file.');
+      if (nextItems.length > 0) {
+        setUploadedFiles((prev) => [...prev, ...nextItems]);
+      }
+      setError(err instanceof Error ? err.message : 'Không đọc được tệp.');
     }
+  };
+
+  const handleRemoveFile = (id: string) => {
+    setUploadedFiles((prev) => prev.filter((f) => f.id !== id));
+    setError('');
   };
 
   const handleGenerateAI = async () => {
     setError('');
     setAiStatus('');
-    if (!sourceText.trim() && !attachedFile && !topic.trim()) {
-      setError('Hãy nhập chủ đề, dán tài liệu hoặc tải file PDF/DOCX lên để AI tạo đề.');
+    if (!combinedTextContent.trim() && binaryFiles.length === 0 && !topic.trim()) {
+      setError('Hãy nhập chủ đề, dán tài liệu hoặc tải tệp PDF/DOCX lên để AI tạo đề.');
       return;
     }
+    if (exceedsEdgeLimit) {
+      setError(
+        `Tổng dung lượng tệp PDF/Ảnh (${formatBytes(totalBinarySize)}) đang vượt ngưỡng ~6MB của Edge Function dùng chung. Hãy xóa bớt tệp, nhập Gemini API Key cá nhân trong Cài đặt (hỗ trợ tối đa 15MB), hoặc chuyển sang tab Copy Prompt.`,
+      );
+      return;
+    }
+
     setGenerating(true);
     try {
-      const { questions: generated, source } = await generateQuizWithAI({
+      const { questions: generated, source, model } = await generateQuizWithAI({
         courseName: selectedCourseName,
         topic: topic.trim() || title.trim(),
-        textContent: sourceText,
-        fileBase64: attachedFile?.base64,
-        fileMimeType: attachedFile?.mimeType,
+        textContent: combinedTextContent,
+        files: binaryFiles.map((f) => ({
+          name: f.name,
+          mimeType: f.mimeType,
+          base64: f.base64!,
+        })),
         questionCount,
         difficulty,
       });
@@ -216,7 +309,7 @@ export const CreateQuizPage: React.FC = () => {
       setAiStatus(
         `Đã tạo xong ${generated.length} câu hỏi (${
           source === 'personal-key' ? 'dùng Key cá nhân' : 'dùng AI chung của lớp'
-        }). Hãy kiểm tra nhanh bên dưới trước khi lưu!`,
+        }${model ? ` • ${model}` : ''}). Hãy kiểm tra nhanh bên dưới trước khi lưu!`,
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Lỗi khi gọi AI tạo đề.');
@@ -228,7 +321,8 @@ export const CreateQuizPage: React.FC = () => {
   const promptText = buildCopyPastePrompt({
     courseName: selectedCourseName,
     topic: topic.trim() || title.trim() || selectedCourseName,
-    textContent: sourceText,
+    textContent: combinedTextContent,
+    attachedFileNames: binaryFiles.map((f) => f.name),
     questionCount,
     difficulty,
   });
@@ -579,27 +673,71 @@ export const CreateQuizPage: React.FC = () => {
               </div>
 
               <div className="grid gap-4 lg:grid-cols-2">
-                <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-slate-600 dark:text-slate-400">
-                    Tải lên tài liệu (PDF slide, DOCX, TXT, hoặc ảnh đề thi)
-                  </label>
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400">
+                      Tải lên tài liệu (PDF slide, DOCX, TXT, hoặc ảnh đề thi)
+                    </label>
+                    <span className="text-[11px] font-semibold text-slate-400">
+                      {uploadedFiles.length}/{MAX_FILES} tệp • {formatBytes(totalUploadedSize)}/15 MB
+                    </span>
+                  </div>
                   <label className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 p-5 text-center transition hover:border-indigo-400 dark:border-slate-700 dark:bg-slate-950">
                     <FileUp className="mb-2 h-7 w-7 text-indigo-500" />
                     <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-                      {attachedFile
-                        ? `Đã chọn: ${attachedFile.name}`
-                        : 'Bấm chọn file PDF / DOCX / TXT / Ảnh'}
+                      Bấm chọn nhiều tệp PDF / DOCX / TXT / Ảnh cùng lúc
                     </span>
                     <span className="mt-1 text-[11px] text-slate-400">
-                      PDF & Ảnh được AI đọc trực tiếp cả công thức hóa học
+                      Tối đa {MAX_FILES} tệp • 8MB/tệp • Tổng 15MB (AI chung khuyến nghị ≤ 6MB)
                     </span>
                     <input
                       type="file"
+                      multiple
                       accept=".pdf,.docx,.txt,.md,image/*"
                       onChange={handleFileUpload}
                       className="hidden"
                     />
                   </label>
+
+                  {uploadedFiles.length > 0 && (
+                    <div className="space-y-1.5">
+                      {uploadedFiles.map((f) => (
+                        <div
+                          key={f.id}
+                          className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-slate-800 dark:bg-slate-950"
+                        >
+                          <div className="flex min-w-0 items-center gap-2">
+                            <FileText className="h-3.5 w-3.5 shrink-0 text-indigo-500" />
+                            <span className="truncate font-medium text-slate-700 dark:text-slate-200">
+                              {f.name}
+                            </span>
+                            <span className="shrink-0 text-[11px] text-slate-400">
+                              ({formatBytes(f.size)})
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveFile(f.id)}
+                            title="Xóa tệp này"
+                            className="ml-2 rounded-lg p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {exceedsEdgeLimit && (
+                    <div className="flex items-start gap-2 rounded-xl bg-amber-50 p-3 text-xs text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                      <span>
+                        Tổng tệp PDF/Ảnh đang là <strong>{formatBytes(totalBinarySize)}</strong> (vượt
+                        ngưỡng ~6MB của Edge Function chung). Hãy xóa bớt tệp, nhập Key cá nhân trong
+                        Cài đặt (hỗ trợ tới 15MB) hoặc dùng tab Copy Prompt.
+                      </span>
+                    </div>
+                  )}
                 </div>
 
                 <div>
@@ -630,6 +768,17 @@ export const CreateQuizPage: React.FC = () => {
                 </div>
               ) : (
                 <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950">
+                  {binaryFiles.length > 0 && (
+                    <div className="flex items-start gap-2 rounded-xl border border-amber-300/70 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-300">
+                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                      <span>
+                        Bạn đang đính kèm <strong>{binaryFiles.length} tệp PDF/Ảnh</strong> (
+                        {binaryFiles.map((f) => f.name).join(', ')}). Khi dán Prompt sang Gemini /
+                        ChatGPT web, nhớ <strong>kéo thả các tệp này</strong> vào khung chat để AI đọc
+                        đúng tài liệu nhé!
+                      </span>
+                    </div>
+                  )}
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
                       Bước 1: Copy Prompt này ném vào Gemini / ChatGPT web miễn phí

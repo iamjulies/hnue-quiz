@@ -38,6 +38,7 @@ export const CoursesPage: React.FC = () => {
   const [newCourseCat, setNewCourseCat] = useState('Chuyên ngành Hóa học');
   const [newCourseDesc, setNewCourseDesc] = useState('');
   const [creatingCourse, setCreatingCourse] = useState(false);
+  const [courseError, setCourseError] = useState('');
 
   useEffect(() => {
     setSelectedCourseId(courseId || 'all');
@@ -104,15 +105,48 @@ export const CoursesPage: React.FC = () => {
     }
   };
 
+  const customCoursesCount = useMemo(
+    () => courses.filter((c) => !c.is_official && c.created_by === user?.id).length,
+    [courses, user?.id],
+  );
+
   const handleCreateCourse = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return;
+    setCourseError('');
+
+    const codeClean = newCourseCode.trim().toUpperCase();
+    const nameClean = newCourseName.trim();
+
+    if (customCoursesCount >= 5) {
+      setCourseError('Bạn đã đạt giới hạn tối đa 5 học phần tự thêm.');
+      return;
+    }
+    if (codeClean.length < 3 || codeClean.length > 15) {
+      setCourseError('Mã học phần phải dài từ 3 đến 15 ký tự (VD: CHEM405).');
+      return;
+    }
+    if (nameClean.length < 3 || nameClean.length > 80) {
+      setCourseError('Tên học phần phải dài từ 3 đến 80 ký tự.');
+      return;
+    }
+    const dupCode = courses.some((c) => c.code.trim().toUpperCase() === codeClean);
+    if (dupCode) {
+      setCourseError(`Mã học phần "${codeClean}" đã tồn tại trong danh sách.`);
+      return;
+    }
+    const dupName = courses.some((c) => c.name.trim().toLowerCase() === nameClean.toLowerCase());
+    if (dupName) {
+      setCourseError(`Học phần "${nameClean}" đã tồn tại trong danh sách.`);
+      return;
+    }
+
     setCreatingCourse(true);
     const { data, error } = await supabase
       .from('courses')
       .insert({
-        code: newCourseCode.trim().toUpperCase(),
-        name: newCourseName.trim(),
+        code: codeClean,
+        name: nameClean,
         category: newCourseCat,
         description: newCourseDesc.trim(),
         created_by: user.id,
@@ -129,7 +163,7 @@ export const CoursesPage: React.FC = () => {
       setNewCourseName('');
       setNewCourseDesc('');
     } else if (error) {
-      alert(error.message);
+      setCourseError(error.message);
     }
   };
 
@@ -170,47 +204,75 @@ export const CoursesPage: React.FC = () => {
       {showAddCourse && user && (
         <form
           onSubmit={handleCreateCourse}
-          className="grid gap-3 rounded-2xl border border-indigo-200 bg-indigo-50/40 p-4 sm:grid-cols-4 dark:border-indigo-900/50 dark:bg-indigo-950/20"
+          className="space-y-3 rounded-2xl border border-indigo-200 bg-indigo-50/40 p-4 dark:border-indigo-900/50 dark:bg-indigo-950/20"
         >
-          <input
-            required
-            value={newCourseCode}
-            onChange={(e) => setNewCourseCode(e.target.value)}
-            placeholder="Mã môn (VD: CHEM405)"
-            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm uppercase dark:border-slate-700 dark:bg-slate-900"
-          />
-          <input
-            required
-            value={newCourseName}
-            onChange={(e) => setNewCourseName(e.target.value)}
-            placeholder="Tên học phần"
-            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
-          />
-          <input
-            value={newCourseDesc}
-            onChange={(e) => setNewCourseDesc(e.target.value)}
-            placeholder="Mô tả ngắn"
-            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
-          />
-          <div className="flex gap-2">
-            <select
-              value={newCourseCat}
-              onChange={(e) => setNewCourseCat(e.target.value)}
-              className="flex-1 rounded-xl border border-slate-300 bg-white px-2 py-2 text-xs dark:border-slate-700 dark:bg-slate-900"
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-bold text-indigo-800 dark:text-indigo-200">
+              Thêm học phần mới (Mã 3–15 ký tự, Tên 3–80 ký tự)
+            </span>
+            <span
+              className={`rounded-full px-2.5 py-0.5 font-bold ${
+                customCoursesCount >= 5
+                  ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
+                  : 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
+              }`}
             >
-              <option>Chuyên ngành Hóa học</option>
-              <option>Cơ sở ngành Hóa</option>
-              <option>Nghiệp vụ Sư phạm HNUE</option>
-              <option>Lý luận & Đại cương</option>
-            </select>
-            <button
-              type="submit"
-              disabled={creatingCourse}
-              className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700"
-            >
-              Lưu
-            </button>
+              Đã tạo {customCoursesCount}/5 học phần tự thêm
+            </span>
           </div>
+
+          <div className="grid gap-3 sm:grid-cols-4">
+            <input
+              required
+              minLength={3}
+              maxLength={15}
+              value={newCourseCode}
+              onChange={(e) => setNewCourseCode(e.target.value)}
+              placeholder="Mã môn (VD: CHEM405)"
+              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm uppercase dark:border-slate-700 dark:bg-slate-900"
+            />
+            <input
+              required
+              minLength={3}
+              maxLength={80}
+              value={newCourseName}
+              onChange={(e) => setNewCourseName(e.target.value)}
+              placeholder="Tên học phần"
+              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
+            />
+            <input
+              value={newCourseDesc}
+              onChange={(e) => setNewCourseDesc(e.target.value)}
+              placeholder="Mô tả ngắn"
+              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
+            />
+            <div className="flex gap-2">
+              <select
+                value={newCourseCat}
+                onChange={(e) => setNewCourseCat(e.target.value)}
+                className="flex-1 rounded-xl border border-slate-300 bg-white px-2 py-2 text-xs dark:border-slate-700 dark:bg-slate-900"
+              >
+                <option>Chuyên ngành Hóa học</option>
+                <option>Cơ sở ngành Hóa</option>
+                <option>Nghiệp vụ Sư phạm HNUE</option>
+                <option>Lý luận & Đại cương</option>
+                <option>Ngoại ngữ & Tin học</option>
+              </select>
+              <button
+                type="submit"
+                disabled={creatingCourse || customCoursesCount >= 5}
+                className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
+              >
+                Lưu
+              </button>
+            </div>
+          </div>
+
+          {courseError && (
+            <p className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
+              {courseError}
+            </p>
+          )}
         </form>
       )}
 

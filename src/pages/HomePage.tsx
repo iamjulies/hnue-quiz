@@ -18,9 +18,19 @@ import { supabase } from '../lib/supabase';
 import type { Course, Quiz } from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
 
+const COURSE_CATEGORIES = [
+  'Tất cả',
+  'Chuyên ngành Hóa học',
+  'Cơ sở ngành Hóa',
+  'Nghiệp vụ Sư phạm HNUE',
+  'Lý luận & Đại cương',
+  'Ngoại ngữ & Tin học',
+] as const;
+
 export const HomePage: React.FC = () => {
   const [courses, setCourses] = useState<Course[]>([]);
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
+  const [selectedCategory, setSelectedCategory] = useState<string>('Tất cả');
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
@@ -202,13 +212,13 @@ export const HomePage: React.FC = () => {
 
       {/* HNUE Chemistry Courses Grid */}
       <section className="space-y-4">
-        <div className="flex items-end justify-between">
+        <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="text-xl font-extrabold text-slate-900 dark:text-white sm:text-2xl">
-              Học phần Khoa Hóa học — HNUE
+              Học phần Đại học Sư phạm Hà Nội — Khoa Hóa học
             </h2>
             <p className="text-sm text-slate-500 dark:text-slate-400">
-              Chọn môn học để xem bộ đề trắc nghiệm và tóm tắt lý thuyết
+              Chọn nhóm môn học (Chuyên ngành, Nghiệp vụ sư phạm, Đại cương, Ngoại ngữ) để ôn tập
             </p>
           </div>
           <Link
@@ -217,6 +227,30 @@ export const HomePage: React.FC = () => {
           >
             Xem tất cả <ArrowRight className="h-4 w-4" />
           </Link>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {COURSE_CATEGORIES.map((cat) => {
+            const count =
+              cat === 'Tất cả'
+                ? courses.length
+                : courses.filter((c) => c.category === cat).length;
+            const active = selectedCategory === cat;
+            return (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setSelectedCategory(cat)}
+                className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                  active
+                    ? 'bg-indigo-600 text-white shadow-xs'
+                    : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+                }`}
+              >
+                {cat} ({count})
+              </button>
+            );
+          })}
         </div>
 
         {loading ? (
@@ -230,7 +264,9 @@ export const HomePage: React.FC = () => {
           </div>
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {courses.slice(0, 9).map((course) => (
+            {courses
+              .filter((c) => selectedCategory === 'Tất cả' || c.category === selectedCategory)
+              .map((course) => (
               <Link
                 key={course.id}
                 to={`/courses/${course.id}`}

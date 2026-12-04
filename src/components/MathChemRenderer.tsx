@@ -12,8 +12,12 @@ import 'katex/contrib/mhchem';
 export function normalizeMathAndChem(input: string): string {
   if (!input) return '';
 
-  // Normalize line endings and escaped newlines that sometimes leak from JSON pastes
-  let text = input.replace(/\r\n/g, '\n');
+  // Normalize line endings and escaped newlines that sometimes leak from JSON/SQL pastes
+  // Avoid touching LaTeX commands like \nu, \neq, \nabla, \newline or escaped \\n
+  let text = input
+    .replace(/\r\n/g, '\n')
+    .replace(/(^|[^\\])\\n(?![a-zA-Z])/g, '$1\n')
+    .replace(/(^|[^\\])\\n(?![a-zA-Z])/g, '$1\n');
 
   // Split by fenced code blocks and inline code so we never alter code snippets
   const segments = text.split(/(```[\s\S]*?```|`[^`\n]+`)/g);
