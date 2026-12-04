@@ -1,5 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { KeyRound, Save, User, X, CheckCircle2, ExternalLink, AlertTriangle } from 'lucide-react';
+import {
+  KeyRound,
+  Save,
+  User,
+  X,
+  CheckCircle2,
+  ExternalLink,
+  AlertTriangle,
+  Upload,
+  Trash2,
+} from 'lucide-react';
 import {
   getPersonalGeminiKey,
   isLikelyValidGeminiKey,
@@ -8,6 +18,7 @@ import {
 } from '../lib/ai';
 import { useAuth } from '../lib/auth';
 import { supabase } from '../lib/supabase';
+import { resizeImageToDataUrl, UserAvatar } from './UserAvatar';
 
 interface SettingsModalProps {
   open: boolean;
@@ -21,6 +32,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
   const [school, setSchool] = useState('');
   const [studentClass, setStudentClass] = useState('');
   const [bio, setBio] = useState('');
+  const [avatarUrl, setAvatarUrl] = useState('');
+  const [avatarBusy, setAvatarBusy] = useState(false);
+  const [avatarError, setAvatarError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -31,6 +45,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
       setSchool(profile?.school || '');
       setStudentClass(profile?.student_class || '');
       setBio(profile?.bio || '');
+      setAvatarUrl(profile?.avatar_url || '');
+      setAvatarError(null);
       setMessage(null);
     }
   }, [open, profile]);
@@ -44,6 +60,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
       : cleanedKey.length > 0 && !isLikelyValidGeminiKey(cleanedKey)
         ? 'API Key có vẻ hơi ngắn hoặc chứa ký tự lạ. Hãy kiểm tra lại trước khi tạo đề.'
         : '';
+
+  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setAvatarError(null);
+    setAvatarBusy(true);
+    try {
+      const compressed = await resizeImageToDataUrl(file);
+      setAvatarUrl(compressed);
+    } catch (err) {
+      setAvatarError(err instanceof Error ? err.message : 'Không thể xử lý ảnh đại diện.');
+    } finally {
+      setAvatarBusy(false);
+    }
+  };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -63,6 +95,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
               school: school.trim(),
               student_class: studentClass.trim(),
               bio: bio.trim(),
+              avatar_url: avatarUrl.trim(),
             },
             { onConflict: 'id' },
           );
@@ -76,6 +109,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
       setSaving(false);
     }
   };
+
+  const previewName = fullName.trim() || user?.email?.split('@')[0] || 'Thành viên';
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
@@ -98,8 +133,56 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
             <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/60">
               <div className="flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-slate-200">
                 <User className="h-4 w-4 text-indigo-500" />
-                Hồ sơ cá nhân
+                Hồ sơ cá nhân & Ảnh đại diện
               </div>
+
+              {/* Avatar Controls */}
+              <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3 sm:flex-row sm:items-center dark:border-slate-800 dark:bg-slate-900">
+                <UserAvatar src={avatarUrl} name={previewName} size="lg" />
+                <div className="min-w-0 flex-1 space-y-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:text-indigo-300 dark:hover:bg-indigo-950">
+                      <Upload className="h-3.5 w-3.5" />
+                      {avatarBusy ? 'Đang nén ảnh...' : 'Tải ảnh từ máy'}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={handleAvatarUpload}
+                        className="hidden"
+                      />
+                    </label>
+                    {avatarUrl && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAvatarUrl('');
+                          setAvatarError(null);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2.5 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:border-rose-900/60 dark:text-rose-400 dark:hover:bg-rose-950/40"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" /> Xóa avatar
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    type="text"
+                    value={avatarUrl.startsWith('data:image/') ? '' : avatarUrl}
+                    onChange={(e) => setAvatarUrl(e.target.value)}
+                    placeholder={
+                      avatarUrl.startsWith('data:image/')
+                        ? 'Đã nạp ảnh nén từ máy (dán URL mới để thay thế)'
+                        : 'Hoặc dán link ảnh URL (https://...)'
+                    }
+                    className="w-full rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
+                  />
+                  {avatarError && (
+                    <p className="text-[11px] font-medium text-rose-600 dark:text-rose-400">
+                      {avatarError}
+                    </p>
+                  )}
+                </div>
+              </div>
+
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
                   Họ và tên hiển thị
@@ -205,7 +288,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
             </button>
             <button
               type="submit"
-              disabled={saving}
+              disabled={saving || avatarBusy}
               className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
             >
               <Save className="h-4 w-4" />

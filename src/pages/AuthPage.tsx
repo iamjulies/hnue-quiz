@@ -80,7 +80,7 @@ export const AuthPage: React.FC = () => {
             <FlaskConical className="h-6 w-6" />
           </div>
           <h1 className="text-xl font-extrabold text-slate-900 dark:text-white">
-            {mode === 'login' ? 'Đăng nhập HNUE ChemQuiz' : 'Tạo tài khoản mới'}
+            {mode === 'login' ? 'Đăng nhập HNUE Quiz' : 'Tạo tài khoản mới'}
           </h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             Lưu tiến độ thi thử, thống kê kết quả & chia sẻ bộ đề cùng bạn bè

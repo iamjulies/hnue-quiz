@@ -84,11 +84,11 @@ export const HomePage: React.FC = () => {
           <div className="space-y-5 lg:col-span-7">
             <div className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3.5 py-1 text-xs font-semibold backdrop-blur-xs">
               <GraduationCap className="h-4 w-4 text-emerald-300" />
-              Trường Đại học Sư phạm Hà Nội • Khoa Hóa học
+              HNUE Quiz • Trường Đại học Sư phạm Hà Nội
             </div>
 
             <h1 className="text-3xl leading-tight font-extrabold tracking-tight sm:text-4xl lg:text-5xl">
-              Ôn Thi Trắc Nghiệm Hóa Học{' '}
+              Ôn Thi Trắc Nghiệm ĐHSP Hà Nội{' '}
               <span className="text-emerald-200">Miễn Phí & Không Giới Hạn</span>
             </h1>
 
@@ -215,7 +215,7 @@ export const HomePage: React.FC = () => {
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="text-xl font-extrabold text-slate-900 dark:text-white sm:text-2xl">
-              Học phần Đại học Sư phạm Hà Nội — Khoa Hóa học
+              Học phần Trường Đại học Sư phạm Hà Nội
             </h2>
             <p className="text-sm text-slate-500 dark:text-slate-400">
               Chọn nhóm môn học (Chuyên ngành, Nghiệp vụ sư phạm, Đại cương, Ngoại ngữ) để ôn tập

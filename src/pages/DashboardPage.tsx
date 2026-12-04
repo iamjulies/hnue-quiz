@@ -26,18 +26,12 @@ import { useAuth } from '../lib/auth';
 import type { Attempt, Question, Quiz } from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
 import { SettingsModal } from '../components/SettingsModal';
+import { UserAvatar } from '../components/UserAvatar';
 
 interface WrongQuestionItem {
   question: Question;
   quizTitle: string;
   quizId: string;
-}
-
-function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'T';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
 function formatDuration(sec: number): string {
@@ -286,9 +280,22 @@ export const DashboardPage: React.FC = () => {
         <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs sm:p-7 dark:border-slate-800 dark:bg-slate-900">
           <div className="flex flex-col justify-between gap-5 md:flex-row md:items-center">
             <div className="flex items-start gap-4">
-              <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-600 via-blue-600 to-emerald-500 text-xl font-black text-white shadow-lg shadow-indigo-500/20">
-                {getInitials(displayName)}
-              </div>
+              <button
+                type="button"
+                onClick={() => setEditProfileOpen(true)}
+                title="Đổi ảnh đại diện"
+                className="group relative shrink-0 rounded-full focus:outline-none"
+              >
+                <UserAvatar
+                  src={profile?.avatar_url}
+                  name={displayName}
+                  size="lg"
+                  className="shadow-lg shadow-indigo-500/20"
+                />
+                <span className="absolute inset-0 flex items-center justify-center rounded-full bg-slate-950/45 text-[10px] font-bold text-white opacity-0 transition group-hover:opacity-100">
+                  Đổi ảnh
+                </span>
+              </button>
               <div className="space-y-1">
                 <h1 className="text-xl font-extrabold text-slate-900 sm:text-2xl dark:text-white">
                   {displayName}

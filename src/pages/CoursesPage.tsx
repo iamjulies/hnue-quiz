@@ -17,6 +17,7 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 import type { Course, Quiz } from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
+import { GuestNoticeBanner } from '../components/GuestNoticeBanner';
 
 export const CoursesPage: React.FC = () => {
   const { courseId } = useParams();
@@ -174,7 +175,7 @@ export const CoursesPage: React.FC = () => {
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">
-            {selectedCourse ? `${selectedCourse.code} — ${selectedCourse.name}` : 'Kho Đề Thi Khoa Hóa Học'}
+            {selectedCourse ? `${selectedCourse.code} — ${selectedCourse.name}` : 'Kho Đề Thi & Học Phần'}
           </h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             {selectedCourse
@@ -200,6 +201,8 @@ export const CoursesPage: React.FC = () => {
           </Link>
         </div>
       </div>
+
+      {!user && <GuestNoticeBanner />}
 
       {showAddCourse && user && (
         <form

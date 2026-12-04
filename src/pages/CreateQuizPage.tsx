@@ -545,7 +545,7 @@ export const CreateQuizPage: React.FC = () => {
             Đăng nhập để tạo & lưu bộ đề online
           </h1>
           <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
-            Tạo bộ đề từ PDF/Word/Text và nhận ngay link chia sẻ cho bạn bè Khoa Hóa học HNUE làm
+            Tạo bộ đề từ PDF/Word/Text và nhận ngay link chia sẻ cho bạn bè cùng lớp làm
             chung.
           </p>
           <Link
@@ -598,7 +598,7 @@ export const CreateQuizPage: React.FC = () => {
 
         <div className="sm:col-span-4">
           <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">
-            Học phần (Khoa Hóa học HNUE)
+            Học phần
           </label>
           <select
             value={courseId}

@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 import type { Course, StudyNote } from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
+import { GuestNoticeBanner } from '../components/GuestNoticeBanner';
 
 export const NotesPage: React.FC = () => {
   const { user } = useAuth();
@@ -119,6 +120,10 @@ export const NotesPage: React.FC = () => {
           </button>
         )}
       </div>
+
+      {!user && (
+        <GuestNoticeBanner message="Bạn đang đọc tài liệu tóm tắt lý thuyết công khai ở chế độ Khách." />
+      )}
 
       {composing && user && (
         <form

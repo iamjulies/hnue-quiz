@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { ThemeProvider } from './lib/theme';
 import { AuthProvider } from './lib/auth';
 import { Navbar } from './components/Navbar';
+import { Footer } from './components/Footer';
 import { HomePage } from './pages/HomePage';
 import { CoursesPage } from './pages/CoursesPage';
 import { NotesPage } from './pages/NotesPage';
@@ -33,10 +34,7 @@ export function App() {
                 <Route path="*" element={<Navigate to="/homepage" replace />} />
               </Routes>
             </main>
-            <footer className="border-t border-slate-200/80 bg-white py-6 text-center text-xs text-slate-500 dark:border-slate-800/80 dark:bg-slate-950 dark:text-slate-400">
-              HNUE ChemQuiz — Nền tảng ôn thi miễn phí dành cho sinh viên Khoa Hóa học, Trường Đại học
-              Sư phạm Hà Nội
-            </footer>
+            <Footer />
           </div>
         </BrowserRouter>
       </AuthProvider>

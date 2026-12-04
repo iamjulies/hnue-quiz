@@ -25,6 +25,8 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 import type { Attempt, Question, Quiz, QuizMode } from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
+import { UserAvatar } from '../components/UserAvatar';
+import { GuestNoticeBanner } from '../components/GuestNoticeBanner';
 
 interface PreparedQuestion extends Question {
   /** Permutation array: displayIndex -> originalIndex */
@@ -141,7 +143,7 @@ export const QuizPage: React.FC = () => {
         supabase.from('questions').select('*').eq('quiz_id', quizId).order('order_index'),
         supabase
           .from('attempts')
-          .select('*, profile:profiles(id, full_name, student_class, school)')
+          .select('*, profile:profiles(id, full_name, student_class, school, avatar_url)')
           .eq('quiz_id', quizId)
           .order('score', { ascending: false })
           .order('duration_seconds', { ascending: true })
@@ -437,7 +439,7 @@ export const QuizPage: React.FC = () => {
           // Refresh leaderboard
           const { data: lbRes } = await supabase
             .from('attempts')
-            .select('*, profile:profiles(id, full_name, student_class, school)')
+            .select('*, profile:profiles(id, full_name, student_class, school, avatar_url)')
             .eq('quiz_id', quiz.id)
             .order('score', { ascending: false })
             .order('duration_seconds', { ascending: true })
@@ -603,7 +605,13 @@ export const QuizPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="mt-7 grid gap-4 md:grid-cols-3">
+          {!user && (
+            <div className="mt-5">
+              <GuestNoticeBanner message="Khách có thể bấm Thi thử hoặc Ôn luyện miễn phí ngay mà không cần tài khoản." />
+            </div>
+          )}
+
+          <div className="mt-6 grid gap-4 md:grid-cols-3">
             <button
               type="button"
               disabled={rawQuestions.length === 0}
@@ -711,7 +719,14 @@ export const QuizPage: React.FC = () => {
                         {idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : idx + 1}
                       </td>
                       <td className="py-3 pr-3 font-semibold text-slate-900 dark:text-white">
-                        {row.profile?.full_name || 'Thành viên'}
+                        <div className="flex items-center gap-2">
+                          <UserAvatar
+                            src={row.profile?.avatar_url}
+                            name={row.profile?.full_name || 'Thành viên'}
+                            size="xs"
+                          />
+                          <span>{row.profile?.full_name || 'Thành viên'}</span>
+                        </div>
                       </td>
                       <td className="py-3 pr-3 text-slate-500">
                         {row.profile?.student_class || row.profile?.school || '—'}
