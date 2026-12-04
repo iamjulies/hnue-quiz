@@ -28,6 +28,7 @@ export function App() {
                 <Route path="/edit/:quizId" element={<CreateQuizPage />} />
                 <Route path="/quiz/:quizId" element={<QuizPage />} />
                 <Route path="/dashboard" element={<DashboardPage />} />
+                <Route path="/user/profile" element={<DashboardPage />} />
                 <Route path="/login" element={<AuthPage />} />
                 <Route path="*" element={<Navigate to="/homepage" replace />} />
               </Routes>

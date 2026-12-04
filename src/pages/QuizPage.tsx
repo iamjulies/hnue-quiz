@@ -141,7 +141,7 @@ export const QuizPage: React.FC = () => {
         supabase.from('questions').select('*').eq('quiz_id', quizId).order('order_index'),
         supabase
           .from('attempts')
-          .select('*, profile:profiles(id, full_name, student_class)')
+          .select('*, profile:profiles(id, full_name, student_class, school)')
           .eq('quiz_id', quizId)
           .order('score', { ascending: false })
           .order('duration_seconds', { ascending: true })
@@ -437,7 +437,7 @@ export const QuizPage: React.FC = () => {
           // Refresh leaderboard
           const { data: lbRes } = await supabase
             .from('attempts')
-            .select('*, profile:profiles(id, full_name, student_class)')
+            .select('*, profile:profiles(id, full_name, student_class, school)')
             .eq('quiz_id', quiz.id)
             .order('score', { ascending: false })
             .order('duration_seconds', { ascending: true })
@@ -576,7 +576,7 @@ export const QuizPage: React.FC = () => {
                 <span>
                   Biên soạn:{' '}
                   <strong className="text-slate-800 dark:text-slate-200">
-                    {quiz.is_official ? 'Khoa Hóa học HNUE' : quiz.author?.full_name || 'Sinh viên HNUE'}
+                    {quiz.is_official ? 'Khoa Hóa học HNUE' : quiz.author?.full_name || 'Thành viên'}
                   </strong>
                 </span>
               </div>
@@ -696,8 +696,8 @@ export const QuizPage: React.FC = () => {
                 <thead>
                   <tr className="border-b border-slate-200 text-xs text-slate-500 dark:border-slate-800">
                     <th className="py-2.5 pr-3">#</th>
-                    <th className="py-2.5 pr-3">Sinh viên</th>
-                    <th className="py-2.5 pr-3">Lớp</th>
+                    <th className="py-2.5 pr-3">Thành viên</th>
+                    <th className="py-2.5 pr-3">Lớp / Trường</th>
                     <th className="py-2.5 pr-3">Điểm (hệ 10)</th>
                     <th className="py-2.5 pr-3">Số câu đúng</th>
                     <th className="py-2.5 pr-3">Thời gian</th>
@@ -711,10 +711,10 @@ export const QuizPage: React.FC = () => {
                         {idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : idx + 1}
                       </td>
                       <td className="py-3 pr-3 font-semibold text-slate-900 dark:text-white">
-                        {row.profile?.full_name || 'Sinh viên HNUE'}
+                        {row.profile?.full_name || 'Thành viên'}
                       </td>
                       <td className="py-3 pr-3 text-slate-500">
-                        {row.profile?.student_class || '—'}
+                        {row.profile?.student_class || row.profile?.school || '—'}
                       </td>
                       <td className="py-3 pr-3 font-extrabold text-indigo-600 dark:text-indigo-400">
                         {Number(row.score).toFixed(2)}

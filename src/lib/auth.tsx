@@ -33,10 +33,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     if (!data) {
-      const defaultName = fallbackName || 'Sinh viên Hóa học';
+      const defaultName = fallbackName || 'Thành viên';
       const { data: created } = await supabase
         .from('profiles')
-        .upsert({ id: uid, full_name: defaultName, student_class: '' }, { onConflict: 'id' })
+        .upsert(
+          { id: uid, full_name: defaultName, student_class: '', school: '', bio: '' },
+          { onConflict: 'id' },
+        )
         .select('*')
         .maybeSingle();
       if (created) {

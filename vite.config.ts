@@ -5,7 +5,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const BASE_PATH = '/hnue-quiz/';
-const STATIC_SPA_ROUTES = ['homepage', 'courses', 'notes', 'create', 'dashboard', 'login'];
+const STATIC_SPA_ROUTES = [
+  'homepage',
+  'courses',
+  'notes',
+  'create',
+  'dashboard',
+  'user/profile',
+  'login',
+];
 
 function githubPagesSpaPlugin() {
   return {

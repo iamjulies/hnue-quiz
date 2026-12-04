@@ -1,6 +1,15 @@
 import React, { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { FlaskConical, Lock, Mail, User, GraduationCap, AlertCircle, CheckCircle2 } from 'lucide-react';
+import {
+  FlaskConical,
+  Lock,
+  Mail,
+  User,
+  GraduationCap,
+  Building2,
+  AlertCircle,
+  CheckCircle2,
+} from 'lucide-react';
 import { supabase } from '../lib/supabase';
 
 export const AuthPage: React.FC = () => {
@@ -8,6 +17,7 @@ export const AuthPage: React.FC = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
+  const [school, setSchool] = useState('');
   const [studentClass, setStudentClass] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -37,7 +47,8 @@ export const AuthPage: React.FC = () => {
           password,
           options: {
             data: {
-              full_name: fullName.trim() || email.split('@')[0],
+              full_name: fullName.trim() || email.split('@')[0] || 'Thành viên',
+              school: school.trim(),
               student_class: studentClass.trim(),
             },
             emailRedirectTo: `${window.location.origin}/hnue-quiz/homepage`,
@@ -69,10 +80,10 @@ export const AuthPage: React.FC = () => {
             <FlaskConical className="h-6 w-6" />
           </div>
           <h1 className="text-xl font-extrabold text-slate-900 dark:text-white">
-            {mode === 'login' ? 'Đăng nhập HNUE ChemQuiz' : 'Tạo tài khoản Sinh viên'}
+            {mode === 'login' ? 'Đăng nhập HNUE ChemQuiz' : 'Tạo tài khoản mới'}
           </h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Lưu tiến độ thi thử, cày câu sai & chia sẻ đề cho lớp Hóa học
+            Lưu tiến độ thi thử, thống kê kết quả & chia sẻ bộ đề cùng bạn bè
           </p>
         </div>
 
@@ -140,9 +151,26 @@ export const AuthPage: React.FC = () => {
                   />
                 </div>
               </div>
+
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">
-                  Lớp / Khóa (không bắt buộc)
+                  Trường / Đơn vị (tùy chọn)
+                </label>
+                <div className="relative">
+                  <Building2 className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    value={school}
+                    onChange={(e) => setSchool(e.target.value)}
+                    placeholder="VD: ĐH Sư phạm Hà Nội"
+                    className="w-full rounded-xl border border-slate-300 bg-slate-50 py-2.5 pr-3 pl-9 text-sm outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">
+                  Lớp / Ngành học (tùy chọn)
                 </label>
                 <div className="relative">
                   <GraduationCap className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -150,7 +178,7 @@ export const AuthPage: React.FC = () => {
                     type="text"
                     value={studentClass}
                     onChange={(e) => setStudentClass(e.target.value)}
-                    placeholder="VD: K73A - Khoa Hóa học"
+                    placeholder="VD: K73A - Sư phạm Hóa"
                     className="w-full rounded-xl border border-slate-300 bg-slate-50 py-2.5 pr-3 pl-9 text-sm outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950"
                   />
                 </div>
@@ -169,7 +197,7 @@ export const AuthPage: React.FC = () => {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="sinhvien@hnue.edu.vn hoặc gmail"
+                placeholder="email@example.com"
                 className="w-full rounded-xl border border-slate-300 bg-slate-50 py-2.5 pr-3 pl-9 text-sm outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950"
               />
             </div>

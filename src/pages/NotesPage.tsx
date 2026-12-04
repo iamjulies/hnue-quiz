@@ -277,7 +277,7 @@ export const NotesPage: React.FC = () => {
                     Biên soạn:{' '}
                     {activeNote.is_official
                       ? 'Khoa Hóa học HNUE'
-                      : activeNote.author?.full_name || 'Sinh viên HNUE'}
+                      : activeNote.author?.full_name || 'Thành viên'}
                   </p>
                 </div>
                 {user?.id && activeNote.author_id === user.id && (

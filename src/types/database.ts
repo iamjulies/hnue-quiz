@@ -7,6 +7,8 @@ export interface Profile {
   id: string;
   full_name: string;
   student_class: string;
+  school: string;
+  bio: string;
   avatar_url: string;
   created_at: string;
 }

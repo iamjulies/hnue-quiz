@@ -18,7 +18,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
   const { user, profile, refreshProfile } = useAuth();
   const [apiKey, setApiKey] = useState('');
   const [fullName, setFullName] = useState('');
+  const [school, setSchool] = useState('');
   const [studentClass, setStudentClass] = useState('');
+  const [bio, setBio] = useState('');
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -26,7 +28,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
     if (open) {
       setApiKey(getPersonalGeminiKey());
       setFullName(profile?.full_name || '');
+      setSchool(profile?.school || '');
       setStudentClass(profile?.student_class || '');
+      setBio(profile?.bio || '');
       setMessage(null);
     }
   }, [open, profile]);
@@ -55,8 +59,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
           .upsert(
             {
               id: user.id,
-              full_name: fullName.trim() || 'Sinh viên Hóa học',
+              full_name: fullName.trim() || user.email?.split('@')[0] || 'Thành viên',
+              school: school.trim(),
               student_class: studentClass.trim(),
+              bio: bio.trim(),
             },
             { onConflict: 'id' },
           );
@@ -73,10 +79,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
-      <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900">
+      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900">
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-            Cài đặt cá nhân & Gemini API Key
+            Hồ sơ cá nhân & Gemini API Key
           </h2>
           <button
             type="button"
@@ -92,11 +98,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
             <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/60">
               <div className="flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-slate-200">
                 <User className="h-4 w-4 text-indigo-500" />
-                Thông tin sinh viên Khoa Hóa học
+                Hồ sơ cá nhân
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
-                  Họ và tên hiển thị trên bảng xếp hạng
+                  Họ và tên hiển thị
                 </label>
                 <input
                   type="text"
@@ -106,15 +112,41 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
                   className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900"
                 />
               </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+                    Trường / Đơn vị (tùy chọn)
+                  </label>
+                  <input
+                    type="text"
+                    value={school}
+                    onChange={(e) => setSchool(e.target.value)}
+                    placeholder="VD: ĐH Sư phạm Hà Nội"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+                    Lớp / Ngành học (tùy chọn)
+                  </label>
+                  <input
+                    type="text"
+                    value={studentClass}
+                    onChange={(e) => setStudentClass(e.target.value)}
+                    placeholder="VD: K73A - Sư phạm Hóa"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900"
+                  />
+                </div>
+              </div>
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
-                  Lớp / Khóa (HNUE)
+                  Giới thiệu ngắn (tùy chọn)
                 </label>
-                <input
-                  type="text"
-                  value={studentClass}
-                  onChange={(e) => setStudentClass(e.target.value)}
-                  placeholder="VD: K73A - Sư phạm Hóa học"
+                <textarea
+                  rows={2}
+                  value={bio}
+                  onChange={(e) => setBio(e.target.value)}
+                  placeholder="Mục tiêu ôn thi hoặc sở thích học tập..."
                   className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900"
                 />
               </div>
@@ -137,7 +169,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
               </a>
             </div>
             <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-              Web hỗ trợ cả <strong>API Key chung của lớp</strong> (trên Supabase) lẫn{' '}
+              Web hỗ trợ cả <strong>API Key chung</strong> (trên Supabase) lẫn{' '}
               <strong>Key cá nhân</strong> (chỉ lưu trong trình duyệt của bạn). Hệ thống tự động loại
               bỏ khoảng trắng và dấu ngoặc kép thừa khi dán key.
             </p>
@@ -145,7 +177,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
               type="password"
               value={apiKey}
               onChange={(e) => setApiKey(e.target.value)}
-              placeholder="AIzaSy... (để trống nếu dùng key chung của lớp)"
+              placeholder="AIzaSy... (để trống nếu dùng key chung)"
               className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900"
             />
             {keyFormatWarning && (

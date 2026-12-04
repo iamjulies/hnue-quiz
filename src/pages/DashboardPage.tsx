@@ -1,20 +1,31 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Award,
+  BarChart3,
   BookOpen,
+  Building2,
+  Calendar,
   CheckCircle2,
   Clock,
   Edit3,
+  EyeOff,
   Flame,
+  GraduationCap,
   History,
   LayoutDashboard,
+  Mail,
+  Plus,
   RotateCcw,
+  Target,
+  TrendingUp,
+  UserCog,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 import type { Attempt, Question, Quiz } from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
+import { SettingsModal } from '../components/SettingsModal';
 
 interface WrongQuestionItem {
   question: Question;
@@ -22,14 +33,38 @@ interface WrongQuestionItem {
   quizId: string;
 }
 
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'T';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
+function formatDuration(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+function formatTotalStudyTime(totalSec: number): string {
+  if (totalSec <= 0) return '0 phút';
+  const mins = Math.round(totalSec / 60);
+  if (mins < 60) return `${Math.max(1, mins)} phút`;
+  const hours = Math.floor(mins / 60);
+  const remMins = mins % 60;
+  return remMins > 0 ? `${hours} giờ ${remMins} phút` : `${hours} giờ`;
+}
+
 export const DashboardPage: React.FC = () => {
   const { user, profile } = useAuth();
-  const [tab, setTab] = useState<'history' | 'mistakes' | 'my-quizzes'>('history');
+  const [tab, setTab] = useState<'stats' | 'history' | 'mistakes' | 'my-quizzes'>('stats');
   const [attempts, setAttempts] = useState<Attempt[]>([]);
   const [wrongItems, setWrongItems] = useState<WrongQuestionItem[]>([]);
   const [myQuizzes, setMyQuizzes] = useState<Quiz[]>([]);
   const [loading, setLoading] = useState(true);
   const [revealedIds, setRevealedIds] = useState<Record<string, number>>({});
+  const [editProfileOpen, setEditProfileOpen] = useState(false);
+  const [hoveredPoint, setHoveredPoint] = useState<number | null>(null);
 
   useEffect(() => {
     if (!user) {
@@ -43,10 +78,10 @@ export const DashboardPage: React.FC = () => {
       const [attRes, myQRes, ansRes] = await Promise.all([
         supabase
           .from('attempts')
-          .select('*, quiz:quizzes(id, title, share_code, course:courses(name))')
+          .select('*, quiz:quizzes(id, title, share_code, course:courses(id, code, name))')
           .eq('user_id', user!.id)
           .order('completed_at', { ascending: false })
-          .limit(30),
+          .limit(100),
         supabase
           .from('quizzes')
           .select('*, course:courses(*), questions(count)')
@@ -86,7 +121,7 @@ export const DashboardPage: React.FC = () => {
             latestByQuestion.set(row.question_id, {
               isCorrect: row.is_correct,
               question: row.question,
-              quizTitle: row.question.quiz?.title || 'Bộ đề Hóa học',
+              quizTitle: row.question.quiz?.title || 'Bộ đề trắc nghiệm',
               quizId: row.question.quiz?.id || row.question.quiz_id,
             });
           }
@@ -113,18 +148,98 @@ export const DashboardPage: React.FC = () => {
     };
   }, [user?.id]);
 
+  const stats = useMemo(() => {
+    const totalAttempts = attempts.length;
+    const examCount = attempts.filter((a) => a.mode === 'exam').length;
+    const studyCount = attempts.filter((a) => a.mode === 'study').length;
+    const mistakesCount = attempts.filter((a) => a.mode === 'mistakes').length;
+
+    const scores = attempts.map((a) => Number(a.score));
+    const avgScore =
+      totalAttempts > 0 ? (scores.reduce((s, v) => s + v, 0) / totalAttempts).toFixed(2) : '—';
+    const bestScore = totalAttempts > 0 ? Math.max(...scores).toFixed(2) : '—';
+
+    const totalCorrect = attempts.reduce((s, a) => s + (a.correct_count || 0), 0);
+    const totalQuestions = attempts.reduce((s, a) => s + (a.total_questions || 0), 0);
+    const accuracyPct = totalQuestions > 0 ? Math.round((totalCorrect / totalQuestions) * 100) : 0;
+    const totalDurationSec = attempts.reduce((s, a) => s + (a.duration_seconds || 0), 0);
+
+    // Recent 10 attempts (chronological left -> right)
+    const recent10 = [...attempts].slice(0, 10).reverse();
+
+    // Group by course
+    const courseMap = new Map<
+      string,
+      {
+        key: string;
+        code: string;
+        name: string;
+        count: number;
+        scoreSum: number;
+        best: number;
+        correctSum: number;
+        totalSum: number;
+      }
+    >();
+
+    for (const a of attempts) {
+      const c = a.quiz?.course;
+      const key = c?.id || 'other';
+      const existing = courseMap.get(key) || {
+        key,
+        code: c?.code || 'CHUNG',
+        name: c?.name || 'Học phần khác',
+        count: 0,
+        scoreSum: 0,
+        best: 0,
+        correctSum: 0,
+        totalSum: 0,
+      };
+      const sc = Number(a.score);
+      existing.count += 1;
+      existing.scoreSum += sc;
+      existing.best = Math.max(existing.best, sc);
+      existing.correctSum += a.correct_count || 0;
+      existing.totalSum += a.total_questions || 0;
+      courseMap.set(key, existing);
+    }
+
+    const courseStats = Array.from(courseMap.values())
+      .map((item) => ({
+        ...item,
+        avg: item.count > 0 ? item.scoreSum / item.count : 0,
+        accuracy: item.totalSum > 0 ? Math.round((item.correctSum / item.totalSum) * 100) : 0,
+      }))
+      .sort((a, b) => b.count - a.count);
+
+    return {
+      totalAttempts,
+      examCount,
+      studyCount,
+      mistakesCount,
+      avgScore,
+      bestScore,
+      totalCorrect,
+      totalQuestions,
+      accuracyPct,
+      totalDurationSec,
+      recent10,
+      courseStats,
+    };
+  }, [attempts]);
+
   if (!user) {
     return (
       <div className="mx-auto max-w-xl px-4 py-16 text-center">
         <div className="rounded-3xl border border-slate-200 bg-white p-8 dark:border-slate-800 dark:bg-slate-900">
           <LayoutDashboard className="mx-auto mb-3 h-10 w-10 text-indigo-500" />
-          <h1 className="text-xl font-extrabold">Đăng nhập để xem tiến độ cá nhân</h1>
-          <p className="mt-2 text-sm text-slate-500">
-            Theo dõi lịch sử thi thử, điểm trung bình và tự động lưu toàn bộ các câu bạn làm sai.
+          <h1 className="text-xl font-extrabold">Đăng nhập để xem hồ sơ & thống kê</h1>
+          <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
+            Theo dõi xu hướng điểm số, tỷ lệ đúng theo từng học phần và ngân hàng câu hay sai.
           </p>
           <Link
             to="/login"
-            state={{ from: '/dashboard' }}
+            state={{ from: '/user/profile' }}
             className="mt-5 inline-block rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white"
           >
             Đăng nhập ngay
@@ -134,261 +249,587 @@ export const DashboardPage: React.FC = () => {
     );
   }
 
-  const avgScore =
-    attempts.length > 0
-      ? (attempts.reduce((s, a) => s + Number(a.score), 0) / attempts.length).toFixed(2)
-      : '—';
+  const displayName = profile?.full_name?.trim() || user.email?.split('@')[0] || 'Thành viên';
+  const joinedDate = new Date(profile?.created_at || user.created_at).toLocaleDateString('vi-VN');
+
+  // SVG Chart dimensions
+  const chartW = 640;
+  const chartH = 210;
+  const padL = 34;
+  const padR = 20;
+  const padT = 20;
+  const padB = 34;
+  const plotW = chartW - padL - padR;
+  const plotH = chartH - padT - padB;
+
+  const chartPoints = stats.recent10.map((a, idx) => {
+    const n = stats.recent10.length;
+    const x = n === 1 ? padL + plotW / 2 : padL + (idx / (n - 1)) * plotW;
+    const score = Math.min(10, Math.max(0, Number(a.score)));
+    const y = padT + (1 - score / 10) * plotH;
+    return { x, y, score, attempt: a, idx };
+  });
+
+  const linePath =
+    chartPoints.length > 0
+      ? chartPoints.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ')
+      : '';
+  const areaPath =
+    chartPoints.length > 1
+      ? `${linePath} L ${chartPoints[chartPoints.length - 1].x.toFixed(1)} ${(padT + plotH).toFixed(1)} L ${chartPoints[0].x.toFixed(1)} ${(padT + plotH).toFixed(1)} Z`
+      : '';
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
-      <div className="rounded-3xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-          <div>
-            <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">
-              Xin chào, {profile?.full_name || user.email}
-            </h1>
-            <p className="text-sm text-slate-500 dark:text-slate-400">
-              {profile?.student_class || 'Sinh viên Khoa Hóa học — Trường ĐHSP Hà Nội'}
-            </p>
-          </div>
-          <Link
-            to="/create"
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-indigo-700"
-          >
-            Tạo bộ đề mới
-          </Link>
-        </div>
+    <>
+      <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
+        {/* Profile Header */}
+        <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs sm:p-7 dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex flex-col justify-between gap-5 md:flex-row md:items-center">
+            <div className="flex items-start gap-4">
+              <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-600 via-blue-600 to-emerald-500 text-xl font-black text-white shadow-lg shadow-indigo-500/20">
+                {getInitials(displayName)}
+              </div>
+              <div className="space-y-1">
+                <h1 className="text-xl font-extrabold text-slate-900 sm:text-2xl dark:text-white">
+                  {displayName}
+                </h1>
 
-        <div className="mt-6 grid gap-4 sm:grid-cols-3">
-          <div className="rounded-2xl bg-indigo-50/70 p-4 dark:bg-indigo-950/30">
-            <div className="flex items-center gap-2 text-xs font-semibold text-indigo-600 dark:text-indigo-400">
-              <History className="h-4 w-4" /> Số lượt đã làm
-            </div>
-            <div className="mt-1 text-2xl font-black text-slate-900 dark:text-white">
-              {attempts.length}
-            </div>
-          </div>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
+                  {user.email && (
+                    <span className="inline-flex items-center gap-1">
+                      <Mail className="h-3.5 w-3.5 text-slate-400" />
+                      {user.email}
+                    </span>
+                  )}
+                  {profile?.school && (
+                    <span className="inline-flex items-center gap-1 font-medium text-slate-700 dark:text-slate-300">
+                      <Building2 className="h-3.5 w-3.5 text-indigo-500" />
+                      {profile.school}
+                    </span>
+                  )}
+                  {profile?.student_class && (
+                    <span className="inline-flex items-center gap-1 font-medium text-slate-700 dark:text-slate-300">
+                      <GraduationCap className="h-3.5 w-3.5 text-emerald-500" />
+                      {profile.student_class}
+                    </span>
+                  )}
+                  <span className="inline-flex items-center gap-1">
+                    <Calendar className="h-3.5 w-3.5 text-slate-400" />
+                    Tham gia từ {joinedDate}
+                  </span>
+                </div>
 
-          <div className="rounded-2xl bg-emerald-50/70 p-4 dark:bg-emerald-950/30">
-            <div className="flex items-center gap-2 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-              <Award className="h-4 w-4" /> Điểm trung bình
+                {profile?.bio && (
+                  <p className="pt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                    {profile.bio}
+                  </p>
+                )}
+              </div>
             </div>
-            <div className="mt-1 text-2xl font-black text-slate-900 dark:text-white">
-              {avgScore} <span className="text-xs font-normal text-slate-500">/ 10</span>
-            </div>
-          </div>
 
-          <div className="rounded-2xl bg-amber-50/70 p-4 dark:bg-amber-950/30">
-            <div className="flex items-center gap-2 text-xs font-semibold text-amber-600 dark:text-amber-400">
-              <Flame className="h-4 w-4" /> Ngân hàng câu sai
-            </div>
-            <div className="mt-1 text-2xl font-black text-slate-900 dark:text-white">
-              {wrongItems.length} <span className="text-xs font-normal text-slate-500">câu cần ôn</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Tabs */}
-      <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={() => setTab('history')}
-          className={`rounded-xl px-4 py-2 text-xs font-bold transition ${
-            tab === 'history'
-              ? 'bg-indigo-600 text-white'
-              : 'border border-slate-200 bg-white text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'
-          }`}
-        >
-          Lịch sử làm bài ({attempts.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setTab('mistakes')}
-          className={`rounded-xl px-4 py-2 text-xs font-bold transition ${
-            tab === 'mistakes'
-              ? 'bg-amber-500 text-white'
-              : 'border border-slate-200 bg-white text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'
-          }`}
-        >
-          Ngân hàng câu sai ({wrongItems.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setTab('my-quizzes')}
-          className={`rounded-xl px-4 py-2 text-xs font-bold transition ${
-            tab === 'my-quizzes'
-              ? 'bg-indigo-600 text-white'
-              : 'border border-slate-200 bg-white text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'
-          }`}
-        >
-          Bộ đề tôi tạo ({myQuizzes.length})
-        </button>
-      </div>
-
-      {loading ? (
-        <div className="h-48 animate-pulse rounded-2xl bg-slate-200 dark:bg-slate-800" />
-      ) : tab === 'history' ? (
-        <div className="space-y-3">
-          {attempts.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900">
-              Bạn chưa làm bài kiểm tra nào.{' '}
-              <Link to="/courses" className="font-bold text-indigo-600 underline">
-                Vào kho đề thử ngay!
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setEditProfileOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800"
+              >
+                <UserCog className="h-4 w-4" /> Chỉnh sửa hồ sơ
+              </button>
+              <Link
+                to="/create"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-indigo-700"
+              >
+                <Plus className="h-4 w-4" /> Tạo bộ đề mới
               </Link>
             </div>
-          ) : (
-            attempts.map((a) => (
-              <div
-                key={a.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"
-              >
+          </div>
+
+          {/* 4 KPI Cards */}
+          <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-2xl bg-indigo-50/70 p-4 dark:bg-indigo-950/30">
+              <div className="flex items-center gap-2 text-xs font-semibold text-indigo-600 dark:text-indigo-400">
+                <History className="h-4 w-4" /> Tổng lượt làm bài
+              </div>
+              <div className="mt-1.5 text-2xl font-black text-slate-900 dark:text-white">
+                {stats.totalAttempts}
+              </div>
+              <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                Thi thử: {stats.examCount} • Ôn tập: {stats.studyCount}
+                {stats.mistakesCount > 0 ? ` • Câu sai: ${stats.mistakesCount}` : ''}
+              </div>
+            </div>
+
+            <div className="rounded-2xl bg-emerald-50/70 p-4 dark:bg-emerald-950/30">
+              <div className="flex items-center gap-2 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                <Award className="h-4 w-4" /> Điểm trung bình
+              </div>
+              <div className="mt-1.5 text-2xl font-black text-slate-900 dark:text-white">
+                {stats.avgScore}{' '}
+                <span className="text-xs font-normal text-slate-500">/ 10</span>
+              </div>
+              <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                Điểm cao nhất từng đạt: <strong className="text-emerald-700 dark:text-emerald-300">{stats.bestScore}</strong>
+              </div>
+            </div>
+
+            <div className="rounded-2xl bg-sky-50/70 p-4 dark:bg-sky-950/30">
+              <div className="flex items-center gap-2 text-xs font-semibold text-sky-600 dark:text-sky-400">
+                <Target className="h-4 w-4" /> Tỷ lệ trả lời đúng
+              </div>
+              <div className="mt-1.5 text-2xl font-black text-slate-900 dark:text-white">
+                {stats.accuracyPct}%
+                <span className="ml-1.5 text-xs font-normal text-slate-500">
+                  ({stats.totalCorrect}/{stats.totalQuestions} câu)
+                </span>
+              </div>
+              <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                Tổng thời gian ôn: <strong className="text-sky-700 dark:text-sky-300">{formatTotalStudyTime(stats.totalDurationSec)}</strong>
+              </div>
+            </div>
+
+            <div className="rounded-2xl bg-amber-50/70 p-4 dark:bg-amber-950/30">
+              <div className="flex items-center gap-2 text-xs font-semibold text-amber-600 dark:text-amber-400">
+                <Flame className="h-4 w-4" /> Ngân hàng câu sai
+              </div>
+              <div className="mt-1.5 text-2xl font-black text-slate-900 dark:text-white">
+                {wrongItems.length}{' '}
+                <span className="text-xs font-normal text-slate-500">câu cần ôn</span>
+              </div>
+              <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                Tự động cập nhật sau mỗi lượt làm bài
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Navigation Tabs */}
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setTab('stats')}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
+              tab === 'stats'
+                ? 'bg-indigo-600 text-white'
+                : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+            }`}
+          >
+            <BarChart3 className="h-3.5 w-3.5" /> Thống kê chi tiết
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('history')}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
+              tab === 'history'
+                ? 'bg-indigo-600 text-white'
+                : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+            }`}
+          >
+            <History className="h-3.5 w-3.5" /> Lịch sử làm bài ({attempts.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('mistakes')}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
+              tab === 'mistakes'
+                ? 'bg-amber-500 text-white'
+                : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+            }`}
+          >
+            <Flame className="h-3.5 w-3.5" /> Ngân hàng câu sai ({wrongItems.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('my-quizzes')}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
+              tab === 'my-quizzes'
+                ? 'bg-indigo-600 text-white'
+                : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+            }`}
+          >
+            <BookOpen className="h-3.5 w-3.5" /> Bộ đề tôi tạo ({myQuizzes.length})
+          </button>
+        </div>
+
+        {/* Tab Content */}
+        {loading ? (
+          <div className="h-56 animate-pulse rounded-3xl bg-slate-200 dark:bg-slate-800" />
+        ) : tab === 'stats' ? (
+          <div className="grid gap-6 lg:grid-cols-12">
+            {/* Score Trend SVG Chart */}
+            <div className="rounded-3xl border border-slate-200 bg-white p-6 lg:col-span-7 dark:border-slate-800 dark:bg-slate-900">
+              <div className="mb-4 flex items-center justify-between">
                 <div>
-                  <div className="flex items-center gap-2">
-                    <span className="rounded bg-indigo-50 px-2 py-0.5 text-[11px] font-bold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
-                      {a.mode === 'exam' ? 'Thi thử' : a.mode === 'study' ? 'Ôn tập' : 'Ôn câu sai'}
-                    </span>
-                    <span className="text-xs text-slate-400">
-                      {new Date(a.completed_at).toLocaleString('vi-VN')}
-                    </span>
-                  </div>
-                  <h3 className="mt-1 text-sm font-bold text-slate-900 dark:text-white">
-                    {a.quiz?.title || 'Bộ đề Hóa học'}
-                  </h3>
+                  <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
+                    <TrendingUp className="h-4 w-4 text-indigo-500" />
+                    Xu hướng điểm 10 lượt gần nhất
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Di chuột vào từng điểm để xem tên bộ đề và thời gian làm bài
+                  </p>
                 </div>
-                <div className="flex items-center gap-4">
-                  <div className="text-right">
-                    <div className="text-base font-black text-indigo-600 dark:text-indigo-400">
-                      {Number(a.score).toFixed(2)}/10
+                {hoveredPoint !== null && chartPoints[hoveredPoint] && (
+                  <div className="rounded-xl bg-indigo-50 px-3 py-1.5 text-right text-xs dark:bg-indigo-950/60">
+                    <div className="font-bold text-indigo-700 dark:text-indigo-300">
+                      {chartPoints[hoveredPoint].score.toFixed(2)} / 10
                     </div>
-                    <div className="flex items-center gap-1 text-[11px] text-slate-500">
-                      <Clock className="h-3 w-3" /> {a.correct_count}/{a.total_questions} câu
+                    <div className="max-w-[180px] truncate text-[11px] text-slate-500 dark:text-slate-400">
+                      {chartPoints[hoveredPoint].attempt.quiz?.title || 'Bộ đề'}
                     </div>
                   </div>
-                  <Link
-                    to={`/quiz/${a.quiz_id}`}
-                    className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
-                  >
-                    Làm lại
+                )}
+              </div>
+
+              {chartPoints.length === 0 ? (
+                <div className="flex h-48 flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 text-center text-sm text-slate-400 dark:border-slate-800">
+                  <BarChart3 className="mb-2 h-8 w-8" />
+                  Chưa có dữ liệu điểm để vẽ biểu đồ.
+                  <Link to="/courses" className="mt-2 text-xs font-bold text-indigo-600 underline">
+                    Làm thử một bộ đề ngay
                   </Link>
                 </div>
-              </div>
-            ))
-          )}
-        </div>
-      ) : tab === 'mistakes' ? (
-        <div className="space-y-4">
-          {wrongItems.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center dark:border-slate-800 dark:bg-slate-900">
-              <CheckCircle2 className="mx-auto mb-2 h-8 w-8 text-emerald-500" />
-              <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
-                Tuyệt vời! Bạn không còn câu sai nào tồn đọng.
-              </p>
-            </div>
-          ) : (
-            wrongItems.map(({ question, quizTitle, quizId }) => {
-              const picked = revealedIds[question.id];
-              return (
-                <div
-                  key={question.id}
-                  className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"
-                >
-                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span className="font-bold text-amber-600 dark:text-amber-400">
-                      Từ đề: {quizTitle}
-                    </span>
-                    <Link
-                      to={`/quiz/${quizId}`}
-                      className="inline-flex items-center gap-1 font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
-                    >
-                      <RotateCcw className="h-3 w-3" /> Luyện lại trong đề
-                    </Link>
-                  </div>
+              ) : (
+                <div className="w-full overflow-x-auto">
+                  <svg
+                    viewBox={`0 0 ${chartW} ${chartH}`}
+                    className="h-56 w-full min-w-[420px]"
+                    role="img"
+                    aria-label="Biểu đồ xu hướng điểm gần nhất"
+                  >
+                    <defs>
+                      <linearGradient id="scoreAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#4f46e5" stopOpacity="0.28" />
+                        <stop offset="100%" stopColor="#4f46e5" stopOpacity="0.02" />
+                      </linearGradient>
+                    </defs>
 
-                  <div className="mb-3 text-sm font-semibold text-slate-900 dark:text-white">
-                    <MathChemRenderer content={question.content} />
-                  </div>
-
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    {question.options.map((opt, idx) => {
-                      const isRevealed = picked !== undefined;
-                      const isCorrect = idx === question.correct_index;
-                      const isPicked = idx === picked;
-                      let cls =
-                        'border-slate-200 bg-slate-50 hover:border-indigo-400 dark:border-slate-800 dark:bg-slate-950';
-                      if (isRevealed) {
-                        if (isCorrect) {
-                          cls =
-                            'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40';
-                        } else if (isPicked) {
-                          cls = 'border-rose-500 bg-rose-50 dark:bg-rose-950/40';
-                        }
-                      }
+                    {[0, 2.5, 5, 7.5, 10].map((tick) => {
+                      const y = padT + (1 - tick / 10) * plotH;
                       return (
-                        <button
-                          key={idx}
-                          type="button"
-                          onClick={() =>
-                            setRevealedIds((prev) => ({ ...prev, [question.id]: idx }))
-                          }
-                          className={`rounded-xl border p-3 text-left text-xs transition ${cls}`}
-                        >
-                          <strong className="mr-1.5">{String.fromCharCode(65 + idx)}.</strong>
-                          <MathChemRenderer content={opt} inline />
-                        </button>
+                        <g key={tick}>
+                          <line
+                            x1={padL}
+                            y1={y}
+                            x2={chartW - padR}
+                            y2={y}
+                            stroke="currentColor"
+                            className="text-slate-200 dark:text-slate-800"
+                            strokeDasharray="4 4"
+                          />
+                          <text
+                            x={padL - 8}
+                            y={y + 3.5}
+                            textAnchor="end"
+                            className="fill-slate-400 text-[10px] font-medium"
+                          >
+                            {tick}
+                          </text>
+                        </g>
                       );
                     })}
+
+                    {areaPath && <path d={areaPath} fill="url(#scoreAreaGrad)" />}
+                    {linePath && (
+                      <path
+                        d={linePath}
+                        fill="none"
+                        stroke="#4f46e5"
+                        strokeWidth="2.8"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    )}
+
+                    {chartPoints.map((pt) => {
+                      const isHovered = hoveredPoint === pt.idx;
+                      const d = new Date(pt.attempt.completed_at);
+                      const shortDate = `${d.getDate()}/${d.getMonth() + 1}`;
+                      return (
+                        <g
+                          key={pt.attempt.id}
+                          onMouseEnter={() => setHoveredPoint(pt.idx)}
+                          onMouseLeave={() => setHoveredPoint(null)}
+                          className="cursor-pointer"
+                        >
+                          <circle
+                            cx={pt.x}
+                            cy={pt.y}
+                            r={isHovered ? 6.5 : 4.5}
+                            className="fill-white stroke-indigo-600 dark:fill-slate-900 dark:stroke-indigo-400"
+                            strokeWidth="2.5"
+                          />
+                          <text
+                            x={pt.x}
+                            y={pt.y - 10}
+                            textAnchor="middle"
+                            className="fill-slate-700 text-[10px] font-bold dark:fill-slate-200"
+                          >
+                            {pt.score.toFixed(1)}
+                          </text>
+                          <text
+                            x={pt.x}
+                            y={chartH - 10}
+                            textAnchor="middle"
+                            className="fill-slate-400 text-[10px]"
+                          >
+                            {shortDate}
+                          </text>
+                        </g>
+                      );
+                    })}
+                  </svg>
+                </div>
+              )}
+            </div>
+
+            {/* Per-Course Breakdown */}
+            <div className="rounded-3xl border border-slate-200 bg-white p-6 lg:col-span-5 dark:border-slate-800 dark:bg-slate-900">
+              <h2 className="mb-1 flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
+                <BookOpen className="h-4 w-4 text-emerald-500" />
+                Thống kê theo học phần
+              </h2>
+              <p className="mb-4 text-xs text-slate-500 dark:text-slate-400">
+                Tổng hợp điểm trung bình và mức độ thành thạo từng môn
+              </p>
+
+              {stats.courseStats.length === 0 ? (
+                <div className="flex h-48 items-center justify-center rounded-2xl border border-dashed border-slate-200 text-xs text-slate-400 dark:border-slate-800">
+                  Chưa có học phần nào được thống kê.
+                </div>
+              ) : (
+                <div className="space-y-3.5">
+                  {stats.courseStats.map((c) => {
+                    const pct = Math.min(100, Math.round((c.avg / 10) * 100));
+                    return (
+                      <div
+                        key={c.key}
+                        className="rounded-2xl border border-slate-100 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-950/60"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <span className="mr-1.5 rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
+                              {c.code}
+                            </span>
+                            <span className="truncate text-xs font-bold text-slate-800 dark:text-slate-100">
+                              {c.name}
+                            </span>
+                          </div>
+                          <span className="shrink-0 text-xs font-black text-indigo-600 dark:text-indigo-400">
+                            {c.avg.toFixed(2)}/10
+                          </span>
+                        </div>
+
+                        <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-emerald-500 transition-all"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+
+                        <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                          <span>{c.count} lượt làm</span>
+                          <span>
+                            Đúng {c.accuracy}% • Cao nhất {c.best.toFixed(2)}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        ) : tab === 'history' ? (
+          <div className="space-y-3">
+            {attempts.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900">
+                Bạn chưa làm bài kiểm tra nào.{' '}
+                <Link to="/courses" className="font-bold text-indigo-600 underline">
+                  Vào kho đề thử ngay!
+                </Link>
+              </div>
+            ) : (
+              attempts.map((a) => (
+                <div
+                  key={a.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"
+                >
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {a.quiz?.course?.name && (
+                        <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                          {a.quiz.course.name}
+                        </span>
+                      )}
+                      <span className="rounded bg-indigo-50 px-2 py-0.5 text-[11px] font-bold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+                        {a.mode === 'exam' ? 'Thi thử' : a.mode === 'study' ? 'Ôn tập' : 'Ôn câu sai'}
+                      </span>
+                      {a.mode === 'exam' && (a.tab_switch_count ?? 0) > 0 && (
+                        <span className="inline-flex items-center gap-1 rounded bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:bg-amber-950/50 dark:text-amber-300">
+                          <EyeOff className="h-3 w-3" /> Rời tab {a.tab_switch_count} lần
+                        </span>
+                      )}
+                      <span className="text-xs text-slate-400">
+                        {new Date(a.completed_at).toLocaleString('vi-VN')}
+                      </span>
+                    </div>
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                      {a.quiz?.title || 'Bộ đề trắc nghiệm'}
+                    </h3>
                   </div>
 
-                  {picked !== undefined && question.explanation && (
-                    <div className="mt-3 rounded-xl bg-indigo-50/60 p-3 text-xs text-slate-700 dark:bg-indigo-950/30 dark:text-slate-300">
-                      <strong>Giải thích: </strong>
-                      <MathChemRenderer content={question.explanation} />
+                  <div className="flex items-center gap-4">
+                    <div className="text-right">
+                      <div className="text-base font-black text-indigo-600 dark:text-indigo-400">
+                        {Number(a.score).toFixed(2)}/10
+                      </div>
+                      <div className="flex items-center justify-end gap-1.5 text-[11px] text-slate-500">
+                        <span>
+                          {a.correct_count}/{a.total_questions} câu
+                        </span>
+                        <span>•</span>
+                        <span className="inline-flex items-center gap-0.5">
+                          <Clock className="h-3 w-3" /> {formatDuration(a.duration_seconds)}
+                        </span>
+                      </div>
                     </div>
-                  )}
+                    <Link
+                      to={`/quiz/${a.quiz_id}`}
+                      className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+                    >
+                      Làm lại
+                    </Link>
+                  </div>
                 </div>
-              );
-            })
-          )}
-        </div>
-      ) : (
-        <div className="grid gap-4 md:grid-cols-2">
-          {myQuizzes.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500 md:col-span-2 dark:border-slate-800 dark:bg-slate-900">
-              Bạn chưa tạo bộ đề nào.
-            </div>
-          ) : (
-            myQuizzes.map((q) => (
-              <div
-                key={q.id}
-                className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"
-              >
-                <div>
-                  <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
-                    Mã: {q.share_code} • {q.question_count ?? 0} câu
-                  </span>
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">{q.title}</h3>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Link
-                    to={`/edit/${q.id}`}
-                    className="rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-                    title="Chỉnh sửa"
-                  >
-                    <Edit3 className="h-4 w-4" />
-                  </Link>
-                  <Link
-                    to={`/quiz/${q.id}`}
-                    className="inline-flex items-center gap-1 rounded-xl bg-indigo-600 px-3 py-2 text-xs font-bold text-white"
-                  >
-                    <BookOpen className="h-3.5 w-3.5" /> Mở
-                  </Link>
-                </div>
+              ))
+            )}
+          </div>
+        ) : tab === 'mistakes' ? (
+          <div className="space-y-4">
+            {wrongItems.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center dark:border-slate-800 dark:bg-slate-900">
+                <CheckCircle2 className="mx-auto mb-2 h-8 w-8 text-emerald-500" />
+                <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+                  Tuyệt vời! Bạn không còn câu sai nào tồn đọng.
+                </p>
               </div>
-            ))
-          )}
-        </div>
-      )}
-    </div>
+            ) : (
+              wrongItems.map(({ question, quizTitle, quizId }) => {
+                const picked = revealedIds[question.id];
+                return (
+                  <div
+                    key={question.id}
+                    className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"
+                  >
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="font-bold text-amber-600 dark:text-amber-400">
+                        Từ đề: {quizTitle}
+                      </span>
+                      <Link
+                        to={`/quiz/${quizId}`}
+                        className="inline-flex items-center gap-1 font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
+                      >
+                        <RotateCcw className="h-3 w-3" /> Luyện lại trong đề
+                      </Link>
+                    </div>
+
+                    <div className="mb-3 text-sm font-semibold text-slate-900 dark:text-white">
+                      <MathChemRenderer content={question.content} />
+                    </div>
+
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {question.options.map((opt, idx) => {
+                        const isRevealed = picked !== undefined;
+                        const isCorrect = idx === question.correct_index;
+                        const isPicked = idx === picked;
+                        let cls =
+                          'border-slate-200 bg-slate-50 hover:border-indigo-400 dark:border-slate-800 dark:bg-slate-950';
+                        if (isRevealed) {
+                          if (isCorrect) {
+                            cls = 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40';
+                          } else if (isPicked) {
+                            cls = 'border-rose-500 bg-rose-50 dark:bg-rose-950/40';
+                          }
+                        }
+                        return (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() =>
+                              setRevealedIds((prev) => ({ ...prev, [question.id]: idx }))
+                            }
+                            className={`rounded-xl border p-3 text-left text-xs transition ${cls}`}
+                          >
+                            <strong className="mr-1.5">{String.fromCharCode(65 + idx)}.</strong>
+                            <MathChemRenderer content={opt} inline />
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {picked !== undefined && question.explanation && (
+                      <div className="mt-3 rounded-xl bg-indigo-50/60 p-3 text-xs text-slate-700 dark:bg-indigo-950/30 dark:text-slate-300">
+                        <strong>Giải thích: </strong>
+                        <MathChemRenderer content={question.explanation} />
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+        ) : (
+          <div className="grid gap-4 md:grid-cols-2">
+            {myQuizzes.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500 md:col-span-2 dark:border-slate-800 dark:bg-slate-900">
+                Bạn chưa tạo bộ đề nào.
+              </div>
+            ) : (
+              myQuizzes.map((q) => (
+                <div
+                  key={q.id}
+                  className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"
+                >
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                      <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                        Mã: {q.share_code}
+                      </span>
+                      <span className="text-slate-400">• {q.question_count ?? 0} câu</span>
+                      <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                        {q.visibility === 'public'
+                          ? 'Công khai'
+                          : q.visibility === 'unlisted'
+                            ? 'Qua link'
+                            : 'Riêng tư'}
+                      </span>
+                    </div>
+                    <h3 className="mt-1 truncate text-sm font-bold text-slate-900 dark:text-white">
+                      {q.title}
+                    </h3>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <Link
+                      to={`/edit/${q.id}`}
+                      className="rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                      title="Chỉnh sửa"
+                    >
+                      <Edit3 className="h-4 w-4" />
+                    </Link>
+                    <Link
+                      to={`/quiz/${q.id}`}
+                      className="inline-flex items-center gap-1 rounded-xl bg-indigo-600 px-3 py-2 text-xs font-bold text-white"
+                    >
+                      <BookOpen className="h-3.5 w-3.5" /> Mở
+                    </Link>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        )}
+      </div>
+
+      <SettingsModal open={editProfileOpen} onClose={() => setEditProfileOpen(false)} />
+    </>
   );
 };

@@ -142,7 +142,7 @@ export const Navbar: React.FC = () => {
             {user ? (
               <div className="hidden items-center gap-2 sm:flex">
                 <Link
-                  to="/dashboard"
+                  to="/user/profile"
                   className="max-w-[140px] truncate rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
                 >
                   {profile?.full_name || user.email?.split('@')[0]}

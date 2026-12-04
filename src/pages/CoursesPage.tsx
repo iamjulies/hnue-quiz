@@ -384,7 +384,7 @@ export const CoursesPage: React.FC = () => {
                     <span className="font-medium text-slate-600 dark:text-slate-300">
                       {quiz.is_official
                         ? 'Khoa Hóa học HNUE'
-                        : quiz.author?.full_name || 'Sinh viên HNUE'}
+                        : quiz.author?.full_name || 'Thành viên'}
                     </span>
                   </p>
                 </div>
