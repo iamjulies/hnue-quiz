@@ -129,7 +129,7 @@ export const NotesPage: React.FC = () => {
             <select
               value={courseId}
               onChange={(e) => setCourseId(e.target.value)}
-              className="rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+              className="rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
             >
               {courses.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -142,14 +142,14 @@ export const NotesPage: React.FC = () => {
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Tiêu đề (VD: Tóm tắt Hóa phân tích - Chuẩn độ)"
-              className="rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm sm:col-span-2 dark:border-slate-700 dark:bg-slate-950"
+              className="rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 sm:col-span-2 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
             />
           </div>
           <input
             value={summary}
             onChange={(e) => setSummary(e.target.value)}
             placeholder="Mô tả ngắn (hỗ trợ $\ce{...}$ và LaTeX)"
-            className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+            className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
           />
 
           <div className="flex items-center justify-between">

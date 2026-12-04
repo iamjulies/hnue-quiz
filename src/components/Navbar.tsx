@@ -112,7 +112,7 @@ export const Navbar: React.FC = () => {
                 value={shareCode}
                 onChange={(e) => setShareCode(e.target.value)}
                 placeholder="Mã đề (VD: CHEM01)"
-                className="w-40 rounded-xl border border-slate-200 bg-slate-50 py-1.5 pr-3 pl-7 text-xs font-medium uppercase outline-none transition focus:w-44 focus:border-indigo-500 focus:bg-white dark:border-slate-800 dark:bg-slate-900 dark:focus:bg-slate-950"
+                className="w-40 rounded-xl border border-slate-200 bg-slate-50 py-1.5 pr-3 pl-7 text-xs font-medium text-slate-900 uppercase outline-none transition focus:w-44 focus:border-indigo-500 focus:bg-white dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100 dark:focus:bg-slate-950"
               />
               {codeError && (
                 <span className="absolute top-full right-0 mt-1 rounded-lg bg-rose-600 px-2 py-1 text-[11px] text-white shadow">
@@ -184,7 +184,7 @@ export const Navbar: React.FC = () => {
                 value={shareCode}
                 onChange={(e) => setShareCode(e.target.value)}
                 placeholder="Nhập mã đề (VD: CHEM01)"
-                className="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm uppercase outline-none dark:border-slate-800 dark:bg-slate-900"
+                className="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 uppercase outline-none dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100"
               />
               <button
                 type="submit"

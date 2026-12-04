@@ -229,7 +229,7 @@ export const CoursesPage: React.FC = () => {
               value={newCourseCode}
               onChange={(e) => setNewCourseCode(e.target.value)}
               placeholder="Mã môn (VD: CHEM405)"
-              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm uppercase dark:border-slate-700 dark:bg-slate-900"
+              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 uppercase dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
             />
             <input
               required
@@ -238,19 +238,19 @@ export const CoursesPage: React.FC = () => {
               value={newCourseName}
               onChange={(e) => setNewCourseName(e.target.value)}
               placeholder="Tên học phần"
-              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
+              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
             />
             <input
               value={newCourseDesc}
               onChange={(e) => setNewCourseDesc(e.target.value)}
               placeholder="Mô tả ngắn"
-              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
+              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
             />
             <div className="flex gap-2">
               <select
                 value={newCourseCat}
                 onChange={(e) => setNewCourseCat(e.target.value)}
-                className="flex-1 rounded-xl border border-slate-300 bg-white px-2 py-2 text-xs dark:border-slate-700 dark:bg-slate-900"
+                className="flex-1 rounded-xl border border-slate-300 bg-white px-2 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
               >
                 <option>Chuyên ngành Hóa học</option>
                 <option>Cơ sở ngành Hóa</option>
@@ -288,7 +288,7 @@ export const CoursesPage: React.FC = () => {
               setSearchParams(e.target.value ? { q: e.target.value } : {});
             }}
             placeholder="Tìm theo tên đề, mã đề (CHEM01), học phần..."
-            className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pr-3 pl-9 text-sm outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-800 dark:bg-slate-950"
+            className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pr-3 pl-9 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
           />
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -298,7 +298,7 @@ export const CoursesPage: React.FC = () => {
           <select
             value={selectedCourseId}
             onChange={(e) => setSelectedCourseId(e.target.value)}
-            className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none dark:border-slate-800 dark:bg-slate-950"
+            className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
           >
             <option value="all">Tất cả học phần</option>
             {courses.map((c) => (

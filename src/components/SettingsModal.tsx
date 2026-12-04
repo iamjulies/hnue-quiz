@@ -109,7 +109,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   placeholder="VD: Nguyễn Minh Anh"
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                 />
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
@@ -122,7 +122,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
                     value={school}
                     onChange={(e) => setSchool(e.target.value)}
                     placeholder="VD: ĐH Sư phạm Hà Nội"
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                   />
                 </div>
                 <div>
@@ -134,7 +134,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
                     value={studentClass}
                     onChange={(e) => setStudentClass(e.target.value)}
                     placeholder="VD: K73A - Sư phạm Hóa"
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                   />
                 </div>
               </div>
@@ -147,7 +147,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
                   value={bio}
                   onChange={(e) => setBio(e.target.value)}
                   placeholder="Mục tiêu ôn thi hoặc sở thích học tập..."
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                 />
               </div>
             </div>
@@ -178,7 +178,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
               value={apiKey}
               onChange={(e) => setApiKey(e.target.value)}
               placeholder="AIzaSy... (để trống nếu dùng key chung)"
-              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900"
+              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
             />
             {keyFormatWarning && (
               <div className="flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">

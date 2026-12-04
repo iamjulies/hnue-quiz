@@ -592,7 +592,7 @@ export const CreateQuizPage: React.FC = () => {
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="VD: Ôn tập Chương 3 - Cân bằng axit bazơ (Hóa phân tích)"
-            className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950"
+            className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
           />
         </div>
 
@@ -603,7 +603,7 @@ export const CreateQuizPage: React.FC = () => {
           <select
             value={courseId}
             onChange={(e) => setCourseId(e.target.value)}
-            className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm outline-none dark:border-slate-700 dark:bg-slate-950"
+            className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
           >
             {courses.map((c) => (
               <option key={c.id} value={c.id}>
@@ -623,7 +623,7 @@ export const CreateQuizPage: React.FC = () => {
             max={180}
             value={timeLimit}
             onChange={(e) => setTimeLimit(Number(e.target.value) || 20)}
-            className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm outline-none dark:border-slate-700 dark:bg-slate-950"
+            className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
           />
         </div>
 
@@ -636,7 +636,7 @@ export const CreateQuizPage: React.FC = () => {
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             placeholder="VD: Bám sát đề cương giữa kỳ K73..."
-            className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm outline-none dark:border-slate-700 dark:bg-slate-950"
+            className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
           />
         </div>
 
@@ -647,7 +647,7 @@ export const CreateQuizPage: React.FC = () => {
           <select
             value={visibility}
             onChange={(e) => setVisibility(e.target.value as Visibility)}
-            className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm outline-none dark:border-slate-700 dark:bg-slate-950"
+            className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
           >
             <option value="public">Công khai (Cả lớp thấy)</option>
             <option value="unlisted">Chỉ ai có link / mã đề</option>

@@ -1038,7 +1038,7 @@ export const QuizPage: React.FC = () => {
                   value={reportReason}
                   onChange={(e) => setReportReason(e.target.value)}
                   placeholder="Mô tả lỗi (VD: sai hệ số cân bằng hoặc đáp án đúng phải là B)..."
-                  className="flex-1 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs dark:border-amber-800 dark:bg-slate-900"
+                  className="flex-1 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs text-slate-900 dark:border-amber-800 dark:bg-slate-900 dark:text-slate-100"
                 />
                 <button
                   type="button"
