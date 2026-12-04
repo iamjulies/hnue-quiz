@@ -99,6 +99,22 @@ export interface GenerateQuizParams {
   difficulty: 'mixed' | Difficulty;
 }
 
+export interface GenerateStudyNoteParams {
+  courseName: string;
+  courseCode?: string;
+  courseCategory?: string;
+  topic: string;
+  textContent?: string;
+  files?: AttachedBinaryFile[];
+  attachedFileNames?: string[];
+}
+
+export interface GeneratedStudyNote {
+  title: string;
+  summary: string;
+  content: string;
+}
+
 export interface DifficultyConfig {
   value: 'mixed' | Difficulty;
   selectLabel: string;
@@ -436,6 +452,102 @@ ${
 }`;
 }
 
+function getStudyNoteProfileSection(profile: PromptProfile, courseLabel: string): string[] {
+  switch (profile) {
+    case 'chemistry':
+      return [
+        'ĐẶC THÙ TÓM TẮT MÔN HÓA HỌC / KHTN (BẮT BUỘC):',
+        '- Dùng danh pháp IUPAC chuẩn quốc tế (CT GDPT 2018 & giáo trình hiện hành: ethanoic acid, propan-2-ol, propanone, potassium permanganate, iron(II) sulfate, sulfuric acid, sodium hydroxide, copper, oxygen, hydrogen, benzene...); tuyệt đối KHÔNG dùng tên phiên âm cũ.',
+        '- Toàn bộ công thức hóa học, ion, phương trình phản ứng viết bằng mhchem dạng $\\ce{...}$ hoặc $$\\ce{...}$$; công thức nhiệt động/tính toán dùng LaTeX $...$ hoặc $$...$$.',
+        '- Nên có bảng tổng hợp phản ứng, điều kiện, hiện tượng hoặc cơ chế để dễ so sánh và ôn thi.',
+      ];
+    case 'math_it':
+      return [
+        'ĐẶC THÙ TÓM TẮT TOÁN HỌC / THỐNG KÊ / TIN HỌC (BẮT BUỘC):',
+        '- Mọi công thức, định lý, ma trận, tích phân, xác suất-thống kê viết bằng LaTeX chuẩn trong $...$ hoặc $$...$$ (VD: $\\frac{a}{b}$, $\\sigma^2$); đoạn mã/cú pháp đặt trong backticks.',
+        '- Hệ thống hóa định nghĩa, điều kiện áp dụng, các bước thuật toán, độ phức tạp và bảng đối chiếu các dạng bài.',
+      ];
+    case 'english':
+      return [
+        'ĐẶC THÙ TÓM TẮT TIẾNG ANH CHUẨN CAMBRIDGE B1 (PET) & DESTINATION B1 (BẮT BUỘC):',
+        '- Trình bày hệ thống Vocabulary (kèm nghĩa Tiếng Việt ngắn gọn), Collocations, Phrasal Verbs, Idioms/Prepositions và Grammar Structures trọng tâm.',
+        '- Dùng bảng Markdown đối chiếu các cặp từ/cấu trúc dễ nhầm lẫn kèm ví dụ tiếng Anh tự nhiên trình độ A2–B1 và giải thích Tiếng Việt ngắn gọn.',
+      ];
+    case 'politics_law':
+      return [
+        'ĐẶC THÙ TÓM TẮT LÝ LUẬN CHÍNH TRỊ / PHÁP LUẬT / GDQP (BẮT BUỘC):',
+        '- Hệ thống hóa chính xác khái niệm, phạm trù, quy luật, nguyên tắc, điều luật hoặc mốc lịch sử theo văn phong giáo trình; ưu tiên bảng so sánh và gạch đầu dòng mạch lạc, không lạm dụng LaTeX.',
+      ];
+    case 'pedagogy_psych':
+      return [
+        'ĐẶC THÙ TÓM TẮT TÂM LÍ HỌC / GIÁO DỤC HỌC / PPDH (BẮT BUỘC):',
+        '- Hệ thống hóa khái niệm, quy luật tâm lí/giáo dục, quy trình tổ chức dạy học & đánh giá theo CT GDPT 2018; kèm bảng so sánh và gợi ý xử lý tình huống sư phạm điển hình.',
+      ];
+    case 'general':
+    default:
+      return [
+        `ĐẶC THÙ TÓM TẮT HỌC PHẦN "${courseLabel}":`,
+        '- Hệ thống hóa kiến thức chuẩn xác theo đúng chuyên ngành của học phần; tuyệt đối KHÔNG tự ý chèn ví dụ Hóa học nếu học phần không thuộc Hóa học.',
+        '- Chỉ dùng LaTeX $...$ / $$...$$ khi thực sự có công thức toán/kỹ thuật.',
+      ];
+  }
+}
+
+export function buildStudyNoteInstruction(params: GenerateStudyNoteParams): string {
+  const hasSourceMaterial =
+    Boolean(params.textContent?.trim()) ||
+    Boolean(params.files?.length) ||
+    Boolean(params.attachedFileNames?.length);
+
+  const courseLabel = params.courseName?.trim() || 'Học phần đại học';
+  const profile = detectPromptProfile(courseLabel, params.topic, {
+    courseCode: params.courseCode,
+    courseCategory: params.courseCategory,
+    textContent: params.textContent,
+  });
+
+  const lines = [
+    `Bạn là giảng viên đại học giàu kinh nghiệm, chuyên sâu về học phần: ${courseLabel}.`,
+    'Hãy biên soạn bản TÓM TẮT LÝ THUYẾT & CÔNG THỨC TRỌNG TÂM cô đọng, chuẩn sư phạm đại học, tối ưu để sinh viên ôn thi trắc nghiệm nhanh và chính xác.',
+    params.topic ? `Chủ đề / Chương trọng tâm: ${params.topic}.` : '',
+    hasSourceMaterial
+      ? 'BÁM SÁT TÀI LIỆU (BẮT BUỘC): Tổng hợp trung thực và đầy đủ từ tệp đính kèm/nội dung được cung cấp; ưu tiên số liệu, định nghĩa, định lý, phản ứng và lập luận cốt lõi trong tài liệu.'
+      : '',
+    ...getStudyNoteProfileSection(profile, courseLabel),
+    'YÊU CẦU CẤU TRÚC & ĐỊNH DẠNG (BẮT BUỘC):',
+    '- "title": Tiêu đề ngắn gọn, rõ chủ đề/chương của học phần.',
+    '- "summary": 1–2 câu tóm tắt phạm vi kiến thức cốt lõi (hỗ trợ $...$ nếu cần).',
+    '- "content": Văn bản Markdown chuẩn gồm các tiêu đề `##` (`## 1. ...`, `## 2. ...`), gạch đầu dòng ngắn gọn, bảng Markdown so sánh khi phù hợp, công thức rõ ràng, và cuối bài BẮT BUỘC có mục `## Điểm trọng tâm dễ ra thi` liệt kê các bẫy/lưu ý dễ nhầm khi làm bài.',
+    '- TUYỆT ĐỐI KHÔNG chèn thẻ trích dẫn nguồn dạng [cite...], [cite_start], [cite_end] vào tiêu đề, mô tả hay nội dung.',
+  ];
+
+  return lines.filter(Boolean).join('\n');
+}
+
+export function buildStudyNoteCopyPrompt(params: GenerateStudyNoteParams): string {
+  const fileNames = params.attachedFileNames?.filter(Boolean) || [];
+  const fileSection =
+    fileNames.length > 0
+      ? `\nTỆP ĐÍNH KÈM KÈM THEO (Người dùng sẽ tải các tệp này cùng prompt):\n${fileNames
+          .map((n, i) => `${i + 1}. ${n}`)
+          .join('\n')}\n`
+      : '';
+
+  return `${buildStudyNoteInstruction(params)}
+
+YÊU CẦU ĐẦU RA MARKDOWN ĐỂ COPY-PASTE (BẮT BUỘC TUÂN THỦ):
+- Xuất TOÀN BỘ bài tóm tắt dưới dạng Markdown hoàn chỉnh vào DUY NHẤT 1 khối code block \`\`\`markdown ... \`\`\` (KHÔNG thêm lời chào hay giải thích bên ngoài khối code block).
+- Mở đầu bên trong code block bằng tiêu đề \`# Tên bài tóm tắt\`, tiếp theo là dòng mô tả ngắn, các mục \`## ...\`, bảng biểu/công thức, và kết thúc bằng \`## Điểm trọng tâm dễ ra thi\`.
+${fileSection}
+NỘI DUNG TÀI LIỆU THAM KHẢO:
+${
+  params.textContent?.trim() ||
+  (fileNames.length > 0
+    ? '(Hãy đọc kỹ toàn bộ nội dung trong các tệp PDF/Ảnh được tải lên kèm theo prompt này để hệ thống hóa thành bản tóm tắt chuẩn.)'
+    : '(Hãy hệ thống hóa kiến thức chuẩn giáo trình đại học về chủ đề trên)')
+}`;
+}
+
 const LATEX_N_COMMANDS =
   /^(?:nu|neq|ne|nabla|newline|neg|notin|nless|ngtr|nleq|ngeq|nleftrightarrow|nRightarrow|nolimits|normalsize|natural|nsim|nmid|nparallel|nsubseteq)(?![a-zA-Z])/;
 
@@ -761,6 +873,43 @@ const GEMINI_RESPONSE_SCHEMA = {
   required: ['questions'],
 };
 
+const STUDY_NOTE_RESPONSE_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    title: { type: 'STRING' },
+    summary: { type: 'STRING' },
+    content: { type: 'STRING' },
+  },
+  required: ['title', 'summary', 'content'],
+};
+
+export function parseStudyNoteFromRawJson(raw: string): GeneratedStudyNote {
+  const cleaned = extractJsonCandidate(raw);
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(cleaned);
+  } catch {
+    try {
+      parsed = JSON.parse(repairMalformedJson(cleaned));
+    } catch (err2) {
+      const msg = err2 instanceof Error ? err2.message : 'JSON không hợp lệ';
+      throw new Error(`Không thể đọc kết quả tóm tắt từ AI (${msg}).`);
+    }
+  }
+
+  const obj = (parsed && typeof parsed === 'object' ? parsed : {}) as Record<string, unknown>;
+  const title = stripCitationTags(String(obj.title ?? '')).trim();
+  const summary = stripCitationTags(String(obj.summary ?? '')).trim();
+  const content = stripCitationTags(String(obj.content ?? '')).trim();
+
+  if (!content) {
+    throw new Error('AI không trả về nội dung tóm tắt hợp lệ.');
+  }
+
+  return { title, summary, content };
+}
+
 function isInvalidApiKeyError(status: number, bodyText: string): boolean {
   return (
     status === 401 ||
@@ -823,11 +972,17 @@ export async function repairJsonWithAI(rawJson: string): Promise<DraftQuestion[]
   throw new Error('Không thể tự động sửa đoạn JSON này bằng AI.');
 }
 
-async function callGeminiDirect(
-  params: GenerateQuizParams,
-  rawApiKey: string,
-): Promise<{ questions: DraftQuestion[]; model: string }> {
-  const apiKey = sanitizeApiKey(rawApiKey);
+async function runPersonalGeminiJsonRequest(opts: {
+  rawApiKey: string;
+  instruction: string;
+  textContent?: string;
+  files?: AttachedBinaryFile[];
+  legacyBase64?: string;
+  legacyMimeType?: string;
+  responseSchema: Record<string, unknown>;
+  emptyResultError: string;
+}): Promise<{ text: string; model: string }> {
+  const apiKey = sanitizeApiKey(opts.rawApiKey);
   if (!apiKey.startsWith('AIza')) {
     throw new Error(
       'Gemini API Key cá nhân không đúng định dạng (key chuẩn của Google AI Studio luôn bắt đầu bằng "AIza..."). Hãy mở Cài đặt để kiểm tra lại hoặc xóa trống để dùng AI chung.',
@@ -835,10 +990,10 @@ async function callGeminiDirect(
   }
 
   const binaryFiles: AttachedBinaryFile[] = [];
-  if (params.files?.length) {
-    binaryFiles.push(...params.files);
-  } else if (params.fileBase64 && params.fileMimeType) {
-    binaryFiles.push({ mimeType: params.fileMimeType, base64: params.fileBase64 });
+  if (opts.files?.length) {
+    binaryFiles.push(...opts.files);
+  } else if (opts.legacyBase64 && opts.legacyMimeType) {
+    binaryFiles.push({ mimeType: opts.legacyMimeType, base64: opts.legacyBase64 });
   }
 
   const fileListNote =
@@ -850,8 +1005,8 @@ async function callGeminiDirect(
 
   const parts: Array<Record<string, unknown>> = [
     {
-      text: `${buildQuizSystemInstruction(params)}${fileListNote}\n\nTài liệu / Nội dung:\n${
-        params.textContent?.trim() || 'Hãy bám sát toàn bộ nội dung trong các tệp đính kèm.'
+      text: `${opts.instruction}${fileListNote}\n\nTài liệu / Nội dung:\n${
+        opts.textContent?.trim() || 'Hãy bám sát toàn bộ nội dung trong các tệp đính kèm.'
       }`,
     },
   ];
@@ -881,7 +1036,7 @@ async function callGeminiDirect(
             generationConfig: {
               temperature: 0.35,
               responseMimeType: 'application/json',
-              responseSchema: GEMINI_RESPONSE_SCHEMA,
+              responseSchema: opts.responseSchema,
             },
           }),
         },
@@ -903,12 +1058,11 @@ async function callGeminiDirect(
       };
       const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
       if (!text) {
-        lastError = `Model ${model} không trả về nội dung câu hỏi.`;
+        lastError = opts.emptyResultError.replace('{model}', model);
         continue;
       }
 
-      const questions = parseQuestionsFromRawJson(text);
-      return { questions, model };
+      return { text, model };
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       if (msg.includes('API Key cá nhân')) throw err;
@@ -997,18 +1151,10 @@ export async function extractInvokeErrorMessage(error: unknown): Promise<string>
   );
 }
 
-export async function generateQuizWithAI(
-  params: GenerateQuizParams,
-): Promise<{ questions: DraftQuestion[]; source: 'personal-key' | 'shared-edge'; model?: string }> {
-  const personalKey = getPersonalGeminiKey();
-  if (personalKey) {
-    const { questions, model } = await callGeminiDirect(params, personalKey);
-    return { questions, source: 'personal-key', model };
-  }
-
-  const { data, error } = await supabase.functions.invoke('generate-quiz', {
-    body: params,
-  });
+async function invokeGenerateQuizEdge(
+  body: Record<string, unknown>,
+): Promise<{ rawText: string; model?: string }> {
+  const { data, error } = await supabase.functions.invoke('generate-quiz', { body });
 
   if (error) {
     const realMessage = await extractInvokeErrorMessage(error);
@@ -1019,12 +1165,56 @@ export async function generateQuizWithAI(
     throw new Error(String(data.error));
   }
 
-  const modelUsed =
+  const model =
     data && typeof data === 'object' && 'model' in data && typeof (data as { model?: unknown }).model === 'string'
       ? (data as { model: string }).model
       : undefined;
 
   const rawText = typeof data === 'string' ? data : JSON.stringify(data);
-  const questions = parseQuestionsFromRawJson(rawText);
-  return { questions, source: 'shared-edge', model: modelUsed };
+  return { rawText, model };
+}
+
+export async function generateQuizWithAI(
+  params: GenerateQuizParams,
+): Promise<{ questions: DraftQuestion[]; source: 'personal-key' | 'shared-edge'; model?: string }> {
+  const personalKey = getPersonalGeminiKey();
+  if (personalKey) {
+    const { text, model } = await runPersonalGeminiJsonRequest({
+      rawApiKey: personalKey,
+      instruction: buildQuizSystemInstruction(params),
+      textContent: params.textContent,
+      files: params.files,
+      legacyBase64: params.fileBase64,
+      legacyMimeType: params.fileMimeType,
+      responseSchema: GEMINI_RESPONSE_SCHEMA,
+      emptyResultError: 'Model {model} không trả về nội dung câu hỏi.',
+    });
+    return { questions: parseQuestionsFromRawJson(text), source: 'personal-key', model };
+  }
+
+  const { rawText, model } = await invokeGenerateQuizEdge(params as unknown as Record<string, unknown>);
+  return { questions: parseQuestionsFromRawJson(rawText), source: 'shared-edge', model };
+}
+
+export async function generateStudyNoteWithAI(
+  params: GenerateStudyNoteParams,
+): Promise<{ note: GeneratedStudyNote; source: 'personal-key' | 'shared-edge'; model?: string }> {
+  const personalKey = getPersonalGeminiKey();
+  if (personalKey) {
+    const { text, model } = await runPersonalGeminiJsonRequest({
+      rawApiKey: personalKey,
+      instruction: buildStudyNoteInstruction(params),
+      textContent: params.textContent,
+      files: params.files,
+      responseSchema: STUDY_NOTE_RESPONSE_SCHEMA,
+      emptyResultError: 'Model {model} không trả về nội dung tóm tắt.',
+    });
+    return { note: parseStudyNoteFromRawJson(text), source: 'personal-key', model };
+  }
+
+  const { rawText, model } = await invokeGenerateQuizEdge({
+    task: 'study_note',
+    ...params,
+  });
+  return { note: parseStudyNoteFromRawJson(rawText), source: 'shared-edge', model };
 }

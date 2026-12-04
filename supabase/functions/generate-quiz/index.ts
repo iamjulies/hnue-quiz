@@ -34,6 +34,16 @@ const RESPONSE_SCHEMA = {
   required: ["questions"],
 };
 
+const STUDY_NOTE_RESPONSE_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    title: { type: "STRING" },
+    summary: { type: "STRING" },
+    content: { type: "STRING" },
+  },
+  required: ["title", "summary", "content"],
+};
+
 type PromptProfile =
   | "chemistry"
   | "math_it"
@@ -228,6 +238,47 @@ function getProfilePromptSection(
   }
 }
 
+function getStudyNoteProfileSection(profile: PromptProfile, courseName: string, bs: string): string[] {
+  switch (profile) {
+    case "chemistry":
+      return [
+        "ĐẶC THÙ TÓM TẮT MÔN HÓA HỌC / KHTN (BẮT BUỘC):",
+        "- Dùng danh pháp IUPAC chuẩn quốc tế (CT GDPT 2018 & giáo trình hiện hành: ethanoic acid, propan-2-ol, propanone, potassium permanganate, iron(II) sulfate, sulfuric acid, sodium hydroxide, copper, oxygen, hydrogen, benzene...); tuyệt đối KHÔNG dùng tên phiên âm cũ.",
+        `- Toàn bộ công thức hóa học, ion, phương trình phản ứng viết bằng mhchem dạng $${bs}ce{...}$ hoặc $$$${bs}ce{...}$$; công thức nhiệt động/tính toán dùng LaTeX $...$ hoặc $$...$$.`,
+        "- Nên có bảng tổng hợp phản ứng, điều kiện, hiện tượng hoặc cơ chế để dễ so sánh và ôn thi.",
+      ];
+    case "math_it":
+      return [
+        "ĐẶC THÙ TÓM TẮT TOÁN HỌC / THỐNG KÊ / TIN HỌC (BẮT BUỘC):",
+        `- Mọi công thức, định lý, ma trận, tích phân, xác suất-thống kê viết bằng LaTeX chuẩn trong $...$ hoặc $$...$$ (VD: $${bs}frac{a}{b}$, $${bs}sigma^2$); đoạn mã/cú pháp đặt trong backticks.`,
+        "- Hệ thống hóa định nghĩa, điều kiện áp dụng, các bước thuật toán, độ phức tạp và bảng đối chiếu các dạng bài.",
+      ];
+    case "english":
+      return [
+        "ĐẶC THÙ TÓM TẮT TIẾNG ANH CHUẨN CAMBRIDGE B1 (PET) & DESTINATION B1 (BẮT BUỘC):",
+        "- Trình bày hệ thống Vocabulary (kèm nghĩa Tiếng Việt ngắn gọn), Collocations, Phrasal Verbs, Idioms/Prepositions và Grammar Structures trọng tâm.",
+        "- Dùng bảng Markdown đối chiếu các cặp từ/cấu trúc dễ nhầm lẫn kèm ví dụ tiếng Anh tự nhiên trình độ A2–B1 và giải thích Tiếng Việt ngắn gọn.",
+      ];
+    case "politics_law":
+      return [
+        "ĐẶC THÙ TÓM TẮT LÝ LUẬN CHÍNH TRỊ / PHÁP LUẬT / GDQP (BẮT BUỘC):",
+        "- Hệ thống hóa chính xác khái niệm, phạm trù, quy luật, nguyên tắc, điều luật hoặc mốc lịch sử theo văn phong giáo trình; ưu tiên bảng so sánh và gạch đầu dòng mạch lạc, không lạm dụng LaTeX.",
+      ];
+    case "pedagogy_psych":
+      return [
+        "ĐẶC THÙ TÓM TẮT TÂM LÍ HỌC / GIÁO DỤC HỌC / PPDH (BẮT BUỘC):",
+        "- Hệ thống hóa khái niệm, quy luật tâm lí/giáo dục, quy trình tổ chức dạy học & đánh giá theo CT GDPT 2018; kèm bảng so sánh và gợi ý xử lý tình huống sư phạm điển hình.",
+      ];
+    case "general":
+    default:
+      return [
+        `ĐẶC THÙ TÓM TẮT HỌC PHẦN "${courseName}":`,
+        "- Hệ thống hóa kiến thức chuẩn xác theo đúng chuyên ngành của học phần; tuyệt đối KHÔNG tự ý chèn ví dụ Hóa học nếu học phần không thuộc Hóa học.",
+        "- Chỉ dùng LaTeX $...$ / $$...$$ khi thực sự có công thức toán/kỹ thuật.",
+      ];
+  }
+}
+
 const MAX_POOL_KEYS_PER_REQUEST = 4;
 
 function sanitizeKey(raw: string): string {
@@ -299,6 +350,7 @@ Deno.serve(async (req: Request) => {
     }
 
     const body = await req.json();
+    const task = body.task === "study_note" ? "study_note" : "quiz";
     const courseName = String(body.courseName || "Học phần đại học").trim() || "Học phần đại học";
     const courseCode = body.courseCode ? String(body.courseCode) : "";
     const courseCategory = body.courseCategory ? String(body.courseCategory) : "";
@@ -360,21 +412,41 @@ Deno.serve(async (req: Request) => {
             "- KHÔNG chèn thẻ trích dẫn nguồn dạng [cite...], [cite_start], [cite_end] vào câu hỏi, đoạn văn, phương án hay giải thích.",
           ];
 
-    const instruction = [
-      `Bạn là giảng viên đại học giàu kinh nghiệm, chuyên sâu về học phần: ${courseName}.`,
-      profile === "english"
-        ? `Hãy biên soạn đúng ${count} câu hỏi trắc nghiệm khách quan (4 phương án A, B, C, D, chỉ 1 đáp án đúng) theo form Cambridge B1 Preliminary (PET).`
-        : `Hãy biên soạn đúng ${count} câu hỏi trắc nghiệm khách quan (4 phương án A, B, C, D, chỉ 1 đáp án đúng) bằng tiếng Việt học thuật chuẩn xác.`,
-      topic ? `Chủ đề trọng tâm: ${topic}.` : "",
-      buildDifficultyPromptLine(difficulty, count),
-      hasSource
-        ? "BÁM SÁT TÀI LIỆU (BẮT BUỘC): Bám sát tuyệt đối nội dung trong tệp đính kèm/văn bản được cung cấp; ưu tiên số liệu, định nghĩa, định lý và lập luận trong tài liệu, không bịa kiến thức ngoài luồng."
-        : "",
-      ...getProfilePromptSection(profile, courseName, bs, englishFocus),
-      ...coreRules,
-    ]
-      .filter(Boolean)
-      .join("\n");
+    const instruction =
+      task === "study_note"
+        ? [
+            `Bạn là giảng viên đại học giàu kinh nghiệm, chuyên sâu về học phần: ${courseName}.`,
+            "Hãy biên soạn bản TÓM TẮT LÝ THUYẾT & CÔNG THỨC TRỌNG TÂM cô đọng, chuẩn sư phạm đại học, tối ưu để sinh viên ôn thi trắc nghiệm nhanh và chính xác.",
+            topic ? `Chủ đề / Chương trọng tâm: ${topic}.` : "",
+            hasSource
+              ? "BÁM SÁT TÀI LIỆU (BẮT BUỘC): Tổng hợp trung thực và đầy đủ từ tệp đính kèm/nội dung được cung cấp; ưu tiên số liệu, định nghĩa, định lý, phản ứng và lập luận cốt lõi trong tài liệu."
+              : "",
+            ...getStudyNoteProfileSection(profile, courseName, bs),
+            "YÊU CẦU CẤU TRÚC & ĐỊNH DẠNG (BẮT BUỘC):",
+            "- \"title\": Tiêu đề ngắn gọn, rõ chủ đề/chương của học phần.",
+            "- \"summary\": 1–2 câu tóm tắt phạm vi kiến thức cốt lõi (hỗ trợ $...$ nếu cần).",
+            "- \"content\": Văn bản Markdown chuẩn gồm các tiêu đề ## (## 1. ..., ## 2. ...), gạch đầu dòng ngắn gọn, bảng Markdown so sánh khi phù hợp, công thức rõ ràng, và cuối bài BẮT BUỘC có mục ## Điểm trọng tâm dễ ra thi liệt kê các bẫy/lưu ý dễ nhầm khi làm bài.",
+            "- TUYỆT ĐỐI KHÔNG chèn thẻ trích dẫn nguồn dạng [cite...], [cite_start], [cite_end] vào tiêu đề, mô tả hay nội dung.",
+          ]
+            .filter(Boolean)
+            .join("\n")
+        : [
+            `Bạn là giảng viên đại học giàu kinh nghiệm, chuyên sâu về học phần: ${courseName}.`,
+            profile === "english"
+              ? `Hãy biên soạn đúng ${count} câu hỏi trắc nghiệm khách quan (4 phương án A, B, C, D, chỉ 1 đáp án đúng) theo form Cambridge B1 Preliminary (PET).`
+              : `Hãy biên soạn đúng ${count} câu hỏi trắc nghiệm khách quan (4 phương án A, B, C, D, chỉ 1 đáp án đúng) bằng tiếng Việt học thuật chuẩn xác.`,
+            topic ? `Chủ đề trọng tâm: ${topic}.` : "",
+            buildDifficultyPromptLine(difficulty, count),
+            hasSource
+              ? "BÁM SÁT TÀI LIỆU (BẮT BUỘC): Bám sát tuyệt đối nội dung trong tệp đính kèm/văn bản được cung cấp; ưu tiên số liệu, định nghĩa, định lý và lập luận trong tài liệu, không bịa kiến thức ngoài luồng."
+              : "",
+            ...getProfilePromptSection(profile, courseName, bs, englishFocus),
+            ...coreRules,
+          ]
+            .filter(Boolean)
+            .join("\n");
+
+    const activeResponseSchema = task === "study_note" ? STUDY_NOTE_RESPONSE_SCHEMA : RESPONSE_SCHEMA;
 
     const fileNote =
       binaryFiles.length > 0
@@ -424,7 +496,7 @@ Deno.serve(async (req: Request) => {
                 generationConfig: {
                   temperature: 0.35,
                   responseMimeType: "application/json",
-                  responseSchema: RESPONSE_SCHEMA,
+                  responseSchema: activeResponseSchema,
                 },
               }),
             },
