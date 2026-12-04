@@ -456,7 +456,7 @@ export const QuizPage: React.FC = () => {
 
   const handleCopyShareLink = () => {
     if (!quiz) return;
-    navigator.clipboard.writeText(`${window.location.origin}/hnue-quiz/quiz/${quiz.id}`);
+    navigator.clipboard.writeText(`${window.location.origin}/hnue-quiz/#/quiz/${quiz.id}`);
     setCopiedLink(true);
     setTimeout(() => setCopiedLink(false), 2000);
   };

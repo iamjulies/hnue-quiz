@@ -90,7 +90,7 @@ export const CoursesPage: React.FC = () => {
   }, [quizzes, selectedCourseId, onlyMine, user?.id, query]);
 
   const handleCopyShareLink = (quiz: Quiz) => {
-    const url = `${window.location.origin}/hnue-quiz/quiz/${quiz.id}`;
+    const url = `${window.location.origin}/hnue-quiz/#/quiz/${quiz.id}`;
     navigator.clipboard.writeText(url);
     setCopiedId(quiz.id);
     setTimeout(() => setCopiedId(null), 2000);
