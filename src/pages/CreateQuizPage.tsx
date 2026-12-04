@@ -89,7 +89,7 @@ export const CreateQuizPage: React.FC = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
 
-  const [courses, setCourses] = useState<Course[]>([]);
+  const [allCourses, setAllCourses] = useState<Course[]>([]);
   const [activeTab, setActiveTab] = useState<'ai' | 'prompt' | 'manual'>(isEditing ? 'manual' : 'ai');
 
   // Quiz metadata
@@ -153,16 +153,22 @@ export const CreateQuizPage: React.FC = () => {
       .order('code')
       .then(({ data }) => {
         if (data) {
-          const list = filterVisibleCourses(data as Course[]);
-          setCourses(list);
-          if (!courseId && list.length) setCourseId(list[0].id);
+          const list = data as Course[];
+          setAllCourses(list);
+          const visible = filterVisibleCourses(list);
+          if (!courseId && visible.length) setCourseId(visible[0].id);
         }
       });
   }, []);
 
+  const courses = useMemo(
+    () => filterVisibleCourses(allCourses, [courseId]),
+    [allCourses, courseId],
+  );
+
   const customCoursesCount = useMemo(
-    () => courses.filter((c) => !c.is_official && c.created_by === user?.id).length,
-    [courses, user?.id],
+    () => allCourses.filter((c) => !c.is_official && c.created_by === user?.id).length,
+    [allCourses, user?.id],
   );
 
   const handleQuickCreateCourse = async () => {
@@ -173,7 +179,7 @@ export const CreateQuizPage: React.FC = () => {
 
     const validationError = validateNewCourse(
       { code: codeClean, name: nameClean },
-      courses,
+      allCourses,
       customCoursesCount,
     );
     if (validationError) {
@@ -198,7 +204,7 @@ export const CreateQuizPage: React.FC = () => {
 
     if (!insertError && data) {
       const created = data as Course;
-      setCourses((prev) => [...prev, created]);
+      setAllCourses((prev) => [...prev, created]);
       setCourseId(created.id);
       setShowQuickCourse(false);
       setQuickCourseCode('');
@@ -249,7 +255,8 @@ export const CreateQuizPage: React.FC = () => {
     loadExisting();
   }, [quizId]);
 
-  const selectedCourseName = courses.find((c) => c.id === courseId)?.name || 'Hóa học';
+  const selectedCourse = courses.find((c) => c.id === courseId);
+  const selectedCourseName = selectedCourse?.name || 'Học phần đại học';
 
   const totalUploadedSize = uploadedFiles.reduce((sum, f) => sum + f.size, 0);
   const binaryFiles = uploadedFiles.filter((f) => f.kind === 'binary' && f.base64);
@@ -374,6 +381,8 @@ export const CreateQuizPage: React.FC = () => {
     try {
       const { questions: generated, source, model } = await generateQuizWithAI({
         courseName: selectedCourseName,
+        courseCode: selectedCourse?.code,
+        courseCategory: selectedCourse?.category,
         topic: topic.trim() || title.trim(),
         textContent: combinedTextContent,
         files: binaryFiles.map((f) => ({
@@ -407,6 +416,8 @@ export const CreateQuizPage: React.FC = () => {
 
   const promptText = buildCopyPastePrompt({
     courseName: selectedCourseName,
+    courseCode: selectedCourse?.code,
+    courseCategory: selectedCourse?.category,
     topic: topic.trim() || title.trim() || selectedCourseName,
     textContent: combinedTextContent,
     attachedFileNames: binaryFiles.map((f) => f.name),

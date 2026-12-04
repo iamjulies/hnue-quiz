@@ -15,8 +15,12 @@ export const CUSTOM_COURSE_DEFAULT_CATEGORY = 'Tự chọn / Ngành & Trường 
 
 export const COURSE_FILTER_TABS = ['Tất cả', ...COURSE_CATEGORIES] as const;
 
-export function filterVisibleCourses(courses: Course[]): Course[] {
-  return courses.filter((c) => c.category !== ARCHIVED_LEGACY_CATEGORY);
+export function filterVisibleCourses(
+  courses: Course[],
+  keepCourseIds: Array<string | null | undefined> = [],
+): Course[] {
+  const keepSet = new Set(keepCourseIds.filter((id): id is string => Boolean(id)));
+  return courses.filter((c) => c.category !== ARCHIVED_LEGACY_CATEGORY || keepSet.has(c.id));
 }
 
 export function groupCoursesByCategory(

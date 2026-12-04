@@ -32,7 +32,7 @@ export const CoursesPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useAuth();
 
-  const [courses, setCourses] = useState<Course[]>([]);
+  const [allCourses, setAllCourses] = useState<Course[]>([]);
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>('Tất cả');
   const [selectedCourseId, setSelectedCourseId] = useState<string>(courseId || 'all');
@@ -70,7 +70,7 @@ export const CoursesPage: React.FC = () => {
         : Promise.resolve({ data: null }),
     ]);
 
-    if (cRes.data) setCourses(filterVisibleCourses(cRes.data as Course[]));
+    if (cRes.data) setAllCourses(cRes.data as Course[]);
     if (qRes.data) {
       const mapped = (qRes.data as Array<Quiz & { questions?: Array<{ count: number }> }>).map(
         (q) => ({
@@ -127,9 +127,14 @@ export const CoursesPage: React.FC = () => {
     }
   };
 
+  const courses = useMemo(
+    () => filterVisibleCourses(allCourses, selectedCourseId !== 'all' ? [selectedCourseId] : []),
+    [allCourses, selectedCourseId],
+  );
+
   const customCoursesCount = useMemo(
-    () => courses.filter((c) => !c.is_official && c.created_by === user?.id).length,
-    [courses, user?.id],
+    () => allCourses.filter((c) => !c.is_official && c.created_by === user?.id).length,
+    [allCourses, user?.id],
   );
 
   const handleCreateCourse = async (e: React.FormEvent) => {
@@ -142,7 +147,7 @@ export const CoursesPage: React.FC = () => {
 
     const validationError = validateNewCourse(
       { code: codeClean, name: nameClean },
-      courses,
+      allCourses,
       customCoursesCount,
     );
     if (validationError) {
@@ -166,7 +171,7 @@ export const CoursesPage: React.FC = () => {
     setCreatingCourse(false);
     if (!error && data) {
       const created = data as Course;
-      setCourses((prev) => [...prev, created]);
+      setAllCourses((prev) => [...prev, created]);
       setSelectedCategory('Tất cả');
       setSelectedCourseId(created.id);
       setShowAddCourse(false);

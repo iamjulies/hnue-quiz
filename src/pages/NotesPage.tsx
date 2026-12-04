@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { BookOpen, Eye, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
@@ -12,7 +12,7 @@ export const NotesPage: React.FC = () => {
   const { user } = useAuth();
   const [searchParams] = useSearchParams();
   const targetNoteId = searchParams.get('note');
-  const [courses, setCourses] = useState<Course[]>([]);
+  const [allCourses, setAllCourses] = useState<Course[]>([]);
   const [notes, setNotes] = useState<StudyNote[]>([]);
   const [selectedCourseId, setSelectedCourseId] = useState<string>('all');
   const [activeNote, setActiveNote] = useState<StudyNote | null>(null);
@@ -40,9 +40,10 @@ export const NotesPage: React.FC = () => {
         .order('created_at', { ascending: false }),
     ]);
     if (cRes.data) {
-      const list = filterVisibleCourses(cRes.data as Course[]);
-      setCourses(list);
-      if (!courseId && list.length) setCourseId(list[0].id);
+      const raw = cRes.data as Course[];
+      setAllCourses(raw);
+      const visible = filterVisibleCourses(raw);
+      if (!courseId && visible.length) setCourseId(visible[0].id);
     }
     if (nRes.data) {
       const list = nRes.data as StudyNote[];
@@ -58,6 +59,15 @@ export const NotesPage: React.FC = () => {
   useEffect(() => {
     loadData();
   }, []);
+
+  const courses = useMemo(
+    () =>
+      filterVisibleCourses(allCourses, [
+        courseId,
+        selectedCourseId !== 'all' ? selectedCourseId : null,
+      ]),
+    [allCourses, courseId, selectedCourseId],
+  );
 
   const filteredNotes = notes.filter(
     (n) => selectedCourseId === 'all' || n.course_id === selectedCourseId,

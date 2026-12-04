@@ -33,6 +33,27 @@ const RESPONSE_SCHEMA = {
   required: ["questions"],
 };
 
+const CHEM_COURSE_TOPIC_REGEX =
+  /\bchem(?:istry)?\b|h[oó]a\s+(?:h[oọ]c|l[yý]|đ[aạ]i\s*c[uư][oơ]ng|v[oô]\s*c[oơ]|h[uữ]u\s*c[oơ]|ph[aâ]n\s*t[ií]ch|sinh|m[oô]i\s*tr[uư][oờ]ng|l[uư][oợ]ng\s*t[uử]|ch[aấ]t|tr[iị])|ho[aá]\s+(?:h[oọ]c|l[yý]|đ[aạ]i\s*c[uư][oơ]ng|v[oô]\s*c[oơ]|h[uữ]u\s*c[oơ]|ph[aâ]n\s*t[ií]ch|sinh|m[oô]i\s*tr[uư][oờ]ng|l[uư][oợ]ng\s*t[uử])|v[oô]\s*c[oơ]|h[uữ]u\s*c[oơ]|hidrocacbon|hydrocarbon|c[aâ]n\s*b[aằ]ng\s*ion|ph[aâ]n\s*t[ií]ch\s*th[eể]\s*t[ií]ch|ph[aâ]n\s*t[ií]ch\s*c[oô]ng\s*c[uụ]|th\s*ph[aâ]n\s*t[ií]ch|th\s*h[uữ]u\s*c[oơ]|pp\s*ph[oổ]|c[aấ]u\s*tr[uú]c\s*ho[aá]\s*h[oọ]c|c[aấ]u\s*tr[uú]c\s*h[oó]a\s*h[oọ]c|khtn|khoa\s*h[oọ]c\s*t[uự]\s*nhi[eê]n|đ[iị][eệ]n\s*ho[aá]|đ[iị][eệ]n\s*h[oó]a|nhi[eệ]t\s*đ[oộ]ng|đ[oộ]ng\s*h[oó]a|l[uư][oợ]ng\s*t[uử]|iupac/i;
+
+const CHEM_TEXT_REGEX =
+  /\\ce\{|h[oó]a\s*h[oọ]c|ho[aá]\s*h[oọ]c|nguy[eê]n\s*t[oố]\s*h[oó]a|ph[aả]n\s*[uứ]ng\s*h[oó]a|li[eê]n\s*k[eế]t\s*h[oó]a|c[aâ]n\s*b[aằ]ng\s*h[oó]a|h[oó]a\s*tr[iị]|h[oó]a\s*ch[aấ]t|chu[aẩ]n\s*đ[oộ]|hiđrocacbon|hidrocacbon|axit\s+cacboxylic|acid\s+carboxylic|iupac|\bpka\b|\bpkb\b|\bmol\/l\b/i;
+
+function isChemistryContext(params: {
+  courseName?: string;
+  courseCode?: string;
+  courseCategory?: string;
+  topic?: string;
+  textContent?: string;
+}): boolean {
+  if (params.courseCategory === "Chuyên ngành Hóa học") return true;
+  if (params.courseCode && /^CHEM/i.test(params.courseCode.trim())) return true;
+  const headerText = `${params.courseName || ""} ${params.topic || ""}`;
+  if (CHEM_COURSE_TOPIC_REGEX.test(headerText)) return true;
+  if (params.textContent && CHEM_TEXT_REGEX.test(params.textContent.slice(0, 6000))) return true;
+  return false;
+}
+
 function sanitizeKey(raw: string): string {
   return raw.trim().replace(/^["'`]+|["'`]+$/g, "").trim();
 }
@@ -58,7 +79,9 @@ Deno.serve(async (req: Request) => {
     }
 
     const body = await req.json();
-    const courseName = String(body.courseName || "Hóa học");
+    const courseName = String(body.courseName || "Học phần đại học").trim() || "Học phần đại học";
+    const courseCode = body.courseCode ? String(body.courseCode) : "";
+    const courseCategory = body.courseCategory ? String(body.courseCategory) : "";
     const topic = String(body.topic || "");
     const textContent = String(body.textContent || "");
     const count = Math.min(40, Math.max(3, Number(body.questionCount || 10)));
@@ -84,19 +107,31 @@ Deno.serve(async (req: Request) => {
 
     const hasSource = Boolean(textContent.trim()) || binaryFiles.length > 0;
     const bs = String.fromCharCode(92);
+    const isChem = isChemistryContext({
+      courseName,
+      courseCode,
+      courseCategory,
+      topic,
+      textContent,
+    });
 
     const instruction = [
-      "Bạn là giảng viên Khoa Hóa học, Trường Đại học Sư phạm Hà Nội (HNUE).",
-      `Hãy biên soạn đúng ${count} câu hỏi trắc nghiệm khách quan (4 phương án A, B, C, D, chỉ 1 đáp án đúng) bằng tiếng Việt học thuật chuẩn xác.`,
-      `Học phần: ${courseName}.`,
+      `Bạn là giảng viên đại học giàu kinh nghiệm, chuyên sâu về học phần: ${courseName}.`,
+      `Hãy biên soạn đúng ${count} câu hỏi trắc nghiệm khách quan (4 phương án A, B, C, D, chỉ 1 đáp án đúng) bằng tiếng Việt học thuật chuẩn xác (riêng học phần ngoại ngữ có thể viết câu hỏi/đáp án bằng ngoại ngữ tương ứng kèm giải thích rõ ràng).`,
       topic ? `Chủ đề trọng tâm: ${topic}.` : "",
       `Mức độ: ${difficulty}.`,
       hasSource
-        ? "NGUYÊN TẮC BÁM SÁT TÀI LIỆU (BẮT BUỘC): Phải bám sát tuyệt đối nội dung trong các tệp đính kèm và văn bản được cung cấp; ưu tiên phản ứng, số liệu, hằng số, định nghĩa có trong tài liệu. Không tự bịa kiến thức ngoài luồng nếu tài liệu đã nêu."
+        ? "NGUYÊN TẮC BÁM SÁT TÀI LIỆU (BẮT BUỘC): Phải bám sát tuyệt đối nội dung trong các tệp đính kèm và văn bản được cung cấp; ưu tiên số liệu, định nghĩa, định lý, phản ứng và lập luận có trong tài liệu. Không tự bịa kiến thức ngoài luồng hoặc mâu thuẫn với nội dung tài liệu đã nêu."
         : "",
-      "QUY TẮC DANH PHÁP HÓA HỌC (BẮT BUỘC): Bắt buộc dùng danh pháp IUPAC chuẩn quốc tế theo CT GDPT 2018 và giáo trình Hóa học hiện hành (VD: ethanoic acid, propan-2-ol, propanone, potassium permanganate, iron(II) sulfate, sulfuric acid, sodium hydroxide, copper, oxygen, hydrogen, benzene, ethanal). Không dùng tên phiên âm cũ.",
-      "QUY TẮC THIẾT KẾ 4 PHƯƠNG ÁN (BẮT BUỘC): Độ dài, văn phong và cấu trúc ngữ pháp của cả 4 phương án A, B, C, D PHẢI tương đương nhau (chênh lệch độ dài không quá 20–30%). TUYỆT ĐỐI KHÔNG viết đáp án đúng dài hơn hoặc chi tiết hơn hẳn 3 phương án nhiễu; không nhồi lời giải thích vào phương án (chỉ đặt ở explanation). Phương án nhiễu phải hợp lý về khoa học (nhầm hệ số, ngược dấu nhiệt động học, nhầm cơ chế, nhầm danh pháp IUPAC). Phân bố ngẫu nhiên correct_index đều giữa 0, 1, 2, 3.",
-      `Mọi công thức hóa học phải dùng mhchem dạng $${bs}ce{...}$ và công thức toán dùng LaTeX $...$ hoặc $$...$$.`,
+      isChem
+        ? "QUY TẮC DANH PHÁP HÓA HỌC (BẮT BUỘC): Bắt buộc dùng danh pháp IUPAC chuẩn quốc tế theo CT GDPT 2018 và giáo trình Hóa học hiện hành (VD: ethanoic acid, propan-2-ol, propanone, potassium permanganate, iron(II) sulfate, sulfuric acid, sodium hydroxide, copper, oxygen, hydrogen, benzene, ethanal). Không dùng tên phiên âm cũ."
+        : `NGỮ CẢNH CHUYÊN NGÀNH (BẮT BUỘC): Giữ đúng văn phong, hệ khái niệm và kiến thức học thuật chuẩn của học phần "${courseName}". TUYỆT ĐỐI KHÔNG tự ý chèn ví dụ, thuật ngữ hay phương án nhiễu của môn Hóa học vào câu hỏi.`,
+      isChem
+        ? "QUY TẮC THIẾT KẾ 4 PHƯƠNG ÁN (BẮT BUỘC): Độ dài, văn phong và cấu trúc ngữ pháp của cả 4 phương án A, B, C, D PHẢI tương đương nhau (chênh lệch độ dài không quá 20–30%). TUYỆT ĐỐI KHÔNG viết đáp án đúng dài hơn hoặc chi tiết hơn hẳn 3 phương án nhiễu; không nhồi lời giải thích vào phương án (chỉ đặt ở explanation). Phương án nhiễu phải hợp lý về khoa học (nhầm hệ số, ngược dấu nhiệt động học, nhầm cơ chế, nhầm danh pháp IUPAC). Phân bố ngẫu nhiên correct_index đều giữa 0, 1, 2, 3."
+        : "QUY TẮC THIẾT KẾ 4 PHƯƠNG ÁN (BẮT BUỘC): Độ dài, văn phong và cấu trúc ngữ pháp của cả 4 phương án A, B, C, D PHẢI tương đương nhau (chênh lệch độ dài không quá 20–30%). TUYỆT ĐỐI KHÔNG viết đáp án đúng dài hơn hoặc chi tiết hơn hẳn 3 phương án nhiễu; không nhồi lời giải thích vào phương án (chỉ đặt ở explanation). Phương án nhiễu phải hợp lý về mặt học thuật của đúng chuyên ngành. Phân bố ngẫu nhiên correct_index đều giữa 0, 1, 2, 3.",
+      isChem
+        ? `Mọi công thức hóa học phải dùng mhchem dạng $${bs}ce{...}$ và công thức toán dùng LaTeX $...$ hoặc $$...$$.`
+        : "Chỉ khi nội dung có công thức Toán học, Thống kê hoặc ký hiệu kỹ thuật thì dùng LaTeX chuẩn $...$ hoặc $$...$$; câu hỏi lý thuyết thuần văn bản trình bày tiếng Việt mạch lạc, không lạm dụng LaTeX không cần thiết.",
       "Không ghi tiền tố A. B. C. D. trong options. Có giải thích chi tiết trong explanation.",
     ]
       .filter(Boolean)
