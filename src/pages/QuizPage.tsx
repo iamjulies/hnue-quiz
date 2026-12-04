@@ -29,6 +29,7 @@ import { useAuth } from '../lib/auth';
 import { getCourseColor } from '../lib/courseColors';
 import { formatProfileAffiliation } from '../lib/profile';
 import { useQuizSession } from '../lib/quizSession';
+import { getGuestWrongQuestionIds, saveGuestAttempt } from '../lib/guestStorage';
 import type { Attempt, Question, Quiz, QuizMode, QuizRating } from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
 import { UserAvatar } from '../components/UserAvatar';
@@ -240,6 +241,8 @@ export const QuizPage: React.FC = () => {
             .eq('status', 'open');
           if (active) setOpenReportsCount(count || 0);
         }
+      } else if (!user && qRes.data?.id && qs.length > 0) {
+        if (active) setWrongQuestionIds(getGuestWrongQuestionIds(qRes.data.id));
       }
 
       setLoading(false);
@@ -528,6 +531,39 @@ export const QuizPage: React.FC = () => {
       } finally {
         setSubmitting(false);
       }
+    } else if (quiz) {
+      try {
+        saveGuestAttempt({
+          quiz_id: quiz.id,
+          quiz_title: quiz.title,
+          course_id: quiz.course?.id ?? quiz.course_id ?? null,
+          course_code: quiz.course?.code,
+          course_name: quiz.course?.name || 'Khác',
+          course_category: quiz.course?.category,
+          mode,
+          score: scoreOutOf10,
+          correct_count: correctCount,
+          total_questions: sessionQuestions.length,
+          duration_seconds: elapsedSeconds,
+          tab_switch_count: finalTabSwitches,
+          answers: sessionQuestions.map((q) => ({
+            question_id: q.id,
+            selected_index: answers[q.id] ?? null,
+            is_correct: answers[q.id] === q.correct_index,
+          })),
+        });
+
+        setWrongQuestionIds((prev) => {
+          const next = new Set(prev);
+          for (const q of sessionQuestions) {
+            if (answers[q.id] === q.correct_index) next.delete(q.id);
+            else next.add(q.id);
+          }
+          return next;
+        });
+      } finally {
+        setSubmitting(false);
+      }
     } else {
       setSubmitting(false);
     }
@@ -774,11 +810,13 @@ export const QuizPage: React.FC = () => {
                   Cày lại câu sai ({wrongQuestionIds.size} câu)
                 </h2>
                 <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                  {user
-                    ? wrongQuestionIds.size > 0
+                  {wrongQuestionIds.size > 0
+                    ? user
                       ? 'Lọc riêng những câu bạn từng làm sai trong đề này để ôn kỹ trước giờ thi.'
-                      : 'Bạn chưa có câu sai nào tồn đọng trong bộ đề này!'
-                    : 'Đăng nhập để hệ thống tự động ghi nhớ các câu bạn hay làm sai.'}
+                      : 'Lọc riêng những câu bạn từng làm sai trên trình duyệt này (Đăng nhập để đồng bộ Cloud).'
+                    : user
+                      ? 'Bạn chưa có câu sai nào tồn đọng trong bộ đề này!'
+                      : 'Chưa có câu sai nào được lưu trên trình duyệt này.'}
                 </p>
               </div>
               <span className="mt-4 inline-flex items-center gap-1 text-xs font-bold text-amber-600 dark:text-amber-400">

@@ -8,12 +8,14 @@ import {
   Calendar,
   CheckCircle2,
   Clock,
+  CloudUpload,
   Edit3,
   EyeOff,
   Flame,
   GraduationCap,
   History,
   LayoutDashboard,
+  LogIn,
   Mail,
   Plus,
   RotateCcw,
@@ -24,6 +26,12 @@ import {
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 import { getCourseColor } from '../lib/courseColors';
+import {
+  GUEST_SYNCED_EVENT,
+  getGuestAttempts,
+  guestRecordsToAttempts,
+  loadGuestWrongItems,
+} from '../lib/guestStorage';
 import { formatProfileAffiliation } from '../lib/profile';
 import type { Attempt, Question, Quiz } from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
@@ -63,12 +71,39 @@ export const DashboardPage: React.FC = () => {
   const [hoveredPoint, setHoveredPoint] = useState<number | null>(null);
 
   useEffect(() => {
+    let active = true;
+
     if (!user) {
-      setLoading(false);
-      return;
+      setTab((prev) => (prev === 'my-quizzes' ? 'stats' : prev));
+      setMyQuizzes([]);
+      const guestRecords = getGuestAttempts();
+      setAttempts(guestRecordsToAttempts(guestRecords));
+
+      if (guestRecords.length === 0) {
+        setWrongItems([]);
+        setLoading(false);
+        return () => {
+          active = false;
+        };
+      }
+
+      setLoading(true);
+      loadGuestWrongItems()
+        .then((items) => {
+          if (active) setWrongItems(items);
+        })
+        .catch(() => {
+          if (active) setWrongItems([]);
+        })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+
+      return () => {
+        active = false;
+      };
     }
 
-    let active = true;
     async function load() {
       setLoading(true);
       const [attRes, myQRes, ansRes] = await Promise.all([
@@ -164,8 +199,17 @@ export const DashboardPage: React.FC = () => {
       setLoading(false);
     }
     load();
+
+    const handleGuestSynced = () => {
+      if (active) {
+        void load();
+      }
+    };
+    window.addEventListener(GUEST_SYNCED_EVENT, handleGuestSynced);
+
     return () => {
       active = false;
+      window.removeEventListener(GUEST_SYNCED_EVENT, handleGuestSynced);
     };
   }, [user?.id]);
 
@@ -249,29 +293,45 @@ export const DashboardPage: React.FC = () => {
     };
   }, [attempts]);
 
-  if (!user) {
+  const isGuestMode = !user;
+
+  if (isGuestMode && !loading && attempts.length === 0) {
     return (
       <div className="mx-auto max-w-xl px-4 py-16 text-center">
         <div className="rounded-3xl border border-slate-200 bg-white p-8 dark:border-slate-800 dark:bg-slate-900">
           <LayoutDashboard className="mx-auto mb-3 h-10 w-10 text-indigo-500" />
-          <h1 className="text-xl font-extrabold">Đăng nhập để xem hồ sơ & thống kê</h1>
+          <h1 className="text-xl font-extrabold">Đăng nhập hoặc làm đề ngay</h1>
           <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
-            Theo dõi xu hướng điểm số, tỷ lệ đúng theo từng học phần và ngân hàng câu hay sai.
+            Bạn chưa có lượt làm bài nào trên trình duyệt này. Kết quả của khách sẽ được lưu tạm cục
+            bộ và tự động đồng bộ lên Cloud khi bạn đăng nhập.
           </p>
-          <Link
-            to="/login"
-            state={{ from: '/user/profile' }}
-            className="mt-5 inline-block rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white"
-          >
-            Đăng nhập ngay
-          </Link>
+          <div className="mt-5 flex flex-wrap justify-center gap-3">
+            <Link
+              to="/login"
+              state={{ from: '/user/profile' }}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white"
+            >
+              <LogIn className="h-4 w-4" /> Đăng nhập ngay
+            </Link>
+            <Link
+              to="/courses"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              <BookOpen className="h-4 w-4" /> Chọn môn luyện tập
+            </Link>
+          </div>
         </div>
       </div>
     );
   }
 
-  const displayName = profile?.full_name?.trim() || user.email?.split('@')[0] || 'Thành viên';
-  const joinedDate = new Date(profile?.created_at || user.created_at).toLocaleDateString('vi-VN');
+  const displayName = isGuestMode
+    ? 'Khách (Lưu tạm trên trình duyệt)'
+    : profile?.full_name?.trim() || user?.email?.split('@')[0] || 'Thành viên';
+  const joinedDate =
+    !isGuestMode && (profile?.created_at || user?.created_at)
+      ? new Date(profile?.created_at || user!.created_at).toLocaleDateString('vi-VN')
+      : null;
 
   // SVG Chart dimensions
   const chartW = 640;
@@ -303,51 +363,87 @@ export const DashboardPage: React.FC = () => {
   return (
     <>
       <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
+        {isGuestMode && (
+          <div className="flex flex-col justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3.5 text-amber-900 sm:flex-row sm:items-center dark:border-amber-800/60 dark:bg-amber-950/35 dark:text-amber-200">
+            <div className="flex items-start gap-2.5 text-xs sm:items-center sm:text-sm">
+              <CloudUpload className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 sm:mt-0 dark:text-amber-400" />
+              <span className="font-medium">
+                Dữ liệu đang lưu tạm trên trình duyệt này — Đăng nhập để đồng bộ lên Cloud &amp; Bảng xếp hạng
+              </span>
+            </div>
+            <Link
+              to="/login"
+              state={{ from: '/user/profile' }}
+              className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-amber-500 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-amber-600"
+            >
+              <LogIn className="h-3.5 w-3.5" /> Đăng nhập &amp; Đồng bộ
+            </Link>
+          </div>
+        )}
+
         {/* Profile Header */}
         <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs sm:p-7 dark:border-slate-800 dark:bg-slate-900">
           <div className="flex flex-col justify-between gap-5 md:flex-row md:items-center">
             <div className="flex items-start gap-4">
-              <button
-                type="button"
-                onClick={() => setEditProfileOpen(true)}
-                title="Đổi ảnh đại diện"
-                className="group relative shrink-0 rounded-full focus:outline-none"
-              >
-                <UserAvatar
-                  src={profile?.avatar_url}
-                  name={displayName}
-                  size="lg"
-                  className="shadow-lg shadow-indigo-500/20"
-                />
-                <span className="absolute inset-0 flex items-center justify-center rounded-full bg-slate-950/45 text-[10px] font-bold text-white opacity-0 transition group-hover:opacity-100">
-                  Đổi ảnh
-                </span>
-              </button>
+              {isGuestMode ? (
+                <div className="shrink-0 rounded-full">
+                  <UserAvatar
+                    src={null}
+                    name="Khách"
+                    size="lg"
+                    className="shadow-lg shadow-indigo-500/20"
+                  />
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setEditProfileOpen(true)}
+                  title="Đổi ảnh đại diện"
+                  className="group relative shrink-0 rounded-full focus:outline-none"
+                >
+                  <UserAvatar
+                    src={profile?.avatar_url}
+                    name={displayName}
+                    size="lg"
+                    className="shadow-lg shadow-indigo-500/20"
+                  />
+                  <span className="absolute inset-0 flex items-center justify-center rounded-full bg-slate-950/45 text-[10px] font-bold text-white opacity-0 transition group-hover:opacity-100">
+                    Đổi ảnh
+                  </span>
+                </button>
+              )}
               <div className="space-y-1">
                 <h1 className="text-xl font-extrabold text-slate-900 sm:text-2xl dark:text-white">
                   {displayName}
                 </h1>
 
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
-                  {user.email && (
+                  {!isGuestMode && user?.email && (
                     <span className="inline-flex items-center gap-1">
                       <Mail className="h-3.5 w-3.5 text-slate-400" />
                       {user.email}
                     </span>
                   )}
-                  {formatProfileAffiliation(profile) && (
+                  {!isGuestMode && formatProfileAffiliation(profile) && (
                     <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300">
                       <GraduationCap className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
                       {formatProfileAffiliation(profile)}
                     </span>
                   )}
-                  <span className="inline-flex items-center gap-1">
-                    <Calendar className="h-3.5 w-3.5 text-slate-400" />
-                    Tham gia từ {joinedDate}
-                  </span>
+                  {joinedDate ? (
+                    <span className="inline-flex items-center gap-1">
+                      <Calendar className="h-3.5 w-3.5 text-slate-400" />
+                      Tham gia từ {joinedDate}
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1">
+                      <History className="h-3.5 w-3.5 text-slate-400" />
+                      Chế độ khách • Tối đa 50 lượt gần nhất
+                    </span>
+                  )}
                 </div>
 
-                {profile?.bio && (
+                {!isGuestMode && profile?.bio && (
                   <p className="pt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
                     {profile.bio}
                   </p>
@@ -356,19 +452,39 @@ export const DashboardPage: React.FC = () => {
             </div>
 
             <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => setEditProfileOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800"
-              >
-                <UserCog className="h-4 w-4" /> Chỉnh sửa hồ sơ
-              </button>
-              <Link
-                to="/create"
-                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-indigo-700"
-              >
-                <Plus className="h-4 w-4" /> Tạo bộ đề mới
-              </Link>
+              {isGuestMode ? (
+                <>
+                  <Link
+                    to="/login"
+                    state={{ from: '/user/profile' }}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-indigo-700"
+                  >
+                    <CloudUpload className="h-4 w-4" /> Đăng nhập đồng bộ
+                  </Link>
+                  <Link
+                    to="/courses"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800"
+                  >
+                    <BookOpen className="h-4 w-4" /> Tiếp tục làm đề
+                  </Link>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setEditProfileOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800"
+                  >
+                    <UserCog className="h-4 w-4" /> Chỉnh sửa hồ sơ
+                  </button>
+                  <Link
+                    to="/create"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-indigo-700"
+                  >
+                    <Plus className="h-4 w-4" /> Tạo bộ đề mới
+                  </Link>
+                </>
+              )}
             </div>
           </div>
 
@@ -516,28 +632,30 @@ export const DashboardPage: React.FC = () => {
           >
             <Flame className="h-3.5 w-3.5" /> Ngân hàng câu sai ({wrongItems.length})
           </button>
-          <button
-            type="button"
-            onClick={() => setTab('my-quizzes')}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
-              tab === 'my-quizzes'
-                ? 'bg-indigo-600 text-white'
-                : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
-            }`}
-          >
-            <BookOpen className="h-3.5 w-3.5" /> Bộ đề tôi tạo ({myQuizzes.length})
-            {(() => {
-              const totalOpen = myQuizzes.reduce(
-                (sum, q) => sum + (q.open_reports_count ?? 0),
-                0,
-              );
-              return totalOpen > 0 ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-rose-500 px-2 py-0.5 text-[10px] font-extrabold text-white shadow-xs">
-                  <AlertTriangle className="h-3 w-3" /> {totalOpen} báo lỗi
-                </span>
-              ) : null;
-            })()}
-          </button>
+          {!isGuestMode && (
+            <button
+              type="button"
+              onClick={() => setTab('my-quizzes')}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
+                tab === 'my-quizzes'
+                  ? 'bg-indigo-600 text-white'
+                  : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+              }`}
+            >
+              <BookOpen className="h-3.5 w-3.5" /> Bộ đề tôi tạo ({myQuizzes.length})
+              {(() => {
+                const totalOpen = myQuizzes.reduce(
+                  (sum, q) => sum + (q.open_reports_count ?? 0),
+                  0,
+                );
+                return totalOpen > 0 ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-rose-500 px-2 py-0.5 text-[10px] font-extrabold text-white shadow-xs">
+                    <AlertTriangle className="h-3 w-3" /> {totalOpen} báo lỗi
+                  </span>
+                ) : null;
+              })()}
+            </button>
+          )}
         </div>
 
         {/* Tab Content */}
@@ -946,7 +1064,9 @@ export const DashboardPage: React.FC = () => {
         )}
       </div>
 
-      <SettingsModal open={editProfileOpen} onClose={() => setEditProfileOpen(false)} />
+      {!isGuestMode && (
+        <SettingsModal open={editProfileOpen} onClose={() => setEditProfileOpen(false)} />
+      )}
     </>
   );
 };

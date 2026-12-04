@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
 import { supabase } from './supabase';
+import { syncGuestAttemptsToSupabase } from './guestStorage';
 import type { Profile } from '../types/database';
 
 interface AuthContextValue {
@@ -26,6 +27,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       fallbackName?: string,
       metadata?: { school?: string; faculty?: string; student_class?: string },
     ) => {
+      void syncGuestAttemptsToSupabase(uid);
       const { data, error } = await supabase
         .from('profiles')
         .select('*')
