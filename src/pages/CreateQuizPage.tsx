@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import mammoth from 'mammoth';
 import {
@@ -12,9 +12,11 @@ import {
   FileJson,
   FileText,
   FileUp,
+  History,
   KeyRound,
   Loader2,
   Plus,
+  RotateCcw,
   Save,
   Sparkles,
   Trash2,
@@ -33,6 +35,7 @@ import {
   repairJsonWithAI,
   type EnglishFocus,
 } from '../lib/ai';
+import { getCourseColor } from '../lib/courseColors';
 import {
   COURSE_CATEGORIES,
   CUSTOM_COURSE_DEFAULT_CATEGORY,
@@ -53,6 +56,159 @@ const MAX_FILES = 5;
 const MAX_FILE_SIZE_BYTES = 8 * 1024 * 1024; // 8MB / tệp
 const MAX_TOTAL_SIZE_BYTES = 15 * 1024 * 1024; // 15MB tổng dung lượng
 const EDGE_BINARY_LIMIT_BYTES = 6 * 1024 * 1024; // ~6MB payload Edge Function chung
+
+const CREATE_PREFS_KEY = 'hnue-create-prefs';
+const RECENT_COURSES_KEY = 'hnue-recent-courses';
+const CREATE_HISTORY_KEY = 'hnue-create-history';
+const CREATE_DRAFT_KEY = 'hnue-create-draft';
+const MAX_HISTORY_ITEMS = 5;
+
+interface CreatePrefs {
+  courseId: string;
+  activeTab: 'ai' | 'prompt' | 'manual';
+  timeLimit: number;
+  questionCount: number;
+  difficulty: 'mixed' | Difficulty;
+  visibility: Visibility;
+  shuffleQuestions: boolean;
+  shuffleOptions: boolean;
+  englishFocus: EnglishFocus;
+}
+
+interface CreateHistory {
+  titles: string[];
+  topics: string[];
+  descriptions: string[];
+}
+
+interface CreateDraft {
+  title: string;
+  description: string;
+  topic: string;
+  sourceText: string;
+  questions: DraftQuestion[];
+}
+
+const DEFAULT_CREATE_PREFS: CreatePrefs = {
+  courseId: '',
+  activeTab: 'ai',
+  timeLimit: 25,
+  questionCount: 10,
+  difficulty: 'mixed',
+  visibility: 'public',
+  shuffleQuestions: true,
+  shuffleOptions: true,
+  englishFocus: 'mixed_pet',
+};
+
+const DEFAULT_CREATE_HISTORY: CreateHistory = {
+  titles: [],
+  topics: [],
+  descriptions: [],
+};
+
+function readStorageJson<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeStorageJson(key: string, value: unknown): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Ignore storage quota / private mode failures
+  }
+}
+
+function pushUniqueRecent(list: string[], value: string, max = MAX_HISTORY_ITEMS): string[] {
+  const clean = value.trim();
+  if (!clean) return list;
+  return [clean, ...list.filter((item) => item !== clean)].slice(0, max);
+}
+
+function loadCreatePrefs(): CreatePrefs {
+  const raw = readStorageJson<Partial<CreatePrefs>>(CREATE_PREFS_KEY, {});
+  const validTab =
+    raw.activeTab === 'ai' || raw.activeTab === 'prompt' || raw.activeTab === 'manual'
+      ? raw.activeTab
+      : DEFAULT_CREATE_PREFS.activeTab;
+  const validDiff =
+    raw.difficulty === 'mixed' ||
+    raw.difficulty === 'easy' ||
+    raw.difficulty === 'medium' ||
+    raw.difficulty === 'hard'
+      ? raw.difficulty
+      : DEFAULT_CREATE_PREFS.difficulty;
+  const validVisibility =
+    raw.visibility === 'public' || raw.visibility === 'unlisted' || raw.visibility === 'private'
+      ? raw.visibility
+      : DEFAULT_CREATE_PREFS.visibility;
+  const validEnglishFocus = ENGLISH_FOCUS_OPTIONS.some((o) => o.value === raw.englishFocus)
+    ? (raw.englishFocus as EnglishFocus)
+    : DEFAULT_CREATE_PREFS.englishFocus;
+  const parsedTime = Number(raw.timeLimit);
+  const parsedCount = Number(raw.questionCount);
+
+  return {
+    courseId: typeof raw.courseId === 'string' ? raw.courseId : '',
+    activeTab: validTab,
+    timeLimit: Number.isFinite(parsedTime) && parsedTime >= 1 && parsedTime <= 180 ? parsedTime : 25,
+    questionCount:
+      [5, 10, 15, 20, 30, 40].includes(parsedCount) ? parsedCount : DEFAULT_CREATE_PREFS.questionCount,
+    difficulty: validDiff,
+    visibility: validVisibility,
+    shuffleQuestions:
+      typeof raw.shuffleQuestions === 'boolean'
+        ? raw.shuffleQuestions
+        : DEFAULT_CREATE_PREFS.shuffleQuestions,
+    shuffleOptions:
+      typeof raw.shuffleOptions === 'boolean'
+        ? raw.shuffleOptions
+        : DEFAULT_CREATE_PREFS.shuffleOptions,
+    englishFocus: validEnglishFocus,
+  };
+}
+
+function sanitizeStringArray(val: unknown): string[] {
+  if (!Array.isArray(val)) return [];
+  return val
+    .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+    .slice(0, MAX_HISTORY_ITEMS);
+}
+
+function loadCreateHistory(): CreateHistory {
+  const raw = readStorageJson<Partial<CreateHistory>>(CREATE_HISTORY_KEY, DEFAULT_CREATE_HISTORY);
+  return {
+    titles: sanitizeStringArray(raw.titles),
+    topics: sanitizeStringArray(raw.topics),
+    descriptions: sanitizeStringArray(raw.descriptions),
+  };
+}
+
+function loadCreateDraft(): CreateDraft {
+  const raw = readStorageJson<Partial<CreateDraft>>(CREATE_DRAFT_KEY, {});
+  const draftQuestions = Array.isArray(raw.questions)
+    ? raw.questions.filter(
+        (q): q is DraftQuestion =>
+          Boolean(q) &&
+          typeof q.content === 'string' &&
+          Array.isArray(q.options) &&
+          q.options.length === 4,
+      )
+    : [];
+  return {
+    title: typeof raw.title === 'string' ? raw.title : '',
+    description: typeof raw.description === 'string' ? raw.description : '',
+    topic: typeof raw.topic === 'string' ? raw.topic : '',
+    sourceText: typeof raw.sourceText === 'string' ? raw.sourceText : '',
+    questions: draftQuestions,
+  };
+}
 
 interface UploadedFileItem {
   id: string;
@@ -98,24 +254,35 @@ export const CreateQuizPage: React.FC = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
 
+  const [initialPrefs] = useState<CreatePrefs>(() =>
+    isEditing ? DEFAULT_CREATE_PREFS : loadCreatePrefs(),
+  );
+  const [initialDraft] = useState<CreateDraft>(() =>
+    isEditing
+      ? { title: '', description: '', topic: '', sourceText: '', questions: [] }
+      : loadCreateDraft(),
+  );
+
   const [allCourses, setAllCourses] = useState<Course[]>([]);
-  const [activeTab, setActiveTab] = useState<'ai' | 'prompt' | 'manual'>(isEditing ? 'manual' : 'ai');
+  const [activeTab, setActiveTab] = useState<'ai' | 'prompt' | 'manual'>(
+    isEditing ? 'manual' : initialPrefs.activeTab,
+  );
 
   // Quiz metadata
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [courseId, setCourseId] = useState('');
-  const [visibility, setVisibility] = useState<Visibility>('public');
-  const [timeLimit, setTimeLimit] = useState(25);
-  const [shuffleQuestions, setShuffleQuestions] = useState(true);
-  const [shuffleOptions, setShuffleOptions] = useState(true);
+  const [title, setTitle] = useState(initialDraft.title);
+  const [description, setDescription] = useState(initialDraft.description);
+  const [courseId, setCourseId] = useState(initialPrefs.courseId);
+  const [visibility, setVisibility] = useState<Visibility>(initialPrefs.visibility);
+  const [timeLimit, setTimeLimit] = useState(initialPrefs.timeLimit);
+  const [shuffleQuestions, setShuffleQuestions] = useState(initialPrefs.shuffleQuestions);
+  const [shuffleOptions, setShuffleOptions] = useState(initialPrefs.shuffleOptions);
 
   // AI / Source input
-  const [topic, setTopic] = useState('');
-  const [englishFocus, setEnglishFocus] = useState<EnglishFocus>('mixed_pet');
-  const [questionCount, setQuestionCount] = useState(10);
-  const [difficulty, setDifficulty] = useState<'mixed' | Difficulty>('mixed');
-  const [sourceText, setSourceText] = useState('');
+  const [topic, setTopic] = useState(initialDraft.topic);
+  const [englishFocus, setEnglishFocus] = useState<EnglishFocus>(initialPrefs.englishFocus);
+  const [questionCount, setQuestionCount] = useState(initialPrefs.questionCount);
+  const [difficulty, setDifficulty] = useState<'mixed' | Difficulty>(initialPrefs.difficulty);
+  const [sourceText, setSourceText] = useState(initialDraft.sourceText);
   const [uploadedFiles, setUploadedFiles] = useState<UploadedFileItem[]>([]);
   const [generating, setGenerating] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
@@ -137,7 +304,7 @@ export const CreateQuizPage: React.FC = () => {
   const [quickCourseError, setQuickCourseError] = useState('');
 
   // Draft questions editor
-  const [questions, setQuestions] = useState<DraftQuestion[]>([]);
+  const [questions, setQuestions] = useState<DraftQuestion[]>(initialDraft.questions);
   const [previewIdx, setPreviewIdx] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState(false);
 
@@ -146,7 +313,161 @@ export const CreateQuizPage: React.FC = () => {
   const [resolvingReportId, setResolvingReportId] = useState<string | null>(null);
   const [showResolvedReports, setShowResolvedReports] = useState(false);
 
+  // Quick-select recent courses & input history (create mode only)
+  const [recentCourseIds, setRecentCourseIds] = useState<string[]>(() =>
+    isEditing ? [] : sanitizeStringArray(readStorageJson<unknown>(RECENT_COURSES_KEY, [])),
+  );
+  const [history, setHistory] = useState<CreateHistory>(() =>
+    isEditing ? DEFAULT_CREATE_HISTORY : loadCreateHistory(),
+  );
+  const justPublishedRef = useRef(false);
+  const prevEditingRef = useRef(isEditing);
+
   const personalKeyPresent = Boolean(getPersonalGeminiKey());
+
+  useEffect(() => {
+    if (prevEditingRef.current && !isEditing) {
+      const prefs = loadCreatePrefs();
+      const draft = loadCreateDraft();
+      setActiveTab(prefs.activeTab);
+      setCourseId(prefs.courseId);
+      setVisibility(prefs.visibility);
+      setTimeLimit(prefs.timeLimit);
+      setShuffleQuestions(prefs.shuffleQuestions);
+      setShuffleOptions(prefs.shuffleOptions);
+      setEnglishFocus(prefs.englishFocus);
+      setQuestionCount(prefs.questionCount);
+      setDifficulty(prefs.difficulty);
+      setTitle(draft.title);
+      setDescription(draft.description);
+      setTopic(draft.topic);
+      setSourceText(draft.sourceText);
+      setQuestions(draft.questions);
+      setRecentCourseIds(sanitizeStringArray(readStorageJson<unknown>(RECENT_COURSES_KEY, [])));
+      setHistory(loadCreateHistory());
+    }
+    prevEditingRef.current = isEditing;
+  }, [isEditing]);
+
+  useEffect(() => {
+    if (isEditing) return;
+    writeStorageJson(CREATE_PREFS_KEY, {
+      courseId,
+      activeTab,
+      timeLimit,
+      questionCount,
+      difficulty,
+      visibility,
+      shuffleQuestions,
+      shuffleOptions,
+      englishFocus,
+    } satisfies CreatePrefs);
+  }, [
+    isEditing,
+    courseId,
+    activeTab,
+    timeLimit,
+    questionCount,
+    difficulty,
+    visibility,
+    shuffleQuestions,
+    shuffleOptions,
+    englishFocus,
+  ]);
+
+  useEffect(() => {
+    if (isEditing || justPublishedRef.current) return;
+    if (!title && !description && !topic && !sourceText && questions.length === 0) {
+      try {
+        localStorage.removeItem(CREATE_DRAFT_KEY);
+      } catch {
+        // ignore
+      }
+      return;
+    }
+    writeStorageJson(CREATE_DRAFT_KEY, {
+      title,
+      description,
+      topic,
+      sourceText,
+      questions,
+    } satisfies CreateDraft);
+  }, [isEditing, title, description, topic, sourceText, questions]);
+
+  const recordRecentCourse = (id: string) => {
+    if (!id || isEditing) return;
+    setRecentCourseIds((prev) => {
+      const next = pushUniqueRecent(prev, id);
+      writeStorageJson(RECENT_COURSES_KEY, next);
+      return next;
+    });
+  };
+
+  const handleSelectCourse = (nextId: string) => {
+    setCourseId(nextId);
+    recordRecentCourse(nextId);
+  };
+
+  const recordHistory = (entries: { title?: string; topic?: string; description?: string }) => {
+    if (isEditing) return;
+    setHistory((prev) => {
+      const next: CreateHistory = {
+        titles: entries.title ? pushUniqueRecent(prev.titles, entries.title) : prev.titles,
+        topics: entries.topic ? pushUniqueRecent(prev.topics, entries.topic) : prev.topics,
+        descriptions: entries.description
+          ? pushUniqueRecent(prev.descriptions, entries.description)
+          : prev.descriptions,
+      };
+      writeStorageJson(CREATE_HISTORY_KEY, next);
+      return next;
+    });
+  };
+
+  const handleResetDraft = () => {
+    if (
+      questions.length > 0 &&
+      !window.confirm('Xóa toàn bộ text đang nhập và danh sách câu hỏi nháp hiện tại?')
+    ) {
+      return;
+    }
+    setTitle('');
+    setDescription('');
+    setTopic('');
+    setSourceText('');
+    setRawJsonInput('');
+    setUploadedFiles([]);
+    setQuestions([]);
+    setPreviewIdx({});
+    setAiStatus('');
+    setError('');
+    try {
+      localStorage.removeItem(CREATE_DRAFT_KEY);
+    } catch {
+      // ignore
+    }
+  };
+
+  const renderHistoryChips = (items: string[], onPick: (val: string) => void) => {
+    if (isEditing || items.length === 0) return null;
+    return (
+      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-400">
+          <History className="h-3 w-3" /> Gần đây:
+        </span>
+        {items.map((item) => (
+          <button
+            key={item}
+            type="button"
+            onClick={() => onPick(item)}
+            title={item}
+            className="max-w-[190px] truncate rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-600 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300 dark:hover:border-indigo-700 dark:hover:bg-indigo-950/60 dark:hover:text-indigo-300"
+          >
+            {item}
+          </button>
+        ))}
+      </div>
+    );
+  };
 
   useEffect(() => {
     if (!generating) {
@@ -171,7 +492,12 @@ export const CreateQuizPage: React.FC = () => {
           const list = data as Course[];
           setAllCourses(list);
           const visible = filterVisibleCourses(list);
-          if (!courseId && visible.length) setCourseId(visible[0].id);
+          if (!isEditing) {
+            setCourseId((prev) => {
+              if (prev && list.some((c) => c.id === prev)) return prev;
+              return visible[0]?.id || '';
+            });
+          }
         }
       });
   }, []);
@@ -180,6 +506,14 @@ export const CreateQuizPage: React.FC = () => {
     () => filterVisibleCourses(allCourses, [courseId]),
     [allCourses, courseId],
   );
+
+  const recentCourses = useMemo(() => {
+    if (isEditing || allCourses.length === 0) return [];
+    const byId = new Map(allCourses.map((c) => [c.id, c]));
+    return recentCourseIds
+      .map((id) => byId.get(id))
+      .filter((c): c is Course => Boolean(c));
+  }, [isEditing, allCourses, recentCourseIds]);
 
   const customCoursesCount = useMemo(
     () => allCourses.filter((c) => !c.is_official && c.created_by === user?.id).length,
@@ -220,7 +554,7 @@ export const CreateQuizPage: React.FC = () => {
     if (!insertError && data) {
       const created = data as Course;
       setAllCourses((prev) => [...prev, created]);
-      setCourseId(created.id);
+      handleSelectCourse(created.id);
       setShowQuickCourse(false);
       setQuickCourseCode('');
       setQuickCourseName('');
@@ -429,6 +763,8 @@ export const CreateQuizPage: React.FC = () => {
       return;
     }
 
+    recordRecentCourse(courseId);
+    recordHistory({ topic, title, description });
     setGenerating(true);
     try {
       const { questions: generated, source, model } = await generateQuizWithAI({
@@ -480,6 +816,8 @@ export const CreateQuizPage: React.FC = () => {
   });
 
   const handleCopyPrompt = () => {
+    recordRecentCourse(courseId);
+    recordHistory({ topic, title, description });
     navigator.clipboard.writeText(promptText);
     setCopiedPrompt(true);
     setTimeout(() => setCopiedPrompt(false), 2000);
@@ -665,6 +1003,17 @@ export const CreateQuizPage: React.FC = () => {
       const { error: qErr } = await supabase.from('questions').insert(rows);
       if (qErr) throw qErr;
 
+      if (!isEditing) {
+        recordRecentCourse(courseId);
+        recordHistory({ title, topic, description });
+        justPublishedRef.current = true;
+        try {
+          localStorage.removeItem(CREATE_DRAFT_KEY);
+        } catch {
+          // ignore
+        }
+      }
+
       navigate(`/quiz/${savedQuizId}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Có lỗi khi lưu bộ đề vào Supabase.');
@@ -833,17 +1182,35 @@ export const CreateQuizPage: React.FC = () => {
 
       {/* Quiz Metadata Card */}
       <div className="grid gap-4 rounded-2xl border border-slate-200 bg-white p-5 sm:grid-cols-12 dark:border-slate-800 dark:bg-slate-900">
+        {!isEditing && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3 sm:col-span-12 dark:border-slate-800">
+            <span className="text-xs font-bold tracking-wide text-slate-500 uppercase dark:text-slate-400">
+              Thông tin & cấu hình bộ đề
+            </span>
+            <button
+              type="button"
+              onClick={handleResetDraft}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-600 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-rose-900/60 dark:hover:bg-rose-950/40 dark:hover:text-rose-300"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Xóa nháp / Đặt lại text
+            </button>
+          </div>
+        )}
+
         <div className="sm:col-span-6">
           <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">
             Tên bộ đề *
           </label>
           <input
             type="text"
+            list={!isEditing ? 'hnue-title-history' : undefined}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="VD: Ôn tập Chương 3 - Cân bằng axit bazơ (Hóa phân tích)"
             className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
           />
+          {renderHistoryChips(history.titles, setTitle)}
         </div>
 
         <div className="sm:col-span-4">
@@ -864,7 +1231,7 @@ export const CreateQuizPage: React.FC = () => {
           </div>
           <select
             value={courseId}
-            onChange={(e) => setCourseId(e.target.value)}
+            onChange={(e) => handleSelectCourse(e.target.value)}
             className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
           >
             {groupCoursesByCategory(courses).map((group) => (
@@ -892,6 +1259,32 @@ export const CreateQuizPage: React.FC = () => {
             className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
           />
         </div>
+
+        {!isEditing && recentCourses.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 sm:col-span-12">
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+              <History className="h-3.5 w-3.5" /> Học phần gần đây:
+            </span>
+            {recentCourses.map((c) => {
+              const active = c.id === courseId;
+              const color = getCourseColor(c.code, c.category);
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => handleSelectCourse(c.id)}
+                  title={`${c.code} — ${c.name}`}
+                  className={`inline-flex max-w-[220px] items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+                    active ? color.pillActive : `${color.badge} hover:opacity-85`
+                  }`}
+                >
+                  <span className="shrink-0 font-bold">{c.code}</span>
+                  <span className="truncate opacity-90">{c.name}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {showQuickCourse && (
           <div className="space-y-3 rounded-2xl border border-indigo-200 bg-indigo-50/50 p-4 sm:col-span-12 dark:border-indigo-900/60 dark:bg-indigo-950/25">
@@ -981,11 +1374,13 @@ export const CreateQuizPage: React.FC = () => {
           </label>
           <input
             type="text"
+            list={!isEditing ? 'hnue-description-history' : undefined}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             placeholder="VD: Bám sát đề cương giữa kỳ K73..."
             className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
           />
+          {renderHistoryChips(history.descriptions, setDescription)}
         </div>
 
         <div className="sm:col-span-3">
@@ -1024,6 +1419,26 @@ export const CreateQuizPage: React.FC = () => {
           </label>
         </div>
       </div>
+
+      {!isEditing && (
+        <>
+          <datalist id="hnue-title-history">
+            {history.titles.map((item) => (
+              <option key={item} value={item} />
+            ))}
+          </datalist>
+          <datalist id="hnue-description-history">
+            {history.descriptions.map((item) => (
+              <option key={item} value={item} />
+            ))}
+          </datalist>
+          <datalist id="hnue-topic-history">
+            {history.topics.map((item) => (
+              <option key={item} value={item} />
+            ))}
+          </datalist>
+        </>
+      )}
 
       {/* Mode Tabs */}
       {!isEditing && (
@@ -1067,21 +1482,25 @@ export const CreateQuizPage: React.FC = () => {
           {(activeTab === 'ai' || activeTab === 'prompt') && (
             <div className="space-y-4">
               <div className="grid gap-3 sm:grid-cols-4">
-                <input
-                  type="text"
-                  value={topic}
-                  onChange={(e) => setTopic(e.target.value)}
-                  placeholder={
-                    isEnglishCourse
-                      ? 'Chủ đề / Unit (VD: Unit 4 - Travel, Cambridge B1 PET)'
-                      : 'Chủ đề trọng tâm (VD: Cân bằng phức chất)'
-                  }
-                  className="rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white sm:col-span-2 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
-                />
+                <div className="sm:col-span-2">
+                  <input
+                    type="text"
+                    list="hnue-topic-history"
+                    value={topic}
+                    onChange={(e) => setTopic(e.target.value)}
+                    placeholder={
+                      isEnglishCourse
+                        ? 'Chủ đề / Unit (VD: Unit 4 - Travel, Cambridge B1 PET)'
+                        : 'Chủ đề trọng tâm (VD: Cân bằng phức chất)'
+                    }
+                    className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
+                  />
+                  {renderHistoryChips(history.topics, setTopic)}
+                </div>
                 <select
                   value={questionCount}
                   onChange={(e) => setQuestionCount(Number(e.target.value))}
-                  className="rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
+                  className="self-start rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
                 >
                   {[5, 10, 15, 20, 30, 40].map((n) => (
                     <option key={n} value={n}>
@@ -1092,7 +1511,7 @@ export const CreateQuizPage: React.FC = () => {
                 <select
                   value={difficulty}
                   onChange={(e) => setDifficulty(e.target.value as 'mixed' | Difficulty)}
-                  className="rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
+                  className="self-start rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
                 >
                   <option value="mixed">Mức độ hỗn hợp</option>
                   <option value="easy">Cơ bản</option>
