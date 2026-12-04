@@ -34,40 +34,113 @@ const RESPONSE_SCHEMA = {
   required: ["questions"],
 };
 
+type PromptProfile =
+  | "chemistry"
+  | "math_it"
+  | "english"
+  | "politics_law"
+  | "pedagogy_psych"
+  | "general";
+
+const ENGLISH_PROFILE_REGEX =
+  /ti[eế]ng\s*anh|\benglish\b|\bcambridge\b|\bpet\b|\bb1\b|\btoeic\b|\bielts\b/i;
+
+const PEDAGOGY_PROFILE_REGEX =
+  /t[aâ]m\s*l[iíý]\s*h[oọ]c|gi[aá]o\s*d[uụ]c\s*h[oọ]c|giao\s*ti[eế]p\s*s[uư]\s*ph[aạ]m|l[yý]\s*lu[aậ]n\s*d[aạ]y\s*h[oọ]c|\bppdh\b|ph[uư][oơ]ng\s*ph[aá]p\s*d[aạ]y\s*h[oọ]c|d[aạ]y\s*h[oọ]c|đ[aá]nh\s*gi[aá]\s*(?:trong\s+)?gi[aá]o\s*d[uụ]c|ch[uư][oơ]ng\s*tr[iì]nh\s*nh[aà]\s*tr[uư][oờ]ng|\bnvsp\b|nghi[eệ]p\s*v[uụ]\s*s[uư]\s*ph[aạ]m|s[uư]\s*ph[aạ]m/i;
+
+const MATH_IT_PROFILE_REGEX =
+  /\bto[aá]n\b|th[oố]ng\s*k[eê]|ma\s*tr[aậ]n|vi\s*t[ií]ch\s*ph[aâ]n|đ[aạ]i\s*s[oố]|gi[aả]i\s*t[ií]ch|x[aá]c\s*su[aấ]t|khoa\s*h[oọ]c\s*m[aá]y\s*t[ií]nh|tin\s*h[oọ]c|l[aậ]p\s*tr[iì]nh|c[aấ]u\s*tr[uú]c\s*d[uữ]\s*li[eệ]u|thu[aậ]t\s*to[aá]n|c[oơ]\s*s[oở]\s*d[uữ]\s*li[eệ]u|\b(?:math|calculus|algebra|statistics|computer\s*science|programming)\b/i;
+
+const POLITICS_LAW_PROFILE_REGEX =
+  /tri[eế]t\s*h[oọ]c|kinh\s*t[eế]\s*ch[ií]nh\s*tr[iị]|\bktct\b|\bcnxhkh\b|ch[uủ]\s*ngh[iĩ]a\s*x[aã]\s*h[oộ]i|t[uư]\s*t[uư][oở]ng\s*h[oồ]\s*ch[ií]\s*minh|\btthcm\b|l[iị]ch\s*s[uử]\s*đ[aả]ng|ph[aá]p\s*lu[aậ]t|lu[aậ]t\s*h[oọ]c|qu[oố]c\s*ph[oò]ng|\bgdqp\b|an\s*ninh|qu[aâ]n\s*s[uự]|chi[eế]n\s*đ[aấ]u|ch[ií]nh\s*tr[iị]\s*h[oọ]c/i;
+
 const CHEM_COURSE_TOPIC_REGEX =
   /\bchem(?:istry)?\b|h[oó]a\s+(?:h[oọ]c|l[yý]|đ[aạ]i\s*c[uư][oơ]ng|v[oô]\s*c[oơ]|h[uữ]u\s*c[oơ]|ph[aâ]n\s*t[ií]ch|sinh|m[oô]i\s*tr[uư][oờ]ng|l[uư][oợ]ng\s*t[uử]|ch[aấ]t|tr[iị])|ho[aá]\s+(?:h[oọ]c|l[yý]|đ[aạ]i\s*c[uư][oơ]ng|v[oô]\s*c[oơ]|h[uữ]u\s*c[oơ]|ph[aâ]n\s*t[ií]ch|sinh|m[oô]i\s*tr[uư][oờ]ng|l[uư][oợ]ng\s*t[uử])|v[oô]\s*c[oơ]|h[uữ]u\s*c[oơ]|hidrocacbon|hydrocarbon|c[aâ]n\s*b[aằ]ng\s*ion|ph[aâ]n\s*t[ií]ch\s*th[eể]\s*t[ií]ch|ph[aâ]n\s*t[ií]ch\s*c[oô]ng\s*c[uụ]|th\s*ph[aâ]n\s*t[ií]ch|th\s*h[uữ]u\s*c[oơ]|pp\s*ph[oổ]|c[aấ]u\s*tr[uú]c\s*ho[aá]\s*h[oọ]c|c[aấ]u\s*tr[uú]c\s*h[oó]a\s*h[oọ]c|khtn|khoa\s*h[oọ]c\s*t[uự]\s*nhi[eê]n|đ[iị][eệ]n\s*ho[aá]|đ[iị][eệ]n\s*h[oó]a|nhi[eệ]t\s*đ[oộ]ng|đ[oộ]ng\s*h[oó]a|l[uư][oợ]ng\s*t[uử]|iupac/i;
 
 const CHEM_TEXT_REGEX =
   /\\ce\{|h[oó]a\s*h[oọ]c|ho[aá]\s*h[oọ]c|nguy[eê]n\s*t[oố]\s*h[oó]a|ph[aả]n\s*[uứ]ng\s*h[oó]a|li[eê]n\s*k[eế]t\s*h[oó]a|c[aâ]n\s*b[aằ]ng\s*h[oó]a|h[oó]a\s*tr[iị]|h[oó]a\s*ch[aấ]t|chu[aẩ]n\s*đ[oộ]|hiđrocacbon|hidrocacbon|axit\s+cacboxylic|acid\s+carboxylic|iupac|\bpka\b|\bpkb\b|\bmol\/l\b/i;
 
-const ENGLISH_COURSE_TOPIC_REGEX =
-  /ti[eế]ng\s*anh|\benglish\b|\bcambridge\b|\bpet\b|\bb1\b/i;
+function detectPromptProfile(
+  courseName = "",
+  topic = "",
+  extra?: { courseCode?: string; courseCategory?: string; textContent?: string },
+): PromptProfile {
+  const code = extra?.courseCode?.trim() || "";
+  const category = extra?.courseCategory?.trim() || "";
+  const headerText = `${courseName} ${topic}`.trim();
 
-function isEnglishContext(params: {
-  courseName?: string;
-  courseCode?: string;
-  courseCategory?: string;
-  topic?: string;
-}): boolean {
-  if (params.courseCode && /^ENGL/i.test(params.courseCode.trim())) return true;
-  const headerText = `${params.courseName || ""} ${params.topic || ""}`;
-  return ENGLISH_COURSE_TOPIC_REGEX.test(headerText);
+  if ((code && /^ENGL/i.test(code)) || ENGLISH_PROFILE_REGEX.test(headerText)) {
+    return "english";
+  }
+  if (
+    category === "Nghiệp vụ Sư phạm" ||
+    (code && /^PSYC/i.test(code)) ||
+    PEDAGOGY_PROFILE_REGEX.test(headerText)
+  ) {
+    return "pedagogy_psych";
+  }
+  if ((code && /^(?:MATH|COMP)/i.test(code)) || MATH_IT_PROFILE_REGEX.test(headerText)) {
+    return "math_it";
+  }
+  if (
+    category === "GD Quốc phòng" ||
+    (code && /^(?:PHIS|POLI|DEFE)/i.test(code)) ||
+    POLITICS_LAW_PROFILE_REGEX.test(headerText)
+  ) {
+    return "politics_law";
+  }
+  if (
+    category === "Chuyên ngành Hóa học" ||
+    (code && /^CHEM/i.test(code)) ||
+    CHEM_COURSE_TOPIC_REGEX.test(headerText) ||
+    (extra?.textContent && CHEM_TEXT_REGEX.test(extra.textContent.slice(0, 6000)))
+  ) {
+    return "chemistry";
+  }
+  return "general";
 }
 
-function isChemistryContext(params: {
-  courseName?: string;
-  courseCode?: string;
-  courseCategory?: string;
-  topic?: string;
-  textContent?: string;
-}): boolean {
-  if (isEnglishContext(params)) return false;
-  if (params.courseCategory === "Chuyên ngành Hóa học") return true;
-  if (params.courseCode && /^CHEM/i.test(params.courseCode.trim())) return true;
-  const headerText = `${params.courseName || ""} ${params.topic || ""}`;
-  if (CHEM_COURSE_TOPIC_REGEX.test(headerText)) return true;
-  if (params.textContent && CHEM_TEXT_REGEX.test(params.textContent.slice(0, 6000))) return true;
-  return false;
+function getProfilePromptSection(profile: PromptProfile, courseName: string, bs: string): string[] {
+  switch (profile) {
+    case "chemistry":
+      return [
+        "ĐẶC THÙ MÔN HÓA HỌC / KHTN (BẮT BUỘC):",
+        "- Danh pháp IUPAC chuẩn quốc tế (CT GDPT 2018 & giáo trình hiện hành: ethanoic acid, propan-2-ol, propanone, potassium permanganate, iron(II) sulfate, sulfuric acid, sodium hydroxide, copper, oxygen, hydrogen, benzene...); tuyệt đối KHÔNG dùng tên phiên âm cũ (axit axetic, axeton, đồng, oxi, hiđro, benzen).",
+        `- Công thức hóa học, ion, phương trình dùng mhchem dạng $${bs}ce{...}$ (hoặc $$$${bs}ce{...}$$ đứng riêng dòng); công thức toán/nhiệt động dùng LaTeX $...$ hoặc $$...$$.`,
+        "- Phương án nhiễu dựa trên lỗi sai phổ biến môn Hóa (nhầm hệ số cân bằng/tỉ lệ mol, ngược dấu ΔH/ΔG/ΔS, nhầm cơ chế, chất dư/hết, nhầm danh pháp IUPAC).",
+      ];
+    case "math_it":
+      return [
+        "ĐẶC THÙ TOÁN HỌC / THỐNG KÊ / TIN HỌC (BẮT BUỘC):",
+        `- Mọi công thức toán, ma trận, tích phân, xác suất-thống kê viết bằng LaTeX chuẩn trong $...$ hoặc $$...$$ (VD: $${bs}frac{a}{b}$, $${bs}sigma^2$); đoạn mã/cú pháp ngắn đặt trong backticks.`,
+        "- Tạo phương án nhiễu từ các lỗi sai tính toán hoặc tư duy thuật toán thường gặp (sai dấu, thiếu điều kiện biên, nhầm chỉ số/độ phức tạp, sai công thức biến đổi) và giữ cùng định dạng biểu diễn ở cả 4 phương án.",
+      ];
+    case "english":
+      return [
+        "ĐẶC THÙ TIẾNG ANH CHUẨN CAMBRIDGE B1 PET / DESTINATION B1 (BẮT BUỘC):",
+        "- Toàn bộ đoạn văn (\"passage\", nếu có), câu hỏi (\"content\") và 4 phương án (\"options\") viết bằng TIẾNG ANH chuẩn học thuật, tự nhiên trình độ A2–B1; riêng trường \"explanation\" viết bằng TIẾNG VIỆT rõ ràng (chỉ rõ cấu trúc ngữ pháp, collocation hoặc dẫn chứng trong bài).",
+        "- Kết hợp đa dạng Reading Comprehension (~120–250 từ), Cloze Gap-fill (đoạn văn có chỗ trống (1), (2), (3)...), Vocabulary/Collocations và Grammar in Context. Với nhóm câu hỏi dùng chung 1 đoạn văn, gán nguyên văn đoạn văn giống hệt nhau vào \"passage\" của từng câu trong nhóm; câu đơn lẻ để \"passage\": \"\".",
+      ];
+    case "politics_law":
+      return [
+        "ĐẶC THÙ LÝ LUẬN CHÍNH TRỊ / PHÁP LUẬT / GDQP (BẮT BUỘC):",
+        "- Dùng văn phong tiếng Việt học thuật chuẩn giáo trình; bám sát chính xác khái niệm, phạm trù, quy luật, điều luật hoặc mốc sự kiện lịch sử, không suy diễn ngoài tài liệu.",
+        "- Phương án nhiễu xây dựng từ các khái niệm, chức năng hoặc giai đoạn lịch sử dễ nhầm lẫn nhưng rõ ràng, vừa sức; không lạm dụng LaTeX không cần thiết.",
+      ];
+    case "pedagogy_psych":
+      return [
+        "ĐẶC THÙ TÂM LÍ HỌC / GIÁO DỤC HỌC / PPDH (BẮT BUỘC):",
+        "- Ưu tiên xen kẽ các câu hỏi tình huống sư phạm thực tế trên lớp học, giao tiếp sư phạm, thiết kế hoạt động dạy học và đánh giá năng lực học sinh theo hướng đổi mới dạy học (CT GDPT 2018).",
+        "- Phương án nhiễu phản ánh các hướng xử lý sư phạm chưa tối ưu hoặc nhầm lẫn khái niệm tâm lí/phương pháp dạy học; giữ \"passage\" cho tình huống chung nhiều câu hỏi nếu cần.",
+      ];
+    case "general":
+    default:
+      return [
+        `ĐẶC THÙ HỌC PHẦN "${courseName}":`,
+        "- Giữ đúng văn phong, hệ khái niệm và kiến thức chuẩn của học phần; tuyệt đối KHÔNG tự ý chèn ví dụ/thuật ngữ của môn Hóa học nếu đề không thuộc Hóa học.",
+        "- Chỉ dùng LaTeX $...$ / $$...$$ khi thực sự có công thức toán/kỹ thuật; hỗ trợ trường \"passage\" cho nhóm câu hỏi dùng chung đoạn văn bản/tình huống.",
+      ];
+  }
 }
 
 function sanitizeKey(raw: string): string {
@@ -123,56 +196,28 @@ Deno.serve(async (req: Request) => {
 
     const hasSource = Boolean(textContent.trim()) || binaryFiles.length > 0;
     const bs = String.fromCharCode(92);
-    const isEnglish = isEnglishContext({
-      courseName,
+    const profile = detectPromptProfile(courseName, topic, {
       courseCode,
       courseCategory,
-      topic,
-    });
-    const isChem = !isEnglish && isChemistryContext({
-      courseName,
-      courseCode,
-      courseCategory,
-      topic,
       textContent,
     });
 
     const instruction = [
       `Bạn là giảng viên đại học giàu kinh nghiệm, chuyên sâu về học phần: ${courseName}.`,
-      isEnglish
-        ? `Hãy biên soạn đúng ${count} câu hỏi trắc nghiệm khách quan (4 phương án A, B, C, D, chỉ 1 đáp án đúng) theo form chuẩn Cambridge B1 Preliminary (PET) / Destination B1:`
-        : `Hãy biên soạn đúng ${count} câu hỏi trắc nghiệm khách quan (4 phương án A, B, C, D, chỉ 1 đáp án đúng) bằng tiếng Việt học thuật chuẩn xác (riêng học phần ngoại ngữ có thể viết câu hỏi/đáp án bằng ngoại ngữ tương ứng kèm giải thích rõ ràng).`,
-      isEnglish
-        ? "- Toàn bộ đoạn văn đọc hiểu (\"passage\", nếu có), câu hỏi (\"content\") và 4 phương án lựa chọn (\"options\") BẮT BUỘC viết bằng TIẾNG ANH chuẩn học thuật, tự nhiên (trình độ A2–B1)."
-        : "",
-      isEnglish
-        ? "- Riêng phần giải thích (\"explanation\") BẮT BUỘC viết bằng TIẾNG VIỆT rõ ràng, chi tiết: nêu cấu trúc ngữ pháp, collocation/từ vựng hoặc dẫn chứng trong đoạn văn."
-        : "",
+      profile === "english"
+        ? `Hãy biên soạn đúng ${count} câu hỏi trắc nghiệm khách quan (4 phương án A, B, C, D, chỉ 1 đáp án đúng) theo form Cambridge B1 Preliminary (PET).`
+        : `Hãy biên soạn đúng ${count} câu hỏi trắc nghiệm khách quan (4 phương án A, B, C, D, chỉ 1 đáp án đúng) bằng tiếng Việt học thuật chuẩn xác.`,
       topic ? `Chủ đề trọng tâm: ${topic}.` : "",
       `Mức độ: ${difficulty}.`,
       hasSource
-        ? "NGUYÊN TẮC BÁM SÁT TÀI LIỆU (BẮT BUỘC): Phải bám sát tuyệt đối nội dung trong các tệp đính kèm và văn bản được cung cấp; ưu tiên số liệu, định nghĩa, định lý, phản ứng và lập luận có trong tài liệu. Không tự bịa kiến thức ngoài luồng hoặc mâu thuẫn với nội dung tài liệu đã nêu."
+        ? "BÁM SÁT TÀI LIỆU (BẮT BUỘC): Bám sát tuyệt đối nội dung trong tệp đính kèm/văn bản được cung cấp; ưu tiên số liệu, định nghĩa, định lý và lập luận trong tài liệu, không bịa kiến thức ngoài luồng."
         : "",
-      isChem
-        ? "QUY TẮC DANH PHÁP HÓA HỌC (BẮT BUỘC): Bắt buộc dùng danh pháp IUPAC chuẩn quốc tế theo CT GDPT 2018 và giáo trình Hóa học hiện hành (VD: ethanoic acid, propan-2-ol, propanone, potassium permanganate, iron(II) sulfate, sulfuric acid, sodium hydroxide, copper, oxygen, hydrogen, benzene, ethanal). Không dùng tên phiên âm cũ."
-        : isEnglish
-          ? "ĐỊNH DẠNG BÀI TẬP CHUẨN CAMBRIDGE PET / DESTINATION B1 (BẮT BUỘC): Kết hợp đa dạng Reading Comprehension (~120–250 từ), Cloze Gap-fill (đoạn văn có chỗ trống đánh số (1), (2), (3)...), Vocabulary/Collocations và Grammar in Context. Khi nhiều câu hỏi liên tiếp (3–5 câu) cùng dùng 1 bài đọc hiểu hoặc 1 bài Cloze Gap-fill, BẮT BUỘC gán nguyên văn đoạn văn giống hệt nhau vào trường \"passage\" của từng câu trong nhóm; câu hỏi đơn lẻ để \"passage\": \"\"."
-          : `NGỮ CẢNH CHUYÊN NGÀNH (BẮT BUỘC): Giữ đúng văn phong, hệ khái niệm và kiến thức học thuật chuẩn của học phần "${courseName}". TUYỆT ĐỐI KHÔNG tự ý chèn ví dụ, thuật ngữ hay phương án nhiễu của môn Hóa học vào câu hỏi. Nếu có nhóm câu hỏi dùng chung đoạn văn bản ngữ cảnh, đặt nguyên văn đoạn văn vào trường "passage" của từng câu trong nhóm; câu đơn lẻ để "passage": "".`,
-      "QUY TẮC THIẾT KẾ 4 PHƯƠNG ÁN TRẮC NGHIỆM CHỐNG ĐOÁN MÒ & CHUẨN SƯ PHẠM (BẮT BUỘC):",
-      "- Độ dài, văn phong và cấu trúc ngữ pháp của cả 4 phương án A, B, C, D PHẢI tương đương nhau (chênh lệch độ dài không quá 20–30%). TUYỆT ĐỐI KHÔNG viết đáp án đúng dài hơn hoặc chi tiết hơn hẳn 3 phương án nhiễu; không nhồi lời giải thích vào phương án (chỉ đặt ở explanation).",
-      "- CẤM TUYỆT ĐỐI dùng các phương án gộp hoặc phụ thuộc thứ tự như \"Tất cả đều đúng\", \"Tất cả đều sai\", \"Cả A và B đều đúng\", \"Cả B và C...\", \"Không có phương án nào đúng\" (để tương thích khi trộn đáp án).",
-      "- KHÔNG lạm dụng các từ tuyệt đối (\"luôn luôn\", \"tất cả\", \"duy nhất\", \"mọi\", \"không bao giờ\", \"hoàn toàn\") làm dấu hiệu nhận biết phương án nhiễu; giữ ngữ khí cân đối giữa các lựa chọn.",
-      "- KHÔNG copy nguyên văn cụm từ khóa đặc trưng ở câu dẫn vào riêng đáp án đúng; hãy diễn đạt lại (paraphrase) theo bản chất khoa học để chống chọn theo mặt chữ.",
-      "- Khi câu hỏi có 2 vế hoặc 2 yếu tố trở lên, ưu tiên thiết kế 4 phương án theo ma trận đối xứng 2x2 (VD: tăng–tăng, tăng–giảm, giảm–tăng, giảm–giảm) để tránh loại trừ 1 chiều.",
-      "- Với câu hỏi lý thuyết tổng hợp, có thể xen kẽ dạng cho 4 nhận định đánh số (1)–(4) và hỏi số nhận định đúng hoặc tổ hợp nhận định đúng (tối đa ~20% số câu, mức độ vừa sức, chuẩn ra đề ĐH / Bộ GD&ĐT).",
-      isChem
-        ? "- Với câu tính toán, tạo 3 phương án nhiễu từ lỗi sai phổ biến (quên đổi đơn vị, nhầm hệ số cân bằng/tỉ lệ mol, ngược dấu ΔH/ΔG/ΔS, tính theo chất dư) và giữ cùng định dạng, đơn vị, số chữ số thập phân ở cả 4 phương án. Phương án nhiễu lý thuyết phải hợp lý về khoa học (nhầm cơ chế, nhầm xu hướng, nhầm danh pháp IUPAC) và vừa sức."
-        : "- Với câu tính toán (nếu có), tạo 3 phương án nhiễu từ lỗi sai phổ biến (quên đổi đơn vị, nhầm hệ số, ngược dấu, sai công thức) và giữ cùng định dạng, đơn vị, số chữ số thập phân ở cả 4 phương án. Phương án nhiễu lý thuyết phải hợp lý về mặt học thuật của đúng chuyên ngành và vừa sức.",
-      "- Phân bố ngẫu nhiên correct_index đều giữa 0, 1, 2, 3.",
-      isChem
-        ? `Mọi công thức hóa học phải dùng mhchem dạng $${bs}ce{...}$ và công thức toán dùng LaTeX $...$ hoặc $$...$$.`
-        : "Chỉ khi nội dung có công thức Toán học, Thống kê hoặc ký hiệu kỹ thuật thì dùng LaTeX chuẩn $...$ hoặc $$...$$; câu hỏi lý thuyết thuần văn bản trình bày tiếng Việt mạch lạc, không lạm dụng LaTeX không cần thiết.",
-      "Không ghi tiền tố A. B. C. D. trong options. Có giải thích chi tiết trong explanation.",
+      ...getProfilePromptSection(profile, courseName, bs),
+      "QUY TẮC CỐT LÕI CHỐNG ĐOÁN MÒ & CHUẨN SƯ PHẠM (BẮT BUỘC):",
+      "- Cả 4 phương án A, B, C, D phải có độ dài, văn phong và cấu trúc tương đương nhau (chênh lệch ≤ 20–30%); không nhồi lời giải thích hay mệnh đề phụ chứng minh vào đáp án đúng.",
+      "- CẤM TUYỆT ĐỐI phương án gộp/phụ thuộc thứ tự (\"Tất cả đều đúng\", \"Tất cả đều sai\", \"Cả A và B đều đúng\"); không lạm dụng từ tuyệt đối (\"luôn luôn\", \"tất cả\", \"duy nhất\", \"không bao giờ\"); không copy nguyên văn cụm từ khóa ở câu dẫn vào riêng đáp án đúng.",
+      "- Câu hỏi có ≥ 2 vế/yếu tố ưu tiên thiết kế 4 phương án đối xứng 2x2 (VD: tăng–tăng, tăng–giảm, giảm–tăng, giảm–giảm). Câu tổng hợp có thể xen kẽ tối đa ~20% dạng 4 nhận định (1)–(4) vừa sức chuẩn Bộ GD&ĐT. Câu tính toán giữ cùng định dạng/đơn vị/số chữ số thập phân ở cả 4 phương án.",
+      "- Phân bố ngẫu nhiên correct_index đều giữa 0, 1, 2, 3; KHÔNG ghi tiền tố A. B. C. D. trong options; giải thích chi tiết trong explanation.",
     ]
       .filter(Boolean)
       .join("\n");
