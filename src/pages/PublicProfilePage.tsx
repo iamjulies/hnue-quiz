@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
+import { getCourseColor } from '../lib/courseColors';
 import type { Profile, Quiz, StudyNote } from '../types/database';
 import { UserAvatar } from '../components/UserAvatar';
 import { MathChemRenderer } from '../components/MathChemRenderer';
@@ -299,7 +300,11 @@ export const PublicProfilePage: React.FC = () => {
               >
                 <div>
                   <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                    <span className="rounded-lg bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                    <span
+                      className={`rounded-lg px-2.5 py-0.5 text-[11px] font-semibold ${
+                        getCourseColor(quiz.course?.code, quiz.course?.category).badge
+                      }`}
+                    >
                       {quiz.course?.name || 'Học phần chung'}
                     </span>
                     <span className="rounded-lg bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
@@ -350,7 +355,11 @@ export const PublicProfilePage: React.FC = () => {
               className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"
             >
               <div>
-                <span className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400">
+                <span
+                  className={`inline-block rounded-md px-2 py-0.5 text-[11px] font-bold ${
+                    getCourseColor(note.course?.code, note.course?.category).badge
+                  }`}
+                >
                   {note.course?.code} • {note.course?.name}
                 </span>
                 <h3 className="mt-1 text-base font-bold text-slate-900 dark:text-white">

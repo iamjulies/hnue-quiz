@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
+import { getCourseColor } from '../lib/courseColors';
 import type { Attempt, Question, Quiz } from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
 import { SettingsModal } from '../components/SettingsModal';
@@ -72,7 +73,7 @@ export const DashboardPage: React.FC = () => {
       const [attRes, myQRes, ansRes] = await Promise.all([
         supabase
           .from('attempts')
-          .select('*, quiz:quizzes(id, title, share_code, course:courses(id, code, name))')
+          .select('*, quiz:quizzes(id, title, share_code, course:courses(id, code, name, category))')
           .eq('user_id', user!.id)
           .order('completed_at', { ascending: false })
           .limit(100),
@@ -663,7 +664,11 @@ export const DashboardPage: React.FC = () => {
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       {a.quiz?.course?.name && (
-                        <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                        <span
+                          className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${
+                            getCourseColor(a.quiz.course.code, a.quiz.course.category).badge
+                          }`}
+                        >
                           {a.quiz.course.name}
                         </span>
                       )}
@@ -798,6 +803,15 @@ export const DashboardPage: React.FC = () => {
                 >
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                      {q.course?.name && (
+                        <span
+                          className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                            getCourseColor(q.course.code, q.course.category).badge
+                          }`}
+                        >
+                          {q.course.code || q.course.name}
+                        </span>
+                      )}
                       <span className="font-bold text-emerald-600 dark:text-emerald-400">
                         Mã: {q.share_code}
                       </span>

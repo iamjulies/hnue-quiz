@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
+import { getCourseColor } from '../lib/courseColors';
 import type { Attempt, Question, Quiz, QuizMode } from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
 import { UserAvatar } from '../components/UserAvatar';
@@ -552,7 +553,11 @@ export const QuizPage: React.FC = () => {
             <div className="space-y-2">
               <div className="flex flex-wrap items-center gap-2">
                 {quiz.course && (
-                  <span className="rounded-lg bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+                  <span
+                    className={`rounded-lg px-2.5 py-1 text-xs font-bold ${
+                      getCourseColor(quiz.course.code, quiz.course.category).badge
+                    }`}
+                  >
                     {quiz.course.code} — {quiz.course.name}
                   </span>
                 )}

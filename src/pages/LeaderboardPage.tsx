@@ -14,6 +14,7 @@ import {
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 import { filterVisibleCourses } from '../lib/courses';
+import { getCourseColor } from '../lib/courseColors';
 import type { Course, Profile } from '../types/database';
 import { UserAvatar } from '../components/UserAvatar';
 
@@ -305,20 +306,23 @@ export const LeaderboardPage: React.FC = () => {
             {courses
               .filter((c) => (courseParticipantCounts.get(c.id)?.size ?? 0) > 0)
               .slice(0, 8)
-              .map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => setSelectedCourseId(c.id)}
-                  className={`rounded-full px-3 py-1 text-[11px] font-semibold transition ${
-                    selectedCourseId === c.id
-                      ? 'bg-indigo-600 text-white'
-                      : 'border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  {c.name} ({courseParticipantCounts.get(c.id)?.size})
-                </button>
-              ))}
+              .map((c) => {
+                const color = getCourseColor(c.code, c.category);
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => setSelectedCourseId(c.id)}
+                    className={`rounded-full px-3 py-1 text-[11px] font-semibold transition ${
+                      selectedCourseId === c.id
+                        ? color.pillActive
+                        : 'border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    {c.name} ({courseParticipantCounts.get(c.id)?.size})
+                  </button>
+                );
+              })}
           </div>
         </div>
       )}
@@ -333,9 +337,19 @@ export const LeaderboardPage: React.FC = () => {
                   #{myRankIndex + 1}
                 </div>
                 <div>
-                  <div className="text-xs font-bold text-indigo-900 dark:text-indigo-200">
-                    Thứ hạng hiện tại của bạn
-                    {tab === 'course' && selectedCourse ? ` (${selectedCourse.name})` : ' (Toàn Server)'}
+                  <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-indigo-900 dark:text-indigo-200">
+                    <span>Thứ hạng hiện tại của bạn</span>
+                    {tab === 'course' && selectedCourse ? (
+                      <span
+                        className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${
+                          getCourseColor(selectedCourse.code, selectedCourse.category).badge
+                        }`}
+                      >
+                        {selectedCourse.code} — {selectedCourse.name}
+                      </span>
+                    ) : (
+                      <span>(Toàn Server)</span>
+                    )}
                   </div>
                   <div className="text-xs text-indigo-700 dark:text-indigo-300">
                     Đã hoàn thành <strong>{myEntry.quizzesCompleted}</strong> bộ đề • Điểm TB:{' '}

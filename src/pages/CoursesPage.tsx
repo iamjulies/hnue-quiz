@@ -23,6 +23,7 @@ import {
   groupCoursesByCategory,
   validateNewCourse,
 } from '../lib/courses';
+import { getCourseColor } from '../lib/courseColors';
 import type { Course, Quiz } from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
 import { GuestNoticeBanner } from '../components/GuestNoticeBanner';
@@ -436,7 +437,11 @@ export const CoursesPage: React.FC = () => {
               >
                 <div>
                   <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                    <span className="rounded-lg bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                    <span
+                      className={`rounded-lg px-2.5 py-0.5 text-[11px] font-semibold ${
+                        getCourseColor(quiz.course?.code, quiz.course?.category).badge
+                      }`}
+                    >
                       {quiz.course?.name || 'Học phần chung'}
                     </span>
                     <div className="flex items-center gap-1.5">
