@@ -165,9 +165,13 @@ function getProfilePromptSection(profile: PromptProfile, courseLabel: string): s
       ];
     case 'english':
       return [
-        'ĐẶC THÙ TIẾNG ANH CHUẨN CAMBRIDGE B1 PET / DESTINATION B1 (BẮT BUỘC):',
-        '- Toàn bộ đoạn văn ("passage", nếu có), câu hỏi ("content") và 4 phương án ("options") viết bằng TIẾNG ANH chuẩn học thuật, tự nhiên trình độ A2–B1; riêng trường "explanation" viết bằng TIẾNG VIỆT rõ ràng (chỉ rõ cấu trúc ngữ pháp, collocation hoặc dẫn chứng trong bài).',
-        '- Kết hợp đa dạng Reading Comprehension (~120–250 từ), Cloze Gap-fill (đoạn văn có chỗ trống (1), (2), (3)...), Vocabulary/Collocations và Grammar in Context. Với nhóm câu hỏi dùng chung 1 đoạn văn, gán nguyên văn đoạn văn giống hệt nhau vào "passage" của từng câu trong nhóm; câu đơn lẻ để "passage": "".',
+        'ĐẶC THÙ TIẾNG ANH CHUẨN CAMBRIDGE B1 PRELIMINARY (PET) & DESTINATION B1 (BẮT BUỘC):',
+        '- Toàn bộ "passage" (nếu có), "content" và 4 "options" viết 100% bằng Tiếng Anh tự nhiên chuẩn CEFR A2–B1 (British/International English). Riêng "explanation" viết bằng Tiếng Việt ngắn gọn, chỉ rõ từ vựng/collocation/cấu trúc ngữ pháp hoặc dẫn chứng trong đoạn văn.',
+        '- Phân bổ câu hỏi bám sát tài liệu theo đúng các dạng bài chuẩn Cambridge B1 Preliminary (PET) & Destination B1:',
+        '  * PET Part 1 (Short Texts / Notices / Emails): Các đoạn thông báo, tin nhắn, email ngắn (30–60 từ) đặt trong "passage", hỏi ý nghĩa hoặc mục đích.',
+        '  * PET Part 3 (Reading Comprehension): Đoạn văn (200–320 từ) đặt trong "passage" dùng chung cho 4–5 câu hỏi về detail (paraphrased), writer\'s attitude/purpose, inference, main idea (gán nguyên văn "passage" giống hệt nhau giữa các câu trong nhóm).',
+        '  * PET Part 5 (Multiple-Choice Cloze): Đoạn văn (130–180 từ) có các chỗ trống (1), (2), (3)... đặt trong "passage" (giống hệt nhau giữa các câu trong nhóm), kiểm tra collocations, phrasal verbs, prepositions, linking words (4 options phải cùng từ loại và hợp ngữ pháp chỗ trống).',
+        '  * Vocabulary & Grammar in Context: Các câu đơn lẻ ("passage": "") kiểm tra đúng ngữ pháp/từ vựng của Unit trong tài liệu, 4 phương án có độ dài tương đương, đều là các cấu trúc/từ dễ gây nhầm lẫn ở trình độ B1.',
       ];
     case 'politics_law':
       return [
@@ -201,6 +205,23 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
   const courseLabel = params.courseName?.trim() || 'Học phần đại học';
   const profile = detectPromptProfile(courseLabel, params.topic, params);
 
+  const coreRules =
+    profile === 'english'
+      ? [
+          'QUY TẮC CỐT LÕI CHỐNG ĐOÁN MÒ & CHUẨN ĐỀ TIẾNG ANH (BẮT BUỘC):',
+          '- Cả 4 options phải có độ dài, từ loại và cấu trúc ngữ pháp tương đương nhau (chênh lệch ≤ 20–30%); không nhồi giải thích vào đáp án đúng.',
+          '- CẤM TUYỆT ĐỐI phương án gộp/phụ thuộc thứ tự ("All of the above", "None of the above", "Both A and B"); không lạm dụng từ tuyệt đối ("always", "never", "all", "only") làm dấu hiệu nhận biết phương án nhiễu.',
+          '- KHÔNG copy nguyên văn cụm từ khóa trong câu dẫn/đoạn văn vào riêng đáp án đúng; hãy diễn đạt lại (paraphrase) đúng nghĩa tương đương ở trình độ B1.',
+          '- Phân bố ngẫu nhiên "correct_index" đều giữa 0, 1, 2, 3; KHÔNG ghi tiền tố "A. ", "B. ", "C. ", "D. " trong "options"; giải thích ngắn gọn bằng tiếng Việt trong "explanation".',
+        ]
+      : [
+          'QUY TẮC CỐT LÕI CHỐNG ĐOÁN MÒ & CHUẨN SƯ PHẠM (BẮT BUỘC):',
+          '- Cả 4 phương án A, B, C, D phải có độ dài, văn phong và cấu trúc tương đương nhau (chênh lệch ≤ 20–30%); không nhồi lời giải thích hay mệnh đề phụ chứng minh vào đáp án đúng.',
+          '- CẤM TUYỆT ĐỐI phương án gộp/phụ thuộc thứ tự ("Tất cả đều đúng", "Tất cả đều sai", "Cả A và B đều đúng"); không lạm dụng từ tuyệt đối ("luôn luôn", "tất cả", "duy nhất", "không bao giờ"); không copy nguyên văn cụm từ khóa ở câu dẫn vào riêng đáp án đúng.',
+          '- Câu hỏi có ≥ 2 vế/yếu tố ưu tiên thiết kế 4 phương án đối xứng 2x2 (VD: tăng–tăng, tăng–giảm, giảm–tăng, giảm–giảm). Câu tổng hợp có thể xen kẽ tối đa ~20% dạng 4 nhận định (1)–(4) vừa sức chuẩn Bộ GD&ĐT. Câu tính toán giữ cùng định dạng/đơn vị/số chữ số thập phân ở cả 4 phương án.',
+          '- Phân bố ngẫu nhiên "correct_index" đều giữa 0, 1, 2, 3; KHÔNG ghi tiền tố "A. ", "B. ", "C. ", "D. " trong "options"; giải thích chi tiết trong "explanation".',
+        ];
+
   const lines = [
     `Bạn là giảng viên đại học giàu kinh nghiệm, chuyên sâu về học phần: ${courseLabel}.`,
     profile === 'english'
@@ -212,11 +233,7 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
       ? 'BÁM SÁT TÀI LIỆU (BẮT BUỘC): Bám sát tuyệt đối nội dung trong tệp đính kèm/văn bản được cung cấp; ưu tiên số liệu, định nghĩa, định lý và lập luận trong tài liệu, không bịa kiến thức ngoài luồng.'
       : '',
     ...getProfilePromptSection(profile, courseLabel),
-    'QUY TẮC CỐT LÕI CHỐNG ĐOÁN MÒ & CHUẨN SƯ PHẠM (BẮT BUỘC):',
-    '- Cả 4 phương án A, B, C, D phải có độ dài, văn phong và cấu trúc tương đương nhau (chênh lệch ≤ 20–30%); không nhồi lời giải thích hay mệnh đề phụ chứng minh vào đáp án đúng.',
-    '- CẤM TUYỆT ĐỐI phương án gộp/phụ thuộc thứ tự ("Tất cả đều đúng", "Tất cả đều sai", "Cả A và B đều đúng"); không lạm dụng từ tuyệt đối ("luôn luôn", "tất cả", "duy nhất", "không bao giờ"); không copy nguyên văn cụm từ khóa ở câu dẫn vào riêng đáp án đúng.',
-    '- Câu hỏi có ≥ 2 vế/yếu tố ưu tiên thiết kế 4 phương án đối xứng 2x2 (VD: tăng–tăng, tăng–giảm, giảm–tăng, giảm–giảm). Câu tổng hợp có thể xen kẽ tối đa ~20% dạng 4 nhận định (1)–(4) vừa sức chuẩn Bộ GD&ĐT. Câu tính toán giữ cùng định dạng/đơn vị/số chữ số thập phân ở cả 4 phương án.',
-    '- Phân bố ngẫu nhiên "correct_index" đều giữa 0, 1, 2, 3; KHÔNG ghi tiền tố "A. ", "B. ", "C. ", "D. " trong "options"; giải thích chi tiết trong "explanation".',
+    ...coreRules,
     'Trả về JSON hợp lệ theo schema được yêu cầu.',
   ];
 
@@ -238,7 +255,9 @@ export function buildCopyPastePrompt(params: GenerateQuizParams): string {
       ? '- Trong mọi chuỗi JSON, BẮT BUỘC dùng dấu gạch chéo kép \\\\ cho toàn bộ lệnh LaTeX và Hóa học (VD: "$\\\\ce{H2SO4}$", "$$\\\\Delta G^\\\\circ = \\\\Delta H^\\\\circ - T\\\\Delta S^\\\\circ$$", "\\\\frac{a}{b}") để JSON hợp lệ 100%.'
       : profile === 'math_it'
         ? '- Trong mọi chuỗi JSON, BẮT BUỘC dùng dấu gạch chéo kép \\\\ cho toàn bộ lệnh LaTeX (VD: "\\\\frac{a}{b}", "\\\\int_a^b f(x)\\\\,dx", "\\\\sigma^2") để JSON hợp lệ 100%.'
-        : '- Nếu có công thức dùng LaTeX, BẮT BUỘC dùng dấu gạch chéo kép \\\\ trong chuỗi JSON (VD: "\\\\frac{a}{b}", "\\\\sigma^2") để tránh lỗi escape.';
+        : profile === 'english'
+          ? '- Giữ văn bản Tiếng Anh thuần mạch lạc trong JSON, không chèn ký hiệu LaTeX; thoát dấu ngoặc kép (\\") đúng chuẩn JSON.'
+          : '- Nếu có công thức dùng LaTeX, BẮT BUỘC dùng dấu gạch chéo kép \\\\ trong chuỗi JSON (VD: "\\\\frac{a}{b}", "\\\\sigma^2") để tránh lỗi escape.';
 
   const contentSample =
     profile === 'chemistry'
@@ -246,8 +265,18 @@ export function buildCopyPastePrompt(params: GenerateQuizParams): string {
       : profile === 'math_it'
         ? 'Nội dung câu hỏi Toán/Tin (LaTeX dùng dấu gạch chéo kép \\\\)'
         : profile === 'english'
-          ? 'English question stem (e.g., What does the writer say about... or Question (1))'
+          ? 'What does the writer say about...? (or Question (1): Choose the word that best fits blank (1).)'
           : 'Nội dung câu hỏi chuẩn học phần';
+
+  const optionsSample =
+    profile === 'english'
+      ? '["Option A", "Option B", "Option C", "Option D"]'
+      : '["Phương án A", "Phương án B", "Phương án C", "Phương án D"]';
+
+  const explanationSample =
+    profile === 'english'
+      ? 'Giải thích ngắn gọn bằng tiếng Việt (cấu trúc ngữ pháp, collocation hoặc dẫn chứng trong đoạn văn)'
+      : 'Giải thích chi tiết đáp án đúng bằng tiếng Việt';
 
   return `${buildQuizSystemInstruction(params)}
 
@@ -261,9 +290,9 @@ Mẫu cấu trúc JSON:
   {
     "passage": "",
     "content": "${contentSample}",
-    "options": ["Phương án A", "Phương án B", "Phương án C", "Phương án D"],
+    "options": ${optionsSample},
     "correct_index": 0,
-    "explanation": "Giải thích chi tiết đáp án đúng bằng tiếng Việt",
+    "explanation": "${explanationSample}",
     "difficulty": "easy"
   }
 ]
