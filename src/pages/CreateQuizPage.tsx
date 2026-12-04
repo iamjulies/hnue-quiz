@@ -702,7 +702,7 @@ export const CreateQuizPage: React.FC = () => {
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
           <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">
-            {isEditing ? 'Chỉnh Sửa Bộ Đề' : 'Tạo Bộ Đề Trắc Nghiệm Mới'}
+            {isEditing ? 'Chỉnh Sửa Bộ Đề' : 'Soạn Bộ Đề Trắc Nghiệm Mới'}
           </h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             Tạo 1 lần từ tài liệu hoặc prompt → Lưu vĩnh viễn → Cả lớp thi thử & ôn câu sai miễn phí

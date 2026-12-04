@@ -79,7 +79,7 @@ export const Navbar: React.FC = () => {
     { to: '/homepage', label: 'Trang chủ', icon: FlaskConical },
     { to: '/courses', label: 'Kho đề', icon: BookOpen },
     { to: '/notes', label: 'Lý thuyết', icon: Sparkles },
-    { to: '/create', label: 'Tạo đề AI', icon: PlusCircle },
+    { to: '/create', label: 'Soạn đề', icon: PlusCircle },
     { to: '/leaderboard', label: 'Xếp hạng', icon: Trophy },
   ];
 

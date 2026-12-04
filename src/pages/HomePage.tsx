@@ -137,7 +137,7 @@ export const HomePage: React.FC = () => {
                 className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/20 px-4 py-2.5 text-sm font-semibold text-white shadow-xs backdrop-blur-xs transition hover:bg-white/30"
               >
                 <Wand2 className="h-4 w-4 shrink-0 text-emerald-200" />
-                Tạo đề từ tài liệu bằng AI
+                Soạn đề từ tài liệu
               </Link>
               <Link
                 to="/notes"

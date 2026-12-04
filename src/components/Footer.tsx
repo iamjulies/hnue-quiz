@@ -50,7 +50,7 @@ export const Footer: React.FC = () => {
               </li>
               <li>
                 <Link to="/create" className="hover:text-indigo-600 dark:hover:text-indigo-400">
-                  Tạo đề AI
+                  Soạn đề
                 </Link>
               </li>
               <li>
