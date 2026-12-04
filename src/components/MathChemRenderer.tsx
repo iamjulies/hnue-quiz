@@ -1,5 +1,6 @@
 import React from 'react';
 import ReactMarkdown from 'react-markdown';
+import remarkBreaks from 'remark-breaks';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
@@ -43,10 +44,81 @@ export function normalizeMathAndChem(input: string): string {
     // Auto-wrap bare \ce{...} or \pu{...} that are outside $...$ or $$...$$
     out = wrapBareChemMacros(out);
 
+    // Split inline enumerated statements & concluding prompt lines outside math spans
+    out = transformOutsideMath(out, splitInlineEnumerations);
+
     return out;
   });
 
   return normalized.join('');
+}
+
+function splitInlineEnumerations(text: string): string {
+  // 1. Insert \n before (1)-(19), (a)-(d)/(A)-(D), or a)-d) when preceded by :, ., ;, ?, ! and horizontal space
+  let out = text.replace(
+    /([:.;?!])[ \t]+(?=(?:\((?:[1-9]|1[0-9]|[a-dA-D])\)(?=[ \t$])|[a-d]\)[ \t]))/g,
+    '$1\n',
+  );
+
+  // 2. Insert \n before concluding statement-count / judgment questions when glued after enumerated items
+  out = out.replace(
+    /([.;?!])[ \t]+(?=(?:(?:Số|Các)[ \t]+(?:phát biểu|nhận định|kết luận)[ \t]+(?:đúng|sai)|(?:Nhận định|Kết luận|Phát biểu)[ \t]+(?:đúng|sai|nào dưới đây|sau đây))\b)/gi,
+    '$1\n',
+  );
+
+  return out;
+}
+
+function transformOutsideMath(text: string, transform: (plain: string) => string): string {
+  let result = '';
+  let plainStart = 0;
+  let i = 0;
+  let inSingleDollar = false;
+  let inDoubleDollar = false;
+
+  while (i < text.length) {
+    if (text[i] === '\\' && text[i + 1] === '$') {
+      i += 2;
+      continue;
+    }
+
+    if (text[i] === '$' && text[i + 1] === '$') {
+      if (!inSingleDollar && !inDoubleDollar) {
+        result += transform(text.slice(plainStart, i));
+        inDoubleDollar = true;
+        plainStart = i;
+      } else if (inDoubleDollar) {
+        inDoubleDollar = false;
+        result += text.slice(plainStart, i + 2);
+        plainStart = i + 2;
+      }
+      i += 2;
+      continue;
+    }
+
+    if (text[i] === '$' && !inDoubleDollar) {
+      if (!inSingleDollar) {
+        result += transform(text.slice(plainStart, i));
+        inSingleDollar = true;
+        plainStart = i;
+      } else {
+        inSingleDollar = false;
+        result += text.slice(plainStart, i + 1);
+        plainStart = i + 1;
+      }
+      i += 1;
+      continue;
+    }
+
+    i++;
+  }
+
+  if (plainStart < text.length) {
+    const tail = text.slice(plainStart);
+    result += inSingleDollar || inDoubleDollar ? tail : transform(tail);
+  }
+
+  return result;
 }
 
 function readBalancedBraces(str: string, startBraceIdx: number): number {
@@ -158,7 +230,7 @@ export const MathChemRenderer: React.FC<MathChemRendererProps> = ({
     <RenderErrorBoundary fallback={content}>
       <div className={`chem-prose ${inline ? 'inline-block' : ''} ${className}`}>
         <ReactMarkdown
-          remarkPlugins={[remarkGfm, [remarkMath, { singleDollarTextMath: true }]]}
+          remarkPlugins={[remarkGfm, remarkBreaks, [remarkMath, { singleDollarTextMath: true }]]}
           rehypePlugins={[
             [
               rehypeKatex,
