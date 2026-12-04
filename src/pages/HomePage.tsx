@@ -340,6 +340,17 @@ export const HomePage: React.FC = () => {
                     <MathChemRenderer content={quiz.description} />
                   </div>
                 )}
+                {!quiz.is_official && quiz.author_id && (
+                  <p className="mt-2.5 text-[11px] text-slate-400">
+                    Tác giả:{' '}
+                    <Link
+                      to={`/user/${quiz.author_id}`}
+                      className="font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
+                    >
+                      {quiz.author?.full_name || 'Thành viên'}
+                    </Link>
+                  </p>
+                )}
               </div>
 
               <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs dark:border-slate-800">

@@ -9,6 +9,7 @@ import { NotesPage } from './pages/NotesPage';
 import { CreateQuizPage } from './pages/CreateQuizPage';
 import { QuizPage } from './pages/QuizPage';
 import { DashboardPage } from './pages/DashboardPage';
+import { PublicProfilePage } from './pages/PublicProfilePage';
 import { AuthPage } from './pages/AuthPage';
 
 export function App() {
@@ -30,6 +31,7 @@ export function App() {
                 <Route path="/quiz/:quizId" element={<QuizPage />} />
                 <Route path="/dashboard" element={<DashboardPage />} />
                 <Route path="/user/profile" element={<DashboardPage />} />
+                <Route path="/user/:userId" element={<PublicProfilePage />} />
                 <Route path="/login" element={<AuthPage />} />
                 <Route path="*" element={<Navigate to="/homepage" replace />} />
               </Routes>

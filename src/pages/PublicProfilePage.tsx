@@ -1,0 +1,379 @@
+import React, { useEffect, useState } from 'react';
+import { Link, useLocation, useParams } from 'react-router-dom';
+import {
+  Atom,
+  BookOpen,
+  Building2,
+  Calendar,
+  Clock,
+  FlaskConical,
+  GraduationCap,
+  Sparkles,
+  UserCheck,
+  UserCog,
+  UserPlus,
+  Users,
+} from 'lucide-react';
+import { supabase } from '../lib/supabase';
+import { useAuth } from '../lib/auth';
+import type { Profile, Quiz, StudyNote } from '../types/database';
+import { UserAvatar } from '../components/UserAvatar';
+import { MathChemRenderer } from '../components/MathChemRenderer';
+
+export const PublicProfilePage: React.FC = () => {
+  const { userId } = useParams();
+  const { user } = useAuth();
+  const location = useLocation();
+
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [quizzes, setQuizzes] = useState<Quiz[]>([]);
+  const [notes, setNotes] = useState<StudyNote[]>([]);
+  const [followerCount, setFollowerCount] = useState(0);
+  const [followingCount, setFollowingCount] = useState(0);
+  const [isFollowing, setIsFollowing] = useState(false);
+  const [followBusy, setFollowBusy] = useState(false);
+  const [tab, setTab] = useState<'quizzes' | 'notes'>('quizzes');
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (!userId) return;
+    let active = true;
+
+    async function load() {
+      setLoading(true);
+
+      const [profRes, quizRes, noteRes, followersRes, followingRes, myFollowRes] = await Promise.all([
+        supabase.from('profiles').select('*').eq('id', userId).maybeSingle(),
+        supabase
+          .from('quizzes')
+          .select('*, course:courses(*), questions(count)')
+          .eq('author_id', userId)
+          .eq('visibility', 'public')
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('study_notes')
+          .select('*, course:courses(*)')
+          .eq('author_id', userId)
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('user_follows')
+          .select('*', { count: 'exact', head: true })
+          .eq('following_id', userId),
+        supabase
+          .from('user_follows')
+          .select('*', { count: 'exact', head: true })
+          .eq('follower_id', userId),
+        user && user.id !== userId
+          ? supabase
+              .from('user_follows')
+              .select('follower_id')
+              .eq('follower_id', user.id)
+              .eq('following_id', userId)
+              .maybeSingle()
+          : Promise.resolve({ data: null }),
+      ]);
+
+      if (!active) return;
+      setProfile((profRes.data as Profile) || null);
+      if (quizRes.data) {
+        setQuizzes(
+          (quizRes.data as Array<Quiz & { questions?: Array<{ count: number }> }>).map((q) => ({
+            ...q,
+            question_count: q.questions?.[0]?.count ?? 0,
+          })),
+        );
+      }
+      if (noteRes.data) setNotes(noteRes.data as StudyNote[]);
+      setFollowerCount(followersRes.count || 0);
+      setFollowingCount(followingRes.count || 0);
+      setIsFollowing(Boolean(myFollowRes.data));
+      setLoading(false);
+    }
+
+    load();
+    return () => {
+      active = false;
+    };
+  }, [userId, user?.id]);
+
+  const handleToggleFollow = async () => {
+    if (!user || !userId || user.id === userId || followBusy) return;
+    setFollowBusy(true);
+
+    if (isFollowing) {
+      const { error } = await supabase
+        .from('user_follows')
+        .delete()
+        .eq('follower_id', user.id)
+        .eq('following_id', userId);
+      if (!error) {
+        setIsFollowing(false);
+        setFollowerCount((c) => Math.max(0, c - 1));
+      }
+    } else {
+      const { error } = await supabase.from('user_follows').insert({
+        follower_id: user.id,
+        following_id: userId,
+      });
+      if (!error) {
+        setIsFollowing(true);
+        setFollowerCount((c) => c + 1);
+      }
+    }
+
+    setFollowBusy(false);
+  };
+
+  if (loading) {
+    return (
+      <div className="mx-auto max-w-5xl px-4 py-10">
+        <div className="h-56 animate-pulse rounded-3xl bg-slate-200 dark:bg-slate-800" />
+      </div>
+    );
+  }
+
+  if (!profile) {
+    return (
+      <div className="mx-auto max-w-xl px-4 py-16 text-center">
+        <div className="rounded-3xl border border-slate-200 bg-white p-8 dark:border-slate-800 dark:bg-slate-900">
+          <Users className="mx-auto mb-3 h-10 w-10 text-slate-400" />
+          <h1 className="text-lg font-bold text-slate-900 dark:text-white">
+            Không tìm thấy hồ sơ người dùng
+          </h1>
+          <p className="mt-1 text-sm text-slate-500">
+            Người dùng này chưa tồn tại hoặc liên kết không hợp lệ.
+          </p>
+          <Link
+            to="/courses"
+            className="mt-4 inline-block rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white"
+          >
+            Quay lại kho đề
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const isSelf = user?.id === profile.id;
+  const displayName = profile.full_name?.trim() || 'Thành viên';
+  const joinedDate = new Date(profile.created_at).toLocaleDateString('vi-VN');
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
+      {/* Public Profile Header */}
+      <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs sm:p-8 dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex flex-col justify-between gap-5 md:flex-row md:items-center">
+          <div className="flex items-start gap-4">
+            <UserAvatar
+              src={profile.avatar_url}
+              name={displayName}
+              size="lg"
+              className="shadow-lg shadow-indigo-500/20"
+            />
+            <div className="space-y-1.5">
+              <h1 className="text-xl font-extrabold text-slate-900 sm:text-2xl dark:text-white">
+                {displayName}
+              </h1>
+
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
+                {profile.school && (
+                  <span className="inline-flex items-center gap-1 font-medium text-slate-700 dark:text-slate-300">
+                    <Building2 className="h-3.5 w-3.5 text-indigo-500" />
+                    {profile.school}
+                  </span>
+                )}
+                {profile.student_class && (
+                  <span className="inline-flex items-center gap-1 font-medium text-slate-700 dark:text-slate-300">
+                    <GraduationCap className="h-3.5 w-3.5 text-emerald-500" />
+                    {profile.student_class}
+                  </span>
+                )}
+                <span className="inline-flex items-center gap-1">
+                  <Calendar className="h-3.5 w-3.5 text-slate-400" />
+                  Tham gia từ {joinedDate}
+                </span>
+              </div>
+
+              {profile.bio && (
+                <p className="max-w-2xl pt-0.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                  {profile.bio}
+                </p>
+              )}
+
+              <div className="flex flex-wrap items-center gap-4 pt-1 text-xs">
+                <span>
+                  <strong className="text-slate-900 dark:text-white">{followerCount}</strong>{' '}
+                  <span className="text-slate-500 dark:text-slate-400">Người theo dõi</span>
+                </span>
+                <span>
+                  <strong className="text-slate-900 dark:text-white">{followingCount}</strong>{' '}
+                  <span className="text-slate-500 dark:text-slate-400">Đang theo dõi</span>
+                </span>
+                <span>
+                  <strong className="text-slate-900 dark:text-white">{quizzes.length}</strong>{' '}
+                  <span className="text-slate-500 dark:text-slate-400">Bộ đề công khai</span>
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {isSelf ? (
+              <Link
+                to="/user/profile"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800"
+              >
+                <UserCog className="h-4 w-4" /> Chỉnh sửa hồ sơ của tôi
+              </Link>
+            ) : user ? (
+              <button
+                type="button"
+                disabled={followBusy}
+                onClick={handleToggleFollow}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-5 py-2.5 text-xs font-bold transition disabled:opacity-60 ${
+                  isFollowing
+                    ? 'border border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300'
+                    : 'bg-indigo-600 text-white shadow-sm hover:bg-indigo-700'
+                }`}
+              >
+                {isFollowing ? (
+                  <>
+                    <UserCheck className="h-4 w-4" /> Đang theo dõi
+                  </>
+                ) : (
+                  <>
+                    <UserPlus className="h-4 w-4" /> Theo dõi
+                  </>
+                )}
+              </button>
+            ) : (
+              <Link
+                to="/login"
+                state={{ from: location.pathname }}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700"
+              >
+                <UserPlus className="h-4 w-4" /> Đăng nhập để theo dõi
+              </Link>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Tabs */}
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => setTab('quizzes')}
+          className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
+            tab === 'quizzes'
+              ? 'bg-indigo-600 text-white'
+              : 'border border-slate-200 bg-white text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'
+          }`}
+        >
+          <BookOpen className="h-3.5 w-3.5" /> Bộ đề công khai ({quizzes.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('notes')}
+          className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
+            tab === 'notes'
+              ? 'bg-indigo-600 text-white'
+              : 'border border-slate-200 bg-white text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'
+          }`}
+        >
+          <Sparkles className="h-3.5 w-3.5" /> Tóm tắt lý thuyết ({notes.length})
+        </button>
+      </div>
+
+      {tab === 'quizzes' ? (
+        quizzes.length === 0 ? (
+          <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900">
+            {displayName} chưa chia sẻ bộ đề công khai nào.
+          </div>
+        ) : (
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {quizzes.map((quiz) => (
+              <div
+                key={quiz.id}
+                className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 transition hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
+              >
+                <div>
+                  <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                    <span className="rounded-lg bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                      {quiz.course?.name || 'Học phần chung'}
+                    </span>
+                    <span className="rounded-lg bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                      {quiz.share_code}
+                    </span>
+                  </div>
+                  <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                    {quiz.title}
+                  </h3>
+                  {quiz.description && (
+                    <div className="mt-1.5 line-clamp-2 text-xs text-slate-500 dark:text-slate-400">
+                      <MathChemRenderer content={quiz.description} />
+                    </div>
+                  )}
+                </div>
+
+                <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs dark:border-slate-800">
+                  <div className="flex items-center gap-3 text-slate-500 dark:text-slate-400">
+                    <span className="inline-flex items-center gap-1">
+                      <Atom className="h-3.5 w-3.5 text-indigo-500" />
+                      {quiz.question_count ?? 0} câu
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <Clock className="h-3.5 w-3.5 text-emerald-500" />
+                      {quiz.time_limit_minutes}p
+                    </span>
+                  </div>
+                  <Link
+                    to={`/quiz/${quiz.id}`}
+                    className="inline-flex items-center gap-1 rounded-xl bg-indigo-600 px-3 py-1.5 font-semibold text-white hover:bg-indigo-700"
+                  >
+                    <FlaskConical className="h-3.5 w-3.5" /> Vào thi
+                  </Link>
+                </div>
+              </div>
+            ))}
+          </div>
+        )
+      ) : notes.length === 0 ? (
+        <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900">
+          {displayName} chưa đóng góp bài tóm tắt lý thuyết nào.
+        </div>
+      ) : (
+        <div className="grid gap-4 md:grid-cols-2">
+          {notes.map((note) => (
+            <div
+              key={note.id}
+              className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"
+            >
+              <div>
+                <span className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400">
+                  {note.course?.code} • {note.course?.name}
+                </span>
+                <h3 className="mt-1 text-base font-bold text-slate-900 dark:text-white">
+                  {note.title}
+                </h3>
+                {note.summary && (
+                  <div className="mt-1.5 line-clamp-3 text-xs text-slate-600 dark:text-slate-300">
+                    <MathChemRenderer content={note.summary} />
+                  </div>
+                )}
+              </div>
+              <div className="mt-4 flex justify-end border-t border-slate-100 pt-3 dark:border-slate-800">
+                <Link
+                  to={`/notes?note=${note.id}`}
+                  className="inline-flex items-center gap-1 text-xs font-bold text-indigo-600 hover:underline dark:text-indigo-400"
+                >
+                  <BookOpen className="h-3.5 w-3.5" /> Đọc chi tiết
+                </Link>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};

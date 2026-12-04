@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { BookOpen, Eye, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
@@ -8,6 +9,8 @@ import { GuestNoticeBanner } from '../components/GuestNoticeBanner';
 
 export const NotesPage: React.FC = () => {
   const { user } = useAuth();
+  const [searchParams] = useSearchParams();
+  const targetNoteId = searchParams.get('note');
   const [courses, setCourses] = useState<Course[]>([]);
   const [notes, setNotes] = useState<StudyNote[]>([]);
   const [selectedCourseId, setSelectedCourseId] = useState<string>('all');
@@ -43,7 +46,10 @@ export const NotesPage: React.FC = () => {
     if (nRes.data) {
       const list = nRes.data as StudyNote[];
       setNotes(list);
-      if (list.length) setActiveNote((prev) => prev || list[0]);
+      if (list.length) {
+        const matched = targetNoteId ? list.find((item) => item.id === targetNoteId) : undefined;
+        setActiveNote((prev) => matched || prev || list[0]);
+      }
     }
     setLoading(false);
   };
@@ -280,9 +286,18 @@ export const NotesPage: React.FC = () => {
                   </h2>
                   <p className="mt-1 text-xs text-slate-400">
                     Biên soạn:{' '}
-                    {activeNote.is_official
-                      ? 'Khoa Hóa học HNUE'
-                      : activeNote.author?.full_name || 'Thành viên'}
+                    {activeNote.is_official ? (
+                      'Khoa Hóa học HNUE'
+                    ) : activeNote.author_id ? (
+                      <Link
+                        to={`/user/${activeNote.author_id}`}
+                        className="font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
+                      >
+                        {activeNote.author?.full_name || 'Thành viên'}
+                      </Link>
+                    ) : (
+                      'Thành viên'
+                    )}
                   </p>
                 </div>
                 {user?.id && activeNote.author_id === user.id && (

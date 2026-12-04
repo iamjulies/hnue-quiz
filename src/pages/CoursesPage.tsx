@@ -29,6 +29,8 @@ export const CoursesPage: React.FC = () => {
   const [selectedCourseId, setSelectedCourseId] = useState<string>(courseId || 'all');
   const [query, setQuery] = useState(searchParams.get('q') || '');
   const [onlyMine, setOnlyMine] = useState(false);
+  const [onlyFollowing, setOnlyFollowing] = useState(false);
+  const [followingIds, setFollowingIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
@@ -47,13 +49,16 @@ export const CoursesPage: React.FC = () => {
 
   const loadData = async () => {
     setLoading(true);
-    const [cRes, qRes] = await Promise.all([
+    const [cRes, qRes, fRes] = await Promise.all([
       supabase.from('courses').select('*').order('is_official', { ascending: false }).order('code'),
       supabase
         .from('quizzes')
         .select('*, course:courses(*), author:profiles(id, full_name, student_class), questions(count)')
         .order('is_official', { ascending: false })
         .order('created_at', { ascending: false }),
+      user
+        ? supabase.from('user_follows').select('following_id').eq('follower_id', user.id)
+        : Promise.resolve({ data: null }),
     ]);
 
     if (cRes.data) setCourses(cRes.data as Course[]);
@@ -65,6 +70,11 @@ export const CoursesPage: React.FC = () => {
         }),
       );
       setQuizzes(mapped);
+    }
+    if (fRes.data) {
+      setFollowingIds(new Set((fRes.data as Array<{ following_id: string }>).map((r) => r.following_id)));
+    } else {
+      setFollowingIds(new Set());
     }
     setLoading(false);
   };
@@ -78,6 +88,7 @@ export const CoursesPage: React.FC = () => {
     return quizzes.filter((quiz) => {
       if (selectedCourseId !== 'all' && quiz.course_id !== selectedCourseId) return false;
       if (onlyMine && quiz.author_id !== user?.id) return false;
+      if (onlyFollowing && (!quiz.author_id || !followingIds.has(quiz.author_id))) return false;
       if (!qLower) return true;
       return (
         quiz.title.toLowerCase().includes(qLower) ||
@@ -311,17 +322,30 @@ export const CoursesPage: React.FC = () => {
             ))}
           </select>
           {user && (
-            <button
-              type="button"
-              onClick={() => setOnlyMine((v) => !v)}
-              className={`rounded-xl border px-3 py-2 text-xs font-semibold transition ${
-                onlyMine
-                  ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
-                  : 'border-slate-200 text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800'
-              }`}
-            >
-              Đề của tôi
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => setOnlyMine((v) => !v)}
+                className={`rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                  onlyMine
+                    ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
+                    : 'border-slate-200 text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800'
+                }`}
+              >
+                Đề của tôi
+              </button>
+              <button
+                type="button"
+                onClick={() => setOnlyFollowing((v) => !v)}
+                className={`rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                  onlyFollowing
+                    ? 'border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                    : 'border-slate-200 text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800'
+                }`}
+              >
+                Đang theo dõi ({followingIds.size})
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -384,11 +408,22 @@ export const CoursesPage: React.FC = () => {
 
                   <p className="mt-3 text-[11px] text-slate-400">
                     Tác giả:{' '}
-                    <span className="font-medium text-slate-600 dark:text-slate-300">
-                      {quiz.is_official
-                        ? 'Khoa Hóa học HNUE'
-                        : quiz.author?.full_name || 'Thành viên'}
-                    </span>
+                    {quiz.is_official ? (
+                      <span className="font-medium text-slate-600 dark:text-slate-300">
+                        Khoa Hóa học HNUE
+                      </span>
+                    ) : quiz.author_id ? (
+                      <Link
+                        to={`/user/${quiz.author_id}`}
+                        className="font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
+                      >
+                        {quiz.author?.full_name || 'Thành viên'}
+                      </Link>
+                    ) : (
+                      <span className="font-medium text-slate-600 dark:text-slate-300">
+                        Thành viên
+                      </span>
+                    )}
                   </p>
                 </div>
 

@@ -577,9 +577,18 @@ export const QuizPage: React.FC = () => {
                 </span>
                 <span>
                   Biên soạn:{' '}
-                  <strong className="text-slate-800 dark:text-slate-200">
-                    {quiz.is_official ? 'Khoa Hóa học HNUE' : quiz.author?.full_name || 'Thành viên'}
-                  </strong>
+                  {quiz.is_official ? (
+                    <strong className="text-slate-800 dark:text-slate-200">Khoa Hóa học HNUE</strong>
+                  ) : quiz.author_id ? (
+                    <Link
+                      to={`/user/${quiz.author_id}`}
+                      className="font-bold text-indigo-600 hover:underline dark:text-indigo-400"
+                    >
+                      {quiz.author?.full_name || 'Thành viên'}
+                    </Link>
+                  ) : (
+                    <strong className="text-slate-800 dark:text-slate-200">Thành viên</strong>
+                  )}
                 </span>
               </div>
             </div>
@@ -719,14 +728,17 @@ export const QuizPage: React.FC = () => {
                         {idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : idx + 1}
                       </td>
                       <td className="py-3 pr-3 font-semibold text-slate-900 dark:text-white">
-                        <div className="flex items-center gap-2">
+                        <Link
+                          to={`/user/${row.profile?.id || row.user_id}`}
+                          className="inline-flex items-center gap-2 hover:text-indigo-600 hover:underline dark:hover:text-indigo-400"
+                        >
                           <UserAvatar
                             src={row.profile?.avatar_url}
                             name={row.profile?.full_name || 'Thành viên'}
                             size="xs"
                           />
                           <span>{row.profile?.full_name || 'Thành viên'}</span>
-                        </div>
+                        </Link>
                       </td>
                       <td className="py-3 pr-3 text-slate-500">
                         {row.profile?.student_class || row.profile?.school || '—'}
