@@ -207,16 +207,11 @@ export const LeaderboardPage: React.FC = () => {
   const myEntry = myRankIndex >= 0 ? entries[myRankIndex] : null;
   const selectedCourse = courses.find((c) => c.id === selectedCourseId);
 
-  const top3 = entries.slice(0, 3);
-  // Podium visual order on desktop: [2nd, 1st, 3rd]
-  const podiumOrder =
-    top3.length >= 3
-      ? [
-          { entry: top3[1], rank: 2 },
-          { entry: top3[0], rank: 1 },
-          { entry: top3[2], rank: 3 },
-        ]
-      : top3.map((entry, i) => ({ entry, rank: i + 1 }));
+  const podiumSlots = [1, 2, 3].map((rank) => ({
+    rank: rank as 1 | 2 | 3,
+    entry: entries[rank - 1] ?? null,
+  }));
+  const restEntries = entries.slice(3);
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
@@ -408,135 +403,191 @@ export const LeaderboardPage: React.FC = () => {
         </div>
       ) : (
         <>
-          {/* Top 3 Podium */}
+          {/* Top 3 Podium (Mobile: 1 -> 2 -> 3, Desktop md+: 2 - 1 - 3) */}
           <div className="grid items-end gap-4 md:grid-cols-3">
-            {podiumOrder.map(({ entry, rank }) => {
+            {podiumSlots.map(({ entry, rank }) => {
+              const isFirst = rank === 1;
+              const isSecond = rank === 2;
+              const badge = isFirst ? '🥇' : isSecond ? '🥈' : '🥉';
+              const orderClass = isFirst
+                ? 'order-1 md:order-2'
+                : isSecond
+                  ? 'order-2 md:order-1'
+                  : 'order-3 md:order-3';
+              const heightClass = isFirst
+                ? 'md:min-h-[296px]'
+                : isSecond
+                  ? 'md:min-h-[256px]'
+                  : 'md:min-h-[232px]';
+              const courseTarget =
+                tab === 'course' && selectedCourseId ? `/courses/${selectedCourseId}` : '/courses';
+
+              if (!entry) {
+                return (
+                  <div
+                    key={`placeholder-${rank}`}
+                    className={`flex flex-col items-center justify-center rounded-3xl border border-dashed border-slate-300 bg-slate-50/80 p-5 text-center dark:border-slate-700 dark:bg-slate-900/50 ${orderClass} ${heightClass}`}
+                  >
+                    <div className="mb-2 text-2xl opacity-50">{badge}</div>
+                    <span className="rounded-full bg-slate-200/80 px-2.5 py-0.5 text-[11px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                      Hạng #{rank}
+                    </span>
+                    <p className="mt-2.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
+                      Vị trí Top {rank} đang chờ bạn
+                    </p>
+                    <Link
+                      to={courseTarget}
+                      className="mt-3 rounded-xl border border-indigo-200 bg-white px-3 py-1.5 text-[11px] font-bold text-indigo-600 transition hover:bg-indigo-50 dark:border-indigo-900/60 dark:bg-slate-900 dark:text-indigo-400 dark:hover:bg-indigo-950/40"
+                    >
+                      Làm đề ghi điểm →
+                    </Link>
+                  </div>
+                );
+              }
+
               const name = entry.profile?.full_name?.trim() || 'Thành viên';
               const sub = entry.profile?.student_class || entry.profile?.school || '';
-              const isFirst = rank === 1;
-              const badge = rank === 1 ? '🥇' : rank === 2 ? '🥈' : '🥉';
-              const borderStyle =
-                rank === 1
-                  ? 'border-amber-300 bg-gradient-to-b from-amber-50/90 to-white shadow-md dark:border-amber-700/70 dark:from-amber-950/30 dark:to-slate-900 md:-mt-3'
-                  : rank === 2
-                    ? 'border-slate-300 bg-gradient-to-b from-slate-100/80 to-white dark:border-slate-700 dark:from-slate-800/40 dark:to-slate-900'
-                    : 'border-orange-200 bg-gradient-to-b from-orange-50/70 to-white dark:border-orange-900/60 dark:from-orange-950/20 dark:to-slate-900';
+              const borderStyle = isFirst
+                ? 'border-amber-300 bg-gradient-to-b from-amber-50/95 via-amber-50/30 to-white shadow-lg ring-2 ring-amber-300/50 dark:border-amber-600/80 dark:from-amber-950/40 dark:via-amber-950/15 dark:to-slate-900 dark:ring-amber-600/30'
+                : isSecond
+                  ? 'border-slate-300 bg-gradient-to-b from-slate-100/90 to-white shadow-sm dark:border-slate-700 dark:from-slate-800/50 dark:to-slate-900'
+                  : 'border-orange-200 bg-gradient-to-b from-orange-50/80 to-white shadow-sm dark:border-orange-900/60 dark:from-orange-950/25 dark:to-slate-900';
 
               return (
                 <Link
                   key={entry.userId}
                   to={`/user/${entry.userId}`}
-                  className={`group flex flex-col items-center rounded-3xl border p-5 text-center transition hover:-translate-y-0.5 hover:shadow-lg ${borderStyle} ${
-                    isFirst ? 'order-first md:order-none' : ''
-                  }`}
+                  className={`group flex flex-col items-center justify-between rounded-3xl border p-5 text-center transition hover:-translate-y-0.5 hover:shadow-lg ${orderClass} ${heightClass} ${borderStyle}`}
                 >
-                  <div className="mb-2 text-2xl">{badge}</div>
-                  <UserAvatar
-                    src={entry.profile?.avatar_url}
-                    name={name}
-                    size={isFirst ? 'lg' : 'md'}
-                    className="shadow-md"
-                  />
-                  <h3 className="mt-3 max-w-full truncate text-base font-extrabold text-slate-900 group-hover:text-indigo-600 dark:text-white dark:group-hover:text-indigo-400">
-                    {name}
-                  </h3>
-                  {sub && (
-                    <p className="mt-0.5 max-w-full truncate text-xs text-slate-500 dark:text-slate-400">
-                      {sub}
-                    </p>
-                  )}
+                  <div className="flex w-full flex-col items-center">
+                    <div className="mb-2 flex items-center gap-1.5">
+                      <span className="text-2xl">{badge}</span>
+                      {isFirst ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-black text-amber-800 dark:bg-amber-950/80 dark:text-amber-300">
+                          <Crown className="h-3 w-3" /> #1
+                        </span>
+                      ) : (
+                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                          #{rank}
+                        </span>
+                      )}
+                    </div>
 
-                  <div className="mt-3 inline-flex items-center gap-1 rounded-full bg-indigo-600 px-3.5 py-1 text-xs font-black text-white">
-                    <Flame className="h-3.5 w-3.5 text-amber-300" />
-                    {entry.totalXp.toLocaleString('vi-VN')} XP
+                    <UserAvatar
+                      src={entry.profile?.avatar_url}
+                      name={name}
+                      size={isFirst ? 'lg' : 'md'}
+                      className="shadow-md"
+                    />
+                    <h3 className="mt-3 max-w-full truncate text-base font-extrabold text-slate-900 group-hover:text-indigo-600 dark:text-white dark:group-hover:text-indigo-400">
+                      {name}
+                    </h3>
+                    {sub && (
+                      <p className="mt-0.5 max-w-full truncate text-xs text-slate-500 dark:text-slate-400">
+                        {sub}
+                      </p>
+                    )}
                   </div>
 
-                  <div className="mt-3 flex items-center gap-4 text-[11px] text-slate-500 dark:text-slate-400">
-                    <span>
-                      <strong>{entry.quizzesCompleted}</strong> đề
-                    </span>
-                    <span>
-                      TB: <strong>{entry.avgScore.toFixed(2)}</strong>
-                    </span>
+                  <div className="mt-4 flex flex-col items-center">
+                    <div className="inline-flex items-center gap-1 rounded-full bg-indigo-600 px-3.5 py-1 text-xs font-black text-white">
+                      <Flame className="h-3.5 w-3.5 text-amber-300" />
+                      {entry.totalXp.toLocaleString('vi-VN')} XP
+                    </div>
+
+                    <div className="mt-2.5 flex items-center gap-4 text-[11px] text-slate-500 dark:text-slate-400">
+                      <span>
+                        <strong>{entry.quizzesCompleted}</strong> đề
+                      </span>
+                      <span>
+                        TB: <strong>{entry.avgScore.toFixed(2)}</strong>
+                      </span>
+                    </div>
                   </div>
                 </Link>
               );
             })}
           </div>
 
-          {/* Full Table */}
+          {/* Detail Table (Rank #4+) */}
           <div className="rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900">
-            <div className="mb-4 flex items-center justify-between">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
                 <Medal className="h-5 w-5 text-indigo-500" />
                 {tab === 'global'
-                  ? 'Bảng xếp hạng chi tiết Toàn Server'
-                  : `Bảng xếp hạng: ${selectedCourse?.name || 'Học phần'}`}
+                  ? 'Bảng xếp hạng chi tiết (từ hạng #4)'
+                  : `Bảng xếp hạng: ${selectedCourse?.name || 'Học phần'} (từ hạng #4)`}
               </h2>
               <span className="inline-flex items-center gap-1 text-xs text-slate-400">
                 <Award className="h-3.5 w-3.5" /> Xếp theo Tổng XP
               </span>
             </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead>
-                  <tr className="border-b border-slate-200 text-xs text-slate-500 dark:border-slate-800">
-                    <th className="py-2.5 pr-3">Hạng</th>
-                    <th className="py-2.5 pr-3">Thành viên</th>
-                    <th className="py-2.5 pr-3">Lớp / Trường</th>
-                    <th className="py-2.5 pr-3">Số đề đã làm</th>
-                    <th className="py-2.5 pr-3">Điểm TB</th>
-                    <th className="py-2.5 text-right">Tổng XP</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {entries.map((entry, idx) => {
-                    const rank = idx + 1;
-                    const isMe = user?.id === entry.userId;
-                    const name = entry.profile?.full_name?.trim() || 'Thành viên';
-                    return (
-                      <tr
-                        key={entry.userId}
-                        className={`text-xs sm:text-sm ${
-                          isMe ? 'bg-indigo-50/70 dark:bg-indigo-950/30' : ''
-                        }`}
-                      >
-                        <td className="py-3 pr-3 font-extrabold">
-                          {rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : `#${rank}`}
-                        </td>
-                        <td className="py-3 pr-3">
-                          <Link
-                            to={`/user/${entry.userId}`}
-                            className="inline-flex items-center gap-2.5 font-semibold text-slate-900 hover:text-indigo-600 hover:underline dark:text-white dark:hover:text-indigo-400"
-                          >
-                            <UserAvatar src={entry.profile?.avatar_url} name={name} size="sm" />
-                            <span>{name}</span>
-                            {isMe && (
-                              <span className="rounded-md bg-indigo-100 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
-                                Bạn
-                              </span>
-                            )}
-                          </Link>
-                        </td>
-                        <td className="py-3 pr-3 text-slate-500 dark:text-slate-400">
-                          {entry.profile?.student_class || entry.profile?.school || '—'}
-                        </td>
-                        <td className="py-3 pr-3 font-medium text-slate-700 dark:text-slate-300">
-                          {entry.quizzesCompleted}
-                        </td>
-                        <td className="py-3 pr-3 font-bold text-emerald-600 dark:text-emerald-400">
-                          {entry.avgScore.toFixed(2)}
-                        </td>
-                        <td className="py-3 text-right font-black text-indigo-600 dark:text-indigo-400">
-                          {entry.totalXp.toLocaleString('vi-VN')} XP
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+            {restEntries.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 px-4 py-8 text-center text-xs font-medium text-slate-500 dark:border-slate-800 dark:bg-slate-950/40 dark:text-slate-400">
+                Hiện có {entries.length} thành viên đang giữ Top đầu; các hạng từ #4 trở đi sẽ hiển thị tại đây.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-xs text-slate-500 dark:border-slate-800">
+                      <th className="py-2.5 pr-3">Hạng</th>
+                      <th className="py-2.5 pr-3">Thành viên</th>
+                      <th className="py-2.5 pr-3">Lớp / Trường</th>
+                      <th className="py-2.5 pr-3">Số đề đã làm</th>
+                      <th className="py-2.5 pr-3">Điểm TB</th>
+                      <th className="py-2.5 text-right">Tổng XP</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {restEntries.map((entry, idx) => {
+                      const rank = idx + 4;
+                      const isMe = user?.id === entry.userId;
+                      const name = entry.profile?.full_name?.trim() || 'Thành viên';
+                      return (
+                        <tr
+                          key={entry.userId}
+                          className={`text-xs sm:text-sm ${
+                            isMe ? 'bg-indigo-50/70 dark:bg-indigo-950/30' : ''
+                          }`}
+                        >
+                          <td className="py-3 pr-3 font-extrabold text-slate-600 dark:text-slate-300">
+                            #{rank}
+                          </td>
+                          <td className="py-3 pr-3">
+                            <Link
+                              to={`/user/${entry.userId}`}
+                              className="inline-flex items-center gap-2.5 font-semibold text-slate-900 hover:text-indigo-600 hover:underline dark:text-white dark:hover:text-indigo-400"
+                            >
+                              <UserAvatar src={entry.profile?.avatar_url} name={name} size="sm" />
+                              <span>{name}</span>
+                              {isMe && (
+                                <span className="rounded-md bg-indigo-100 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
+                                  Bạn
+                                </span>
+                              )}
+                            </Link>
+                          </td>
+                          <td className="py-3 pr-3 text-slate-500 dark:text-slate-400">
+                            {entry.profile?.student_class || entry.profile?.school || '—'}
+                          </td>
+                          <td className="py-3 pr-3 font-medium text-slate-700 dark:text-slate-300">
+                            {entry.quizzesCompleted}
+                          </td>
+                          <td className="py-3 pr-3 font-bold text-emerald-600 dark:text-emerald-400">
+                            {entry.avgScore.toFixed(2)}
+                          </td>
+                          <td className="py-3 text-right font-black text-indigo-600 dark:text-indigo-400">
+                            {entry.totalXp.toLocaleString('vi-VN')} XP
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </>
       )}
