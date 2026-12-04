@@ -69,6 +69,20 @@ const CHEM_COURSE_TOPIC_REGEX =
 const CHEM_TEXT_REGEX =
   /\\ce\{|h[oó]a\s*h[oọ]c|ho[aá]\s*h[oọ]c|nguy[eê]n\s*t[oố]\s*h[oó]a|ph[aả]n\s*[uứ]ng\s*h[oó]a|li[eê]n\s*k[eế]t\s*h[oó]a|c[aâ]n\s*b[aằ]ng\s*h[oó]a|h[oó]a\s*tr[iị]|h[oó]a\s*ch[aấ]t|chu[aẩ]n\s*đ[oộ]|hiđrocacbon|hidrocacbon|axit\s+cacboxylic|acid\s+carboxylic|iupac|\bpka\b|\bpkb\b|\bmol\/l\b/i;
 
+const ENGLISH_COURSE_TOPIC_REGEX =
+  /ti[eế]ng\s*anh|\benglish\b|\bcambridge\b|\bpet\b|\bb1\b/i;
+
+export function isEnglishContext(params: {
+  courseName?: string;
+  courseCode?: string;
+  courseCategory?: string;
+  topic?: string;
+}): boolean {
+  if (params.courseCode && /^ENGL/i.test(params.courseCode.trim())) return true;
+  const headerText = `${params.courseName || ''} ${params.topic || ''}`;
+  return ENGLISH_COURSE_TOPIC_REGEX.test(headerText);
+}
+
 export function isChemistryContext(params: {
   courseName?: string;
   courseCode?: string;
@@ -76,6 +90,7 @@ export function isChemistryContext(params: {
   topic?: string;
   textContent?: string;
 }): boolean {
+  if (isEnglishContext(params)) return false;
   if (params.courseCategory === 'Chuyên ngành Hóa học') return true;
   if (params.courseCode && /^CHEM/i.test(params.courseCode.trim())) return true;
   const headerText = `${params.courseName || ''} ${params.topic || ''}`;
@@ -92,11 +107,20 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
     Boolean(params.fileBase64);
 
   const courseLabel = params.courseName?.trim() || 'Học phần đại học';
-  const isChem = isChemistryContext(params);
+  const isEnglish = isEnglishContext(params);
+  const isChem = !isEnglish && isChemistryContext(params);
 
   const lines = [
     `Bạn là giảng viên đại học giàu kinh nghiệm, chuyên sâu về học phần: ${courseLabel}.`,
-    `Hãy biên soạn đúng ${params.questionCount} câu hỏi trắc nghiệm khách quan (4 lựa chọn A, B, C, D, chỉ 1 đáp án đúng) bằng tiếng Việt học thuật chuẩn xác (riêng học phần ngoại ngữ có thể viết câu hỏi/đáp án bằng ngoại ngữ tương ứng kèm giải thích rõ ràng).`,
+    isEnglish
+      ? `Hãy biên soạn đúng ${params.questionCount} câu hỏi trắc nghiệm khách quan (4 lựa chọn A, B, C, D, chỉ 1 đáp án đúng) theo form chuẩn Cambridge B1 Preliminary (PET) / Destination B1:`
+      : `Hãy biên soạn đúng ${params.questionCount} câu hỏi trắc nghiệm khách quan (4 lựa chọn A, B, C, D, chỉ 1 đáp án đúng) bằng tiếng Việt học thuật chuẩn xác (riêng học phần ngoại ngữ có thể viết câu hỏi/đáp án bằng ngoại ngữ tương ứng kèm giải thích rõ ràng).`,
+    isEnglish
+      ? '- Toàn bộ đoạn văn đọc hiểu ("passage", nếu có), câu hỏi ("content") và 4 phương án lựa chọn ("options") BẮT BUỘC viết bằng TIẾNG ANH chuẩn học thuật, tự nhiên (trình độ A2–B1).'
+      : '',
+    isEnglish
+      ? '- Riêng trường giải thích ("explanation") BẮT BUỘC viết bằng TIẾNG VIỆT rõ ràng, chi tiết: chỉ rõ cấu trúc ngữ pháp, collocation/từ vựng hoặc trích dẫn câu chứa thông tin trong đoạn văn.'
+      : '',
     params.topic ? `Chủ đề trọng tâm: ${params.topic}.` : '',
     `Mức độ: ${DIFFICULTY_LABELS[params.difficulty]}.`,
     hasSourceMaterial
@@ -109,10 +133,17 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
       'QUY TẮC DANH PHÁP HÓA HỌC (BẮT BUỘC):',
       '- Sử dụng danh pháp IUPAC chuẩn quốc tế theo Chương trình GDPT 2018 và giáo trình Hóa học hiện hành (VD: ethanoic acid, propan-2-ol, propanone, potassium permanganate, iron(II) sulfate, sulfuric acid, sodium hydroxide, copper, oxygen, hydrogen, nitrogen, benzene, ethanal...). TUYỆT ĐỐI KHÔNG dùng tên phiên âm cũ như "axit axetic", "axeton", "kali pemanganat", "sắt(II) sunfat", "đồng", "oxi", "hiđro", "benzen".',
     );
+  } else if (isEnglish) {
+    lines.push(
+      'ĐỊNH DẠNG BÀI TẬP CHUẨN CAMBRIDGE PET / DESTINATION B1 (BẮT BUỘC):',
+      '- Kết hợp đa dạng các dạng chuẩn A2–B1: Reading Comprehension (đọc hiểu đoạn văn ngắn, email, bài báo ~120–250 từ), Cloze Gap-fill (đoạn văn có chỗ trống đánh số (1), (2), (3)... để chọn từ điền vào chỗ trống), Vocabulary/Collocations và Grammar in Context.',
+      '- QUY TẮC ĐOẠN VĂN DÙNG CHUNG ("passage"): Khi nhiều câu hỏi liên tiếp (thường 3–5 câu) cùng khai thác MỘT bài đọc hiểu hoặc MỘT bài Cloze Gap-fill, BẮT BUỘC gán nguyên văn đoạn văn đó (giống hệt nhau từng ký tự giữa các câu trong nhóm) vào trường "passage" của từng câu trong nhóm, và đặt câu hỏi hoặc vị trí chỗ trống vào "content" (VD: "Question (1): Choose the word that best fits blank (1)." hoặc "What is the main purpose of the text?"). Với câu hỏi ngữ pháp/từ vựng đơn lẻ không cần ngữ cảnh đoạn văn thì để "passage": "".',
+    );
   } else {
     lines.push(
       'NGỮ CẢNH CHUYÊN NGÀNH (BẮT BUỘC):',
       `- Giữ đúng văn phong, hệ khái niệm và kiến thức học thuật chuẩn của học phần "${courseLabel}". TUYỆT ĐỐI KHÔNG tự ý chèn ví dụ, thuật ngữ hay phương án nhiễu của môn Hóa học vào câu hỏi.`,
+      '- Nếu có nhóm câu hỏi đọc hiểu/tình huống dùng chung 1 đoạn văn bản ngữ cảnh, đặt nguyên văn đoạn văn dùng chung vào trường "passage" (giống nhau giữa các câu thuộc nhóm); câu hỏi đơn lẻ thì để "passage": "".',
     );
   }
 
@@ -170,9 +201,12 @@ export function buildCopyPastePrompt(params: GenerateQuizParams): string {
     ? '- Trong mọi chuỗi JSON, BẮT BUỘC dùng dấu gạch chéo kép \\\\ cho toàn bộ lệnh LaTeX và Hóa học (VD: "$\\\\ce{H2SO4}$", "$$\\\\Delta G^\\\\circ = \\\\Delta H^\\\\circ - T\\\\Delta S^\\\\circ$$", "\\\\frac{a}{b}", "\\\\text{kJ}") để JSON hợp lệ 100%, không bị lỗi escape.'
     : '- Nếu câu hỏi/đáp án có công thức Toán hoặc Thống kê dùng LaTeX, BẮT BUỘC dùng dấu gạch chéo kép \\\\ trong chuỗi JSON (VD: "\\\\frac{a}{b}", "\\\\sigma^2", "$$\\\\sum_{i=1}^n x_i$$") để JSON hợp lệ 100%, không bị lỗi escape.';
 
+  const isEnglish = isEnglishContext(params);
   const contentSample = isChem
     ? 'Nội dung câu hỏi (dùng $\\\\ce{...}$ và LaTeX $...$ với dấu gạch chéo kép)'
-    : 'Nội dung câu hỏi chuẩn học phần (nếu có công thức LaTeX thì dùng dấu gạch chéo kép \\\\)';
+    : isEnglish
+      ? 'English question stem (e.g., What does the writer say about... or Question (1))'
+      : 'Nội dung câu hỏi chuẩn học phần (nếu có công thức LaTeX thì dùng dấu gạch chéo kép \\\\)';
 
   return `${buildQuizSystemInstruction(params)}
 
@@ -184,10 +218,11 @@ Mẫu cấu trúc JSON:
 \`\`\`json
 [
   {
+    "passage": "",
     "content": "${contentSample}",
     "options": ["Phương án A", "Phương án B", "Phương án C", "Phương án D"],
     "correct_index": 0,
-    "explanation": "Giải thích chi tiết đáp án đúng",
+    "explanation": "Giải thích chi tiết đáp án đúng bằng tiếng Việt",
     "difficulty": "easy"
   }
 ]
@@ -486,6 +521,7 @@ export function parseQuestionsFromRawJson(raw: string): DraftQuestion[] {
 
     return {
       tempId: `q-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 7)}`,
+      passage: typeof obj.passage === 'string' ? obj.passage.trim() : '',
       content: content || `Câu hỏi ${idx + 1}`,
       options,
       correct_index: correctIdx,
@@ -507,6 +543,7 @@ const GEMINI_RESPONSE_SCHEMA = {
       items: {
         type: 'OBJECT',
         properties: {
+          passage: { type: 'STRING' },
           content: { type: 'STRING' },
           options: {
             type: 'ARRAY',

@@ -20,6 +20,7 @@ const RESPONSE_SCHEMA = {
       items: {
         type: "OBJECT",
         properties: {
+          passage: { type: "STRING" },
           content: { type: "STRING" },
           options: { type: "ARRAY", items: { type: "STRING" } },
           correct_index: { type: "INTEGER" },
@@ -39,6 +40,20 @@ const CHEM_COURSE_TOPIC_REGEX =
 const CHEM_TEXT_REGEX =
   /\\ce\{|h[oó]a\s*h[oọ]c|ho[aá]\s*h[oọ]c|nguy[eê]n\s*t[oố]\s*h[oó]a|ph[aả]n\s*[uứ]ng\s*h[oó]a|li[eê]n\s*k[eế]t\s*h[oó]a|c[aâ]n\s*b[aằ]ng\s*h[oó]a|h[oó]a\s*tr[iị]|h[oó]a\s*ch[aấ]t|chu[aẩ]n\s*đ[oộ]|hiđrocacbon|hidrocacbon|axit\s+cacboxylic|acid\s+carboxylic|iupac|\bpka\b|\bpkb\b|\bmol\/l\b/i;
 
+const ENGLISH_COURSE_TOPIC_REGEX =
+  /ti[eế]ng\s*anh|\benglish\b|\bcambridge\b|\bpet\b|\bb1\b/i;
+
+function isEnglishContext(params: {
+  courseName?: string;
+  courseCode?: string;
+  courseCategory?: string;
+  topic?: string;
+}): boolean {
+  if (params.courseCode && /^ENGL/i.test(params.courseCode.trim())) return true;
+  const headerText = `${params.courseName || ""} ${params.topic || ""}`;
+  return ENGLISH_COURSE_TOPIC_REGEX.test(headerText);
+}
+
 function isChemistryContext(params: {
   courseName?: string;
   courseCode?: string;
@@ -46,6 +61,7 @@ function isChemistryContext(params: {
   topic?: string;
   textContent?: string;
 }): boolean {
+  if (isEnglishContext(params)) return false;
   if (params.courseCategory === "Chuyên ngành Hóa học") return true;
   if (params.courseCode && /^CHEM/i.test(params.courseCode.trim())) return true;
   const headerText = `${params.courseName || ""} ${params.topic || ""}`;
@@ -107,7 +123,13 @@ Deno.serve(async (req: Request) => {
 
     const hasSource = Boolean(textContent.trim()) || binaryFiles.length > 0;
     const bs = String.fromCharCode(92);
-    const isChem = isChemistryContext({
+    const isEnglish = isEnglishContext({
+      courseName,
+      courseCode,
+      courseCategory,
+      topic,
+    });
+    const isChem = !isEnglish && isChemistryContext({
       courseName,
       courseCode,
       courseCategory,
@@ -117,7 +139,15 @@ Deno.serve(async (req: Request) => {
 
     const instruction = [
       `Bạn là giảng viên đại học giàu kinh nghiệm, chuyên sâu về học phần: ${courseName}.`,
-      `Hãy biên soạn đúng ${count} câu hỏi trắc nghiệm khách quan (4 phương án A, B, C, D, chỉ 1 đáp án đúng) bằng tiếng Việt học thuật chuẩn xác (riêng học phần ngoại ngữ có thể viết câu hỏi/đáp án bằng ngoại ngữ tương ứng kèm giải thích rõ ràng).`,
+      isEnglish
+        ? `Hãy biên soạn đúng ${count} câu hỏi trắc nghiệm khách quan (4 phương án A, B, C, D, chỉ 1 đáp án đúng) theo form chuẩn Cambridge B1 Preliminary (PET) / Destination B1:`
+        : `Hãy biên soạn đúng ${count} câu hỏi trắc nghiệm khách quan (4 phương án A, B, C, D, chỉ 1 đáp án đúng) bằng tiếng Việt học thuật chuẩn xác (riêng học phần ngoại ngữ có thể viết câu hỏi/đáp án bằng ngoại ngữ tương ứng kèm giải thích rõ ràng).`,
+      isEnglish
+        ? "- Toàn bộ đoạn văn đọc hiểu (\"passage\", nếu có), câu hỏi (\"content\") và 4 phương án lựa chọn (\"options\") BẮT BUỘC viết bằng TIẾNG ANH chuẩn học thuật, tự nhiên (trình độ A2–B1)."
+        : "",
+      isEnglish
+        ? "- Riêng phần giải thích (\"explanation\") BẮT BUỘC viết bằng TIẾNG VIỆT rõ ràng, chi tiết: nêu cấu trúc ngữ pháp, collocation/từ vựng hoặc dẫn chứng trong đoạn văn."
+        : "",
       topic ? `Chủ đề trọng tâm: ${topic}.` : "",
       `Mức độ: ${difficulty}.`,
       hasSource
@@ -125,7 +155,9 @@ Deno.serve(async (req: Request) => {
         : "",
       isChem
         ? "QUY TẮC DANH PHÁP HÓA HỌC (BẮT BUỘC): Bắt buộc dùng danh pháp IUPAC chuẩn quốc tế theo CT GDPT 2018 và giáo trình Hóa học hiện hành (VD: ethanoic acid, propan-2-ol, propanone, potassium permanganate, iron(II) sulfate, sulfuric acid, sodium hydroxide, copper, oxygen, hydrogen, benzene, ethanal). Không dùng tên phiên âm cũ."
-        : `NGỮ CẢNH CHUYÊN NGÀNH (BẮT BUỘC): Giữ đúng văn phong, hệ khái niệm và kiến thức học thuật chuẩn của học phần "${courseName}". TUYỆT ĐỐI KHÔNG tự ý chèn ví dụ, thuật ngữ hay phương án nhiễu của môn Hóa học vào câu hỏi.`,
+        : isEnglish
+          ? "ĐỊNH DẠNG BÀI TẬP CHUẨN CAMBRIDGE PET / DESTINATION B1 (BẮT BUỘC): Kết hợp đa dạng Reading Comprehension (~120–250 từ), Cloze Gap-fill (đoạn văn có chỗ trống đánh số (1), (2), (3)...), Vocabulary/Collocations và Grammar in Context. Khi nhiều câu hỏi liên tiếp (3–5 câu) cùng dùng 1 bài đọc hiểu hoặc 1 bài Cloze Gap-fill, BẮT BUỘC gán nguyên văn đoạn văn giống hệt nhau vào trường \"passage\" của từng câu trong nhóm; câu hỏi đơn lẻ để \"passage\": \"\"."
+          : `NGỮ CẢNH CHUYÊN NGÀNH (BẮT BUỘC): Giữ đúng văn phong, hệ khái niệm và kiến thức học thuật chuẩn của học phần "${courseName}". TUYỆT ĐỐI KHÔNG tự ý chèn ví dụ, thuật ngữ hay phương án nhiễu của môn Hóa học vào câu hỏi. Nếu có nhóm câu hỏi dùng chung đoạn văn bản ngữ cảnh, đặt nguyên văn đoạn văn vào trường "passage" của từng câu trong nhóm; câu đơn lẻ để "passage": "".`,
       "QUY TẮC THIẾT KẾ 4 PHƯƠNG ÁN TRẮC NGHIỆM CHỐNG ĐOÁN MÒ & CHUẨN SƯ PHẠM (BẮT BUỘC):",
       "- Độ dài, văn phong và cấu trúc ngữ pháp của cả 4 phương án A, B, C, D PHẢI tương đương nhau (chênh lệch độ dài không quá 20–30%). TUYỆT ĐỐI KHÔNG viết đáp án đúng dài hơn hoặc chi tiết hơn hẳn 3 phương án nhiễu; không nhồi lời giải thích vào phương án (chỉ đặt ở explanation).",
       "- CẤM TUYỆT ĐỐI dùng các phương án gộp hoặc phụ thuộc thứ tự như \"Tất cả đều đúng\", \"Tất cả đều sai\", \"Cả A và B đều đúng\", \"Cả B và C...\", \"Không có phương án nào đúng\" (để tương thích khi trộn đáp án).",

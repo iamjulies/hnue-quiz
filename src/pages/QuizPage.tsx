@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import {
   AlertTriangle,
   Award,
+  BookOpen,
   Check,
   CheckCircle2,
   ChevronLeft,
@@ -90,6 +91,21 @@ function shuffleArray<T>(arr: T[]): T[] {
     [copy[i], copy[j]] = [copy[j], copy[i]];
   }
   return copy;
+}
+
+/** Keeps consecutive questions sharing the exact same non-empty passage grouped together when shuffling. */
+function shuffleRespectingPassages(pool: Question[]): Question[] {
+  const blocks: Question[][] = [];
+  for (const q of pool) {
+    const p = q.passage?.trim() || '';
+    const lastBlock = blocks[blocks.length - 1];
+    if (p && lastBlock && (lastBlock[0].passage?.trim() || '') === p) {
+      lastBlock.push(q);
+    } else {
+      blocks.push([q]);
+    }
+  }
+  return shuffleArray(blocks).flat();
 }
 
 function formatDuration(sec: number): string {
@@ -390,7 +406,7 @@ export const QuizPage: React.FC = () => {
     clearDraft(quiz.id);
     setPendingDraft(null);
 
-    const orderedQuestions = quiz.shuffle_questions ? shuffleArray(pool) : [...pool];
+    const orderedQuestions = quiz.shuffle_questions ? shuffleRespectingPassages(pool) : [...pool];
     const prepared: PreparedQuestion[] = orderedQuestions.map((q) => {
       const indices = q.options.map((_, i) => i);
       return {
@@ -911,15 +927,30 @@ export const QuizPage: React.FC = () => {
           {sessionQuestions.map((q, idx) => {
             const selectedOrig = answers[q.id];
             const isCorrect = selectedOrig === q.correct_index;
+            const trimmedPassage = q.passage?.trim() || '';
+            const prevPassage = idx > 0 ? sessionQuestions[idx - 1].passage?.trim() || '' : '';
+            const showGroupPassage = Boolean(trimmedPassage) && trimmedPassage !== prevPassage;
+
             return (
-              <div
-                key={q.id}
-                className={`rounded-2xl border bg-white p-5 dark:bg-slate-900 ${
-                  isCorrect
-                    ? 'border-emerald-200 dark:border-emerald-900/60'
-                    : 'border-rose-200 dark:border-rose-900/60'
-                }`}
-              >
+              <React.Fragment key={q.id}>
+                {showGroupPassage && (
+                  <div className="rounded-2xl border border-indigo-200/80 bg-indigo-50/40 p-5 dark:border-indigo-900/60 dark:bg-indigo-950/20">
+                    <div className="mb-2 flex items-center gap-1.5 text-xs font-extrabold tracking-wide text-indigo-700 uppercase dark:text-indigo-300">
+                      <BookOpen className="h-4 w-4" />
+                      Đoạn văn đọc hiểu
+                    </div>
+                    <div className="text-sm leading-relaxed text-slate-800 dark:text-slate-200">
+                      <MathChemRenderer content={trimmedPassage} />
+                    </div>
+                  </div>
+                )}
+                <div
+                  className={`rounded-2xl border bg-white p-5 dark:bg-slate-900 ${
+                    isCorrect
+                      ? 'border-emerald-200 dark:border-emerald-900/60'
+                      : 'border-rose-200 dark:border-rose-900/60'
+                  }`}
+                >
                 <div className="mb-2 flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 text-xs font-bold">
                     {isCorrect ? (
@@ -974,6 +1005,7 @@ export const QuizPage: React.FC = () => {
                   </div>
                 )}
               </div>
+              </React.Fragment>
             );
           })}
         </div>
@@ -986,86 +1018,16 @@ export const QuizPage: React.FC = () => {
   const selectedOrig = answers[activeQ.id];
   const showInstantFeedback = mode === 'study' && selectedOrig !== undefined;
   const answeredCount = Object.keys(answers).length;
+  const activePassage = activeQ.passage?.trim() || '';
+  const passageQuestionNums = activePassage
+    ? sessionQuestions.reduce<number[]>((acc, item, idx) => {
+        if ((item.passage?.trim() || '') === activePassage) acc.push(idx + 1);
+        return acc;
+      }, [])
+    : [];
 
-  return (
-    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
-      {/* Top Sticky Session Bar */}
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-        <div>
-          <span className="text-[11px] font-bold tracking-wide text-indigo-600 uppercase dark:text-indigo-400">
-            {mode === 'exam' ? 'Chế độ Thi thử' : mode === 'study' ? 'Chế độ Ôn tập' : 'Ôn lại câu sai'}
-          </span>
-          <h1 className="line-clamp-1 text-sm font-bold text-slate-900 dark:text-white">
-            {quiz.title}
-          </h1>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-          <div className="rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
-            Đã làm: {answeredCount}/{sessionQuestions.length}
-          </div>
-          {mode === 'exam' && (
-            <>
-              <div
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 font-mono text-xs font-bold ${
-                  secondsLeft < 120
-                    ? 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300'
-                    : 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
-                }`}
-              >
-                <Clock className="h-3.5 w-3.5" />
-                {formatDuration(secondsLeft)}
-              </div>
-              {tabSwitchCount > 0 && (
-                <div
-                  title="Số lần chuyển tab hoặc ẩn cửa sổ trong bài thi"
-                  className="inline-flex items-center gap-1 rounded-xl bg-amber-100 px-2.5 py-1.5 text-xs font-bold text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
-                >
-                  <EyeOff className="h-3.5 w-3.5" /> {tabSwitchCount}
-                </div>
-              )}
-            </>
-          )}
-          <button
-            type="button"
-            onClick={handlePauseAndExit}
-            title="Lưu nháp tiến độ hiện tại và quay lại sảnh bộ đề"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800"
-          >
-            <PauseCircle className="h-3.5 w-3.5" />
-            Tạm thoát
-          </button>
-          <button
-            type="button"
-            onClick={handleFinish}
-            className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700"
-          >
-            Nộp bài & Chấm điểm
-          </button>
-        </div>
-      </div>
-
-      {tabWarning && (
-        <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200">
-          <div className="flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
-            <span>{tabWarning}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setTabWarning(null)}
-            className="rounded-lg p-1 hover:bg-amber-200/60 dark:hover:bg-amber-900/50"
-            title="Đóng thông báo"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      )}
-
-      <div className="grid gap-6 lg:grid-cols-12">
-        {/* Main Question Card */}
-        <div className="space-y-4 lg:col-span-8">
-          <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+  const questionCard = (
+    <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <span className="rounded-lg bg-indigo-50 px-3 py-1 text-xs font-extrabold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
@@ -1222,64 +1184,180 @@ export const QuizPage: React.FC = () => {
               )}
             </div>
           </div>
+  );
+
+  const paletteCard = (
+    <div
+      className={`rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 ${
+        activePassage ? '' : 'sticky top-24'
+      }`}
+    >
+      <h3 className="mb-3 text-sm font-extrabold text-slate-900 dark:text-white">
+        Bảng câu hỏi
+      </h3>
+      <div
+        className={`grid gap-2 ${
+          activePassage
+            ? 'grid-cols-6 sm:grid-cols-8 lg:grid-cols-8'
+            : 'grid-cols-5 sm:grid-cols-6 lg:grid-cols-5'
+        }`}
+      >
+        {sessionQuestions.map((q, idx) => {
+          const isCurr = idx === currentIndex;
+          const isDone = answers[q.id] !== undefined;
+          const isFlag = Boolean(flagged[q.id]);
+
+          let btnCls =
+            'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300';
+          if (mode === 'study' && isDone) {
+            btnCls =
+              answers[q.id] === q.correct_index
+                ? 'border-emerald-500 bg-emerald-500 text-white'
+                : 'border-rose-500 bg-rose-500 text-white';
+          } else if (isDone) {
+            btnCls = 'border-indigo-600 bg-indigo-600 text-white';
+          }
+          if (isCurr) {
+            btnCls += ' ring-2 ring-offset-2 ring-indigo-500 dark:ring-offset-slate-900';
+          }
+
+          return (
+            <button
+              key={q.id}
+              type="button"
+              onClick={() => setCurrentIndex(idx)}
+              className={`relative flex h-10 items-center justify-center rounded-xl border text-xs font-bold transition ${btnCls}`}
+            >
+              {idx + 1}
+              {isFlag && (
+                <span className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full bg-amber-400 ring-2 ring-white dark:ring-slate-900" />
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="mt-4 flex flex-wrap gap-3 text-[11px] text-slate-500">
+        <span className="inline-flex items-center gap-1">
+          <span className="h-2.5 w-2.5 rounded bg-indigo-600" /> Đã chọn
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <span className="h-2.5 w-2.5 rounded bg-amber-400" /> Đánh dấu
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <span className="h-2.5 w-2.5 rounded border border-slate-300 bg-slate-100" /> Chưa làm
+        </span>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
+      {/* Top Sticky Session Bar */}
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+        <div>
+          <span className="text-[11px] font-bold tracking-wide text-indigo-600 uppercase dark:text-indigo-400">
+            {mode === 'exam' ? 'Chế độ Thi thử' : mode === 'study' ? 'Chế độ Ôn tập' : 'Ôn lại câu sai'}
+          </span>
+          <h1 className="line-clamp-1 text-sm font-bold text-slate-900 dark:text-white">
+            {quiz.title}
+          </h1>
         </div>
 
-        {/* Question Palette Sidebar */}
-        <aside className="lg:col-span-4">
-          <div className="sticky top-24 rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-            <h3 className="mb-3 text-sm font-extrabold text-slate-900 dark:text-white">
-              Bảng câu hỏi
-            </h3>
-            <div className="grid grid-cols-5 gap-2 sm:grid-cols-6 lg:grid-cols-5">
-              {sessionQuestions.map((q, idx) => {
-                const isCurr = idx === currentIndex;
-                const isDone = answers[q.id] !== undefined;
-                const isFlag = Boolean(flagged[q.id]);
-
-                let btnCls =
-                  'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300';
-                if (mode === 'study' && isDone) {
-                  btnCls =
-                    answers[q.id] === q.correct_index
-                      ? 'border-emerald-500 bg-emerald-500 text-white'
-                      : 'border-rose-500 bg-rose-500 text-white';
-                } else if (isDone) {
-                  btnCls = 'border-indigo-600 bg-indigo-600 text-white';
-                }
-                if (isCurr) {
-                  btnCls += ' ring-2 ring-offset-2 ring-indigo-500 dark:ring-offset-slate-900';
-                }
-
-                return (
-                  <button
-                    key={q.id}
-                    type="button"
-                    onClick={() => setCurrentIndex(idx)}
-                    className={`relative flex h-10 items-center justify-center rounded-xl border text-xs font-bold transition ${btnCls}`}
-                  >
-                    {idx + 1}
-                    {isFlag && (
-                      <span className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full bg-amber-400 ring-2 ring-white dark:ring-slate-900" />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="mt-4 flex flex-wrap gap-3 text-[11px] text-slate-500">
-              <span className="inline-flex items-center gap-1">
-                <span className="h-2.5 w-2.5 rounded bg-indigo-600" /> Đã chọn
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <span className="h-2.5 w-2.5 rounded bg-amber-400" /> Đánh dấu
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <span className="h-2.5 w-2.5 rounded border border-slate-300 bg-slate-100" /> Chưa làm
-              </span>
-            </div>
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+          <div className="rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+            Đã làm: {answeredCount}/{sessionQuestions.length}
           </div>
-        </aside>
+          {mode === 'exam' && (
+            <>
+              <div
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 font-mono text-xs font-bold ${
+                  secondsLeft < 120
+                    ? 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300'
+                    : 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
+                }`}
+              >
+                <Clock className="h-3.5 w-3.5" />
+                {formatDuration(secondsLeft)}
+              </div>
+              {tabSwitchCount > 0 && (
+                <div
+                  title="Số lần chuyển tab hoặc ẩn cửa sổ trong bài thi"
+                  className="inline-flex items-center gap-1 rounded-xl bg-amber-100 px-2.5 py-1.5 text-xs font-bold text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
+                >
+                  <EyeOff className="h-3.5 w-3.5" /> {tabSwitchCount}
+                </div>
+              )}
+            </>
+          )}
+          <button
+            type="button"
+            onClick={handlePauseAndExit}
+            title="Lưu nháp tiến độ hiện tại và quay lại sảnh bộ đề"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            <PauseCircle className="h-3.5 w-3.5" />
+            Tạm thoát
+          </button>
+          <button
+            type="button"
+            onClick={handleFinish}
+            className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700"
+          >
+            Nộp bài & Chấm điểm
+          </button>
+        </div>
       </div>
+
+      {tabWarning && (
+        <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+            <span>{tabWarning}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setTabWarning(null)}
+            className="rounded-lg p-1 hover:bg-amber-200/60 dark:hover:bg-amber-900/50"
+            title="Đóng thông báo"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
+      {activePassage ? (
+        <div className="grid items-start gap-6 lg:grid-cols-12">
+          <aside className="lg:sticky lg:top-24 lg:col-span-6">
+            <div className="rounded-3xl border border-indigo-200/80 bg-white p-5 shadow-xs sm:p-6 dark:border-indigo-900/60 dark:bg-slate-900">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
+                <span className="inline-flex items-center gap-2 text-xs font-extrabold tracking-wide text-indigo-700 uppercase dark:text-indigo-300">
+                  <BookOpen className="h-4 w-4" />
+                  Đoạn văn đọc hiểu
+                </span>
+                {passageQuestionNums.length > 1 && (
+                  <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+                    Dùng chung: Câu {passageQuestionNums.join(', ')}
+                  </span>
+                )}
+              </div>
+              <div className="pr-1 text-sm leading-relaxed text-slate-800 lg:max-h-[calc(100vh-11rem)] lg:overflow-y-auto dark:text-slate-200">
+                <MathChemRenderer content={activePassage} />
+              </div>
+            </div>
+          </aside>
+
+          <div className="space-y-4 lg:col-span-6">
+            {questionCard}
+            {paletteCard}
+          </div>
+        </div>
+      ) : (
+        <div className="grid gap-6 lg:grid-cols-12">
+          <div className="space-y-4 lg:col-span-8">{questionCard}</div>
+          <aside className="lg:col-span-4">{paletteCard}</aside>
+        </div>
+      )}
     </div>
   );
 };

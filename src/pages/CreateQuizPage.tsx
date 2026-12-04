@@ -242,6 +242,7 @@ export const CreateQuizPage: React.FC = () => {
             const opts = Array.isArray(item.options) ? item.options : [];
             return {
               tempId: item.id,
+              passage: item.passage || '',
               content: item.content,
               options: [opts[0] || '', opts[1] || '', opts[2] || '', opts[3] || ''],
               correct_index: item.correct_index,
@@ -479,7 +480,8 @@ export const CreateQuizPage: React.FC = () => {
       title: title.trim() || `Bộ đề ${selectedCourseName}`,
       description: description.trim(),
       time_limit_minutes: timeLimit,
-      questions: questions.map(({ content, options, correct_index, explanation, difficulty: diff }) => ({
+      questions: questions.map(({ passage, content, options, correct_index, explanation, difficulty: diff }) => ({
+        ...(passage?.trim() ? { passage: passage.trim() } : {}),
         content,
         options,
         correct_index,
@@ -507,6 +509,7 @@ export const CreateQuizPage: React.FC = () => {
       ...prev,
       {
         tempId: `manual-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        passage: '',
         content: '',
         options: ['', '', '', ''],
         correct_index: 0,
@@ -597,6 +600,7 @@ export const CreateQuizPage: React.FC = () => {
 
       const rows = questions.map((q, idx) => ({
         quiz_id: savedQuizId!,
+        passage: q.passage?.trim() || '',
         content: q.content.trim() || `Câu hỏi ${idx + 1}`,
         options: q.options.map((o, oi) => o.trim() || `Phương án ${oi + 1}`),
         correct_index: q.correct_index,
@@ -1217,6 +1221,14 @@ export const CreateQuizPage: React.FC = () => {
 
               {isPreview ? (
                 <div className="space-y-3 rounded-xl bg-slate-50 p-4 dark:bg-slate-950">
+                  {q.passage?.trim() && (
+                    <div className="rounded-xl border border-indigo-200/80 bg-white p-3.5 text-xs leading-relaxed text-slate-700 dark:border-indigo-900/60 dark:bg-slate-900 dark:text-slate-200">
+                      <div className="mb-1 text-[11px] font-bold tracking-wide text-indigo-600 uppercase dark:text-indigo-400">
+                        Đoạn văn dùng chung
+                      </div>
+                      <MathChemRenderer content={q.passage} />
+                    </div>
+                  )}
                   <div className="text-sm font-semibold">
                     <MathChemRenderer content={q.content} />
                   </div>
@@ -1244,12 +1256,38 @@ export const CreateQuizPage: React.FC = () => {
                 </div>
               ) : (
                 <>
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                        Đoạn văn dùng chung (tùy chọn — cho Reading / Cloze Gap-fill)
+                      </label>
+                      {qIdx > 0 && questions[qIdx - 1]?.passage?.trim() && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateQuestion(qIdx, { passage: questions[qIdx - 1].passage || '' })
+                          }
+                          className="rounded-lg bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:text-indigo-300 dark:hover:bg-indigo-900/60"
+                        >
+                          Dùng lại đoạn văn câu trước
+                        </button>
+                      )}
+                    </div>
+                    <textarea
+                      rows={q.passage?.trim() ? 4 : 2}
+                      value={q.passage || ''}
+                      onChange={(e) => updateQuestion(qIdx, { passage: e.target.value })}
+                      placeholder="Dán đoạn văn đọc hiểu hoặc bài điền từ (1), (2), (3)... nếu câu này thuộc nhóm câu hỏi đọc hiểu..."
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-xs text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
+                    />
+                  </div>
+
                   <textarea
                     rows={2}
                     value={q.content}
                     onChange={(e) => updateQuestion(qIdx, { content: e.target.value })}
-                    placeholder="Nội dung câu hỏi (VD: Cho $\ce{H2SO4}$ tác dụng với...)"
-                    className="w-full rounded-xl border border-slate-300 bg-slate-50 p-2.5 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
+                    placeholder="Nội dung câu hỏi (VD: Cho $\ce{H2SO4}$ tác dụng với... hoặc Question (1)...)"
+                    className="w-full rounded-xl border border-slate-300 bg-slate-50 p-2.5 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
                   />
 
                   <div className="grid gap-2.5 sm:grid-cols-2">

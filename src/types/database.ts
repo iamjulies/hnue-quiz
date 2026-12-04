@@ -64,6 +64,7 @@ export interface Quiz {
 export interface Question {
   id: string;
   quiz_id: string;
+  passage?: string;
   content: string;
   options: string[];
   correct_index: number;
@@ -75,6 +76,7 @@ export interface Question {
 
 export interface DraftQuestion {
   tempId: string;
+  passage?: string;
   content: string;
   options: [string, string, string, string];
   correct_index: number;
