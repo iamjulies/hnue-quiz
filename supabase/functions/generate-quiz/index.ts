@@ -42,6 +42,41 @@ type PromptProfile =
   | "pedagogy_psych"
   | "general";
 
+const DIFFICULTY_SPECS: Record<
+  string,
+  { promptLabel: string; ratios: { easy: number; medium: number; hard: number } }
+> = {
+  mixed: {
+    promptLabel: "Ma trận thi chuẩn (30% Dễ • 50% Trung bình • 20% Khó)",
+    ratios: { easy: 0.3, medium: 0.5, hard: 0.2 },
+  },
+  easy: {
+    promptLabel: "Nền tảng / Cơ bản (70% Dễ • 30% Trung bình • 0% Khó)",
+    ratios: { easy: 0.7, medium: 0.3, hard: 0 },
+  },
+  medium: {
+    promptLabel: "Chuẩn kiểm tra (20% Dễ • 60% Trung bình • 20% Khó)",
+    ratios: { easy: 0.2, medium: 0.6, hard: 0.2 },
+  },
+  hard: {
+    promptLabel: "Nâng cao / Phân loại (10% Dễ • 40% Trung bình • 50% Khó)",
+    ratios: { easy: 0.1, medium: 0.4, hard: 0.5 },
+  },
+};
+
+function buildDifficultyPromptLine(difficulty: string, questionCount: number): string {
+  const spec = DIFFICULTY_SPECS[difficulty] ?? DIFFICULTY_SPECS.mixed;
+  const total = Math.max(1, Math.round(questionCount));
+  const easyCount = spec.ratios.easy === 0 ? 0 : Math.round(total * spec.ratios.easy);
+  let hardCount = spec.ratios.hard === 0 ? 0 : Math.round(total * spec.ratios.hard);
+  if (easyCount + hardCount > total) {
+    hardCount = Math.max(0, total - easyCount);
+  }
+  const mediumCount = Math.max(0, total - easyCount - hardCount);
+
+  return `Mức độ: ${spec.promptLabel}. Phân bố bắt buộc (tổng ${total} câu): ${easyCount} câu "easy", ${mediumCount} câu "medium", ${hardCount} câu "hard" — hãy gán đúng trường "difficulty" ("easy" | "medium" | "hard") tương ứng cho từng câu theo đúng số lượng trên.`;
+}
+
 type EnglishFocus =
   | "mixed_pet"
   | "pet_part1"
@@ -331,7 +366,7 @@ Deno.serve(async (req: Request) => {
         ? `Hãy biên soạn đúng ${count} câu hỏi trắc nghiệm khách quan (4 phương án A, B, C, D, chỉ 1 đáp án đúng) theo form Cambridge B1 Preliminary (PET).`
         : `Hãy biên soạn đúng ${count} câu hỏi trắc nghiệm khách quan (4 phương án A, B, C, D, chỉ 1 đáp án đúng) bằng tiếng Việt học thuật chuẩn xác.`,
       topic ? `Chủ đề trọng tâm: ${topic}.` : "",
-      `Mức độ: ${difficulty}.`,
+      buildDifficultyPromptLine(difficulty, count),
       hasSource
         ? "BÁM SÁT TÀI LIỆU (BẮT BUỘC): Bám sát tuyệt đối nội dung trong tệp đính kèm/văn bản được cung cấp; ưu tiên số liệu, định nghĩa, định lý và lập luận trong tài liệu, không bịa kiến thức ngoài luồng."
         : "",

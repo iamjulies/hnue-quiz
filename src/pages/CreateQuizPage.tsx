@@ -27,6 +27,7 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 import {
   buildCopyPastePrompt,
+  DIFFICULTY_OPTIONS,
   ENGLISH_FOCUS_OPTIONS,
   generateQuizWithAI,
   getPersonalGeminiKey,
@@ -1513,10 +1514,11 @@ export const CreateQuizPage: React.FC = () => {
                   onChange={(e) => setDifficulty(e.target.value as 'mixed' | Difficulty)}
                   className="self-start rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
                 >
-                  <option value="mixed">Mức độ hỗn hợp</option>
-                  <option value="easy">Cơ bản</option>
-                  <option value="medium">Trung bình</option>
-                  <option value="hard">Vận dụng cao</option>
+                  {DIFFICULTY_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.selectLabel}
+                    </option>
+                  ))}
                 </select>
               </div>
 
