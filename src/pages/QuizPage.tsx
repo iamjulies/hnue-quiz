@@ -161,7 +161,7 @@ export const QuizPage: React.FC = () => {
       const [qRes, qsRes, lbRes, ratingsRes, myAttRes] = await Promise.all([
         supabase
           .from('quizzes')
-          .select('*, course:courses(*), author:profiles(id, full_name, student_class)')
+          .select('*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class)')
           .eq('id', quizId)
           .maybeSingle(),
         supabase.from('questions').select('*').eq('quiz_id', quizId).order('order_index'),

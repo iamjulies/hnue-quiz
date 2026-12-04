@@ -38,7 +38,7 @@ export const HomePage: React.FC = () => {
         supabase.from('courses').select('*').order('is_official', { ascending: false }).order('code'),
         supabase
           .from('quizzes')
-          .select('*, course:courses(*), author:profiles(id, full_name, student_class), questions(count)')
+          .select('*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class), questions(count)')
           .eq('visibility', 'public')
           .order('is_official', { ascending: false })
           .order('created_at', { ascending: false })
