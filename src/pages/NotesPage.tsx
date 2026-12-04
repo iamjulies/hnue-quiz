@@ -37,6 +37,7 @@ import {
   groupCoursesByCategory,
 } from '../lib/courses';
 import { getCourseColor } from '../lib/courseColors';
+import { normalizeVietnamese } from '../lib/vietnamese';
 import {
   EDGE_UPLOAD_BINARY_LIMIT_BYTES,
   formatFileSize,
@@ -170,17 +171,13 @@ export const NotesPage: React.FC = () => {
   const selectedCourseName = selectedCourse?.name || 'Học phần đại học';
 
   const filteredNotes = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const qNorm = normalizeVietnamese(searchQuery);
     return notes.filter((n) => {
       if (selectedCourseId !== 'all' && n.course_id !== selectedCourseId) return false;
-      if (!q) return true;
-      return (
-        n.title.toLowerCase().includes(q) ||
-        n.summary.toLowerCase().includes(q) ||
-        n.content.toLowerCase().includes(q) ||
-        (n.course?.name || '').toLowerCase().includes(q) ||
-        (n.course?.code || '').toLowerCase().includes(q)
-      );
+      if (!qNorm) return true;
+      return normalizeVietnamese(
+        `${n.title} ${n.summary} ${n.content} ${n.course?.name || ''} ${n.course?.code || ''}`,
+      ).includes(qNorm);
     });
   }, [notes, selectedCourseId, searchQuery]);
 

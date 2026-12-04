@@ -3,9 +3,11 @@ import { Link, useParams } from 'react-router-dom';
 import {
   AlertTriangle,
   Award,
+  Bookmark,
   BookOpen,
   Check,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -17,6 +19,7 @@ import {
   HelpCircle,
   PauseCircle,
   Play,
+  Printer,
   RotateCcw,
   Sparkles,
   Star,
@@ -26,7 +29,13 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
-import { invalidateCache } from '../lib/cache';
+import { invalidateCache, loadSWR } from '../lib/cache';
+import {
+  BOOKMARKS_CHANGED_EVENT,
+  fetchBookmarkIds,
+  getBookmarkCacheKey,
+  toggleQuizBookmark,
+} from '../lib/bookmarks';
 import { getCourseColor } from '../lib/courseColors';
 import { formatProfileAffiliation } from '../lib/profile';
 import { useQuizSession } from '../lib/quizSession';
@@ -182,6 +191,11 @@ export const QuizPage: React.FC = () => {
   const [showSubmitConfirm, setShowSubmitConfirm] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [bookmarked, setBookmarked] = useState(false);
+  const [bookmarkBusy, setBookmarkBusy] = useState(false);
+  const [showPrintMenu, setShowPrintMenu] = useState(false);
+  const [printIncludeAnswers, setPrintIncludeAnswers] = useState(false);
+  const printMenuRef = useRef<HTMLDivElement | null>(null);
   const wasHiddenRef = useRef(false);
 
   // Report modal/inline
@@ -193,12 +207,51 @@ export const QuizPage: React.FC = () => {
     if (!quizId) return;
     let active = true;
 
+    const refreshBookmark = () => {
+      void loadSWR<string[]>(
+        getBookmarkCacheKey(user?.id),
+        () => fetchBookmarkIds(user?.id),
+        (ids) => setBookmarked(ids.includes(quizId)),
+        { isActive: () => active },
+      );
+    };
+
+    refreshBookmark();
+    window.addEventListener(BOOKMARKS_CHANGED_EVENT, refreshBookmark);
+    return () => {
+      active = false;
+      window.removeEventListener(BOOKMARKS_CHANGED_EVENT, refreshBookmark);
+    };
+  }, [quizId, user?.id]);
+
+  useEffect(() => {
+    if (!showPrintMenu) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (printMenuRef.current && !printMenuRef.current.contains(e.target as Node)) {
+        setShowPrintMenu(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowPrintMenu(false);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [showPrintMenu]);
+
+  useEffect(() => {
+    if (!quizId) return;
+    let active = true;
+
     async function load() {
       setLoading(true);
       const [qRes, qsRes, lbRes, ratingsRes, myAttRes] = await Promise.all([
         supabase
           .from('quizzes')
-          .select('*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class)')
+          .select('*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class, faculty, school)')
           .eq('id', quizId)
           .maybeSingle(),
         supabase.from('questions').select('*').eq('quiz_id', quizId).order('order_index'),
@@ -493,6 +546,56 @@ export const QuizPage: React.FC = () => {
     setAnswers((prev) => ({ ...prev, [questionId]: originalIndex }));
   };
 
+  // Keyboard shortcuts during quiz session: 1-4 / A-D select option, ArrowLeft/ArrowRight navigate
+  useEffect(() => {
+    if (phase !== 'running' || showSubmitConfirm || sessionQuestions.length === 0) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      const activeQuestion = sessionQuestions[currentIndex];
+      if (!activeQuestion) return;
+
+      const keyLower = e.key.toLowerCase();
+      let dispIdx = -1;
+      if (keyLower >= '1' && keyLower <= '4') {
+        dispIdx = Number(keyLower) - 1;
+      } else if (keyLower === 'a' || keyLower === 'b' || keyLower === 'c' || keyLower === 'd') {
+        dispIdx = keyLower.charCodeAt(0) - 97;
+      }
+
+      if (dispIdx >= 0 && dispIdx < activeQuestion.optionOrder.length) {
+        e.preventDefault();
+        const origIdx = activeQuestion.optionOrder[dispIdx];
+        if (origIdx !== undefined) {
+          handleSelectOption(activeQuestion.id, origIdx);
+        }
+        return;
+      }
+
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        setCurrentIndex((i) => Math.max(0, i - 1));
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        setCurrentIndex((i) => Math.min(sessionQuestions.length - 1, i + 1));
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [phase, showSubmitConfirm, sessionQuestions, currentIndex, mode, answers]);
+
   const correctCount = useMemo(() => {
     return sessionQuestions.reduce((acc, q) => {
       return acc + (answers[q.id] === q.correct_index ? 1 : 0);
@@ -622,6 +725,27 @@ export const QuizPage: React.FC = () => {
     setTimeout(() => setCopiedLink(false), 2000);
   };
 
+  const handleToggleBookmark = async () => {
+    if (!quiz || bookmarkBusy) return;
+    setBookmarkBusy(true);
+    try {
+      const next = await toggleQuizBookmark(quiz.id, bookmarked, user?.id);
+      setBookmarked(next);
+    } finally {
+      setBookmarkBusy(false);
+    }
+  };
+
+  const handlePrintExam = (includeAnswers: boolean) => {
+    setPrintIncludeAnswers(includeAnswers);
+    setShowPrintMenu(false);
+    window.requestAnimationFrame(() => {
+      window.setTimeout(() => {
+        window.print();
+      }, 60);
+    });
+  };
+
   const handleSubmitReport = async (questionId: string) => {
     if (!user || !reportReason.trim()) return;
     const { error } = await supabase.from('question_reports').insert({
@@ -672,9 +796,16 @@ export const QuizPage: React.FC = () => {
   // ==================== LOBBY SCREEN ====================
   if (phase === 'lobby') {
     const draftAnswered = pendingDraft ? Object.keys(pendingDraft.answers || {}).length : 0;
+    const printSchoolLabel = quiz.is_official
+      ? 'Trường Đại học Sư phạm Hà Nội'
+      : quiz.author?.school?.trim() ||
+        quiz.author?.full_name?.trim() ||
+        'Trường Đại học Sư phạm Hà Nội';
+
     return (
-      <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
-        {pendingDraft && (
+      <>
+        <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 print:hidden sm:px-6">
+          {pendingDraft && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200">
             <div className="space-y-0.5">
               <div className="font-bold">
@@ -769,7 +900,66 @@ export const QuizPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={bookmarkBusy}
+                onClick={handleToggleBookmark}
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition disabled:opacity-60 ${
+                  bookmarked
+                    ? 'border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-300'
+                    : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800'
+                }`}
+              >
+                <Bookmark className={`h-4 w-4 ${bookmarked ? 'fill-amber-500 text-amber-500' : ''}`} />
+                {bookmarked ? 'Đã lưu' : 'Lưu đề'}
+              </button>
+
+              <div className="relative" ref={printMenuRef}>
+                <button
+                  type="button"
+                  disabled={rawQuestions.length === 0}
+                  onClick={() => setShowPrintMenu((v) => !v)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800"
+                >
+                  <Printer className="h-4 w-4" />
+                  In / Xuất PDF
+                  <ChevronDown className="h-3.5 w-3.5 opacity-70" />
+                </button>
+
+                {showPrintMenu && (
+                  <div className="absolute right-0 z-30 mt-2 w-72 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-900">
+                    <button
+                      type="button"
+                      onClick={() => handlePrintExam(false)}
+                      className="flex w-full flex-col rounded-xl px-3 py-2 text-left transition hover:bg-indigo-50 dark:hover:bg-indigo-950/50"
+                    >
+                      <span className="text-xs font-bold text-slate-900 dark:text-white">
+                        Chỉ đề thi
+                      </span>
+                      <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                        Form đề chuẩn giấy A4 để tự làm hoặc phát cho lớp
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handlePrintExam(true)}
+                      className="mt-1 flex w-full flex-col rounded-xl px-3 py-2 text-left transition hover:bg-indigo-50 dark:hover:bg-indigo-950/50"
+                    >
+                      <span className="text-xs font-bold text-slate-900 dark:text-white">
+                        Đề kèm đáp án & giải thích
+                      </span>
+                      <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                        Ngắt trang riêng bảng đáp án và lời giải ở cuối
+                      </span>
+                    </button>
+                    <div className="mt-2 rounded-xl bg-slate-50 px-3 py-2 text-[10px] leading-relaxed text-slate-500 dark:bg-slate-950 dark:text-slate-400">
+                      Mẹo: Bỏ chọn <strong>Headers and footers</strong> trong hộp thoại in trình duyệt để PDF không dính link URL.
+                    </div>
+                  </div>
+                )}
+              </div>
+
               <button
                 type="button"
                 onClick={handleCopyShareLink}
@@ -956,6 +1146,111 @@ export const QuizPage: React.FC = () => {
           )}
         </div>
       </div>
+
+      {/* Dedicated Printable Exam Paper (hidden on screen, visible on print) */}
+      <div className="print-exam-sheet hidden print:block">
+        <header className="mb-5 grid grid-cols-2 items-start gap-6 border-b-2 border-black pb-3">
+          <div className="text-left">
+            <h1 className="text-[14pt] font-bold uppercase leading-snug">{quiz.title}</h1>
+            <div className="mt-1 text-[11pt]">
+              <span className="font-bold">Mã đề: {quiz.share_code}</span> • Số câu:{' '}
+              {rawQuestions.length} câu
+            </div>
+          </div>
+
+          <div className="text-center">
+            <div className="font-bold uppercase leading-snug">{printSchoolLabel}</div>
+            <div className="mt-0.5 text-[11pt]">
+              Học phần:{' '}
+              <strong>
+                {quiz.course ? `${quiz.course.code} — ${quiz.course.name}` : 'Tổng hợp'}
+              </strong>
+            </div>
+            <div className="mt-0.5 text-[11pt] italic">
+              Thời gian làm bài: {quiz.time_limit_minutes} phút
+            </div>
+          </div>
+        </header>
+
+        <div className="space-y-4">
+          {rawQuestions.map((q, idx) => {
+            const trimmedPassage = q.passage?.trim() || '';
+            const prevPassage = idx > 0 ? rawQuestions[idx - 1].passage?.trim() || '' : '';
+            const showPassageHeader = Boolean(trimmedPassage) && trimmedPassage !== prevPassage;
+
+            return (
+              <React.Fragment key={q.id}>
+                {showPassageHeader && (
+                  <div className="mb-2 border border-black p-3">
+                    <div className="mb-1 font-bold">Đoạn văn / Dữ kiện tham khảo:</div>
+                    <MathChemRenderer content={trimmedPassage} />
+                  </div>
+                )}
+
+                <div className="print:break-inside-avoid">
+                  <div className="mb-1.5">
+                    <strong className="mr-1.5">Câu {idx + 1}:</strong>
+                    <MathChemRenderer content={q.content} inline />
+                  </div>
+                  <div className="grid grid-cols-2 gap-x-6 gap-y-1 pl-4">
+                    {q.options.map((opt, optIdx) => (
+                      <div key={optIdx} className="flex items-start gap-1.5">
+                        <strong className="shrink-0">{String.fromCharCode(65 + optIdx)}.</strong>
+                        <div className="min-w-0 flex-1">
+                          <MathChemRenderer content={opt} inline />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </React.Fragment>
+            );
+          })}
+        </div>
+
+        <div className="mt-8 text-center print:break-inside-avoid">
+          <div className="font-bold">--- HẾT ---</div>
+          <p className="mt-1 italic">
+            Thí sinh không được sử dụng tài liệu. Cán bộ coi thi không giải thích gì thêm.
+          </p>
+        </div>
+
+        {printIncludeAnswers && rawQuestions.length > 0 && (
+          <section className="print:break-before-page pt-2">
+            <h2 className="mb-3 border-b border-black pb-1.5 text-center text-[13pt] font-bold uppercase">
+              Đáp án & Hướng dẫn giải chi tiết — {quiz.title} (Mã đề: {quiz.share_code})
+            </h2>
+
+            <div className="mb-5 grid grid-cols-5 gap-1.5 border border-black p-2.5 text-[11pt]">
+              {rawQuestions.map((q, idx) => (
+                <div key={`key-${q.id}`}>
+                  <strong>Câu {idx + 1}:</strong> {String.fromCharCode(65 + q.correct_index)}
+                </div>
+              ))}
+            </div>
+
+            <div className="space-y-3">
+              {rawQuestions.map((q, idx) => (
+                <div key={`exp-${q.id}`} className="print:break-inside-avoid">
+                  <div>
+                    <strong>
+                      Câu {idx + 1} — Đáp án đúng: {String.fromCharCode(65 + q.correct_index)}.
+                    </strong>{' '}
+                    <MathChemRenderer content={q.options[q.correct_index] || ''} inline />
+                  </div>
+                  {q.explanation?.trim() && (
+                    <div className="pl-4">
+                      <span className="italic underline">Giải thích:</span>{' '}
+                      <MathChemRenderer content={q.explanation} inline />
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+      </div>
+      </>
     );
   }
 
@@ -1349,6 +1644,9 @@ export const QuizPage: React.FC = () => {
                 </button>
               )}
             </div>
+            <p className="mt-3 hidden text-right text-[11px] text-slate-400 md:block dark:text-slate-500">
+              Phím tắt: A-D / 1-4 chọn đáp án • ← → chuyển câu
+            </p>
           </div>
   );
 

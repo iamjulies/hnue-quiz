@@ -163,3 +163,59 @@
     animation: none;
   }
 }
+
+/* Print / Export PDF Exam Sheet styling */
+@page {
+  size: A4 portrait;
+  margin: 18mm 18mm 20mm 18mm;
+
+  @bottom-center {
+    content: "Trang " counter(page) " / " counter(pages);
+    font-family: 'Times New Roman', Times, serif;
+    font-size: 10pt;
+    color: #000000;
+  }
+}
+
+@media print {
+  html,
+  body,
+  .dark,
+  .dark body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    color-scheme: light !important;
+  }
+
+  .print-exam-sheet,
+  .print-exam-sheet * {
+    color: #000000 !important;
+  }
+
+  .print-exam-sheet {
+    font-family: 'Times New Roman', Times, serif !important;
+    font-size: 12pt !important;
+    line-height: 1.5 !important;
+    background: #ffffff !important;
+  }
+
+  .print-exam-sheet .katex {
+    font-size: 1.05em !important;
+    color: #000000 !important;
+  }
+
+  .print-exam-sheet .katex-display {
+    background-color: transparent !important;
+    padding: 0.25rem 0 !important;
+    margin: 0.4rem 0 !important;
+  }
+
+  .print-exam-sheet .chem-prose p {
+    line-height: 1.5 !important;
+    margin: 0.2rem 0 !important;
+  }
+
+  .print-exam-sheet .chem-prose th {
+    background-color: #f8fafc !important;
+  }
+}

@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
   Atom,
   Beaker,
+  Bookmark,
   BookOpen,
   Clock,
   FlaskConical,
@@ -16,28 +17,90 @@ import {
   Wand2,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { useAuth } from '../lib/auth';
 import { getCached, loadSWR } from '../lib/cache';
+import {
+  BOOKMARKS_CHANGED_EVENT,
+  fetchBookmarkIds,
+  getBookmarkCacheKey,
+  toggleQuizBookmark,
+} from '../lib/bookmarks';
 import { COURSE_FILTER_TABS, COURSES_CACHE_KEY, fetchAllCourses, filterVisibleCourses } from '../lib/courses';
 import { getCourseColor } from '../lib/courseColors';
 import { aggregateRatingsByQuiz } from '../lib/ratings';
+import { normalizeVietnamese } from '../lib/vietnamese';
 import type { Course, Quiz } from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
 
 const HOME_QUIZZES_CACHE_KEY = 'quizzes:home';
 
 export const HomePage: React.FC = () => {
+  const { user } = useAuth();
   const initialCoursesCache = getCached<Course[]>(COURSES_CACHE_KEY);
   const initialQuizzesCache = getCached<Quiz[]>(HOME_QUIZZES_CACHE_KEY);
+  const initialBookmarkCache = getCached<string[]>(getBookmarkCacheKey(user?.id));
 
   const [courses, setCourses] = useState<Course[]>(() =>
     initialCoursesCache ? filterVisibleCourses(initialCoursesCache.data) : [],
   );
   const [quizzes, setQuizzes] = useState<Quiz[]>(() => initialQuizzesCache?.data ?? []);
+  const [bookmarkedIds, setBookmarkedIds] = useState<Set<string>>(
+    () => new Set(initialBookmarkCache?.data ?? []),
+  );
   const [selectedCategory, setSelectedCategory] = useState<string>('Tất cả');
   const [showAllCourses, setShowAllCourses] = useState(false);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState<boolean>(() => !initialCoursesCache);
   const navigate = useNavigate();
+
+  useEffect(() => {
+    let active = true;
+    const loadBookmarks = () => {
+      void loadSWR<string[]>(
+        getBookmarkCacheKey(user?.id),
+        () => fetchBookmarkIds(user?.id),
+        (ids) => setBookmarkedIds(new Set(ids)),
+        { isActive: () => active },
+      );
+    };
+    loadBookmarks();
+    window.addEventListener(BOOKMARKS_CHANGED_EVENT, loadBookmarks);
+    return () => {
+      active = false;
+      window.removeEventListener(BOOKMARKS_CHANGED_EVENT, loadBookmarks);
+    };
+  }, [user?.id]);
+
+  const handleToggleBookmark = async (quizId: string) => {
+    const currently = bookmarkedIds.has(quizId);
+    setBookmarkedIds((prev) => {
+      const next = new Set(prev);
+      if (currently) next.delete(quizId);
+      else next.add(quizId);
+      return next;
+    });
+    try {
+      await toggleQuizBookmark(quizId, currently, user?.id);
+    } catch {
+      setBookmarkedIds((prev) => {
+        const next = new Set(prev);
+        if (currently) next.add(quizId);
+        else next.delete(quizId);
+        return next;
+      });
+    }
+  };
+
+  const normalizedSearch = useMemo(() => normalizeVietnamese(search), [search]);
+
+  const displayedHomeQuizzes = useMemo(() => {
+    if (!normalizedSearch) return quizzes;
+    return quizzes.filter((q) =>
+      normalizeVietnamese(
+        `${q.title} ${q.description} ${q.share_code} ${q.course?.name || ''} ${q.course?.code || ''}`,
+      ).includes(normalizedSearch),
+    );
+  }, [quizzes, normalizedSearch]);
 
   useEffect(() => {
     let active = true;
@@ -298,11 +361,15 @@ export const HomePage: React.FC = () => {
             ))}
           </div>
         ) : (() => {
-          const matching = courses.filter((c) =>
-            selectedCategory === 'Tất cả'
-              ? showAllCourses || c.is_official
-              : c.category === selectedCategory,
-          );
+          const matching = courses.filter((c) => {
+            if (normalizedSearch) {
+              const hay = normalizeVietnamese(`${c.code} ${c.name} ${c.description} ${c.category}`);
+              if (!hay.includes(normalizedSearch)) return false;
+            }
+            return selectedCategory === 'Tất cả'
+              ? showAllCourses || Boolean(normalizedSearch) || c.is_official
+              : c.category === selectedCategory;
+          });
           const displayed = showAllCourses ? matching : matching.slice(0, 9);
           return matching.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400">
@@ -384,25 +451,42 @@ export const HomePage: React.FC = () => {
         </div>
 
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {quizzes.map((quiz) => (
+          {displayedHomeQuizzes.map((quiz) => {
+            const isBookmarked = bookmarkedIds.has(quiz.id);
+            return (
             <div
               key={quiz.id}
               className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 transition hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
             >
               <div>
-                <div className="mb-2.5 flex flex-wrap items-center gap-2">
-                  {quiz.course && (
-                    <span
-                      className={`rounded-lg px-2 py-0.5 text-[11px] font-semibold ${
-                        getCourseColor(quiz.course.code, quiz.course.category).badge
-                      }`}
-                    >
-                      {quiz.course.name}
+                <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {quiz.course && (
+                      <span
+                        className={`rounded-lg px-2 py-0.5 text-[11px] font-semibold ${
+                          getCourseColor(quiz.course.code, quiz.course.category).badge
+                        }`}
+                      >
+                        {quiz.course.name}
+                      </span>
+                    )}
+                    <span className="rounded-lg bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                      Mã: {quiz.share_code}
                     </span>
-                  )}
-                  <span className="rounded-lg bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
-                    Mã: {quiz.share_code}
-                  </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleToggleBookmark(quiz.id)}
+                    title={isBookmarked ? 'Bỏ lưu đề' : 'Lưu đề yêu thích'}
+                    aria-label={isBookmarked ? 'Bỏ lưu đề' : 'Lưu đề yêu thích'}
+                    className={`rounded-lg p-1.5 transition ${
+                      isBookmarked
+                        ? 'bg-amber-50 text-amber-500 hover:bg-amber-100 dark:bg-amber-950/50 dark:text-amber-400'
+                        : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    <Bookmark className={`h-4 w-4 ${isBookmarked ? 'fill-amber-500 dark:fill-amber-400' : ''}`} />
+                  </button>
                 </div>
                 <h3 className="text-base font-bold text-slate-900 dark:text-white">{quiz.title}</h3>
                 {quiz.description && (
@@ -448,7 +532,8 @@ export const HomePage: React.FC = () => {
                 </Link>
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       </section>
     </div>

@@ -4,7 +4,7 @@ import { ExternalLink } from 'lucide-react';
 
 export const Footer: React.FC = () => {
   return (
-    <footer className="border-t border-slate-200/80 bg-white text-slate-600 dark:border-slate-800/80 dark:bg-slate-950 dark:text-slate-400">
+    <footer className="border-t border-slate-200/80 bg-white text-slate-600 print:hidden dark:border-slate-800/80 dark:bg-slate-950 dark:text-slate-400">
       <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
         <div className="grid gap-8 md:grid-cols-3">
           {/* Cột 1 — Giới thiệu */}

@@ -2,8 +2,10 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
+  Atom,
   Award,
   BarChart3,
+  Bookmark,
   BookOpen,
   Calendar,
   CheckCircle2,
@@ -12,6 +14,7 @@ import {
   Edit3,
   EyeOff,
   Flame,
+  FlaskConical,
   GraduationCap,
   History,
   LayoutDashboard,
@@ -19,6 +22,7 @@ import {
   Mail,
   Plus,
   RotateCcw,
+  Star,
   Target,
   TrendingUp,
   UserCog,
@@ -26,6 +30,11 @@ import {
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 import { getCached, invalidateCache, loadSWR } from '../lib/cache';
+import {
+  BOOKMARKS_CHANGED_EVENT,
+  fetchBookmarkedQuizzes,
+  toggleQuizBookmark,
+} from '../lib/bookmarks';
 import { getCourseColor } from '../lib/courseColors';
 import {
   GUEST_SYNCED_EVENT,
@@ -65,6 +74,7 @@ interface DashboardCachePayload {
   attempts: Attempt[];
   myQuizzes: Quiz[];
   wrongItems: WrongQuestionItem[];
+  bookmarkedQuizzes: Quiz[];
   followersCount: number;
   followingCount: number;
 }
@@ -76,7 +86,7 @@ export const DashboardPage: React.FC = () => {
     ? getCached<DashboardCachePayload>(dashboardCacheKey)
     : null;
 
-  const [tab, setTab] = useState<'stats' | 'history' | 'mistakes' | 'my-quizzes'>('stats');
+  const [tab, setTab] = useState<'stats' | 'history' | 'mistakes' | 'saved' | 'my-quizzes'>('stats');
   const [attempts, setAttempts] = useState<Attempt[]>(
     () => initialDashboardCache?.data.attempts ?? [],
   );
@@ -85,6 +95,9 @@ export const DashboardPage: React.FC = () => {
   );
   const [myQuizzes, setMyQuizzes] = useState<Quiz[]>(
     () => initialDashboardCache?.data.myQuizzes ?? [],
+  );
+  const [bookmarkedQuizzes, setBookmarkedQuizzes] = useState<Quiz[]>(
+    () => initialDashboardCache?.data.bookmarkedQuizzes ?? [],
   );
   const [followersCount, setFollowersCount] = useState<number>(
     () => initialDashboardCache?.data.followersCount ?? 0,
@@ -111,28 +124,38 @@ export const DashboardPage: React.FC = () => {
       const guestRecords = getGuestAttempts();
       setAttempts(guestRecordsToAttempts(guestRecords));
 
+      const refreshGuestSaved = () => {
+        fetchBookmarkedQuizzes(null)
+          .then((list) => {
+            if (active) setBookmarkedQuizzes(list);
+          })
+          .catch(() => {
+            if (active) setBookmarkedQuizzes([]);
+          });
+      };
+      refreshGuestSaved();
+
       if (guestRecords.length === 0) {
         setWrongItems([]);
         setLoading(false);
-        return () => {
-          active = false;
-        };
+      } else {
+        setLoading(true);
+        loadGuestWrongItems()
+          .then((items) => {
+            if (active) setWrongItems(items);
+          })
+          .catch(() => {
+            if (active) setWrongItems([]);
+          })
+          .finally(() => {
+            if (active) setLoading(false);
+          });
       }
 
-      setLoading(true);
-      loadGuestWrongItems()
-        .then((items) => {
-          if (active) setWrongItems(items);
-        })
-        .catch(() => {
-          if (active) setWrongItems([]);
-        })
-        .finally(() => {
-          if (active) setLoading(false);
-        });
-
+      window.addEventListener(BOOKMARKS_CHANGED_EVENT, refreshGuestSaved);
       return () => {
         active = false;
+        window.removeEventListener(BOOKMARKS_CHANGED_EVENT, refreshGuestSaved);
       };
     }
 
@@ -140,7 +163,7 @@ export const DashboardPage: React.FC = () => {
     const cacheKey = `dashboard:${userId}`;
 
     async function fetchDashboardPayload(): Promise<DashboardCachePayload> {
-      const [attRes, myQRes, ansRes, followersRes, followingRes] = await Promise.all([
+      const [attRes, myQRes, ansRes, followersRes, followingRes, savedQuizzes] = await Promise.all([
         supabase
           .from('attempts')
           .select('*, quiz:quizzes(id, title, share_code, course:courses(id, code, name, category))')
@@ -165,6 +188,7 @@ export const DashboardPage: React.FC = () => {
           .from('user_follows')
           .select('*', { count: 'exact', head: true })
           .eq('follower_id', userId),
+        fetchBookmarkedQuizzes(userId).catch(() => [] as Quiz[]),
       ]);
 
       const nextAttempts = (attRes.data as Attempt[]) ?? [];
@@ -237,6 +261,7 @@ export const DashboardPage: React.FC = () => {
         attempts: nextAttempts,
         myQuizzes: nextMyQuizzes,
         wrongItems: nextWrongItems,
+        bookmarkedQuizzes: savedQuizzes,
         followersCount: followersRes.count ?? 0,
         followingCount: followingRes.count ?? 0,
       };
@@ -250,6 +275,7 @@ export const DashboardPage: React.FC = () => {
           setAttempts(payload.attempts);
           setMyQuizzes(payload.myQuizzes);
           setWrongItems(payload.wrongItems);
+          setBookmarkedQuizzes(payload.bookmarkedQuizzes);
           setFollowersCount(payload.followersCount);
           setFollowingCount(payload.followingCount);
         },
@@ -268,13 +294,32 @@ export const DashboardPage: React.FC = () => {
         void runLoad();
       }
     };
+    const handleBookmarksChanged = () => {
+      if (!active) return;
+      fetchBookmarkedQuizzes(userId)
+        .then((list) => {
+          if (active) setBookmarkedQuizzes(list);
+        })
+        .catch(() => {});
+    };
     window.addEventListener(GUEST_SYNCED_EVENT, handleGuestSynced);
+    window.addEventListener(BOOKMARKS_CHANGED_EVENT, handleBookmarksChanged);
 
     return () => {
       active = false;
       window.removeEventListener(GUEST_SYNCED_EVENT, handleGuestSynced);
+      window.removeEventListener(BOOKMARKS_CHANGED_EVENT, handleBookmarksChanged);
     };
   }, [user?.id]);
+
+  const handleRemoveBookmark = async (quizId: string) => {
+    setBookmarkedQuizzes((prev) => prev.filter((q) => q.id !== quizId));
+    try {
+      await toggleQuizBookmark(quizId, true, user?.id);
+    } catch {
+      void fetchBookmarkedQuizzes(user?.id).then(setBookmarkedQuizzes).catch(() => {});
+    }
+  };
 
   const stats = useMemo(() => {
     const totalAttempts = attempts.length;
@@ -717,6 +762,17 @@ export const DashboardPage: React.FC = () => {
           >
             <Flame className="h-3.5 w-3.5" /> Ngân hàng câu sai ({wrongItems.length})
           </button>
+          <button
+            type="button"
+            onClick={() => setTab('saved')}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
+              tab === 'saved'
+                ? 'bg-amber-500 text-white'
+                : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+            }`}
+          >
+            <Bookmark className="h-3.5 w-3.5" /> Đề đã lưu ({bookmarkedQuizzes.length})
+          </button>
           {!isGuestMode && (
             <button
               type="button"
@@ -1072,6 +1128,80 @@ export const DashboardPage: React.FC = () => {
                   </div>
                 );
               })
+            )}
+          </div>
+        ) : tab === 'saved' ? (
+          <div className="grid gap-4 md:grid-cols-2">
+            {bookmarkedQuizzes.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500 md:col-span-2 dark:border-slate-800 dark:bg-slate-900">
+                <Bookmark className="mx-auto mb-2 h-8 w-8 text-amber-400" />
+                Bạn chưa lưu bộ đề nào. Hãy bấm biểu tượng Bookmark trên thẻ đề để lưu lại ôn tập sau!
+              </div>
+            ) : (
+              bookmarkedQuizzes.map((q) => (
+                <div
+                  key={q.id}
+                  className="flex flex-col justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 transition hover:shadow-sm dark:border-slate-800 dark:bg-slate-900"
+                >
+                  <div>
+                    <div className="mb-1.5 flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                        {q.course?.name && (
+                          <span
+                            className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                              getCourseColor(q.course.code, q.course.category).badge
+                            }`}
+                          >
+                            {q.course.code || q.course.name}
+                          </span>
+                        )}
+                        <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                          Mã: {q.share_code}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveBookmark(q.id)}
+                        title="Bỏ lưu đề này"
+                        className="rounded-lg bg-amber-50 p-1.5 text-amber-500 transition hover:bg-amber-100 dark:bg-amber-950/50 dark:text-amber-400"
+                      >
+                        <Bookmark className="h-3.5 w-3.5 fill-amber-500 dark:fill-amber-400" />
+                      </button>
+                    </div>
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-white">{q.title}</h3>
+                    {q.description && (
+                      <div className="mt-1 line-clamp-2 text-xs text-slate-500 dark:text-slate-400">
+                        <MathChemRenderer content={q.description} />
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex items-center justify-between border-t border-slate-100 pt-2.5 text-xs dark:border-slate-800">
+                    <div className="flex items-center gap-3 text-slate-500 dark:text-slate-400">
+                      <span className="inline-flex items-center gap-1">
+                        <Atom className="h-3.5 w-3.5 text-indigo-500" />
+                        {q.question_count ?? 0} câu
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <Clock className="h-3.5 w-3.5 text-emerald-500" />
+                        {q.time_limit_minutes}p
+                      </span>
+                      {(q.rating_count ?? 0) > 0 && (
+                        <span className="inline-flex items-center gap-1 font-semibold text-amber-600 dark:text-amber-400">
+                          <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+                          {Number(q.rating_avg).toFixed(1)}
+                        </span>
+                      )}
+                    </div>
+                    <Link
+                      to={`/quiz/${q.id}`}
+                      className="inline-flex items-center gap-1 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-700"
+                    >
+                      <FlaskConical className="h-3.5 w-3.5" /> Làm bài
+                    </Link>
+                  </div>
+                </div>
+              ))
             )}
           </div>
         ) : (

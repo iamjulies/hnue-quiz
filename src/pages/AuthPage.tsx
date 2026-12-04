@@ -9,13 +9,39 @@ import {
   Building2,
   AlertCircle,
   CheckCircle2,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+
+function translateAuthError(message: string): string {
+  const lower = message.toLowerCase();
+  if (lower.includes('invalid login credentials')) {
+    return 'Email hoặc mật khẩu không chính xác. Vui lòng kiểm tra lại.';
+  }
+  if (lower.includes('user already registered') || lower.includes('already been registered')) {
+    return 'Email này đã được đăng ký trước đó. Hãy chuyển sang tab Đăng nhập.';
+  }
+  if (lower.includes('email not confirmed')) {
+    return 'Tài khoản chưa xác nhận email. Vui lòng kiểm tra hộp thư (kể cả Spam) để kích hoạt.';
+  }
+  if (lower.includes('password should be at least 6 characters')) {
+    return 'Mật khẩu phải có ít nhất 6 ký tự.';
+  }
+  if (lower.includes('email rate limit exceeded') || lower.includes('rate limit')) {
+    return 'Bạn thao tác quá nhanh hoặc vượt quá giới hạn gửi email. Vui lòng thử lại sau vài phút.';
+  }
+  if (lower.includes('invalid format') || lower.includes('unable to validate email')) {
+    return 'Địa chỉ email không đúng định dạng.';
+  }
+  return message;
+}
 
 export const AuthPage: React.FC = () => {
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [fullName, setFullName] = useState('');
   const [school, setSchool] = useState('');
   const [faculty, setFaculty] = useState('');
@@ -68,7 +94,8 @@ export const AuthPage: React.FC = () => {
         }
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Có lỗi xảy ra khi xác thực.');
+      const rawMsg = err instanceof Error ? err.message : 'Có lỗi xảy ra khi xác thực.';
+      setError(translateAuthError(rawMsg));
     } finally {
       setLoading(false);
     }
@@ -232,14 +259,23 @@ export const AuthPage: React.FC = () => {
             <div className="relative">
               <Lock className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
-                type="password"
+                type={showPassword ? 'text' : 'password'}
                 required
                 minLength={6}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full rounded-xl border border-slate-300 bg-slate-50 py-2.5 pr-3 pl-9 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
+                className="w-full rounded-xl border border-slate-300 bg-slate-50 py-2.5 pr-10 pl-9 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
               />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                title={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-lg p-1 text-slate-400 transition hover:text-slate-700 dark:hover:text-slate-200"
+              >
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
             </div>
           </div>
 

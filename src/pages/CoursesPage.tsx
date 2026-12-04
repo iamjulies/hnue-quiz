@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import {
   Atom,
+  Bookmark,
   BookOpen,
   Clock,
   Copy,
@@ -18,6 +19,12 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 import { getCached, invalidateCache, loadSWR } from '../lib/cache';
 import {
+  BOOKMARKS_CHANGED_EVENT,
+  fetchBookmarkIds,
+  getBookmarkCacheKey,
+  toggleQuizBookmark,
+} from '../lib/bookmarks';
+import {
   COURSE_CATEGORIES,
   COURSE_FILTER_TABS,
   COURSES_CACHE_KEY,
@@ -29,6 +36,7 @@ import {
 } from '../lib/courses';
 import { getCourseColor } from '../lib/courseColors';
 import { aggregateRatingsByQuiz } from '../lib/ratings';
+import { normalizeVietnamese } from '../lib/vietnamese';
 import type { Course, Quiz } from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
 import { GuestNoticeBanner } from '../components/GuestNoticeBanner';
@@ -46,6 +54,7 @@ export const CoursesPage: React.FC = () => {
 
   const initialCoursesCache = getCached<Course[]>(COURSES_CACHE_KEY);
   const initialQuizzesCache = getCached<CoursesQuizzesCachePayload>(quizzesCacheKey);
+  const initialBookmarksCache = getCached<string[]>(getBookmarkCacheKey(user?.id));
 
   const [allCourses, setAllCourses] = useState<Course[]>(() => initialCoursesCache?.data ?? []);
   const [quizzes, setQuizzes] = useState<Quiz[]>(() => initialQuizzesCache?.data.quizzes ?? []);
@@ -54,9 +63,13 @@ export const CoursesPage: React.FC = () => {
   const [query, setQuery] = useState(searchParams.get('q') || '');
   const [onlyMine, setOnlyMine] = useState(false);
   const [onlyFollowing, setOnlyFollowing] = useState(false);
+  const [onlyBookmarked, setOnlyBookmarked] = useState(false);
   const [sortBy, setSortBy] = useState<'newest' | 'highest_rated'>('newest');
   const [followingIds, setFollowingIds] = useState<Set<string>>(
     () => new Set(initialQuizzesCache?.data.followingIds ?? []),
+  );
+  const [bookmarkedIds, setBookmarkedIds] = useState<Set<string>>(
+    () => new Set(initialBookmarksCache?.data ?? []),
   );
   const [loading, setLoading] = useState<boolean>(() => !initialQuizzesCache);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -137,21 +150,56 @@ export const CoursesPage: React.FC = () => {
     };
   }, [quizzesCacheKey, user?.id]);
 
+  useEffect(() => {
+    let active = true;
+    const loadBookmarks = () => {
+      void loadSWR<string[]>(
+        getBookmarkCacheKey(user?.id),
+        () => fetchBookmarkIds(user?.id),
+        (ids) => setBookmarkedIds(new Set(ids)),
+        { isActive: () => active },
+      );
+    };
+    loadBookmarks();
+    window.addEventListener(BOOKMARKS_CHANGED_EVENT, loadBookmarks);
+    return () => {
+      active = false;
+      window.removeEventListener(BOOKMARKS_CHANGED_EVENT, loadBookmarks);
+    };
+  }, [user?.id]);
+
+  const handleToggleBookmark = async (quizId: string) => {
+    const currently = bookmarkedIds.has(quizId);
+    setBookmarkedIds((prev) => {
+      const next = new Set(prev);
+      if (currently) next.delete(quizId);
+      else next.add(quizId);
+      return next;
+    });
+    try {
+      await toggleQuizBookmark(quizId, currently, user?.id);
+    } catch {
+      setBookmarkedIds((prev) => {
+        const next = new Set(prev);
+        if (currently) next.add(quizId);
+        else next.delete(quizId);
+        return next;
+      });
+    }
+  };
+
   const filteredQuizzes = useMemo(() => {
-    const qLower = query.trim().toLowerCase();
+    const qNorm = normalizeVietnamese(query);
     const list = quizzes.filter((quiz) => {
       if (selectedCategory !== 'Tất cả' && quiz.course?.category !== selectedCategory) return false;
       if (selectedCourseId !== 'all' && quiz.course_id !== selectedCourseId) return false;
       if (onlyMine && quiz.author_id !== user?.id) return false;
       if (onlyFollowing && (!quiz.author_id || !followingIds.has(quiz.author_id))) return false;
-      if (!qLower) return true;
-      return (
-        quiz.title.toLowerCase().includes(qLower) ||
-        quiz.description.toLowerCase().includes(qLower) ||
-        quiz.share_code.toLowerCase().includes(qLower) ||
-        (quiz.course?.name.toLowerCase().includes(qLower) ?? false) ||
-        (quiz.course?.code.toLowerCase().includes(qLower) ?? false)
-      );
+      if (onlyBookmarked && !bookmarkedIds.has(quiz.id)) return false;
+      if (!qNorm) return true;
+      return normalizeVietnamese(
+        `${quiz.title} ${quiz.description} ${quiz.share_code} ${quiz.course?.name || ''} ${quiz.course?.code || ''}`,
+      ).includes(qNorm);
     });
 
     if (sortBy === 'highest_rated') {
@@ -173,7 +221,9 @@ export const CoursesPage: React.FC = () => {
     selectedCourseId,
     onlyMine,
     onlyFollowing,
+    onlyBookmarked,
     followingIds,
+    bookmarkedIds,
     user?.id,
     query,
     sortBy,
@@ -455,6 +505,18 @@ export const CoursesPage: React.FC = () => {
             <option value="newest">Mới nhất</option>
             <option value="highest_rated">Đánh giá cao nhất</option>
           </select>
+          <button
+            type="button"
+            onClick={() => setOnlyBookmarked((v) => !v)}
+            className={`inline-flex items-center gap-1 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+              onlyBookmarked
+                ? 'border-amber-500 bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
+                : 'border-slate-200 text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800'
+            }`}
+          >
+            <Bookmark className={`h-3.5 w-3.5 ${onlyBookmarked ? 'fill-amber-500' : ''}`} />
+            Đề đã lưu ({bookmarkedIds.size})
+          </button>
           {user && (
             <>
               <button
@@ -584,6 +646,23 @@ export const CoursesPage: React.FC = () => {
                   </div>
 
                   <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleBookmark(quiz.id)}
+                      title={bookmarkedIds.has(quiz.id) ? 'Bỏ lưu đề' : 'Lưu đề yêu thích'}
+                      aria-label={bookmarkedIds.has(quiz.id) ? 'Bỏ lưu đề' : 'Lưu đề yêu thích'}
+                      className={`rounded-lg border p-1.5 transition ${
+                        bookmarkedIds.has(quiz.id)
+                          ? 'border-amber-300 bg-amber-50 text-amber-500 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-400'
+                          : 'border-slate-200 text-slate-500 hover:bg-slate-100 dark:border-slate-800 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      <Bookmark
+                        className={`h-3.5 w-3.5 ${
+                          bookmarkedIds.has(quiz.id) ? 'fill-amber-500 dark:fill-amber-400' : ''
+                        }`}
+                      />
+                    </button>
                     <button
                       type="button"
                       onClick={() => handleCopyShareLink(quiz)}
