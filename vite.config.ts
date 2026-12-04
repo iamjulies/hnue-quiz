@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const BASE_PATH = '/hnue-quiz/';
+const STATIC_SPA_ROUTES = ['homepage', 'courses', 'notes', 'create', 'dashboard', 'login'];
 
 function githubPagesSpaPlugin() {
   return {
@@ -16,6 +17,11 @@ function githubPagesSpaPlugin() {
       const noJekyllFile = path.join(distDir, '.nojekyll');
       if (fs.existsSync(indexFile)) {
         fs.copyFileSync(indexFile, notFoundFile);
+        for (const route of STATIC_SPA_ROUTES) {
+          const routeDir = path.join(distDir, route);
+          fs.mkdirSync(routeDir, { recursive: true });
+          fs.copyFileSync(indexFile, path.join(routeDir, 'index.html'));
+        }
       }
       fs.writeFileSync(noJekyllFile, '');
     },
