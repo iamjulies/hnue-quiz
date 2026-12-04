@@ -215,6 +215,7 @@ export const QuizPage: React.FC = () => {
   const [printIncludeAnswers, setPrintIncludeAnswers] = useState(false);
   const [preparingPrint, setPreparingPrint] = useState(false);
   const printMenuRef = useRef<HTMLDivElement | null>(null);
+  const prevPrintTitleRef = useRef<string | null>(null);
   const wasHiddenRef = useRef(false);
 
   // Highlighting state (per session)
@@ -838,15 +839,25 @@ export const QuizPage: React.FC = () => {
   };
 
   useEffect(() => {
-    const handleAfterPrint = () => {
+    const restoreAfterPrint = () => {
+      if (prevPrintTitleRef.current !== null) {
+        document.title = prevPrintTitleRef.current;
+        prevPrintTitleRef.current = null;
+      }
       setPreparingPrint(false);
     };
-    window.addEventListener('afterprint', handleAfterPrint);
-    return () => window.removeEventListener('afterprint', handleAfterPrint);
+    window.addEventListener('afterprint', restoreAfterPrint);
+    return () => {
+      window.removeEventListener('afterprint', restoreAfterPrint);
+      if (prevPrintTitleRef.current !== null) {
+        document.title = prevPrintTitleRef.current;
+        prevPrintTitleRef.current = null;
+      }
+    };
   }, []);
 
   const handlePrintExam = async (includeAnswers: boolean) => {
-    if (preparingPrint) return;
+    if (preparingPrint || !quiz) return;
     setPrintIncludeAnswers(includeAnswers);
     setShowPrintMenu(false);
     setPreparingPrint(true);
@@ -872,7 +883,22 @@ export const QuizPage: React.FC = () => {
         });
       });
 
+      if (prevPrintTitleRef.current === null) {
+        prevPrintTitleRef.current = document.title;
+      }
+      const sanitizePart = (val: string) =>
+        val.replace(/[/\\:*?"<>|]/g, '').replace(/\s+/g, ' ').trim();
+      const coursePart = sanitizePart(quiz.course?.name || 'Tong hop') || 'Tong hop';
+      const codePart = sanitizePart(quiz.share_code || quiz.id) || 'DE';
+      document.title = `HNUE Quiz - ${coursePart} - ${codePart}`;
+
       window.print();
+    } catch (err) {
+      if (prevPrintTitleRef.current !== null) {
+        document.title = prevPrintTitleRef.current;
+        prevPrintTitleRef.current = null;
+      }
+      throw err;
     } finally {
       setPreparingPrint(false);
     }
