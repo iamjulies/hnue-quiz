@@ -54,6 +54,11 @@ export const Footer: React.FC = () => {
                 </Link>
               </li>
               <li>
+                <Link to="/leaderboard" className="hover:text-indigo-600 dark:hover:text-indigo-400">
+                  Bảng xếp hạng
+                </Link>
+              </li>
+              <li>
                 <Link to="/user/profile" className="hover:text-indigo-600 dark:hover:text-indigo-400">
                   Hồ sơ & Thống kê
                 </Link>

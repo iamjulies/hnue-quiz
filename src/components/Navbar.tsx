@@ -13,6 +13,7 @@ import {
   Settings,
   Sparkles,
   Sun,
+  Trophy,
   X,
 } from 'lucide-react';
 import { useTheme } from '../lib/theme';
@@ -57,6 +58,7 @@ export const Navbar: React.FC = () => {
     { to: '/courses', label: 'Kho đề & Học phần', icon: BookOpen },
     { to: '/notes', label: 'Lý thuyết', icon: Sparkles },
     { to: '/create', label: 'Tạo đề AI', icon: PlusCircle },
+    { to: '/leaderboard', label: 'Bảng xếp hạng', icon: Trophy },
     { to: '/user/profile', label: 'Hồ sơ & Thống kê', icon: LayoutDashboard },
   ];
 
