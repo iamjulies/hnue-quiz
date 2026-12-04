@@ -219,40 +219,39 @@ interface MathChemRendererProps {
   inline?: boolean;
 }
 
-export const MathChemRenderer: React.FC<MathChemRendererProps> = ({
-  content,
-  className = '',
-  inline = false,
-}) => {
-  const prepared = React.useMemo(() => normalizeMathAndChem(content), [content]);
+export const MathChemRenderer: React.FC<MathChemRendererProps> = React.memo(
+  ({ content, className = '', inline = false }) => {
+    const prepared = React.useMemo(() => normalizeMathAndChem(content), [content]);
 
-  return (
-    <RenderErrorBoundary fallback={content}>
-      <div className={`chem-prose ${inline ? 'inline-block' : ''} ${className}`}>
-        <ReactMarkdown
-          remarkPlugins={[remarkGfm, remarkBreaks, [remarkMath, { singleDollarTextMath: true }]]}
-          rehypePlugins={[
-            [
-              rehypeKatex,
-              {
-                throwOnError: false,
-                strict: false,
-                trust: true,
-                errorColor: '#ef4444',
-              },
-            ],
-          ]}
-          components={
-            inline
-              ? {
-                  p: ({ children }) => <span>{children}</span>,
-                }
-              : undefined
-          }
-        >
-          {prepared}
-        </ReactMarkdown>
-      </div>
-    </RenderErrorBoundary>
-  );
-};
+    return (
+      <RenderErrorBoundary fallback={content}>
+        <div className={`chem-prose ${inline ? 'inline-block' : ''} ${className}`}>
+          <ReactMarkdown
+            remarkPlugins={[remarkGfm, remarkBreaks, [remarkMath, { singleDollarTextMath: true }]]}
+            rehypePlugins={[
+              [
+                rehypeKatex,
+                {
+                  throwOnError: false,
+                  strict: false,
+                  trust: true,
+                  errorColor: '#ef4444',
+                },
+              ],
+            ]}
+            components={
+              inline
+                ? {
+                    p: ({ children }) => <span>{children}</span>,
+                  }
+                : undefined
+            }
+          >
+            {prepared}
+          </ReactMarkdown>
+        </div>
+      </RenderErrorBoundary>
+    );
+  },
+);
+MathChemRenderer.displayName = 'MathChemRenderer';

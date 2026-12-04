@@ -23,6 +23,7 @@ import {
   RotateCcw,
   Sparkles,
   Star,
+  Trash2,
   Trophy,
   X,
   XCircle,
@@ -43,6 +44,22 @@ import { getGuestWrongQuestionIds, saveGuestAttempt } from '../lib/guestStorage'
 import { launchCelebrationFireworks } from '../lib/celebration';
 import type { Attempt, Question, Quiz, QuizMode, QuizRating } from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
+import {
+  HighlightableContent,
+  mergeHighlightIntervals,
+  type TextHighlight,
+} from '../components/HighlightableContent';
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  if (!el) return false;
+  return (
+    el.tagName === 'INPUT' ||
+    el.tagName === 'TEXTAREA' ||
+    el.tagName === 'SELECT' ||
+    el.isContentEditable
+  );
+}
 import { UserAvatar } from '../components/UserAvatar';
 import { GuestNoticeBanner } from '../components/GuestNoticeBanner';
 import { QuizRatingSection } from '../components/QuizRatingSection';
@@ -198,10 +215,39 @@ export const QuizPage: React.FC = () => {
   const printMenuRef = useRef<HTMLDivElement | null>(null);
   const wasHiddenRef = useRef(false);
 
+  // Highlighting state (per session)
+  const [highlightsByKey, setHighlightsByKey] = useState<Record<string, TextHighlight[]>>({});
+  const [hlMenu, setHlMenu] = useState<{
+    targetKey: string;
+    highlightId: string;
+    x: number;
+    y: number;
+  } | null>(null);
+
   // Report modal/inline
   const [reportingId, setReportingId] = useState<string | null>(null);
   const [reportReason, setReportReason] = useState('');
   const [reportSent, setReportSent] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    if (!hlMenu) return;
+    const closeMenu = () => setHlMenu(null);
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setHlMenu(null);
+    };
+    window.addEventListener('mousedown', closeMenu);
+    window.addEventListener('scroll', closeMenu, true);
+    window.addEventListener('keydown', handleEsc);
+    return () => {
+      window.removeEventListener('mousedown', closeMenu);
+      window.removeEventListener('scroll', closeMenu, true);
+      window.removeEventListener('keydown', handleEsc);
+    };
+  }, [hlMenu]);
+
+  useEffect(() => {
+    setHlMenu(null);
+  }, [currentIndex, phase]);
 
   useEffect(() => {
     if (!quizId) return;
@@ -496,6 +542,8 @@ export const QuizPage: React.FC = () => {
     setTabSwitchCount(pendingDraft.tabSwitchCount || 0);
     setTabWarning(null);
     setShowSubmitConfirm(false);
+    setHighlightsByKey({});
+    setHlMenu(null);
     setPendingDraft(null);
     setPhase('running');
   };
@@ -535,6 +583,8 @@ export const QuizPage: React.FC = () => {
     setTabSwitchCount(0);
     setTabWarning(null);
     setShowSubmitConfirm(false);
+    setHighlightsByKey({});
+    setHlMenu(null);
     setSecondsLeft((quiz.time_limit_minutes || 20) * 60);
     setPhase('running');
   };
@@ -595,6 +645,55 @@ export const QuizPage: React.FC = () => {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [phase, showSubmitConfirm, sessionQuestions, currentIndex, mode, answers]);
+
+  // Anti-copy / anti-print keyboard guard in Exam mode
+  useEffect(() => {
+    if (phase !== 'running' || mode !== 'exam') return;
+
+    const handleExamKeyGuard = (e: KeyboardEvent) => {
+      if (isEditableTarget(e.target)) return;
+      if (e.ctrlKey || e.metaKey) {
+        const k = e.key.toLowerCase();
+        if (k === 'c' || k === 'x' || k === 'a' || k === 'p') {
+          e.preventDefault();
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleExamKeyGuard);
+    return () => window.removeEventListener('keydown', handleExamKeyGuard);
+  }, [phase, mode]);
+
+  const handleAddHighlight = (targetKey: string, hl: TextHighlight) => {
+    setHighlightsByKey((prev) => ({
+      ...prev,
+      [targetKey]: mergeHighlightIntervals(prev[targetKey] ?? [], hl),
+    }));
+  };
+
+  const handleRequestRemoveHighlight = (
+    targetKey: string,
+    highlightId: string,
+    clientX: number,
+    clientY: number,
+  ) => {
+    setHlMenu({
+      targetKey,
+      highlightId,
+      x: Math.min(window.innerWidth - 160, Math.max(8, clientX)),
+      y: Math.min(window.innerHeight - 56, Math.max(8, clientY)),
+    });
+  };
+
+  const handleConfirmRemoveHighlight = () => {
+    if (!hlMenu) return;
+    const { targetKey, highlightId } = hlMenu;
+    setHighlightsByKey((prev) => ({
+      ...prev,
+      [targetKey]: (prev[targetKey] ?? []).filter((h) => h.id !== highlightId),
+    }));
+    setHlMenu(null);
+  };
 
   const correctCount = useMemo(() => {
     return sessionQuestions.reduce((acc, q) => {
@@ -1558,7 +1657,16 @@ export const QuizPage: React.FC = () => {
             )}
 
             <div className="mb-6 text-base font-medium text-slate-900 dark:text-slate-100">
-              <MathChemRenderer content={activeQ.content} />
+              <HighlightableContent
+                targetKey={`question:${activeQ.id}`}
+                content={activeQ.content}
+                highlights={highlightsByKey[`question:${activeQ.id}`] ?? []}
+                onAddHighlight={(hl) => handleAddHighlight(`question:${activeQ.id}`, hl)}
+                onRequestRemove={(hlId, x, y) =>
+                  handleRequestRemoveHighlight(`question:${activeQ.id}`, hlId, x, y)
+                }
+                clearSelectionAfterHighlight={true}
+              />
             </div>
 
             <div className="space-y-3">
@@ -1644,9 +1752,10 @@ export const QuizPage: React.FC = () => {
                 </button>
               )}
             </div>
-            <p className="mt-3 hidden text-right text-[11px] text-slate-400 md:block dark:text-slate-500">
-              Phím tắt: A-D / 1-4 chọn đáp án • ← → chuyển câu
-            </p>
+            <div className="mt-3 hidden items-center justify-between gap-2 text-[11px] text-slate-400 md:flex dark:text-slate-500">
+              <span>Bôi đen đề để highlight • Chuột phải vào highlight để xóa</span>
+              <span>Phím tắt: A-D / 1-4 chọn đáp án • ← → chuyển câu</span>
+            </div>
           </div>
   );
 
@@ -1716,7 +1825,26 @@ export const QuizPage: React.FC = () => {
   );
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
+    <div
+      className="mx-auto max-w-7xl px-4 py-6 sm:px-6"
+      onCopy={(e) => {
+        if (mode === 'exam' && !isEditableTarget(e.target)) {
+          e.preventDefault();
+        }
+      }}
+      onCut={(e) => {
+        if (mode === 'exam' && !isEditableTarget(e.target)) {
+          e.preventDefault();
+        }
+      }}
+      onContextMenu={(e) => {
+        const markEl = (e.target as HTMLElement | null)?.closest('mark[data-hl-id]');
+        if (markEl) return;
+        if (mode === 'exam' && !isEditableTarget(e.target)) {
+          e.preventDefault();
+        }
+      }}
+    >
       {/* Top Sticky Session Bar */}
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-xs dark:border-slate-800 dark:bg-slate-900">
         <div>
@@ -1806,7 +1934,16 @@ export const QuizPage: React.FC = () => {
                 )}
               </div>
               <div className="pr-1 text-sm leading-relaxed text-slate-800 lg:max-h-[calc(100vh-11rem)] lg:overflow-y-auto dark:text-slate-200">
-                <MathChemRenderer content={activePassage} />
+                <HighlightableContent
+                  targetKey={`passage:${activePassage}`}
+                  content={activePassage}
+                  highlights={highlightsByKey[`passage:${activePassage}`] ?? []}
+                  onAddHighlight={(hl) => handleAddHighlight(`passage:${activePassage}`, hl)}
+                  onRequestRemove={(hlId, x, y) =>
+                    handleRequestRemoveHighlight(`passage:${activePassage}`, hlId, x, y)
+                  }
+                  clearSelectionAfterHighlight={true}
+                />
               </div>
             </div>
           </aside>
@@ -1931,6 +2068,23 @@ export const QuizPage: React.FC = () => {
               </button>
             </div>
           </div>
+        </div>
+      )}
+      {hlMenu && (
+        <div
+          style={{ left: hlMenu.x, top: hlMenu.y }}
+          onMouseDown={(e) => e.stopPropagation()}
+          onContextMenu={(e) => e.preventDefault()}
+          className="fixed z-50 rounded-xl border border-slate-200 bg-white p-1 shadow-xl dark:border-slate-700 dark:bg-slate-900"
+        >
+          <button
+            type="button"
+            onClick={handleConfirmRemoveHighlight}
+            className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold text-rose-600 transition hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/50"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            Xóa highlight
+          </button>
         </div>
       )}
     </div>
