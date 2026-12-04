@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import mammoth from 'mammoth';
 import {
@@ -30,6 +30,13 @@ import {
   parseQuestionsFromRawJson,
   repairJsonWithAI,
 } from '../lib/ai';
+import {
+  COURSE_CATEGORIES,
+  CUSTOM_COURSE_DEFAULT_CATEGORY,
+  filterVisibleCourses,
+  groupCoursesByCategory,
+  validateNewCourse,
+} from '../lib/courses';
 import type { Course, Difficulty, DraftQuestion, Visibility } from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
 
@@ -110,6 +117,15 @@ export const CreateQuizPage: React.FC = () => {
   const [rawJsonInput, setRawJsonInput] = useState('');
   const [importingJson, setImportingJson] = useState(false);
 
+  // Quick-add custom course inline state
+  const [showQuickCourse, setShowQuickCourse] = useState(false);
+  const [quickCourseCode, setQuickCourseCode] = useState('');
+  const [quickCourseName, setQuickCourseName] = useState('');
+  const [quickCourseCat, setQuickCourseCat] = useState<string>(CUSTOM_COURSE_DEFAULT_CATEGORY);
+  const [quickCourseDesc, setQuickCourseDesc] = useState('');
+  const [creatingQuickCourse, setCreatingQuickCourse] = useState(false);
+  const [quickCourseError, setQuickCourseError] = useState('');
+
   // Draft questions editor
   const [questions, setQuestions] = useState<DraftQuestion[]>([]);
   const [previewIdx, setPreviewIdx] = useState<Record<string, boolean>>({});
@@ -137,12 +153,65 @@ export const CreateQuizPage: React.FC = () => {
       .order('code')
       .then(({ data }) => {
         if (data) {
-          const list = data as Course[];
+          const list = filterVisibleCourses(data as Course[]);
           setCourses(list);
           if (!courseId && list.length) setCourseId(list[0].id);
         }
       });
   }, []);
+
+  const customCoursesCount = useMemo(
+    () => courses.filter((c) => !c.is_official && c.created_by === user?.id).length,
+    [courses, user?.id],
+  );
+
+  const handleQuickCreateCourse = async () => {
+    if (!user) return;
+    setQuickCourseError('');
+    const codeClean = quickCourseCode.trim().toUpperCase();
+    const nameClean = quickCourseName.trim();
+
+    const validationError = validateNewCourse(
+      { code: codeClean, name: nameClean },
+      courses,
+      customCoursesCount,
+    );
+    if (validationError) {
+      setQuickCourseError(validationError);
+      return;
+    }
+
+    setCreatingQuickCourse(true);
+    const { data, error: insertError } = await supabase
+      .from('courses')
+      .insert({
+        code: codeClean,
+        name: nameClean,
+        category: quickCourseCat,
+        description: quickCourseDesc.trim(),
+        created_by: user.id,
+        is_official: false,
+      })
+      .select('*')
+      .single();
+    setCreatingQuickCourse(false);
+
+    if (!insertError && data) {
+      const created = data as Course;
+      setCourses((prev) => [...prev, created]);
+      setCourseId(created.id);
+      setShowQuickCourse(false);
+      setQuickCourseCode('');
+      setQuickCourseName('');
+      setQuickCourseDesc('');
+    } else if (insertError) {
+      setQuickCourseError(
+        insertError.code === '23505'
+          ? `Mã học phần "${codeClean}" đã tồn tại trong hệ thống.`
+          : insertError.message,
+      );
+    }
+  };
 
   useEffect(() => {
     if (!quizId) return;
@@ -597,18 +666,34 @@ export const CreateQuizPage: React.FC = () => {
         </div>
 
         <div className="sm:col-span-4">
-          <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">
-            Học phần
-          </label>
+          <div className="mb-1 flex items-center justify-between gap-2">
+            <label className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+              Học phần
+            </label>
+            <button
+              type="button"
+              onClick={() => {
+                setQuickCourseError('');
+                setShowQuickCourse((v) => !v);
+              }}
+              className="inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-bold text-indigo-600 transition hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950/60"
+            >
+              <Plus className="h-3 w-3" /> Thêm môn khác
+            </button>
+          </div>
           <select
             value={courseId}
             onChange={(e) => setCourseId(e.target.value)}
             className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
           >
-            {courses.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.code} — {c.name}
-              </option>
+            {groupCoursesByCategory(courses).map((group) => (
+              <optgroup key={group.category} label={group.category}>
+                {group.items.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.code} — {c.name}
+                  </option>
+                ))}
+              </optgroup>
             ))}
           </select>
         </div>
@@ -626,6 +711,88 @@ export const CreateQuizPage: React.FC = () => {
             className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
           />
         </div>
+
+        {showQuickCourse && (
+          <div className="space-y-3 rounded-2xl border border-indigo-200 bg-indigo-50/50 p-4 sm:col-span-12 dark:border-indigo-900/60 dark:bg-indigo-950/25">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-bold text-indigo-800 dark:text-indigo-200">
+                Thêm nhanh học phần (Tự chọn / Ngành & Trường khác)
+              </span>
+              <div className="flex items-center gap-2">
+                <span
+                  className={`rounded-full px-2.5 py-0.5 font-bold ${
+                    customCoursesCount >= 5
+                      ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
+                      : 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
+                  }`}
+                >
+                  Đã tạo {customCoursesCount}/5 môn tự thêm
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowQuickCourse(false)}
+                  className="rounded-lg p-1 text-slate-500 hover:bg-white/70 dark:hover:bg-slate-800"
+                  title="Đóng"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-12">
+              <input
+                type="text"
+                maxLength={15}
+                value={quickCourseCode}
+                onChange={(e) => setQuickCourseCode(e.target.value)}
+                placeholder="Mã môn * (VD: BIO101)"
+                className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 uppercase outline-none focus:border-indigo-500 sm:col-span-2 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
+              />
+              <input
+                type="text"
+                maxLength={80}
+                value={quickCourseName}
+                onChange={(e) => setQuickCourseName(e.target.value)}
+                placeholder="Tên học phần * (VD: Sinh học phân tử)"
+                className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 outline-none focus:border-indigo-500 sm:col-span-4 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
+              />
+              <select
+                value={quickCourseCat}
+                onChange={(e) => setQuickCourseCat(e.target.value)}
+                className="rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-900 outline-none focus:border-indigo-500 sm:col-span-3 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
+              >
+                {COURSE_CATEGORIES.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+              </select>
+              <div className="flex gap-2 sm:col-span-3">
+                <input
+                  type="text"
+                  value={quickCourseDesc}
+                  onChange={(e) => setQuickCourseDesc(e.target.value)}
+                  placeholder="Mô tả ngắn (tuỳ chọn)"
+                  className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
+                />
+                <button
+                  type="button"
+                  onClick={handleQuickCreateCourse}
+                  disabled={creatingQuickCourse || customCoursesCount >= 5}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-indigo-600 px-3 py-2 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
+                >
+                  {creatingQuickCourse ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Lưu'}
+                </button>
+              </div>
+            </div>
+
+            {quickCourseError && (
+              <p className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
+                {quickCourseError}
+              </p>
+            )}
+          </div>
+        )}
 
         <div className="sm:col-span-6">
           <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">

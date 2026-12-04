@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { BookOpen, Eye, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
+import { filterVisibleCourses, groupCoursesByCategory } from '../lib/courses';
 import type { Course, StudyNote } from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
 import { GuestNoticeBanner } from '../components/GuestNoticeBanner';
@@ -39,7 +40,7 @@ export const NotesPage: React.FC = () => {
         .order('created_at', { ascending: false }),
     ]);
     if (cRes.data) {
-      const list = cRes.data as Course[];
+      const list = filterVisibleCourses(cRes.data as Course[]);
       setCourses(list);
       if (!courseId && list.length) setCourseId(list[0].id);
     }
@@ -142,10 +143,14 @@ export const NotesPage: React.FC = () => {
               onChange={(e) => setCourseId(e.target.value)}
               className="rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
             >
-              {courses.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.code} — {c.name}
-                </option>
+              {groupCoursesByCategory(courses).map((group) => (
+                <optgroup key={group.category} label={group.category}>
+                  {group.items.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.code} — {c.name}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </select>
             <input
@@ -215,7 +220,9 @@ export const NotesPage: React.FC = () => {
         >
           Tất cả
         </button>
-        {courses.map((c) => (
+        {courses
+          .filter((c) => notes.some((n) => n.course_id === c.id) || selectedCourseId === c.id)
+          .map((c) => (
           <button
             key={c.id}
             type="button"
@@ -226,7 +233,7 @@ export const NotesPage: React.FC = () => {
                 : 'bg-white text-slate-600 border border-slate-200 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-300'
             }`}
           >
-            {c.name}
+            {c.code} — {c.name}
           </button>
         ))}
       </div>

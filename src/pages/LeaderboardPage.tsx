@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
+import { filterVisibleCourses } from '../lib/courses';
 import type { Course, Profile } from '../types/database';
 import { UserAvatar } from '../components/UserAvatar';
 
@@ -160,7 +161,7 @@ export const LeaderboardPage: React.FC = () => {
 
       if (!active) return;
 
-      const courseList = (cRes.data as Course[]) || [];
+      const courseList = filterVisibleCourses((cRes.data as Course[]) || []);
       const attemptList = (aRes.data as unknown as RawLeaderboardAttempt[]) || [];
       setCourses(courseList);
       setAttempts(attemptList);

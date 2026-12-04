@@ -15,6 +15,14 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
+import {
+  COURSE_CATEGORIES,
+  COURSE_FILTER_TABS,
+  CUSTOM_COURSE_DEFAULT_CATEGORY,
+  filterVisibleCourses,
+  groupCoursesByCategory,
+  validateNewCourse,
+} from '../lib/courses';
 import type { Course, Quiz } from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
 import { GuestNoticeBanner } from '../components/GuestNoticeBanner';
@@ -26,6 +34,7 @@ export const CoursesPage: React.FC = () => {
 
   const [courses, setCourses] = useState<Course[]>([]);
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
+  const [selectedCategory, setSelectedCategory] = useState<string>('Tất cả');
   const [selectedCourseId, setSelectedCourseId] = useState<string>(courseId || 'all');
   const [query, setQuery] = useState(searchParams.get('q') || '');
   const [onlyMine, setOnlyMine] = useState(false);
@@ -38,7 +47,7 @@ export const CoursesPage: React.FC = () => {
   const [showAddCourse, setShowAddCourse] = useState(false);
   const [newCourseCode, setNewCourseCode] = useState('');
   const [newCourseName, setNewCourseName] = useState('');
-  const [newCourseCat, setNewCourseCat] = useState('Chuyên ngành Hóa học');
+  const [newCourseCat, setNewCourseCat] = useState<string>(CUSTOM_COURSE_DEFAULT_CATEGORY);
   const [newCourseDesc, setNewCourseDesc] = useState('');
   const [creatingCourse, setCreatingCourse] = useState(false);
   const [courseError, setCourseError] = useState('');
@@ -61,7 +70,7 @@ export const CoursesPage: React.FC = () => {
         : Promise.resolve({ data: null }),
     ]);
 
-    if (cRes.data) setCourses(cRes.data as Course[]);
+    if (cRes.data) setCourses(filterVisibleCourses(cRes.data as Course[]));
     if (qRes.data) {
       const mapped = (qRes.data as Array<Quiz & { questions?: Array<{ count: number }> }>).map(
         (q) => ({
@@ -86,6 +95,7 @@ export const CoursesPage: React.FC = () => {
   const filteredQuizzes = useMemo(() => {
     const qLower = query.trim().toLowerCase();
     return quizzes.filter((quiz) => {
+      if (selectedCategory !== 'Tất cả' && quiz.course?.category !== selectedCategory) return false;
       if (selectedCourseId !== 'all' && quiz.course_id !== selectedCourseId) return false;
       if (onlyMine && quiz.author_id !== user?.id) return false;
       if (onlyFollowing && (!quiz.author_id || !followingIds.has(quiz.author_id))) return false;
@@ -98,7 +108,7 @@ export const CoursesPage: React.FC = () => {
         (quiz.course?.code.toLowerCase().includes(qLower) ?? false)
       );
     });
-  }, [quizzes, selectedCourseId, onlyMine, user?.id, query]);
+  }, [quizzes, selectedCategory, selectedCourseId, onlyMine, onlyFollowing, followingIds, user?.id, query]);
 
   const handleCopyShareLink = (quiz: Quiz) => {
     const url = `${window.location.origin}/hnue-quiz/#/quiz/${quiz.id}`;
@@ -130,26 +140,13 @@ export const CoursesPage: React.FC = () => {
     const codeClean = newCourseCode.trim().toUpperCase();
     const nameClean = newCourseName.trim();
 
-    if (customCoursesCount >= 5) {
-      setCourseError('Bạn đã đạt giới hạn tối đa 5 học phần tự thêm.');
-      return;
-    }
-    if (codeClean.length < 3 || codeClean.length > 15) {
-      setCourseError('Mã học phần phải dài từ 3 đến 15 ký tự (VD: CHEM405).');
-      return;
-    }
-    if (nameClean.length < 3 || nameClean.length > 80) {
-      setCourseError('Tên học phần phải dài từ 3 đến 80 ký tự.');
-      return;
-    }
-    const dupCode = courses.some((c) => c.code.trim().toUpperCase() === codeClean);
-    if (dupCode) {
-      setCourseError(`Mã học phần "${codeClean}" đã tồn tại trong danh sách.`);
-      return;
-    }
-    const dupName = courses.some((c) => c.name.trim().toLowerCase() === nameClean.toLowerCase());
-    if (dupName) {
-      setCourseError(`Học phần "${nameClean}" đã tồn tại trong danh sách.`);
+    const validationError = validateNewCourse(
+      { code: codeClean, name: nameClean },
+      courses,
+      customCoursesCount,
+    );
+    if (validationError) {
+      setCourseError(validationError);
       return;
     }
 
@@ -168,14 +165,20 @@ export const CoursesPage: React.FC = () => {
       .single();
     setCreatingCourse(false);
     if (!error && data) {
-      setCourses((prev) => [...prev, data as Course]);
-      setSelectedCourseId((data as Course).id);
+      const created = data as Course;
+      setCourses((prev) => [...prev, created]);
+      setSelectedCategory('Tất cả');
+      setSelectedCourseId(created.id);
       setShowAddCourse(false);
       setNewCourseCode('');
       setNewCourseName('');
       setNewCourseDesc('');
     } else if (error) {
-      setCourseError(error.message);
+      setCourseError(
+        error.code === '23505'
+          ? `Mã học phần "${codeClean}" đã tồn tại trong hệ thống.`
+          : error.message,
+      );
     }
   };
 
@@ -191,7 +194,7 @@ export const CoursesPage: React.FC = () => {
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             {selectedCourse
               ? selectedCourse.description
-              : 'Tìm kiếm và luyện tập theo từng học phần tại Trường ĐHSP Hà Nội'}
+              : 'Tìm kiếm và luyện tập theo từng học phần HNUE hoặc môn tự chọn từ ngành & trường khác'}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -266,11 +269,11 @@ export const CoursesPage: React.FC = () => {
                 onChange={(e) => setNewCourseCat(e.target.value)}
                 className="flex-1 rounded-xl border border-slate-300 bg-white px-2 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
               >
-                <option>Chuyên ngành Hóa học</option>
-                <option>Cơ sở ngành Hóa</option>
-                <option>Nghiệp vụ Sư phạm HNUE</option>
-                <option>Lý luận & Đại cương</option>
-                <option>Ngoại ngữ & Tin học</option>
+                {COURSE_CATEGORIES.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
               </select>
               <button
                 type="submit"
@@ -289,6 +292,40 @@ export const CoursesPage: React.FC = () => {
           )}
         </form>
       )}
+
+      {/* Category Pills */}
+      <div className="flex flex-wrap gap-2">
+        {COURSE_FILTER_TABS.map((cat) => {
+          const active = selectedCategory === cat;
+          const count =
+            cat === 'Tất cả'
+              ? courses.length
+              : courses.filter((c) => c.category === cat).length;
+          return (
+            <button
+              key={cat}
+              type="button"
+              onClick={() => {
+                setSelectedCategory(cat);
+                if (
+                  cat !== 'Tất cả' &&
+                  selectedCourseId !== 'all' &&
+                  courses.find((c) => c.id === selectedCourseId)?.category !== cat
+                ) {
+                  setSelectedCourseId('all');
+                }
+              }}
+              className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                active
+                  ? 'bg-indigo-600 text-white shadow-xs'
+                  : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+              }`}
+            >
+              {cat} ({count})
+            </button>
+          );
+        })}
+      </div>
 
       {/* Search & Course Filter Bar */}
       <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center dark:border-slate-800 dark:bg-slate-900">
@@ -312,13 +349,23 @@ export const CoursesPage: React.FC = () => {
           <select
             value={selectedCourseId}
             onChange={(e) => setSelectedCourseId(e.target.value)}
-            className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
+            className="max-w-xs rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
           >
-            <option value="all">Tất cả học phần</option>
-            {courses.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.code} — {c.name}
-              </option>
+            <option value="all">
+              {selectedCategory === 'Tất cả' ? 'Tất cả học phần' : `Tất cả môn (${selectedCategory})`}
+            </option>
+            {groupCoursesByCategory(
+              selectedCategory === 'Tất cả'
+                ? courses
+                : courses.filter((c) => c.category === selectedCategory),
+            ).map((group) => (
+              <optgroup key={group.category} label={group.category}>
+                {group.items.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.code} — {c.name}
+                  </option>
+                ))}
+              </optgroup>
             ))}
           </select>
           {user && (

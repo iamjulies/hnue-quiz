@@ -15,22 +15,15 @@ import {
   Wand2,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { COURSE_FILTER_TABS, filterVisibleCourses } from '../lib/courses';
 import type { Course, Quiz } from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
-
-const COURSE_CATEGORIES = [
-  'Tất cả',
-  'Chuyên ngành Hóa học',
-  'Cơ sở ngành Hóa',
-  'Nghiệp vụ Sư phạm HNUE',
-  'Lý luận & Đại cương',
-  'Ngoại ngữ & Tin học',
-] as const;
 
 export const HomePage: React.FC = () => {
   const [courses, setCourses] = useState<Course[]>([]);
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>('Tất cả');
+  const [showAllCourses, setShowAllCourses] = useState(false);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
@@ -50,7 +43,7 @@ export const HomePage: React.FC = () => {
       ]);
 
       if (!active) return;
-      if (coursesRes.data) setCourses(coursesRes.data as Course[]);
+      if (coursesRes.data) setCourses(filterVisibleCourses(coursesRes.data as Course[]));
       if (quizzesRes.data) {
         const mapped = (quizzesRes.data as Array<Quiz & { questions?: Array<{ count: number }> }>).map(
           (q) => ({
@@ -218,7 +211,7 @@ export const HomePage: React.FC = () => {
               Học phần Trường Đại học Sư phạm Hà Nội
             </h2>
             <p className="text-sm text-slate-500 dark:text-slate-400">
-              Chọn nhóm môn học (Chuyên ngành, Nghiệp vụ sư phạm, Đại cương, Ngoại ngữ) để ôn tập
+              Chọn nhóm môn học chuẩn HNUE hoặc học phần tự chọn / ngành & trường khác để ôn tập
             </p>
           </div>
           <Link
@@ -230,7 +223,7 @@ export const HomePage: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap gap-2">
-          {COURSE_CATEGORIES.map((cat) => {
+          {COURSE_FILTER_TABS.map((cat) => {
             const count =
               cat === 'Tất cả'
                 ? courses.length
@@ -240,7 +233,10 @@ export const HomePage: React.FC = () => {
               <button
                 key={cat}
                 type="button"
-                onClick={() => setSelectedCategory(cat)}
+                onClick={() => {
+                  setSelectedCategory(cat);
+                  setShowAllCourses(false);
+                }}
                 className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
                   active
                     ? 'bg-indigo-600 text-white shadow-xs'
@@ -262,40 +258,68 @@ export const HomePage: React.FC = () => {
               />
             ))}
           </div>
-        ) : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {courses
-              .filter((c) => selectedCategory === 'Tất cả' || c.category === selectedCategory)
-              .map((course) => (
-              <Link
-                key={course.id}
-                to={`/courses/${course.id}`}
-                className="group flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 transition hover:border-indigo-400 hover:shadow-md dark:border-slate-800 dark:bg-slate-900 dark:hover:border-indigo-500"
-              >
-                <div>
-                  <div className="mb-2.5 flex items-center justify-between">
-                    <span className="rounded-lg bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
-                      {course.code}
-                    </span>
-                    <span className="text-[11px] font-medium text-slate-400">
-                      {course.category}
-                    </span>
-                  </div>
-                  <h3 className="text-base font-bold text-slate-900 group-hover:text-indigo-600 dark:text-white dark:group-hover:text-indigo-400">
-                    {course.name}
-                  </h3>
-                  <p className="mt-1 line-clamp-2 text-xs text-slate-500 dark:text-slate-400">
-                    {course.description}
-                  </p>
-                </div>
-                <div className="mt-4 flex items-center justify-between text-xs font-semibold text-indigo-600 dark:text-indigo-400">
-                  <span>Vào ôn tập</span>
-                  <ArrowRight className="h-3.5 w-3.5 transition group-hover:translate-x-1" />
-                </div>
+        ) : (() => {
+          const matching = courses.filter((c) =>
+            selectedCategory === 'Tất cả'
+              ? showAllCourses || c.is_official
+              : c.category === selectedCategory,
+          );
+          const displayed = showAllCourses ? matching : matching.slice(0, 9);
+          return matching.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400">
+              Chưa có học phần nào trong nhóm này.{' '}
+              <Link to="/courses" className="font-semibold text-indigo-600 hover:underline dark:text-indigo-400">
+                Vào Kho đề để thêm môn học mới →
               </Link>
-            ))}
-          </div>
-        )}
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {displayed.map((course) => (
+                  <Link
+                    key={course.id}
+                    to={`/courses/${course.id}`}
+                    className="group flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 transition hover:border-indigo-400 hover:shadow-md dark:border-slate-800 dark:bg-slate-900 dark:hover:border-indigo-500"
+                  >
+                    <div>
+                      <div className="mb-2.5 flex items-center justify-between gap-2">
+                        <span className="rounded-lg bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+                          {course.code}
+                        </span>
+                        <span className="truncate text-[11px] font-medium text-slate-400">
+                          {course.category}
+                        </span>
+                      </div>
+                      <h3 className="text-base font-bold text-slate-900 group-hover:text-indigo-600 dark:text-white dark:group-hover:text-indigo-400">
+                        {course.name}
+                      </h3>
+                      <p className="mt-1 line-clamp-2 text-xs text-slate-500 dark:text-slate-400">
+                        {course.description}
+                      </p>
+                    </div>
+                    <div className="mt-4 flex items-center justify-between text-xs font-semibold text-indigo-600 dark:text-indigo-400">
+                      <span>Vào ôn tập</span>
+                      <ArrowRight className="h-3.5 w-3.5 transition group-hover:translate-x-1" />
+                    </div>
+                  </Link>
+                ))}
+              </div>
+              {matching.length > 9 && (
+                <div className="flex justify-center">
+                  <button
+                    type="button"
+                    onClick={() => setShowAllCourses((v) => !v)}
+                    className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                  >
+                    {showAllCourses
+                      ? 'Thu gọn danh sách'
+                      : `Xem thêm ${matching.length - 9} học phần khác`}
+                  </button>
+                </div>
+              )}
+            </div>
+          );
+        })()}
       </section>
 
       {/* Featured Quizzes */}
