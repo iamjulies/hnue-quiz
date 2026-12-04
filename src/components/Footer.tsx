@@ -25,6 +25,12 @@ export const Footer: React.FC = () => {
               thị chuẩn công thức Toán học (LaTeX) & Hóa học (<code className="text-indigo-600 dark:text-indigo-400">\ce&#123;...&#125;</code>).
               Các bộ đề và giải thích trên hệ thống chỉ mang tính chất tham khảo phục vụ học tập.
             </p>
+            <Link
+              to="/disclaimer"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 transition hover:underline dark:text-indigo-400"
+            >
+              Xem miễn trừ trách nhiệm →
+            </Link>
           </div>
 
           {/* Cột 2 — Liên kết nhanh */}
@@ -61,6 +67,11 @@ export const Footer: React.FC = () => {
               <li>
                 <Link to="/user/profile" className="hover:text-indigo-600 dark:hover:text-indigo-400">
                   Hồ sơ & Thống kê
+                </Link>
+              </li>
+              <li>
+                <Link to="/disclaimer" className="hover:text-indigo-600 dark:hover:text-indigo-400">
+                  Miễn trừ trách nhiệm
                 </Link>
               </li>
             </ul>

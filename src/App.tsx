@@ -13,6 +13,7 @@ import { DashboardPage } from './pages/DashboardPage';
 import { PublicProfilePage } from './pages/PublicProfilePage';
 import { LeaderboardPage } from './pages/LeaderboardPage';
 import { AuthPage } from './pages/AuthPage';
+import { DisclaimerPage } from './pages/DisclaimerPage';
 
 export function App() {
   return (
@@ -37,6 +38,7 @@ export function App() {
                   <Route path="/user/:userId" element={<PublicProfilePage />} />
                   <Route path="/leaderboard" element={<LeaderboardPage />} />
                   <Route path="/login" element={<AuthPage />} />
+                  <Route path="/disclaimer" element={<DisclaimerPage />} />
                   <Route path="*" element={<Navigate to="/homepage" replace />} />
                 </Routes>
               </main>
