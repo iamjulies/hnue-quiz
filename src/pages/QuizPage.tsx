@@ -143,6 +143,7 @@ export const QuizPage: React.FC = () => {
   const [tabSwitchCount, setTabSwitchCount] = useState(0);
   const [tabWarning, setTabWarning] = useState<string | null>(null);
   const [pendingDraft, setPendingDraft] = useState<QuizDraft | null>(null);
+  const [showSubmitConfirm, setShowSubmitConfirm] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const wasHiddenRef = useRef(false);
@@ -270,7 +271,7 @@ export const QuizPage: React.FC = () => {
   // Auto-submit when timer hits 0 in exam mode
   useEffect(() => {
     if (phase === 'running' && mode === 'exam' && secondsLeft === 0 && elapsedSeconds > 0) {
-      handleFinish();
+      submitQuiz();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [secondsLeft, phase, mode]);
@@ -403,6 +404,7 @@ export const QuizPage: React.FC = () => {
     setElapsedSeconds(pendingDraft.elapsedSeconds || 0);
     setTabSwitchCount(pendingDraft.tabSwitchCount || 0);
     setTabWarning(null);
+    setShowSubmitConfirm(false);
     setPendingDraft(null);
     setPhase('running');
   };
@@ -441,6 +443,7 @@ export const QuizPage: React.FC = () => {
     setElapsedSeconds(0);
     setTabSwitchCount(0);
     setTabWarning(null);
+    setShowSubmitConfirm(false);
     setSecondsLeft((quiz.time_limit_minutes || 20) * 60);
     setPhase('running');
   };
@@ -463,8 +466,9 @@ export const QuizPage: React.FC = () => {
     return Number(((correctCount / sessionQuestions.length) * 10).toFixed(2));
   }, [correctCount, sessionQuestions.length]);
 
-  const handleFinish = async () => {
+  const submitQuiz = async () => {
     if (submitting || phase !== 'running') return;
+    setShowSubmitConfirm(false);
     setSubmitting(true);
     setPhase('result');
     setTabWarning(null);
@@ -1067,6 +1071,19 @@ export const QuizPage: React.FC = () => {
   const selectedOrig = answers[activeQ.id];
   const showInstantFeedback = mode === 'study' && selectedOrig !== undefined;
   const answeredCount = Object.keys(answers).length;
+  const unansweredCount = sessionQuestions.length - answeredCount;
+  const flaggedCount = sessionQuestions.filter((q) => flagged[q.id]).length;
+  const firstUnansweredIdx = sessionQuestions.findIndex((q) => answers[q.id] === undefined);
+  const firstFlaggedIdx = sessionQuestions.findIndex((q) => flagged[q.id]);
+
+  const handleReviewFromModal = () => {
+    setShowSubmitConfirm(false);
+    if (firstUnansweredIdx >= 0) {
+      setCurrentIndex(firstUnansweredIdx);
+    } else if (firstFlaggedIdx >= 0) {
+      setCurrentIndex(firstFlaggedIdx);
+    }
+  };
   const activePassage = activeQ.passage?.trim() || '';
   const passageQuestionNums = activePassage
     ? sessionQuestions.reduce<number[]>((acc, item, idx) => {
@@ -1225,7 +1242,7 @@ export const QuizPage: React.FC = () => {
               ) : (
                 <button
                   type="button"
-                  onClick={handleFinish}
+                  onClick={() => setShowSubmitConfirm(true)}
                   className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-5 py-2 text-xs font-bold text-white hover:bg-emerald-700"
                 >
                   Hoàn thành & Nộp bài
@@ -1350,7 +1367,7 @@ export const QuizPage: React.FC = () => {
           </button>
           <button
             type="button"
-            onClick={handleFinish}
+            onClick={() => setShowSubmitConfirm(true)}
             className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700"
           >
             Nộp bài & Chấm điểm
@@ -1405,6 +1422,117 @@ export const QuizPage: React.FC = () => {
         <div className="grid gap-6 lg:grid-cols-12">
           <div className="space-y-4 lg:col-span-8">{questionCard}</div>
           <aside className="lg:col-span-4">{paletteCard}</aside>
+        </div>
+      )}
+
+      {showSubmitConfirm && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+          onClick={() => setShowSubmitConfirm(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="submit-confirm-title"
+            className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-4 flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300">
+                  <CheckCircle2 className="h-5 w-5" />
+                </div>
+                <div>
+                  <h2
+                    id="submit-confirm-title"
+                    className="text-base font-extrabold text-slate-900 dark:text-white"
+                  >
+                    Xác nhận nộp bài?
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Kiểm tra lại tiến độ trước khi hệ thống chấm điểm
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowSubmitConfirm(false)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                aria-label="Đóng hộp thoại"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5 dark:border-slate-800 dark:bg-slate-950">
+                <div className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  <Clock className="h-3.5 w-3.5" />
+                  {mode === 'exam' ? 'Thời gian còn lại' : 'Thời gian đã làm'}
+                </div>
+                <div className="font-mono text-base font-extrabold text-slate-900 dark:text-white">
+                  {mode === 'exam' ? `Còn ${formatDuration(secondsLeft)}` : formatDuration(elapsedSeconds)}
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5 dark:border-slate-800 dark:bg-slate-950">
+                <div className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  Số câu đã trả lời
+                </div>
+                <div className="text-base font-extrabold text-slate-900 dark:text-white">
+                  {answeredCount} / {sessionQuestions.length}
+                </div>
+              </div>
+            </div>
+
+            {unansweredCount > 0 || flaggedCount > 0 ? (
+              <div className="mt-4 space-y-1.5 rounded-2xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200">
+                <div className="flex items-center gap-1.5 font-bold">
+                  <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                  Lưu ý trước khi nộp bài:
+                </div>
+                {unansweredCount > 0 && (
+                  <p>
+                    • Vẫn còn <strong>{unansweredCount}</strong> câu chưa chọn đáp án.
+                  </p>
+                )}
+                {flaggedCount > 0 && (
+                  <p className="flex items-center gap-1">
+                    <Flag className="h-3 w-3 shrink-0 text-amber-600 dark:text-amber-400" />
+                    <span>
+                      Có <strong>{flaggedCount}</strong> câu đang gắn cờ xem lại.
+                    </span>
+                  </p>
+                )}
+              </div>
+            ) : (
+              <div className="mt-4 flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs font-medium text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-200">
+                <Check className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                <span>
+                  Bạn đã hoàn thành toàn bộ {sessionQuestions.length} câu hỏi và không còn câu gắn cờ.
+                </span>
+              </div>
+            )}
+
+            <div className="mt-5 flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                onClick={handleReviewFromModal}
+                className="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800"
+              >
+                Xem lại bài
+              </button>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={submitQuiz}
+                className="inline-flex items-center justify-center rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-60"
+              >
+                Nộp bài luôn
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>
