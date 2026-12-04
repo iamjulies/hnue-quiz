@@ -23,6 +23,12 @@
     color: inherit;
   }
 
+  .dark select option,
+  .dark select optgroup {
+    background-color: #020617;
+    color: #f1f5f9;
+  }
+
   code, pre {
     font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   }
