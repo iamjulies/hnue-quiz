@@ -1,0 +1,68 @@
+export interface PrintWithKatexReadyOptions {
+  /** Tên file PDF gợi ý (trình duyệt lấy từ document.title). */
+  fileTitle: string;
+  /** Gọi trước khi chờ font (bật vùng in off-screen / trạng thái loading). */
+  onBefore?: () => void;
+  /** Gọi khi kết thúc in hoặc có lỗi (tắt vùng in / trạng thái loading). */
+  onAfter?: () => void;
+}
+
+const INVALID_FILENAME_CHARS = /[/\\:*?"<>|]/g;
+
+export function sanitizeFileTitle(raw: string): string {
+  return raw.replace(INVALID_FILENAME_CHARS, '').replace(/\s+/g, ' ').trim();
+}
+
+function nextFrame(): Promise<void> {
+  return new Promise((resolve) => window.requestAnimationFrame(() => resolve()));
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
+/**
+ * Chờ font KaTeX sẵn sàng rồi mới mở hộp thoại in, đồng thời đổi tạm document.title
+ * để trình duyệt điền tên file PDF chuẩn; khôi phục tiêu đề khi in xong.
+ */
+export async function printWithKatexReady(options: PrintWithKatexReadyOptions): Promise<void> {
+  const { fileTitle, onBefore, onAfter } = options;
+  const previousTitle = document.title;
+  let cleanedUp = false;
+
+  const cleanup = () => {
+    if (cleanedUp) return;
+    cleanedUp = true;
+    window.removeEventListener('afterprint', cleanup);
+    document.title = previousTitle;
+    onAfter?.();
+  };
+
+  window.addEventListener('afterprint', cleanup);
+
+  try {
+    onBefore?.();
+
+    // Cho React render vùng in off-screen trước khi ép tải font.
+    await nextFrame();
+    await nextFrame();
+
+    if ('fonts' in document) {
+      await Promise.allSettled([
+        document.fonts.load('12pt KaTeX_Main'),
+        document.fonts.load('12pt KaTeX_Math'),
+      ]);
+      await document.fonts.ready;
+    }
+
+    await nextFrame();
+    await delay(150);
+
+    document.title = sanitizeFileTitle(fileTitle) || previousTitle;
+    window.print();
+  } finally {
+    // window.print() chặn đến khi hộp thoại đóng ở hầu hết trình duyệt;
+    // afterprint là lớp dự phòng cho các trình duyệt in bất đồng bộ.
+    cleanup();
+  }
+}

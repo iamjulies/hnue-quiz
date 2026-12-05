@@ -15,6 +15,7 @@ import {
   Loader2,
   Pencil,
   Plus,
+  Printer,
   Search,
   Sparkles,
   Trash2,
@@ -38,6 +39,7 @@ import {
 } from '../lib/courses';
 import { getCourseColor } from '../lib/courseColors';
 import { normalizeVietnamese } from '../lib/vietnamese';
+import { printWithKatexReady, sanitizeFileTitle } from '../lib/print';
 import {
   EDGE_UPLOAD_BINARY_LIMIT_BYTES,
   formatFileSize,
@@ -65,6 +67,7 @@ export const NotesPage: React.FC = () => {
   const [notes, setNotes] = useState<StudyNote[]>(() => initialNotesCache?.data ?? []);
   const [selectedCourseId, setSelectedCourseId] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [preparingPrint, setPreparingPrint] = useState(false);
   const [activeNote, setActiveNote] = useState<StudyNote | null>(() => {
     const cached = initialNotesCache?.data;
     if (!cached?.length) return null;
@@ -134,7 +137,7 @@ export const NotesPage: React.FC = () => {
       async () => {
         const { data, error } = await supabase
           .from('study_notes')
-          .select('*, course:courses(*), author:profiles(id, full_name, student_class)')
+          .select('*, course:courses(*), author:profiles(id, full_name, student_class, school)')
           .order('is_official', { ascending: false })
           .order('created_at', { ascending: false });
         if (error) throw error;
@@ -346,7 +349,7 @@ export const NotesPage: React.FC = () => {
           updated_at: new Date().toISOString(),
         })
         .eq('id', editingNoteId)
-        .select('*, course:courses(*), author:profiles(id, full_name, student_class)')
+        .select('*, course:courses(*), author:profiles(id, full_name, student_class, school)')
         .single();
 
       setSaving(false);
@@ -373,7 +376,7 @@ export const NotesPage: React.FC = () => {
         author_id: user.id,
         is_official: false,
       })
-      .select('*, course:courses(*), author:profiles(id, full_name, student_class)')
+      .select('*, course:courses(*), author:profiles(id, full_name, student_class, school)')
       .single();
 
     setSaving(false);
@@ -403,8 +406,31 @@ export const NotesPage: React.FC = () => {
     }
   };
 
+  const handlePrintNote = async () => {
+    if (!activeNote || preparingPrint) return;
+    const coursePart = sanitizeFileTitle(activeNote.course?.name || 'Tong hop') || 'Tong hop';
+    const titlePart = sanitizeFileTitle(activeNote.title) || 'Bai tom tat';
+    await printWithKatexReady({
+      fileTitle: `HNUE Quiz - Lý thuyết - ${coursePart} - ${titlePart}`,
+      onBefore: () => setPreparingPrint(true),
+      onAfter: () => setPreparingPrint(false),
+    });
+  };
+
+  const printSchoolLabel = activeNote?.is_official
+    ? 'Trường Đại học Sư phạm Hà Nội'
+    : activeNote?.author?.school?.trim() || 'Trường Đại học Sư phạm Hà Nội';
+  const printUpdatedAt = activeNote
+    ? new Date(activeNote.updated_at || activeNote.created_at).toLocaleDateString('vi-VN', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+      })
+    : '';
+
   return (
-    <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6">
+    <>
+    <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 print:hidden sm:px-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-extrabold text-slate-900 dark:text-white">
@@ -901,6 +927,19 @@ export const NotesPage: React.FC = () => {
                 </div>
 
                 <div className="flex shrink-0 flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handlePrintNote}
+                    disabled={preparingPrint}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-100 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800"
+                  >
+                    {preparingPrint ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Printer className="h-3.5 w-3.5" />
+                    )}
+                    {preparingPrint ? 'Đang tải font in...' : 'In / Xuất PDF'}
+                  </button>
                   <Link
                     to={activeNote.course_id ? `/courses/${activeNote.course_id}` : '/courses'}
                     className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-700"
@@ -946,5 +985,41 @@ export const NotesPage: React.FC = () => {
         </div>
       </div>
     </div>
+
+    {/* Printable note sheet: rendered off-screen while preparing so KaTeX fonts load; visible only on print */}
+    {activeNote && (
+      <div
+        className={`print-note-sheet ${
+          preparingPrint
+            ? 'fixed top-0 -left-[9999px] opacity-0 pointer-events-none print:static print:left-0 print:opacity-100 print:block'
+            : 'hidden print:block'
+        }`}
+      >
+        <header className="mb-5 grid grid-cols-2 items-start gap-6 border-b-2 border-black pb-3">
+          <div className="text-left">
+            <h1 className="text-[14pt] font-bold leading-snug">{activeNote.title}</h1>
+          </div>
+          <div className="text-center">
+            <div className="font-bold uppercase leading-snug">{printSchoolLabel}</div>
+            <div className="mt-0.5 text-[11pt]">
+              Học phần:{' '}
+              <strong>
+                {activeNote.course
+                  ? `${activeNote.course.code} — ${activeNote.course.name}`
+                  : 'Tổng hợp'}
+              </strong>
+            </div>
+            <div className="mt-0.5 text-[11pt] italic">Cập nhật: {printUpdatedAt}</div>
+          </div>
+        </header>
+
+        <MathChemRenderer content={activeNote.content} />
+
+        <p className="mt-8 text-center italic print:break-inside-avoid">
+          Tài liệu tóm tắt chỉ mang tính tham khảo, cần đối chiếu với giáo trình và bài giảng chính thức.
+        </p>
+      </div>
+    )}
+    </>
   );
 };

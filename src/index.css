@@ -187,7 +187,8 @@
     color-scheme: light !important;
   }
 
-  .print-exam-sheet {
+  .print-exam-sheet,
+  .print-note-sheet {
     position: static !important;
     left: 0 !important;
     opacity: 1 !important;
@@ -199,27 +200,53 @@
     background: #ffffff !important;
   }
 
-  .print-exam-sheet .katex {
+  .print-exam-sheet .katex,
+  .print-note-sheet .katex {
     font-size: 1.05em !important;
     color: #000000;
   }
 
-  .print-exam-sheet .katex .katex-mathml {
+  .print-exam-sheet .katex .katex-mathml,
+  .print-note-sheet .katex .katex-mathml {
     display: none !important;
   }
 
-  .print-exam-sheet .katex-display {
+  .print-exam-sheet .katex-display,
+  .print-note-sheet .katex-display {
     background-color: transparent !important;
     padding: 0.25rem 0 !important;
     margin: 0.4rem 0 !important;
   }
 
-  .print-exam-sheet .chem-prose p {
+  .print-exam-sheet .chem-prose p,
+  .print-note-sheet .chem-prose p {
     line-height: 1.5 !important;
     margin: 0.2rem 0 !important;
   }
 
-  .print-exam-sheet .chem-prose th {
+  .print-exam-sheet .chem-prose th,
+  .print-note-sheet .chem-prose th {
     background-color: #f8fafc !important;
+  }
+
+  /* Study note sheet: force light table borders and keep blocks intact across pages */
+  .print-note-sheet .chem-prose th,
+  .print-note-sheet .chem-prose td {
+    border-color: #94a3b8 !important;
+  }
+
+  .print-note-sheet table,
+  .print-note-sheet .katex-display,
+  .print-note-sheet h2,
+  .print-note-sheet h3 {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .print-note-sheet h1,
+  .print-note-sheet h2,
+  .print-note-sheet h3 {
+    break-after: avoid;
+    page-break-after: avoid;
   }
 }

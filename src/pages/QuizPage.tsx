@@ -43,6 +43,7 @@ import { formatProfileAffiliation } from '../lib/profile';
 import { useQuizSession } from '../lib/quizSession';
 import { getGuestWrongQuestionIds, saveGuestAttempt } from '../lib/guestStorage';
 import { launchCelebrationFireworks } from '../lib/celebration';
+import { printWithKatexReady, sanitizeFileTitle } from '../lib/print';
 import type { Attempt, Question, Quiz, QuizMode, QuizRating } from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
 import {
@@ -215,7 +216,6 @@ export const QuizPage: React.FC = () => {
   const [printIncludeAnswers, setPrintIncludeAnswers] = useState(false);
   const [preparingPrint, setPreparingPrint] = useState(false);
   const printMenuRef = useRef<HTMLDivElement | null>(null);
-  const prevPrintTitleRef = useRef<string | null>(null);
   const wasHiddenRef = useRef(false);
 
   // Highlighting state (per session)
@@ -838,70 +838,20 @@ export const QuizPage: React.FC = () => {
     }
   };
 
-  useEffect(() => {
-    const restoreAfterPrint = () => {
-      if (prevPrintTitleRef.current !== null) {
-        document.title = prevPrintTitleRef.current;
-        prevPrintTitleRef.current = null;
-      }
-      setPreparingPrint(false);
-    };
-    window.addEventListener('afterprint', restoreAfterPrint);
-    return () => {
-      window.removeEventListener('afterprint', restoreAfterPrint);
-      if (prevPrintTitleRef.current !== null) {
-        document.title = prevPrintTitleRef.current;
-        prevPrintTitleRef.current = null;
-      }
-    };
-  }, []);
-
   const handlePrintExam = async (includeAnswers: boolean) => {
     if (preparingPrint || !quiz) return;
     setPrintIncludeAnswers(includeAnswers);
     setShowPrintMenu(false);
-    setPreparingPrint(true);
 
-    try {
-      await new Promise<void>((resolve) => {
-        window.requestAnimationFrame(() => {
-          window.requestAnimationFrame(() => resolve());
-        });
-      });
+    const sanitizePart = (val: string) => sanitizeFileTitle(val);
+    const coursePart = sanitizePart(quiz.course?.name || 'Tong hop') || 'Tong hop';
+    const codePart = sanitizePart(quiz.share_code || quiz.id) || 'DE';
 
-      if ('fonts' in document) {
-        await Promise.allSettled([
-          document.fonts.load('12pt KaTeX_Main'),
-          document.fonts.load('12pt KaTeX_Math'),
-        ]);
-        await document.fonts.ready;
-      }
-
-      await new Promise<void>((resolve) => {
-        window.requestAnimationFrame(() => {
-          window.setTimeout(() => resolve(), 150);
-        });
-      });
-
-      if (prevPrintTitleRef.current === null) {
-        prevPrintTitleRef.current = document.title;
-      }
-      const sanitizePart = (val: string) =>
-        val.replace(/[/\\:*?"<>|]/g, '').replace(/\s+/g, ' ').trim();
-      const coursePart = sanitizePart(quiz.course?.name || 'Tong hop') || 'Tong hop';
-      const codePart = sanitizePart(quiz.share_code || quiz.id) || 'DE';
-      document.title = `HNUE Quiz - ${coursePart} - ${codePart}`;
-
-      window.print();
-    } catch (err) {
-      if (prevPrintTitleRef.current !== null) {
-        document.title = prevPrintTitleRef.current;
-        prevPrintTitleRef.current = null;
-      }
-      throw err;
-    } finally {
-      setPreparingPrint(false);
-    }
+    await printWithKatexReady({
+      fileTitle: `HNUE Quiz - ${coursePart} - ${codePart}`,
+      onBefore: () => setPreparingPrint(true),
+      onAfter: () => setPreparingPrint(false),
+    });
   };
 
   const handleSubmitReport = async (questionId: string) => {
