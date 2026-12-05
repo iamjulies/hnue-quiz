@@ -44,6 +44,79 @@ export interface AttachedBinaryFile {
   base64: string;
 }
 
+export type EnglishPartKey = 'pet_part1' | 'pet_part3' | 'pet_part5' | 'vocab_grammar';
+export type EnglishPartsSelection = Partial<Record<EnglishPartKey, number>>;
+
+export const DEFAULT_ENGLISH_PARTS: Required<EnglishPartsSelection> = {
+  pet_part1: 5,
+  pet_part3: 5,
+  pet_part5: 6,
+  vocab_grammar: 10,
+};
+
+export const ENGLISH_PART_CONFIGS: Array<{
+  key: EnglishPartKey;
+  shortTitle: string;
+  label: string;
+  hint: string;
+  defaultCount: number;
+  maxCount: number;
+}> = [
+  {
+    key: 'pet_part1',
+    shortTitle: 'PET Part 1',
+    label: 'PET Part 1 (Short Texts / Notices / Emails)',
+    hint: 'Văn bản ngắn 30–60 từ trong passage (biển báo, tin nhắn, email) hỏi ý nghĩa/mục đích.',
+    defaultCount: 5,
+    maxCount: 20,
+  },
+  {
+    key: 'pet_part3',
+    shortTitle: 'PET Part 3',
+    label: 'PET Part 3 (Reading Comprehension)',
+    hint: 'Đoạn văn 220–320 từ dùng chung passage cho nhóm câu đọc hiểu sâu.',
+    defaultCount: 5,
+    maxCount: 20,
+  },
+  {
+    key: 'pet_part5',
+    shortTitle: 'PET Part 5',
+    label: 'PET Part 5 (4-option Multiple-Choice Cloze)',
+    hint: 'Đoạn văn 130–180 từ có chỗ trống (1), (2), (3)... trong passage; 4 đáp án cùng từ loại.',
+    defaultCount: 6,
+    maxCount: 20,
+  },
+  {
+    key: 'vocab_grammar',
+    shortTitle: 'Vocab & Grammar',
+    label: 'Vocabulary & Grammar in Context (Destination B1)',
+    hint: 'Câu hỏi đơn lẻ (passage trống) luyện từ vựng, collocations & ngữ pháp theo Unit.',
+    defaultCount: 10,
+    maxCount: 30,
+  },
+];
+
+export function sanitizeEnglishParts(raw?: unknown): EnglishPartsSelection {
+  if (!raw || typeof raw !== 'object') return {};
+  const input = raw as Record<string, unknown>;
+  const cleaned: EnglishPartsSelection = {};
+  for (const cfg of ENGLISH_PART_CONFIGS) {
+    const val = Number(input[cfg.key]);
+    if (Number.isFinite(val) && val >= 1) {
+      cleaned[cfg.key] = Math.min(cfg.maxCount, Math.max(1, Math.round(val)));
+    }
+  }
+  return cleaned;
+}
+
+export function getEnglishPartsTotal(parts?: EnglishPartsSelection): number {
+  if (!parts) return 0;
+  return ENGLISH_PART_CONFIGS.reduce((sum, cfg) => {
+    const val = Number(parts[cfg.key]);
+    return Number.isFinite(val) && val > 0 ? sum + Math.round(val) : sum;
+  }, 0);
+}
+
 export type EnglishFocus =
   | 'mixed_pet'
   | 'pet_part1'
@@ -88,6 +161,7 @@ export interface GenerateQuizParams {
   courseCode?: string;
   courseCategory?: string;
   topic: string;
+  englishParts?: EnglishPartsSelection;
   englishFocus?: EnglishFocus;
   textContent?: string;
   files?: AttachedBinaryFile[];
@@ -285,10 +359,95 @@ function getEnglishFocusLines(englishFocus: EnglishFocus = 'mixed_pet'): string[
   }
 }
 
+function buildEnglishPartsSummary(parts: EnglishPartsSelection): string {
+  const segments: string[] = [];
+  if (parts.pet_part1) {
+    segments.push(`${parts.pet_part1} câu PET Part 1 (Short Texts/Emails)`);
+  }
+  if (parts.pet_part3) {
+    segments.push(
+      `${parts.pet_part3} câu PET Part 3 (Reading Comprehension${
+        parts.pet_part3 > 6 ? ' - 2 bài đọc' : ' - 1 bài đọc'
+      })`,
+    );
+  }
+  if (parts.pet_part5) {
+    segments.push(
+      `${parts.pet_part5} câu PET Part 5 (${
+        parts.pet_part5 > 8
+          ? `chia 2 đoạn Cloze, tổng ${parts.pet_part5} chỗ trống`
+          : `1 đoạn Cloze ${parts.pet_part5} chỗ trống`
+      })`,
+    );
+  }
+  if (parts.vocab_grammar) {
+    segments.push(`${parts.vocab_grammar} câu Vocabulary & Grammar in Context (Destination B1)`);
+  }
+  return segments.join(' + ');
+}
+
+function getEnglishPartsPromptLines(parts: EnglishPartsSelection): string[] {
+  const activeCount = getEnglishPartsTotal(parts);
+  const unselectedLabels: string[] = [];
+  if (!parts.pet_part1) unselectedLabels.push('PET Part 1');
+  if (!parts.pet_part3) unselectedLabels.push('PET Part 3');
+  if (!parts.pet_part5) unselectedLabels.push('PET Part 5 Cloze');
+  if (!parts.vocab_grammar) unselectedLabels.push('Vocabulary & Grammar đơn lẻ');
+
+  const lines: string[] = [
+    `- PHÂN BỔ CHÍNH XÁC THEO TỪNG PHẦN (BẮT BUỘC ĐỦ ${activeCount} CÂU):`,
+  ];
+
+  if (parts.pet_part1) {
+    lines.push(
+      `  1) PET Part 1 — ĐÚNG ${parts.pet_part1} CÂU (Short Texts / Notices / Emails):`,
+      '     * Mỗi câu là 1 văn bản ngắn độc lập (biển báo, thông báo, tin nhắn, ghi chú hoặc email ngắn dài 30–60 từ) đặt nguyên văn vào "passage".',
+      '     * "content" hỏi thông điệp, mục đích hoặc yêu cầu của văn bản (VD: "What does this notice say?", "Why did Mark write this email?"); 4 options diễn đạt lại ý nghĩa (paraphrase), tránh lặp nguyên văn từ khóa.',
+    );
+  }
+  if (parts.pet_part3) {
+    lines.push(
+      `  2) PET Part 3 — ĐÚNG ${parts.pet_part3} CÂU (Reading Comprehension):`,
+      `     * Biên soạn bài đọc hoàn chỉnh dài 220–320 từ (${
+        parts.pet_part3 > 6
+          ? `chia thành 2 bài đọc, tổng cộng đúng ${parts.pet_part3} câu`
+          : `1 bài đọc dùng chung cho cả ${parts.pet_part3} câu liên tiếp`
+      }) và gán nguyên văn bài đọc GIỐNG HỆT NHAU từng ký tự vào trường "passage" của từng câu trong nhóm.`,
+      "     * Câu hỏi kiểm tra đúng kỹ năng PET Part 3: detail (paraphrased), writer's attitude/purpose, inference và main idea.",
+    );
+  }
+  if (parts.pet_part5) {
+    lines.push(
+      `  3) PET Part 5 — ĐÚNG ${parts.pet_part5} CÂU (4-option Multiple-Choice Cloze):`,
+      `     * Biên soạn đoạn văn hoàn chỉnh dài 130–180 từ có các chỗ trống đánh số (1), (2), (3)... (${
+        parts.pet_part5 > 8
+          ? `chia 2 đoạn văn, mỗi đoạn 5–6 chỗ trống, tổng cộng đúng ${parts.pet_part5} chỗ trống`
+          : `1 đoạn văn có đúng ${parts.pet_part5} chỗ trống tương ứng ${parts.pet_part5} câu`
+      }) và gán nguyên văn đoạn văn GIỐNG HỆT NHAU từng ký tự vào "passage" của các câu trong nhóm.`,
+      '     * "content" chỉ rõ vị trí chỗ trống (VD: "Question (1): Choose the word that best fits gap (1)."); 4 options BẮT BUỘC cùng từ loại và hợp ngữ pháp chỗ trống, kiểm tra collocations, phrasal verbs, prepositions, linking words.',
+    );
+  }
+  if (parts.vocab_grammar) {
+    lines.push(
+      `  4) Vocabulary & Grammar in Context — ĐÚNG ${parts.vocab_grammar} CÂU (Destination B1 / PET):`,
+      '     * Để "passage": "" cho toàn bộ nhóm câu này (mỗi câu là 1 câu đơn/ngữ cảnh ngắn độc lập có chỗ trống _____ hoặc hỏi cách dùng tương đương).',
+      '     * Bám sát từ vựng, collocations, phrasal verbs, word formation, thì động từ, câu điều kiện, bị động, mệnh đề quan hệ trong tài liệu; 4 options cùng cấu trúc/từ loại, độ dài tương đương.',
+    );
+  }
+  if (unselectedLabels.length > 0) {
+    lines.push(
+      `- TUYỆT ĐỐI KHÔNG tạo các dạng không được chọn: ${unselectedLabels.join(', ')}.`,
+    );
+  }
+
+  return lines;
+}
+
 function getProfilePromptSection(
   profile: PromptProfile,
   courseLabel: string,
   englishFocus?: EnglishFocus,
+  englishParts?: EnglishPartsSelection,
 ): string[] {
   switch (profile) {
     case 'chemistry':
@@ -304,12 +463,16 @@ function getProfilePromptSection(
         '- Mọi công thức toán, ma trận, tích phân, xác suất-thống kê viết bằng LaTeX chuẩn trong $...$ hoặc $$...$$ (VD: $\\frac{a}{b}$, $\\int_a^b f(x)\\,dx$, $\\sigma^2$); đoạn mã/cú pháp ngắn đặt trong backticks `...`.',
         '- Tạo phương án nhiễu từ các lỗi sai tính toán hoặc tư duy thuật toán thường gặp (sai dấu, thiếu điều kiện biên, nhầm chỉ số/độ phức tạp, sai công thức biến đổi) và giữ cùng định dạng biểu diễn ở cả 4 phương án.',
       ];
-    case 'english':
+    case 'english': {
+      const hasCustomParts = getEnglishPartsTotal(englishParts) > 0;
       return [
         'ĐẶC THÙ TIẾNG ANH CHUẨN CAMBRIDGE B1 PRELIMINARY (PET) & DESTINATION B1 (BẮT BUỘC):',
         '- Toàn bộ "passage" (nếu có), "content" và 4 "options" viết 100% bằng Tiếng Anh tự nhiên chuẩn CEFR A2–B1 (British/International English). Riêng "explanation" viết bằng Tiếng Việt ngắn gọn, chỉ rõ từ vựng/collocation/cấu trúc ngữ pháp hoặc dẫn chứng trong đoạn văn.',
-        ...getEnglishFocusLines(englishFocus),
+        ...(hasCustomParts
+          ? getEnglishPartsPromptLines(englishParts!)
+          : getEnglishFocusLines(englishFocus)),
       ];
+    }
     case 'politics_law':
       return [
         'ĐẶC THÙ LÝ LUẬN CHÍNH TRỊ / PHÁP LUẬT / GDQP (BẮT BUỘC):',
@@ -341,6 +504,12 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
 
   const courseLabel = params.courseName?.trim() || 'Học phần đại học';
   const profile = detectPromptProfile(courseLabel, params.topic, params);
+  const sanitizedParts = sanitizeEnglishParts(params.englishParts);
+  const partsTotal = getEnglishPartsTotal(sanitizedParts);
+  const effectiveCount =
+    profile === 'english' && partsTotal > 0 ? partsTotal : params.questionCount;
+  const englishBreakdown =
+    profile === 'english' && partsTotal > 0 ? buildEnglishPartsSummary(sanitizedParts) : '';
 
   const coreRules =
     profile === 'english'
@@ -366,14 +535,16 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
   const lines = [
     `Bạn là giảng viên đại học giàu kinh nghiệm, chuyên sâu về học phần: ${courseLabel}.`,
     profile === 'english'
-      ? `Hãy biên soạn đúng ${params.questionCount} câu hỏi trắc nghiệm khách quan (4 lựa chọn A, B, C, D, chỉ 1 đáp án đúng) theo form Cambridge B1 Preliminary (PET).`
-      : `Hãy biên soạn đúng ${params.questionCount} câu hỏi trắc nghiệm khách quan (4 lựa chọn A, B, C, D, chỉ 1 đáp án đúng) bằng tiếng Việt học thuật chuẩn xác.`,
+      ? englishBreakdown
+        ? `Hãy biên soạn đúng ${effectiveCount} câu hỏi trắc nghiệm khách quan (4 lựa chọn A, B, C, D, chỉ 1 đáp án đúng theo form Cambridge B1 Preliminary PET) gồm: ${englishBreakdown}.`
+        : `Hãy biên soạn đúng ${effectiveCount} câu hỏi trắc nghiệm khách quan (4 lựa chọn A, B, C, D, chỉ 1 đáp án đúng) theo form Cambridge B1 Preliminary (PET).`
+      : `Hãy biên soạn đúng ${effectiveCount} câu hỏi trắc nghiệm khách quan (4 lựa chọn A, B, C, D, chỉ 1 đáp án đúng) bằng tiếng Việt học thuật chuẩn xác.`,
     params.topic ? `Chủ đề trọng tâm: ${params.topic}.` : '',
-    buildDifficultyPromptLine(params.difficulty, params.questionCount),
+    buildDifficultyPromptLine(params.difficulty, effectiveCount),
     hasSourceMaterial
       ? 'BÁM SÁT TÀI LIỆU (BẮT BUỘC): Bám sát tuyệt đối nội dung trong tệp đính kèm/văn bản được cung cấp; ưu tiên số liệu, định nghĩa, định lý và lập luận trong tài liệu, không bịa kiến thức ngoài luồng.'
       : '',
-    ...getProfilePromptSection(profile, courseLabel, params.englishFocus),
+    ...getProfilePromptSection(profile, courseLabel, params.englishFocus, sanitizedParts),
     ...coreRules,
     'Trả về JSON hợp lệ theo schema được yêu cầu.',
   ];

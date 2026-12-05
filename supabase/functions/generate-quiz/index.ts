@@ -87,6 +87,120 @@ function buildDifficultyPromptLine(difficulty: string, questionCount: number): s
   return `Mức độ: ${spec.promptLabel}. Phân bố bắt buộc (tổng ${total} câu): ${easyCount} câu "easy", ${mediumCount} câu "medium", ${hardCount} câu "hard" — hãy gán đúng trường "difficulty" ("easy" | "medium" | "hard") tương ứng cho từng câu theo đúng số lượng trên.`;
 }
 
+type EnglishPartKey = "pet_part1" | "pet_part3" | "pet_part5" | "vocab_grammar";
+type EnglishPartsSelection = Partial<Record<EnglishPartKey, number>>;
+
+const ENGLISH_PART_LIMITS: Record<EnglishPartKey, number> = {
+  pet_part1: 20,
+  pet_part3: 20,
+  pet_part5: 20,
+  vocab_grammar: 30,
+};
+
+function sanitizeEnglishParts(raw: unknown): EnglishPartsSelection {
+  if (!raw || typeof raw !== "object") return {};
+  const input = raw as Record<string, unknown>;
+  const cleaned: EnglishPartsSelection = {};
+  for (const key of Object.keys(ENGLISH_PART_LIMITS) as EnglishPartKey[]) {
+    const val = Number(input[key]);
+    if (Number.isFinite(val) && val >= 1) {
+      cleaned[key] = Math.min(ENGLISH_PART_LIMITS[key], Math.max(1, Math.round(val)));
+    }
+  }
+  return cleaned;
+}
+
+function getEnglishPartsTotal(parts: EnglishPartsSelection): number {
+  return (Object.keys(ENGLISH_PART_LIMITS) as EnglishPartKey[]).reduce((sum, key) => {
+    const val = Number(parts[key]);
+    return Number.isFinite(val) && val > 0 ? sum + Math.round(val) : sum;
+  }, 0);
+}
+
+function buildEnglishPartsSummary(parts: EnglishPartsSelection): string {
+  const segments: string[] = [];
+  if (parts.pet_part1) {
+    segments.push(`${parts.pet_part1} câu PET Part 1 (Short Texts/Emails)`);
+  }
+  if (parts.pet_part3) {
+    segments.push(
+      `${parts.pet_part3} câu PET Part 3 (Reading Comprehension${
+        parts.pet_part3 > 6 ? " - 2 bài đọc" : " - 1 bài đọc"
+      })`,
+    );
+  }
+  if (parts.pet_part5) {
+    segments.push(
+      `${parts.pet_part5} câu PET Part 5 (${
+        parts.pet_part5 > 8
+          ? `chia 2 đoạn Cloze, tổng ${parts.pet_part5} chỗ trống`
+          : `1 đoạn Cloze ${parts.pet_part5} chỗ trống`
+      })`,
+    );
+  }
+  if (parts.vocab_grammar) {
+    segments.push(`${parts.vocab_grammar} câu Vocabulary & Grammar in Context (Destination B1)`);
+  }
+  return segments.join(" + ");
+}
+
+function getEnglishPartsPromptLines(parts: EnglishPartsSelection): string[] {
+  const activeCount = getEnglishPartsTotal(parts);
+  const unselectedLabels: string[] = [];
+  if (!parts.pet_part1) unselectedLabels.push("PET Part 1");
+  if (!parts.pet_part3) unselectedLabels.push("PET Part 3");
+  if (!parts.pet_part5) unselectedLabels.push("PET Part 5 Cloze");
+  if (!parts.vocab_grammar) unselectedLabels.push("Vocabulary & Grammar đơn lẻ");
+
+  const lines: string[] = [
+    `- PHÂN BỔ CHÍNH XÁC THEO TỪNG PHẦN (BẮT BUỘC ĐỦ ${activeCount} CÂU):`,
+  ];
+
+  if (parts.pet_part1) {
+    lines.push(
+      `  1) PET Part 1 — ĐÚNG ${parts.pet_part1} CÂU (Short Texts / Notices / Emails):`,
+      '     * Mỗi câu là 1 văn bản ngắn độc lập (biển báo, thông báo, tin nhắn, ghi chú hoặc email ngắn dài 30–60 từ) đặt nguyên văn vào "passage".',
+      '     * "content" hỏi thông điệp, mục đích hoặc yêu cầu của văn bản (VD: "What does this notice say?", "Why did Mark write this email?"); 4 options diễn đạt lại ý nghĩa (paraphrase), tránh lặp nguyên văn từ khóa.',
+    );
+  }
+  if (parts.pet_part3) {
+    lines.push(
+      `  2) PET Part 3 — ĐÚNG ${parts.pet_part3} CÂU (Reading Comprehension):`,
+      `     * Biên soạn bài đọc hoàn chỉnh dài 220–320 từ (${
+        parts.pet_part3 > 6
+          ? `chia thành 2 bài đọc, tổng cộng đúng ${parts.pet_part3} câu`
+          : `1 bài đọc dùng chung cho cả ${parts.pet_part3} câu liên tiếp`
+      }) và gán nguyên văn bài đọc GIỐNG HỆT NHAU từng ký tự vào trường "passage" của từng câu trong nhóm.`,
+      "     * Câu hỏi kiểm tra đúng kỹ năng PET Part 3: detail (paraphrased), writer's attitude/purpose, inference và main idea.",
+    );
+  }
+  if (parts.pet_part5) {
+    lines.push(
+      `  3) PET Part 5 — ĐÚNG ${parts.pet_part5} CÂU (4-option Multiple-Choice Cloze):`,
+      `     * Biên soạn đoạn văn hoàn chỉnh dài 130–180 từ có các chỗ trống đánh số (1), (2), (3)... (${
+        parts.pet_part5 > 8
+          ? `chia 2 đoạn văn, mỗi đoạn 5–6 chỗ trống, tổng cộng đúng ${parts.pet_part5} chỗ trống`
+          : `1 đoạn văn có đúng ${parts.pet_part5} chỗ trống tương ứng ${parts.pet_part5} câu`
+      }) và gán nguyên văn đoạn văn GIỐNG HỆT NHAU từng ký tự vào "passage" của các câu trong nhóm.`,
+      '     * "content" chỉ rõ vị trí chỗ trống (VD: "Question (1): Choose the word that best fits gap (1)."); 4 options BẮT BUỘC cùng từ loại và hợp ngữ pháp chỗ trống, kiểm tra collocations, phrasal verbs, prepositions, linking words.',
+    );
+  }
+  if (parts.vocab_grammar) {
+    lines.push(
+      `  4) Vocabulary & Grammar in Context — ĐÚNG ${parts.vocab_grammar} CÂU (Destination B1 / PET):`,
+      '     * Để "passage": "" cho toàn bộ nhóm câu này (mỗi câu là 1 câu đơn/ngữ cảnh ngắn độc lập có chỗ trống _____ hoặc hỏi cách dùng tương đương).',
+      "     * Bám sát từ vựng, collocations, phrasal verbs, word formation, thì động từ, câu điều kiện, bị động, mệnh đề quan hệ trong tài liệu; 4 options cùng cấu trúc/từ loại, độ dài tương đương.",
+    );
+  }
+  if (unselectedLabels.length > 0) {
+    lines.push(
+      `- TUYỆT ĐỐI KHÔNG tạo các dạng không được chọn: ${unselectedLabels.join(", ")}.`,
+    );
+  }
+
+  return lines;
+}
+
 type EnglishFocus =
   | "mixed_pet"
   | "pet_part1"
@@ -195,6 +309,7 @@ function getProfilePromptSection(
   courseName: string,
   bs: string,
   englishFocus?: EnglishFocus,
+  englishParts?: EnglishPartsSelection,
 ): string[] {
   switch (profile) {
     case "chemistry":
@@ -210,12 +325,16 @@ function getProfilePromptSection(
         `- Mọi công thức toán, ma trận, tích phân, xác suất-thống kê viết bằng LaTeX chuẩn trong $...$ hoặc $$...$$ (VD: $${bs}frac{a}{b}$, $${bs}sigma^2$); đoạn mã/cú pháp ngắn đặt trong backticks.`,
         "- Tạo phương án nhiễu từ các lỗi sai tính toán hoặc tư duy thuật toán thường gặp (sai dấu, thiếu điều kiện biên, nhầm chỉ số/độ phức tạp, sai công thức biến đổi) và giữ cùng định dạng biểu diễn ở cả 4 phương án.",
       ];
-    case "english":
+    case "english": {
+      const hasCustomParts = englishParts ? getEnglishPartsTotal(englishParts) > 0 : false;
       return [
         "ĐẶC THÙ TIẾNG ANH CHUẨN CAMBRIDGE B1 PRELIMINARY (PET) & DESTINATION B1 (BẮT BUỘC):",
         "- Toàn bộ \"passage\" (nếu có), \"content\" và 4 \"options\" viết 100% bằng Tiếng Anh tự nhiên chuẩn CEFR A2–B1 (British/International English). Riêng \"explanation\" viết bằng Tiếng Việt ngắn gọn, chỉ rõ từ vựng/collocation/cấu trúc ngữ pháp hoặc dẫn chứng trong đoạn văn.",
-        ...getEnglishFocusLines(englishFocus),
+        ...(hasCustomParts
+          ? getEnglishPartsPromptLines(englishParts!)
+          : getEnglishFocusLines(englishFocus)),
       ];
+    }
     case "politics_law":
       return [
         "ĐẶC THÙ LÝ LUẬN CHÍNH TRỊ / PHÁP LUẬT / GDQP (BẮT BUỘC):",
@@ -356,6 +475,8 @@ Deno.serve(async (req: Request) => {
     const courseCategory = body.courseCategory ? String(body.courseCategory) : "";
     const topic = String(body.topic || "");
     const textContent = String(body.textContent || "");
+    const sanitizedParts = sanitizeEnglishParts(body.englishParts);
+    const partsTotal = getEnglishPartsTotal(sanitizedParts);
     const count = Math.min(40, Math.max(3, Number(body.questionCount || 10)));
     const difficulty = String(body.difficulty || "mixed");
     const rawFocus = String(body.englishFocus || "mixed_pet");
@@ -392,6 +513,9 @@ Deno.serve(async (req: Request) => {
       courseCategory,
       textContent,
     });
+    const effectiveCount = profile === "english" && partsTotal > 0 ? Math.min(90, partsTotal) : count;
+    const englishBreakdown =
+      profile === "english" && partsTotal > 0 ? buildEnglishPartsSummary(sanitizedParts) : "";
 
     const coreRules =
       profile === "english"
@@ -435,14 +559,16 @@ Deno.serve(async (req: Request) => {
         : [
             `Bạn là giảng viên đại học giàu kinh nghiệm, chuyên sâu về học phần: ${courseName}.`,
             profile === "english"
-              ? `Hãy biên soạn đúng ${count} câu hỏi trắc nghiệm khách quan (4 phương án A, B, C, D, chỉ 1 đáp án đúng) theo form Cambridge B1 Preliminary (PET).`
-              : `Hãy biên soạn đúng ${count} câu hỏi trắc nghiệm khách quan (4 phương án A, B, C, D, chỉ 1 đáp án đúng) bằng tiếng Việt học thuật chuẩn xác.`,
+              ? englishBreakdown
+                ? `Hãy biên soạn đúng ${effectiveCount} câu hỏi trắc nghiệm khách quan (4 phương án A, B, C, D, chỉ 1 đáp án đúng theo form Cambridge B1 Preliminary PET) gồm: ${englishBreakdown}.`
+                : `Hãy biên soạn đúng ${effectiveCount} câu hỏi trắc nghiệm khách quan (4 phương án A, B, C, D, chỉ 1 đáp án đúng) theo form Cambridge B1 Preliminary (PET).`
+              : `Hãy biên soạn đúng ${effectiveCount} câu hỏi trắc nghiệm khách quan (4 phương án A, B, C, D, chỉ 1 đáp án đúng) bằng tiếng Việt học thuật chuẩn xác.`,
             topic ? `Chủ đề trọng tâm: ${topic}.` : "",
-            buildDifficultyPromptLine(difficulty, count),
+            buildDifficultyPromptLine(difficulty, effectiveCount),
             hasSource
               ? "BÁM SÁT TÀI LIỆU (BẮT BUỘC): Bám sát tuyệt đối nội dung trong tệp đính kèm/văn bản được cung cấp; ưu tiên số liệu, định nghĩa, định lý và lập luận trong tài liệu, không bịa kiến thức ngoài luồng."
               : "",
-            ...getProfilePromptSection(profile, courseName, bs, englishFocus),
+            ...getProfilePromptSection(profile, courseName, bs, englishFocus, sanitizedParts),
             ...coreRules,
           ]
             .filter(Boolean)

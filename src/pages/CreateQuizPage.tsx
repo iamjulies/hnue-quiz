@@ -28,14 +28,18 @@ import { useAuth } from '../lib/auth';
 import { invalidateCache, loadSWR } from '../lib/cache';
 import {
   buildCopyPastePrompt,
+  DEFAULT_ENGLISH_PARTS,
   DIFFICULTY_OPTIONS,
-  ENGLISH_FOCUS_OPTIONS,
+  ENGLISH_PART_CONFIGS,
   generateQuizWithAI,
+  getEnglishPartsTotal,
   getPersonalGeminiKey,
   isEnglishContext,
   parseQuestionsFromRawJson,
   repairJsonWithAI,
-  type EnglishFocus,
+  sanitizeEnglishParts,
+  type EnglishPartKey,
+  type EnglishPartsSelection,
 } from '../lib/ai';
 import { getCourseColor } from '../lib/courseColors';
 import {
@@ -76,7 +80,7 @@ interface CreatePrefs {
   visibility: Visibility;
   shuffleQuestions: boolean;
   shuffleOptions: boolean;
-  englishFocus: EnglishFocus;
+  englishParts: EnglishPartsSelection;
 }
 
 interface CreateHistory {
@@ -102,7 +106,7 @@ const DEFAULT_CREATE_PREFS: CreatePrefs = {
   visibility: 'public',
   shuffleQuestions: true,
   shuffleOptions: true,
-  englishFocus: 'mixed_pet',
+  englishParts: { ...DEFAULT_ENGLISH_PARTS },
 };
 
 const DEFAULT_CREATE_HISTORY: CreateHistory = {
@@ -152,9 +156,11 @@ function loadCreatePrefs(): CreatePrefs {
     raw.visibility === 'public' || raw.visibility === 'unlisted' || raw.visibility === 'private'
       ? raw.visibility
       : DEFAULT_CREATE_PREFS.visibility;
-  const validEnglishFocus = ENGLISH_FOCUS_OPTIONS.some((o) => o.value === raw.englishFocus)
-    ? (raw.englishFocus as EnglishFocus)
-    : DEFAULT_CREATE_PREFS.englishFocus;
+  const sanitizedParts = sanitizeEnglishParts(raw.englishParts);
+  const validEnglishParts =
+    getEnglishPartsTotal(sanitizedParts) > 0
+      ? sanitizedParts
+      : { ...DEFAULT_ENGLISH_PARTS };
   const parsedTime = Number(raw.timeLimit);
   const parsedCount = Number(raw.questionCount);
 
@@ -174,7 +180,7 @@ function loadCreatePrefs(): CreatePrefs {
       typeof raw.shuffleOptions === 'boolean'
         ? raw.shuffleOptions
         : DEFAULT_CREATE_PREFS.shuffleOptions,
-    englishFocus: validEnglishFocus,
+    englishParts: validEnglishParts,
   };
 }
 
@@ -283,7 +289,9 @@ export const CreateQuizPage: React.FC = () => {
 
   // AI / Source input
   const [topic, setTopic] = useState(initialDraft.topic);
-  const [englishFocus, setEnglishFocus] = useState<EnglishFocus>(initialPrefs.englishFocus);
+  const [englishParts, setEnglishParts] = useState<EnglishPartsSelection>(
+    initialPrefs.englishParts,
+  );
   const [questionCount, setQuestionCount] = useState(initialPrefs.questionCount);
   const [difficulty, setDifficulty] = useState<'mixed' | Difficulty>(initialPrefs.difficulty);
   const [sourceText, setSourceText] = useState(initialDraft.sourceText);
@@ -339,7 +347,7 @@ export const CreateQuizPage: React.FC = () => {
       setTimeLimit(prefs.timeLimit);
       setShuffleQuestions(prefs.shuffleQuestions);
       setShuffleOptions(prefs.shuffleOptions);
-      setEnglishFocus(prefs.englishFocus);
+      setEnglishParts(prefs.englishParts);
       setQuestionCount(prefs.questionCount);
       setDifficulty(prefs.difficulty);
       setTitle(draft.title);
@@ -364,7 +372,7 @@ export const CreateQuizPage: React.FC = () => {
       visibility,
       shuffleQuestions,
       shuffleOptions,
-      englishFocus,
+      englishParts,
     } satisfies CreatePrefs);
   }, [
     isEditing,
@@ -376,7 +384,7 @@ export const CreateQuizPage: React.FC = () => {
     visibility,
     shuffleQuestions,
     shuffleOptions,
-    englishFocus,
+    englishParts,
   ]);
 
   useEffect(() => {
@@ -778,14 +786,14 @@ export const CreateQuizPage: React.FC = () => {
         courseCode: selectedCourse?.code,
         courseCategory: selectedCourse?.category,
         topic: topic.trim() || title.trim(),
-        englishFocus: isEnglishCourse ? englishFocus : undefined,
+        englishParts: isEnglishCourse ? englishParts : undefined,
         textContent: combinedTextContent,
         files: binaryFiles.map((f) => ({
           name: f.name,
           mimeType: f.mimeType,
           base64: f.base64!,
         })),
-        questionCount,
+        questionCount: isEnglishCourse ? englishTotalQuestions : questionCount,
         difficulty,
       });
 
@@ -809,15 +817,62 @@ export const CreateQuizPage: React.FC = () => {
     }
   };
 
+  const activeEnglishPartsCount = useMemo(
+    () =>
+      ENGLISH_PART_CONFIGS.filter((cfg) => {
+        const val = Number(englishParts[cfg.key]);
+        return Number.isFinite(val) && val > 0;
+      }).length,
+    [englishParts],
+  );
+
+  const englishTotalQuestions = useMemo(
+    () => Math.max(1, getEnglishPartsTotal(englishParts)),
+    [englishParts],
+  );
+
+  const handleToggleEnglishPart = (key: EnglishPartKey) => {
+    const cfg = ENGLISH_PART_CONFIGS.find((c) => c.key === key);
+    if (!cfg) return;
+    setEnglishParts((prev) => {
+      const current = Number(prev[key]);
+      const isActive = Number.isFinite(current) && current > 0;
+      if (isActive) {
+        const remainingCount = ENGLISH_PART_CONFIGS.filter((c) => {
+          if (c.key === key) return false;
+          const v = Number(prev[c.key]);
+          return Number.isFinite(v) && v > 0;
+        }).length;
+        if (remainingCount === 0) return prev;
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      }
+      return { ...prev, [key]: cfg.defaultCount };
+    });
+  };
+
+  const handleChangeEnglishPartCount = (key: EnglishPartKey, rawValue: number) => {
+    const cfg = ENGLISH_PART_CONFIGS.find((c) => c.key === key);
+    if (!cfg) return;
+    const clamped = Number.isFinite(rawValue)
+      ? Math.min(cfg.maxCount, Math.max(1, Math.round(rawValue)))
+      : 1;
+    setEnglishParts((prev) => ({
+      ...prev,
+      [key]: clamped,
+    }));
+  };
+
   const promptText = buildCopyPastePrompt({
     courseName: selectedCourseName,
     courseCode: selectedCourse?.code,
     courseCategory: selectedCourse?.category,
     topic: topic.trim() || title.trim() || selectedCourseName,
-    englishFocus: isEnglishCourse ? englishFocus : undefined,
+    englishParts: isEnglishCourse ? englishParts : undefined,
     textContent: combinedTextContent,
     attachedFileNames: binaryFiles.map((f) => f.name),
-    questionCount,
+    questionCount: isEnglishCourse ? englishTotalQuestions : questionCount,
     difficulty,
   });
 
@@ -1506,17 +1561,23 @@ export const CreateQuizPage: React.FC = () => {
                   />
                   {renderHistoryChips(history.topics, setTopic)}
                 </div>
-                <select
-                  value={questionCount}
-                  onChange={(e) => setQuestionCount(Number(e.target.value))}
-                  className="self-start rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
-                >
-                  {[5, 10, 15, 20, 30, 40].map((n) => (
-                    <option key={n} value={n}>
-                      {n} câu hỏi
-                    </option>
-                  ))}
-                </select>
+                {isEnglishCourse ? (
+                  <div className="inline-flex items-center justify-center self-start rounded-xl border border-sky-200 bg-sky-50 px-3.5 py-2 text-sm font-bold text-sky-800 dark:border-sky-800 dark:bg-sky-950/50 dark:text-sky-200">
+                    Tổng: {englishTotalQuestions} câu
+                  </div>
+                ) : (
+                  <select
+                    value={questionCount}
+                    onChange={(e) => setQuestionCount(Number(e.target.value))}
+                    className="self-start rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
+                  >
+                    {[5, 10, 15, 20, 30, 40].map((n) => (
+                      <option key={n} value={n}>
+                        {n} câu hỏi
+                      </option>
+                    ))}
+                  </select>
+                )}
                 <select
                   value={difficulty}
                   onChange={(e) => setDifficulty(e.target.value as 'mixed' | Difficulty)}
@@ -1531,35 +1592,99 @@ export const CreateQuizPage: React.FC = () => {
               </div>
 
               {isEnglishCourse && (
-                <div className="space-y-2 rounded-2xl border border-sky-200 bg-sky-50/70 p-4 dark:border-sky-900/60 dark:bg-sky-950/25">
+                <div className="space-y-3 rounded-2xl border border-sky-200 bg-sky-50/70 p-4 dark:border-sky-900/60 dark:bg-sky-950/25">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-sky-800 dark:text-sky-200">
                       <Sparkles className="h-3.5 w-3.5" />
                       Chế độ soạn đề Tiếng Anh chuẩn Cambridge B1 Preliminary (PET)
                     </span>
-                    <span className="rounded-full bg-sky-100 px-2.5 py-0.5 text-[11px] font-bold text-sky-700 dark:bg-sky-900/60 dark:text-sky-300">
-                      CEFR A2–B1 • Giải thích Tiếng Việt
-                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="rounded-full bg-indigo-600 px-2.5 py-0.5 text-[11px] font-bold text-white">
+                        Tổng: {englishTotalQuestions} câu
+                      </span>
+                      <span className="rounded-full bg-sky-100 px-2.5 py-0.5 text-[11px] font-bold text-sky-700 dark:bg-sky-900/60 dark:text-sky-300">
+                        CEFR A2–B1 • Giải thích Tiếng Việt
+                      </span>
+                    </div>
                   </div>
-                  <div className="space-y-1.5">
-                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                      Dạng bài / Kỹ năng
-                    </label>
-                    <select
-                      value={englishFocus}
-                      onChange={(e) => setEnglishFocus(e.target.value as EnglishFocus)}
-                      className="w-full rounded-xl border border-sky-200 bg-white px-3 py-2 text-xs font-medium text-slate-900 outline-none focus:border-sky-500 focus:bg-white sm:text-sm dark:border-sky-800 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
-                    >
-                      {ENGLISH_FOCUS_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
-                    <p className="text-[11px] text-sky-800/80 dark:text-sky-300/80">
-                      {ENGLISH_FOCUS_OPTIONS.find((opt) => opt.value === englishFocus)?.hint}
-                    </p>
+
+                  <div className="grid gap-2.5 sm:grid-cols-2">
+                    {ENGLISH_PART_CONFIGS.map((cfg) => {
+                      const rawCount = Number(englishParts[cfg.key]);
+                      const isEnabled = Number.isFinite(rawCount) && rawCount > 0;
+                      const isLastActive = isEnabled && activeEnglishPartsCount <= 1;
+
+                      return (
+                        <div
+                          key={cfg.key}
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => {
+                            if (!isLastActive) handleToggleEnglishPart(cfg.key);
+                          }}
+                          onKeyDown={(e) => {
+                            if ((e.key === 'Enter' || e.key === ' ') && !isLastActive) {
+                              e.preventDefault();
+                              handleToggleEnglishPart(cfg.key);
+                            }
+                          }}
+                          title={isLastActive ? 'Cần chọn ít nhất 1 dạng bài' : undefined}
+                          className={`flex cursor-pointer flex-col justify-between gap-2 rounded-xl border p-3 transition ${
+                            isEnabled
+                              ? 'border-sky-400 bg-white shadow-xs dark:border-sky-600 dark:bg-slate-900'
+                              : 'border-slate-200/90 bg-white/50 opacity-75 hover:opacity-100 dark:border-slate-800 dark:bg-slate-950/50'
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <span
+                                className={`flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded border text-[11px] transition ${
+                                  isEnabled
+                                    ? 'border-sky-600 bg-sky-600 text-white'
+                                    : 'border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-900'
+                                }`}
+                              >
+                                {isEnabled && <Check className="h-3 w-3 stroke-[3]" />}
+                              </span>
+                              <span className="text-xs font-extrabold text-slate-900 dark:text-white">
+                                {cfg.shortTitle}
+                              </span>
+                            </div>
+
+                            {isEnabled && (
+                              <div
+                                className="flex items-center gap-1"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <input
+                                  type="number"
+                                  min={1}
+                                  max={cfg.maxCount}
+                                  value={rawCount}
+                                  onChange={(e) =>
+                                    handleChangeEnglishPartCount(cfg.key, Number(e.target.value))
+                                  }
+                                  aria-label={`Số câu ${cfg.shortTitle}`}
+                                  className="w-14 rounded-lg border border-sky-300 bg-sky-50 px-2 py-1 text-center text-xs font-bold text-slate-900 outline-none focus:border-sky-500 focus:bg-white dark:border-sky-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
+                                />
+                                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                                  câu
+                                </span>
+                              </div>
+                            )}
+                          </div>
+
+                          <p className="text-[11px] leading-snug text-slate-500 dark:text-slate-400">
+                            {cfg.hint}
+                          </p>
+                        </div>
+                      );
+                    })}
                   </div>
+
+                  <p className="text-[11px] font-medium text-sky-800/85 dark:text-sky-300/85">
+                    Tick chọn một hoặc nhiều Part và điều chỉnh số câu từng phần (luôn giữ tối thiểu 1 mục).
+                  </p>
                 </div>
               )}
 
