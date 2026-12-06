@@ -1007,6 +1007,8 @@ export const CreateQuizPage: React.FC = () => {
 
     setError('');
     setSaving(true);
+    const cleanTitle = title.trim().normalize('NFC');
+    const cleanDescription = description.trim().normalize('NFC');
     try {
       let savedQuizId = quizId;
 
@@ -1015,8 +1017,8 @@ export const CreateQuizPage: React.FC = () => {
           .from('quizzes')
           .update({
             course_id: courseId || null,
-            title: title.trim(),
-            description: description.trim(),
+            title: cleanTitle,
+            description: cleanDescription,
             visibility,
             time_limit_minutes: timeLimit,
             shuffle_questions: shuffleQuestions,
@@ -1032,8 +1034,8 @@ export const CreateQuizPage: React.FC = () => {
           .from('quizzes')
           .insert({
             course_id: courseId || null,
-            title: title.trim(),
-            description: description.trim(),
+            title: cleanTitle,
+            description: cleanDescription,
             author_id: user.id,
             visibility,
             share_code: makeShareCode(),
@@ -1052,11 +1054,11 @@ export const CreateQuizPage: React.FC = () => {
 
       const rows = questions.map((q, idx) => ({
         quiz_id: savedQuizId!,
-        passage: q.passage?.trim() || '',
-        content: q.content.trim() || `Câu hỏi ${idx + 1}`,
-        options: q.options.map((o, oi) => o.trim() || `Phương án ${oi + 1}`),
+        passage: (q.passage?.trim() || '').normalize('NFC'),
+        content: (q.content.trim() || `Câu hỏi ${idx + 1}`).normalize('NFC'),
+        options: q.options.map((o, oi) => (o.trim() || `Phương án ${oi + 1}`).normalize('NFC')),
         correct_index: q.correct_index,
-        explanation: q.explanation.trim(),
+        explanation: q.explanation.trim().normalize('NFC'),
         difficulty: q.difficulty,
         order_index: idx,
       }));

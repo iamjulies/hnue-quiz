@@ -10,7 +10,7 @@ export interface PrintWithKatexReadyOptions {
 const INVALID_FILENAME_CHARS = /[/\\:*?"<>|]/g;
 
 export function sanitizeFileTitle(raw: string): string {
-  return raw.replace(INVALID_FILENAME_CHARS, '').replace(/\s+/g, ' ').trim();
+  return raw.normalize('NFC').replace(INVALID_FILENAME_CHARS, '').replace(/\s+/g, ' ').trim();
 }
 
 function nextFrame(): Promise<void> {
@@ -48,9 +48,16 @@ export async function printWithKatexReady(options: PrintWithKatexReadyOptions): 
     await nextFrame();
 
     if ('fonts' in document) {
+      const vnSample = 'Tiếng Việt phần tập đều 0123456789';
       await Promise.allSettled([
         document.fonts.load('12pt KaTeX_Main'),
         document.fonts.load('12pt KaTeX_Math'),
+        document.fonts.load('12pt "Noto Serif"', vnSample),
+        document.fonts.load('700 12pt "Noto Serif"', vnSample),
+        document.fonts.load('italic 12pt "Noto Serif"', vnSample),
+        document.fonts.load('12pt "Plus Jakarta Sans"', vnSample),
+        document.fonts.load('700 12pt "Plus Jakarta Sans"', vnSample),
+        document.fonts.load('12pt "IBM Plex Mono"', vnSample),
       ]);
       await document.fonts.ready;
     }

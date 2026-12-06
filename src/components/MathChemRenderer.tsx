@@ -16,9 +16,10 @@ export { stripCitationTags };
 export function normalizeMathAndChem(input: string): string {
   if (!input) return '';
 
+  // Normalize decomposed Unicode (NFD) to precomposed NFC so Vietnamese diacritics never detach
   // Normalize line endings, strip leaked [cite...] tags, and fix escaped newlines
   // Avoid touching LaTeX commands like \nu, \neq, \nabla, \newline or escaped \\n
-  const text = stripCitationTags(input)
+  const text = stripCitationTags(input.normalize('NFC'))
     .replace(/\r\n/g, '\n')
     .replace(/(^|[^\\])\\n(?![a-zA-Z])/g, '$1\n')
     .replace(/(^|[^\\])\\n(?![a-zA-Z])/g, '$1\n');

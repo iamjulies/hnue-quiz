@@ -334,9 +334,9 @@ export const NotesPage: React.FC = () => {
 
     setAiError('');
     setSaving(true);
-    const cleanTitle = stripCitationTags(title).trim();
-    const cleanSummary = stripCitationTags(summary).trim();
-    const cleanContent = stripCitationTags(content).trim();
+    const cleanTitle = stripCitationTags(title).trim().normalize('NFC');
+    const cleanSummary = stripCitationTags(summary).trim().normalize('NFC');
+    const cleanContent = stripCitationTags(content).trim().normalize('NFC');
 
     if (editingNoteId) {
       const { data, error } = await supabase
@@ -417,9 +417,11 @@ export const NotesPage: React.FC = () => {
     });
   };
 
-  const printSchoolLabel = activeNote?.is_official
-    ? 'Trường Đại học Sư phạm Hà Nội'
-    : activeNote?.author?.school?.trim() || 'Trường Đại học Sư phạm Hà Nội';
+  const printSchoolLabel = (
+    activeNote?.is_official
+      ? 'Trường Đại học Sư phạm Hà Nội'
+      : activeNote?.author?.school?.trim() || 'Trường Đại học Sư phạm Hà Nội'
+  ).normalize('NFC');
   const printUpdatedAt = activeNote
     ? new Date(activeNote.updated_at || activeNote.created_at).toLocaleDateString('vi-VN', {
         day: '2-digit',
@@ -999,7 +1001,7 @@ export const NotesPage: React.FC = () => {
         <header className="mb-5 grid grid-cols-2 items-start gap-6 border-b-2 border-black pb-3">
           <div className="text-left">
             <h1 className="study-note-label text-[14pt] font-bold leading-snug text-balance">
-              {activeNote.title}
+              {activeNote.title.normalize('NFC')}
             </h1>
           </div>
           <div className="text-center">
@@ -1007,9 +1009,10 @@ export const NotesPage: React.FC = () => {
             <div className="study-note-label mt-0.5 text-[11pt] text-balance">
               Học phần:{' '}
               <strong>
-                {activeNote.course
+                {(activeNote.course
                   ? `${activeNote.course.code} — ${activeNote.course.name}`
-                  : 'Tổng hợp'}
+                  : 'Tổng hợp'
+                ).normalize('NFC')}
               </strong>
             </div>
             <div className="study-note-label mt-0.5 text-[11pt] italic">

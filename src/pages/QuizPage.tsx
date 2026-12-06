@@ -1314,7 +1314,7 @@ export const QuizPage: React.FC = () => {
         <header className="mb-5 grid grid-cols-2 items-start gap-6 border-b-2 border-black pb-3">
           <div className="text-left">
             <h1 className="cambridge-title text-[14pt] font-bold uppercase leading-snug text-balance">
-              {quiz.title}
+              {quiz.title.normalize('NFC')}
             </h1>
             <div className="cambridge-label mt-1 text-[11pt]">
               <span className="font-bold">Mã đề: {quiz.share_code}</span> • Số câu:{' '}
@@ -1323,11 +1323,15 @@ export const QuizPage: React.FC = () => {
           </div>
 
           <div className="text-center">
-            <div className="cambridge-title font-bold uppercase leading-snug">{printSchoolLabel}</div>
+            <div className="cambridge-title font-bold uppercase leading-snug">
+              {printSchoolLabel.normalize('NFC')}
+            </div>
             <div className="cambridge-label mt-0.5 text-[11pt] text-balance">
               Học phần:{' '}
               <strong>
-                {quiz.course ? `${quiz.course.code} — ${quiz.course.name}` : 'Tổng hợp'}
+                {(quiz.course ? `${quiz.course.code} — ${quiz.course.name}` : 'Tổng hợp').normalize(
+                  'NFC',
+                )}
               </strong>
             </div>
             <div className="cambridge-label mt-0.5 text-[11pt] italic">
