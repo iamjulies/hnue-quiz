@@ -900,13 +900,13 @@ export const NotesPage: React.FC = () => {
               <div className="mb-4 flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-4 dark:border-slate-800">
                 <div className="min-w-0 flex-1">
                   <span
-                    className={`inline-block rounded-lg px-2.5 py-1 text-xs font-bold ${
+                    className={`study-note-label inline-block rounded-lg px-2.5 py-1 text-xs font-bold ${
                       getCourseColor(activeNote.course?.code, activeNote.course?.category).badge
                     }`}
                   >
                     {activeNote.course?.code} • {activeNote.course?.name}
                   </span>
-                  <h2 className="mt-1.5 text-xl font-extrabold text-slate-900 dark:text-white">
+                  <h2 className="study-note-label mt-1.5 text-xl font-extrabold text-slate-900 dark:text-white">
                     {activeNote.title}
                   </h2>
                   <p className="mt-1 text-xs text-slate-400">
@@ -972,7 +972,7 @@ export const NotesPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="text-sm text-slate-700 dark:text-slate-200">
+              <div className="study-note-prose text-sm text-slate-700 dark:text-slate-200">
                 <MathChemRenderer content={activeNote.content} />
               </div>
             </article>
@@ -997,11 +997,13 @@ export const NotesPage: React.FC = () => {
       >
         <header className="mb-5 grid grid-cols-2 items-start gap-6 border-b-2 border-black pb-3">
           <div className="text-left">
-            <h1 className="text-[14pt] font-bold leading-snug">{activeNote.title}</h1>
+            <h1 className="study-note-label text-[14pt] font-bold leading-snug text-balance">
+              {activeNote.title}
+            </h1>
           </div>
           <div className="text-center">
-            <div className="font-bold uppercase leading-snug">{printSchoolLabel}</div>
-            <div className="mt-0.5 text-[11pt]">
+            <div className="study-note-label font-bold uppercase leading-snug">{printSchoolLabel}</div>
+            <div className="study-note-label mt-0.5 text-[11pt] text-balance">
               Học phần:{' '}
               <strong>
                 {activeNote.course
@@ -1009,7 +1011,9 @@ export const NotesPage: React.FC = () => {
                   : 'Tổng hợp'}
               </strong>
             </div>
-            <div className="mt-0.5 text-[11pt] italic">Cập nhật: {printUpdatedAt}</div>
+            <div className="study-note-label mt-0.5 text-[11pt] italic">
+              Cập nhật: {printUpdatedAt}
+            </div>
           </div>
         </header>
 

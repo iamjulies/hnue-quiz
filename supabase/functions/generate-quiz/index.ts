@@ -159,7 +159,7 @@ function getEnglishPartsPromptLines(parts: EnglishPartsSelection): string[] {
   if (parts.pet_part1) {
     lines.push(
       `  1) PET Part 1 — ĐÚNG ${parts.pet_part1} CÂU (Short Texts / Notices / Emails):`,
-      '     * Mỗi câu là 1 văn bản ngắn độc lập (biển báo, thông báo, tin nhắn, ghi chú hoặc email ngắn dài 30–60 từ) đặt nguyên văn vào "passage".',
+      '     * Mỗi câu là 1 văn bản ngắn độc lập (biển báo, thông báo, tin nhắn, ghi chú hoặc email ngắn dài 30–60 từ) bọc trong blockquote Markdown (thêm `> ` ở đầu mỗi dòng trong "passage").',
       '     * "content" hỏi thông điệp, mục đích hoặc yêu cầu của văn bản (VD: "What does this notice say?", "Why did Mark write this email?"); 4 options diễn đạt lại ý nghĩa (paraphrase), tránh lặp nguyên văn từ khóa.',
     );
   }
@@ -271,7 +271,7 @@ function getEnglishFocusLines(englishFocus: EnglishFocus = "mixed_pet"): string[
     case "pet_part1":
       return [
         "- BẮT BUỘC 100% câu hỏi thuộc định dạng Cambridge B1 PET Part 1 (Short Texts / Notices / Emails), KHÔNG trộn các dạng khác:",
-        "  * Mỗi câu hỏi là một văn bản ngắn độc lập (biển báo, thông báo, tin nhắn, ghi chú hoặc email ngắn dài 30–60 từ) đặt nguyên văn vào trường \"passage\".",
+        "  * Mỗi câu hỏi là một văn bản ngắn độc lập (biển báo, thông báo, tin nhắn, ghi chú hoặc email ngắn dài 30–60 từ) bọc trong blockquote Markdown (thêm `> ` ở đầu mỗi dòng trong trường \"passage\").",
         "  * \"content\" hỏi thông điệp, mục đích hoặc yêu cầu của văn bản (VD: \"What does this notice say?\", \"Why did Mark write this email?\"); 4 options diễn đạt lại ý nghĩa (paraphrase), tránh lặp nguyên văn từ khóa.",
       ];
     case "pet_part3":

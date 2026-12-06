@@ -244,8 +244,18 @@ export type PromptProfile =
   | 'pedagogy_psych'
   | 'general';
 
-const ENGLISH_PROFILE_REGEX =
+export const ENGLISH_PROFILE_REGEX =
   /ti[eế]ng\s*anh|\benglish\b|\bcambridge\b|\bpet\b|\bb1\b|\btoeic\b|\bielts\b/i;
+
+export function isEnglishQuizContext(params: {
+  courseName?: string | null;
+  courseCode?: string | null;
+  title?: string | null;
+}): boolean {
+  const code = params.courseCode?.trim() || '';
+  const combined = `${params.courseName || ''} ${code} ${params.title || ''}`.trim();
+  return Boolean(code && /^ENGL/i.test(code)) || ENGLISH_PROFILE_REGEX.test(combined);
+}
 
 const PEDAGOGY_PROFILE_REGEX =
   /t[aâ]m\s*l[iíý]\s*h[oọ]c|gi[aá]o\s*d[uụ]c\s*h[oọ]c|giao\s*ti[eế]p\s*s[uư]\s*ph[aạ]m|l[yý]\s*lu[aậ]n\s*d[aạ]y\s*h[oọ]c|\bppdh\b|ph[uư][oơ]ng\s*ph[aá]p\s*d[aạ]y\s*h[oọ]c|d[aạ]y\s*h[oọ]c|đ[aá]nh\s*gi[aá]\s*(?:trong\s+)?gi[aá]o\s*d[uụ]c|ch[uư][oơ]ng\s*tr[iì]nh\s*nh[aà]\s*tr[uư][oờ]ng|\bnvsp\b|nghi[eệ]p\s*v[uụ]\s*s[uư]\s*ph[aạ]m|s[uư]\s*ph[aạ]m/i;
@@ -326,7 +336,7 @@ function getEnglishFocusLines(englishFocus: EnglishFocus = 'mixed_pet'): string[
     case 'pet_part1':
       return [
         '- BẮT BUỘC 100% câu hỏi thuộc định dạng Cambridge B1 PET Part 1 (Short Texts / Notices / Emails), KHÔNG trộn các dạng khác:',
-        '  * Mỗi câu hỏi là một văn bản ngắn độc lập (biển báo, thông báo, tin nhắn, ghi chú hoặc email ngắn dài 30–60 từ) đặt nguyên văn vào trường "passage".',
+        '  * Mỗi câu hỏi là một văn bản ngắn độc lập (biển báo, thông báo, tin nhắn, ghi chú hoặc email ngắn dài 30–60 từ) bọc trong blockquote Markdown (thêm `> ` ở đầu mỗi dòng trong trường "passage").',
         '  * "content" hỏi thông điệp, mục đích hoặc yêu cầu của văn bản (VD: "What does this notice say?", "Why did Mark write this email?"); 4 options diễn đạt lại ý nghĩa (paraphrase), tránh lặp nguyên văn từ khóa.',
       ];
     case 'pet_part3':
@@ -401,7 +411,7 @@ function getEnglishPartsPromptLines(parts: EnglishPartsSelection): string[] {
   if (parts.pet_part1) {
     lines.push(
       `  1) PET Part 1 — ĐÚNG ${parts.pet_part1} CÂU (Short Texts / Notices / Emails):`,
-      '     * Mỗi câu là 1 văn bản ngắn độc lập (biển báo, thông báo, tin nhắn, ghi chú hoặc email ngắn dài 30–60 từ) đặt nguyên văn vào "passage".',
+      '     * Mỗi câu là 1 văn bản ngắn độc lập (biển báo, thông báo, tin nhắn, ghi chú hoặc email ngắn dài 30–60 từ) bọc trong blockquote Markdown (thêm `> ` ở đầu mỗi dòng trong "passage").',
       '     * "content" hỏi thông điệp, mục đích hoặc yêu cầu của văn bản (VD: "What does this notice say?", "Why did Mark write this email?"); 4 options diễn đạt lại ý nghĩa (paraphrase), tránh lặp nguyên văn từ khóa.',
     );
   }

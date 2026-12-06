@@ -43,6 +43,7 @@ import { formatProfileAffiliation } from '../lib/profile';
 import { useQuizSession } from '../lib/quizSession';
 import { getGuestWrongQuestionIds, saveGuestAttempt } from '../lib/guestStorage';
 import { launchCelebrationFireworks } from '../lib/celebration';
+import { isEnglishQuizContext } from '../lib/ai';
 import { printWithKatexReady, sanitizeFileTitle } from '../lib/print';
 import type { Attempt, Question, Quiz, QuizMode, QuizRating } from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
@@ -905,6 +906,12 @@ export const QuizPage: React.FC = () => {
       ? Number((ratings.reduce((sum, r) => sum + Number(r.rating), 0) / ratings.length).toFixed(1))
       : 0;
 
+  const isCambridgeExam = isEnglishQuizContext({
+    courseName: quiz.course?.name,
+    courseCode: quiz.course?.code,
+    title: quiz.title,
+  });
+
   // ==================== LOBBY SCREEN ====================
   if (phase === 'lobby') {
     const draftAnswered = pendingDraft ? Object.keys(pendingDraft.answers || {}).length : 0;
@@ -1265,7 +1272,7 @@ export const QuizPage: React.FC = () => {
 
       {/* Dedicated Printable Exam Paper (off-screen preloaded while preparingPrint, visible on print) */}
       <div
-        className={`print-exam-sheet ${
+        className={`print-exam-sheet ${isCambridgeExam ? 'cambridge-exam' : ''} ${
           preparingPrint
             ? 'fixed top-0 -left-[9999px] opacity-0 pointer-events-none print:static print:left-0 print:opacity-100 print:block'
             : 'hidden print:block'
@@ -1273,22 +1280,24 @@ export const QuizPage: React.FC = () => {
       >
         <header className="mb-5 grid grid-cols-2 items-start gap-6 border-b-2 border-black pb-3">
           <div className="text-left">
-            <h1 className="text-[14pt] font-bold uppercase leading-snug text-balance">{quiz.title}</h1>
-            <div className="mt-1 text-[11pt]">
+            <h1 className="cambridge-title text-[14pt] font-bold uppercase leading-snug text-balance">
+              {quiz.title}
+            </h1>
+            <div className="cambridge-label mt-1 text-[11pt]">
               <span className="font-bold">Mã đề: {quiz.share_code}</span> • Số câu:{' '}
               {rawQuestions.length} câu
             </div>
           </div>
 
           <div className="text-center">
-            <div className="font-bold uppercase leading-snug">{printSchoolLabel}</div>
-            <div className="mt-0.5 text-[11pt] text-balance">
+            <div className="cambridge-title font-bold uppercase leading-snug">{printSchoolLabel}</div>
+            <div className="cambridge-label mt-0.5 text-[11pt] text-balance">
               Học phần:{' '}
               <strong>
                 {quiz.course ? `${quiz.course.code} — ${quiz.course.name}` : 'Tổng hợp'}
               </strong>
             </div>
-            <div className="mt-0.5 text-[11pt] italic">
+            <div className="cambridge-label mt-0.5 text-[11pt] italic">
               Thời gian làm bài: {quiz.time_limit_minutes} phút
             </div>
           </div>
@@ -1304,21 +1313,27 @@ export const QuizPage: React.FC = () => {
               <React.Fragment key={q.id}>
                 {showPassageHeader && (
                   <div className="mb-2 border border-black p-3">
-                    <div className="mb-1 font-bold">Đoạn văn / Dữ kiện tham khảo:</div>
-                    <MathChemRenderer content={trimmedPassage} />
+                    <div className="cambridge-label mb-1 font-bold">Đoạn văn / Dữ kiện tham khảo:</div>
+                    <div className="cambridge-reading">
+                      <MathChemRenderer content={trimmedPassage} />
+                    </div>
                   </div>
                 )}
 
                 <div className="print:break-inside-avoid">
                   <div className="mb-1.5">
-                    <strong className="mr-1.5">Câu {idx + 1}:</strong>
-                    <MathChemRenderer content={q.content} inline />
+                    <strong className="cambridge-label mr-1.5">Câu {idx + 1}:</strong>
+                    <MathChemRenderer
+                      content={q.content}
+                      inline
+                      className="cambridge-question-text"
+                    />
                   </div>
                   <div className="grid grid-cols-2 gap-x-6 gap-y-1 pl-4">
                     {q.options.map((opt, optIdx) => (
                       <div
                         key={optIdx}
-                        className={`flex gap-1.5 ${
+                        className={`cambridge-option flex gap-1.5 ${
                           shouldCenterPrintOption(opt) ? 'items-center' : 'items-start'
                         }`}
                       >
@@ -1336,7 +1351,7 @@ export const QuizPage: React.FC = () => {
         </div>
 
         <div className="mt-8 text-center print:break-inside-avoid">
-          <div className="font-bold">--- HẾT ---</div>
+          <div className="cambridge-label font-bold">--- HẾT ---</div>
           <p className="mt-1 italic">
             Thí sinh không được sử dụng tài liệu. Cán bộ coi thi không giải thích gì thêm.
           </p>
@@ -1344,11 +1359,11 @@ export const QuizPage: React.FC = () => {
 
         {printIncludeAnswers && rawQuestions.length > 0 && (
           <section className="print:break-before-page pt-2">
-            <h2 className="mb-3 border-b border-black pb-1.5 text-center text-[13pt] font-bold uppercase">
+            <h2 className="cambridge-title mb-3 border-b border-black pb-1.5 text-center text-[13pt] font-bold uppercase">
               Đáp án & Hướng dẫn giải chi tiết — {quiz.title} (Mã đề: {quiz.share_code})
             </h2>
 
-            <div className="mb-5 grid grid-cols-5 gap-1.5 border border-black p-2.5 text-[11pt]">
+            <div className="cambridge-label mb-5 grid grid-cols-5 gap-1.5 border border-black p-2.5 text-[11pt]">
               {rawQuestions.map((q, idx) => (
                 <div key={`key-${q.id}`}>
                   <strong>Câu {idx + 1}:</strong> {String.fromCharCode(65 + q.correct_index)}
@@ -1360,14 +1375,18 @@ export const QuizPage: React.FC = () => {
               {rawQuestions.map((q, idx) => (
                 <div key={`exp-${q.id}`} className="print:break-inside-avoid">
                   <div>
-                    <strong>
+                    <strong className="cambridge-label">
                       Câu {idx + 1} — Đáp án đúng: {String.fromCharCode(65 + q.correct_index)}.
                     </strong>{' '}
-                    <MathChemRenderer content={q.options[q.correct_index] || ''} inline />
+                    <MathChemRenderer
+                      content={q.options[q.correct_index] || ''}
+                      inline
+                      className="cambridge-option"
+                    />
                   </div>
                   {q.explanation?.trim() && (
-                    <div className="pl-4">
-                      <span className="italic underline">Giải thích:</span>{' '}
+                    <div className="cambridge-explanation pl-4">
+                      <span className="cambridge-label italic underline">Giải thích:</span>{' '}
                       <MathChemRenderer content={q.explanation} inline />
                     </div>
                   )}
@@ -1386,7 +1405,7 @@ export const QuizPage: React.FC = () => {
     const wrongOnes = sessionQuestions.filter((q) => answers[q.id] !== q.correct_index);
     const isHighScore = scoreOutOf10 >= 8.5;
     return (
-      <div className="mx-auto max-w-5xl space-y-6 px-4 py-8 sm:px-6">
+      <div className={`mx-auto max-w-5xl space-y-6 px-4 py-8 sm:px-6 ${isCambridgeExam ? 'cambridge-exam' : ''}`}>
         <div className="rounded-3xl border border-slate-200 bg-white p-6 text-center shadow-sm sm:p-8 dark:border-slate-800 dark:bg-slate-900">
           <div
             className={`mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl text-white shadow-lg ${
@@ -1513,11 +1532,11 @@ export const QuizPage: React.FC = () => {
               <React.Fragment key={q.id}>
                 {showGroupPassage && (
                   <div className="rounded-2xl border border-indigo-200/80 bg-indigo-50/40 p-5 dark:border-indigo-900/60 dark:bg-indigo-950/20">
-                    <div className="mb-2 flex items-center gap-1.5 text-xs font-extrabold tracking-wide text-indigo-700 uppercase dark:text-indigo-300">
+                    <div className="cambridge-label mb-2 flex items-center gap-1.5 text-xs font-extrabold tracking-wide text-indigo-700 uppercase dark:text-indigo-300">
                       <BookOpen className="h-4 w-4" />
                       Đoạn văn đọc hiểu
                     </div>
-                    <div className="text-sm leading-relaxed text-slate-800 dark:text-slate-200">
+                    <div className="cambridge-reading text-sm leading-relaxed text-slate-800 dark:text-slate-200">
                       <MathChemRenderer content={trimmedPassage} />
                     </div>
                   </div>
@@ -1531,7 +1550,7 @@ export const QuizPage: React.FC = () => {
                 >
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-bold">
+                    <span className="cambridge-label inline-flex items-center gap-1.5 text-xs font-bold">
                       {isCorrect ? (
                         <CheckCircle2 className="h-4 w-4 text-emerald-500" />
                       ) : (
@@ -1552,7 +1571,7 @@ export const QuizPage: React.FC = () => {
                   </span>
                 </div>
 
-                <div className="mb-3 text-sm font-semibold text-slate-900 dark:text-white">
+                <div className="cambridge-question-text mb-3 text-sm font-semibold text-slate-900 dark:text-white">
                   <MathChemRenderer content={q.content} />
                 </div>
 
@@ -1571,7 +1590,7 @@ export const QuizPage: React.FC = () => {
                     }
 
                     return (
-                      <div key={dispIdx} className={`rounded-xl border p-3.5 text-sm leading-relaxed ${cls}`}>
+                      <div key={dispIdx} className={`cambridge-option rounded-xl border p-3.5 text-sm leading-relaxed ${cls}`}>
                         <strong className="mr-1.5">{String.fromCharCode(65 + dispIdx)}.</strong>
                         <MathChemRenderer content={q.options[origIdx]} inline />
                       </div>
@@ -1580,8 +1599,8 @@ export const QuizPage: React.FC = () => {
                 </div>
 
                 {q.explanation && (
-                  <div className="mt-3 rounded-xl bg-slate-50 p-4 text-sm leading-relaxed text-slate-700 dark:bg-slate-950 dark:text-slate-300">
-                    <strong className="text-indigo-600 dark:text-indigo-400">Giải thích: </strong>
+                  <div className="cambridge-explanation mt-3 rounded-xl bg-slate-50 p-4 text-sm leading-relaxed text-slate-700 dark:bg-slate-950 dark:text-slate-300">
+                    <strong className="cambridge-label text-indigo-600 dark:text-indigo-400">Giải thích: </strong>
                     <MathChemRenderer content={q.explanation} />
                   </div>
                 )}
@@ -1624,7 +1643,7 @@ export const QuizPage: React.FC = () => {
     <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <span className="rounded-lg bg-indigo-50 px-3 py-1 text-xs font-extrabold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+                <span className="cambridge-label rounded-lg bg-indigo-50 px-3 py-1 text-xs font-extrabold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
                   Câu {currentIndex + 1} / {sessionQuestions.length}
                 </span>
                 {mode !== 'exam' && <DifficultyBadge difficulty={activeQ.difficulty} />}
@@ -1684,7 +1703,7 @@ export const QuizPage: React.FC = () => {
               </div>
             )}
 
-            <div className="mb-6 text-base font-medium text-slate-900 dark:text-slate-100">
+            <div className="cambridge-question-text mb-6 text-base font-medium text-slate-900 dark:text-slate-100">
               <HighlightableContent
                 targetKey={`question:${activeQ.id}`}
                 content={activeQ.content}
@@ -1722,7 +1741,7 @@ export const QuizPage: React.FC = () => {
                     key={dispIdx}
                     type="button"
                     onClick={() => handleSelectOption(activeQ.id, origIdx)}
-                    className={`flex w-full items-start gap-3 rounded-2xl border p-4 text-left text-sm transition ${cardStyle}`}
+                    className={`cambridge-option flex w-full items-start gap-3 rounded-2xl border p-4 text-left text-sm transition ${cardStyle}`}
                   >
                     <span
                       className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-bold ${
@@ -1742,8 +1761,8 @@ export const QuizPage: React.FC = () => {
             </div>
 
             {showInstantFeedback && activeQ.explanation && (
-              <div className="mt-5 rounded-2xl border border-indigo-200 bg-indigo-50/60 p-4 text-sm leading-relaxed text-slate-800 dark:border-indigo-900/60 dark:bg-indigo-950/30 dark:text-slate-200">
-                <div className="mb-1 font-bold text-indigo-700 dark:text-indigo-300">
+              <div className="cambridge-explanation mt-5 rounded-2xl border border-indigo-200 bg-indigo-50/60 p-4 text-sm leading-relaxed text-slate-800 dark:border-indigo-900/60 dark:bg-indigo-950/30 dark:text-slate-200">
+                <div className="cambridge-label mb-1 font-bold text-indigo-700 dark:text-indigo-300">
                   Giải thích chi tiết:
                 </div>
                 <MathChemRenderer content={activeQ.explanation} />
@@ -1854,7 +1873,7 @@ export const QuizPage: React.FC = () => {
 
   return (
     <div
-      className="mx-auto max-w-7xl px-4 py-6 sm:px-6"
+      className={`mx-auto max-w-7xl px-4 py-6 sm:px-6 ${isCambridgeExam ? 'cambridge-exam' : ''}`}
       onCopy={(e) => {
         if (mode === 'exam' && !isEditableTarget(e.target)) {
           e.preventDefault();
@@ -1879,7 +1898,7 @@ export const QuizPage: React.FC = () => {
           <span className="text-[11px] font-bold tracking-wide text-indigo-600 uppercase dark:text-indigo-400">
             {mode === 'exam' ? 'Chế độ Thi thử' : mode === 'study' ? 'Chế độ Ôn tập' : 'Ôn lại câu sai'}
           </span>
-          <h1 className="line-clamp-1 text-sm font-bold text-slate-900 dark:text-white">
+          <h1 className="cambridge-title line-clamp-1 text-sm font-bold text-slate-900 dark:text-white">
             {quiz.title}
           </h1>
         </div>
@@ -1951,17 +1970,17 @@ export const QuizPage: React.FC = () => {
           <aside className="lg:sticky lg:top-24 lg:col-span-6">
             <div className="rounded-3xl border border-indigo-200/80 bg-white p-5 shadow-xs sm:p-6 dark:border-indigo-900/60 dark:bg-slate-900">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
-                <span className="inline-flex items-center gap-2 text-xs font-extrabold tracking-wide text-indigo-700 uppercase dark:text-indigo-300">
+                <span className="cambridge-label inline-flex items-center gap-2 text-xs font-extrabold tracking-wide text-indigo-700 uppercase dark:text-indigo-300">
                   <BookOpen className="h-4 w-4" />
                   Đoạn văn đọc hiểu
                 </span>
                 {passageQuestionNums.length > 1 && (
-                  <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+                  <span className="cambridge-label rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
                     Dùng chung: Câu {passageQuestionNums.join(', ')}
                   </span>
                 )}
               </div>
-              <div className="pr-1 text-sm leading-relaxed text-slate-800 lg:max-h-[calc(100vh-11rem)] lg:overflow-y-auto dark:text-slate-200">
+              <div className="cambridge-reading pr-1 text-sm leading-relaxed text-slate-800 lg:max-h-[calc(100vh-11rem)] lg:overflow-y-auto dark:text-slate-200">
                 <HighlightableContent
                   targetKey={`passage:${activePassage}`}
                   content={activePassage}

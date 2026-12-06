@@ -130,6 +130,57 @@
   margin-bottom: 0;
 }
 
+.chem-prose blockquote {
+  border-left: 3px solid rgb(148 163 184);
+  background-color: rgba(241, 245, 249, 0.65);
+  border-radius: 0.5rem;
+  padding: 0.6rem 0.9rem;
+  margin: 0.5rem 0;
+}
+
+.dark .chem-prose blockquote {
+  border-left-color: rgb(71 85 105);
+  background-color: rgba(15, 23, 42, 0.55);
+}
+
+/* Cambridge B1 PET English exam typography combo */
+.cambridge-exam .cambridge-reading,
+.cambridge-exam .cambridge-question-text,
+.cambridge-exam .cambridge-explanation {
+  font-family: 'Source Serif 4', Georgia, 'Times New Roman', serif;
+}
+
+.cambridge-exam .cambridge-title,
+.cambridge-exam .cambridge-label,
+.cambridge-exam .cambridge-option {
+  font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+}
+
+.cambridge-exam .chem-prose blockquote {
+  font-family: 'IBM Plex Mono', 'JetBrains Mono', monospace;
+  font-size: 0.9em;
+  line-height: 1.6;
+  border: 1px solid rgb(203 213 225);
+  background-color: rgb(248 250 252);
+  border-radius: 0.75rem;
+  padding: 0.75rem 1rem;
+  margin: 0.5rem 0;
+}
+
+.dark .cambridge-exam .chem-prose blockquote {
+  border-color: rgb(51 65 85);
+  background-color: rgba(2, 6, 23, 0.7);
+}
+
+/* Study notes headings, tables & badges */
+.study-note-prose h1,
+.study-note-prose h2,
+.study-note-prose h3,
+.study-note-prose th,
+.study-note-label {
+  font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+}
+
 /* 3D Olympic Leaderboard Podium animations */
 @keyframes floatSlow {
   0%, 100% {
@@ -198,6 +249,54 @@
     line-height: 1.5 !important;
     color: #000000;
     background: #ffffff !important;
+  }
+
+  /* Study note PDF: Plus Jakarta Sans headings/tables + Source Serif 4 body */
+  .print-note-sheet {
+    font-family: 'Source Serif 4', Georgia, 'Times New Roman', serif !important;
+  }
+
+  .print-note-sheet h1,
+  .print-note-sheet h2,
+  .print-note-sheet h3,
+  .print-note-sheet th,
+  .print-note-sheet .study-note-label {
+    font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif !important;
+  }
+
+  .print-note-sheet .chem-prose p,
+  .print-note-sheet .chem-prose li {
+    font-family: 'Source Serif 4', Georgia, 'Times New Roman', serif !important;
+  }
+
+  /* Cambridge English PDF typography overrides */
+  .print-exam-sheet.cambridge-exam {
+    font-family: 'Source Serif 4', Georgia, 'Times New Roman', serif !important;
+  }
+
+  .print-exam-sheet.cambridge-exam .cambridge-title,
+  .print-exam-sheet.cambridge-exam .cambridge-label,
+  .print-exam-sheet.cambridge-exam .cambridge-option {
+    font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif !important;
+  }
+
+  .print-exam-sheet.cambridge-exam .cambridge-reading,
+  .print-exam-sheet.cambridge-exam .cambridge-question-text,
+  .print-exam-sheet.cambridge-exam .cambridge-explanation {
+    font-family: 'Source Serif 4', Georgia, 'Times New Roman', serif !important;
+  }
+
+  .print-exam-sheet.cambridge-exam .chem-prose blockquote {
+    font-family: 'IBM Plex Mono', 'JetBrains Mono', monospace !important;
+    font-size: 10.5pt !important;
+    line-height: 1.5 !important;
+    border: 1px solid #1e293b !important;
+    background-color: #ffffff !important;
+    border-radius: 4px !important;
+    padding: 0.5rem 0.75rem !important;
+    margin: 0.4rem 0 !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 
   .print-exam-sheet .katex,
