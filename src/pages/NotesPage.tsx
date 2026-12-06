@@ -911,15 +911,16 @@ export const NotesPage: React.FC = () => {
                   </h2>
                   <p className="mt-1 text-xs text-slate-400">
                     Biên soạn:{' '}
-                    {activeNote.is_official ? (
-                      'Khoa Hóa học HNUE'
-                    ) : activeNote.author_id ? (
+                    {activeNote.author_id ? (
                       <Link
                         to={`/user/${activeNote.author_id}`}
                         className="font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
                       >
-                        {activeNote.author?.full_name || 'Thành viên'}
+                        {activeNote.author?.full_name ||
+                          (activeNote.is_official ? 'Tài liệu tổng hợp HNUE' : 'Thành viên')}
                       </Link>
+                    ) : activeNote.is_official ? (
+                      'Tài liệu tổng hợp HNUE'
                     ) : (
                       'Thành viên'
                     )}
