@@ -1504,3 +1504,83 @@ export function loadImageFile(file: File): Promise<HTMLImageElement> {
     img.src = url;
   });
 }
+
+function canvasToBlob(
+  canvas: HTMLCanvasElement,
+  type: string,
+  quality?: number,
+): Promise<Blob | null> {
+  return new Promise((resolve) => {
+    canvas.toBlob((blob) => resolve(blob), type, quality);
+  });
+}
+
+function renderGrayscaleResizedCanvas(
+  sourceCanvas: HTMLCanvasElement,
+  maxWidth = 1100,
+): HTMLCanvasElement {
+  const scale = sourceCanvas.width > maxWidth ? maxWidth / sourceCanvas.width : 1;
+  const targetW = Math.max(1, Math.round(sourceCanvas.width * scale));
+  const targetH = Math.max(1, Math.round(sourceCanvas.height * scale));
+
+  const out = document.createElement('canvas');
+  out.width = targetW;
+  out.height = targetH;
+  const ctx = out.getContext('2d', { willReadFrequently: true });
+  if (!ctx) {
+    throw new Error('Trình duyệt không hỗ trợ Canvas 2D để nén ảnh.');
+  }
+
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(sourceCanvas, 0, 0, targetW, targetH);
+
+  const imgData = ctx.getImageData(0, 0, targetW, targetH);
+  const d = imgData.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const gray = Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]);
+    d[i] = gray;
+    d[i + 1] = gray;
+    d[i + 2] = gray;
+  }
+  ctx.putImageData(imgData, 0, 0);
+  return out;
+}
+
+/**
+ * Compresses an oriented OMR sheet canvas to a lightweight grayscale WebP (JPEG fallback)
+ * suitable for private archive storage (~80-150 KB).
+ */
+export async function compressOmrScanForUpload(
+  orientedCanvas: HTMLCanvasElement,
+  options?: { maxWidth?: number; quality?: number },
+): Promise<{ blob: Blob; ext: 'webp' | 'jpg'; mimeType: string }> {
+  const maxWidth = options?.maxWidth ?? 1100;
+  const quality = options?.quality ?? 0.65;
+  const workCanvas = renderGrayscaleResizedCanvas(orientedCanvas, maxWidth);
+
+  const webpBlob = await canvasToBlob(workCanvas, 'image/webp', quality);
+  if (webpBlob && webpBlob.type === 'image/webp') {
+    return { blob: webpBlob, ext: 'webp', mimeType: 'image/webp' };
+  }
+
+  const jpegBlob = await canvasToBlob(workCanvas, 'image/jpeg', quality);
+  if (!jpegBlob) {
+    throw new Error('Không thể nén ảnh phiếu OMR để tải lên.');
+  }
+  return { blob: jpegBlob, ext: 'jpg', mimeType: 'image/jpeg' };
+}
+
+/**
+ * Exports an oriented OMR sheet canvas as a clean downloadable JPEG file.
+ */
+export async function exportOmrScanAsJpgBlob(
+  orientedCanvas: HTMLCanvasElement,
+  quality = 0.88,
+): Promise<Blob> {
+  const jpegBlob = await canvasToBlob(orientedCanvas, 'image/jpeg', quality);
+  if (!jpegBlob) {
+    throw new Error('Không thể xuất ảnh phiếu OMR dạng JPG.');
+  }
+  return jpegBlob;
+}

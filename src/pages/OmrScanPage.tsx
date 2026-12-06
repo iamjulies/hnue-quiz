@@ -9,6 +9,7 @@ import {
   Check,
   CheckCircle2,
   Crosshair,
+  Download,
   Eye,
   FileUp,
   Filter,
@@ -38,6 +39,8 @@ import { printWithKatexReady, sanitizeFileTitle } from '../lib/print';
 import { normalizeVietnamese } from '../lib/vietnamese';
 import { OMR_MAX_QUESTIONS, OMR_OPTION_LABELS, type OmrMarkerQuad, type OmrPoint } from '../lib/omrSpec';
 import {
+  compressOmrScanForUpload,
+  exportOmrScanAsJpgBlob,
   gradeOrientedOmrCanvas,
   loadImageFile,
   runFullOmrScan,
@@ -63,6 +66,78 @@ const OMR_RECENT_ATTEMPTS_PREFIX = 'hnue-omr-recent-attempts:';
 const OMR_MERGE_WINDOW_MS = 10 * 60 * 1000;
 const MAX_LOCAL_FINGERPRINTS = 40;
 const MAX_RECENT_OMR_ATTEMPTS = 20;
+const OMR_SCAN_BUCKET = 'omr-scans';
+const MAX_STORED_OMR_IMAGES_PER_USER = 10;
+
+async function uploadAndPruneOmrScanImage(params: {
+  userId: string;
+  attemptId: string;
+  orientedCanvas: HTMLCanvasElement;
+}): Promise<string | null> {
+  const { userId, attemptId, orientedCanvas } = params;
+  try {
+    const { blob, ext, mimeType } = await compressOmrScanForUpload(orientedCanvas, {
+      maxWidth: 1100,
+      quality: 0.65,
+    });
+    const storagePath = `${userId}/${attemptId}.${ext}`;
+
+    const { error: uploadErr } = await supabase.storage
+      .from(OMR_SCAN_BUCKET)
+      .upload(storagePath, blob, {
+        contentType: mimeType,
+        upsert: true,
+      });
+
+    if (uploadErr) {
+      console.warn('[OMR] Không thể tải ảnh phiếu lên Storage:', uploadErr.message);
+      return null;
+    }
+
+    const { error: pathUpdateErr } = await supabase
+      .from('attempts')
+      .update({ omr_image_path: storagePath })
+      .eq('id', attemptId)
+      .eq('user_id', userId);
+
+    if (pathUpdateErr) {
+      console.warn('[OMR] Không thể lưu omr_image_path vào attempts:', pathUpdateErr.message);
+      return null;
+    }
+
+    const { data: rowsWithImages } = await supabase
+      .from('attempts')
+      .select('id, omr_image_path')
+      .eq('user_id', userId)
+      .not('omr_image_path', 'is', null)
+      .order('completed_at', { ascending: false })
+      .limit(50);
+
+    if (Array.isArray(rowsWithImages) && rowsWithImages.length > MAX_STORED_OMR_IMAGES_PER_USER) {
+      const staleRows = rowsWithImages.slice(MAX_STORED_OMR_IMAGES_PER_USER);
+      const stalePaths = staleRows
+        .map((r) => r.omr_image_path)
+        .filter((p): p is string => typeof p === 'string' && p.length > 0 && p !== storagePath);
+      const staleIds = staleRows.map((r) => r.id).filter((id) => id !== attemptId);
+
+      if (stalePaths.length > 0) {
+        await supabase.storage.from(OMR_SCAN_BUCKET).remove(stalePaths);
+      }
+      if (staleIds.length > 0) {
+        await supabase
+          .from('attempts')
+          .update({ omr_image_path: null })
+          .in('id', staleIds)
+          .eq('user_id', userId);
+      }
+    }
+
+    return storagePath;
+  } catch (err) {
+    console.warn('[OMR] Lỗi nén hoặc dọn dẹp ảnh phiếu:', err);
+    return null;
+  }
+}
 
 interface RecentOmrAttemptMeta {
   id: string;
@@ -274,6 +349,7 @@ export const OmrScanPage: React.FC = () => {
   const savedAttemptIdRef = useRef<string | null>(null);
   const savedGuestAttemptIdRef = useRef<string | null>(null);
   const savedFingerprintRef = useRef<string | null>(null);
+  const uploadedImagePathRef = useRef<string | null>(null);
 
   // Load quiz directory for manual picker fallback
   useEffect(() => {
@@ -426,6 +502,7 @@ export const OmrScanPage: React.FC = () => {
     savedAttemptIdRef.current = null;
     savedGuestAttemptIdRef.current = null;
     savedFingerprintRef.current = null;
+    uploadedImagePathRef.current = null;
     setSaveError('');
     setStage('verify');
   }, []);
@@ -776,6 +853,7 @@ export const OmrScanPage: React.FC = () => {
       savedAttemptIdRef.current = null;
       savedGuestAttemptIdRef.current = null;
       savedFingerprintRef.current = null;
+      uploadedImagePathRef.current = null;
     } else if (savedFingerprintRef.current === currentFingerprint) {
       // Exact same scan & answers already persisted cleanly
       if (user ? savedAttemptIdRef.current : savedGuestAttemptIdRef.current) {
@@ -934,6 +1012,16 @@ export const OmrScanPage: React.FC = () => {
           fingerprint: currentFingerprint,
           completedAt: nowIso,
         });
+        if (scanResult?.orientedCanvas && !uploadedImagePathRef.current) {
+          const uploadedPath = await uploadAndPruneOmrScanImage({
+            userId: user.id,
+            attemptId: attemptId!,
+            orientedCanvas: scanResult.orientedCanvas,
+          });
+          if (uploadedPath) {
+            uploadedImagePathRef.current = uploadedPath;
+          }
+        }
         savedFingerprintRef.current = currentFingerprint;
         rememberLocalOmrFingerprint(user.id, currentFingerprint);
         invalidateCache('leaderboard:');
@@ -1100,6 +1188,7 @@ export const OmrScanPage: React.FC = () => {
         }
 
         if (duplicateNewId && duplicateNewId !== targetId) {
+          const dupImgPath = uploadedImagePathRef.current;
           await supabase.from('attempt_answers').delete().eq('attempt_id', duplicateNewId);
           const { error: delDupErr } = await supabase
             .from('attempts')
@@ -1113,7 +1202,22 @@ export const OmrScanPage: React.FC = () => {
             );
             return;
           }
+          if (dupImgPath) {
+            await supabase.storage.from(OMR_SCAN_BUCKET).remove([dupImgPath]);
+            uploadedImagePathRef.current = null;
+          }
           removeRecentOmrAttempt(user.id, duplicateNewId);
+        }
+
+        if (scanResult?.orientedCanvas) {
+          const mergedImgPath = await uploadAndPruneOmrScanImage({
+            userId: user.id,
+            attemptId: targetId,
+            orientedCanvas: scanResult.orientedCanvas,
+          });
+          if (mergedImgPath) {
+            uploadedImagePathRef.current = mergedImgPath;
+          }
         }
 
         savedAttemptIdRef.current = targetId;
@@ -1288,9 +1392,29 @@ export const OmrScanPage: React.FC = () => {
     savedAttemptIdRef.current = null;
     savedGuestAttemptIdRef.current = null;
     savedFingerprintRef.current = null;
+    uploadedImagePathRef.current = null;
     setSaveError('');
     setScanError('');
     setStage('capture');
+  };
+
+  const handleDownloadScannedJpg = async () => {
+    if (!scanResult?.orientedCanvas) return;
+    try {
+      const blob = await exportOmrScanAsJpgBlob(scanResult.orientedCanvas, 0.88);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      const codePart = sanitizeFileTitle(selectedQuiz?.share_code || 'phieu-omr') || 'phieu-omr';
+      const datePart = new Date().toISOString().slice(0, 10);
+      link.href = url;
+      link.download = `HNUE-OMR-${codePart}-${datePart}.jpg`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      setSaveError('Không thể xuất file ảnh JPG lúc này.');
+    }
   };
 
   return (
@@ -2017,6 +2141,16 @@ export const OmrScanPage: React.FC = () => {
                 >
                   Chỉnh sửa lại bài tô
                 </button>
+
+                {scanResult?.orientedCanvas && (
+                  <button
+                    type="button"
+                    onClick={() => void handleDownloadScannedJpg()}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+                  >
+                    <Download className="h-4 w-4" /> Tải ảnh phiếu (.jpg)
+                  </button>
+                )}
 
                 <button
                   type="button"

@@ -98,6 +98,7 @@ export interface Attempt {
   total_questions: number;
   duration_seconds: number;
   tab_switch_count?: number;
+  omr_image_path?: string | null;
   completed_at: string;
   profile?: Profile | null;
   quiz?: Quiz | null;

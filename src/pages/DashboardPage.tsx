@@ -17,6 +17,7 @@ import {
   FlaskConical,
   GraduationCap,
   History,
+  Image as ImageIcon,
   LayoutDashboard,
   Loader2,
   LogIn,
@@ -27,6 +28,7 @@ import {
   RotateCcw,
   Star,
   UserCog,
+  X,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
@@ -140,6 +142,10 @@ export const DashboardPage: React.FC = () => {
   const [showWrongPrintMenu, setShowWrongPrintMenu] = useState(false);
   const [wrongPrintIncludeAnswers, setWrongPrintIncludeAnswers] = useState(false);
   const [preparingWrongPrint, setPreparingWrongPrint] = useState(false);
+  const [omrPreviewAttempt, setOmrPreviewAttempt] = useState<Attempt | null>(null);
+  const [omrPreviewUrl, setOmrPreviewUrl] = useState('');
+  const [loadingOmrPreview, setLoadingOmrPreview] = useState(false);
+  const [omrPreviewError, setOmrPreviewError] = useState('');
   const wrongPrintMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -558,6 +564,37 @@ export const DashboardPage: React.FC = () => {
 
   const isGuestMode = !user;
 
+  useEffect(() => {
+    if (!omrPreviewAttempt) return;
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOmrPreviewAttempt(null);
+    };
+    document.addEventListener('keydown', handleEsc);
+    return () => document.removeEventListener('keydown', handleEsc);
+  }, [omrPreviewAttempt]);
+
+  const handleOpenOmrPreview = async (attempt: Attempt) => {
+    if (!attempt.omr_image_path) return;
+    setOmrPreviewAttempt(attempt);
+    setOmrPreviewUrl('');
+    setOmrPreviewError('');
+    setLoadingOmrPreview(true);
+    try {
+      const { data, error } = await supabase.storage
+        .from('omr-scans')
+        .createSignedUrl(attempt.omr_image_path, 300);
+      if (error || !data?.signedUrl) {
+        setOmrPreviewError(error?.message || 'Không thể tải liên kết xem ảnh phiếu.');
+        return;
+      }
+      setOmrPreviewUrl(data.signedUrl);
+    } catch {
+      setOmrPreviewError('Lỗi kết nối khi mở ảnh phiếu đã lưu.');
+    } finally {
+      setLoadingOmrPreview(false);
+    }
+  };
+
   if (isGuestMode && !loading && attempts.length === 0) {
     return (
       <div className="mx-auto max-w-xl px-4 py-16 text-center">
@@ -946,7 +983,7 @@ export const DashboardPage: React.FC = () => {
                     </h3>
                   </div>
 
-                  <div className="flex items-center gap-4">
+                  <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                     <div className="text-right">
                       <div className="text-base font-black text-indigo-600 dark:text-indigo-400">
                         {Number(a.score).toFixed(2)}/10
@@ -961,6 +998,16 @@ export const DashboardPage: React.FC = () => {
                         </span>
                       </div>
                     </div>
+                    {a.omr_image_path && (
+                      <button
+                        type="button"
+                        onClick={() => void handleOpenOmrPreview(a)}
+                        className="inline-flex items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100 dark:border-indigo-800/60 dark:bg-indigo-950/50 dark:text-indigo-300 dark:hover:bg-indigo-900/50"
+                      >
+                        <ImageIcon className="h-3.5 w-3.5" />
+                        Xem ảnh phiếu
+                      </button>
+                    )}
                     <Link
                       to={`/quiz/${a.quiz_id}`}
                       className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
@@ -1491,6 +1538,59 @@ export const DashboardPage: React.FC = () => {
             invalidateCache('dashboard:');
           }}
         />
+      )}
+
+      {omrPreviewAttempt && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-xs print:hidden"
+          onClick={() => setOmrPreviewAttempt(null)}
+        >
+          <div
+            className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
+              <div className="min-w-0">
+                <h3 className="truncate text-sm font-extrabold text-slate-900 dark:text-white">
+                  Ảnh phiếu OMR — {omrPreviewAttempt.quiz?.title || 'Bộ đề trắc nghiệm'}
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {Number(omrPreviewAttempt.score).toFixed(2)}/10 ({omrPreviewAttempt.correct_count}/
+                  {omrPreviewAttempt.total_questions} câu) •{' '}
+                  {new Date(omrPreviewAttempt.completed_at).toLocaleString('vi-VN')}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setOmrPreviewAttempt(null)}
+                aria-label="Đóng xem ảnh phiếu"
+                className="rounded-xl p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-auto bg-slate-100 p-4 dark:bg-slate-950">
+              {loadingOmrPreview ? (
+                <div className="flex min-h-[260px] flex-col items-center justify-center gap-2 text-xs font-medium text-slate-500">
+                  <Loader2 className="h-6 w-6 animate-spin text-indigo-500" />
+                  Đang tải ảnh phiếu riêng tư...
+                </div>
+              ) : omrPreviewError ? (
+                <div className="flex min-h-[200px] flex-col items-center justify-center gap-2 rounded-2xl border border-rose-200 bg-rose-50 p-6 text-center text-xs font-semibold text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-300">
+                  <AlertTriangle className="h-6 w-6" />
+                  {omrPreviewError}
+                </div>
+              ) : omrPreviewUrl ? (
+                <img
+                  src={omrPreviewUrl}
+                  alt="Ảnh phiếu tô OMR đã lưu"
+                  className="mx-auto max-h-[75vh] w-auto rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800"
+                />
+              ) : null}
+            </div>
+          </div>
+        </div>
       )}
     </>
   );
