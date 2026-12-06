@@ -45,7 +45,7 @@ import { formatProfileAffiliation } from '../lib/profile';
 import { useQuizSession } from '../lib/quizSession';
 import { getGuestWrongQuestionIds, saveGuestAttempt } from '../lib/guestStorage';
 import { launchCelebrationFireworks } from '../lib/celebration';
-import { isEnglishQuizContext } from '../lib/ai';
+import { isEnglishQuizContext, isMatrixCourseContext } from '../lib/ai';
 import { printWithKatexReady, sanitizeFileTitle } from '../lib/print';
 import {
   createEmptyTrueFalseSelection,
@@ -1187,6 +1187,11 @@ export const QuizPage: React.FC = () => {
     courseCode: quiz.course?.code,
     title: quiz.title,
   });
+  const isMatrixExam = isMatrixCourseContext({
+    courseName: quiz.course?.name,
+    courseCode: quiz.course?.code,
+    topic: quiz.title,
+  });
 
   // ==================== LOBBY SCREEN ====================
   if (phase === 'lobby') {
@@ -1750,6 +1755,11 @@ export const QuizPage: React.FC = () => {
           <p className="mt-1 italic">
             Thí sinh không được sử dụng tài liệu. Cán bộ coi thi không giải thích gì thêm.
           </p>
+          {isMatrixExam && (
+            <p className="mt-0.5 font-bold">
+              Thí sinh không được sử dụng máy tính cầm tay.
+            </p>
+          )}
           {printQrDataUrl && (
             <div className="mt-4 inline-flex items-center gap-3 rounded border border-black/30 px-3 py-2 text-left">
               <img

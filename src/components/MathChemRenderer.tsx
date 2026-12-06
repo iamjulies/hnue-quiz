@@ -13,7 +13,7 @@ export { stripCitationTags };
  * Normalizes LaTeX delimiters and chemistry macros (\ce{...}, \pu{...})
  * so AI-generated and user-authored content renders reliably without crashing.
  */
-export function normalizeMathAndChem(input: string): string {
+export function normalizeMathAndChem(input: string, inline = false): string {
   if (!input) return '';
 
   // Normalize decomposed Unicode (NFD) to precomposed NFC so Vietnamese diacritics never detach
@@ -45,6 +45,11 @@ export function normalizeMathAndChem(input: string): string {
     // Auto-wrap bare \ce{...} or \pu{...} that are outside $...$ or $$...$$
     out = wrapBareChemMacros(out);
 
+    // Prevent leading "- ", "* ", "+ " in inline options/snippets from becoming Markdown <ul><li> bullets
+    if (inline) {
+      out = transformOutsideMath(out, escapeLeadingListMarkers);
+    }
+
     // Split inline enumerated statements & concluding prompt lines outside math spans
     out = transformOutsideMath(out, splitInlineEnumerations);
 
@@ -52,6 +57,10 @@ export function normalizeMathAndChem(input: string): string {
   });
 
   return normalized.join('');
+}
+
+function escapeLeadingListMarkers(text: string): string {
+  return text.replace(/(^|\n)([ \t]*)([-*+])(?=[ \t])/g, '$1$2\\$3');
 }
 
 function splitInlineEnumerations(text: string): string {
@@ -222,7 +231,7 @@ interface MathChemRendererProps {
 
 export const MathChemRenderer: React.FC<MathChemRendererProps> = React.memo(
   ({ content, className = '', inline = false }) => {
-    const prepared = React.useMemo(() => normalizeMathAndChem(content), [content]);
+    const prepared = React.useMemo(() => normalizeMathAndChem(content, inline), [content, inline]);
     const proseRef = React.useRef<HTMLDivElement | null>(null);
 
     React.useLayoutEffect(() => {
