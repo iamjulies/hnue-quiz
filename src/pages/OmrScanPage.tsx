@@ -33,7 +33,7 @@ import { invalidateCache } from '../lib/cache';
 import { launchCelebrationFireworks } from '../lib/celebration';
 import { getCourseColor } from '../lib/courseColors';
 import { isEnglishQuizContext } from '../lib/ai';
-import { getGuestAttempts, saveGuestAttempt } from '../lib/guestStorage';
+import { deleteGuestAttempt, getGuestAttempts, saveGuestAttempt } from '../lib/guestStorage';
 import { printWithKatexReady, sanitizeFileTitle } from '../lib/print';
 import { normalizeVietnamese } from '../lib/vietnamese';
 import { OMR_MAX_QUESTIONS, OMR_OPTION_LABELS, type OmrMarkerQuad, type OmrPoint } from '../lib/omrSpec';
@@ -59,7 +59,17 @@ const CORNER_LABELS: Record<CornerKey, string> = {
 };
 
 const OMR_FINGERPRINT_STORAGE_PREFIX = 'hnue-omr-fingerprints:';
+const OMR_RECENT_ATTEMPTS_PREFIX = 'hnue-omr-recent-attempts:';
+const OMR_MERGE_WINDOW_MS = 10 * 60 * 1000;
 const MAX_LOCAL_FINGERPRINTS = 40;
+const MAX_RECENT_OMR_ATTEMPTS = 20;
+
+interface RecentOmrAttemptMeta {
+  id: string;
+  quizId: string;
+  fingerprint: string;
+  completedAt: string;
+}
 
 function buildOmrAnswerFingerprint(
   quizId: string,
@@ -110,6 +120,69 @@ function rememberLocalOmrFingerprint(userId: string | undefined, fingerprint: st
   } catch {
     // Ignore storage quota or private mode errors
   }
+}
+
+function readRecentOmrAttempts(userId?: string): RecentOmrAttemptMeta[] {
+  try {
+    const raw = localStorage.getItem(`${OMR_RECENT_ATTEMPTS_PREFIX}${userId || 'guest'}`);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const cutoff = Date.now() - OMR_MERGE_WINDOW_MS;
+    return parsed.filter(
+      (x): x is RecentOmrAttemptMeta =>
+        Boolean(x) &&
+        typeof x.id === 'string' &&
+        typeof x.quizId === 'string' &&
+        typeof x.fingerprint === 'string' &&
+        typeof x.completedAt === 'string' &&
+        Date.parse(x.completedAt) >= cutoff,
+    );
+  } catch {
+    return [];
+  }
+}
+
+function writeRecentOmrAttempts(userId: string | undefined, items: RecentOmrAttemptMeta[]) {
+  try {
+    localStorage.setItem(
+      `${OMR_RECENT_ATTEMPTS_PREFIX}${userId || 'guest'}`,
+      JSON.stringify(items.slice(0, MAX_RECENT_OMR_ATTEMPTS)),
+    );
+  } catch {
+    // Ignore storage quota or private mode errors
+  }
+}
+
+function upsertRecentOmrAttempt(userId: string | undefined, entry: RecentOmrAttemptMeta) {
+  const existing = readRecentOmrAttempts(userId);
+  const next = [entry, ...existing.filter((item) => item.id !== entry.id)];
+  writeRecentOmrAttempts(userId, next);
+}
+
+function removeRecentOmrAttempt(userId: string | undefined, attemptId: string) {
+  const existing = readRecentOmrAttempts(userId);
+  writeRecentOmrAttempts(
+    userId,
+    existing.filter((item) => item.id !== attemptId),
+  );
+}
+
+function findRecentMergeableOmrAttempt(
+  userId: string | undefined,
+  quizId: string,
+  currentFingerprint: string,
+  excludeId?: string | null,
+): RecentOmrAttemptMeta | null {
+  const recent = readRecentOmrAttempts(userId);
+  return (
+    recent.find(
+      (item) =>
+        item.quizId === quizId &&
+        item.fingerprint !== currentFingerprint &&
+        (!excludeId || item.id !== excludeId),
+    ) || null
+  );
 }
 
 function getPassageRangeAtIndex(
@@ -180,7 +253,9 @@ export const OmrScanPage: React.FC = () => {
   const [savingAttempt, setSavingAttempt] = useState(false);
   const [attemptSaved, setAttemptSaved] = useState(false);
   const [attemptUpdated, setAttemptUpdated] = useState(false);
+  const [attemptMerged, setAttemptMerged] = useState(false);
   const [duplicateSkipped, setDuplicateSkipped] = useState(false);
+  const [mergeTargetAttemptId, setMergeTargetAttemptId] = useState<string | null>(null);
   const [saveError, setSaveError] = useState('');
   const [reportingId, setReportingId] = useState<string | null>(null);
   const [reportReason, setReportReason] = useState('');
@@ -345,7 +420,9 @@ export const OmrScanPage: React.FC = () => {
     setOnlyAmbiguousFilter(false);
     setAttemptSaved(false);
     setAttemptUpdated(false);
+    setAttemptMerged(false);
     setDuplicateSkipped(false);
+    setMergeTargetAttemptId(null);
     savedAttemptIdRef.current = null;
     savedGuestAttemptIdRef.current = null;
     savedFingerprintRef.current = null;
@@ -711,6 +788,7 @@ export const OmrScanPage: React.FC = () => {
     const estimatedSeconds = Math.max(60, (selectedQuiz.time_limit_minutes || 20) * 60);
     setSaveError('');
     setDuplicateSkipped(false);
+    setAttemptMerged(false);
 
     if (user) {
       savingAttemptRef.current = true;
@@ -746,11 +824,15 @@ export const OmrScanPage: React.FC = () => {
           if (isDuplicate) {
             setDuplicateSkipped(true);
             setAttemptSaved(false);
+            setMergeTargetAttemptId(null);
             return;
           }
         }
 
-        const isUpdatingExisting = Boolean(savedAttemptIdRef.current);
+        const hasCompletedSaveOnScan = Boolean(
+          savedAttemptIdRef.current && savedFingerprintRef.current !== null,
+        );
+        const nowIso = new Date().toISOString();
         let attemptId = savedAttemptIdRef.current;
 
         if (attemptId) {
@@ -760,7 +842,7 @@ export const OmrScanPage: React.FC = () => {
               score: gradingSummary.scoreOutOf10,
               correct_count: gradingSummary.correct,
               total_questions: gradedQuestions.length,
-              completed_at: new Date().toISOString(),
+              completed_at: nowIso,
             })
             .eq('id', attemptId)
             .eq('user_id', user.id);
@@ -820,11 +902,43 @@ export const OmrScanPage: React.FC = () => {
           return;
         }
 
+        if (!hasCompletedSaveOnScan && !forceNew) {
+          const mergeCandidate = findRecentMergeableOmrAttempt(
+            user.id,
+            selectedQuiz.id,
+            currentFingerprint,
+            attemptId,
+          );
+          if (mergeCandidate) {
+            const { data: existingTarget } = await supabase
+              .from('attempts')
+              .select('id')
+              .eq('id', mergeCandidate.id)
+              .eq('user_id', user.id)
+              .maybeSingle();
+
+            if (existingTarget?.id) {
+              setMergeTargetAttemptId(existingTarget.id);
+            } else {
+              removeRecentOmrAttempt(user.id, mergeCandidate.id);
+              setMergeTargetAttemptId(null);
+            }
+          } else {
+            setMergeTargetAttemptId(null);
+          }
+        }
+
+        upsertRecentOmrAttempt(user.id, {
+          id: attemptId!,
+          quizId: selectedQuiz.id,
+          fingerprint: currentFingerprint,
+          completedAt: nowIso,
+        });
         savedFingerprintRef.current = currentFingerprint;
         rememberLocalOmrFingerprint(user.id, currentFingerprint);
         invalidateCache('leaderboard:');
         invalidateCache('dashboard:');
-        setAttemptUpdated(isUpdatingExisting);
+        setAttemptUpdated(hasCompletedSaveOnScan);
         setAttemptSaved(true);
       } catch {
         setSaveError('Lỗi kết nối khi lưu vào lịch sử & Ngân hàng câu sai.');
@@ -852,13 +966,23 @@ export const OmrScanPage: React.FC = () => {
             rememberLocalOmrFingerprint(undefined, currentFingerprint);
             setDuplicateSkipped(true);
             setAttemptSaved(false);
+            setMergeTargetAttemptId(null);
             return;
           }
         }
 
         const isUpdatingExisting = Boolean(savedGuestAttemptIdRef.current);
+        const mergeCandidate =
+          !isUpdatingExisting && !forceNew
+            ? findRecentMergeableOmrAttempt(undefined, selectedQuiz.id, currentFingerprint)
+            : null;
+        const guestTargetValid =
+          mergeCandidate && getGuestAttempts().some((a) => a.id === mergeCandidate.id);
+
+        const nowIso = new Date().toISOString();
         const saved = saveGuestAttempt({
           id: savedGuestAttemptIdRef.current || undefined,
+          completed_at: nowIso,
           quiz_id: selectedQuiz.id,
           quiz_title: selectedQuiz.title,
           course_id: selectedQuiz.course?.id ?? selectedQuiz.course_id ?? null,
@@ -880,10 +1004,185 @@ export const OmrScanPage: React.FC = () => {
             };
           }),
         });
+
+        if (!isUpdatingExisting && !forceNew) {
+          if (guestTargetValid && mergeCandidate && mergeCandidate.id !== saved.id) {
+            setMergeTargetAttemptId(mergeCandidate.id);
+          } else {
+            if (mergeCandidate && !guestTargetValid) {
+              removeRecentOmrAttempt(undefined, mergeCandidate.id);
+            }
+            setMergeTargetAttemptId(null);
+          }
+        }
+
+        upsertRecentOmrAttempt(undefined, {
+          id: saved.id,
+          quizId: selectedQuiz.id,
+          fingerprint: currentFingerprint,
+          completedAt: nowIso,
+        });
         savedGuestAttemptIdRef.current = saved.id;
         savedFingerprintRef.current = currentFingerprint;
         rememberLocalOmrFingerprint(undefined, currentFingerprint);
         setAttemptUpdated(isUpdatingExisting);
+        setAttemptSaved(true);
+      } finally {
+        savingAttemptRef.current = false;
+      }
+    }
+  };
+
+  const handleMergeIntoPreviousAttempt = async () => {
+    if (
+      !selectedQuiz ||
+      gradedQuestions.length === 0 ||
+      !mergeTargetAttemptId ||
+      savingAttemptRef.current
+    ) {
+      return;
+    }
+
+    const targetId = mergeTargetAttemptId;
+    const currentFingerprint = buildOmrAnswerFingerprint(
+      selectedQuiz.id,
+      gradedQuestions,
+      answersByQuestionNumber,
+    );
+    const nowIso = new Date().toISOString();
+    const estimatedSeconds = Math.max(60, (selectedQuiz.time_limit_minutes || 20) * 60);
+    setSaveError('');
+
+    if (user) {
+      const duplicateNewId = savedAttemptIdRef.current;
+      savingAttemptRef.current = true;
+      setSavingAttempt(true);
+      try {
+        const { error: uErr } = await supabase
+          .from('attempts')
+          .update({
+            score: gradingSummary.scoreOutOf10,
+            correct_count: gradingSummary.correct,
+            total_questions: gradedQuestions.length,
+            completed_at: nowIso,
+          })
+          .eq('id', targetId)
+          .eq('user_id', user.id);
+
+        if (uErr) {
+          setSaveError(`Không thể ghi đè lên lượt chấm trước đó: ${uErr.message}`);
+          return;
+        }
+
+        const { error: delAnsErr } = await supabase
+          .from('attempt_answers')
+          .delete()
+          .eq('attempt_id', targetId);
+
+        if (delAnsErr) {
+          setSaveError(`Không thể cập nhật chi tiết câu trả lời: ${delAnsErr.message}`);
+          return;
+        }
+
+        const answerRows = gradedQuestions.map((q, idx) => {
+          const selected = answersByQuestionNumber[idx + 1] ?? null;
+          return {
+            attempt_id: targetId,
+            question_id: q.id,
+            selected_index: selected,
+            is_correct: selected === q.correct_index,
+          };
+        });
+        const { error: insAnsErr } = await supabase.from('attempt_answers').insert(answerRows);
+        if (insAnsErr) {
+          setSaveError(`Không thể ghi chi tiết câu trả lời mới: ${insAnsErr.message}`);
+          return;
+        }
+
+        if (duplicateNewId && duplicateNewId !== targetId) {
+          await supabase.from('attempt_answers').delete().eq('attempt_id', duplicateNewId);
+          const { error: delDupErr } = await supabase
+            .from('attempts')
+            .delete()
+            .eq('id', duplicateNewId)
+            .eq('user_id', user.id);
+
+          if (delDupErr) {
+            setSaveError(
+              `Đã ghi đè lượt trước đó nhưng chưa xóa được bản sao mới: ${delDupErr.message}`,
+            );
+            return;
+          }
+          removeRecentOmrAttempt(user.id, duplicateNewId);
+        }
+
+        savedAttemptIdRef.current = targetId;
+        savedFingerprintRef.current = currentFingerprint;
+        upsertRecentOmrAttempt(user.id, {
+          id: targetId,
+          quizId: selectedQuiz.id,
+          fingerprint: currentFingerprint,
+          completedAt: nowIso,
+        });
+        rememberLocalOmrFingerprint(user.id, currentFingerprint);
+        invalidateCache('leaderboard:');
+        invalidateCache('dashboard:');
+        setMergeTargetAttemptId(null);
+        setAttemptUpdated(true);
+        setAttemptMerged(true);
+        setAttemptSaved(true);
+      } catch {
+        setSaveError('Lỗi kết nối khi ghi đè lên lượt chấm trước đó.');
+      } finally {
+        savingAttemptRef.current = false;
+        setSavingAttempt(false);
+      }
+    } else {
+      const duplicateNewId = savedGuestAttemptIdRef.current;
+      savingAttemptRef.current = true;
+      try {
+        saveGuestAttempt({
+          id: targetId,
+          completed_at: nowIso,
+          quiz_id: selectedQuiz.id,
+          quiz_title: selectedQuiz.title,
+          course_id: selectedQuiz.course?.id ?? selectedQuiz.course_id ?? null,
+          course_code: selectedQuiz.course?.code,
+          course_name: selectedQuiz.course?.name || 'Khác',
+          course_category: selectedQuiz.course?.category,
+          mode: 'study',
+          score: gradingSummary.scoreOutOf10,
+          correct_count: gradingSummary.correct,
+          total_questions: gradedQuestions.length,
+          duration_seconds: estimatedSeconds,
+          tab_switch_count: 0,
+          answers: gradedQuestions.map((q, idx) => {
+            const selected = answersByQuestionNumber[idx + 1] ?? null;
+            return {
+              question_id: q.id,
+              selected_index: selected,
+              is_correct: selected === q.correct_index,
+            };
+          }),
+        });
+
+        if (duplicateNewId && duplicateNewId !== targetId) {
+          deleteGuestAttempt(duplicateNewId);
+          removeRecentOmrAttempt(undefined, duplicateNewId);
+        }
+
+        savedGuestAttemptIdRef.current = targetId;
+        savedFingerprintRef.current = currentFingerprint;
+        upsertRecentOmrAttempt(undefined, {
+          id: targetId,
+          quizId: selectedQuiz.id,
+          fingerprint: currentFingerprint,
+          completedAt: nowIso,
+        });
+        rememberLocalOmrFingerprint(undefined, currentFingerprint);
+        setMergeTargetAttemptId(null);
+        setAttemptUpdated(true);
+        setAttemptMerged(true);
         setAttemptSaved(true);
       } finally {
         savingAttemptRef.current = false;
@@ -983,7 +1282,9 @@ export const OmrScanPage: React.FC = () => {
     setResolvedAmbiguous({});
     setAttemptSaved(false);
     setAttemptUpdated(false);
+    setAttemptMerged(false);
     setDuplicateSkipped(false);
+    setMergeTargetAttemptId(null);
     savedAttemptIdRef.current = null;
     savedGuestAttemptIdRef.current = null;
     savedFingerprintRef.current = null;
@@ -1643,16 +1944,32 @@ export const OmrScanPage: React.FC = () => {
                     Đang lưu vào Lịch sử &amp; Ngân hàng câu sai...
                   </span>
                 ) : attemptSaved ? (
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-1.5 text-xs font-bold text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/50 dark:text-emerald-300">
-                    <Check className="h-3.5 w-3.5" />
-                    {user
-                      ? attemptUpdated
-                        ? 'Đã tự động cập nhật kết quả & Ngân hàng câu sai'
-                        : 'Đã tự động lưu vào Lịch sử & Ngân hàng câu sai'
-                      : attemptUpdated
-                        ? 'Đã cập nhật tạm trong Lịch sử trình duyệt'
-                        : 'Đã tự động lưu tạm vào Lịch sử trình duyệt'}
-                  </span>
+                  <>
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-1.5 text-xs font-bold text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/50 dark:text-emerald-300">
+                      <Check className="h-3.5 w-3.5" />
+                      {user
+                        ? attemptMerged
+                          ? 'Đã ghi đè lên lượt chấm OMR trước đó'
+                          : attemptUpdated
+                            ? 'Đã tự động cập nhật kết quả & Ngân hàng câu sai'
+                            : 'Đã tự động lưu vào Lịch sử & Ngân hàng câu sai'
+                        : attemptMerged
+                          ? 'Đã ghi đè lên lượt chấm OMR trước đó (lưu tạm)'
+                          : attemptUpdated
+                            ? 'Đã cập nhật tạm trong Lịch sử trình duyệt'
+                            : 'Đã tự động lưu tạm vào Lịch sử trình duyệt'}
+                    </span>
+                    {mergeTargetAttemptId && (
+                      <button
+                        type="button"
+                        disabled={savingAttempt}
+                        onClick={() => void handleMergeIntoPreviousAttempt()}
+                        className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-700 transition hover:bg-indigo-100 disabled:opacity-60 dark:border-indigo-800/60 dark:bg-indigo-950/50 dark:text-indigo-300 dark:hover:bg-indigo-900/50"
+                      >
+                        Ghi đè lên lượt vừa chấm trước đó
+                      </button>
+                    )}
+                  </>
                 ) : duplicateSkipped ? (
                   <div className="mx-auto flex max-w-xl flex-wrap items-center justify-center gap-2.5 rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-2.5 text-xs text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-200">
                     <span className="font-medium">

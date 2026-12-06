@@ -69,6 +69,16 @@ export function saveGuestAttempt(
   return record;
 }
 
+export function deleteGuestAttempt(id: string) {
+  try {
+    const existing = getGuestAttempts();
+    const next = existing.filter((item) => item.id !== id);
+    localStorage.setItem(GUEST_ATTEMPTS_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage quota or private mode errors
+  }
+}
+
 export function getGuestWrongQuestionIds(quizId?: string): Set<string> {
   const attempts = getGuestAttempts();
   const latestStatus = new Map<string, boolean>();
