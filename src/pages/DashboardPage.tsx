@@ -27,6 +27,7 @@ import {
   Printer,
   RotateCcw,
   Star,
+  Trash2,
   UserCog,
   X,
 } from 'lucide-react';
@@ -40,6 +41,8 @@ import {
 } from '../lib/bookmarks';
 import { getCourseColor } from '../lib/courseColors';
 import {
+  clearGuestAttempts,
+  deleteGuestAttempt,
   GUEST_SYNCED_EVENT,
   getGuestAttempts,
   guestRecordsToAttempts,
@@ -101,6 +104,79 @@ function getWrongPassageRange(
   return { startNum: startIdx + 1, endNum: endIdx + 1 };
 }
 
+interface RawAttemptAnswerRow {
+  question_id: string;
+  is_correct: boolean;
+  question:
+    | (Question & {
+        quiz?: {
+          id: string;
+          title: string;
+          course?: { id: string; code: string; name: string } | null;
+        };
+      })
+    | null;
+}
+
+function buildWrongItemsFromAnswerRows(rows: RawAttemptAnswerRow[] | null | undefined): WrongQuestionItem[] {
+  const nextWrongItems: WrongQuestionItem[] = [];
+  if (!rows || rows.length === 0) return nextWrongItems;
+
+  const latestByQuestion = new Map<
+    string,
+    {
+      isCorrect: boolean;
+      question: Question;
+      quizTitle: string;
+      quizId: string;
+      courseId?: string | null;
+      courseCode?: string;
+      courseName?: string;
+    }
+  >();
+
+  for (const row of rows) {
+    if (!latestByQuestion.has(row.question_id) && row.question) {
+      latestByQuestion.set(row.question_id, {
+        isCorrect: row.is_correct,
+        question: row.question,
+        quizTitle: row.question.quiz?.title || 'Bộ đề trắc nghiệm',
+        quizId: row.question.quiz?.id || row.question.quiz_id,
+        courseId: row.question.quiz?.course?.id ?? null,
+        courseCode: row.question.quiz?.course?.code,
+        courseName: row.question.quiz?.course?.name,
+      });
+    }
+  }
+
+  latestByQuestion.forEach((val) => {
+    if (!val.isCorrect) {
+      nextWrongItems.push({
+        question: val.question,
+        quizTitle: val.quizTitle,
+        quizId: val.quizId,
+        courseId: val.courseId,
+        courseCode: val.courseCode,
+        courseName: val.courseName,
+      });
+    }
+  });
+
+  return nextWrongItems;
+}
+
+async function fetchUserWrongItems(): Promise<WrongQuestionItem[]> {
+  const { data } = await supabase
+    .from('attempt_answers')
+    .select(
+      'question_id, is_correct, created_at, question:questions(*, quiz:quizzes(id, title, course:courses(id, code, name)))',
+    )
+    .order('created_at', { ascending: false })
+    .limit(200);
+
+  return buildWrongItemsFromAnswerRows(data as unknown as RawAttemptAnswerRow[] | null);
+}
+
 interface DashboardCachePayload {
   attempts: Attempt[];
   myQuizzes: Quiz[];
@@ -153,6 +229,11 @@ export const DashboardPage: React.FC = () => {
   const [omrPreviewUrl, setOmrPreviewUrl] = useState('');
   const [loadingOmrPreview, setLoadingOmrPreview] = useState(false);
   const [omrPreviewError, setOmrPreviewError] = useState('');
+  const [confirmDeleteAttemptId, setConfirmDeleteAttemptId] = useState<string | null>(null);
+  const [deletingAttemptId, setDeletingAttemptId] = useState<string | null>(null);
+  const [confirmClearAllHistory, setConfirmClearAllHistory] = useState(false);
+  const [clearingAllHistory, setClearingAllHistory] = useState(false);
+  const [historyActionError, setHistoryActionError] = useState('');
   const wrongPrintMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -223,35 +304,30 @@ export const DashboardPage: React.FC = () => {
     const cacheKey = `dashboard:${userId}`;
 
     async function fetchDashboardPayload(): Promise<DashboardCachePayload> {
-      const [attRes, myQRes, ansRes, followersRes, followingRes, savedQuizzes] = await Promise.all([
-        supabase
-          .from('attempts')
-          .select('*, quiz:quizzes(id, title, share_code, course:courses(id, code, name, category))')
-          .eq('user_id', userId)
-          .order('completed_at', { ascending: false })
-          .limit(100),
-        supabase
-          .from('quizzes')
-          .select('*, course:courses(*), questions(count)')
-          .eq('author_id', userId)
-          .order('created_at', { ascending: false }),
-        supabase
-          .from('attempt_answers')
-          .select(
-            'question_id, is_correct, created_at, question:questions(*, quiz:quizzes(id, title, course:courses(id, code, name)))',
-          )
-          .order('created_at', { ascending: false })
-          .limit(200),
-        supabase
-          .from('user_follows')
-          .select('*', { count: 'exact', head: true })
-          .eq('following_id', userId),
-        supabase
-          .from('user_follows')
-          .select('*', { count: 'exact', head: true })
-          .eq('follower_id', userId),
-        fetchBookmarkedQuizzes(userId).catch(() => [] as Quiz[]),
-      ]);
+      const [attRes, myQRes, nextWrongItems, followersRes, followingRes, savedQuizzes] =
+        await Promise.all([
+          supabase
+            .from('attempts')
+            .select('*, quiz:quizzes(id, title, share_code, course:courses(id, code, name, category))')
+            .eq('user_id', userId)
+            .order('completed_at', { ascending: false })
+            .limit(100),
+          supabase
+            .from('quizzes')
+            .select('*, course:courses(*), questions(count)')
+            .eq('author_id', userId)
+            .order('created_at', { ascending: false }),
+          fetchUserWrongItems().catch(() => [] as WrongQuestionItem[]),
+          supabase
+            .from('user_follows')
+            .select('*', { count: 'exact', head: true })
+            .eq('following_id', userId),
+          supabase
+            .from('user_follows')
+            .select('*', { count: 'exact', head: true })
+            .eq('follower_id', userId),
+          fetchBookmarkedQuizzes(userId).catch(() => [] as Quiz[]),
+        ]);
 
       const nextAttempts = (attRes.data as Attempt[]) ?? [];
       let nextMyQuizzes: Quiz[] = [];
@@ -284,61 +360,6 @@ export const DashboardPage: React.FC = () => {
           question_count: q.questions?.[0]?.count ?? 0,
           open_reports_count: reportCounts.get(q.id) ?? 0,
         }));
-      }
-
-      const nextWrongItems: WrongQuestionItem[] = [];
-      if (ansRes.data) {
-        const latestByQuestion = new Map<
-          string,
-          {
-            isCorrect: boolean;
-            question: Question;
-            quizTitle: string;
-            quizId: string;
-            courseId?: string | null;
-            courseCode?: string;
-            courseName?: string;
-          }
-        >();
-
-        for (const row of ansRes.data as unknown as Array<{
-          question_id: string;
-          is_correct: boolean;
-          question:
-            | (Question & {
-                quiz?: {
-                  id: string;
-                  title: string;
-                  course?: { id: string; code: string; name: string } | null;
-                };
-              })
-            | null;
-        }>) {
-          if (!latestByQuestion.has(row.question_id) && row.question) {
-            latestByQuestion.set(row.question_id, {
-              isCorrect: row.is_correct,
-              question: row.question,
-              quizTitle: row.question.quiz?.title || 'Bộ đề trắc nghiệm',
-              quizId: row.question.quiz?.id || row.question.quiz_id,
-              courseId: row.question.quiz?.course?.id ?? null,
-              courseCode: row.question.quiz?.course?.code,
-              courseName: row.question.quiz?.course?.name,
-            });
-          }
-        }
-
-        latestByQuestion.forEach((val) => {
-          if (!val.isCorrect) {
-            nextWrongItems.push({
-              question: val.question,
-              quizTitle: val.quizTitle,
-              quizId: val.quizId,
-              courseId: val.courseId,
-              courseCode: val.courseCode,
-              courseName: val.courseName,
-            });
-          }
-        });
       }
 
       return {
@@ -599,6 +620,114 @@ export const DashboardPage: React.FC = () => {
       setOmrPreviewError('Lỗi kết nối khi mở ảnh phiếu đã lưu.');
     } finally {
       setLoadingOmrPreview(false);
+    }
+  };
+
+  const handleDeleteAttempt = async (attempt: Attempt) => {
+    if (deletingAttemptId || clearingAllHistory) return;
+    setHistoryActionError('');
+    setDeletingAttemptId(attempt.id);
+
+    try {
+      if (user) {
+        if (attempt.omr_image_path) {
+          await supabase.storage.from('omr-scans').remove([attempt.omr_image_path]);
+        }
+
+        const { error: delErr } = await supabase
+          .from('attempts')
+          .delete()
+          .eq('id', attempt.id)
+          .eq('user_id', user.id);
+
+        if (delErr) {
+          setHistoryActionError(`Không thể xóa lượt làm bài: ${delErr.message}`);
+          return;
+        }
+
+        setAttempts((prev) => prev.filter((item) => item.id !== attempt.id));
+        if (omrPreviewAttempt?.id === attempt.id) {
+          setOmrPreviewAttempt(null);
+        }
+        setConfirmDeleteAttemptId(null);
+        invalidateCache('dashboard:');
+        invalidateCache('leaderboard:');
+
+        const refreshedWrong = await fetchUserWrongItems().catch(() => null);
+        if (refreshedWrong !== null) {
+          setWrongItems(refreshedWrong);
+        }
+      } else {
+        deleteGuestAttempt(attempt.id);
+        setAttempts((prev) => prev.filter((item) => item.id !== attempt.id));
+        setConfirmDeleteAttemptId(null);
+        invalidateCache('dashboard:');
+        invalidateCache('leaderboard:');
+
+        const refreshedWrong = await loadGuestWrongItems().catch(() => []);
+        setWrongItems(refreshedWrong);
+      }
+    } catch {
+      setHistoryActionError('Đã có lỗi kết nối khi xóa lượt làm bài.');
+    } finally {
+      setDeletingAttemptId(null);
+    }
+  };
+
+  const handleClearAllHistory = async () => {
+    if (clearingAllHistory || deletingAttemptId || attempts.length === 0) return;
+    setHistoryActionError('');
+    setClearingAllHistory(true);
+
+    try {
+      if (user) {
+        const pathSet = new Set<string>(
+          attempts
+            .map((a) => a.omr_image_path)
+            .filter((p): p is string => Boolean(p)),
+        );
+        const { data: extraImgRows } = await supabase
+          .from('attempts')
+          .select('omr_image_path')
+          .eq('user_id', user.id)
+          .not('omr_image_path', 'is', null);
+        if (Array.isArray(extraImgRows)) {
+          extraImgRows.forEach((row) => {
+            if (typeof row.omr_image_path === 'string' && row.omr_image_path) {
+              pathSet.add(row.omr_image_path);
+            }
+          });
+        }
+
+        const paths = Array.from(pathSet);
+        if (paths.length > 0) {
+          await supabase.storage.from('omr-scans').remove(paths);
+        }
+
+        const { error: delErr } = await supabase
+          .from('attempts')
+          .delete()
+          .eq('user_id', user.id);
+
+        if (delErr) {
+          setHistoryActionError(`Không thể xóa toàn bộ lịch sử: ${delErr.message}`);
+          return;
+        }
+      } else {
+        clearGuestAttempts();
+      }
+
+      setAttempts([]);
+      setWrongItems([]);
+      setOmrPreviewAttempt(null);
+      setConfirmDeleteAttemptId(null);
+      setConfirmClearAllHistory(false);
+      invalidateCache('dashboard:');
+      invalidateCache('leaderboard:');
+    } catch {
+      setHistoryActionError('Đã có lỗi kết nối khi xóa toàn bộ lịch sử.');
+    } finally {
+      setClearingAllHistory(false);
     }
   };
 
@@ -949,6 +1078,69 @@ export const DashboardPage: React.FC = () => {
           />
         ) : tab === 'history' ? (
           <div className="space-y-3">
+            {historyActionError && (
+              <div className="flex items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300">
+                <span>{historyActionError}</span>
+                <button
+                  type="button"
+                  onClick={() => setHistoryActionError('')}
+                  className="shrink-0 rounded-lg p-1 hover:bg-rose-100 dark:hover:bg-rose-900/50"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+
+            {attempts.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                  Hiển thị {attempts.length} lượt làm bài gần nhất
+                </span>
+
+                {confirmClearAllHistory ? (
+                  <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 dark:border-rose-900/60 dark:bg-rose-950/40">
+                    <span className="text-xs font-semibold text-rose-700 dark:text-rose-300">
+                      Xóa vĩnh viễn tất cả lịch sử?
+                    </span>
+                    <button
+                      type="button"
+                      disabled={clearingAllHistory}
+                      onClick={() => void handleClearAllHistory()}
+                      className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-2.5 py-1 text-xs font-bold text-white transition hover:bg-rose-700 disabled:opacity-60"
+                    >
+                      {clearingAllHistory ? (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      ) : (
+                        <Trash2 className="h-3 w-3" />
+                      )}
+                      Xác nhận
+                    </button>
+                    <button
+                      type="button"
+                      disabled={clearingAllHistory}
+                      onClick={() => setConfirmClearAllHistory(false)}
+                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-100 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                    >
+                      Hủy
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={Boolean(deletingAttemptId)}
+                    onClick={() => {
+                      setConfirmDeleteAttemptId(null);
+                      setConfirmClearAllHistory(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-3 py-1.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-50 disabled:opacity-50 dark:border-rose-900/60 dark:bg-slate-900 dark:text-rose-400 dark:hover:bg-rose-950/40"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Xóa tất cả lịch sử
+                  </button>
+                )}
+              </div>
+            )}
+
             {attempts.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900">
                 Bạn chưa làm bài kiểm tra nào.{' '}
@@ -957,73 +1149,117 @@ export const DashboardPage: React.FC = () => {
                 </Link>
               </div>
             ) : (
-              attempts.map((a) => (
-                <div
-                  key={a.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"
-                >
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      {a.quiz?.course?.name && (
-                        <span
-                          className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${
-                            getCourseColor(a.quiz.course.code, a.quiz.course.category).badge
-                          }`}
-                        >
-                          {a.quiz.course.name}
-                        </span>
-                      )}
-                      <span className="rounded bg-indigo-50 px-2 py-0.5 text-[11px] font-bold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
-                        {a.mode === 'exam' ? 'Thi thử' : a.mode === 'study' ? 'Ôn tập' : 'Ôn câu sai'}
-                      </span>
-                      {a.mode === 'exam' && (a.tab_switch_count ?? 0) > 0 && (
-                        <span className="inline-flex items-center gap-1 rounded bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:bg-amber-950/50 dark:text-amber-300">
-                          <EyeOff className="h-3 w-3" /> Rời tab {a.tab_switch_count} lần
-                        </span>
-                      )}
-                      <span className="text-xs text-slate-400">
-                        {new Date(a.completed_at).toLocaleString('vi-VN')}
-                      </span>
-                    </div>
-                    <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                      {a.quiz?.title || 'Bộ đề trắc nghiệm'}
-                    </h3>
-                  </div>
+              attempts.map((a) => {
+                const isConfirming = confirmDeleteAttemptId === a.id;
+                const isDeleting = deletingAttemptId === a.id;
 
-                  <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-                    <div className="text-right">
-                      <div className="text-base font-black text-indigo-600 dark:text-indigo-400">
-                        {Number(a.score).toFixed(2)}/10
-                      </div>
-                      <div className="flex items-center justify-end gap-1.5 text-[11px] text-slate-500">
-                        <span>
-                          {a.correct_count}/{a.total_questions} câu
+                return (
+                  <div
+                    key={a.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {a.quiz?.course?.name && (
+                          <span
+                            className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${
+                              getCourseColor(a.quiz.course.code, a.quiz.course.category).badge
+                            }`}
+                          >
+                            {a.quiz.course.name}
+                          </span>
+                        )}
+                        <span className="rounded bg-indigo-50 px-2 py-0.5 text-[11px] font-bold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+                          {a.mode === 'exam' ? 'Thi thử' : a.mode === 'study' ? 'Ôn tập' : 'Ôn câu sai'}
                         </span>
-                        <span>•</span>
-                        <span className="inline-flex items-center gap-0.5">
-                          <Clock className="h-3 w-3" /> {formatDuration(a.duration_seconds)}
+                        {a.mode === 'exam' && (a.tab_switch_count ?? 0) > 0 && (
+                          <span className="inline-flex items-center gap-1 rounded bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:bg-amber-950/50 dark:text-amber-300">
+                            <EyeOff className="h-3 w-3" /> Rời tab {a.tab_switch_count} lần
+                          </span>
+                        )}
+                        <span className="text-xs text-slate-400">
+                          {new Date(a.completed_at).toLocaleString('vi-VN')}
                         </span>
                       </div>
+                      <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                        {a.quiz?.title || 'Bộ đề trắc nghiệm'}
+                      </h3>
                     </div>
-                    {a.omr_image_path && (
-                      <button
-                        type="button"
-                        onClick={() => void handleOpenOmrPreview(a)}
-                        className="inline-flex items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100 dark:border-indigo-800/60 dark:bg-indigo-950/50 dark:text-indigo-300 dark:hover:bg-indigo-900/50"
+
+                    <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+                      <div className="text-right">
+                        <div className="text-base font-black text-indigo-600 dark:text-indigo-400">
+                          {Number(a.score).toFixed(2)}/10
+                        </div>
+                        <div className="flex items-center justify-end gap-1.5 text-[11px] text-slate-500">
+                          <span>
+                            {a.correct_count}/{a.total_questions} câu
+                          </span>
+                          <span>•</span>
+                          <span className="inline-flex items-center gap-0.5">
+                            <Clock className="h-3 w-3" /> {formatDuration(a.duration_seconds)}
+                          </span>
+                        </div>
+                      </div>
+                      {a.omr_image_path && (
+                        <button
+                          type="button"
+                          onClick={() => void handleOpenOmrPreview(a)}
+                          className="inline-flex items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100 dark:border-indigo-800/60 dark:bg-indigo-950/50 dark:text-indigo-300 dark:hover:bg-indigo-900/50"
+                        >
+                          <ImageIcon className="h-3.5 w-3.5" />
+                          Xem ảnh phiếu
+                        </button>
+                      )}
+                      <Link
+                        to={`/quiz/${a.quiz_id}`}
+                        className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
                       >
-                        <ImageIcon className="h-3.5 w-3.5" />
-                        Xem ảnh phiếu
-                      </button>
-                    )}
-                    <Link
-                      to={`/quiz/${a.quiz_id}`}
-                      className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
-                    >
-                      Làm lại
-                    </Link>
+                        Làm lại
+                      </Link>
+                      {isConfirming ? (
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            disabled={isDeleting}
+                            onClick={() => void handleDeleteAttempt(a)}
+                            className="inline-flex items-center gap-1 rounded-xl bg-rose-600 px-2.5 py-1.5 text-xs font-bold text-white transition hover:bg-rose-700 disabled:opacity-60"
+                          >
+                            {isDeleting ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Trash2 className="h-3.5 w-3.5" />
+                            )}
+                            Xóa
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isDeleting}
+                            onClick={() => setConfirmDeleteAttemptId(null)}
+                            className="rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 disabled:opacity-60 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                          >
+                            Hủy
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={Boolean(deletingAttemptId) || clearingAllHistory}
+                          onClick={() => {
+                            setConfirmClearAllHistory(false);
+                            setConfirmDeleteAttemptId(a.id);
+                          }}
+                          title="Xóa lượt làm bài này"
+                          className="inline-flex items-center gap-1 rounded-xl border border-rose-200 px-2.5 py-1.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-50 disabled:opacity-50 dark:border-rose-900/60 dark:text-rose-400 dark:hover:bg-rose-950/40"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Xóa
+                        </button>
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         ) : tab === 'mistakes' ? (

@@ -81,6 +81,14 @@ export function deleteGuestAttempt(id: string) {
   }
 }
 
+export function clearGuestAttempts(): void {
+  try {
+    localStorage.removeItem(GUEST_ATTEMPTS_KEY);
+  } catch {
+    // Ignore storage quota or private mode errors
+  }
+}
+
 export function getGuestWrongQuestionIds(quizId?: string): Set<string> {
   const attempts = getGuestAttempts();
   const latestStatus = new Map<string, boolean>();
@@ -319,11 +327,7 @@ export async function syncGuestAttemptsToSupabase(userId: string): Promise<numbe
       }
     }
 
-    try {
-      localStorage.removeItem(GUEST_ATTEMPTS_KEY);
-    } catch {
-      // ignore
-    }
+    clearGuestAttempts();
 
     if (syncedCount > 0 && typeof window !== 'undefined') {
       window.dispatchEvent(new Event(GUEST_SYNCED_EVENT));
