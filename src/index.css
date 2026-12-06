@@ -234,6 +234,11 @@
   }
 }
 
+.print-omr-sheet,
+.print-omr-sheet * {
+  font-family: 'Times New Roman', Times, serif !important;
+}
+
 /* Print / Export PDF Exam Sheet styling */
 @page {
   size: A4 portrait;
@@ -259,9 +264,21 @@
 @media print {
   html,
   body,
+  #root,
+  #root > div,
+  #root > div > main,
   .dark,
-  .dark body {
+  .dark body,
+  .dark #root,
+  .dark #root > div,
+  .dark #root > div > main,
+  .bg-slate-950,
+  .dark .bg-slate-950,
+  .dark .dark\:bg-slate-950,
+  .dark .dark\:bg-slate-900,
+  .dark .dark\:bg-slate-800 {
     background: #ffffff !important;
+    background-color: #ffffff !important;
     color: #000000 !important;
     color-scheme: light !important;
     -webkit-print-color-adjust: exact !important;
@@ -274,11 +291,18 @@
     left: 0 !important;
     opacity: 1 !important;
     display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+    margin: 0 !important;
+    padding: 0 !important;
     background: #ffffff !important;
+    background-color: #ffffff !important;
     color: #000000 !important;
     font-family: 'Times New Roman', Times, serif !important;
   }
 
+  .print-omr-sheet,
   .print-omr-sheet * {
     font-family: 'Times New Roman', Times, serif !important;
   }
@@ -289,11 +313,15 @@
     left: 0 !important;
     opacity: 1 !important;
     display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
     font-family: 'Times New Roman', Times, serif !important;
     font-size: 12pt !important;
     line-height: 1.5 !important;
-    color: #000000;
+    color: #000000 !important;
     background: #ffffff !important;
+    background-color: #ffffff !important;
   }
 
   /* Study note PDF: Plus Jakarta Sans headings/tables + Noto Serif body (full Vietnamese subset) */

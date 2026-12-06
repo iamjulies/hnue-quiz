@@ -59,6 +59,23 @@ function shouldCenterPrintOption(opt: string): boolean {
   return /\\begin\{(?:pmatrix|bmatrix|vmatrix|matrix|Bmatrix|Vmatrix)\}|\\(?:d|c)?frac\{/.test(opt);
 }
 
+const REDUNDANT_QUESTION_PREFIX_RE =
+  /^\s*(?:\*{1,2}|_{1,2})?\s*(?:Question|Câu)\s*(?:\(\s*\d+\s*\)|#?\d+)\s*[:.)\-–—]+\s*(?:\*{1,2}|_{1,2})?\s*/i;
+
+function formatPrintQuestionContent(content: string): {
+  showNumberLabel: boolean;
+  cleanContent: string;
+} {
+  const stripped = content.replace(REDUNDANT_QUESTION_PREFIX_RE, '').trimStart();
+  if (stripped !== content && stripped.length === 0) {
+    return { showNumberLabel: false, cleanContent: content };
+  }
+  return {
+    showNumberLabel: true,
+    cleanContent: stripped !== content ? stripped : content,
+  };
+}
+
 function isEditableTarget(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null;
   if (!el) return false;
@@ -1475,6 +1492,7 @@ export const QuizPage: React.FC = () => {
             const passageRange = showPassageHeader
               ? getPassageRangeAtIndex(rawQuestions, idx, trimmedPassage)
               : null;
+            const { showNumberLabel, cleanContent } = formatPrintQuestionContent(q.content);
 
             return (
               <React.Fragment key={q.id}>
@@ -1501,9 +1519,11 @@ export const QuizPage: React.FC = () => {
 
                 <div className="print:break-inside-avoid">
                   <div className="mb-1.5">
-                    <strong className="cambridge-label mr-1.5">Câu {idx + 1}:</strong>
+                    {showNumberLabel && (
+                      <strong className="cambridge-label mr-1.5">Câu {idx + 1}:</strong>
+                    )}
                     <MathChemRenderer
-                      content={q.content}
+                      content={cleanContent}
                       inline
                       className="cambridge-question-text"
                     />

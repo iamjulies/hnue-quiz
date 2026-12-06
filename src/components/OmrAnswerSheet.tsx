@@ -6,6 +6,8 @@ import {
   getOmrSheetStrings,
   isOmrEnglishQuiz,
   OMR_MAX_QUESTIONS,
+  OMR_OPTION_LABELS,
+  OMR_OPTION_LOCAL_XS,
 } from '../lib/omrSpec';
 import type { Quiz } from '../types/database';
 
@@ -78,12 +80,12 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
       : 'Tổng hợp';
 
   const resolvedSchool = (
-    schoolLabel ||
-    (isEnglish
+    isEnglish
       ? t.universityName
-      : quiz.is_official
-        ? 'TRƯỜNG ĐẠI HỌC SƯ PHẠM HÀ NỘI'
-        : quiz.author?.school?.trim() || 'TRƯỜNG ĐẠI HỌC SƯ PHẠM HÀ NỘI')
+      : schoolLabel ||
+        (quiz.is_official
+          ? 'TRƯỜNG ĐẠI HỌC SƯ PHẠM HÀ NỘI'
+          : quiz.author?.school?.trim() || 'TRƯỜNG ĐẠI HỌC SƯ PHẠM HÀ NỘI')
   ).normalize('NFC');
 
   const timesFontStyle: React.CSSProperties = {
@@ -150,33 +152,45 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
                   </span>
                 </div>
 
-                <div className="grid grid-cols-12 gap-2 pt-0.5">
-                  <div className="col-span-7 flex items-baseline gap-1.5">
-                    <span className="shrink-0 font-bold">{t.fullNameLabel}:</span>
-                    <span className="flex-1 border-b border-dotted border-slate-500 pb-0.5">&nbsp;</span>
+                <div className="grid grid-cols-12 items-end gap-3 pt-0.5">
+                  <div className="col-span-6 flex items-end gap-1.5">
+                    <span className="shrink-0 whitespace-nowrap font-bold">{t.fullNameLabel}:</span>
+                    <span className="mb-[2px] flex-1 border-b border-dotted border-slate-600" />
                   </div>
-                  <div className="col-span-5 flex items-baseline gap-1.5">
-                    <span className="shrink-0 font-bold">{t.classFacultyLabel}:</span>
-                    <span className="flex-1 border-b border-dotted border-slate-500 pb-0.5">&nbsp;</span>
+                  <div className="col-span-6 flex items-end gap-1.5">
+                    <span className="shrink-0 whitespace-nowrap font-bold">{t.classFacultyLabel}:</span>
+                    <span className="mb-[2px] flex-1 border-b border-dotted border-slate-600" />
                   </div>
                 </div>
 
                 {/* Compact instructions + visual example */}
-                <div className="flex items-center justify-between gap-2 rounded border border-slate-300 bg-slate-50/70 px-2 py-1 text-[8.5pt] leading-tight text-slate-800">
+                <div className="flex items-center justify-between gap-2.5 rounded border border-slate-300 bg-slate-50/70 px-2 py-1 text-[8.5pt] leading-tight text-slate-800">
                   <div className="min-w-0 flex-1">
                     <strong>{t.instructionsLabel}:</strong> {t.instructionsBody}
                   </div>
-                  <div className="flex shrink-0 items-center gap-2.5 border-l border-slate-300 pl-2">
-                    <span className="inline-flex items-center gap-1">
-                      <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true">
-                        <circle cx="8" cy="8" r="6.5" fill="#000000" stroke="#94a3b8" strokeWidth="1" />
+                  <div className="flex shrink-0 flex-col justify-center gap-1 border-l border-slate-300 pl-2.5 whitespace-nowrap">
+                    <span className="inline-flex items-center gap-1.5 leading-none">
+                      <svg
+                        width="13"
+                        height="13"
+                        viewBox="0 0 16 16"
+                        className="block shrink-0"
+                        aria-hidden="true"
+                      >
+                        <circle cx="8" cy="8" r="6" fill="#000000" stroke="#94a3b8" strokeWidth="1" />
                       </svg>
                       <span className="font-bold">{t.sampleRight}</span>
                     </span>
-                    <span className="inline-flex items-center gap-1">
-                      <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true">
-                        <circle cx="8" cy="8" r="6.5" fill="#ffffff" stroke="#94a3b8" strokeWidth="1" />
-                        <path d="M4.5 4.5 L11.5 11.5 M11.5 4.5 L4.5 11.5" stroke="#000000" strokeWidth="1.5" />
+                    <span className="inline-flex items-center gap-1.5 leading-none">
+                      <svg
+                        width="13"
+                        height="13"
+                        viewBox="0 0 16 16"
+                        className="block shrink-0"
+                        aria-hidden="true"
+                      >
+                        <circle cx="8" cy="8" r="6" fill="#ffffff" stroke="#94a3b8" strokeWidth="1" />
+                        <path d="M5 5 L11 11 M11 5 L5 11" stroke="#000000" strokeWidth="1.5" strokeLinecap="round" />
                       </svg>
                       <span>{t.sampleWrong}</span>
                     </span>
@@ -298,6 +312,32 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
                 >
                   {`${t.clusterPrefix} ${cluster.startQuestion} – ${cluster.endQuestion}`}
                 </text>
+
+                {/* A B C D column header row above question 1 in each cluster */}
+                <g>
+                  {OMR_OPTION_LABELS.map((optLabel, optIdx) => (
+                    <text
+                      key={`col-hdr-${cluster.clusterIndex}-${optLabel}`}
+                      x={cluster.x + OMR_OPTION_LOCAL_XS[optIdx]}
+                      y={cluster.columnHeaderY}
+                      textAnchor="middle"
+                      fontSize={20}
+                      fontWeight="bold"
+                      fill="#1e293b"
+                      style={timesFontStyle}
+                    >
+                      {optLabel}
+                    </text>
+                  ))}
+                  <line
+                    x1={cluster.x + 12}
+                    y1={cluster.columnHeaderY + 11}
+                    x2={cluster.x + cluster.width - 12}
+                    y2={cluster.columnHeaderY + 11}
+                    stroke="#cbd5e1"
+                    strokeWidth={1.2}
+                  />
+                </g>
 
                 {/* Faint divider after row 5 (5th item) for fast visual alignment */}
                 {cluster.questions.length > 5 && (

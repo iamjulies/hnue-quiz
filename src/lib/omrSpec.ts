@@ -52,6 +52,7 @@ export interface OmrClusterSpec {
   height: number;
   markers: OmrMarkerQuad;
   markerSize: number;
+  columnHeaderY: number;
   questions: OmrQuestionSpec[];
 }
 
@@ -170,8 +171,8 @@ export function computeOmrLayout(totalQuestions: number): OmrLayout {
   const clusterCount = Math.ceil(effectiveQuestions / 10);
   const tiers: 1 | 2 = effectiveQuestions > 40 ? 2 : 1;
 
-  const rowPitch = tiers === 1 ? 96 : 68;
-  const height = tiers === 1 ? 1260 : 1794;
+  const rowPitch = tiers === 1 ? 92 : 65;
+  const height = tiers === 1 ? 1240 : 1762;
   const outerCyTop = 50;
   const outerCyBottom = height - 50;
 
@@ -182,7 +183,8 @@ export function computeOmrLayout(totalQuestions: number): OmrLayout {
     bl: { x: 50, y: outerCyBottom },
   };
 
-  const tierTopYs = tiers === 1 ? [138] : [132, 940];
+  const tierTopYs = tiers === 1 ? [134] : [130, 918];
+  const availWidth = OMR_WIDTH - 220; // [110 .. 1630] inside outer corner quiet zone
   const clusters: OmrClusterSpec[] = [];
   const allQuestions: OmrQuestionSpec[] = [];
 
@@ -191,20 +193,25 @@ export function computeOmrLayout(totalQuestions: number): OmrLayout {
     const clustersInTier = Math.min(4, Math.max(0, clusterCount - firstClusterInTier));
     if (clustersInTier === 0) continue;
 
-    const totalTierWidth =
-      clustersInTier * OMR_CLUSTER_WIDTH + (clustersInTier - 1) * OMR_CLUSTER_GAP;
-    const tierStartX = Math.round((OMR_WIDTH - totalTierWidth) / 2);
+    // Distribute clusters evenly within the 4 outer corner markers:
+    // 4 clusters fill [110..1630] edge-to-edge; 1..3 clusters use symmetric space-around spacing.
+    const clusterGap =
+      clustersInTier === 4
+        ? OMR_CLUSTER_GAP
+        : Math.round((availWidth - clustersInTier * OMR_CLUSTER_WIDTH) / (clustersInTier + 1));
+    const tierStartX = clustersInTier === 4 ? 110 : 110 + clusterGap;
 
     const topMarkerY = tierTopYs[tierIdx];
-    const firstRowY = topMarkerY + (tiers === 1 ? 62 : 56);
+    const columnHeaderY = topMarkerY + (tiers === 1 ? 46 : 40);
+    const firstRowY = topMarkerY + (tiers === 1 ? 88 : 78);
     const lastRowY = firstRowY + 9 * rowPitch;
-    const bottomMarkerY = lastRowY + (tiers === 1 ? 62 : 56);
+    const bottomMarkerY = lastRowY + (tiers === 1 ? 56 : 50);
 
     for (let col = 0; col < clustersInTier; col++) {
       const clusterIndex = firstClusterInTier + col;
       const startQuestion = clusterIndex * 10 + 1;
       const endQuestion = Math.min(effectiveQuestions, (clusterIndex + 1) * 10);
-      const cx0 = tierStartX + col * (OMR_CLUSTER_WIDTH + OMR_CLUSTER_GAP);
+      const cx0 = tierStartX + col * (OMR_CLUSTER_WIDTH + clusterGap);
       const localHalf = OMR_LOCAL_MARKER_SIZE / 2;
 
       const markers: OmrMarkerQuad = {
@@ -251,6 +258,7 @@ export function computeOmrLayout(totalQuestions: number): OmrLayout {
         height: bottomMarkerY - topMarkerY + OMR_LOCAL_MARKER_SIZE,
         markers,
         markerSize: OMR_LOCAL_MARKER_SIZE,
+        columnHeaderY,
         questions: clusterQuestions,
       });
     }
