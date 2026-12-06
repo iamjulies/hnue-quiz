@@ -6,8 +6,6 @@ import {
   getOmrSheetStrings,
   isOmrEnglishQuiz,
   OMR_MAX_QUESTIONS,
-  OMR_OPTION_LABELS,
-  OMR_OPTION_LOCAL_XS,
 } from '../lib/omrSpec';
 import type { Quiz } from '../types/database';
 
@@ -312,32 +310,6 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
                 >
                   {`${t.clusterPrefix} ${cluster.startQuestion} – ${cluster.endQuestion}`}
                 </text>
-
-                {/* A B C D column header row above question 1 in each cluster */}
-                <g>
-                  {OMR_OPTION_LABELS.map((optLabel, optIdx) => (
-                    <text
-                      key={`col-hdr-${cluster.clusterIndex}-${optLabel}`}
-                      x={cluster.x + OMR_OPTION_LOCAL_XS[optIdx]}
-                      y={cluster.columnHeaderY}
-                      textAnchor="middle"
-                      fontSize={20}
-                      fontWeight="bold"
-                      fill="#1e293b"
-                      style={timesFontStyle}
-                    >
-                      {optLabel}
-                    </text>
-                  ))}
-                  <line
-                    x1={cluster.x + 12}
-                    y1={cluster.columnHeaderY + 11}
-                    x2={cluster.x + cluster.width - 12}
-                    y2={cluster.columnHeaderY + 11}
-                    stroke="#cbd5e1"
-                    strokeWidth={1.2}
-                  />
-                </g>
 
                 {/* Faint divider after row 5 (5th item) for fast visual alignment */}
                 {cluster.questions.length > 5 && (
