@@ -151,6 +151,134 @@ function applyHomography(h: HomographyMatrix, p: OmrPoint): OmrPoint {
 }
 
 /**
+ * Fits a closed-form least-squares 2D affine HomographyMatrix (h6=0, h7=0, h8=1)
+ * mapping an axis-aligned template rectangle [tl, tr, br, bl] -> image quad [dTL, dTR, dBR, dBL].
+ * Unlike unconstrained 8-DOF projective homography, affine prevents keystone blow-up
+ * on tall, narrow 10-question clusters.
+ */
+function fitClusterAffineMatrix(
+  srcMarkers: OmrMarkerQuad,
+  dstQuad: OmrMarkerQuad,
+): HomographyMatrix | null {
+  const hw = (srcMarkers.tr.x - srcMarkers.tl.x) / 2;
+  const hh = (srcMarkers.bl.y - srcMarkers.tl.y) / 2;
+  if (hw < 1 || hh < 1) return null;
+
+  const cx = (srcMarkers.tl.x + srcMarkers.tr.x) / 2;
+  const cy = (srcMarkers.tl.y + srcMarkers.bl.y) / 2;
+
+  const { tl, tr, br, bl } = dstQuad;
+  const tx = (tl.x + tr.x + br.x + bl.x) / 4;
+  const ax = (tr.x + br.x - (tl.x + bl.x)) / 4;
+  const bx = (bl.x + br.x - (tl.x + tr.x)) / 4;
+
+  const ty = (tl.y + tr.y + br.y + bl.y) / 4;
+  const cyCoef = (tr.y + br.y - (tl.y + bl.y)) / 4;
+  const dy = (bl.y + br.y - (tl.y + tr.y)) / 4;
+
+  const m0 = ax / hw;
+  const m1 = bx / hh;
+  const m2 = tx - m0 * cx - m1 * cy;
+  const m3 = cyCoef / hw;
+  const m4 = dy / hh;
+  const m5 = ty - m3 * cx - m4 * cy;
+
+  return { m: [m0, m1, m2, m3, m4, m5, 0, 0, 1] };
+}
+
+function isConvexCanvasQuad(tl: OmrPoint, tr: OmrPoint, br: OmrPoint, bl: OmrPoint): boolean {
+  const cross = (p1: OmrPoint, p2: OmrPoint, p3: OmrPoint) =>
+    (p2.x - p1.x) * (p3.y - p1.y) - (p2.y - p1.y) * (p3.x - p1.x);
+  return cross(tl, tr, br) > 0 && cross(tr, br, bl) > 0 && cross(br, bl, tl) > 0 && cross(bl, tl, tr) > 0;
+}
+
+/**
+ * Validates all 4 refined local cluster fiducials against the global homography prediction
+ * and quad invariants before returning a constrained affine local transform.
+ */
+function buildValidatedLocalTransform(params: {
+  clusterMarkers: OmrMarkerQuad;
+  testPoints: OmrPoint[];
+  predQuad: OmrMarkerQuad;
+  refPoints: {
+    tl: OmrPoint | null;
+    tr: OmrPoint | null;
+    br: OmrPoint | null;
+    bl: OmrPoint | null;
+  };
+  globalHomography: HomographyMatrix;
+  avgPxPerUnit: number;
+}): HomographyMatrix | null {
+  const { clusterMarkers, testPoints, predQuad, refPoints, globalHomography, avgPxPerUnit } = params;
+  const { tl, tr, br, bl } = refPoints;
+  if (!tl || !tr || !br || !bl) return null;
+
+  const maxShiftPx = 16 * avgPxPerUnit;
+
+  // 1. Per-corner deviation limit vs globalHomography prediction
+  if (
+    dist(tl, predQuad.tl) > maxShiftPx ||
+    dist(tr, predQuad.tr) > maxShiftPx ||
+    dist(br, predQuad.br) > maxShiftPx ||
+    dist(bl, predQuad.bl) > maxShiftPx
+  ) {
+    return null;
+  }
+
+  // 2. Must remain a non-twisted convex quad
+  if (!isConvexCanvasQuad(tl, tr, br, bl)) {
+    return null;
+  }
+
+  // 3. Quad side & diagonal ratios (<= 10% distortion tolerance)
+  const topW = dist(tl, tr);
+  const botW = dist(bl, br);
+  const leftH = dist(tl, bl);
+  const rightH = dist(tr, br);
+  const diag1 = dist(tl, br);
+  const diag2 = dist(tr, bl);
+
+  if (Math.min(topW, botW) / Math.max(1e-6, Math.max(topW, botW)) < 0.9) return null;
+  if (Math.min(leftH, rightH) / Math.max(1e-6, Math.max(leftH, rightH)) < 0.9) return null;
+  if (Math.min(diag1, diag2) / Math.max(1e-6, Math.max(diag1, diag2)) < 0.9) return null;
+
+  const predTopW = dist(predQuad.tl, predQuad.tr);
+  const predBotW = dist(predQuad.bl, predQuad.br);
+  const predLeftH = dist(predQuad.tl, predQuad.bl);
+  const predRightH = dist(predQuad.tr, predQuad.br);
+
+  const edgeMatches = [
+    Math.min(topW, predTopW) / Math.max(1e-6, Math.max(topW, predTopW)),
+    Math.min(botW, predBotW) / Math.max(1e-6, Math.max(botW, predBotW)),
+    Math.min(leftH, predLeftH) / Math.max(1e-6, Math.max(leftH, predLeftH)),
+    Math.min(rightH, predRightH) / Math.max(1e-6, Math.max(rightH, predRightH)),
+  ];
+  if (Math.min(...edgeMatches) < 0.9) return null;
+
+  // 4. Fit stable affine transform (no projective keystone distortion)
+  const localAffine = fitClusterAffineMatrix(clusterMarkers, { tl, tr, br, bl });
+  if (!localAffine) return null;
+
+  // 5. Verify every cluster boundary & extreme bubble stays within 16 template units of globalHomography
+  const checkPts: OmrPoint[] = [
+    clusterMarkers.tl,
+    clusterMarkers.tr,
+    clusterMarkers.br,
+    clusterMarkers.bl,
+    ...testPoints,
+  ];
+  for (const pt of checkPts) {
+    const gPt = applyHomography(globalHomography, pt);
+    const lPt = applyHomography(localAffine, pt);
+    if (dist(gPt, lPt) > maxShiftPx) {
+      return null;
+    }
+  }
+
+  return localAffine;
+}
+
+/**
  * Converts RGBA pixels into ink-sensitive luminance where white paper is high (~255)
  * and black pencil, blue ballpoint pen, and black ink are all very low.
  */
@@ -772,11 +900,12 @@ function refineLocalMarkerPoint(
       const bh = bMaxY - bMinY + 1;
       const aspect = Math.max(bw, bh) / Math.max(1, Math.min(bw, bh));
       const solidity = area / (bw * bh);
-      if (aspect > 1.75 || solidity < 0.55) continue;
+      if (aspect > 1.55 || solidity < 0.6) continue;
 
       const cx = sumX / area;
       const cy = sumY / area;
       const d = dist({ x: cx, y: cy }, predictedCenter);
+      if (d > searchRadiusPx) continue;
       const sizeMatch =
         Math.min(Math.sqrt(area), expectedMarkerPx) / Math.max(Math.sqrt(area), expectedMarkerPx);
       const score = solidity * 2 + sizeMatch * 2 - d / Math.max(8, searchRadiusPx);
@@ -960,23 +1089,42 @@ export function gradeOrientedOmrCanvas(params: {
     const predBL = applyHomography(globalHomography, cluster.markers.bl);
 
     const expectedLocalPx = cluster.markerSize * avgPxPerUnit;
-    const searchRadPx = 22 * avgPxPerUnit; // Safe within half inter-cluster gap (31 units)
+    const searchRadPx = 17 * avgPxPerUnit; // Strict radius prevents snapping onto row numbers or bubbles
 
     const refTL = refineLocalMarkerPoint(gray, w, h, predTL, expectedLocalPx, searchRadPx);
     const refTR = refineLocalMarkerPoint(gray, w, h, predTR, expectedLocalPx, searchRadPx);
     const refBR = refineLocalMarkerPoint(gray, w, h, predBR, expectedLocalPx, searchRadPx);
     const refBL = refineLocalMarkerPoint(gray, w, h, predBL, expectedLocalPx, searchRadPx);
 
-    let activeHomography = globalHomography;
-    if (refTL && refTR && refBR && refBL) {
-      const localH = solveHomography(
-        [cluster.markers.tl, cluster.markers.tr, cluster.markers.br, cluster.markers.bl],
-        [refTL, refTR, refBR, refBL],
+    const firstQ = cluster.questions[0];
+    const lastQ = cluster.questions[cluster.questions.length - 1];
+    const extremeBubblePts: OmrPoint[] = [];
+    if (firstQ) {
+      extremeBubblePts.push(
+        { x: firstQ.bubbles[0].cx, y: firstQ.bubbles[0].cy },
+        { x: firstQ.bubbles[3].cx, y: firstQ.bubbles[3].cy },
       );
-      if (localH) {
-        activeHomography = localH;
-        localRefinedClusters++;
-      }
+    }
+    if (lastQ) {
+      extremeBubblePts.push(
+        { x: lastQ.bubbles[0].cx, y: lastQ.bubbles[0].cy },
+        { x: lastQ.bubbles[3].cx, y: lastQ.bubbles[3].cy },
+      );
+    }
+
+    const validatedLocal = buildValidatedLocalTransform({
+      clusterMarkers: cluster.markers,
+      testPoints: extremeBubblePts,
+      predQuad: { tl: predTL, tr: predTR, br: predBR, bl: predBL },
+      refPoints: { tl: refTL, tr: refTR, br: refBR, bl: refBL },
+      globalHomography,
+      avgPxPerUnit,
+    });
+
+    let activeHomography = globalHomography;
+    if (validatedLocal) {
+      activeHomography = validatedLocal;
+      localRefinedClusters++;
     }
 
     // 2. Estimate local paper white & ink black anchor specifically around this cluster
