@@ -1,0 +1,372 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import QRCode from 'qrcode';
+import {
+  buildOmrQrPayload,
+  computeOmrLayout,
+  getOmrSheetStrings,
+  isOmrEnglishQuiz,
+  OMR_MAX_QUESTIONS,
+} from '../lib/omrSpec';
+import type { Quiz } from '../types/database';
+
+export async function generateOmrQrDataUrl(params: {
+  quizId: string;
+  shareCode?: string | null;
+  totalQuestions: number;
+}): Promise<string> {
+  const payload = buildOmrQrPayload(params);
+  return QRCode.toDataURL(payload, {
+    width: 320,
+    margin: 1,
+    errorCorrectionLevel: 'M',
+    color: {
+      dark: '#000000',
+      light: '#ffffff',
+    },
+  });
+}
+
+interface OmrAnswerSheetProps {
+  quiz: Quiz;
+  totalQuestions: number;
+  qrDataUrl?: string;
+  schoolLabel?: string;
+  breakBeforePage?: boolean;
+  /** Optional interactive preview mode instead of print-only sheet */
+  previewMode?: boolean;
+}
+
+export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
+  quiz,
+  totalQuestions,
+  qrDataUrl: externalQrDataUrl,
+  schoolLabel,
+  breakBeforePage = false,
+  previewMode = false,
+}) => {
+  const [internalQrUrl, setInternalQrUrl] = useState('');
+  const layout = useMemo(() => computeOmrLayout(totalQuestions), [totalQuestions]);
+  const isEnglish = useMemo(() => isOmrEnglishQuiz(quiz), [quiz]);
+  const t = useMemo(() => getOmrSheetStrings(isEnglish), [isEnglish]);
+
+  const effectiveTotal = layout.effectiveQuestions;
+  const qrUrl = externalQrDataUrl || internalQrUrl;
+
+  useEffect(() => {
+    if (externalQrDataUrl || !quiz?.id) return;
+    let active = true;
+    generateOmrQrDataUrl({
+      quizId: quiz.id,
+      shareCode: quiz.share_code,
+      totalQuestions: effectiveTotal,
+    })
+      .then((url) => {
+        if (active) setInternalQrUrl(url);
+      })
+      .catch(() => {
+        if (active) setInternalQrUrl('');
+      });
+    return () => {
+      active = false;
+    };
+  }, [externalQrDataUrl, quiz?.id, quiz?.share_code, effectiveTotal]);
+
+  const courseDisplay = quiz.course
+    ? `${quiz.course.code} — ${quiz.course.name}`.normalize('NFC')
+    : isEnglish
+      ? 'General'
+      : 'Tổng hợp';
+
+  const resolvedSchool = (
+    schoolLabel ||
+    (isEnglish
+      ? t.universityName
+      : quiz.is_official
+        ? 'TRƯỜNG ĐẠI HỌC SƯ PHẠM HÀ NỘI'
+        : quiz.author?.school?.trim() || 'TRƯỜNG ĐẠI HỌC SƯ PHẠM HÀ NỘI')
+  ).normalize('NFC');
+
+  const timesFontStyle: React.CSSProperties = {
+    fontFamily: "'Times New Roman', Times, serif",
+  };
+
+  const outerHalf = layout.outerMarkerSize / 2;
+  const localHalf = 15; // OMR_LOCAL_MARKER_SIZE / 2
+
+  return (
+    <section
+      style={timesFontStyle}
+      className={`print-omr-sheet bg-white text-black ${
+        breakBeforePage ? 'print:break-before-page' : ''
+      } ${previewMode ? 'mx-auto w-full max-w-[780px] rounded-xl border border-slate-300 p-4 shadow-sm' : 'w-full'}`}
+    >
+      {/* HEADER + METADATA + QR CODE */}
+      <div
+        style={timesFontStyle}
+        className="border-b-[1.5px] border-black pb-2.5"
+      >
+        <div className="flex items-start justify-between gap-3">
+          {/* Left & Center Info */}
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-4 border-b border-slate-300 pb-1">
+              <span className="text-[9.5pt] font-bold uppercase tracking-wide text-black">
+                {resolvedSchool}
+              </span>
+              <span className="text-[9pt] text-slate-700">
+                HNUE Quiz OMR
+              </span>
+            </div>
+
+            <h2 className="mt-1.5 text-center text-[14pt] font-bold uppercase tracking-wide text-black">
+              {t.sheetTitle}
+            </h2>
+
+            <div className="mt-1 truncate text-center text-[10.5pt] font-bold text-black">
+              {quiz.title.normalize('NFC')}
+            </div>
+
+            {/* Metadata + Candidate Row */}
+            <div className="mt-2 grid grid-cols-12 gap-2 text-[9.5pt]">
+              <div className="col-span-9 space-y-1.5">
+                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+                  <span>
+                    {t.courseLabel}: <strong>{courseDisplay}</strong>
+                  </span>
+                  <span>
+                    • {t.examCodeLabel}: <strong>{quiz.share_code}</strong>
+                  </span>
+                  <span>
+                    • {t.questionsLabel}:{' '}
+                    <strong>
+                      {effectiveTotal} {t.questionsUnit}
+                    </strong>
+                    {totalQuestions > OMR_MAX_QUESTIONS ? ` (max ${OMR_MAX_QUESTIONS})` : ''}
+                  </span>
+                  <span>
+                    • {t.durationLabel}:{' '}
+                    <strong>
+                      {quiz.time_limit_minutes} {t.durationUnit}
+                    </strong>
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-12 gap-2 pt-0.5">
+                  <div className="col-span-7 flex items-baseline gap-1.5">
+                    <span className="shrink-0 font-bold">{t.fullNameLabel}:</span>
+                    <span className="flex-1 border-b border-dotted border-slate-500 pb-0.5">&nbsp;</span>
+                  </div>
+                  <div className="col-span-5 flex items-baseline gap-1.5">
+                    <span className="shrink-0 font-bold">{t.classFacultyLabel}:</span>
+                    <span className="flex-1 border-b border-dotted border-slate-500 pb-0.5">&nbsp;</span>
+                  </div>
+                </div>
+
+                {/* Compact instructions + visual example */}
+                <div className="flex items-center justify-between gap-2 rounded border border-slate-300 bg-slate-50/70 px-2 py-1 text-[8.5pt] leading-tight text-slate-800">
+                  <div className="min-w-0 flex-1">
+                    <strong>{t.instructionsLabel}:</strong> {t.instructionsBody}
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2.5 border-l border-slate-300 pl-2">
+                    <span className="inline-flex items-center gap-1">
+                      <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true">
+                        <circle cx="8" cy="8" r="6.5" fill="#000000" stroke="#94a3b8" strokeWidth="1" />
+                      </svg>
+                      <span className="font-bold">{t.sampleRight}</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true">
+                        <circle cx="8" cy="8" r="6.5" fill="#ffffff" stroke="#94a3b8" strokeWidth="1" />
+                        <path d="M4.5 4.5 L11.5 11.5 M11.5 4.5 L4.5 11.5" stroke="#000000" strokeWidth="1.5" />
+                      </svg>
+                      <span>{t.sampleWrong}</span>
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Score box */}
+              <div className="col-span-3 flex flex-col items-center justify-between rounded border border-black px-2 py-1.5 text-center">
+                <span className="text-[8.5pt] font-bold uppercase text-black">{t.scoreLabel}</span>
+                <div className="my-1 h-7 w-full" />
+                <span className="text-[7.5pt] text-slate-500">/ 10</span>
+              </div>
+            </div>
+          </div>
+
+          {/* QR Code Frame */}
+          <div className="flex w-[88px] shrink-0 flex-col items-center rounded border border-black p-1 text-center">
+            {qrUrl ? (
+              <img
+                src={qrUrl}
+                alt={`QR OMR ${quiz.share_code}`}
+                className="h-[74px] w-[74px] object-contain"
+              />
+            ) : (
+              <div className="flex h-[74px] w-[74px] items-center justify-center bg-slate-100 text-[8pt] text-slate-500">
+                QR
+              </div>
+            )}
+            <span className="mt-0.5 text-[6.8pt] font-bold uppercase tracking-wider text-black">
+              {t.scanToGrade}
+            </span>
+            <span className="text-[7pt] font-bold text-slate-700">{quiz.share_code}</span>
+          </div>
+        </div>
+      </div>
+
+      {/* PRECISION OMR BUBBLE GRID SVG */}
+      <div className="mt-3 w-full">
+        <svg
+          viewBox={`0 0 ${layout.width} ${layout.height}`}
+          className="block h-auto w-full select-none"
+          style={timesFontStyle}
+          role="img"
+          aria-label={t.sheetTitle}
+        >
+          {/* Pure white background for contrast & paper reference */}
+          <rect x={0} y={0} width={layout.width} height={layout.height} fill="#ffffff" />
+
+          {/* 4 Large Outer Corner Fiducial Squares (Global Perspective Frame) */}
+          {(
+            [
+              layout.outerMarkers.tl,
+              layout.outerMarkers.tr,
+              layout.outerMarkers.br,
+              layout.outerMarkers.bl,
+            ] as const
+          ).map((pt, idx) => (
+            <rect
+              key={`outer-${idx}`}
+              x={pt.x - outerHalf}
+              y={pt.y - outerHalf}
+              width={layout.outerMarkerSize}
+              height={layout.outerMarkerSize}
+              fill="#000000"
+            />
+          ))}
+
+          {/* 10-Question Clusters */}
+          {layout.clusters.map((cluster) => {
+            const firstY = cluster.questions[0]?.numberY ?? cluster.markers.tl.y + 60;
+            return (
+              <g key={`cluster-${cluster.clusterIndex}`}>
+                {/* Very subtle guide frame inside local markers (never touches fiducials) */}
+                <rect
+                  x={cluster.x}
+                  y={cluster.markers.tl.y + localHalf + 6}
+                  width={cluster.width}
+                  height={
+                    cluster.markers.bl.y -
+                    localHalf -
+                    6 -
+                    (cluster.markers.tl.y + localHalf + 6)
+                  }
+                  rx={8}
+                  fill="none"
+                  stroke="#cbd5e1"
+                  strokeWidth={1.5}
+                />
+
+                {/* 4 Local Cluster Fiducials (Ministry 2025 style anti-warp) */}
+                {(
+                  [
+                    cluster.markers.tl,
+                    cluster.markers.tr,
+                    cluster.markers.br,
+                    cluster.markers.bl,
+                  ] as const
+                ).map((mPt, mIdx) => (
+                  <rect
+                    key={`loc-${cluster.clusterIndex}-${mIdx}`}
+                    x={mPt.x - localHalf}
+                    y={mPt.y - localHalf}
+                    width={cluster.markerSize}
+                    height={cluster.markerSize}
+                    fill="#000000"
+                  />
+                ))}
+
+                {/* Cluster range title centered cleanly between top-left & top-right local markers */}
+                <text
+                  x={cluster.x + cluster.width / 2}
+                  y={cluster.markers.tl.y + 7}
+                  textAnchor="middle"
+                  fontSize={22}
+                  fontWeight="bold"
+                  fill="#475569"
+                  style={timesFontStyle}
+                >
+                  {`${t.clusterPrefix} ${cluster.startQuestion} – ${cluster.endQuestion}`}
+                </text>
+
+                {/* Faint divider after row 5 (5th item) for fast visual alignment */}
+                {cluster.questions.length > 5 && (
+                  <line
+                    x1={cluster.x + 14}
+                    y1={(firstY + 4 * ((cluster.questions[1]?.numberY ?? firstY + 68) - firstY) +
+                      (cluster.questions[5]?.numberY ?? firstY + 340)) / 2}
+                    x2={cluster.x + cluster.width - 14}
+                    y2={(firstY + 4 * ((cluster.questions[1]?.numberY ?? firstY + 68) - firstY) +
+                      (cluster.questions[5]?.numberY ?? firstY + 340)) / 2}
+                    stroke="#e2e8f0"
+                    strokeWidth={1.5}
+                    strokeDasharray="6 4"
+                  />
+                )}
+
+                {/* Question Rows */}
+                {cluster.questions.map((qSpec) => (
+                  <g key={`q-${qSpec.questionNumber}`}>
+                    <text
+                      x={qSpec.numberX}
+                      y={qSpec.numberY + 8}
+                      textAnchor="end"
+                      fontSize={24}
+                      fontWeight="bold"
+                      fill="#1e293b"
+                      style={timesFontStyle}
+                    >
+                      {`${qSpec.questionNumber}.`}
+                    </text>
+
+                    {qSpec.bubbles.map((b) => (
+                      <g key={`b-${qSpec.questionNumber}-${b.label}`}>
+                        <circle
+                          cx={b.cx}
+                          cy={b.cy}
+                          r={b.r}
+                          fill="#ffffff"
+                          stroke="#94a3b8"
+                          strokeWidth={2.4}
+                        />
+                        <text
+                          x={b.cx}
+                          y={b.cy + 7.5}
+                          textAnchor="middle"
+                          fontSize={21}
+                          fontWeight="bold"
+                          fill="#94a3b8"
+                          style={timesFontStyle}
+                        >
+                          {b.label}
+                        </text>
+                      </g>
+                    ))}
+                  </g>
+                ))}
+              </g>
+            );
+          })}
+        </svg>
+      </div>
+
+      {/* Minimal footer */}
+      <div
+        style={timesFontStyle}
+        className="mt-1 text-center text-[8pt] italic text-slate-600"
+      >
+        {t.footerNote}
+      </div>
+    </section>
+  );
+};

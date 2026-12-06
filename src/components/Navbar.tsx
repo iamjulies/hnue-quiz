@@ -10,6 +10,7 @@ import {
   Menu,
   Moon,
   PlusCircle,
+  ScanLine,
   Settings,
   ShieldCheck,
   Sparkles,
@@ -81,6 +82,7 @@ export const Navbar: React.FC = () => {
     { to: '/courses', label: 'Kho đề', icon: BookOpen },
     { to: '/notes', label: 'Lý thuyết', icon: Sparkles },
     { to: '/create', label: 'Soạn đề', icon: PlusCircle },
+    { to: '/omr', label: 'Chấm OMR', icon: ScanLine },
     { to: '/leaderboard', label: 'Xếp hạng', icon: Trophy },
   ];
 

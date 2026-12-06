@@ -1,0 +1,1624 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Award,
+  BookOpen,
+  Camera,
+  Check,
+  CheckCircle2,
+  Crosshair,
+  Eye,
+  FileUp,
+  Filter,
+  Loader2,
+  Move,
+  Printer,
+  QrCode,
+  RefreshCw,
+  RotateCcw,
+  Save,
+  ScanLine,
+  Search,
+  Sparkles,
+  Trophy,
+  Upload,
+  VideoOff,
+  XCircle,
+} from 'lucide-react';
+import { supabase } from '../lib/supabase';
+import { useAuth } from '../lib/auth';
+import { invalidateCache } from '../lib/cache';
+import { launchCelebrationFireworks } from '../lib/celebration';
+import { getCourseColor } from '../lib/courseColors';
+import { isEnglishQuizContext } from '../lib/ai';
+import { saveGuestAttempt } from '../lib/guestStorage';
+import { printWithKatexReady, sanitizeFileTitle } from '../lib/print';
+import { normalizeVietnamese } from '../lib/vietnamese';
+import { OMR_MAX_QUESTIONS, OMR_OPTION_LABELS, type OmrMarkerQuad, type OmrPoint } from '../lib/omrSpec';
+import {
+  gradeOrientedOmrCanvas,
+  loadImageFile,
+  runFullOmrScan,
+  scanQrFromSource,
+  type OmrScanResult,
+} from '../lib/omrScanner';
+import type { Question, Quiz } from '../types/database';
+import { MathChemRenderer } from '../components/MathChemRenderer';
+import { GuestNoticeBanner } from '../components/GuestNoticeBanner';
+import { OmrAnswerSheet, generateOmrQrDataUrl } from '../components/OmrAnswerSheet';
+
+type CornerKey = keyof OmrMarkerQuad;
+
+const CORNER_LABELS: Record<CornerKey, string> = {
+  tl: 'TL',
+  tr: 'TR',
+  br: 'BR',
+  bl: 'BL',
+};
+
+function getPassageRangeAtIndex(
+  questions: Question[],
+  index: number,
+  trimmedPassage: string,
+): { startNum: number; endNum: number } {
+  let startIdx = index;
+  while (startIdx > 0 && (questions[startIdx - 1].passage?.trim() || '') === trimmedPassage) {
+    startIdx--;
+  }
+  let endIdx = index;
+  while (
+    endIdx + 1 < questions.length &&
+    (questions[endIdx + 1].passage?.trim() || '') === trimmedPassage
+  ) {
+    endIdx++;
+  }
+  return { startNum: startIdx + 1, endNum: endIdx + 1 };
+}
+
+function formatPassageScope(startNum: number, endNum: number, isEnglish: boolean): string {
+  if (isEnglish) {
+    return startNum === endNum ? `Question ${startNum}` : `Questions ${startNum}–${endNum}`;
+  }
+  return startNum === endNum ? `dùng cho Câu ${startNum}` : `dùng cho Câu ${startNum} – Câu ${endNum}`;
+}
+
+export const OmrScanPage: React.FC = () => {
+  const { quizId: paramQuizId } = useParams();
+  const { user } = useAuth();
+
+  // Quiz directory + active target quiz
+  const [quizList, setQuizList] = useState<Quiz[]>([]);
+  const [quizSearch, setQuizSearch] = useState('');
+  const [showQuizPicker, setShowQuizPicker] = useState(false);
+
+  const [selectedQuiz, setSelectedQuiz] = useState<Quiz | null>(null);
+  const [questions, setQuestions] = useState<Question[]>([]);
+  const [loadingQuiz, setLoadingQuiz] = useState(false);
+  const [quizLoadError, setQuizLoadError] = useState('');
+
+  // Input & camera state
+  const [inputMode, setInputMode] = useState<'upload' | 'camera'>('upload');
+  const [cameraActive, setCameraActive] = useState(false);
+  const [cameraError, setCameraError] = useState('');
+  const [liveQrDetected, setLiveQrDetected] = useState<{
+    quizId: string;
+    shareCode?: string;
+    totalQuestions?: number;
+  } | null>(null);
+  const [scanningImage, setScanningImage] = useState(false);
+  const [scanError, setScanError] = useState('');
+  const [isDraggingFile, setIsDraggingFile] = useState(false);
+
+  // Scan verification state
+  const [stage, setStage] = useState<'capture' | 'verify' | 'graded'>('capture');
+  const [scanResult, setScanResult] = useState<OmrScanResult | null>(null);
+  const [answersByQuestionNumber, setAnswersByQuestionNumber] = useState<Record<number, number | null>>({});
+  const [resolvedAmbiguous, setResolvedAmbiguous] = useState<Record<number, boolean>>({});
+  const [onlyAmbiguousFilter, setOnlyAmbiguousFilter] = useState(false);
+  const [showOverlayBubbles, setShowOverlayBubbles] = useState(true);
+  const [draggingCorner, setDraggingCorner] = useState<CornerKey | null>(null);
+
+  // Graded & save state
+  const [gradeFilter, setGradeFilter] = useState<'all' | 'wrong'>('all');
+  const [savingAttempt, setSavingAttempt] = useState(false);
+  const [attemptSaved, setAttemptSaved] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const [reportingId, setReportingId] = useState<string | null>(null);
+  const [reportReason, setReportReason] = useState('');
+  const [reportSent, setReportSent] = useState<Record<string, boolean>>({});
+
+  // Quick print OMR sheet from selected quiz
+  const [preparingPrint, setPreparingPrint] = useState(false);
+  const [printQrUrl, setPrintQrUrl] = useState('');
+
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const liveQrTimerRef = useRef<number | null>(null);
+
+  // Load quiz directory for manual picker fallback
+  useEffect(() => {
+    let active = true;
+    async function loadDirectory() {
+      const { data } = await supabase
+        .from('quizzes')
+        .select('*, course:courses(*), questions(count)')
+        .order('is_official', { ascending: false })
+        .order('created_at', { ascending: false })
+        .limit(120);
+      if (!active || !data) return;
+      const mapped = (data as Array<Quiz & { questions?: Array<{ count: number }> }>).map((q) => ({
+        ...q,
+        question_count: q.questions?.[0]?.count ?? 0,
+      }));
+      setQuizList(mapped);
+    }
+    void loadDirectory();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const fetchQuizAndQuestions = useCallback(
+    async (targetQuizId: string): Promise<{ quiz: Quiz; questions: Question[] } | null> => {
+      setLoadingQuiz(true);
+      setQuizLoadError('');
+      try {
+        const [qRes, qsRes] = await Promise.all([
+          supabase
+            .from('quizzes')
+            .select('*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class, faculty, school)')
+            .eq('id', targetQuizId)
+            .maybeSingle(),
+          supabase.from('questions').select('*').eq('quiz_id', targetQuizId).order('order_index'),
+        ]);
+
+        if (qRes.error || !qRes.data) {
+          setQuizLoadError('Không tìm thấy bộ đề tương ứng với mã QR hoặc lựa chọn này.');
+          return null;
+        }
+        const loadedQuiz = qRes.data as Quiz;
+        const loadedQuestions = (qsRes.data as Question[]) ?? [];
+        setSelectedQuiz(loadedQuiz);
+        setQuestions(loadedQuestions);
+        setPrintQrUrl('');
+        return { quiz: loadedQuiz, questions: loadedQuestions };
+      } catch {
+        setQuizLoadError('Không thể tải dữ liệu bộ đề. Vui lòng thử lại.');
+        return null;
+      } finally {
+        setLoadingQuiz(false);
+      }
+    },
+    [],
+  );
+
+  // Preload quiz if navigated from QuizPage (`/omr/:quizId`)
+  useEffect(() => {
+    if (!paramQuizId) return;
+    void fetchQuizAndQuestions(paramQuizId);
+  }, [paramQuizId, fetchQuizAndQuestions]);
+
+  // Stop camera cleanly on unmount or mode switch
+  const stopCamera = useCallback(() => {
+    if (liveQrTimerRef.current !== null) {
+      window.clearInterval(liveQrTimerRef.current);
+      liveQrTimerRef.current = null;
+    }
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+    setCameraActive(false);
+  }, []);
+
+  useEffect(() => {
+    return () => stopCamera();
+  }, [stopCamera]);
+
+  const startCamera = async () => {
+    setCameraError('');
+    setLiveQrDetected(null);
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setCameraError('Trình duyệt không hỗ trợ truy cập Camera. Vui lòng dùng tính năng Tải ảnh lên.');
+      return;
+    }
+    try {
+      stopCamera();
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: { ideal: 'environment' },
+          width: { ideal: 1920 },
+          height: { ideal: 1080 },
+        },
+        audio: false,
+      });
+      streamRef.current = stream;
+      setCameraActive(true);
+      setInputMode('camera');
+
+      window.requestAnimationFrame(() => {
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          void videoRef.current.play();
+        }
+      });
+
+      // Live QR pre-detection every 400ms while framing camera
+      liveQrTimerRef.current = window.setInterval(() => {
+        const video = videoRef.current;
+        if (!video || video.readyState < 2 || video.videoWidth === 0) return;
+        const qrHit = scanQrFromSource(video);
+        if (qrHit?.payload) {
+          setLiveQrDetected({
+            quizId: qrHit.payload.quizId,
+            shareCode: qrHit.payload.shareCode,
+            totalQuestions: qrHit.payload.totalQuestions,
+          });
+        }
+      }, 420);
+    } catch (err) {
+      setCameraActive(false);
+      setCameraError(
+        err instanceof Error && err.name === 'NotAllowedError'
+          ? 'Bạn chưa cấp quyền Camera. Hãy cho phép quyền camera hoặc dùng Tải ảnh lên.'
+          : 'Không thể mở Camera thiết bị. Bạn có thể chụp ảnh rồi tải lên.',
+      );
+    }
+  };
+
+  const applyScanResultState = useCallback((result: OmrScanResult) => {
+    setScanResult(result);
+    const initialAnswers: Record<number, number | null> = {};
+    for (const q of result.questions) {
+      initialAnswers[q.questionNumber] = q.selectedIndex;
+    }
+    setAnswersByQuestionNumber(initialAnswers);
+    setResolvedAmbiguous({});
+    setOnlyAmbiguousFilter(false);
+    setAttemptSaved(false);
+    setSaveError('');
+    setStage('verify');
+  }, []);
+
+  const processCapturedSource = async (
+    source: HTMLImageElement | HTMLCanvasElement | HTMLVideoElement,
+  ) => {
+    setScanningImage(true);
+    setScanError('');
+    try {
+      const fallbackCount = questions.length > 0 ? questions.length : 40;
+      const initialScan = runFullOmrScan({
+        source,
+        fallbackTotalQuestions: fallbackCount,
+      });
+
+      let activeQuiz = selectedQuiz;
+      let activeQuestions = questions;
+
+      // If QR decoded a quizId, auto-load that quiz (unless already loaded)
+      if (initialScan.qrPayload?.quizId) {
+        if (!activeQuiz || activeQuiz.id !== initialScan.qrPayload.quizId) {
+          const loaded = await fetchQuizAndQuestions(initialScan.qrPayload.quizId);
+          if (loaded) {
+            activeQuiz = loaded.quiz;
+            activeQuestions = loaded.questions;
+          }
+        }
+        // Re-grade quickly if true question count differs from QR fallback
+        const exactCount = activeQuestions.length || initialScan.qrPayload.totalQuestions || fallbackCount;
+        if (exactCount !== initialScan.questions.length) {
+          const regraded = gradeOrientedOmrCanvas({
+            orientedCanvas: initialScan.orientedCanvas,
+            corners: initialScan.corners,
+            totalQuestions: exactCount,
+            qrPayload: initialScan.qrPayload,
+            rotationAppliedDeg: initialScan.rotationAppliedDeg,
+            autoDetectedCorners: initialScan.autoDetectedCorners,
+          });
+          applyScanResultState(regraded);
+          return;
+        }
+      } else if (!activeQuiz) {
+        // No QR found and no preselected quiz -> prompt user to pick quiz in verify screen
+        setShowQuizPicker(true);
+      }
+
+      applyScanResultState(initialScan);
+    } catch (err) {
+      setScanError(
+        err instanceof Error
+          ? err.message
+          : 'Không thể phân tích ảnh phiếu OMR. Hãy thử chụp rõ nét và đủ sáng hơn.',
+      );
+    } finally {
+      setScanningImage(false);
+    }
+  };
+
+  const handleCaptureCameraFrame = async () => {
+    const video = videoRef.current;
+    if (!video || video.readyState < 2) return;
+
+    const snap = document.createElement('canvas');
+    snap.width = video.videoWidth;
+    snap.height = video.videoHeight;
+    const ctx = snap.getContext('2d');
+    if (!ctx) return;
+    ctx.drawImage(video, 0, 0, snap.width, snap.height);
+
+    stopCamera();
+    await processCapturedSource(snap);
+  };
+
+  const handleImageFiles = async (files: FileList | null) => {
+    const file = files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setScanError('Vui lòng chọn tệp ảnh (.jpg, .png, .webp...).');
+      return;
+    }
+    try {
+      const img = await loadImageFile(file);
+      await processCapturedSource(img);
+    } catch (err) {
+      setScanError(err instanceof Error ? err.message : 'Không thể đọc tệp ảnh.');
+    }
+  };
+
+  // Re-run grading immediately when user selects a manual quiz fallback or adjusts 4 corners
+  const regradeWithManualQuiz = async (quiz: Quiz) => {
+    setShowQuizPicker(false);
+    const loaded = await fetchQuizAndQuestions(quiz.id);
+    if (!loaded || !scanResult) return;
+
+    const totalCount = loaded.questions.length || 40;
+    const updated = gradeOrientedOmrCanvas({
+      orientedCanvas: scanResult.orientedCanvas,
+      corners: scanResult.corners,
+      totalQuestions: totalCount,
+      qrPayload: scanResult.qrPayload,
+      rotationAppliedDeg: scanResult.rotationAppliedDeg,
+      autoDetectedCorners: scanResult.autoDetectedCorners,
+    });
+    applyScanResultState(updated);
+  };
+
+  const regradeCorners = useCallback(
+    (nextCorners: OmrMarkerQuad) => {
+      if (!scanResult) return;
+      const totalCount =
+        questions.length ||
+        scanResult.qrPayload?.totalQuestions ||
+        scanResult.questions.length ||
+        40;
+      try {
+        const updated = gradeOrientedOmrCanvas({
+          orientedCanvas: scanResult.orientedCanvas,
+          corners: nextCorners,
+          totalQuestions: totalCount,
+          qrPayload: scanResult.qrPayload,
+          rotationAppliedDeg: scanResult.rotationAppliedDeg,
+          autoDetectedCorners: false,
+        });
+        setScanResult(updated);
+        const nextAns: Record<number, number | null> = {};
+        for (const q of updated.questions) {
+          nextAns[q.questionNumber] = q.selectedIndex;
+        }
+        setAnswersByQuestionNumber(nextAns);
+        setResolvedAmbiguous({});
+      } catch {
+        // Ignore degenerate corner placement while dragging
+      }
+    },
+    [scanResult, questions.length],
+  );
+
+  // Render interactive preview canvas (oriented paper + quad frame + detected bubbles)
+  useEffect(() => {
+    if (stage !== 'verify' || !scanResult || !previewCanvasRef.current) return;
+    const canvas = previewCanvasRef.current;
+    canvas.width = scanResult.imageWidth;
+    canvas.height = scanResult.imageHeight;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    ctx.drawImage(scanResult.orientedCanvas, 0, 0);
+
+    const { tl, tr, br, bl } = scanResult.corners;
+
+    // Draw outer calibration quad
+    ctx.save();
+    ctx.strokeStyle = scanResult.autoDetectedCorners ? '#10b981' : '#f59e0b';
+    ctx.lineWidth = Math.max(2.5, scanResult.imageWidth * 0.0028);
+    ctx.beginPath();
+    ctx.moveTo(tl.x, tl.y);
+    ctx.lineTo(tr.x, tr.y);
+    ctx.lineTo(br.x, br.y);
+    ctx.lineTo(bl.x, bl.y);
+    ctx.closePath();
+    ctx.stroke();
+
+    // Draw bubbles overlay
+    if (showOverlayBubbles) {
+      for (const q of scanResult.questions) {
+        const effectiveSelected = answersByQuestionNumber[q.questionNumber];
+        const isAmbiguous = q.status === 'ambiguous' && !resolvedAmbiguous[q.questionNumber];
+
+        q.bubbleCenters.forEach((pt, optIdx) => {
+          const isChosen = effectiveSelected === optIdx;
+          const r = Math.max(6, q.bubblePixelRadius * 1.05);
+
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
+
+          if (isChosen) {
+            ctx.fillStyle = isAmbiguous ? 'rgba(245, 158, 11, 0.35)' : 'rgba(16, 185, 129, 0.32)';
+            ctx.fill();
+            ctx.strokeStyle = isAmbiguous ? '#d97706' : '#059669';
+            ctx.lineWidth = Math.max(2.2, scanResult.imageWidth * 0.0025);
+            ctx.stroke();
+          } else if (isAmbiguous && q.scores[optIdx] >= 0.16) {
+            ctx.strokeStyle = '#f59e0b';
+            ctx.lineWidth = Math.max(1.8, scanResult.imageWidth * 0.0018);
+            ctx.setLineDash([4, 3]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+          }
+        });
+      }
+    }
+
+    // Draw 4 draggable corner handles
+    const handleRadius = Math.max(11, scanResult.imageWidth * 0.013);
+    (Object.keys(scanResult.corners) as CornerKey[]).forEach((key) => {
+      const pt = scanResult.corners[key];
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, handleRadius, 0, Math.PI * 2);
+      ctx.fillStyle = draggingCorner === key ? '#4f46e5' : 'rgba(15, 23, 42, 0.78)';
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `bold ${Math.round(handleRadius * 0.85)}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(CORNER_LABELS[key], pt.x, pt.y + 0.5);
+    });
+    ctx.restore();
+  }, [stage, scanResult, answersByQuestionNumber, resolvedAmbiguous, showOverlayBubbles, draggingCorner]);
+
+  // Pointer handlers for manual corner handle dragging
+  const clientPointToImagePoint = (clientX: number, clientY: number): OmrPoint | null => {
+    const canvas = previewCanvasRef.current;
+    if (!canvas || !scanResult) return null;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    return {
+      x: ((clientX - rect.left) / rect.width) * scanResult.imageWidth,
+      y: ((clientY - rect.top) / rect.height) * scanResult.imageHeight,
+    };
+  };
+
+  const handleCanvasPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!scanResult) return;
+    const pt = clientPointToImagePoint(e.clientX, e.clientY);
+    if (!pt) return;
+
+    const hitRadius = Math.max(28, scanResult.imageWidth * 0.04);
+    let closestKey: CornerKey | null = null;
+    let closestDist = hitRadius;
+    (Object.keys(scanResult.corners) as CornerKey[]).forEach((k) => {
+      const d = Math.hypot(pt.x - scanResult.corners[k].x, pt.y - scanResult.corners[k].y);
+      if (d < closestDist) {
+        closestDist = d;
+        closestKey = k;
+      }
+    });
+
+    if (closestKey) {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      setDraggingCorner(closestKey);
+    }
+  };
+
+  const handleCanvasPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!draggingCorner || !scanResult) return;
+    const pt = clientPointToImagePoint(e.clientX, e.clientY);
+    if (!pt) return;
+
+    const clampedPt: OmrPoint = {
+      x: Math.max(0, Math.min(scanResult.imageWidth, pt.x)),
+      y: Math.max(0, Math.min(scanResult.imageHeight, pt.y)),
+    };
+    const nextCorners: OmrMarkerQuad = {
+      ...scanResult.corners,
+      [draggingCorner]: clampedPt,
+    };
+    setScanResult((prev) => (prev ? { ...prev, corners: nextCorners, autoDetectedCorners: false } : null));
+  };
+
+  const handleCanvasPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!draggingCorner || !scanResult) return;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    const finalCorners = scanResult.corners;
+    setDraggingCorner(null);
+    regradeCorners(finalCorners);
+  };
+
+  const handleManualSelectAnswer = (qNum: number, optIdx: number | null) => {
+    setAnswersByQuestionNumber((prev) => ({
+      ...prev,
+      [qNum]: prev[qNum] === optIdx ? null : optIdx,
+    }));
+    setResolvedAmbiguous((prev) => ({ ...prev, [qNum]: true }));
+  };
+
+  // Graded questions slice (up to OMR_MAX_QUESTIONS)
+  const gradedQuestions = useMemo(
+    () => questions.slice(0, OMR_MAX_QUESTIONS),
+    [questions],
+  );
+
+  const unresolvedAmbiguousCount = useMemo(() => {
+    if (!scanResult) return 0;
+    return scanResult.questions.filter(
+      (q) => q.status === 'ambiguous' && !resolvedAmbiguous[q.questionNumber],
+    ).length;
+  }, [scanResult, resolvedAmbiguous]);
+
+  const gradingSummary = useMemo(() => {
+    let correct = 0;
+    let wrong = 0;
+    let blank = 0;
+
+    gradedQuestions.forEach((q, idx) => {
+      const picked = answersByQuestionNumber[idx + 1] ?? null;
+      if (picked === null || picked === undefined) {
+        blank++;
+      } else if (picked === q.correct_index) {
+        correct++;
+      } else {
+        wrong++;
+      }
+    });
+
+    const total = gradedQuestions.length;
+    const scoreOutOf10 = total > 0 ? Number(((correct / total) * 10).toFixed(2)) : 0;
+    return { total, correct, wrong, blank, scoreOutOf10 };
+  }, [gradedQuestions, answersByQuestionNumber]);
+
+  useEffect(() => {
+    if (stage !== 'graded' || gradingSummary.scoreOutOf10 < 8.5) return;
+    const stop = launchCelebrationFireworks();
+    return () => stop();
+  }, [stage, gradingSummary.scoreOutOf10]);
+
+  const handleProceedToGrade = () => {
+    if (!selectedQuiz || gradedQuestions.length === 0) {
+      setShowQuizPicker(true);
+      return;
+    }
+    setGradeFilter('all');
+    setStage('graded');
+  };
+
+  const handleSaveAttemptToCloud = async () => {
+    if (!selectedQuiz || gradedQuestions.length === 0 || savingAttempt || attemptSaved) return;
+
+    const estimatedSeconds = Math.max(60, (selectedQuiz.time_limit_minutes || 20) * 60);
+
+    if (user) {
+      setSavingAttempt(true);
+      setSaveError('');
+      try {
+        const { data: attemptRow, error: aErr } = await supabase
+          .from('attempts')
+          .insert({
+            quiz_id: selectedQuiz.id,
+            user_id: user.id,
+            mode: 'study',
+            score: gradingSummary.scoreOutOf10,
+            correct_count: gradingSummary.correct,
+            total_questions: gradedQuestions.length,
+            duration_seconds: estimatedSeconds,
+            tab_switch_count: 0,
+          })
+          .select('*')
+          .single();
+
+        if (aErr || !attemptRow) {
+          setSaveError(aErr?.message || 'Không thể lưu lượt làm bài lúc này.');
+          return;
+        }
+
+        const answerRows = gradedQuestions.map((q, idx) => {
+          const selected = answersByQuestionNumber[idx + 1] ?? null;
+          return {
+            attempt_id: attemptRow.id,
+            question_id: q.id,
+            selected_index: selected,
+            is_correct: selected === q.correct_index,
+          };
+        });
+        await supabase.from('attempt_answers').insert(answerRows);
+
+        invalidateCache('leaderboard:');
+        invalidateCache('dashboard:');
+        setAttemptSaved(true);
+      } catch {
+        setSaveError('Lỗi kết nối khi lưu vào lịch sử.');
+      } finally {
+        setSavingAttempt(false);
+      }
+    } else {
+      saveGuestAttempt({
+        quiz_id: selectedQuiz.id,
+        quiz_title: selectedQuiz.title,
+        course_id: selectedQuiz.course?.id ?? selectedQuiz.course_id ?? null,
+        course_code: selectedQuiz.course?.code,
+        course_name: selectedQuiz.course?.name || 'Khác',
+        course_category: selectedQuiz.course?.category,
+        mode: 'study',
+        score: gradingSummary.scoreOutOf10,
+        correct_count: gradingSummary.correct,
+        total_questions: gradedQuestions.length,
+        duration_seconds: estimatedSeconds,
+        tab_switch_count: 0,
+        answers: gradedQuestions.map((q, idx) => {
+          const selected = answersByQuestionNumber[idx + 1] ?? null;
+          return {
+            question_id: q.id,
+            selected_index: selected,
+            is_correct: selected === q.correct_index,
+          };
+        }),
+      });
+      setAttemptSaved(true);
+    }
+  };
+
+  const handleSubmitReport = async (questionId: string) => {
+    if (!user || !reportReason.trim()) return;
+    const { error } = await supabase.from('question_reports').insert({
+      question_id: questionId,
+      reporter_id: user.id,
+      reason: reportReason.trim(),
+    });
+    if (!error) {
+      setReportSent((prev) => ({ ...prev, [questionId]: true }));
+      setReportingId(null);
+      setReportReason('');
+    }
+  };
+
+  const handlePrintSampleOmrSheet = async () => {
+    if (!selectedQuiz || questions.length === 0 || preparingPrint) return;
+    if (!printQrUrl) {
+      try {
+        const url = await generateOmrQrDataUrl({
+          quizId: selectedQuiz.id,
+          shareCode: selectedQuiz.share_code,
+          totalQuestions: questions.length,
+        });
+        setPrintQrUrl(url);
+      } catch {
+        // ignore and print
+      }
+    }
+    const coursePart = sanitizeFileTitle(selectedQuiz.course?.name || 'Tong hop') || 'Tong hop';
+    const codePart = sanitizeFileTitle(selectedQuiz.share_code || selectedQuiz.id) || 'DE';
+    await printWithKatexReady({
+      fileTitle: `HNUE Quiz - OMR - ${coursePart} - ${codePart}`,
+      onBefore: () => setPreparingPrint(true),
+      onAfter: () => setPreparingPrint(false),
+    });
+  };
+
+  const filteredDirectoryQuizzes = useMemo(() => {
+    const qNorm = normalizeVietnamese(quizSearch);
+    if (!qNorm) return quizList.slice(0, 30);
+    return quizList
+      .filter((q) =>
+        normalizeVietnamese(
+          `${q.title} ${q.share_code} ${q.course?.code || ''} ${q.course?.name || ''}`,
+        ).includes(qNorm),
+      )
+      .slice(0, 30);
+  }, [quizList, quizSearch]);
+
+  const isCambridgeExam = isEnglishQuizContext({
+    courseName: selectedQuiz?.course?.name,
+    courseCode: selectedQuiz?.course?.code,
+    title: selectedQuiz?.title,
+  });
+
+  const resetToCapture = () => {
+    setScanResult(null);
+    setAnswersByQuestionNumber({});
+    setResolvedAmbiguous({});
+    setAttemptSaved(false);
+    setSaveError('');
+    setScanError('');
+    setStage('capture');
+  };
+
+  return (
+    <>
+      <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 print:hidden sm:px-6">
+        {/* Top Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                to={selectedQuiz ? `/quiz/${selectedQuiz.id}` : '/courses'}
+                className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                {selectedQuiz ? 'Về sảnh đề thi' : 'Kho đề thi'}
+              </Link>
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                <ScanLine className="h-3 w-3" /> Client-side OMR
+              </span>
+            </div>
+            <h1 className="mt-2 text-2xl font-extrabold text-slate-900 dark:text-white">
+              Quét Phiếu Tô Trắc Nghiệm (OMR)
+            </h1>
+            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+              Tự động đọc QR đề thi, nắn phẳng phối cảnh theo từng cụm 10 câu và chấm điểm tức thì ngay trên trình duyệt.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowQuizPicker((v) => !v)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              <Search className="h-3.5 w-3.5" />
+              {selectedQuiz ? `Đề: ${selectedQuiz.share_code}` : 'Chọn bộ đề thủ công'}
+            </button>
+
+            {selectedQuiz && questions.length > 0 && (
+              <button
+                type="button"
+                disabled={preparingPrint}
+                onClick={handlePrintSampleOmrSheet}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-bold text-indigo-700 transition hover:bg-indigo-100 disabled:opacity-60 dark:border-indigo-900/70 dark:bg-indigo-950/50 dark:text-indigo-300"
+              >
+                {preparingPrint ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Printer className="h-3.5 w-3.5" />
+                )}
+                In phiếu tô mẫu ({Math.min(questions.length, OMR_MAX_QUESTIONS)} câu)
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Manual Quiz Picker Drawer */}
+        {showQuizPicker && (
+          <div className="rounded-3xl border border-indigo-200 bg-white p-5 shadow-sm dark:border-indigo-900/60 dark:bg-slate-900">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                  Chọn bộ đề đối chiếu đáp án (khi QR bị mờ hoặc in phiếu trống)
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Tìm theo tên đề, mã học phần hoặc mã chia sẻ (VD: CHEM01).
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowQuizPicker(false)}
+                className="rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                Đóng
+              </button>
+            </div>
+            <div className="relative mb-3">
+              <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={quizSearch}
+                onChange={(e) => setQuizSearch(e.target.value)}
+                placeholder="Nhập tên đề, mã đề hoặc môn học..."
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pr-3 pl-9 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
+              />
+            </div>
+            <div className="grid max-h-64 gap-2 overflow-y-auto sm:grid-cols-2">
+              {filteredDirectoryQuizzes.map((q) => (
+                <button
+                  key={q.id}
+                  type="button"
+                  onClick={() => void regradeWithManualQuiz(q)}
+                  className={`flex items-start justify-between gap-2 rounded-2xl border p-3 text-left transition ${
+                    selectedQuiz?.id === q.id
+                      ? 'border-indigo-500 bg-indigo-50/70 dark:border-indigo-600 dark:bg-indigo-950/40'
+                      : 'border-slate-200 bg-white hover:border-indigo-300 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950 dark:hover:bg-slate-900'
+                  }`}
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {q.course && (
+                        <span
+                          className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                            getCourseColor(q.course.code, q.course.category).badge
+                          }`}
+                        >
+                          {q.course.code}
+                        </span>
+                      )}
+                      <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                        {q.share_code}
+                      </span>
+                    </div>
+                    <div className="mt-1 line-clamp-1 text-xs font-bold text-slate-900 dark:text-white">
+                      {q.title}
+                    </div>
+                  </div>
+                  <span className="shrink-0 text-[11px] font-semibold text-slate-500">
+                    {q.question_count ?? 0} câu
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Active Quiz Banner */}
+        {selectedQuiz && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <QrCode className="h-5 w-5 shrink-0 text-indigo-600 dark:text-indigo-400" />
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="rounded bg-emerald-50 px-2 py-0.5 font-mono text-[11px] font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                    {selectedQuiz.share_code}
+                  </span>
+                  <span className="truncate text-sm font-bold text-slate-900 dark:text-white">
+                    {selectedQuiz.title}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {selectedQuiz.course ? `${selectedQuiz.course.code} — ${selectedQuiz.course.name} • ` : ''}
+                  {questions.length} câu hỏi
+                  {questions.length > OMR_MAX_QUESTIONS
+                    ? ` (phiếu OMR chấm ${OMR_MAX_QUESTIONS} câu đầu)`
+                    : ''}
+                </p>
+              </div>
+            </div>
+            {loadingQuiz && <Loader2 className="h-4 w-4 animate-spin text-indigo-600" />}
+          </div>
+        )}
+
+        {quizLoadError && (
+          <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300">
+            {quizLoadError}
+          </div>
+        )}
+
+        {scanError && (
+          <div className="flex items-start gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>{scanError}</span>
+          </div>
+        )}
+
+        {/* ==================== STAGE 1: CAPTURE / UPLOAD ==================== */}
+        {stage === 'capture' && (
+          <div className="grid gap-6 lg:grid-cols-12">
+            <div className="min-w-0 space-y-4 lg:col-span-8">
+              <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6 dark:border-slate-800 dark:bg-slate-900">
+                {/* Input Mode Switcher */}
+                <div className="mb-5 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      stopCamera();
+                      setInputMode('upload');
+                    }}
+                    className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
+                      inputMode === 'upload'
+                        ? 'bg-indigo-600 text-white shadow-xs'
+                        : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300'
+                    }`}
+                  >
+                    <Upload className="h-4 w-4" />
+                    Tải ảnh chụp / Scan
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void startCamera()}
+                    className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
+                      inputMode === 'camera'
+                        ? 'bg-emerald-600 text-white shadow-xs'
+                        : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300'
+                    }`}
+                  >
+                    <Camera className="h-4 w-4" />
+                    Quét bằng Camera trực tiếp
+                  </button>
+                </div>
+
+                {inputMode === 'upload' ? (
+                  <div
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setIsDraggingFile(true);
+                    }}
+                    onDragLeave={() => setIsDraggingFile(false)}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      setIsDraggingFile(false);
+                      void handleImageFiles(e.dataTransfer.files);
+                    }}
+                    className={`flex flex-col items-center justify-center rounded-2xl border-2 border-dashed p-8 text-center transition ${
+                      isDraggingFile
+                        ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/30'
+                        : 'border-slate-300 bg-slate-50/70 dark:border-slate-700 dark:bg-slate-950/40'
+                    }`}
+                  >
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => void handleImageFiles(e.target.files)}
+                      className="hidden"
+                    />
+                    <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-100 text-indigo-600 dark:bg-indigo-950/70 dark:text-indigo-400">
+                      {scanningImage ? (
+                        <Loader2 className="h-7 w-7 animate-spin" />
+                      ) : (
+                        <FileUp className="h-7 w-7" />
+                      )}
+                    </div>
+                    <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
+                      {scanningImage ? 'Đang nắn phẳng & nhận diện phiếu tô...' : 'Kéo thả hoặc chọn ảnh phiếu OMR'}
+                    </h2>
+                    <p className="mt-1 max-w-md text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                      Hỗ trợ ảnh chụp điện thoại (kể cả xoay ngang/dọc) hoặc ảnh scan. Mọi xử lý chạy 100% trên máy bạn, không gửi ảnh lên server.
+                    </p>
+                    <button
+                      type="button"
+                      disabled={scanningImage}
+                      onClick={() => fileInputRef.current?.click()}
+                      className="mt-4 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-indigo-700 disabled:opacity-60"
+                    >
+                      <Upload className="h-4 w-4" />
+                      Chọn ảnh từ thiết bị
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {cameraError ? (
+                      <div className="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-center text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-300">
+                        <VideoOff className="mx-auto mb-2 h-8 w-8" />
+                        <p>{cameraError}</p>
+                        <button
+                          type="button"
+                          onClick={() => void startCamera()}
+                          className="mt-3 rounded-xl bg-rose-600 px-4 py-2 font-bold text-white"
+                        >
+                          Thử mở lại Camera
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="relative overflow-hidden rounded-2xl bg-slate-950">
+                        <video
+                          ref={videoRef}
+                          playsInline
+                          muted
+                          className="aspect-[3/4] max-h-[540px] w-full object-cover sm:aspect-[4/3]"
+                        />
+
+                        {/* Framing guide overlay */}
+                        <div className="pointer-events-none absolute inset-4 rounded-xl border-2 border-dashed border-white/60 sm:inset-6">
+                          <div className="absolute top-0 left-0 h-6 w-6 rounded-tl-lg border-t-4 border-l-4 border-emerald-400" />
+                          <div className="absolute top-0 right-0 h-6 w-6 rounded-tr-lg border-t-4 border-r-4 border-emerald-400" />
+                          <div className="absolute bottom-0 left-0 h-6 w-6 rounded-bl-lg border-b-4 border-l-4 border-emerald-400" />
+                          <div className="absolute right-0 bottom-0 h-6 w-6 rounded-br-lg border-r-4 border-b-4 border-emerald-400" />
+                        </div>
+
+                        {liveQrDetected && (
+                          <div className="absolute top-3 left-1/2 -translate-x-1/2 rounded-full bg-emerald-600/95 px-3.5 py-1 text-xs font-bold text-white shadow-lg">
+                            Đã bắt QR: {liveQrDetected.shareCode || 'Đề HNUE'} (
+                            {liveQrDetected.totalQuestions || '?'} câu)
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={stopCamera}
+                        className="rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                      >
+                        Tắt Camera
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!cameraActive || scanningImage}
+                        onClick={() => void handleCaptureCameraFrame()}
+                        className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-50"
+                      >
+                        {scanningImage ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Camera className="h-4 w-4" />
+                        )}
+                        Chụp ảnh &amp; Quét chấm điểm
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Tips Panel */}
+            <aside className="min-w-0 lg:col-span-4">
+              <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+                <h3 className="flex items-center gap-2 text-sm font-extrabold text-slate-900 dark:text-white">
+                  <Crosshair className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+                  Mẹo chụp đạt độ chính xác 99%+
+                </h3>
+                <ul className="mt-3 space-y-2.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                  <li className="flex gap-2">
+                    <span className="mt-0.5 font-bold text-indigo-600">1.</span>
+                    <span>Đưa trọn <strong>QR Code ở góc trên</strong> và <strong>4 ô vuông đen lớn ở 4 góc</strong> vào trong khung hình.</span>
+                  </li>
+                  <li className="flex gap-2">
+                    <span className="mt-0.5 font-bold text-indigo-600">2.</span>
+                    <span>Đặt phiếu phẳng dưới ánh sáng đều, tránh bóng tay hoặc lóa đèn che mất cụm câu hỏi.</span>
+                  </li>
+                  <li className="flex gap-2">
+                    <span className="mt-0.5 font-bold text-indigo-600">3.</span>
+                    <span>Nếu giấy hơi cong, các <strong>ô vuông nhỏ ở đầu/cuối mỗi cụm 10 câu</strong> sẽ tự nắn lại tọa độ cục bộ.</span>
+                  </li>
+                  <li className="flex gap-2">
+                    <span className="mt-0.5 font-bold text-indigo-600">4.</span>
+                    <span>Các câu tô mờ hoặc có 2 vết tô gần nhau sẽ được <strong>gắn cờ vàng</strong> để bạn xác nhận tay trước khi chấm.</span>
+                  </li>
+                </ul>
+              </div>
+            </aside>
+          </div>
+        )}
+
+        {/* ==================== STAGE 2: VERIFY & CORRECT FLAGGED BUBBLES ==================== */}
+        {stage === 'verify' && scanResult && (
+          <div className="space-y-5">
+            {/* Pipeline Diagnostics Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span
+                  className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-bold ${
+                    scanResult.qrPayload
+                      ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                      : 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
+                  }`}
+                >
+                  <QrCode className="h-3.5 w-3.5" />
+                  {scanResult.qrPayload
+                    ? `QR khớp đề ${scanResult.qrPayload.shareCode || selectedQuiz?.share_code || ''}`
+                    : 'Không đọc được QR — đang dùng đề chọn tay'}
+                </span>
+
+                <span
+                  className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-bold ${
+                    scanResult.autoDetectedCorners
+                      ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
+                      : 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
+                  }`}
+                >
+                  <Move className="h-3.5 w-3.5" />
+                  {scanResult.autoDetectedCorners
+                    ? `Khớp 4 góc tự động • Nắn cục bộ ${scanResult.localRefinedClusters}/${scanResult.totalClusters} cụm`
+                    : 'Kéo 4 điểm TL/TR/BR/BL trên ảnh vào đúng 4 ô vuông góc'}
+                </span>
+
+                {unresolvedAmbiguousCount > 0 && (
+                  <span className="inline-flex items-center gap-1 rounded-lg bg-amber-100 px-2.5 py-1 font-bold text-amber-800 dark:bg-amber-950/70 dark:text-amber-300">
+                    <AlertTriangle className="h-3.5 w-3.5" />
+                    {unresolvedAmbiguousCount} câu tô mờ / nghi 2 đáp án
+                  </span>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={resetToCapture}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" /> Chụp / Chọn ảnh khác
+                </button>
+                <button
+                  type="button"
+                  disabled={!selectedQuiz || gradedQuestions.length === 0}
+                  onClick={handleProceedToGrade}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-50"
+                >
+                  <CheckCircle2 className="h-4 w-4" /> Chốt &amp; Chấm điểm ngay
+                </button>
+              </div>
+            </div>
+
+            {!selectedQuiz && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                <span>
+                  Chưa xác định được bộ đề từ mã QR. Vui lòng chọn bộ đề tương ứng để hệ thống lấy đáp án chấm điểm.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowQuizPicker(true)}
+                  className="rounded-xl bg-amber-600 px-3.5 py-1.5 font-bold text-white hover:bg-amber-700"
+                >
+                  Chọn bộ đề ngay
+                </button>
+              </div>
+            )}
+
+            <div className="grid items-start gap-6 lg:grid-cols-12">
+              {/* Left: Interactive Canvas Preview with draggable corners */}
+              <div className="min-w-0 space-y-2 lg:col-span-6">
+                <div className="rounded-3xl border border-slate-200 bg-white p-3 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1">
+                    <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                      Ảnh phiếu &amp; tọa độ nhận diện
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowOverlayBubbles((v) => !v)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                    >
+                      <Eye className="h-3 w-3" />
+                      {showOverlayBubbles ? 'Ẩn vòng tô' : 'Hiện vòng tô'}
+                    </button>
+                  </div>
+                  <div className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 dark:border-slate-800 dark:bg-slate-950">
+                    <canvas
+                      ref={previewCanvasRef}
+                      onPointerDown={handleCanvasPointerDown}
+                      onPointerMove={handleCanvasPointerMove}
+                      onPointerUp={handleCanvasPointerUp}
+                      onPointerCancel={handleCanvasPointerUp}
+                      className="block h-auto w-full cursor-crosshair touch-none"
+                    />
+                  </div>
+                  <p className="mt-2 px-1 text-[11px] text-slate-500 dark:text-slate-400">
+                    Mẹo: Kéo 4 nút <strong>TL / TR / BR / BL</strong> vào đúng tâm 4 ô vuông đen góc nếu ảnh bị lệch góc quá mạnh; bảng bên cạnh sẽ cập nhật tức thì.
+                  </p>
+                </div>
+              </div>
+
+              {/* Right: Answer Verification & Amber Flag Table */}
+              <div className="min-w-0 lg:col-span-6">
+                <div className="rounded-3xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5 dark:border-slate-800 dark:bg-slate-900">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                        Đối chiếu bài tô ({Object.values(answersByQuestionNumber).filter((v) => v !== null && v !== undefined).length}/
+                        {scanResult.questions.length} câu)
+                      </h2>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        Bấm chọn lại chữ cái nếu muốn sửa tay trước khi chốt điểm.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setOnlyAmbiguousFilter((v) => !v)}
+                      className={`inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                        onlyAmbiguousFilter
+                          ? 'border-amber-400 bg-amber-100 text-amber-900 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
+                          : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300'
+                      }`}
+                    >
+                      <Filter className="h-3.5 w-3.5" />
+                      Chỉ câu nghi ngờ ({unresolvedAmbiguousCount})
+                    </button>
+                  </div>
+
+                  <div className="max-h-[560px] space-y-2 overflow-y-auto pr-1">
+                    {scanResult.questions
+                      .filter((q) => {
+                        if (!onlyAmbiguousFilter) return true;
+                        return q.status === 'ambiguous' && !resolvedAmbiguous[q.questionNumber];
+                      })
+                      .map((q) => {
+                        const chosen = answersByQuestionNumber[q.questionNumber] ?? null;
+                        const isFlagged = q.status === 'ambiguous' && !resolvedAmbiguous[q.questionNumber];
+
+                        return (
+                          <div
+                            key={q.questionNumber}
+                            className={`rounded-2xl border p-3 transition ${
+                              isFlagged
+                                ? 'border-amber-400 bg-amber-50/80 dark:border-amber-700/80 dark:bg-amber-950/30'
+                                : 'border-slate-200 bg-slate-50/50 dark:border-slate-800 dark:bg-slate-950/40'
+                            }`}
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-2">
+                                <span className="inline-flex h-7 min-w-9 items-center justify-center rounded-lg bg-white px-2 text-xs font-extrabold text-slate-800 ring-1 ring-slate-200 dark:bg-slate-900 dark:text-slate-100 dark:ring-slate-700">
+                                  Câu {q.questionNumber}
+                                </span>
+                                {isFlagged && (
+                                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 dark:text-amber-300">
+                                    <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                                    {q.reason || 'Cần xác nhận'}
+                                  </span>
+                                )}
+                              </div>
+
+                              <div className="flex items-center gap-1.5">
+                                {OMR_OPTION_LABELS.map((label, optIdx) => {
+                                  const active = chosen === optIdx;
+                                  return (
+                                    <button
+                                      key={label}
+                                      type="button"
+                                      onClick={() => handleManualSelectAnswer(q.questionNumber, optIdx)}
+                                      className={`flex h-8 w-8 items-center justify-center rounded-lg border text-xs font-extrabold transition ${
+                                        active
+                                          ? 'border-indigo-600 bg-indigo-600 text-white shadow-xs'
+                                          : 'border-slate-300 bg-white text-slate-700 hover:border-indigo-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
+                                      }`}
+                                      title={`Mức tô: ${Math.round(q.scores[optIdx] * 100)}%`}
+                                    >
+                                      {label}
+                                    </button>
+                                  );
+                                })}
+                                <button
+                                  type="button"
+                                  onClick={() => handleManualSelectAnswer(q.questionNumber, null)}
+                                  className={`rounded-lg border px-2 py-1.5 text-[11px] font-semibold transition ${
+                                    chosen === null
+                                      ? 'border-slate-500 bg-slate-700 text-white dark:bg-slate-600'
+                                      : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400'
+                                  }`}
+                                >
+                                  Trống
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ==================== STAGE 3: GRADED RESULTS & EXPLANATIONS ==================== */}
+        {stage === 'graded' && selectedQuiz && (
+          <div className={`space-y-6 ${isCambridgeExam ? 'cambridge-exam' : ''}`}>
+            <div className="rounded-3xl border border-slate-200 bg-white p-6 text-center shadow-sm sm:p-8 dark:border-slate-800 dark:bg-slate-900">
+              <div
+                className={`mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl text-white shadow-lg ${
+                  gradingSummary.scoreOutOf10 >= 8.5
+                    ? 'bg-gradient-to-br from-amber-400 via-orange-500 to-rose-500 shadow-amber-500/30'
+                    : 'bg-gradient-to-br from-indigo-600 to-emerald-500'
+                }`}
+              >
+                {gradingSummary.scoreOutOf10 >= 8.5 ? (
+                  <Trophy className="h-7 w-7" />
+                ) : (
+                  <Award className="h-7 w-7" />
+                )}
+              </div>
+
+              <h2 className="text-2xl font-extrabold text-slate-900 dark:text-white">
+                Kết Quả Chấm Phiếu OMR
+              </h2>
+              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{selectedQuiz.title}</p>
+
+              {gradingSummary.scoreOutOf10 >= 8.5 && (
+                <div className="mx-auto mt-3 inline-flex items-center gap-2 rounded-full border border-amber-300 bg-amber-50 px-4 py-1 text-xs font-extrabold text-amber-700 dark:border-amber-700/60 dark:bg-amber-950/50 dark:text-amber-300">
+                  <Sparkles className="h-4 w-4 text-amber-500" />
+                  Xuất sắc! Đạt điểm cao từ bài làm trên giấy!
+                </div>
+              )}
+
+              <div className="mx-auto mt-6 grid max-w-2xl grid-cols-2 gap-3 sm:grid-cols-4">
+                <div className="rounded-2xl bg-indigo-50 p-4 dark:bg-indigo-950/40">
+                  <div className="text-2xl font-black text-indigo-600 dark:text-indigo-400">
+                    {gradingSummary.scoreOutOf10}
+                  </div>
+                  <div className="text-xs font-medium text-slate-500">Điểm hệ 10</div>
+                </div>
+                <div className="rounded-2xl bg-emerald-50 p-4 dark:bg-emerald-950/40">
+                  <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400">
+                    {gradingSummary.correct}/{gradingSummary.total}
+                  </div>
+                  <div className="text-xs font-medium text-slate-500">Câu đúng</div>
+                </div>
+                <div className="rounded-2xl bg-rose-50 p-4 dark:bg-rose-950/40">
+                  <div className="text-2xl font-black text-rose-600 dark:text-rose-400">
+                    {gradingSummary.wrong}
+                  </div>
+                  <div className="text-xs font-medium text-slate-500">Câu sai</div>
+                </div>
+                <div className="rounded-2xl bg-slate-100 p-4 dark:bg-slate-800">
+                  <div className="text-2xl font-black text-slate-800 dark:text-white">
+                    {gradingSummary.blank}
+                  </div>
+                  <div className="text-xs font-medium text-slate-500">Bỏ trống</div>
+                </div>
+              </div>
+
+              {!user && (
+                <div className="mx-auto mt-4 max-w-xl">
+                  <GuestNoticeBanner message="Bạn đang chấm ở chế độ khách. Đăng nhập để lưu kết quả OMR lên Cloud & đồng bộ Ngân hàng câu sai." />
+                </div>
+              )}
+
+              {saveError && (
+                <p className="mt-3 text-xs font-semibold text-rose-600 dark:text-rose-400">
+                  {saveError}
+                </p>
+              )}
+
+              <div className="mt-6 flex flex-wrap justify-center gap-3">
+                <button
+                  type="button"
+                  disabled={savingAttempt || attemptSaved}
+                  onClick={() => void handleSaveAttemptToCloud()}
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-bold text-white shadow-sm transition disabled:opacity-75 ${
+                    attemptSaved
+                      ? 'bg-emerald-600'
+                      : 'bg-indigo-600 hover:bg-indigo-700'
+                  }`}
+                >
+                  {savingAttempt ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : attemptSaved ? (
+                    <Check className="h-4 w-4" />
+                  ) : (
+                    <Save className="h-4 w-4" />
+                  )}
+                  {attemptSaved
+                    ? user
+                      ? 'Đã lưu vào Lịch sử & Ngân hàng câu sai'
+                      : 'Đã lưu tạm trên trình duyệt'
+                    : user
+                      ? 'Lưu kết quả & cập nhật Ngân hàng câu sai'
+                      : 'Lưu kết quả vào trình duyệt'}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setStage('verify')}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+                >
+                  Chỉnh sửa lại bài tô
+                </button>
+
+                <button
+                  type="button"
+                  onClick={resetToCapture}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+                >
+                  <RotateCcw className="h-4 w-4" /> Quét phiếu khác
+                </button>
+              </div>
+            </div>
+
+            {/* Detailed Answer & Explanation Review */}
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">
+                  Chi tiết đáp án &amp; giải thích ({gradedQuestions.length} câu)
+                </h3>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setGradeFilter('all')}
+                    className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                      gradeFilter === 'all'
+                        ? 'bg-indigo-600 text-white'
+                        : 'border border-slate-200 bg-white text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'
+                    }`}
+                  >
+                    Tất cả ({gradedQuestions.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setGradeFilter('wrong')}
+                    className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                      gradeFilter === 'wrong'
+                        ? 'bg-rose-600 text-white'
+                        : 'border border-slate-200 bg-white text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'
+                    }`}
+                  >
+                    Câu sai &amp; bỏ trống ({gradingSummary.wrong + gradingSummary.blank})
+                  </button>
+                </div>
+              </div>
+
+              {gradedQuestions.map((q, idx) => {
+                const picked = answersByQuestionNumber[idx + 1] ?? null;
+                const isCorrect = picked === q.correct_index;
+                if (gradeFilter === 'wrong' && isCorrect) return null;
+
+                const trimmedPassage = q.passage?.trim() || '';
+                const prevPassage = idx > 0 ? gradedQuestions[idx - 1].passage?.trim() || '' : '';
+                const showGroupPassage = Boolean(trimmedPassage) && trimmedPassage !== prevPassage;
+                const passageRange = showGroupPassage
+                  ? getPassageRangeAtIndex(gradedQuestions, idx, trimmedPassage)
+                  : null;
+
+                return (
+                  <React.Fragment key={q.id}>
+                    {showGroupPassage && passageRange && (
+                      <div className="rounded-2xl border border-indigo-200/80 bg-indigo-50/40 p-5 dark:border-indigo-900/60 dark:bg-indigo-950/20">
+                        <div className="cambridge-label mb-2 flex flex-wrap items-center gap-1.5 text-xs font-extrabold tracking-wide text-indigo-700 dark:text-indigo-300">
+                          <BookOpen className="h-4 w-4" />
+                          <span className="uppercase">Đoạn văn đọc hiểu</span>
+                          <span className="font-semibold">
+                            ({formatPassageScope(passageRange.startNum, passageRange.endNum, isCambridgeExam)})
+                          </span>
+                        </div>
+                        <div className="cambridge-reading text-sm leading-relaxed text-slate-800 dark:text-slate-200">
+                          <MathChemRenderer content={trimmedPassage} />
+                        </div>
+                      </div>
+                    )}
+
+                    <div
+                      className={`rounded-2xl border bg-white p-5 dark:bg-slate-900 ${
+                        isCorrect
+                          ? 'border-emerald-200 dark:border-emerald-900/60'
+                          : 'border-rose-200 dark:border-rose-900/60'
+                      }`}
+                    >
+                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="cambridge-label inline-flex items-center gap-1.5 text-xs font-bold">
+                            {isCorrect ? (
+                              <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+                            ) : (
+                              <XCircle className="h-4 w-4 text-rose-500" />
+                            )}
+                            Câu {idx + 1}
+                          </span>
+                          <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                            Tô: {picked !== null ? String.fromCharCode(65 + picked) : 'Bỏ trống'}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`rounded-lg px-2 py-0.5 text-[11px] font-bold ${
+                              isCorrect
+                                ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                                : 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
+                            }`}
+                          >
+                            {isCorrect
+                              ? 'Chính xác'
+                              : picked === null
+                                ? 'Bỏ trống'
+                                : 'Chưa đúng'}
+                          </span>
+                          {user && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setReportingId((prev) => (prev === q.id ? null : q.id))
+                              }
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-500 hover:bg-slate-100 dark:border-slate-800 dark:hover:bg-slate-800"
+                            >
+                              <AlertTriangle className="h-3 w-3" /> Báo lỗi
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {reportingId === q.id && (
+                        <div className="mb-4 flex gap-2 rounded-xl bg-amber-50 p-3 dark:bg-amber-950/30">
+                          <input
+                            type="text"
+                            value={reportReason}
+                            onChange={(e) => setReportReason(e.target.value)}
+                            placeholder="Mô tả lỗi câu hỏi..."
+                            className="min-w-0 flex-1 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs text-slate-900 dark:border-amber-800 dark:bg-slate-900 dark:text-slate-100"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => void handleSubmitReport(q.id)}
+                            className="rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-white"
+                          >
+                            Gửi
+                          </button>
+                        </div>
+                      )}
+                      {reportSent[q.id] && (
+                        <div className="mb-3 rounded-xl bg-emerald-50 px-3 py-2 text-xs text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+                          Đã gửi góp ý tới tác giả bộ đề!
+                        </div>
+                      )}
+
+                      <div className="cambridge-question-text mb-3 text-sm font-semibold text-slate-900 dark:text-white">
+                        <MathChemRenderer content={q.content} />
+                      </div>
+
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        {q.options.map((opt, optIdx) => {
+                          const isRightOpt = optIdx === q.correct_index;
+                          const isPicked = optIdx === picked;
+                          let cls =
+                            'border-slate-200 bg-slate-50/50 dark:border-slate-800 dark:bg-slate-950/50';
+                          if (isRightOpt) {
+                            cls =
+                              'border-emerald-500 bg-emerald-50 text-emerald-950 dark:bg-emerald-950/40 dark:text-emerald-100';
+                          } else if (isPicked) {
+                            cls =
+                              'border-rose-500 bg-rose-50 text-rose-950 dark:bg-rose-950/40 dark:text-rose-100';
+                          }
+
+                          return (
+                            <div
+                              key={optIdx}
+                              className={`cambridge-option min-w-0 rounded-xl border p-3.5 text-sm leading-relaxed ${cls}`}
+                            >
+                              <strong className="mr-1.5">{String.fromCharCode(65 + optIdx)}.</strong>
+                              <MathChemRenderer content={opt} inline />
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {q.explanation && (
+                        <div className="cambridge-explanation mt-3 rounded-xl bg-slate-50 p-4 text-sm leading-relaxed text-slate-700 dark:bg-slate-950 dark:text-slate-300">
+                          <strong className="cambridge-label text-indigo-600 dark:text-indigo-400">
+                            Giải thích:{' '}
+                          </strong>
+                          <MathChemRenderer content={q.explanation} />
+                        </div>
+                      )}
+                    </div>
+                  </React.Fragment>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Hidden Printable OMR Sheet when triggered from OmrScanPage */}
+      {selectedQuiz && questions.length > 0 && (
+        <div
+          className={`${
+            preparingPrint
+              ? 'fixed top-0 -left-[9999px] opacity-0 pointer-events-none print:static print:left-0 print:opacity-100 print:block'
+              : 'hidden print:block'
+          }`}
+        >
+          <OmrAnswerSheet
+            quiz={selectedQuiz}
+            totalQuestions={questions.length}
+            qrDataUrl={printQrUrl}
+          />
+        </div>
+      )}
+    </>
+  );
+};

@@ -247,6 +247,15 @@
   }
 }
 
+@page omr {
+  size: A4 portrait;
+  margin: 10mm 12mm 10mm 12mm;
+
+  @bottom-center {
+    content: none;
+  }
+}
+
 @media print {
   html,
   body,
@@ -255,6 +264,23 @@
     background: #ffffff !important;
     color: #000000 !important;
     color-scheme: light !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .print-omr-sheet {
+    page: omr;
+    position: static !important;
+    left: 0 !important;
+    opacity: 1 !important;
+    display: block !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    font-family: 'Times New Roman', Times, serif !important;
+  }
+
+  .print-omr-sheet * {
+    font-family: 'Times New Roman', Times, serif !important;
   }
 
   .print-exam-sheet,

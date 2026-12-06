@@ -22,6 +22,7 @@ function lazyPage<T extends Record<string, unknown>, K extends keyof T>(
 const NotesPage = lazyPage(() => import('./pages/NotesPage'), 'NotesPage');
 const CreateQuizPage = lazyPage(() => import('./pages/CreateQuizPage'), 'CreateQuizPage');
 const QuizPage = lazyPage(() => import('./pages/QuizPage'), 'QuizPage');
+const OmrScanPage = lazyPage(() => import('./pages/OmrScanPage'), 'OmrScanPage');
 const DashboardPage = lazyPage(() => import('./pages/DashboardPage'), 'DashboardPage');
 const PublicProfilePage = lazyPage(() => import('./pages/PublicProfilePage'), 'PublicProfilePage');
 const LeaderboardPage = lazyPage(() => import('./pages/LeaderboardPage'), 'LeaderboardPage');
@@ -66,6 +67,8 @@ export function App() {
                     <Route path="/create" element={<CreateQuizPage />} />
                     <Route path="/edit/:quizId" element={<CreateQuizPage />} />
                     <Route path="/quiz/:quizId" element={<QuizPage />} />
+                    <Route path="/omr" element={<OmrScanPage />} />
+                    <Route path="/omr/:quizId" element={<OmrScanPage />} />
                     <Route path="/dashboard" element={<DashboardPage />} />
                     <Route path="/user/profile" element={<DashboardPage />} />
                     <Route path="/user/:userId" element={<PublicProfilePage />} />
