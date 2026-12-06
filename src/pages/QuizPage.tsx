@@ -52,6 +52,10 @@ import {
   type TextHighlight,
 } from '../components/HighlightableContent';
 
+function shouldCenterPrintOption(opt: string): boolean {
+  return /\\begin\{(?:pmatrix|bmatrix|vmatrix|matrix|Bmatrix|Vmatrix)\}|\\(?:d|c)?frac\{/.test(opt);
+}
+
 function isEditableTarget(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null;
   if (!el) return false;
@@ -1269,7 +1273,7 @@ export const QuizPage: React.FC = () => {
       >
         <header className="mb-5 grid grid-cols-2 items-start gap-6 border-b-2 border-black pb-3">
           <div className="text-left">
-            <h1 className="text-[14pt] font-bold uppercase leading-snug">{quiz.title}</h1>
+            <h1 className="text-[14pt] font-bold uppercase leading-snug text-balance">{quiz.title}</h1>
             <div className="mt-1 text-[11pt]">
               <span className="font-bold">Mã đề: {quiz.share_code}</span> • Số câu:{' '}
               {rawQuestions.length} câu
@@ -1278,7 +1282,7 @@ export const QuizPage: React.FC = () => {
 
           <div className="text-center">
             <div className="font-bold uppercase leading-snug">{printSchoolLabel}</div>
-            <div className="mt-0.5 text-[11pt]">
+            <div className="mt-0.5 text-[11pt] text-balance">
               Học phần:{' '}
               <strong>
                 {quiz.course ? `${quiz.course.code} — ${quiz.course.name}` : 'Tổng hợp'}
@@ -1312,7 +1316,12 @@ export const QuizPage: React.FC = () => {
                   </div>
                   <div className="grid grid-cols-2 gap-x-6 gap-y-1 pl-4">
                     {q.options.map((opt, optIdx) => (
-                      <div key={optIdx} className="flex items-start gap-1.5">
+                      <div
+                        key={optIdx}
+                        className={`flex gap-1.5 ${
+                          shouldCenterPrintOption(opt) ? 'items-center' : 'items-start'
+                        }`}
+                      >
                         <strong className="shrink-0">{String.fromCharCode(65 + optIdx)}.</strong>
                         <div className="min-w-0 flex-1">
                           <MathChemRenderer content={opt} inline />

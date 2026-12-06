@@ -206,6 +206,11 @@
     color: #000000;
   }
 
+  .print-exam-sheet .katex.katex-short-nowrap,
+  .print-note-sheet .katex.katex-short-nowrap {
+    white-space: nowrap;
+  }
+
   .print-exam-sheet .katex .katex-mathml,
   .print-note-sheet .katex .katex-mathml {
     display: none !important;

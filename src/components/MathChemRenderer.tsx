@@ -54,15 +54,15 @@ export function normalizeMathAndChem(input: string): string {
 }
 
 function splitInlineEnumerations(text: string): string {
-  // 1. Insert \n before (1)-(19), (a)-(d)/(A)-(D), or a)-d) when preceded by :, ., ;, ?, ! and horizontal space
+  // 1. Insert \n before (1)-(19), (a)-(d)/(A)-(D), or a)-d) when preceded by : (even without space) or . ; ? ! with space
   let out = text.replace(
-    /([:.;?!])[ \t]+(?=(?:\((?:[1-9]|1[0-9]|[a-dA-D])\)(?=[ \t$])|[a-d]\)[ \t]))/g,
-    '$1\n',
+    /(?:(:)[ \t\u00a0]*|([.;?!])[ \t\u00a0]+)(?=(?:\((?:[1-9]|1[0-9]|[a-dA-D])\)(?=[ \t\u00a0.$\\)]|$)|[a-d]\)[ \t\u00a0]))/g,
+    (_m, colon?: string, punct?: string) => `${colon || punct}\n`,
   );
 
   // 2. Insert \n before concluding statement-count / judgment questions when glued after enumerated items
   out = out.replace(
-    /([.;?!])[ \t]+(?=(?:(?:Số|Các)[ \t]+(?:phát biểu|nhận định|kết luận)[ \t]+(?:đúng|sai)|(?:Nhận định|Kết luận|Phát biểu)[ \t]+(?:đúng|sai|nào dưới đây|sau đây))\b)/gi,
+    /([.;?!])[ \t\u00a0]+(?=(?:(?:Số|Các)[ \t\u00a0]+(?:phát biểu|mệnh đề|nhận định|kết luận)[ \t\u00a0]+(?:đúng|sai)|(?:Nhận định|Kết luận|Phát biểu|Mệnh đề)[ \t\u00a0]+(?:đúng|sai|nào dưới đây|sau đây))\b)/gi,
     '$1\n',
   );
 
@@ -222,10 +222,29 @@ interface MathChemRendererProps {
 export const MathChemRenderer: React.FC<MathChemRendererProps> = React.memo(
   ({ content, className = '', inline = false }) => {
     const prepared = React.useMemo(() => normalizeMathAndChem(content), [content]);
+    const proseRef = React.useRef<HTMLDivElement | null>(null);
+
+    React.useLayoutEffect(() => {
+      const root = proseRef.current;
+      if (!root) return;
+      const katexNodes = root.querySelectorAll<HTMLElement>('.katex');
+      katexNodes.forEach((el) => {
+        if (el.closest('.katex-display') || el.querySelector('.mtable, .newline')) {
+          el.classList.remove('katex-short-nowrap');
+          return;
+        }
+        const visibleText = el.querySelector('.katex-html')?.textContent?.trim() ?? '';
+        if (visibleText.length > 0 && visibleText.length <= 32) {
+          el.classList.add('katex-short-nowrap');
+        } else {
+          el.classList.remove('katex-short-nowrap');
+        }
+      });
+    }, [prepared]);
 
     return (
       <RenderErrorBoundary fallback={content}>
-        <div className={`chem-prose ${inline ? 'inline-block' : ''} ${className}`}>
+        <div ref={proseRef} className={`chem-prose ${inline ? 'inline-block' : ''} ${className}`}>
           <ReactMarkdown
             remarkPlugins={[remarkGfm, remarkBreaks, [remarkMath, { singleDollarTextMath: true }]]}
             rehypePlugins={[
