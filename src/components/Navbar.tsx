@@ -21,6 +21,7 @@ import { useTheme } from '../lib/theme';
 import { useAuth } from '../lib/auth';
 import { useQuizSession } from '../lib/quizSession';
 import { supabase } from '../lib/supabase';
+import { NotificationBell } from './NotificationBell';
 import { SettingsModal } from './SettingsModal';
 import { UserAvatar } from './UserAvatar';
 
@@ -176,6 +177,8 @@ export const Navbar: React.FC = () => {
                 <Moon className="h-4 w-4" />
               )}
             </button>
+
+            {user && !isExamFocus && <NotificationBell userId={user.id} />}
 
             <button
               type="button"

@@ -132,3 +132,26 @@ export interface QuestionReport {
   question?: Pick<Question, 'id' | 'content' | 'order_index' | 'quiz_id'> | null;
   reporter?: Pick<Profile, 'id' | 'full_name' | 'student_class'> | null;
 }
+
+export type NotificationType = 'mutual_attempt' | 'new_quiz';
+
+export interface NotificationMetadata {
+  quiz_title?: string;
+  score?: number;
+  correct_count?: number;
+  total_questions?: number;
+  mode?: QuizMode;
+  share_code?: string;
+}
+
+export interface NotificationItem {
+  id: string;
+  user_id: string;
+  actor_id: string | null;
+  type: NotificationType;
+  quiz_id: string | null;
+  metadata: NotificationMetadata;
+  is_read: boolean;
+  created_at: string;
+  actor?: Pick<Profile, 'id' | 'full_name' | 'avatar_url'> | null;
+}

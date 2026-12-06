@@ -1,0 +1,301 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { Bell, BookOpen, CheckCheck, Sparkles, Trophy, X } from 'lucide-react';
+import { supabase } from '../lib/supabase';
+import type { NotificationItem } from '../types/database';
+import { UserAvatar } from './UserAvatar';
+
+interface NotificationBellProps {
+  userId: string;
+}
+
+function formatRelativeTime(isoString: string): string {
+  const diffSec = Math.max(0, Math.floor((Date.now() - new Date(isoString).getTime()) / 1000));
+  if (diffSec < 60) return 'Vừa xong';
+  const mins = Math.floor(diffSec / 60);
+  if (mins < 60) return `${mins} phút trước`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours} giờ trước`;
+  const days = Math.floor(hours / 24);
+  if (days < 7) return `${days} ngày trước`;
+  return new Date(isoString).toLocaleDateString('vi-VN');
+}
+
+export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) => {
+  const [open, setOpen] = useState(false);
+  const [items, setItems] = useState<NotificationItem[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  const fetchNotifications = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [listRes, countRes] = await Promise.all([
+        supabase
+          .from('notifications')
+          .select(
+            'id, user_id, actor_id, type, quiz_id, metadata, is_read, created_at, actor:profiles!notifications_actor_id_fkey(id, full_name, avatar_url)',
+          )
+          .eq('user_id', userId)
+          .order('created_at', { ascending: false })
+          .limit(20),
+        supabase
+          .from('notifications')
+          .select('id', { count: 'exact', head: true })
+          .eq('user_id', userId)
+          .eq('is_read', false),
+      ]);
+
+      if (!listRes.error && listRes.data) {
+        setItems(listRes.data as unknown as NotificationItem[]);
+      }
+      if (!countRes.error && typeof countRes.count === 'number') {
+        setUnreadCount(countRes.count);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [userId]);
+
+  useEffect(() => {
+    void fetchNotifications();
+  }, [fetchNotifications, location.pathname]);
+
+  useEffect(() => {
+    const onFocus = () => {
+      void fetchNotifications();
+    };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [fetchNotifications]);
+
+  useEffect(() => {
+    if (!open) return;
+
+    const handlePointerDown = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [open]);
+
+  const handleToggle = () => {
+    const nextOpen = !open;
+    setOpen(nextOpen);
+    if (nextOpen) {
+      void fetchNotifications();
+    }
+  };
+
+  const handleMarkAllRead = async () => {
+    if (unreadCount === 0 && items.every((i) => i.is_read)) return;
+    setItems((prev) => prev.map((item) => ({ ...item, is_read: true })));
+    setUnreadCount(0);
+    await supabase
+      .from('notifications')
+      .update({ is_read: true })
+      .eq('user_id', userId)
+      .eq('is_read', false);
+  };
+
+  const handleItemClick = async (item: NotificationItem) => {
+    if (!item.is_read) {
+      setItems((prev) => prev.map((x) => (x.id === item.id ? { ...x, is_read: true } : x)));
+      setUnreadCount((prev) => Math.max(0, prev - 1));
+      await supabase
+        .from('notifications')
+        .update({ is_read: true })
+        .eq('id', item.id)
+        .eq('user_id', userId);
+    }
+
+    setOpen(false);
+    if (item.quiz_id) {
+      navigate(`/quiz/${item.quiz_id}`);
+    } else if (item.actor_id) {
+      navigate(`/user/${item.actor_id}`);
+    }
+  };
+
+  const handleDeleteItem = async (e: React.MouseEvent, item: NotificationItem) => {
+    e.stopPropagation();
+    setItems((prev) => prev.filter((x) => x.id !== item.id));
+    if (!item.is_read) {
+      setUnreadCount((prev) => Math.max(0, prev - 1));
+    }
+    await supabase.from('notifications').delete().eq('id', item.id).eq('user_id', userId);
+  };
+
+  const badgeText = unreadCount > 99 ? '99+' : String(unreadCount);
+
+  return (
+    <div ref={containerRef} className="relative">
+      <button
+        type="button"
+        onClick={handleToggle}
+        aria-label="Thông báo"
+        aria-expanded={open}
+        title="Thông báo"
+        className="relative rounded-xl border border-slate-200 bg-white p-1.5 text-slate-600 transition hover:bg-slate-100 sm:p-2 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+      >
+        <Bell className="h-4 w-4" />
+        {unreadCount > 0 && (
+          <span className="absolute -top-1.5 -right-1.5 inline-flex min-w-[18px] items-center justify-center rounded-full bg-rose-600 px-1 py-0.2 text-[10px] leading-tight font-extrabold text-white shadow-xs ring-2 ring-white dark:ring-slate-950">
+            {badgeText}
+          </span>
+        )}
+      </button>
+
+      {open && (
+        <div className="fixed inset-x-3 top-14 z-50 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl sm:absolute sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-96 dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3 dark:border-slate-800">
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-extrabold text-slate-900 dark:text-white">
+                Thông báo
+              </span>
+              {unreadCount > 0 && (
+                <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-bold text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
+                  {badgeText} mới
+                </span>
+              )}
+            </div>
+            {unreadCount > 0 && (
+              <button
+                type="button"
+                onClick={handleMarkAllRead}
+                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold text-indigo-600 transition hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950/40"
+              >
+                <CheckCheck className="h-3.5 w-3.5" />
+                Đánh dấu tất cả đã đọc
+              </button>
+            )}
+          </div>
+
+          <div className="max-h-96 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+            {loading && items.length === 0 ? (
+              <div className="space-y-2 p-4">
+                {[1, 2, 3].map((n) => (
+                  <div
+                    key={n}
+                    className="h-14 animate-pulse rounded-xl bg-slate-100 dark:bg-slate-800"
+                  />
+                ))}
+              </div>
+            ) : items.length === 0 ? (
+              <div className="px-4 py-10 text-center">
+                <Sparkles className="mx-auto mb-2 h-7 w-7 text-slate-300 dark:text-slate-600" />
+                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                  Chưa có thông báo nào từ bạn bè đang theo dõi.
+                </p>
+              </div>
+            ) : (
+              items.map((item) => {
+                const actorName = item.actor?.full_name?.trim() || 'Một thành viên';
+                const quizTitle =
+                  typeof item.metadata?.quiz_title === 'string' && item.metadata.quiz_title.trim()
+                    ? item.metadata.quiz_title
+                    : 'Bộ đề trắc nghiệm';
+
+                return (
+                  <div
+                    key={item.id}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => void handleItemClick(item)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        void handleItemClick(item);
+                      }
+                    }}
+                    className={`group flex cursor-pointer items-start gap-3 px-4 py-3 text-left transition ${
+                      item.is_read
+                        ? 'bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800/60'
+                        : 'bg-indigo-50/55 hover:bg-indigo-50 dark:bg-indigo-950/25 dark:hover:bg-indigo-950/40'
+                    }`}
+                  >
+                    <div className="relative shrink-0">
+                      <UserAvatar src={item.actor?.avatar_url} name={actorName} size="sm" />
+                      <span
+                        className={`absolute -right-1 -bottom-1 flex h-4 w-4 items-center justify-center rounded-full ring-2 ring-white dark:ring-slate-900 ${
+                          item.type === 'mutual_attempt'
+                            ? 'bg-amber-500 text-white'
+                            : 'bg-emerald-500 text-white'
+                        }`}
+                      >
+                        {item.type === 'mutual_attempt' ? (
+                          <Trophy className="h-2.5 w-2.5" />
+                        ) : (
+                          <BookOpen className="h-2.5 w-2.5" />
+                        )}
+                      </span>
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs leading-relaxed text-slate-700 dark:text-slate-200">
+                        <strong className="font-bold text-slate-900 dark:text-white">
+                          {actorName}
+                        </strong>{' '}
+                        {item.type === 'mutual_attempt'
+                          ? 'vừa hoàn thành đề '
+                          : 'vừa chia sẻ đề công khai mới: '}
+                        <strong className="font-semibold text-indigo-700 dark:text-indigo-300">
+                          {quizTitle}
+                        </strong>
+                      </p>
+
+                      <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-slate-400 dark:text-slate-500">
+                        <span>{formatRelativeTime(item.created_at)}</span>
+                        {item.type === 'mutual_attempt' &&
+                          typeof item.metadata?.score === 'number' && (
+                            <span className="rounded bg-amber-100/80 px-1.5 py-0.5 text-[10px] font-bold text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                              Điểm: {Number(item.metadata.score).toFixed(2)}/10
+                            </span>
+                          )}
+                        {item.type === 'new_quiz' && item.metadata?.share_code && (
+                          <span className="rounded bg-emerald-100/80 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                            {item.metadata.share_code}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex shrink-0 flex-col items-end gap-1.5">
+                      {!item.is_read && (
+                        <span className="mt-1 h-2 w-2 rounded-full bg-indigo-600 dark:bg-indigo-400" />
+                      )}
+                      <button
+                        type="button"
+                        onClick={(e) => void handleDeleteItem(e, item)}
+                        aria-label="Xóa thông báo"
+                        title="Xóa thông báo"
+                        className="rounded p-0.5 text-slate-300 opacity-0 transition group-hover:opacity-100 hover:bg-slate-200/70 hover:text-slate-600 dark:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-300"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
