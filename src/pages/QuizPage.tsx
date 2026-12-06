@@ -76,6 +76,41 @@ function formatPrintQuestionContent(content: string): {
   };
 }
 
+function isBetterLeaderboardAttempt(candidate: Attempt, current: Attempt): boolean {
+  const scoreDiff = Number(candidate.score) - Number(current.score);
+  if (scoreDiff !== 0) return scoreDiff > 0;
+  const durDiff = (candidate.duration_seconds ?? 0) - (current.duration_seconds ?? 0);
+  if (durDiff !== 0) return durDiff < 0;
+  return new Date(candidate.completed_at).getTime() > new Date(current.completed_at).getTime();
+}
+
+function pickTopUniqueLeaderboard(rows: Attempt[], limit = 15): Attempt[] {
+  const bestByUser = new Map<string, Attempt>();
+  for (const row of rows) {
+    const existing = bestByUser.get(row.user_id);
+    if (!existing || isBetterLeaderboardAttempt(row, existing)) {
+      bestByUser.set(row.user_id, row);
+    }
+  }
+  return Array.from(bestByUser.values())
+    .sort((a, b) =>
+      isBetterLeaderboardAttempt(a, b) ? -1 : isBetterLeaderboardAttempt(b, a) ? 1 : 0,
+    )
+    .slice(0, limit);
+}
+
+async function fetchQuizLeaderboard(quizId: string): Promise<Attempt[]> {
+  const { data } = await supabase
+    .from('attempts')
+    .select('*, profile:profiles(id, full_name, student_class, faculty, school, avatar_url)')
+    .eq('quiz_id', quizId)
+    .order('score', { ascending: false })
+    .order('duration_seconds', { ascending: true })
+    .order('completed_at', { ascending: false })
+    .limit(200);
+  return pickTopUniqueLeaderboard((data as Attempt[]) || [], 15);
+}
+
 function isEditableTarget(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null;
   if (!el) return false;
@@ -377,24 +412,19 @@ export const QuizPage: React.FC = () => {
 
   useEffect(() => {
     if (!quizId) return;
+    const currentQuizId = quizId;
     let active = true;
 
     async function load() {
       setLoading(true);
-      const [qRes, qsRes, lbRes, ratingsRes, myAttRes] = await Promise.all([
+      const [qRes, qsRes, lbRows, ratingsRes, myAttRes] = await Promise.all([
         supabase
           .from('quizzes')
           .select('*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class, faculty, school)')
-          .eq('id', quizId)
+          .eq('id', currentQuizId)
           .maybeSingle(),
-        supabase.from('questions').select('*').eq('quiz_id', quizId).order('order_index'),
-        supabase
-          .from('attempts')
-          .select('*, profile:profiles(id, full_name, student_class, faculty, school, avatar_url)')
-          .eq('quiz_id', quizId)
-          .order('score', { ascending: false })
-          .order('duration_seconds', { ascending: true })
-          .limit(15),
+        supabase.from('questions').select('*').eq('quiz_id', currentQuizId).order('order_index'),
+        fetchQuizLeaderboard(currentQuizId),
         supabase
           .from('quiz_ratings')
           .select('*, profile:profiles(id, full_name, student_class, avatar_url)')
@@ -413,7 +443,7 @@ export const QuizPage: React.FC = () => {
       setQuiz((qRes.data as Quiz) || null);
       const qs = (qsRes.data as Question[]) || [];
       setRawQuestions(qs);
-      setLeaderboard((lbRes.data as Attempt[]) || []);
+      setLeaderboard(lbRows);
       setRatings((ratingsRes.data as QuizRating[]) || []);
       setHasUserAttempted((myAttRes.count ?? 0) > 0);
 
@@ -854,14 +884,8 @@ export const QuizPage: React.FC = () => {
           // Refresh leaderboard
           invalidateCache('leaderboard:');
           invalidateCache('dashboard:');
-          const { data: lbRes } = await supabase
-            .from('attempts')
-            .select('*, profile:profiles(id, full_name, student_class, faculty, school, avatar_url)')
-            .eq('quiz_id', quiz.id)
-            .order('score', { ascending: false })
-            .order('duration_seconds', { ascending: true })
-            .limit(15);
-          if (lbRes) setLeaderboard(lbRes as Attempt[]);
+          const lbRows = await fetchQuizLeaderboard(quiz.id);
+          setLeaderboard(lbRows);
         }
       } finally {
         setSubmitting(false);
@@ -1376,7 +1400,7 @@ export const QuizPage: React.FC = () => {
             <h2 className="flex items-center gap-2 text-lg font-extrabold text-slate-900 dark:text-white">
               <Trophy className="h-5 w-5 text-amber-500" /> Bảng Xếp Hạng Lớp Học
             </h2>
-            <span className="text-xs text-slate-400">Top 15 lượt hoàn thành cao nhất</span>
+            <span className="text-xs text-slate-400">Top 15 thành viên điểm cao nhất</span>
           </div>
 
           {leaderboard.length === 0 ? (
