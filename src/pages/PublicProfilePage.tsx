@@ -2,11 +2,14 @@ import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import {
   Atom,
+  BarChart3,
   BookOpen,
   Calendar,
   Clock,
   FlaskConical,
   GraduationCap,
+  Handshake,
+  Lock,
   Sparkles,
   UserCheck,
   UserCog,
@@ -22,6 +25,36 @@ import type { Profile, Quiz, StudyNote } from '../types/database';
 import { FollowListModal } from '../components/FollowListModal';
 import { UserAvatar } from '../components/UserAvatar';
 import { MathChemRenderer } from '../components/MathChemRenderer';
+import {
+  StudyOverviewCards,
+  StudyTrendAndCourses,
+  type CourseStatItem,
+  type StudyOverviewData,
+  type StudyTrendPoint,
+} from '../components/StudyStatsSection';
+
+interface FriendStatsRpcResponse {
+  allowed: boolean;
+  overview?: {
+    totalAttempts: number;
+    examCount: number;
+    studyCount: number;
+    mistakesCount: number;
+    avgScore: number;
+    bestScore: number;
+    totalCorrect: number;
+    totalQuestions: number;
+    accuracyPct: number;
+    totalDurationSec: number;
+  };
+  recent10?: Array<{
+    id: string;
+    score: number;
+    completed_at: string;
+    title: string;
+  }>;
+  courseStats?: CourseStatItem[];
+}
 
 export const PublicProfilePage: React.FC = () => {
   const { userId } = useParams();
@@ -34,9 +67,16 @@ export const PublicProfilePage: React.FC = () => {
   const [followerCount, setFollowerCount] = useState(0);
   const [followingCount, setFollowingCount] = useState(0);
   const [isFollowing, setIsFollowing] = useState(false);
+  const [targetFollowsMe, setTargetFollowsMe] = useState(false);
   const [followBusy, setFollowBusy] = useState(false);
   const [followModalTab, setFollowModalTab] = useState<'followers' | 'following' | null>(null);
-  const [tab, setTab] = useState<'quizzes' | 'notes'>('quizzes');
+  const [tab, setTab] = useState<'quizzes' | 'notes' | 'stats'>('quizzes');
+  const [friendStats, setFriendStats] = useState<{
+    overview: StudyOverviewData;
+    recent10: StudyTrendPoint[];
+    courseStats: CourseStatItem[];
+  } | null>(null);
+  const [statsLoading, setStatsLoading] = useState(false);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -45,8 +85,17 @@ export const PublicProfilePage: React.FC = () => {
 
     async function load() {
       setLoading(true);
+      setFriendStats(null);
 
-      const [profRes, quizRes, noteRes, followersRes, followingRes, myFollowRes] = await Promise.all([
+      const [
+        profRes,
+        quizRes,
+        noteRes,
+        followersRes,
+        followingRes,
+        myFollowRes,
+        targetFollowRes,
+      ] = await Promise.all([
         supabase.from('profiles').select('*').eq('id', userId).maybeSingle(),
         supabase
           .from('quizzes')
@@ -75,6 +124,14 @@ export const PublicProfilePage: React.FC = () => {
               .eq('following_id', userId)
               .maybeSingle()
           : Promise.resolve({ data: null }),
+        user && user.id !== userId
+          ? supabase
+              .from('user_follows')
+              .select('follower_id')
+              .eq('follower_id', userId)
+              .eq('following_id', user.id)
+              .maybeSingle()
+          : Promise.resolve({ data: null }),
       ]);
 
       if (!active) return;
@@ -91,6 +148,7 @@ export const PublicProfilePage: React.FC = () => {
       setFollowerCount(followersRes.count || 0);
       setFollowingCount(followingRes.count || 0);
       setIsFollowing(Boolean(myFollowRes.data));
+      setTargetFollowsMe(Boolean(targetFollowRes.data));
       setLoading(false);
     }
 
@@ -99,6 +157,67 @@ export const PublicProfilePage: React.FC = () => {
       active = false;
     };
   }, [userId, user?.id]);
+
+  const isMutualFriend = Boolean(user && userId && user.id !== userId && isFollowing && targetFollowsMe);
+
+  useEffect(() => {
+    setTab('quizzes');
+  }, [userId]);
+
+  useEffect(() => {
+    if (!isMutualFriend || !userId) {
+      setFriendStats(null);
+      return;
+    }
+
+    let active = true;
+
+    async function loadStats() {
+      setStatsLoading(true);
+      try {
+        const { data, error } = await supabase.rpc('get_friend_study_stats', {
+          target_user_id: userId,
+        });
+        if (!active) return;
+        const payload = data as FriendStatsRpcResponse | null;
+        if (error || !payload?.allowed || !payload.overview) {
+          setFriendStats(null);
+          return;
+        }
+        const ov = payload.overview;
+        const total = ov.totalAttempts || 0;
+        setFriendStats({
+          overview: {
+            totalAttempts: total,
+            examCount: ov.examCount || 0,
+            studyCount: ov.studyCount || 0,
+            mistakesCount: ov.mistakesCount || 0,
+            avgScore: total > 0 ? Number(ov.avgScore).toFixed(2) : '—',
+            bestScore: total > 0 ? Number(ov.bestScore).toFixed(2) : '—',
+            totalCorrect: ov.totalCorrect || 0,
+            totalQuestions: ov.totalQuestions || 0,
+            accuracyPct: ov.accuracyPct || 0,
+            totalDurationSec: ov.totalDurationSec || 0,
+          },
+          recent10: (payload.recent10 ?? []).map((item) => ({
+            id: item.id,
+            score: Number(item.score),
+            completedAt: item.completed_at,
+            title: item.title || 'Bộ đề',
+          })),
+          courseStats: payload.courseStats ?? [],
+        });
+      } finally {
+        if (active) setStatsLoading(false);
+      }
+    }
+
+    void loadStats();
+
+    return () => {
+      active = false;
+    };
+  }, [isMutualFriend, userId]);
 
   const handleToggleFollow = async () => {
     if (!user || !userId || user.id === userId || followBusy) return;
@@ -179,10 +298,17 @@ export const PublicProfilePage: React.FC = () => {
               size="lg"
               className="shadow-lg shadow-indigo-500/20"
             />
-            <div className="space-y-1.5">
-              <h1 className="text-xl font-extrabold text-slate-900 sm:text-2xl dark:text-white">
-                {displayName}
-              </h1>
+            <div className="min-w-0 space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-xl font-extrabold text-slate-900 sm:text-2xl dark:text-white">
+                  {displayName}
+                </h1>
+                {isMutualFriend && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/60 dark:text-emerald-300">
+                    <Handshake className="h-3.5 w-3.5" /> Bạn bè
+                  </span>
+                )}
+              </div>
 
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
                 {affiliation && (
@@ -294,9 +420,92 @@ export const PublicProfilePage: React.FC = () => {
         >
           <Sparkles className="h-3.5 w-3.5" /> Tóm tắt lý thuyết ({notes.length})
         </button>
+        {!isSelf && (
+          <button
+            type="button"
+            onClick={() => setTab('stats')}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
+              tab === 'stats'
+                ? 'bg-indigo-600 text-white'
+                : 'border border-slate-200 bg-white text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'
+            }`}
+          >
+            {isMutualFriend ? (
+              <BarChart3 className="h-3.5 w-3.5" />
+            ) : (
+              <Lock className="h-3.5 w-3.5 opacity-75" />
+            )}
+            Thống kê học tập
+          </button>
+        )}
       </div>
 
-      {tab === 'quizzes' ? (
+      {!isSelf && !isMutualFriend && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200/80 bg-slate-50/80 px-4 py-2.5 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-300">
+          <span className="inline-flex items-center gap-2">
+            <Lock className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+            Follow qua lại để thành bạn bè và xem thống kê học tập của nhau
+          </span>
+          {user && isFollowing && !targetFollowsMe && (
+            <span className="text-[11px] font-medium text-indigo-600 dark:text-indigo-400">
+              Đang chờ {displayName} follow lại
+            </span>
+          )}
+        </div>
+      )}
+
+      {tab === 'stats' && !isSelf ? (
+        !isMutualFriend ? (
+          <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-10 text-center dark:border-slate-800 dark:bg-slate-900">
+            <Lock className="mx-auto mb-3 h-9 w-9 text-slate-400" />
+            <h3 className="text-base font-bold text-slate-800 dark:text-slate-200">
+              Thống kê học tập đang khóa
+            </h3>
+            <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+              Follow qua lại để thành bạn bè và xem thống kê học tập của nhau.
+            </p>
+            {user && !isFollowing && (
+              <button
+                type="button"
+                disabled={followBusy}
+                onClick={handleToggleFollow}
+                className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-60"
+              >
+                <UserPlus className="h-3.5 w-3.5" /> Theo dõi {displayName}
+              </button>
+            )}
+          </div>
+        ) : statsLoading ? (
+          <div className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-3">
+              {[1, 2, 3].map((n) => (
+                <div
+                  key={n}
+                  className="h-24 animate-pulse rounded-2xl bg-slate-200 dark:bg-slate-800"
+                />
+              ))}
+            </div>
+            <div className="h-64 animate-pulse rounded-3xl bg-slate-200 dark:bg-slate-800" />
+          </div>
+        ) : friendStats ? (
+          <div className="space-y-6">
+            <div className="rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900">
+              <StudyOverviewCards stats={friendStats.overview} />
+            </div>
+            <StudyTrendAndCourses
+              recent10={friendStats.recent10}
+              courseStats={friendStats.courseStats}
+              emptyChartText={`${displayName} chưa có lượt làm bài nào.`}
+              emptyCoursesText={`${displayName} chưa có học phần nào được thống kê.`}
+              gradientId="friendScoreAreaGrad"
+            />
+          </div>
+        ) : (
+          <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900">
+            Không thể tải thống kê học tập lúc này.
+          </div>
+        )
+      ) : tab === 'quizzes' ? (
         quizzes.length === 0 ? (
           <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900">
             {displayName} chưa chia sẻ bộ đề công khai nào.
