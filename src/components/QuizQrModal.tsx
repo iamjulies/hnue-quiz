@@ -14,25 +14,37 @@ interface QuizQrModalProps {
 
 const PUBLIC_ORIGIN_BASE = 'https://iamjulies.github.io/hnue-quiz';
 
+export function buildQuizShareUrl(quizId: string): string {
+  return `${PUBLIC_ORIGIN_BASE}/#/quiz/${quizId}`;
+}
+
+export async function generateQuizQrDataUrl(
+  quizId: string,
+  width = 320,
+  dark = '#0f172a',
+): Promise<string> {
+  return QRCode.toDataURL(buildQuizShareUrl(quizId), {
+    width,
+    margin: width <= 280 ? 1 : 2,
+    errorCorrectionLevel: 'M',
+    color: {
+      dark,
+      light: '#ffffff',
+    },
+  });
+}
+
 export const QuizQrModal: React.FC<QuizQrModalProps> = ({ open, onClose, quiz }) => {
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [copied, setCopied] = useState(false);
 
-  const shareUrl = quiz ? `${PUBLIC_ORIGIN_BASE}/#/quiz/${quiz.id}` : '';
+  const shareUrl = quiz ? buildQuizShareUrl(quiz.id) : '';
 
   useEffect(() => {
-    if (!open || !shareUrl) return;
+    if (!open || !quiz?.id) return;
     let active = true;
 
-    QRCode.toDataURL(shareUrl, {
-      width: 320,
-      margin: 2,
-      errorCorrectionLevel: 'M',
-      color: {
-        dark: '#0f172a',
-        light: '#ffffff',
-      },
-    })
+    generateQuizQrDataUrl(quiz.id, 320)
       .then((url) => {
         if (active) setQrDataUrl(url);
       })
@@ -48,7 +60,7 @@ export const QuizQrModal: React.FC<QuizQrModalProps> = ({ open, onClose, quiz })
       active = false;
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [open, shareUrl, onClose]);
+  }, [open, quiz?.id, onClose]);
 
   if (!open || !quiz) return null;
 
@@ -60,15 +72,7 @@ export const QuizQrModal: React.FC<QuizQrModalProps> = ({ open, onClose, quiz })
 
   const handleDownloadPng = async () => {
     try {
-      const highResQrUrl = await QRCode.toDataURL(shareUrl, {
-        width: 640,
-        margin: 2,
-        errorCorrectionLevel: 'M',
-        color: {
-          dark: '#0f172a',
-          light: '#ffffff',
-        },
-      });
+      const highResQrUrl = await generateQuizQrDataUrl(quiz.id, 640);
 
       const img = new Image();
       img.src = highResQrUrl;

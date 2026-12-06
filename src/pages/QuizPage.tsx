@@ -71,7 +71,7 @@ function isEditableTarget(target: EventTarget | null): boolean {
 import { UserAvatar } from '../components/UserAvatar';
 import { GuestNoticeBanner } from '../components/GuestNoticeBanner';
 import { QuizRatingSection } from '../components/QuizRatingSection';
-import { QuizQrModal } from '../components/QuizQrModal';
+import { generateQuizQrDataUrl, QuizQrModal } from '../components/QuizQrModal';
 
 interface PreparedQuestion extends Question {
   /** Permutation array: displayIndex -> originalIndex */
@@ -251,6 +251,25 @@ export const QuizPage: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [showQrModal, setShowQrModal] = useState(false);
+  const [printQrDataUrl, setPrintQrDataUrl] = useState('');
+
+  useEffect(() => {
+    if (!quiz?.id) {
+      setPrintQrDataUrl('');
+      return;
+    }
+    let active = true;
+    generateQuizQrDataUrl(quiz.id, 400, '#000000')
+      .then((url) => {
+        if (active) setPrintQrDataUrl(url);
+      })
+      .catch(() => {
+        if (active) setPrintQrDataUrl('');
+      });
+    return () => {
+      active = false;
+    };
+  }, [quiz?.id]);
   const [bookmarked, setBookmarked] = useState(false);
   const [bookmarkBusy, setBookmarkBusy] = useState(false);
   const [showPrintMenu, setShowPrintMenu] = useState(false);
@@ -884,6 +903,15 @@ export const QuizPage: React.FC = () => {
     setPrintIncludeAnswers(includeAnswers);
     setShowPrintMenu(false);
 
+    if (!printQrDataUrl) {
+      try {
+        const dataUrl = await generateQuizQrDataUrl(quiz.id, 400, '#000000');
+        setPrintQrDataUrl(dataUrl);
+      } catch {
+        // proceed with print even if QR generation fails
+      }
+    }
+
     const sanitizePart = (val: string) => sanitizeFileTitle(val);
     const coursePart = sanitizePart(quiz.course?.name || 'Tong hop') || 'Tong hop';
     const codePart = sanitizePart(quiz.share_code || quiz.id) || 'DE';
@@ -1446,6 +1474,19 @@ export const QuizPage: React.FC = () => {
           <p className="mt-1 italic">
             Thí sinh không được sử dụng tài liệu. Cán bộ coi thi không giải thích gì thêm.
           </p>
+          {printQrDataUrl && (
+            <div className="mt-4 inline-flex items-center gap-3 rounded border border-black/30 px-3 py-2 text-left">
+              <img
+                src={printQrDataUrl}
+                alt={`Mã QR đề ${quiz.share_code}`}
+                className="h-[68px] w-[68px] shrink-0"
+              />
+              <p className="max-w-[340px] text-[9.5pt] leading-snug italic">
+                Quét mã QR để làm bài trực tuyến &amp; xem giải thích chi tiết trên HNUE Quiz (Mã đề:{' '}
+                <strong className="not-italic">{quiz.share_code}</strong>)
+              </p>
+            </div>
+          )}
         </div>
 
         {printIncludeAnswers && rawQuestions.length > 0 && (
