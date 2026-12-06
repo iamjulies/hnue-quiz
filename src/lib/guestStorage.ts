@@ -57,7 +57,10 @@ export function saveGuestAttempt(
 
   try {
     const existing = getGuestAttempts();
-    const next = [record, ...existing].slice(0, MAX_GUEST_ATTEMPTS);
+    const next = [record, ...existing.filter((item) => item.id !== record.id)].slice(
+      0,
+      MAX_GUEST_ATTEMPTS,
+    );
     localStorage.setItem(GUEST_ATTEMPTS_KEY, JSON.stringify(next));
   } catch {
     // Ignore storage quota or private mode errors
