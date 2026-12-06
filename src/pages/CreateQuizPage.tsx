@@ -51,11 +51,15 @@ import {
   groupCoursesByCategory,
   validateNewCourse,
 } from '../lib/courses';
+import { getNormalizedTrueFalseAnswers, TRUE_FALSE_SUB_LABELS } from '../lib/scoring';
 import type {
   Course,
   Difficulty,
   DraftQuestion,
   QuestionReport,
+  QuestionType,
+  QuizFormat,
+  TrueFalseBooleanTuple,
   Visibility,
 } from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
@@ -76,6 +80,9 @@ interface CreatePrefs {
   activeTab: 'ai' | 'prompt' | 'manual';
   timeLimit: number;
   questionCount: number;
+  quizFormat: QuizFormat;
+  mcqPartCount: number;
+  tfQuestionCount: number;
   difficulty: 'mixed' | Difficulty;
   visibility: Visibility;
   shuffleQuestions: boolean;
@@ -102,6 +109,9 @@ const DEFAULT_CREATE_PREFS: CreatePrefs = {
   activeTab: 'ai',
   timeLimit: 25,
   questionCount: 10,
+  quizFormat: 'mcq_only',
+  mcqPartCount: 24,
+  tfQuestionCount: 4,
   difficulty: 'mixed',
   visibility: 'public',
   shuffleQuestions: true,
@@ -163,6 +173,12 @@ function loadCreatePrefs(): CreatePrefs {
       : { ...DEFAULT_ENGLISH_PARTS };
   const parsedTime = Number(raw.timeLimit);
   const parsedCount = Number(raw.questionCount);
+  const validFormat: QuizFormat =
+    raw.quizFormat === 'true_false_only' || raw.quizFormat === 'mixed_gdpt_2025'
+      ? raw.quizFormat
+      : 'mcq_only';
+  const parsedMcqPart = Number(raw.mcqPartCount);
+  const parsedTfCount = Number(raw.tfQuestionCount);
 
   return {
     courseId: typeof raw.courseId === 'string' ? raw.courseId : '',
@@ -170,6 +186,15 @@ function loadCreatePrefs(): CreatePrefs {
     timeLimit: Number.isFinite(parsedTime) && parsedTime >= 1 && parsedTime <= 180 ? parsedTime : 25,
     questionCount:
       [5, 10, 15, 20, 30, 40].includes(parsedCount) ? parsedCount : DEFAULT_CREATE_PREFS.questionCount,
+    quizFormat: validFormat,
+    mcqPartCount:
+      Number.isFinite(parsedMcqPart) && parsedMcqPart >= 1 && parsedMcqPart <= 40
+        ? Math.round(parsedMcqPart)
+        : DEFAULT_CREATE_PREFS.mcqPartCount,
+    tfQuestionCount:
+      Number.isFinite(parsedTfCount) && parsedTfCount >= 1 && parsedTfCount <= 25
+        ? Math.round(parsedTfCount)
+        : DEFAULT_CREATE_PREFS.tfQuestionCount,
     difficulty: validDiff,
     visibility: validVisibility,
     shuffleQuestions:
@@ -293,6 +318,9 @@ export const CreateQuizPage: React.FC = () => {
     initialPrefs.englishParts,
   );
   const [questionCount, setQuestionCount] = useState(initialPrefs.questionCount);
+  const [quizFormat, setQuizFormat] = useState<QuizFormat>(initialPrefs.quizFormat);
+  const [mcqPartCount, setMcqPartCount] = useState(initialPrefs.mcqPartCount);
+  const [tfQuestionCount, setTfQuestionCount] = useState(initialPrefs.tfQuestionCount);
   const [difficulty, setDifficulty] = useState<'mixed' | Difficulty>(initialPrefs.difficulty);
   const [sourceText, setSourceText] = useState(initialDraft.sourceText);
   const [uploadedFiles, setUploadedFiles] = useState<UploadedFileItem[]>([]);
@@ -349,6 +377,9 @@ export const CreateQuizPage: React.FC = () => {
       setShuffleOptions(prefs.shuffleOptions);
       setEnglishParts(prefs.englishParts);
       setQuestionCount(prefs.questionCount);
+      setQuizFormat(prefs.quizFormat);
+      setMcqPartCount(prefs.mcqPartCount);
+      setTfQuestionCount(prefs.tfQuestionCount);
       setDifficulty(prefs.difficulty);
       setTitle(draft.title);
       setDescription(draft.description);
@@ -368,6 +399,9 @@ export const CreateQuizPage: React.FC = () => {
       activeTab,
       timeLimit,
       questionCount,
+      quizFormat,
+      mcqPartCount,
+      tfQuestionCount,
       difficulty,
       visibility,
       shuffleQuestions,
@@ -380,6 +414,9 @@ export const CreateQuizPage: React.FC = () => {
     activeTab,
     timeLimit,
     questionCount,
+    quizFormat,
+    mcqPartCount,
+    tfQuestionCount,
     difficulty,
     visibility,
     shuffleQuestions,
@@ -607,10 +644,14 @@ export const CreateQuizPage: React.FC = () => {
             const opts = Array.isArray(item.options) ? item.options : [];
             return {
               tempId: item.id,
+              question_type: item.question_type === 'true_false' ? 'true_false' : 'mcq',
               passage: item.passage || '',
               content: item.content,
               options: [opts[0] || '', opts[1] || '', opts[2] || '', opts[3] || ''],
               correct_index: item.correct_index,
+              ...(item.question_type === 'true_false'
+                ? { tf_answers: getNormalizedTrueFalseAnswers(item) }
+                : {}),
               explanation: item.explanation || '',
               difficulty: item.difficulty,
             };
@@ -786,6 +827,9 @@ export const CreateQuizPage: React.FC = () => {
         courseCode: selectedCourse?.code,
         courseCategory: selectedCourse?.category,
         topic: topic.trim() || title.trim(),
+        quizFormat: isEnglishCourse ? 'mcq_only' : quizFormat,
+        mcqCount: isEnglishCourse ? undefined : mcqPartCount,
+        trueFalseCount: isEnglishCourse ? undefined : tfQuestionCount,
         englishParts: isEnglishCourse ? englishParts : undefined,
         textContent: combinedTextContent,
         files: binaryFiles.map((f) => ({
@@ -793,7 +837,13 @@ export const CreateQuizPage: React.FC = () => {
           mimeType: f.mimeType,
           base64: f.base64!,
         })),
-        questionCount: isEnglishCourse ? englishTotalQuestions : questionCount,
+        questionCount: isEnglishCourse
+          ? englishTotalQuestions
+          : quizFormat === 'mixed_gdpt_2025'
+            ? mcqPartCount + tfQuestionCount
+            : quizFormat === 'true_false_only'
+              ? tfQuestionCount
+              : questionCount,
         difficulty,
       });
 
@@ -869,10 +919,19 @@ export const CreateQuizPage: React.FC = () => {
     courseCode: selectedCourse?.code,
     courseCategory: selectedCourse?.category,
     topic: topic.trim() || title.trim() || selectedCourseName,
+    quizFormat: isEnglishCourse ? 'mcq_only' : quizFormat,
+    mcqCount: isEnglishCourse ? undefined : mcqPartCount,
+    trueFalseCount: isEnglishCourse ? undefined : tfQuestionCount,
     englishParts: isEnglishCourse ? englishParts : undefined,
     textContent: combinedTextContent,
     attachedFileNames: binaryFiles.map((f) => f.name),
-    questionCount: isEnglishCourse ? englishTotalQuestions : questionCount,
+    questionCount: isEnglishCourse
+      ? englishTotalQuestions
+      : quizFormat === 'mixed_gdpt_2025'
+        ? mcqPartCount + tfQuestionCount
+        : quizFormat === 'true_false_only'
+          ? tfQuestionCount
+          : questionCount,
     difficulty,
   });
 
@@ -932,14 +991,18 @@ export const CreateQuizPage: React.FC = () => {
       title: title.trim() || `Bộ đề ${selectedCourseName}`,
       description: description.trim(),
       time_limit_minutes: timeLimit,
-      questions: questions.map(({ passage, content, options, correct_index, explanation, difficulty: diff }) => ({
-        ...(passage?.trim() ? { passage: passage.trim() } : {}),
-        content,
-        options,
-        correct_index,
-        explanation,
-        difficulty: diff,
-      })),
+      questions: questions.map(
+        ({ question_type, passage, content, options, correct_index, tf_answers, explanation, difficulty: diff }) => ({
+          question_type: question_type === 'true_false' ? 'true_false' : 'mcq',
+          ...(passage?.trim() ? { passage: passage.trim() } : {}),
+          content,
+          options,
+          correct_index,
+          ...(question_type === 'true_false' ? { tf_answers } : {}),
+          explanation,
+          difficulty: diff,
+        }),
+      ),
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -956,19 +1019,53 @@ export const CreateQuizPage: React.FC = () => {
     URL.revokeObjectURL(url);
   };
 
-  const addBlankQuestion = () => {
+  const addBlankQuestion = (type: QuestionType = 'mcq') => {
     setQuestions((prev) => [
       ...prev,
       {
         tempId: `manual-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        question_type: type,
         passage: '',
         content: '',
         options: ['', '', '', ''],
         correct_index: 0,
+        ...(type === 'true_false' ? { tf_answers: [true, false, true, false] } : {}),
         explanation: '',
         difficulty: 'medium',
       },
     ]);
+  };
+
+  const updateTrueFalseAnswer = (qIdx: number, subIdx: number, val: boolean) => {
+    setQuestions((prev) =>
+      prev.map((q, i) => {
+        if (i !== qIdx) return q;
+        const current = getNormalizedTrueFalseAnswers({ tf_answers: q.tf_answers });
+        const next: TrueFalseBooleanTuple = [...current] as TrueFalseBooleanTuple;
+        next[subIdx] = val;
+        return { ...q, tf_answers: next };
+      }),
+    );
+  };
+
+  const switchQuestionType = (qIdx: number, nextType: QuestionType) => {
+    setQuestions((prev) =>
+      prev.map((q, i) => {
+        if (i !== qIdx) return q;
+        if (nextType === 'true_false') {
+          return {
+            ...q,
+            question_type: 'true_false',
+            correct_index: 0,
+            tf_answers: q.tf_answers ?? [true, false, true, false],
+          };
+        }
+        return {
+          ...q,
+          question_type: 'mcq',
+        };
+      }),
+    );
   };
 
   const updateQuestion = (idx: number, patch: Partial<DraftQuestion>) => {
@@ -1052,16 +1149,26 @@ export const CreateQuizPage: React.FC = () => {
         savedQuizId = created.id;
       }
 
-      const rows = questions.map((q, idx) => ({
-        quiz_id: savedQuizId!,
-        passage: (q.passage?.trim() || '').normalize('NFC'),
-        content: (q.content.trim() || `Câu hỏi ${idx + 1}`).normalize('NFC'),
-        options: q.options.map((o, oi) => (o.trim() || `Phương án ${oi + 1}`).normalize('NFC')),
-        correct_index: q.correct_index,
-        explanation: q.explanation.trim().normalize('NFC'),
-        difficulty: q.difficulty,
-        order_index: idx,
-      }));
+      const rows = questions.map((q, idx) => {
+        const isTf = q.question_type === 'true_false';
+        return {
+          quiz_id: savedQuizId!,
+          question_type: isTf ? 'true_false' : 'mcq',
+          passage: (q.passage?.trim() || '').normalize('NFC'),
+          content: (q.content.trim() || `Câu hỏi ${idx + 1}`).normalize('NFC'),
+          options: q.options.map((o, oi) =>
+            (
+              o.trim() ||
+              (isTf ? `Nhận định ${TRUE_FALSE_SUB_LABELS[oi]})` : `Phương án ${oi + 1}`)
+            ).normalize('NFC'),
+          ),
+          correct_index: isTf ? 0 : q.correct_index,
+          tf_answers: isTf ? getNormalizedTrueFalseAnswers({ tf_answers: q.tf_answers }) : null,
+          explanation: q.explanation.trim().normalize('NFC'),
+          difficulty: q.difficulty,
+          order_index: idx,
+        };
+      });
 
       const { error: qErr } = await supabase.from('questions').insert(rows);
       if (qErr) throw qErr;
@@ -1567,7 +1674,7 @@ export const CreateQuizPage: React.FC = () => {
                   <div className="inline-flex min-w-0 items-center justify-center self-start rounded-xl border border-sky-200 bg-sky-50 px-3.5 py-2 text-sm font-bold text-sky-800 dark:border-sky-800 dark:bg-sky-950/50 dark:text-sky-200">
                     Tổng: {englishTotalQuestions} câu
                   </div>
-                ) : (
+                ) : quizFormat === 'mcq_only' ? (
                   <select
                     value={questionCount}
                     onChange={(e) => setQuestionCount(Number(e.target.value))}
@@ -1575,10 +1682,26 @@ export const CreateQuizPage: React.FC = () => {
                   >
                     {[5, 10, 15, 20, 30, 40].map((n) => (
                       <option key={n} value={n}>
-                        {n} câu hỏi
+                        {n} câu 4 lựa chọn
                       </option>
                     ))}
                   </select>
+                ) : quizFormat === 'true_false_only' ? (
+                  <select
+                    value={tfQuestionCount}
+                    onChange={(e) => setTfQuestionCount(Number(e.target.value))}
+                    className="w-full min-w-0 max-w-full self-start rounded-xl border border-emerald-300 bg-emerald-50/70 px-3 py-2 text-sm font-semibold text-emerald-900 outline-none focus:border-emerald-500 focus:bg-white dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200 dark:focus:bg-slate-950"
+                  >
+                    {[2, 4, 6, 8, 10, 12, 16, 20].map((n) => (
+                      <option key={n} value={n}>
+                        {n} câu Đúng/Sai ({n * 4} ý)
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <div className="inline-flex min-w-0 items-center justify-center self-start rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-extrabold text-indigo-800 dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-200">
+                    {mcqPartCount} MCQ + {tfQuestionCount} Đ/S
+                  </div>
                 )}
                 <select
                   value={difficulty}
@@ -1592,6 +1715,133 @@ export const CreateQuizPage: React.FC = () => {
                   ))}
                 </select>
               </div>
+
+              {!isEnglishCourse && (
+                <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/80 p-3.5 dark:border-slate-800 dark:bg-slate-950/60">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-extrabold text-slate-800 dark:text-slate-200">
+                      Cấu trúc dạng câu hỏi (chuẩn GDPT 2025 • trọng số 4 : 1)
+                    </span>
+                    <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                      1 câu Đúng/Sai = 4× trọng số 1 câu 4 lựa chọn
+                    </span>
+                  </div>
+
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    {(
+                      [
+                        {
+                          value: 'mcq_only',
+                          label: 'Chỉ 4 phương án (Phần I)',
+                          sub: 'Trắc nghiệm A, B, C, D truyền thống',
+                        },
+                        {
+                          value: 'true_false_only',
+                          label: 'Chỉ Đúng/Sai 4 ý (Phần II)',
+                          sub: 'Chấm bậc thang 0.4 / 1.0 / 2.0 / 4.0',
+                        },
+                        {
+                          value: 'mixed_gdpt_2025',
+                          label: 'Kết hợp Phần I + Phần II',
+                          sub: 'Chọn riêng số câu mỗi phần',
+                        },
+                      ] as const
+                    ).map((opt) => {
+                      const active = quizFormat === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => setQuizFormat(opt.value)}
+                          className={`rounded-xl border px-3 py-2 text-left transition ${
+                            active
+                              ? 'border-indigo-500 bg-white ring-2 ring-indigo-500/20 dark:border-indigo-500 dark:bg-slate-900'
+                              : 'border-slate-200 bg-white/60 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/50 dark:hover:border-slate-700'
+                          }`}
+                        >
+                          <div className="text-xs font-bold text-slate-900 dark:text-white">
+                            {opt.label}
+                          </div>
+                          <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                            {opt.sub}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {quizFormat === 'mixed_gdpt_2025' && (
+                    <div className="space-y-2.5 rounded-xl border border-indigo-200/80 bg-white p-3 dark:border-indigo-900/50 dark:bg-slate-900">
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <div>
+                          <label className="mb-1 block text-[11px] font-bold text-slate-700 dark:text-slate-300">
+                            Số câu Phần I — 4 phương án (trọng số 1.0/câu)
+                          </label>
+                          <input
+                            type="number"
+                            min={1}
+                            max={40}
+                            value={mcqPartCount}
+                            onChange={(e) => {
+                              const n = Math.round(Number(e.target.value) || 1);
+                              setMcqPartCount(Math.max(1, Math.min(40, n)));
+                            }}
+                            className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-sm font-bold text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-[11px] font-bold text-emerald-800 dark:text-emerald-300">
+                            Số câu Phần II — Đúng/Sai 4 ý (trọng số 4.0/câu)
+                          </label>
+                          <input
+                            type="number"
+                            min={1}
+                            max={20}
+                            value={tfQuestionCount}
+                            onChange={(e) => {
+                              const n = Math.round(Number(e.target.value) || 1);
+                              setTfQuestionCount(Math.max(1, Math.min(20, n)));
+                            }}
+                            className="w-full rounded-lg border border-emerald-300 bg-emerald-50/40 px-3 py-1.5 text-sm font-bold text-emerald-900 outline-none focus:border-emerald-500 focus:bg-white dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                            Gợi ý nhanh:
+                          </span>
+                          {[
+                            { mcq: 24, tf: 4, label: '24 MCQ + 4 Đ/S (chuẩn 0.25đ / 1.0đ)' },
+                            { mcq: 16, tf: 6, label: '16 MCQ + 6 Đ/S' },
+                            { mcq: 12, tf: 2, label: '12 MCQ + 2 Đ/S (kiểm tra ngắn)' },
+                          ].map((preset) => (
+                            <button
+                              key={preset.label}
+                              type="button"
+                              onClick={() => {
+                                setMcqPartCount(preset.mcq);
+                                setTfQuestionCount(preset.tf);
+                              }}
+                              className={`rounded-lg border px-2 py-1 text-[11px] font-bold transition ${
+                                mcqPartCount === preset.mcq && tfQuestionCount === preset.tf
+                                  ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:border-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-300'
+                                  : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                              }`}
+                            >
+                              {preset.label}
+                            </button>
+                          ))}
+                        </div>
+                        <span className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
+                          Tổng: {mcqPartCount + tfQuestionCount} câu • {mcqPartCount + tfQuestionCount * 4} trọng số
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {isEnglishCourse && (
                 <div className="space-y-3 rounded-2xl border border-sky-200 bg-sky-50/70 p-4 dark:border-sky-900/60 dark:bg-sky-950/25">
@@ -1915,10 +2165,17 @@ export const CreateQuizPage: React.FC = () => {
             </button>
             <button
               type="button"
-              onClick={addBlankQuestion}
+              onClick={() => addBlankQuestion('mcq')}
               className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
             >
-              <Plus className="h-4 w-4" /> Thêm câu hỏi
+              <Plus className="h-4 w-4" /> Thêm câu 4 lựa chọn
+            </button>
+            <button
+              type="button"
+              onClick={() => addBlankQuestion('true_false')}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300 dark:hover:bg-emerald-950"
+            >
+              <Plus className="h-4 w-4" /> Thêm câu Đúng/Sai
             </button>
             <button
               type="button"
@@ -1934,6 +2191,8 @@ export const CreateQuizPage: React.FC = () => {
 
         {questions.map((q, qIdx) => {
           const isPreview = Boolean(previewIdx[q.tempId]);
+          const isTf = q.question_type === 'true_false';
+          const tfAns = getNormalizedTrueFalseAnswers({ tf_answers: q.tf_answers });
           return (
             <div
               key={q.tempId}
@@ -1941,9 +2200,35 @@ export const CreateQuizPage: React.FC = () => {
               className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="rounded-lg bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
-                  Câu {qIdx + 1}
-                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-lg bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+                    Câu {qIdx + 1}
+                  </span>
+                  <div className="inline-flex overflow-hidden rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-bold dark:border-slate-700 dark:bg-slate-950">
+                    <button
+                      type="button"
+                      onClick={() => switchQuestionType(qIdx, 'mcq')}
+                      className={`px-2 py-1 transition ${
+                        !isTf
+                          ? 'bg-indigo-600 text-white'
+                          : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      4 lựa chọn (1×)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => switchQuestionType(qIdx, 'true_false')}
+                      className={`px-2 py-1 transition ${
+                        isTf
+                          ? 'bg-emerald-600 text-white'
+                          : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      Đúng/Sai 4 ý (4×)
+                    </button>
+                  </div>
+                </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <select
                     value={q.difficulty}
@@ -1992,21 +2277,49 @@ export const CreateQuizPage: React.FC = () => {
                   <div className="text-sm font-semibold">
                     <MathChemRenderer content={q.content} />
                   </div>
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    {q.options.map((opt, oIdx) => (
-                      <div
-                        key={oIdx}
-                        className={`rounded-xl border p-3 text-sm leading-relaxed ${
-                          q.correct_index === oIdx
-                            ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/30'
-                            : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900'
-                        }`}
-                      >
-                        <strong className="mr-1.5">{String.fromCharCode(65 + oIdx)}.</strong>
-                        <MathChemRenderer content={opt} inline />
-                      </div>
-                    ))}
-                  </div>
+                  {isTf ? (
+                    <div className="space-y-2">
+                      {q.options.map((opt, oIdx) => {
+                        const isTrue = tfAns[oIdx];
+                        return (
+                          <div
+                            key={oIdx}
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white p-3 text-sm dark:border-slate-800 dark:bg-slate-900"
+                          >
+                            <div className="min-w-0 flex-1 leading-relaxed">
+                              <strong className="mr-1.5">{TRUE_FALSE_SUB_LABELS[oIdx]})</strong>
+                              <MathChemRenderer content={opt} inline />
+                            </div>
+                            <span
+                              className={`shrink-0 rounded-lg px-2.5 py-0.5 text-xs font-extrabold ${
+                                isTrue
+                                  ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                                  : 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
+                              }`}
+                            >
+                              {isTrue ? 'Đúng' : 'Sai'}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {q.options.map((opt, oIdx) => (
+                        <div
+                          key={oIdx}
+                          className={`rounded-xl border p-3 text-sm leading-relaxed ${
+                            q.correct_index === oIdx
+                              ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/30'
+                              : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900'
+                          }`}
+                        >
+                          <strong className="mr-1.5">{String.fromCharCode(65 + oIdx)}.</strong>
+                          <MathChemRenderer content={opt} inline />
+                        </div>
+                      ))}
+                    </div>
+                  )}
                   {q.explanation && (
                     <div className="border-t border-slate-200 pt-2.5 text-sm leading-relaxed text-slate-600 dark:border-slate-800 dark:text-slate-300">
                       <strong>Giải thích: </strong>
@@ -2050,40 +2363,90 @@ export const CreateQuizPage: React.FC = () => {
                     className="w-full rounded-xl border border-slate-300 bg-slate-50 p-2.5 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
                   />
 
-                  <div className="grid gap-2.5 sm:grid-cols-2">
-                    {q.options.map((opt, oIdx) => (
-                      <div key={oIdx} className="flex items-center gap-2">
-                        <input
-                          type="radio"
-                          name={`correct-${q.tempId}`}
-                          checked={q.correct_index === oIdx}
-                          onChange={() => updateQuestion(qIdx, { correct_index: oIdx })}
-                          title="Đánh dấu là đáp án đúng"
-                          className="h-4 w-4 text-emerald-600"
-                        />
-                        <span className="text-xs font-bold text-slate-500">
-                          {String.fromCharCode(65 + oIdx)}.
-                        </span>
-                        <input
-                          type="text"
-                          value={opt}
-                          onChange={(e) => updateOption(qIdx, oIdx, e.target.value)}
-                          placeholder={`Phương án ${String.fromCharCode(65 + oIdx)}`}
-                          className={`flex-1 rounded-xl border px-3 py-1.5 text-xs outline-none ${
-                            q.correct_index === oIdx
-                              ? 'border-emerald-400 bg-emerald-50/40 dark:border-emerald-700 dark:bg-emerald-950/20'
-                              : 'border-slate-300 bg-slate-50 dark:border-slate-700 dark:bg-slate-950'
-                          }`}
-                        />
-                      </div>
-                    ))}
-                  </div>
+                  {isTf ? (
+                    <div className="space-y-2">
+                      {q.options.map((opt, oIdx) => {
+                        const isTrue = tfAns[oIdx];
+                        return (
+                          <div key={oIdx} className="flex flex-wrap items-center gap-2">
+                            <span className="w-6 text-xs font-extrabold text-slate-600 dark:text-slate-300">
+                              {TRUE_FALSE_SUB_LABELS[oIdx]})
+                            </span>
+                            <input
+                              type="text"
+                              value={opt}
+                              onChange={(e) => updateOption(qIdx, oIdx, e.target.value)}
+                              placeholder={`Mệnh đề ${TRUE_FALSE_SUB_LABELS[oIdx]})...`}
+                              className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:focus:bg-slate-950"
+                            />
+                            <div className="inline-flex shrink-0 overflow-hidden rounded-xl border border-slate-200 text-xs font-bold dark:border-slate-700">
+                              <button
+                                type="button"
+                                onClick={() => updateTrueFalseAnswer(qIdx, oIdx, true)}
+                                className={`px-3 py-1.5 transition ${
+                                  isTrue
+                                    ? 'bg-emerald-600 text-white'
+                                    : 'bg-slate-50 text-slate-500 hover:bg-slate-100 dark:bg-slate-950 dark:text-slate-400'
+                                }`}
+                              >
+                                Đúng
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => updateTrueFalseAnswer(qIdx, oIdx, false)}
+                                className={`px-3 py-1.5 transition ${
+                                  !isTrue
+                                    ? 'bg-rose-600 text-white'
+                                    : 'bg-slate-50 text-slate-500 hover:bg-slate-100 dark:bg-slate-950 dark:text-slate-400'
+                                }`}
+                              >
+                                Sai
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="grid gap-2.5 sm:grid-cols-2">
+                      {q.options.map((opt, oIdx) => (
+                        <div key={oIdx} className="flex items-center gap-2">
+                          <input
+                            type="radio"
+                            name={`correct-${q.tempId}`}
+                            checked={q.correct_index === oIdx}
+                            onChange={() => updateQuestion(qIdx, { correct_index: oIdx })}
+                            title="Đánh dấu là đáp án đúng"
+                            className="h-4 w-4 text-emerald-600"
+                          />
+                          <span className="text-xs font-bold text-slate-500">
+                            {String.fromCharCode(65 + oIdx)}.
+                          </span>
+                          <input
+                            type="text"
+                            value={opt}
+                            onChange={(e) => updateOption(qIdx, oIdx, e.target.value)}
+                            placeholder={`Phương án ${String.fromCharCode(65 + oIdx)}`}
+                            className={`flex-1 rounded-xl border px-3 py-1.5 text-xs outline-none ${
+                              q.correct_index === oIdx
+                                ? 'border-emerald-400 bg-emerald-50/40 dark:border-emerald-700 dark:bg-emerald-950/20'
+                                : 'border-slate-300 bg-slate-50 dark:border-slate-700 dark:bg-slate-950'
+                            }`}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  )}
 
                   <textarea
                     rows={2}
                     value={q.explanation}
                     onChange={(e) => updateQuestion(qIdx, { explanation: e.target.value })}
-                    placeholder="Giải thích chi tiết đáp án (hỗ trợ LaTeX & $\ce{...}$)"
+                    placeholder={
+                      isTf
+                        ? 'Giải thích chi tiết cho từng ý a), b), c), d) (hỗ trợ LaTeX & $\\ce{...}$)'
+                        : 'Giải thích chi tiết đáp án (hỗ trợ LaTeX & $\\ce{...}$)'
+                    }
                     className="w-full rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-xs outline-none focus:border-indigo-500 dark:border-slate-800 dark:bg-slate-950"
                   />
                 </>

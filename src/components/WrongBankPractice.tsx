@@ -1,6 +1,14 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowLeft, ArrowRight, CheckCircle2, RotateCcw, Sparkles, XCircle } from 'lucide-react';
-import type { Question } from '../types/database';
+import type { Question, TrueFalseSelectionTuple } from '../types/database';
+import {
+  createEmptyTrueFalseSelection,
+  evaluateQuestionResult,
+  getNormalizedTrueFalseAnswers,
+  isTrueFalseQuestion,
+  normalizeTrueFalseSelection,
+  TRUE_FALSE_SUB_LABELS,
+} from '../lib/scoring';
 import { MathChemRenderer } from './MathChemRenderer';
 
 export interface WrongBankPracticeItem {
@@ -38,12 +46,14 @@ export const WrongBankPractice: React.FC<WrongBankPracticeProps> = ({
   const sessionItems = useMemo<PreparedWrongPracticeItem[]>(() => {
     return shuffleArr(items).map((entry) => ({
       ...entry,
-      optionOrder: shuffleArr([0, 1, 2, 3]),
+      optionOrder: isTrueFalseQuestion(entry.question) ? [0, 1, 2, 3] : shuffleArr([0, 1, 2, 3]),
     }));
   }, [items]);
 
   const [currentIdx, setCurrentIdx] = useState(0);
   const [answers, setAnswers] = useState<Record<string, number>>({});
+  const [tfAnswers, setTfAnswers] = useState<Record<string, TrueFalseSelectionTuple>>({});
+  const [checkedTfIds, setCheckedTfIds] = useState<Record<string, boolean>>({});
   const [masteredIds, setMasteredIds] = useState<Set<string>>(() => new Set());
   const [completed, setCompleted] = useState(false);
 
@@ -54,17 +64,50 @@ export const WrongBankPractice: React.FC<WrongBankPracticeProps> = ({
   const total = sessionItems.length;
   const activeItem = sessionItems[currentIdx];
   const activeQ = activeItem.question;
+  const activeIsTf = isTrueFalseQuestion(activeQ);
   const pickedOrig = answers[activeQ.id];
-  const isAnswered = pickedOrig !== undefined;
-  const isRight = isAnswered && pickedOrig === activeQ.correct_index;
+  const activeTfPicked = normalizeTrueFalseSelection(tfAnswers[activeQ.id]);
+  const activeTfExpected = getNormalizedTrueFalseAnswers(activeQ);
+  const activeEval = evaluateQuestionResult(activeQ, {
+    selectedIndex: pickedOrig ?? null,
+    tfSelected: activeTfPicked,
+  });
+  const isAnswered = activeIsTf ? Boolean(checkedTfIds[activeQ.id]) : pickedOrig !== undefined;
+  const isRight = isAnswered && activeEval.isFullyCorrect;
 
-  const answeredCount = Object.keys(answers).length;
+  const answeredCount = sessionItems.filter((item) =>
+    isTrueFalseQuestion(item.question)
+      ? Boolean(checkedTfIds[item.question.id])
+      : answers[item.question.id] !== undefined,
+  ).length;
   const masteredCount = masteredIds.size;
 
   const handlePickOption = (origIdx: number) => {
     if (isAnswered) return;
     setAnswers((prev) => ({ ...prev, [activeQ.id]: origIdx }));
     if (origIdx === activeQ.correct_index && !masteredIds.has(activeQ.id)) {
+      setMasteredIds((prev) => {
+        const next = new Set(prev);
+        next.add(activeQ.id);
+        return next;
+      });
+      void onMastered(activeQ.id);
+    }
+  };
+
+  const handleToggleTfSub = (subIdx: number, val: boolean) => {
+    if (isAnswered) return;
+    setTfAnswers((prev) => {
+      const curr = prev[activeQ.id] ? [...prev[activeQ.id]] : createEmptyTrueFalseSelection();
+      curr[subIdx] = curr[subIdx] === val ? null : val;
+      return { ...prev, [activeQ.id]: curr as TrueFalseSelectionTuple };
+    });
+  };
+
+  const handleCheckTf = () => {
+    if (isAnswered || !activeEval.isAnsweredAny) return;
+    setCheckedTfIds((prev) => ({ ...prev, [activeQ.id]: true }));
+    if (activeEval.isFullyCorrect && !masteredIds.has(activeQ.id)) {
       setMasteredIds((prev) => {
         const next = new Set(prev);
         next.add(activeQ.id);
@@ -161,39 +204,117 @@ export const WrongBankPractice: React.FC<WrongBankPracticeProps> = ({
           <MathChemRenderer content={activeQ.content} />
         </div>
 
-        <div className="grid gap-2.5 sm:grid-cols-2">
-          {activeItem.optionOrder.map((origIdx, dispIdx) => {
-            const isPicked = pickedOrig === origIdx;
-            const isCorrectOpt = origIdx === activeQ.correct_index;
+        {activeIsTf ? (
+          <div className="space-y-2.5">
+            {activeQ.options.map((stmt, subIdx) => {
+              const pickedVal = activeTfPicked[subIdx];
+              const expectedVal = activeTfExpected[subIdx];
+              const subRight = isAnswered && pickedVal !== null && pickedVal === expectedVal;
 
-            let cls =
-              'border-slate-200 bg-slate-50/60 hover:border-indigo-400 hover:bg-indigo-50/40 dark:border-slate-800 dark:bg-slate-950/60 dark:hover:border-indigo-500';
-            if (isAnswered) {
-              if (isCorrectOpt) {
-                cls =
-                  'border-emerald-500 bg-emerald-50 text-emerald-950 dark:bg-emerald-950/40 dark:text-emerald-100';
-              } else if (isPicked) {
-                cls =
-                  'border-rose-500 bg-rose-50 text-rose-950 dark:bg-rose-950/40 dark:text-rose-100';
-              } else {
-                cls = 'border-slate-200 bg-slate-50/40 opacity-75 dark:border-slate-800 dark:bg-slate-950/40';
+              return (
+                <div
+                  key={subIdx}
+                  className={`flex flex-wrap items-center justify-between gap-2.5 rounded-xl border p-3.5 text-sm ${
+                    isAnswered
+                      ? subRight
+                        ? 'border-emerald-400 bg-emerald-50/70 dark:border-emerald-700 dark:bg-emerald-950/30'
+                        : 'border-rose-400 bg-rose-50/60 dark:border-rose-700 dark:bg-rose-950/30'
+                      : pickedVal !== null
+                        ? 'border-indigo-300 bg-indigo-50/40 dark:border-indigo-700 dark:bg-indigo-950/25'
+                        : 'border-slate-200 bg-slate-50/60 dark:border-slate-800 dark:bg-slate-950/60'
+                  }`}
+                >
+                  <div className="min-w-0 flex-1 leading-relaxed">
+                    <strong className="mr-1.5 text-indigo-700 dark:text-indigo-300">
+                      {TRUE_FALSE_SUB_LABELS[subIdx]})
+                    </strong>
+                    <MathChemRenderer content={stmt} inline />
+                    {isAnswered && !subRight && (
+                      <span className="ml-2 inline-block rounded bg-emerald-600 px-1.5 py-0.5 text-[11px] font-bold text-white">
+                        Đáp án: {expectedVal ? 'Đúng' : 'Sai'}
+                      </span>
+                    )}
+                  </div>
+                  <div className="inline-flex shrink-0 overflow-hidden rounded-xl border border-slate-200 text-xs font-bold dark:border-slate-700">
+                    {[
+                      { val: true, label: 'Đúng' },
+                      { val: false, label: 'Sai' },
+                    ].map((btn) => {
+                      const selected = pickedVal === btn.val;
+                      let cls =
+                        'bg-white text-slate-600 hover:bg-slate-100 dark:bg-slate-900 dark:text-slate-300';
+                      if (isAnswered) {
+                        if (expectedVal === btn.val) cls = 'bg-emerald-600 text-white';
+                        else if (selected) cls = 'bg-rose-600 text-white';
+                      } else if (selected) {
+                        cls = btn.val ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white';
+                      }
+                      return (
+                        <button
+                          key={btn.label}
+                          type="button"
+                          disabled={isAnswered}
+                          onClick={() => handleToggleTfSub(subIdx, btn.val)}
+                          className={`px-3 py-1.5 transition ${cls}`}
+                        >
+                          {btn.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+
+            {!isAnswered && (
+              <div className="flex justify-end pt-1">
+                <button
+                  type="button"
+                  disabled={!activeEval.isAnsweredAny}
+                  onClick={handleCheckTf}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  Kiểm tra câu này
+                </button>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            {activeItem.optionOrder.map((origIdx, dispIdx) => {
+              const isPicked = pickedOrig === origIdx;
+              const isCorrectOpt = origIdx === activeQ.correct_index;
+
+              let cls =
+                'border-slate-200 bg-slate-50/60 hover:border-indigo-400 hover:bg-indigo-50/40 dark:border-slate-800 dark:bg-slate-950/60 dark:hover:border-indigo-500';
+              if (isAnswered) {
+                if (isCorrectOpt) {
+                  cls =
+                    'border-emerald-500 bg-emerald-50 text-emerald-950 dark:bg-emerald-950/40 dark:text-emerald-100';
+                } else if (isPicked) {
+                  cls =
+                    'border-rose-500 bg-rose-50 text-rose-950 dark:bg-rose-950/40 dark:text-rose-100';
+                } else {
+                  cls = 'border-slate-200 bg-slate-50/40 opacity-75 dark:border-slate-800 dark:bg-slate-950/40';
+                }
               }
-            }
 
-            return (
-              <button
-                key={origIdx}
-                type="button"
-                disabled={isAnswered}
-                onClick={() => handlePickOption(origIdx)}
-                className={`min-w-0 rounded-xl border p-3.5 text-left text-sm leading-relaxed transition ${cls}`}
-              >
-                <strong className="mr-1.5">{String.fromCharCode(65 + dispIdx)}.</strong>
-                <MathChemRenderer content={activeQ.options[origIdx]} inline />
-              </button>
-            );
-          })}
-        </div>
+              return (
+                <button
+                  key={origIdx}
+                  type="button"
+                  disabled={isAnswered}
+                  onClick={() => handlePickOption(origIdx)}
+                  className={`min-w-0 rounded-xl border p-3.5 text-left text-sm leading-relaxed transition ${cls}`}
+                >
+                  <strong className="mr-1.5">{String.fromCharCode(65 + dispIdx)}.</strong>
+                  <MathChemRenderer content={activeQ.options[origIdx]} inline />
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {isAnswered && (
           <div className="mt-4 space-y-3">
@@ -207,12 +328,14 @@ export const WrongBankPractice: React.FC<WrongBankPracticeProps> = ({
               {isRight ? (
                 <>
                   <CheckCircle2 className="h-4 w-4 shrink-0" />
-                  Chính xác! Câu này đã được tự động gỡ khỏi Ngân hàng câu sai.
+                  Chính xác{activeIsTf ? ' 4/4 ý' : ''}! Câu này đã được tự động gỡ khỏi Ngân hàng câu sai.
                 </>
               ) : (
                 <>
                   <XCircle className="h-4 w-4 shrink-0" />
-                  Chưa đúng — câu này vẫn được giữ lại trong Ngân hàng câu sai để ôn tiếp.
+                  {activeIsTf
+                    ? `Đúng ${activeEval.matchedSubCount}/4 ý — cần đạt 4/4 ý để gỡ khỏi Ngân hàng câu sai.`
+                    : 'Chưa đúng — câu này vẫn được giữ lại trong Ngân hàng câu sai để ôn tiếp.'}
                 </>
               )}
             </div>

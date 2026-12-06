@@ -49,6 +49,12 @@ import {
 import { formatProfileAffiliation } from '../lib/profile';
 import { isEnglishQuizContext } from '../lib/ai';
 import { printWithKatexReady, sanitizeFileTitle } from '../lib/print';
+import {
+  formatTrueFalseKeySummary,
+  getNormalizedTrueFalseAnswers,
+  isTrueFalseQuestion,
+  TRUE_FALSE_SUB_LABELS,
+} from '../lib/scoring';
 import type { Attempt, Question, Quiz } from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
 import { FollowListModal } from '../components/FollowListModal';
@@ -135,6 +141,7 @@ export const DashboardPage: React.FC = () => {
     user ? !initialDashboardCache : true,
   );
   const [revealedIds, setRevealedIds] = useState<Record<string, number>>({});
+  const [revealedTfIds, setRevealedTfIds] = useState<Record<string, boolean>>({});
   const [wrongCourseFilter, setWrongCourseFilter] = useState<string>('all');
   const [wrongPracticeLimit, setWrongPracticeLimit] = useState<'20' | '30' | 'all'>('30');
   const [practicingWrongItems, setPracticingWrongItems] = useState<WrongQuestionItem[] | null>(null);
@@ -1133,6 +1140,9 @@ export const DashboardPage: React.FC = () => {
 
                 {filteredWrongItems.map(({ question, quizTitle, quizId, courseCode }) => {
                   const picked = revealedIds[question.id];
+                  const isTf = isTrueFalseQuestion(question);
+                  const isTfRevealed = Boolean(revealedTfIds[question.id]);
+                  const tfExpected = getNormalizedTrueFalseAnswers(question);
                   return (
                     <div
                       key={question.id}
@@ -1143,6 +1153,11 @@ export const DashboardPage: React.FC = () => {
                           {courseCode && (
                             <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
                               {courseCode}
+                            </span>
+                          )}
+                          {isTf && (
+                            <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                              Đúng/Sai 4 ý
                             </span>
                           )}
                           <span className="font-bold text-amber-600 dark:text-amber-400">
@@ -1161,37 +1176,75 @@ export const DashboardPage: React.FC = () => {
                         <MathChemRenderer content={question.content} />
                       </div>
 
-                      <div className="grid gap-2 sm:grid-cols-2">
-                        {question.options.map((opt, idx) => {
-                          const isRevealed = picked !== undefined;
-                          const isCorrect = idx === question.correct_index;
-                          const isPicked = idx === picked;
-                          let cls =
-                            'border-slate-200 bg-slate-50 hover:border-indigo-400 dark:border-slate-800 dark:bg-slate-950';
-                          if (isRevealed) {
-                            if (isCorrect) {
-                              cls = 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40';
-                            } else if (isPicked) {
-                              cls = 'border-rose-500 bg-rose-50 dark:bg-rose-950/40';
-                            }
-                          }
-                          return (
-                            <button
+                      {isTf ? (
+                        <div className="space-y-2">
+                          {question.options.map((opt, idx) => (
+                            <div
                               key={idx}
+                              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm dark:border-slate-800 dark:bg-slate-950"
+                            >
+                              <div className="min-w-0 flex-1 leading-relaxed">
+                                <strong className="mr-1.5">{TRUE_FALSE_SUB_LABELS[idx]})</strong>
+                                <MathChemRenderer content={opt} inline />
+                              </div>
+                              {isTfRevealed && (
+                                <span
+                                  className={`shrink-0 rounded-lg px-2.5 py-0.5 text-xs font-extrabold ${
+                                    tfExpected[idx]
+                                      ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                                      : 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
+                                  }`}
+                                >
+                                  {tfExpected[idx] ? 'Đúng' : 'Sai'}
+                                </span>
+                              )}
+                            </div>
+                          ))}
+                          {!isTfRevealed && (
+                            <button
                               type="button"
                               onClick={() =>
-                                setRevealedIds((prev) => ({ ...prev, [question.id]: idx }))
+                                setRevealedTfIds((prev) => ({ ...prev, [question.id]: true }))
                               }
-                              className={`min-w-0 rounded-xl border p-3.5 text-left text-sm leading-relaxed transition ${cls}`}
+                              className="rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-300"
                             >
-                              <strong className="mr-1.5">{String.fromCharCode(65 + idx)}.</strong>
-                              <MathChemRenderer content={opt} inline />
+                              Xem đáp án Đúng/Sai &amp; giải thích
                             </button>
-                          );
-                        })}
-                      </div>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="grid gap-2 sm:grid-cols-2">
+                          {question.options.map((opt, idx) => {
+                            const isRevealed = picked !== undefined;
+                            const isCorrect = idx === question.correct_index;
+                            const isPicked = idx === picked;
+                            let cls =
+                              'border-slate-200 bg-slate-50 hover:border-indigo-400 dark:border-slate-800 dark:bg-slate-950';
+                            if (isRevealed) {
+                              if (isCorrect) {
+                                cls = 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40';
+                              } else if (isPicked) {
+                                cls = 'border-rose-500 bg-rose-50 dark:bg-rose-950/40';
+                              }
+                            }
+                            return (
+                              <button
+                                key={idx}
+                                type="button"
+                                onClick={() =>
+                                  setRevealedIds((prev) => ({ ...prev, [question.id]: idx }))
+                                }
+                                className={`min-w-0 rounded-xl border p-3.5 text-left text-sm leading-relaxed transition ${cls}`}
+                              >
+                                <strong className="mr-1.5">{String.fromCharCode(65 + idx)}.</strong>
+                                <MathChemRenderer content={opt} inline />
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
 
-                      {picked !== undefined && question.explanation && (
+                      {(isTf ? isTfRevealed : picked !== undefined) && question.explanation && (
                         <div className="mt-3 rounded-xl bg-indigo-50/60 p-3.5 text-sm leading-relaxed text-slate-700 dark:bg-indigo-950/30 dark:text-slate-300">
                           <strong>Giải thích: </strong>
                           <MathChemRenderer content={question.explanation} />
@@ -1441,21 +1494,55 @@ export const DashboardPage: React.FC = () => {
                         className="cambridge-question-text"
                       />
                     </div>
-                    <div className="grid grid-cols-2 gap-x-6 gap-y-1 pl-4">
-                      {q.options.map((opt, optIdx) => (
-                        <div
-                          key={optIdx}
-                          className={`cambridge-option flex gap-1.5 ${
-                            shouldCenterPrintOption(opt) ? 'items-center' : 'items-start'
-                          }`}
-                        >
-                          <strong className="shrink-0">{String.fromCharCode(65 + optIdx)}.</strong>
-                          <div className="min-w-0 flex-1">
-                            <MathChemRenderer content={opt} inline />
+                    {isTrueFalseQuestion(q) ? (
+                      <table className="mt-1.5 w-full border-collapse border border-black text-[10.5pt]">
+                        <thead>
+                          <tr className="bg-black/5">
+                            <th className="border border-black px-2 py-1 text-left font-bold">
+                              Mệnh đề / Nhận định
+                            </th>
+                            <th className="w-16 border border-black px-2 py-1 text-center font-bold">
+                              Đúng
+                            </th>
+                            <th className="w-16 border border-black px-2 py-1 text-center font-bold">
+                              Sai
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {q.options.map((opt, optIdx) => (
+                            <tr key={optIdx}>
+                              <td className="border border-black px-2 py-1.5 align-top">
+                                <strong className="mr-1">{TRUE_FALSE_SUB_LABELS[optIdx]})</strong>
+                                <MathChemRenderer content={opt} inline />
+                              </td>
+                              <td className="border border-black px-2 py-1.5 text-center align-middle">
+                                ☐
+                              </td>
+                              <td className="border border-black px-2 py-1.5 text-center align-middle">
+                                ☐
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    ) : (
+                      <div className="grid grid-cols-2 gap-x-6 gap-y-1 pl-4">
+                        {q.options.map((opt, optIdx) => (
+                          <div
+                            key={optIdx}
+                            className={`cambridge-option flex gap-1.5 ${
+                              shouldCenterPrintOption(opt) ? 'items-center' : 'items-start'
+                            }`}
+                          >
+                            <strong className="shrink-0">{String.fromCharCode(65 + optIdx)}.</strong>
+                            <div className="min-w-0 flex-1">
+                              <MathChemRenderer content={opt} inline />
+                            </div>
                           </div>
-                        </div>
-                      ))}
-                    </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </React.Fragment>
               );
@@ -1479,11 +1566,13 @@ export const DashboardPage: React.FC = () => {
                 ).normalize('NFC')}
               </h2>
 
-              <div className="cambridge-label mb-5 grid grid-cols-5 gap-1.5 border border-black p-2.5 text-[11pt]">
+              <div className="cambridge-label mb-5 grid grid-cols-4 gap-1.5 border border-black p-2.5 text-[10.5pt]">
                 {wrongPracticePool.map((item, idx) => (
                   <div key={`key-wrong-${item.question.id}`}>
                     <strong>Câu {idx + 1}:</strong>{' '}
-                    {String.fromCharCode(65 + item.question.correct_index)}
+                    {isTrueFalseQuestion(item.question)
+                      ? formatTrueFalseKeySummary(item.question, true)
+                      : String.fromCharCode(65 + item.question.correct_index)}
                   </div>
                 ))}
               </div>
@@ -1491,17 +1580,23 @@ export const DashboardPage: React.FC = () => {
               <div className="space-y-3">
                 {wrongPracticePool.map((item, idx) => {
                   const q = item.question;
+                  const isTf = isTrueFalseQuestion(q);
                   return (
                     <div key={`exp-wrong-${q.id}`} className="print:break-inside-avoid">
                       <div>
                         <strong className="cambridge-label">
-                          Câu {idx + 1} — Đáp án đúng: {String.fromCharCode(65 + q.correct_index)}.
+                          Câu {idx + 1} — Đáp án đúng:{' '}
+                          {isTf
+                            ? formatTrueFalseKeySummary(q, false)
+                            : `${String.fromCharCode(65 + q.correct_index)}.`}
                         </strong>{' '}
-                        <MathChemRenderer
-                          content={q.options[q.correct_index] || ''}
-                          inline
-                          className="cambridge-option"
-                        />
+                        {!isTf && (
+                          <MathChemRenderer
+                            content={q.options[q.correct_index] || ''}
+                            inline
+                            className="cambridge-option"
+                          />
+                        )}
                       </div>
                       {q.explanation?.trim() && (
                         <div className="cambridge-explanation pl-4">

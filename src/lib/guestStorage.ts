@@ -8,6 +8,8 @@ const MAX_GUEST_ATTEMPTS = 50;
 export interface GuestAnswerEntry {
   question_id: string;
   selected_index: number | null;
+  tf_selected?: (boolean | null)[] | null;
+  earned_ratio?: number;
   is_correct: boolean;
 }
 
@@ -299,6 +301,13 @@ export async function syncGuestAttemptsToSupabase(userId: string): Promise<numbe
               attempt_id: attemptRow.id,
               question_id: ans.question_id,
               selected_index: ans.selected_index,
+              tf_selected: ans.tf_selected ?? null,
+              earned_ratio:
+                typeof ans.earned_ratio === 'number'
+                  ? ans.earned_ratio
+                  : ans.is_correct
+                    ? 1
+                    : 0,
               is_correct: ans.is_correct,
             })),
           );

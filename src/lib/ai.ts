@@ -1,6 +1,12 @@
 import { supabase } from './supabase';
 import { stripCitationTags } from './text';
-import type { Difficulty, DraftQuestion } from '../types/database';
+import type {
+  Difficulty,
+  DraftQuestion,
+  QuestionType,
+  QuizFormat,
+  TrueFalseBooleanTuple,
+} from '../types/database';
 
 export { stripCitationTags };
 
@@ -161,6 +167,9 @@ export interface GenerateQuizParams {
   courseCode?: string;
   courseCategory?: string;
   topic: string;
+  quizFormat?: QuizFormat;
+  mcqCount?: number;
+  trueFalseCount?: number;
   englishParts?: EnglishPartsSelection;
   englishFocus?: EnglishFocus;
   textContent?: string;
@@ -529,6 +538,54 @@ function getProfilePromptSection(
   }
 }
 
+export function resolveQuizFormatCounts(params: {
+  quizFormat?: QuizFormat;
+  questionCount?: number;
+  mcqCount?: number;
+  trueFalseCount?: number;
+  isEnglish?: boolean;
+}): { format: QuizFormat; mcqCount: number; trueFalseCount: number; totalCount: number } {
+  const totalFallback = Math.max(1, Math.round(Number(params.questionCount) || 10));
+  if (params.isEnglish || !params.quizFormat || params.quizFormat === 'mcq_only') {
+    return {
+      format: 'mcq_only',
+      mcqCount: totalFallback,
+      trueFalseCount: 0,
+      totalCount: totalFallback,
+    };
+  }
+  if (params.quizFormat === 'true_false_only') {
+    const tf = Math.max(1, Math.round(Number(params.trueFalseCount ?? totalFallback) || 4));
+    return {
+      format: 'true_false_only',
+      mcqCount: 0,
+      trueFalseCount: tf,
+      totalCount: tf,
+    };
+  }
+  const mcq = Math.max(1, Math.round(Number(params.mcqCount) || 12));
+  const tf = Math.max(1, Math.round(Number(params.trueFalseCount) || 2));
+  return {
+    format: 'mixed_gdpt_2025',
+    mcqCount: mcq,
+    trueFalseCount: tf,
+    totalCount: mcq + tf,
+  };
+}
+
+function getTrueFalseGdptRules(): string[] {
+  return [
+    'QUY TẮC RA CÂU HỎI TRẮC NGHIỆM ĐÚNG / SAI 4 Ý (a, b, c, d — CHUẨN GDPT 2025, BẮT BUỘC):',
+    '- Gán "question_type": "true_false" và "correct_index": 0.',
+    '- Trường "content" nêu MỘT ngữ cảnh, giả thiết, số liệu hoặc tình huống chung thống nhất (có thể đặt đoạn văn/bảng dữ kiện dài trong "passage") để cả 4 ý bám cùng một mạch kiến thức.',
+    '- Trường "options" chứa ĐÚNG 4 mệnh đề khẳng định độc lập tương ứng với 4 ý a, b, c, d (TUYỆT ĐỐI KHÔNG viết tiền tố "a) ", "b) ", "c) ", "d) " hay "A. " ở đầu chuỗi trong "options").',
+    '- Sắp xếp 4 ý tăng dần mức độ tư duy: ý 1 (a) Nhận biết -> ý 2 (b) Thông hiểu -> ý 3 (c) Vận dụng -> ý 4 (d) Vận dụng cao.',
+    '- Mỗi ý là một phát biểu đơn trị (hoàn toàn Đúng hoặc hoàn toàn Sai), độc lập về mặt logic (KHÔNG phụ thuộc kiểu suy ra đáp án từ ý khác, KHÔNG phủ định chéo làm lộ đáp án).',
+    '- Trường "tf_answers" là mảng đúng 4 giá trị boolean [true/false, true/false, true/false, true/false] khớp thứ tự với 4 ý trong "options"; phân bố cân bằng ngẫu nhiên Đúng/Sai (tránh 4 ý cùng Đúng hoặc cùng Sai).',
+    '- Trong "explanation", giải thích rõ từng ý theo 4 dòng bắt đầu bằng "a) Đúng — ...", "b) Sai — ...", "c) ...", "d) ...".',
+  ];
+}
+
 export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
   const hasSourceMaterial =
     Boolean(params.textContent?.trim()) ||
@@ -545,12 +602,19 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
   });
   const sanitizedParts = sanitizeEnglishParts(params.englishParts);
   const partsTotal = getEnglishPartsTotal(sanitizedParts);
+  const resolvedFormat = resolveQuizFormatCounts({
+    quizFormat: params.quizFormat,
+    questionCount: params.questionCount,
+    mcqCount: params.mcqCount,
+    trueFalseCount: params.trueFalseCount,
+    isEnglish: profile === 'english',
+  });
   const effectiveCount =
-    profile === 'english' && partsTotal > 0 ? partsTotal : params.questionCount;
+    profile === 'english' && partsTotal > 0 ? partsTotal : resolvedFormat.totalCount;
   const englishBreakdown =
     profile === 'english' && partsTotal > 0 ? buildEnglishPartsSummary(sanitizedParts) : '';
 
-  const coreRules =
+  const mcqRules =
     profile === 'english'
       ? [
           'QUY TẮC CỐT LÕI CHỐNG ĐOÁN MÒ & CHUẨN ĐỀ TIẾNG ANH (BẮT BUỘC):',
@@ -562,22 +626,34 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
           '- KHÔNG chèn thẻ trích dẫn nguồn dạng [cite...], [cite_start], [cite_end] vào câu hỏi, đoạn văn, phương án hay giải thích.',
         ]
       : [
-          'QUY TẮC CỐT LÕI CHỐNG ĐOÁN MÒ & CHUẨN SƯ PHẠM (BẮT BUỘC):',
-          '- Cả 4 phương án A, B, C, D phải có độ dài, văn phong và cấu trúc tương đương nhau (chênh lệch ≤ 20–30%); không nhồi lời giải thích hay mệnh đề phụ chứng minh vào đáp án đúng.',
-          '- CẤM TUYỆT ĐỐI phương án gộp/phụ thuộc thứ tự ("Tất cả đều đúng", "Tất cả đều sai", "Cả A và B đều đúng"); không lạm dụng từ tuyệt đối ("luôn luôn", "tất cả", "duy nhất", "không bao giờ"); không copy nguyên văn cụm từ khóa ở câu dẫn vào riêng đáp án đúng.',
-          '- Câu hỏi có ≥ 2 vế/yếu tố ưu tiên thiết kế 4 phương án đối xứng 2x2 (VD: tăng–tăng, tăng–giảm, giảm–tăng, giảm–giảm). Câu tổng hợp có thể xen kẽ tối đa ~20% dạng 4 nhận định (1)–(4) vừa sức chuẩn Bộ GD&ĐT. Câu tính toán giữ cùng định dạng/đơn vị/số chữ số thập phân ở cả 4 phương án.',
-          '- TRÌNH BÀY CÂU HỎI NHIỀU Ý / NHIỀU CÔNG THỨC (BẮT BUỘC): Với câu hỏi có nhiều phát biểu (1)–(4), a)–d) hoặc nhiều công thức/dữ kiện/phương trình, BẮT BUỘC dùng \\n\\n tách riêng câu dẫn, đặt MỖI phát biểu hoặc công thức trên một dòng riêng (dùng \\n), và tách câu hỏi chốt (VD: "Số phát biểu đúng là:", "Các nhận định đúng gồm:") xuống dòng cuối; tuyệt đối KHÔNG viết dính thành 1 đoạn.',
-          '- Phân bố ngẫu nhiên "correct_index" đều giữa 0, 1, 2, 3; KHÔNG ghi tiền tố "A. ", "B. ", "C. ", "D. " trong "options"; giải thích chi tiết trong "explanation".',
+          ...(resolvedFormat.format !== 'true_false_only'
+            ? [
+                'QUY TẮC CỐT LÕI CHO CÂU 4 LỰA CHỌN ("question_type": "mcq"):',
+                '- Cả 4 phương án A, B, C, D phải có độ dài, văn phong và cấu trúc tương đương nhau (chênh lệch ≤ 20–30%); không nhồi lời giải thích hay mệnh đề phụ chứng minh vào đáp án đúng.',
+                '- CẤM TUYỆT ĐỐI phương án gộp/phụ thuộc thứ tự ("Tất cả đều đúng", "Tất cả đều sai", "Cả A và B đều đúng"); không lạm dụng từ tuyệt đối ("luôn luôn", "tất cả", "duy nhất", "không bao giờ"); không copy nguyên văn cụm từ khóa ở câu dẫn vào riêng đáp án đúng.',
+                '- Câu hỏi có ≥ 2 vế/yếu tố ưu tiên thiết kế 4 phương án đối xứng 2x2 (VD: tăng–tăng, tăng–giảm, giảm–tăng, giảm–giảm). Câu tính toán giữ cùng định dạng/đơn vị/số chữ số thập phân ở cả 4 phương án.',
+                '- TRÌNH BÀY CÂU HỎI NHIỀU Ý / NHIỀU CÔNG THỨC (BẮT BUỘC): Với câu hỏi có nhiều phát biểu (1)–(4) hoặc nhiều công thức/phương trình, dùng \\n\\n tách riêng câu dẫn, đặt MỖI ý trên một dòng riêng (dùng \\n), và tách câu hỏi chốt xuống dòng cuối.',
+                '- Phân bố ngẫu nhiên "correct_index" đều giữa 0, 1, 2, 3; KHÔNG ghi tiền tố "A. ", "B. ", "C. ", "D. " trong "options"; giải thích chi tiết trong "explanation".',
+              ]
+            : []),
+          ...(resolvedFormat.format !== 'mcq_only' ? getTrueFalseGdptRules() : []),
           '- KHÔNG chèn thẻ trích dẫn nguồn dạng [cite...], [cite_start], [cite_end] vào câu hỏi, đoạn văn, phương án hay giải thích.',
         ];
 
-  const lines = [
-    `Bạn là giảng viên đại học giàu kinh nghiệm, chuyên sâu về học phần: ${courseLabel}.`,
+  const leadPromptLine =
     profile === 'english'
       ? englishBreakdown
         ? `Hãy biên soạn đúng ${effectiveCount} câu hỏi trắc nghiệm khách quan (4 lựa chọn A, B, C, D, chỉ 1 đáp án đúng theo form Cambridge B1 Preliminary PET) gồm: ${englishBreakdown}.`
         : `Hãy biên soạn đúng ${effectiveCount} câu hỏi trắc nghiệm khách quan (4 lựa chọn A, B, C, D, chỉ 1 đáp án đúng) theo form Cambridge B1 Preliminary (PET).`
-      : `Hãy biên soạn đúng ${effectiveCount} câu hỏi trắc nghiệm khách quan (4 lựa chọn A, B, C, D, chỉ 1 đáp án đúng) bằng tiếng Việt học thuật chuẩn xác.`,
+      : resolvedFormat.format === 'true_false_only'
+        ? `Hãy biên soạn đúng ${resolvedFormat.trueFalseCount} câu hỏi TRẮC NGHIỆM ĐÚNG / SAI (chuẩn GDPT 2025, mỗi câu gồm 1 câu dẫn ngữ cảnh và 4 ý độc lập a, b, c, d) bằng tiếng Việt học thuật chuẩn xác.`
+        : resolvedFormat.format === 'mixed_gdpt_2025'
+          ? `Hãy biên soạn đề thi kết hợp chuẩn GDPT 2025 gồm ĐÚNG ${effectiveCount} CÂU theo thứ tự bắt buộc: trước tiên là ${resolvedFormat.mcqCount} câu Phần I ("question_type": "mcq" — 4 lựa chọn A, B, C, D), ngay sau đó là ${resolvedFormat.trueFalseCount} câu Phần II ("question_type": "true_false" — Đúng/Sai 4 ý a, b, c, d).`
+          : `Hãy biên soạn đúng ${effectiveCount} câu hỏi trắc nghiệm khách quan (4 lựa chọn A, B, C, D, chỉ 1 đáp án đúng, "question_type": "mcq") bằng tiếng Việt học thuật chuẩn xác.`;
+
+  const lines = [
+    `Bạn là giảng viên đại học giàu kinh nghiệm, chuyên sâu về học phần: ${courseLabel}.`,
+    leadPromptLine,
     params.topic ? `Chủ đề trọng tâm: ${params.topic}.` : '',
     buildDifficultyPromptLine(params.difficulty, effectiveCount),
     hasSourceMaterial
@@ -590,7 +666,7 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
       sanitizedParts,
       isMatrixCourse,
     ),
-    ...coreRules,
+    ...mcqRules,
     'Trả về JSON hợp lệ theo schema được yêu cầu.',
   ];
 
@@ -642,6 +718,47 @@ export function buildCopyPastePrompt(params: GenerateQuizParams): string {
     .filter(Boolean)
     .join('\n');
 
+  const resolvedFormat = resolveQuizFormatCounts({
+    quizFormat: params.quizFormat,
+    questionCount: params.questionCount,
+    mcqCount: params.mcqCount,
+    trueFalseCount: params.trueFalseCount,
+    isEnglish: profile === 'english',
+  });
+
+  const mcqSampleBlock = `  {
+    "question_type": "mcq",
+    "passage": "",
+    "content": "${contentSample}",
+    "options": ${optionsSample},
+    "correct_index": 0,
+    "explanation": "${explanationSample}",
+    "difficulty": "easy"
+  }`;
+
+  const tfSampleBlock = `  {
+    "question_type": "true_false",
+    "passage": "",
+    "content": "Cho bối cảnh / dữ kiện chung để xét tính Đúng hoặc Sai của từng nhận định sau:",
+    "options": [
+      "Mệnh đề a (mức Nhận biết)",
+      "Mệnh đề b (mức Thông hiểu)",
+      "Mệnh đề c (mức Vận dụng)",
+      "Mệnh đề d (mức Vận dụng cao)"
+    ],
+    "correct_index": 0,
+    "tf_answers": [true, false, true, false],
+    "explanation": "a) Đúng — ...\\nb) Sai — ...\\nc) Đúng — ...\\nd) Sai — ...",
+    "difficulty": "medium"
+  }`;
+
+  const sampleArrayBody =
+    resolvedFormat.format === 'true_false_only'
+      ? tfSampleBlock
+      : resolvedFormat.format === 'mixed_gdpt_2025'
+        ? `${mcqSampleBlock},\n${tfSampleBlock}`
+        : mcqSampleBlock;
+
   return `${buildQuizSystemInstruction(params)}
 
 YÊU CẦU ĐỊNH DẠNG ĐẦU RA JSON (BẮT BUỘC TUÂN THỦ):
@@ -650,17 +767,10 @@ ${jsonRules}
 Mẫu cấu trúc JSON:
 \`\`\`json
 [
-  {
-    "passage": "",
-    "content": "${contentSample}",
-    "options": ${optionsSample},
-    "correct_index": 0,
-    "explanation": "${explanationSample}",
-    "difficulty": "easy"
-  }
+${sampleArrayBody}
 ]
-\`\`\`
-${fileSection}
+\`\`\`` +
+    `${fileSection}
 NỘI DUNG TÀI LIỆU THAM KHẢO:
 ${
   params.textContent?.trim() ||
@@ -1041,8 +1151,32 @@ export function parseQuestionsFromRawJson(raw: string): DraftQuestion[] {
       stripOptionPrefix(rawOptions[3]),
     ];
 
+    const rawTf = Array.isArray(obj.tf_answers)
+      ? obj.tf_answers
+      : Array.isArray(obj.tfAnswers)
+        ? obj.tfAnswers
+        : null;
+    const rawType = String(obj.question_type ?? obj.questionType ?? '').toLowerCase();
+    const questionType: QuestionType =
+      rawType === 'true_false' || rawType === 'tf' || rawTf !== null ? 'true_false' : 'mcq';
+
+    let tfAnswers: TrueFalseBooleanTuple | undefined;
+    if (questionType === 'true_false') {
+      const normalized = [0, 1, 2, 3].map((i) => {
+        const val = rawTf?.[i];
+        if (typeof val === 'boolean') return val;
+        if (typeof val === 'number') return val !== 0;
+        if (typeof val === 'string') {
+          const s = val.trim().toLowerCase();
+          return s === 'true' || s === 'đ' || s === 'đúng' || s === 't' || s === '1';
+        }
+        return i % 2 === 0;
+      });
+      tfAnswers = normalized as TrueFalseBooleanTuple;
+    }
+
     let correctIdx = Number(obj.correct_index ?? obj.correctIndex ?? 0);
-    if (!Number.isInteger(correctIdx) || correctIdx < 0 || correctIdx > 3) {
+    if (questionType === 'true_false' || !Number.isInteger(correctIdx) || correctIdx < 0 || correctIdx > 3) {
       correctIdx = 0;
     }
 
@@ -1052,10 +1186,12 @@ export function parseQuestionsFromRawJson(raw: string): DraftQuestion[] {
 
     return {
       tempId: `q-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 7)}`,
+      question_type: questionType,
       passage: typeof obj.passage === 'string' ? stripCitationTags(obj.passage).trim() : '',
       content: content || `Câu hỏi ${idx + 1}`,
       options,
       correct_index: correctIdx,
+      ...(tfAnswers ? { tf_answers: tfAnswers } : {}),
       explanation: stripCitationTags(String(obj.explanation ?? '')).trim(),
       difficulty,
     };
@@ -1074,6 +1210,7 @@ const GEMINI_RESPONSE_SCHEMA = {
       items: {
         type: 'OBJECT',
         properties: {
+          question_type: { type: 'STRING', enum: ['mcq', 'true_false'] },
           passage: { type: 'STRING' },
           content: { type: 'STRING' },
           options: {
@@ -1081,6 +1218,10 @@ const GEMINI_RESPONSE_SCHEMA = {
             items: { type: 'STRING' },
           },
           correct_index: { type: 'INTEGER' },
+          tf_answers: {
+            type: 'ARRAY',
+            items: { type: 'BOOLEAN' },
+          },
           explanation: { type: 'STRING' },
           difficulty: { type: 'STRING', enum: ['easy', 'medium', 'hard'] },
         },

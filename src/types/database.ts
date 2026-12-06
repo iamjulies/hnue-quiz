@@ -2,6 +2,10 @@ export type Visibility = 'public' | 'unlisted' | 'private';
 export type Difficulty = 'easy' | 'medium' | 'hard';
 export type QuizMode = 'exam' | 'study' | 'mistakes';
 export type SourceType = 'ai' | 'prompt' | 'manual' | 'official';
+export type QuestionType = 'mcq' | 'true_false';
+export type QuizFormat = 'mcq_only' | 'true_false_only' | 'mixed_gdpt_2025';
+export type TrueFalseBooleanTuple = [boolean, boolean, boolean, boolean];
+export type TrueFalseSelectionTuple = [boolean | null, boolean | null, boolean | null, boolean | null];
 
 export interface Profile {
   id: string;
@@ -68,10 +72,12 @@ export interface Quiz {
 export interface Question {
   id: string;
   quiz_id: string;
+  question_type?: QuestionType;
   passage?: string;
   content: string;
   options: string[];
   correct_index: number;
+  tf_answers?: TrueFalseBooleanTuple | boolean[] | null;
   explanation: string;
   difficulty: Difficulty;
   order_index: number;
@@ -80,10 +86,12 @@ export interface Question {
 
 export interface DraftQuestion {
   tempId: string;
+  question_type?: QuestionType;
   passage?: string;
   content: string;
   options: [string, string, string, string];
   correct_index: number;
+  tf_answers?: TrueFalseBooleanTuple;
   explanation: string;
   difficulty: Difficulty;
 }
@@ -109,6 +117,8 @@ export interface AttemptAnswer {
   attempt_id: string;
   question_id: string;
   selected_index: number | null;
+  tf_selected?: (boolean | null)[] | null;
+  earned_ratio?: number;
   is_correct: boolean;
   created_at: string;
 }

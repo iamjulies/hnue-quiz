@@ -47,7 +47,24 @@ import { getGuestWrongQuestionIds, saveGuestAttempt } from '../lib/guestStorage'
 import { launchCelebrationFireworks } from '../lib/celebration';
 import { isEnglishQuizContext } from '../lib/ai';
 import { printWithKatexReady, sanitizeFileTitle } from '../lib/print';
-import type { Attempt, Question, Quiz, QuizMode, QuizRating } from '../types/database';
+import {
+  createEmptyTrueFalseSelection,
+  evaluateQuestionResult,
+  formatTrueFalseKeySummary,
+  getNormalizedTrueFalseAnswers,
+  isTrueFalseQuestion,
+  normalizeTrueFalseSelection,
+  summarizeSessionResults,
+  TRUE_FALSE_SUB_LABELS,
+} from '../lib/scoring';
+import type {
+  Attempt,
+  Question,
+  Quiz,
+  QuizMode,
+  QuizRating,
+  TrueFalseSelectionTuple,
+} from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
 import {
   HighlightableContent,
@@ -138,6 +155,8 @@ interface QuizDraft {
   questionOrders: Array<{ id: string; optionOrder: number[] }>;
   currentIndex: number;
   answers: Record<string, number>;
+  tfAnswers?: Record<string, TrueFalseSelectionTuple>;
+  checkedTfIds?: string[];
   flagged: Record<string, boolean>;
   secondsLeft: number;
   elapsedSeconds: number;
@@ -235,6 +254,17 @@ function shuffleRespectingPassages(pool: Question[]): Question[] {
   return shuffleArray(blocks).flat();
 }
 
+function orderPoolByPartAndShuffle(pool: Question[], shuffle: boolean): Question[] {
+  const mcqPool = pool.filter((q) => !isTrueFalseQuestion(q));
+  const tfPool = pool.filter((q) => isTrueFalseQuestion(q));
+  if (mcqPool.length > 0 && tfPool.length > 0) {
+    const orderedMcq = shuffle ? shuffleRespectingPassages(mcqPool) : [...mcqPool];
+    const orderedTf = shuffle ? shuffleRespectingPassages(tfPool) : [...tfPool];
+    return [...orderedMcq, ...orderedTf];
+  }
+  return shuffle ? shuffleRespectingPassages(pool) : [...pool];
+}
+
 /** Finds the 1-based contiguous question range [startNum, endNum] sharing the same trimmed passage around index. */
 function getPassageRangeAtIndex(
   questions: Question[],
@@ -295,6 +325,8 @@ export const QuizPage: React.FC = () => {
   const [currentIndex, setCurrentIndex] = useState(0);
   /** Map questionId -> selected ORIGINAL option index */
   const [answers, setAnswers] = useState<Record<string, number>>({});
+  const [tfAnswers, setTfAnswers] = useState<Record<string, TrueFalseSelectionTuple>>({});
+  const [checkedTfMap, setCheckedTfMap] = useState<Record<string, boolean>>({});
   const [flagged, setFlagged] = useState<Record<string, boolean>>({});
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
@@ -550,6 +582,8 @@ export const QuizPage: React.FC = () => {
       questionOrders: sessionQuestions.map((q) => ({ id: q.id, optionOrder: q.optionOrder })),
       currentIndex,
       answers,
+      tfAnswers,
+      checkedTfIds: Object.keys(checkedTfMap).filter((id) => checkedTfMap[id]),
       flagged,
       secondsLeft,
       elapsedSeconds,
@@ -563,6 +597,8 @@ export const QuizPage: React.FC = () => {
     sessionQuestions,
     currentIndex,
     answers,
+    tfAnswers,
+    checkedTfMap,
     flagged,
     secondsLeft,
     elapsedSeconds,
@@ -638,7 +674,9 @@ export const QuizPage: React.FC = () => {
       const base = byId.get(item.id);
       if (!base) continue;
       const validOrder =
-        Array.isArray(item.optionOrder) && item.optionOrder.length === base.options.length
+        !isTrueFalseQuestion(base) &&
+        Array.isArray(item.optionOrder) &&
+        item.optionOrder.length === base.options.length
           ? item.optionOrder
           : base.options.map((_, i) => i);
       restoredQuestions.push({ ...base, optionOrder: validOrder });
@@ -653,6 +691,18 @@ export const QuizPage: React.FC = () => {
     setSessionQuestions(restoredQuestions);
     setCurrentIndex(Math.min(pendingDraft.currentIndex || 0, restoredQuestions.length - 1));
     setAnswers(pendingDraft.answers || {});
+    const restoredTf: Record<string, TrueFalseSelectionTuple> = {};
+    if (pendingDraft.tfAnswers) {
+      for (const [qid, vals] of Object.entries(pendingDraft.tfAnswers)) {
+        restoredTf[qid] = normalizeTrueFalseSelection(vals);
+      }
+    }
+    setTfAnswers(restoredTf);
+    const restoredChecked: Record<string, boolean> = {};
+    for (const qid of pendingDraft.checkedTfIds || []) {
+      restoredChecked[qid] = true;
+    }
+    setCheckedTfMap(restoredChecked);
     setFlagged(pendingDraft.flagged || {});
     setSecondsLeft(pendingDraft.secondsLeft ?? (quiz?.time_limit_minutes || 20) * 60);
     setElapsedSeconds(pendingDraft.elapsedSeconds || 0);
@@ -682,12 +732,13 @@ export const QuizPage: React.FC = () => {
     clearDraft(quiz.id);
     setPendingDraft(null);
 
-    const orderedQuestions = quiz.shuffle_questions ? shuffleRespectingPassages(pool) : [...pool];
+    const orderedQuestions = orderPoolByPartAndShuffle(pool, quiz.shuffle_questions);
     const prepared: PreparedQuestion[] = orderedQuestions.map((q) => {
       const indices = q.options.map((_, i) => i);
       return {
         ...q,
-        optionOrder: quiz.shuffle_options ? shuffleArray(indices) : indices,
+        optionOrder:
+          !isTrueFalseQuestion(q) && quiz.shuffle_options ? shuffleArray(indices) : indices,
       };
     });
 
@@ -695,6 +746,8 @@ export const QuizPage: React.FC = () => {
     setSessionQuestions(prepared);
     setCurrentIndex(0);
     setAnswers({});
+    setTfAnswers({});
+    setCheckedTfMap({});
     setFlagged({});
     setElapsedSeconds(0);
     setTabSwitchCount(0);
@@ -711,6 +764,26 @@ export const QuizPage: React.FC = () => {
     // In study mode, lock answer once selected so instant explanation shows clearly
     if (mode === 'study' && answers[questionId] !== undefined) return;
     setAnswers((prev) => ({ ...prev, [questionId]: originalIndex }));
+  };
+
+  const handleSelectTrueFalseSub = (questionId: string, subIndex: number, value: boolean) => {
+    if (phase !== 'running') return;
+    if (mode === 'study' && checkedTfMap[questionId]) return;
+    setTfAnswers((prev) => {
+      const current = prev[questionId]
+        ? [...prev[questionId]]
+        : createEmptyTrueFalseSelection();
+      current[subIndex] = current[subIndex] === value ? null : value;
+      return {
+        ...prev,
+        [questionId]: current as TrueFalseSelectionTuple,
+      };
+    });
+  };
+
+  const handleCheckTrueFalseQuestion = (questionId: string) => {
+    if (phase !== 'running') return;
+    setCheckedTfMap((prev) => ({ ...prev, [questionId]: true }));
   };
 
   // Keyboard shortcuts during quiz session: 1-4 / A-D select option, ArrowLeft/ArrowRight navigate
@@ -733,21 +806,23 @@ export const QuizPage: React.FC = () => {
       const activeQuestion = sessionQuestions[currentIndex];
       if (!activeQuestion) return;
 
-      const keyLower = e.key.toLowerCase();
-      let dispIdx = -1;
-      if (keyLower >= '1' && keyLower <= '4') {
-        dispIdx = Number(keyLower) - 1;
-      } else if (keyLower === 'a' || keyLower === 'b' || keyLower === 'c' || keyLower === 'd') {
-        dispIdx = keyLower.charCodeAt(0) - 97;
-      }
-
-      if (dispIdx >= 0 && dispIdx < activeQuestion.optionOrder.length) {
-        e.preventDefault();
-        const origIdx = activeQuestion.optionOrder[dispIdx];
-        if (origIdx !== undefined) {
-          handleSelectOption(activeQuestion.id, origIdx);
+      if (!isTrueFalseQuestion(activeQuestion)) {
+        const keyLower = e.key.toLowerCase();
+        let dispIdx = -1;
+        if (keyLower >= '1' && keyLower <= '4') {
+          dispIdx = Number(keyLower) - 1;
+        } else if (keyLower === 'a' || keyLower === 'b' || keyLower === 'c' || keyLower === 'd') {
+          dispIdx = keyLower.charCodeAt(0) - 97;
         }
-        return;
+
+        if (dispIdx >= 0 && dispIdx < activeQuestion.optionOrder.length) {
+          e.preventDefault();
+          const origIdx = activeQuestion.optionOrder[dispIdx];
+          if (origIdx !== undefined) {
+            handleSelectOption(activeQuestion.id, origIdx);
+          }
+          return;
+        }
       }
 
       if (e.key === 'ArrowLeft') {
@@ -812,16 +887,13 @@ export const QuizPage: React.FC = () => {
     setHlMenu(null);
   };
 
-  const correctCount = useMemo(() => {
-    return sessionQuestions.reduce((acc, q) => {
-      return acc + (answers[q.id] === q.correct_index ? 1 : 0);
-    }, 0);
-  }, [sessionQuestions, answers]);
+  const scoreSummary = useMemo(
+    () => summarizeSessionResults(sessionQuestions, answers, tfAnswers),
+    [sessionQuestions, answers, tfAnswers],
+  );
 
-  const scoreOutOf10 = useMemo(() => {
-    if (sessionQuestions.length === 0) return 0;
-    return Number(((correctCount / sessionQuestions.length) * 10).toFixed(2));
-  }, [correctCount, sessionQuestions.length]);
+  const correctCount = scoreSummary.fullCorrectCount;
+  const scoreOutOf10 = scoreSummary.scoreOutOf10;
 
   useEffect(() => {
     if (phase !== 'result' || scoreOutOf10 < 8.5) {
@@ -863,19 +935,32 @@ export const QuizPage: React.FC = () => {
 
         if (!aErr && attemptRow) {
           setHasUserAttempted(true);
-          const answerRows = sessionQuestions.map((q) => ({
-            attempt_id: attemptRow.id,
-            question_id: q.id,
-            selected_index: answers[q.id] ?? null,
-            is_correct: answers[q.id] === q.correct_index,
-          }));
+          const answerRows = sessionQuestions.map((q) => {
+            const evalRes = evaluateQuestionResult(q, {
+              selectedIndex: answers[q.id] ?? null,
+              tfSelected: tfAnswers[q.id] ?? null,
+            });
+            const isTf = isTrueFalseQuestion(q);
+            return {
+              attempt_id: attemptRow.id,
+              question_id: q.id,
+              selected_index: isTf ? null : (answers[q.id] ?? null),
+              tf_selected: isTf ? normalizeTrueFalseSelection(tfAnswers[q.id]) : null,
+              earned_ratio: evalRes.earnedRatio,
+              is_correct: evalRes.isFullyCorrect,
+            };
+          });
           await supabase.from('attempt_answers').insert(answerRows);
 
           // Update local mistake bank set
           setWrongQuestionIds((prev) => {
             const next = new Set(prev);
             for (const q of sessionQuestions) {
-              if (answers[q.id] === q.correct_index) next.delete(q.id);
+              const evalRes = evaluateQuestionResult(q, {
+                selectedIndex: answers[q.id] ?? null,
+                tfSelected: tfAnswers[q.id] ?? null,
+              });
+              if (evalRes.isFullyCorrect) next.delete(q.id);
               else next.add(q.id);
             }
             return next;
@@ -905,17 +990,30 @@ export const QuizPage: React.FC = () => {
           total_questions: sessionQuestions.length,
           duration_seconds: elapsedSeconds,
           tab_switch_count: finalTabSwitches,
-          answers: sessionQuestions.map((q) => ({
-            question_id: q.id,
-            selected_index: answers[q.id] ?? null,
-            is_correct: answers[q.id] === q.correct_index,
-          })),
+          answers: sessionQuestions.map((q) => {
+            const evalRes = evaluateQuestionResult(q, {
+              selectedIndex: answers[q.id] ?? null,
+              tfSelected: tfAnswers[q.id] ?? null,
+            });
+            const isTf = isTrueFalseQuestion(q);
+            return {
+              question_id: q.id,
+              selected_index: isTf ? null : (answers[q.id] ?? null),
+              tf_selected: isTf ? normalizeTrueFalseSelection(tfAnswers[q.id]) : null,
+              earned_ratio: evalRes.earnedRatio,
+              is_correct: evalRes.isFullyCorrect,
+            };
+          }),
         });
 
         setWrongQuestionIds((prev) => {
           const next = new Set(prev);
           for (const q of sessionQuestions) {
-            if (answers[q.id] === q.correct_index) next.delete(q.id);
+            const evalRes = evaluateQuestionResult(q, {
+              selectedIndex: answers[q.id] ?? null,
+              tfSelected: tfAnswers[q.id] ?? null,
+            });
+            if (evalRes.isFullyCorrect) next.delete(q.id);
             else next.add(q.id);
           }
           return next;
@@ -948,11 +1046,14 @@ export const QuizPage: React.FC = () => {
 
   const handlePrintExam = async (includeAnswers: boolean, omrOnly = false) => {
     if (preparingPrint || !quiz) return;
-    setPrintOmrOnly(omrOnly);
-    setPrintIncludeAnswers(omrOnly ? false : includeAnswers);
+    const allowOmr = !rawQuestions.some((q) => isTrueFalseQuestion(q));
+    const safeOmrOnly = allowOmr && omrOnly;
+    const safeIncludeOmr = allowOmr && !safeOmrOnly && printIncludeOmr;
+    setPrintOmrOnly(safeOmrOnly);
+    setPrintIncludeAnswers(safeOmrOnly ? false : includeAnswers);
     setShowPrintMenu(false);
 
-    const needsOmr = omrOnly || printIncludeOmr;
+    const needsOmr = safeOmrOnly || safeIncludeOmr;
 
     if (!omrOnly && !printQrDataUrl) {
       try {
@@ -1066,6 +1167,20 @@ export const QuizPage: React.FC = () => {
     ratings.length > 0
       ? Number((ratings.reduce((sum, r) => sum + Number(r.rating), 0) / ratings.length).toFixed(1))
       : 0;
+
+  const hasTrueFalseQuestions = useMemo(
+    () => rawQuestions.some((q) => isTrueFalseQuestion(q)),
+    [rawQuestions],
+  );
+  const hasMcqQuestions = useMemo(
+    () => rawQuestions.some((q) => !isTrueFalseQuestion(q)),
+    [rawQuestions],
+  );
+  const printOrderedQuestions = useMemo(
+    () => orderPoolByPartAndShuffle(rawQuestions, false),
+    [rawQuestions],
+  );
+  const isMixedPrintFormat = hasTrueFalseQuestions && hasMcqQuestions;
 
   const isCambridgeExam = isEnglishQuizContext({
     courseName: quiz.course?.name,
@@ -1213,15 +1328,17 @@ export const QuizPage: React.FC = () => {
 
                 {showPrintMenu && (
                   <div className="absolute right-0 z-30 mt-2 w-76 max-w-[calc(100vw-2rem)] rounded-2xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-900">
-                    <label className="mb-1.5 flex cursor-pointer items-center gap-2 rounded-xl border border-indigo-200/70 bg-indigo-50/60 px-3 py-2 text-xs font-semibold text-indigo-900 dark:border-indigo-900/60 dark:bg-indigo-950/40 dark:text-indigo-200">
-                      <input
-                        type="checkbox"
-                        checked={printIncludeOmr}
-                        onChange={(e) => setPrintIncludeOmr(e.target.checked)}
-                        className="h-3.5 w-3.5 rounded border-indigo-400 text-indigo-600 focus:ring-indigo-500"
-                      />
-                      <span>In kèm Phiếu tô OMR (trang riêng)</span>
-                    </label>
+                    {!hasTrueFalseQuestions && (
+                      <label className="mb-1.5 flex cursor-pointer items-center gap-2 rounded-xl border border-indigo-200/70 bg-indigo-50/60 px-3 py-2 text-xs font-semibold text-indigo-900 dark:border-indigo-900/60 dark:bg-indigo-950/40 dark:text-indigo-200">
+                        <input
+                          type="checkbox"
+                          checked={printIncludeOmr}
+                          onChange={(e) => setPrintIncludeOmr(e.target.checked)}
+                          className="h-3.5 w-3.5 rounded border-indigo-400 text-indigo-600 focus:ring-indigo-500"
+                        />
+                        <span>In kèm Phiếu tô OMR (trang riêng)</span>
+                      </label>
+                    )}
 
                     <button
                       type="button"
@@ -1229,7 +1346,7 @@ export const QuizPage: React.FC = () => {
                       className="flex w-full flex-col rounded-xl px-3 py-2 text-left transition hover:bg-indigo-50 dark:hover:bg-indigo-950/50"
                     >
                       <span className="text-xs font-bold text-slate-900 dark:text-white">
-                        Chỉ đề thi {printIncludeOmr ? '+ Phiếu OMR' : ''}
+                        Chỉ đề thi {!hasTrueFalseQuestions && printIncludeOmr ? '+ Phiếu OMR' : ''}
                       </span>
                       <span className="text-[11px] text-slate-500 dark:text-slate-400">
                         Form đề chuẩn giấy A4 để tự làm hoặc phát cho lớp
@@ -1241,25 +1358,27 @@ export const QuizPage: React.FC = () => {
                       className="mt-1 flex w-full flex-col rounded-xl px-3 py-2 text-left transition hover:bg-indigo-50 dark:hover:bg-indigo-950/50"
                     >
                       <span className="text-xs font-bold text-slate-900 dark:text-white">
-                        Đề kèm đáp án &amp; giải thích {printIncludeOmr ? '+ OMR' : ''}
+                        Đề kèm đáp án &amp; giải thích {!hasTrueFalseQuestions && printIncludeOmr ? '+ OMR' : ''}
                       </span>
                       <span className="text-[11px] text-slate-500 dark:text-slate-400">
                         Ngắt trang riêng bảng đáp án và lời giải ở cuối
                       </span>
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => handlePrintExam(false, true)}
-                      className="mt-1 flex w-full flex-col rounded-xl border border-emerald-200/70 bg-emerald-50/50 px-3 py-2 text-left transition hover:bg-emerald-50 dark:border-emerald-900/50 dark:bg-emerald-950/20 dark:hover:bg-emerald-950/40"
-                    >
-                      <span className="text-xs font-bold text-emerald-800 dark:text-emerald-300">
-                        Chỉ 1 tờ Phiếu tô OMR (Times New Roman)
-                      </span>
-                      <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                        In riêng phiếu tô trắc nghiệm gắn QR đề để quét chấm điểm
-                        {rawQuestions.length > 80 ? ' (hỗ trợ tối đa 80 câu đầu)' : ''}
-                      </span>
-                    </button>
+                    {!hasTrueFalseQuestions && (
+                      <button
+                        type="button"
+                        onClick={() => handlePrintExam(false, true)}
+                        className="mt-1 flex w-full flex-col rounded-xl border border-emerald-200/70 bg-emerald-50/50 px-3 py-2 text-left transition hover:bg-emerald-50 dark:border-emerald-900/50 dark:bg-emerald-950/20 dark:hover:bg-emerald-950/40"
+                      >
+                        <span className="text-xs font-bold text-emerald-800 dark:text-emerald-300">
+                          Chỉ 1 tờ Phiếu tô OMR (Times New Roman)
+                        </span>
+                        <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                          In riêng phiếu tô trắc nghiệm gắn QR đề để quét chấm điểm
+                          {rawQuestions.length > 80 ? ' (hỗ trợ tối đa 80 câu đầu)' : ''}
+                        </span>
+                      </button>
+                    )}
                     <div className="mt-2 rounded-xl bg-slate-50 px-3 py-2 text-[10px] leading-relaxed text-slate-500 dark:bg-slate-950 dark:text-slate-400">
                       Mẹo: Bỏ chọn <strong>Headers and footers</strong> trong hộp thoại in trình duyệt để PDF không dính link URL.
                     </div>
@@ -1267,13 +1386,15 @@ export const QuizPage: React.FC = () => {
                 )}
               </div>
 
-              <Link
-                to={`/omr/${quiz.id}`}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-700 transition hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300 dark:hover:bg-emerald-950/70"
-              >
-                <ScanLine className="h-4 w-4" />
-                Quét phiếu OMR
-              </Link>
+              {!hasTrueFalseQuestions && (
+                <Link
+                  to={`/omr/${quiz.id}`}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-700 transition hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300 dark:hover:bg-emerald-950/70"
+                >
+                  <ScanLine className="h-4 w-4" />
+                  Quét phiếu OMR
+                </Link>
+              )}
 
               <button
                 type="button"
@@ -1509,17 +1630,34 @@ export const QuizPage: React.FC = () => {
         </header>
 
         <div className="space-y-4">
-          {rawQuestions.map((q, idx) => {
+          {printOrderedQuestions.map((q, idx) => {
+            const isTf = isTrueFalseQuestion(q);
+            const prevIsTf = idx > 0 ? isTrueFalseQuestion(printOrderedQuestions[idx - 1]) : false;
+            const showPart1Header = isMixedPrintFormat && idx === 0 && !isTf;
+            const showPart2Header = hasTrueFalseQuestions && isTf && (idx === 0 || !prevIsTf);
+
             const trimmedPassage = q.passage?.trim() || '';
-            const prevPassage = idx > 0 ? rawQuestions[idx - 1].passage?.trim() || '' : '';
+            const prevPassage =
+              idx > 0 ? printOrderedQuestions[idx - 1].passage?.trim() || '' : '';
             const showPassageHeader = Boolean(trimmedPassage) && trimmedPassage !== prevPassage;
             const passageRange = showPassageHeader
-              ? getPassageRangeAtIndex(rawQuestions, idx, trimmedPassage)
+              ? getPassageRangeAtIndex(printOrderedQuestions, idx, trimmedPassage)
               : null;
             const { showNumberLabel, cleanContent } = formatPrintQuestionContent(q.content);
 
             return (
               <React.Fragment key={q.id}>
+                {showPart1Header && (
+                  <div className="cambridge-title border-b border-black/40 pb-1 text-[11.5pt] font-bold uppercase">
+                    PHẦN I. Câu trắc nghiệm nhiều phương án lựa chọn (1,0 điểm trọng số/câu)
+                  </div>
+                )}
+                {showPart2Header && (
+                  <div className="cambridge-title mt-3 border-b border-black/40 pb-1 text-[11.5pt] font-bold uppercase">
+                    {isMixedPrintFormat ? 'PHẦN II. ' : ''}Câu trắc nghiệm đúng sai (mỗi ý a, b, c, d chọn Đúng hoặc Sai)
+                  </div>
+                )}
+
                 {showPassageHeader && passageRange && (
                   <div
                     className={`mb-2 border border-black p-3 ${
@@ -1552,21 +1690,55 @@ export const QuizPage: React.FC = () => {
                       className="cambridge-question-text"
                     />
                   </div>
-                  <div className="grid grid-cols-2 gap-x-6 gap-y-1 pl-4">
-                    {q.options.map((opt, optIdx) => (
-                      <div
-                        key={optIdx}
-                        className={`cambridge-option flex gap-1.5 ${
-                          shouldCenterPrintOption(opt) ? 'items-center' : 'items-start'
-                        }`}
-                      >
-                        <strong className="shrink-0">{String.fromCharCode(65 + optIdx)}.</strong>
-                        <div className="min-w-0 flex-1">
-                          <MathChemRenderer content={opt} inline />
+                  {isTf ? (
+                    <table className="mt-1.5 w-full border-collapse border border-black text-[10.5pt]">
+                      <thead>
+                        <tr className="bg-black/5">
+                          <th className="border border-black px-2 py-1 text-left font-bold">
+                            Mệnh đề / Nhận định
+                          </th>
+                          <th className="w-16 border border-black px-2 py-1 text-center font-bold">
+                            Đúng
+                          </th>
+                          <th className="w-16 border border-black px-2 py-1 text-center font-bold">
+                            Sai
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {q.options.map((opt, optIdx) => (
+                          <tr key={optIdx}>
+                            <td className="border border-black px-2 py-1.5 align-top">
+                              <strong className="mr-1">{TRUE_FALSE_SUB_LABELS[optIdx]})</strong>
+                              <MathChemRenderer content={opt} inline />
+                            </td>
+                            <td className="border border-black px-2 py-1.5 text-center align-middle">
+                              ☐
+                            </td>
+                            <td className="border border-black px-2 py-1.5 text-center align-middle">
+                              ☐
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-x-6 gap-y-1 pl-4">
+                      {q.options.map((opt, optIdx) => (
+                        <div
+                          key={optIdx}
+                          className={`cambridge-option flex gap-1.5 ${
+                            shouldCenterPrintOption(opt) ? 'items-center' : 'items-start'
+                          }`}
+                        >
+                          <strong className="shrink-0">{String.fromCharCode(65 + optIdx)}.</strong>
+                          <div className="min-w-0 flex-1">
+                            <MathChemRenderer content={opt} inline />
+                          </div>
                         </div>
-                      </div>
-                    ))}
-                  </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </React.Fragment>
             );
@@ -1593,48 +1765,59 @@ export const QuizPage: React.FC = () => {
           )}
         </div>
 
-        {printIncludeAnswers && rawQuestions.length > 0 && (
+        {printIncludeAnswers && printOrderedQuestions.length > 0 && (
           <section className="print:break-before-page pt-2">
             <h2 className="cambridge-title mb-3 border-b border-black pb-1.5 text-center text-[13pt] font-bold uppercase">
               Đáp án & Hướng dẫn giải chi tiết — {quiz.title} (Mã đề: {quiz.share_code})
             </h2>
 
-            <div className="cambridge-label mb-5 grid grid-cols-5 gap-1.5 border border-black p-2.5 text-[11pt]">
-              {rawQuestions.map((q, idx) => (
+            <div className="cambridge-label mb-5 grid grid-cols-4 gap-1.5 border border-black p-2.5 text-[10.5pt]">
+              {printOrderedQuestions.map((q, idx) => (
                 <div key={`key-${q.id}`}>
-                  <strong>Câu {idx + 1}:</strong> {String.fromCharCode(65 + q.correct_index)}
+                  <strong>Câu {idx + 1}:</strong>{' '}
+                  {isTrueFalseQuestion(q)
+                    ? formatTrueFalseKeySummary(q, true)
+                    : String.fromCharCode(65 + q.correct_index)}
                 </div>
               ))}
             </div>
 
             <div className="space-y-3">
-              {rawQuestions.map((q, idx) => (
-                <div key={`exp-${q.id}`} className="print:break-inside-avoid">
-                  <div>
-                    <strong className="cambridge-label">
-                      Câu {idx + 1} — Đáp án đúng: {String.fromCharCode(65 + q.correct_index)}.
-                    </strong>{' '}
-                    <MathChemRenderer
-                      content={q.options[q.correct_index] || ''}
-                      inline
-                      className="cambridge-option"
-                    />
-                  </div>
-                  {q.explanation?.trim() && (
-                    <div className="cambridge-explanation pl-4">
-                      <span className="cambridge-label italic underline">Giải thích:</span>{' '}
-                      <MathChemRenderer content={q.explanation} inline />
+              {printOrderedQuestions.map((q, idx) => {
+                const isTf = isTrueFalseQuestion(q);
+                return (
+                  <div key={`exp-${q.id}`} className="print:break-inside-avoid">
+                    <div>
+                      <strong className="cambridge-label">
+                        Câu {idx + 1} — Đáp án đúng:{' '}
+                        {isTf
+                          ? formatTrueFalseKeySummary(q, false)
+                          : `${String.fromCharCode(65 + q.correct_index)}.`}
+                      </strong>{' '}
+                      {!isTf && (
+                        <MathChemRenderer
+                          content={q.options[q.correct_index] || ''}
+                          inline
+                          className="cambridge-option"
+                        />
+                      )}
                     </div>
-                  )}
-                </div>
-              ))}
+                    {q.explanation?.trim() && (
+                      <div className="cambridge-explanation pl-4">
+                        <span className="cambridge-label italic underline">Giải thích:</span>{' '}
+                        <MathChemRenderer content={q.explanation} inline />
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </section>
         )}
         </div>
       )}
 
-      {(printOmrOnly || printIncludeOmr) && rawQuestions.length > 0 && (
+      {!hasTrueFalseQuestions && (printOmrOnly || printIncludeOmr) && rawQuestions.length > 0 && (
         <div
           className={`${
             preparingPrint
@@ -1658,7 +1841,13 @@ export const QuizPage: React.FC = () => {
 
   // ==================== RESULT SUMMARY SCREEN ====================
   if (phase === 'result') {
-    const wrongOnes = sessionQuestions.filter((q) => answers[q.id] !== q.correct_index);
+    const wrongOnes = sessionQuestions.filter(
+      (q) =>
+        !evaluateQuestionResult(q, {
+          selectedIndex: answers[q.id] ?? null,
+          tfSelected: tfAnswers[q.id] ?? null,
+        }).isFullyCorrect,
+    );
     const isHighScore = scoreOutOf10 >= 8.5;
     return (
       <div className={`mx-auto max-w-5xl space-y-6 px-4 py-8 sm:px-6 ${isCambridgeExam ? 'cambridge-exam' : ''}`}>
@@ -1699,7 +1888,9 @@ export const QuizPage: React.FC = () => {
               <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400">
                 {correctCount}/{sessionQuestions.length}
               </div>
-              <div className="text-xs font-medium text-slate-500">Câu đúng</div>
+              <div className="text-xs font-medium text-slate-500">
+                {scoreSummary.hasTrueFalse ? 'Câu đúng trọn vẹn' : 'Câu đúng'}
+              </div>
             </div>
             <div className="rounded-2xl bg-slate-100 p-4 dark:bg-slate-800">
               <div className="text-2xl font-black text-slate-800 dark:text-white">
@@ -1708,6 +1899,21 @@ export const QuizPage: React.FC = () => {
               <div className="text-xs font-medium text-slate-500">Thời gian</div>
             </div>
           </div>
+
+          {scoreSummary.hasTrueFalse && (
+            <p className="mt-3 text-xs font-medium text-slate-500 dark:text-slate-400">
+              Tổng trọng số đạt{' '}
+              <strong className="text-slate-800 dark:text-slate-200">
+                {scoreSummary.totalEarnedWeight}/{scoreSummary.totalMaxWeight}
+              </strong>{' '}
+              {scoreSummary.mcqCount > 0 && (
+                <>
+                  • Phần I: {scoreSummary.mcqCorrectCount}/{scoreSummary.mcqCount} câu MCQ{' '}
+                </>
+              )}
+              • Phần II: {scoreSummary.tfMatchedSubCount}/{scoreSummary.tfTotalSubCount} ý Đúng/Sai
+            </p>
+          )}
 
           {mode === 'exam' && (
             <div className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3.5 py-1 text-xs font-semibold text-slate-600 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300">
@@ -1778,8 +1984,15 @@ export const QuizPage: React.FC = () => {
             Chi tiết đáp án & giải thích
           </h2>
           {sessionQuestions.map((q, idx) => {
+            const isTf = isTrueFalseQuestion(q);
             const selectedOrig = answers[q.id];
-            const isCorrect = selectedOrig === q.correct_index;
+            const tfPicked = normalizeTrueFalseSelection(tfAnswers[q.id]);
+            const tfExpected = getNormalizedTrueFalseAnswers(q);
+            const evalRes = evaluateQuestionResult(q, {
+              selectedIndex: selectedOrig ?? null,
+              tfSelected: tfPicked,
+            });
+            const isCorrect = evalRes.isFullyCorrect;
             const trimmedPassage = q.passage?.trim() || '';
             const prevPassage = idx > 0 ? sessionQuestions[idx - 1].passage?.trim() || '' : '';
             const showGroupPassage = Boolean(trimmedPassage) && trimmedPassage !== prevPassage;
@@ -1813,7 +2026,9 @@ export const QuizPage: React.FC = () => {
                   className={`rounded-2xl border bg-white p-5 dark:bg-slate-900 ${
                     isCorrect
                       ? 'border-emerald-200 dark:border-emerald-900/60'
-                      : 'border-rose-200 dark:border-rose-900/60'
+                      : isTf && evalRes.matchedSubCount > 0
+                        ? 'border-amber-200 dark:border-amber-900/60'
+                        : 'border-rose-200 dark:border-rose-900/60'
                   }`}
                 >
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
@@ -1826,6 +2041,11 @@ export const QuizPage: React.FC = () => {
                       )}
                       Câu {idx + 1}
                     </span>
+                    {isTf && (
+                      <span className="rounded-lg bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+                        Đúng/Sai (4×)
+                      </span>
+                    )}
                     <DifficultyBadge difficulty={q.difficulty} compact />
                   </div>
                   <div className="flex items-center gap-2">
@@ -1833,10 +2053,18 @@ export const QuizPage: React.FC = () => {
                       className={`rounded-lg px-2 py-0.5 text-[11px] font-bold ${
                         isCorrect
                           ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
-                          : 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
+                          : isTf && evalRes.matchedSubCount > 0
+                            ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
+                            : 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
                       }`}
                     >
-                      {isCorrect ? 'Chính xác' : selectedOrig === undefined ? 'Bỏ trống' : 'Chưa đúng'}
+                      {isTf
+                        ? `Đúng ${evalRes.matchedSubCount}/4 ý • ${evalRes.earnedWeight}/${evalRes.maxWeight} trọng số (${Math.round(evalRes.earnedRatio * 100)}%)`
+                        : isCorrect
+                          ? 'Chính xác'
+                          : selectedOrig === undefined
+                            ? 'Bỏ trống'
+                            : 'Chưa đúng'}
                     </span>
                     {user && (
                       <button
@@ -1859,28 +2087,70 @@ export const QuizPage: React.FC = () => {
                   <MathChemRenderer content={q.content} />
                 </div>
 
-                <div className="grid gap-2 sm:grid-cols-2">
-                  {q.optionOrder.map((origIdx, dispIdx) => {
-                    const isRightOpt = origIdx === q.correct_index;
-                    const isPicked = origIdx === selectedOrig;
-                    let cls =
-                      'border-slate-200 bg-slate-50/50 dark:border-slate-800 dark:bg-slate-950/50';
-                    if (isRightOpt) {
-                      cls =
-                        'border-emerald-500 bg-emerald-50 text-emerald-950 dark:bg-emerald-950/40 dark:text-emerald-100';
-                    } else if (isPicked) {
-                      cls =
-                        'border-rose-500 bg-rose-50 text-rose-950 dark:bg-rose-950/40 dark:text-rose-100';
-                    }
+                {isTf ? (
+                  <div className="space-y-2">
+                    {q.options.map((opt, subIdx) => {
+                      const expectedVal = tfExpected[subIdx];
+                      const userVal = tfPicked[subIdx];
+                      const subCorrect = userVal !== null && userVal === expectedVal;
+                      const subMissed = userVal === null;
+                      return (
+                        <div
+                          key={subIdx}
+                          className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3 text-sm ${
+                            subCorrect
+                              ? 'border-emerald-300 bg-emerald-50/70 dark:border-emerald-800/70 dark:bg-emerald-950/30'
+                              : 'border-rose-300 bg-rose-50/60 dark:border-rose-800/70 dark:bg-rose-950/30'
+                          }`}
+                        >
+                          <div className="min-w-0 flex-1 leading-relaxed">
+                            <strong className="mr-1.5">{TRUE_FALSE_SUB_LABELS[subIdx]})</strong>
+                            <MathChemRenderer content={opt} inline />
+                          </div>
+                          <div className="flex shrink-0 items-center gap-2 text-xs font-bold">
+                            <span
+                              className={`rounded-lg px-2 py-0.5 ${
+                                subCorrect
+                                  ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-200'
+                                  : 'bg-rose-100 text-rose-800 dark:bg-rose-900/60 dark:text-rose-200'
+                              }`}
+                            >
+                              Bạn chọn: {subMissed ? 'Bỏ trống' : userVal ? 'Đúng' : 'Sai'}
+                            </span>
+                            {!subCorrect && (
+                              <span className="rounded-lg bg-emerald-600 px-2 py-0.5 text-white">
+                                Đáp án: {expectedVal ? 'Đúng' : 'Sai'}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {q.optionOrder.map((origIdx, dispIdx) => {
+                      const isRightOpt = origIdx === q.correct_index;
+                      const isPicked = origIdx === selectedOrig;
+                      let cls =
+                        'border-slate-200 bg-slate-50/50 dark:border-slate-800 dark:bg-slate-950/50';
+                      if (isRightOpt) {
+                        cls =
+                          'border-emerald-500 bg-emerald-50 text-emerald-950 dark:bg-emerald-950/40 dark:text-emerald-100';
+                      } else if (isPicked) {
+                        cls =
+                          'border-rose-500 bg-rose-50 text-rose-950 dark:bg-rose-950/40 dark:text-rose-100';
+                      }
 
-                    return (
-                      <div key={dispIdx} className={`cambridge-option min-w-0 rounded-xl border p-3.5 text-sm leading-relaxed ${cls}`}>
-                        <strong className="mr-1.5">{String.fromCharCode(65 + dispIdx)}.</strong>
-                        <MathChemRenderer content={q.options[origIdx]} inline />
-                      </div>
-                    );
-                  })}
-                </div>
+                      return (
+                        <div key={dispIdx} className={`cambridge-option min-w-0 rounded-xl border p-3.5 text-sm leading-relaxed ${cls}`}>
+                          <strong className="mr-1.5">{String.fromCharCode(65 + dispIdx)}.</strong>
+                          <MathChemRenderer content={q.options[origIdx]} inline />
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
 
                 {q.explanation && (
                   <div className="cambridge-explanation mt-3 rounded-xl bg-slate-50 p-4 text-sm leading-relaxed text-slate-700 dark:bg-slate-950 dark:text-slate-300">
@@ -1899,12 +2169,27 @@ export const QuizPage: React.FC = () => {
 
   // ==================== RUNNING QUIZ SCREEN ====================
   const activeQ = sessionQuestions[currentIndex];
+  const activeIsTf = isTrueFalseQuestion(activeQ);
   const selectedOrig = answers[activeQ.id];
-  const showInstantFeedback = mode === 'study' && selectedOrig !== undefined;
-  const answeredCount = Object.keys(answers).length;
+  const activeTfPicked = normalizeTrueFalseSelection(tfAnswers[activeQ.id]);
+  const activeTfExpected = getNormalizedTrueFalseAnswers(activeQ);
+  const activeEval = evaluateQuestionResult(activeQ, {
+    selectedIndex: selectedOrig ?? null,
+    tfSelected: activeTfPicked,
+  });
+  const showInstantFeedback = activeIsTf
+    ? mode === 'study' && Boolean(checkedTfMap[activeQ.id])
+    : mode === 'study' && selectedOrig !== undefined;
+
+  const isQuestionComplete = (q: PreparedQuestion) =>
+    isTrueFalseQuestion(q)
+      ? normalizeTrueFalseSelection(tfAnswers[q.id]).every((v) => v !== null)
+      : answers[q.id] !== undefined;
+
+  const answeredCount = sessionQuestions.filter(isQuestionComplete).length;
   const unansweredCount = sessionQuestions.length - answeredCount;
   const flaggedCount = sessionQuestions.filter((q) => flagged[q.id]).length;
-  const firstUnansweredIdx = sessionQuestions.findIndex((q) => answers[q.id] === undefined);
+  const firstUnansweredIdx = sessionQuestions.findIndex((q) => !isQuestionComplete(q));
   const firstFlaggedIdx = sessionQuestions.findIndex((q) => flagged[q.id]);
 
   const handleReviewFromModal = () => {
@@ -1927,6 +2212,11 @@ export const QuizPage: React.FC = () => {
                 <span className="cambridge-label rounded-lg bg-indigo-50 px-3 py-1 text-xs font-extrabold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
                   Câu {currentIndex + 1} / {sessionQuestions.length}
                 </span>
+                {activeIsTf && (
+                  <span className="rounded-lg bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+                    Đúng/Sai 4 ý (4×)
+                  </span>
+                )}
                 {mode !== 'exam' && <DifficultyBadge difficulty={activeQ.difficulty} />}
               </div>
 
@@ -1975,49 +2265,144 @@ export const QuizPage: React.FC = () => {
               />
             </div>
 
-            <div className="space-y-3">
-              {activeQ.optionOrder.map((origIdx, dispIdx) => {
-                const isSelected = selectedOrig === origIdx;
-                const isRight = origIdx === activeQ.correct_index;
+            {activeIsTf ? (
+              <div className="space-y-3">
+                {activeQ.options.map((stmt, subIdx) => {
+                  const pickedVal = activeTfPicked[subIdx];
+                  const expectedVal = activeTfExpected[subIdx];
+                  const subRight = showInstantFeedback && pickedVal !== null && pickedVal === expectedVal;
 
-                let cardStyle =
-                  'border-slate-200 bg-white hover:border-indigo-400 hover:bg-indigo-50/30 dark:border-slate-800 dark:bg-slate-950 dark:hover:border-indigo-500';
-                if (showInstantFeedback) {
-                  if (isRight) {
-                    cardStyle =
-                      'border-emerald-500 bg-emerald-50 text-emerald-950 dark:bg-emerald-950/40 dark:text-emerald-100';
-                  } else if (isSelected) {
-                    cardStyle =
-                      'border-rose-500 bg-rose-50 text-rose-950 dark:bg-rose-950/40 dark:text-rose-100';
-                  }
-                } else if (isSelected) {
-                  cardStyle =
-                    'border-indigo-600 bg-indigo-50/70 ring-1 ring-indigo-600 dark:border-indigo-500 dark:bg-indigo-950/40';
-                }
-
-                return (
-                  <button
-                    key={dispIdx}
-                    type="button"
-                    onClick={() => handleSelectOption(activeQ.id, origIdx)}
-                    className={`cambridge-option flex w-full items-start gap-3 rounded-2xl border p-4 text-left text-sm transition ${cardStyle}`}
-                  >
-                    <span
-                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-bold ${
-                        isSelected
-                          ? 'bg-indigo-600 text-white'
-                          : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                  return (
+                    <div
+                      key={subIdx}
+                      className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4 text-sm transition ${
+                        showInstantFeedback
+                          ? subRight
+                            ? 'border-emerald-400 bg-emerald-50/70 dark:border-emerald-700 dark:bg-emerald-950/30'
+                            : 'border-rose-400 bg-rose-50/60 dark:border-rose-700 dark:bg-rose-950/30'
+                          : pickedVal !== null
+                            ? 'border-indigo-300 bg-indigo-50/40 dark:border-indigo-700 dark:bg-indigo-950/25'
+                            : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950'
                       }`}
                     >
-                      {String.fromCharCode(65 + dispIdx)}
-                    </span>
-                    <div className="flex-1 pt-0.5">
-                      <MathChemRenderer content={activeQ.options[origIdx]} inline />
+                      <div className="min-w-0 flex-1 leading-relaxed text-slate-900 dark:text-slate-100">
+                        <strong className="mr-1.5 text-indigo-700 dark:text-indigo-300">
+                          {TRUE_FALSE_SUB_LABELS[subIdx]})
+                        </strong>
+                        <MathChemRenderer content={stmt} inline />
+                        {showInstantFeedback && !subRight && (
+                          <span className="ml-2 inline-block rounded-md bg-emerald-600 px-2 py-0.5 text-[11px] font-bold text-white">
+                            Đáp án: {expectedVal ? 'Đúng' : 'Sai'}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="inline-flex shrink-0 overflow-hidden rounded-xl border border-slate-200 text-xs font-bold dark:border-slate-700">
+                        {[
+                          { val: true, label: 'Đúng' },
+                          { val: false, label: 'Sai' },
+                        ].map((btn) => {
+                          const isBtnSelected = pickedVal === btn.val;
+                          let cls =
+                            'bg-slate-50 text-slate-600 hover:bg-slate-100 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800';
+                          if (showInstantFeedback) {
+                            if (expectedVal === btn.val) {
+                              cls = 'bg-emerald-600 text-white';
+                            } else if (isBtnSelected) {
+                              cls = 'bg-rose-600 text-white';
+                            }
+                          } else if (isBtnSelected) {
+                            cls =
+                              btn.val === true
+                                ? 'bg-emerald-600 text-white'
+                                : 'bg-rose-600 text-white';
+                          }
+                          return (
+                            <button
+                              key={btn.label}
+                              type="button"
+                              disabled={showInstantFeedback}
+                              onClick={() => handleSelectTrueFalseSub(activeQ.id, subIdx, btn.val)}
+                              className={`px-3.5 py-2 transition disabled:cursor-default ${cls}`}
+                            >
+                              {btn.label}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
-                  </button>
-                );
-              })}
-            </div>
+                  );
+                })}
+
+                {mode === 'study' && !showInstantFeedback && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <span className="text-xs text-slate-500 dark:text-slate-400">
+                      Chọn Đúng hoặc Sai cho cả 4 ý a–d rồi kiểm tra để xem điểm bậc thang &amp; giải thích.
+                    </span>
+                    <button
+                      type="button"
+                      disabled={!activeEval.isAnsweredAny}
+                      onClick={() => handleCheckTrueFalseQuestion(activeQ.id)}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-indigo-700 disabled:opacity-50"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      Kiểm tra câu này
+                    </button>
+                  </div>
+                )}
+
+                {showInstantFeedback && (
+                  <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2 text-xs font-bold text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-200">
+                    Kết quả câu này: Đúng {activeEval.matchedSubCount}/4 ý • {activeEval.earnedWeight}/
+                    {activeEval.maxWeight} trọng số ({Math.round(activeEval.earnedRatio * 100)}%)
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {activeQ.optionOrder.map((origIdx, dispIdx) => {
+                  const isSelected = selectedOrig === origIdx;
+                  const isRight = origIdx === activeQ.correct_index;
+
+                  let cardStyle =
+                    'border-slate-200 bg-white hover:border-indigo-400 hover:bg-indigo-50/30 dark:border-slate-800 dark:bg-slate-950 dark:hover:border-indigo-500';
+                  if (showInstantFeedback) {
+                    if (isRight) {
+                      cardStyle =
+                        'border-emerald-500 bg-emerald-50 text-emerald-950 dark:bg-emerald-950/40 dark:text-emerald-100';
+                    } else if (isSelected) {
+                      cardStyle =
+                        'border-rose-500 bg-rose-50 text-rose-950 dark:bg-rose-950/40 dark:text-rose-100';
+                    }
+                  } else if (isSelected) {
+                    cardStyle =
+                      'border-indigo-600 bg-indigo-50/70 ring-1 ring-indigo-600 dark:border-indigo-500 dark:bg-indigo-950/40';
+                  }
+
+                  return (
+                    <button
+                      key={dispIdx}
+                      type="button"
+                      onClick={() => handleSelectOption(activeQ.id, origIdx)}
+                      className={`cambridge-option flex w-full items-start gap-3 rounded-2xl border p-4 text-left text-sm transition ${cardStyle}`}
+                    >
+                      <span
+                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-bold ${
+                          isSelected
+                            ? 'bg-indigo-600 text-white'
+                            : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                        }`}
+                      >
+                        {String.fromCharCode(65 + dispIdx)}
+                      </span>
+                      <div className="flex-1 pt-0.5">
+                        <MathChemRenderer content={activeQ.options[origIdx]} inline />
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
 
             {showInstantFeedback && activeQ.explanation && (
               <div className="cambridge-explanation mt-5 rounded-2xl border border-indigo-200 bg-indigo-50/60 p-4 text-sm leading-relaxed text-slate-800 dark:border-indigo-900/60 dark:bg-indigo-950/30 dark:text-slate-200">
@@ -2060,7 +2445,11 @@ export const QuizPage: React.FC = () => {
             </div>
             <div className="mt-3 hidden items-center justify-between gap-2 text-[11px] text-slate-400 md:flex dark:text-slate-500">
               <span>Bôi đen đề để highlight • Chuột phải vào highlight để xóa</span>
-              <span>Phím tắt: A-D / 1-4 chọn đáp án • ← → chuyển câu</span>
+              <span>
+                {activeIsTf
+                  ? 'Phím tắt: ← → chuyển câu'
+                  : 'Phím tắt: A-D / 1-4 chọn đáp án • ← → chuyển câu'}
+              </span>
             </div>
           </div>
   );
@@ -2083,18 +2472,32 @@ export const QuizPage: React.FC = () => {
       >
         {sessionQuestions.map((q, idx) => {
           const isCurr = idx === currentIndex;
-          const isDone = answers[q.id] !== undefined;
+          const isTf = isTrueFalseQuestion(q);
+          const isDone = isQuestionComplete(q);
+          const isPartialTf =
+            isTf && !isDone && normalizeTrueFalseSelection(tfAnswers[q.id]).some((v) => v !== null);
+          const isStudyChecked = mode === 'study' && (isTf ? Boolean(checkedTfMap[q.id]) : isDone);
+          const evalRes = isStudyChecked
+            ? evaluateQuestionResult(q, {
+                selectedIndex: answers[q.id] ?? null,
+                tfSelected: tfAnswers[q.id] ?? null,
+              })
+            : null;
           const isFlag = Boolean(flagged[q.id]);
 
           let btnCls =
             'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300';
-          if (mode === 'study' && isDone) {
-            btnCls =
-              answers[q.id] === q.correct_index
-                ? 'border-emerald-500 bg-emerald-500 text-white'
+          if (evalRes) {
+            btnCls = evalRes.isFullyCorrect
+              ? 'border-emerald-500 bg-emerald-500 text-white'
+              : isTf && evalRes.matchedSubCount > 0
+                ? 'border-amber-500 bg-amber-500 text-white'
                 : 'border-rose-500 bg-rose-500 text-white';
           } else if (isDone) {
             btnCls = 'border-indigo-600 bg-indigo-600 text-white';
+          } else if (isPartialTf) {
+            btnCls =
+              'border-indigo-400 bg-indigo-100 text-indigo-800 dark:border-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-200';
           }
           if (isCurr) {
             btnCls += ' ring-2 ring-offset-2 ring-indigo-500 dark:ring-offset-slate-900';

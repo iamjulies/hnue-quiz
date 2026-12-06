@@ -394,6 +394,15 @@ export const OmrScanPage: React.FC = () => {
         }
         const loadedQuiz = qRes.data as Quiz;
         const loadedQuestions = (qsRes.data as Question[]) ?? [];
+        if (loadedQuestions.some((q) => q.question_type === 'true_false')) {
+          setSelectedQuiz(null);
+          setQuestions([]);
+          setPrintQrUrl('');
+          setQuizLoadError(
+            'Phiếu tô OMR hiện chỉ hỗ trợ bộ đề 100% câu hỏi 4 lựa chọn (A–D). Bộ đề này có câu Đúng/Sai 4 ý nên vui lòng làm trực tiếp trên web hoặc xuất PDF.',
+          );
+          return null;
+        }
         setSelectedQuiz(loadedQuiz);
         setQuestions(loadedQuestions);
         setPrintQrUrl('');

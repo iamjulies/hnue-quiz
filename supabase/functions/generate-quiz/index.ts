@@ -20,10 +20,12 @@ const RESPONSE_SCHEMA = {
       items: {
         type: "OBJECT",
         properties: {
+          question_type: { type: "STRING", enum: ["mcq", "true_false"] },
           passage: { type: "STRING" },
           content: { type: "STRING" },
           options: { type: "ARRAY", items: { type: "STRING" } },
           correct_index: { type: "INTEGER" },
+          tf_answers: { type: "ARRAY", items: { type: "BOOLEAN" } },
           explanation: { type: "STRING" },
           difficulty: { type: "STRING", enum: ["easy", "medium", "hard"] },
         },
@@ -502,6 +504,11 @@ Deno.serve(async (req: Request) => {
     const sanitizedParts = sanitizeEnglishParts(body.englishParts);
     const partsTotal = getEnglishPartsTotal(sanitizedParts);
     const count = Math.min(40, Math.max(3, Number(body.questionCount || 10)));
+    const rawFormat = String(body.quizFormat || "mcq_only");
+    const quizFormat =
+      rawFormat === "true_false_only" || rawFormat === "mixed_gdpt_2025" ? rawFormat : "mcq_only";
+    const reqMcqCount = Math.min(40, Math.max(1, Number(body.mcqCount || 12)));
+    const reqTfCount = Math.min(20, Math.max(1, Number(body.trueFalseCount || 2)));
     const difficulty = String(body.difficulty || "mixed");
     const rawFocus = String(body.englishFocus || "mixed_pet");
     const englishFocus: EnglishFocus =
@@ -542,9 +549,41 @@ Deno.serve(async (req: Request) => {
       courseCode,
       topic,
     });
-    const effectiveCount = profile === "english" && partsTotal > 0 ? Math.min(90, partsTotal) : count;
+    const resolvedFormat =
+      profile === "english" || quizFormat === "mcq_only"
+        ? {
+            format: "mcq_only" as const,
+            mcqCount: profile === "english" && partsTotal > 0 ? Math.min(90, partsTotal) : count,
+            trueFalseCount: 0,
+            totalCount: profile === "english" && partsTotal > 0 ? Math.min(90, partsTotal) : count,
+          }
+        : quizFormat === "true_false_only"
+          ? {
+              format: "true_false_only" as const,
+              mcqCount: 0,
+              trueFalseCount: Math.min(25, Math.max(1, Number(body.trueFalseCount || count))),
+              totalCount: Math.min(25, Math.max(1, Number(body.trueFalseCount || count))),
+            }
+          : {
+              format: "mixed_gdpt_2025" as const,
+              mcqCount: reqMcqCount,
+              trueFalseCount: reqTfCount,
+              totalCount: reqMcqCount + reqTfCount,
+            };
+    const effectiveCount = resolvedFormat.totalCount;
     const englishBreakdown =
       profile === "english" && partsTotal > 0 ? buildEnglishPartsSummary(sanitizedParts) : "";
+
+    const trueFalseRules = [
+      "QUY TẮC RA CÂU HỎI TRẮC NGHIỆM ĐÚNG / SAI 4 Ý (a, b, c, d — CHUẨN GDPT 2025, BẮT BUỘC):",
+      "- Gán \"question_type\": \"true_false\" và \"correct_index\": 0.",
+      "- Trường \"content\" nêu MỘT ngữ cảnh, giả thiết, số liệu hoặc tình huống chung thống nhất (có thể đặt đoạn văn/bảng dữ kiện dài trong \"passage\") để cả 4 ý bám cùng một mạch kiến thức.",
+      "- Trường \"options\" chứa ĐÚNG 4 mệnh đề khẳng định độc lập tương ứng với 4 ý a, b, c, d (TUYỆT ĐỐI KHÔNG viết tiền tố \"a) \", \"b) \", \"c) \", \"d) \" hay \"A. \" ở đầu chuỗi trong \"options\").",
+      "- Sắp xếp 4 ý tăng dần mức độ tư duy: ý 1 (a) Nhận biết -> ý 2 (b) Thông hiểu -> ý 3 (c) Vận dụng -> ý 4 (d) Vận dụng cao.",
+      "- Mỗi ý là một phát biểu đơn trị (hoàn toàn Đúng hoặc hoàn toàn Sai), độc lập về mặt logic (KHÔNG phụ thuộc kiểu suy ra đáp án từ ý khác, KHÔNG phủ định chéo làm lộ đáp án).",
+      "- Trường \"tf_answers\" là mảng đúng 4 giá trị boolean [true/false, true/false, true/false, true/false] khớp thứ tự với 4 ý trong \"options\"; phân bố cân bằng ngẫu nhiên Đúng/Sai.",
+      "- Trong \"explanation\", giải thích rõ từng ý theo 4 dòng bắt đầu bằng \"a) Đúng — ...\", \"b) Sai — ...\", \"c) ...\", \"d) ...\".",
+    ];
 
     const coreRules =
       profile === "english"
@@ -558,12 +597,17 @@ Deno.serve(async (req: Request) => {
             "- KHÔNG chèn thẻ trích dẫn nguồn dạng [cite...], [cite_start], [cite_end] vào câu hỏi, đoạn văn, phương án hay giải thích.",
           ]
         : [
-            "QUY TẮC CỐT LÕI CHỐNG ĐOÁN MÒ & CHUẨN SƯ PHẠM (BẮT BUỘC):",
-            "- Cả 4 phương án A, B, C, D phải có độ dài, văn phong và cấu trúc tương đương nhau (chênh lệch ≤ 20–30%); không nhồi lời giải thích hay mệnh đề phụ chứng minh vào đáp án đúng.",
-            "- CẤM TUYỆT ĐỐI phương án gộp/phụ thuộc thứ tự (\"Tất cả đều đúng\", \"Tất cả đều sai\", \"Cả A và B đều đúng\"); không lạm dụng từ tuyệt đối (\"luôn luôn\", \"tất cả\", \"duy nhất\", \"không bao giờ\"); không copy nguyên văn cụm từ khóa ở câu dẫn vào riêng đáp án đúng.",
-            "- Câu hỏi có ≥ 2 vế/yếu tố ưu tiên thiết kế 4 phương án đối xứng 2x2 (VD: tăng–tăng, tăng–giảm, giảm–tăng, giảm–giảm). Câu tổng hợp có thể xen kẽ tối đa ~20% dạng 4 nhận định (1)–(4) vừa sức chuẩn Bộ GD&ĐT. Câu tính toán giữ cùng định dạng/đơn vị/số chữ số thập phân ở cả 4 phương án.",
-            "- TRÌNH BÀY CÂU HỎI NHIỀU Ý / NHIỀU CÔNG THỨC (BẮT BUỘC): Với câu hỏi có nhiều phát biểu (1)–(4), a)–d) hoặc nhiều công thức/dữ kiện/phương trình, BẮT BUỘC dùng \\n\\n tách riêng câu dẫn, đặt MỖI phát biểu hoặc công thức trên một dòng riêng (dùng \\n), và tách câu hỏi chốt (VD: \"Số phát biểu đúng là:\", \"Các nhận định đúng gồm:\") xuống dòng cuối; tuyệt đối KHÔNG viết dính thành 1 đoạn.",
-            "- Phân bố ngẫu nhiên correct_index đều giữa 0, 1, 2, 3; KHÔNG ghi tiền tố A. B. C. D. trong options; giải thích chi tiết trong explanation.",
+            ...(resolvedFormat.format !== "true_false_only"
+              ? [
+                  "QUY TẮC CỐT LÕI CHO CÂU 4 LỰA CHỌN (\"question_type\": \"mcq\"):",
+                  "- Cả 4 phương án A, B, C, D phải có độ dài, văn phong và cấu trúc tương đương nhau (chênh lệch ≤ 20–30%); không nhồi lời giải thích hay mệnh đề phụ chứng minh vào đáp án đúng.",
+                  "- CẤM TUYỆT ĐỐI phương án gộp/phụ thuộc thứ tự (\"Tất cả đều đúng\", \"Tất cả đều sai\", \"Cả A và B đều đúng\"); không lạm dụng từ tuyệt đối (\"luôn luôn\", \"tất cả\", \"duy nhất\", \"không bao giờ\"); không copy nguyên văn cụm từ khóa ở câu dẫn vào riêng đáp án đúng.",
+                  "- Câu hỏi có ≥ 2 vế/yếu tố ưu tiên thiết kế 4 phương án đối xứng 2x2 (VD: tăng–tăng, tăng–giảm, giảm–tăng, giảm–giảm). Câu tính toán giữ cùng định dạng/đơn vị/số chữ số thập phân ở cả 4 phương án.",
+                  "- TRÌNH BÀY CÂU HỎI NHIỀU Ý / NHIỀU CÔNG THỨC (BẮT BUỘC): Với câu hỏi có nhiều phát biểu (1)–(4) hoặc nhiều công thức/phương trình, BẮT BUỘC dùng \\n\\n tách riêng câu dẫn, đặt MỖI phát biểu trên một dòng riêng (dùng \\n), và tách câu hỏi chốt xuống dòng cuối.",
+                  "- Phân bố ngẫu nhiên correct_index đều giữa 0, 1, 2, 3; KHÔNG ghi tiền tố A. B. C. D. trong options; giải thích chi tiết trong explanation.",
+                ]
+              : []),
+            ...(resolvedFormat.format !== "mcq_only" ? trueFalseRules : []),
             "- KHÔNG chèn thẻ trích dẫn nguồn dạng [cite...], [cite_start], [cite_end] vào câu hỏi, đoạn văn, phương án hay giải thích.",
           ];
 
@@ -591,7 +635,11 @@ Deno.serve(async (req: Request) => {
               ? englishBreakdown
                 ? `Hãy biên soạn đúng ${effectiveCount} câu hỏi trắc nghiệm khách quan (4 phương án A, B, C, D, chỉ 1 đáp án đúng theo form Cambridge B1 Preliminary PET) gồm: ${englishBreakdown}.`
                 : `Hãy biên soạn đúng ${effectiveCount} câu hỏi trắc nghiệm khách quan (4 phương án A, B, C, D, chỉ 1 đáp án đúng) theo form Cambridge B1 Preliminary (PET).`
-              : `Hãy biên soạn đúng ${effectiveCount} câu hỏi trắc nghiệm khách quan (4 phương án A, B, C, D, chỉ 1 đáp án đúng) bằng tiếng Việt học thuật chuẩn xác.`,
+              : resolvedFormat.format === "true_false_only"
+                ? `Hãy biên soạn đúng ${resolvedFormat.trueFalseCount} câu hỏi TRẮC NGHIỆM ĐÚNG / SAI (chuẩn GDPT 2025, mỗi câu gồm 1 câu dẫn ngữ cảnh và 4 ý độc lập a, b, c, d) bằng tiếng Việt học thuật chuẩn xác.`
+                : resolvedFormat.format === "mixed_gdpt_2025"
+                  ? `Hãy biên soạn đề thi kết hợp chuẩn GDPT 2025 gồm ĐÚNG ${effectiveCount} CÂU theo thứ tự bắt buộc: trước tiên là ${resolvedFormat.mcqCount} câu Phần I ("question_type": "mcq" — 4 lựa chọn A, B, C, D), ngay sau đó là ${resolvedFormat.trueFalseCount} câu Phần II ("question_type": "true_false" — Đúng/Sai 4 ý a, b, c, d).`
+                  : `Hãy biên soạn đúng ${effectiveCount} câu hỏi trắc nghiệm khách quan (4 phương án A, B, C, D, chỉ 1 đáp án đúng, "question_type": "mcq") bằng tiếng Việt học thuật chuẩn xác.`,
             topic ? `Chủ đề trọng tâm: ${topic}.` : "",
             buildDifficultyPromptLine(difficulty, effectiveCount),
             hasSource
