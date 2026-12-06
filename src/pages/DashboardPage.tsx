@@ -19,6 +19,7 @@ import {
   LayoutDashboard,
   LogIn,
   Mail,
+  Play,
   Plus,
   RotateCcw,
   Star,
@@ -38,6 +39,7 @@ import {
   getGuestAttempts,
   guestRecordsToAttempts,
   loadGuestWrongItems,
+  markGuestQuestionMastered,
 } from '../lib/guestStorage';
 import { formatProfileAffiliation } from '../lib/profile';
 import type { Attempt, Question, Quiz } from '../types/database';
@@ -46,11 +48,15 @@ import { FollowListModal } from '../components/FollowListModal';
 import { SettingsModal } from '../components/SettingsModal';
 import { StudyOverviewCards, StudyTrendAndCourses } from '../components/StudyStatsSection';
 import { UserAvatar } from '../components/UserAvatar';
+import { WrongBankPractice } from '../components/WrongBankPractice';
 
 interface WrongQuestionItem {
   question: Question;
   quizTitle: string;
   quizId: string;
+  courseId?: string | null;
+  courseCode?: string;
+  courseName?: string;
 }
 
 function formatDuration(sec: number): string {
@@ -99,6 +105,9 @@ export const DashboardPage: React.FC = () => {
     user ? !initialDashboardCache : true,
   );
   const [revealedIds, setRevealedIds] = useState<Record<string, number>>({});
+  const [wrongCourseFilter, setWrongCourseFilter] = useState<string>('all');
+  const [wrongPracticeLimit, setWrongPracticeLimit] = useState<'20' | '30' | 'all'>('30');
+  const [practicingWrongItems, setPracticingWrongItems] = useState<WrongQuestionItem[] | null>(null);
   const [editProfileOpen, setEditProfileOpen] = useState(false);
 
   useEffect(() => {
@@ -165,7 +174,9 @@ export const DashboardPage: React.FC = () => {
           .order('created_at', { ascending: false }),
         supabase
           .from('attempt_answers')
-          .select('question_id, is_correct, created_at, question:questions(*, quiz:quizzes(id, title))')
+          .select(
+            'question_id, is_correct, created_at, question:questions(*, quiz:quizzes(id, title, course:courses(id, code, name)))',
+          )
           .order('created_at', { ascending: false })
           .limit(200),
         supabase
@@ -216,13 +227,29 @@ export const DashboardPage: React.FC = () => {
       if (ansRes.data) {
         const latestByQuestion = new Map<
           string,
-          { isCorrect: boolean; question: Question; quizTitle: string; quizId: string }
+          {
+            isCorrect: boolean;
+            question: Question;
+            quizTitle: string;
+            quizId: string;
+            courseId?: string | null;
+            courseCode?: string;
+            courseName?: string;
+          }
         >();
 
         for (const row of ansRes.data as unknown as Array<{
           question_id: string;
           is_correct: boolean;
-          question: (Question & { quiz?: { id: string; title: string } }) | null;
+          question:
+            | (Question & {
+                quiz?: {
+                  id: string;
+                  title: string;
+                  course?: { id: string; code: string; name: string } | null;
+                };
+              })
+            | null;
         }>) {
           if (!latestByQuestion.has(row.question_id) && row.question) {
             latestByQuestion.set(row.question_id, {
@@ -230,6 +257,9 @@ export const DashboardPage: React.FC = () => {
               question: row.question,
               quizTitle: row.question.quiz?.title || 'Bộ đề trắc nghiệm',
               quizId: row.question.quiz?.id || row.question.quiz_id,
+              courseId: row.question.quiz?.course?.id ?? null,
+              courseCode: row.question.quiz?.course?.code,
+              courseName: row.question.quiz?.course?.name,
             });
           }
         }
@@ -240,6 +270,9 @@ export const DashboardPage: React.FC = () => {
               question: val.question,
               quizTitle: val.quizTitle,
               quizId: val.quizId,
+              courseId: val.courseId,
+              courseCode: val.courseCode,
+              courseName: val.courseName,
             });
           }
         });
@@ -308,6 +341,46 @@ export const DashboardPage: React.FC = () => {
       void fetchBookmarkedQuizzes(user?.id).then(setBookmarkedQuizzes).catch(() => {});
     }
   };
+
+  const handleMasteredWrongQuestion = async (questionId: string) => {
+    setWrongItems((prev) => prev.filter((item) => item.question.id !== questionId));
+    if (user) {
+      await supabase
+        .from('attempt_answers')
+        .delete()
+        .eq('question_id', questionId)
+        .eq('is_correct', false);
+      invalidateCache('dashboard:');
+    } else {
+      markGuestQuestionMastered(questionId);
+    }
+  };
+
+  const wrongCourseOptions = useMemo(() => {
+    const map = new Map<string, { id: string; label: string; count: number }>();
+    for (const item of wrongItems) {
+      if (!item.courseId && !item.courseName) continue;
+      const id = item.courseId || item.courseName || 'other';
+      const label = item.courseCode
+        ? `${item.courseCode} — ${item.courseName || ''}`
+        : item.courseName || 'Học phần';
+      const existing = map.get(id);
+      if (existing) existing.count += 1;
+      else map.set(id, { id, label, count: 1 });
+    }
+    return Array.from(map.values()).sort((a, b) => b.count - a.count);
+  }, [wrongItems]);
+
+  const filteredWrongItems = useMemo(() => {
+    if (wrongCourseFilter === 'all') return wrongItems;
+    return wrongItems.filter((item) => (item.courseId || item.courseName || 'other') === wrongCourseFilter);
+  }, [wrongItems, wrongCourseFilter]);
+
+  const wrongPracticePool = useMemo(() => {
+    if (wrongPracticeLimit === 'all') return filteredWrongItems;
+    const cap = wrongPracticeLimit === '20' ? 20 : 30;
+    return filteredWrongItems.slice(0, cap);
+  }, [filteredWrongItems, wrongPracticeLimit]);
 
   const stats = useMemo(() => {
     const totalAttempts = attempts.length;
@@ -815,7 +888,13 @@ export const DashboardPage: React.FC = () => {
           </div>
         ) : tab === 'mistakes' ? (
           <div className="space-y-4">
-            {wrongItems.length === 0 ? (
+            {practicingWrongItems ? (
+              <WrongBankPractice
+                items={practicingWrongItems}
+                onMastered={handleMasteredWrongQuestion}
+                onClose={() => setPracticingWrongItems(null)}
+              />
+            ) : wrongItems.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center dark:border-slate-800 dark:bg-slate-900">
                 <CheckCircle2 className="mx-auto mb-2 h-8 w-8 text-emerald-500" />
                 <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
@@ -823,68 +902,121 @@ export const DashboardPage: React.FC = () => {
                 </p>
               </div>
             ) : (
-              wrongItems.map(({ question, quizTitle, quizId }) => {
-                const picked = revealedIds[question.id];
-                return (
-                  <div
-                    key={question.id}
-                    className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"
-                  >
-                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <span className="font-bold text-amber-600 dark:text-amber-400">
-                        Từ đề: {quizTitle}
-                      </span>
-                      <Link
-                        to={`/quiz/${quizId}`}
-                        className="inline-flex items-center gap-1 font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
+              <>
+                {/* Practice launcher & filter bar */}
+                <div className="flex flex-col justify-between gap-3 rounded-2xl border border-indigo-200/80 bg-indigo-50/50 p-4 sm:flex-row sm:items-center dark:border-indigo-900/60 dark:bg-indigo-950/25">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    {wrongCourseOptions.length > 0 && (
+                      <select
+                        value={wrongCourseFilter}
+                        onChange={(e) => setWrongCourseFilter(e.target.value)}
+                        aria-label="Lọc câu sai theo học phần"
+                        className="w-full min-w-0 max-w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-indigo-500 sm:w-auto sm:max-w-xs dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                       >
-                        <RotateCcw className="h-3 w-3" /> Luyện lại trong đề
-                      </Link>
-                    </div>
+                        <option value="all">Tất cả học phần ({wrongItems.length} câu)</option>
+                        {wrongCourseOptions.map((opt) => (
+                          <option key={opt.id} value={opt.id}>
+                            {opt.label} ({opt.count})
+                          </option>
+                        ))}
+                      </select>
+                    )}
 
-                    <div className="mb-3 text-sm font-semibold text-slate-900 dark:text-white">
-                      <MathChemRenderer content={question.content} />
-                    </div>
-
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      {question.options.map((opt, idx) => {
-                        const isRevealed = picked !== undefined;
-                        const isCorrect = idx === question.correct_index;
-                        const isPicked = idx === picked;
-                        let cls =
-                          'border-slate-200 bg-slate-50 hover:border-indigo-400 dark:border-slate-800 dark:bg-slate-950';
-                        if (isRevealed) {
-                          if (isCorrect) {
-                            cls = 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40';
-                          } else if (isPicked) {
-                            cls = 'border-rose-500 bg-rose-50 dark:bg-rose-950/40';
-                          }
-                        }
-                        return (
-                          <button
-                            key={idx}
-                            type="button"
-                            onClick={() =>
-                              setRevealedIds((prev) => ({ ...prev, [question.id]: idx }))
-                            }
-                            className={`rounded-xl border p-3.5 text-left text-sm leading-relaxed transition ${cls}`}
-                          >
-                            <strong className="mr-1.5">{String.fromCharCode(65 + idx)}.</strong>
-                            <MathChemRenderer content={opt} inline />
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {picked !== undefined && question.explanation && (
-                      <div className="mt-3 rounded-xl bg-indigo-50/60 p-3.5 text-sm leading-relaxed text-slate-700 dark:bg-indigo-950/30 dark:text-slate-300">
-                        <strong>Giải thích: </strong>
-                        <MathChemRenderer content={question.explanation} />
-                      </div>
+                    {filteredWrongItems.length > 20 && (
+                      <select
+                        value={wrongPracticeLimit}
+                        onChange={(e) => setWrongPracticeLimit(e.target.value as '20' | '30' | 'all')}
+                        aria-label="Số câu ôn lại"
+                        className="min-w-0 max-w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                      >
+                        <option value="20">Tối đa 20 câu</option>
+                        <option value="30">Tối đa 30 câu</option>
+                        <option value="all">Tất cả ({filteredWrongItems.length} câu)</option>
+                      </select>
                     )}
                   </div>
-                );
-              })
+
+                  <button
+                    type="button"
+                    disabled={wrongPracticePool.length === 0}
+                    onClick={() => setPracticingWrongItems(wrongPracticePool)}
+                    className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-indigo-700 disabled:opacity-50"
+                  >
+                    <Play className="h-3.5 w-3.5" />
+                    Luyện lại {wrongPracticePool.length} câu hay sai
+                  </button>
+                </div>
+
+                {filteredWrongItems.map(({ question, quizTitle, quizId, courseCode }) => {
+                  const picked = revealedIds[question.id];
+                  return (
+                    <div
+                      key={question.id}
+                      className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"
+                    >
+                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div className="flex flex-wrap items-center gap-2">
+                          {courseCode && (
+                            <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+                              {courseCode}
+                            </span>
+                          )}
+                          <span className="font-bold text-amber-600 dark:text-amber-400">
+                            Từ đề: {quizTitle}
+                          </span>
+                        </div>
+                        <Link
+                          to={`/quiz/${quizId}`}
+                          className="inline-flex items-center gap-1 font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
+                        >
+                          <RotateCcw className="h-3 w-3" /> Luyện lại trong đề
+                        </Link>
+                      </div>
+
+                      <div className="mb-3 text-sm font-semibold text-slate-900 dark:text-white">
+                        <MathChemRenderer content={question.content} />
+                      </div>
+
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        {question.options.map((opt, idx) => {
+                          const isRevealed = picked !== undefined;
+                          const isCorrect = idx === question.correct_index;
+                          const isPicked = idx === picked;
+                          let cls =
+                            'border-slate-200 bg-slate-50 hover:border-indigo-400 dark:border-slate-800 dark:bg-slate-950';
+                          if (isRevealed) {
+                            if (isCorrect) {
+                              cls = 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40';
+                            } else if (isPicked) {
+                              cls = 'border-rose-500 bg-rose-50 dark:bg-rose-950/40';
+                            }
+                          }
+                          return (
+                            <button
+                              key={idx}
+                              type="button"
+                              onClick={() =>
+                                setRevealedIds((prev) => ({ ...prev, [question.id]: idx }))
+                              }
+                              className={`min-w-0 rounded-xl border p-3.5 text-left text-sm leading-relaxed transition ${cls}`}
+                            >
+                              <strong className="mr-1.5">{String.fromCharCode(65 + idx)}.</strong>
+                              <MathChemRenderer content={opt} inline />
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {picked !== undefined && question.explanation && (
+                        <div className="mt-3 rounded-xl bg-indigo-50/60 p-3.5 text-sm leading-relaxed text-slate-700 dark:bg-indigo-950/30 dark:text-slate-300">
+                          <strong>Giải thích: </strong>
+                          <MathChemRenderer content={question.explanation} />
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </>
             )}
           </div>
         ) : tab === 'saved' ? (

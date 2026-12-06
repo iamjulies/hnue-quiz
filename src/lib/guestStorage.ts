@@ -91,11 +91,21 @@ export function getGuestLatestWrongEntries(): Array<{
   question_id: string;
   quiz_id: string;
   quiz_title: string;
+  course_id?: string | null;
+  course_code?: string;
+  course_name?: string;
 }> {
   const attempts = getGuestAttempts();
   const latestByQuestion = new Map<
     string,
-    { is_correct: boolean; quiz_id: string; quiz_title: string }
+    {
+      is_correct: boolean;
+      quiz_id: string;
+      quiz_title: string;
+      course_id?: string | null;
+      course_code?: string;
+      course_name?: string;
+    }
   >();
 
   for (const att of attempts) {
@@ -105,18 +115,51 @@ export function getGuestLatestWrongEntries(): Array<{
           is_correct: ans.is_correct,
           quiz_id: att.quiz_id,
           quiz_title: att.quiz_title || 'Bộ đề trắc nghiệm',
+          course_id: att.course_id ?? null,
+          course_code: att.course_code,
+          course_name: att.course_name,
         });
       }
     }
   }
 
-  const list: Array<{ question_id: string; quiz_id: string; quiz_title: string }> = [];
+  const list: Array<{
+    question_id: string;
+    quiz_id: string;
+    quiz_title: string;
+    course_id?: string | null;
+    course_code?: string;
+    course_name?: string;
+  }> = [];
   latestByQuestion.forEach((val, question_id) => {
     if (!val.is_correct) {
-      list.push({ question_id, quiz_id: val.quiz_id, quiz_title: val.quiz_title });
+      list.push({
+        question_id,
+        quiz_id: val.quiz_id,
+        quiz_title: val.quiz_title,
+        course_id: val.course_id,
+        course_code: val.course_code,
+        course_name: val.course_name,
+      });
     }
   });
   return list;
+}
+
+/** Removes wrong answer entries for a question from guest localStorage once mastered in practice. */
+export function markGuestQuestionMastered(questionId: string): void {
+  try {
+    const existing = getGuestAttempts();
+    const updated = existing.map((att) => ({
+      ...att,
+      answers: (att.answers || []).filter(
+        (ans) => !(ans.question_id === questionId && !ans.is_correct),
+      ),
+    }));
+    localStorage.setItem(GUEST_ATTEMPTS_KEY, JSON.stringify(updated));
+  } catch {
+    // Ignore storage quota or private mode errors
+  }
 }
 
 export function guestRecordsToAttempts(records: GuestAttemptRecord[]): Attempt[] {
@@ -164,9 +207,16 @@ export function guestRecordsToAttempts(records: GuestAttemptRecord[]): Attempt[]
   }));
 }
 
-export async function loadGuestWrongItems(): Promise<
-  Array<{ question: Question; quizTitle: string; quizId: string }>
-> {
+export interface GuestWrongItem {
+  question: Question;
+  quizTitle: string;
+  quizId: string;
+  courseId?: string | null;
+  courseCode?: string;
+  courseName?: string;
+}
+
+export async function loadGuestWrongItems(): Promise<GuestWrongItem[]> {
   const entries = getGuestLatestWrongEntries();
   if (entries.length === 0) return [];
 
@@ -175,19 +225,19 @@ export async function loadGuestWrongItems(): Promise<
   if (!data) return [];
 
   const byId = new Map((data as Question[]).map((q) => [q.id, q]));
-  return entries
-    .map((e) => {
-      const q = byId.get(e.question_id);
-      if (!q) return null;
-      return {
-        question: q,
-        quizTitle: e.quiz_title,
-        quizId: e.quiz_id,
-      };
-    })
-    .filter((item): item is { question: Question; quizTitle: string; quizId: string } =>
-      Boolean(item),
-    );
+  return entries.reduce<GuestWrongItem[]>((acc, e) => {
+    const q = byId.get(e.question_id);
+    if (!q) return acc;
+    acc.push({
+      question: q,
+      quizTitle: e.quiz_title,
+      quizId: e.quiz_id,
+      courseId: e.course_id,
+      courseCode: e.course_code,
+      courseName: e.course_name,
+    });
+    return acc;
+  }, []);
 }
 
 let activeSyncPromise: Promise<number> | null = null;

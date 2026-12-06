@@ -11,6 +11,7 @@ import {
   Filter,
   FlaskConical,
   Plus,
+  QrCode,
   Search,
   Star,
   Trash2,
@@ -47,6 +48,7 @@ import type { Course, Quiz } from '../types/database';
 import { CourseCard } from '../components/CourseCard';
 import { MathChemRenderer } from '../components/MathChemRenderer';
 import { GuestNoticeBanner } from '../components/GuestNoticeBanner';
+import { QuizQrModal } from '../components/QuizQrModal';
 
 interface CoursesQuizzesCachePayload {
   quizzes: Quiz[];
@@ -85,6 +87,7 @@ export const CoursesPage: React.FC = () => {
   );
   const [loading, setLoading] = useState<boolean>(() => !initialQuizzesCache);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [qrQuiz, setQrQuiz] = useState<Quiz | null>(null);
 
   // Add custom course modal
   const [showAddCourse, setShowAddCourse] = useState(false);
@@ -729,6 +732,14 @@ export const CoursesPage: React.FC = () => {
                         <Copy className="h-3.5 w-3.5" />
                       )}
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setQrQuiz(quiz)}
+                      title="Chia sẻ qua QR Code"
+                      className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-100 dark:border-slate-800 dark:hover:bg-slate-800"
+                    >
+                      <QrCode className="h-3.5 w-3.5" />
+                    </button>
                     {isAuthor && (
                       <>
                         <Link
@@ -796,6 +807,7 @@ export const CoursesPage: React.FC = () => {
           )}
         </section>
       )}
+      <QuizQrModal open={Boolean(qrQuiz)} onClose={() => setQrQuiz(null)} quiz={qrQuiz} />
     </div>
   );
 };
