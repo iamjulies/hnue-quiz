@@ -179,6 +179,39 @@ function shuffleRespectingPassages(pool: Question[]): Question[] {
   return shuffleArray(blocks).flat();
 }
 
+/** Finds the 1-based contiguous question range [startNum, endNum] sharing the same trimmed passage around index. */
+function getPassageRangeAtIndex(
+  questions: Question[],
+  index: number,
+  trimmedPassage: string
+): { startNum: number; endNum: number } {
+  let startIdx = index;
+  while (startIdx > 0 && (questions[startIdx - 1].passage?.trim() || '') === trimmedPassage) {
+    startIdx--;
+  }
+  let endIdx = index;
+  while (
+    endIdx + 1 < questions.length &&
+    (questions[endIdx + 1].passage?.trim() || '') === trimmedPassage
+  ) {
+    endIdx++;
+  }
+  return { startNum: startIdx + 1, endNum: endIdx + 1 };
+}
+
+function formatPassageScope(startNum: number, endNum: number, isEnglish: boolean): string {
+  if (isEnglish) {
+    return startNum === endNum ? `Question ${startNum}` : `Questions ${startNum}–${endNum}`;
+  }
+  return startNum === endNum
+    ? `dùng cho Câu ${startNum}`
+    : `dùng cho Câu ${startNum} – Câu ${endNum}`;
+}
+
+function isShortOrMediumPassage(trimmedPassage: string): boolean {
+  return trimmedPassage.length <= 2600 && trimmedPassage.split('\n').length <= 35;
+}
+
 function formatDuration(sec: number): string {
   const m = Math.floor(sec / 60);
   const s = sec % 60;
@@ -1308,12 +1341,27 @@ export const QuizPage: React.FC = () => {
             const trimmedPassage = q.passage?.trim() || '';
             const prevPassage = idx > 0 ? rawQuestions[idx - 1].passage?.trim() || '' : '';
             const showPassageHeader = Boolean(trimmedPassage) && trimmedPassage !== prevPassage;
+            const passageRange = showPassageHeader
+              ? getPassageRangeAtIndex(rawQuestions, idx, trimmedPassage)
+              : null;
 
             return (
               <React.Fragment key={q.id}>
-                {showPassageHeader && (
-                  <div className="mb-2 border border-black p-3">
-                    <div className="cambridge-label mb-1 font-bold">Đoạn văn / Dữ kiện tham khảo:</div>
+                {showPassageHeader && passageRange && (
+                  <div
+                    className={`mb-2 border border-black p-3 ${
+                      isShortOrMediumPassage(trimmedPassage) ? 'print:break-inside-avoid' : ''
+                    }`}
+                  >
+                    <div className="cambridge-label mb-1 font-bold">
+                      Đoạn văn / Dữ kiện tham khảo (
+                      {formatPassageScope(
+                        passageRange.startNum,
+                        passageRange.endNum,
+                        isCambridgeExam
+                      )}
+                      ):
+                    </div>
                     <div className="cambridge-reading">
                       <MathChemRenderer content={trimmedPassage} />
                     </div>
@@ -1527,14 +1575,26 @@ export const QuizPage: React.FC = () => {
             const trimmedPassage = q.passage?.trim() || '';
             const prevPassage = idx > 0 ? sessionQuestions[idx - 1].passage?.trim() || '' : '';
             const showGroupPassage = Boolean(trimmedPassage) && trimmedPassage !== prevPassage;
+            const passageRange = showGroupPassage
+              ? getPassageRangeAtIndex(sessionQuestions, idx, trimmedPassage)
+              : null;
 
             return (
               <React.Fragment key={q.id}>
-                {showGroupPassage && (
+                {showGroupPassage && passageRange && (
                   <div className="rounded-2xl border border-indigo-200/80 bg-indigo-50/40 p-5 dark:border-indigo-900/60 dark:bg-indigo-950/20">
-                    <div className="cambridge-label mb-2 flex items-center gap-1.5 text-xs font-extrabold tracking-wide text-indigo-700 uppercase dark:text-indigo-300">
+                    <div className="cambridge-label mb-2 flex flex-wrap items-center gap-1.5 text-xs font-extrabold tracking-wide text-indigo-700 dark:text-indigo-300">
                       <BookOpen className="h-4 w-4" />
-                      Đoạn văn đọc hiểu
+                      <span className="uppercase">Đoạn văn đọc hiểu</span>
+                      <span className="font-semibold">
+                        (
+                        {formatPassageScope(
+                          passageRange.startNum,
+                          passageRange.endNum,
+                          isCambridgeExam
+                        )}
+                        )
+                      </span>
                     </div>
                     <div className="cambridge-reading text-sm leading-relaxed text-slate-800 dark:text-slate-200">
                       <MathChemRenderer content={trimmedPassage} />
@@ -1632,12 +1692,9 @@ export const QuizPage: React.FC = () => {
     }
   };
   const activePassage = activeQ.passage?.trim() || '';
-  const passageQuestionNums = activePassage
-    ? sessionQuestions.reduce<number[]>((acc, item, idx) => {
-        if ((item.passage?.trim() || '') === activePassage) acc.push(idx + 1);
-        return acc;
-      }, [])
-    : [];
+  const activePassageRange = activePassage
+    ? getPassageRangeAtIndex(sessionQuestions, currentIndex, activePassage)
+    : null;
 
   const questionCard = (
     <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900">
@@ -1974,9 +2031,13 @@ export const QuizPage: React.FC = () => {
                   <BookOpen className="h-4 w-4" />
                   Đoạn văn đọc hiểu
                 </span>
-                {passageQuestionNums.length > 1 && (
+                {activePassageRange && (
                   <span className="cambridge-label rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
-                    Dùng chung: Câu {passageQuestionNums.join(', ')}
+                    {formatPassageScope(
+                      activePassageRange.startNum,
+                      activePassageRange.endNum,
+                      isCambridgeExam
+                    )}
                   </span>
                 )}
               </div>

@@ -7,6 +7,7 @@ import {
   Flame,
   Info,
   Medal,
+  PenLine,
   Sparkles,
   Trophy,
   Users,
@@ -20,7 +21,7 @@ import { formatProfileAffiliation } from '../lib/profile';
 import type { Course, Profile } from '../types/database';
 import { UserAvatar } from '../components/UserAvatar';
 
-const LEADERBOARD_CACHE_KEY = 'leaderboard:attempts';
+const LEADERBOARD_CACHE_KEY = 'leaderboard:data:v2';
 
 interface RawLeaderboardAttempt {
   id: string;
@@ -35,7 +36,21 @@ interface RawLeaderboardAttempt {
     id: string;
     course_id: string | null;
     visibility: string;
+    author_id: string | null;
   } | null;
+}
+
+interface RawPublicQuiz {
+  id: string;
+  course_id: string | null;
+  author_id: string | null;
+  visibility: string;
+  profile: Profile | null;
+}
+
+interface LeaderboardPayload {
+  attempts: RawLeaderboardAttempt[];
+  publicQuizzes: RawPublicQuiz[];
 }
 
 interface LeaderboardEntry {
@@ -44,6 +59,14 @@ interface LeaderboardEntry {
   quizzesCompleted: number;
   avgScore: number;
   totalXp: number;
+}
+
+interface CreatorLeaderboardEntry {
+  authorId: string;
+  profile: Profile | null;
+  publicQuizzesCount: number;
+  uniqueLearnersCount: number;
+  otherAttemptsCount: number;
 }
 
 function buildLeaderboard(
@@ -141,21 +164,101 @@ function buildLeaderboard(
     });
 }
 
+function buildCreatorLeaderboard(
+  publicQuizzes: RawPublicQuiz[],
+  attempts: RawLeaderboardAttempt[],
+  courseIdFilter: string | null,
+): CreatorLeaderboardEntry[] {
+  const quizAuthorMap = new Map<string, string>();
+  const perAuthor = new Map<
+    string,
+    {
+      authorId: string;
+      profile: Profile | null;
+      publicQuizzesCount: number;
+      otherLearners: Set<string>;
+      otherAttemptsCount: number;
+    }
+  >();
+
+  for (const q of publicQuizzes) {
+    if (q.visibility !== 'public' || !q.author_id) continue;
+    if (courseIdFilter && q.course_id !== courseIdFilter) continue;
+
+    quizAuthorMap.set(q.id, q.author_id);
+    const agg = perAuthor.get(q.author_id) || {
+      authorId: q.author_id,
+      profile: q.profile,
+      publicQuizzesCount: 0,
+      otherLearners: new Set<string>(),
+      otherAttemptsCount: 0,
+    };
+    agg.publicQuizzesCount += 1;
+    if (!agg.profile && q.profile) agg.profile = q.profile;
+    perAuthor.set(q.author_id, agg);
+  }
+
+  for (const row of attempts) {
+    if (!row.quiz || row.quiz.visibility !== 'public') continue;
+    if (courseIdFilter && row.quiz.course_id !== courseIdFilter) continue;
+
+    const authorId = quizAuthorMap.get(row.quiz_id) ?? row.quiz.author_id;
+    if (!authorId) continue;
+    // Anti-spam: exclude attempts made by the quiz creator themselves
+    if (!row.user_id || row.user_id === authorId) continue;
+
+    let agg = perAuthor.get(authorId);
+    if (!agg) {
+      agg = {
+        authorId,
+        profile: null,
+        publicQuizzesCount: 1,
+        otherLearners: new Set<string>(),
+        otherAttemptsCount: 0,
+      };
+      perAuthor.set(authorId, agg);
+    }
+    agg.otherAttemptsCount += 1;
+    agg.otherLearners.add(row.user_id);
+  }
+
+  return Array.from(perAuthor.values())
+    .map((u) => ({
+      authorId: u.authorId,
+      profile: u.profile,
+      publicQuizzesCount: u.publicQuizzesCount,
+      uniqueLearnersCount: u.otherLearners.size,
+      otherAttemptsCount: u.otherAttemptsCount,
+    }))
+    .sort((a, b) => {
+      if (b.otherAttemptsCount !== a.otherAttemptsCount) {
+        return b.otherAttemptsCount - a.otherAttemptsCount;
+      }
+      if (b.uniqueLearnersCount !== a.uniqueLearnersCount) {
+        return b.uniqueLearnersCount - a.uniqueLearnersCount;
+      }
+      return b.publicQuizzesCount - a.publicQuizzesCount;
+    });
+}
+
 export const LeaderboardPage: React.FC = () => {
   const { user } = useAuth();
   const initialCoursesCache = getCached<Course[]>(COURSES_CACHE_KEY);
-  const initialAttemptsCache = getCached<RawLeaderboardAttempt[]>(LEADERBOARD_CACHE_KEY);
+  const initialDataCache = getCached<LeaderboardPayload>(LEADERBOARD_CACHE_KEY);
 
-  const [tab, setTab] = useState<'global' | 'course'>('global');
+  const [tab, setTab] = useState<'global' | 'course' | 'creators'>('global');
   const [courses, setCourses] = useState<Course[]>(() =>
     initialCoursesCache ? filterVisibleCourses(initialCoursesCache.data) : [],
   );
   const [attempts, setAttempts] = useState<RawLeaderboardAttempt[]>(
-    () => initialAttemptsCache?.data ?? [],
+    () => initialDataCache?.data.attempts ?? [],
+  );
+  const [publicQuizzes, setPublicQuizzes] = useState<RawPublicQuiz[]>(
+    () => initialDataCache?.data.publicQuizzes ?? [],
   );
   const [selectedCourseId, setSelectedCourseId] = useState<string>(() => {
     const courseList = initialCoursesCache ? filterVisibleCourses(initialCoursesCache.data) : [];
-    const attemptList = initialAttemptsCache?.data ?? [];
+    const attemptList = initialDataCache?.data.attempts ?? [];
     if (courseList.length === 0) return '';
     const activeCourseIds = new Set(
       attemptList.map((a) => a.quiz?.course_id).filter(Boolean) as string[],
@@ -163,14 +266,15 @@ export const LeaderboardPage: React.FC = () => {
     const firstActive = courseList.find((c) => activeCourseIds.has(c.id)) || courseList[0];
     return firstActive.id;
   });
-  const [loading, setLoading] = useState<boolean>(() => !initialAttemptsCache);
+  const [creatorCourseId, setCreatorCourseId] = useState<string>('');
+  const [loading, setLoading] = useState<boolean>(() => !initialDataCache);
 
   useEffect(() => {
     let active = true;
     const isActive = () => active;
 
     let latestCourses = initialCoursesCache ? filterVisibleCourses(initialCoursesCache.data) : [];
-    let latestAttempts = initialAttemptsCache?.data ?? [];
+    let latestAttempts = initialDataCache?.data.attempts ?? [];
 
     const syncDefaultCourse = (courseList: Course[], attemptList: RawLeaderboardAttempt[]) => {
       if (courseList.length === 0) return;
@@ -192,43 +296,69 @@ export const LeaderboardPage: React.FC = () => {
       { isActive },
     );
 
-    void loadSWR<RawLeaderboardAttempt[]>(
+    void loadSWR<LeaderboardPayload>(
       LEADERBOARD_CACHE_KEY,
       async () => {
-        const { data: attemptsData, error: attemptsError } = await supabase
-          .from('attempts')
-          .select(
-            'id, quiz_id, user_id, score, correct_count, total_questions, duration_seconds, quiz:quizzes!inner(id, course_id, visibility)',
-          )
-          .eq('quiz.visibility', 'public')
-          .limit(5000);
+        const [attemptsRes, quizzesRes] = await Promise.all([
+          supabase
+            .from('attempts')
+            .select(
+              'id, quiz_id, user_id, score, correct_count, total_questions, duration_seconds, quiz:quizzes!inner(id, course_id, visibility, author_id)',
+            )
+            .eq('quiz.visibility', 'public')
+            .limit(5000),
+          supabase
+            .from('quizzes')
+            .select('id, course_id, author_id, visibility')
+            .eq('visibility', 'public')
+            .not('author_id', 'is', null)
+            .limit(5000),
+        ]);
 
-        if (attemptsError) throw attemptsError;
+        if (attemptsRes.error) throw attemptsRes.error;
+        if (quizzesRes.error) throw quizzesRes.error;
 
-        const rawRows =
-          (attemptsData as unknown as Array<Omit<RawLeaderboardAttempt, 'profile'>>) ?? [];
-        const uniqueUserIds = Array.from(new Set(rawRows.map((r) => r.user_id).filter(Boolean)));
+        const rawAttempts =
+          (attemptsRes.data as unknown as Array<Omit<RawLeaderboardAttempt, 'profile'>>) ?? [];
+        const rawQuizzes =
+          (quizzesRes.data as unknown as Array<Omit<RawPublicQuiz, 'profile'>>) ?? [];
+
+        const uniqueProfileIds = Array.from(
+          new Set(
+            [
+              ...rawAttempts.map((r) => r.user_id),
+              ...rawQuizzes.map((q) => q.author_id || ''),
+            ].filter(Boolean),
+          ),
+        );
 
         let profileMap = new Map<string, Profile>();
-        if (uniqueUserIds.length > 0) {
+        if (uniqueProfileIds.length > 0) {
           const { data: profilesData } = await supabase
             .from('profiles')
             .select('id, full_name, student_class, faculty, school, avatar_url')
-            .in('id', uniqueUserIds);
+            .in('id', uniqueProfileIds);
           if (profilesData) {
             profileMap = new Map((profilesData as Profile[]).map((p) => [p.id, p]));
           }
         }
 
-        return rawRows.map((row) => ({
-          ...row,
-          profile: profileMap.get(row.user_id) ?? null,
-        }));
+        return {
+          attempts: rawAttempts.map((row) => ({
+            ...row,
+            profile: profileMap.get(row.user_id) ?? null,
+          })),
+          publicQuizzes: rawQuizzes.map((q) => ({
+            ...q,
+            profile: q.author_id ? (profileMap.get(q.author_id) ?? null) : null,
+          })),
+        };
       },
-      (attemptList) => {
-        latestAttempts = attemptList;
-        setAttempts(attemptList);
-        syncDefaultCourse(latestCourses, attemptList);
+      (payload) => {
+        latestAttempts = payload.attempts;
+        setAttempts(payload.attempts);
+        setPublicQuizzes(payload.publicQuizzes);
+        syncDefaultCourse(latestCourses, payload.attempts);
       },
       {
         isActive,
@@ -252,23 +382,47 @@ export const LeaderboardPage: React.FC = () => {
     return map;
   }, [attempts]);
 
+  const courseCreatorCounts = useMemo(() => {
+    const map = new Map<string, Set<string>>();
+    for (const q of publicQuizzes) {
+      if (!q.course_id || !q.author_id) continue;
+      if (!map.has(q.course_id)) map.set(q.course_id, new Set());
+      map.get(q.course_id)!.add(q.author_id);
+    }
+    return map;
+  }, [publicQuizzes]);
+
   const entries = useMemo(() => {
     return buildLeaderboard(attempts, tab === 'course' ? selectedCourseId || null : null);
   }, [attempts, tab, selectedCourseId]);
+
+  const creatorEntries = useMemo(() => {
+    return buildCreatorLeaderboard(publicQuizzes, attempts, creatorCourseId || null);
+  }, [publicQuizzes, attempts, creatorCourseId]);
 
   const myRankIndex = useMemo(() => {
     if (!user) return -1;
     return entries.findIndex((e) => e.userId === user.id);
   }, [entries, user]);
 
-  const myEntry = myRankIndex >= 0 ? entries[myRankIndex] : null;
-  const selectedCourse = courses.find((c) => c.id === selectedCourseId);
+  const myCreatorRankIndex = useMemo(() => {
+    if (!user) return -1;
+    return creatorEntries.findIndex((e) => e.authorId === user.id);
+  }, [creatorEntries, user]);
 
+  const myEntry = myRankIndex >= 0 ? entries[myRankIndex] : null;
+  const myCreatorEntry = myCreatorRankIndex >= 0 ? creatorEntries[myCreatorRankIndex] : null;
+  const selectedCourse = courses.find((c) => c.id === selectedCourseId);
+  const selectedCreatorCourse = courses.find((c) => c.id === creatorCourseId);
+
+  const activeTotalCount = tab === 'creators' ? creatorEntries.length : entries.length;
   const podiumSlots = [1, 2, 3].map((rank) => ({
     rank: rank as 1 | 2 | 3,
-    entry: entries[rank - 1] ?? null,
+    learnerEntry: entries[rank - 1] ?? null,
+    creatorEntry: creatorEntries[rank - 1] ?? null,
   }));
   const restEntries = entries.slice(3);
+  const restCreatorEntries = creatorEntries.slice(3);
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
@@ -289,19 +443,29 @@ export const LeaderboardPage: React.FC = () => {
 
           <div className="rounded-2xl border border-white/20 bg-white/10 p-3.5 text-xs backdrop-blur-xs md:max-w-xs">
             <div className="mb-1 flex items-center gap-1.5 font-bold text-amber-200">
-              <Info className="h-3.5 w-3.5 shrink-0" /> Cơ chế tính XP công bằng
+              <Info className="h-3.5 w-3.5 shrink-0" />{' '}
+              {tab === 'creators' ? 'Cơ chế xếp hạng soạn đề' : 'Cơ chế tính XP công bằng'}
             </div>
-            <p className="leading-relaxed text-blue-50/90">
-              Mỗi bộ đề công khai chỉ lấy <strong>1 kết quả cao nhất</strong> (không cộng dồn khi
-              cày lại nhiều lần). Công thức: <code className="rounded bg-white/15 px-1">round(Điểm × Số câu đúng × 10)</code>.
-            </p>
+            {tab === 'creators' ? (
+              <p className="leading-relaxed text-blue-50/90">
+                Chỉ thống kê các bộ đề <strong>công khai (public)</strong>. Hệ thống loại trừ lượt
+                làm bài của chính tác giả và xếp hạng theo <strong>lượt người khác làm</strong>,
+                sau đó đến số người luyện và số đề công khai.
+              </p>
+            ) : (
+              <p className="leading-relaxed text-blue-50/90">
+                Mỗi bộ đề công khai chỉ lấy <strong>1 kết quả cao nhất</strong> (không cộng dồn khi
+                cày lại nhiều lần). Công thức:{' '}
+                <code className="rounded bg-white/15 px-1">round(Điểm × Số câu đúng × 10)</code>.
+              </p>
+            )}
           </div>
         </div>
       </div>
 
       {/* Tabs */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button
             type="button"
             onClick={() => setTab('global')}
@@ -324,10 +488,24 @@ export const LeaderboardPage: React.FC = () => {
           >
             <BookOpen className="h-4 w-4" /> BXH Theo Học phần
           </button>
+          <button
+            type="button"
+            onClick={() => setTab('creators')}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
+              tab === 'creators'
+                ? 'bg-indigo-600 text-white shadow-sm'
+                : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+            }`}
+          >
+            <PenLine className="h-4 w-4" /> Top Người soạn đề
+          </button>
         </div>
 
         <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
-          <Users className="h-4 w-4" /> {entries.length} thành viên đã tham gia
+          <Users className="h-4 w-4" />{' '}
+          {tab === 'creators'
+            ? `${activeTotalCount} tác giả đã chia sẻ đề`
+            : `${activeTotalCount} thành viên đã tham gia`}
         </span>
       </div>
 
@@ -379,10 +557,118 @@ export const LeaderboardPage: React.FC = () => {
         </div>
       )}
 
+      {/* Course Selector for Creator Tab */}
+      {tab === 'creators' && (
+        <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <label className="text-xs font-bold text-slate-700 dark:text-slate-200">
+              Lọc Top Người soạn đề theo phạm vi:
+            </label>
+            <select
+              value={creatorCourseId}
+              onChange={(e) => setCreatorCourseId(e.target.value)}
+              className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white sm:w-96 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
+            >
+              <option value="">Toàn trường (Tất cả học phần)</option>
+              {courses.map((c) => {
+                const count = courseCreatorCounts.get(c.id)?.size ?? 0;
+                return (
+                  <option key={c.id} value={c.id}>
+                    {c.code} — {c.name} ({count} tác giả)
+                  </option>
+                );
+              })}
+            </select>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              onClick={() => setCreatorCourseId('')}
+              className={`rounded-full px-3 py-1 text-[11px] font-semibold transition ${
+                creatorCourseId === ''
+                  ? 'bg-indigo-600 text-white shadow-xs'
+                  : 'border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300 dark:hover:bg-slate-800'
+              }`}
+            >
+              Toàn trường
+            </button>
+            {courses
+              .filter((c) => (courseCreatorCounts.get(c.id)?.size ?? 0) > 0)
+              .slice(0, 8)
+              .map((c) => {
+                const color = getCourseColor(c.code, c.category);
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => setCreatorCourseId(c.id)}
+                    className={`rounded-full px-3 py-1 text-[11px] font-semibold transition ${
+                      creatorCourseId === c.id
+                        ? color.pillActive
+                        : 'border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    {c.name} ({courseCreatorCounts.get(c.id)?.size})
+                  </button>
+                );
+              })}
+          </div>
+        </div>
+      )}
+
       {/* Self Rank Highlight */}
       {user && !loading && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200 bg-indigo-50/70 px-5 py-3.5 dark:border-indigo-900/60 dark:bg-indigo-950/30">
-          {myEntry ? (
+          {tab === 'creators' ? (
+            myCreatorEntry ? (
+              <>
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-600 text-sm font-black text-white">
+                    #{myCreatorRankIndex + 1}
+                  </div>
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-indigo-900 dark:text-indigo-200">
+                      <span>Thứ hạng người soạn đề của bạn</span>
+                      {selectedCreatorCourse ? (
+                        <span
+                          className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${
+                            getCourseColor(selectedCreatorCourse.code, selectedCreatorCourse.category)
+                              .badge
+                          }`}
+                        >
+                          {selectedCreatorCourse.code} — {selectedCreatorCourse.name}
+                        </span>
+                      ) : (
+                        <span>(Toàn trường)</span>
+                      )}
+                    </div>
+                    <div className="text-xs text-indigo-700 dark:text-indigo-300">
+                      Đã chia sẻ <strong>{myCreatorEntry.publicQuizzesCount}</strong> đề công khai •{' '}
+                      <strong>{myCreatorEntry.uniqueLearnersCount}</strong> người đã luyện
+                    </div>
+                  </div>
+                </div>
+                <div className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-1.5 text-sm font-black text-indigo-600 shadow-xs dark:bg-slate-900 dark:text-indigo-400">
+                  <Users className="h-4 w-4 text-emerald-500" />
+                  {myCreatorEntry.otherAttemptsCount.toLocaleString('vi-VN')} lượt làm
+                </div>
+              </>
+            ) : (
+              <div className="flex w-full flex-wrap items-center justify-between gap-2 text-xs text-indigo-900 dark:text-indigo-200">
+                <span>
+                  Bạn chưa có bộ đề công khai nào ở mục này. Hãy tạo và chia sẻ đề công khai để lên
+                  Top Người soạn đề!
+                </span>
+                <Link
+                  to="/create"
+                  className="rounded-xl bg-indigo-600 px-3.5 py-1.5 font-bold text-white hover:bg-indigo-700"
+                >
+                  Tạo đề ngay
+                </Link>
+              </div>
+            )
+          ) : myEntry ? (
             <>
               <div className="flex items-center gap-3">
                 <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-600 text-sm font-black text-white">
@@ -440,22 +726,32 @@ export const LeaderboardPage: React.FC = () => {
           </div>
           <div className="h-64 animate-pulse rounded-3xl bg-slate-200 dark:bg-slate-800" />
         </div>
-      ) : entries.length === 0 ? (
+      ) : activeTotalCount === 0 ? (
         <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-12 text-center dark:border-slate-800 dark:bg-slate-900">
           <Sparkles className="mx-auto mb-3 h-10 w-10 text-slate-400" />
           <h3 className="text-base font-bold text-slate-800 dark:text-slate-200">
             Chưa có dữ liệu xếp hạng
           </h3>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            {tab === 'course' && selectedCourse
-              ? `Chưa có ai hoàn thành bộ đề công khai nào trong môn ${selectedCourse.name}.`
-              : 'Hãy là người đầu tiên làm bài để ghi danh lên Bảng xếp hạng!'}
+            {tab === 'creators'
+              ? selectedCreatorCourse
+                ? `Chưa có ai chia sẻ bộ đề công khai nào trong môn ${selectedCreatorCourse.name}.`
+                : 'Chưa có bộ đề công khai nào được chia sẻ trên hệ thống.'
+              : tab === 'course' && selectedCourse
+                ? `Chưa có ai hoàn thành bộ đề công khai nào trong môn ${selectedCourse.name}.`
+                : 'Hãy là người đầu tiên làm bài để ghi danh lên Bảng xếp hạng!'}
           </p>
           <Link
-            to={tab === 'course' && selectedCourseId ? `/courses/${selectedCourseId}` : '/courses'}
+            to={
+              tab === 'creators'
+                ? '/create'
+                : tab === 'course' && selectedCourseId
+                  ? `/courses/${selectedCourseId}`
+                  : '/courses'
+            }
             className="mt-4 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700"
           >
-            Khám phá kho đề
+            {tab === 'creators' ? 'Tạo đề chia sẻ ngay' : 'Khám phá kho đề'}
           </Link>
         </div>
       ) : (
@@ -467,7 +763,7 @@ export const LeaderboardPage: React.FC = () => {
             <div className="pointer-events-none absolute top-12 left-1/4 h-36 w-36 -translate-x-1/2 rounded-full bg-violet-400/15 blur-3xl dark:bg-indigo-500/15" />
 
             <div className="relative z-10 grid items-end gap-4 pt-2 md:grid-cols-3 md:gap-5">
-              {podiumSlots.map(({ entry, rank }) => {
+              {podiumSlots.map(({ learnerEntry, creatorEntry, rank }) => {
                 const isFirst = rank === 1;
                 const isSecond = rank === 2;
                 const badge = isFirst ? '🥇' : isSecond ? '🥈' : '🥉';
@@ -477,7 +773,11 @@ export const LeaderboardPage: React.FC = () => {
                     ? 'order-2 md:order-1'
                     : 'order-3 md:order-3';
                 const courseTarget =
-                  tab === 'course' && selectedCourseId ? `/courses/${selectedCourseId}` : '/courses';
+                  tab === 'creators'
+                    ? '/create'
+                    : tab === 'course' && selectedCourseId
+                      ? `/courses/${selectedCourseId}`
+                      : '/courses';
 
                 const pedestalBase = isFirst ? (
                   <div className="relative flex h-16 flex-col items-center justify-center overflow-hidden rounded-b-3xl border-t-4 border-yellow-200/90 bg-gradient-to-b from-amber-400 via-yellow-500 to-amber-600 px-3 text-amber-950 shadow-lg shadow-amber-500/25 md:h-28 dark:border-amber-300/70">
@@ -504,7 +804,9 @@ export const LeaderboardPage: React.FC = () => {
                   </div>
                 );
 
-                if (!entry) {
+                const activeEntry = tab === 'creators' ? creatorEntry : learnerEntry;
+
+                if (!activeEntry) {
                   return (
                     <div key={`placeholder-${rank}`} className={`flex min-w-0 flex-col ${orderClass}`}>
                       <div className="flex flex-1 flex-col items-center justify-center rounded-t-3xl border border-b-0 border-dashed border-slate-300 bg-white/75 p-5 text-center backdrop-blur-xs dark:border-slate-700 dark:bg-slate-900/65">
@@ -519,7 +821,7 @@ export const LeaderboardPage: React.FC = () => {
                           to={courseTarget}
                           className="mt-3 rounded-xl border border-indigo-200 bg-white px-3 py-1.5 text-[11px] font-bold text-indigo-600 transition hover:bg-indigo-50 dark:border-indigo-900/60 dark:bg-slate-950 dark:text-indigo-400 dark:hover:bg-indigo-950/40"
                         >
-                          Làm đề ghi điểm →
+                          {tab === 'creators' ? 'Tạo đề ngay →' : 'Làm đề ghi điểm →'}
                         </Link>
                       </div>
                       {pedestalBase}
@@ -527,8 +829,12 @@ export const LeaderboardPage: React.FC = () => {
                   );
                 }
 
-                const name = entry.profile?.full_name?.trim() || 'Thành viên';
-                const sub = formatProfileAffiliation(entry.profile);
+                const entryUserId =
+                  tab === 'creators'
+                    ? (activeEntry as CreatorLeaderboardEntry).authorId
+                    : (activeEntry as LeaderboardEntry).userId;
+                const name = activeEntry.profile?.full_name?.trim() || 'Thành viên';
+                const sub = formatProfileAffiliation(activeEntry.profile);
                 const cardStyle = isFirst
                   ? 'border-amber-300/90 bg-gradient-to-b from-amber-50/95 via-white to-white shadow-[0_10px_30px_-8px_rgba(251,191,36,0.35)] dark:border-amber-500/60 dark:from-amber-950/45 dark:via-slate-900 dark:to-slate-900'
                   : isSecond
@@ -541,10 +847,15 @@ export const LeaderboardPage: React.FC = () => {
                     ? 'ring-2 ring-slate-300 ring-offset-2 ring-offset-white shadow-md dark:ring-slate-500 dark:ring-offset-slate-900'
                     : 'ring-2 ring-orange-300 ring-offset-2 ring-offset-white shadow-md dark:ring-amber-700 dark:ring-offset-slate-900';
 
+                const primaryMetricLabel =
+                  tab === 'creators'
+                    ? `${(activeEntry as CreatorLeaderboardEntry).otherAttemptsCount.toLocaleString('vi-VN')} lượt làm`
+                    : `${(activeEntry as LeaderboardEntry).totalXp.toLocaleString('vi-VN')} XP`;
+
                 return (
                   <Link
-                    key={entry.userId}
-                    to={`/user/${entry.userId}`}
+                    key={entryUserId}
+                    to={`/user/${entryUserId}`}
                     className={`group flex min-w-0 flex-col transition-all duration-300 hover:-translate-y-1.5 ${orderClass}`}
                   >
                     <div
@@ -572,7 +883,7 @@ export const LeaderboardPage: React.FC = () => {
                         )}
 
                         <UserAvatar
-                          src={entry.profile?.avatar_url}
+                          src={activeEntry.profile?.avatar_url}
                           name={name}
                           size={isFirst ? 'lg' : 'md'}
                           className={avatarClass}
@@ -589,26 +900,52 @@ export const LeaderboardPage: React.FC = () => {
                         {isFirst ? (
                           <div className="relative mt-3 inline-flex items-center gap-1.5 overflow-hidden rounded-full bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 px-4 py-1.5 text-xs font-black text-amber-950 shadow-md shadow-amber-500/25">
                             <span className="animate-podium-shimmer pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-white/55 to-transparent" />
-                            <Flame className="relative z-10 h-3.5 w-3.5 text-rose-600" />
-                            <span className="relative z-10">
-                              {entry.totalXp.toLocaleString('vi-VN')} XP
-                            </span>
+                            {tab === 'creators' ? (
+                              <Users className="relative z-10 h-3.5 w-3.5 text-emerald-700" />
+                            ) : (
+                              <Flame className="relative z-10 h-3.5 w-3.5 text-rose-600" />
+                            )}
+                            <span className="relative z-10">{primaryMetricLabel}</span>
                           </div>
                         ) : (
                           <div className="mt-3 inline-flex items-center gap-1 rounded-full bg-indigo-600 px-3.5 py-1 text-xs font-black text-white shadow-xs">
-                            <Flame className="h-3.5 w-3.5 text-amber-300" />
-                            {entry.totalXp.toLocaleString('vi-VN')} XP
+                            {tab === 'creators' ? (
+                              <Users className="h-3.5 w-3.5 text-emerald-300" />
+                            ) : (
+                              <Flame className="h-3.5 w-3.5 text-amber-300" />
+                            )}
+                            {primaryMetricLabel}
                           </div>
                         )}
 
-                        <div className="mt-2.5 flex items-center gap-4 text-[11px] text-slate-500 dark:text-slate-400">
-                          <span>
-                            <strong>{entry.quizzesCompleted}</strong> đề
-                          </span>
-                          <span>
-                            TB: <strong>{entry.avgScore.toFixed(2)}</strong>
-                          </span>
-                        </div>
+                        {tab === 'creators' ? (
+                          <div className="mt-2.5 flex items-center gap-4 text-[11px] text-slate-500 dark:text-slate-400">
+                            <span>
+                              <strong>
+                                {(activeEntry as CreatorLeaderboardEntry).publicQuizzesCount}
+                              </strong>{' '}
+                              đề công khai
+                            </span>
+                            <span>
+                              <strong>
+                                {(activeEntry as CreatorLeaderboardEntry).uniqueLearnersCount}
+                              </strong>{' '}
+                              người luyện
+                            </span>
+                          </div>
+                        ) : (
+                          <div className="mt-2.5 flex items-center gap-4 text-[11px] text-slate-500 dark:text-slate-400">
+                            <span>
+                              <strong>{(activeEntry as LeaderboardEntry).quizzesCompleted}</strong> đề
+                            </span>
+                            <span>
+                              TB:{' '}
+                              <strong>
+                                {(activeEntry as LeaderboardEntry).avgScore.toFixed(2)}
+                              </strong>
+                            </span>
+                          </div>
+                        )}
                       </div>
                     </div>
 
@@ -624,18 +961,25 @@ export const LeaderboardPage: React.FC = () => {
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
                 <Medal className="h-5 w-5 text-indigo-500" />
-                {tab === 'global'
-                  ? 'Bảng xếp hạng chi tiết (từ hạng #4)'
-                  : `Bảng xếp hạng: ${selectedCourse?.name || 'Học phần'} (từ hạng #4)`}
+                {tab === 'creators'
+                  ? selectedCreatorCourse
+                    ? `Top Người soạn đề: ${selectedCreatorCourse.name} (từ hạng #4)`
+                    : 'Top Người soạn đề Toàn trường (từ hạng #4)'
+                  : tab === 'global'
+                    ? 'Bảng xếp hạng chi tiết (từ hạng #4)'
+                    : `Bảng xếp hạng: ${selectedCourse?.name || 'Học phần'} (từ hạng #4)`}
               </h2>
               <span className="inline-flex items-center gap-1 text-xs text-slate-400">
-                <Award className="h-3.5 w-3.5" /> Xếp theo Tổng XP
+                <Award className="h-3.5 w-3.5" />{' '}
+                {tab === 'creators' ? 'Xếp theo Lượt người khác làm' : 'Xếp theo Tổng XP'}
               </span>
             </div>
 
-            {restEntries.length === 0 ? (
+            {(tab === 'creators' ? restCreatorEntries : restEntries).length === 0 ? (
               <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 px-4 py-8 text-center text-xs font-medium text-slate-500 dark:border-slate-800 dark:bg-slate-950/40 dark:text-slate-400">
-                Hiện có {entries.length} thành viên đang giữ Top đầu; các hạng từ #4 trở đi sẽ hiển thị tại đây.
+                Hiện có {activeTotalCount}{' '}
+                {tab === 'creators' ? 'tác giả' : 'thành viên'} đang giữ Top đầu; các hạng từ #4 trở đi
+                sẽ hiển thị tại đây.
               </div>
             ) : (
               <div className="overflow-x-auto">
@@ -643,21 +987,48 @@ export const LeaderboardPage: React.FC = () => {
                   <thead>
                     <tr className="border-b border-slate-200 text-xs text-slate-500 dark:border-slate-800">
                       <th className="py-2.5 pr-3">Hạng</th>
-                      <th className="py-2.5 pr-3">Thành viên</th>
+                      <th className="py-2.5 pr-3">
+                        {tab === 'creators' ? 'Người soạn đề' : 'Thành viên'}
+                      </th>
                       <th className="py-2.5 pr-3">Lớp / Khoa / Trường</th>
-                      <th className="py-2.5 pr-3">Số đề đã làm</th>
-                      <th className="py-2.5 pr-3">Điểm TB</th>
-                      <th className="py-2.5 text-right">Tổng XP</th>
+                      {tab === 'creators' ? (
+                        <>
+                          <th className="py-2.5 pr-3">Số đề công khai</th>
+                          <th className="py-2.5 pr-3">Người đã luyện</th>
+                          <th className="py-2.5 text-right">Tổng lượt làm</th>
+                        </>
+                      ) : (
+                        <>
+                          <th className="py-2.5 pr-3">Số đề đã làm</th>
+                          <th className="py-2.5 pr-3">Điểm TB</th>
+                          <th className="py-2.5 text-right">Tổng XP</th>
+                        </>
+                      )}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                    {restEntries.map((entry, idx) => {
+                    {(tab === 'creators'
+                      ? restCreatorEntries.map((entry) => ({
+                          id: entry.authorId,
+                          profile: entry.profile,
+                          col1: String(entry.publicQuizzesCount),
+                          col2: String(entry.uniqueLearnersCount),
+                          col3: `${entry.otherAttemptsCount.toLocaleString('vi-VN')} lượt`,
+                        }))
+                      : restEntries.map((entry) => ({
+                          id: entry.userId,
+                          profile: entry.profile,
+                          col1: String(entry.quizzesCompleted),
+                          col2: entry.avgScore.toFixed(2),
+                          col3: `${entry.totalXp.toLocaleString('vi-VN')} XP`,
+                        }))
+                    ).map((row, idx) => {
                       const rank = idx + 4;
-                      const isMe = user?.id === entry.userId;
-                      const name = entry.profile?.full_name?.trim() || 'Thành viên';
+                      const isMe = user?.id === row.id;
+                      const name = row.profile?.full_name?.trim() || 'Thành viên';
                       return (
                         <tr
-                          key={entry.userId}
+                          key={row.id}
                           className={`text-xs sm:text-sm ${
                             isMe ? 'bg-indigo-50/70 dark:bg-indigo-950/30' : ''
                           }`}
@@ -667,10 +1038,10 @@ export const LeaderboardPage: React.FC = () => {
                           </td>
                           <td className="py-3 pr-3">
                             <Link
-                              to={`/user/${entry.userId}`}
+                              to={`/user/${row.id}`}
                               className="inline-flex items-center gap-2.5 font-semibold text-slate-900 hover:text-indigo-600 hover:underline dark:text-white dark:hover:text-indigo-400"
                             >
-                              <UserAvatar src={entry.profile?.avatar_url} name={name} size="sm" />
+                              <UserAvatar src={row.profile?.avatar_url} name={name} size="sm" />
                               <span>{name}</span>
                               {isMe && (
                                 <span className="rounded-md bg-indigo-100 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
@@ -680,16 +1051,16 @@ export const LeaderboardPage: React.FC = () => {
                             </Link>
                           </td>
                           <td className="py-3 pr-3 text-slate-500 dark:text-slate-400">
-                            {formatProfileAffiliation(entry.profile) || '—'}
+                            {formatProfileAffiliation(row.profile) || '—'}
                           </td>
                           <td className="py-3 pr-3 font-medium text-slate-700 dark:text-slate-300">
-                            {entry.quizzesCompleted}
+                            {row.col1}
                           </td>
                           <td className="py-3 pr-3 font-bold text-emerald-600 dark:text-emerald-400">
-                            {entry.avgScore.toFixed(2)}
+                            {row.col2}
                           </td>
                           <td className="py-3 text-right font-black text-indigo-600 dark:text-indigo-400">
-                            {entry.totalXp.toLocaleString('vi-VN')} XP
+                            {row.col3}
                           </td>
                         </tr>
                       );

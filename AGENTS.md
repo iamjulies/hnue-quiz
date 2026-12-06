@@ -1,0 +1,9 @@
+---
+description: Project workflow and git auto-push rules for hnue-quiz
+---
+
+# Project Workflow Rules
+
+1. **Auto-commit & push after verified edits**: Whenever you finish updating or fixing code in this repository and verify that checks/build pass (e.g., `npm.cmd run build` succeeds with exit code `0`), automatically stage the changed project files, create a clear git commit, and push to `origin main` without waiting for an extra prompt.
+2. **Keep scratch directories untracked**: Never stage or commit local untracked scratch/draft folders such as `.curriculum/` or `.draft/`.
+3. **Edge Functions**: When modifying `supabase/functions/*`, remember to deploy the updated Edge Function alongside verifying the frontend build.
