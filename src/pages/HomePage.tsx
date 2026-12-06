@@ -25,11 +25,22 @@ import {
   getBookmarkCacheKey,
   toggleQuizBookmark,
 } from '../lib/bookmarks';
-import { COURSE_FILTER_TABS, COURSES_CACHE_KEY, fetchAllCourses, filterVisibleCourses } from '../lib/courses';
+import {
+  COURSE_FILTER_TABS,
+  COURSE_MATERIAL_COUNTS_CACHE_KEY,
+  COURSES_CACHE_KEY,
+  fetchAllCourses,
+  fetchCourseMaterialCounts,
+  filterVisibleCourses,
+  getCourseMaterialCount,
+  sortCoursesByMaterials,
+  type CourseMaterialCountsMap,
+} from '../lib/courses';
 import { getCourseColor } from '../lib/courseColors';
 import { aggregateRatingsByQuiz } from '../lib/ratings';
 import { normalizeVietnamese } from '../lib/vietnamese';
 import type { Course, Quiz } from '../types/database';
+import { CourseCard } from '../components/CourseCard';
 import { MathChemRenderer } from '../components/MathChemRenderer';
 
 const HOME_QUIZZES_CACHE_KEY = 'quizzes:home';
@@ -37,11 +48,15 @@ const HOME_QUIZZES_CACHE_KEY = 'quizzes:home';
 export const HomePage: React.FC = () => {
   const { user } = useAuth();
   const initialCoursesCache = getCached<Course[]>(COURSES_CACHE_KEY);
+  const initialCountsCache = getCached<CourseMaterialCountsMap>(COURSE_MATERIAL_COUNTS_CACHE_KEY);
   const initialQuizzesCache = getCached<Quiz[]>(HOME_QUIZZES_CACHE_KEY);
   const initialBookmarkCache = getCached<string[]>(getBookmarkCacheKey(user?.id));
 
   const [courses, setCourses] = useState<Course[]>(() =>
     initialCoursesCache ? filterVisibleCourses(initialCoursesCache.data) : [],
+  );
+  const [materialCounts, setMaterialCounts] = useState<CourseMaterialCountsMap>(
+    () => initialCountsCache?.data ?? {},
   );
   const [quizzes, setQuizzes] = useState<Quiz[]>(() => initialQuizzesCache?.data ?? []);
   const [bookmarkedIds, setBookmarkedIds] = useState<Set<string>>(
@@ -114,6 +129,13 @@ export const HomePage: React.FC = () => {
         isActive,
         onLoading: (val) => setLoading(val),
       },
+    );
+
+    void loadSWR<CourseMaterialCountsMap>(
+      COURSE_MATERIAL_COUNTS_CACHE_KEY,
+      fetchCourseMaterialCounts,
+      (map) => setMaterialCounts(map),
+      { isActive },
     );
 
     void loadSWR<Quiz[]>(
@@ -361,13 +383,16 @@ export const HomePage: React.FC = () => {
             ))}
           </div>
         ) : (() => {
-          const matching = courses.filter((c) => {
+          const sortedCourses = sortCoursesByMaterials(courses, materialCounts);
+          const matching = sortedCourses.filter((c) => {
             if (normalizedSearch) {
               const hay = normalizeVietnamese(`${c.code} ${c.name} ${c.description} ${c.category}`);
               if (!hay.includes(normalizedSearch)) return false;
             }
+            const counts = getCourseMaterialCount(materialCounts, c.id);
+            const hasMaterials = counts.quizzesCount + counts.notesCount > 0;
             return selectedCategory === 'Tất cả'
-              ? showAllCourses || Boolean(normalizedSearch) || c.is_official
+              ? showAllCourses || Boolean(normalizedSearch) || c.is_official || hasMaterials
               : c.category === selectedCategory;
           });
           const displayed = showAllCourses ? matching : matching.slice(0, 9);
@@ -381,37 +406,13 @@ export const HomePage: React.FC = () => {
           ) : (
             <div className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {displayed.map((course) => {
-                  const color = getCourseColor(course.code, course.category);
-                  return (
-                    <Link
-                      key={course.id}
-                      to={`/courses/${course.id}`}
-                      className={`group flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 transition hover:shadow-md dark:border-slate-800 dark:bg-slate-900 ${color.cardAccent}`}
-                    >
-                      <div>
-                        <div className="mb-2.5 flex items-center justify-between gap-2">
-                          <span className={`rounded-lg px-2.5 py-1 text-xs font-bold ${color.badge}`}>
-                            {course.code}
-                          </span>
-                          <span className="truncate text-[11px] font-medium text-slate-400">
-                            {course.category}
-                          </span>
-                        </div>
-                        <h3 className="text-base font-bold text-slate-900 group-hover:text-indigo-600 dark:text-white dark:group-hover:text-indigo-400">
-                          {course.name}
-                        </h3>
-                        <p className="mt-1 line-clamp-2 text-xs text-slate-500 dark:text-slate-400">
-                          {course.description}
-                        </p>
-                      </div>
-                      <div className={`mt-4 flex items-center justify-between text-xs font-semibold ${color.text}`}>
-                        <span>Vào ôn tập</span>
-                        <ArrowRight className="h-3.5 w-3.5 transition group-hover:translate-x-1" />
-                      </div>
-                    </Link>
-                  );
-                })}
+                {displayed.map((course) => (
+                  <CourseCard
+                    key={course.id}
+                    course={course}
+                    counts={getCourseMaterialCount(materialCounts, course.id)}
+                  />
+                ))}
               </div>
               {matching.length > 9 && (
                 <div className="flex justify-center">

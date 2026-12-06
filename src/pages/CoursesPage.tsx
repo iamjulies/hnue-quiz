@@ -27,17 +27,23 @@ import {
 import {
   COURSE_CATEGORIES,
   COURSE_FILTER_TABS,
+  COURSE_MATERIAL_COUNTS_CACHE_KEY,
   COURSES_CACHE_KEY,
   CUSTOM_COURSE_DEFAULT_CATEGORY,
   fetchAllCourses,
+  fetchCourseMaterialCounts,
   filterVisibleCourses,
+  getCourseMaterialCount,
   groupCoursesByCategory,
+  sortCoursesByMaterials,
   validateNewCourse,
+  type CourseMaterialCountsMap,
 } from '../lib/courses';
 import { getCourseColor } from '../lib/courseColors';
 import { aggregateRatingsByQuiz } from '../lib/ratings';
 import { normalizeVietnamese } from '../lib/vietnamese';
 import type { Course, Quiz } from '../types/database';
+import { CourseCard } from '../components/CourseCard';
 import { MathChemRenderer } from '../components/MathChemRenderer';
 import { GuestNoticeBanner } from '../components/GuestNoticeBanner';
 
@@ -53,10 +59,15 @@ export const CoursesPage: React.FC = () => {
   const quizzesCacheKey = `quizzes:courses:${user?.id ?? 'guest'}`;
 
   const initialCoursesCache = getCached<Course[]>(COURSES_CACHE_KEY);
+  const initialCountsCache = getCached<CourseMaterialCountsMap>(COURSE_MATERIAL_COUNTS_CACHE_KEY);
   const initialQuizzesCache = getCached<CoursesQuizzesCachePayload>(quizzesCacheKey);
   const initialBookmarksCache = getCached<string[]>(getBookmarkCacheKey(user?.id));
 
   const [allCourses, setAllCourses] = useState<Course[]>(() => initialCoursesCache?.data ?? []);
+  const [materialCounts, setMaterialCounts] = useState<CourseMaterialCountsMap>(
+    () => initialCountsCache?.data ?? {},
+  );
+  const [showAllCourses, setShowAllCourses] = useState(false);
   const [quizzes, setQuizzes] = useState<Quiz[]>(() => initialQuizzesCache?.data.quizzes ?? []);
   const [selectedCategory, setSelectedCategory] = useState<string>('Tất cả');
   const [selectedCourseId, setSelectedCourseId] = useState<string>(courseId || 'all');
@@ -95,6 +106,13 @@ export const CoursesPage: React.FC = () => {
       COURSES_CACHE_KEY,
       fetchAllCourses,
       (list) => setAllCourses(list),
+      { isActive },
+    );
+
+    void loadSWR<CourseMaterialCountsMap>(
+      COURSE_MATERIAL_COUNTS_CACHE_KEY,
+      fetchCourseMaterialCounts,
+      (map) => setMaterialCounts(map),
       { isActive },
     );
 
@@ -250,9 +268,24 @@ export const CoursesPage: React.FC = () => {
   };
 
   const courses = useMemo(
-    () => filterVisibleCourses(allCourses, selectedCourseId !== 'all' ? [selectedCourseId] : []),
-    [allCourses, selectedCourseId],
+    () =>
+      sortCoursesByMaterials(
+        filterVisibleCourses(allCourses, selectedCourseId !== 'all' ? [selectedCourseId] : []),
+        materialCounts,
+      ),
+    [allCourses, selectedCourseId, materialCounts],
   );
+
+  const filteredCourseCards = useMemo(() => {
+    const qNorm = normalizeVietnamese(query);
+    return courses.filter((c) => {
+      if (selectedCategory !== 'Tất cả' && c.category !== selectedCategory) return false;
+      if (!qNorm) return true;
+      return normalizeVietnamese(`${c.code} ${c.name} ${c.description} ${c.category}`).includes(
+        qNorm,
+      );
+    });
+  }, [courses, selectedCategory, query]);
 
   const customCoursesCount = useMemo(
     () => allCourses.filter((c) => !c.is_official && c.created_by === user?.id).length,
@@ -311,14 +344,34 @@ export const CoursesPage: React.FC = () => {
   };
 
   const selectedCourse = courses.find((c) => c.id === selectedCourseId);
+  const selectedCourseCounts = selectedCourse
+    ? getCourseMaterialCount(materialCounts, selectedCourse.id)
+    : null;
 
   return (
     <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">
-            {selectedCourse ? `${selectedCourse.code} — ${selectedCourse.name}` : 'Kho Đề Thi & Học Phần'}
-          </h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">
+              {selectedCourse
+                ? `${selectedCourse.code} — ${selectedCourse.name}`
+                : 'Kho Đề Thi & Học Phần'}
+            </h1>
+            {selectedCourseCounts && (
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-xs ${
+                  selectedCourseCounts.quizzesCount + selectedCourseCounts.notesCount > 0
+                    ? 'bg-indigo-50 font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
+                    : 'bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500'
+                }`}
+              >
+                {selectedCourseCounts.quizzesCount + selectedCourseCounts.notesCount > 0
+                  ? `${selectedCourseCounts.quizzesCount} đề • ${selectedCourseCounts.notesCount} lý thuyết`
+                  : 'Chưa có tài liệu'}
+              </span>
+            )}
+          </div>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             {selectedCourse
               ? selectedCourse.description
@@ -545,6 +598,44 @@ export const CoursesPage: React.FC = () => {
           )}
         </div>
       </div>
+
+      {/* Course Directory Grid when browsing all courses */}
+      {selectedCourseId === 'all' &&
+        !onlyMine &&
+        !onlyFollowing &&
+        !onlyBookmarked &&
+        filteredCourseCards.length > 0 && (
+          <section className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-extrabold tracking-wide text-slate-700 uppercase dark:text-slate-300">
+                Học phần ({filteredCourseCards.length})
+              </h2>
+              {filteredCourseCards.length > 6 && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllCourses((v) => !v)}
+                  className="text-xs font-bold text-indigo-600 hover:underline dark:text-indigo-400"
+                >
+                  {showAllCourses
+                    ? 'Thu gọn danh sách môn'
+                    : `Xem tất cả ${filteredCourseCards.length} học phần →`}
+                </button>
+              )}
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {(showAllCourses ? filteredCourseCards : filteredCourseCards.slice(0, 6)).map(
+                (course) => (
+                  <CourseCard
+                    key={course.id}
+                    course={course}
+                    counts={getCourseMaterialCount(materialCounts, course.id)}
+                    actionLabel="Xem kho đề"
+                  />
+                ),
+              )}
+            </div>
+          </section>
+        )}
 
       {/* Quiz Grid */}
       {loading ? (

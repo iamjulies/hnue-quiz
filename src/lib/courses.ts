@@ -2,6 +2,14 @@ import { supabase } from './supabase';
 import type { Course } from '../types/database';
 
 export const COURSES_CACHE_KEY = 'courses:all';
+export const COURSE_MATERIAL_COUNTS_CACHE_KEY = 'courses:material-counts';
+
+export interface CourseMaterialCount {
+  quizzesCount: number;
+  notesCount: number;
+}
+
+export type CourseMaterialCountsMap = Record<string, CourseMaterialCount>;
 
 /** Fetch all courses ordered by official flag then code. */
 export async function fetchAllCourses(): Promise<Course[]> {
@@ -12,6 +20,76 @@ export async function fetchAllCourses(): Promise<Course[]> {
     .order('code');
   if (error) throw error;
   return (data as Course[]) ?? [];
+}
+
+/** Counts public quizzes and study notes per course_id. */
+export async function fetchCourseMaterialCounts(): Promise<CourseMaterialCountsMap> {
+  const [quizzesRes, notesRes] = await Promise.all([
+    supabase
+      .from('quizzes')
+      .select('course_id')
+      .eq('visibility', 'public')
+      .not('course_id', 'is', null)
+      .limit(5000),
+    supabase
+      .from('study_notes')
+      .select('course_id')
+      .not('course_id', 'is', null)
+      .limit(5000),
+  ]);
+
+  if (quizzesRes.error) throw quizzesRes.error;
+  if (notesRes.error) throw notesRes.error;
+
+  const counts: CourseMaterialCountsMap = {};
+
+  for (const row of (quizzesRes.data as Array<{ course_id: string | null }>) ?? []) {
+    if (!row.course_id) continue;
+    if (!counts[row.course_id]) {
+      counts[row.course_id] = { quizzesCount: 0, notesCount: 0 };
+    }
+    counts[row.course_id].quizzesCount += 1;
+  }
+
+  for (const row of (notesRes.data as Array<{ course_id: string | null }>) ?? []) {
+    if (!row.course_id) continue;
+    if (!counts[row.course_id]) {
+      counts[row.course_id] = { quizzesCount: 0, notesCount: 0 };
+    }
+    counts[row.course_id].notesCount += 1;
+  }
+
+  return counts;
+}
+
+export function getCourseMaterialCount(
+  counts: CourseMaterialCountsMap,
+  courseId: string,
+): CourseMaterialCount {
+  return counts[courseId] ?? { quizzesCount: 0, notesCount: 0 };
+}
+
+/**
+ * Sorts courses by:
+ * 1) Total materials (public quizzes + study notes) descending
+ * 2) Public quizzes count descending
+ * 3) Official flag descending
+ * 4) Course code ascending
+ */
+export function sortCoursesByMaterials(
+  courses: Course[],
+  counts: CourseMaterialCountsMap,
+): Course[] {
+  return [...courses].sort((a, b) => {
+    const ca = getCourseMaterialCount(counts, a.id);
+    const cb = getCourseMaterialCount(counts, b.id);
+    const totalA = ca.quizzesCount + ca.notesCount;
+    const totalB = cb.quizzesCount + cb.notesCount;
+    if (totalB !== totalA) return totalB - totalA;
+    if (cb.quizzesCount !== ca.quizzesCount) return cb.quizzesCount - ca.quizzesCount;
+    if (a.is_official !== b.is_official) return a.is_official ? -1 : 1;
+    return a.code.localeCompare(b.code);
+  });
 }
 
 export const ARCHIVED_LEGACY_CATEGORY = 'Lưu trữ (Mã cũ)';
