@@ -32,6 +32,7 @@ export interface OmrScanResult {
   rotationAppliedDeg: 0 | 90 | 180 | 270;
   autoDetectedCorners: boolean;
   corners: OmrMarkerQuad;
+  localRefinementEnabled: boolean;
   localRefinedClusters: number;
   totalClusters: number;
   questions: OmrDetectedQuestion[];
@@ -1026,7 +1027,8 @@ function classifyQuestionBubbles(
 
 /**
  * Grades an oriented canvas using explicit outer corner coordinates.
- * Useful both on initial scan and immediately when the user drags a corner handle to refine.
+ * Defaults to globalHomography across the 4 large corner markers (TL, TR, BR, BL)
+ * so bubbles never warp onto question numbers; optional local refinement can be enabled explicitly.
  */
 export function gradeOrientedOmrCanvas(params: {
   orientedCanvas: HTMLCanvasElement;
@@ -1035,6 +1037,7 @@ export function gradeOrientedOmrCanvas(params: {
   qrPayload: OmrQrPayload | null;
   rotationAppliedDeg: 0 | 90 | 180 | 270;
   autoDetectedCorners: boolean;
+  enableLocalRefinement?: boolean;
 }): OmrScanResult {
   const {
     orientedCanvas,
@@ -1043,6 +1046,7 @@ export function gradeOrientedOmrCanvas(params: {
     qrPayload,
     rotationAppliedDeg,
     autoDetectedCorners,
+    enableLocalRefinement = false,
   } = params;
 
   const w = orientedCanvas.width;
@@ -1082,49 +1086,56 @@ export function gradeOrientedOmrCanvas(params: {
   let localRefinedClusters = 0;
 
   for (const cluster of layout.clusters) {
-    // 1. Project local cluster fiducials globally and try local refinement
+    // 1. Always anchor to globalHomography; optionally apply validated affine cluster refinement
     const predTL = applyHomography(globalHomography, cluster.markers.tl);
     const predTR = applyHomography(globalHomography, cluster.markers.tr);
     const predBR = applyHomography(globalHomography, cluster.markers.br);
     const predBL = applyHomography(globalHomography, cluster.markers.bl);
 
-    const expectedLocalPx = cluster.markerSize * avgPxPerUnit;
-    const searchRadPx = 17 * avgPxPerUnit; // Strict radius prevents snapping onto row numbers or bubbles
-
-    const refTL = refineLocalMarkerPoint(gray, w, h, predTL, expectedLocalPx, searchRadPx);
-    const refTR = refineLocalMarkerPoint(gray, w, h, predTR, expectedLocalPx, searchRadPx);
-    const refBR = refineLocalMarkerPoint(gray, w, h, predBR, expectedLocalPx, searchRadPx);
-    const refBL = refineLocalMarkerPoint(gray, w, h, predBL, expectedLocalPx, searchRadPx);
-
-    const firstQ = cluster.questions[0];
-    const lastQ = cluster.questions[cluster.questions.length - 1];
-    const extremeBubblePts: OmrPoint[] = [];
-    if (firstQ) {
-      extremeBubblePts.push(
-        { x: firstQ.bubbles[0].cx, y: firstQ.bubbles[0].cy },
-        { x: firstQ.bubbles[3].cx, y: firstQ.bubbles[3].cy },
-      );
-    }
-    if (lastQ) {
-      extremeBubblePts.push(
-        { x: lastQ.bubbles[0].cx, y: lastQ.bubbles[0].cy },
-        { x: lastQ.bubbles[3].cx, y: lastQ.bubbles[3].cy },
-      );
-    }
-
-    const validatedLocal = buildValidatedLocalTransform({
-      clusterMarkers: cluster.markers,
-      testPoints: extremeBubblePts,
-      predQuad: { tl: predTL, tr: predTR, br: predBR, bl: predBL },
-      refPoints: { tl: refTL, tr: refTR, br: refBR, bl: refBL },
-      globalHomography,
-      avgPxPerUnit,
-    });
-
+    let refTL: OmrPoint | null = null;
+    let refTR: OmrPoint | null = null;
+    let refBR: OmrPoint | null = null;
+    let refBL: OmrPoint | null = null;
     let activeHomography = globalHomography;
-    if (validatedLocal) {
-      activeHomography = validatedLocal;
-      localRefinedClusters++;
+
+    if (enableLocalRefinement) {
+      const expectedLocalPx = cluster.markerSize * avgPxPerUnit;
+      const searchRadPx = 17 * avgPxPerUnit; // Strict radius prevents snapping onto row numbers or bubbles
+
+      refTL = refineLocalMarkerPoint(gray, w, h, predTL, expectedLocalPx, searchRadPx);
+      refTR = refineLocalMarkerPoint(gray, w, h, predTR, expectedLocalPx, searchRadPx);
+      refBR = refineLocalMarkerPoint(gray, w, h, predBR, expectedLocalPx, searchRadPx);
+      refBL = refineLocalMarkerPoint(gray, w, h, predBL, expectedLocalPx, searchRadPx);
+
+      const firstQ = cluster.questions[0];
+      const lastQ = cluster.questions[cluster.questions.length - 1];
+      const extremeBubblePts: OmrPoint[] = [];
+      if (firstQ) {
+        extremeBubblePts.push(
+          { x: firstQ.bubbles[0].cx, y: firstQ.bubbles[0].cy },
+          { x: firstQ.bubbles[3].cx, y: firstQ.bubbles[3].cy },
+        );
+      }
+      if (lastQ) {
+        extremeBubblePts.push(
+          { x: lastQ.bubbles[0].cx, y: lastQ.bubbles[0].cy },
+          { x: lastQ.bubbles[3].cx, y: lastQ.bubbles[3].cy },
+        );
+      }
+
+      const validatedLocal = buildValidatedLocalTransform({
+        clusterMarkers: cluster.markers,
+        testPoints: extremeBubblePts,
+        predQuad: { tl: predTL, tr: predTR, br: predBR, bl: predBL },
+        refPoints: { tl: refTL, tr: refTR, br: refBR, bl: refBL },
+        globalHomography,
+        avgPxPerUnit,
+      });
+
+      if (validatedLocal) {
+        activeHomography = validatedLocal;
+        localRefinedClusters++;
+      }
     }
 
     // 2. Estimate local paper white & ink black anchor specifically around this cluster
@@ -1220,6 +1231,7 @@ export function gradeOrientedOmrCanvas(params: {
     rotationAppliedDeg,
     autoDetectedCorners,
     corners,
+    localRefinementEnabled: enableLocalRefinement,
     localRefinedClusters,
     totalClusters: layout.clusters.length,
     questions: detectedQuestions,
@@ -1232,13 +1244,15 @@ export function gradeOrientedOmrCanvas(params: {
  * Full client-side OMR scan pipeline from an image file, Image element, or live Video frame:
  * 1. Read QR code (at high res up to 2200px) & auto-orient sheet upright.
  * 2. Detect the 4 large corner fiducial squares on the working canvas.
- * 3. Homography warp + per-cluster local fiducial refinement + adaptive 60% core bubble grading.
+ * 3. Apply globalHomography across the 4 outer corners + adaptive 60% core bubble grading
+ *    (optional per-cluster local refinement can be enabled explicitly via enableLocalRefinement).
  */
 export function runFullOmrScan(params: {
   source: HTMLImageElement | HTMLCanvasElement | HTMLVideoElement;
   fallbackTotalQuestions?: number;
+  enableLocalRefinement?: boolean;
 }): OmrScanResult {
-  const { source, fallbackTotalQuestions = 40 } = params;
+  const { source, fallbackTotalQuestions = 40, enableLocalRefinement = false } = params;
 
   const qrInfo = scanQrFromSource(source);
   const rawWorkCanvas = drawSourceToCanvas(source, 1600);
@@ -1305,6 +1319,7 @@ export function runFullOmrScan(params: {
     qrPayload: qrInfo?.payload ?? null,
     rotationAppliedDeg: rotationDeg,
     autoDetectedCorners: confident,
+    enableLocalRefinement,
   });
 }
 

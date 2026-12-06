@@ -118,6 +118,7 @@ export const OmrScanPage: React.FC = () => {
   const [resolvedAmbiguous, setResolvedAmbiguous] = useState<Record<number, boolean>>({});
   const [onlyAmbiguousFilter, setOnlyAmbiguousFilter] = useState(false);
   const [showOverlayBubbles, setShowOverlayBubbles] = useState(true);
+  const [enableLocalRefinement, setEnableLocalRefinement] = useState(false);
   const [draggingCorner, setDraggingCorner] = useState<CornerKey | null>(null);
 
   // Graded & save state
@@ -297,6 +298,7 @@ export const OmrScanPage: React.FC = () => {
       const initialScan = runFullOmrScan({
         source,
         fallbackTotalQuestions: fallbackCount,
+        enableLocalRefinement,
       });
 
       let activeQuiz = selectedQuiz;
@@ -321,6 +323,7 @@ export const OmrScanPage: React.FC = () => {
             qrPayload: initialScan.qrPayload,
             rotationAppliedDeg: initialScan.rotationAppliedDeg,
             autoDetectedCorners: initialScan.autoDetectedCorners,
+            enableLocalRefinement,
           });
           applyScanResultState(regraded);
           return;
@@ -386,18 +389,21 @@ export const OmrScanPage: React.FC = () => {
       qrPayload: scanResult.qrPayload,
       rotationAppliedDeg: scanResult.rotationAppliedDeg,
       autoDetectedCorners: scanResult.autoDetectedCorners,
+      enableLocalRefinement,
     });
     applyScanResultState(updated);
   };
 
   const regradeCorners = useCallback(
-    (nextCorners: OmrMarkerQuad) => {
+    (nextCorners: OmrMarkerQuad, overrideLocalRefinement?: boolean) => {
       if (!scanResult) return;
       const totalCount =
         questions.length ||
         scanResult.qrPayload?.totalQuestions ||
         scanResult.questions.length ||
         40;
+      const useLocal =
+        overrideLocalRefinement !== undefined ? overrideLocalRefinement : enableLocalRefinement;
       try {
         const updated = gradeOrientedOmrCanvas({
           orientedCanvas: scanResult.orientedCanvas,
@@ -405,7 +411,9 @@ export const OmrScanPage: React.FC = () => {
           totalQuestions: totalCount,
           qrPayload: scanResult.qrPayload,
           rotationAppliedDeg: scanResult.rotationAppliedDeg,
-          autoDetectedCorners: false,
+          autoDetectedCorners:
+            overrideLocalRefinement !== undefined ? scanResult.autoDetectedCorners : false,
+          enableLocalRefinement: useLocal,
         });
         setScanResult(updated);
         const nextAns: Record<number, number | null> = {};
@@ -418,7 +426,7 @@ export const OmrScanPage: React.FC = () => {
         // Ignore degenerate corner placement while dragging
       }
     },
-    [scanResult, questions.length],
+    [scanResult, questions.length, enableLocalRefinement],
   );
 
   // Render interactive preview canvas (oriented paper + quad frame + detected bubbles)
@@ -430,6 +438,7 @@ export const OmrScanPage: React.FC = () => {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(scanResult.orientedCanvas, 0, 0);
 
     const { tl, tr, br, bl } = scanResult.corners;
@@ -1127,9 +1136,25 @@ export const OmrScanPage: React.FC = () => {
                 >
                   <Move className="h-3.5 w-3.5" />
                   {scanResult.autoDetectedCorners
-                    ? `Khớp 4 góc tự động • Nắn cục bộ ${scanResult.localRefinedClusters}/${scanResult.totalClusters} cụm`
+                    ? scanResult.localRefinementEnabled
+                      ? `Khớp 4 góc • Nắn cục bộ ${scanResult.localRefinedClusters}/${scanResult.totalClusters} cụm`
+                      : 'Khớp 4 góc tự động (Global Homography)'
                     : 'Kéo 4 điểm TL/TR/BR/BL trên ảnh vào đúng 4 ô vuông góc'}
                 </span>
+
+                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300">
+                  <input
+                    type="checkbox"
+                    checked={enableLocalRefinement}
+                    onChange={(e) => {
+                      const nextVal = e.target.checked;
+                      setEnableLocalRefinement(nextVal);
+                      regradeCorners(scanResult.corners, nextVal);
+                    }}
+                    className="h-3.5 w-3.5 rounded border-slate-400 text-indigo-600 focus:ring-indigo-500"
+                  />
+                  <span>Nắn cục bộ từng cụm (giấy cong)</span>
+                </label>
 
                 {unresolvedAmbiguousCount > 0 && (
                   <span className="inline-flex items-center gap-1 rounded-lg bg-amber-100 px-2.5 py-1 font-bold text-amber-800 dark:bg-amber-950/70 dark:text-amber-300">
