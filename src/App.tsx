@@ -1,5 +1,6 @@
-import { Suspense, lazy, useEffect, type ComponentType } from 'react';
-import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { Component, Suspense, lazy, useEffect, type ComponentType, type ErrorInfo, type ReactNode } from 'react';
+import { HashRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { AlertTriangle, Home, RotateCcw } from 'lucide-react';
 import { ThemeProvider } from './lib/theme';
 import { AuthProvider } from './lib/auth';
 import { QuizSessionProvider } from './lib/quizSession';
@@ -9,14 +10,139 @@ import { HomePage } from './pages/HomePage';
 import { CoursesPage } from './pages/CoursesPage';
 import { AuthPage } from './pages/AuthPage';
 
+const CHUNK_RELOAD_KEY = 'hnue-chunk-reloaded';
+
+function isChunkLoadError(err: unknown): boolean {
+  if (!err) return false;
+  const name = err instanceof Error ? err.name : '';
+  const msg = err instanceof Error ? err.message : String(err);
+  return (
+    name === 'ChunkLoadError' ||
+    /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Unable to preload CSS/i.test(
+      msg,
+    )
+  );
+}
+
 function lazyPage<T extends Record<string, unknown>, K extends keyof T>(
   loader: () => Promise<T>,
   exportName: K,
 ) {
   return lazy(async () => {
-    const mod = await loader();
-    return { default: mod[exportName] as ComponentType };
+    try {
+      const mod = await loader();
+      try {
+        sessionStorage.removeItem(CHUNK_RELOAD_KEY);
+      } catch {
+        // ignore storage errors
+      }
+      return { default: mod[exportName] as ComponentType };
+    } catch (err) {
+      if (isChunkLoadError(err)) {
+        let alreadyReloaded = false;
+        try {
+          alreadyReloaded = sessionStorage.getItem(CHUNK_RELOAD_KEY) === '1';
+          if (!alreadyReloaded) {
+            sessionStorage.setItem(CHUNK_RELOAD_KEY, '1');
+          }
+        } catch {
+          // ignore storage errors in private mode
+        }
+
+        if (!alreadyReloaded) {
+          window.location.reload();
+          // Keep Suspense fallback visible while browser reloads
+          return new Promise<never>(() => {});
+        }
+      }
+      throw err;
+    }
   });
+}
+
+interface RouteErrorBoundaryProps {
+  resetKey: string;
+  children: ReactNode;
+}
+
+interface RouteErrorBoundaryState {
+  hasError: boolean;
+  isChunkError: boolean;
+}
+
+class RouteErrorBoundary extends Component<RouteErrorBoundaryProps, RouteErrorBoundaryState> {
+  constructor(props: RouteErrorBoundaryProps) {
+    super(props);
+    this.state = { hasError: false, isChunkError: false };
+  }
+
+  static getDerivedStateFromError(error: unknown): RouteErrorBoundaryState {
+    return {
+      hasError: true,
+      isChunkError: isChunkLoadError(error),
+    };
+  }
+
+  componentDidCatch(error: unknown, info: ErrorInfo) {
+    console.error('[AppErrorBoundary] Lỗi tải trang hoặc runtime:', error, info);
+  }
+
+  componentDidUpdate(prevProps: RouteErrorBoundaryProps) {
+    if (prevProps.resetKey !== this.props.resetKey && this.state.hasError) {
+      this.setState({ hasError: false, isChunkError: false });
+    }
+  }
+
+  render() {
+    if (!this.state.hasError) {
+      return this.props.children;
+    }
+
+    return (
+      <div className="mx-auto max-w-xl px-4 py-16 sm:px-6">
+        <div className="rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400">
+            <AlertTriangle className="h-6 w-6" />
+          </div>
+          <h1 className="text-lg font-extrabold text-slate-900 dark:text-white">
+            {this.state.isChunkError
+              ? 'Ứng dụng vừa có bản cập nhật mới'
+              : 'Đã xảy ra sự cố khi hiển thị trang'}
+          </h1>
+          <p className="mt-2 text-sm leading-relaxed text-slate-500 dark:text-slate-400">
+            {this.state.isChunkError
+              ? 'Phiên bản cũ trong trình duyệt không còn khớp với bản build mới nhất. Hãy tải lại trang để cập nhật.'
+              : 'Có lỗi ngoài ý muốn trong quá trình xử lý giao diện. Bạn có thể tải lại trang hoặc quay về trang chủ.'}
+          </p>
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                try {
+                  sessionStorage.removeItem(CHUNK_RELOAD_KEY);
+                } catch {
+                  // ignore
+                }
+                window.location.reload();
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-indigo-700"
+            >
+              <RotateCcw className="h-4 w-4" />
+              Tải lại trang
+            </button>
+            <Link
+              to="/"
+              onClick={() => this.setState({ hasError: false, isChunkError: false })}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              <Home className="h-4 w-4" />
+              Về trang chủ
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
 }
 
 const NotesPage = lazyPage(() => import('./pages/NotesPage'), 'NotesPage');
@@ -47,40 +173,51 @@ function ScrollToTop() {
   return null;
 }
 
+function AppShell() {
+  const { pathname } = useLocation();
+  return (
+    <>
+      <ScrollToTop />
+      <div className="flex min-h-screen flex-col overflow-x-clip bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+        <Navbar />
+        <main className="flex-1">
+          <RouteErrorBoundary resetKey={pathname}>
+            <Suspense fallback={<PageFallback />}>
+              <Routes>
+                <Route path="/" element={<HomePage />} />
+                <Route path="/homepage" element={<HomePage />} />
+                <Route path="/courses" element={<CoursesPage />} />
+                <Route path="/courses/:courseId" element={<CoursesPage />} />
+                <Route path="/notes" element={<NotesPage />} />
+                <Route path="/create" element={<CreateQuizPage />} />
+                <Route path="/edit/:quizId" element={<CreateQuizPage />} />
+                <Route path="/quiz/:quizId" element={<QuizPage />} />
+                <Route path="/omr" element={<OmrScanPage />} />
+                <Route path="/omr/:quizId" element={<OmrScanPage />} />
+                <Route path="/dashboard" element={<DashboardPage />} />
+                <Route path="/user/profile" element={<DashboardPage />} />
+                <Route path="/user/:userId" element={<PublicProfilePage />} />
+                <Route path="/leaderboard" element={<LeaderboardPage />} />
+                <Route path="/login" element={<AuthPage />} />
+                <Route path="/disclaimer" element={<DisclaimerPage />} />
+                <Route path="*" element={<Navigate to="/homepage" replace />} />
+              </Routes>
+            </Suspense>
+          </RouteErrorBoundary>
+        </main>
+        <Footer />
+      </div>
+    </>
+  );
+}
+
 export function App() {
   return (
     <ThemeProvider>
       <AuthProvider>
         <QuizSessionProvider>
           <HashRouter>
-            <ScrollToTop />
-            <div className="flex min-h-screen flex-col overflow-x-clip bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
-              <Navbar />
-              <main className="flex-1">
-                <Suspense fallback={<PageFallback />}>
-                  <Routes>
-                    <Route path="/" element={<HomePage />} />
-                    <Route path="/homepage" element={<HomePage />} />
-                    <Route path="/courses" element={<CoursesPage />} />
-                    <Route path="/courses/:courseId" element={<CoursesPage />} />
-                    <Route path="/notes" element={<NotesPage />} />
-                    <Route path="/create" element={<CreateQuizPage />} />
-                    <Route path="/edit/:quizId" element={<CreateQuizPage />} />
-                    <Route path="/quiz/:quizId" element={<QuizPage />} />
-                    <Route path="/omr" element={<OmrScanPage />} />
-                    <Route path="/omr/:quizId" element={<OmrScanPage />} />
-                    <Route path="/dashboard" element={<DashboardPage />} />
-                    <Route path="/user/profile" element={<DashboardPage />} />
-                    <Route path="/user/:userId" element={<PublicProfilePage />} />
-                    <Route path="/leaderboard" element={<LeaderboardPage />} />
-                    <Route path="/login" element={<AuthPage />} />
-                    <Route path="/disclaimer" element={<DisclaimerPage />} />
-                    <Route path="*" element={<Navigate to="/homepage" replace />} />
-                  </Routes>
-                </Suspense>
-              </main>
-              <Footer />
-            </div>
+            <AppShell />
           </HashRouter>
         </QuizSessionProvider>
       </AuthProvider>
