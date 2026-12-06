@@ -4,6 +4,7 @@ import {
   Atom,
   Bookmark,
   BookOpen,
+  ChevronDown,
   Clock,
   Copy,
   Check,
@@ -67,7 +68,7 @@ export const CoursesPage: React.FC = () => {
   const [materialCounts, setMaterialCounts] = useState<CourseMaterialCountsMap>(
     () => initialCountsCache?.data ?? {},
   );
-  const [showAllCourses, setShowAllCourses] = useState(false);
+  const [showCourseDirectory, setShowCourseDirectory] = useState(false);
   const [quizzes, setQuizzes] = useState<Quiz[]>(() => initialQuizzesCache?.data.quizzes ?? []);
   const [selectedCategory, setSelectedCategory] = useState<string>('Tất cả');
   const [selectedCourseId, setSelectedCourseId] = useState<string>(courseId || 'all');
@@ -599,44 +600,6 @@ export const CoursesPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Course Directory Grid when browsing all courses */}
-      {selectedCourseId === 'all' &&
-        !onlyMine &&
-        !onlyFollowing &&
-        !onlyBookmarked &&
-        filteredCourseCards.length > 0 && (
-          <section className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-extrabold tracking-wide text-slate-700 uppercase dark:text-slate-300">
-                Học phần ({filteredCourseCards.length})
-              </h2>
-              {filteredCourseCards.length > 6 && (
-                <button
-                  type="button"
-                  onClick={() => setShowAllCourses((v) => !v)}
-                  className="text-xs font-bold text-indigo-600 hover:underline dark:text-indigo-400"
-                >
-                  {showAllCourses
-                    ? 'Thu gọn danh sách môn'
-                    : `Xem tất cả ${filteredCourseCards.length} học phần →`}
-                </button>
-              )}
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {(showAllCourses ? filteredCourseCards : filteredCourseCards.slice(0, 6)).map(
-                (course) => (
-                  <CourseCard
-                    key={course.id}
-                    course={course}
-                    counts={getCourseMaterialCount(materialCounts, course.id)}
-                    actionLabel="Xem kho đề"
-                  />
-                ),
-              )}
-            </div>
-          </section>
-        )}
-
       {/* Quiz Grid */}
       {loading ? (
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -797,6 +760,41 @@ export const CoursesPage: React.FC = () => {
             );
           })}
         </div>
+      )}
+
+      {/* Collapsible Course Directory below the quiz grid */}
+      {selectedCourseId === 'all' && filteredCourseCards.length > 0 && (
+        <section className="pt-2">
+          <button
+            type="button"
+            onClick={() => setShowCourseDirectory((v) => !v)}
+            aria-expanded={showCourseDirectory}
+            className="flex w-full items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-left transition hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:hover:bg-slate-800/70"
+          >
+            <span className="inline-flex items-center gap-2 text-xs font-extrabold tracking-wide text-slate-700 uppercase sm:text-sm dark:text-slate-200">
+              <BookOpen className="h-4 w-4 text-indigo-500" />
+              Duyệt theo học phần ({filteredCourseCards.length})
+            </span>
+            <ChevronDown
+              className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${
+                showCourseDirectory ? 'rotate-180' : ''
+              }`}
+            />
+          </button>
+
+          {showCourseDirectory && (
+            <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {filteredCourseCards.map((course) => (
+                <CourseCard
+                  key={course.id}
+                  course={course}
+                  counts={getCourseMaterialCount(materialCounts, course.id)}
+                  actionLabel="Xem kho đề"
+                />
+              ))}
+            </div>
+          )}
+        </section>
       )}
     </div>
   );
