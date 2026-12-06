@@ -4,13 +4,13 @@ import {
   Lock,
   Mail,
   User,
-  BookOpen,
   GraduationCap,
   AlertCircle,
   CheckCircle2,
   Eye,
   EyeOff,
 } from 'lucide-react';
+import { FacultySelect } from '../components/FacultySelect';
 import { SchoolSelect } from '../components/SchoolSelect';
 import { validateDisplayName } from '../lib/profile';
 import { supabase } from '../lib/supabase';
@@ -222,16 +222,12 @@ export const AuthPage: React.FC = () => {
                 <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">
                   Khoa / Ngành (tùy chọn)
                 </label>
-                <div className="relative">
-                  <BookOpen className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                  <input
-                    type="text"
-                    value={faculty}
-                    onChange={(e) => setFaculty(e.target.value)}
-                    placeholder="VD: Khoa Hóa học"
-                    className="w-full rounded-xl border border-slate-300 bg-slate-50 py-2.5 pr-3 pl-9 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
-                  />
-                </div>
+                <FacultySelect
+                  value={faculty}
+                  onChange={setFaculty}
+                  school={school}
+                  showLeadingIcon
+                />
               </div>
 
               <div>

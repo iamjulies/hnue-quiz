@@ -25,6 +25,7 @@ import { useAuth } from '../lib/auth';
 import { invalidateCache } from '../lib/cache';
 import { validateDisplayName } from '../lib/profile';
 import { supabase } from '../lib/supabase';
+import { FacultySelect } from './FacultySelect';
 import { SchoolSelect } from './SchoolSelect';
 import {
   AVATAR_PREVIEW_PX,
@@ -480,17 +481,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
                 />
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="min-w-0">
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div className="min-w-0 sm:col-span-2">
                   <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
                     Khoa / Ngành (tùy chọn)
                   </label>
-                  <input
-                    type="text"
+                  <FacultySelect
                     value={faculty}
-                    onChange={(e) => setFaculty(e.target.value)}
-                    placeholder="VD: Khoa Hóa học"
-                    className="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                    onChange={setFaculty}
+                    school={school}
+                    triggerClassName="flex w-full min-w-0 items-center justify-between gap-2 rounded-xl border border-slate-300 bg-white py-2 pr-8 pl-3 text-left text-sm outline-none transition focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900"
                   />
                 </div>
                 <div className="min-w-0">
