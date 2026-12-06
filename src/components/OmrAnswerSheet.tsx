@@ -16,7 +16,7 @@ export async function generateOmrQrDataUrl(params: {
 }): Promise<string> {
   const payload = buildOmrQrPayload(params);
   return QRCode.toDataURL(payload, {
-    width: 320,
+    width: 480,
     margin: 1,
     errorCorrectionLevel: 'M',
     color: {
@@ -105,7 +105,7 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
         style={timesFontStyle}
         className="border-b-[1.5px] border-black pb-2.5"
       >
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex items-stretch justify-between gap-3">
           {/* Left & Center Info */}
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 border-b border-slate-300 pb-1">
@@ -206,22 +206,21 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
           </div>
 
           {/* QR Code Frame */}
-          <div className="flex w-[120px] shrink-0 flex-col items-center rounded border border-black p-1.5 text-center">
+          <div className="flex w-[144px] shrink-0 flex-col items-center justify-between rounded border border-black p-1.5 text-center">
             {qrUrl ? (
               <img
                 src={qrUrl}
                 alt={`QR OMR ${quiz.share_code}`}
-                className="h-[104px] w-[104px] object-contain"
+                className="h-[130px] w-[130px] object-contain"
               />
             ) : (
-              <div className="flex h-[104px] w-[104px] items-center justify-center bg-slate-100 text-[8pt] text-slate-500">
+              <div className="flex h-[130px] w-[130px] items-center justify-center bg-slate-100 text-[8pt] text-slate-500">
                 QR
               </div>
             )}
-            <span className="mt-1 whitespace-nowrap text-[6.8pt] font-bold uppercase tracking-wider text-black">
-              {t.scanToGrade}
+            <span className="mt-1 whitespace-nowrap text-[6.5pt] font-bold uppercase tracking-wide text-black">
+              {t.scanToGrade} • {quiz.share_code}
             </span>
-            <span className="text-[7.5pt] font-bold text-slate-700">{quiz.share_code}</span>
           </div>
         </div>
       </div>
