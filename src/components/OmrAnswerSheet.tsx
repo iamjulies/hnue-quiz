@@ -13,6 +13,8 @@ export async function generateOmrQrDataUrl(params: {
   quizId: string;
   shareCode?: string | null;
   totalQuestions: number;
+  mcqCount?: number;
+  tfCount?: number;
 }): Promise<string> {
   const payload = buildOmrQrPayload(params);
   return QRCode.toDataURL(payload, {
@@ -29,6 +31,8 @@ export async function generateOmrQrDataUrl(params: {
 interface OmrAnswerSheetProps {
   quiz: Quiz;
   totalQuestions: number;
+  mcqCount?: number;
+  tfCount?: number;
   qrDataUrl?: string;
   schoolLabel?: string;
   breakBeforePage?: boolean;
@@ -39,13 +43,23 @@ interface OmrAnswerSheetProps {
 export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
   quiz,
   totalQuestions,
+  mcqCount,
+  tfCount,
   qrDataUrl: externalQrDataUrl,
   schoolLabel,
   breakBeforePage = false,
   previewMode = false,
 }) => {
   const [internalQrUrl, setInternalQrUrl] = useState('');
-  const layout = useMemo(() => computeOmrLayout(totalQuestions), [totalQuestions]);
+  const layout = useMemo(
+    () =>
+      computeOmrLayout(
+        mcqCount !== undefined || tfCount !== undefined
+          ? { totalQuestions, mcqCount, tfCount }
+          : totalQuestions,
+      ),
+    [totalQuestions, mcqCount, tfCount],
+  );
   const isEnglish = useMemo(() => isOmrEnglishQuiz(quiz), [quiz]);
   const t = useMemo(() => getOmrSheetStrings(isEnglish), [isEnglish]);
 
@@ -59,6 +73,8 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
       quizId: quiz.id,
       shareCode: quiz.share_code,
       totalQuestions: effectiveTotal,
+      mcqCount: layout.mcqCount,
+      tfCount: layout.tfCount,
     })
       .then((url) => {
         if (active) setInternalQrUrl(url);
@@ -69,7 +85,7 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
     return () => {
       active = false;
     };
-  }, [externalQrDataUrl, quiz?.id, quiz?.share_code, effectiveTotal]);
+  }, [externalQrDataUrl, quiz?.id, quiz?.share_code, effectiveTotal, layout.mcqCount, layout.tfCount]);
 
   const courseDisplay = quiz.course
     ? `${quiz.course.code} — ${quiz.course.name}`.normalize('NFC')
@@ -140,7 +156,16 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
                     <strong>
                       {effectiveTotal} {t.questionsUnit}
                     </strong>
-                    {totalQuestions > OMR_MAX_QUESTIONS ? ` (max ${OMR_MAX_QUESTIONS})` : ''}
+                    {layout.tfCount > 0 && (
+                      <span className="text-slate-700">
+                        {' '}
+                        ({layout.mcqCount > 0 ? `${layout.mcqCount} MCQ + ` : ''}
+                        {layout.tfCount} {t.tfClusterPrefix})
+                      </span>
+                    )}
+                    {layout.tfCount === 0 && totalQuestions > OMR_MAX_QUESTIONS
+                      ? ` (max ${OMR_MAX_QUESTIONS})`
+                      : ''}
                   </span>
                   <span>
                     • {t.durationLabel}:{' '}
@@ -256,9 +281,16 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
             />
           ))}
 
-          {/* 10-Question Clusters */}
+          {/* Question Clusters (Part I MCQ & Part II True/False) */}
           {layout.clusters.map((cluster) => {
             const firstY = cluster.questions[0]?.numberY ?? cluster.markers.tl.y + 60;
+            const clusterTitle =
+              cluster.kind === 'true_false'
+                ? `${t.tfClusterPrefix} ${cluster.startQuestion}${
+                    cluster.endQuestion > cluster.startQuestion ? ` – ${cluster.endQuestion}` : ''
+                  }`
+                : `${t.clusterPrefix} ${cluster.startQuestion} – ${cluster.endQuestion}`;
+
             return (
               <g key={`cluster-${cluster.clusterIndex}`}>
                 {/* Very subtle guide frame inside local markers (never touches fiducials) */}
@@ -307,64 +339,161 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
                   fill="#475569"
                   style={timesFontStyle}
                 >
-                  {`${t.clusterPrefix} ${cluster.startQuestion} – ${cluster.endQuestion}`}
+                  {clusterTitle}
                 </text>
 
-                {/* Faint divider after row 5 (5th item) for fast visual alignment */}
-                {cluster.questions.length > 5 && (
-                  <line
-                    x1={cluster.x + 14}
-                    y1={(firstY + 4 * ((cluster.questions[1]?.numberY ?? firstY + 68) - firstY) +
-                      (cluster.questions[5]?.numberY ?? firstY + 340)) / 2}
-                    x2={cluster.x + cluster.width - 14}
-                    y2={(firstY + 4 * ((cluster.questions[1]?.numberY ?? firstY + 68) - firstY) +
-                      (cluster.questions[5]?.numberY ?? firstY + 340)) / 2}
-                    stroke="#e2e8f0"
-                    strokeWidth={1.5}
-                    strokeDasharray="6 4"
-                  />
-                )}
+                {cluster.kind === 'mcq' ? (
+                  <>
+                    {/* Faint divider after row 5 (5th item) for fast visual alignment */}
+                    {cluster.questions.length > 5 && (
+                      <line
+                        x1={cluster.x + 14}
+                        y1={
+                          (firstY +
+                            4 * ((cluster.questions[1]?.numberY ?? firstY + 68) - firstY) +
+                            (cluster.questions[5]?.numberY ?? firstY + 340)) /
+                          2
+                        }
+                        x2={cluster.x + cluster.width - 14}
+                        y2={
+                          (firstY +
+                            4 * ((cluster.questions[1]?.numberY ?? firstY + 68) - firstY) +
+                            (cluster.questions[5]?.numberY ?? firstY + 340)) /
+                          2
+                        }
+                        stroke="#e2e8f0"
+                        strokeWidth={1.5}
+                        strokeDasharray="6 4"
+                      />
+                    )}
 
-                {/* Question Rows */}
-                {cluster.questions.map((qSpec) => (
-                  <g key={`q-${qSpec.questionNumber}`}>
-                    <text
-                      x={qSpec.numberX}
-                      y={qSpec.numberY + 8}
-                      textAnchor="end"
-                      fontSize={24}
-                      fontWeight="bold"
-                      fill="#1e293b"
-                      style={timesFontStyle}
-                    >
-                      {`${qSpec.questionNumber}.`}
-                    </text>
-
-                    {qSpec.bubbles.map((b) => (
-                      <g key={`b-${qSpec.questionNumber}-${b.label}`}>
-                        <circle
-                          cx={b.cx}
-                          cy={b.cy}
-                          r={b.r}
-                          fill="#ffffff"
-                          stroke="#94a3b8"
-                          strokeWidth={2.4}
-                        />
+                    {/* MCQ Question Rows */}
+                    {cluster.questions.map((qSpec) => (
+                      <g key={`q-${qSpec.questionNumber}`}>
                         <text
-                          x={b.cx}
-                          y={b.cy + 7.5}
-                          textAnchor="middle"
-                          fontSize={21}
+                          x={qSpec.numberX}
+                          y={qSpec.numberY + 8}
+                          textAnchor="end"
+                          fontSize={24}
                           fontWeight="bold"
-                          fill="#94a3b8"
+                          fill="#1e293b"
                           style={timesFontStyle}
                         >
-                          {b.label}
+                          {`${qSpec.questionNumber}.`}
                         </text>
+
+                        {qSpec.bubbles.map((b) => (
+                          <g key={`b-${qSpec.questionNumber}-${b.label}`}>
+                            <circle
+                              cx={b.cx}
+                              cy={b.cy}
+                              r={b.r}
+                              fill="#ffffff"
+                              stroke="#94a3b8"
+                              strokeWidth={2.4}
+                            />
+                            <text
+                              x={b.cx}
+                              y={b.cy + 7.5}
+                              textAnchor="middle"
+                              fontSize={21}
+                              fontWeight="bold"
+                              fill="#94a3b8"
+                              style={timesFontStyle}
+                            >
+                              {b.label}
+                            </text>
+                          </g>
+                        ))}
                       </g>
                     ))}
-                  </g>
-                ))}
+                  </>
+                ) : (
+                  <>
+                    {/* Part II True/False Paired Question Blocks (4 sub-items a–d each) */}
+                    {cluster.tfQuestions.map((tfSpec) => (
+                      <g key={`tf-${tfSpec.questionNumber}`}>
+                        <text
+                          x={tfSpec.headerX}
+                          y={tfSpec.headerY + 7}
+                          textAnchor="start"
+                          fontSize={21}
+                          fontWeight="bold"
+                          fill="#0f172a"
+                          style={timesFontStyle}
+                        >
+                          {isEnglish ? `Q${tfSpec.questionNumber}` : `Câu ${tfSpec.questionNumber}`}
+                        </text>
+                        {tfSpec.colHeaderXs.map((hx, colIdx) => (
+                          <text
+                            key={`tf-hdr-${tfSpec.questionNumber}-${colIdx}`}
+                            x={hx}
+                            y={tfSpec.headerY + 7}
+                            textAnchor="middle"
+                            fontSize={21}
+                            fontWeight="bold"
+                            fill="#334155"
+                            style={timesFontStyle}
+                          >
+                            {t.tfBubbleLabels[colIdx]}
+                          </text>
+                        ))}
+
+                        {tfSpec.subItems.map((sub) => (
+                          <g key={`tf-${tfSpec.questionNumber}-${sub.label}`}>
+                            <text
+                              x={sub.labelX}
+                              y={sub.rowY + 8}
+                              textAnchor="end"
+                              fontSize={23}
+                              fontWeight="bold"
+                              fill="#1e293b"
+                              style={timesFontStyle}
+                            >
+                              {`${sub.label})`}
+                            </text>
+
+                            {sub.bubbles.map((b, optIdx) => (
+                              <g key={`tf-b-${tfSpec.questionNumber}-${sub.label}-${optIdx}`}>
+                                <circle
+                                  cx={b.cx}
+                                  cy={b.cy}
+                                  r={b.r}
+                                  fill="#ffffff"
+                                  stroke="#94a3b8"
+                                  strokeWidth={2.4}
+                                />
+                                <text
+                                  x={b.cx}
+                                  y={b.cy + 7.5}
+                                  textAnchor="middle"
+                                  fontSize={21}
+                                  fontWeight="bold"
+                                  fill="#94a3b8"
+                                  style={timesFontStyle}
+                                >
+                                  {t.tfBubbleLabels[optIdx]}
+                                </text>
+                              </g>
+                            ))}
+                          </g>
+                        ))}
+
+                        {tfSpec.dividerY !== undefined && (
+                          <line
+                            x1={cluster.x + 14}
+                            y1={tfSpec.dividerY}
+                            x2={cluster.x + cluster.width - 14}
+                            y2={tfSpec.dividerY}
+                            stroke="#cbd5e1"
+                            strokeWidth={1.6}
+                            strokeDasharray="6 4"
+                          />
+                        )}
+                      </g>
+                    ))}
+                  </>
+                )}
               </g>
             );
           })}

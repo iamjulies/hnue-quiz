@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
+import { OMR_MAX_QUESTIONS, OMR_MAX_TF_QUESTIONS } from '../lib/omrSpec';
 import { invalidateCache, loadSWR } from '../lib/cache';
 import {
   BOOKMARKS_CHANGED_EVENT,
@@ -907,6 +908,14 @@ export const QuizPage: React.FC = () => {
     () => orderPoolByPartAndShuffle(rawQuestions, false),
     [rawQuestions],
   );
+  const omrMcqCount = useMemo(
+    () => Math.min(rawQuestions.filter((q) => !isTrueFalseQuestion(q)).length, OMR_MAX_QUESTIONS),
+    [rawQuestions],
+  );
+  const omrTfCount = useMemo(
+    () => Math.min(rawQuestions.filter((q) => isTrueFalseQuestion(q)).length, OMR_MAX_TF_QUESTIONS),
+    [rawQuestions],
+  );
   const isMixedPrintFormat = hasTrueFalseQuestions && hasMcqQuestions;
 
   useEffect(() => {
@@ -1060,9 +1069,8 @@ export const QuizPage: React.FC = () => {
 
   const handlePrintExam = async (includeAnswers: boolean, omrOnly = false) => {
     if (preparingPrint || !quiz) return;
-    const allowOmr = !rawQuestions.some((q) => isTrueFalseQuestion(q));
-    const safeOmrOnly = allowOmr && omrOnly;
-    const safeIncludeOmr = allowOmr && !safeOmrOnly && printIncludeOmr;
+    const safeOmrOnly = omrOnly;
+    const safeIncludeOmr = !safeOmrOnly && printIncludeOmr;
     setPrintOmrOnly(safeOmrOnly);
     setPrintIncludeAnswers(safeOmrOnly ? false : includeAnswers);
     setShowPrintMenu(false);
@@ -1083,7 +1091,9 @@ export const QuizPage: React.FC = () => {
         const omrUrl = await generateOmrQrDataUrl({
           quizId: quiz.id,
           shareCode: quiz.share_code,
-          totalQuestions: rawQuestions.length,
+          totalQuestions: omrMcqCount + omrTfCount,
+          mcqCount: omrMcqCount,
+          tfCount: omrTfCount,
         });
         setOmrQrDataUrl(omrUrl);
       } catch {
@@ -1333,17 +1343,15 @@ export const QuizPage: React.FC = () => {
 
                 {showPrintMenu && (
                   <div className="absolute right-0 z-30 mt-2 w-76 max-w-[calc(100vw-2rem)] rounded-2xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-900">
-                    {!hasTrueFalseQuestions && (
-                      <label className="mb-1.5 flex cursor-pointer items-center gap-2 rounded-xl border border-indigo-200/70 bg-indigo-50/60 px-3 py-2 text-xs font-semibold text-indigo-900 dark:border-indigo-900/60 dark:bg-indigo-950/40 dark:text-indigo-200">
-                        <input
-                          type="checkbox"
-                          checked={printIncludeOmr}
-                          onChange={(e) => setPrintIncludeOmr(e.target.checked)}
-                          className="h-3.5 w-3.5 rounded border-indigo-400 text-indigo-600 focus:ring-indigo-500"
-                        />
-                        <span>In kèm Phiếu tô OMR (trang riêng)</span>
-                      </label>
-                    )}
+                    <label className="mb-1.5 flex cursor-pointer items-center gap-2 rounded-xl border border-indigo-200/70 bg-indigo-50/60 px-3 py-2 text-xs font-semibold text-indigo-900 dark:border-indigo-900/60 dark:bg-indigo-950/40 dark:text-indigo-200">
+                      <input
+                        type="checkbox"
+                        checked={printIncludeOmr}
+                        onChange={(e) => setPrintIncludeOmr(e.target.checked)}
+                        className="h-3.5 w-3.5 rounded border-indigo-400 text-indigo-600 focus:ring-indigo-500"
+                      />
+                      <span>In kèm Phiếu tô OMR (trang riêng)</span>
+                    </label>
 
                     <button
                       type="button"
@@ -1351,7 +1359,7 @@ export const QuizPage: React.FC = () => {
                       className="flex w-full flex-col rounded-xl px-3 py-2 text-left transition hover:bg-indigo-50 dark:hover:bg-indigo-950/50"
                     >
                       <span className="text-xs font-bold text-slate-900 dark:text-white">
-                        Chỉ đề thi {!hasTrueFalseQuestions && printIncludeOmr ? '+ Phiếu OMR' : ''}
+                        Chỉ đề thi {printIncludeOmr ? '+ Phiếu OMR' : ''}
                       </span>
                       <span className="text-[11px] text-slate-500 dark:text-slate-400">
                         Form đề chuẩn giấy A4 để tự làm hoặc phát cho lớp
@@ -1363,27 +1371,27 @@ export const QuizPage: React.FC = () => {
                       className="mt-1 flex w-full flex-col rounded-xl px-3 py-2 text-left transition hover:bg-indigo-50 dark:hover:bg-indigo-950/50"
                     >
                       <span className="text-xs font-bold text-slate-900 dark:text-white">
-                        Đề kèm đáp án &amp; giải thích {!hasTrueFalseQuestions && printIncludeOmr ? '+ OMR' : ''}
+                        Đề kèm đáp án &amp; giải thích {printIncludeOmr ? '+ OMR' : ''}
                       </span>
                       <span className="text-[11px] text-slate-500 dark:text-slate-400">
                         Ngắt trang riêng bảng đáp án và lời giải ở cuối
                       </span>
                     </button>
-                    {!hasTrueFalseQuestions && (
-                      <button
-                        type="button"
-                        onClick={() => handlePrintExam(false, true)}
-                        className="mt-1 flex w-full flex-col rounded-xl border border-emerald-200/70 bg-emerald-50/50 px-3 py-2 text-left transition hover:bg-emerald-50 dark:border-emerald-900/50 dark:bg-emerald-950/20 dark:hover:bg-emerald-950/40"
-                      >
-                        <span className="text-xs font-bold text-emerald-800 dark:text-emerald-300">
-                          Chỉ 1 tờ Phiếu tô OMR (Times New Roman)
-                        </span>
-                        <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                          In riêng phiếu tô trắc nghiệm gắn QR đề để quét chấm điểm
-                          {rawQuestions.length > 80 ? ' (hỗ trợ tối đa 80 câu đầu)' : ''}
-                        </span>
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => handlePrintExam(false, true)}
+                      className="mt-1 flex w-full flex-col rounded-xl border border-emerald-200/70 bg-emerald-50/50 px-3 py-2 text-left transition hover:bg-emerald-50 dark:border-emerald-900/50 dark:bg-emerald-950/20 dark:hover:bg-emerald-950/40"
+                    >
+                      <span className="text-xs font-bold text-emerald-800 dark:text-emerald-300">
+                        Chỉ 1 tờ Phiếu tô OMR (Times New Roman)
+                      </span>
+                      <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                        In riêng phiếu tô trắc nghiệm gắn QR đề để quét chấm điểm
+                        {omrMcqCount + omrTfCount < rawQuestions.length
+                          ? ` (tối đa ${OMR_MAX_QUESTIONS} MCQ + ${OMR_MAX_TF_QUESTIONS} Đ/S)`
+                          : ''}
+                      </span>
+                    </button>
                     <div className="mt-2 rounded-xl bg-slate-50 px-3 py-2 text-[10px] leading-relaxed text-slate-500 dark:bg-slate-950 dark:text-slate-400">
                       Mẹo: Bỏ chọn <strong>Headers and footers</strong> trong hộp thoại in trình duyệt để PDF không dính link URL.
                     </div>
@@ -1391,15 +1399,13 @@ export const QuizPage: React.FC = () => {
                 )}
               </div>
 
-              {!hasTrueFalseQuestions && (
-                <Link
-                  to={`/omr/${quiz.id}`}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-700 transition hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300 dark:hover:bg-emerald-950/70"
-                >
-                  <ScanLine className="h-4 w-4" />
-                  Quét phiếu OMR
-                </Link>
-              )}
+              <Link
+                to={`/omr/${quiz.id}`}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-700 transition hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300 dark:hover:bg-emerald-950/70"
+              >
+                <ScanLine className="h-4 w-4" />
+                Quét phiếu OMR
+              </Link>
 
               <button
                 type="button"
@@ -1827,7 +1833,7 @@ export const QuizPage: React.FC = () => {
         </div>
       )}
 
-      {!hasTrueFalseQuestions && (printOmrOnly || printIncludeOmr) && rawQuestions.length > 0 && (
+      {(printOmrOnly || printIncludeOmr) && rawQuestions.length > 0 && (
         <div
           className={`${
             preparingPrint
@@ -1837,7 +1843,9 @@ export const QuizPage: React.FC = () => {
         >
           <OmrAnswerSheet
             quiz={quiz}
-            totalQuestions={rawQuestions.length}
+            totalQuestions={omrMcqCount + omrTfCount}
+            mcqCount={omrMcqCount}
+            tfCount={omrTfCount}
             qrDataUrl={omrQrDataUrl}
             schoolLabel={printSchoolLabel}
             breakBeforePage={!printOmrOnly}

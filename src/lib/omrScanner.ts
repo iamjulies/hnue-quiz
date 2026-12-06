@@ -1,8 +1,10 @@
 import jsQR from 'jsqr';
 import {
   computeOmrLayout,
+  OMR_BUBBLE_RADIUS,
   parseOmrQrPayload,
   type OmrLayout,
+  type OmrLayoutInput,
   type OmrMarkerQuad,
   type OmrPoint,
   type OmrQrPayload,
@@ -23,6 +25,32 @@ export interface OmrDetectedQuestion {
   bubblePixelRadius: number;
 }
 
+export interface OmrDetectedTrueFalseSub {
+  subIndex: 0 | 1 | 2 | 3;
+  label: 'a' | 'b' | 'c' | 'd';
+  /** true = Đ/T filled, false = S/F filled, null = blank or undecidable */
+  selectedValue: boolean | null;
+  status: OmrBubbleStatus;
+  reason?: string;
+  /** Normalized fill scores in [0, 1] for [Đ/T, S/F] */
+  scores: [number, number];
+  /** Image-space coordinates of [Đ/T, S/F] bubble centers on the oriented working image */
+  bubbleCenters: [OmrPoint, OmrPoint];
+  bubblePixelRadius: number;
+}
+
+export interface OmrDetectedTrueFalseQuestion {
+  questionNumber: number; // 1-based matching printOrderedQuestions
+  subItems: [
+    OmrDetectedTrueFalseSub,
+    OmrDetectedTrueFalseSub,
+    OmrDetectedTrueFalseSub,
+    OmrDetectedTrueFalseSub,
+  ];
+  hasAmbiguous: boolean;
+  answeredSubCount: number;
+}
+
 export interface OmrScanResult {
   imageWidth: number;
   imageHeight: number;
@@ -33,11 +61,14 @@ export interface OmrScanResult {
   autoDetectedCorners: boolean;
   corners: OmrMarkerQuad;
   detectedLayoutQuestions: number;
+  detectedMcqCount: number;
+  detectedTfCount: number;
   detectedClusterCount: number;
   localRefinementEnabled: boolean;
   localRefinedClusters: number;
   totalClusters: number;
   questions: OmrDetectedQuestion[];
+  tfQuestions: OmrDetectedTrueFalseQuestion[];
   ambiguousCount: number;
   answeredCount: number;
 }
@@ -1059,6 +1090,62 @@ function classifyQuestionBubbles(
   };
 }
 
+function classifyTrueFalseRow(
+  scores: [number, number],
+  clusterEmptyBaseline: number,
+): {
+  selectedValue: boolean | null;
+  status: OmrBubbleStatus;
+  reason?: string;
+} {
+  const [sTrue, sFalse] = scores;
+  const emptyBase = clamp(clusterEmptyBaseline, 0.03, 0.16);
+  const hi = Math.max(sTrue, sFalse);
+  const lo = Math.min(sTrue, sFalse);
+  const preferredVal = sTrue >= sFalse;
+  const deltaHi = hi - emptyBase;
+  const deltaLo = lo - emptyBase;
+  const gap = hi - lo;
+
+  if (deltaHi < 0.135 && hi < 0.215) {
+    if (deltaHi >= 0.085 || hi >= 0.17) {
+      return {
+        selectedValue: preferredVal,
+        status: 'ambiguous',
+        reason: 'Nét tô rất mờ hoặc có dấu tẩy xóa',
+      };
+    }
+    return {
+      selectedValue: null,
+      status: 'blank',
+    };
+  }
+
+  if (
+    deltaLo >= 0.12 &&
+    (gap < 0.085 || deltaLo / Math.max(0.01, deltaHi) >= 0.62)
+  ) {
+    return {
+      selectedValue: preferredVal,
+      status: 'ambiguous',
+      reason: 'Nghi ngờ tô cả 2 ô Đ/S',
+    };
+  }
+
+  if (deltaHi < 0.195 && hi < 0.275) {
+    return {
+      selectedValue: preferredVal,
+      status: 'ambiguous',
+      reason: 'Tô chưa đậm hoặc chưa kín 60% lõi ô',
+    };
+  }
+
+  return {
+    selectedValue: preferredVal,
+    status: 'filled',
+  };
+}
+
 /**
  * Grades an oriented canvas using explicit outer corner coordinates.
  * Defaults to globalHomography across the 4 large corner markers (TL, TR, BR, BL)
@@ -1068,6 +1155,8 @@ export function gradeOrientedOmrCanvas(params: {
   orientedCanvas: HTMLCanvasElement;
   corners: OmrMarkerQuad;
   totalQuestions: number;
+  mcqCount?: number;
+  tfCount?: number;
   qrPayload: OmrQrPayload | null;
   rotationAppliedDeg: 0 | 90 | 180 | 270;
   autoDetectedCorners: boolean;
@@ -1077,6 +1166,8 @@ export function gradeOrientedOmrCanvas(params: {
     orientedCanvas,
     corners,
     totalQuestions,
+    mcqCount,
+    tfCount,
     qrPayload,
     rotationAppliedDeg,
     autoDetectedCorners,
@@ -1092,7 +1183,14 @@ export function gradeOrientedOmrCanvas(params: {
 
   const imgData = ctx.getImageData(0, 0, w, h);
   const gray = buildInkLuma(imgData.data, w, h);
-  const layout = computeOmrLayout(totalQuestions);
+
+  const layoutInput: OmrLayoutInput =
+    mcqCount !== undefined || tfCount !== undefined
+      ? { totalQuestions, mcqCount, tfCount }
+      : qrPayload && (qrPayload.mcqCount !== undefined || qrPayload.tfCount !== undefined)
+        ? { totalQuestions, mcqCount: qrPayload.mcqCount, tfCount: qrPayload.tfCount }
+        : totalQuestions;
+  const layout = computeOmrLayout(layoutInput);
 
   const templateCorners: [OmrPoint, OmrPoint, OmrPoint, OmrPoint] = [
     layout.outerMarkers.tl,
@@ -1117,6 +1215,7 @@ export function gradeOrientedOmrCanvas(params: {
   const avgPxPerUnit = (pxPerTemplateX + pxPerTemplateY) / 2;
 
   const detectedQuestions: OmrDetectedQuestion[] = [];
+  const detectedTfQuestions: OmrDetectedTrueFalseQuestion[] = [];
   let localRefinedClusters = 0;
 
   for (const cluster of layout.clusters) {
@@ -1141,20 +1240,37 @@ export function gradeOrientedOmrCanvas(params: {
       refBR = refineLocalMarkerPoint(gray, w, h, predBR, expectedLocalPx, searchRadPx);
       refBL = refineLocalMarkerPoint(gray, w, h, predBL, expectedLocalPx, searchRadPx);
 
-      const firstQ = cluster.questions[0];
-      const lastQ = cluster.questions[cluster.questions.length - 1];
       const extremeBubblePts: OmrPoint[] = [];
-      if (firstQ) {
-        extremeBubblePts.push(
-          { x: firstQ.bubbles[0].cx, y: firstQ.bubbles[0].cy },
-          { x: firstQ.bubbles[3].cx, y: firstQ.bubbles[3].cy },
-        );
-      }
-      if (lastQ) {
-        extremeBubblePts.push(
-          { x: lastQ.bubbles[0].cx, y: lastQ.bubbles[0].cy },
-          { x: lastQ.bubbles[3].cx, y: lastQ.bubbles[3].cy },
-        );
+      if (cluster.kind === 'mcq') {
+        const firstQ = cluster.questions[0];
+        const lastQ = cluster.questions[cluster.questions.length - 1];
+        if (firstQ) {
+          extremeBubblePts.push(
+            { x: firstQ.bubbles[0].cx, y: firstQ.bubbles[0].cy },
+            { x: firstQ.bubbles[3].cx, y: firstQ.bubbles[3].cy },
+          );
+        }
+        if (lastQ) {
+          extremeBubblePts.push(
+            { x: lastQ.bubbles[0].cx, y: lastQ.bubbles[0].cy },
+            { x: lastQ.bubbles[3].cx, y: lastQ.bubbles[3].cy },
+          );
+        }
+      } else {
+        const firstTf = cluster.tfQuestions[0];
+        const lastTf = cluster.tfQuestions[cluster.tfQuestions.length - 1];
+        if (firstTf) {
+          extremeBubblePts.push(
+            { x: firstTf.subItems[0].bubbles[0].cx, y: firstTf.subItems[0].bubbles[0].cy },
+            { x: firstTf.subItems[0].bubbles[1].cx, y: firstTf.subItems[0].bubbles[1].cy },
+          );
+        }
+        if (lastTf) {
+          extremeBubblePts.push(
+            { x: lastTf.subItems[3].bubbles[0].cx, y: lastTf.subItems[3].bubbles[0].cy },
+            { x: lastTf.subItems[3].bubbles[1].cx, y: lastTf.subItems[3].bubbles[1].cy },
+          );
+        }
       }
 
       const validatedLocal = buildValidatedLocalTransform({
@@ -1213,49 +1329,124 @@ export function gradeOrientedOmrCanvas(params: {
     const contrastSpan = Math.max(48, localPaperWhite - localInkBlack);
 
     // 3. Measure 60% inner core darkness of every bubble in the cluster
-    const bubbleRadiusPx = cluster.questions[0]
-      ? cluster.questions[0].bubbles[0].r * avgPxPerUnit
-      : 12;
+    const firstMcqRadius = cluster.questions[0]?.bubbles[0]?.r;
+    const firstTfRadius = cluster.tfQuestions[0]?.subItems[0]?.bubbles[0]?.r;
+    const bubbleRadiusPx = (firstMcqRadius ?? firstTfRadius ?? OMR_BUBBLE_RADIUS) * avgPxPerUnit;
     const coreRadiusPx = bubbleRadiusPx * 0.6;
 
-    for (const qSpec of cluster.questions) {
-      const bubbleCenters: OmrPoint[] = [];
-      const bubbleScores: number[] = [];
+    if (cluster.kind === 'mcq') {
+      for (const qSpec of cluster.questions) {
+        const bubbleCenters: OmrPoint[] = [];
+        const bubbleScores: number[] = [];
 
-      for (const bubble of qSpec.bubbles) {
-        const imgCenter = applyHomography(activeHomography, { x: bubble.cx, y: bubble.cy });
-        bubbleCenters.push(imgCenter);
-        const { rawDark, darkFraction } = sampleBubbleCore(
-          gray,
-          w,
-          h,
-          imgCenter,
-          coreRadiusPx,
-          localPaperWhite,
-          contrastSpan,
-        );
-        const combinedScore = clamp(0.55 * rawDark + 0.45 * darkFraction, 0, 1);
-        bubbleScores.push(combinedScore);
+        for (const bubble of qSpec.bubbles) {
+          const imgCenter = applyHomography(activeHomography, { x: bubble.cx, y: bubble.cy });
+          bubbleCenters.push(imgCenter);
+          const { rawDark, darkFraction } = sampleBubbleCore(
+            gray,
+            w,
+            h,
+            imgCenter,
+            coreRadiusPx,
+            localPaperWhite,
+            contrastSpan,
+          );
+          const combinedScore = clamp(0.55 * rawDark + 0.45 * darkFraction, 0, 1);
+          bubbleScores.push(combinedScore);
+        }
+
+        const tupleScores = bubbleScores as [number, number, number, number];
+        const classification = classifyQuestionBubbles(tupleScores);
+
+        detectedQuestions.push({
+          questionNumber: qSpec.questionNumber,
+          selectedIndex: classification.selectedIndex,
+          status: classification.status,
+          reason: classification.reason,
+          scores: tupleScores,
+          bubbleCenters: bubbleCenters as [OmrPoint, OmrPoint, OmrPoint, OmrPoint],
+          bubblePixelRadius: bubbleRadiusPx,
+        });
       }
+    } else {
+      const sampledTf = cluster.tfQuestions.map((tfSpec) => ({
+        tfSpec,
+        subs: tfSpec.subItems.map((sub) => {
+          const bubbleCenters: OmrPoint[] = [];
+          const bubbleScores: number[] = [];
+          for (const bubble of sub.bubbles) {
+            const imgCenter = applyHomography(activeHomography, { x: bubble.cx, y: bubble.cy });
+            bubbleCenters.push(imgCenter);
+            const { rawDark, darkFraction } = sampleBubbleCore(
+              gray,
+              w,
+              h,
+              imgCenter,
+              coreRadiusPx,
+              localPaperWhite,
+              contrastSpan,
+            );
+            const combinedScore = clamp(0.55 * rawDark + 0.45 * darkFraction, 0, 1);
+            bubbleScores.push(combinedScore);
+          }
+          return {
+            sub,
+            bubbleCenters: bubbleCenters as [OmrPoint, OmrPoint],
+            scores: bubbleScores as [number, number],
+          };
+        }),
+      }));
 
-      const tupleScores = bubbleScores as [number, number, number, number];
-      const classification = classifyQuestionBubbles(tupleScores);
+      const allClusterBubbleScores = sampledTf
+        .flatMap((q) => q.subs.flatMap((s) => s.scores))
+        .sort((a, b) => a - b);
+      const clusterEmptyBaseline =
+        allClusterBubbleScores.length > 0
+          ? allClusterBubbleScores[Math.floor(allClusterBubbleScores.length * 0.25)]
+          : 0.08;
 
-      detectedQuestions.push({
-        questionNumber: qSpec.questionNumber,
-        selectedIndex: classification.selectedIndex,
-        status: classification.status,
-        reason: classification.reason,
-        scores: tupleScores,
-        bubbleCenters: bubbleCenters as [OmrPoint, OmrPoint, OmrPoint, OmrPoint],
-        bubblePixelRadius: bubbleRadiusPx,
-      });
+      for (const entry of sampledTf) {
+        const subItems = entry.subs.map(({ sub, bubbleCenters, scores }) => {
+          const cls = classifyTrueFalseRow(scores, clusterEmptyBaseline);
+          return {
+            subIndex: sub.subIndex,
+            label: sub.label,
+            selectedValue: cls.selectedValue,
+            status: cls.status,
+            reason: cls.reason,
+            scores,
+            bubbleCenters,
+            bubblePixelRadius: bubbleRadiusPx,
+          } satisfies OmrDetectedTrueFalseSub;
+        }) as [
+          OmrDetectedTrueFalseSub,
+          OmrDetectedTrueFalseSub,
+          OmrDetectedTrueFalseSub,
+          OmrDetectedTrueFalseSub,
+        ];
+
+        detectedTfQuestions.push({
+          questionNumber: entry.tfSpec.questionNumber,
+          subItems,
+          hasAmbiguous: subItems.some((s) => s.status === 'ambiguous'),
+          answeredSubCount: subItems.filter((s) => s.selectedValue !== null).length,
+        });
+      }
     }
   }
 
   detectedQuestions.sort((a, b) => a.questionNumber - b.questionNumber);
-  const ambiguousCount = detectedQuestions.filter((q) => q.status === 'ambiguous').length;
-  const answeredCount = detectedQuestions.filter((q) => q.selectedIndex !== null).length;
+  detectedTfQuestions.sort((a, b) => a.questionNumber - b.questionNumber);
+
+  const mcqAmbiguousCount = detectedQuestions.filter((q) => q.status === 'ambiguous').length;
+  const tfAmbiguousSubCount = detectedTfQuestions.reduce(
+    (sum, q) => sum + q.subItems.filter((s) => s.status === 'ambiguous').length,
+    0,
+  );
+  const ambiguousCount = mcqAmbiguousCount + tfAmbiguousSubCount;
+  const answeredCount =
+    detectedQuestions.filter((q) => q.selectedIndex !== null).length +
+    detectedTfQuestions.filter((q) => q.answeredSubCount > 0).length;
 
   return {
     imageWidth: w,
@@ -1265,23 +1456,49 @@ export function gradeOrientedOmrCanvas(params: {
     rotationAppliedDeg,
     autoDetectedCorners,
     corners,
-    detectedLayoutQuestions: totalQuestions,
+    detectedLayoutQuestions: layout.effectiveQuestions,
+    detectedMcqCount: layout.mcqCount,
+    detectedTfCount: layout.tfCount,
     detectedClusterCount: layout.clusters.length,
     localRefinementEnabled: enableLocalRefinement,
     localRefinedClusters,
     totalClusters: layout.clusters.length,
     questions: detectedQuestions,
+    tfQuestions: detectedTfQuestions,
     ambiguousCount,
     answeredCount,
   };
 }
 
-const CANDIDATE_LAYOUT_COUNTS = [10, 20, 30, 40, 50, 60, 70, 80] as const;
+interface CandidateLayoutSpec {
+  mcqCount: number;
+  tfCount: number;
+}
+
+const CANDIDATE_LAYOUT_SPECS: CandidateLayoutSpec[] = [
+  { mcqCount: 10, tfCount: 0 },
+  { mcqCount: 20, tfCount: 0 },
+  { mcqCount: 30, tfCount: 0 },
+  { mcqCount: 40, tfCount: 0 },
+  { mcqCount: 50, tfCount: 0 },
+  { mcqCount: 60, tfCount: 0 },
+  { mcqCount: 70, tfCount: 0 },
+  { mcqCount: 80, tfCount: 0 },
+  { mcqCount: 0, tfCount: 4 },
+  { mcqCount: 0, tfCount: 8 },
+  { mcqCount: 0, tfCount: 12 },
+  { mcqCount: 0, tfCount: 16 },
+  { mcqCount: 12, tfCount: 4 },
+  { mcqCount: 16, tfCount: 6 },
+  { mcqCount: 18, tfCount: 4 },
+  { mcqCount: 24, tfCount: 4 },
+  { mcqCount: 30, tfCount: 6 },
+];
 
 /**
- * When QR is missing/unreadable, evaluates candidate layouts (10..80 questions) against the
- * detected 4 outer corners by counting matching small cluster fiducials + bubble evidence
- * and outer aspect ratio consistency. Prevents applying e.g. 4-cluster geometry to a 3-cluster sheet.
+ * When QR is missing/unreadable, evaluates candidate layouts (MCQ, True/False, and Mixed presets)
+ * against the detected 4 outer corners by counting matching small cluster fiducials + bubble evidence
+ * and outer aspect ratio consistency.
  */
 function inferQuestionCountFromMarkers(
   gray: Uint8Array,
@@ -1289,16 +1506,16 @@ function inferQuestionCountFromMarkers(
   h: number,
   corners: OmrMarkerQuad,
   fallbackCount: number,
-): number {
+): CandidateLayoutSpec {
   const avgW = (dist(corners.tl, corners.tr) + dist(corners.bl, corners.br)) / 2;
   const avgH = (dist(corners.tl, corners.bl) + dist(corners.tr, corners.br)) / 2;
   const quadAspect = avgW / Math.max(1, avgH);
 
-  let bestCount = fallbackCount;
+  let bestSpec: CandidateLayoutSpec = { mcqCount: fallbackCount, tfCount: 0 };
   let bestScore = -Infinity;
 
-  for (const n of CANDIDATE_LAYOUT_COUNTS) {
-    const layoutN = computeOmrLayout(n);
+  for (const spec of CANDIDATE_LAYOUT_SPECS) {
+    const layoutN = computeOmrLayout({ mcqCount: spec.mcqCount, tfCount: spec.tfCount });
     const homography = solveHomography(
       [
         layoutN.outerMarkers.tl,
@@ -1348,19 +1565,37 @@ function inferQuestionCountFromMarkers(
       if (clusterHits >= 3) completeClusters++;
 
       // Check subtle printed bubble / ink contrast presence in sample rows of this cluster
-      const q0 = cluster.questions[0];
-      const q5 = cluster.questions[Math.min(4, cluster.questions.length - 1)];
-      if (q0 && q5) {
-        let clusterDarkSum = 0;
-        const rPx = q0.bubbles[0].r * avgPx;
-        for (const qSample of [q0, q5]) {
-          for (const b of qSample.bubbles) {
-            const p = applyHomography(homography, { x: b.cx, y: b.cy });
-            const core = sampleBubbleCore(gray, w, h, p, rPx * 0.6, 235, 160);
-            clusterDarkSum += core.rawDark;
+      if (cluster.kind === 'mcq') {
+        const q0 = cluster.questions[0];
+        const q5 = cluster.questions[Math.min(4, cluster.questions.length - 1)];
+        if (q0 && q5) {
+          let clusterDarkSum = 0;
+          const rPx = q0.bubbles[0].r * avgPx;
+          for (const qSample of [q0, q5]) {
+            for (const b of qSample.bubbles) {
+              const p = applyHomography(homography, { x: b.cx, y: b.cy });
+              const core = sampleBubbleCore(gray, w, h, p, rPx * 0.6, 235, 160);
+              clusterDarkSum += core.rawDark;
+            }
           }
+          if (clusterDarkSum > 0.16) activeBubbleClusters++;
         }
-        if (clusterDarkSum > 0.16) activeBubbleClusters++;
+      } else {
+        const tf0 = cluster.tfQuestions[0];
+        const subA = tf0?.subItems[0];
+        const subD = tf0?.subItems[3];
+        if (subA && subD) {
+          let clusterDarkSum = 0;
+          const rPx = subA.bubbles[0].r * avgPx;
+          for (const subSample of [subA, subD]) {
+            for (const b of subSample.bubbles) {
+              const p = applyHomography(homography, { x: b.cx, y: b.cy });
+              const core = sampleBubbleCore(gray, w, h, p, rPx * 0.6, 235, 160);
+              clusterDarkSum += core.rawDark;
+            }
+          }
+          if (clusterDarkSum > 0.08) activeBubbleClusters++;
+        }
       }
     }
 
@@ -1375,31 +1610,34 @@ function inferQuestionCountFromMarkers(
 
     if (score > bestScore) {
       bestScore = score;
-      bestCount = n;
+      bestSpec = spec;
     }
   }
 
-  return bestCount;
+  return bestSpec;
 }
 
 /**
  * Full client-side OMR scan pipeline from an image file, Image element, or live Video frame:
  * 1. Read QR code (up to 2400px with adaptive binarization) & auto-orient sheet upright.
  * 2. Detect the 4 large corner fiducial squares on the working canvas.
- * 3. If QR is missing/has no totalQuestions, auto-detect the cluster count (10..80)
- *    from the small cluster corner markers.
- * 4. Apply globalHomography across the 4 outer corners + adaptive 60% core bubble grading.
+ * 3. If QR is missing/has no question counts, auto-detect the layout from the small cluster corner markers.
+ * 4. Apply globalHomography across the 4 outer corners + adaptive 60% core bubble grading (MCQ & True/False).
  */
 export function runFullOmrScan(params: {
   source: HTMLImageElement | HTMLCanvasElement | HTMLVideoElement;
   fallbackTotalQuestions?: number;
   knownTotalQuestions?: number;
+  knownMcqCount?: number;
+  knownTfCount?: number;
   enableLocalRefinement?: boolean;
 }): OmrScanResult {
   const {
     source,
     fallbackTotalQuestions = 40,
     knownTotalQuestions,
+    knownMcqCount,
+    knownTfCount,
     enableLocalRefinement = false,
   } = params;
 
@@ -1452,16 +1690,39 @@ export function runFullOmrScan(params: {
     headerLimitY = maxY;
   }
 
+  const hasQrSpec =
+    qrInfo?.payload !== undefined &&
+    (qrInfo.payload.mcqCount !== undefined || qrInfo.payload.tfCount !== undefined);
+  const hasKnownSplit = knownMcqCount !== undefined || knownTfCount !== undefined;
   const explicitCount = qrInfo?.payload.totalQuestions || knownTotalQuestions;
-  const tier1Layout = computeOmrLayout(30);
-  const tier2Layout = computeOmrLayout(60);
+
   const getLayoutAspect = (l: OmrLayout) =>
     (l.outerMarkers.tr.x - l.outerMarkers.tl.x) /
     Math.max(1, l.outerMarkers.bl.y - l.outerMarkers.tl.y);
 
-  const targetAspects = explicitCount
-    ? [getLayoutAspect(computeOmrLayout(explicitCount))]
-    : [getLayoutAspect(tier1Layout), getLayoutAspect(tier2Layout)];
+  const explicitLayout = hasQrSpec
+    ? computeOmrLayout({
+        totalQuestions: qrInfo?.payload.totalQuestions,
+        mcqCount: qrInfo?.payload.mcqCount,
+        tfCount: qrInfo?.payload.tfCount,
+      })
+    : hasKnownSplit
+      ? computeOmrLayout({
+          totalQuestions: knownTotalQuestions ?? (knownMcqCount ?? 0) + (knownTfCount ?? 0),
+          mcqCount: knownMcqCount,
+          tfCount: knownTfCount,
+        })
+      : explicitCount
+        ? computeOmrLayout(explicitCount)
+        : null;
+
+  const tier1Layout = computeOmrLayout(30);
+  const tier2Layout = computeOmrLayout(60);
+  const mixedLayout = computeOmrLayout({ mcqCount: 24, tfCount: 4 });
+
+  const targetAspects = explicitLayout
+    ? [getLayoutAspect(explicitLayout)]
+    : [getLayoutAspect(tier1Layout), getLayoutAspect(tier2Layout), getLayoutAspect(mixedLayout)];
 
   const imgData = ctx.getImageData(0, 0, w, h);
   const gray = buildInkLuma(imgData.data, w, h);
@@ -1475,13 +1736,16 @@ export function runFullOmrScan(params: {
     headerLimitY,
   );
 
-  const resolvedTotalQuestions =
-    explicitCount || inferQuestionCountFromMarkers(gray, w, h, corners, fallbackTotalQuestions);
+  const resolvedSpec: CandidateLayoutSpec = explicitLayout
+    ? { mcqCount: explicitLayout.mcqCount, tfCount: explicitLayout.tfCount }
+    : inferQuestionCountFromMarkers(gray, w, h, corners, fallbackTotalQuestions);
 
   return gradeOrientedOmrCanvas({
     orientedCanvas,
     corners,
-    totalQuestions: resolvedTotalQuestions,
+    totalQuestions: resolvedSpec.mcqCount + resolvedSpec.tfCount,
+    mcqCount: resolvedSpec.mcqCount,
+    tfCount: resolvedSpec.tfCount,
     qrPayload: qrInfo?.payload ?? null,
     rotationAppliedDeg: rotationDeg,
     autoDetectedCorners: confident,
