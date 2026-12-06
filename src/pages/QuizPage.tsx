@@ -895,6 +895,20 @@ export const QuizPage: React.FC = () => {
   const correctCount = scoreSummary.fullCorrectCount;
   const scoreOutOf10 = scoreSummary.scoreOutOf10;
 
+  const hasTrueFalseQuestions = useMemo(
+    () => rawQuestions.some((q) => isTrueFalseQuestion(q)),
+    [rawQuestions],
+  );
+  const hasMcqQuestions = useMemo(
+    () => rawQuestions.some((q) => !isTrueFalseQuestion(q)),
+    [rawQuestions],
+  );
+  const printOrderedQuestions = useMemo(
+    () => orderPoolByPartAndShuffle(rawQuestions, false),
+    [rawQuestions],
+  );
+  const isMixedPrintFormat = hasTrueFalseQuestions && hasMcqQuestions;
+
   useEffect(() => {
     if (phase !== 'result' || scoreOutOf10 < 8.5) {
       return;
@@ -1167,20 +1181,6 @@ export const QuizPage: React.FC = () => {
     ratings.length > 0
       ? Number((ratings.reduce((sum, r) => sum + Number(r.rating), 0) / ratings.length).toFixed(1))
       : 0;
-
-  const hasTrueFalseQuestions = useMemo(
-    () => rawQuestions.some((q) => isTrueFalseQuestion(q)),
-    [rawQuestions],
-  );
-  const hasMcqQuestions = useMemo(
-    () => rawQuestions.some((q) => !isTrueFalseQuestion(q)),
-    [rawQuestions],
-  );
-  const printOrderedQuestions = useMemo(
-    () => orderPoolByPartAndShuffle(rawQuestions, false),
-    [rawQuestions],
-  );
-  const isMixedPrintFormat = hasTrueFalseQuestions && hasMcqQuestions;
 
   const isCambridgeExam = isEnglishQuizContext({
     courseName: quiz.course?.name,
