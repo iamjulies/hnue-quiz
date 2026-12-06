@@ -36,6 +36,7 @@
 
 /* KaTeX & mhchem chemistry polish */
 .katex-display {
+  max-width: 100%;
   margin: 0.75rem 0;
   padding: 0.65rem 0.9rem;
   overflow-x: auto;
@@ -61,11 +62,29 @@
   font-size: 1.2em;
 }
 
+.chem-prose {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.chem-prose pre {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
 .chem-prose table {
   width: 100%;
   border-collapse: collapse;
   margin: 0.75rem 0;
   font-size: 0.92rem;
+}
+
+@media screen and (max-width: 640px) {
+  .chem-prose table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+  }
 }
 
 .chem-prose th,

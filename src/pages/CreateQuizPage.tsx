@@ -1262,7 +1262,7 @@ export const CreateQuizPage: React.FC = () => {
           </div>
         )}
 
-        <div className="sm:col-span-6">
+        <div className="min-w-0 sm:col-span-6">
           <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">
             Tên bộ đề *
           </label>
@@ -1277,7 +1277,7 @@ export const CreateQuizPage: React.FC = () => {
           {renderHistoryChips(history.titles, setTitle)}
         </div>
 
-        <div className="sm:col-span-4">
+        <div className="min-w-0 sm:col-span-4">
           <div className="mb-1 flex items-center justify-between gap-2">
             <label className="text-xs font-semibold text-slate-600 dark:text-slate-400">
               Học phần
@@ -1296,7 +1296,7 @@ export const CreateQuizPage: React.FC = () => {
           <select
             value={courseId}
             onChange={(e) => handleSelectCourse(e.target.value)}
-            className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
+            className="w-full min-w-0 max-w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
           >
             {groupCoursesByCategory(courses).map((group) => (
               <optgroup key={group.category} label={group.category}>
@@ -1310,7 +1310,7 @@ export const CreateQuizPage: React.FC = () => {
           </select>
         </div>
 
-        <div className="sm:col-span-2">
+        <div className="min-w-0 sm:col-span-2">
           <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">
             Thời gian (phút)
           </label>
@@ -1384,7 +1384,7 @@ export const CreateQuizPage: React.FC = () => {
                 value={quickCourseCode}
                 onChange={(e) => setQuickCourseCode(e.target.value)}
                 placeholder="Mã môn * (VD: BIO101)"
-                className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 uppercase outline-none focus:border-indigo-500 sm:col-span-2 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
+                className="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 uppercase outline-none focus:border-indigo-500 sm:col-span-2 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
               />
               <input
                 type="text"
@@ -1392,12 +1392,12 @@ export const CreateQuizPage: React.FC = () => {
                 value={quickCourseName}
                 onChange={(e) => setQuickCourseName(e.target.value)}
                 placeholder="Tên học phần * (VD: Sinh học phân tử)"
-                className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 outline-none focus:border-indigo-500 sm:col-span-4 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
+                className="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 outline-none focus:border-indigo-500 sm:col-span-4 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
               />
               <select
                 value={quickCourseCat}
                 onChange={(e) => setQuickCourseCat(e.target.value)}
-                className="rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-900 outline-none focus:border-indigo-500 sm:col-span-3 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
+                className="w-full min-w-0 max-w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-900 outline-none focus:border-indigo-500 sm:col-span-3 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
               >
                 {COURSE_CATEGORIES.map((cat) => (
                   <option key={cat} value={cat}>
@@ -1405,7 +1405,7 @@ export const CreateQuizPage: React.FC = () => {
                   </option>
                 ))}
               </select>
-              <div className="flex gap-2 sm:col-span-3">
+              <div className="flex min-w-0 gap-2 sm:col-span-3">
                 <input
                   type="text"
                   value={quickCourseDesc}
@@ -1432,7 +1432,7 @@ export const CreateQuizPage: React.FC = () => {
           </div>
         )}
 
-        <div className="sm:col-span-6">
+        <div className="min-w-0 sm:col-span-6">
           <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">
             Mô tả ngắn (hỗ trợ LaTeX / \ce&#123;&#125;)
           </label>
@@ -1447,14 +1447,14 @@ export const CreateQuizPage: React.FC = () => {
           {renderHistoryChips(history.descriptions, setDescription)}
         </div>
 
-        <div className="sm:col-span-3">
+        <div className="min-w-0 sm:col-span-3">
           <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">
             Quyền chia sẻ
           </label>
           <select
             value={visibility}
             onChange={(e) => setVisibility(e.target.value as Visibility)}
-            className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
+            className="w-full min-w-0 max-w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
           >
             <option value="public">Công khai (Cả lớp thấy)</option>
             <option value="unlisted">Chỉ ai có link / mã đề</option>
@@ -1546,7 +1546,7 @@ export const CreateQuizPage: React.FC = () => {
           {(activeTab === 'ai' || activeTab === 'prompt') && (
             <div className="space-y-4">
               <div className="grid gap-3 sm:grid-cols-4">
-                <div className="sm:col-span-2">
+                <div className="min-w-0 sm:col-span-2">
                   <input
                     type="text"
                     list="hnue-topic-history"
@@ -1557,19 +1557,19 @@ export const CreateQuizPage: React.FC = () => {
                         ? 'Chủ đề / Unit (VD: Unit 4 - Travel, Cambridge B1 PET)'
                         : 'Chủ đề trọng tâm (VD: Cân bằng phức chất)'
                     }
-                    className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
+                    className="w-full min-w-0 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
                   />
                   {renderHistoryChips(history.topics, setTopic)}
                 </div>
                 {isEnglishCourse ? (
-                  <div className="inline-flex items-center justify-center self-start rounded-xl border border-sky-200 bg-sky-50 px-3.5 py-2 text-sm font-bold text-sky-800 dark:border-sky-800 dark:bg-sky-950/50 dark:text-sky-200">
+                  <div className="inline-flex min-w-0 items-center justify-center self-start rounded-xl border border-sky-200 bg-sky-50 px-3.5 py-2 text-sm font-bold text-sky-800 dark:border-sky-800 dark:bg-sky-950/50 dark:text-sky-200">
                     Tổng: {englishTotalQuestions} câu
                   </div>
                 ) : (
                   <select
                     value={questionCount}
                     onChange={(e) => setQuestionCount(Number(e.target.value))}
-                    className="self-start rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
+                    className="w-full min-w-0 max-w-full self-start rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
                   >
                     {[5, 10, 15, 20, 30, 40].map((n) => (
                       <option key={n} value={n}>
@@ -1581,7 +1581,7 @@ export const CreateQuizPage: React.FC = () => {
                 <select
                   value={difficulty}
                   onChange={(e) => setDifficulty(e.target.value as 'mixed' | Difficulty)}
-                  className="self-start rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
+                  className="w-full min-w-0 max-w-full self-start rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
                 >
                   {DIFFICULTY_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
@@ -1942,13 +1942,13 @@ export const CreateQuizPage: React.FC = () => {
                 <span className="rounded-lg bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
                   Câu {qIdx + 1}
                 </span>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <select
                     value={q.difficulty}
                     onChange={(e) =>
                       updateQuestion(qIdx, { difficulty: e.target.value as Difficulty })
                     }
-                    className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-950"
+                    className="min-w-0 max-w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-950"
                   >
                     <option value="easy">Dễ</option>
                     <option value="medium">Trung bình</option>

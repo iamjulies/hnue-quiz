@@ -374,7 +374,7 @@ export const CoursesPage: React.FC = () => {
               value={newCourseCode}
               onChange={(e) => setNewCourseCode(e.target.value)}
               placeholder="Mã môn (VD: CHEM405)"
-              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 uppercase dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              className="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 uppercase dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
             />
             <input
               required
@@ -383,19 +383,19 @@ export const CoursesPage: React.FC = () => {
               value={newCourseName}
               onChange={(e) => setNewCourseName(e.target.value)}
               placeholder="Tên học phần"
-              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              className="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
             />
             <input
               value={newCourseDesc}
               onChange={(e) => setNewCourseDesc(e.target.value)}
               placeholder="Mô tả ngắn"
-              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              className="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
             />
-            <div className="flex gap-2">
+            <div className="flex min-w-0 gap-2">
               <select
                 value={newCourseCat}
                 onChange={(e) => setNewCourseCat(e.target.value)}
-                className="flex-1 rounded-xl border border-slate-300 bg-white px-2 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                className="min-w-0 max-w-full flex-1 rounded-xl border border-slate-300 bg-white px-2 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
               >
                 {COURSE_CATEGORIES.map((cat) => (
                   <option key={cat} value={cat}>
@@ -457,7 +457,7 @@ export const CoursesPage: React.FC = () => {
 
       {/* Search & Course Filter Bar */}
       <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center dark:border-slate-800 dark:bg-slate-900">
-        <div className="relative flex-1">
+        <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <input
             type="text"
@@ -467,17 +467,17 @@ export const CoursesPage: React.FC = () => {
               setSearchParams(e.target.value ? { q: e.target.value } : {});
             }}
             placeholder="Tìm theo tên đề, mã đề (CHEM01), học phần..."
-            className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pr-3 pl-9 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
+            className="w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50 py-2 pr-3 pl-9 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
           />
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500">
             <Filter className="h-3.5 w-3.5" /> Học phần:
           </div>
           <select
             value={selectedCourseId}
             onChange={(e) => setSelectedCourseId(e.target.value)}
-            className="max-w-xs rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
+            className="w-full min-w-0 max-w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none sm:w-auto sm:max-w-xs dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
           >
             <option value="all">
               {selectedCategory === 'Tất cả' ? 'Tất cả học phần' : `Tất cả môn (${selectedCategory})`}
@@ -500,7 +500,7 @@ export const CoursesPage: React.FC = () => {
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as 'newest' | 'highest_rated')}
             aria-label="Sắp xếp bộ đề"
-            className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
+            className="min-w-0 max-w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
           >
             <option value="newest">Mới nhất</option>
             <option value="highest_rated">Đánh giá cao nhất</option>
@@ -576,7 +576,7 @@ export const CoursesPage: React.FC = () => {
             return (
               <div
                 key={quiz.id}
-                className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 transition hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
+                className="flex min-w-0 flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 transition hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
               >
                 <div>
                   <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">

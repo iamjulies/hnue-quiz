@@ -496,7 +496,7 @@ export const NotesPage: React.FC = () => {
             <select
               value={courseId}
               onChange={(e) => setCourseId(e.target.value)}
-              className="rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
+              className="w-full min-w-0 max-w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
             >
               {groupCoursesByCategory(courses).map((group) => (
                 <optgroup key={group.category} label={group.category}>
@@ -513,7 +513,7 @@ export const NotesPage: React.FC = () => {
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Tiêu đề (VD: Tóm tắt Hóa phân tích - Chuẩn độ)"
-              className="rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white sm:col-span-2 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
+              className="w-full min-w-0 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white sm:col-span-2 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
             />
           </div>
 
@@ -827,7 +827,7 @@ export const NotesPage: React.FC = () => {
 
       {/* Master-Detail Reader */}
       <div className="grid gap-6 lg:grid-cols-12">
-        <div className="space-y-3 lg:col-span-4">
+        <div className="min-w-0 space-y-3 lg:col-span-4">
           <div className="relative">
             <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
@@ -894,9 +894,9 @@ export const NotesPage: React.FC = () => {
           )}
         </div>
 
-        <div className="lg:col-span-8">
+        <div className="min-w-0 lg:col-span-8">
           {activeNote ? (
-            <article className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8 dark:border-slate-800 dark:bg-slate-900">
+            <article className="min-w-0 overflow-hidden rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8 dark:border-slate-800 dark:bg-slate-900">
               <div className="mb-4 flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-4 dark:border-slate-800">
                 <div className="min-w-0 flex-1">
                   <span
@@ -927,7 +927,7 @@ export const NotesPage: React.FC = () => {
                   </p>
                 </div>
 
-                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
                   <button
                     type="button"
                     onClick={handlePrintNote}
@@ -973,7 +973,7 @@ export const NotesPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="study-note-prose text-sm text-slate-700 dark:text-slate-200">
+              <div className="study-note-prose min-w-0 overflow-x-auto text-sm text-slate-700 dark:text-slate-200">
                 <MathChemRenderer content={activeNote.content} />
               </div>
             </article>

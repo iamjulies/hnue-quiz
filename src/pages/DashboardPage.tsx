@@ -805,7 +805,7 @@ export const DashboardPage: React.FC = () => {
         ) : tab === 'stats' ? (
           <div className="grid gap-6 lg:grid-cols-12">
             {/* Score Trend SVG Chart */}
-            <div className="rounded-3xl border border-slate-200 bg-white p-6 lg:col-span-7 dark:border-slate-800 dark:bg-slate-900">
+            <div className="min-w-0 rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 lg:col-span-7 dark:border-slate-800 dark:bg-slate-900">
               <div className="mb-4 flex items-center justify-between">
                 <div>
                   <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
@@ -931,7 +931,7 @@ export const DashboardPage: React.FC = () => {
             </div>
 
             {/* Per-Course Breakdown */}
-            <div className="rounded-3xl border border-slate-200 bg-white p-6 lg:col-span-5 dark:border-slate-800 dark:bg-slate-900">
+            <div className="min-w-0 rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 lg:col-span-5 dark:border-slate-800 dark:bg-slate-900">
               <h2 className="mb-1 flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
                 <BookOpen className="h-4 w-4 text-emerald-500" />
                 Thống kê theo học phần
@@ -954,11 +954,11 @@ export const DashboardPage: React.FC = () => {
                         className="rounded-2xl border border-slate-100 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-950/60"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <div className="min-w-0">
-                            <span className="mr-1.5 rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
+                          <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                            <span className="shrink-0 rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
                               {c.code}
                             </span>
-                            <span className="truncate text-xs font-bold text-slate-800 dark:text-slate-100">
+                            <span className="min-w-0 truncate text-xs font-bold text-slate-800 dark:text-slate-100">
                               {c.name}
                             </span>
                           </div>

@@ -1650,7 +1650,7 @@ export const QuizPage: React.FC = () => {
                     }
 
                     return (
-                      <div key={dispIdx} className={`cambridge-option rounded-xl border p-3.5 text-sm leading-relaxed ${cls}`}>
+                      <div key={dispIdx} className={`cambridge-option min-w-0 rounded-xl border p-3.5 text-sm leading-relaxed ${cls}`}>
                         <strong className="mr-1.5">{String.fromCharCode(65 + dispIdx)}.</strong>
                         <MathChemRenderer content={q.options[origIdx]} inline />
                       </div>
@@ -1697,7 +1697,7 @@ export const QuizPage: React.FC = () => {
     : null;
 
   const questionCard = (
-    <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+    <div className="min-w-0 rounded-3xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6 dark:border-slate-800 dark:bg-slate-900">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <span className="cambridge-label rounded-lg bg-indigo-50 px-3 py-1 text-xs font-extrabold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
@@ -1743,7 +1743,7 @@ export const QuizPage: React.FC = () => {
                   value={reportReason}
                   onChange={(e) => setReportReason(e.target.value)}
                   placeholder="Mô tả lỗi (VD: sai hệ số cân bằng hoặc đáp án đúng phải là B)..."
-                  className="flex-1 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs text-slate-900 dark:border-amber-800 dark:bg-slate-900 dark:text-slate-100"
+                  className="min-w-0 flex-1 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs text-slate-900 dark:border-amber-800 dark:bg-slate-900 dark:text-slate-100"
                 />
                 <button
                   type="button"
@@ -2024,7 +2024,7 @@ export const QuizPage: React.FC = () => {
 
       {activePassage ? (
         <div className="grid items-start gap-6 lg:grid-cols-12">
-          <aside className="lg:sticky lg:top-24 lg:col-span-6">
+          <aside className="min-w-0 lg:sticky lg:top-24 lg:col-span-6">
             <div className="rounded-3xl border border-indigo-200/80 bg-white p-5 shadow-xs sm:p-6 dark:border-indigo-900/60 dark:bg-slate-900">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
                 <span className="cambridge-label inline-flex items-center gap-2 text-xs font-extrabold tracking-wide text-indigo-700 uppercase dark:text-indigo-300">
@@ -2056,15 +2056,15 @@ export const QuizPage: React.FC = () => {
             </div>
           </aside>
 
-          <div className="space-y-4 lg:col-span-6">
+          <div className="min-w-0 space-y-4 lg:col-span-6">
             {questionCard}
             {paletteCard}
           </div>
         </div>
       ) : (
         <div className="grid gap-6 lg:grid-cols-12">
-          <div className="space-y-4 lg:col-span-8">{questionCard}</div>
-          <aside className="lg:col-span-4">{paletteCard}</aside>
+          <div className="min-w-0 space-y-4 lg:col-span-8">{questionCard}</div>
+          <aside className="min-w-0 lg:col-span-4">{paletteCard}</aside>
         </div>
       )}
 

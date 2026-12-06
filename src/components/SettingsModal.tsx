@@ -270,7 +270,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
-      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900">
+      <div className="max-h-[90vh] w-full max-w-lg overflow-x-hidden overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl sm:p-6 dark:border-slate-800 dark:bg-slate-900">
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-lg font-bold text-slate-900 dark:text-white">
             Hồ sơ cá nhân & Gemini API Key
@@ -286,7 +286,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
 
         <form onSubmit={handleSave} className="space-y-5">
           {user && (
-            <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/60">
+            <div className="min-w-0 space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/60">
               <div className="flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-slate-200">
                 <User className="h-4 w-4 text-indigo-500" />
                 Hồ sơ cá nhân & Ảnh đại diện
@@ -397,7 +397,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
                   </div>
                 </div>
               ) : (
-                <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3 sm:flex-row sm:items-center dark:border-slate-800 dark:bg-slate-900">
+                <div className="flex min-w-0 flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3 sm:flex-row sm:items-center dark:border-slate-800 dark:bg-slate-900">
                   <UserAvatar src={avatarUrl} name={previewName} size="lg" />
                   <div className="min-w-0 flex-1 space-y-2">
                     <div className="flex flex-wrap items-center gap-2">
@@ -433,7 +433,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
                           ? 'Đã áp dụng ảnh 192×192 nén từ máy (dán URL mới để thay thế)'
                           : 'Hoặc dán link ảnh URL (https://...)'
                       }
-                      className="w-full rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
+                      className="w-full min-w-0 rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
                     />
                     {avatarError && (
                       <p className="text-[11px] font-medium text-rose-600 dark:text-rose-400">
@@ -469,19 +469,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
                 )}
               </div>
 
-              <div>
+              <div className="min-w-0">
                 <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
                   Trường / Đơn vị (tùy chọn)
                 </label>
                 <SchoolSelect
                   value={school}
                   onChange={setSchool}
-                  triggerClassName="flex w-full items-center justify-between gap-2 rounded-xl border border-slate-300 bg-white py-2 pr-8 pl-3 text-left text-sm outline-none transition focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900"
+                  triggerClassName="flex w-full min-w-0 items-center justify-between gap-2 rounded-xl border border-slate-300 bg-white py-2 pr-8 pl-3 text-left text-sm outline-none transition focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900"
                 />
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2">
-                <div>
+                <div className="min-w-0">
                   <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
                     Khoa / Ngành (tùy chọn)
                   </label>
@@ -490,10 +490,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
                     value={faculty}
                     onChange={(e) => setFaculty(e.target.value)}
                     placeholder="VD: Khoa Hóa học"
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                    className="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                   />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
                     Lớp / Khóa (tùy chọn)
                   </label>
@@ -502,7 +502,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
                     value={studentClass}
                     onChange={(e) => setStudentClass(e.target.value)}
                     placeholder="VD: K76K"
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                    className="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                   />
                 </div>
               </div>

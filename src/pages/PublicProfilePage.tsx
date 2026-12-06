@@ -306,7 +306,7 @@ export const PublicProfilePage: React.FC = () => {
             {quizzes.map((quiz) => (
               <div
                 key={quiz.id}
-                className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 transition hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
+                className="flex min-w-0 flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 transition hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
               >
                 <div>
                   <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
@@ -362,7 +362,7 @@ export const PublicProfilePage: React.FC = () => {
           {notes.map((note) => (
             <div
               key={note.id}
-              className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"
+              className="flex min-w-0 flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"
             >
               <div>
                 <span
