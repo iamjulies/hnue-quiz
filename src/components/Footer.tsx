@@ -2,6 +2,12 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { ExternalLink } from 'lucide-react';
 
+const OTHER_PROJECTS = [
+  { name: 'VirtualLab', url: 'https://iamjulies.github.io/virtuallab/' },
+  { name: 'VocaFlow', url: 'https://iamjulies.github.io/VocaFlow/' },
+  { name: 'GuitarGuider', url: 'https://iamjulies.github.io/GuitarGuider/' },
+] as const;
+
 export const Footer: React.FC = () => {
   return (
     <footer className="border-t border-slate-200/80 bg-white text-slate-600 print:hidden dark:border-slate-800/80 dark:bg-slate-950 dark:text-slate-400">
@@ -82,23 +88,56 @@ export const Footer: React.FC = () => {
           </div>
 
           {/* Cột 3 — Dự án & Cộng đồng */}
-          <div className="space-y-3">
+          <div className="min-w-0 space-y-3">
             <h3 className="text-xs font-bold tracking-wider text-slate-900 uppercase dark:text-white">
               Dự án & Cộng đồng
             </h3>
-            <div className="space-y-2 text-xs leading-relaxed">
+            <div className="space-y-3 text-xs leading-relaxed">
               <p>
                 Mã nguồn mở được phát triển bởi{' '}
                 <strong className="text-slate-800 dark:text-slate-200">@iamjulies</strong>.
               </p>
-              <a
-                href="https://github.com/iamjulies/hnue-quiz"
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1.5 font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
-              >
-                github.com/iamjulies/hnue-quiz <ExternalLink className="h-3.5 w-3.5" />
-              </a>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <a
+                  href="https://github.com/iamjulies/hnue-quiz"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 font-semibold text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50/70 hover:text-indigo-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-indigo-700 dark:hover:bg-indigo-950/40 dark:hover:text-indigo-300"
+                >
+                  GitHub <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+                <a
+                  href="https://www.facebook.com/iamjulies.artist"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title="Liên hệ góp ý / báo lỗi nhanh qua Facebook"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50/70 px-3 py-1.5 font-semibold text-blue-700 transition hover:bg-blue-100/80 dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-300 dark:hover:bg-blue-950/70"
+                >
+                  Facebook (Góp ý / Báo lỗi) <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="text-[11px] font-bold tracking-wide text-slate-500 uppercase dark:text-slate-400">
+                  Sản phẩm khác của @iamjulies
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {OTHER_PROJECTS.map((proj) => (
+                    <a
+                      key={proj.name}
+                      href={proj.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-indigo-800 dark:hover:bg-indigo-950/50 dark:hover:text-indigo-300"
+                    >
+                      {proj.name}
+                      <ExternalLink className="h-2.5 w-2.5 opacity-70" />
+                    </a>
+                  ))}
+                </div>
+              </div>
+
               <p className="text-slate-500 dark:text-slate-400">
                 Hỗ trợ khách làm bài thi thử và ôn tập miễn phí ngay mà không cần đăng nhập. Đăng
                 nhập tài khoản để lưu lịch sử điểm số, ngân hàng câu sai và ghi danh bảng xếp hạng.
