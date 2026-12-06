@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Bell, BookOpen, CheckCheck, Sparkles, Trophy, X } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { useQuizSession } from '../lib/quizSession';
 import type { NotificationItem } from '../types/database';
 import { UserAvatar } from './UserAvatar';
 
@@ -21,14 +22,34 @@ function formatRelativeTime(isoString: string): string {
   return new Date(isoString).toLocaleDateString('vi-VN');
 }
 
+function getNotificationDisplayInfo(item: NotificationItem) {
+  const actorName = item.actor?.full_name?.trim() || 'Một thành viên';
+  const quizTitle =
+    typeof item.metadata?.quiz_title === 'string' && item.metadata.quiz_title.trim()
+      ? item.metadata.quiz_title
+      : 'Bộ đề trắc nghiệm';
+  return { actorName, quizTitle };
+}
+
 export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) => {
+  const { isExamFocus } = useQuizSession();
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(false);
+  const [toastItem, setToastItem] = useState<NotificationItem | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const isExamFocusRef = useRef(isExamFocus);
+  const knownNotificationIdsRef = useRef<Set<string>>(new Set());
   const navigate = useNavigate();
   const location = useLocation();
+
+  useEffect(() => {
+    isExamFocusRef.current = isExamFocus;
+    if (isExamFocus) {
+      setToastItem(null);
+    }
+  }, [isExamFocus]);
 
   const fetchNotifications = useCallback(async () => {
     setLoading(true);
@@ -50,7 +71,9 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
       ]);
 
       if (!listRes.error && listRes.data) {
-        setItems(listRes.data as unknown as NotificationItem[]);
+        const fetched = listRes.data as unknown as NotificationItem[];
+        knownNotificationIdsRef.current = new Set(fetched.map((x) => x.id));
+        setItems(fetched);
       }
       if (!countRes.error && typeof countRes.count === 'number') {
         setUnreadCount(countRes.count);
@@ -71,6 +94,73 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
   }, [fetchNotifications]);
+
+  // Realtime subscription for incoming notifications
+  useEffect(() => {
+    let active = true;
+
+    const channel = supabase
+      .channel(`notifications:${userId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'notifications',
+          filter: `user_id=eq.${userId}`,
+        },
+        async (payload) => {
+          const inserted = payload.new as NotificationItem | undefined;
+          if (!inserted?.id || !active) return;
+
+          let enriched: NotificationItem = {
+            ...inserted,
+            metadata: inserted.metadata ?? {},
+          };
+
+          if (inserted.actor_id) {
+            const { data: actorProfile } = await supabase
+              .from('profiles')
+              .select('id, full_name, avatar_url')
+              .eq('id', inserted.actor_id)
+              .maybeSingle();
+
+            if (!active) return;
+            if (actorProfile) {
+              enriched = { ...enriched, actor: actorProfile };
+            }
+          }
+
+          if (knownNotificationIdsRef.current.has(enriched.id)) {
+            return;
+          }
+          knownNotificationIdsRef.current.add(enriched.id);
+
+          setItems((prev) => [enriched, ...prev.filter((x) => x.id !== enriched.id)].slice(0, 20));
+          if (!enriched.is_read) {
+            setUnreadCount((prev) => prev + 1);
+          }
+
+          if (!isExamFocusRef.current) {
+            setToastItem(enriched);
+          }
+        },
+      )
+      .subscribe();
+
+    return () => {
+      active = false;
+      void supabase.removeChannel(channel);
+    };
+  }, [userId]);
+
+  useEffect(() => {
+    if (!toastItem) return;
+    const timer = window.setTimeout(() => {
+      setToastItem(null);
+    }, 5000);
+    return () => window.clearTimeout(timer);
+  }, [toastItem]);
 
   useEffect(() => {
     if (!open) return;
@@ -205,11 +295,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
               </div>
             ) : (
               items.map((item) => {
-                const actorName = item.actor?.full_name?.trim() || 'Một thành viên';
-                const quizTitle =
-                  typeof item.metadata?.quiz_title === 'string' && item.metadata.quiz_title.trim()
-                    ? item.metadata.quiz_title
-                    : 'Bộ đề trắc nghiệm';
+                const { actorName, quizTitle } = getNotificationDisplayInfo(item);
 
                 return (
                   <div
@@ -296,6 +382,91 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
           </div>
         </div>
       )}
+
+      {toastItem && !isExamFocus && (() => {
+        const { actorName, quizTitle } = getNotificationDisplayInfo(toastItem);
+        return (
+          <div
+            role="button"
+            tabIndex={0}
+            onClick={() => {
+              const target = toastItem;
+              setToastItem(null);
+              void handleItemClick(target);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                const target = toastItem;
+                setToastItem(null);
+                void handleItemClick(target);
+              }
+            }}
+            className="fixed bottom-4 left-4 z-50 w-[min(calc(100vw-2rem),360px)] cursor-pointer rounded-2xl border border-slate-200 bg-white p-3.5 text-left shadow-2xl ring-1 ring-slate-900/5 transition hover:border-indigo-300 hover:bg-slate-50/90 print:hidden dark:border-slate-700 dark:bg-slate-900 dark:ring-white/10 dark:hover:border-indigo-700 dark:hover:bg-slate-800/90"
+          >
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-indigo-600 dark:text-indigo-400">
+                <span className="h-2 w-2 rounded-full bg-indigo-600 dark:bg-indigo-400" />
+                Thông báo mới
+              </span>
+              <button
+                type="button"
+                aria-label="Đóng thông báo"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setToastItem(null);
+                }}
+                className="rounded-lg p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            <div className="flex items-start gap-3">
+              <div className="relative shrink-0">
+                <UserAvatar src={toastItem.actor?.avatar_url} name={actorName} size="md" />
+                <span
+                  className={`absolute -right-1 -bottom-1 flex h-4 w-4 items-center justify-center rounded-full ring-2 ring-white dark:ring-slate-900 ${
+                    toastItem.type === 'mutual_attempt'
+                      ? 'bg-amber-500 text-white'
+                      : 'bg-emerald-500 text-white'
+                  }`}
+                >
+                  {toastItem.type === 'mutual_attempt' ? (
+                    <Trophy className="h-2.5 w-2.5" />
+                  ) : (
+                    <BookOpen className="h-2.5 w-2.5" />
+                  )}
+                </span>
+              </div>
+
+              <div className="min-w-0 flex-1">
+                <p className="line-clamp-3 text-xs leading-relaxed text-slate-700 dark:text-slate-200">
+                  <strong className="font-bold text-slate-900 dark:text-white">{actorName}</strong>{' '}
+                  {toastItem.type === 'mutual_attempt'
+                    ? 'vừa hoàn thành đề '
+                    : 'vừa chia sẻ đề công khai mới: '}
+                  <strong className="font-semibold text-indigo-700 dark:text-indigo-300">
+                    {quizTitle}
+                  </strong>
+                </p>
+
+                <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-slate-400 dark:text-slate-500">
+                  <span className="font-semibold text-indigo-600 dark:text-indigo-400">
+                    {formatRelativeTime(toastItem.created_at)}
+                  </span>
+                  {toastItem.type === 'mutual_attempt' &&
+                    typeof toastItem.metadata?.score === 'number' && (
+                      <span className="rounded bg-amber-100/80 px-1.5 py-0.5 text-[10px] font-bold text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                        Điểm: {Number(toastItem.metadata.score).toFixed(2)}/10
+                      </span>
+                    )}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 };
