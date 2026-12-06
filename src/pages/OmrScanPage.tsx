@@ -139,6 +139,9 @@ export const OmrScanPage: React.FC = () => {
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const liveQrTimerRef = useRef<number | null>(null);
+  const savingAttemptRef = useRef(false);
+  const attemptSavedRef = useRef(false);
+  const pendingAttemptIdRef = useRef<string | null>(null);
 
   // Load quiz directory for manual picker fallback
   useEffect(() => {
@@ -284,6 +287,8 @@ export const OmrScanPage: React.FC = () => {
     setResolvedAmbiguous({});
     setOnlyAmbiguousFilter(false);
     setAttemptSaved(false);
+    attemptSavedRef.current = false;
+    pendingAttemptIdRef.current = null;
     setSaveError('');
     setStage('verify');
   }, []);
@@ -618,6 +623,110 @@ export const OmrScanPage: React.FC = () => {
     return () => stop();
   }, [stage, gradingSummary.scoreOutOf10]);
 
+  const handleSaveAttemptToCloud = async () => {
+    if (
+      !selectedQuiz ||
+      gradedQuestions.length === 0 ||
+      savingAttemptRef.current ||
+      attemptSavedRef.current
+    ) {
+      return;
+    }
+
+    const estimatedSeconds = Math.max(60, (selectedQuiz.time_limit_minutes || 20) * 60);
+
+    if (user) {
+      savingAttemptRef.current = true;
+      setSavingAttempt(true);
+      setSaveError('');
+      try {
+        let attemptId = pendingAttemptIdRef.current;
+
+        if (!attemptId) {
+          const { data: attemptRow, error: aErr } = await supabase
+            .from('attempts')
+            .insert({
+              quiz_id: selectedQuiz.id,
+              user_id: user.id,
+              mode: 'study',
+              score: gradingSummary.scoreOutOf10,
+              correct_count: gradingSummary.correct,
+              total_questions: gradedQuestions.length,
+              duration_seconds: estimatedSeconds,
+              tab_switch_count: 0,
+            })
+            .select('*')
+            .single();
+
+          if (aErr || !attemptRow) {
+            setSaveError(aErr?.message || 'Không thể lưu lượt làm bài lúc này.');
+            return;
+          }
+          attemptId = attemptRow.id;
+          pendingAttemptIdRef.current = attemptId;
+        }
+
+        const answerRows = gradedQuestions.map((q, idx) => {
+          const selected = answersByQuestionNumber[idx + 1] ?? null;
+          return {
+            attempt_id: attemptId!,
+            question_id: q.id,
+            selected_index: selected,
+            is_correct: selected === q.correct_index,
+          };
+        });
+        const { error: ansErr } = await supabase.from('attempt_answers').insert(answerRows);
+        if (ansErr) {
+          setSaveError(
+            `Không thể ghi chi tiết câu trả lời vào Ngân hàng câu sai: ${ansErr.message}`,
+          );
+          return;
+        }
+
+        invalidateCache('leaderboard:');
+        invalidateCache('dashboard:');
+        pendingAttemptIdRef.current = null;
+        attemptSavedRef.current = true;
+        setAttemptSaved(true);
+      } catch {
+        setSaveError('Lỗi kết nối khi lưu vào lịch sử & Ngân hàng câu sai.');
+      } finally {
+        savingAttemptRef.current = false;
+        setSavingAttempt(false);
+      }
+    } else {
+      savingAttemptRef.current = true;
+      try {
+        saveGuestAttempt({
+          quiz_id: selectedQuiz.id,
+          quiz_title: selectedQuiz.title,
+          course_id: selectedQuiz.course?.id ?? selectedQuiz.course_id ?? null,
+          course_code: selectedQuiz.course?.code,
+          course_name: selectedQuiz.course?.name || 'Khác',
+          course_category: selectedQuiz.course?.category,
+          mode: 'study',
+          score: gradingSummary.scoreOutOf10,
+          correct_count: gradingSummary.correct,
+          total_questions: gradedQuestions.length,
+          duration_seconds: estimatedSeconds,
+          tab_switch_count: 0,
+          answers: gradedQuestions.map((q, idx) => {
+            const selected = answersByQuestionNumber[idx + 1] ?? null;
+            return {
+              question_id: q.id,
+              selected_index: selected,
+              is_correct: selected === q.correct_index,
+            };
+          }),
+        });
+        attemptSavedRef.current = true;
+        setAttemptSaved(true);
+      } finally {
+        savingAttemptRef.current = false;
+      }
+    }
+  };
+
   const handleProceedToGrade = () => {
     if (!selectedQuiz || gradedQuestions.length === 0) {
       setShowQuizPicker(true);
@@ -625,81 +734,7 @@ export const OmrScanPage: React.FC = () => {
     }
     setGradeFilter('all');
     setStage('graded');
-  };
-
-  const handleSaveAttemptToCloud = async () => {
-    if (!selectedQuiz || gradedQuestions.length === 0 || savingAttempt || attemptSaved) return;
-
-    const estimatedSeconds = Math.max(60, (selectedQuiz.time_limit_minutes || 20) * 60);
-
-    if (user) {
-      setSavingAttempt(true);
-      setSaveError('');
-      try {
-        const { data: attemptRow, error: aErr } = await supabase
-          .from('attempts')
-          .insert({
-            quiz_id: selectedQuiz.id,
-            user_id: user.id,
-            mode: 'study',
-            score: gradingSummary.scoreOutOf10,
-            correct_count: gradingSummary.correct,
-            total_questions: gradedQuestions.length,
-            duration_seconds: estimatedSeconds,
-            tab_switch_count: 0,
-          })
-          .select('*')
-          .single();
-
-        if (aErr || !attemptRow) {
-          setSaveError(aErr?.message || 'Không thể lưu lượt làm bài lúc này.');
-          return;
-        }
-
-        const answerRows = gradedQuestions.map((q, idx) => {
-          const selected = answersByQuestionNumber[idx + 1] ?? null;
-          return {
-            attempt_id: attemptRow.id,
-            question_id: q.id,
-            selected_index: selected,
-            is_correct: selected === q.correct_index,
-          };
-        });
-        await supabase.from('attempt_answers').insert(answerRows);
-
-        invalidateCache('leaderboard:');
-        invalidateCache('dashboard:');
-        setAttemptSaved(true);
-      } catch {
-        setSaveError('Lỗi kết nối khi lưu vào lịch sử.');
-      } finally {
-        setSavingAttempt(false);
-      }
-    } else {
-      saveGuestAttempt({
-        quiz_id: selectedQuiz.id,
-        quiz_title: selectedQuiz.title,
-        course_id: selectedQuiz.course?.id ?? selectedQuiz.course_id ?? null,
-        course_code: selectedQuiz.course?.code,
-        course_name: selectedQuiz.course?.name || 'Khác',
-        course_category: selectedQuiz.course?.category,
-        mode: 'study',
-        score: gradingSummary.scoreOutOf10,
-        correct_count: gradingSummary.correct,
-        total_questions: gradedQuestions.length,
-        duration_seconds: estimatedSeconds,
-        tab_switch_count: 0,
-        answers: gradedQuestions.map((q, idx) => {
-          const selected = answersByQuestionNumber[idx + 1] ?? null;
-          return {
-            question_id: q.id,
-            selected_index: selected,
-            is_correct: selected === q.correct_index,
-          };
-        }),
-      });
-      setAttemptSaved(true);
-    }
+    void handleSaveAttemptToCloud();
   };
 
   const handleSubmitReport = async (questionId: string) => {
@@ -783,6 +818,8 @@ export const OmrScanPage: React.FC = () => {
     setAnswersByQuestionNumber({});
     setResolvedAmbiguous({});
     setAttemptSaved(false);
+    attemptSavedRef.current = false;
+    pendingAttemptIdRef.current = null;
     setSaveError('');
     setScanError('');
     setStage('capture');
@@ -1432,38 +1469,44 @@ export const OmrScanPage: React.FC = () => {
                 </div>
               )}
 
-              {saveError && (
-                <p className="mt-3 text-xs font-semibold text-rose-600 dark:text-rose-400">
-                  {saveError}
-                </p>
-              )}
+              <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+                {savingAttempt ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-3.5 py-1.5 text-xs font-bold text-indigo-700 dark:border-indigo-900/60 dark:bg-indigo-950/50 dark:text-indigo-300">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    Đang lưu vào Lịch sử &amp; Ngân hàng câu sai...
+                  </span>
+                ) : attemptSaved ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-1.5 text-xs font-bold text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/50 dark:text-emerald-300">
+                    <Check className="h-3.5 w-3.5" />
+                    {user
+                      ? 'Đã tự động lưu vào Lịch sử & Ngân hàng câu sai'
+                      : 'Đã tự động lưu tạm vào Lịch sử trình duyệt'}
+                  </span>
+                ) : null}
 
-              <div className="mt-6 flex flex-wrap justify-center gap-3">
-                <button
-                  type="button"
-                  disabled={savingAttempt || attemptSaved}
-                  onClick={() => void handleSaveAttemptToCloud()}
-                  className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-bold text-white shadow-sm transition disabled:opacity-75 ${
-                    attemptSaved
-                      ? 'bg-emerald-600'
-                      : 'bg-indigo-600 hover:bg-indigo-700'
-                  }`}
-                >
-                  {savingAttempt ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : attemptSaved ? (
-                    <Check className="h-4 w-4" />
-                  ) : (
-                    <Save className="h-4 w-4" />
-                  )}
-                  {attemptSaved
-                    ? user
-                      ? 'Đã lưu vào Lịch sử & Ngân hàng câu sai'
-                      : 'Đã lưu tạm trên trình duyệt'
-                    : user
-                      ? 'Lưu kết quả & cập nhật Ngân hàng câu sai'
-                      : 'Lưu kết quả vào trình duyệt'}
-                </button>
+                {saveError && (
+                  <p className="w-full text-xs font-semibold text-rose-600 dark:text-rose-400">
+                    {saveError}
+                  </p>
+                )}
+              </div>
+
+              <div className="mt-4 flex flex-wrap justify-center gap-3">
+                {saveError && !attemptSaved && (
+                  <button
+                    type="button"
+                    disabled={savingAttempt}
+                    onClick={() => void handleSaveAttemptToCloud()}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-rose-700 disabled:opacity-60"
+                  >
+                    {savingAttempt ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Save className="h-4 w-4" />
+                    )}
+                    Thử lưu lại
+                  </button>
+                )}
 
                 <button
                   type="button"
