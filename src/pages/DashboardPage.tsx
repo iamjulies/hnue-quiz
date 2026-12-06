@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -8,6 +8,7 @@ import {
   BookOpen,
   Calendar,
   CheckCircle2,
+  ChevronDown,
   Clock,
   CloudUpload,
   Edit3,
@@ -17,10 +18,12 @@ import {
   GraduationCap,
   History,
   LayoutDashboard,
+  Loader2,
   LogIn,
   Mail,
   Play,
   Plus,
+  Printer,
   RotateCcw,
   Star,
   UserCog,
@@ -42,6 +45,8 @@ import {
   markGuestQuestionMastered,
 } from '../lib/guestStorage';
 import { formatProfileAffiliation } from '../lib/profile';
+import { isEnglishQuizContext } from '../lib/ai';
+import { printWithKatexReady, sanitizeFileTitle } from '../lib/print';
 import type { Attempt, Question, Quiz } from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
 import { FollowListModal } from '../components/FollowListModal';
@@ -63,6 +68,29 @@ function formatDuration(sec: number): string {
   const m = Math.floor(sec / 60);
   const s = sec % 60;
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+function shouldCenterPrintOption(opt: string): boolean {
+  return /\\begin\{(?:pmatrix|bmatrix|vmatrix|matrix|Bmatrix|Vmatrix)\}|\\(?:d|c)?frac\{/.test(opt);
+}
+
+function getWrongPassageRange(
+  items: WrongQuestionItem[],
+  index: number,
+  trimmedPassage: string,
+): { startNum: number; endNum: number } {
+  let startIdx = index;
+  while (startIdx > 0 && (items[startIdx - 1].question.passage?.trim() || '') === trimmedPassage) {
+    startIdx--;
+  }
+  let endIdx = index;
+  while (
+    endIdx + 1 < items.length &&
+    (items[endIdx + 1].question.passage?.trim() || '') === trimmedPassage
+  ) {
+    endIdx++;
+  }
+  return { startNum: startIdx + 1, endNum: endIdx + 1 };
 }
 
 interface DashboardCachePayload {
@@ -109,6 +137,28 @@ export const DashboardPage: React.FC = () => {
   const [wrongPracticeLimit, setWrongPracticeLimit] = useState<'20' | '30' | 'all'>('30');
   const [practicingWrongItems, setPracticingWrongItems] = useState<WrongQuestionItem[] | null>(null);
   const [editProfileOpen, setEditProfileOpen] = useState(false);
+  const [showWrongPrintMenu, setShowWrongPrintMenu] = useState(false);
+  const [wrongPrintIncludeAnswers, setWrongPrintIncludeAnswers] = useState(false);
+  const [preparingWrongPrint, setPreparingWrongPrint] = useState(false);
+  const wrongPrintMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!showWrongPrintMenu) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (wrongPrintMenuRef.current && !wrongPrintMenuRef.current.contains(e.target as Node)) {
+        setShowWrongPrintMenu(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowWrongPrintMenu(false);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [showWrongPrintMenu]);
 
   useEffect(() => {
     let active = true;
@@ -382,6 +432,42 @@ export const DashboardPage: React.FC = () => {
     return filteredWrongItems.slice(0, cap);
   }, [filteredWrongItems, wrongPracticeLimit]);
 
+  const selectedWrongCourseOption = useMemo(
+    () => wrongCourseOptions.find((opt) => opt.id === wrongCourseFilter) ?? null,
+    [wrongCourseOptions, wrongCourseFilter],
+  );
+
+  const selectedWrongCourseFileName = useMemo(() => {
+    if (!selectedWrongCourseOption) return 'Tong hop';
+    const match = wrongItems.find(
+      (item) => (item.courseId || item.courseName || 'other') === wrongCourseFilter,
+    );
+    return match?.courseName || selectedWrongCourseOption.label || 'Tong hop';
+  }, [selectedWrongCourseOption, wrongItems, wrongCourseFilter]);
+
+  const isWrongPrintEnglish = useMemo(() => {
+    if (wrongPracticePool.length === 0) return false;
+    const first = wrongPracticePool[0];
+    return isEnglishQuizContext({
+      courseName: first.courseName,
+      courseCode: first.courseCode,
+      title: selectedWrongCourseOption?.label || first.quizTitle,
+    });
+  }, [wrongPracticePool, selectedWrongCourseOption]);
+
+  const handlePrintWrongBank = async (includeAnswers: boolean) => {
+    if (preparingWrongPrint || wrongPracticePool.length === 0) return;
+    setWrongPrintIncludeAnswers(includeAnswers);
+    setShowWrongPrintMenu(false);
+
+    const coursePart = sanitizeFileTitle(selectedWrongCourseFileName) || 'Tong hop';
+    await printWithKatexReady({
+      fileTitle: `HNUE Quiz - Ngan hang cau sai - ${coursePart}`,
+      onBefore: () => setPreparingWrongPrint(true),
+      onAfter: () => setPreparingWrongPrint(false),
+    });
+  };
+
   const stats = useMemo(() => {
     const totalAttempts = attempts.length;
     const examCount = attempts.filter((a) => a.mode === 'exam').length;
@@ -512,7 +598,7 @@ export const DashboardPage: React.FC = () => {
 
   return (
     <>
-      <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
+      <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 print:hidden sm:px-6">
         {isGuestMode && (
           <div className="flex flex-col justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3.5 text-amber-900 sm:flex-row sm:items-center dark:border-amber-800/60 dark:bg-amber-950/35 dark:text-amber-200">
             <div className="flex items-start gap-2.5 text-xs sm:items-center sm:text-sm">
@@ -936,15 +1022,66 @@ export const DashboardPage: React.FC = () => {
                     )}
                   </div>
 
-                  <button
-                    type="button"
-                    disabled={wrongPracticePool.length === 0}
-                    onClick={() => setPracticingWrongItems(wrongPracticePool)}
-                    className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-indigo-700 disabled:opacity-50"
-                  >
-                    <Play className="h-3.5 w-3.5" />
-                    Luyện lại {wrongPracticePool.length} câu hay sai
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="relative" ref={wrongPrintMenuRef}>
+                      <button
+                        type="button"
+                        disabled={wrongPracticePool.length === 0 || preparingWrongPrint}
+                        onClick={() => setShowWrongPrintMenu((v) => !v)}
+                        className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs font-bold text-slate-700 shadow-xs transition hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                      >
+                        {preparingWrongPrint ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Printer className="h-3.5 w-3.5" />
+                        )}
+                        {preparingWrongPrint ? 'Đang tải font in...' : 'In / Xuất PDF'}
+                        {!preparingWrongPrint && <ChevronDown className="h-3.5 w-3.5 opacity-70" />}
+                      </button>
+
+                      {showWrongPrintMenu && (
+                        <div className="absolute right-0 z-30 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-2xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-900">
+                          <button
+                            type="button"
+                            onClick={() => void handlePrintWrongBank(false)}
+                            className="flex w-full flex-col rounded-xl px-3 py-2 text-left transition hover:bg-indigo-50 dark:hover:bg-indigo-950/50"
+                          >
+                            <span className="text-xs font-bold text-slate-900 dark:text-white">
+                              Chỉ đề câu hỏi ({wrongPracticePool.length} câu)
+                            </span>
+                            <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                              Xuất phiếu ôn tập sạch để tự làm trên giấy / PDF
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handlePrintWrongBank(true)}
+                            className="mt-1 flex w-full flex-col rounded-xl px-3 py-2 text-left transition hover:bg-indigo-50 dark:hover:bg-indigo-950/50"
+                          >
+                            <span className="text-xs font-bold text-slate-900 dark:text-white">
+                              Kèm đáp án &amp; hướng dẫn giải
+                            </span>
+                            <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                              Ngắt trang riêng bảng đáp án và lời giải ở cuối
+                            </span>
+                          </button>
+                          <div className="mt-2 rounded-xl bg-slate-50 px-3 py-2 text-[10px] leading-relaxed text-slate-500 dark:bg-slate-950 dark:text-slate-400">
+                            Mẹo: Bỏ chọn <strong>Headers and footers</strong> trong hộp thoại in trình duyệt để PDF không dính link URL.
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={wrongPracticePool.length === 0}
+                      onClick={() => setPracticingWrongItems(wrongPracticePool)}
+                      className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-indigo-700 disabled:opacity-50"
+                    >
+                      <Play className="h-3.5 w-3.5" />
+                      Luyện lại {wrongPracticePool.length} câu hay sai
+                    </button>
+                  </div>
                 </div>
 
                 {filteredWrongItems.map(({ question, quizTitle, quizId, courseCode }) => {
@@ -1167,6 +1304,172 @@ export const DashboardPage: React.FC = () => {
           </div>
         )}
       </div>
+
+      {/* Dedicated Printable Wrong Bank Exam Sheet */}
+      {wrongPracticePool.length > 0 && (
+        <div
+          className={`print-exam-sheet ${isWrongPrintEnglish ? 'cambridge-exam' : ''} ${
+            preparingWrongPrint
+              ? 'fixed top-0 -left-[9999px] opacity-0 pointer-events-none print:static print:left-0 print:opacity-100 print:block'
+              : 'hidden print:block'
+          }`}
+        >
+          <header className="mb-5 grid grid-cols-2 items-start gap-6 border-b-2 border-black pb-3">
+            <div className="text-left">
+              <h1 className="cambridge-title text-[14pt] font-bold uppercase leading-snug text-balance">
+                {(selectedWrongCourseOption
+                  ? `TỔNG HỢP CÂU HAY SAI — ${selectedWrongCourseOption.label}`
+                  : 'TỔNG HỢP CÂU HAY SAI'
+                ).normalize('NFC')}
+              </h1>
+              <div className="cambridge-label mt-1 text-[11pt]">
+                <span className="font-bold">Ngân hàng câu sai</span> • Số lượng:{' '}
+                <strong>{wrongPracticePool.length} câu</strong>
+              </div>
+            </div>
+
+            <div className="text-center">
+              <div className="cambridge-title font-bold uppercase leading-snug">
+                {(
+                  (!isGuestMode && profile?.school?.trim()) ||
+                  'Trường Đại học Sư phạm Hà Nội'
+                ).normalize('NFC')}
+              </div>
+              <div className="cambridge-label mt-0.5 text-[11pt]">
+                Người ôn:{' '}
+                <strong>
+                  {(
+                    (!isGuestMode && profile?.full_name?.trim()) ||
+                    (!isGuestMode && user?.email?.split('@')[0]) ||
+                    'Thành viên HNUE Quiz'
+                  ).normalize('NFC')}
+                </strong>
+              </div>
+              <div className="cambridge-label mt-0.5 text-[11pt] italic">
+                Ngày xuất: {new Date().toLocaleDateString('vi-VN')}
+              </div>
+            </div>
+          </header>
+
+          <div className="space-y-4">
+            {wrongPracticePool.map((item, idx) => {
+              const q = item.question;
+              const trimmedPassage = q.passage?.trim() || '';
+              const prevPassage =
+                idx > 0 ? wrongPracticePool[idx - 1].question.passage?.trim() || '' : '';
+              const showPassageHeader = Boolean(trimmedPassage) && trimmedPassage !== prevPassage;
+              const passageRange = showPassageHeader
+                ? getWrongPassageRange(wrongPracticePool, idx, trimmedPassage)
+                : null;
+              const isShortOrMedium =
+                trimmedPassage.length <= 2600 && trimmedPassage.split('\n').length <= 35;
+
+              return (
+                <React.Fragment key={`print-wrong-${q.id}`}>
+                  {showPassageHeader && passageRange && (
+                    <div
+                      className={`mb-2 border border-black p-3 ${
+                        isShortOrMedium ? 'print:break-inside-avoid' : ''
+                      }`}
+                    >
+                      <div className="cambridge-label mb-1 font-bold">
+                        Đoạn văn / Dữ kiện tham khảo (
+                        {passageRange.startNum === passageRange.endNum
+                          ? `dùng cho Câu ${passageRange.startNum}`
+                          : `dùng cho Câu ${passageRange.startNum} – Câu ${passageRange.endNum}`}
+                        ):
+                      </div>
+                      <div className="cambridge-reading">
+                        <MathChemRenderer content={trimmedPassage} />
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="print:break-inside-avoid">
+                    <div className="mb-1.5">
+                      <strong className="cambridge-label mr-1.5">Câu {idx + 1}:</strong>
+                      <MathChemRenderer
+                        content={q.content}
+                        inline
+                        className="cambridge-question-text"
+                      />
+                    </div>
+                    <div className="grid grid-cols-2 gap-x-6 gap-y-1 pl-4">
+                      {q.options.map((opt, optIdx) => (
+                        <div
+                          key={optIdx}
+                          className={`cambridge-option flex gap-1.5 ${
+                            shouldCenterPrintOption(opt) ? 'items-center' : 'items-start'
+                          }`}
+                        >
+                          <strong className="shrink-0">{String.fromCharCode(65 + optIdx)}.</strong>
+                          <div className="min-w-0 flex-1">
+                            <MathChemRenderer content={opt} inline />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </React.Fragment>
+              );
+            })}
+          </div>
+
+          <div className="mt-8 text-center print:break-inside-avoid">
+            <div className="cambridge-label font-bold">--- HẾT ---</div>
+            <p className="mt-1 italic">
+              Tổng hợp từ Ngân hàng câu sai trên HNUE Quiz • Chúc bạn ôn tập hiệu quả!
+            </p>
+          </div>
+
+          {wrongPrintIncludeAnswers && (
+            <section className="print:break-before-page pt-2">
+              <h2 className="cambridge-title mb-3 border-b border-black pb-1.5 text-center text-[13pt] font-bold uppercase">
+                Đáp án &amp; Hướng dẫn giải chi tiết —{' '}
+                {(selectedWrongCourseOption
+                  ? `Ngân hàng câu sai (${selectedWrongCourseOption.label})`
+                  : 'Ngân hàng câu sai'
+                ).normalize('NFC')}
+              </h2>
+
+              <div className="cambridge-label mb-5 grid grid-cols-5 gap-1.5 border border-black p-2.5 text-[11pt]">
+                {wrongPracticePool.map((item, idx) => (
+                  <div key={`key-wrong-${item.question.id}`}>
+                    <strong>Câu {idx + 1}:</strong>{' '}
+                    {String.fromCharCode(65 + item.question.correct_index)}
+                  </div>
+                ))}
+              </div>
+
+              <div className="space-y-3">
+                {wrongPracticePool.map((item, idx) => {
+                  const q = item.question;
+                  return (
+                    <div key={`exp-wrong-${q.id}`} className="print:break-inside-avoid">
+                      <div>
+                        <strong className="cambridge-label">
+                          Câu {idx + 1} — Đáp án đúng: {String.fromCharCode(65 + q.correct_index)}.
+                        </strong>{' '}
+                        <MathChemRenderer
+                          content={q.options[q.correct_index] || ''}
+                          inline
+                          className="cambridge-option"
+                        />
+                      </div>
+                      {q.explanation?.trim() && (
+                        <div className="cambridge-explanation pl-4">
+                          <span className="cambridge-label italic underline">Giải thích:</span>{' '}
+                          <MathChemRenderer content={q.explanation} inline />
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+        </div>
+      )}
 
       {!isGuestMode && (
         <SettingsModal open={editProfileOpen} onClose={() => setEditProfileOpen(false)} />
