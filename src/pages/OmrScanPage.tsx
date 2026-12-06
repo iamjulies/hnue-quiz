@@ -298,6 +298,7 @@ export const OmrScanPage: React.FC = () => {
       const initialScan = runFullOmrScan({
         source,
         fallbackTotalQuestions: fallbackCount,
+        knownTotalQuestions: questions.length > 0 ? questions.length : undefined,
         enableLocalRefinement,
       });
 
@@ -314,7 +315,10 @@ export const OmrScanPage: React.FC = () => {
           }
         }
         // Re-grade quickly if true question count differs from QR fallback
-        const exactCount = activeQuestions.length || initialScan.qrPayload.totalQuestions || fallbackCount;
+        const exactCount = Math.min(
+          activeQuestions.length || initialScan.qrPayload.totalQuestions || fallbackCount,
+          OMR_MAX_QUESTIONS,
+        );
         if (exactCount !== initialScan.questions.length) {
           const regraded = gradeOrientedOmrCanvas({
             orientedCanvas: initialScan.orientedCanvas,
@@ -735,17 +739,38 @@ export const OmrScanPage: React.FC = () => {
     });
   };
 
+  const targetDetectedClusters = !scanResult?.qrPayload ? scanResult?.detectedClusterCount ?? null : null;
+
   const filteredDirectoryQuizzes = useMemo(() => {
     const qNorm = normalizeVietnamese(quizSearch);
-    if (!qNorm) return quizList.slice(0, 30);
-    return quizList
-      .filter((q) =>
-        normalizeVietnamese(
-          `${q.title} ${q.share_code} ${q.course?.code || ''} ${q.course?.name || ''}`,
-        ).includes(qNorm),
-      )
-      .slice(0, 30);
-  }, [quizList, quizSearch]);
+    const matches = qNorm
+      ? quizList.filter((q) =>
+          normalizeVietnamese(
+            `${q.title} ${q.share_code} ${q.course?.code || ''} ${q.course?.name || ''}`,
+          ).includes(qNorm),
+        )
+      : quizList;
+
+    if (targetDetectedClusters && targetDetectedClusters > 0) {
+      return [...matches]
+        .sort((a, b) => {
+          const aMatch =
+            Math.ceil(Math.min(a.question_count ?? 0, OMR_MAX_QUESTIONS) / 10) ===
+            targetDetectedClusters
+              ? 1
+              : 0;
+          const bMatch =
+            Math.ceil(Math.min(b.question_count ?? 0, OMR_MAX_QUESTIONS) / 10) ===
+            targetDetectedClusters
+              ? 1
+              : 0;
+          return bMatch - aMatch;
+        })
+        .slice(0, 30);
+    }
+
+    return matches.slice(0, 30);
+  }, [quizList, quizSearch, targetDetectedClusters]);
 
   const isCambridgeExam = isEnglishQuizContext({
     courseName: selectedQuiz?.course?.name,
@@ -848,41 +873,53 @@ export const OmrScanPage: React.FC = () => {
               />
             </div>
             <div className="grid max-h-64 gap-2 overflow-y-auto sm:grid-cols-2">
-              {filteredDirectoryQuizzes.map((q) => (
-                <button
-                  key={q.id}
-                  type="button"
-                  onClick={() => void regradeWithManualQuiz(q)}
-                  className={`flex items-start justify-between gap-2 rounded-2xl border p-3 text-left transition ${
-                    selectedQuiz?.id === q.id
-                      ? 'border-indigo-500 bg-indigo-50/70 dark:border-indigo-600 dark:bg-indigo-950/40'
-                      : 'border-slate-200 bg-white hover:border-indigo-300 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950 dark:hover:bg-slate-900'
-                  }`}
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {q.course && (
-                        <span
-                          className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
-                            getCourseColor(q.course.code, q.course.category).badge
-                          }`}
-                        >
-                          {q.course.code}
+              {filteredDirectoryQuizzes.map((q) => {
+                const qClusters = Math.ceil(Math.min(q.question_count ?? 0, OMR_MAX_QUESTIONS) / 10);
+                const matchesDetectedClusters =
+                  Boolean(targetDetectedClusters) && qClusters === targetDetectedClusters;
+                return (
+                  <button
+                    key={q.id}
+                    type="button"
+                    onClick={() => void regradeWithManualQuiz(q)}
+                    className={`flex items-start justify-between gap-2 rounded-2xl border p-3 text-left transition ${
+                      selectedQuiz?.id === q.id
+                        ? 'border-indigo-500 bg-indigo-50/70 dark:border-indigo-600 dark:bg-indigo-950/40'
+                        : matchesDetectedClusters
+                          ? 'border-emerald-300 bg-emerald-50/40 hover:border-emerald-400 hover:bg-emerald-50/80 dark:border-emerald-800/70 dark:bg-emerald-950/20'
+                          : 'border-slate-200 bg-white hover:border-indigo-300 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950 dark:hover:bg-slate-900'
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {q.course && (
+                          <span
+                            className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                              getCourseColor(q.course.code, q.course.category).badge
+                            }`}
+                          >
+                            {q.course.code}
+                          </span>
+                        )}
+                        <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                          {q.share_code}
                         </span>
-                      )}
-                      <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                        {q.share_code}
-                      </span>
+                        {matchesDetectedClusters && (
+                          <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300">
+                            Khớp {qClusters} cụm OMR
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-1 line-clamp-1 text-xs font-bold text-slate-900 dark:text-white">
+                        {q.title}
+                      </div>
                     </div>
-                    <div className="mt-1 line-clamp-1 text-xs font-bold text-slate-900 dark:text-white">
-                      {q.title}
-                    </div>
-                  </div>
-                  <span className="shrink-0 text-[11px] font-semibold text-slate-500">
-                    {q.question_count ?? 0} câu
-                  </span>
-                </button>
-              ))}
+                    <span className="shrink-0 text-[11px] font-semibold text-slate-500">
+                      {q.question_count ?? 0} câu
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}
@@ -1124,7 +1161,7 @@ export const OmrScanPage: React.FC = () => {
                   <QrCode className="h-3.5 w-3.5" />
                   {scanResult.qrPayload
                     ? `QR khớp đề ${scanResult.qrPayload.shareCode || selectedQuiz?.share_code || ''}`
-                    : 'Không đọc được QR — đang dùng đề chọn tay'}
+                    : `Không đọc được QR • Nhận diện ${scanResult.detectedClusterCount} cụm (~${scanResult.detectedLayoutQuestions} câu)`}
                 </span>
 
                 <span

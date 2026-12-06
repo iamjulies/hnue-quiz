@@ -32,6 +32,8 @@ export interface OmrScanResult {
   rotationAppliedDeg: 0 | 90 | 180 | 270;
   autoDetectedCorners: boolean;
   corners: OmrMarkerQuad;
+  detectedLayoutQuestions: number;
+  detectedClusterCount: number;
   localRefinementEnabled: boolean;
   localRefinedClusters: number;
   totalClusters: number;
@@ -347,17 +349,20 @@ function tryJsQrOnRegion(
   sy: number,
   sw: number,
   sh: number,
-  enhanceContrast = false,
+  mode: 'raw' | 'contrast' | 'binarize' = 'raw',
+  upscale = 1,
 ): ReturnType<typeof jsQR> {
+  const tw = Math.max(1, Math.round(sw * upscale));
+  const th = Math.max(1, Math.round(sh * upscale));
   const tmp = document.createElement('canvas');
-  tmp.width = Math.max(1, Math.round(sw));
-  tmp.height = Math.max(1, Math.round(sh));
+  tmp.width = tw;
+  tmp.height = th;
   const ctx = tmp.getContext('2d', { willReadFrequently: true });
   if (!ctx) return null;
-  ctx.drawImage(source, sx, sy, sw, sh, 0, 0, tmp.width, tmp.height);
-  const imgData = ctx.getImageData(0, 0, tmp.width, tmp.height);
+  ctx.drawImage(source, sx, sy, sw, sh, 0, 0, tw, th);
+  const imgData = ctx.getImageData(0, 0, tw, th);
 
-  if (enhanceContrast) {
+  if (mode === 'contrast') {
     const d = imgData.data;
     let min = 255;
     let max = 0;
@@ -370,19 +375,41 @@ function tryJsQrOnRegion(
     for (let i = 0; i < d.length; i += 4) {
       const l = 0.35 * d[i] + 0.55 * d[i + 1] + 0.1 * d[i + 2];
       const norm = clamp(((l - min) / span) * 255, 0, 255);
-      const bin = norm < 128 ? clamp(norm * 0.75, 0, 255) : clamp(128 + (norm - 128) * 1.35, 0, 255);
+      const bin = norm < 128 ? clamp(norm * 0.65, 0, 255) : clamp(128 + (norm - 128) * 1.45, 0, 255);
       d[i] = bin;
       d[i + 1] = bin;
       d[i + 2] = bin;
     }
+  } else if (mode === 'binarize') {
+    const d = imgData.data;
+    const gray = buildInkLuma(d, tw, th);
+    const integral = buildIntegralImage(gray, tw, th);
+    const rad = Math.max(10, Math.round(Math.min(tw, th) * 0.045));
+    for (let y = 0; y < th; y++) {
+      const y0 = y - rad;
+      const y1 = y + rad;
+      const rowOff = y * tw;
+      for (let x = 0; x < tw; x++) {
+        const mean = queryBoxMean(integral, tw, th, x - rad, y0, x + rad, y1);
+        const val = gray[rowOff + x];
+        const bw = val < mean * 0.87 && mean - val > 8 ? 0 : 255;
+        const off = (rowOff + x) * 4;
+        d[off] = bw;
+        d[off + 1] = bw;
+        d[off + 2] = bw;
+      }
+    }
   }
 
-  const code = jsQR(imgData.data, tmp.width, tmp.height, {
+  const code = jsQR(imgData.data, tw, th, {
     inversionAttempts: 'attemptBoth',
   });
   if (!code) return null;
 
-  const shiftPt = (p: { x: number; y: number }) => ({ x: p.x + sx, y: p.y + sy });
+  const shiftPt = (p: { x: number; y: number }) => ({
+    x: p.x / upscale + sx,
+    y: p.y / upscale + sy,
+  });
   return {
     ...code,
     location: {
@@ -398,14 +425,22 @@ function tryJsQrOnRegion(
 function detectQrCodeFromCanvas(canvas: HTMLCanvasElement): QrDetectionInfo | null {
   const w = canvas.width;
   const h = canvas.height;
+  const qrUpscale = w < 1500 ? 1.75 : 1.25;
 
   const attempts: Array<() => ReturnType<typeof jsQR>> = [
-    () => tryJsQrOnRegion(canvas, 0, 0, w, h, false),
-    () => tryJsQrOnRegion(canvas, w * 0.45, 0, w * 0.55, h * 0.45, false),
-    () => tryJsQrOnRegion(canvas, 0, 0, w, h * 0.48, false),
-    () => tryJsQrOnRegion(canvas, 0, 0, w, h, true),
-    () => tryJsQrOnRegion(canvas, w * 0.45, 0, w * 0.55, h * 0.45, true),
-    () => tryJsQrOnRegion(canvas, 0, h * 0.52, w, h * 0.48, false),
+    // Upright top-right & full page passes first
+    () => tryJsQrOnRegion(canvas, 0, 0, w, h, 'raw'),
+    () => tryJsQrOnRegion(canvas, w * 0.42, 0, w * 0.58, h * 0.44, 'raw'),
+    () => tryJsQrOnRegion(canvas, w * 0.42, 0, w * 0.58, h * 0.44, 'binarize', qrUpscale),
+    () => tryJsQrOnRegion(canvas, w * 0.42, 0, w * 0.58, h * 0.44, 'contrast', qrUpscale),
+    () => tryJsQrOnRegion(canvas, 0, 0, w, h * 0.48, 'binarize'),
+    () => tryJsQrOnRegion(canvas, 0, 0, w, h, 'binarize'),
+    () => tryJsQrOnRegion(canvas, 0, 0, w, h, 'contrast'),
+    // Rotated 90 / 180 / 270 degree fallback crops
+    () => tryJsQrOnRegion(canvas, 0, h * 0.52, w, h * 0.48, 'raw'),
+    () => tryJsQrOnRegion(canvas, 0, h * 0.52, w, h * 0.48, 'binarize'),
+    () => tryJsQrOnRegion(canvas, 0, 0, w * 0.5, h * 0.48, 'binarize', qrUpscale),
+    () => tryJsQrOnRegion(canvas, w * 0.48, h * 0.52, w * 0.52, h * 0.48, 'binarize', qrUpscale),
   ];
 
   for (const fn of attempts) {
@@ -472,7 +507,7 @@ export function drawSourceToCanvas(
 export function scanQrFromSource(
   source: HTMLImageElement | HTMLCanvasElement | HTMLVideoElement,
 ): QrDetectionInfo | null {
-  const qrCanvas = drawSourceToCanvas(source, 2200);
+  const qrCanvas = drawSourceToCanvas(source, 2400);
   return detectQrCodeFromCanvas(qrCanvas);
 }
 
@@ -701,7 +736,7 @@ function orderQuadPoints(pts: [SquareCandidate, SquareCandidate, SquareCandidate
 
 function detectOuterCornerQuad(
   candidates: SquareCandidate[],
-  layout: OmrLayout,
+  targetAspects: number[],
   w: number,
   h: number,
   headerLimitY: number,
@@ -726,10 +761,6 @@ function detectOuterCornerQuad(
   if (pool.length < 4) {
     return { corners: fallback, confident: false };
   }
-
-  const targetW = layout.outerMarkers.tr.x - layout.outerMarkers.tl.x;
-  const targetH = layout.outerMarkers.bl.y - layout.outerMarkers.tl.y;
-  const targetAspect = targetW / targetH;
 
   let bestScore = -1;
   let bestQuad: OmrMarkerQuad | null = null;
@@ -763,8 +794,11 @@ function detectOuterCornerQuad(
           const avgW = (topW + botW) / 2;
           const avgH = (leftH + rightH) / 2;
           const quadAspect = avgW / Math.max(1, avgH);
-          const aspectMatch =
-            Math.min(quadAspect, targetAspect) / Math.max(quadAspect, targetAspect);
+          const aspectMatch = Math.max(
+            ...targetAspects.map(
+              (ta) => Math.min(quadAspect, ta) / Math.max(quadAspect, ta),
+            ),
+          );
           if (aspectMatch < 0.52) continue;
 
           const avgArea = (areas[0] + areas[1] + areas[2] + areas[3]) / 4;
@@ -1231,6 +1265,8 @@ export function gradeOrientedOmrCanvas(params: {
     rotationAppliedDeg,
     autoDetectedCorners,
     corners,
+    detectedLayoutQuestions: totalQuestions,
+    detectedClusterCount: layout.clusters.length,
     localRefinementEnabled: enableLocalRefinement,
     localRefinedClusters,
     totalClusters: layout.clusters.length,
@@ -1240,19 +1276,132 @@ export function gradeOrientedOmrCanvas(params: {
   };
 }
 
+const CANDIDATE_LAYOUT_COUNTS = [10, 20, 30, 40, 50, 60, 70, 80] as const;
+
+/**
+ * When QR is missing/unreadable, evaluates candidate layouts (10..80 questions) against the
+ * detected 4 outer corners by counting matching small cluster fiducials + bubble evidence
+ * and outer aspect ratio consistency. Prevents applying e.g. 4-cluster geometry to a 3-cluster sheet.
+ */
+function inferQuestionCountFromMarkers(
+  gray: Uint8Array,
+  w: number,
+  h: number,
+  corners: OmrMarkerQuad,
+  fallbackCount: number,
+): number {
+  const avgW = (dist(corners.tl, corners.tr) + dist(corners.bl, corners.br)) / 2;
+  const avgH = (dist(corners.tl, corners.bl) + dist(corners.tr, corners.br)) / 2;
+  const quadAspect = avgW / Math.max(1, avgH);
+
+  let bestCount = fallbackCount;
+  let bestScore = -Infinity;
+
+  for (const n of CANDIDATE_LAYOUT_COUNTS) {
+    const layoutN = computeOmrLayout(n);
+    const homography = solveHomography(
+      [
+        layoutN.outerMarkers.tl,
+        layoutN.outerMarkers.tr,
+        layoutN.outerMarkers.br,
+        layoutN.outerMarkers.bl,
+      ],
+      [corners.tl, corners.tr, corners.br, corners.bl],
+    );
+    if (!homography) continue;
+
+    const targetW = layoutN.outerMarkers.tr.x - layoutN.outerMarkers.tl.x;
+    const targetH = layoutN.outerMarkers.bl.y - layoutN.outerMarkers.tl.y;
+    const targetAsp = targetW / Math.max(1, targetH);
+    const aspectMatch = Math.min(quadAspect, targetAsp) / Math.max(quadAspect, targetAsp);
+
+    const pxX = dist(corners.tl, corners.tr) / Math.max(1, targetW);
+    const pxY = dist(corners.tl, corners.bl) / Math.max(1, targetH);
+    const avgPx = (pxX + pxY) / 2;
+
+    const searchRadPx = 17 * avgPx;
+    const maxAcceptDistPx = 16 * avgPx;
+
+    let markerHits = 0;
+    let totalMarkers = 0;
+    let completeClusters = 0;
+    let activeBubbleClusters = 0;
+
+    for (const cluster of layoutN.clusters) {
+      const expectedLocalPx = cluster.markerSize * avgPx;
+      const mPts = [
+        cluster.markers.tl,
+        cluster.markers.tr,
+        cluster.markers.br,
+        cluster.markers.bl,
+      ];
+      let clusterHits = 0;
+      for (const mp of mPts) {
+        totalMarkers++;
+        const pred = applyHomography(homography, mp);
+        const ref = refineLocalMarkerPoint(gray, w, h, pred, expectedLocalPx, searchRadPx);
+        if (ref && dist(ref, pred) <= maxAcceptDistPx) {
+          markerHits++;
+          clusterHits++;
+        }
+      }
+      if (clusterHits >= 3) completeClusters++;
+
+      // Check subtle printed bubble / ink contrast presence in sample rows of this cluster
+      const q0 = cluster.questions[0];
+      const q5 = cluster.questions[Math.min(4, cluster.questions.length - 1)];
+      if (q0 && q5) {
+        let clusterDarkSum = 0;
+        const rPx = q0.bubbles[0].r * avgPx;
+        for (const qSample of [q0, q5]) {
+          for (const b of qSample.bubbles) {
+            const p = applyHomography(homography, { x: b.cx, y: b.cy });
+            const core = sampleBubbleCore(gray, w, h, p, rPx * 0.6, 235, 160);
+            clusterDarkSum += core.rawDark;
+          }
+        }
+        if (clusterDarkSum > 0.16) activeBubbleClusters++;
+      }
+    }
+
+    const misses = totalMarkers - markerHits;
+    const hitRate = totalMarkers > 0 ? markerHits / totalMarkers : 0;
+    const score =
+      markerHits * (0.5 + 0.5 * hitRate) -
+      misses * 0.75 +
+      aspectMatch * 8 +
+      completeClusters * 1.2 +
+      activeBubbleClusters * 0.8;
+
+    if (score > bestScore) {
+      bestScore = score;
+      bestCount = n;
+    }
+  }
+
+  return bestCount;
+}
+
 /**
  * Full client-side OMR scan pipeline from an image file, Image element, or live Video frame:
- * 1. Read QR code (at high res up to 2200px) & auto-orient sheet upright.
+ * 1. Read QR code (up to 2400px with adaptive binarization) & auto-orient sheet upright.
  * 2. Detect the 4 large corner fiducial squares on the working canvas.
- * 3. Apply globalHomography across the 4 outer corners + adaptive 60% core bubble grading
- *    (optional per-cluster local refinement can be enabled explicitly via enableLocalRefinement).
+ * 3. If QR is missing/has no totalQuestions, auto-detect the cluster count (10..80)
+ *    from the small cluster corner markers.
+ * 4. Apply globalHomography across the 4 outer corners + adaptive 60% core bubble grading.
  */
 export function runFullOmrScan(params: {
   source: HTMLImageElement | HTMLCanvasElement | HTMLVideoElement;
   fallbackTotalQuestions?: number;
+  knownTotalQuestions?: number;
   enableLocalRefinement?: boolean;
 }): OmrScanResult {
-  const { source, fallbackTotalQuestions = 40, enableLocalRefinement = false } = params;
+  const {
+    source,
+    fallbackTotalQuestions = 40,
+    knownTotalQuestions,
+    enableLocalRefinement = false,
+  } = params;
 
   const qrInfo = scanQrFromSource(source);
   const rawWorkCanvas = drawSourceToCanvas(source, 1600);
@@ -1266,9 +1415,6 @@ export function runFullOmrScan(params: {
     throw new Error('Trình duyệt không hỗ trợ Canvas 2D để phân tích ảnh.');
   }
 
-  const totalQuestions = qrInfo?.payload.totalQuestions || fallbackTotalQuestions;
-  const layout = computeOmrLayout(totalQuestions);
-
   // Map QR bounding box into oriented working canvas coordinates to exclude from corner search
   let excludeBox: { minX: number; minY: number; maxX: number; maxY: number } | null = null;
   let headerLimitY = 0;
@@ -1280,7 +1426,7 @@ export function runFullOmrScan(params: {
         : source instanceof HTMLImageElement
           ? source.naturalWidth || source.width
           : source.width;
-    const qrScaleBase = qrSourceCanvasW > 2200 ? 2200 / qrSourceCanvasW : 1;
+    const qrScaleBase = qrSourceCanvasW > 2400 ? 2400 / qrSourceCanvasW : 1;
     const rawW = rawWorkCanvas.width;
     const rawH = rawWorkCanvas.height;
     const qrToWorkScale = rawW / Math.max(1, qrSourceCanvasW * qrScaleBase);
@@ -1306,16 +1452,36 @@ export function runFullOmrScan(params: {
     headerLimitY = maxY;
   }
 
+  const explicitCount = qrInfo?.payload.totalQuestions || knownTotalQuestions;
+  const tier1Layout = computeOmrLayout(30);
+  const tier2Layout = computeOmrLayout(60);
+  const getLayoutAspect = (l: OmrLayout) =>
+    (l.outerMarkers.tr.x - l.outerMarkers.tl.x) /
+    Math.max(1, l.outerMarkers.bl.y - l.outerMarkers.tl.y);
+
+  const targetAspects = explicitCount
+    ? [getLayoutAspect(computeOmrLayout(explicitCount))]
+    : [getLayoutAspect(tier1Layout), getLayoutAspect(tier2Layout)];
+
   const imgData = ctx.getImageData(0, 0, w, h);
   const gray = buildInkLuma(imgData.data, w, h);
   const integral = buildIntegralImage(gray, w, h);
   const candidates = findSquareCandidates(gray, integral, w, h, excludeBox);
-  const { corners, confident } = detectOuterCornerQuad(candidates, layout, w, h, headerLimitY);
+  const { corners, confident } = detectOuterCornerQuad(
+    candidates,
+    targetAspects,
+    w,
+    h,
+    headerLimitY,
+  );
+
+  const resolvedTotalQuestions =
+    explicitCount || inferQuestionCountFromMarkers(gray, w, h, corners, fallbackTotalQuestions);
 
   return gradeOrientedOmrCanvas({
     orientedCanvas,
     corners,
-    totalQuestions,
+    totalQuestions: resolvedTotalQuestions,
     qrPayload: qrInfo?.payload ?? null,
     rotationAppliedDeg: rotationDeg,
     autoDetectedCorners: confident,
