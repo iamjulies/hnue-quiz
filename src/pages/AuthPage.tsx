@@ -6,12 +6,13 @@ import {
   User,
   BookOpen,
   GraduationCap,
-  Building2,
   AlertCircle,
   CheckCircle2,
   Eye,
   EyeOff,
 } from 'lucide-react';
+import { SchoolSelect } from '../components/SchoolSelect';
+import { validateDisplayName } from '../lib/profile';
 import { supabase } from '../lib/supabase';
 
 function translateAuthError(message: string): string {
@@ -43,6 +44,7 @@ export const AuthPage: React.FC = () => {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [fullName, setFullName] = useState('');
+  const [fullNameError, setFullNameError] = useState('');
   const [school, setSchool] = useState('');
   const [faculty, setFaculty] = useState('');
   const [studentClass, setStudentClass] = useState('');
@@ -58,6 +60,16 @@ export const AuthPage: React.FC = () => {
     e.preventDefault();
     setError('');
     setNotice('');
+    setFullNameError('');
+
+    if (mode === 'register') {
+      const nameErr = validateDisplayName(fullName);
+      if (nameErr) {
+        setFullNameError(nameErr);
+        return;
+      }
+    }
+
     setLoading(true);
 
     try {
@@ -126,6 +138,7 @@ export const AuthPage: React.FC = () => {
             onClick={() => {
               setMode('login');
               setError('');
+              setFullNameError('');
             }}
             className={`rounded-lg py-2 text-sm font-semibold transition ${
               mode === 'login'
@@ -140,6 +153,7 @@ export const AuthPage: React.FC = () => {
             onClick={() => {
               setMode('register');
               setError('');
+              setFullNameError('');
             }}
             className={`rounded-lg py-2 text-sm font-semibold transition ${
               mode === 'register'
@@ -178,27 +192,30 @@ export const AuthPage: React.FC = () => {
                     type="text"
                     required
                     value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
+                    onChange={(e) => {
+                      setFullName(e.target.value);
+                      if (fullNameError) setFullNameError('');
+                    }}
                     placeholder="Nguyễn Văn A"
-                    className="w-full rounded-xl border border-slate-300 bg-slate-50 py-2.5 pr-3 pl-9 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
+                    className={`w-full rounded-xl border bg-slate-50 py-2.5 pr-3 pl-9 text-sm text-slate-900 outline-none focus:bg-white dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950 ${
+                      fullNameError
+                        ? 'border-rose-400 focus:border-rose-500 dark:border-rose-500'
+                        : 'border-slate-300 focus:border-indigo-500 dark:border-slate-700'
+                    }`}
                   />
                 </div>
+                {fullNameError && (
+                  <p className="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400">
+                    {fullNameError}
+                  </p>
+                )}
               </div>
 
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">
                   Trường / Đơn vị (tùy chọn)
                 </label>
-                <div className="relative">
-                  <Building2 className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                  <input
-                    type="text"
-                    value={school}
-                    onChange={(e) => setSchool(e.target.value)}
-                    placeholder="VD: ĐH Sư phạm Hà Nội"
-                    className="w-full rounded-xl border border-slate-300 bg-slate-50 py-2.5 pr-3 pl-9 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
-                  />
-                </div>
+                <SchoolSelect value={school} onChange={setSchool} showLeadingIcon />
               </div>
 
               <div>

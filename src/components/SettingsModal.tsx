@@ -23,7 +23,9 @@ import {
 } from '../lib/ai';
 import { useAuth } from '../lib/auth';
 import { invalidateCache } from '../lib/cache';
+import { validateDisplayName } from '../lib/profile';
 import { supabase } from '../lib/supabase';
+import { SchoolSelect } from './SchoolSelect';
 import {
   AVATAR_PREVIEW_PX,
   clampAvatarOffset,
@@ -51,6 +53,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
   const { user, profile, refreshProfile } = useAuth();
   const [apiKey, setApiKey] = useState('');
   const [fullName, setFullName] = useState('');
+  const [fullNameError, setFullNameError] = useState<string | null>(null);
   const [school, setSchool] = useState('');
   const [faculty, setFaculty] = useState('');
   const [studentClass, setStudentClass] = useState('');
@@ -82,6 +85,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
     if (open) {
       setApiKey(getPersonalGeminiKey());
       setFullName(profile?.full_name || '');
+      setFullNameError(null);
       setSchool(profile?.school || '');
       setFaculty(profile?.faculty || '');
       setStudentClass(profile?.student_class || '');
@@ -217,8 +221,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSaving(true);
     setMessage(null);
+    setFullNameError(null);
+
+    if (user) {
+      const nameErr = validateDisplayName(fullName);
+      if (nameErr) {
+        setFullNameError(nameErr);
+        return;
+      }
+    }
+
+    setSaving(true);
 
     try {
       setPersonalGeminiKey(cleanedKey);
@@ -437,25 +451,36 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
                 <input
                   type="text"
                   value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
+                  onChange={(e) => {
+                    setFullName(e.target.value);
+                    if (fullNameError) setFullNameError(null);
+                  }}
                   placeholder="VD: Nguyễn Minh Anh"
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  className={`w-full rounded-xl border bg-white px-3 py-2 text-sm text-slate-900 outline-none dark:bg-slate-900 dark:text-slate-100 ${
+                    fullNameError
+                      ? 'border-rose-400 focus:border-rose-500 dark:border-rose-500'
+                      : 'border-slate-300 focus:border-indigo-500 dark:border-slate-700'
+                  }`}
+                />
+                {fullNameError && (
+                  <p className="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400">
+                    {fullNameError}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+                  Trường / Đơn vị (tùy chọn)
+                </label>
+                <SchoolSelect
+                  value={school}
+                  onChange={setSchool}
+                  triggerClassName="flex w-full items-center justify-between gap-2 rounded-xl border border-slate-300 bg-white py-2 pr-8 pl-3 text-left text-sm outline-none transition focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900"
                 />
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-3">
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
-                    Trường / Đơn vị (tùy chọn)
-                  </label>
-                  <input
-                    type="text"
-                    value={school}
-                    onChange={(e) => setSchool(e.target.value)}
-                    placeholder="VD: ĐH Sư phạm Hà Nội"
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                  />
-                </div>
+              <div className="grid gap-3 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
                     Khoa / Ngành (tùy chọn)
