@@ -126,8 +126,8 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
             </div>
 
             {/* Metadata + Candidate Row */}
-            <div className="mt-2 grid grid-cols-12 gap-2 text-[9.5pt]">
-              <div className="col-span-9 space-y-1.5">
+            <div className="mt-2 flex items-stretch gap-2.5 text-[9.5pt]">
+              <div className="min-w-0 flex-1 space-y-1.5">
                 <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
                   <span>
                     {t.courseLabel}: <strong>{courseDisplay}</strong>
@@ -197,7 +197,7 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
               </div>
 
               {/* Score box */}
-              <div className="col-span-3 flex flex-col items-center justify-between rounded border border-black px-2 py-1.5 text-center">
+              <div className="flex w-[74px] shrink-0 flex-col items-center justify-between rounded border border-black px-2 py-1.5 text-center">
                 <span className="text-[8.5pt] font-bold uppercase text-black">{t.scoreLabel}</span>
                 <div className="my-1 h-7 w-full" />
                 <span className="text-[7.5pt] text-slate-500">/ 10</span>
@@ -206,22 +206,22 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
           </div>
 
           {/* QR Code Frame */}
-          <div className="flex w-[88px] shrink-0 flex-col items-center rounded border border-black p-1 text-center">
+          <div className="flex w-[120px] shrink-0 flex-col items-center rounded border border-black p-1.5 text-center">
             {qrUrl ? (
               <img
                 src={qrUrl}
                 alt={`QR OMR ${quiz.share_code}`}
-                className="h-[74px] w-[74px] object-contain"
+                className="h-[104px] w-[104px] object-contain"
               />
             ) : (
-              <div className="flex h-[74px] w-[74px] items-center justify-center bg-slate-100 text-[8pt] text-slate-500">
+              <div className="flex h-[104px] w-[104px] items-center justify-center bg-slate-100 text-[8pt] text-slate-500">
                 QR
               </div>
             )}
-            <span className="mt-0.5 text-[6.8pt] font-bold uppercase tracking-wider text-black">
+            <span className="mt-1 whitespace-nowrap text-[6.8pt] font-bold uppercase tracking-wider text-black">
               {t.scanToGrade}
             </span>
-            <span className="text-[7pt] font-bold text-slate-700">{quiz.share_code}</span>
+            <span className="text-[7.5pt] font-bold text-slate-700">{quiz.share_code}</span>
           </div>
         </div>
       </div>
