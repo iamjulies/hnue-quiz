@@ -191,7 +191,7 @@ function getEnglishPartsPromptLines(parts: EnglishPartsSelection): string[] {
     lines.push(
       `  4) Vocabulary & Grammar in Context — ĐÚNG ${parts.vocab_grammar} CÂU (Destination B1 / PET):`,
       '     * Để "passage": "" cho toàn bộ nhóm câu này (mỗi câu là 1 câu đơn/ngữ cảnh ngắn độc lập có chỗ trống _____ hoặc hỏi cách dùng tương đương).',
-      "     * Bám sát từ vựng, collocations, phrasal verbs, word formation, thì động từ, câu điều kiện, bị động, mệnh đề quan hệ trong tài liệu; 4 options cùng cấu trúc/từ loại, độ dài tương đương.",
+      "     * Chỉ bám cùng chủ điểm/từ vựng mục tiêu, collocations, phrasal verbs, word formation, thì động từ, câu điều kiện, bị động, mệnh đề quan hệ của bài học; TUYỆT ĐỐI KHÔNG trích nguyên văn câu, tên nhân vật hay ngữ cảnh từ các đoạn văn của Part 1, Part 3, Part 5; 4 options cùng cấu trúc/từ loại, độ dài tương đương.",
     );
   }
   if (unselectedLabels.length > 0) {
@@ -306,7 +306,7 @@ function getEnglishFocusLines(englishFocus: EnglishFocus = "mixed_pet"): string[
       return [
         "- BẮT BUỘC 100% câu hỏi thuộc dạng Vocabulary & Grammar in Context theo chuẩn Destination B1 / Cambridge PET, KHÔNG viết đoạn văn đọc hiểu hay bài Cloze nhiều câu:",
         "  * Tất cả câu hỏi để \"passage\": \"\" (mỗi câu là câu đơn/ngữ cảnh ngắn độc lập có chỗ trống _____ hoặc hỏi cách dùng tương đương).",
-        "  * Bám sát từ vựng, collocations, phrasal verbs, word formation, thì động từ, câu điều kiện, bị động, mệnh đề quan hệ trong tài liệu; 4 options cùng cấu trúc/từ loại, độ dài tương đương, chứa lỗi gây nhầm ở trình độ A2–B1.",
+        "  * Bám sát từ vựng, collocations, phrasal verbs, word formation, thì động từ, câu điều kiện, bị động, mệnh đề quan hệ trong tài liệu; 4 options cùng cấu trúc/từ loại, độ dài tương đương, chứa lỗi gây nhầm ở trình độ A2–B1; mỗi câu dùng ngữ cảnh độc lập, không lặp lại hay gợi ý đáp án cho câu khác.",
       ];
     case "mixed_pet":
     default:
@@ -315,7 +315,7 @@ function getEnglishFocusLines(englishFocus: EnglishFocus = "mixed_pet"): string[
         "  * PET Part 1 (Short Texts / Notices / Emails): Các đoạn thông báo, tin nhắn, email ngắn (30–60 từ) đặt trong \"passage\", hỏi ý nghĩa hoặc mục đích.",
         "  * PET Part 3 (Reading Comprehension): Đoạn văn (200–320 từ) đặt trong \"passage\" dùng chung cho 4–5 câu hỏi về detail (paraphrased), writer's attitude/purpose, inference, main idea (gán nguyên văn \"passage\" giống hệt nhau giữa các câu trong nhóm).",
         "  * PET Part 5 (Multiple-Choice Cloze): Đoạn văn (130–180 từ) có các chỗ trống (1), (2), (3)... đặt trong \"passage\" (giống hệt nhau giữa các câu trong nhóm), kiểm tra collocations, phrasal verbs, prepositions, linking words (4 options phải cùng từ loại và hợp ngữ pháp chỗ trống).",
-        "  * Vocabulary & Grammar in Context: Các câu đơn lẻ (\"passage\": \"\") kiểm tra đúng ngữ pháp/từ vựng của Unit trong tài liệu, 4 phương án có độ dài tương đương, đều là các cấu trúc/từ dễ gây nhầm lẫn ở trình độ B1.",
+        "  * Vocabulary & Grammar in Context: Các câu đơn lẻ (\"passage\": \"\") chỉ bám cùng chủ điểm/từ vựng mục tiêu của bài học, TUYỆT ĐỐI KHÔNG trích nguyên văn câu, tên nhân vật hay ngữ cảnh từ các đoạn văn của Part 1, Part 3, Part 5; 4 phương án có độ dài tương đương, dễ gây nhầm lẫn ở trình độ B1.",
       ];
   }
 }
@@ -356,6 +356,7 @@ function getProfilePromptSection(
       return [
         "ĐẶC THÙ TIẾNG ANH CHUẨN CAMBRIDGE B1 PRELIMINARY (PET) & DESTINATION B1 (BẮT BUỘC):",
         "- Toàn bộ \"passage\" (nếu có), \"content\" và 4 \"options\" viết 100% bằng Tiếng Anh tự nhiên chuẩn CEFR A2–B1 (British/International English). Riêng \"explanation\" viết bằng Tiếng Việt ngắn gọn, chỉ rõ từ vựng/collocation/cấu trúc ngữ pháp hoặc dẫn chứng trong đoạn văn.",
+        "- CHỐNG LỘ ĐÁP ÁN CHÉO GIỮA CÁC PHẦN (BẮT BUỘC): Các câu Vocabulary & Grammar chỉ bám cùng chủ điểm/từ vựng mục tiêu của bài học, TUYỆT ĐỐI KHÔNG được trích nguyên văn câu, tên nhân vật hay ngữ cảnh từ các đoạn văn của Part 1, Part 3, Part 5; không để nội dung hay từ khóa giữa các phần gợi ý hoặc làm lộ đáp án chéo cho nhau.",
         ...(hasCustomParts
           ? getEnglishPartsPromptLines(englishParts!)
           : getEnglishFocusLines(englishFocus)),

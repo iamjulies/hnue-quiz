@@ -233,3 +233,174 @@ export function formatPoints(value: number): string {
   if (Number.isInteger(rounded)) return String(rounded);
   return rounded.toString().replace('.', ',');
 }
+
+export function shuffleArray<T>(arr: T[]): T[] {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+/** Keeps consecutive questions sharing the exact same non-empty passage grouped together when shuffling. */
+export function shuffleRespectingPassages<T extends Pick<Question, 'passage'>>(
+  pool: T[],
+): T[] {
+  const blocks: T[][] = [];
+  for (const q of pool) {
+    const p = q.passage?.trim() || '';
+    const lastBlock = blocks[blocks.length - 1];
+    if (p && lastBlock && (lastBlock[0].passage?.trim() || '') === p) {
+      lastBlock.push(q);
+    } else {
+      blocks.push([q]);
+    }
+  }
+  return shuffleArray(blocks).flat();
+}
+
+type EnglishQuestionGroup = 'vocab_grammar' | 'pet_part1' | 'pet_part3' | 'pet_part5';
+
+function isClozePassageQuestion(q: Pick<Question, 'passage' | 'content'>): boolean {
+  const p = q.passage?.trim() || '';
+  if (!p) return false;
+  if (/(\(\s*\d+\s*\)\s*(?:_{2,}|\.{2,}|…)|_{2,}\s*\(\s*\d+\s*\))/.test(p)) {
+    return true;
+  }
+  if (/\(\s*1\s*\)/.test(p) && /\(\s*2\s*\)/.test(p)) {
+    return true;
+  }
+  return /\b(?:best\s+fits|fits\s+gap|gap\s*\(?\s*\d+\s*\)?)\b/i.test(q.content || '');
+}
+
+function extractClozeGapIndex(content: string): number | null {
+  const m = content.match(
+    /\b(?:gap|question)\s*\(?\s*(\d+)\s*\)?|\bchỗ\s*trống\s*\(?\s*(\d+)\s*\)?/i,
+  );
+  if (!m) return null;
+  const numStr = m[1] || m[2] || m[3];
+  const parsed = numStr ? Number(numStr) : NaN;
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function classifyEnglishQuestionGroup(
+  q: Pick<Question, 'passage' | 'content'>,
+  passageRefCount: number,
+): EnglishQuestionGroup {
+  const p = q.passage?.trim() || '';
+  if (!p) return 'vocab_grammar';
+  if (isClozePassageQuestion(q)) return 'pet_part5';
+  if (passageRefCount > 1) return 'pet_part3';
+  const wordCount = p.split(/\s+/).filter(Boolean).length;
+  const isBlockquoteNotice = /^\s*>/.test(p);
+  if (!isBlockquoteNotice && wordCount > 115) return 'pet_part3';
+  return 'pet_part1';
+}
+
+function orderEnglishSubPool<T extends Pick<Question, 'passage' | 'content'>>(
+  subPool: T[],
+  shuffle: boolean,
+  referencePool: ReadonlyArray<Pick<Question, 'passage' | 'content'>>,
+): T[] {
+  if (subPool.length === 0) return [];
+
+  const passageCounts = new Map<string, number>();
+  for (const refQ of referencePool) {
+    const p = refQ.passage?.trim() || '';
+    if (p) {
+      passageCounts.set(p, (passageCounts.get(p) ?? 0) + 1);
+    }
+  }
+
+  const vocabItems: T[] = [];
+  const part1Blocks: T[][] = [];
+  const part1Map = new Map<string, T[]>();
+  const part3Blocks: T[][] = [];
+  const part3Map = new Map<string, T[]>();
+  const part5Blocks: T[][] = [];
+  const part5Map = new Map<string, T[]>();
+
+  for (const q of subPool) {
+    const p = q.passage?.trim() || '';
+    const refCount = p ? Math.max(1, passageCounts.get(p) ?? 1) : 0;
+    const group = classifyEnglishQuestionGroup(q, refCount);
+
+    if (group === 'vocab_grammar') {
+      vocabItems.push(q);
+    } else if (group === 'pet_part1') {
+      let block = part1Map.get(p);
+      if (!block) {
+        block = [];
+        part1Map.set(p, block);
+        part1Blocks.push(block);
+      }
+      block.push(q);
+    } else if (group === 'pet_part3') {
+      let block = part3Map.get(p);
+      if (!block) {
+        block = [];
+        part3Map.set(p, block);
+        part3Blocks.push(block);
+      }
+      block.push(q);
+    } else {
+      let block = part5Map.get(p);
+      if (!block) {
+        block = [];
+        part5Map.set(p, block);
+        part5Blocks.push(block);
+      }
+      block.push(q);
+    }
+  }
+
+  for (const block of part5Blocks) {
+    if (block.length > 1) {
+      const gapNums = block.map((q) => extractClozeGapIndex(q.content));
+      if (gapNums.every((n): n is number => n !== null)) {
+        const withIdx = block.map((q, idx) => ({ q, gap: gapNums[idx], idx }));
+        withIdx.sort((a, b) => a.gap - b.gap || a.idx - b.idx);
+        block.splice(0, block.length, ...withIdx.map((x) => x.q));
+      }
+    }
+  }
+
+  const orderedVocab = shuffle ? shuffleArray(vocabItems) : vocabItems;
+  const orderedPart1 = (shuffle ? shuffleArray(part1Blocks) : part1Blocks).flat();
+  const orderedPart3 = (shuffle ? shuffleArray(part3Blocks) : part3Blocks).flat();
+  const orderedPart5 = (shuffle ? shuffleArray(part5Blocks) : part5Blocks).flat();
+
+  return [...orderedVocab, ...orderedPart1, ...orderedPart3, ...orderedPart5];
+}
+
+/**
+ * Orders questions so Part I (MCQ) always precedes Part II (True/False), shuffling only within each part.
+ * For English (Cambridge PET) quizzes, orders Part I into:
+ * 1) Vocab & Grammar -> 2) PET Part 1 -> 3) PET Part 3 -> 4) PET Part 5,
+ * shuffling strictly within each group while keeping shared-passage blocks (and Cloze gap sequence) intact.
+ */
+export function orderQuestionsByPartAndShuffle<
+  T extends Pick<Question, 'question_type' | 'passage' | 'content'>,
+>(
+  pool: T[],
+  shuffle: boolean,
+  options?: { isEnglish?: boolean; referencePool?: ReadonlyArray<T> },
+): T[] {
+  const isEnglish = Boolean(options?.isEnglish);
+  const referencePool = options?.referencePool ?? pool;
+  const mcqPool = pool.filter((q) => !isTrueFalseQuestion(q));
+  const tfPool = pool.filter((q) => isTrueFalseQuestion(q));
+
+  const orderPart = (subPool: T[]): T[] => {
+    if (isEnglish) {
+      return orderEnglishSubPool(subPool, shuffle, referencePool);
+    }
+    return shuffle ? shuffleRespectingPassages(subPool) : [...subPool];
+  };
+
+  if (mcqPool.length > 0 && tfPool.length > 0) {
+    return [...orderPart(mcqPool), ...orderPart(tfPool)];
+  }
+  return orderPart(pool);
+}

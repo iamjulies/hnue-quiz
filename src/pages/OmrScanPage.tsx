@@ -53,6 +53,7 @@ import {
   getNormalizedTrueFalseAnswers,
   isTrueFalseQuestion,
   normalizeTrueFalseSelection,
+  orderQuestionsByPartAndShuffle,
   summarizeSessionResults,
   TRUE_FALSE_SUB_LABELS,
 } from '../lib/scoring';
@@ -167,15 +168,26 @@ function formatTfSelectionBadge(
   }).join(' ');
 }
 
-function splitQuestionsForOmr(rawQuestions: Question[]): {
+function splitQuestionsForOmr(
+  rawQuestions: Question[],
+  quizContext?: Quiz | null,
+): {
   orderedQuestions: Question[];
   mcqCount: number;
   tfCount: number;
 } {
-  const mcq = rawQuestions
+  const isEnglish = quizContext
+    ? isEnglishQuizContext({
+        courseName: quizContext.course?.name,
+        courseCode: quizContext.course?.code,
+        title: quizContext.title,
+      })
+    : false;
+  const ordered = orderQuestionsByPartAndShuffle(rawQuestions, false, { isEnglish });
+  const mcq = ordered
     .filter((q) => !isTrueFalseQuestion(q))
     .slice(0, OMR_MAX_QUESTIONS);
-  const tf = rawQuestions
+  const tf = ordered
     .filter((q) => isTrueFalseQuestion(q))
     .slice(0, OMR_MAX_TF_QUESTIONS);
   return {
@@ -582,7 +594,8 @@ export const OmrScanPage: React.FC = () => {
     setScanningImage(true);
     setScanError('');
     try {
-      const currentSplit = questions.length > 0 ? splitQuestionsForOmr(questions) : null;
+      const currentSplit =
+        questions.length > 0 ? splitQuestionsForOmr(questions, selectedQuiz) : null;
       const fallbackCount = questions.length > 0 ? questions.length : 40;
       const initialScan = runFullOmrScan({
         source,
@@ -607,7 +620,9 @@ export const OmrScanPage: React.FC = () => {
         }
         // Re-grade quickly if true question breakdown differs from detected/fallback breakdown
         const exactSplit =
-          activeQuestions.length > 0 ? splitQuestionsForOmr(activeQuestions) : null;
+          activeQuestions.length > 0
+            ? splitQuestionsForOmr(activeQuestions, activeQuiz)
+            : null;
         const exactMcq = exactSplit
           ? exactSplit.mcqCount
           : initialScan.qrPayload.mcqCount ?? initialScan.detectedMcqCount;
@@ -687,7 +702,7 @@ export const OmrScanPage: React.FC = () => {
     const loaded = await fetchQuizAndQuestions(quiz.id);
     if (!loaded || !scanResult) return;
 
-    const split = splitQuestionsForOmr(loaded.questions);
+    const split = splitQuestionsForOmr(loaded.questions, loaded.quiz);
     const updated = gradeOrientedOmrCanvas({
       orientedCanvas: scanResult.orientedCanvas,
       corners: scanResult.corners,
@@ -705,7 +720,8 @@ export const OmrScanPage: React.FC = () => {
   const regradeCorners = useCallback(
     (nextCorners: OmrMarkerQuad, overrideLocalRefinement?: boolean) => {
       if (!scanResult) return;
-      const split = questions.length > 0 ? splitQuestionsForOmr(questions) : null;
+      const split =
+        questions.length > 0 ? splitQuestionsForOmr(questions, selectedQuiz) : null;
       const targetMcq = split
         ? split.mcqCount
         : scanResult.qrPayload?.mcqCount ?? scanResult.detectedMcqCount;
@@ -954,7 +970,10 @@ export const OmrScanPage: React.FC = () => {
   };
 
   // Ordered OMR questions matching printOrderedQuestions (Part I MCQ -> Part II True/False)
-  const omrSplit = useMemo(() => splitQuestionsForOmr(questions), [questions]);
+  const omrSplit = useMemo(
+    () => splitQuestionsForOmr(questions, selectedQuiz),
+    [questions, selectedQuiz],
+  );
   const gradedQuestions = omrSplit.orderedQuestions;
 
   const unresolvedAmbiguousCount = useMemo(() => {

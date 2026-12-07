@@ -57,6 +57,8 @@ import {
   getNormalizedTrueFalseAnswers,
   isTrueFalseQuestion,
   normalizeTrueFalseSelection,
+  orderQuestionsByPartAndShuffle,
+  shuffleArray,
   summarizeSessionResults,
   TRUE_FALSE_SUB_LABELS,
 } from '../lib/scoring';
@@ -233,39 +235,12 @@ function DifficultyBadge({
   );
 }
 
-function shuffleArray<T>(arr: T[]): T[] {
-  const copy = [...arr];
-  for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [copy[i], copy[j]] = [copy[j], copy[i]];
-  }
-  return copy;
-}
-
-/** Keeps consecutive questions sharing the exact same non-empty passage grouped together when shuffling. */
-function shuffleRespectingPassages(pool: Question[]): Question[] {
-  const blocks: Question[][] = [];
-  for (const q of pool) {
-    const p = q.passage?.trim() || '';
-    const lastBlock = blocks[blocks.length - 1];
-    if (p && lastBlock && (lastBlock[0].passage?.trim() || '') === p) {
-      lastBlock.push(q);
-    } else {
-      blocks.push([q]);
-    }
-  }
-  return shuffleArray(blocks).flat();
-}
-
-function orderPoolByPartAndShuffle(pool: Question[], shuffle: boolean): Question[] {
-  const mcqPool = pool.filter((q) => !isTrueFalseQuestion(q));
-  const tfPool = pool.filter((q) => isTrueFalseQuestion(q));
-  if (mcqPool.length > 0 && tfPool.length > 0) {
-    const orderedMcq = shuffle ? shuffleRespectingPassages(mcqPool) : [...mcqPool];
-    const orderedTf = shuffle ? shuffleRespectingPassages(tfPool) : [...tfPool];
-    return [...orderedMcq, ...orderedTf];
-  }
-  return shuffle ? shuffleRespectingPassages(pool) : [...pool];
+function orderPoolByPartAndShuffle(
+  pool: Question[],
+  shuffle: boolean,
+  options?: { isEnglish?: boolean; referencePool?: ReadonlyArray<Question> },
+): Question[] {
+  return orderQuestionsByPartAndShuffle(pool, shuffle, options);
 }
 
 /** Finds the 1-based contiguous question range [startNum, endNum] sharing the same trimmed passage around index. */
@@ -735,7 +710,10 @@ export const QuizPage: React.FC = () => {
     clearDraft(quiz.id);
     setPendingDraft(null);
 
-    const orderedQuestions = orderPoolByPartAndShuffle(pool, quiz.shuffle_questions);
+    const orderedQuestions = orderPoolByPartAndShuffle(pool, quiz.shuffle_questions, {
+      isEnglish: isCambridgeExam,
+      referencePool: rawQuestions,
+    });
     const prepared: PreparedQuestion[] = orderedQuestions.map((q) => {
       const indices = q.options.map((_, i) => i);
       return {
@@ -902,6 +880,12 @@ export const QuizPage: React.FC = () => {
   const correctCount = scoreSummary.fullCorrectCount;
   const scoreOutOf10 = scoreSummary.scoreOutOf10;
 
+  const isCambridgeExam = isEnglishQuizContext({
+    courseName: quiz?.course?.name,
+    courseCode: quiz?.course?.code,
+    title: quiz?.title,
+  });
+
   const hasTrueFalseQuestions = useMemo(
     () => rawQuestions.some((q) => isTrueFalseQuestion(q)),
     [rawQuestions],
@@ -923,8 +907,8 @@ export const QuizPage: React.FC = () => {
     [rawMcqCount, rawTfCount],
   );
   const printOrderedQuestions = useMemo(
-    () => orderPoolByPartAndShuffle(rawQuestions, false),
-    [rawQuestions],
+    () => orderPoolByPartAndShuffle(rawQuestions, false, { isEnglish: isCambridgeExam }),
+    [rawQuestions, isCambridgeExam],
   );
   const omrMcqCount = Math.min(rawMcqCount, OMR_MAX_QUESTIONS);
   const omrTfCount = Math.min(rawTfCount, OMR_MAX_TF_QUESTIONS);
@@ -1204,11 +1188,6 @@ export const QuizPage: React.FC = () => {
       ? Number((ratings.reduce((sum, r) => sum + Number(r.rating), 0) / ratings.length).toFixed(1))
       : 0;
 
-  const isCambridgeExam = isEnglishQuizContext({
-    courseName: quiz.course?.name,
-    courseCode: quiz.course?.code,
-    title: quiz.title,
-  });
   const isMatrixExam = isMatrixCourseContext({
     courseName: quiz.course?.name,
     courseCode: quiz.course?.code,
