@@ -1661,103 +1661,127 @@ export const QuizPage: React.FC = () => {
             const passageRange = showPassageHeader
               ? getPassageRangeAtIndex(printOrderedQuestions, idx, trimmedPassage)
               : null;
+            const isLongPassage =
+              showPassageHeader && !isShortOrMediumPassage(trimmedPassage);
+            const hasPartHeader = showPart1Header || showPart2Header;
             const { showNumberLabel, cleanContent } = formatPrintQuestionContent(q.content);
 
-            return (
-              <React.Fragment key={q.id}>
+            const partHeaderNode = hasPartHeader ? (
+              <>
                 {showPart1Header && (
-                  <div className="cambridge-title border-b border-black/40 pb-1 text-[11.5pt] font-bold uppercase">
+                  <div className="cambridge-title border-b border-black/40 pb-1 text-[11.5pt] font-bold uppercase print:break-after-avoid">
                     PHẦN I. Câu trắc nghiệm nhiều phương án lựa chọn (1,0 điểm trọng số/câu)
                   </div>
                 )}
                 {showPart2Header && (
-                  <div className="cambridge-title mt-3 border-b border-black/40 pb-1 text-[11.5pt] font-bold uppercase">
+                  <div className="cambridge-title mt-3 border-b border-black/40 pb-1 text-[11.5pt] font-bold uppercase print:break-after-avoid">
                     {isMixedPrintFormat ? 'PHẦN II. ' : ''}Câu trắc nghiệm đúng sai (mỗi ý a, b, c, d chọn Đúng hoặc Sai)
                   </div>
                 )}
+              </>
+            ) : null;
 
-                {showPassageHeader && passageRange && (
-                  <div
-                    className={`mb-2 border border-black p-3 ${
-                      isShortOrMediumPassage(trimmedPassage) ? 'print:break-inside-avoid' : ''
-                    }`}
-                  >
-                    <div className="cambridge-label mb-1 font-bold">
-                      Đoạn văn / Dữ kiện tham khảo (
-                      {formatPassageScope(
-                        passageRange.startNum,
-                        passageRange.endNum,
-                        isCambridgeExam
-                      )}
-                      ):
-                    </div>
-                    <div className="cambridge-reading">
-                      <MathChemRenderer content={trimmedPassage} />
-                    </div>
+            const passageNode =
+              showPassageHeader && passageRange ? (
+                <div
+                  className={`mb-2 border border-black p-3 print:break-after-avoid ${
+                    !isLongPassage ? 'print:break-inside-avoid' : ''
+                  }`}
+                >
+                  <div className="cambridge-label mb-1 font-bold">
+                    Đoạn văn / Dữ kiện tham khảo (
+                    {formatPassageScope(
+                      passageRange.startNum,
+                      passageRange.endNum,
+                      isCambridgeExam
+                    )}
+                    ):
+                  </div>
+                  <div className="cambridge-reading">
+                    <MathChemRenderer content={trimmedPassage} />
+                  </div>
+                </div>
+              ) : null;
+
+            const questionNode = (
+              <div className="print:break-inside-avoid">
+                <div className="mb-1.5">
+                  {showNumberLabel && (
+                    <strong className="cambridge-label mr-1.5">Câu {idx + 1}:</strong>
+                  )}
+                  <MathChemRenderer
+                    content={cleanContent}
+                    inline
+                    className="cambridge-question-text"
+                  />
+                </div>
+                {isTf ? (
+                  <table className="mt-1.5 w-full border-collapse border border-black text-[10.5pt]">
+                    <thead>
+                      <tr className="bg-black/5">
+                        <th className="border border-black px-2 py-1 text-left font-bold">
+                          Mệnh đề / Nhận định
+                        </th>
+                        <th className="w-16 border border-black px-2 py-1 text-center font-bold">
+                          Đúng
+                        </th>
+                        <th className="w-16 border border-black px-2 py-1 text-center font-bold">
+                          Sai
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {q.options.map((opt, optIdx) => (
+                        <tr key={optIdx}>
+                          <td className="border border-black px-2 py-1.5 align-top">
+                            <strong className="mr-1">{TRUE_FALSE_SUB_LABELS[optIdx]})</strong>
+                            <MathChemRenderer content={opt} inline />
+                          </td>
+                          <td className="border border-black px-2 py-1.5 text-center align-middle">
+                            ☐
+                          </td>
+                          <td className="border border-black px-2 py-1.5 text-center align-middle">
+                            ☐
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                ) : (
+                  <div className="grid grid-cols-2 gap-x-6 gap-y-1 pl-4">
+                    {q.options.map((opt, optIdx) => (
+                      <div
+                        key={optIdx}
+                        className={`cambridge-option flex gap-1.5 ${
+                          shouldCenterPrintOption(opt) ? 'items-center' : 'items-start'
+                        }`}
+                      >
+                        <strong className="shrink-0">{String.fromCharCode(65 + optIdx)}.</strong>
+                        <div className="min-w-0 flex-1">
+                          <MathChemRenderer content={opt} inline />
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 )}
+              </div>
+            );
 
-                <div className="print:break-inside-avoid">
-                  <div className="mb-1.5">
-                    {showNumberLabel && (
-                      <strong className="cambridge-label mr-1.5">Câu {idx + 1}:</strong>
-                    )}
-                    <MathChemRenderer
-                      content={cleanContent}
-                      inline
-                      className="cambridge-question-text"
-                    />
-                  </div>
-                  {isTf ? (
-                    <table className="mt-1.5 w-full border-collapse border border-black text-[10.5pt]">
-                      <thead>
-                        <tr className="bg-black/5">
-                          <th className="border border-black px-2 py-1 text-left font-bold">
-                            Mệnh đề / Nhận định
-                          </th>
-                          <th className="w-16 border border-black px-2 py-1 text-center font-bold">
-                            Đúng
-                          </th>
-                          <th className="w-16 border border-black px-2 py-1 text-center font-bold">
-                            Sai
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {q.options.map((opt, optIdx) => (
-                          <tr key={optIdx}>
-                            <td className="border border-black px-2 py-1.5 align-top">
-                              <strong className="mr-1">{TRUE_FALSE_SUB_LABELS[optIdx]})</strong>
-                              <MathChemRenderer content={opt} inline />
-                            </td>
-                            <td className="border border-black px-2 py-1.5 text-center align-middle">
-                              ☐
-                            </td>
-                            <td className="border border-black px-2 py-1.5 text-center align-middle">
-                              ☐
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  ) : (
-                    <div className="grid grid-cols-2 gap-x-6 gap-y-1 pl-4">
-                      {q.options.map((opt, optIdx) => (
-                        <div
-                          key={optIdx}
-                          className={`cambridge-option flex gap-1.5 ${
-                            shouldCenterPrintOption(opt) ? 'items-center' : 'items-start'
-                          }`}
-                        >
-                          <strong className="shrink-0">{String.fromCharCode(65 + optIdx)}.</strong>
-                          <div className="min-w-0 flex-1">
-                            <MathChemRenderer content={opt} inline />
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
+            if (hasPartHeader && !isLongPassage) {
+              return (
+                <div key={q.id} className="space-y-3 print:break-inside-avoid">
+                  {partHeaderNode}
+                  {passageNode}
+                  {questionNode}
                 </div>
+              );
+            }
+
+            return (
+              <React.Fragment key={q.id}>
+                {partHeaderNode}
+                {passageNode}
+                {questionNode}
               </React.Fragment>
             );
           })}
