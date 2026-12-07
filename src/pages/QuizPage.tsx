@@ -1817,7 +1817,12 @@ export const QuizPage: React.FC = () => {
                   </div>
                 )}
                 {isTf ? (
-                  <table className="mt-1.5 w-full border-collapse border border-black text-[10.5pt]">
+                  <table className="mt-1.5 w-full table-fixed border-collapse border border-black text-[10.5pt]">
+                    <colgroup>
+                      <col />
+                      <col className="w-16" />
+                      <col className="w-16" />
+                    </colgroup>
                     <thead className={allowTableSplit ? 'print:break-after-avoid' : undefined}>
                       <tr className="bg-black/5 print:break-inside-avoid">
                         <th className="border border-black px-2 py-1 text-left font-bold">

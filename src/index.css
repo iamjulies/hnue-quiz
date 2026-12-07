@@ -242,7 +242,7 @@
 /* Print / Export PDF Exam Sheet styling */
 @page {
   size: A4 portrait;
-  margin: 18mm 18mm 20mm 18mm;
+  margin: 15mm 15mm 18mm 15mm;
 
   @bottom-center {
     content: "Trang " counter(page) " / " counter(pages);
@@ -254,7 +254,7 @@
 
 @page omr {
   size: A4 portrait;
-  margin: 10mm 12mm 10mm 12mm;
+  margin: 8mm 15mm 8mm 15mm;
 
   @bottom-center {
     content: none;
@@ -262,6 +262,20 @@
 }
 
 @media print {
+  html,
+  body,
+  #root,
+  #root > div,
+  #root > div > main {
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+
   html,
   body,
   #root,
@@ -294,12 +308,23 @@
     width: 100% !important;
     max-width: 100% !important;
     box-sizing: border-box !important;
-    margin: 0 !important;
+    margin: 0 auto !important;
     padding: 0 !important;
+    overflow: hidden !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
     background: #ffffff !important;
     background-color: #ffffff !important;
     color: #000000 !important;
     font-family: 'Times New Roman', Times, serif !important;
+  }
+
+  .print-omr-sheet > div > svg {
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+    max-height: 222mm !important;
   }
 
   .print-omr-sheet,
@@ -316,12 +341,54 @@
     width: 100% !important;
     max-width: 100% !important;
     box-sizing: border-box !important;
+    overflow-x: hidden !important;
+    overflow-wrap: break-word;
     font-family: 'Times New Roman', Times, serif !important;
     font-size: 12pt !important;
     line-height: 1.5 !important;
     color: #000000 !important;
     background: #ffffff !important;
     background-color: #ffffff !important;
+  }
+
+  .print-exam-sheet .grid > *,
+  .print-note-sheet .grid > * {
+    min-width: 0 !important;
+  }
+
+  .print-exam-sheet table,
+  .print-note-sheet table {
+    width: 100% !important;
+    max-width: 100% !important;
+    table-layout: fixed !important;
+  }
+
+  .print-exam-sheet td,
+  .print-exam-sheet th,
+  .print-exam-sheet .cambridge-option,
+  .print-exam-sheet .cambridge-reading,
+  .print-exam-sheet .cambridge-question-text,
+  .print-exam-sheet .chem-prose,
+  .print-note-sheet td,
+  .print-note-sheet th,
+  .print-note-sheet .chem-prose {
+    max-width: 100% !important;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
+  .print-exam-sheet .chem-prose pre,
+  .print-note-sheet .chem-prose pre,
+  .print-exam-sheet .chem-prose code,
+  .print-note-sheet .chem-prose code {
+    white-space: pre-wrap !important;
+    word-break: break-word !important;
+    max-width: 100% !important;
+  }
+
+  .print-exam-sheet img,
+  .print-note-sheet img {
+    max-width: 100% !important;
   }
 
   /* Study note PDF: Plus Jakarta Sans headings/tables + Noto Serif body (full Vietnamese subset) */
@@ -390,6 +457,8 @@
 
   .print-exam-sheet .katex-display,
   .print-note-sheet .katex-display {
+    max-width: 100% !important;
+    overflow-x: hidden !important;
     background-color: transparent !important;
     padding: 0.25rem 0 !important;
     margin: 0.4rem 0 !important;

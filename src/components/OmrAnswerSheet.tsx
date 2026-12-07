@@ -267,7 +267,7 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
                 QR
               </div>
             )}
-            <span className="mt-1 whitespace-nowrap text-[6.5pt] font-bold uppercase tracking-wide text-black">
+            <span className="mt-1 max-w-full truncate text-[6.5pt] font-bold uppercase tracking-wide text-black">
               {t.scanToGrade} • {quiz.share_code}
             </span>
           </div>
@@ -275,10 +275,11 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
       </div>
 
       {/* PRECISION OMR BUBBLE GRID SVG */}
-      <div className="mt-3 w-full">
+      <div className="mt-2.5 w-full">
         <svg
           viewBox={`0 0 ${layout.width} ${layout.height}`}
-          className="block h-auto w-full select-none"
+          preserveAspectRatio="xMidYMid meet"
+          className="mx-auto block h-auto w-full max-w-full select-none"
           style={timesFontStyle}
           role="img"
           aria-label={t.sheetTitle}
