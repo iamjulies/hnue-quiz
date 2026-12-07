@@ -1720,6 +1720,12 @@ export const QuizPage: React.FC = () => {
             const passageRange = showPassageHeader
               ? getPassageRangeAtIndex(printOrderedQuestions, idx, trimmedPassage)
               : null;
+            const isSharedPassage = Boolean(
+              showPassageHeader && passageRange && passageRange.endNum > passageRange.startNum,
+            );
+            const isSingleQuestionPassage = Boolean(
+              showPassageHeader && passageRange && passageRange.startNum === passageRange.endNum,
+            );
             const isLongPassage =
               showPassageHeader && !isShortOrMediumPassage(trimmedPassage);
             const hasPartHeader = showPart1Header || showPart2Header;
@@ -1741,7 +1747,7 @@ export const QuizPage: React.FC = () => {
             ) : null;
 
             const passageNode =
-              showPassageHeader && passageRange ? (
+              isSharedPassage && passageRange ? (
                 <div
                   className={`mb-2 border border-black p-3 print:break-after-avoid ${
                     !isLongPassage ? 'print:break-inside-avoid' : ''
@@ -1762,23 +1768,57 @@ export const QuizPage: React.FC = () => {
                 </div>
               ) : null;
 
-            const isLongTfQuestion = isTf && q.options.length > 4;
+            const allowTableSplit = isTf && q.options.length > 8;
 
             const questionNode = (
-              <div className={isLongTfQuestion ? undefined : 'print:break-inside-avoid'}>
-                <div className={`mb-1.5 ${isLongTfQuestion ? 'print:break-after-avoid' : ''}`}>
-                  {showNumberLabel && (
-                    <strong className="cambridge-label mr-1.5">Câu {idx + 1}:</strong>
-                  )}
-                  <MathChemRenderer
-                    content={cleanContent}
-                    inline
-                    className="cambridge-question-text"
-                  />
-                </div>
+              <div className={allowTableSplit ? undefined : 'print:break-inside-avoid'}>
+                {isSingleQuestionPassage ? (
+                  <div
+                    className={`mb-1.5 ${
+                      allowTableSplit
+                        ? 'print:break-inside-avoid print:break-after-avoid'
+                        : ''
+                    }`}
+                  >
+                    {showNumberLabel && (
+                      <div className="mb-1 print:break-inside-avoid print:break-after-avoid">
+                        <strong className="cambridge-label">Câu {idx + 1}:</strong>
+                      </div>
+                    )}
+                    <div className="mb-1.5 border border-black/50 px-2.5 py-2 print:break-inside-avoid print:break-after-avoid">
+                      <div className="cambridge-reading">
+                        <MathChemRenderer content={trimmedPassage} />
+                      </div>
+                    </div>
+                    {cleanContent.trim() && (
+                      <div className="print:break-inside-avoid print:break-after-avoid">
+                        <MathChemRenderer
+                          content={cleanContent}
+                          inline
+                          className="cambridge-question-text"
+                        />
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div
+                    className={`mb-1.5 print:break-inside-avoid ${
+                      allowTableSplit ? 'print:break-after-avoid' : ''
+                    }`}
+                  >
+                    {showNumberLabel && (
+                      <strong className="cambridge-label mr-1.5">Câu {idx + 1}:</strong>
+                    )}
+                    <MathChemRenderer
+                      content={cleanContent}
+                      inline
+                      className="cambridge-question-text"
+                    />
+                  </div>
+                )}
                 {isTf ? (
                   <table className="mt-1.5 w-full border-collapse border border-black text-[10.5pt]">
-                    <thead className={isLongTfQuestion ? 'print:break-after-avoid' : undefined}>
+                    <thead className={allowTableSplit ? 'print:break-after-avoid' : undefined}>
                       <tr className="bg-black/5 print:break-inside-avoid">
                         <th className="border border-black px-2 py-1 text-left font-bold">
                           Mệnh đề / Nhận định
@@ -1828,7 +1868,7 @@ export const QuizPage: React.FC = () => {
               </div>
             );
 
-            if (hasPartHeader && !isLongPassage && !isLongTfQuestion) {
+            if (hasPartHeader && !allowTableSplit && !(isSharedPassage && isLongPassage)) {
               return (
                 <div key={q.id} className="space-y-3 print:break-inside-avoid">
                   {partHeaderNode}
