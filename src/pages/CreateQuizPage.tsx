@@ -40,6 +40,7 @@ import {
   sanitizeEnglishParts,
   type EnglishPartKey,
   type EnglishPartsSelection,
+  type TrueFalseSubItemOption,
 } from '../lib/ai';
 import { getCourseColor } from '../lib/courseColors';
 import {
@@ -51,7 +52,13 @@ import {
   groupCoursesByCategory,
   validateNewCourse,
 } from '../lib/courses';
-import { getNormalizedTrueFalseAnswers, TRUE_FALSE_SUB_LABELS } from '../lib/scoring';
+import {
+  getNormalizedTrueFalseAnswers,
+  getTrueFalseSubLabel,
+  isEducationPsychCourseContext,
+  TRUE_FALSE_MAX_SUB_ITEMS,
+  TRUE_FALSE_MIN_SUB_ITEMS,
+} from '../lib/scoring';
 import type {
   Course,
   Difficulty,
@@ -83,6 +90,7 @@ interface CreatePrefs {
   quizFormat: QuizFormat;
   mcqPartCount: number;
   tfQuestionCount: number;
+  tfSubItemCount: TrueFalseSubItemOption;
   difficulty: 'mixed' | Difficulty;
   visibility: Visibility;
   shuffleQuestions: boolean;
@@ -112,6 +120,7 @@ const DEFAULT_CREATE_PREFS: CreatePrefs = {
   quizFormat: 'mcq_only',
   mcqPartCount: 24,
   tfQuestionCount: 4,
+  tfSubItemCount: 4,
   difficulty: 'mixed',
   visibility: 'public',
   shuffleQuestions: true,
@@ -179,6 +188,13 @@ function loadCreatePrefs(): CreatePrefs {
       : 'mcq_only';
   const parsedMcqPart = Number(raw.mcqPartCount);
   const parsedTfCount = Number(raw.tfQuestionCount);
+  const rawSubCount = raw.tfSubItemCount;
+  const validTfSubItemCount: TrueFalseSubItemOption =
+    rawSubCount === 'auto_4_10'
+      ? 'auto_4_10'
+      : typeof rawSubCount === 'number' && [4, 5, 6, 7, 8, 9, 10].includes(Math.round(rawSubCount))
+        ? (Math.round(rawSubCount) as TrueFalseSubItemOption)
+        : DEFAULT_CREATE_PREFS.tfSubItemCount;
 
   return {
     courseId: typeof raw.courseId === 'string' ? raw.courseId : '',
@@ -195,6 +211,7 @@ function loadCreatePrefs(): CreatePrefs {
       Number.isFinite(parsedTfCount) && parsedTfCount >= 1 && parsedTfCount <= 25
         ? Math.round(parsedTfCount)
         : DEFAULT_CREATE_PREFS.tfQuestionCount,
+    tfSubItemCount: validTfSubItemCount,
     difficulty: validDiff,
     visibility: validVisibility,
     shuffleQuestions:
@@ -321,6 +338,9 @@ export const CreateQuizPage: React.FC = () => {
   const [quizFormat, setQuizFormat] = useState<QuizFormat>(initialPrefs.quizFormat);
   const [mcqPartCount, setMcqPartCount] = useState(initialPrefs.mcqPartCount);
   const [tfQuestionCount, setTfQuestionCount] = useState(initialPrefs.tfQuestionCount);
+  const [tfSubItemCount, setTfSubItemCount] = useState<TrueFalseSubItemOption>(
+    initialPrefs.tfSubItemCount,
+  );
   const [difficulty, setDifficulty] = useState<'mixed' | Difficulty>(initialPrefs.difficulty);
   const [sourceText, setSourceText] = useState(initialDraft.sourceText);
   const [uploadedFiles, setUploadedFiles] = useState<UploadedFileItem[]>([]);
@@ -380,6 +400,7 @@ export const CreateQuizPage: React.FC = () => {
       setQuizFormat(prefs.quizFormat);
       setMcqPartCount(prefs.mcqPartCount);
       setTfQuestionCount(prefs.tfQuestionCount);
+      setTfSubItemCount(prefs.tfSubItemCount);
       setDifficulty(prefs.difficulty);
       setTitle(draft.title);
       setDescription(draft.description);
@@ -402,6 +423,7 @@ export const CreateQuizPage: React.FC = () => {
       quizFormat,
       mcqPartCount,
       tfQuestionCount,
+      tfSubItemCount,
       difficulty,
       visibility,
       shuffleQuestions,
@@ -417,6 +439,7 @@ export const CreateQuizPage: React.FC = () => {
     quizFormat,
     mcqPartCount,
     tfQuestionCount,
+    tfSubItemCount,
     difficulty,
     visibility,
     shuffleQuestions,
@@ -641,16 +664,24 @@ export const CreateQuizPage: React.FC = () => {
       if (qsRes.data) {
         setQuestions(
           qsRes.data.map((item) => {
-            const opts = Array.isArray(item.options) ? item.options : [];
+            const opts = Array.isArray(item.options) ? [...item.options] : [];
+            const isTf = item.question_type === 'true_false';
+            const minOpts = isTf ? TRUE_FALSE_MIN_SUB_ITEMS : 4;
+            while (opts.length < minOpts) opts.push('');
             return {
               tempId: item.id,
-              question_type: item.question_type === 'true_false' ? 'true_false' : 'mcq',
+              question_type: isTf ? 'true_false' : 'mcq',
               passage: item.passage || '',
               content: item.content,
-              options: [opts[0] || '', opts[1] || '', opts[2] || '', opts[3] || ''],
+              options: isTf ? opts.slice(0, TRUE_FALSE_MAX_SUB_ITEMS) : opts.slice(0, 4),
               correct_index: item.correct_index,
-              ...(item.question_type === 'true_false'
-                ? { tf_answers: getNormalizedTrueFalseAnswers(item) }
+              ...(isTf
+                ? {
+                    tf_answers: getNormalizedTrueFalseAnswers({
+                      tf_answers: item.tf_answers,
+                      options: opts.slice(0, TRUE_FALSE_MAX_SUB_ITEMS),
+                    }),
+                  }
                 : {}),
               explanation: item.explanation || '',
               difficulty: item.difficulty,
@@ -697,6 +728,11 @@ export const CreateQuizPage: React.FC = () => {
     courseName: selectedCourseName,
     courseCode: selectedCourse?.code,
     courseCategory: selectedCourse?.category,
+  });
+  const isEducationPsychCourse = isEducationPsychCourseContext({
+    courseCode: selectedCourse?.code,
+    courseName: selectedCourseName,
+    topic: topic.trim() || title.trim(),
   });
 
   const totalUploadedSize = uploadedFiles.reduce((sum, f) => sum + f.size, 0);
@@ -830,6 +866,7 @@ export const CreateQuizPage: React.FC = () => {
         quizFormat: isEnglishCourse ? 'mcq_only' : quizFormat,
         mcqCount: isEnglishCourse ? undefined : mcqPartCount,
         trueFalseCount: isEnglishCourse ? undefined : tfQuestionCount,
+        tfSubItemCount: !isEnglishCourse && isEducationPsychCourse ? tfSubItemCount : 4,
         englishParts: isEnglishCourse ? englishParts : undefined,
         textContent: combinedTextContent,
         files: binaryFiles.map((f) => ({
@@ -922,6 +959,7 @@ export const CreateQuizPage: React.FC = () => {
     quizFormat: isEnglishCourse ? 'mcq_only' : quizFormat,
     mcqCount: isEnglishCourse ? undefined : mcqPartCount,
     trueFalseCount: isEnglishCourse ? undefined : tfQuestionCount,
+    tfSubItemCount: !isEnglishCourse && isEducationPsychCourse ? tfSubItemCount : 4,
     englishParts: isEnglishCourse ? englishParts : undefined,
     textContent: combinedTextContent,
     attachedFileNames: binaryFiles.map((f) => f.name),
@@ -1040,10 +1078,47 @@ export const CreateQuizPage: React.FC = () => {
     setQuestions((prev) =>
       prev.map((q, i) => {
         if (i !== qIdx) return q;
-        const current = getNormalizedTrueFalseAnswers({ tf_answers: q.tf_answers });
-        const next: TrueFalseBooleanTuple = [...current] as TrueFalseBooleanTuple;
+        const current = getNormalizedTrueFalseAnswers({
+          tf_answers: q.tf_answers,
+          options: q.options,
+        });
+        const next: TrueFalseBooleanTuple = [...current];
         next[subIdx] = val;
         return { ...q, tf_answers: next };
+      }),
+    );
+  };
+
+  const addTrueFalseSubItem = (qIdx: number) => {
+    setQuestions((prev) =>
+      prev.map((q, i) => {
+        if (i !== qIdx || q.options.length >= TRUE_FALSE_MAX_SUB_ITEMS) return q;
+        const currentTf = getNormalizedTrueFalseAnswers({
+          tf_answers: q.tf_answers,
+          options: q.options,
+        });
+        return {
+          ...q,
+          options: [...q.options, ''],
+          tf_answers: [...currentTf, q.options.length % 2 === 0],
+        };
+      }),
+    );
+  };
+
+  const removeTrueFalseSubItem = (qIdx: number, subIdx: number) => {
+    setQuestions((prev) =>
+      prev.map((q, i) => {
+        if (i !== qIdx || q.options.length <= TRUE_FALSE_MIN_SUB_ITEMS) return q;
+        const currentTf = getNormalizedTrueFalseAnswers({
+          tf_answers: q.tf_answers,
+          options: q.options,
+        });
+        return {
+          ...q,
+          options: q.options.filter((_, idx) => idx !== subIdx),
+          tf_answers: currentTf.filter((_, idx) => idx !== subIdx),
+        };
       }),
     );
   };
@@ -1053,16 +1128,27 @@ export const CreateQuizPage: React.FC = () => {
       prev.map((q, i) => {
         if (i !== qIdx) return q;
         if (nextType === 'true_false') {
+          const baseOpts = [...q.options];
+          while (baseOpts.length < TRUE_FALSE_MIN_SUB_ITEMS) baseOpts.push('');
+          const cappedOpts = baseOpts.slice(0, TRUE_FALSE_MAX_SUB_ITEMS);
           return {
             ...q,
             question_type: 'true_false',
+            options: cappedOpts,
             correct_index: 0,
-            tf_answers: q.tf_answers ?? [true, false, true, false],
+            tf_answers: getNormalizedTrueFalseAnswers({
+              tf_answers: q.tf_answers,
+              options: cappedOpts,
+            }),
           };
         }
+        const mcqOpts = [...q.options];
+        while (mcqOpts.length < 4) mcqOpts.push('');
         return {
           ...q,
           question_type: 'mcq',
+          options: mcqOpts.slice(0, 4),
+          correct_index: Math.max(0, Math.min(3, q.correct_index || 0)),
         };
       }),
     );
@@ -1076,12 +1162,7 @@ export const CreateQuizPage: React.FC = () => {
     setQuestions((prev) =>
       prev.map((q, i) => {
         if (i !== qIdx) return q;
-        const nextOpts: [string, string, string, string] = [...q.options] as [
-          string,
-          string,
-          string,
-          string,
-        ];
+        const nextOpts = [...q.options];
         nextOpts[optIdx] = val;
         return { ...q, options: nextOpts };
       }),
@@ -1151,19 +1232,22 @@ export const CreateQuizPage: React.FC = () => {
 
       const rows = questions.map((q, idx) => {
         const isTf = q.question_type === 'true_false';
+        const cleanOpts = q.options.map((o, oi) =>
+          (
+            o.trim() ||
+            (isTf ? `Nhận định ${getTrueFalseSubLabel(oi)})` : `Phương án ${oi + 1}`)
+          ).normalize('NFC'),
+        );
         return {
           quiz_id: savedQuizId!,
           question_type: isTf ? 'true_false' : 'mcq',
           passage: (q.passage?.trim() || '').normalize('NFC'),
           content: (q.content.trim() || `Câu hỏi ${idx + 1}`).normalize('NFC'),
-          options: q.options.map((o, oi) =>
-            (
-              o.trim() ||
-              (isTf ? `Nhận định ${TRUE_FALSE_SUB_LABELS[oi]})` : `Phương án ${oi + 1}`)
-            ).normalize('NFC'),
-          ),
+          options: cleanOpts,
           correct_index: isTf ? 0 : q.correct_index,
-          tf_answers: isTf ? getNormalizedTrueFalseAnswers({ tf_answers: q.tf_answers }) : null,
+          tf_answers: isTf
+            ? getNormalizedTrueFalseAnswers({ tf_answers: q.tf_answers, options: cleanOpts })
+            : null,
           explanation: q.explanation.trim().normalize('NFC'),
           difficulty: q.difficulty,
           order_index: idx,
@@ -1694,7 +1778,11 @@ export const CreateQuizPage: React.FC = () => {
                   >
                     {[2, 4, 6, 8, 10, 12, 16, 20].map((n) => (
                       <option key={n} value={n}>
-                        {n} câu Đúng/Sai ({n * 4} ý)
+                        {isEducationPsychCourse
+                          ? `${n} câu Đúng/Sai (${
+                              tfSubItemCount === 'auto_4_10' ? '4–10' : tfSubItemCount
+                            } ý/câu)`
+                          : `${n} câu Đúng/Sai (${n * 4} ý)`}
                       </option>
                     ))}
                   </select>
@@ -1720,10 +1808,14 @@ export const CreateQuizPage: React.FC = () => {
                 <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/80 p-3.5 dark:border-slate-800 dark:bg-slate-950/60">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-extrabold text-slate-800 dark:text-slate-200">
-                      Cấu trúc dạng câu hỏi (chuẩn GDPT 2025 • trọng số 4 : 1)
+                      {isEducationPsychCourse
+                        ? 'Cấu trúc đề Tâm lí học giáo dục (trọng số 4 : 1)'
+                        : 'Cấu trúc dạng câu hỏi (chuẩn GDPT 2025 • trọng số 4 : 1)'}
                     </span>
                     <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                      1 câu Đúng/Sai = 4× trọng số 1 câu 4 lựa chọn
+                      {isEducationPsychCourse
+                        ? 'Câu Đúng/Sai 4–10 ý (chấm tuyến tính đều theo số ý đúng)'
+                        : '1 câu Đúng/Sai = 4× trọng số 1 câu 4 lựa chọn'}
                     </span>
                   </div>
 
@@ -1737,8 +1829,12 @@ export const CreateQuizPage: React.FC = () => {
                         },
                         {
                           value: 'true_false_only',
-                          label: 'Chỉ Đúng/Sai 4 ý (Phần II)',
-                          sub: 'Chấm bậc thang 0.4 / 1.0 / 2.0 / 4.0',
+                          label: isEducationPsychCourse
+                            ? 'Chỉ Đúng/Sai (4–10 ý)'
+                            : 'Chỉ Đúng/Sai 4 ý (Phần II)',
+                          sub: isEducationPsychCourse
+                            ? 'Chấm tuyến tính đều theo từng ý'
+                            : 'Chấm bậc thang 0.4 / 1.0 / 2.0 / 4.0',
                         },
                         {
                           value: 'mixed_gdpt_2025',
@@ -1770,6 +1866,33 @@ export const CreateQuizPage: React.FC = () => {
                     })}
                   </div>
 
+                  {isEducationPsychCourse && quizFormat !== 'mcq_only' && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200/80 bg-emerald-50/60 px-3 py-2 dark:border-emerald-900/60 dark:bg-emerald-950/30">
+                      <span className="text-[11px] font-bold text-emerald-900 dark:text-emerald-200">
+                        Số ý mỗi câu Đúng/Sai (PSYC101 • 4–10 ý):
+                      </span>
+                      <select
+                        value={String(tfSubItemCount)}
+                        onChange={(e) => {
+                          const rawVal = e.target.value;
+                          setTfSubItemCount(
+                            rawVal === 'auto_4_10'
+                              ? 'auto_4_10'
+                              : (Number(rawVal) as TrueFalseSubItemOption),
+                          );
+                        }}
+                        className="rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-xs font-bold text-emerald-900 outline-none focus:border-emerald-500 dark:border-emerald-800 dark:bg-slate-900 dark:text-emerald-200"
+                      >
+                        <option value="auto_4_10">Linh hoạt 4–10 ý/câu (AI tự chọn)</option>
+                        {[4, 5, 6, 7, 8, 9, 10].map((cnt) => (
+                          <option key={cnt} value={cnt}>
+                            Cố định {cnt} ý/câu (a–{getTrueFalseSubLabel(cnt - 1)})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
                   {quizFormat === 'mixed_gdpt_2025' && (
                     <div className="space-y-2.5 rounded-xl border border-indigo-200/80 bg-white p-3 dark:border-indigo-900/50 dark:bg-slate-900">
                       <div className="grid gap-3 sm:grid-cols-2">
@@ -1791,7 +1914,9 @@ export const CreateQuizPage: React.FC = () => {
                         </div>
                         <div>
                           <label className="mb-1 block text-[11px] font-bold text-emerald-800 dark:text-emerald-300">
-                            Số câu Phần II — Đúng/Sai 4 ý (trọng số 4.0/câu)
+                            {isEducationPsychCourse
+                              ? 'Số câu Phần II — Đúng/Sai 4–10 ý (trọng số 4.0/câu)'
+                              : 'Số câu Phần II — Đúng/Sai 4 ý (trọng số 4.0/câu)'}
                           </label>
                           <input
                             type="number"
@@ -1812,6 +1937,25 @@ export const CreateQuizPage: React.FC = () => {
                           <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                             Gợi ý nhanh:
                           </span>
+                          {isEducationPsychCourse && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setMcqPartCount(20);
+                                setTfQuestionCount(4);
+                                setTfSubItemCount('auto_4_10');
+                              }}
+                              className={`rounded-lg border px-2 py-1 text-[11px] font-bold transition ${
+                                mcqPartCount === 20 &&
+                                tfQuestionCount === 4 &&
+                                tfSubItemCount === 'auto_4_10'
+                                  ? 'border-emerald-500 bg-emerald-50 text-emerald-700 dark:border-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-300'
+                                  : 'border-emerald-200 bg-emerald-50/60 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300'
+                              }`}
+                            >
+                              Chuẩn TLGD HNUE (20 MCQ + 4 Đ/S, mỗi câu 4–10 ý)
+                            </button>
+                          )}
                           {[
                             { mcq: 24, tf: 4, label: '24 MCQ + 4 Đ/S (chuẩn 0.25đ / 1.0đ)' },
                             { mcq: 16, tf: 6, label: '16 MCQ + 6 Đ/S' },
@@ -2192,7 +2336,10 @@ export const CreateQuizPage: React.FC = () => {
         {questions.map((q, qIdx) => {
           const isPreview = Boolean(previewIdx[q.tempId]);
           const isTf = q.question_type === 'true_false';
-          const tfAns = getNormalizedTrueFalseAnswers({ tf_answers: q.tf_answers });
+          const tfAns = getNormalizedTrueFalseAnswers({
+            tf_answers: q.tf_answers,
+            options: q.options,
+          });
           return (
             <div
               key={q.tempId}
@@ -2225,7 +2372,7 @@ export const CreateQuizPage: React.FC = () => {
                           : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
                       }`}
                     >
-                      Đúng/Sai 4 ý (4×)
+                      Đúng/Sai {isTf ? `${q.options.length} ý` : '4–10 ý'} (4×)
                     </button>
                   </div>
                 </div>
@@ -2287,7 +2434,7 @@ export const CreateQuizPage: React.FC = () => {
                             className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white p-3 text-sm dark:border-slate-800 dark:bg-slate-900"
                           >
                             <div className="min-w-0 flex-1 leading-relaxed">
-                              <strong className="mr-1.5">{TRUE_FALSE_SUB_LABELS[oIdx]})</strong>
+                              <strong className="mr-1.5">{getTrueFalseSubLabel(oIdx)})</strong>
                               <MathChemRenderer content={opt} inline />
                             </div>
                             <span
@@ -2367,16 +2514,17 @@ export const CreateQuizPage: React.FC = () => {
                     <div className="space-y-2">
                       {q.options.map((opt, oIdx) => {
                         const isTrue = tfAns[oIdx];
+                        const subLbl = getTrueFalseSubLabel(oIdx);
                         return (
                           <div key={oIdx} className="flex flex-wrap items-center gap-2">
                             <span className="w-6 text-xs font-extrabold text-slate-600 dark:text-slate-300">
-                              {TRUE_FALSE_SUB_LABELS[oIdx]})
+                              {subLbl})
                             </span>
                             <input
                               type="text"
                               value={opt}
                               onChange={(e) => updateOption(qIdx, oIdx, e.target.value)}
-                              placeholder={`Mệnh đề ${TRUE_FALSE_SUB_LABELS[oIdx]})...`}
+                              placeholder={`Mệnh đề ${subLbl})...`}
                               className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:focus:bg-slate-950"
                             />
                             <div className="inline-flex shrink-0 overflow-hidden rounded-xl border border-slate-200 text-xs font-bold dark:border-slate-700">
@@ -2403,9 +2551,33 @@ export const CreateQuizPage: React.FC = () => {
                                 Sai
                               </button>
                             </div>
+                            {q.options.length > TRUE_FALSE_MIN_SUB_ITEMS && (
+                              <button
+                                type="button"
+                                onClick={() => removeTrueFalseSubItem(qIdx, oIdx)}
+                                title={`Xóa ý ${subLbl})`}
+                                className="rounded-lg border border-slate-200 p-1.5 text-slate-400 transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 dark:border-slate-700 dark:hover:border-rose-800 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            )}
                           </div>
                         );
                       })}
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                          Hiện có {q.options.length}/{TRUE_FALSE_MAX_SUB_ITEMS} ý (hỗ trợ 2–10 ý a–j)
+                        </span>
+                        {q.options.length < TRUE_FALSE_MAX_SUB_ITEMS && (
+                          <button
+                            type="button"
+                            onClick={() => addTrueFalseSubItem(qIdx)}
+                            className="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700 transition hover:bg-emerald-100 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300 dark:hover:bg-emerald-900/40"
+                          >
+                            <Plus className="h-3.5 w-3.5" /> Thêm ý ({getTrueFalseSubLabel(q.options.length)})
+                          </button>
+                        )}
+                      </div>
                     </div>
                   ) : (
                     <div className="grid gap-2.5 sm:grid-cols-2">

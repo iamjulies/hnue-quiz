@@ -55,12 +55,13 @@ import {
   formatPoints,
   formatTrueFalseKeySummary,
   getNormalizedTrueFalseAnswers,
+  getTrueFalseSubLabel,
+  isEducationPsychCourseContext,
   isTrueFalseQuestion,
   normalizeTrueFalseSelection,
   orderQuestionsByPartAndShuffle,
   shuffleArray,
   summarizeSessionResults,
-  TRUE_FALSE_SUB_LABELS,
 } from '../lib/scoring';
 import type {
   Attempt,
@@ -672,7 +673,8 @@ export const QuizPage: React.FC = () => {
     const restoredTf: Record<string, TrueFalseSelectionTuple> = {};
     if (pendingDraft.tfAnswers) {
       for (const [qid, vals] of Object.entries(pendingDraft.tfAnswers)) {
-        restoredTf[qid] = normalizeTrueFalseSelection(vals);
+        const matchedQ = restoredQuestions.find((item) => item.id === qid);
+        restoredTf[qid] = normalizeTrueFalseSelection(vals, matchedQ?.options.length);
       }
     }
     setTfAnswers(restoredTf);
@@ -750,10 +752,12 @@ export const QuizPage: React.FC = () => {
   const handleSelectTrueFalseSub = (questionId: string, subIndex: number, value: boolean) => {
     if (phase !== 'running') return;
     if (mode === 'study' && checkedTfMap[questionId]) return;
+    const subCount =
+      sessionQuestions.find((item) => item.id === questionId)?.options.length ?? 4;
     setTfAnswers((prev) => {
       const current = prev[questionId]
-        ? [...prev[questionId]]
-        : createEmptyTrueFalseSelection();
+        ? normalizeTrueFalseSelection(prev[questionId], subCount)
+        : createEmptyTrueFalseSelection(subCount);
       current[subIndex] = current[subIndex] === value ? null : value;
       return {
         ...prev,
@@ -868,9 +872,18 @@ export const QuizPage: React.FC = () => {
     setHlMenu(null);
   };
 
+  const isEducationPsychQuiz = isEducationPsychCourseContext({
+    courseCode: quiz?.course?.code,
+    courseName: quiz?.course?.name,
+    title: quiz?.title,
+  });
+
   const scoreSummary = useMemo(
-    () => summarizeSessionResults(sessionQuestions, answers, tfAnswers),
-    [sessionQuestions, answers, tfAnswers],
+    () =>
+      summarizeSessionResults(sessionQuestions, answers, tfAnswers, {
+        isEducationPsych: isEducationPsychQuiz,
+      }),
+    [sessionQuestions, answers, tfAnswers, isEducationPsychQuiz],
   );
   const sessionPartPoints = useMemo(
     () => computePartScalePoints(scoreSummary.mcqCount, scoreSummary.tfCount),
@@ -894,6 +907,24 @@ export const QuizPage: React.FC = () => {
     () => rawQuestions.some((q) => !isTrueFalseQuestion(q)),
     [rawQuestions],
   );
+  const hasVariableTfForOmr = useMemo(
+    () => rawQuestions.some((q) => isTrueFalseQuestion(q) && q.options.length > 4),
+    [rawQuestions],
+  );
+  const omrSupported = !hasVariableTfForOmr;
+  const tfHeaderHint = useMemo(() => {
+    const tfCounts = rawQuestions
+      .filter((q) => isTrueFalseQuestion(q))
+      .map((q) => q.options.length);
+    if (tfCounts.length === 0) return 'mỗi ý a, b, c, d chọn Đúng hoặc Sai';
+    const minSub = Math.min(...tfCounts);
+    const maxSub = Math.max(...tfCounts);
+    if (maxSub <= 4) return 'mỗi ý a, b, c, d chọn Đúng hoặc Sai';
+    if (minSub === maxSub) {
+      return `mỗi câu ${maxSub} ý a–${getTrueFalseSubLabel(maxSub - 1)}, chọn Đúng hoặc Sai`;
+    }
+    return `mỗi câu ${minSub}–${maxSub} ý, chọn Đúng hoặc Sai`;
+  }, [rawQuestions]);
   const rawMcqCount = useMemo(
     () => rawQuestions.filter((q) => !isTrueFalseQuestion(q)).length,
     [rawQuestions],
@@ -910,8 +941,8 @@ export const QuizPage: React.FC = () => {
     () => orderPoolByPartAndShuffle(rawQuestions, false, { isEnglish: isCambridgeExam }),
     [rawQuestions, isCambridgeExam],
   );
-  const omrMcqCount = Math.min(rawMcqCount, OMR_MAX_QUESTIONS);
-  const omrTfCount = Math.min(rawTfCount, OMR_MAX_TF_QUESTIONS);
+  const omrMcqCount = omrSupported ? Math.min(rawMcqCount, OMR_MAX_QUESTIONS) : 0;
+  const omrTfCount = omrSupported ? Math.min(rawTfCount, OMR_MAX_TF_QUESTIONS) : 0;
   const isMixedPrintFormat = hasTrueFalseQuestions && hasMcqQuestions;
 
   useEffect(() => {
@@ -955,16 +986,22 @@ export const QuizPage: React.FC = () => {
         if (!aErr && attemptRow) {
           setHasUserAttempted(true);
           const answerRows = sessionQuestions.map((q) => {
-            const evalRes = evaluateQuestionResult(q, {
-              selectedIndex: answers[q.id] ?? null,
-              tfSelected: tfAnswers[q.id] ?? null,
-            });
+            const evalRes = evaluateQuestionResult(
+              q,
+              {
+                selectedIndex: answers[q.id] ?? null,
+                tfSelected: tfAnswers[q.id] ?? null,
+              },
+              { isEducationPsych: isEducationPsychQuiz },
+            );
             const isTf = isTrueFalseQuestion(q);
             return {
               attempt_id: attemptRow.id,
               question_id: q.id,
               selected_index: isTf ? null : (answers[q.id] ?? null),
-              tf_selected: isTf ? normalizeTrueFalseSelection(tfAnswers[q.id]) : null,
+              tf_selected: isTf
+                ? normalizeTrueFalseSelection(tfAnswers[q.id], q.options.length)
+                : null,
               earned_ratio: evalRes.earnedRatio,
               is_correct: evalRes.isFullyCorrect,
             };
@@ -975,10 +1012,14 @@ export const QuizPage: React.FC = () => {
           setWrongQuestionIds((prev) => {
             const next = new Set(prev);
             for (const q of sessionQuestions) {
-              const evalRes = evaluateQuestionResult(q, {
-                selectedIndex: answers[q.id] ?? null,
-                tfSelected: tfAnswers[q.id] ?? null,
-              });
+              const evalRes = evaluateQuestionResult(
+                q,
+                {
+                  selectedIndex: answers[q.id] ?? null,
+                  tfSelected: tfAnswers[q.id] ?? null,
+                },
+                { isEducationPsych: isEducationPsychQuiz },
+              );
               if (evalRes.isFullyCorrect) next.delete(q.id);
               else next.add(q.id);
             }
@@ -1010,15 +1051,21 @@ export const QuizPage: React.FC = () => {
           duration_seconds: elapsedSeconds,
           tab_switch_count: finalTabSwitches,
           answers: sessionQuestions.map((q) => {
-            const evalRes = evaluateQuestionResult(q, {
-              selectedIndex: answers[q.id] ?? null,
-              tfSelected: tfAnswers[q.id] ?? null,
-            });
+            const evalRes = evaluateQuestionResult(
+              q,
+              {
+                selectedIndex: answers[q.id] ?? null,
+                tfSelected: tfAnswers[q.id] ?? null,
+              },
+              { isEducationPsych: isEducationPsychQuiz },
+            );
             const isTf = isTrueFalseQuestion(q);
             return {
               question_id: q.id,
               selected_index: isTf ? null : (answers[q.id] ?? null),
-              tf_selected: isTf ? normalizeTrueFalseSelection(tfAnswers[q.id]) : null,
+              tf_selected: isTf
+                ? normalizeTrueFalseSelection(tfAnswers[q.id], q.options.length)
+                : null,
               earned_ratio: evalRes.earnedRatio,
               is_correct: evalRes.isFullyCorrect,
             };
@@ -1028,10 +1075,14 @@ export const QuizPage: React.FC = () => {
         setWrongQuestionIds((prev) => {
           const next = new Set(prev);
           for (const q of sessionQuestions) {
-            const evalRes = evaluateQuestionResult(q, {
-              selectedIndex: answers[q.id] ?? null,
-              tfSelected: tfAnswers[q.id] ?? null,
-            });
+            const evalRes = evaluateQuestionResult(
+              q,
+              {
+                selectedIndex: answers[q.id] ?? null,
+                tfSelected: tfAnswers[q.id] ?? null,
+              },
+              { isEducationPsych: isEducationPsychQuiz },
+            );
             if (evalRes.isFullyCorrect) next.delete(q.id);
             else next.add(q.id);
           }
@@ -1065,8 +1116,9 @@ export const QuizPage: React.FC = () => {
 
   const handlePrintExam = async (includeAnswers: boolean, omrOnly = false) => {
     if (preparingPrint || !quiz) return;
-    const safeOmrOnly = omrOnly;
-    const safeIncludeOmr = !safeOmrOnly && printIncludeOmr;
+    if (omrOnly && !omrSupported) return;
+    const safeOmrOnly = omrSupported ? omrOnly : false;
+    const safeIncludeOmr = omrSupported && !safeOmrOnly && printIncludeOmr;
     setPrintOmrOnly(safeOmrOnly);
     setPrintIncludeAnswers(safeOmrOnly ? false : includeAnswers);
     setShowPrintMenu(false);
@@ -1334,15 +1386,21 @@ export const QuizPage: React.FC = () => {
 
                 {showPrintMenu && (
                   <div className="absolute right-0 z-30 mt-2 w-76 max-w-[calc(100vw-2rem)] rounded-2xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-900">
-                    <label className="mb-1.5 flex cursor-pointer items-center gap-2 rounded-xl border border-indigo-200/70 bg-indigo-50/60 px-3 py-2 text-xs font-semibold text-indigo-900 dark:border-indigo-900/60 dark:bg-indigo-950/40 dark:text-indigo-200">
-                      <input
-                        type="checkbox"
-                        checked={printIncludeOmr}
-                        onChange={(e) => setPrintIncludeOmr(e.target.checked)}
-                        className="h-3.5 w-3.5 rounded border-indigo-400 text-indigo-600 focus:ring-indigo-500"
-                      />
-                      <span>In kèm Phiếu tô OMR (trang riêng)</span>
-                    </label>
+                    {omrSupported ? (
+                      <label className="mb-1.5 flex cursor-pointer items-center gap-2 rounded-xl border border-indigo-200/70 bg-indigo-50/60 px-3 py-2 text-xs font-semibold text-indigo-900 dark:border-indigo-900/60 dark:bg-indigo-950/40 dark:text-indigo-200">
+                        <input
+                          type="checkbox"
+                          checked={printIncludeOmr}
+                          onChange={(e) => setPrintIncludeOmr(e.target.checked)}
+                          className="h-3.5 w-3.5 rounded border-indigo-400 text-indigo-600 focus:ring-indigo-500"
+                        />
+                        <span>In kèm Phiếu tô OMR (trang riêng)</span>
+                      </label>
+                    ) : (
+                      <div className="mb-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] leading-relaxed text-slate-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-400">
+                        Phiếu OMR chỉ hỗ trợ câu Đúng/Sai tối đa 4 ý (a–d). Đề có câu &gt; 4 ý nên chỉ hỗ trợ in PDF đề thi.
+                      </div>
+                    )}
 
                     <button
                       type="button"
@@ -1350,7 +1408,7 @@ export const QuizPage: React.FC = () => {
                       className="flex w-full flex-col rounded-xl px-3 py-2 text-left transition hover:bg-indigo-50 dark:hover:bg-indigo-950/50"
                     >
                       <span className="text-xs font-bold text-slate-900 dark:text-white">
-                        Chỉ đề thi {printIncludeOmr ? '+ Phiếu OMR' : ''}
+                        Chỉ đề thi {omrSupported && printIncludeOmr ? '+ Phiếu OMR' : ''}
                       </span>
                       <span className="text-[11px] text-slate-500 dark:text-slate-400">
                         Form đề chuẩn giấy A4 để tự làm hoặc phát cho lớp
@@ -1362,27 +1420,29 @@ export const QuizPage: React.FC = () => {
                       className="mt-1 flex w-full flex-col rounded-xl px-3 py-2 text-left transition hover:bg-indigo-50 dark:hover:bg-indigo-950/50"
                     >
                       <span className="text-xs font-bold text-slate-900 dark:text-white">
-                        Đề kèm đáp án &amp; giải thích {printIncludeOmr ? '+ OMR' : ''}
+                        Đề kèm đáp án &amp; giải thích {omrSupported && printIncludeOmr ? '+ OMR' : ''}
                       </span>
                       <span className="text-[11px] text-slate-500 dark:text-slate-400">
                         Ngắt trang riêng bảng đáp án và lời giải ở cuối
                       </span>
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => handlePrintExam(false, true)}
-                      className="mt-1 flex w-full flex-col rounded-xl border border-emerald-200/70 bg-emerald-50/50 px-3 py-2 text-left transition hover:bg-emerald-50 dark:border-emerald-900/50 dark:bg-emerald-950/20 dark:hover:bg-emerald-950/40"
-                    >
-                      <span className="text-xs font-bold text-emerald-800 dark:text-emerald-300">
-                        Chỉ 1 tờ Phiếu tô OMR (Times New Roman)
-                      </span>
-                      <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                        In riêng phiếu tô trắc nghiệm gắn QR đề để quét chấm điểm
-                        {omrMcqCount + omrTfCount < rawQuestions.length
-                          ? ` (tối đa ${OMR_MAX_QUESTIONS} MCQ + ${OMR_MAX_TF_QUESTIONS} Đ/S)`
-                          : ''}
-                      </span>
-                    </button>
+                    {omrSupported && (
+                      <button
+                        type="button"
+                        onClick={() => handlePrintExam(false, true)}
+                        className="mt-1 flex w-full flex-col rounded-xl border border-emerald-200/70 bg-emerald-50/50 px-3 py-2 text-left transition hover:bg-emerald-50 dark:border-emerald-900/50 dark:bg-emerald-950/20 dark:hover:bg-emerald-950/40"
+                      >
+                        <span className="text-xs font-bold text-emerald-800 dark:text-emerald-300">
+                          Chỉ 1 tờ Phiếu tô OMR (Times New Roman)
+                        </span>
+                        <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                          In riêng phiếu tô trắc nghiệm gắn QR đề để quét chấm điểm
+                          {omrMcqCount + omrTfCount < rawQuestions.length
+                            ? ` (tối đa ${OMR_MAX_QUESTIONS} MCQ + ${OMR_MAX_TF_QUESTIONS} Đ/S)`
+                            : ''}
+                        </span>
+                      </button>
+                    )}
                     <div className="mt-2 rounded-xl bg-slate-50 px-3 py-2 text-[10px] leading-relaxed text-slate-500 dark:bg-slate-950 dark:text-slate-400">
                       Mẹo: Bỏ chọn <strong>Headers and footers</strong> trong hộp thoại in trình duyệt để PDF không dính link URL.
                     </div>
@@ -1390,13 +1450,23 @@ export const QuizPage: React.FC = () => {
                 )}
               </div>
 
-              <Link
-                to={`/omr/${quiz.id}`}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-700 transition hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300 dark:hover:bg-emerald-950/70"
-              >
-                <ScanLine className="h-4 w-4" />
-                Quét phiếu OMR
-              </Link>
+              {omrSupported ? (
+                <Link
+                  to={`/omr/${quiz.id}`}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-700 transition hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300 dark:hover:bg-emerald-950/70"
+                >
+                  <ScanLine className="h-4 w-4" />
+                  Quét phiếu OMR
+                </Link>
+              ) : (
+                <span
+                  title="Phiếu OMR chỉ hỗ trợ câu Đúng/Sai tối đa 4 ý (a–d)."
+                  className="inline-flex cursor-not-allowed items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-100 px-3.5 py-2 text-xs font-semibold text-slate-400 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-500"
+                >
+                  <ScanLine className="h-4 w-4" />
+                  OMR khóa (&gt;4 ý)
+                </span>
+              )}
 
               <button
                 type="button"
@@ -1666,7 +1736,7 @@ export const QuizPage: React.FC = () => {
                 )}
                 {showPart2Header && (
                   <div className="cambridge-title mt-3 border-b border-black/40 pb-1 text-[11.5pt] font-bold uppercase print:break-after-avoid">
-                    {isMixedPrintFormat ? 'PHẦN II. ' : ''}Câu trắc nghiệm đúng sai ({formatPoints(printPartPoints.part2Points)} điểm — mỗi ý a, b, c, d chọn Đúng hoặc Sai)
+                    {isMixedPrintFormat ? 'PHẦN II. ' : ''}Câu trắc nghiệm đúng sai ({formatPoints(printPartPoints.part2Points)} điểm — {tfHeaderHint})
                   </div>
                 )}
               </>
@@ -1725,7 +1795,7 @@ export const QuizPage: React.FC = () => {
                       {q.options.map((opt, optIdx) => (
                         <tr key={optIdx}>
                           <td className="border border-black px-2 py-1.5 align-top">
-                            <strong className="mr-1">{TRUE_FALSE_SUB_LABELS[optIdx]})</strong>
+                            <strong className="mr-1">{getTrueFalseSubLabel(optIdx)})</strong>
                             <MathChemRenderer content={opt} inline />
                           </td>
                           <td className="border border-black px-2 py-1.5 text-center align-middle">
@@ -1855,7 +1925,7 @@ export const QuizPage: React.FC = () => {
         </div>
       )}
 
-      {(printOmrOnly || printIncludeOmr) && rawQuestions.length > 0 && (
+      {omrSupported && (printOmrOnly || printIncludeOmr) && rawQuestions.length > 0 && (
         <div
           className={`${
             preparingPrint
@@ -1883,10 +1953,14 @@ export const QuizPage: React.FC = () => {
   if (phase === 'result') {
     const wrongOnes = sessionQuestions.filter(
       (q) =>
-        !evaluateQuestionResult(q, {
-          selectedIndex: answers[q.id] ?? null,
-          tfSelected: tfAnswers[q.id] ?? null,
-        }).isFullyCorrect,
+        !evaluateQuestionResult(
+          q,
+          {
+            selectedIndex: answers[q.id] ?? null,
+            tfSelected: tfAnswers[q.id] ?? null,
+          },
+          { isEducationPsych: isEducationPsychQuiz },
+        ).isFullyCorrect,
     );
     const isHighScore = scoreOutOf10 >= 8.5;
     return (
@@ -2031,12 +2105,16 @@ export const QuizPage: React.FC = () => {
           {sessionQuestions.map((q, idx) => {
             const isTf = isTrueFalseQuestion(q);
             const selectedOrig = answers[q.id];
-            const tfPicked = normalizeTrueFalseSelection(tfAnswers[q.id]);
+            const tfPicked = normalizeTrueFalseSelection(tfAnswers[q.id], q.options.length);
             const tfExpected = getNormalizedTrueFalseAnswers(q);
-            const evalRes = evaluateQuestionResult(q, {
-              selectedIndex: selectedOrig ?? null,
-              tfSelected: tfPicked,
-            });
+            const evalRes = evaluateQuestionResult(
+              q,
+              {
+                selectedIndex: selectedOrig ?? null,
+                tfSelected: tfPicked,
+              },
+              { isEducationPsych: isEducationPsychQuiz },
+            );
             const isCorrect = evalRes.isFullyCorrect;
             const trimmedPassage = q.passage?.trim() || '';
             const prevPassage = idx > 0 ? sessionQuestions[idx - 1].passage?.trim() || '' : '';
@@ -2088,7 +2166,7 @@ export const QuizPage: React.FC = () => {
                     </span>
                     {isTf && (
                       <span className="rounded-lg bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
-                        Đúng/Sai (4×)
+                        Đúng/Sai ({evalRes.totalSubCount} ý)
                       </span>
                     )}
                     <DifficultyBadge difficulty={q.difficulty} compact />
@@ -2104,7 +2182,7 @@ export const QuizPage: React.FC = () => {
                       }`}
                     >
                       {isTf
-                        ? `Đúng ${evalRes.matchedSubCount}/4 ý • ${evalRes.earnedWeight}/${evalRes.maxWeight} trọng số (${Math.round(evalRes.earnedRatio * 100)}%)`
+                        ? `Đúng ${evalRes.matchedSubCount}/${evalRes.totalSubCount} ý • ${evalRes.earnedWeight}/${evalRes.maxWeight} trọng số (${Math.round(evalRes.earnedRatio * 100)}%)`
                         : isCorrect
                           ? 'Chính xác'
                           : selectedOrig === undefined
@@ -2149,7 +2227,7 @@ export const QuizPage: React.FC = () => {
                           }`}
                         >
                           <div className="min-w-0 flex-1 leading-relaxed">
-                            <strong className="mr-1.5">{TRUE_FALSE_SUB_LABELS[subIdx]})</strong>
+                            <strong className="mr-1.5">{getTrueFalseSubLabel(subIdx)})</strong>
                             <MathChemRenderer content={opt} inline />
                           </div>
                           <div className="flex shrink-0 items-center gap-2 text-xs font-bold">
@@ -2216,19 +2294,23 @@ export const QuizPage: React.FC = () => {
   const activeQ = sessionQuestions[currentIndex];
   const activeIsTf = isTrueFalseQuestion(activeQ);
   const selectedOrig = answers[activeQ.id];
-  const activeTfPicked = normalizeTrueFalseSelection(tfAnswers[activeQ.id]);
+  const activeTfPicked = normalizeTrueFalseSelection(tfAnswers[activeQ.id], activeQ.options.length);
   const activeTfExpected = getNormalizedTrueFalseAnswers(activeQ);
-  const activeEval = evaluateQuestionResult(activeQ, {
-    selectedIndex: selectedOrig ?? null,
-    tfSelected: activeTfPicked,
-  });
+  const activeEval = evaluateQuestionResult(
+    activeQ,
+    {
+      selectedIndex: selectedOrig ?? null,
+      tfSelected: activeTfPicked,
+    },
+    { isEducationPsych: isEducationPsychQuiz },
+  );
   const showInstantFeedback = activeIsTf
     ? mode === 'study' && Boolean(checkedTfMap[activeQ.id])
     : mode === 'study' && selectedOrig !== undefined;
 
   const isQuestionComplete = (q: PreparedQuestion) =>
     isTrueFalseQuestion(q)
-      ? normalizeTrueFalseSelection(tfAnswers[q.id]).every((v) => v !== null)
+      ? normalizeTrueFalseSelection(tfAnswers[q.id], q.options.length).every((v) => v !== null)
       : answers[q.id] !== undefined;
 
   const answeredCount = sessionQuestions.filter(isQuestionComplete).length;
@@ -2260,7 +2342,7 @@ export const QuizPage: React.FC = () => {
                 {scoreSummary.mcqCount > 0 && scoreSummary.tfCount > 0 ? (
                   activeIsTf ? (
                     <span className="rounded-lg bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
-                      Phần II ({formatPoints(sessionPartPoints.part2Points)} điểm • Đ/S 4 ý)
+                      Phần II ({formatPoints(sessionPartPoints.part2Points)} điểm • Đ/S {activeEval.totalSubCount} ý)
                     </span>
                   ) : (
                     <span className="rounded-lg bg-sky-50 px-2.5 py-1 text-[11px] font-bold text-sky-700 dark:bg-sky-950/50 dark:text-sky-300">
@@ -2270,7 +2352,7 @@ export const QuizPage: React.FC = () => {
                 ) : (
                   activeIsTf && (
                     <span className="rounded-lg bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
-                      Đúng/Sai 4 ý (10 điểm)
+                      Đúng/Sai {activeEval.totalSubCount} ý (10 điểm)
                     </span>
                   )
                 )}
@@ -2344,7 +2426,7 @@ export const QuizPage: React.FC = () => {
                     >
                       <div className="min-w-0 flex-1 leading-relaxed text-slate-900 dark:text-slate-100">
                         <strong className="mr-1.5 text-indigo-700 dark:text-indigo-300">
-                          {TRUE_FALSE_SUB_LABELS[subIdx]})
+                          {getTrueFalseSubLabel(subIdx)})
                         </strong>
                         <MathChemRenderer content={stmt} inline />
                         {showInstantFeedback && !subRight && (
@@ -2394,7 +2476,9 @@ export const QuizPage: React.FC = () => {
                 {mode === 'study' && !showInstantFeedback && (
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                     <span className="text-xs text-slate-500 dark:text-slate-400">
-                      Chọn Đúng hoặc Sai cho cả 4 ý a–d rồi kiểm tra để xem điểm bậc thang &amp; giải thích.
+                      Chọn Đúng hoặc Sai cho cả {activeEval.totalSubCount} ý a–
+                      {getTrueFalseSubLabel(Math.max(1, activeEval.totalSubCount) - 1)} rồi kiểm tra để xem điểm{' '}
+                      {activeEval.usesLinearTrueFalse ? 'tuyến tính từng ý' : 'bậc thang'} &amp; giải thích.
                     </span>
                     <button
                       type="button"
@@ -2410,8 +2494,9 @@ export const QuizPage: React.FC = () => {
 
                 {showInstantFeedback && (
                   <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2 text-xs font-bold text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-200">
-                    Kết quả câu này: Đúng {activeEval.matchedSubCount}/4 ý • {activeEval.earnedWeight}/
-                    {activeEval.maxWeight} trọng số ({Math.round(activeEval.earnedRatio * 100)}%)
+                    Kết quả câu này: Đúng {activeEval.matchedSubCount}/{activeEval.totalSubCount} ý •{' '}
+                    {activeEval.earnedWeight}/{activeEval.maxWeight} trọng số (
+                    {Math.round(activeEval.earnedRatio * 100)}%)
                   </div>
                 )}
               </div>
@@ -2532,13 +2617,19 @@ export const QuizPage: React.FC = () => {
           const isTf = isTrueFalseQuestion(q);
           const isDone = isQuestionComplete(q);
           const isPartialTf =
-            isTf && !isDone && normalizeTrueFalseSelection(tfAnswers[q.id]).some((v) => v !== null);
+            isTf &&
+            !isDone &&
+            normalizeTrueFalseSelection(tfAnswers[q.id], q.options.length).some((v) => v !== null);
           const isStudyChecked = mode === 'study' && (isTf ? Boolean(checkedTfMap[q.id]) : isDone);
           const evalRes = isStudyChecked
-            ? evaluateQuestionResult(q, {
-                selectedIndex: answers[q.id] ?? null,
-                tfSelected: tfAnswers[q.id] ?? null,
-              })
+            ? evaluateQuestionResult(
+                q,
+                {
+                  selectedIndex: answers[q.id] ?? null,
+                  tfSelected: tfAnswers[q.id] ?? null,
+                },
+                { isEducationPsych: isEducationPsychQuiz },
+              )
             : null;
           const isFlag = Boolean(flagged[q.id]);
 

@@ -7,13 +7,34 @@ import type {
 
 export const MCQ_QUESTION_WEIGHT = 1;
 export const TRUE_FALSE_QUESTION_WEIGHT = 4;
-export const TRUE_FALSE_SUB_LABELS = ['a', 'b', 'c', 'd'] as const;
+export const TRUE_FALSE_MIN_SUB_ITEMS = 2;
+export const TRUE_FALSE_MAX_SUB_ITEMS = 10;
+export const TRUE_FALSE_SUB_LABELS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'] as const;
+
+export const EDUCATION_PSYCH_REGEX =
+  /\bpsyc\s*101\b|\bpsy\s*202\b|t[aâ]m\s*l[iíý]\s*h[oọ]c\s*gi[aá]o\s*d[uụ]c/i;
+
+export function isEducationPsychCourseContext(params: {
+  courseCode?: string | null;
+  courseName?: string | null;
+  topic?: string | null;
+  title?: string | null;
+}): boolean {
+  const code = params.courseCode?.trim() || '';
+  if (/^PSYC\s*101$/i.test(code)) return true;
+  const combined = `${code} ${params.courseName || ''} ${params.topic || ''} ${params.title || ''}`.trim();
+  return EDUCATION_PSYCH_REGEX.test(combined);
+}
 
 /**
  * GDPT 2025 Decision 764/QD-BGDDT partial-credit curve for a 4-statement True/False item:
  * 0/4 -> 0%, 1/4 -> 10%, 2/4 -> 25%, 3/4 -> 50%, 4/4 -> 100%.
  */
 const TRUE_FALSE_RATIO_BY_MATCHES = [0, 0.1, 0.25, 0.5, 1] as const;
+
+export function getTrueFalseSubLabel(index: number): string {
+  return TRUE_FALSE_SUB_LABELS[index] ?? String.fromCharCode(97 + index);
+}
 
 export function getQuestionType(question: Pick<Question, 'question_type'>): QuestionType {
   return question.question_type === 'true_false' ? 'true_false' : 'mcq';
@@ -27,35 +48,60 @@ export function getQuestionMaxWeight(question: Pick<Question, 'question_type'>):
   return isTrueFalseQuestion(question) ? TRUE_FALSE_QUESTION_WEIGHT : MCQ_QUESTION_WEIGHT;
 }
 
-export function getNormalizedTrueFalseAnswers(
-  question: Pick<Question, 'tf_answers'>,
-): TrueFalseBooleanTuple {
-  const raw = Array.isArray(question.tf_answers) ? question.tf_answers : [];
-  return [
-    Boolean(raw[0]),
-    Boolean(raw[1]),
-    Boolean(raw[2]),
-    Boolean(raw[3]),
-  ];
+export function getTrueFalseSubCount(question: {
+  options?: string[] | null;
+  tf_answers?: boolean[] | null;
+}): number {
+  const optLen = Array.isArray(question.options) ? question.options.length : 0;
+  const tfLen = Array.isArray(question.tf_answers) ? question.tf_answers.length : 0;
+  const base = optLen >= TRUE_FALSE_MIN_SUB_ITEMS ? optLen : tfLen >= TRUE_FALSE_MIN_SUB_ITEMS ? tfLen : 4;
+  return Math.max(TRUE_FALSE_MIN_SUB_ITEMS, Math.min(TRUE_FALSE_MAX_SUB_ITEMS, base));
 }
 
-export function createEmptyTrueFalseSelection(): TrueFalseSelectionTuple {
-  return [null, null, null, null];
+export function getNormalizedTrueFalseAnswers(question: {
+  tf_answers?: boolean[] | null;
+  options?: string[] | null;
+}): TrueFalseBooleanTuple {
+  const raw = Array.isArray(question.tf_answers) ? question.tf_answers : [];
+  const count = getTrueFalseSubCount(question);
+  return Array.from({ length: count }, (_, i) => Boolean(raw[i]));
+}
+
+export function createEmptyTrueFalseSelection(subCount = 4): TrueFalseSelectionTuple {
+  const clamped = Math.max(
+    TRUE_FALSE_MIN_SUB_ITEMS,
+    Math.min(TRUE_FALSE_MAX_SUB_ITEMS, Math.round(subCount) || 4),
+  );
+  return Array.from({ length: clamped }, () => null);
 }
 
 export function normalizeTrueFalseSelection(
   raw?: (boolean | null)[] | null,
+  subCount?: number,
 ): TrueFalseSelectionTuple {
-  if (!Array.isArray(raw)) return [null, null, null, null];
-  return [0, 1, 2, 3].map((i) => {
+  const targetLen =
+    typeof subCount === 'number' && Number.isFinite(subCount)
+      ? Math.max(TRUE_FALSE_MIN_SUB_ITEMS, Math.min(TRUE_FALSE_MAX_SUB_ITEMS, Math.round(subCount)))
+      : Array.isArray(raw) && raw.length >= TRUE_FALSE_MIN_SUB_ITEMS
+        ? Math.min(TRUE_FALSE_MAX_SUB_ITEMS, raw.length)
+        : 4;
+  if (!Array.isArray(raw)) return createEmptyTrueFalseSelection(targetLen);
+  return Array.from({ length: targetLen }, (_, i) => {
     const val = raw[i];
     return typeof val === 'boolean' ? val : null;
-  }) as TrueFalseSelectionTuple;
+  });
 }
 
 export function getTrueFalseRatioByCorrectCount(matchedCount: number): number {
   const clamped = Math.max(0, Math.min(4, Math.round(matchedCount)));
   return TRUE_FALSE_RATIO_BY_MATCHES[clamped] ?? 0;
+}
+
+export interface ScoringEvaluationOptions {
+  /** Forces uniform linear per-statement credit (`matched / totalSub`) instead of THPT tiered curve. */
+  linearTrueFalse?: boolean;
+  /** Education Psychology (PSYC101) always scores True/False statements linearly (no THPT curve). */
+  isEducationPsych?: boolean;
 }
 
 export interface QuestionEvaluationResult {
@@ -68,22 +114,27 @@ export interface QuestionEvaluationResult {
   isFullyCorrect: boolean;
   isAnsweredAny: boolean;
   isAnsweredComplete: boolean;
+  usesLinearTrueFalse?: boolean;
 }
 
 export function evaluateQuestionResult(
-  question: Pick<Question, 'question_type' | 'correct_index' | 'tf_answers'>,
+  question: Pick<Question, 'question_type' | 'correct_index' | 'tf_answers'> & {
+    options?: string[] | null;
+  },
   response: {
     selectedIndex?: number | null;
     tfSelected?: (boolean | null)[] | null;
   },
+  options?: ScoringEvaluationOptions,
 ): QuestionEvaluationResult {
   if (isTrueFalseQuestion(question)) {
     const expected = getNormalizedTrueFalseAnswers(question);
-    const picked = normalizeTrueFalseSelection(response.tfSelected);
+    const totalSubCount = expected.length;
+    const picked = normalizeTrueFalseSelection(response.tfSelected, totalSubCount);
     let matched = 0;
     let answered = 0;
 
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < totalSubCount; i++) {
       if (picked[i] !== null) {
         answered += 1;
         if (picked[i] === expected[i]) {
@@ -92,18 +143,25 @@ export function evaluateQuestionResult(
       }
     }
 
-    const earnedRatio = getTrueFalseRatioByCorrectCount(matched);
+    const usesLinearTrueFalse =
+      totalSubCount !== 4 || Boolean(options?.linearTrueFalse || options?.isEducationPsych);
+    const earnedRatio = usesLinearTrueFalse
+      ? totalSubCount > 0
+        ? Number((matched / totalSubCount).toFixed(4))
+        : 0
+      : getTrueFalseRatioByCorrectCount(matched);
     const earnedWeight = Number((earnedRatio * TRUE_FALSE_QUESTION_WEIGHT).toFixed(2));
     return {
       questionType: 'true_false',
       maxWeight: TRUE_FALSE_QUESTION_WEIGHT,
       matchedSubCount: matched,
-      totalSubCount: 4,
+      totalSubCount,
       earnedRatio,
       earnedWeight,
-      isFullyCorrect: matched === 4,
+      isFullyCorrect: matched === totalSubCount,
       isAnsweredAny: answered > 0,
-      isAnsweredComplete: answered === 4,
+      isAnsweredComplete: answered === totalSubCount,
+      usesLinearTrueFalse,
     };
   }
 
@@ -138,12 +196,18 @@ export interface SessionScoreSummary {
   tfMatchedSubCount: number;
   tfTotalSubCount: number;
   hasTrueFalse: boolean;
+  usesLinearTrueFalse: boolean;
 }
 
 export function summarizeSessionResults(
-  questions: Array<Pick<Question, 'id' | 'question_type' | 'correct_index' | 'tf_answers'>>,
+  questions: Array<
+    Pick<Question, 'id' | 'question_type' | 'correct_index' | 'tf_answers'> & {
+      options?: string[] | null;
+    }
+  >,
   mcqAnswers: Record<string, number | undefined>,
   tfAnswers: Record<string, (boolean | null)[] | undefined>,
+  options?: ScoringEvaluationOptions,
 ): SessionScoreSummary {
   let totalEarnedWeight = 0;
   let totalMaxWeight = 0;
@@ -153,12 +217,18 @@ export function summarizeSessionResults(
   let tfCount = 0;
   let tfFullCorrectCount = 0;
   let tfMatchedSubCount = 0;
+  let tfTotalSubCount = 0;
+  let usesLinearTrueFalse = Boolean(options?.linearTrueFalse || options?.isEducationPsych);
 
   for (const q of questions) {
-    const res = evaluateQuestionResult(q, {
-      selectedIndex: mcqAnswers[q.id] ?? null,
-      tfSelected: tfAnswers[q.id] ?? null,
-    });
+    const res = evaluateQuestionResult(
+      q,
+      {
+        selectedIndex: mcqAnswers[q.id] ?? null,
+        tfSelected: tfAnswers[q.id] ?? null,
+      },
+      options,
+    );
     totalEarnedWeight += res.earnedWeight;
     totalMaxWeight += res.maxWeight;
     if (res.isFullyCorrect) {
@@ -168,6 +238,8 @@ export function summarizeSessionResults(
     if (res.questionType === 'true_false') {
       tfCount += 1;
       tfMatchedSubCount += res.matchedSubCount;
+      tfTotalSubCount += res.totalSubCount;
+      if (res.usesLinearTrueFalse) usesLinearTrueFalse = true;
       if (res.isFullyCorrect) tfFullCorrectCount += 1;
     } else {
       mcqCount += 1;
@@ -188,21 +260,23 @@ export function summarizeSessionResults(
     tfCount,
     tfFullCorrectCount,
     tfMatchedSubCount,
-    tfTotalSubCount: tfCount * 4,
+    tfTotalSubCount,
     hasTrueFalse: tfCount > 0,
+    usesLinearTrueFalse,
   };
 }
 
 export function formatTrueFalseKeySummary(
-  question: Pick<Question, 'tf_answers'>,
+  question: Pick<Question, 'tf_answers'> & { options?: string[] | null },
   compact = false,
 ): string {
   const expected = getNormalizedTrueFalseAnswers(question);
-  return TRUE_FALSE_SUB_LABELS.map((label, idx) =>
-    compact
-      ? `${label})${expected[idx] ? 'Đ' : 'S'}`
-      : `${label}) ${expected[idx] ? 'Đúng' : 'Sai'}`,
-  ).join(compact ? ' ' : ' • ');
+  return expected
+    .map((val, idx) => {
+      const label = getTrueFalseSubLabel(idx);
+      return compact ? `${label})${val ? 'Đ' : 'S'}` : `${label}) ${val ? 'Đúng' : 'Sai'}`;
+    })
+    .join(compact ? ' ' : ' • ');
 }
 
 /** Computes out-of-10 points allocated to Part I (MCQ) and Part II (True/False) using the 4:1 weighting. */

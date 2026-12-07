@@ -51,6 +51,7 @@ import {
   createEmptyTrueFalseSelection,
   evaluateQuestionResult,
   getNormalizedTrueFalseAnswers,
+  isEducationPsychCourseContext,
   isTrueFalseQuestion,
   normalizeTrueFalseSelection,
   orderQuestionsByPartAndShuffle,
@@ -467,6 +468,15 @@ export const OmrScanPage: React.FC = () => {
         }
         const loadedQuiz = qRes.data as Quiz;
         const loadedQuestions = (qsRes.data as Question[]) ?? [];
+        if (loadedQuestions.some((q) => isTrueFalseQuestion(q) && q.options.length > 4)) {
+          setSelectedQuiz(null);
+          setQuestions([]);
+          setPrintQrUrl('');
+          setQuizLoadError(
+            'Phiếu tô OMR chỉ hỗ trợ câu Đúng/Sai tối đa 4 ý (a–d). Bộ đề này có câu Đúng/Sai nhiều hơn 4 ý nên vui lòng làm trực tiếp trên web hoặc xuất PDF.',
+          );
+          return null;
+        }
         setSelectedQuiz(loadedQuiz);
         setQuestions(loadedQuestions);
         setPrintQrUrl('');
@@ -993,6 +1003,16 @@ export const OmrScanPage: React.FC = () => {
     return mcqAmbig + tfAmbig;
   }, [scanResult, resolvedAmbiguous, resolvedTfSub]);
 
+  const isEducationPsychQuiz = useMemo(
+    () =>
+      isEducationPsychCourseContext({
+        courseCode: selectedQuiz?.course?.code,
+        courseName: selectedQuiz?.course?.name,
+        title: selectedQuiz?.title,
+      }),
+    [selectedQuiz],
+  );
+
   const gradingSummary = useMemo(() => {
     const mcqById: Record<string, number | undefined> = {};
     const tfById: Record<string, TrueFalseSelectionTuple | undefined> = {};
@@ -1002,9 +1022,13 @@ export const OmrScanPage: React.FC = () => {
     gradedQuestions.forEach((q, idx) => {
       const qNum = idx + 1;
       if (isTrueFalseQuestion(q)) {
-        const tfSel = normalizeTrueFalseSelection(tfAnswersByQuestionNumber[qNum]);
+        const tfSel = normalizeTrueFalseSelection(tfAnswersByQuestionNumber[qNum], q.options.length);
         tfById[q.id] = tfSel;
-        const ev = evaluateQuestionResult(q, { tfSelected: tfSel });
+        const ev = evaluateQuestionResult(
+          q,
+          { tfSelected: tfSel },
+          { isEducationPsych: isEducationPsychQuiz },
+        );
         if (!ev.isAnsweredAny) blank++;
         else if (!ev.isFullyCorrect) wrong++;
       } else {
@@ -1016,7 +1040,9 @@ export const OmrScanPage: React.FC = () => {
       }
     });
 
-    const session = summarizeSessionResults(gradedQuestions, mcqById, tfById);
+    const session = summarizeSessionResults(gradedQuestions, mcqById, tfById, {
+      isEducationPsych: isEducationPsychQuiz,
+    });
     return {
       ...session,
       total: gradedQuestions.length,
@@ -1025,7 +1051,7 @@ export const OmrScanPage: React.FC = () => {
       blank,
       scoreOutOf10: session.scoreOutOf10,
     };
-  }, [gradedQuestions, answersByQuestionNumber, tfAnswersByQuestionNumber]);
+  }, [gradedQuestions, answersByQuestionNumber, tfAnswersByQuestionNumber, isEducationPsychQuiz]);
 
   useEffect(() => {
     if (stage !== 'graded' || gradingSummary.scoreOutOf10 < 8.5) return;

@@ -222,6 +222,22 @@ const MATH_IT_PROFILE_REGEX =
 const MATRIX_COURSE_REGEX =
   /\bmath\s*160\b|ma\s*tr[aậ]n|đ[iị]nh\s*th[uứ]c|đ[aạ]i\s*s[oố]\s*tuy[eế]n\s*t[ií]nh|\blinear\s*algebra\b|\bmatrix\b|\bdeterminant\b/i;
 
+const EDUCATION_PSYCH_REGEX =
+  /\bpsyc\s*101\b|\bpsy\s*202\b|t[aâ]m\s*l[iíý]\s*h[oọ]c\s*gi[aá]o\s*d[uụ]c/i;
+
+const TF_SUB_LABELS = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"] as const;
+
+function isEducationPsychCourseContext(params: {
+  courseName?: string;
+  courseCode?: string;
+  topic?: string;
+}): boolean {
+  const code = params.courseCode?.trim() || "";
+  if (/^PSYC\s*101$/i.test(code)) return true;
+  const combined = `${code} ${params.courseName || ""} ${params.topic || ""}`.trim();
+  return EDUCATION_PSYCH_REGEX.test(combined);
+}
+
 function isMatrixCourseContext(params: {
   courseName?: string;
   courseCode?: string;
@@ -510,6 +526,7 @@ Deno.serve(async (req: Request) => {
       rawFormat === "true_false_only" || rawFormat === "mixed_gdpt_2025" ? rawFormat : "mcq_only";
     const reqMcqCount = Math.min(40, Math.max(1, Number(body.mcqCount || 12)));
     const reqTfCount = Math.min(20, Math.max(1, Number(body.trueFalseCount || 2)));
+    const rawTfSubItemCount = body.tfSubItemCount;
     const difficulty = String(body.difficulty || "mixed");
     const rawFocus = String(body.englishFocus || "mixed_pet");
     const englishFocus: EnglishFocus =
@@ -550,6 +567,22 @@ Deno.serve(async (req: Request) => {
       courseCode,
       topic,
     });
+    const isEducationPsych = isEducationPsychCourseContext({
+      courseName,
+      courseCode,
+      topic,
+    });
+    const parsedTfSub = Number(rawTfSubItemCount);
+    const fixedTfSubCount = !isEducationPsych
+      ? 4
+      : Number.isFinite(parsedTfSub) && parsedTfSub >= 4 && parsedTfSub <= 10
+        ? Math.round(parsedTfSub)
+        : rawTfSubItemCount === "auto_4_10"
+          ? null
+          : 4;
+    const tfSubRangeText = fixedTfSubCount
+      ? `${fixedTfSubCount} ý (a${fixedTfSubCount > 1 ? `–${TF_SUB_LABELS[fixedTfSubCount - 1]}` : ""})`
+      : "4–10 ý (a–j)";
     const resolvedFormat =
       profile === "english" || quizFormat === "mcq_only"
         ? {
@@ -575,16 +608,30 @@ Deno.serve(async (req: Request) => {
     const englishBreakdown =
       profile === "english" && partsTotal > 0 ? buildEnglishPartsSummary(sanitizedParts) : "";
 
-    const trueFalseRules = [
-      "QUY TẮC RA CÂU HỎI TRẮC NGHIỆM ĐÚNG / SAI 4 Ý (a, b, c, d — CHUẨN GDPT 2025, BẮT BUỘC):",
-      "- Gán \"question_type\": \"true_false\" và \"correct_index\": 0.",
-      "- Trường \"content\" nêu MỘT ngữ cảnh, giả thiết, số liệu hoặc tình huống chung thống nhất (có thể đặt đoạn văn/bảng dữ kiện dài trong \"passage\") để cả 4 ý bám cùng một mạch kiến thức.",
-      "- Trường \"options\" chứa ĐÚNG 4 mệnh đề khẳng định độc lập tương ứng với 4 ý a, b, c, d (TUYỆT ĐỐI KHÔNG viết tiền tố \"a) \", \"b) \", \"c) \", \"d) \" hay \"A. \" ở đầu chuỗi trong \"options\").",
-      "- Sắp xếp 4 ý tăng dần mức độ tư duy: ý 1 (a) Nhận biết -> ý 2 (b) Thông hiểu -> ý 3 (c) Vận dụng -> ý 4 (d) Vận dụng cao.",
-      "- Mỗi ý là một phát biểu đơn trị (hoàn toàn Đúng hoặc hoàn toàn Sai), độc lập về mặt logic (KHÔNG phụ thuộc kiểu suy ra đáp án từ ý khác, KHÔNG phủ định chéo làm lộ đáp án).",
-      "- Trường \"tf_answers\" là mảng đúng 4 giá trị boolean [true/false, true/false, true/false, true/false] khớp thứ tự với 4 ý trong \"options\"; phân bố cân bằng ngẫu nhiên Đúng/Sai.",
-      "- Trong \"explanation\", giải thích rõ từng ý theo 4 dòng bắt đầu bằng \"a) Đúng — ...\", \"b) Sai — ...\", \"c) ...\", \"d) ...\".",
-    ];
+    const trueFalseRules = !isEducationPsych
+      ? [
+          "QUY TẮC RA CÂU HỎI TRẮC NGHIỆM ĐÚNG / SAI 4 Ý (a, b, c, d — CHUẨN GDPT 2025, BẮT BUỘC):",
+          "- Gán \"question_type\": \"true_false\" và \"correct_index\": 0.",
+          "- Trường \"content\" nêu MỘT ngữ cảnh, giả thiết, số liệu hoặc tình huống chung thống nhất (có thể đặt đoạn văn/bảng dữ kiện dài trong \"passage\") để cả 4 ý bám cùng một mạch kiến thức.",
+          "- Trường \"options\" chứa ĐÚNG 4 mệnh đề khẳng định độc lập tương ứng với 4 ý a, b, c, d (TUYỆT ĐỐI KHÔNG viết tiền tố \"a) \", \"b) \", \"c) \", \"d) \" hay \"A. \" ở đầu chuỗi trong \"options\").",
+          "- Sắp xếp 4 ý tăng dần mức độ tư duy: ý 1 (a) Nhận biết -> ý 2 (b) Thông hiểu -> ý 3 (c) Vận dụng -> ý 4 (d) Vận dụng cao.",
+          "- Mỗi ý là một phát biểu đơn trị (hoàn toàn Đúng hoặc hoàn toàn Sai), độc lập về mặt logic (KHÔNG phụ thuộc kiểu suy ra đáp án từ ý khác, KHÔNG phủ định chéo làm lộ đáp án).",
+          "- Trường \"tf_answers\" là mảng đúng 4 giá trị boolean [true/false, true/false, true/false, true/false] khớp thứ tự với 4 ý trong \"options\"; phân bố cân bằng ngẫu nhiên Đúng/Sai.",
+          "- Trong \"explanation\", giải thích rõ từng ý theo 4 dòng bắt đầu bằng \"a) Đúng — ...\", \"b) Sai — ...\", \"c) ...\", \"d) ...\".",
+        ]
+      : [
+          `QUY TẮC RA CÂU HỎI ĐÚNG / SAI (${tfSubRangeText} — CHUẨN TÂM LÍ HỌC GIÁO DỤC HNUE, BẮT BUỘC):`,
+          "- Gán \"question_type\": \"true_false\" và \"correct_index\": 0.",
+          "- Trường \"content\" nêu MỘT tình huống sư phạm, hiện tượng tâm lí học đường hoặc khái niệm/quy luật trọng tâm thống nhất (có thể đặt đoạn tình huống dài trong \"passage\") để các mệnh đề cùng khai thác.",
+          fixedTfSubCount
+            ? `- Trường "options" chứa ĐÚNG ${fixedTfSubCount} mệnh đề khẳng định độc lập tương ứng với các ý a–${TF_SUB_LABELS[fixedTfSubCount - 1]} (TUYỆT ĐỐI KHÔNG viết tiền tố "a) ".."j) " hay "A. " ở đầu chuỗi trong "options").`
+            : '- Trường "options" chứa từ 4 đến 10 mệnh đề khẳng định độc lập (a–j, chọn số lượng ý hợp lý theo độ phong phú của tình huống/nhận định; TUYỆT ĐỐI KHÔNG viết tiền tố "a) ".."j) " hay "A. " ở đầu chuỗi trong "options").',
+          "- Các ý đi từ Nhận biết -> Thông hiểu -> Vận dụng -> Xử lí tình huống sư phạm; mỗi ý đơn trị (hoàn toàn Đúng hoặc hoàn toàn Sai), độc lập logic, KHÔNG phủ định chéo làm lộ đáp án (hệ thống chấm điểm tuyến tính đều theo số ý đúng).",
+          fixedTfSubCount
+            ? `- Trường "tf_answers" là mảng ĐÚNG ${fixedTfSubCount} giá trị boolean (true/false) khớp thứ tự 1-1 với từng ý trong "options"; phân bố cân bằng tự nhiên Đúng/Sai.`
+            : '- Trường "tf_answers" là mảng boolean (true/false) có ĐỘ DÀI BẰNG CHÍNH XÁC số phần tử trong "options" (4–10 phần tử), khớp thứ tự 1-1; phân bố cân bằng tự nhiên Đúng/Sai.',
+          "- Trong \"explanation\", giải thích ngắn gọn từng ý theo từng dòng bắt đầu bằng \"a) Đúng — ...\", \"b) Sai — ...\", ... đến hết các ý của câu.",
+        ];
 
     const coreRules =
       profile === "english"
@@ -637,9 +684,13 @@ Deno.serve(async (req: Request) => {
                 ? `Hãy biên soạn đúng ${effectiveCount} câu hỏi trắc nghiệm khách quan (4 phương án A, B, C, D, chỉ 1 đáp án đúng theo form Cambridge B1 Preliminary PET) gồm: ${englishBreakdown}.`
                 : `Hãy biên soạn đúng ${effectiveCount} câu hỏi trắc nghiệm khách quan (4 phương án A, B, C, D, chỉ 1 đáp án đúng) theo form Cambridge B1 Preliminary (PET).`
               : resolvedFormat.format === "true_false_only"
-                ? `Hãy biên soạn đúng ${resolvedFormat.trueFalseCount} câu hỏi TRẮC NGHIỆM ĐÚNG / SAI (chuẩn GDPT 2025, mỗi câu gồm 1 câu dẫn ngữ cảnh và 4 ý độc lập a, b, c, d) bằng tiếng Việt học thuật chuẩn xác.`
+                ? `Hãy biên soạn đúng ${resolvedFormat.trueFalseCount} câu hỏi TRẮC NGHIỆM ĐÚNG / SAI (${
+                    isEducationPsych
+                      ? `chuẩn TLGD HNUE, mỗi câu gồm 1 tình huống/ngữ cảnh và ${tfSubRangeText}`
+                      : "chuẩn GDPT 2025, mỗi câu gồm 1 câu dẫn ngữ cảnh và 4 ý độc lập a, b, c, d"
+                  }) bằng tiếng Việt học thuật chuẩn xác.`
                 : resolvedFormat.format === "mixed_gdpt_2025"
-                  ? `Hãy biên soạn đề thi kết hợp chuẩn GDPT 2025 gồm ĐÚNG ${effectiveCount} CÂU theo thứ tự bắt buộc: trước tiên là ${resolvedFormat.mcqCount} câu Phần I ("question_type": "mcq" — 4 lựa chọn A, B, C, D), ngay sau đó là ${resolvedFormat.trueFalseCount} câu Phần II ("question_type": "true_false" — Đúng/Sai 4 ý a, b, c, d).`
+                  ? `Hãy biên soạn đề thi kết hợp gồm ĐÚNG ${effectiveCount} CÂU theo thứ tự bắt buộc: trước tiên là ${resolvedFormat.mcqCount} câu Phần I ("question_type": "mcq" — 4 lựa chọn A, B, C, D), ngay sau đó là ${resolvedFormat.trueFalseCount} câu Phần II ("question_type": "true_false" — Đúng/Sai ${tfSubRangeText}).`
                   : `Hãy biên soạn đúng ${effectiveCount} câu hỏi trắc nghiệm khách quan (4 phương án A, B, C, D, chỉ 1 đáp án đúng, "question_type": "mcq") bằng tiếng Việt học thuật chuẩn xác.`,
             topic ? `Chủ đề trọng tâm: ${topic}.` : "",
             buildDifficultyPromptLine(difficulty, effectiveCount),

@@ -5,9 +5,10 @@ import {
   createEmptyTrueFalseSelection,
   evaluateQuestionResult,
   getNormalizedTrueFalseAnswers,
+  getTrueFalseSubLabel,
+  isEducationPsychCourseContext,
   isTrueFalseQuestion,
   normalizeTrueFalseSelection,
-  TRUE_FALSE_SUB_LABELS,
 } from '../lib/scoring';
 import { MathChemRenderer } from './MathChemRenderer';
 
@@ -44,10 +45,13 @@ export const WrongBankPractice: React.FC<WrongBankPracticeProps> = ({
   onClose,
 }) => {
   const sessionItems = useMemo<PreparedWrongPracticeItem[]>(() => {
-    return shuffleArr(items).map((entry) => ({
-      ...entry,
-      optionOrder: isTrueFalseQuestion(entry.question) ? [0, 1, 2, 3] : shuffleArr([0, 1, 2, 3]),
-    }));
+    return shuffleArr(items).map((entry) => {
+      const indices = entry.question.options.map((_, idx) => idx);
+      return {
+        ...entry,
+        optionOrder: isTrueFalseQuestion(entry.question) ? indices : shuffleArr(indices),
+      };
+    });
   }, [items]);
 
   const [currentIdx, setCurrentIdx] = useState(0);
@@ -66,12 +70,21 @@ export const WrongBankPractice: React.FC<WrongBankPracticeProps> = ({
   const activeQ = activeItem.question;
   const activeIsTf = isTrueFalseQuestion(activeQ);
   const pickedOrig = answers[activeQ.id];
-  const activeTfPicked = normalizeTrueFalseSelection(tfAnswers[activeQ.id]);
+  const activeTfPicked = normalizeTrueFalseSelection(tfAnswers[activeQ.id], activeQ.options.length);
   const activeTfExpected = getNormalizedTrueFalseAnswers(activeQ);
-  const activeEval = evaluateQuestionResult(activeQ, {
-    selectedIndex: pickedOrig ?? null,
-    tfSelected: activeTfPicked,
+  const activeIsEdPsych = isEducationPsychCourseContext({
+    courseCode: activeItem.courseCode,
+    courseName: activeItem.courseName,
+    title: activeItem.quizTitle,
   });
+  const activeEval = evaluateQuestionResult(
+    activeQ,
+    {
+      selectedIndex: pickedOrig ?? null,
+      tfSelected: activeTfPicked,
+    },
+    { isEducationPsych: activeIsEdPsych },
+  );
   const isAnswered = activeIsTf ? Boolean(checkedTfIds[activeQ.id]) : pickedOrig !== undefined;
   const isRight = isAnswered && activeEval.isFullyCorrect;
 
@@ -98,7 +111,9 @@ export const WrongBankPractice: React.FC<WrongBankPracticeProps> = ({
   const handleToggleTfSub = (subIdx: number, val: boolean) => {
     if (isAnswered) return;
     setTfAnswers((prev) => {
-      const curr = prev[activeQ.id] ? [...prev[activeQ.id]] : createEmptyTrueFalseSelection();
+      const curr = prev[activeQ.id]
+        ? normalizeTrueFalseSelection(prev[activeQ.id], activeQ.options.length)
+        : createEmptyTrueFalseSelection(activeQ.options.length);
       curr[subIdx] = curr[subIdx] === val ? null : val;
       return { ...prev, [activeQ.id]: curr as TrueFalseSelectionTuple };
     });
@@ -226,7 +241,7 @@ export const WrongBankPractice: React.FC<WrongBankPracticeProps> = ({
                 >
                   <div className="min-w-0 flex-1 leading-relaxed">
                     <strong className="mr-1.5 text-indigo-700 dark:text-indigo-300">
-                      {TRUE_FALSE_SUB_LABELS[subIdx]})
+                      {getTrueFalseSubLabel(subIdx)})
                     </strong>
                     <MathChemRenderer content={stmt} inline />
                     {isAnswered && !subRight && (
@@ -328,13 +343,13 @@ export const WrongBankPractice: React.FC<WrongBankPracticeProps> = ({
               {isRight ? (
                 <>
                   <CheckCircle2 className="h-4 w-4 shrink-0" />
-                  Chính xác{activeIsTf ? ' 4/4 ý' : ''}! Câu này đã được tự động gỡ khỏi Ngân hàng câu sai.
+                  Chính xác{activeIsTf ? ` ${activeEval.totalSubCount}/${activeEval.totalSubCount} ý` : ''}! Câu này đã được tự động gỡ khỏi Ngân hàng câu sai.
                 </>
               ) : (
                 <>
                   <XCircle className="h-4 w-4 shrink-0" />
                   {activeIsTf
-                    ? `Đúng ${activeEval.matchedSubCount}/4 ý — cần đạt 4/4 ý để gỡ khỏi Ngân hàng câu sai.`
+                    ? `Đúng ${activeEval.matchedSubCount}/${activeEval.totalSubCount} ý — cần đạt ${activeEval.totalSubCount}/${activeEval.totalSubCount} ý để gỡ khỏi Ngân hàng câu sai.`
                     : 'Chưa đúng — câu này vẫn được giữ lại trong Ngân hàng câu sai để ôn tiếp.'}
                 </>
               )}

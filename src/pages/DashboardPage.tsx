@@ -55,8 +55,8 @@ import { printWithKatexReady, sanitizeFileTitle } from '../lib/print';
 import {
   formatTrueFalseKeySummary,
   getNormalizedTrueFalseAnswers,
+  getTrueFalseSubLabel,
   isTrueFalseQuestion,
-  TRUE_FALSE_SUB_LABELS,
 } from '../lib/scoring';
 import type { Attempt, Question, Quiz } from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
@@ -1393,7 +1393,7 @@ export const DashboardPage: React.FC = () => {
                           )}
                           {isTf && (
                             <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
-                              Đúng/Sai 4 ý
+                              Đúng/Sai {question.options.length} ý
                             </span>
                           )}
                           <span className="font-bold text-amber-600 dark:text-amber-400">
@@ -1420,7 +1420,7 @@ export const DashboardPage: React.FC = () => {
                               className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm dark:border-slate-800 dark:bg-slate-950"
                             >
                               <div className="min-w-0 flex-1 leading-relaxed">
-                                <strong className="mr-1.5">{TRUE_FALSE_SUB_LABELS[idx]})</strong>
+                                <strong className="mr-1.5">{getTrueFalseSubLabel(idx)})</strong>
                                 <MathChemRenderer content={opt} inline />
                               </div>
                               {isTfRevealed && (
@@ -1756,7 +1756,7 @@ export const DashboardPage: React.FC = () => {
                           {q.options.map((opt, optIdx) => (
                             <tr key={optIdx}>
                               <td className="border border-black px-2 py-1.5 align-top">
-                                <strong className="mr-1">{TRUE_FALSE_SUB_LABELS[optIdx]})</strong>
+                                <strong className="mr-1">{getTrueFalseSubLabel(optIdx)})</strong>
                                 <MathChemRenderer content={opt} inline />
                               </td>
                               <td className="border border-black px-2 py-1.5 text-center align-middle">

@@ -4,8 +4,8 @@ export type QuizMode = 'exam' | 'study' | 'mistakes';
 export type SourceType = 'ai' | 'prompt' | 'manual' | 'official';
 export type QuestionType = 'mcq' | 'true_false';
 export type QuizFormat = 'mcq_only' | 'true_false_only' | 'mixed_gdpt_2025';
-export type TrueFalseBooleanTuple = [boolean, boolean, boolean, boolean];
-export type TrueFalseSelectionTuple = [boolean | null, boolean | null, boolean | null, boolean | null];
+export type TrueFalseBooleanTuple = boolean[];
+export type TrueFalseSelectionTuple = (boolean | null)[];
 
 export interface Profile {
   id: string;
@@ -89,7 +89,7 @@ export interface DraftQuestion {
   question_type?: QuestionType;
   passage?: string;
   content: string;
-  options: [string, string, string, string];
+  options: string[];
   correct_index: number;
   tf_answers?: TrueFalseBooleanTuple;
   explanation: string;

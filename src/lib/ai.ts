@@ -1,5 +1,11 @@
 import { supabase } from './supabase';
 import { stripCitationTags } from './text';
+import {
+  getTrueFalseSubLabel,
+  isEducationPsychCourseContext,
+  TRUE_FALSE_MAX_SUB_ITEMS,
+  TRUE_FALSE_MIN_SUB_ITEMS,
+} from './scoring';
 import type {
   Difficulty,
   DraftQuestion,
@@ -162,6 +168,8 @@ export const ENGLISH_FOCUS_OPTIONS: Array<{
   },
 ];
 
+export type TrueFalseSubItemOption = 'auto_4_10' | 4 | 5 | 6 | 7 | 8 | 9 | 10;
+
 export interface GenerateQuizParams {
   courseName: string;
   courseCode?: string;
@@ -170,6 +178,7 @@ export interface GenerateQuizParams {
   quizFormat?: QuizFormat;
   mcqCount?: number;
   trueFalseCount?: number;
+  tfSubItemCount?: TrueFalseSubItemOption;
   englishParts?: EnglishPartsSelection;
   englishFocus?: EnglishFocus;
   textContent?: string;
@@ -574,16 +583,70 @@ export function resolveQuizFormatCounts(params: {
   };
 }
 
-function getTrueFalseGdptRules(): string[] {
+function resolveTrueFalseSubSpec(
+  isEducationPsych: boolean,
+  rawSubOption?: TrueFalseSubItemOption,
+): {
+  isVariable: boolean;
+  fixedCount: number | null;
+  rangeText: string;
+} {
+  if (!isEducationPsych) {
+    return { isVariable: false, fixedCount: 4, rangeText: '4 ý (a, b, c, d)' };
+  }
+  if (typeof rawSubOption === 'number' && rawSubOption >= 4 && rawSubOption <= 10) {
+    const n = Math.round(rawSubOption);
+    return {
+      isVariable: n !== 4,
+      fixedCount: n,
+      rangeText: `${n} ý (a–${getTrueFalseSubLabel(n - 1)})`,
+    };
+  }
+  return {
+    isVariable: true,
+    fixedCount: null,
+    rangeText: '4–10 ý (a–j)',
+  };
+}
+
+function getTrueFalseGdptRules(opts?: {
+  isEducationPsych?: boolean;
+  tfSubItemCount?: TrueFalseSubItemOption;
+}): string[] {
+  const isPsych = Boolean(opts?.isEducationPsych);
+  const spec = resolveTrueFalseSubSpec(isPsych, opts?.tfSubItemCount);
+
+  if (!isPsych) {
+    return [
+      'QUY TẮC RA CÂU HỎI TRẮC NGHIỆM ĐÚNG / SAI 4 Ý (a, b, c, d — CHUẨN GDPT 2025, BẮT BUỘC):',
+      '- Gán "question_type": "true_false" và "correct_index": 0.',
+      '- Trường "content" nêu MỘT ngữ cảnh, giả thiết, số liệu hoặc tình huống chung thống nhất (có thể đặt đoạn văn/bảng dữ kiện dài trong "passage") để cả 4 ý bám cùng một mạch kiến thức.',
+      '- Trường "options" chứa ĐÚNG 4 mệnh đề khẳng định độc lập tương ứng với 4 ý a, b, c, d (TUYỆT ĐỐI KHÔNG viết tiền tố "a) ", "b) ", "c) ", "d) " hay "A. " ở đầu chuỗi trong "options").',
+      '- Sắp xếp 4 ý tăng dần mức độ tư duy: ý 1 (a) Nhận biết -> ý 2 (b) Thông hiểu -> ý 3 (c) Vận dụng -> ý 4 (d) Vận dụng cao.',
+      '- Mỗi ý là một phát biểu đơn trị (hoàn toàn Đúng hoặc hoàn toàn Sai), độc lập về mặt logic (KHÔNG phụ thuộc kiểu suy ra đáp án từ ý khác, KHÔNG phủ định chéo làm lộ đáp án).',
+      '- Trường "tf_answers" là mảng đúng 4 giá trị boolean [true/false, true/false, true/false, true/false] khớp thứ tự với 4 ý trong "options"; phân bố cân bằng ngẫu nhiên Đúng/Sai (tránh 4 ý cùng Đúng hoặc cùng Sai).',
+      '- Trong "explanation", giải thích rõ từng ý theo 4 dòng bắt đầu bằng "a) Đúng — ...", "b) Sai — ...", "c) ...", "d) ...".',
+    ];
+  }
+
+  const countInstruction = spec.fixedCount
+    ? `ĐÚNG ${spec.fixedCount} mệnh đề khẳng định độc lập tương ứng với các ý a–${getTrueFalseSubLabel(
+        spec.fixedCount - 1,
+      )}`
+    : 'từ 4 đến 10 mệnh đề khẳng định độc lập (a–j, chọn số lượng ý hợp lý theo độ phong phú của tình huống/nhận định)';
+
+  const tfAnswersRule = spec.fixedCount
+    ? `- Trường "tf_answers" là mảng ĐÚNG ${spec.fixedCount} giá trị boolean (true/false) khớp thứ tự 1-1 với từng ý trong "options"; phân bố cân bằng tự nhiên Đúng/Sai.`
+    : '- Trường "tf_answers" là mảng boolean (true/false) có ĐỘ DÀI BẰNG CHÍNH XÁC số phần tử trong "options" (4–10 phần tử), khớp thứ tự 1-1; phân bố cân bằng tự nhiên Đúng/Sai.';
+
   return [
-    'QUY TẮC RA CÂU HỎI TRẮC NGHIỆM ĐÚNG / SAI 4 Ý (a, b, c, d — CHUẨN GDPT 2025, BẮT BUỘC):',
+    `QUY TẮC RA CÂU HỎI ĐÚNG / SAI (${spec.rangeText} — CHUẨN TÂM LÍ HỌC GIÁO DỤC HNUE, BẮT BUỘC):`,
     '- Gán "question_type": "true_false" và "correct_index": 0.',
-    '- Trường "content" nêu MỘT ngữ cảnh, giả thiết, số liệu hoặc tình huống chung thống nhất (có thể đặt đoạn văn/bảng dữ kiện dài trong "passage") để cả 4 ý bám cùng một mạch kiến thức.',
-    '- Trường "options" chứa ĐÚNG 4 mệnh đề khẳng định độc lập tương ứng với 4 ý a, b, c, d (TUYỆT ĐỐI KHÔNG viết tiền tố "a) ", "b) ", "c) ", "d) " hay "A. " ở đầu chuỗi trong "options").',
-    '- Sắp xếp 4 ý tăng dần mức độ tư duy: ý 1 (a) Nhận biết -> ý 2 (b) Thông hiểu -> ý 3 (c) Vận dụng -> ý 4 (d) Vận dụng cao.',
-    '- Mỗi ý là một phát biểu đơn trị (hoàn toàn Đúng hoặc hoàn toàn Sai), độc lập về mặt logic (KHÔNG phụ thuộc kiểu suy ra đáp án từ ý khác, KHÔNG phủ định chéo làm lộ đáp án).',
-    '- Trường "tf_answers" là mảng đúng 4 giá trị boolean [true/false, true/false, true/false, true/false] khớp thứ tự với 4 ý trong "options"; phân bố cân bằng ngẫu nhiên Đúng/Sai (tránh 4 ý cùng Đúng hoặc cùng Sai).',
-    '- Trong "explanation", giải thích rõ từng ý theo 4 dòng bắt đầu bằng "a) Đúng — ...", "b) Sai — ...", "c) ...", "d) ...".',
+    '- Trường "content" nêu MỘT tình huống sư phạm, hiện tượng tâm lí học đường hoặc khái niệm/quy luật trọng tâm thống nhất (có thể đặt đoạn tình huống dài trong "passage") để các mệnh đề cùng khai thác.',
+    `- Trường "options" chứa ${countInstruction} (TUYỆT ĐỐI KHÔNG viết tiền tố "a) ", "b) ", ..., "j) " hay "A. " ở đầu chuỗi trong "options").`,
+    '- Các ý đi từ Nhận biết -> Thông hiểu -> Vận dụng -> Xử lí tình huống sư phạm; mỗi ý đơn trị (hoàn toàn Đúng hoặc hoàn toàn Sai), độc lập logic, KHÔNG phủ định chéo làm lộ đáp án (hệ thống chấm điểm tuyến tính đều theo số ý đúng).',
+    tfAnswersRule,
+    '- Trong "explanation", giải thích ngắn gọn từng ý theo từng dòng bắt đầu bằng "a) Đúng — ...", "b) Sai — ...", ... đến hết các ý của câu.',
   ];
 }
 
@@ -601,6 +664,12 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
     courseCode: params.courseCode,
     topic: params.topic,
   });
+  const isEducationPsych = isEducationPsychCourseContext({
+    courseName: params.courseName,
+    courseCode: params.courseCode,
+    topic: params.topic,
+  });
+  const tfSubSpec = resolveTrueFalseSubSpec(isEducationPsych, params.tfSubItemCount);
   const sanitizedParts = sanitizeEnglishParts(params.englishParts);
   const partsTotal = getEnglishPartsTotal(sanitizedParts);
   const resolvedFormat = resolveQuizFormatCounts({
@@ -637,7 +706,12 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
                 '- Phân bố ngẫu nhiên "correct_index" đều giữa 0, 1, 2, 3; KHÔNG ghi tiền tố "A. ", "B. ", "C. ", "D. " trong "options"; giải thích chi tiết trong "explanation".',
               ]
             : []),
-          ...(resolvedFormat.format !== 'mcq_only' ? getTrueFalseGdptRules() : []),
+          ...(resolvedFormat.format !== 'mcq_only'
+            ? getTrueFalseGdptRules({
+                isEducationPsych,
+                tfSubItemCount: params.tfSubItemCount,
+              })
+            : []),
           '- KHÔNG chèn thẻ trích dẫn nguồn dạng [cite...], [cite_start], [cite_end] vào câu hỏi, đoạn văn, phương án hay giải thích.',
         ];
 
@@ -647,9 +721,13 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
         ? `Hãy biên soạn đúng ${effectiveCount} câu hỏi trắc nghiệm khách quan (4 lựa chọn A, B, C, D, chỉ 1 đáp án đúng theo form Cambridge B1 Preliminary PET) gồm: ${englishBreakdown}.`
         : `Hãy biên soạn đúng ${effectiveCount} câu hỏi trắc nghiệm khách quan (4 lựa chọn A, B, C, D, chỉ 1 đáp án đúng) theo form Cambridge B1 Preliminary (PET).`
       : resolvedFormat.format === 'true_false_only'
-        ? `Hãy biên soạn đúng ${resolvedFormat.trueFalseCount} câu hỏi TRẮC NGHIỆM ĐÚNG / SAI (chuẩn GDPT 2025, mỗi câu gồm 1 câu dẫn ngữ cảnh và 4 ý độc lập a, b, c, d) bằng tiếng Việt học thuật chuẩn xác.`
+        ? `Hãy biên soạn đúng ${resolvedFormat.trueFalseCount} câu hỏi TRẮC NGHIỆM ĐÚNG / SAI (${
+            isEducationPsych
+              ? `chuẩn TLGD HNUE, mỗi câu gồm 1 tình huống/ngữ cảnh và ${tfSubSpec.rangeText}`
+              : 'chuẩn GDPT 2025, mỗi câu gồm 1 câu dẫn ngữ cảnh và 4 ý độc lập a, b, c, d'
+          }) bằng tiếng Việt học thuật chuẩn xác.`
         : resolvedFormat.format === 'mixed_gdpt_2025'
-          ? `Hãy biên soạn đề thi kết hợp chuẩn GDPT 2025 gồm ĐÚNG ${effectiveCount} CÂU theo thứ tự bắt buộc: trước tiên là ${resolvedFormat.mcqCount} câu Phần I ("question_type": "mcq" — 4 lựa chọn A, B, C, D), ngay sau đó là ${resolvedFormat.trueFalseCount} câu Phần II ("question_type": "true_false" — Đúng/Sai 4 ý a, b, c, d).`
+          ? `Hãy biên soạn đề thi kết hợp gồm ĐÚNG ${effectiveCount} CÂU theo thứ tự bắt buộc: trước tiên là ${resolvedFormat.mcqCount} câu Phần I ("question_type": "mcq" — 4 lựa chọn A, B, C, D), ngay sau đó là ${resolvedFormat.trueFalseCount} câu Phần II ("question_type": "true_false" — Đúng/Sai ${tfSubSpec.rangeText}).`
           : `Hãy biên soạn đúng ${effectiveCount} câu hỏi trắc nghiệm khách quan (4 lựa chọn A, B, C, D, chỉ 1 đáp án đúng, "question_type": "mcq") bằng tiếng Việt học thuật chuẩn xác.`;
 
   const lines = [
@@ -737,19 +815,36 @@ export function buildCopyPastePrompt(params: GenerateQuizParams): string {
     "difficulty": "easy"
   }`;
 
+  const isEducationPsych = isEducationPsychCourseContext({
+    courseName: params.courseName,
+    courseCode: params.courseCode,
+    topic: params.topic,
+  });
+  const tfSpec = resolveTrueFalseSubSpec(isEducationPsych, params.tfSubItemCount);
+  const sampleSubCount = tfSpec.fixedCount ?? 5;
+  const sampleOptsJson = Array.from(
+    { length: sampleSubCount },
+    (_, i) => `      "Mệnh đề ${getTrueFalseSubLabel(i)}"`,
+  ).join(',\n');
+  const sampleTfBoolsJson = Array.from(
+    { length: sampleSubCount },
+    (_, i) => i % 2 === 0,
+  ).join(', ');
+  const sampleExpLines = Array.from(
+    { length: sampleSubCount },
+    (_, i) => `${getTrueFalseSubLabel(i)}) ${i % 2 === 0 ? 'Đúng' : 'Sai'} — ...`,
+  ).join('\\n');
+
   const tfSampleBlock = `  {
     "question_type": "true_false",
     "passage": "",
     "content": "Cho bối cảnh / dữ kiện chung để xét tính Đúng hoặc Sai của từng nhận định sau:",
     "options": [
-      "Mệnh đề a (mức Nhận biết)",
-      "Mệnh đề b (mức Thông hiểu)",
-      "Mệnh đề c (mức Vận dụng)",
-      "Mệnh đề d (mức Vận dụng cao)"
+${sampleOptsJson}
     ],
     "correct_index": 0,
-    "tf_answers": [true, false, true, false],
-    "explanation": "a) Đúng — ...\\nb) Sai — ...\\nc) Đúng — ...\\nd) Sai — ...",
+    "tf_answers": [${sampleTfBoolsJson}],
+    "explanation": "${sampleExpLines}",
     "difficulty": "medium"
   }`;
 
@@ -1144,13 +1239,6 @@ export function parseQuestionsFromRawJson(raw: string): DraftQuestion[] {
     const rawOptions = Array.isArray(obj.options)
       ? obj.options.map((o) => stripCitationTags(String(o)).trim())
       : [];
-    while (rawOptions.length < 4) rawOptions.push(`Phương án ${rawOptions.length + 1}`);
-    const options: [string, string, string, string] = [
-      stripOptionPrefix(rawOptions[0]),
-      stripOptionPrefix(rawOptions[1]),
-      stripOptionPrefix(rawOptions[2]),
-      stripOptionPrefix(rawOptions[3]),
-    ];
 
     const rawTf = Array.isArray(obj.tf_answers)
       ? obj.tf_answers
@@ -1161,9 +1249,16 @@ export function parseQuestionsFromRawJson(raw: string): DraftQuestion[] {
     const questionType: QuestionType =
       rawType === 'true_false' || rawType === 'tf' || rawTf !== null ? 'true_false' : 'mcq';
 
+    let options: string[];
     let tfAnswers: TrueFalseBooleanTuple | undefined;
     if (questionType === 'true_false') {
-      const normalized = [0, 1, 2, 3].map((i) => {
+      const cleanedSubs = rawOptions.slice(0, TRUE_FALSE_MAX_SUB_ITEMS).map(stripOptionPrefix);
+      const minCount = cleanedSubs.length === 0 ? 4 : TRUE_FALSE_MIN_SUB_ITEMS;
+      while (cleanedSubs.length < minCount) {
+        cleanedSubs.push(`Nhận định ${getTrueFalseSubLabel(cleanedSubs.length)})`);
+      }
+      options = cleanedSubs;
+      tfAnswers = options.map((_, i) => {
         const val = rawTf?.[i];
         if (typeof val === 'boolean') return val;
         if (typeof val === 'number') return val !== 0;
@@ -1173,7 +1268,15 @@ export function parseQuestionsFromRawJson(raw: string): DraftQuestion[] {
         }
         return i % 2 === 0;
       });
-      tfAnswers = normalized as TrueFalseBooleanTuple;
+    } else {
+      const paddedMcq = [...rawOptions];
+      while (paddedMcq.length < 4) paddedMcq.push(`Phương án ${paddedMcq.length + 1}`);
+      options = [
+        stripOptionPrefix(paddedMcq[0]),
+        stripOptionPrefix(paddedMcq[1]),
+        stripOptionPrefix(paddedMcq[2]),
+        stripOptionPrefix(paddedMcq[3]),
+      ];
     }
 
     let correctIdx = Number(obj.correct_index ?? obj.correctIndex ?? 0);
@@ -1200,7 +1303,7 @@ export function parseQuestionsFromRawJson(raw: string): DraftQuestion[] {
 }
 
 function stripOptionPrefix(text: string): string {
-  return text.replace(/^[A-Da-d][.)]\s+/, '').trim();
+  return text.replace(/^[A-Ja-j][.)]\s+/, '').trim();
 }
 
 const GEMINI_RESPONSE_SCHEMA = {
