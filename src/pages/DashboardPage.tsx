@@ -1731,8 +1731,8 @@ export const DashboardPage: React.FC = () => {
                     </div>
                   )}
 
-                  <div className="print:break-inside-avoid">
-                    <div className="mb-1.5">
+                  <div className={isTrueFalseQuestion(q) && q.options.length >= 6 ? undefined : 'print:break-inside-avoid'}>
+                    <div className="mb-1.5 print:break-inside-avoid print:break-after-avoid">
                       <strong className="cambridge-label mr-1.5">Câu {idx + 1}:</strong>
                       <MathChemRenderer
                         content={q.content}
@@ -1741,37 +1741,23 @@ export const DashboardPage: React.FC = () => {
                       />
                     </div>
                     {isTrueFalseQuestion(q) ? (
-                      <table className="mt-1.5 w-full border-collapse border border-black text-[10.5pt]">
-                        <thead>
-                          <tr className="bg-black/5">
-                            <th className="border border-black px-2 py-1 text-left font-bold">
-                              Mệnh đề / Nhận định
-                            </th>
-                            <th className="w-16 border border-black px-2 py-1 text-center font-bold">
-                              Đúng
-                            </th>
-                            <th className="w-16 border border-black px-2 py-1 text-center font-bold">
-                              Sai
-                            </th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {q.options.map((opt, optIdx) => (
-                            <tr key={optIdx}>
-                              <td className="border border-black px-2 py-1.5 align-top">
-                                <strong className="mr-1">{getTrueFalseSubLabel(optIdx)})</strong>
-                                <MathChemRenderer content={opt} inline />
-                              </td>
-                              <td className="border border-black px-2 py-1.5 text-center align-middle">
-                                ☐
-                              </td>
-                              <td className="border border-black px-2 py-1.5 text-center align-middle">
-                                ☐
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
+                      <div className="mt-1.5 space-y-1.5 pl-4 text-[10.5pt]">
+                        {q.options.map((opt, optIdx) => (
+                          <div
+                            key={optIdx}
+                            className="flex items-start gap-2 print:break-inside-avoid"
+                          >
+                            <span
+                              aria-hidden="true"
+                              className="mt-[3px] inline-block h-3.5 w-3.5 shrink-0 border border-black"
+                            />
+                            <strong className="shrink-0">{getTrueFalseSubLabel(optIdx)})</strong>
+                            <div className="min-w-0 flex-1">
+                              <MathChemRenderer content={opt} inline />
+                            </div>
+                          </div>
+                        ))}
+                      </div>
                     ) : (
                       <div className="grid grid-cols-2 gap-x-6 gap-y-1 pl-4">
                         {q.options.map((opt, optIdx) => (

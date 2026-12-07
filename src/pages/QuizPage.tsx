@@ -1770,47 +1770,22 @@ export const QuizPage: React.FC = () => {
                 </div>
               ) : null;
 
-            const allowTableSplit = isTf && q.options.length > 8;
+            const allowListSplit = isTf && q.options.length >= 6;
 
-            const questionNode = (
-              <div className={allowTableSplit ? undefined : 'print:break-inside-avoid'}>
-                {isSingleQuestionPassage ? (
-                  <div
-                    className={`mb-1.5 ${
-                      allowTableSplit
-                        ? 'print:break-inside-avoid print:break-after-avoid'
-                        : ''
-                    }`}
-                  >
-                    {showNumberLabel && (
-                      <div className="mb-1 print:break-inside-avoid print:break-after-avoid">
-                        <strong className="cambridge-label">Câu {idx + 1}:</strong>
-                      </div>
-                    )}
-                    <div className="mb-1.5 border border-black/50 px-2.5 py-2 print:break-inside-avoid print:break-after-avoid">
-                      <div className="cambridge-reading">
-                        <MathChemRenderer content={trimmedPassage} />
-                      </div>
-                    </div>
-                    {cleanContent.trim() && (
-                      <div className="print:break-inside-avoid print:break-after-avoid">
-                        <MathChemRenderer
-                          content={cleanContent}
-                          inline
-                          className="cambridge-question-text"
-                        />
-                      </div>
-                    )}
+            const stemNode = isSingleQuestionPassage ? (
+              <div className="mb-1.5 print:break-inside-avoid print:break-after-avoid">
+                {showNumberLabel && (
+                  <div className="mb-1 print:break-inside-avoid print:break-after-avoid">
+                    <strong className="cambridge-label">Câu {idx + 1}:</strong>
                   </div>
-                ) : (
-                  <div
-                    className={`mb-1.5 print:break-inside-avoid ${
-                      allowTableSplit ? 'print:break-after-avoid' : ''
-                    }`}
-                  >
-                    {showNumberLabel && (
-                      <strong className="cambridge-label mr-1.5">Câu {idx + 1}:</strong>
-                    )}
+                )}
+                <div className="mb-1.5 border border-black/50 px-2.5 py-2 print:break-inside-avoid print:break-after-avoid">
+                  <div className="cambridge-reading">
+                    <MathChemRenderer content={trimmedPassage} />
+                  </div>
+                </div>
+                {cleanContent.trim() && (
+                  <div className="print:break-inside-avoid print:break-after-avoid">
                     <MathChemRenderer
                       content={cleanContent}
                       inline
@@ -1818,43 +1793,77 @@ export const QuizPage: React.FC = () => {
                     />
                   </div>
                 )}
+              </div>
+            ) : (
+              <div className="mb-1.5 print:break-inside-avoid print:break-after-avoid">
+                {showNumberLabel && (
+                  <strong className="cambridge-label mr-1.5">Câu {idx + 1}:</strong>
+                )}
+                <MathChemRenderer
+                  content={cleanContent}
+                  inline
+                  className="cambridge-question-text"
+                />
+              </div>
+            );
+
+            const renderTfOptionRow = (opt: string, optIdx: number) => (
+              <div
+                key={optIdx}
+                className="flex items-start gap-2 print:break-inside-avoid"
+              >
+                <span
+                  aria-hidden="true"
+                  className="mt-[3px] inline-block h-3.5 w-3.5 shrink-0 border border-black"
+                />
+                <strong className="shrink-0">{getTrueFalseSubLabel(optIdx)})</strong>
+                <div className="min-w-0 flex-1">
+                  <MathChemRenderer content={opt} inline />
+                </div>
+              </div>
+            );
+
+            if (allowListSplit) {
+              const firstOpt = q.options[0];
+              const restOpts = q.options.slice(1);
+              return (
+                <div key={q.id}>
+                  {isSharedPassage && isLongPassage && (
+                    <div className="mb-3 space-y-3">
+                      {partHeaderNode}
+                      {passageNode}
+                    </div>
+                  )}
+                  <div className="print:break-inside-avoid">
+                    {!(isSharedPassage && isLongPassage) && (partHeaderNode || passageNode) && (
+                      <div className="mb-3 space-y-3">
+                        {partHeaderNode}
+                        {passageNode}
+                      </div>
+                    )}
+                    {stemNode}
+                    {firstOpt !== undefined && (
+                      <div className="mt-1.5 pl-4 text-[10.5pt]">
+                        {renderTfOptionRow(firstOpt, 0)}
+                      </div>
+                    )}
+                  </div>
+                  {restOpts.length > 0 && (
+                    <div className="mt-1.5 space-y-1.5 pl-4 text-[10.5pt]">
+                      {restOpts.map((opt, idxOffset) => renderTfOptionRow(opt, idxOffset + 1))}
+                    </div>
+                  )}
+                </div>
+              );
+            }
+
+            const questionNode = (
+              <div className="print:break-inside-avoid">
+                {stemNode}
                 {isTf ? (
-                  <table className="mt-1.5 w-full table-fixed border-collapse border border-black text-[10.5pt]">
-                    <colgroup>
-                      <col />
-                      <col className="w-16" />
-                      <col className="w-16" />
-                    </colgroup>
-                    <thead className={allowTableSplit ? 'print:break-after-avoid' : undefined}>
-                      <tr className="bg-black/5 print:break-inside-avoid">
-                        <th className="border border-black px-2 py-1 text-left font-bold">
-                          Mệnh đề / Nhận định
-                        </th>
-                        <th className="w-16 border border-black px-2 py-1 text-center font-bold">
-                          Đúng
-                        </th>
-                        <th className="w-16 border border-black px-2 py-1 text-center font-bold">
-                          Sai
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {q.options.map((opt, optIdx) => (
-                        <tr key={optIdx} className="print:break-inside-avoid">
-                          <td className="border border-black px-2 py-1.5 align-top">
-                            <strong className="mr-1">{getTrueFalseSubLabel(optIdx)})</strong>
-                            <MathChemRenderer content={opt} inline />
-                          </td>
-                          <td className="border border-black px-2 py-1.5 text-center align-middle">
-                            ☐
-                          </td>
-                          <td className="border border-black px-2 py-1.5 text-center align-middle">
-                            ☐
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                  <div className="mt-1.5 space-y-1.5 pl-4 text-[10.5pt]">
+                    {q.options.map((opt, optIdx) => renderTfOptionRow(opt, optIdx))}
+                  </div>
                 ) : (
                   <div className="grid grid-cols-2 gap-x-6 gap-y-1 pl-4">
                     {q.options.map((opt, optIdx) => (
@@ -1875,7 +1884,7 @@ export const QuizPage: React.FC = () => {
               </div>
             );
 
-            if (hasPartHeader && !allowTableSplit && !(isSharedPassage && isLongPassage)) {
+            if (hasPartHeader && !(isSharedPassage && isLongPassage)) {
               return (
                 <div key={q.id} className="space-y-3 print:break-inside-avoid">
                   {partHeaderNode}
