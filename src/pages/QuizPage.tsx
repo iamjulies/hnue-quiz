@@ -50,6 +50,7 @@ import { isEnglishQuizContext, isMatrixCourseContext } from '../lib/ai';
 import { printWithKatexReady, sanitizeFileTitle } from '../lib/print';
 import {
   computePartScalePoints,
+  computePartScalePointsFromQuestions,
   createEmptyTrueFalseSelection,
   evaluateQuestionResult,
   formatPoints,
@@ -887,8 +888,13 @@ export const QuizPage: React.FC = () => {
     [sessionQuestions, answers, tfAnswers, isEducationPsychQuiz],
   );
   const sessionPartPoints = useMemo(
-    () => computePartScalePoints(scoreSummary.mcqCount, scoreSummary.tfCount),
-    [scoreSummary.mcqCount, scoreSummary.tfCount],
+    () =>
+      computePartScalePoints(
+        scoreSummary.mcqCount,
+        scoreSummary.tfCount,
+        scoreSummary.tfTotalSubCount,
+      ),
+    [scoreSummary.mcqCount, scoreSummary.tfCount, scoreSummary.tfTotalSubCount],
   );
 
   const correctCount = scoreSummary.fullCorrectCount;
@@ -943,8 +949,8 @@ export const QuizPage: React.FC = () => {
     [rawQuestions],
   );
   const printPartPoints = useMemo(
-    () => computePartScalePoints(rawMcqCount, rawTfCount),
-    [rawMcqCount, rawTfCount],
+    () => computePartScalePointsFromQuestions(rawQuestions),
+    [rawQuestions],
   );
   const printOrderedQuestions = useMemo(
     () => orderPoolByPartAndShuffle(rawQuestions, false, { isEnglish: isCambridgeExam }),

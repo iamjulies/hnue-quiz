@@ -2517,7 +2517,9 @@ export const OmrScanPage: React.FC = () => {
 
               {gradingSummary.hasTrueFalse && (
                 <p className="mt-2 text-xs font-semibold text-indigo-700 dark:text-indigo-300">
-                  Quy đổi GDPT 2025 (Đ/S = 4× MCQ):{' '}
+                  {gradingSummary.usesLinearTrueFalse
+                    ? 'Quy đổi tuyến tính (1 trọng số / 1 ý Đ/S = 1 câu MCQ): '
+                    : 'Quy đổi GDPT 2025 (Đ/S 4 ý = 4× MCQ): '}
                   <strong>
                     {gradingSummary.totalEarnedWeight}/{gradingSummary.totalMaxWeight}
                   </strong>{' '}

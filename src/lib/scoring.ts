@@ -44,8 +44,15 @@ export function isTrueFalseQuestion(question: Pick<Question, 'question_type'>): 
   return getQuestionType(question) === 'true_false';
 }
 
-export function getQuestionMaxWeight(question: Pick<Question, 'question_type'>): number {
-  return isTrueFalseQuestion(question) ? TRUE_FALSE_QUESTION_WEIGHT : MCQ_QUESTION_WEIGHT;
+export function getQuestionMaxWeight(
+  question: Pick<Question, 'question_type'> & {
+    options?: string[] | null;
+    tf_answers?: boolean[] | null;
+  },
+): number {
+  return isTrueFalseQuestion(question)
+    ? getTrueFalseSubCount(question)
+    : MCQ_QUESTION_WEIGHT;
 }
 
 export function getTrueFalseSubCount(question: {
@@ -143,6 +150,7 @@ export function evaluateQuestionResult(
       }
     }
 
+    const maxWeight = totalSubCount;
     const usesLinearTrueFalse =
       totalSubCount !== 4 || Boolean(options?.linearTrueFalse || options?.isEducationPsych);
     const earnedRatio = usesLinearTrueFalse
@@ -150,10 +158,12 @@ export function evaluateQuestionResult(
         ? Number((matched / totalSubCount).toFixed(4))
         : 0
       : getTrueFalseRatioByCorrectCount(matched);
-    const earnedWeight = Number((earnedRatio * TRUE_FALSE_QUESTION_WEIGHT).toFixed(2));
+    const earnedWeight = usesLinearTrueFalse
+      ? matched
+      : Number((earnedRatio * maxWeight).toFixed(2));
     return {
       questionType: 'true_false',
-      maxWeight: TRUE_FALSE_QUESTION_WEIGHT,
+      maxWeight,
       matchedSubCount: matched,
       totalSubCount,
       earnedRatio,
@@ -279,26 +289,57 @@ export function formatTrueFalseKeySummary(
     .join(compact ? ' ' : ' • ');
 }
 
-/** Computes out-of-10 points allocated to Part I (MCQ) and Part II (True/False) using the 4:1 weighting. */
+/**
+ * Computes out-of-10 points allocated to Part I (MCQ) and Part II (True/False).
+ * Each MCQ item has weight 1 and each True/False question has weight equal to its number of sub-statements
+ * (e.g. 4 for standard THPT, 5..10 for expanded True/False). When `tfTotalWeight` is omitted, falls back
+ * to `tfCount * TRUE_FALSE_QUESTION_WEIGHT` (4 per question).
+ */
 export function computePartScalePoints(
   mcqCount: number,
   tfCount: number,
+  tfTotalWeight?: number,
 ): { part1Points: number; part2Points: number } {
-  const totalWeight = mcqCount * MCQ_QUESTION_WEIGHT + tfCount * TRUE_FALSE_QUESTION_WEIGHT;
+  const part1Weight = Math.max(0, mcqCount) * MCQ_QUESTION_WEIGHT;
+  const part2Weight =
+    tfTotalWeight !== undefined
+      ? Math.max(0, tfTotalWeight)
+      : Math.max(0, tfCount) * TRUE_FALSE_QUESTION_WEIGHT;
+  const totalWeight = part1Weight + part2Weight;
   if (totalWeight <= 0) {
     return { part1Points: 0, part2Points: 0 };
   }
-  if (mcqCount > 0 && tfCount > 0) {
-    const part1Points = Number(
-      (((mcqCount * MCQ_QUESTION_WEIGHT) / totalWeight) * 10).toFixed(2),
-    );
+  if (part1Weight > 0 && part2Weight > 0) {
+    const part1Points = Number(((part1Weight / totalWeight) * 10).toFixed(2));
     const part2Points = Number((10 - part1Points).toFixed(2));
     return { part1Points, part2Points };
   }
-  if (mcqCount > 0) {
+  if (part1Weight > 0) {
     return { part1Points: 10, part2Points: 0 };
   }
   return { part1Points: 0, part2Points: 10 };
+}
+
+export function computePartScalePointsFromQuestions(
+  questions: Array<
+    Pick<Question, 'question_type'> & {
+      options?: string[] | null;
+      tf_answers?: boolean[] | null;
+    }
+  >,
+): { part1Points: number; part2Points: number } {
+  let mcqCount = 0;
+  let tfCount = 0;
+  let tfTotalWeight = 0;
+  for (const q of questions) {
+    if (isTrueFalseQuestion(q)) {
+      tfCount += 1;
+      tfTotalWeight += getQuestionMaxWeight(q);
+    } else {
+      mcqCount += 1;
+    }
+  }
+  return computePartScalePoints(mcqCount, tfCount, tfTotalWeight);
 }
 
 /** Formats decimal points in Vietnamese style without trailing zeroes (e.g. 6, 4, 5,5). */

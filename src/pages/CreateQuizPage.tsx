@@ -1862,12 +1862,12 @@ export const CreateQuizPage: React.FC = () => {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-extrabold text-slate-800 dark:text-slate-200">
                       {isEducationPsychCourse
-                        ? 'Cấu trúc đề Tâm lí học giáo dục (trọng số 4 : 1)'
+                        ? 'Cấu trúc đề Tâm lí học giáo dục (mỗi ý Đ/S = 1 trọng số)'
                         : 'Cấu trúc dạng câu hỏi (chuẩn GDPT 2025 • trọng số 4 : 1)'}
                     </span>
                     <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                       {isEducationPsychCourse
-                        ? 'Câu Đúng/Sai 4–10 ý (chấm tuyến tính đều theo số ý đúng)'
+                        ? 'Câu Đúng/Sai 4–10 ý (mỗi ý đúng = 1 điểm trọng số)'
                         : '1 câu Đúng/Sai = 4× trọng số 1 câu 4 lựa chọn'}
                     </span>
                   </div>
