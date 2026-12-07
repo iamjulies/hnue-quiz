@@ -45,10 +45,15 @@ import {
 import { getCourseColor } from '../lib/courseColors';
 import { aggregateRatingsByQuiz } from '../lib/ratings';
 import { normalizeVietnamese } from '../lib/vietnamese';
-import type { Course, Quiz } from '../types/database';
+import type { Course, Difficulty, Quiz } from '../types/database';
 import { CourseCard } from '../components/CourseCard';
 import { MathChemRenderer } from '../components/MathChemRenderer';
 import { GuestNoticeBanner } from '../components/GuestNoticeBanner';
+import {
+  normalizeQuizDifficulty,
+  QUIZ_DIFFICULTY_OPTIONS,
+  QuizDifficultyBadge,
+} from '../components/QuizDifficultyBadge';
 import { QuizQrModal } from '../components/QuizQrModal';
 
 interface CoursesQuizzesCachePayload {
@@ -75,6 +80,7 @@ export const CoursesPage: React.FC = () => {
   const [quizzes, setQuizzes] = useState<Quiz[]>(() => initialQuizzesCache?.data.quizzes ?? []);
   const [selectedCategory, setSelectedCategory] = useState<string>('Tất cả');
   const [selectedCourseId, setSelectedCourseId] = useState<string>(courseId || 'all');
+  const [selectedDifficulty, setSelectedDifficulty] = useState<'all' | Difficulty>('all');
   const [query, setQuery] = useState(searchParams.get('q') || '');
   const [onlyMine, setOnlyMine] = useState(false);
   const [onlyFollowing, setOnlyFollowing] = useState(false);
@@ -216,6 +222,12 @@ export const CoursesPage: React.FC = () => {
     const list = quizzes.filter((quiz) => {
       if (selectedCategory !== 'Tất cả' && quiz.course?.category !== selectedCategory) return false;
       if (selectedCourseId !== 'all' && quiz.course_id !== selectedCourseId) return false;
+      if (
+        selectedDifficulty !== 'all' &&
+        normalizeQuizDifficulty(quiz.difficulty) !== selectedDifficulty
+      ) {
+        return false;
+      }
       if (onlyMine && quiz.author_id !== user?.id) return false;
       if (onlyFollowing && (!quiz.author_id || !followingIds.has(quiz.author_id))) return false;
       if (onlyBookmarked && !bookmarkedIds.has(quiz.id)) return false;
@@ -242,6 +254,7 @@ export const CoursesPage: React.FC = () => {
     quizzes,
     selectedCategory,
     selectedCourseId,
+    selectedDifficulty,
     onlyMine,
     onlyFollowing,
     onlyBookmarked,
@@ -561,10 +574,23 @@ export const CoursesPage: React.FC = () => {
             ))}
           </select>
           <select
+            value={selectedDifficulty}
+            onChange={(e) => setSelectedDifficulty(e.target.value as 'all' | Difficulty)}
+            aria-label="Lọc theo độ khó"
+            className="w-full min-w-0 max-w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none sm:w-auto dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
+          >
+            <option value="all">Tất cả mức độ</option>
+            {QUIZ_DIFFICULTY_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+          <select
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as 'newest' | 'highest_rated')}
             aria-label="Sắp xếp bộ đề"
-            className="min-w-0 max-w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
+            className="w-full min-w-0 max-w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none sm:w-auto dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
           >
             <option value="newest">Mới nhất</option>
             <option value="highest_rated">Đánh giá cao nhất</option>
@@ -651,7 +677,8 @@ export const CoursesPage: React.FC = () => {
                     >
                       {quiz.course?.name || 'Học phần chung'}
                     </span>
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <QuizDifficultyBadge difficulty={quiz.difficulty} />
                       {quiz.visibility === 'private' && (
                         <span className="rounded-lg bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
                           Riêng tư

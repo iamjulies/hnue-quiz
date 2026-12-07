@@ -60,6 +60,7 @@ import {
 } from '../lib/scoring';
 import type { Attempt, Question, Quiz } from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
+import { QuizDifficultyBadge } from '../components/QuizDifficultyBadge';
 import { FollowListModal } from '../components/FollowListModal';
 import { SettingsModal } from '../components/SettingsModal';
 import { StudyOverviewCards, StudyTrendAndCourses } from '../components/StudyStatsSection';
@@ -1520,6 +1521,7 @@ export const DashboardPage: React.FC = () => {
                         <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
                           Mã: {q.share_code}
                         </span>
+                        <QuizDifficultyBadge difficulty={q.difficulty} compact />
                       </div>
                       <button
                         type="button"
@@ -1598,6 +1600,7 @@ export const DashboardPage: React.FC = () => {
                       <span className="font-bold text-emerald-600 dark:text-emerald-400">
                         Mã: {q.share_code}
                       </span>
+                      <QuizDifficultyBadge difficulty={q.difficulty} compact />
                       <span className="text-slate-400">• {q.question_count ?? 0} câu</span>
                       <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                         {q.visibility === 'public'

@@ -72,6 +72,7 @@ import type {
   TrueFalseSelectionTuple,
 } from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
+import { QuizDifficultyBadge } from '../components/QuizDifficultyBadge';
 import {
   HighlightableContent,
   mergeHighlightIntervals,
@@ -1329,6 +1330,7 @@ export const QuizPage: React.FC = () => {
                 <span className="rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
                   Mã chia sẻ: {quiz.share_code}
                 </span>
+                <QuizDifficultyBadge difficulty={quiz.difficulty} />
               </div>
               <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white sm:text-3xl">
                 {quiz.title}

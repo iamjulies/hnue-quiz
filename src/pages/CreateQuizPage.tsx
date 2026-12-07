@@ -70,6 +70,11 @@ import type {
   Visibility,
 } from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
+import {
+  inferQuizDifficultyFromPromptMatrix,
+  normalizeQuizDifficulty,
+  QUIZ_DIFFICULTY_OPTIONS,
+} from '../components/QuizDifficultyBadge';
 
 const MAX_FILES = 5;
 const MAX_FILE_SIZE_BYTES = 8 * 1024 * 1024; // 8MB / tệp
@@ -92,6 +97,7 @@ interface CreatePrefs {
   tfQuestionCount: number;
   tfSubItemCount: TrueFalseSubItemOption;
   difficulty: 'mixed' | Difficulty;
+  quizDifficulty: Difficulty;
   visibility: Visibility;
   shuffleQuestions: boolean;
   shuffleOptions: boolean;
@@ -122,6 +128,7 @@ const DEFAULT_CREATE_PREFS: CreatePrefs = {
   tfQuestionCount: 4,
   tfSubItemCount: 4,
   difficulty: 'mixed',
+  quizDifficulty: 'medium',
   visibility: 'public',
   shuffleQuestions: true,
   shuffleOptions: true,
@@ -213,6 +220,9 @@ function loadCreatePrefs(): CreatePrefs {
         : DEFAULT_CREATE_PREFS.tfQuestionCount,
     tfSubItemCount: validTfSubItemCount,
     difficulty: validDiff,
+    quizDifficulty: raw.quizDifficulty
+      ? normalizeQuizDifficulty(raw.quizDifficulty)
+      : DEFAULT_CREATE_PREFS.quizDifficulty,
     visibility: validVisibility,
     shuffleQuestions:
       typeof raw.shuffleQuestions === 'boolean'
@@ -342,6 +352,7 @@ export const CreateQuizPage: React.FC = () => {
     initialPrefs.tfSubItemCount,
   );
   const [difficulty, setDifficulty] = useState<'mixed' | Difficulty>(initialPrefs.difficulty);
+  const [quizDifficulty, setQuizDifficulty] = useState<Difficulty>(initialPrefs.quizDifficulty);
   const [sourceText, setSourceText] = useState(initialDraft.sourceText);
   const [uploadedFiles, setUploadedFiles] = useState<UploadedFileItem[]>([]);
   const [generating, setGenerating] = useState(false);
@@ -402,6 +413,7 @@ export const CreateQuizPage: React.FC = () => {
       setTfQuestionCount(prefs.tfQuestionCount);
       setTfSubItemCount(prefs.tfSubItemCount);
       setDifficulty(prefs.difficulty);
+      setQuizDifficulty(prefs.quizDifficulty);
       setTitle(draft.title);
       setDescription(draft.description);
       setTopic(draft.topic);
@@ -425,6 +437,7 @@ export const CreateQuizPage: React.FC = () => {
       tfQuestionCount,
       tfSubItemCount,
       difficulty,
+      quizDifficulty,
       visibility,
       shuffleQuestions,
       shuffleOptions,
@@ -441,6 +454,7 @@ export const CreateQuizPage: React.FC = () => {
     tfQuestionCount,
     tfSubItemCount,
     difficulty,
+    quizDifficulty,
     visibility,
     shuffleQuestions,
     shuffleOptions,
@@ -657,6 +671,7 @@ export const CreateQuizPage: React.FC = () => {
         setDescription(q.description);
         setCourseId(q.course_id || '');
         setVisibility(q.visibility);
+        setQuizDifficulty(normalizeQuizDifficulty(q.difficulty));
         setTimeLimit(q.time_limit_minutes);
         setShuffleQuestions(q.shuffle_questions);
         setShuffleOptions(q.shuffle_options);
@@ -1198,6 +1213,7 @@ export const CreateQuizPage: React.FC = () => {
             title: cleanTitle,
             description: cleanDescription,
             visibility,
+            difficulty: quizDifficulty,
             time_limit_minutes: timeLimit,
             shuffle_questions: shuffleQuestions,
             shuffle_options: shuffleOptions,
@@ -1216,6 +1232,7 @@ export const CreateQuizPage: React.FC = () => {
             description: cleanDescription,
             author_id: user.id,
             visibility,
+            difficulty: quizDifficulty,
             share_code: makeShareCode(),
             time_limit_minutes: timeLimit,
             shuffle_questions: shuffleQuestions,
@@ -1675,6 +1692,38 @@ export const CreateQuizPage: React.FC = () => {
             Đảo đáp án A/B/C/D khi thi
           </label>
         </div>
+
+        <div className="min-w-0 border-t border-slate-100 pt-3 sm:col-span-12 dark:border-slate-800">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                Mức độ bộ đề:
+              </span>
+              <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                (Tự gợi ý theo ma trận AI/Prompt hoặc chọn thủ công)
+              </span>
+            </div>
+            <div className="grid w-full grid-cols-3 gap-2 sm:w-auto sm:min-w-[300px]">
+              {QUIZ_DIFFICULTY_OPTIONS.map((opt) => {
+                const active = quizDifficulty === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => setQuizDifficulty(opt.value)}
+                    className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                      active
+                        ? opt.activeCls
+                        : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
       </div>
 
       {!isEditing && (
@@ -1793,7 +1842,11 @@ export const CreateQuizPage: React.FC = () => {
                 )}
                 <select
                   value={difficulty}
-                  onChange={(e) => setDifficulty(e.target.value as 'mixed' | Difficulty)}
+                  onChange={(e) => {
+                    const nextDiff = e.target.value as 'mixed' | Difficulty;
+                    setDifficulty(nextDiff);
+                    setQuizDifficulty(inferQuizDifficultyFromPromptMatrix(nextDiff));
+                  }}
                   className="w-full min-w-0 max-w-full self-start rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
                 >
                   {DIFFICULTY_OPTIONS.map((opt) => (

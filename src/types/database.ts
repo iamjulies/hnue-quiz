@@ -57,6 +57,7 @@ export interface Quiz {
   shuffle_questions: boolean;
   shuffle_options: boolean;
   source_type: SourceType;
+  difficulty?: Difficulty;
   is_official: boolean;
   created_at: string;
   updated_at: string;

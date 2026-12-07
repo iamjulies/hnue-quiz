@@ -42,6 +42,7 @@ import { normalizeVietnamese } from '../lib/vietnamese';
 import type { Course, Quiz } from '../types/database';
 import { CourseCard } from '../components/CourseCard';
 import { MathChemRenderer } from '../components/MathChemRenderer';
+import { QuizDifficultyBadge } from '../components/QuizDifficultyBadge';
 
 const HOME_QUIZZES_CACHE_KEY = 'quizzes:home';
 
@@ -474,6 +475,7 @@ export const HomePage: React.FC = () => {
                     <span className="rounded-lg bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
                       Mã: {quiz.share_code}
                     </span>
+                    <QuizDifficultyBadge difficulty={quiz.difficulty} />
                   </div>
                   <button
                     type="button"
