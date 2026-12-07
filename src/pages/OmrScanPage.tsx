@@ -51,12 +51,12 @@ import {
   createEmptyTrueFalseSelection,
   evaluateQuestionResult,
   getNormalizedTrueFalseAnswers,
+  getTrueFalseSubLabel,
   isEducationPsychCourseContext,
   isTrueFalseQuestion,
   normalizeTrueFalseSelection,
   orderQuestionsByPartAndShuffle,
   summarizeSessionResults,
-  TRUE_FALSE_SUB_LABELS,
 } from '../lib/scoring';
 import type { Question, Quiz, TrueFalseSelectionTuple } from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
@@ -160,10 +160,12 @@ interface RecentOmrAttemptMeta {
 function formatTfSelectionBadge(
   picked: TrueFalseSelectionTuple,
   isEnglish: boolean,
+  subCount = picked.length || 4,
 ): string {
   const tLbl = isEnglish ? 'T' : 'Đ';
   const fLbl = isEnglish ? 'F' : 'S';
-  return TRUE_FALSE_SUB_LABELS.map((lbl, idx) => {
+  return Array.from({ length: subCount }, (_, idx) => {
+    const lbl = getTrueFalseSubLabel(idx);
     const val = picked[idx];
     return `${lbl})${val === true ? tLbl : val === false ? fLbl : '—'}`;
   }).join(' ');
@@ -176,6 +178,7 @@ function splitQuestionsForOmr(
   orderedQuestions: Question[];
   mcqCount: number;
   tfCount: number;
+  tfStatementCounts: number[];
 } {
   const isEnglish = quizContext
     ? isEnglishQuizContext({
@@ -191,15 +194,20 @@ function splitQuestionsForOmr(
   const tf = ordered
     .filter((q) => isTrueFalseQuestion(q))
     .slice(0, OMR_MAX_TF_QUESTIONS);
+  const tfStatementCounts = tf.map((q) => Math.max(2, Math.min(10, q.options.length)));
   return {
     orderedQuestions: [...mcq, ...tf],
     mcqCount: mcq.length,
     tfCount: tf.length,
+    tfStatementCounts,
   };
 }
 
-function encodeTfTupleFingerprint(raw?: (boolean | null)[] | null): string {
-  const norm = normalizeTrueFalseSelection(raw);
+function encodeTfTupleFingerprint(
+  raw?: (boolean | null)[] | null,
+  subCount?: number,
+): string {
+  const norm = normalizeTrueFalseSelection(raw, subCount);
   return norm.map((v) => (v === true ? 'T' : v === false ? 'F' : '-')).join('');
 }
 
@@ -213,7 +221,7 @@ function buildOmrAnswerFingerprint(
     .map((q, idx) => {
       const qNum = idx + 1;
       if (isTrueFalseQuestion(q)) {
-        return `TF(${encodeTfTupleFingerprint(tfAnswersByQuestionNumber[qNum])})`;
+        return `TF(${encodeTfTupleFingerprint(tfAnswersByQuestionNumber[qNum], q.options.length)})`;
       }
       const val = answersByQuestionNumber[qNum];
       return val === null || val === undefined ? '-' : String(val);
@@ -235,7 +243,7 @@ function buildFingerprintFromAnswerPairs(
     .map((q) => {
       const entry = byQid.get(q.id);
       if (isTrueFalseQuestion(q)) {
-        return `TF(${encodeTfTupleFingerprint(entry?.tf_selected)})`;
+        return `TF(${encodeTfTupleFingerprint(entry?.tf_selected, q.options.length)})`;
       }
       const val = entry?.selected_index;
       return val === null || val === undefined ? '-' : String(val);
@@ -468,15 +476,6 @@ export const OmrScanPage: React.FC = () => {
         }
         const loadedQuiz = qRes.data as Quiz;
         const loadedQuestions = (qsRes.data as Question[]) ?? [];
-        if (loadedQuestions.some((q) => isTrueFalseQuestion(q) && q.options.length > 4)) {
-          setSelectedQuiz(null);
-          setQuestions([]);
-          setPrintQrUrl('');
-          setQuizLoadError(
-            'Phiếu tô OMR chỉ hỗ trợ câu Đúng/Sai tối đa 4 ý (a–d). Bộ đề này có câu Đúng/Sai nhiều hơn 4 ý nên vui lòng làm trực tiếp trên web hoặc xuất PDF.',
-          );
-          return null;
-        }
         setSelectedQuiz(loadedQuiz);
         setQuestions(loadedQuestions);
         setPrintQrUrl('');
@@ -613,6 +612,7 @@ export const OmrScanPage: React.FC = () => {
         knownTotalQuestions: currentSplit ? currentSplit.orderedQuestions.length : undefined,
         knownMcqCount: currentSplit ? currentSplit.mcqCount : undefined,
         knownTfCount: currentSplit ? currentSplit.tfCount : undefined,
+        knownTfStatementCounts: currentSplit ? currentSplit.tfStatementCounts : undefined,
         enableLocalRefinement,
       });
 
@@ -628,7 +628,7 @@ export const OmrScanPage: React.FC = () => {
             activeQuestions = loaded.questions;
           }
         }
-        // Re-grade quickly if true question breakdown differs from detected/fallback breakdown
+        // Re-grade quickly if true question breakdown or TF statement counts differ from detected layout
         const exactSplit =
           activeQuestions.length > 0
             ? splitQuestionsForOmr(activeQuestions, activeQuiz)
@@ -639,11 +639,19 @@ export const OmrScanPage: React.FC = () => {
         const exactTf = exactSplit
           ? exactSplit.tfCount
           : initialScan.qrPayload.tfCount ?? initialScan.detectedTfCount;
+        const exactTfCounts = exactSplit
+          ? exactSplit.tfStatementCounts
+          : initialScan.qrPayload.tfStatementCounts ?? initialScan.detectedTfStatementCounts;
         const exactTotal = exactMcq + exactTf;
+
+        const sameTfCounts =
+          exactTfCounts.length === initialScan.detectedTfStatementCounts.length &&
+          exactTfCounts.every((v, idx) => v === initialScan.detectedTfStatementCounts[idx]);
 
         if (
           exactMcq !== initialScan.detectedMcqCount ||
-          exactTf !== initialScan.detectedTfCount
+          exactTf !== initialScan.detectedTfCount ||
+          !sameTfCounts
         ) {
           const regraded = gradeOrientedOmrCanvas({
             orientedCanvas: initialScan.orientedCanvas,
@@ -651,6 +659,7 @@ export const OmrScanPage: React.FC = () => {
             totalQuestions: exactTotal,
             mcqCount: exactMcq,
             tfCount: exactTf,
+            tfStatementCounts: exactTfCounts,
             qrPayload: initialScan.qrPayload,
             rotationAppliedDeg: initialScan.rotationAppliedDeg,
             autoDetectedCorners: initialScan.autoDetectedCorners,
@@ -719,6 +728,8 @@ export const OmrScanPage: React.FC = () => {
       totalQuestions: split.orderedQuestions.length || 40,
       mcqCount: split.orderedQuestions.length > 0 ? split.mcqCount : 40,
       tfCount: split.orderedQuestions.length > 0 ? split.tfCount : 0,
+      tfStatementCounts:
+        split.orderedQuestions.length > 0 ? split.tfStatementCounts : undefined,
       qrPayload: scanResult.qrPayload,
       rotationAppliedDeg: scanResult.rotationAppliedDeg,
       autoDetectedCorners: scanResult.autoDetectedCorners,
@@ -738,6 +749,9 @@ export const OmrScanPage: React.FC = () => {
       const targetTf = split
         ? split.tfCount
         : scanResult.qrPayload?.tfCount ?? scanResult.detectedTfCount;
+      const targetTfCounts = split
+        ? split.tfStatementCounts
+        : scanResult.qrPayload?.tfStatementCounts ?? scanResult.detectedTfStatementCounts;
       const totalCount =
         targetMcq + targetTf > 0
           ? targetMcq + targetTf
@@ -751,6 +765,7 @@ export const OmrScanPage: React.FC = () => {
           totalQuestions: totalCount,
           mcqCount: targetMcq + targetTf > 0 ? targetMcq : undefined,
           tfCount: targetMcq + targetTf > 0 ? targetTf : undefined,
+          tfStatementCounts: targetTf > 0 ? targetTfCounts : undefined,
           qrPayload: scanResult.qrPayload,
           rotationAppliedDeg: scanResult.rotationAppliedDeg,
           autoDetectedCorners:
@@ -966,13 +981,17 @@ export const OmrScanPage: React.FC = () => {
 
   const handleManualSelectTfAnswer = (
     qNum: number,
-    subIdx: 0 | 1 | 2 | 3,
+    subIdx: number,
     nextVal: boolean | null,
   ) => {
+    const matchedSubCount =
+      scanResult?.tfQuestions?.find((t) => t.questionNumber === qNum)?.subItems.length ??
+      gradedQuestions[qNum - 1]?.options.length ??
+      Math.max(4, subIdx + 1);
     setTfAnswersByQuestionNumber((prev) => {
       const current = prev[qNum]
-        ? ([...prev[qNum]] as TrueFalseSelectionTuple)
-        : createEmptyTrueFalseSelection();
+        ? normalizeTrueFalseSelection(prev[qNum], matchedSubCount)
+        : createEmptyTrueFalseSelection(matchedSubCount);
       current[subIdx] = current[subIdx] === nextVal ? null : nextVal;
       return { ...prev, [qNum]: current };
     });
@@ -1614,6 +1633,7 @@ export const OmrScanPage: React.FC = () => {
           totalQuestions: gradedQuestions.length,
           mcqCount: omrSplit.mcqCount,
           tfCount: omrSplit.tfCount,
+          tfStatementCounts: omrSplit.tfStatementCounts,
         });
         setPrintQrUrl(url);
       } catch {
@@ -1755,7 +1775,7 @@ export const OmrScanPage: React.FC = () => {
                 ) : (
                   <Printer className="h-3.5 w-3.5" />
                 )}
-                In phiếu tô mẫu ({Math.min(questions.length, OMR_MAX_QUESTIONS)} câu)
+                In phiếu tô mẫu ({gradedQuestions.length} câu)
               </button>
             )}
           </div>
@@ -2308,9 +2328,11 @@ export const OmrScanPage: React.FC = () => {
                         );
                       })
                       .map((tfQ) => {
+                        const subTotal = tfQ.subItems.length;
                         const tuple =
                           tfAnswersByQuestionNumber[tfQ.questionNumber] ??
-                          createEmptyTrueFalseSelection();
+                          createEmptyTrueFalseSelection(subTotal);
+                        const answeredInQ = tuple.slice(0, subTotal).filter((v) => v !== null).length;
                         const anyUnresolved = tfQ.subItems.some(
                           (sub) =>
                             sub.status === 'ambiguous' &&
@@ -2330,10 +2352,10 @@ export const OmrScanPage: React.FC = () => {
                           >
                             <div className="flex items-center justify-between gap-2">
                               <span className="inline-flex h-7 items-center rounded-lg bg-white px-2.5 text-xs font-extrabold text-slate-800 ring-1 ring-slate-200 dark:bg-slate-900 dark:text-slate-100 dark:ring-slate-700">
-                                Câu {tfQ.questionNumber} (Đúng/Sai 4 ý)
+                                Câu {tfQ.questionNumber} (Đúng/Sai {subTotal} ý)
                               </span>
                               <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                                {tuple.filter((v) => v !== null).length}/4 ý
+                                {answeredInQ}/{subTotal} ý
                               </span>
                             </div>
 
@@ -2717,7 +2739,7 @@ export const OmrScanPage: React.FC = () => {
                           </span>
                           <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                             {isTf
-                              ? `Tô: ${formatTfSelectionBadge(tfPicked, isCambridgeExam)}`
+                              ? `Tô: ${formatTfSelectionBadge(tfPicked, isCambridgeExam, q.options.length)}`
                               : `Tô: ${picked !== null ? String.fromCharCode(65 + picked) : 'Bỏ trống'}`}
                           </span>
                         </div>
@@ -2733,7 +2755,7 @@ export const OmrScanPage: React.FC = () => {
                             }`}
                           >
                             {isTf
-                              ? `Đúng ${evalResult.matchedSubCount}/4 ý (+${evalResult.earnedWeight}/4đ)`
+                              ? `Đúng ${evalResult.matchedSubCount}/${evalResult.totalSubCount} ý (+${evalResult.earnedWeight}/${evalResult.maxWeight}đ)`
                               : isCorrect
                                 ? 'Chính xác'
                                 : picked === null
@@ -2801,7 +2823,7 @@ export const OmrScanPage: React.FC = () => {
                                 }`}
                               >
                                 <div className="min-w-0 flex-1 leading-relaxed text-slate-800 dark:text-slate-200">
-                                  <strong className="mr-1.5">{TRUE_FALSE_SUB_LABELS[subIdx]})</strong>
+                                  <strong className="mr-1.5">{getTrueFalseSubLabel(subIdx)})</strong>
                                   <MathChemRenderer content={opt} inline />
                                 </div>
                                 <div className="flex shrink-0 items-center gap-1.5 text-xs font-bold">
@@ -2885,6 +2907,7 @@ export const OmrScanPage: React.FC = () => {
             totalQuestions={gradedQuestions.length}
             mcqCount={omrSplit.mcqCount}
             tfCount={omrSplit.tfCount}
+            tfStatementCounts={omrSplit.tfStatementCounts}
             qrDataUrl={printQrUrl}
           />
         </div>

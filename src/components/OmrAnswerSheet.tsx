@@ -15,6 +15,7 @@ export async function generateOmrQrDataUrl(params: {
   totalQuestions: number;
   mcqCount?: number;
   tfCount?: number;
+  tfStatementCounts?: number[];
 }): Promise<string> {
   const payload = buildOmrQrPayload(params);
   return QRCode.toDataURL(payload, {
@@ -33,6 +34,7 @@ interface OmrAnswerSheetProps {
   totalQuestions: number;
   mcqCount?: number;
   tfCount?: number;
+  tfStatementCounts?: number[];
   qrDataUrl?: string;
   schoolLabel?: string;
   breakBeforePage?: boolean;
@@ -45,20 +47,23 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
   totalQuestions,
   mcqCount,
   tfCount,
+  tfStatementCounts,
   qrDataUrl: externalQrDataUrl,
   schoolLabel,
   breakBeforePage = false,
   previewMode = false,
 }) => {
   const [internalQrUrl, setInternalQrUrl] = useState('');
+  const tfCountsKey = (tfStatementCounts || []).join(',');
   const layout = useMemo(
     () =>
       computeOmrLayout(
-        mcqCount !== undefined || tfCount !== undefined
-          ? { totalQuestions, mcqCount, tfCount }
+        mcqCount !== undefined || tfCount !== undefined || tfCountsKey.length > 0
+          ? { totalQuestions, mcqCount, tfCount, tfStatementCounts }
           : totalQuestions,
       ),
-    [totalQuestions, mcqCount, tfCount],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [totalQuestions, mcqCount, tfCount, tfCountsKey],
   );
   const isEnglish = useMemo(() => isOmrEnglishQuiz(quiz), [quiz]);
   const t = useMemo(() => getOmrSheetStrings(isEnglish), [isEnglish]);
@@ -75,6 +80,7 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
       totalQuestions: effectiveTotal,
       mcqCount: layout.mcqCount,
       tfCount: layout.tfCount,
+      tfStatementCounts: layout.tfStatementCounts,
     })
       .then((url) => {
         if (active) setInternalQrUrl(url);
@@ -85,7 +91,15 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
     return () => {
       active = false;
     };
-  }, [externalQrDataUrl, quiz?.id, quiz?.share_code, effectiveTotal, layout.mcqCount, layout.tfCount]);
+  }, [
+    externalQrDataUrl,
+    quiz?.id,
+    quiz?.share_code,
+    effectiveTotal,
+    layout.mcqCount,
+    layout.tfCount,
+    layout.tfStatementCounts,
+  ]);
 
   const courseDisplay = quiz.course
     ? `${quiz.course.code} — ${quiz.course.name}`.normalize('NFC')
@@ -196,7 +210,10 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
                 {/* Compact instructions + visual example */}
                 <div className="flex items-center justify-between gap-2.5 rounded border border-slate-300 bg-slate-50/70 px-2 py-1 text-[8.5pt] leading-tight text-slate-800">
                   <div className="min-w-0 flex-1">
-                    <strong>{t.instructionsLabel}:</strong> {t.instructionsBody}
+                    <strong>{t.instructionsLabel}:</strong>{' '}
+                    {isEnglish && layout.tfSingleColumnMode
+                      ? t.instructionsBody.replace('a–d', 'a–j')
+                      : t.instructionsBody}
                   </div>
                   <div className="flex shrink-0 flex-col justify-center gap-1 border-l border-slate-300 pl-2.5 whitespace-nowrap">
                     <span className="inline-flex items-center gap-1.5 leading-none">
@@ -417,88 +434,96 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
                   </>
                 ) : (
                   <>
-                    {/* Part II True/False Paired Question Blocks (4 sub-items a–d each) */}
-                    {cluster.tfQuestions.map((tfSpec) => (
-                      <g key={`tf-${tfSpec.questionNumber}`}>
-                        <text
-                          x={tfSpec.headerX}
-                          y={tfSpec.headerY + 7}
-                          textAnchor="start"
-                          fontSize={21}
-                          fontWeight="bold"
-                          fill="#0f172a"
-                          style={timesFontStyle}
-                        >
-                          {isEnglish ? `Q${tfSpec.questionNumber}` : `Câu ${tfSpec.questionNumber}`}
-                        </text>
-                        {tfSpec.colHeaderXs.map((hx, colIdx) => (
+                    {/* Part II True/False Question Blocks (paired a–d or single-column a–j) */}
+                    {cluster.tfQuestions.map((tfSpec) => {
+                      const bubbleR = tfSpec.subItems[0]?.bubbles[0]?.r ?? 22;
+                      const headerFont = Math.max(17, Math.round(bubbleR * 0.95));
+                      const subLabelFont = Math.max(17, Math.round(bubbleR * 1.04));
+                      const bubbleTextFont = Math.max(15, Math.round(bubbleR * 0.95));
+                      const bubbleTextOffset = Math.round(bubbleTextFont * 0.35);
+
+                      return (
+                        <g key={`tf-${tfSpec.questionNumber}`}>
                           <text
-                            key={`tf-hdr-${tfSpec.questionNumber}-${colIdx}`}
-                            x={hx}
+                            x={tfSpec.headerX}
                             y={tfSpec.headerY + 7}
-                            textAnchor="middle"
-                            fontSize={21}
+                            textAnchor="start"
+                            fontSize={headerFont}
                             fontWeight="bold"
-                            fill="#334155"
+                            fill="#0f172a"
                             style={timesFontStyle}
                           >
-                            {t.tfBubbleLabels[colIdx]}
+                            {isEnglish ? `Q${tfSpec.questionNumber}` : `Câu ${tfSpec.questionNumber}`}
                           </text>
-                        ))}
-
-                        {tfSpec.subItems.map((sub) => (
-                          <g key={`tf-${tfSpec.questionNumber}-${sub.label}`}>
+                          {tfSpec.colHeaderXs.map((hx, colIdx) => (
                             <text
-                              x={sub.labelX}
-                              y={sub.rowY + 8}
-                              textAnchor="end"
-                              fontSize={23}
+                              key={`tf-hdr-${tfSpec.questionNumber}-${colIdx}`}
+                              x={hx}
+                              y={tfSpec.headerY + 7}
+                              textAnchor="middle"
+                              fontSize={headerFont}
                               fontWeight="bold"
-                              fill="#1e293b"
+                              fill="#334155"
                               style={timesFontStyle}
                             >
-                              {`${sub.label})`}
+                              {t.tfBubbleLabels[colIdx]}
                             </text>
+                          ))}
 
-                            {sub.bubbles.map((b, optIdx) => (
-                              <g key={`tf-b-${tfSpec.questionNumber}-${sub.label}-${optIdx}`}>
-                                <circle
-                                  cx={b.cx}
-                                  cy={b.cy}
-                                  r={b.r}
-                                  fill="#ffffff"
-                                  stroke="#94a3b8"
-                                  strokeWidth={2.4}
-                                />
-                                <text
-                                  x={b.cx}
-                                  y={b.cy + 7.5}
-                                  textAnchor="middle"
-                                  fontSize={21}
-                                  fontWeight="bold"
-                                  fill="#94a3b8"
-                                  style={timesFontStyle}
-                                >
-                                  {t.tfBubbleLabels[optIdx]}
-                                </text>
-                              </g>
-                            ))}
-                          </g>
-                        ))}
+                          {tfSpec.subItems.map((sub) => (
+                            <g key={`tf-${tfSpec.questionNumber}-${sub.label}`}>
+                              <text
+                                x={sub.labelX}
+                                y={sub.rowY + bubbleTextOffset}
+                                textAnchor="end"
+                                fontSize={subLabelFont}
+                                fontWeight="bold"
+                                fill="#1e293b"
+                                style={timesFontStyle}
+                              >
+                                {`${sub.label})`}
+                              </text>
 
-                        {tfSpec.dividerY !== undefined && (
-                          <line
-                            x1={cluster.x + 14}
-                            y1={tfSpec.dividerY}
-                            x2={cluster.x + cluster.width - 14}
-                            y2={tfSpec.dividerY}
-                            stroke="#cbd5e1"
-                            strokeWidth={1.6}
-                            strokeDasharray="6 4"
-                          />
-                        )}
-                      </g>
-                    ))}
+                              {sub.bubbles.map((b, optIdx) => (
+                                <g key={`tf-b-${tfSpec.questionNumber}-${sub.label}-${optIdx}`}>
+                                  <circle
+                                    cx={b.cx}
+                                    cy={b.cy}
+                                    r={b.r}
+                                    fill="#ffffff"
+                                    stroke="#94a3b8"
+                                    strokeWidth={2.4}
+                                  />
+                                  <text
+                                    x={b.cx}
+                                    y={b.cy + bubbleTextOffset}
+                                    textAnchor="middle"
+                                    fontSize={bubbleTextFont}
+                                    fontWeight="bold"
+                                    fill="#94a3b8"
+                                    style={timesFontStyle}
+                                  >
+                                    {t.tfBubbleLabels[optIdx]}
+                                  </text>
+                                </g>
+                              ))}
+                            </g>
+                          ))}
+
+                          {tfSpec.dividerY !== undefined && (
+                            <line
+                              x1={cluster.x + 14}
+                              y1={tfSpec.dividerY}
+                              x2={cluster.x + cluster.width - 14}
+                              y2={tfSpec.dividerY}
+                              stroke={layout.tfSingleColumnMode ? '#e2e8f0' : '#cbd5e1'}
+                              strokeWidth={layout.tfSingleColumnMode ? 1.5 : 1.6}
+                              strokeDasharray="6 4"
+                            />
+                          )}
+                        </g>
+                      );
+                    })}
                   </>
                 )}
               </g>
