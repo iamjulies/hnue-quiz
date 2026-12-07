@@ -49,8 +49,10 @@ import { launchCelebrationFireworks } from '../lib/celebration';
 import { isEnglishQuizContext, isMatrixCourseContext } from '../lib/ai';
 import { printWithKatexReady, sanitizeFileTitle } from '../lib/print';
 import {
+  computePartScalePoints,
   createEmptyTrueFalseSelection,
   evaluateQuestionResult,
+  formatPoints,
   formatTrueFalseKeySummary,
   getNormalizedTrueFalseAnswers,
   isTrueFalseQuestion,
@@ -892,6 +894,10 @@ export const QuizPage: React.FC = () => {
     () => summarizeSessionResults(sessionQuestions, answers, tfAnswers),
     [sessionQuestions, answers, tfAnswers],
   );
+  const sessionPartPoints = useMemo(
+    () => computePartScalePoints(scoreSummary.mcqCount, scoreSummary.tfCount),
+    [scoreSummary.mcqCount, scoreSummary.tfCount],
+  );
 
   const correctCount = scoreSummary.fullCorrectCount;
   const scoreOutOf10 = scoreSummary.scoreOutOf10;
@@ -904,18 +910,24 @@ export const QuizPage: React.FC = () => {
     () => rawQuestions.some((q) => !isTrueFalseQuestion(q)),
     [rawQuestions],
   );
+  const rawMcqCount = useMemo(
+    () => rawQuestions.filter((q) => !isTrueFalseQuestion(q)).length,
+    [rawQuestions],
+  );
+  const rawTfCount = useMemo(
+    () => rawQuestions.filter((q) => isTrueFalseQuestion(q)).length,
+    [rawQuestions],
+  );
+  const printPartPoints = useMemo(
+    () => computePartScalePoints(rawMcqCount, rawTfCount),
+    [rawMcqCount, rawTfCount],
+  );
   const printOrderedQuestions = useMemo(
     () => orderPoolByPartAndShuffle(rawQuestions, false),
     [rawQuestions],
   );
-  const omrMcqCount = useMemo(
-    () => Math.min(rawQuestions.filter((q) => !isTrueFalseQuestion(q)).length, OMR_MAX_QUESTIONS),
-    [rawQuestions],
-  );
-  const omrTfCount = useMemo(
-    () => Math.min(rawQuestions.filter((q) => isTrueFalseQuestion(q)).length, OMR_MAX_TF_QUESTIONS),
-    [rawQuestions],
-  );
+  const omrMcqCount = Math.min(rawMcqCount, OMR_MAX_QUESTIONS);
+  const omrTfCount = Math.min(rawTfCount, OMR_MAX_TF_QUESTIONS);
   const isMixedPrintFormat = hasTrueFalseQuestions && hasMcqQuestions;
 
   useEffect(() => {
@@ -1670,12 +1682,12 @@ export const QuizPage: React.FC = () => {
               <>
                 {showPart1Header && (
                   <div className="cambridge-title border-b border-black/40 pb-1 text-[11.5pt] font-bold uppercase print:break-after-avoid">
-                    PHẦN I. Câu trắc nghiệm nhiều phương án lựa chọn (1,0 điểm trọng số/câu)
+                    PHẦN I. Câu trắc nghiệm nhiều phương án lựa chọn ({formatPoints(printPartPoints.part1Points)} điểm)
                   </div>
                 )}
                 {showPart2Header && (
                   <div className="cambridge-title mt-3 border-b border-black/40 pb-1 text-[11.5pt] font-bold uppercase print:break-after-avoid">
-                    {isMixedPrintFormat ? 'PHẦN II. ' : ''}Câu trắc nghiệm đúng sai (mỗi ý a, b, c, d chọn Đúng hoặc Sai)
+                    {isMixedPrintFormat ? 'PHẦN II. ' : ''}Câu trắc nghiệm đúng sai ({formatPoints(printPartPoints.part2Points)} điểm — mỗi ý a, b, c, d chọn Đúng hoặc Sai)
                   </div>
                 )}
               </>
@@ -1957,10 +1969,15 @@ export const QuizPage: React.FC = () => {
               </strong>{' '}
               {scoreSummary.mcqCount > 0 && (
                 <>
-                  • Phần I: {scoreSummary.mcqCorrectCount}/{scoreSummary.mcqCount} câu MCQ{' '}
+                  • Phần I ({formatPoints(sessionPartPoints.part1Points)} điểm):{' '}
+                  {scoreSummary.mcqCorrectCount}/{scoreSummary.mcqCount} câu MCQ{' '}
                 </>
               )}
-              • Phần II: {scoreSummary.tfMatchedSubCount}/{scoreSummary.tfTotalSubCount} ý Đúng/Sai
+              •{' '}
+              {scoreSummary.mcqCount > 0
+                ? `Phần II (${formatPoints(sessionPartPoints.part2Points)} điểm)`
+                : `Phần Đúng/Sai (${formatPoints(sessionPartPoints.part2Points)} điểm)`}
+              : {scoreSummary.tfMatchedSubCount}/{scoreSummary.tfTotalSubCount} ý Đúng/Sai
             </p>
           )}
 
@@ -2261,10 +2278,22 @@ export const QuizPage: React.FC = () => {
                 <span className="cambridge-label rounded-lg bg-indigo-50 px-3 py-1 text-xs font-extrabold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
                   Câu {currentIndex + 1} / {sessionQuestions.length}
                 </span>
-                {activeIsTf && (
-                  <span className="rounded-lg bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
-                    Đúng/Sai 4 ý (4×)
-                  </span>
+                {scoreSummary.mcqCount > 0 && scoreSummary.tfCount > 0 ? (
+                  activeIsTf ? (
+                    <span className="rounded-lg bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+                      Phần II ({formatPoints(sessionPartPoints.part2Points)} điểm • Đ/S 4 ý)
+                    </span>
+                  ) : (
+                    <span className="rounded-lg bg-sky-50 px-2.5 py-1 text-[11px] font-bold text-sky-700 dark:bg-sky-950/50 dark:text-sky-300">
+                      Phần I ({formatPoints(sessionPartPoints.part1Points)} điểm)
+                    </span>
+                  )
+                ) : (
+                  activeIsTf && (
+                    <span className="rounded-lg bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+                      Đúng/Sai 4 ý (10 điểm)
+                    </span>
+                  )
                 )}
                 {mode !== 'exam' && <DifficultyBadge difficulty={activeQ.difficulty} />}
               </div>

@@ -204,3 +204,32 @@ export function formatTrueFalseKeySummary(
       : `${label}) ${expected[idx] ? 'Đúng' : 'Sai'}`,
   ).join(compact ? ' ' : ' • ');
 }
+
+/** Computes out-of-10 points allocated to Part I (MCQ) and Part II (True/False) using the 4:1 weighting. */
+export function computePartScalePoints(
+  mcqCount: number,
+  tfCount: number,
+): { part1Points: number; part2Points: number } {
+  const totalWeight = mcqCount * MCQ_QUESTION_WEIGHT + tfCount * TRUE_FALSE_QUESTION_WEIGHT;
+  if (totalWeight <= 0) {
+    return { part1Points: 0, part2Points: 0 };
+  }
+  if (mcqCount > 0 && tfCount > 0) {
+    const part1Points = Number(
+      (((mcqCount * MCQ_QUESTION_WEIGHT) / totalWeight) * 10).toFixed(2),
+    );
+    const part2Points = Number((10 - part1Points).toFixed(2));
+    return { part1Points, part2Points };
+  }
+  if (mcqCount > 0) {
+    return { part1Points: 10, part2Points: 0 };
+  }
+  return { part1Points: 0, part2Points: 10 };
+}
+
+/** Formats decimal points in Vietnamese style without trailing zeroes (e.g. 6, 4, 5,5). */
+export function formatPoints(value: number): string {
+  const rounded = Number(value.toFixed(2));
+  if (Number.isInteger(rounded)) return String(rounded);
+  return rounded.toString().replace('.', ',');
+}
