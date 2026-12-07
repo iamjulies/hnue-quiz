@@ -624,13 +624,20 @@ Deno.serve(async (req: Request) => {
           "- Gán \"question_type\": \"true_false\" và \"correct_index\": 0.",
           "- Trường \"content\" nêu MỘT tình huống sư phạm, hiện tượng tâm lí học đường hoặc khái niệm/quy luật trọng tâm thống nhất (có thể đặt đoạn tình huống dài trong \"passage\") để các mệnh đề cùng khai thác.",
           fixedTfSubCount
-            ? `- Trường "options" chứa ĐÚNG ${fixedTfSubCount} mệnh đề khẳng định độc lập tương ứng với các ý a–${TF_SUB_LABELS[fixedTfSubCount - 1]} (TUYỆT ĐỐI KHÔNG viết tiền tố "a) ".."j) " hay "A. " ở đầu chuỗi trong "options").`
-            : '- Trường "options" chứa từ 4 đến 10 mệnh đề khẳng định độc lập (a–j, chọn số lượng ý hợp lý theo độ phong phú của tình huống/nhận định; TUYỆT ĐỐI KHÔNG viết tiền tố "a) ".."j) " hay "A. " ở đầu chuỗi trong "options").',
+            ? `- Trường "options" chứa ĐÚNG K = ${fixedTfSubCount} mệnh đề khẳng định độc lập tương ứng với các ý a–${TF_SUB_LABELS[fixedTfSubCount - 1]} (TUYỆT ĐỐI KHÔNG viết tiền tố "a) ".."j) " hay "A. " ở đầu chuỗi trong "options").`
+            : '- Trường "options" chứa K mệnh đề khẳng định độc lập (4 <= K <= 10, ứng với các ý a..j; TUYỆT ĐỐI KHÔNG viết tiền tố "a) ".."j) " hay "A. " ở đầu chuỗi trong "options").',
+          ...(fixedTfSubCount
+            ? []
+            : [
+                "- PHÂN BỔ ĐA DẠNG SỐ LƯỢNG Ý K (4–10) GIỮA CÁC CÂU (BẮT BUỘC): Nếu đề có nhiều câu Đúng/Sai, KHÔNG ra toàn bộ các câu đều 4 ý giống nhau — hãy phân bổ đa dạng theo độ phong phú của từng tình huống/chủ đề (ví dụ xen kẽ câu 4–5 ý, câu 6–7 ý, câu 8–10 ý).",
+              ]),
           "- Các ý đi từ Nhận biết -> Thông hiểu -> Vận dụng -> Xử lí tình huống sư phạm; mỗi ý đơn trị (hoàn toàn Đúng hoặc hoàn toàn Sai), độc lập logic, KHÔNG phủ định chéo làm lộ đáp án (hệ thống chấm điểm tuyến tính đều theo số ý đúng).",
           fixedTfSubCount
-            ? `- Trường "tf_answers" là mảng ĐÚNG ${fixedTfSubCount} giá trị boolean (true/false) khớp thứ tự 1-1 với từng ý trong "options"; phân bố cân bằng tự nhiên Đúng/Sai.`
-            : '- Trường "tf_answers" là mảng boolean (true/false) có ĐỘ DÀI BẰNG CHÍNH XÁC số phần tử trong "options" (4–10 phần tử), khớp thứ tự 1-1; phân bố cân bằng tự nhiên Đúng/Sai.',
-          "- Trong \"explanation\", giải thích ngắn gọn từng ý theo từng dòng bắt đầu bằng \"a) Đúng — ...\", \"b) Sai — ...\", ... đến hết các ý của câu.",
+            ? `- Trường "tf_answers" là mảng boolean (true/false) BẮT BUỘC có độ dài ĐÚNG BẰNG K = ${fixedTfSubCount} khớp thứ tự 1-1 với từng ý trong "options"; phân bố cân bằng tự nhiên Đúng/Sai.`
+            : '- Trường "tf_answers" là mảng boolean (true/false) BẮT BUỘC có độ dài ĐÚNG BẰNG K (chính xác bằng số phần tử trong "options", trong khoảng 4 đến 10 phần tử), khớp thứ tự 1-1; phân bố cân bằng tự nhiên Đúng/Sai.',
+          fixedTfSubCount
+            ? `- Trong "explanation", giải thích rõ từng ý theo đúng ${fixedTfSubCount} dòng bắt đầu bằng "a) Đúng — ...", "b) Sai — ...", ... đến hết ý "${TF_SUB_LABELS[fixedTfSubCount - 1]}) ...".`
+            : '- Trong "explanation", giải thích rõ TỪNG Ý theo đúng số lượng K của câu (mỗi ý 1 dòng bắt đầu bằng "a) Đúng — ...", "b) Sai — ...", ... đến hết K ý trong phạm vi a..j).',
         ];
 
     const coreRules =

@@ -633,21 +633,32 @@ function getTrueFalseGdptRules(opts?: {
     ? `ĐÚNG ${spec.fixedCount} mệnh đề khẳng định độc lập tương ứng với các ý a–${getTrueFalseSubLabel(
         spec.fixedCount - 1,
       )}`
-    : 'từ 4 đến 10 mệnh đề khẳng định độc lập (a–j, chọn số lượng ý hợp lý theo độ phong phú của tình huống/nhận định)';
+    : 'từ 4 đến 10 mệnh đề khẳng định độc lập (số lượng K biến thiên trong đoạn [4, 10], ứng với các ý a..j)';
+
+  const tfDiversityRule = spec.fixedCount
+    ? ''
+    : '- PHÂN BỔ ĐA DẠNG SỐ LƯỢNG Ý K (4–10) GIỮA CÁC CÂU (BẮT BUỘC): Nếu đề có nhiều câu Đúng/Sai, KHÔNG ra toàn bộ các câu đều 4 ý giống nhau — hãy phân bổ đa dạng theo độ phong phú của từng tình huống/kiến thức (ví dụ xen kẽ câu 4–5 ý, câu 6–7 ý, câu 8–10 ý).';
 
   const tfAnswersRule = spec.fixedCount
-    ? `- Trường "tf_answers" là mảng ĐÚNG ${spec.fixedCount} giá trị boolean (true/false) khớp thứ tự 1-1 với từng ý trong "options"; phân bố cân bằng tự nhiên Đúng/Sai.`
-    : '- Trường "tf_answers" là mảng boolean (true/false) có ĐỘ DÀI BẰNG CHÍNH XÁC số phần tử trong "options" (4–10 phần tử), khớp thứ tự 1-1; phân bố cân bằng tự nhiên Đúng/Sai.';
+    ? `- Trường "tf_answers" là mảng boolean (true/false) BẮT BUỘC có độ dài ĐÚNG BẰNG K = ${spec.fixedCount} khớp thứ tự 1-1 với từng ý trong "options"; phân bố cân bằng tự nhiên Đúng/Sai.`
+    : '- Trường "tf_answers" là mảng boolean (true/false) BẮT BUỘC có độ dài ĐÚNG BẰNG K (chính xác bằng số phần tử trong "options", trong khoảng 4 đến 10 phần tử), khớp thứ tự 1-1; phân bố cân bằng tự nhiên Đúng/Sai.';
+
+  const tfExplanationRule = spec.fixedCount
+    ? `- Trong "explanation", giải thích rõ từng ý theo đúng ${spec.fixedCount} dòng bắt đầu bằng "a) Đúng — ...", "b) Sai — ...", ... đến hết ý "${getTrueFalseSubLabel(
+        spec.fixedCount - 1,
+      )}) ...".`
+    : '- Trong "explanation", giải thích rõ TỪNG Ý theo đúng số lượng K của câu (mỗi ý 1 dòng bắt đầu bằng "a) Đúng — ...", "b) Sai — ...", ... đến hết K ý trong phạm vi a..j).';
 
   return [
     `QUY TẮC RA CÂU HỎI ĐÚNG / SAI (${spec.rangeText} — CHUẨN TÂM LÍ HỌC GIÁO DỤC HNUE, BẮT BUỘC):`,
     '- Gán "question_type": "true_false" và "correct_index": 0.',
     '- Trường "content" nêu MỘT tình huống sư phạm, hiện tượng tâm lí học đường hoặc khái niệm/quy luật trọng tâm thống nhất (có thể đặt đoạn tình huống dài trong "passage") để các mệnh đề cùng khai thác.',
     `- Trường "options" chứa ${countInstruction} (TUYỆT ĐỐI KHÔNG viết tiền tố "a) ", "b) ", ..., "j) " hay "A. " ở đầu chuỗi trong "options").`,
+    tfDiversityRule,
     '- Các ý đi từ Nhận biết -> Thông hiểu -> Vận dụng -> Xử lí tình huống sư phạm; mỗi ý đơn trị (hoàn toàn Đúng hoặc hoàn toàn Sai), độc lập logic, KHÔNG phủ định chéo làm lộ đáp án (hệ thống chấm điểm tuyến tính đều theo số ý đúng).',
     tfAnswersRule,
-    '- Trong "explanation", giải thích ngắn gọn từng ý theo từng dòng bắt đầu bằng "a) Đúng — ...", "b) Sai — ...", ... đến hết các ý của câu.',
-  ];
+    tfExplanationRule,
+  ].filter(Boolean);
 }
 
 export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
@@ -790,13 +801,12 @@ export function buildCopyPastePrompt(params: GenerateQuizParams): string {
       ? 'Giải thích ngắn gọn bằng tiếng Việt (cấu trúc ngữ pháp, collocation hoặc dẫn chứng trong đoạn văn)'
       : 'Giải thích chi tiết đáp án đúng bằng tiếng Việt';
 
-  const jsonRules = [
-    '- Xuất TOÀN BỘ kết quả vào DUY NHẤT 1 khối code block ```json ... ``` (KHÔNG thêm lời chào hay văn bản bên ngoài khối code block).',
-    latexRule,
-  ]
-    .filter(Boolean)
-    .join('\n');
-
+  const isEducationPsych = isEducationPsychCourseContext({
+    courseName: params.courseName,
+    courseCode: params.courseCode,
+    topic: params.topic,
+  });
+  const tfSpec = resolveTrueFalseSubSpec(isEducationPsych, params.tfSubItemCount);
   const resolvedFormat = resolveQuizFormatCounts({
     quizFormat: params.quizFormat,
     questionCount: params.questionCount,
@@ -804,6 +814,21 @@ export function buildCopyPastePrompt(params: GenerateQuizParams): string {
     trueFalseCount: params.trueFalseCount,
     isEnglish: profile === 'english',
   });
+
+  const tfJsonConstraint =
+    isEducationPsych && resolvedFormat.format !== 'mcq_only'
+      ? tfSpec.fixedCount
+        ? `- Với mỗi câu "true_false": mảng "options" và mảng "tf_answers" đều có ĐÚNG K = ${tfSpec.fixedCount} phần tử, khớp thứ tự 1-1; "explanation" giải thích đủ ${tfSpec.fixedCount} ý a)–${getTrueFalseSubLabel(tfSpec.fixedCount - 1)}).`
+        : '- Với mỗi câu "true_false": phân bổ đa dạng số lượng ý K (4 <= K <= 10) giữa các câu (KHÔNG ra toàn bộ 4 ý giống nhau); mảng "options" và mảng "tf_answers" của mỗi câu BẮT BUỘC có độ dài ĐÚNG BẰNG K phần tử khớp thứ tự 1-1, và "explanation" giải thích rõ đủ K ý từ a) đến hết (tối đa j)).'
+      : '';
+
+  const jsonRules = [
+    '- Xuất TOÀN BỘ kết quả vào DUY NHẤT 1 khối code block ```json ... ``` (KHÔNG thêm lời chào hay văn bản bên ngoài khối code block).',
+    tfJsonConstraint,
+    latexRule,
+  ]
+    .filter(Boolean)
+    .join('\n');
 
   const mcqSampleBlock = `  {
     "question_type": "mcq",
@@ -815,13 +840,7 @@ export function buildCopyPastePrompt(params: GenerateQuizParams): string {
     "difficulty": "easy"
   }`;
 
-  const isEducationPsych = isEducationPsychCourseContext({
-    courseName: params.courseName,
-    courseCode: params.courseCode,
-    topic: params.topic,
-  });
-  const tfSpec = resolveTrueFalseSubSpec(isEducationPsych, params.tfSubItemCount);
-  const sampleSubCount = tfSpec.fixedCount ?? 5;
+  const sampleSubCount = tfSpec.fixedCount ?? 6;
   const sampleOptsJson = Array.from(
     { length: sampleSubCount },
     (_, i) => `      "Mệnh đề ${getTrueFalseSubLabel(i)}"`,

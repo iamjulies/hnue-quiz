@@ -912,19 +912,32 @@ export const QuizPage: React.FC = () => {
     [rawQuestions],
   );
   const omrSupported = !hasVariableTfForOmr;
+  const usesLinearPrintTrueFalse = useMemo(
+    () =>
+      isEducationPsychQuiz ||
+      rawQuestions.some((q) => isTrueFalseQuestion(q) && q.options.length !== 4),
+    [isEducationPsychQuiz, rawQuestions],
+  );
   const tfHeaderHint = useMemo(() => {
     const tfCounts = rawQuestions
       .filter((q) => isTrueFalseQuestion(q))
       .map((q) => q.options.length);
-    if (tfCounts.length === 0) return 'mỗi ý a, b, c, d chọn Đúng hoặc Sai';
-    const minSub = Math.min(...tfCounts);
-    const maxSub = Math.max(...tfCounts);
-    if (maxSub <= 4) return 'mỗi ý a, b, c, d chọn Đúng hoặc Sai';
-    if (minSub === maxSub) {
-      return `mỗi câu ${maxSub} ý a–${getTrueFalseSubLabel(maxSub - 1)}, chọn Đúng hoặc Sai`;
-    }
-    return `mỗi câu ${minSub}–${maxSub} ý, chọn Đúng hoặc Sai`;
-  }, [rawQuestions]);
+    const baseHint =
+      tfCounts.length === 0
+        ? 'mỗi ý a, b, c, d chọn Đúng hoặc Sai'
+        : (() => {
+            const minSub = Math.min(...tfCounts);
+            const maxSub = Math.max(...tfCounts);
+            if (maxSub <= 4) return 'mỗi ý a, b, c, d chọn Đúng hoặc Sai';
+            if (minSub === maxSub) {
+              return `mỗi câu ${maxSub} ý a–${getTrueFalseSubLabel(maxSub - 1)}, chọn Đúng hoặc Sai`;
+            }
+            return `mỗi câu ${minSub}–${maxSub} ý, chọn Đúng hoặc Sai`;
+          })();
+    return usesLinearPrintTrueFalse
+      ? `${baseHint}; chấm đều theo từng ý (không theo bậc thang THPT)`
+      : baseHint;
+  }, [rawQuestions, usesLinearPrintTrueFalse]);
   const rawMcqCount = useMemo(
     () => rawQuestions.filter((q) => !isTrueFalseQuestion(q)).length,
     [rawQuestions],
@@ -1764,9 +1777,11 @@ export const QuizPage: React.FC = () => {
                 </div>
               ) : null;
 
+            const isLongTfQuestion = isTf && q.options.length > 4;
+
             const questionNode = (
-              <div className="print:break-inside-avoid">
-                <div className="mb-1.5">
+              <div className={isLongTfQuestion ? undefined : 'print:break-inside-avoid'}>
+                <div className={`mb-1.5 ${isLongTfQuestion ? 'print:break-after-avoid' : ''}`}>
                   {showNumberLabel && (
                     <strong className="cambridge-label mr-1.5">Câu {idx + 1}:</strong>
                   )}
@@ -1778,8 +1793,8 @@ export const QuizPage: React.FC = () => {
                 </div>
                 {isTf ? (
                   <table className="mt-1.5 w-full border-collapse border border-black text-[10.5pt]">
-                    <thead>
-                      <tr className="bg-black/5">
+                    <thead className={isLongTfQuestion ? 'print:break-after-avoid' : undefined}>
+                      <tr className="bg-black/5 print:break-inside-avoid">
                         <th className="border border-black px-2 py-1 text-left font-bold">
                           Mệnh đề / Nhận định
                         </th>
@@ -1793,7 +1808,7 @@ export const QuizPage: React.FC = () => {
                     </thead>
                     <tbody>
                       {q.options.map((opt, optIdx) => (
-                        <tr key={optIdx}>
+                        <tr key={optIdx} className="print:break-inside-avoid">
                           <td className="border border-black px-2 py-1.5 align-top">
                             <strong className="mr-1">{getTrueFalseSubLabel(optIdx)})</strong>
                             <MathChemRenderer content={opt} inline />
@@ -1828,7 +1843,7 @@ export const QuizPage: React.FC = () => {
               </div>
             );
 
-            if (hasPartHeader && !isLongPassage) {
+            if (hasPartHeader && !isLongPassage && !isLongTfQuestion) {
               return (
                 <div key={q.id} className="space-y-3 print:break-inside-avoid">
                   {partHeaderNode}
