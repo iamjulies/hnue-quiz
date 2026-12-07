@@ -21,8 +21,32 @@ function delay(ms: number): Promise<void> {
   return new Promise((resolve) => window.setTimeout(resolve, ms));
 }
 
+async function waitForImagesReady(timeoutMs = 3000): Promise<void> {
+  const images = Array.from(document.querySelectorAll('img'));
+  if (images.length === 0) return;
+
+  const waitEach = images.map(async (img) => {
+    if (!img.complete) {
+      await new Promise<void>((resolve) => {
+        const done = () => {
+          img.removeEventListener('load', done);
+          img.removeEventListener('error', done);
+          resolve();
+        };
+        img.addEventListener('load', done, { once: true });
+        img.addEventListener('error', done, { once: true });
+      });
+    }
+    if (typeof img.decode === 'function') {
+      await img.decode().catch(() => {});
+    }
+  });
+
+  await Promise.race([Promise.allSettled(waitEach), delay(timeoutMs)]);
+}
+
 /**
- * Chờ font KaTeX sẵn sàng rồi mới mở hộp thoại in, đồng thời đổi tạm document.title
+ * Chờ font KaTeX và hình ảnh sẵn sàng rồi mới mở hộp thoại in, đồng thời đổi tạm document.title
  * để trình duyệt điền tên file PDF chuẩn; khôi phục tiêu đề khi in xong.
  */
 export async function printWithKatexReady(options: PrintWithKatexReadyOptions): Promise<void> {
@@ -62,6 +86,7 @@ export async function printWithKatexReady(options: PrintWithKatexReadyOptions): 
       await document.fonts.ready;
     }
 
+    await waitForImagesReady();
     await nextFrame();
     await delay(150);
 

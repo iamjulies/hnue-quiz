@@ -124,11 +124,18 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
         <div className="flex items-stretch justify-between gap-3">
           {/* Left & Center Info */}
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-4 border-b border-slate-300 pb-1">
-              <span className="text-[9.5pt] font-bold uppercase tracking-wide text-black">
-                {resolvedSchool}
-              </span>
-              <span className="text-[9pt] text-slate-700">
+            <div className="flex flex-wrap items-center justify-between gap-x-4 border-b border-slate-300 pb-1">
+              <div className="flex min-w-0 items-center gap-2">
+                <img
+                  src={`${import.meta.env.BASE_URL}logo.jpg`}
+                  alt="HNUE Quiz"
+                  className="h-7 w-7 shrink-0 rounded-md border border-slate-300 object-cover"
+                />
+                <span className="truncate text-[9.5pt] font-bold uppercase tracking-wide text-black">
+                  {resolvedSchool}
+                </span>
+              </div>
+              <span className="shrink-0 text-[9pt] text-slate-700">
                 HNUE Quiz OMR
               </span>
             </div>

@@ -1612,13 +1612,20 @@ export const QuizPage: React.FC = () => {
           }`}
         >
         <header className="mb-5 grid grid-cols-2 items-start gap-6 border-b-2 border-black pb-3">
-          <div className="text-left">
-            <h1 className="cambridge-title text-[14pt] font-bold uppercase leading-snug text-balance">
-              {quiz.title.normalize('NFC')}
-            </h1>
-            <div className="cambridge-label mt-1 text-[11pt]">
-              <span className="font-bold">Mã đề: {quiz.share_code}</span> • Số câu:{' '}
-              {rawQuestions.length} câu
+          <div className="flex items-start gap-3 text-left">
+            <img
+              src={`${import.meta.env.BASE_URL}logo.jpg`}
+              alt="HNUE Quiz"
+              className="h-10 w-10 shrink-0 rounded-lg border border-slate-300 object-cover"
+            />
+            <div className="min-w-0 flex-1">
+              <h1 className="cambridge-title text-[14pt] font-bold uppercase leading-snug text-balance">
+                {quiz.title.normalize('NFC')}
+              </h1>
+              <div className="cambridge-label mt-1 text-[11pt]">
+                <span className="font-bold">Mã đề: {quiz.share_code}</span> • Số câu:{' '}
+                {rawQuestions.length} câu
+              </div>
             </div>
           </div>
 
