@@ -59,6 +59,7 @@ export interface Quiz {
   source_type: SourceType;
   difficulty?: Difficulty;
   is_official: boolean;
+  is_archived?: boolean;
   created_at: string;
   updated_at: string;
   course?: Course | null;

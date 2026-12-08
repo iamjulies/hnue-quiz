@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import {
+  Archive,
   Atom,
   Bookmark,
   BookOpen,
@@ -54,6 +55,7 @@ import {
   QUIZ_DIFFICULTY_OPTIONS,
   QuizDifficultyBadge,
 } from '../components/QuizDifficultyBadge';
+import { QuizArchivedBadge } from '../components/QuizArchivedBadge';
 import { QuizQrModal } from '../components/QuizQrModal';
 
 interface CoursesQuizzesCachePayload {
@@ -85,6 +87,7 @@ export const CoursesPage: React.FC = () => {
   const [onlyMine, setOnlyMine] = useState(false);
   const [onlyFollowing, setOnlyFollowing] = useState(false);
   const [onlyBookmarked, setOnlyBookmarked] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
   const [sortBy, setSortBy] = useState<'newest' | 'highest_rated'>('newest');
   const [followingIds, setFollowingIds] = useState<Set<string>>(
     () => new Set(initialQuizzesCache?.data.followingIds ?? []),
@@ -217,9 +220,9 @@ export const CoursesPage: React.FC = () => {
     }
   };
 
-  const filteredQuizzes = useMemo(() => {
+  const baseFilteredQuizzes = useMemo(() => {
     const qNorm = normalizeVietnamese(query);
-    const list = quizzes.filter((quiz) => {
+    return quizzes.filter((quiz) => {
       if (selectedCategory !== 'Tất cả' && quiz.course?.category !== selectedCategory) return false;
       if (selectedCourseId !== 'all' && quiz.course_id !== selectedCourseId) return false;
       if (
@@ -236,20 +239,6 @@ export const CoursesPage: React.FC = () => {
         `${quiz.title} ${quiz.description} ${quiz.share_code} ${quiz.course?.name || ''} ${quiz.course?.code || ''}`,
       ).includes(qNorm);
     });
-
-    if (sortBy === 'highest_rated') {
-      return [...list].sort((a, b) => {
-        const aAvg = a.rating_avg ?? 0;
-        const bAvg = b.rating_avg ?? 0;
-        if (bAvg !== aAvg) return bAvg - aAvg;
-        const aCnt = a.rating_count ?? 0;
-        const bCnt = b.rating_count ?? 0;
-        if (bCnt !== aCnt) return bCnt - aCnt;
-        return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
-      });
-    }
-
-    return list;
   }, [
     quizzes,
     selectedCategory,
@@ -262,8 +251,35 @@ export const CoursesPage: React.FC = () => {
     bookmarkedIds,
     user?.id,
     query,
-    sortBy,
   ]);
+
+  const archivedCount = useMemo(
+    () => baseFilteredQuizzes.filter((q) => Boolean(q.is_archived)).length,
+    [baseFilteredQuizzes],
+  );
+
+  const filteredQuizzes = useMemo(() => {
+    const visible = showArchived
+      ? baseFilteredQuizzes
+      : baseFilteredQuizzes.filter((q) => !q.is_archived);
+
+    return [...visible].sort((a, b) => {
+      const aArchived = a.is_archived ? 1 : 0;
+      const bArchived = b.is_archived ? 1 : 0;
+      if (aArchived !== bArchived) return aArchived - bArchived;
+
+      if (sortBy === 'highest_rated') {
+        const aAvg = a.rating_avg ?? 0;
+        const bAvg = b.rating_avg ?? 0;
+        if (bAvg !== aAvg) return bAvg - aAvg;
+        const aCnt = a.rating_count ?? 0;
+        const bCnt = b.rating_count ?? 0;
+        if (bCnt !== aCnt) return bCnt - aCnt;
+        return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+      }
+      return 0;
+    });
+  }, [baseFilteredQuizzes, showArchived, sortBy]);
 
   const handleCopyShareLink = (quiz: Quiz) => {
     const url = `${window.location.origin}/hnue-quiz/#/quiz/${quiz.id}`;
@@ -607,6 +623,18 @@ export const CoursesPage: React.FC = () => {
             <Bookmark className={`h-3.5 w-3.5 ${onlyBookmarked ? 'fill-amber-500' : ''}`} />
             Đề đã lưu ({bookmarkedIds.size})
           </button>
+          <button
+            type="button"
+            onClick={() => setShowArchived((v) => !v)}
+            className={`inline-flex items-center gap-1 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+              showArchived
+                ? 'border-amber-500 bg-amber-50 text-amber-800 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
+                : 'border-slate-200 text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800'
+            }`}
+          >
+            <Archive className="h-3.5 w-3.5" />
+            Hiện đề form cũ / lưu trữ ({archivedCount})
+          </button>
           {user && (
             <>
               <button
@@ -652,12 +680,23 @@ export const CoursesPage: React.FC = () => {
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             Hãy thử bộ lọc khác hoặc dùng AI tạo bộ đề đầu tiên cho học phần này!
           </p>
-          <Link
-            to="/create"
-            className="mt-4 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
-          >
-            <Plus className="h-4 w-4" /> Tạo đề ngay
-          </Link>
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+            {!showArchived && archivedCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowArchived(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-800 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-300"
+              >
+                <Archive className="h-4 w-4" /> Xem {archivedCount} đề form cũ / lưu trữ
+              </button>
+            )}
+            <Link
+              to="/create"
+              className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
+            >
+              <Plus className="h-4 w-4" /> Tạo đề ngay
+            </Link>
+          </div>
         </div>
       ) : (
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -679,6 +718,7 @@ export const CoursesPage: React.FC = () => {
                     </span>
                     <div className="flex flex-wrap items-center gap-1.5">
                       <QuizDifficultyBadge difficulty={quiz.difficulty} />
+                      <QuizArchivedBadge isArchived={quiz.is_archived} />
                       {quiz.visibility === 'private' && (
                         <span className="rounded-lg bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
                           Riêng tư

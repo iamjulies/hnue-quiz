@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
+  Archive,
   Atom,
   BarChart3,
   Bookmark,
@@ -62,6 +63,7 @@ import {
 import type { Attempt, Question, Quiz } from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
 import { QuizDifficultyBadge } from '../components/QuizDifficultyBadge';
+import { QuizArchivedBadge } from '../components/QuizArchivedBadge';
 import { AttemptReviewModal } from '../components/AttemptReviewModal';
 import { FollowListModal } from '../components/FollowListModal';
 import { SettingsModal } from '../components/SettingsModal';
@@ -237,6 +239,7 @@ export const DashboardPage: React.FC = () => {
   const [deletingAttemptId, setDeletingAttemptId] = useState<string | null>(null);
   const [confirmClearAllHistory, setConfirmClearAllHistory] = useState(false);
   const [clearingAllHistory, setClearingAllHistory] = useState(false);
+  const [togglingArchiveQuizId, setTogglingArchiveQuizId] = useState<string | null>(null);
   const [historyActionError, setHistoryActionError] = useState('');
   const wrongPrintMenuRef = useRef<HTMLDivElement | null>(null);
 
@@ -427,6 +430,30 @@ export const DashboardPage: React.FC = () => {
       await toggleQuizBookmark(quizId, true, user?.id);
     } catch {
       void fetchBookmarkedQuizzes(user?.id).then(setBookmarkedQuizzes).catch(() => {});
+    }
+  };
+
+  const handleToggleArchiveQuiz = async (quiz: Quiz) => {
+    if (togglingArchiveQuizId) return;
+    const nextArchived = !Boolean(quiz.is_archived);
+    setTogglingArchiveQuizId(quiz.id);
+    setMyQuizzes((prev) =>
+      prev.map((item) => (item.id === quiz.id ? { ...item, is_archived: nextArchived } : item)),
+    );
+    try {
+      const { error } = await supabase
+        .from('quizzes')
+        .update({ is_archived: nextArchived, updated_at: new Date().toISOString() })
+        .eq('id', quiz.id);
+      if (error) throw error;
+      invalidateCache('dashboard:');
+      invalidateCache('quizzes:');
+    } catch {
+      setMyQuizzes((prev) =>
+        prev.map((item) => (item.id === quiz.id ? { ...item, is_archived: quiz.is_archived } : item)),
+      );
+    } finally {
+      setTogglingArchiveQuizId(null);
     }
   };
 
@@ -1160,9 +1187,9 @@ export const DashboardPage: React.FC = () => {
                 return (
                   <div
                     key={a.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"
+                    className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:bg-slate-900"
                   >
-                    <div className="space-y-1">
+                    <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
                         {a.quiz?.course?.name && (
                           <span
@@ -1190,12 +1217,12 @@ export const DashboardPage: React.FC = () => {
                       </h3>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-                      <div className="text-right">
+                    <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 sm:justify-end sm:gap-3">
+                      <div className="text-left sm:text-right">
                         <div className="text-base font-black text-indigo-600 dark:text-indigo-400">
                           {Number(a.score).toFixed(2)}/10
                         </div>
-                        <div className="flex items-center justify-end gap-1.5 text-[11px] text-slate-500">
+                        <div className="flex items-center gap-1.5 text-[11px] text-slate-500 sm:justify-end">
                           <span>
                             {a.correct_count}/{a.total_questions} câu
                           </span>
@@ -1533,6 +1560,7 @@ export const DashboardPage: React.FC = () => {
                           Mã: {q.share_code}
                         </span>
                         <QuizDifficultyBadge difficulty={q.difficulty} compact />
+                        <QuizArchivedBadge isArchived={q.is_archived} compact />
                       </div>
                       <button
                         type="button"
@@ -1612,6 +1640,7 @@ export const DashboardPage: React.FC = () => {
                         Mã: {q.share_code}
                       </span>
                       <QuizDifficultyBadge difficulty={q.difficulty} compact />
+                      <QuizArchivedBadge isArchived={q.is_archived} compact />
                       <span className="text-slate-400">• {q.question_count ?? 0} câu</span>
                       <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                         {q.visibility === 'public'
@@ -1634,6 +1663,30 @@ export const DashboardPage: React.FC = () => {
                     </h3>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={togglingArchiveQuizId === q.id}
+                      onClick={() => void handleToggleArchiveQuiz(q)}
+                      title={
+                        q.is_archived
+                          ? 'Bỏ mác đề form cũ / hiển thị lại mặc định'
+                          : 'Gắn mác Đề form cũ / Lưu trữ'
+                      }
+                      className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-2 text-xs font-semibold transition disabled:opacity-60 ${
+                        q.is_archived
+                          ? 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-300 dark:hover:bg-amber-900/50'
+                          : 'border-slate-200 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      {togglingArchiveQuizId === q.id ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Archive className="h-3.5 w-3.5" />
+                      )}
+                      <span className="hidden sm:inline">
+                        {q.is_archived ? 'Bỏ lưu trữ' : 'Lưu trữ'}
+                      </span>
+                    </button>
                     <Link
                       to={`/edit/${q.id}`}
                       className="rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"

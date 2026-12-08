@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   AlertTriangle,
+  Archive,
   Award,
   Bookmark,
   BookOpen,
@@ -74,6 +75,7 @@ import type {
 } from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
 import { QuizDifficultyBadge } from '../components/QuizDifficultyBadge';
+import { QuizArchivedBadge } from '../components/QuizArchivedBadge';
 import {
   HighlightableContent,
   mergeHighlightIntervals,
@@ -1333,10 +1335,19 @@ export const QuizPage: React.FC = () => {
                   Mã chia sẻ: {quiz.share_code}
                 </span>
                 <QuizDifficultyBadge difficulty={quiz.difficulty} />
+                <QuizArchivedBadge isArchived={quiz.is_archived} />
               </div>
               <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white sm:text-3xl">
                 {quiz.title}
               </h1>
+              {quiz.is_archived && (
+                <div className="mt-2 flex items-start gap-2 rounded-xl border border-amber-300/80 bg-amber-50/90 px-3.5 py-2.5 text-xs text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200">
+                  <Archive className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                  <span>
+                    Bộ đề này biên soạn theo cấu trúc/form cũ, phù hợp để ôn luyện kiến thức tham khảo.
+                  </span>
+                </div>
+              )}
               {quiz.description && (
                 <div className="text-sm text-slate-600 dark:text-slate-300">
                   <MathChemRenderer content={quiz.description} />

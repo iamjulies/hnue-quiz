@@ -4,6 +4,7 @@ import mammoth from 'mammoth';
 import {
   AlertCircle,
   AlertTriangle,
+  Archive,
   Check,
   CheckCircle2,
   ClipboardCopy,
@@ -355,6 +356,7 @@ export const CreateQuizPage: React.FC = () => {
   );
   const [difficulty, setDifficulty] = useState<'mixed' | Difficulty>(initialPrefs.difficulty);
   const [quizDifficulty, setQuizDifficulty] = useState<Difficulty>(initialPrefs.quizDifficulty);
+  const [isArchived, setIsArchived] = useState(false);
   const [sourceText, setSourceText] = useState(initialDraft.sourceText);
   const [uploadedFiles, setUploadedFiles] = useState<UploadedFileItem[]>([]);
   const [generating, setGenerating] = useState(false);
@@ -674,6 +676,7 @@ export const CreateQuizPage: React.FC = () => {
         setCourseId(q.course_id || '');
         setVisibility(q.visibility);
         setQuizDifficulty(normalizeQuizDifficulty(q.difficulty));
+        setIsArchived(Boolean(q.is_archived));
         setTimeLimit(q.time_limit_minutes);
         setShuffleQuestions(q.shuffle_questions);
         setShuffleOptions(q.shuffle_options);
@@ -1218,6 +1221,7 @@ export const CreateQuizPage: React.FC = () => {
             description: cleanDescription,
             visibility,
             difficulty: quizDifficulty,
+            is_archived: isArchived,
             time_limit_minutes: timeLimit,
             shuffle_questions: shuffleQuestions,
             shuffle_options: shuffleOptions,
@@ -1237,6 +1241,7 @@ export const CreateQuizPage: React.FC = () => {
             author_id: user.id,
             visibility,
             difficulty: quizDifficulty,
+            is_archived: isArchived,
             share_code: makeShareCode(),
             time_limit_minutes: timeLimit,
             shuffle_questions: shuffleQuestions,
@@ -1726,6 +1731,29 @@ export const CreateQuizPage: React.FC = () => {
                 );
               })}
             </div>
+          </div>
+
+          <div className="mt-3 flex flex-col gap-2 border-t border-slate-100 pt-3 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800">
+            <div className="space-y-0.5">
+              <span className="block text-xs font-semibold text-slate-600 dark:text-slate-400">
+                Trạng thái form đề:
+              </span>
+              <span className="block text-[11px] text-slate-400 dark:text-slate-500">
+                Đề lưu trữ sẽ ẩn khỏi danh sách mặc định để tránh nhầm với form mới nhất (vẫn giữ nguyên lịch sử &amp; cho phép làm bài).
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsArchived((v) => !v)}
+              className={`inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-bold transition ${
+                isArchived
+                  ? 'border-amber-500 bg-amber-50 text-amber-800 shadow-xs dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-200'
+                  : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300 dark:hover:bg-slate-800'
+              }`}
+            >
+              <Archive className="h-3.5 w-3.5" />
+              {isArchived ? 'Đang gắn mác: Đề form cũ / Lưu trữ' : 'Đề form cũ / Lưu trữ (Tắt)'}
+            </button>
           </div>
         </div>
       </div>

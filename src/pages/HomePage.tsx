@@ -110,8 +110,9 @@ export const HomePage: React.FC = () => {
   const normalizedSearch = useMemo(() => normalizeVietnamese(search), [search]);
 
   const displayedHomeQuizzes = useMemo(() => {
-    if (!normalizedSearch) return quizzes;
-    return quizzes.filter((q) =>
+    const activeQuizzes = quizzes.filter((q) => !q.is_archived);
+    if (!normalizedSearch) return activeQuizzes;
+    return activeQuizzes.filter((q) =>
       normalizeVietnamese(
         `${q.title} ${q.description} ${q.share_code} ${q.course?.name || ''} ${q.course?.code || ''}`,
       ).includes(normalizedSearch),
@@ -148,6 +149,7 @@ export const HomePage: React.FC = () => {
             '*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class), questions(count)',
           )
           .eq('visibility', 'public')
+          .eq('is_archived', false)
           .order('is_official', { ascending: false })
           .order('created_at', { ascending: false })
           .limit(6);
