@@ -275,6 +275,170 @@ function loadCreateDraft(): CreateDraft {
   };
 }
 
+function serializeDraftQuestionForJson(q: DraftQuestion) {
+  const isTf = q.question_type === 'true_false';
+  const tfAnswers = isTf
+    ? getNormalizedTrueFalseAnswers({
+        tf_answers: q.tf_answers,
+        options: q.options,
+      })
+    : undefined;
+
+  return {
+    question_type: isTf ? ('true_false' as const) : ('mcq' as const),
+    passage: q.passage?.trim() || '',
+    content: q.content,
+    options: q.options,
+    ...(isTf ? { tf_answers: tfAnswers } : { correct_index: q.correct_index }),
+    explanation: q.explanation,
+    difficulty: q.difficulty,
+  };
+}
+
+function stripOptionalJsonFence(raw: string): string {
+  const trimmed = raw.trim();
+  const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  return fenced ? fenced[1].trim() : trimmed;
+}
+
+function parseStrictEditableQuestionsJson(
+  raw: string,
+  opts?: { singleQuestion?: boolean },
+): DraftQuestion[] {
+  const cleaned = stripOptionalJsonFence(raw);
+  if (!cleaned) {
+    throw new Error('Nội dung JSON đang trống.');
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(cleaned);
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : 'Cú pháp không hợp lệ';
+    throw new Error(
+      `Lỗi cú pháp JSON (${detail}). Vui lòng kiểm tra dấu ngoặc, dấu phẩy hoặc dấu gạch chéo kép (\\\\) trong công thức LaTeX.`,
+    );
+  }
+
+  let list: unknown[];
+  if (opts?.singleQuestion) {
+    if (Array.isArray(parsed)) {
+      list = parsed;
+    } else if (
+      parsed &&
+      typeof parsed === 'object' &&
+      Array.isArray((parsed as { questions?: unknown[] }).questions)
+    ) {
+      list = (parsed as { questions: unknown[] }).questions;
+    } else if (parsed && typeof parsed === 'object') {
+      list = [parsed];
+    } else {
+      throw new Error('JSON câu hỏi phải là một đối tượng {...}.');
+    }
+
+    if (list.length !== 1) {
+      throw new Error('Chế độ sửa từng câu chỉ nhận đúng 1 câu hỏi JSON.');
+    }
+  } else {
+    if (Array.isArray(parsed)) {
+      list = parsed;
+    } else if (
+      parsed &&
+      typeof parsed === 'object' &&
+      Array.isArray((parsed as { questions?: unknown[] }).questions)
+    ) {
+      list = (parsed as { questions: unknown[] }).questions;
+    } else {
+      throw new Error(
+        'JSON toàn bộ đề phải có dạng { "questions": [...] } hoặc mảng câu hỏi [...].',
+      );
+    }
+
+    if (list.length === 0) {
+      throw new Error('Danh sách "questions" trong JSON đang trống (cần ít nhất 1 câu hỏi).');
+    }
+  }
+
+  for (let i = 0; i < list.length; i++) {
+    const rawItem = list[i];
+    const label = opts?.singleQuestion ? 'Câu hỏi' : `Câu ${i + 1}`;
+    if (!rawItem || typeof rawItem !== 'object' || Array.isArray(rawItem)) {
+      throw new Error(`${label}: mỗi phần tử phải là một đối tượng JSON {...}.`);
+    }
+
+    const obj = rawItem as Record<string, unknown>;
+    const contentVal = obj.content ?? obj.question;
+    if (typeof contentVal !== 'string' || !contentVal.trim()) {
+      throw new Error(`${label}: thiếu trường "content" (chuỗi nội dung câu hỏi).`);
+    }
+
+    const rawType = String(obj.question_type ?? obj.questionType ?? '')
+      .trim()
+      .toLowerCase();
+    if (rawType && rawType !== 'mcq' && rawType !== 'true_false' && rawType !== 'tf') {
+      throw new Error(
+        `${label}: "question_type" không hợp lệ ("${rawType}"), chỉ hỗ trợ "mcq" hoặc "true_false".`,
+      );
+    }
+
+    const hasTfAnswersField = Array.isArray(obj.tf_answers) || Array.isArray(obj.tfAnswers);
+    const isTf = rawType === 'true_false' || rawType === 'tf' || (!rawType && hasTfAnswersField);
+
+    if (!Array.isArray(obj.options)) {
+      throw new Error(`${label}: thiếu mảng "options".`);
+    }
+    if (obj.options.some((o) => typeof o !== 'string')) {
+      throw new Error(`${label}: mọi phần tử trong "options" phải là chuỗi văn bản.`);
+    }
+
+    if (isTf) {
+      if (
+        obj.options.length < TRUE_FALSE_MIN_SUB_ITEMS ||
+        obj.options.length > TRUE_FALSE_MAX_SUB_ITEMS
+      ) {
+        throw new Error(
+          `${label}: câu Đúng/Sai phải có từ ${TRUE_FALSE_MIN_SUB_ITEMS} đến ${TRUE_FALSE_MAX_SUB_ITEMS} ý trong "options" (hiện có ${obj.options.length}).`,
+        );
+      }
+      const rawTf = Array.isArray(obj.tf_answers)
+        ? obj.tf_answers
+        : Array.isArray(obj.tfAnswers)
+          ? obj.tfAnswers
+          : null;
+      if (!rawTf || rawTf.length !== obj.options.length) {
+        throw new Error(
+          `${label}: "tf_answers" phải là mảng gồm đúng ${obj.options.length} giá trị true/false khớp với "options".`,
+        );
+      }
+      if (rawTf.some((v) => typeof v !== 'boolean')) {
+        throw new Error(`${label}: mọi phần tử trong "tf_answers" phải là boolean (true hoặc false).`);
+      }
+    } else {
+      if (obj.options.length !== 4) {
+        throw new Error(
+          `${label}: câu 4 lựa chọn ("mcq") phải có đúng 4 phương án trong "options" (hiện có ${obj.options.length}).`,
+        );
+      }
+      const rawCorrect = obj.correct_index ?? obj.correctIndex;
+      if (
+        rawCorrect !== undefined &&
+        (typeof rawCorrect !== 'number' || !Number.isInteger(rawCorrect) || rawCorrect < 0 || rawCorrect > 3)
+      ) {
+        throw new Error(`${label}: "correct_index" phải là số nguyên từ 0 đến 3.`);
+      }
+    }
+
+    if (obj.difficulty !== undefined) {
+      const diff = String(obj.difficulty).toLowerCase();
+      if (diff !== 'easy' && diff !== 'medium' && diff !== 'hard') {
+        throw new Error(`${label}: "difficulty" chỉ nhận "easy", "medium" hoặc "hard".`);
+      }
+    }
+  }
+
+  return parseQuestionsFromRawJson(JSON.stringify(list));
+}
+
 interface UploadedFileItem {
   id: string;
   name: string;
@@ -381,6 +545,13 @@ export const CreateQuizPage: React.FC = () => {
   // Draft questions editor
   const [questions, setQuestions] = useState<DraftQuestion[]>(initialDraft.questions);
   const [previewIdx, setPreviewIdx] = useState<Record<string, boolean>>({});
+  const [showBulkJsonEditor, setShowBulkJsonEditor] = useState(false);
+  const [bulkJsonText, setBulkJsonText] = useState('');
+  const [bulkJsonError, setBulkJsonError] = useState('');
+  const [copiedBulkJson, setCopiedBulkJson] = useState(false);
+  const [questionJsonDrafts, setQuestionJsonDrafts] = useState<Record<string, string>>({});
+  const [questionJsonErrors, setQuestionJsonErrors] = useState<Record<string, string>>({});
+  const [copiedQuestionJsonId, setCopiedQuestionJsonId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   // Author question reports inbox
@@ -1045,24 +1216,107 @@ export const CreateQuizPage: React.FC = () => {
     }
   };
 
+  const buildBulkJsonString = (list: DraftQuestion[] = questions): string =>
+    JSON.stringify({ questions: list.map(serializeDraftQuestionForJson) }, null, 2);
+
+  const handleToggleBulkJsonEditor = () => {
+    setBulkJsonError('');
+    if (!showBulkJsonEditor) {
+      setBulkJsonText(buildBulkJsonString());
+      setShowBulkJsonEditor(true);
+    } else {
+      setShowBulkJsonEditor(false);
+    }
+  };
+
+  const handleCopyBulkJson = () => {
+    navigator.clipboard.writeText(bulkJsonText);
+    setCopiedBulkJson(true);
+    setTimeout(() => setCopiedBulkJson(false), 1800);
+  };
+
+  const handleApplyBulkJson = () => {
+    setBulkJsonError('');
+    setError('');
+    try {
+      const normalized = parseStrictEditableQuestionsJson(bulkJsonText);
+      setQuestions(normalized);
+      setQuestionJsonDrafts({});
+      setQuestionJsonErrors({});
+      setShowBulkJsonEditor(false);
+      setAiStatus(`Đã áp dụng thành công ${normalized.length} câu hỏi từ JSON!`);
+    } catch (err) {
+      setBulkJsonError(err instanceof Error ? err.message : 'Dữ liệu JSON không hợp lệ.');
+    }
+  };
+
+  const handleToggleSingleQuestionJson = (q: DraftQuestion) => {
+    const isEditingJson = questionJsonDrafts[q.tempId] !== undefined;
+    if (isEditingJson) {
+      setQuestionJsonDrafts((prev) => {
+        const next = { ...prev };
+        delete next[q.tempId];
+        return next;
+      });
+      setQuestionJsonErrors((prev) => {
+        const next = { ...prev };
+        delete next[q.tempId];
+        return next;
+      });
+      return;
+    }
+
+    setPreviewIdx((prev) => ({ ...prev, [q.tempId]: false }));
+    setQuestionJsonDrafts((prev) => ({
+      ...prev,
+      [q.tempId]: JSON.stringify(serializeDraftQuestionForJson(q), null, 2),
+    }));
+    setQuestionJsonErrors((prev) => {
+      const next = { ...prev };
+      delete next[q.tempId];
+      return next;
+    });
+  };
+
+  const handleCopySingleQuestionJson = (tempId: string) => {
+    const raw = questionJsonDrafts[tempId] ?? '';
+    navigator.clipboard.writeText(raw);
+    setCopiedQuestionJsonId(tempId);
+    setTimeout(() => setCopiedQuestionJsonId((curr) => (curr === tempId ? null : curr)), 1800);
+  };
+
+  const handleApplySingleQuestionJson = (qIdx: number, tempId: string) => {
+    const raw = questionJsonDrafts[tempId] ?? '';
+    try {
+      const [normalized] = parseStrictEditableQuestionsJson(raw, { singleQuestion: true });
+      setQuestions((prev) =>
+        prev.map((item, idx) => (idx === qIdx ? { ...normalized, tempId } : item)),
+      );
+      setQuestionJsonDrafts((prev) => {
+        const next = { ...prev };
+        delete next[tempId];
+        return next;
+      });
+      setQuestionJsonErrors((prev) => {
+        const next = { ...prev };
+        delete next[tempId];
+        return next;
+      });
+    } catch (err) {
+      setQuestionJsonErrors((prev) => ({
+        ...prev,
+        [tempId]: err instanceof Error ? err.message : 'JSON câu hỏi không hợp lệ.',
+      }));
+    }
+  };
+
   const handleExportJson = () => {
     if (questions.length === 0) return;
     const payload = {
       title: title.trim() || `Bộ đề ${selectedCourseName}`,
       description: description.trim(),
       time_limit_minutes: timeLimit,
-      questions: questions.map(
-        ({ question_type, passage, content, options, correct_index, tf_answers, explanation, difficulty: diff }) => ({
-          question_type: question_type === 'true_false' ? 'true_false' : 'mcq',
-          ...(passage?.trim() ? { passage: passage.trim() } : {}),
-          content,
-          options,
-          correct_index,
-          ...(question_type === 'true_false' ? { tf_answers } : {}),
-          explanation,
-          difficulty: diff,
-        }),
-      ),
+      questions: questions.map(serializeDraftQuestionForJson),
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -2455,6 +2709,17 @@ export const CreateQuizPage: React.FC = () => {
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
+              onClick={handleToggleBulkJsonEditor}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition ${
+                showBulkJsonEditor
+                  ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
+                  : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800'
+              }`}
+            >
+              <span className="font-mono font-extrabold">{'{ }'}</span> Sửa JSON toàn bộ
+            </button>
+            <button
+              type="button"
               disabled={questions.length === 0}
               onClick={handleExportJson}
               className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
@@ -2487,8 +2752,90 @@ export const CreateQuizPage: React.FC = () => {
           </div>
         </div>
 
+        {showBulkJsonEditor && (
+          <div className="min-w-0 space-y-3 rounded-2xl border border-indigo-200 bg-white p-4 shadow-xs sm:p-5 dark:border-indigo-900/60 dark:bg-slate-900">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0 space-y-0.5">
+                <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                  Chỉnh sửa JSON toàn bộ bộ đề ({questions.length} câu hiện tại)
+                </h3>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Hỗ trợ cả <code className="font-mono">mcq</code> (4 lựa chọn) và{' '}
+                  <code className="font-mono">true_false</code> (2–10 ý kèm{' '}
+                  <code className="font-mono">tf_answers</code>). Dữ liệu cũ sẽ được giữ nguyên nếu JSON bị lỗi.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleCopyBulkJson}
+                  className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800"
+                >
+                  {copiedBulkJson ? (
+                    <Check className="h-3.5 w-3.5 text-emerald-500" />
+                  ) : (
+                    <ClipboardCopy className="h-3.5 w-3.5" />
+                  )}
+                  {copiedBulkJson ? 'Đã copy JSON' : 'Copy JSON'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBulkJsonText(buildBulkJsonString());
+                    setBulkJsonError('');
+                  }}
+                  className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300 dark:hover:bg-slate-800"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" /> Nạp lại từ form
+                </button>
+              </div>
+            </div>
+
+            <textarea
+              rows={14}
+              value={bulkJsonText}
+              onChange={(e) => {
+                setBulkJsonText(e.target.value);
+                if (bulkJsonError) setBulkJsonError('');
+              }}
+              spellCheck={false}
+              placeholder='{"questions": [{"question_type": "mcq", "passage": "", "content": "...", "options": ["A", "B", "C", "D"], "correct_index": 0, "explanation": "...", "difficulty": "medium"}]}'
+              className="w-full min-w-0 rounded-xl border border-slate-300 bg-slate-50 p-3 font-mono text-xs leading-relaxed text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
+            />
+
+            {bulkJsonError && (
+              <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span className="min-w-0 break-words">{bulkJsonError}</span>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setBulkJsonError('');
+                  setShowBulkJsonEditor(false);
+                }}
+                className="rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                onClick={handleApplyBulkJson}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-700"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                Áp dụng vào danh sách câu
+              </button>
+            </div>
+          </div>
+        )}
+
         {questions.map((q, qIdx) => {
           const isPreview = Boolean(previewIdx[q.tempId]);
+          const isEditingSingleJson = questionJsonDrafts[q.tempId] !== undefined;
           const isTf = q.question_type === 'true_false';
           const tfAns = getNormalizedTrueFalseAnswers({
             tf_answers: q.tf_answers,
@@ -2544,6 +2891,17 @@ export const CreateQuizPage: React.FC = () => {
                   </select>
                   <button
                     type="button"
+                    onClick={() => handleToggleSingleQuestionJson(q)}
+                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
+                      isEditingSingleJson
+                        ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
+                        : 'border-slate-200 hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <span className="font-mono font-bold">{'{ }'}</span> JSON
+                  </button>
+                  <button
+                    type="button"
                     onClick={() =>
                       setPreviewIdx((prev) => ({ ...prev, [q.tempId]: !prev[q.tempId] }))
                     }
@@ -2565,7 +2923,70 @@ export const CreateQuizPage: React.FC = () => {
                 </div>
               </div>
 
-              {isPreview ? (
+              {isEditingSingleJson ? (
+                <div className="min-w-0 space-y-2.5 rounded-xl border border-indigo-200/80 bg-slate-50 p-3.5 dark:border-indigo-900/60 dark:bg-slate-950">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
+                      Sửa trực tiếp JSON Câu {qIdx + 1}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleCopySingleQuestionJson(q.tempId)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                    >
+                      {copiedQuestionJsonId === q.tempId ? (
+                        <Check className="h-3 w-3 text-emerald-500" />
+                      ) : (
+                        <ClipboardCopy className="h-3 w-3" />
+                      )}
+                      {copiedQuestionJsonId === q.tempId ? 'Đã copy' : 'Copy'}
+                    </button>
+                  </div>
+
+                  <textarea
+                    rows={11}
+                    value={questionJsonDrafts[q.tempId] ?? ''}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setQuestionJsonDrafts((prev) => ({ ...prev, [q.tempId]: val }));
+                      if (questionJsonErrors[q.tempId]) {
+                        setQuestionJsonErrors((prev) => {
+                          const next = { ...prev };
+                          delete next[q.tempId];
+                          return next;
+                        });
+                      }
+                    }}
+                    spellCheck={false}
+                    className="w-full min-w-0 rounded-xl border border-slate-300 bg-white p-3 font-mono text-xs leading-relaxed text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  />
+
+                  {questionJsonErrors[q.tempId] && (
+                    <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-2.5 text-xs font-medium text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300">
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                      <span className="min-w-0 break-words">{questionJsonErrors[q.tempId]}</span>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleSingleQuestionJson(q)}
+                      className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                    >
+                      Hủy
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleApplySingleQuestionJson(qIdx, q.tempId)}
+                      className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-emerald-700"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      Áp dụng
+                    </button>
+                  </div>
+                </div>
+              ) : isPreview ? (
                 <div className="space-y-3 rounded-xl bg-slate-50 p-4 dark:bg-slate-950">
                   {q.passage?.trim() && (
                     <div className="rounded-xl border border-indigo-200/80 bg-white p-3.5 text-sm leading-relaxed text-slate-700 dark:border-indigo-900/60 dark:bg-slate-900 dark:text-slate-200">
@@ -2753,7 +3174,7 @@ export const CreateQuizPage: React.FC = () => {
                             value={opt}
                             onChange={(e) => updateOption(qIdx, oIdx, e.target.value)}
                             placeholder={`Phương án ${String.fromCharCode(65 + oIdx)}`}
-                            className={`flex-1 rounded-xl border px-3 py-1.5 text-xs outline-none ${
+                            className={`min-w-0 flex-1 rounded-xl border px-3 py-1.5 text-xs outline-none ${
                               q.correct_index === oIdx
                                 ? 'border-emerald-400 bg-emerald-50/40 dark:border-emerald-700 dark:bg-emerald-950/20'
                                 : 'border-slate-300 bg-slate-50 dark:border-slate-700 dark:bg-slate-950'
