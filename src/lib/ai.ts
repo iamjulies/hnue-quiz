@@ -695,6 +695,27 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
   const englishBreakdown =
     profile === 'english' && partsTotal > 0 ? buildEnglishPartsSummary(sanitizedParts) : '';
 
+  const educationPsychMcqDistributionRule =
+    isEducationPsych && resolvedFormat.format !== 'true_false_only' && resolvedFormat.mcqCount >= 60
+      ? (() => {
+          const theoryCount = Math.round(resolvedFormat.mcqCount * 0.625);
+          const scenarioCount = resolvedFormat.mcqCount - theoryCount;
+          return [
+            `- PHÂN BỔ NỘI DUNG PHẦN I TLGD (BẮT BUỘC): Trong ${resolvedFormat.mcqCount} câu 4 lựa chọn, phân bổ rõ ~60–65% câu hỏi lý thuyết (khoảng ${theoryCount} câu kiểm tra khái niệm, quy luật tâm lí, đặc điểm lứa tuổi, động cơ, năng lực, nhân cách, giao tiếp & giáo dục đạo đức) và ~35–40% câu hỏi tình huống sư phạm (khoảng ${scenarioCount} câu tình huống thực tế trên lớp học, xử lí tâm lí học sinh & giao tiếp sư phạm).`,
+          ];
+        })()
+      : [];
+
+  const educationPsychSixtyEightTfNote =
+    isEducationPsych &&
+    resolvedFormat.format === 'mixed_gdpt_2025' &&
+    resolvedFormat.mcqCount >= 60 &&
+    tfSubSpec.fixedCount === 4
+      ? [
+          `- GHI CHÚ THANG ĐIỂM TLGD: Phần II gồm ${resolvedFormat.trueFalseCount} câu Đúng/Sai chuẩn 4 ý (a, b, c, d), mỗi ý chấm tuyến tính đều nhau (với cấu trúc 64 câu ABCD + 4 câu Đ/S 4 ý thì mỗi ý Đúng/Sai và mỗi câu MCQ đều tương đương 0,125 điểm).`,
+        ]
+      : [];
+
   const mcqRules =
     profile === 'english'
       ? [
@@ -715,13 +736,17 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
                 '- Câu hỏi có ≥ 2 vế/yếu tố ưu tiên thiết kế 4 phương án đối xứng 2x2 (VD: tăng–tăng, tăng–giảm, giảm–tăng, giảm–giảm). Câu tính toán giữ cùng định dạng/đơn vị/số chữ số thập phân ở cả 4 phương án.',
                 '- TRÌNH BÀY CÂU HỎI NHIỀU Ý / NHIỀU CÔNG THỨC (BẮT BUỘC): Với câu hỏi có nhiều phát biểu (1)–(4) hoặc nhiều công thức/phương trình, dùng \\n\\n tách riêng câu dẫn, đặt MỖI ý trên một dòng riêng (dùng \\n), và tách câu hỏi chốt xuống dòng cuối.',
                 '- Phân bố ngẫu nhiên "correct_index" đều giữa 0, 1, 2, 3; KHÔNG ghi tiền tố "A. ", "B. ", "C. ", "D. " trong "options"; giải thích chi tiết trong "explanation".',
+                ...educationPsychMcqDistributionRule,
               ]
             : []),
           ...(resolvedFormat.format !== 'mcq_only'
-            ? getTrueFalseGdptRules({
-                isEducationPsych,
-                tfSubItemCount: params.tfSubItemCount,
-              })
+            ? [
+                ...getTrueFalseGdptRules({
+                  isEducationPsych,
+                  tfSubItemCount: params.tfSubItemCount,
+                }),
+                ...educationPsychSixtyEightTfNote,
+              ]
             : []),
           '- KHÔNG chèn thẻ trích dẫn nguồn dạng [cite...], [cite_start], [cite_end] vào câu hỏi, đoạn văn, phương án hay giải thích.',
         ];
@@ -1463,6 +1488,7 @@ async function runPersonalGeminiJsonRequest(opts: {
   legacyMimeType?: string;
   responseSchema: Record<string, unknown>;
   emptyResultError: string;
+  maxOutputTokens?: number;
 }): Promise<{ text: string; model: string }> {
   const apiKey = sanitizeApiKey(opts.rawApiKey);
   if (!apiKey.startsWith('AIza')) {
@@ -1517,6 +1543,7 @@ async function runPersonalGeminiJsonRequest(opts: {
             contents: [{ role: 'user', parts }],
             generationConfig: {
               temperature: 0.35,
+              maxOutputTokens: opts.maxOutputTokens ?? 16384,
               responseMimeType: 'application/json',
               responseSchema: opts.responseSchema,
             },
@@ -1661,6 +1688,18 @@ export async function generateQuizWithAI(
 ): Promise<{ questions: DraftQuestion[]; source: 'personal-key' | 'shared-edge'; model?: string }> {
   const personalKey = getPersonalGeminiKey();
   if (personalKey) {
+    const profile = detectPromptProfile(params.courseName || 'Học phần đại học', params.topic, params);
+    const resolvedCounts = resolveQuizFormatCounts({
+      quizFormat: params.quizFormat,
+      questionCount: params.questionCount,
+      mcqCount: params.mcqCount,
+      trueFalseCount: params.trueFalseCount,
+      isEnglish: profile === 'english',
+    });
+    const partsTotal = getEnglishPartsTotal(sanitizeEnglishParts(params.englishParts));
+    const effectiveCount =
+      profile === 'english' && partsTotal > 0 ? partsTotal : resolvedCounts.totalCount;
+
     const { text, model } = await runPersonalGeminiJsonRequest({
       rawApiKey: personalKey,
       instruction: buildQuizSystemInstruction(params),
@@ -1670,6 +1709,7 @@ export async function generateQuizWithAI(
       legacyMimeType: params.fileMimeType,
       responseSchema: GEMINI_RESPONSE_SCHEMA,
       emptyResultError: 'Model {model} không trả về nội dung câu hỏi.',
+      maxOutputTokens: effectiveCount >= 50 ? 65536 : 16384,
     });
     return { questions: parseQuestionsFromRawJson(text), source: 'personal-key', model };
   }

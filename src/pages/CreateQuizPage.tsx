@@ -208,10 +208,12 @@ function loadCreatePrefs(): CreatePrefs {
     activeTab: validTab,
     timeLimit: Number.isFinite(parsedTime) && parsedTime >= 1 && parsedTime <= 180 ? parsedTime : 25,
     questionCount:
-      [5, 10, 15, 20, 30, 40].includes(parsedCount) ? parsedCount : DEFAULT_CREATE_PREFS.questionCount,
+      [5, 10, 15, 20, 30, 40, 50, 60, 64].includes(parsedCount)
+        ? parsedCount
+        : DEFAULT_CREATE_PREFS.questionCount,
     quizFormat: validFormat,
     mcqPartCount:
-      Number.isFinite(parsedMcqPart) && parsedMcqPart >= 1 && parsedMcqPart <= 40
+      Number.isFinite(parsedMcqPart) && parsedMcqPart >= 1 && parsedMcqPart <= 80
         ? Math.round(parsedMcqPart)
         : DEFAULT_CREATE_PREFS.mcqPartCount,
     tfQuestionCount:
@@ -966,6 +968,14 @@ export const CreateQuizPage: React.FC = () => {
     }));
   };
 
+  const totalRequestedQuestions = isEnglishCourse
+    ? englishTotalQuestions
+    : quizFormat === 'mixed_gdpt_2025'
+      ? mcqPartCount + tfQuestionCount
+      : quizFormat === 'true_false_only'
+        ? tfQuestionCount
+        : questionCount;
+
   const promptText = buildCopyPastePrompt({
     courseName: selectedCourseName,
     courseCode: selectedCourse?.code,
@@ -978,13 +988,7 @@ export const CreateQuizPage: React.FC = () => {
     englishParts: isEnglishCourse ? englishParts : undefined,
     textContent: combinedTextContent,
     attachedFileNames: binaryFiles.map((f) => f.name),
-    questionCount: isEnglishCourse
-      ? englishTotalQuestions
-      : quizFormat === 'mixed_gdpt_2025'
-        ? mcqPartCount + tfQuestionCount
-        : quizFormat === 'true_false_only'
-          ? tfQuestionCount
-          : questionCount,
+    questionCount: totalRequestedQuestions,
     difficulty,
   });
 
@@ -1813,7 +1817,7 @@ export const CreateQuizPage: React.FC = () => {
                     onChange={(e) => setQuestionCount(Number(e.target.value))}
                     className="w-full min-w-0 max-w-full self-start rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
                   >
-                    {[5, 10, 15, 20, 30, 40].map((n) => (
+                    {[5, 10, 15, 20, 30, 40, 50, 60, 64].map((n) => (
                       <option key={n} value={n}>
                         {n} câu 4 lựa chọn
                       </option>
@@ -1951,25 +1955,43 @@ export const CreateQuizPage: React.FC = () => {
                       <div className="grid gap-3 sm:grid-cols-2">
                         <div>
                           <label className="mb-1 block text-[11px] font-bold text-slate-700 dark:text-slate-300">
-                            Số câu Phần I — 4 phương án (trọng số 1.0/câu)
+                            Số câu Phần I — 4 phương án (1–80 câu • trọng số 1/câu)
                           </label>
                           <input
                             type="number"
                             min={1}
-                            max={40}
+                            max={80}
                             value={mcqPartCount}
                             onChange={(e) => {
                               const n = Math.round(Number(e.target.value) || 1);
-                              setMcqPartCount(Math.max(1, Math.min(40, n)));
+                              setMcqPartCount(Math.max(1, Math.min(80, n)));
                             }}
                             className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-sm font-bold text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                           />
+                          <div className="mt-1.5 flex flex-wrap gap-1">
+                            {[20, 24, 50, 60, 64].map((presetMcq) => (
+                              <button
+                                key={presetMcq}
+                                type="button"
+                                onClick={() => setMcqPartCount(presetMcq)}
+                                className={`rounded-md border px-1.5 py-0.5 text-[10px] font-bold transition ${
+                                  mcqPartCount === presetMcq
+                                    ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:border-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-300'
+                                    : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                                }`}
+                              >
+                                {presetMcq} câu
+                              </button>
+                            ))}
+                          </div>
                         </div>
                         <div>
                           <label className="mb-1 block text-[11px] font-bold text-emerald-800 dark:text-emerald-300">
                             {isEducationPsychCourse
-                              ? 'Số câu Phần II — Đúng/Sai 4–10 ý (trọng số 4.0/câu)'
-                              : 'Số câu Phần II — Đúng/Sai 4 ý (trọng số 4.0/câu)'}
+                              ? `Số câu Phần II — Đúng/Sai ${
+                                  tfSubItemCount === 'auto_4_10' ? '4–10' : tfSubItemCount
+                                } ý`
+                              : 'Số câu Phần II — Đúng/Sai 4 ý (trọng số 4/câu)'}
                           </label>
                           <input
                             type="number"
@@ -1991,23 +2013,44 @@ export const CreateQuizPage: React.FC = () => {
                             Gợi ý nhanh:
                           </span>
                           {isEducationPsychCourse && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setMcqPartCount(20);
-                                setTfQuestionCount(4);
-                                setTfSubItemCount('auto_4_10');
-                              }}
-                              className={`rounded-lg border px-2 py-1 text-[11px] font-bold transition ${
-                                mcqPartCount === 20 &&
-                                tfQuestionCount === 4 &&
-                                tfSubItemCount === 'auto_4_10'
-                                  ? 'border-emerald-500 bg-emerald-50 text-emerald-700 dark:border-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-300'
-                                  : 'border-emerald-200 bg-emerald-50/60 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300'
-                              }`}
-                            >
-                              Chuẩn TLGD HNUE (20 MCQ + 4 Đ/S, mỗi câu 4–10 ý)
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setQuizFormat('mixed_gdpt_2025');
+                                  setMcqPartCount(64);
+                                  setTfQuestionCount(4);
+                                  setTfSubItemCount(4);
+                                }}
+                                className={`rounded-lg border px-2 py-1 text-[11px] font-bold transition ${
+                                  mcqPartCount === 64 &&
+                                  tfQuestionCount === 4 &&
+                                  tfSubItemCount === 4
+                                    ? 'border-emerald-500 bg-emerald-50 text-emerald-700 dark:border-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-300'
+                                    : 'border-emerald-200 bg-emerald-50/60 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300'
+                                }`}
+                              >
+                                TLGD 68 câu (64 ABCD + 4 Đ/S 4 ý • 0,125đ/ý)
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setQuizFormat('mixed_gdpt_2025');
+                                  setMcqPartCount(20);
+                                  setTfQuestionCount(4);
+                                  setTfSubItemCount('auto_4_10');
+                                }}
+                                className={`rounded-lg border px-2 py-1 text-[11px] font-bold transition ${
+                                  mcqPartCount === 20 &&
+                                  tfQuestionCount === 4 &&
+                                  tfSubItemCount === 'auto_4_10'
+                                    ? 'border-emerald-500 bg-emerald-50 text-emerald-700 dark:border-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-300'
+                                    : 'border-emerald-200 bg-emerald-50/60 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300'
+                                }`}
+                              >
+                                Chuẩn TLGD HNUE (20 MCQ + 4 Đ/S, mỗi câu 4–10 ý)
+                              </button>
+                            </>
                           )}
                           {[
                             { mcq: 24, tf: 4, label: '24 MCQ + 4 Đ/S (chuẩn 0.25đ / 1.0đ)' },
@@ -2032,7 +2075,16 @@ export const CreateQuizPage: React.FC = () => {
                           ))}
                         </div>
                         <span className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
-                          Tổng: {mcqPartCount + tfQuestionCount} câu • {mcqPartCount + tfQuestionCount * 4} trọng số
+                          Tổng: {mcqPartCount + tfQuestionCount} câu •{' '}
+                          {isEducationPsychCourse && tfSubItemCount === 'auto_4_10'
+                            ? `${mcqPartCount + tfQuestionCount * 4}–${mcqPartCount + tfQuestionCount * 10} trọng số`
+                            : `${
+                                mcqPartCount +
+                                tfQuestionCount *
+                                  (isEducationPsychCourse && typeof tfSubItemCount === 'number'
+                                    ? tfSubItemCount
+                                    : 4)
+                              } trọng số`}
                         </span>
                       </div>
                     </div>
@@ -2218,6 +2270,27 @@ export const CreateQuizPage: React.FC = () => {
                   />
                 </div>
               </div>
+
+              {totalRequestedQuestions >= 50 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300/70 bg-amber-50/90 px-3.5 py-2.5 text-xs text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-200">
+                  <div className="flex items-start gap-2">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                    <span>
+                      Đề dài <strong>{totalRequestedQuestions} câu</strong> có thể mất nhiều thời gian xử lý hoặc bị cắt JSON khi tạo trực tiếp. Nếu tạo bị gián đoạn, khuyến khích dùng tab{' '}
+                      <strong>Copy Prompt</strong> (dán vào Gemini / ChatGPT web) để nhận trọn vẹn bộ đề ổn định nhất.
+                    </span>
+                  </div>
+                  {activeTab === 'ai' && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('prompt')}
+                      className="shrink-0 rounded-lg bg-amber-600 px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-amber-700"
+                    >
+                      Chuyển sang Copy Prompt
+                    </button>
+                  )}
+                </div>
+              )}
 
               {activeTab === 'ai' ? (
                 <div className="space-y-3">

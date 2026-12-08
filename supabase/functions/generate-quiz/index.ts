@@ -520,11 +520,11 @@ Deno.serve(async (req: Request) => {
     const textContent = String(body.textContent || "");
     const sanitizedParts = sanitizeEnglishParts(body.englishParts);
     const partsTotal = getEnglishPartsTotal(sanitizedParts);
-    const count = Math.min(40, Math.max(3, Number(body.questionCount || 10)));
+    const count = Math.min(100, Math.max(3, Number(body.questionCount || 10)));
     const rawFormat = String(body.quizFormat || "mcq_only");
     const quizFormat =
       rawFormat === "true_false_only" || rawFormat === "mixed_gdpt_2025" ? rawFormat : "mcq_only";
-    const reqMcqCount = Math.min(40, Math.max(1, Number(body.mcqCount || 12)));
+    const reqMcqCount = Math.min(80, Math.max(1, Number(body.mcqCount || 12)));
     const reqTfCount = Math.min(20, Math.max(1, Number(body.trueFalseCount || 2)));
     const rawTfSubItemCount = body.tfSubItemCount;
     const difficulty = String(body.difficulty || "mixed");
@@ -660,9 +660,30 @@ Deno.serve(async (req: Request) => {
                   "- Câu hỏi có ≥ 2 vế/yếu tố ưu tiên thiết kế 4 phương án đối xứng 2x2 (VD: tăng–tăng, tăng–giảm, giảm–tăng, giảm–giảm). Câu tính toán giữ cùng định dạng/đơn vị/số chữ số thập phân ở cả 4 phương án.",
                   "- TRÌNH BÀY CÂU HỎI NHIỀU Ý / NHIỀU CÔNG THỨC (BẮT BUỘC): Với câu hỏi có nhiều phát biểu (1)–(4) hoặc nhiều công thức/phương trình, BẮT BUỘC dùng \\n\\n tách riêng câu dẫn, đặt MỖI phát biểu trên một dòng riêng (dùng \\n), và tách câu hỏi chốt xuống dòng cuối.",
                   "- Phân bố ngẫu nhiên correct_index đều giữa 0, 1, 2, 3; KHÔNG ghi tiền tố A. B. C. D. trong options; giải thích chi tiết trong explanation.",
+                  ...(isEducationPsych && resolvedFormat.mcqCount >= 60
+                    ? (() => {
+                        const theoryCount = Math.round(resolvedFormat.mcqCount * 0.625);
+                        const scenarioCount = resolvedFormat.mcqCount - theoryCount;
+                        return [
+                          `- PHÂN BỔ NỘI DUNG PHẦN I TLGD (BẮT BUỘC): Trong ${resolvedFormat.mcqCount} câu 4 lựa chọn, phân bổ rõ ~60–65% câu hỏi lý thuyết (khoảng ${theoryCount} câu kiểm tra khái niệm, quy luật tâm lí, đặc điểm lứa tuổi, động cơ, năng lực, nhân cách, giao tiếp & giáo dục đạo đức) và ~35–40% câu hỏi tình huống sư phạm (khoảng ${scenarioCount} câu tình huống thực tế trên lớp học, xử lí tâm lí học sinh & giao tiếp sư phạm).`,
+                        ];
+                      })()
+                    : []),
                 ]
               : []),
-            ...(resolvedFormat.format !== "mcq_only" ? trueFalseRules : []),
+            ...(resolvedFormat.format !== "mcq_only"
+              ? [
+                  ...trueFalseRules,
+                  ...(isEducationPsych &&
+                  resolvedFormat.format === "mixed_gdpt_2025" &&
+                  resolvedFormat.mcqCount >= 60 &&
+                  fixedTfSubCount === 4
+                    ? [
+                        `- GHI CHÚ THANG ĐIỂM TLGD: Phần II gồm ${resolvedFormat.trueFalseCount} câu Đúng/Sai chuẩn 4 ý (a, b, c, d), mỗi ý chấm tuyến tính đều nhau (với cấu trúc 64 câu ABCD + 4 câu Đ/S 4 ý thì mỗi ý Đúng/Sai và mỗi câu MCQ đều tương đương 0,125 điểm).`,
+                      ]
+                    : []),
+                ]
+              : []),
             "- KHÔNG chèn thẻ trích dẫn nguồn dạng [cite...], [cite_start], [cite_end] vào câu hỏi, đoạn văn, phương án hay giải thích.",
           ];
 
@@ -766,6 +787,7 @@ Deno.serve(async (req: Request) => {
                 contents: [{ role: "user", parts }],
                 generationConfig: {
                   temperature: 0.35,
+                  maxOutputTokens: task !== "study_note" && effectiveCount >= 50 ? 65536 : 16384,
                   responseMimeType: "application/json",
                   responseSchema: activeResponseSchema,
                 },
