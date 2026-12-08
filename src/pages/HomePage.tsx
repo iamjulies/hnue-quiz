@@ -47,7 +47,7 @@ import { CourseCard } from '../components/CourseCard';
 import { MathChemRenderer } from '../components/MathChemRenderer';
 import { QuizDifficultyBadge } from '../components/QuizDifficultyBadge';
 
-const HOME_QUIZZES_CACHE_KEY = 'quizzes:home';
+const HOME_QUIZZES_CACHE_KEY = 'quizzes:home:v2';
 
 export const HomePage: React.FC = () => {
   const { user, profile } = useAuth();
@@ -149,7 +149,7 @@ export const HomePage: React.FC = () => {
         const { data, error } = await supabase
           .from('quizzes')
           .select(
-            '*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class), questions(count)',
+            '*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class), questions(count), attempts(count)',
           )
           .eq('visibility', 'public')
           .eq('is_archived', false)
@@ -158,7 +158,10 @@ export const HomePage: React.FC = () => {
           .limit(6);
 
         if (error) throw error;
-        const rawQuizzes = (data as Array<Quiz & { questions?: Array<{ count: number }> }>) ?? [];
+        const rawQuizzes =
+          (data as Array<
+            Quiz & { questions?: Array<{ count: number }>; attempts?: Array<{ count: number }> }
+          >) ?? [];
         const quizIds = rawQuizzes.map((q) => q.id);
         let ratingMap = new Map<string, { avg: number; count: number }>();
         if (quizIds.length > 0) {
@@ -177,6 +180,7 @@ export const HomePage: React.FC = () => {
           return {
             ...q,
             question_count: q.questions?.[0]?.count ?? 0,
+            attempt_count: q.attempts?.[0]?.count ?? 0,
             rating_avg: r?.avg ?? 0,
             rating_count: r?.count ?? 0,
           };
@@ -566,29 +570,47 @@ export const HomePage: React.FC = () => {
                 )}
               </div>
 
-              <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs dark:border-slate-800">
-                <div className="flex items-center gap-3 text-slate-500 dark:text-slate-400">
-                  <span className="inline-flex items-center gap-1">
-                    <Atom className="h-3.5 w-3.5 text-indigo-500" />
+              <div className="mt-4 space-y-2.5 border-t border-slate-100 pt-3 text-xs dark:border-slate-800">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-slate-500 dark:text-slate-400">
+                  <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                    <Atom className="h-3.5 w-3.5 shrink-0 text-indigo-500" />
                     {quiz.question_count ?? 0} câu
                   </span>
-                  <span className="inline-flex items-center gap-1">
-                    <Clock className="h-3.5 w-3.5 text-emerald-500" />
-                    {quiz.time_limit_minutes} phút
+                  <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                    <Clock className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                    {quiz.time_limit_minutes}p
+                  </span>
+                  <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                    <Users className="h-3.5 w-3.5 shrink-0 text-sky-500" />
+                    {(quiz.attempt_count ?? 0).toLocaleString('vi-VN')} lượt làm
                   </span>
                   {(quiz.rating_count ?? 0) > 0 && (
-                    <span className="inline-flex items-center gap-1 font-semibold text-amber-600 dark:text-amber-400">
-                      <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+                    <span className="inline-flex items-center gap-1 font-semibold whitespace-nowrap text-amber-600 dark:text-amber-400">
+                      <Star className="h-3.5 w-3.5 shrink-0 fill-amber-400 text-amber-400" />
                       {Number(quiz.rating_avg).toFixed(1)} ({quiz.rating_count})
                     </span>
                   )}
                 </div>
-                <Link
-                  to={`/quiz/${quiz.id}`}
-                  className="inline-flex items-center gap-1 rounded-xl bg-indigo-50 px-3 py-1.5 font-semibold text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:text-indigo-300 dark:hover:bg-indigo-950"
-                >
-                  <FlaskConical className="h-3.5 w-3.5" /> Làm bài
-                </Link>
+                <div className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleToggleBookmark(quiz.id)}
+                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap transition ${
+                      isBookmarked
+                        ? 'border-amber-300 bg-amber-50 text-amber-600 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-400'
+                        : 'border-slate-200 text-slate-500 hover:bg-slate-100 dark:border-slate-800 dark:text-slate-400 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <Bookmark className={`h-3 w-3 shrink-0 ${isBookmarked ? 'fill-amber-500 dark:fill-amber-400' : ''}`} />
+                    {isBookmarked ? 'Đã lưu' : 'Lưu đề'}
+                  </button>
+                  <Link
+                    to={`/quiz/${quiz.id}`}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-indigo-600 px-3 py-1.5 font-semibold whitespace-nowrap text-white hover:bg-indigo-700"
+                  >
+                    <FlaskConical className="h-3.5 w-3.5 shrink-0" /> Vào thi
+                  </Link>
+                </div>
               </div>
             </div>
             );

@@ -121,14 +121,16 @@ export async function toggleQuizBookmark(
 }
 
 export async function fetchBookmarkedQuizzes(userId?: string | null): Promise<Quiz[]> {
-  let rawQuizzes: Array<Quiz & { questions?: Array<{ count: number }> }> = [];
+  let rawQuizzes: Array<
+    Quiz & { questions?: Array<{ count: number }>; attempts?: Array<{ count: number }> }
+  > = [];
   let useLocalFallback = !userId;
 
   if (userId) {
     const { data, error } = await supabase
       .from('quiz_bookmarks')
       .select(
-        'quiz_id, created_at, quiz:quizzes(*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class), questions(count))',
+        'quiz_id, created_at, quiz:quizzes(*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class), questions(count), attempts(count))',
       )
       .eq('user_id', userId)
       .order('created_at', { ascending: false });
@@ -142,11 +144,20 @@ export async function fetchBookmarkedQuizzes(userId?: string | null): Promise<Qu
     } else {
       rawQuizzes = (
         (data as unknown as Array<{
-          quiz: (Quiz & { questions?: Array<{ count: number }> }) | null;
+          quiz:
+            | (Quiz & { questions?: Array<{ count: number }>; attempts?: Array<{ count: number }> })
+            | null;
         }>) ?? []
       )
         .map((row) => row.quiz)
-        .filter((q): q is Quiz & { questions?: Array<{ count: number }> } => Boolean(q));
+        .filter(
+          (
+            q,
+          ): q is Quiz & {
+            questions?: Array<{ count: number }>;
+            attempts?: Array<{ count: number }>;
+          } => Boolean(q),
+        );
     }
   }
 
@@ -156,17 +167,28 @@ export async function fetchBookmarkedQuizzes(userId?: string | null): Promise<Qu
     const { data, error } = await supabase
       .from('quizzes')
       .select(
-        '*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class), questions(count)',
+        '*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class), questions(count), attempts(count)',
       )
       .in('id', ids);
 
     if (error) throw error;
     const byId = new Map(
-      ((data as Array<Quiz & { questions?: Array<{ count: number }> }>) ?? []).map((q) => [q.id, q]),
+      ((
+        data as Array<
+          Quiz & { questions?: Array<{ count: number }>; attempts?: Array<{ count: number }> }
+        >
+      ) ?? []).map((q) => [q.id, q]),
     );
     rawQuizzes = ids
       .map((id) => byId.get(id))
-      .filter((q): q is Quiz & { questions?: Array<{ count: number }> } => Boolean(q));
+      .filter(
+        (
+          q,
+        ): q is Quiz & {
+          questions?: Array<{ count: number }>;
+          attempts?: Array<{ count: number }>;
+        } => Boolean(q),
+      );
   }
 
   const quizIds = rawQuizzes.map((q) => q.id);
@@ -186,6 +208,7 @@ export async function fetchBookmarkedQuizzes(userId?: string | null): Promise<Qu
     return {
       ...q,
       question_count: q.questions?.[0]?.count ?? 0,
+      attempt_count: q.attempts?.[0]?.count ?? 0,
       rating_avg: r?.avg ?? 0,
       rating_count: r?.count ?? 0,
     };

@@ -31,6 +31,7 @@ import {
   Star,
   Trash2,
   UserCog,
+  Users,
   X,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
@@ -321,7 +322,7 @@ export const DashboardPage: React.FC = () => {
             .limit(100),
           supabase
             .from('quizzes')
-            .select('*, course:courses(*), questions(count)')
+            .select('*, course:courses(*), questions(count), attempts(count)')
             .eq('author_id', userId)
             .order('created_at', { ascending: false }),
           fetchUserWrongItems().catch(() => [] as WrongQuestionItem[]),
@@ -340,7 +341,9 @@ export const DashboardPage: React.FC = () => {
       let nextMyQuizzes: Quiz[] = [];
 
       if (myQRes.data) {
-        const rawMine = myQRes.data as Array<Quiz & { questions?: Array<{ count: number }> }>;
+        const rawMine = myQRes.data as Array<
+          Quiz & { questions?: Array<{ count: number }>; attempts?: Array<{ count: number }> }
+        >;
         const myQuizIds = new Set(rawMine.map((q) => q.id));
         const reportCounts = new Map<string, number>();
 
@@ -365,6 +368,7 @@ export const DashboardPage: React.FC = () => {
         nextMyQuizzes = rawMine.map((q) => ({
           ...q,
           question_count: q.questions?.[0]?.count ?? 0,
+          attempt_count: q.attempts?.[0]?.count ?? 0,
           open_reports_count: reportCounts.get(q.id) ?? 0,
         }));
       }
@@ -1579,29 +1583,43 @@ export const DashboardPage: React.FC = () => {
                     )}
                   </div>
 
-                  <div className="flex items-center justify-between border-t border-slate-100 pt-2.5 text-xs dark:border-slate-800">
-                    <div className="flex items-center gap-3 text-slate-500 dark:text-slate-400">
-                      <span className="inline-flex items-center gap-1">
-                        <Atom className="h-3.5 w-3.5 text-indigo-500" />
+                  <div className="space-y-2.5 border-t border-slate-100 pt-2.5 text-xs dark:border-slate-800">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-slate-500 dark:text-slate-400">
+                      <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                        <Atom className="h-3.5 w-3.5 shrink-0 text-indigo-500" />
                         {q.question_count ?? 0} câu
                       </span>
-                      <span className="inline-flex items-center gap-1">
-                        <Clock className="h-3.5 w-3.5 text-emerald-500" />
+                      <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                        <Clock className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
                         {q.time_limit_minutes}p
                       </span>
+                      <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                        <Users className="h-3.5 w-3.5 shrink-0 text-sky-500" />
+                        {(q.attempt_count ?? 0).toLocaleString('vi-VN')} lượt làm
+                      </span>
                       {(q.rating_count ?? 0) > 0 && (
-                        <span className="inline-flex items-center gap-1 font-semibold text-amber-600 dark:text-amber-400">
-                          <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
-                          {Number(q.rating_avg).toFixed(1)}
+                        <span className="inline-flex items-center gap-1 font-semibold whitespace-nowrap text-amber-600 dark:text-amber-400">
+                          <Star className="h-3.5 w-3.5 shrink-0 fill-amber-400 text-amber-400" />
+                          {Number(q.rating_avg).toFixed(1)} ({q.rating_count})
                         </span>
                       )}
                     </div>
-                    <Link
-                      to={`/quiz/${q.id}`}
-                      className="inline-flex items-center gap-1 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-700"
-                    >
-                      <FlaskConical className="h-3.5 w-3.5" /> Làm bài
-                    </Link>
+                    <div className="flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveBookmark(q.id)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap text-amber-700 transition hover:bg-amber-100 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-300"
+                      >
+                        <Bookmark className="h-3 w-3 shrink-0 fill-amber-500 dark:fill-amber-400" />
+                        Bỏ lưu
+                      </button>
+                      <Link
+                        to={`/quiz/${q.id}`}
+                        className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-bold whitespace-nowrap text-white hover:bg-indigo-700"
+                      >
+                        <FlaskConical className="h-3.5 w-3.5 shrink-0" /> Vào thi
+                      </Link>
+                    </div>
                   </div>
                 </div>
               ))
@@ -1641,7 +1659,9 @@ export const DashboardPage: React.FC = () => {
                       </span>
                       <QuizDifficultyBadge difficulty={q.difficulty} compact />
                       <QuizArchivedBadge isArchived={q.is_archived} compact />
-                      <span className="text-slate-400">• {q.question_count ?? 0} câu</span>
+                      <span className="text-slate-400">
+                        • {q.question_count ?? 0} câu • {(q.attempt_count ?? 0).toLocaleString('vi-VN')} lượt làm
+                      </span>
                       <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                         {q.visibility === 'public'
                           ? 'Công khai'

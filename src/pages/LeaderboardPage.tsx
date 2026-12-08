@@ -18,10 +18,11 @@ import { getCached, loadSWR } from '../lib/cache';
 import { COURSES_CACHE_KEY, fetchAllCourses, filterVisibleCourses } from '../lib/courses';
 import { getCourseColor } from '../lib/courseColors';
 import { formatProfileAffiliation } from '../lib/profile';
-import type { Course, Profile } from '../types/database';
+import { getQuestionMaxWeight } from '../lib/scoring';
+import type { Course, Profile, QuestionType } from '../types/database';
 import { UserAvatar } from '../components/UserAvatar';
 
-const LEADERBOARD_CACHE_KEY = 'leaderboard:data:v2';
+const LEADERBOARD_CACHE_KEY = 'leaderboard:data:v3';
 
 interface RawLeaderboardAttempt {
   id: string;
@@ -40,17 +41,24 @@ interface RawLeaderboardAttempt {
   } | null;
 }
 
+interface RawQuizQuestionMeta {
+  question_type?: QuestionType | null;
+  options?: string[] | null;
+}
+
 interface RawPublicQuiz {
   id: string;
   course_id: string | null;
   author_id: string | null;
   visibility: string;
   profile: Profile | null;
+  questions?: RawQuizQuestionMeta[];
 }
 
 interface LeaderboardPayload {
   attempts: RawLeaderboardAttempt[];
   publicQuizzes: RawPublicQuiz[];
+  quizTotalWeights: Record<string, number>;
 }
 
 interface LeaderboardEntry {
@@ -72,11 +80,13 @@ interface CreatorLeaderboardEntry {
 function buildLeaderboard(
   attempts: RawLeaderboardAttempt[],
   courseIdFilter: string | null,
+  quizTotalWeights: Record<string, number>,
 ): LeaderboardEntry[] {
   // Keep only the single best attempt per (user_id, quiz_id) to prevent score farming
   const bestByUserQuiz = new Map<
     string,
     {
+      quizId: string;
       userId: string;
       profile: Profile | null;
       bestScore: number;
@@ -97,6 +107,7 @@ function buildLeaderboard(
     const existing = bestByUserQuiz.get(key);
     if (!existing) {
       bestByUserQuiz.set(key, {
+        quizId: row.quiz_id,
         userId: row.user_id,
         profile: row.profile,
         bestScore: score,
@@ -112,6 +123,7 @@ function buildLeaderboard(
           duration < existing.bestDuration);
       if (isBetter) {
         bestByUserQuiz.set(key, {
+          quizId: row.quiz_id,
           userId: row.user_id,
           profile: row.profile || existing.profile,
           bestScore: score,
@@ -134,7 +146,10 @@ function buildLeaderboard(
   >();
 
   for (const item of bestByUserQuiz.values()) {
-    const xp = Math.round(item.bestScore * item.bestCorrectCount * 10);
+    const quizTotalWeight = quizTotalWeights[item.quizId] ?? 0;
+    const weightedCorrect =
+      quizTotalWeight > 0 ? (item.bestScore / 10) * quizTotalWeight : item.bestCorrectCount;
+    const xp = Math.round(item.bestScore * weightedCorrect * 10);
     const agg = perUser.get(item.userId) || {
       userId: item.userId,
       profile: item.profile,
@@ -256,6 +271,9 @@ export const LeaderboardPage: React.FC = () => {
   const [publicQuizzes, setPublicQuizzes] = useState<RawPublicQuiz[]>(
     () => initialDataCache?.data.publicQuizzes ?? [],
   );
+  const [quizTotalWeights, setQuizTotalWeights] = useState<Record<string, number>>(
+    () => initialDataCache?.data.quizTotalWeights ?? {},
+  );
   const [selectedCourseId, setSelectedCourseId] = useState<string>(() => {
     const courseList = initialCoursesCache ? filterVisibleCourses(initialCoursesCache.data) : [];
     const attemptList = initialDataCache?.data.attempts ?? [];
@@ -309,9 +327,8 @@ export const LeaderboardPage: React.FC = () => {
             .limit(5000),
           supabase
             .from('quizzes')
-            .select('id, course_id, author_id, visibility')
+            .select('id, course_id, author_id, visibility, questions(question_type, options)')
             .eq('visibility', 'public')
-            .not('author_id', 'is', null)
             .limit(5000),
         ]);
 
@@ -343,6 +360,21 @@ export const LeaderboardPage: React.FC = () => {
           }
         }
 
+        const nextQuizTotalWeights: Record<string, number> = {};
+        for (const q of rawQuizzes) {
+          if (Array.isArray(q.questions) && q.questions.length > 0) {
+            nextQuizTotalWeights[q.id] = q.questions.reduce(
+              (sum, item) =>
+                sum +
+                getQuestionMaxWeight({
+                  question_type: item.question_type ?? undefined,
+                  options: item.options,
+                }),
+              0,
+            );
+          }
+        }
+
         return {
           attempts: rawAttempts.map((row) => ({
             ...row,
@@ -352,12 +384,14 @@ export const LeaderboardPage: React.FC = () => {
             ...q,
             profile: q.author_id ? (profileMap.get(q.author_id) ?? null) : null,
           })),
+          quizTotalWeights: nextQuizTotalWeights,
         };
       },
       (payload) => {
         latestAttempts = payload.attempts;
         setAttempts(payload.attempts);
         setPublicQuizzes(payload.publicQuizzes);
+        setQuizTotalWeights(payload.quizTotalWeights || {});
         syncDefaultCourse(latestCourses, payload.attempts);
       },
       {
@@ -393,8 +427,12 @@ export const LeaderboardPage: React.FC = () => {
   }, [publicQuizzes]);
 
   const entries = useMemo(() => {
-    return buildLeaderboard(attempts, tab === 'course' ? selectedCourseId || null : null);
-  }, [attempts, tab, selectedCourseId]);
+    return buildLeaderboard(
+      attempts,
+      tab === 'course' ? selectedCourseId || null : null,
+      quizTotalWeights,
+    );
+  }, [attempts, tab, selectedCourseId, quizTotalWeights]);
 
   const creatorEntries = useMemo(() => {
     return buildCreatorLeaderboard(publicQuizzes, attempts, creatorCourseId || null);
@@ -456,7 +494,10 @@ export const LeaderboardPage: React.FC = () => {
               <p className="leading-relaxed text-blue-50/90">
                 Mỗi bộ đề công khai chỉ lấy <strong>1 kết quả cao nhất</strong> (không cộng dồn khi
                 cày lại nhiều lần). Công thức:{' '}
-                <code className="rounded bg-white/15 px-1">round(Điểm × Số câu đúng × 10)</code>.
+                <code className="rounded bg-white/15 px-1">
+                  round(Điểm × Đúng quy đổi theo trọng số × 10)
+                </code>{' '}
+                (quy đổi công bằng cả câu Đúng/Sai nhiều ý theo tổng trọng số).
               </p>
             )}
           </div>
