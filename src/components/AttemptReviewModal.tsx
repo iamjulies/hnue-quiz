@@ -1,0 +1,624 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  AlertTriangle,
+  BookOpen,
+  CheckCircle2,
+  Clock,
+  FileSearch,
+  Loader2,
+  RotateCcw,
+  X,
+  XCircle,
+} from 'lucide-react';
+import { supabase } from '../lib/supabase';
+import { getGuestAttempts, type GuestAnswerEntry } from '../lib/guestStorage';
+import { isEnglishQuizContext } from '../lib/ai';
+import {
+  evaluateQuestionResult,
+  formatPoints,
+  getNormalizedTrueFalseAnswers,
+  getTrueFalseSubLabel,
+  isEducationPsychCourseContext,
+  normalizeTrueFalseSelection,
+  orderQuestionsByPartAndShuffle,
+  type QuestionEvaluationResult,
+} from '../lib/scoring';
+import type { Attempt, AttemptAnswer, Question } from '../types/database';
+import { MathChemRenderer } from './MathChemRenderer';
+import { QuizDifficultyBadge } from './QuizDifficultyBadge';
+
+type ReviewFilter = 'all' | 'wrong' | 'correct';
+
+interface StoredReviewAnswer {
+  question_id: string;
+  selected_index: number | null;
+  tf_selected?: (boolean | null)[] | null;
+  is_correct: boolean;
+}
+
+interface ReviewQuestionItem {
+  question: Question;
+  questionNumber: number;
+  selectedIndex: number | null;
+  tfSelected: (boolean | null)[] | null;
+  hasStoredAnswer: boolean;
+  evaluation: QuestionEvaluationResult;
+}
+
+interface AttemptReviewModalProps {
+  attempt: Attempt | null;
+  isGuestMode: boolean;
+  onClose: () => void;
+}
+
+function formatReviewDuration(seconds: number): string {
+  const safe = Math.max(0, Math.round(seconds || 0));
+  const m = Math.floor(safe / 60);
+  const s = safe % 60;
+  return `${m}p ${s.toString().padStart(2, '0')}s`;
+}
+
+export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
+  attempt,
+  isGuestMode,
+  onClose,
+}) => {
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [filter, setFilter] = useState<ReviewFilter>('all');
+  const [questions, setQuestions] = useState<Question[]>([]);
+  const [answerMap, setAnswerMap] = useState<Map<string, StoredReviewAnswer>>(new Map());
+  const [quizTitleFallback, setQuizTitleFallback] = useState('');
+  const [courseMetaFallback, setCourseMetaFallback] = useState<{
+    code?: string | null;
+    name?: string | null;
+    category?: string | null;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!attempt) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [attempt, onClose]);
+
+  useEffect(() => {
+    if (!attempt) return;
+    let active = true;
+
+    async function loadReviewData() {
+      if (!attempt) return;
+      setLoading(true);
+      setError('');
+      setFilter('all');
+      setQuestions([]);
+      setAnswerMap(new Map());
+      setQuizTitleFallback('');
+      setCourseMetaFallback(null);
+
+      try {
+        const guestRecord = isGuestMode
+          ? getGuestAttempts().find((g) => g.id === attempt.id) ?? null
+          : null;
+
+        const [questionsRes, answersRes, quizMetaRes] = await Promise.all([
+          supabase
+            .from('questions')
+            .select('*')
+            .eq('quiz_id', attempt.quiz_id)
+            .order('order_index', { ascending: true }),
+          !isGuestMode
+            ? supabase
+                .from('attempt_answers')
+                .select('question_id, selected_index, tf_selected, is_correct')
+                .eq('attempt_id', attempt.id)
+            : Promise.resolve({ data: null, error: null }),
+          !attempt.quiz?.title || !attempt.quiz?.course?.name
+            ? supabase
+                .from('quizzes')
+                .select('title, course:courses(code, name, category)')
+                .eq('id', attempt.quiz_id)
+                .maybeSingle()
+            : Promise.resolve({ data: null, error: null }),
+        ]);
+
+        if (!active) return;
+
+        if (questionsRes.error) {
+          setError('Không thể tải danh sách câu hỏi của bộ đề này (đề có thể đã bị xóa hoặc đặt riêng tư).');
+          return;
+        }
+
+        if (answersRes.error) {
+          setError('Không thể tải chi tiết câu trả lời của lượt làm bài này.');
+          return;
+        }
+
+        if (quizMetaRes.data) {
+          const meta = quizMetaRes.data as unknown as {
+            title?: string;
+            course?: { code?: string | null; name?: string | null; category?: string | null } | null;
+          };
+          if (meta.title) setQuizTitleFallback(meta.title);
+          if (meta.course) setCourseMetaFallback(meta.course);
+        }
+
+        const nextAnswerMap = new Map<string, StoredReviewAnswer>();
+        const rawAnswerRows: Array<
+          Pick<AttemptAnswer, 'question_id' | 'selected_index' | 'tf_selected' | 'is_correct'> | GuestAnswerEntry
+        > = isGuestMode
+          ? guestRecord?.answers ?? []
+          : ((answersRes.data as Array<
+              Pick<AttemptAnswer, 'question_id' | 'selected_index' | 'tf_selected' | 'is_correct'>
+            >) ?? []);
+
+        for (const row of rawAnswerRows) {
+          if (!row?.question_id) continue;
+          nextAnswerMap.set(row.question_id, {
+            question_id: row.question_id,
+            selected_index: typeof row.selected_index === 'number' ? row.selected_index : null,
+            tf_selected: Array.isArray(row.tf_selected) ? row.tf_selected : null,
+            is_correct: Boolean(row.is_correct),
+          });
+        }
+
+        const rawQuestions = ((questionsRes.data as Question[]) ?? []).map((q) => ({
+          ...q,
+          options: Array.isArray(q.options) ? q.options : [],
+        }));
+
+        setAnswerMap(nextAnswerMap);
+        setQuestions(rawQuestions);
+      } catch {
+        if (active) {
+          setError('Đã xảy ra lỗi kết nối khi tải chi tiết bài làm.');
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+
+    void loadReviewData();
+    return () => {
+      active = false;
+    };
+  }, [attempt, isGuestMode]);
+
+  const effectiveTitle = attempt?.quiz?.title || quizTitleFallback || 'Bộ đề trắc nghiệm';
+  const effectiveCourse = {
+    code: attempt?.quiz?.course?.code ?? courseMetaFallback?.code ?? undefined,
+    name: attempt?.quiz?.course?.name ?? courseMetaFallback?.name ?? undefined,
+    category: attempt?.quiz?.course?.category ?? courseMetaFallback?.category ?? undefined,
+  };
+
+  const isEnglish = isEnglishQuizContext({
+    courseCode: effectiveCourse.code,
+    courseName: effectiveCourse.name,
+    title: effectiveTitle,
+  });
+
+  const isEducationPsych = isEducationPsychCourseContext({
+    courseCode: effectiveCourse.code,
+    courseName: effectiveCourse.name,
+    title: effectiveTitle,
+  });
+
+  const orderedQuestions = useMemo(() => {
+    if (questions.length === 0) return [];
+    const sorted = orderQuestionsByPartAndShuffle(questions, false, { isEnglish });
+    // Keep only questions belonging to this session when stored answers represent a subset
+    // (e.g. 'mistakes' mode or quiz edited after the attempt was submitted)
+    if (
+      answerMap.size > 0 &&
+      (attempt?.mode === 'mistakes' || answerMap.size < sorted.length)
+    ) {
+      const matched = sorted.filter((q) => answerMap.has(q.id));
+      if (matched.length > 0) return matched;
+    }
+    return sorted;
+  }, [questions, isEnglish, answerMap, attempt?.mode]);
+
+  const reviewItems: ReviewQuestionItem[] = useMemo(() => {
+    return orderedQuestions.map((question, idx) => {
+      const stored = answerMap.get(question.id);
+      const selectedIndex = stored ? stored.selected_index : null;
+      const tfSelected = stored?.tf_selected ?? null;
+      const evaluation = evaluateQuestionResult(
+        question,
+        {
+          selectedIndex,
+          tfSelected,
+        },
+        { isEducationPsych },
+      );
+
+      return {
+        question,
+        questionNumber: idx + 1,
+        selectedIndex,
+        tfSelected,
+        hasStoredAnswer: Boolean(stored),
+        evaluation,
+      };
+    });
+  }, [orderedQuestions, answerMap, isEducationPsych]);
+
+  const correctCount = useMemo(
+    () => reviewItems.filter((item) => item.evaluation.isFullyCorrect).length,
+    [reviewItems],
+  );
+  const wrongCount = reviewItems.length - correctCount;
+
+  const filteredItems = useMemo(() => {
+    if (filter === 'wrong') return reviewItems.filter((item) => !item.evaluation.isFullyCorrect);
+    if (filter === 'correct') return reviewItems.filter((item) => item.evaluation.isFullyCorrect);
+    return reviewItems;
+  }, [reviewItems, filter]);
+
+  if (!attempt) return null;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-2 backdrop-blur-xs sm:p-4 print:hidden"
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Xem lại bài: ${effectiveTitle}`}
+        className="flex max-h-[94vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-slate-200 bg-slate-50 shadow-2xl dark:border-slate-800 dark:bg-slate-950"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Modal Header */}
+        <div className="border-b border-slate-200 bg-white px-4 py-3.5 sm:px-6 dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                {effectiveCourse.name && (
+                  <span className="rounded bg-indigo-50 px-2 py-0.5 font-bold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+                    {effectiveCourse.name}
+                  </span>
+                )}
+                <span className="rounded bg-slate-100 px-2 py-0.5 font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                  {attempt.mode === 'exam'
+                    ? 'Thi thử'
+                    : attempt.mode === 'study'
+                      ? 'Ôn tập'
+                      : 'Ôn câu sai'}
+                </span>
+                <span className="text-slate-400">
+                  {new Date(attempt.completed_at).toLocaleString('vi-VN')}
+                </span>
+              </div>
+              <h3 className="truncate text-base font-extrabold text-slate-900 dark:text-white">
+                {effectiveTitle}
+              </h3>
+            </div>
+
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Đóng xem lại bài"
+              className="shrink-0 rounded-xl p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="rounded-xl bg-indigo-600 px-3 py-1 font-black text-white">
+                {Number(attempt.score).toFixed(2)}/10
+              </span>
+              <span className="rounded-xl bg-slate-100 px-2.5 py-1 font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                Đúng {attempt.correct_count}/{attempt.total_questions} câu
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-xl bg-slate-100 px-2.5 py-1 font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                <Clock className="h-3.5 w-3.5" /> {formatReviewDuration(attempt.duration_seconds)}
+              </span>
+            </div>
+
+            {!loading && !error && reviewItems.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setFilter('all')}
+                  className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                    filter === 'all'
+                      ? 'bg-indigo-600 text-white shadow-xs'
+                      : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
+                  }`}
+                >
+                  Tất cả ({reviewItems.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFilter('wrong')}
+                  className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                    filter === 'wrong'
+                      ? 'bg-rose-600 text-white shadow-xs'
+                      : 'border border-rose-200 bg-rose-50/70 text-rose-700 hover:bg-rose-100 dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-300'
+                  }`}
+                >
+                  Câu sai ({wrongCount})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFilter('correct')}
+                  className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                    filter === 'correct'
+                      ? 'bg-emerald-600 text-white shadow-xs'
+                      : 'border border-emerald-200 bg-emerald-50/70 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-300'
+                  }`}
+                >
+                  Câu đúng ({correctCount})
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Scrollable Content */}
+        <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-6">
+          {loading ? (
+            <div className="flex min-h-[260px] flex-col items-center justify-center gap-2.5 text-xs font-semibold text-slate-500">
+              <Loader2 className="h-7 w-7 animate-spin text-indigo-500" />
+              Đang tải chi tiết bài làm và giải thích...
+            </div>
+          ) : error ? (
+            <div className="flex min-h-[220px] flex-col items-center justify-center gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-6 text-center text-sm font-semibold text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-300">
+              <AlertTriangle className="h-7 w-7" />
+              <p>{error}</p>
+            </div>
+          ) : reviewItems.length === 0 ? (
+            <div className="flex min-h-[220px] flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900">
+              <FileSearch className="h-7 w-7 text-slate-400" />
+              <p>Không tìm thấy câu hỏi cho bộ đề của lượt làm bài này.</p>
+            </div>
+          ) : (
+            <>
+              {answerMap.size === 0 && (
+                <div className="flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>
+                    Lượt làm bài này chưa lưu chi tiết phương án bạn đã chọn từng câu. Hệ thống vẫn hiển thị đầy đủ đáp án đúng và giải thích của bộ đề để bạn ôn lại.
+                  </span>
+                </div>
+              )}
+
+              {filteredItems.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900">
+                  {filter === 'wrong'
+                    ? 'Tuyệt vời! Bạn không làm sai câu nào trong danh sách hiển thị.'
+                    : 'Không có câu hỏi nào trả lời đúng hoàn toàn trong lượt này.'}
+                </div>
+              ) : (
+                filteredItems.map((item, visibleIdx) => {
+                  const { question, questionNumber, selectedIndex, tfSelected, evaluation } = item;
+                  const isTf = evaluation.questionType === 'true_false';
+                  const isCorrect = evaluation.isFullyCorrect;
+                  const tfPicked = normalizeTrueFalseSelection(tfSelected, question.options.length);
+                  const tfExpected = getNormalizedTrueFalseAnswers(question);
+
+                  const trimmedPassage = question.passage?.trim() || '';
+                  const prevPassage =
+                    visibleIdx > 0
+                      ? filteredItems[visibleIdx - 1].question.passage?.trim() || ''
+                      : '';
+                  const showPassage = Boolean(trimmedPassage) && trimmedPassage !== prevPassage;
+
+                  return (
+                    <React.Fragment key={question.id}>
+                      {showPassage && (
+                        <div className="rounded-2xl border border-indigo-200/80 bg-indigo-50/50 p-4 dark:border-indigo-900/60 dark:bg-indigo-950/20">
+                          <div className="mb-1.5 flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-indigo-700 dark:text-indigo-300">
+                            <BookOpen className="h-4 w-4" />
+                            Đoạn văn / Dữ kiện tham khảo
+                          </div>
+                          <div className="text-sm leading-relaxed text-slate-800 dark:text-slate-200">
+                            <MathChemRenderer content={trimmedPassage} />
+                          </div>
+                        </div>
+                      )}
+
+                      <div
+                        className={`rounded-2xl border bg-white p-4 sm:p-5 dark:bg-slate-900 ${
+                          isCorrect
+                            ? 'border-emerald-200 dark:border-emerald-900/60'
+                            : isTf && evaluation.matchedSubCount > 0
+                              ? 'border-amber-200 dark:border-amber-900/60'
+                              : 'border-rose-200 dark:border-rose-900/60'
+                        }`}
+                      >
+                        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                              {isCorrect ? (
+                                <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+                              ) : (
+                                <XCircle className="h-4 w-4 text-rose-500" />
+                              )}
+                              Câu {questionNumber}
+                            </span>
+                            {isTf && (
+                              <span className="rounded-lg bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+                                Đúng/Sai ({evaluation.totalSubCount} ý)
+                              </span>
+                            )}
+                            <QuizDifficultyBadge difficulty={question.difficulty} compact />
+                          </div>
+
+                          <span
+                            className={`rounded-lg px-2.5 py-0.5 text-[11px] font-bold ${
+                              isCorrect
+                                ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                                : isTf && evaluation.matchedSubCount > 0
+                                  ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
+                                  : 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
+                            }`}
+                          >
+                            {isTf
+                              ? `Đúng ${evaluation.matchedSubCount}/${evaluation.totalSubCount} ý • ${formatPoints(evaluation.earnedWeight)}/${formatPoints(evaluation.maxWeight)} trọng số (${Math.round(evaluation.earnedRatio * 100)}%)`
+                              : isCorrect
+                                ? 'Chính xác • 1/1'
+                                : selectedIndex === null
+                                  ? 'Bỏ trống • 0/1'
+                                  : 'Chưa đúng • 0/1'}
+                          </span>
+                        </div>
+
+                        <div className="mb-3 text-sm font-semibold leading-relaxed text-slate-900 dark:text-white">
+                          <MathChemRenderer content={question.content} />
+                        </div>
+
+                        {isTf ? (
+                          <div className="space-y-2">
+                            {question.options.map((opt, subIdx) => {
+                              const expectedVal = tfExpected[subIdx];
+                              const userVal = tfPicked[subIdx];
+                              const subCorrect = userVal !== null && userVal === expectedVal;
+                              const subMissed = userVal === null;
+
+                              return (
+                                <div
+                                  key={subIdx}
+                                  className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3 text-sm ${
+                                    subCorrect
+                                      ? 'border-emerald-300 bg-emerald-50/70 dark:border-emerald-800/70 dark:bg-emerald-950/30'
+                                      : 'border-rose-300 bg-rose-50/60 dark:border-rose-800/70 dark:bg-rose-950/30'
+                                  }`}
+                                >
+                                  <div className="min-w-0 flex-1 leading-relaxed text-slate-800 dark:text-slate-100">
+                                    <strong className="mr-1.5">
+                                      {getTrueFalseSubLabel(subIdx)})
+                                    </strong>
+                                    <MathChemRenderer content={opt} inline />
+                                  </div>
+                                  <div className="flex shrink-0 flex-wrap items-center gap-1.5 text-xs font-bold">
+                                    <span
+                                      className={`rounded-lg px-2 py-0.5 ${
+                                        subCorrect
+                                          ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-200'
+                                          : 'bg-rose-100 text-rose-800 dark:bg-rose-900/60 dark:text-rose-200'
+                                      }`}
+                                    >
+                                      Bạn chọn: {subMissed ? 'Bỏ trống' : userVal ? 'Đúng' : 'Sai'}
+                                    </span>
+                                    {!subCorrect && (
+                                      <span className="rounded-lg bg-emerald-600 px-2 py-0.5 text-white">
+                                        Đáp án: {expectedVal ? 'Đúng' : 'Sai'}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <div className="grid gap-2 sm:grid-cols-2">
+                            {question.options.map((opt, optIdx) => {
+                              const isRightOpt = optIdx === question.correct_index;
+                              const isPicked = selectedIndex !== null && optIdx === selectedIndex;
+
+                              let cardCls =
+                                'border-slate-200 bg-slate-50/60 text-slate-700 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-300';
+                              if (isRightOpt) {
+                                cardCls =
+                                  'border-emerald-500 bg-emerald-50 text-emerald-950 dark:bg-emerald-950/40 dark:text-emerald-100';
+                              } else if (isPicked) {
+                                cardCls =
+                                  'border-rose-500 bg-rose-50 text-rose-950 dark:bg-rose-950/40 dark:text-rose-100';
+                              }
+
+                              return (
+                                <div
+                                  key={optIdx}
+                                  className={`flex flex-col justify-between gap-1.5 rounded-xl border p-3.5 text-sm leading-relaxed ${cardCls}`}
+                                >
+                                  <div className="min-w-0">
+                                    <strong className="mr-1.5">
+                                      {String.fromCharCode(65 + optIdx)}.
+                                    </strong>
+                                    <MathChemRenderer content={opt} inline />
+                                  </div>
+                                  {(isPicked || isRightOpt) && (
+                                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+                                      {isPicked && (
+                                        <span
+                                          className={`rounded-md px-1.5 py-0.5 ${
+                                            isRightOpt
+                                              ? 'bg-emerald-600 text-white'
+                                              : 'bg-rose-600 text-white'
+                                          }`}
+                                        >
+                                          Bạn chọn
+                                        </span>
+                                      )}
+                                      {isRightOpt && !isPicked && (
+                                        <span className="rounded-md bg-emerald-600 px-1.5 py-0.5 text-white">
+                                          Đáp án đúng
+                                        </span>
+                                      )}
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        {question.explanation?.trim() && (
+                          <div className="mt-3 rounded-xl bg-indigo-50/60 p-3.5 text-sm leading-relaxed text-slate-700 dark:bg-indigo-950/30 dark:text-slate-300">
+                            <strong className="text-indigo-700 dark:text-indigo-300">
+                              Giải thích:{' '}
+                            </strong>
+                            <MathChemRenderer content={question.explanation} />
+                          </div>
+                        )}
+                      </div>
+                    </React.Fragment>
+                  );
+                })
+              )}
+            </>
+          )}
+        </div>
+
+        {/* Footer */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-white px-4 py-3 sm:px-6 dark:border-slate-800 dark:bg-slate-900">
+          <span className="text-xs text-slate-500 dark:text-slate-400">
+            {isEducationPsych
+              ? 'Môn TLGD HNUE áp dụng chấm tuyến tính đều theo từng ý Đúng/Sai.'
+              : 'Nhấn Esc hoặc bấm ra ngoài để quay lại Dashboard.'}
+          </span>
+          <div className="flex items-center gap-2">
+            <Link
+              to={`/quiz/${attempt.quiz_id}`}
+              onClick={onClose}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-indigo-700"
+            >
+              <RotateCcw className="h-3.5 w-3.5" /> Làm lại đề này
+            </Link>
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-xl border border-slate-200 px-3.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              Đóng
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

@@ -13,6 +13,7 @@ import {
   CloudUpload,
   Edit3,
   EyeOff,
+  FileSearch,
   Flame,
   FlaskConical,
   GraduationCap,
@@ -61,6 +62,7 @@ import {
 import type { Attempt, Question, Quiz } from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
 import { QuizDifficultyBadge } from '../components/QuizDifficultyBadge';
+import { AttemptReviewModal } from '../components/AttemptReviewModal';
 import { FollowListModal } from '../components/FollowListModal';
 import { SettingsModal } from '../components/SettingsModal';
 import { StudyOverviewCards, StudyTrendAndCourses } from '../components/StudyStatsSection';
@@ -230,6 +232,7 @@ export const DashboardPage: React.FC = () => {
   const [omrPreviewUrl, setOmrPreviewUrl] = useState('');
   const [loadingOmrPreview, setLoadingOmrPreview] = useState(false);
   const [omrPreviewError, setOmrPreviewError] = useState('');
+  const [reviewAttempt, setReviewAttempt] = useState<Attempt | null>(null);
   const [confirmDeleteAttemptId, setConfirmDeleteAttemptId] = useState<string | null>(null);
   const [deletingAttemptId, setDeletingAttemptId] = useState<string | null>(null);
   const [confirmClearAllHistory, setConfirmClearAllHistory] = useState(false);
@@ -1212,6 +1215,14 @@ export const DashboardPage: React.FC = () => {
                           Xem ảnh phiếu
                         </button>
                       )}
+                      <button
+                        type="button"
+                        onClick={() => setReviewAttempt(a)}
+                        className="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300 dark:hover:bg-emerald-900/50"
+                      >
+                        <FileSearch className="h-3.5 w-3.5" />
+                        Xem lại bài
+                      </button>
                       <Link
                         to={`/quiz/${a.quiz_id}`}
                         className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
@@ -1866,6 +1877,12 @@ export const DashboardPage: React.FC = () => {
           }}
         />
       )}
+
+      <AttemptReviewModal
+        attempt={reviewAttempt}
+        isGuestMode={isGuestMode}
+        onClose={() => setReviewAttempt(null)}
+      />
 
       {omrPreviewAttempt && (
         <div
