@@ -1272,11 +1272,7 @@ export const QuizPage: React.FC = () => {
   // ==================== LOBBY SCREEN ====================
   if (phase === 'lobby') {
     const draftAnswered = pendingDraft ? Object.keys(pendingDraft.answers || {}).length : 0;
-    const printSchoolLabel = quiz.is_official
-      ? 'HNUE QUIZ • ÔN THI CỘNG ĐỒNG'
-      : quiz.author?.school?.trim() ||
-        quiz.author?.full_name?.trim() ||
-        'HNUE QUIZ • ÔN THI CỘNG ĐỒNG';
+    const printSchoolLabel = 'HNUE QUIZ • ÔN THI CỘNG ĐỒNG';
 
     return (
       <>
