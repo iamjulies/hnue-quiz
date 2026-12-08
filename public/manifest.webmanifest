@@ -1,0 +1,27 @@
+{
+  "id": "/hnue-quiz/",
+  "name": "HNUE Quiz — Ôn Thi Trắc Nghiệm",
+  "short_name": "HNUE Quiz",
+  "description": "Nền tảng ôn thi trắc nghiệm online miễn phí theo học phần, tạo đề AI từ tài liệu và chấm phiếu OMR.",
+  "start_url": "/hnue-quiz/",
+  "scope": "/hnue-quiz/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "theme_color": "#0f172a",
+  "background_color": "#020617",
+  "lang": "vi",
+  "icons": [
+    {
+      "src": "/hnue-quiz/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/hnue-quiz/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

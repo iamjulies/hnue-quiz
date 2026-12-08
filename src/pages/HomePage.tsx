@@ -46,6 +46,7 @@ import type { Course, Quiz } from '../types/database';
 import { CourseCard } from '../components/CourseCard';
 import { MathChemRenderer } from '../components/MathChemRenderer';
 import { QuizDifficultyBadge } from '../components/QuizDifficultyBadge';
+import { InstallPwaButton } from '../components/InstallPwaButton';
 
 const HOME_QUIZZES_CACHE_KEY = 'quizzes:home:v2';
 
@@ -243,13 +244,16 @@ export const HomePage: React.FC = () => {
                 : 'Nền tảng ôn thi trắc nghiệm miễn phí theo học phần, hỗ trợ tạo đề AI từ tài liệu và chấm phiếu OMR.'}
             </p>
           </div>
-          <Link
-            to="/courses"
-            className="inline-flex shrink-0 items-center justify-center gap-2 self-start rounded-2xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-indigo-700 sm:self-center"
-          >
-            Khám phá kho đề
-            <ArrowRight className="h-4 w-4 shrink-0" />
-          </Link>
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
+            <InstallPwaButton variant="welcome" onlyWhenDirectlyInstallable />
+            <Link
+              to="/courses"
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-indigo-700"
+            >
+              Khám phá kho đề
+              <ArrowRight className="h-4 w-4 shrink-0" />
+            </Link>
+          </div>
         </div>
       </section>
 

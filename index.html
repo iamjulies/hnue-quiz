@@ -3,8 +3,15 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <link rel="manifest" href="/hnue-quiz/manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/hnue-quiz/pwa-192x192.png" />
     <link rel="icon" type="image/jpeg" href="/hnue-quiz/logo.jpg" />
-    <link rel="apple-touch-icon" href="/hnue-quiz/logo.jpg" />
+    <link rel="apple-touch-icon" sizes="192x192" href="/hnue-quiz/pwa-192x192.png" />
+    <meta name="theme-color" content="#0f172a" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="HNUE Quiz" />
     <title>HNUE Quiz — Ôn Thi Trắc Nghiệm Trực Tuyến (ĐHSP Hà Nội)</title>
     <meta
       name="description"
@@ -75,6 +82,12 @@
                   window.location.reload();
                 }
               });
+              return;
+            }
+            if (window.location.pathname.indexOf('/hnue-quiz/') === 0) {
+              navigator.serviceWorker
+                .register('/hnue-quiz/sw.js', { scope: '/hnue-quiz/' })
+                .catch(function () {});
             }
           });
         } catch (e) {}

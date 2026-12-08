@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { ExternalLink } from 'lucide-react';
+import { InstallPwaButton } from './InstallPwaButton';
 
 const OTHER_PROJECTS = [
   { name: 'VirtualLab', url: 'https://iamjulies.github.io/virtuallab/' },
@@ -99,6 +100,7 @@ export const Footer: React.FC = () => {
               </p>
 
               <div className="flex flex-wrap items-center gap-2">
+                <InstallPwaButton variant="footer" />
                 <a
                   href="https://github.com/iamjulies/hnue-quiz"
                   target="_blank"
