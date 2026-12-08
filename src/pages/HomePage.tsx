@@ -9,9 +9,12 @@ import {
   Clock,
   FlaskConical,
   GraduationCap,
+  Moon,
   Search,
   Sparkles,
   Star,
+  Sun,
+  Sunrise,
   Trophy,
   Users,
   Wand2,
@@ -47,7 +50,7 @@ import { QuizDifficultyBadge } from '../components/QuizDifficultyBadge';
 const HOME_QUIZZES_CACHE_KEY = 'quizzes:home';
 
 export const HomePage: React.FC = () => {
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const initialCoursesCache = getCached<Course[]>(COURSES_CACHE_KEY);
   const initialCountsCache = getCached<CourseMaterialCountsMap>(COURSE_MATERIAL_COUNTS_CACHE_KEY);
   const initialQuizzesCache = getCached<Quiz[]>(HOME_QUIZZES_CACHE_KEY);
@@ -193,8 +196,59 @@ export const HomePage: React.FC = () => {
     navigate(`/courses${search.trim() ? `?q=${encodeURIComponent(search.trim())}` : ''}`);
   };
 
+  const currentHour = new Date().getHours();
+  const greetingMeta =
+    currentHour >= 5 && currentHour < 12
+      ? {
+          label: 'Chào buổi sáng',
+          Icon: Sunrise,
+          badgeCls: 'bg-amber-100/90 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300',
+        }
+      : currentHour >= 12 && currentHour < 18
+        ? {
+            label: 'Chào buổi chiều',
+            Icon: Sun,
+            badgeCls: 'bg-sky-100/90 text-sky-800 dark:bg-sky-950/70 dark:text-sky-300',
+          }
+        : {
+            label: 'Chào buổi tối',
+            Icon: Moon,
+            badgeCls: 'bg-indigo-100/90 text-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-300',
+          };
+  const GreetingIcon = greetingMeta.Icon;
+  const welcomeName = profile?.full_name?.trim() || user?.email?.split('@')[0] || 'bạn';
+
   return (
-    <div className="mx-auto max-w-7xl space-y-12 px-4 py-6 sm:px-6 sm:py-8">
+    <div className="mx-auto max-w-7xl space-y-8 px-4 py-6 sm:space-y-10 sm:px-6 sm:py-8">
+      {/* Personalized Welcome Card */}
+      <section className="relative overflow-hidden rounded-3xl border border-indigo-200/80 bg-gradient-to-r from-indigo-50 via-blue-50 to-emerald-50 p-5 shadow-xs sm:p-6 dark:border-indigo-900/60 dark:from-indigo-950/60 dark:via-slate-900 dark:to-emerald-950/50">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0 space-y-1.5">
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${greetingMeta.badgeCls}`}
+            >
+              <GreetingIcon className="h-3.5 w-3.5 shrink-0" />
+              {greetingMeta.label}
+            </span>
+            <h2 className="text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl dark:text-white">
+              {user ? `Xin chào, ${welcomeName}` : 'Chào mừng bạn đến với HNUE Quiz'}
+            </h2>
+            <p className="max-w-2xl text-xs leading-relaxed text-slate-600 sm:text-sm dark:text-slate-300">
+              {user
+                ? 'Chúc bạn ôn tập hiệu quả hôm nay! Chọn nhanh học phần, làm đề chuẩn cấu trúc mới hoặc quét phiếu OMR tức thì.'
+                : 'Nền tảng ôn thi trắc nghiệm miễn phí theo học phần, hỗ trợ tạo đề AI từ tài liệu và chấm phiếu OMR.'}
+            </p>
+          </div>
+          <Link
+            to="/courses"
+            className="inline-flex shrink-0 items-center justify-center gap-2 self-start rounded-2xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-indigo-700 sm:self-center"
+          >
+            Khám phá kho đề
+            <ArrowRight className="h-4 w-4 shrink-0" />
+          </Link>
+        </div>
+      </section>
+
       {/* Hero Banner (LetQA-inspired clean & academic HNUE ChemHub) */}
       <section className="relative overflow-hidden rounded-3xl border border-slate-200/80 bg-gradient-to-br from-indigo-600 via-blue-700 to-emerald-600 p-5 text-white shadow-xl sm:p-10 dark:border-slate-800">
         <div className="pointer-events-none absolute -top-20 -right-20 h-72 w-72 rounded-full bg-white/10 blur-3xl" />

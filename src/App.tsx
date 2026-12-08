@@ -3,7 +3,7 @@ import { HashRouter, Link, Navigate, Route, Routes, useLocation } from 'react-ro
 import { AlertTriangle, Home, RotateCcw } from 'lucide-react';
 import { ThemeProvider } from './lib/theme';
 import { AuthProvider } from './lib/auth';
-import { QuizSessionProvider } from './lib/quizSession';
+import { QuizSessionProvider, useQuizSession } from './lib/quizSession';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { HomePage } from './pages/HomePage';
@@ -175,10 +175,15 @@ function ScrollToTop() {
 
 function AppShell() {
   const { pathname } = useLocation();
+  const { isExamFocus } = useQuizSession();
   return (
     <>
       <ScrollToTop />
-      <div className="flex min-h-screen flex-col overflow-x-clip bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+      <div
+        className={`flex min-h-screen flex-col overflow-x-clip bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 ${
+          !isExamFocus ? 'pb-20 xl:pb-0 print:pb-0' : ''
+        }`}
+      >
         <Navbar />
         <main className="flex-1">
           <RouteErrorBoundary resetKey={pathname}>
