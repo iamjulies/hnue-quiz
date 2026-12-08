@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Bell, BookOpen, CheckCheck, Sparkles, Trophy, X } from 'lucide-react';
+import { Bell, BookOpen, CheckCheck, Sparkles, Trophy, UserPlus, X } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useQuizSession } from '../lib/quizSession';
 import type { NotificationItem } from '../types/database';
@@ -29,6 +29,54 @@ function getNotificationDisplayInfo(item: NotificationItem) {
       ? item.metadata.quiz_title
       : 'Bộ đề trắc nghiệm';
   return { actorName, quizTitle };
+}
+
+function renderNotificationTypeBadge(type: NotificationItem['type']) {
+  const badgeClass =
+    type === 'mutual_attempt'
+      ? 'bg-amber-500 text-white'
+      : type === 'new_follower'
+        ? 'bg-sky-500 text-white'
+        : 'bg-emerald-500 text-white';
+
+  return (
+    <span
+      className={`absolute -right-1 -bottom-1 flex h-4 w-4 items-center justify-center rounded-full ring-2 ring-white dark:ring-slate-900 ${badgeClass}`}
+    >
+      {type === 'mutual_attempt' ? (
+        <Trophy className="h-2.5 w-2.5" />
+      ) : type === 'new_follower' ? (
+        <UserPlus className="h-2.5 w-2.5" />
+      ) : (
+        <BookOpen className="h-2.5 w-2.5" />
+      )}
+    </span>
+  );
+}
+
+function renderNotificationMessage(item: NotificationItem) {
+  const { actorName, quizTitle } = getNotificationDisplayInfo(item);
+
+  if (item.type === 'new_follower') {
+    return (
+      <>
+        <strong className="font-bold text-slate-900 dark:text-white">{actorName}</strong>{' '}
+        {item.metadata?.is_mutual
+          ? 'vừa theo dõi lại bạn — hai bạn đã là bạn bè'
+          : 'vừa bắt đầu theo dõi bạn'}
+      </>
+    );
+  }
+
+  return (
+    <>
+      <strong className="font-bold text-slate-900 dark:text-white">{actorName}</strong>{' '}
+      {item.type === 'mutual_attempt'
+        ? 'vừa hoàn thành đề '
+        : 'vừa chia sẻ đề công khai mới: '}
+      <strong className="font-semibold text-indigo-700 dark:text-indigo-300">{quizTitle}</strong>
+    </>
+  );
 }
 
 export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) => {
@@ -215,7 +263,9 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
     }
 
     setOpen(false);
-    if (item.quiz_id) {
+    if (item.type === 'new_follower' && item.actor_id) {
+      navigate(`/user/${item.actor_id}`);
+    } else if (item.quiz_id) {
       navigate(`/quiz/${item.quiz_id}`);
     } else if (item.actor_id) {
       navigate(`/user/${item.actor_id}`);
@@ -295,7 +345,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
               </div>
             ) : (
               items.map((item) => {
-                const { actorName, quizTitle } = getNotificationDisplayInfo(item);
+                const { actorName } = getNotificationDisplayInfo(item);
 
                 return (
                   <div
@@ -317,32 +367,12 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
                   >
                     <div className="relative shrink-0">
                       <UserAvatar src={item.actor?.avatar_url} name={actorName} size="sm" />
-                      <span
-                        className={`absolute -right-1 -bottom-1 flex h-4 w-4 items-center justify-center rounded-full ring-2 ring-white dark:ring-slate-900 ${
-                          item.type === 'mutual_attempt'
-                            ? 'bg-amber-500 text-white'
-                            : 'bg-emerald-500 text-white'
-                        }`}
-                      >
-                        {item.type === 'mutual_attempt' ? (
-                          <Trophy className="h-2.5 w-2.5" />
-                        ) : (
-                          <BookOpen className="h-2.5 w-2.5" />
-                        )}
-                      </span>
+                      {renderNotificationTypeBadge(item.type)}
                     </div>
 
                     <div className="min-w-0 flex-1">
                       <p className="text-xs leading-relaxed text-slate-700 dark:text-slate-200">
-                        <strong className="font-bold text-slate-900 dark:text-white">
-                          {actorName}
-                        </strong>{' '}
-                        {item.type === 'mutual_attempt'
-                          ? 'vừa hoàn thành đề '
-                          : 'vừa chia sẻ đề công khai mới: '}
-                        <strong className="font-semibold text-indigo-700 dark:text-indigo-300">
-                          {quizTitle}
-                        </strong>
+                        {renderNotificationMessage(item)}
                       </p>
 
                       <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-slate-400 dark:text-slate-500">
@@ -356,6 +386,11 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
                         {item.type === 'new_quiz' && item.metadata?.share_code && (
                           <span className="rounded bg-emerald-100/80 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
                             {item.metadata.share_code}
+                          </span>
+                        )}
+                        {item.type === 'new_follower' && item.metadata?.is_mutual && (
+                          <span className="rounded bg-sky-100/80 px-1.5 py-0.5 text-[10px] font-bold text-sky-700 dark:bg-sky-950/60 dark:text-sky-300">
+                            Bạn bè
                           </span>
                         )}
                       </div>
@@ -384,7 +419,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
       )}
 
       {toastItem && !isExamFocus && (() => {
-        const { actorName, quizTitle } = getNotificationDisplayInfo(toastItem);
+        const { actorName } = getNotificationDisplayInfo(toastItem);
         return (
           <div
             role="button"
@@ -402,7 +437,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
                 void handleItemClick(target);
               }
             }}
-            className="fixed bottom-4 left-4 z-50 w-[min(calc(100vw-2rem),360px)] cursor-pointer rounded-2xl border border-slate-200 bg-white p-3.5 text-left shadow-2xl ring-1 ring-slate-900/5 transition hover:border-indigo-300 hover:bg-slate-50/90 print:hidden dark:border-slate-700 dark:bg-slate-900 dark:ring-white/10 dark:hover:border-indigo-700 dark:hover:bg-slate-800/90"
+            className="fixed bottom-20 left-4 z-50 w-[min(calc(100vw-2rem),360px)] cursor-pointer rounded-2xl border border-slate-200 bg-white p-3.5 text-left shadow-2xl ring-1 ring-slate-900/5 transition hover:border-indigo-300 hover:bg-slate-50/90 xl:bottom-4 print:hidden dark:border-slate-700 dark:bg-slate-900 dark:ring-white/10 dark:hover:border-indigo-700 dark:hover:bg-slate-800/90"
           >
             <div className="mb-2 flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-indigo-600 dark:text-indigo-400">
@@ -425,30 +460,12 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
             <div className="flex items-start gap-3">
               <div className="relative shrink-0">
                 <UserAvatar src={toastItem.actor?.avatar_url} name={actorName} size="md" />
-                <span
-                  className={`absolute -right-1 -bottom-1 flex h-4 w-4 items-center justify-center rounded-full ring-2 ring-white dark:ring-slate-900 ${
-                    toastItem.type === 'mutual_attempt'
-                      ? 'bg-amber-500 text-white'
-                      : 'bg-emerald-500 text-white'
-                  }`}
-                >
-                  {toastItem.type === 'mutual_attempt' ? (
-                    <Trophy className="h-2.5 w-2.5" />
-                  ) : (
-                    <BookOpen className="h-2.5 w-2.5" />
-                  )}
-                </span>
+                {renderNotificationTypeBadge(toastItem.type)}
               </div>
 
               <div className="min-w-0 flex-1">
                 <p className="line-clamp-3 text-xs leading-relaxed text-slate-700 dark:text-slate-200">
-                  <strong className="font-bold text-slate-900 dark:text-white">{actorName}</strong>{' '}
-                  {toastItem.type === 'mutual_attempt'
-                    ? 'vừa hoàn thành đề '
-                    : 'vừa chia sẻ đề công khai mới: '}
-                  <strong className="font-semibold text-indigo-700 dark:text-indigo-300">
-                    {quizTitle}
-                  </strong>
+                  {renderNotificationMessage(toastItem)}
                 </p>
 
                 <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-slate-400 dark:text-slate-500">
