@@ -156,8 +156,8 @@ export const StudyTrendAndCourses: React.FC<StudyTrendAndCoursesProps> = ({
     <div className="grid gap-6 lg:grid-cols-12">
       {/* Score Trend SVG Chart */}
       <div className="min-w-0 rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 lg:col-span-7 dark:border-slate-800 dark:bg-slate-900">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <div className="min-w-0">
+        <div className="mb-4 flex min-h-[44px] items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
             <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
               <TrendingUp className="h-4 w-4 shrink-0 text-indigo-500" />
               Xu hướng điểm 10 lượt gần nhất
@@ -167,11 +167,11 @@ export const StudyTrendAndCourses: React.FC<StudyTrendAndCoursesProps> = ({
             </p>
           </div>
           {hoveredPoint !== null && chartPoints[hoveredPoint] && (
-            <div className="rounded-xl bg-indigo-50 px-3 py-1.5 text-right text-xs dark:bg-indigo-950/60">
+            <div className="shrink-0 rounded-xl bg-indigo-50 px-3 py-1.5 text-right text-xs dark:bg-indigo-950/60">
               <div className="font-bold text-indigo-700 dark:text-indigo-300">
                 {chartPoints[hoveredPoint].score.toFixed(2)} / 10
               </div>
-              <div className="max-w-[180px] truncate text-[11px] text-slate-500 dark:text-slate-400">
+              <div className="max-w-[140px] truncate text-[11px] text-slate-500 sm:max-w-[180px] dark:text-slate-400">
                 {chartPoints[hoveredPoint].item.title || 'Bộ đề'}
               </div>
             </div>
