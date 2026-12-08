@@ -112,8 +112,8 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
       ? t.universityName
       : schoolLabel ||
         (quiz.is_official
-          ? 'TRƯỜNG ĐẠI HỌC SƯ PHẠM HÀ NỘI'
-          : quiz.author?.school?.trim() || 'TRƯỜNG ĐẠI HỌC SƯ PHẠM HÀ NỘI')
+          ? 'HNUE QUIZ • ÔN THI CỘNG ĐỒNG'
+          : quiz.author?.school?.trim() || 'HNUE QUIZ • ÔN THI CỘNG ĐỒNG')
   ).normalize('NFC');
 
   const timesFontStyle: React.CSSProperties = {

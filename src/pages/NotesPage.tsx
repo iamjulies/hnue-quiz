@@ -419,8 +419,8 @@ export const NotesPage: React.FC = () => {
 
   const printSchoolLabel = (
     activeNote?.is_official
-      ? 'Trường Đại học Sư phạm Hà Nội'
-      : activeNote?.author?.school?.trim() || 'Trường Đại học Sư phạm Hà Nội'
+      ? 'HNUE QUIZ • ÔN THI CỘNG ĐỒNG'
+      : activeNote?.author?.school?.trim() || 'HNUE QUIZ • ÔN THI CỘNG ĐỒNG'
   ).normalize('NFC');
   const printUpdatedAt = activeNote
     ? new Date(activeNote.updated_at || activeNote.created_at).toLocaleDateString('vi-VN', {

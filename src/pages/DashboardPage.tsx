@@ -1689,7 +1689,7 @@ export const DashboardPage: React.FC = () => {
               <div className="cambridge-title font-bold uppercase leading-snug">
                 {(
                   (!isGuestMode && profile?.school?.trim()) ||
-                  'Trường Đại học Sư phạm Hà Nội'
+                  'HNUE QUIZ • ÔN THI CỘNG ĐỒNG'
                 ).normalize('NFC')}
               </div>
               <div className="cambridge-label mt-0.5 text-[11pt]">

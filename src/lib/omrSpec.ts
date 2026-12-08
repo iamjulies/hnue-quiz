@@ -690,7 +690,7 @@ export function getOmrSheetStrings(isEnglish: boolean): OmrSheetStrings {
   if (isEnglish) {
     return {
       sheetTitle: 'MULTIPLE CHOICE ANSWER SHEET',
-      universityName: 'HANOI NATIONAL UNIVERSITY OF EDUCATION',
+      universityName: 'HNUE QUIZ • COMMUNITY PRACTICE',
       courseLabel: 'Course',
       examCodeLabel: 'Exam Code',
       questionsLabel: 'Questions',
@@ -716,7 +716,7 @@ export function getOmrSheetStrings(isEnglish: boolean): OmrSheetStrings {
 
   return {
     sheetTitle: 'PHIẾU TRẢ LỜI TRẮC NGHIỆM',
-    universityName: 'TRƯỜNG ĐẠI HỌC SƯ PHẠM HÀ NỘI',
+    universityName: 'HNUE QUIZ • ÔN THI CỘNG ĐỒNG',
     courseLabel: 'Học phần',
     examCodeLabel: 'Mã đề',
     questionsLabel: 'Số câu',

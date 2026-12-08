@@ -1273,10 +1273,10 @@ export const QuizPage: React.FC = () => {
   if (phase === 'lobby') {
     const draftAnswered = pendingDraft ? Object.keys(pendingDraft.answers || {}).length : 0;
     const printSchoolLabel = quiz.is_official
-      ? 'Trường Đại học Sư phạm Hà Nội'
+      ? 'HNUE QUIZ • ÔN THI CỘNG ĐỒNG'
       : quiz.author?.school?.trim() ||
         quiz.author?.full_name?.trim() ||
-        'Trường Đại học Sư phạm Hà Nội';
+        'HNUE QUIZ • ÔN THI CỘNG ĐỒNG';
 
     return (
       <>
@@ -1913,7 +1913,7 @@ export const QuizPage: React.FC = () => {
         <div className="mt-8 text-center print:break-inside-avoid">
           <div className="cambridge-label font-bold">--- HẾT ---</div>
           <p className="mt-1 italic">
-            Thí sinh không được sử dụng tài liệu. Cán bộ coi thi không giải thích gì thêm.
+            Đề ôn tập mô phỏng miễn phí trên HNUE Quiz • Chỉ mang tính tham khảo học tập, không phải đề thi chính thức của nhà trường.
           </p>
           {isMatrixExam && (
             <p className="mt-0.5 font-bold">
