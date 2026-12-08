@@ -652,10 +652,11 @@ function getTrueFalseGdptRules(opts?: {
   return [
     `QUY TẮC RA CÂU HỎI ĐÚNG / SAI (${spec.rangeText} — CHUẨN TÂM LÍ HỌC GIÁO DỤC HNUE, BẮT BUỘC):`,
     '- Gán "question_type": "true_false" và "correct_index": 0.',
-    '- Trường "content" nêu MỘT tình huống sư phạm, hiện tượng tâm lí học đường hoặc khái niệm/quy luật trọng tâm thống nhất (có thể đặt đoạn tình huống dài trong "passage") để các mệnh đề cùng khai thác.',
+    '- Trường "content" nêu MỘT bối cảnh chung thống nhất: có thể là câu dẫn lý thuyết ngắn gọn về một khái niệm/quy luật trọng tâm HOẶC một tình huống sư phạm/hiện tượng tâm lí học đường (nếu tình huống dài, đặt ngữ liệu trong "passage") để các mệnh đề cùng khai thác.',
+    '- KẾT HỢP HAI DẠNG BỐI CẢNH ĐÚNG/SAI (KHÔNG RA 100% TÌNH HUỐNG DÀI): Nếu đề có nhiều câu Đúng/Sai, hãy kết hợp cả (1) dạng tình huống sư phạm thực tế và (2) dạng nhận định lý thuyết cốt lõi (câu dẫn ngắn gọn như "Sự phát triển tâm lí của cá nhân là:" kèm các mệnh đề bẫy tinh tế ở cặp từ khóa bản chất như lượng–chất, bẩm sinh–xã hội, chủ thể–khách thể, bên ngoài–bên trong).',
     `- Trường "options" chứa ${countInstruction} (TUYỆT ĐỐI KHÔNG viết tiền tố "a) ", "b) ", ..., "j) " hay "A. " ở đầu chuỗi trong "options").`,
     tfDiversityRule,
-    '- Các ý đi từ Nhận biết -> Thông hiểu -> Vận dụng -> Xử lí tình huống sư phạm; mỗi ý đơn trị (hoàn toàn Đúng hoặc hoàn toàn Sai), độc lập logic, KHÔNG phủ định chéo làm lộ đáp án (hệ thống chấm điểm tuyến tính đều theo số ý đúng).',
+    '- Các ý đi từ Nhận biết -> Thông hiểu -> Vận dụng -> Xử lí tình huống/phân tích bản chất; mỗi ý đơn trị (hoàn toàn Đúng hoặc hoàn toàn Sai), độc lập logic, KHÔNG phủ định chéo làm lộ đáp án (hệ thống chấm điểm tuyến tính đều theo số ý đúng).',
     tfAnswersRule,
     tfExplanationRule,
   ].filter(Boolean);
@@ -696,14 +697,21 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
     profile === 'english' && partsTotal > 0 ? buildEnglishPartsSummary(sanitizedParts) : '';
 
   const educationPsychMcqDistributionRule =
-    isEducationPsych && resolvedFormat.format !== 'true_false_only' && resolvedFormat.mcqCount >= 60
-      ? (() => {
-          const theoryCount = Math.round(resolvedFormat.mcqCount * 0.625);
-          const scenarioCount = resolvedFormat.mcqCount - theoryCount;
-          return [
-            `- PHÂN BỔ NỘI DUNG PHẦN I TLGD (BẮT BUỘC): Trong ${resolvedFormat.mcqCount} câu 4 lựa chọn, phân bổ rõ ~60–65% câu hỏi lý thuyết (khoảng ${theoryCount} câu kiểm tra khái niệm, quy luật tâm lí, đặc điểm lứa tuổi, động cơ, năng lực, nhân cách, giao tiếp & giáo dục đạo đức) và ~35–40% câu hỏi tình huống sư phạm (khoảng ${scenarioCount} câu tình huống thực tế trên lớp học, xử lí tâm lí học sinh & giao tiếp sư phạm).`,
-          ];
-        })()
+    isEducationPsych && resolvedFormat.format !== 'true_false_only'
+      ? [
+          '- ĐA DẠNG DẠNG CÂU PHẦN I TLGD HNUE (BẮT BUỘC):',
+          '  * Bổ sung dạng CÂU TRÍCH DẪN PHÁT BIỂU / QUAN ĐIỂM KINH ĐIỂN (VD: câu nói nổi tiếng của J. Watson, J. Piaget, L.X. Vưgotxki, "Trẻ em không phải người lớn thu nhỏ lại"...) yêu cầu xác định trường phái/học thuyết tâm lí hoặc chỉ ra hạt nhân hợp lí / sai lầm trong quan điểm đó.',
+          '  * Kết hợp hài hòa CÂU HỎI NGẮN GỌN TRỰC DIỆN ("Đặc điểm nào không...", "Vì sao...", "Phản ánh đầy đủ nhất...", "Quy luật nào...") với CÂU HỎI TÌNH HUỐNG SƯ PHẠM thực tế; giữ văn phong súc tích, đúng thuật ngữ giáo trình HNUE.',
+          ...(resolvedFormat.mcqCount >= 60
+            ? (() => {
+                const theoryCount = Math.round(resolvedFormat.mcqCount * 0.625);
+                const scenarioCount = resolvedFormat.mcqCount - theoryCount;
+                return [
+                  `- PHÂN BỔ NỘI DUNG PHẦN I TLGD (BẮT BUỘC): Trong ${resolvedFormat.mcqCount} câu 4 lựa chọn, phân bổ rõ ~60–65% câu hỏi lý thuyết (khoảng ${theoryCount} câu gồm câu trực diện và câu trích dẫn quan điểm kinh điển) và ~35–40% câu hỏi tình huống sư phạm (khoảng ${scenarioCount} câu tình huống thực tế trên lớp học, xử lí tâm lí học sinh & giao tiếp sư phạm).`,
+                ];
+              })()
+            : []),
+        ]
       : [];
 
   const educationPsychSixtyEightTfNote =

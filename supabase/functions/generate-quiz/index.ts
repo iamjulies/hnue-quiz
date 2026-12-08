@@ -622,7 +622,8 @@ Deno.serve(async (req: Request) => {
       : [
           `QUY TẮC RA CÂU HỎI ĐÚNG / SAI (${tfSubRangeText} — CHUẨN TÂM LÍ HỌC GIÁO DỤC HNUE, BẮT BUỘC):`,
           "- Gán \"question_type\": \"true_false\" và \"correct_index\": 0.",
-          "- Trường \"content\" nêu MỘT tình huống sư phạm, hiện tượng tâm lí học đường hoặc khái niệm/quy luật trọng tâm thống nhất (có thể đặt đoạn tình huống dài trong \"passage\") để các mệnh đề cùng khai thác.",
+          "- Trường \"content\" nêu MỘT bối cảnh chung thống nhất: có thể là câu dẫn lý thuyết ngắn gọn về một khái niệm/quy luật trọng tâm HOẶC một tình huống sư phạm/hiện tượng tâm lí học đường (nếu tình huống dài, đặt ngữ liệu trong \"passage\") để các mệnh đề cùng khai thác.",
+          "- KẾT HỢP HAI DẠNG BỐI CẢNH ĐÚNG/SAI (KHÔNG RA 100% TÌNH HUỐNG DÀI): Nếu đề có nhiều câu Đúng/Sai, hãy kết hợp cả (1) dạng tình huống sư phạm thực tế và (2) dạng nhận định lý thuyết cốt lõi (câu dẫn ngắn gọn như \"Sự phát triển tâm lí của cá nhân là:\" kèm các mệnh đề bẫy tinh tế ở cặp từ khóa bản chất như lượng–chất, bẩm sinh–xã hội, chủ thể–khách thể, bên ngoài–bên trong).",
           fixedTfSubCount
             ? `- Trường "options" chứa ĐÚNG K = ${fixedTfSubCount} mệnh đề khẳng định độc lập tương ứng với các ý a–${TF_SUB_LABELS[fixedTfSubCount - 1]} (TUYỆT ĐỐI KHÔNG viết tiền tố "a) ".."j) " hay "A. " ở đầu chuỗi trong "options").`
             : '- Trường "options" chứa K mệnh đề khẳng định độc lập (4 <= K <= 10, ứng với các ý a..j; TUYỆT ĐỐI KHÔNG viết tiền tố "a) ".."j) " hay "A. " ở đầu chuỗi trong "options").',
@@ -631,7 +632,7 @@ Deno.serve(async (req: Request) => {
             : [
                 "- PHÂN BỔ ĐA DẠNG SỐ LƯỢNG Ý K (4–10) GIỮA CÁC CÂU (BẮT BUỘC): Nếu đề có nhiều câu Đúng/Sai, KHÔNG ra toàn bộ các câu đều 4 ý giống nhau — hãy phân bổ đa dạng theo độ phong phú của từng tình huống/chủ đề (ví dụ xen kẽ câu 4–5 ý, câu 6–7 ý, câu 8–10 ý).",
               ]),
-          "- Các ý đi từ Nhận biết -> Thông hiểu -> Vận dụng -> Xử lí tình huống sư phạm; mỗi ý đơn trị (hoàn toàn Đúng hoặc hoàn toàn Sai), độc lập logic, KHÔNG phủ định chéo làm lộ đáp án (hệ thống chấm điểm tuyến tính đều theo số ý đúng).",
+          "- Các ý đi từ Nhận biết -> Thông hiểu -> Vận dụng -> Xử lí tình huống/phân tích bản chất; mỗi ý đơn trị (hoàn toàn Đúng hoặc hoàn toàn Sai), độc lập logic, KHÔNG phủ định chéo làm lộ đáp án (hệ thống chấm điểm tuyến tính đều theo số ý đúng).",
           fixedTfSubCount
             ? `- Trường "tf_answers" là mảng boolean (true/false) BẮT BUỘC có độ dài ĐÚNG BẰNG K = ${fixedTfSubCount} khớp thứ tự 1-1 với từng ý trong "options"; phân bố cân bằng tự nhiên Đúng/Sai.`
             : '- Trường "tf_answers" là mảng boolean (true/false) BẮT BUỘC có độ dài ĐÚNG BẰNG K (chính xác bằng số phần tử trong "options", trong khoảng 4 đến 10 phần tử), khớp thứ tự 1-1; phân bố cân bằng tự nhiên Đúng/Sai.',
@@ -660,14 +661,21 @@ Deno.serve(async (req: Request) => {
                   "- Câu hỏi có ≥ 2 vế/yếu tố ưu tiên thiết kế 4 phương án đối xứng 2x2 (VD: tăng–tăng, tăng–giảm, giảm–tăng, giảm–giảm). Câu tính toán giữ cùng định dạng/đơn vị/số chữ số thập phân ở cả 4 phương án.",
                   "- TRÌNH BÀY CÂU HỎI NHIỀU Ý / NHIỀU CÔNG THỨC (BẮT BUỘC): Với câu hỏi có nhiều phát biểu (1)–(4) hoặc nhiều công thức/phương trình, BẮT BUỘC dùng \\n\\n tách riêng câu dẫn, đặt MỖI phát biểu trên một dòng riêng (dùng \\n), và tách câu hỏi chốt xuống dòng cuối.",
                   "- Phân bố ngẫu nhiên correct_index đều giữa 0, 1, 2, 3; KHÔNG ghi tiền tố A. B. C. D. trong options; giải thích chi tiết trong explanation.",
-                  ...(isEducationPsych && resolvedFormat.mcqCount >= 60
-                    ? (() => {
-                        const theoryCount = Math.round(resolvedFormat.mcqCount * 0.625);
-                        const scenarioCount = resolvedFormat.mcqCount - theoryCount;
-                        return [
-                          `- PHÂN BỔ NỘI DUNG PHẦN I TLGD (BẮT BUỘC): Trong ${resolvedFormat.mcqCount} câu 4 lựa chọn, phân bổ rõ ~60–65% câu hỏi lý thuyết (khoảng ${theoryCount} câu kiểm tra khái niệm, quy luật tâm lí, đặc điểm lứa tuổi, động cơ, năng lực, nhân cách, giao tiếp & giáo dục đạo đức) và ~35–40% câu hỏi tình huống sư phạm (khoảng ${scenarioCount} câu tình huống thực tế trên lớp học, xử lí tâm lí học sinh & giao tiếp sư phạm).`,
-                        ];
-                      })()
+                  ...(isEducationPsych
+                    ? [
+                        "- ĐA DẠNG DẠNG CÂU PHẦN I TLGD HNUE (BẮT BUỘC):",
+                        "  * Bổ sung dạng CÂU TRÍCH DẪN PHÁT BIỂU / QUAN ĐIỂM KINH ĐIỂN (VD: câu nói nổi tiếng của J. Watson, J. Piaget, L.X. Vưgotxki, \"Trẻ em không phải người lớn thu nhỏ lại\"...) yêu cầu xác định trường phái/học thuyết tâm lí hoặc chỉ ra hạt nhân hợp lí / sai lầm trong quan điểm đó.",
+                        "  * Kết hợp hài hòa CÂU HỎI NGẮN GỌN TRỰC DIỆN (\"Đặc điểm nào không...\", \"Vì sao...\", \"Phản ánh đầy đủ nhất...\", \"Quy luật nào...\") với CÂU HỎI TÌNH HUỐNG SƯ PHẠM thực tế; giữ văn phong súc tích, đúng thuật ngữ giáo trình HNUE.",
+                        ...(resolvedFormat.mcqCount >= 60
+                          ? (() => {
+                              const theoryCount = Math.round(resolvedFormat.mcqCount * 0.625);
+                              const scenarioCount = resolvedFormat.mcqCount - theoryCount;
+                              return [
+                                `- PHÂN BỔ NỘI DUNG PHẦN I TLGD (BẮT BUỘC): Trong ${resolvedFormat.mcqCount} câu 4 lựa chọn, phân bổ rõ ~60–65% câu hỏi lý thuyết (khoảng ${theoryCount} câu gồm câu trực diện và câu trích dẫn quan điểm kinh điển) và ~35–40% câu hỏi tình huống sư phạm (khoảng ${scenarioCount} câu tình huống thực tế trên lớp học, xử lí tâm lí học sinh & giao tiếp sư phạm).`,
+                              ];
+                            })()
+                          : []),
+                      ]
                     : []),
                 ]
               : []),
