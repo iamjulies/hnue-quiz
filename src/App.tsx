@@ -1,9 +1,10 @@
 import { Component, Suspense, lazy, useEffect, type ComponentType, type ErrorInfo, type ReactNode } from 'react';
 import { HashRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { AlertTriangle, Home, RotateCcw } from 'lucide-react';
+import { AlertTriangle, Home, Loader2, RotateCcw } from 'lucide-react';
 import { ThemeProvider } from './lib/theme';
 import { AuthProvider } from './lib/auth';
 import { QuizSessionProvider, useQuizSession } from './lib/quizSession';
+import { routeLoaders, scheduleBackgroundPrefetch } from './lib/routePrefetch';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { HomePage } from './pages/HomePage';
@@ -145,21 +146,25 @@ class RouteErrorBoundary extends Component<RouteErrorBoundaryProps, RouteErrorBo
   }
 }
 
-const NotesPage = lazyPage(() => import('./pages/NotesPage'), 'NotesPage');
-const CreateQuizPage = lazyPage(() => import('./pages/CreateQuizPage'), 'CreateQuizPage');
-const QuizPage = lazyPage(() => import('./pages/QuizPage'), 'QuizPage');
-const OmrScanPage = lazyPage(() => import('./pages/OmrScanPage'), 'OmrScanPage');
-const DashboardPage = lazyPage(() => import('./pages/DashboardPage'), 'DashboardPage');
-const PublicProfilePage = lazyPage(() => import('./pages/PublicProfilePage'), 'PublicProfilePage');
-const LeaderboardPage = lazyPage(() => import('./pages/LeaderboardPage'), 'LeaderboardPage');
-const DisclaimerPage = lazyPage(() => import('./pages/DisclaimerPage'), 'DisclaimerPage');
+const NotesPage = lazyPage(routeLoaders.notes, 'NotesPage');
+const CreateQuizPage = lazyPage(routeLoaders.create, 'CreateQuizPage');
+const QuizPage = lazyPage(routeLoaders.quiz, 'QuizPage');
+const OmrScanPage = lazyPage(routeLoaders.omr, 'OmrScanPage');
+const DashboardPage = lazyPage(routeLoaders.dashboard, 'DashboardPage');
+const PublicProfilePage = lazyPage(routeLoaders.publicProfile, 'PublicProfilePage');
+const LeaderboardPage = lazyPage(routeLoaders.leaderboard, 'LeaderboardPage');
+const DisclaimerPage = lazyPage(routeLoaders.disclaimer, 'DisclaimerPage');
 
 function PageFallback() {
   return (
-    <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
-      <div className="space-y-4">
-        <div className="h-8 w-56 animate-pulse rounded-xl bg-slate-200 dark:bg-slate-800" />
-        <div className="h-44 animate-pulse rounded-3xl bg-slate-200/80 dark:bg-slate-800/70" />
+    <div className="flex min-h-[50vh] items-center justify-center px-4 py-16">
+      <div className="flex flex-col items-center gap-3 text-center">
+        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600 shadow-xs dark:bg-indigo-950/60 dark:text-indigo-400">
+          <Loader2 className="h-6 w-6 animate-spin" />
+        </div>
+        <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+          Đang tải trang...
+        </p>
       </div>
     </div>
   );
@@ -176,6 +181,11 @@ function ScrollToTop() {
 function AppShell() {
   const { pathname } = useLocation();
   const { isExamFocus } = useQuizSession();
+
+  useEffect(() => {
+    return scheduleBackgroundPrefetch();
+  }, []);
+
   return (
     <>
       <ScrollToTop />

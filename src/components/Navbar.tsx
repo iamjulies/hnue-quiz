@@ -18,6 +18,7 @@ import {
 import { useTheme } from '../lib/theme';
 import { useAuth } from '../lib/auth';
 import { useQuizSession } from '../lib/quizSession';
+import { getPrefetchHandlers } from '../lib/routePrefetch';
 import { supabase } from '../lib/supabase';
 import { NotificationBell } from './NotificationBell';
 import { SettingsModal } from './SettingsModal';
@@ -119,6 +120,7 @@ export const Navbar: React.FC = () => {
                   <NavLink
                     key={item.to}
                     to={item.to}
+                    {...getPrefetchHandlers(item.to)}
                     className={({ isActive }) =>
                       `inline-flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-sm font-semibold transition ${
                         isActive
@@ -185,6 +187,7 @@ export const Navbar: React.FC = () => {
                 <Link
                   to="/user/profile"
                   onClick={handleGuardedLinkClick}
+                  {...getPrefetchHandlers('/user/profile')}
                   title="Hồ sơ & Thống kê"
                   aria-label="Hồ sơ cá nhân"
                   className="inline-flex shrink-0 items-center justify-center rounded-full ring-2 ring-indigo-500/20 transition hover:ring-indigo-500/50 sm:hidden"
@@ -195,6 +198,7 @@ export const Navbar: React.FC = () => {
                   <Link
                     to="/user/profile"
                     onClick={handleGuardedLinkClick}
+                    {...getPrefetchHandlers('/user/profile')}
                     className="inline-flex items-center gap-2 rounded-xl border border-slate-200/80 bg-slate-50 py-1 pr-3 pl-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
                   >
                     <UserAvatar src={profile?.avatar_url} name={displayName} size="sm" />
@@ -259,6 +263,7 @@ export const Navbar: React.FC = () => {
                   key={item.to}
                   to={item.to}
                   onClick={handleGuardedLinkClick}
+                  {...getPrefetchHandlers(item.to)}
                   className={({ isActive }) =>
                     `flex min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 py-2 transition ${
                       isActive
