@@ -382,7 +382,7 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
                   x={cluster.x + cluster.width / 2}
                   y={cluster.markers.tl.y + 7}
                   textAnchor="middle"
-                  fontSize={22}
+                  fontSize={cluster.kind === 'short_answer' ? 20 : 22}
                   fontWeight="bold"
                   fill="#475569"
                   style={timesFontStyle}
@@ -564,8 +564,9 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
                       />
                     )}
                     {cluster.shortQuestions.map((shortSpec) => {
-                      const bubbleR = shortSpec.columns[0]?.bubbles[0]?.r ?? 14;
-                      const bubbleTextFont = Math.max(13, Math.round(bubbleR * 1.15));
+                      const bubbleR = shortSpec.columns[0]?.bubbles[0]?.r ?? 18;
+                      const headerFont = Math.max(16, Math.min(20, Math.round(bubbleR * 0.95)));
+                      const bubbleTextFont = Math.max(15, Math.round(bubbleR * 0.96));
                       const bubbleTextOffset = Math.round(bubbleTextFont * 0.34);
                       const slotMinX = shortSpec.columns[0].boxX - 2;
                       const slotMaxX = shortSpec.columns[3].boxX + shortSpec.columns[3].boxWidth + 2;
@@ -576,7 +577,7 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
                             x={shortSpec.headerX}
                             y={shortSpec.headerY}
                             textAnchor="middle"
-                            fontSize={16}
+                            fontSize={headerFont}
                             fontWeight="bold"
                             fill="#0f172a"
                             style={timesFontStyle}
@@ -591,19 +592,19 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
                                 y={colSpec.boxY}
                                 width={colSpec.boxWidth}
                                 height={colSpec.boxHeight}
-                                rx={3.5}
+                                rx={4}
                                 fill="#ffffff"
                                 stroke="#475569"
-                                strokeWidth={1.7}
+                                strokeWidth={1.8}
                               />
                               {colSpec.bubbles.map((b) => {
                                 const isSpecialRow = b.rowIndex <= 1;
                                 const glyphFont = isSpecialRow
-                                  ? Math.max(18, Math.round(bubbleR * 1.45))
+                                  ? Math.max(20, Math.round(bubbleR * 1.25))
                                   : bubbleTextFont;
                                 const glyphOffsetY =
                                   b.char === ','
-                                    ? Math.round(glyphFont * 0.16)
+                                    ? Math.round(glyphFont * 0.14)
                                     : b.char === '-'
                                       ? Math.round(glyphFont * 0.28)
                                       : bubbleTextOffset;
@@ -617,7 +618,7 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
                                       r={b.r}
                                       fill="#ffffff"
                                       stroke="#94a3b8"
-                                      strokeWidth={2}
+                                      strokeWidth={2.2}
                                     />
                                     <text
                                       x={b.cx}

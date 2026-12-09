@@ -2034,7 +2034,7 @@ export function runFullOmrScan(params: {
 
   const tier1Layout = computeOmrLayout(30);
   const tier2Layout = computeOmrLayout(60);
-  const mixedLayout = computeOmrLayout({ mcqCount: 12, tfCount: 4, shortCount: 6 });
+  const mixedLayout = computeOmrLayout({ mcqCount: 18, tfCount: 4, shortCount: 6 });
   const mixed3TierLayout = computeOmrLayout({ mcqCount: 40, tfCount: 4, shortCount: 6 });
 
   const targetAspects = explicitLayout
