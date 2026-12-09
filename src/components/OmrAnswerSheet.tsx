@@ -105,6 +105,7 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
     effectiveTotal,
     layout.mcqCount,
     layout.tfCount,
+    layout.shortCount,
     layout.tfStatementCounts,
   ]);
 
@@ -293,7 +294,7 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
       </div>
 
       {/* PRECISION OMR BUBBLE GRID SVG */}
-      <div className="mt-2.5 w-full">
+      <div className="mt-2 w-full">
         <svg
           viewBox={`0 0 ${layout.width} ${layout.height}`}
           preserveAspectRatio="xMidYMid meet"
@@ -550,7 +551,7 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
                   </>
                 ) : (
                   <>
-                    {/* Part III Short Answer Question Blocks (paired 2 per cluster, 4 cols x 11 rows) */}
+                    {/* Part III Short Answer Question Blocks (paired 2 per cluster, 4 cols x 12 rows MoET 2025) */}
                     {cluster.shortQuestions.length > 1 && (
                       <line
                         x1={cluster.x + cluster.width / 2}
@@ -563,8 +564,8 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
                       />
                     )}
                     {cluster.shortQuestions.map((shortSpec) => {
-                      const bubbleR = shortSpec.columns[0]?.bubbles[0]?.r ?? 13;
-                      const bubbleTextFont = Math.max(12, Math.round(bubbleR * 1.15));
+                      const bubbleR = shortSpec.columns[0]?.bubbles[0]?.r ?? 14;
+                      const bubbleTextFont = Math.max(13, Math.round(bubbleR * 1.15));
                       const bubbleTextOffset = Math.round(bubbleTextFont * 0.34);
                       const slotMinX = shortSpec.columns[0].boxX - 2;
                       const slotMaxX = shortSpec.columns[3].boxX + shortSpec.columns[3].boxWidth + 2;
@@ -590,36 +591,48 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
                                 y={colSpec.boxY}
                                 width={colSpec.boxWidth}
                                 height={colSpec.boxHeight}
-                                rx={3}
+                                rx={3.5}
                                 fill="#ffffff"
                                 stroke="#475569"
-                                strokeWidth={1.6}
+                                strokeWidth={1.7}
                               />
-                              {colSpec.bubbles.map((b) => (
-                                <g
-                                  key={`sa-b-${shortSpec.questionNumber}-${colSpec.colIndex}-${b.rowIndex}`}
-                                >
-                                  <circle
-                                    cx={b.cx}
-                                    cy={b.cy}
-                                    r={b.r}
-                                    fill="#ffffff"
-                                    stroke="#94a3b8"
-                                    strokeWidth={2}
-                                  />
-                                  <text
-                                    x={b.cx}
-                                    y={b.cy + bubbleTextOffset}
-                                    textAnchor="middle"
-                                    fontSize={bubbleTextFont}
-                                    fontWeight="bold"
-                                    fill="#94a3b8"
-                                    style={timesFontStyle}
+                              {colSpec.bubbles.map((b) => {
+                                const isSpecialRow = b.rowIndex <= 1;
+                                const glyphFont = isSpecialRow
+                                  ? Math.max(18, Math.round(bubbleR * 1.45))
+                                  : bubbleTextFont;
+                                const glyphOffsetY =
+                                  b.char === ','
+                                    ? Math.round(glyphFont * 0.16)
+                                    : b.char === '-'
+                                      ? Math.round(glyphFont * 0.28)
+                                      : bubbleTextOffset;
+                                return (
+                                  <g
+                                    key={`sa-b-${shortSpec.questionNumber}-${colSpec.colIndex}-${b.rowIndex}`}
                                   >
-                                    {b.char}
-                                  </text>
-                                </g>
-                              ))}
+                                    <circle
+                                      cx={b.cx}
+                                      cy={b.cy}
+                                      r={b.r}
+                                      fill="#ffffff"
+                                      stroke="#94a3b8"
+                                      strokeWidth={2}
+                                    />
+                                    <text
+                                      x={b.cx}
+                                      y={b.cy + glyphOffsetY}
+                                      textAnchor="middle"
+                                      fontSize={glyphFont}
+                                      fontWeight="bold"
+                                      fill="#94a3b8"
+                                      style={timesFontStyle}
+                                    >
+                                      {b.char === '-' ? '–' : b.char}
+                                    </text>
+                                  </g>
+                                );
+                              })}
                             </g>
                           ))}
 
@@ -629,7 +642,7 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
                             x2={slotMaxX}
                             y2={shortSpec.specialRowDividerY}
                             stroke="#cbd5e1"
-                            strokeWidth={1.3}
+                            strokeWidth={1.4}
                             strokeDasharray="4 3"
                           />
                         </g>

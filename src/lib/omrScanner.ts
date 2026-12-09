@@ -1451,11 +1451,12 @@ export function gradeOrientedOmrCanvas(params: {
           if (bLast) extremeBubblePts.push({ x: bLast.cx, y: bLast.cy });
         }
         if (lastShort) {
+          const c2 = lastShort.columns[2];
           const c3 = lastShort.columns[3];
-          const b0 = c3.bubbles[0];
-          const bLast = c3.bubbles[c3.bubbles.length - 1];
-          if (b0) extremeBubblePts.push({ x: b0.cx, y: b0.cy });
-          if (bLast) extremeBubblePts.push({ x: bLast.cx, y: bLast.cy });
+          const bTopRight = c2.bubbles[0] ?? c3.bubbles[0];
+          const bBotRight = c3.bubbles[c3.bubbles.length - 1];
+          if (bTopRight) extremeBubblePts.push({ x: bTopRight.cx, y: bTopRight.cy });
+          if (bBotRight) extremeBubblePts.push({ x: bBotRight.cx, y: bBotRight.cy });
         }
       }
 
@@ -1758,6 +1759,7 @@ const CANDIDATE_LAYOUT_SPECS: CandidateLayoutSpec[] = [
   { mcqCount: 12, tfCount: 2, shortCount: 4 },
   { mcqCount: 12, tfCount: 4, shortCount: 6 },
   { mcqCount: 18, tfCount: 4, shortCount: 6 },
+  { mcqCount: 40, tfCount: 4, shortCount: 6 },
   { mcqCount: 12, tfCount: 4, tfStatementCounts: [10, 10, 10, 10] },
   { mcqCount: 16, tfCount: 6 },
   { mcqCount: 18, tfCount: 4 },
@@ -2033,10 +2035,16 @@ export function runFullOmrScan(params: {
   const tier1Layout = computeOmrLayout(30);
   const tier2Layout = computeOmrLayout(60);
   const mixedLayout = computeOmrLayout({ mcqCount: 12, tfCount: 4, shortCount: 6 });
+  const mixed3TierLayout = computeOmrLayout({ mcqCount: 40, tfCount: 4, shortCount: 6 });
 
   const targetAspects = explicitLayout
     ? [getLayoutAspect(explicitLayout)]
-    : [getLayoutAspect(tier1Layout), getLayoutAspect(tier2Layout), getLayoutAspect(mixedLayout)];
+    : [
+        getLayoutAspect(tier1Layout),
+        getLayoutAspect(tier2Layout),
+        getLayoutAspect(mixedLayout),
+        getLayoutAspect(mixed3TierLayout),
+      ];
 
   const imgData = ctx.getImageData(0, 0, w, h);
   const gray = buildInkLuma(imgData.data, w, h);
