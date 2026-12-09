@@ -1749,17 +1749,22 @@ const CANDIDATE_LAYOUT_SPECS: CandidateLayoutSpec[] = [
   { mcqCount: 60, tfCount: 0 },
   { mcqCount: 70, tfCount: 0 },
   { mcqCount: 80, tfCount: 0 },
+  { mcqCount: 90, tfCount: 0 },
+  { mcqCount: 100, tfCount: 0 },
   { mcqCount: 0, tfCount: 4 },
   { mcqCount: 0, tfCount: 8 },
   { mcqCount: 0, tfCount: 12 },
   { mcqCount: 0, tfCount: 16 },
   { mcqCount: 0, tfCount: 0, shortCount: 6 },
+  { mcqCount: 0, tfCount: 0, shortCount: 8 },
   { mcqCount: 0, tfCount: 4, tfStatementCounts: [10, 10, 10, 10] },
   { mcqCount: 12, tfCount: 4 },
   { mcqCount: 12, tfCount: 2, shortCount: 4 },
   { mcqCount: 12, tfCount: 4, shortCount: 6 },
   { mcqCount: 18, tfCount: 4, shortCount: 6 },
+  { mcqCount: 18, tfCount: 4, shortCount: 8 },
   { mcqCount: 40, tfCount: 4, shortCount: 6 },
+  { mcqCount: 50, tfCount: 4, shortCount: 6 },
   { mcqCount: 12, tfCount: 4, tfStatementCounts: [10, 10, 10, 10] },
   { mcqCount: 16, tfCount: 6 },
   { mcqCount: 18, tfCount: 4 },
@@ -2032,10 +2037,10 @@ export function runFullOmrScan(params: {
         ? computeOmrLayout(explicitCount)
         : null;
 
-  const tier1Layout = computeOmrLayout(30);
-  const tier2Layout = computeOmrLayout(60);
+  const tier1Layout = computeOmrLayout(50);
+  const tier2Layout = computeOmrLayout(80);
   const mixedLayout = computeOmrLayout({ mcqCount: 18, tfCount: 4, shortCount: 6 });
-  const mixed3TierLayout = computeOmrLayout({ mcqCount: 40, tfCount: 4, shortCount: 6 });
+  const mixed3TierLayout = computeOmrLayout({ mcqCount: 50, tfCount: 4, shortCount: 8 });
 
   const targetAspects = explicitLayout
     ? [getLayoutAspect(explicitLayout)]

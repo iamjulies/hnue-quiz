@@ -141,39 +141,40 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
       {/* HEADER + METADATA + QR CODE */}
       <div
         style={timesFontStyle}
-        className="border-b-[1.5px] border-black pb-2.5"
+        className="border-b-[1.5px] border-black pb-1.5"
       >
-        <div className="flex items-stretch justify-between gap-3">
+        <div className="flex items-stretch justify-between gap-2.5">
           {/* Left & Center Info */}
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center justify-between gap-x-4 border-b border-slate-300 pb-1">
-              <div className="flex min-w-0 items-center gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-x-4 border-b border-slate-300 pb-0.5">
+              <div className="flex min-w-0 items-center gap-1.5">
                 <img
                   src={`${import.meta.env.BASE_URL}logo.jpg`}
                   alt="HNUE Quiz"
-                  className="h-7 w-7 shrink-0 rounded-md border border-slate-300 object-cover"
+                  className="h-6 w-6 shrink-0 rounded-md border border-slate-300 object-cover"
                 />
-                <span className="truncate text-[9.5pt] font-bold uppercase tracking-wide text-black">
+                <span className="truncate text-[9pt] font-bold uppercase tracking-wide text-black">
                   {resolvedSchool}
                 </span>
               </div>
-              <span className="shrink-0 text-[9pt] text-slate-700">
+              <span className="shrink-0 text-[8.5pt] text-slate-700">
                 HNUE Quiz OMR
               </span>
             </div>
 
-            <h2 className="mt-1.5 text-center text-[14pt] font-bold uppercase tracking-wide text-black">
-              {t.sheetTitle}
-            </h2>
-
-            <div className="mt-1 truncate text-center text-[10.5pt] font-bold text-black">
-              {quiz.title.normalize('NFC')}
+            <div className="mt-1 flex items-baseline justify-between gap-3">
+              <h2 className="shrink-0 text-[12.5pt] font-bold uppercase tracking-wide text-black">
+                {t.sheetTitle}
+              </h2>
+              <div className="min-w-0 truncate text-right text-[10pt] font-bold text-black">
+                {quiz.title.normalize('NFC')}
+              </div>
             </div>
 
             {/* Metadata + Candidate Row */}
-            <div className="mt-2 flex items-stretch gap-2.5 text-[9.5pt]">
-              <div className="min-w-0 flex-1 space-y-1.5">
-                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+            <div className="mt-1 flex items-stretch gap-2 text-[9pt]">
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
                   <span>
                     {t.courseLabel}: <strong>{courseDisplay}</strong>
                   </span>
@@ -215,7 +216,7 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
                   </span>
                 </div>
 
-                <div className="grid grid-cols-12 items-end gap-3 pt-0.5">
+                <div className="grid grid-cols-12 items-end gap-2.5">
                   <div className="col-span-6 flex items-end gap-1.5">
                     <span className="shrink-0 whitespace-nowrap font-bold">{t.fullNameLabel}:</span>
                     <span className="mb-[2px] flex-1 border-b border-dotted border-slate-600" />
@@ -227,18 +228,18 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
                 </div>
 
                 {/* Compact instructions + visual example */}
-                <div className="flex items-center justify-between gap-2.5 rounded border border-slate-300 bg-slate-50/70 px-2 py-1 text-[8.5pt] leading-tight text-slate-800">
+                <div className="flex items-center justify-between gap-2 rounded border border-slate-300 bg-slate-50/70 px-2 py-0.5 text-[8pt] leading-tight text-slate-800">
                   <div className="min-w-0 flex-1">
                     <strong>{t.instructionsLabel}:</strong>{' '}
                     {isEnglish && layout.tfSingleColumnMode
                       ? t.instructionsBody.replace('a–d', 'a–j')
                       : t.instructionsBody}
                   </div>
-                  <div className="flex shrink-0 flex-col justify-center gap-1 border-l border-slate-300 pl-2.5 whitespace-nowrap">
-                    <span className="inline-flex items-center gap-1.5 leading-none">
+                  <div className="flex shrink-0 flex-col justify-center gap-0.5 border-l border-slate-300 pl-2 whitespace-nowrap">
+                    <span className="inline-flex items-center gap-1 leading-none">
                       <svg
-                        width="13"
-                        height="13"
+                        width="12"
+                        height="12"
                         viewBox="0 0 16 16"
                         className="block shrink-0"
                         aria-hidden="true"
@@ -247,10 +248,10 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
                       </svg>
                       <span className="font-bold">{t.sampleRight}</span>
                     </span>
-                    <span className="inline-flex items-center gap-1.5 leading-none">
+                    <span className="inline-flex items-center gap-1 leading-none">
                       <svg
-                        width="13"
-                        height="13"
+                        width="12"
+                        height="12"
                         viewBox="0 0 16 16"
                         className="block shrink-0"
                         aria-hidden="true"
@@ -265,28 +266,28 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
               </div>
 
               {/* Score box */}
-              <div className="flex w-[74px] shrink-0 flex-col items-center justify-between rounded border border-black px-2 py-1.5 text-center">
-                <span className="text-[8.5pt] font-bold uppercase text-black">{t.scoreLabel}</span>
-                <div className="my-1 h-7 w-full" />
-                <span className="text-[7.5pt] text-slate-500">/ 10</span>
+              <div className="flex w-[66px] shrink-0 flex-col items-center justify-between rounded border border-black px-1.5 py-1 text-center">
+                <span className="text-[8pt] font-bold uppercase text-black">{t.scoreLabel}</span>
+                <div className="my-0.5 h-6 w-full" />
+                <span className="text-[7pt] text-slate-500">/ 10</span>
               </div>
             </div>
           </div>
 
-          {/* QR Code Frame */}
-          <div className="flex w-[144px] shrink-0 flex-col items-center justify-between rounded border border-black p-1.5 text-center">
+          {/* QR Code Frame (tightly fitted without trailing blank whitespace) */}
+          <div className="flex w-[124px] shrink-0 flex-col items-center justify-center rounded border border-black px-1.5 py-1 text-center">
             {qrUrl ? (
               <img
                 src={qrUrl}
                 alt={`QR OMR ${quiz.share_code}`}
-                className="h-[130px] w-[130px] object-contain"
+                className="h-[106px] w-[106px] object-contain"
               />
             ) : (
-              <div className="flex h-[130px] w-[130px] items-center justify-center bg-slate-100 text-[8pt] text-slate-500">
+              <div className="flex h-[106px] w-[106px] items-center justify-center bg-slate-100 text-[8pt] text-slate-500">
                 QR
               </div>
             )}
-            <span className="mt-1 max-w-full truncate text-[6.5pt] font-bold uppercase tracking-wide text-black">
+            <span className="mt-0.5 max-w-full truncate text-[6.5pt] font-bold uppercase tracking-wide text-black">
               {t.scanToGrade} • {quiz.share_code}
             </span>
           </div>
@@ -294,7 +295,7 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
       </div>
 
       {/* PRECISION OMR BUBBLE GRID SVG */}
-      <div className="mt-2 w-full">
+      <div className="mt-1 w-full">
         <svg
           viewBox={`0 0 ${layout.width} ${layout.height}`}
           preserveAspectRatio="xMidYMid meet"
@@ -325,32 +326,22 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
             />
           ))}
 
-          {/* Question Clusters (Part I MCQ & Part II True/False) */}
+          {/* Question Clusters (Part I MCQ, Part II True/False, Part III Short Answer) */}
           {layout.clusters.map((cluster) => {
             const firstY = cluster.questions[0]?.numberY ?? cluster.markers.tl.y + 60;
-            const clusterTitle =
-              cluster.kind === 'short_answer'
-                ? `${t.shortClusterPrefix} ${cluster.startQuestion}${
-                    cluster.endQuestion > cluster.startQuestion ? ` – ${cluster.endQuestion}` : ''
-                  }`
-                : cluster.kind === 'true_false'
-                  ? `${t.tfClusterPrefix} ${cluster.startQuestion}${
-                      cluster.endQuestion > cluster.startQuestion ? ` – ${cluster.endQuestion}` : ''
-                    }`
-                  : `${t.clusterPrefix} ${cluster.startQuestion} – ${cluster.endQuestion}`;
 
             return (
               <g key={`cluster-${cluster.clusterIndex}`}>
                 {/* Very subtle guide frame inside local markers (never touches fiducials) */}
                 <rect
                   x={cluster.x}
-                  y={cluster.markers.tl.y + localHalf + 6}
+                  y={cluster.markers.tl.y + localHalf + 4}
                   width={cluster.width}
                   height={
                     cluster.markers.bl.y -
                     localHalf -
-                    6 -
-                    (cluster.markers.tl.y + localHalf + 6)
+                    4 -
+                    (cluster.markers.tl.y + localHalf + 4)
                   }
                   rx={8}
                   fill="none"
@@ -376,19 +367,6 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
                     fill="#000000"
                   />
                 ))}
-
-                {/* Cluster range title centered cleanly between top-left & top-right local markers */}
-                <text
-                  x={cluster.x + cluster.width / 2}
-                  y={cluster.markers.tl.y + 7}
-                  textAnchor="middle"
-                  fontSize={cluster.kind === 'short_answer' ? 20 : 22}
-                  fontWeight="bold"
-                  fill="#475569"
-                  style={timesFontStyle}
-                >
-                  {clusterTitle}
-                </text>
 
                 {cluster.kind === 'mcq' ? (
                   <>
@@ -479,20 +457,6 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
                           >
                             {isEnglish ? `Q${tfSpec.questionNumber}` : `Câu ${tfSpec.questionNumber}`}
                           </text>
-                          {tfSpec.colHeaderXs.map((hx, colIdx) => (
-                            <text
-                              key={`tf-hdr-${tfSpec.questionNumber}-${colIdx}`}
-                              x={hx}
-                              y={tfSpec.headerY + 7}
-                              textAnchor="middle"
-                              fontSize={headerFont}
-                              fontWeight="bold"
-                              fill="#334155"
-                              style={timesFontStyle}
-                            >
-                              {t.tfBubbleLabels[colIdx]}
-                            </text>
-                          ))}
 
                           {tfSpec.subItems.map((sub) => (
                             <g key={`tf-${tfSpec.questionNumber}-${sub.label}`}>

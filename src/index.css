@@ -254,7 +254,7 @@
 
 @page omr {
   size: A4 portrait;
-  margin: 8mm 10mm 8mm 10mm;
+  margin: 6mm 7mm 6mm 7mm;
 
   @bottom-center {
     content: none;
@@ -324,7 +324,7 @@
     width: 100% !important;
     max-width: 100% !important;
     height: auto !important;
-    max-height: 228mm !important;
+    max-height: 242mm !important;
   }
 
   .print-omr-sheet,

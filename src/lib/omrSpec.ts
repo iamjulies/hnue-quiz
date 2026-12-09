@@ -2,10 +2,10 @@ import { isEnglishQuizContext } from './ai';
 import { getNormalizedShortAnswers, getQuestionType } from './scoring';
 import type { Question, Quiz } from '../types/database';
 
-export const OMR_MAX_QUESTIONS = 80;
-export const OMR_MAX_TF_QUESTIONS = 16;
+export const OMR_MAX_QUESTIONS = 100;
+export const OMR_MAX_TF_QUESTIONS = 20;
 export const OMR_MAX_SHORT_QUESTIONS = 16;
-export const OMR_WIDTH = 1740;
+export const OMR_WIDTH = 2100;
 export const OMR_OUTER_MARKER_SIZE = 76;
 export const OMR_LOCAL_MARKER_SIZE = 30;
 export const OMR_CLUSTER_WIDTH = 356;
@@ -19,7 +19,7 @@ export const OMR_TF_SUB_LABELS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', '
 export const OMR_TF_MIN_SUB_ITEMS = 2;
 export const OMR_TF_MAX_SUB_ITEMS = 10;
 
-export const OMR_SHORT_COL_OFFSET_XS = [44, 96, 148, 200] as const;
+export const OMR_SHORT_COL_OFFSET_XS = [61, 119, 177, 235] as const;
 export const OMR_SHORT_SLOT_OFFSET_XS = [0] as const;
 export const OMR_SHORT_ROW_LABELS = ['-', ',', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9'] as const;
 
@@ -417,14 +417,11 @@ function resolveLayoutCounts(input: OmrLayoutInput): {
 }
 
 /**
- * Computes exact normalized template coordinates for an OMR sheet supporting:
- * - Pure MCQ (1..80 questions) — keeps exact legacy 2-tier layout (up to 8 clusters = 2 tiers)
- * - Flow Grid across Part I (MCQ) -> Part II (Đ/S) -> Part III (TLN):
- *   packs MCQ and Đ/S at 4 clusters/tier (356px wide), then packs Short Answer (TLN) at
- *   1 question per cluster (244–290px wide, up to 6 per full-width tier) — or inline on the
- *   last MCQ/Đ/S tier if all TLN questions fit alongside cleanly without wasting a tier
- * - Short Answer (Part III): 12 rows per MoET 2025 ('-' col 0, ',' cols 1–2, '0'..'9' all 4 cols)
- *   with enlarged col spacing (52–56) and bubble radius (18–21 on 1–3 tiers) + 4 local corner markers
+ * Computes exact normalized template coordinates for a wide-format OMR sheet (OMR_WIDTH = 2100):
+ * - 4 large outer corner markers positioned near the sheet edges (outerMargin = 42)
+ * - Part I (MCQ) & Part II (Đ/S): up to 5 clusters per tier (356px wide, 32px gap), up to 100 MCQ in 2 tiers
+ * - Part III (Short Answer / TLN): 1 question per cluster with 4 corner markers, up to 8 clusters per tier
+ *   using 12 rows per MoET 2025 ('-' col 0, ',' cols 1–2, digits '0'–'9' across all 4 cols)
  */
 export function computeOmrLayout(input: OmrLayoutInput): OmrLayout {
   const { mcqCount, tfCount, shortCount, tfStatementCounts, tfSingleColumnMode } =
@@ -435,10 +432,19 @@ export function computeOmrLayout(input: OmrLayoutInput): OmrLayout {
   const tfClusterCount = tfCount > 0 ? (tfSingleColumnMode ? tfCount : Math.ceil(tfCount / 2)) : 0;
   const shortClusterCount = shortCount > 0 ? shortCount : 0; // 1 wide cluster per TLN question
 
-  const clusterSideInset = 98; // [98 .. 1642] leaves clean quiet zone inside outer markers
-  const availWidth = OMR_WIDTH - clusterSideInset * 2; // 1544
-  const shortDefaultWidth = 244;
-  const shortMinGap = 16;
+  const outerMarginX = 42;
+  const outerMarginY = 42;
+  const clusterSideInset = 96; // [96 .. 2004] => availWidth = 1908 (5*356 + 4*32 = 1908)
+  const availWidth = OMR_WIDTH - clusterSideInset * 2;
+  const shortMinWidth = 226;
+  const shortMinGap = 14;
+
+  const getShortClusterWidth = (countInRow: number): number => {
+    if (countInRow >= 8) return 226;
+    if (countInRow === 7) return 256;
+    if (countInRow === 6) return 296;
+    return 300;
+  };
 
   type QueuedItem =
     | { kind: 'mcq'; localIdx: number; width: number }
@@ -453,25 +459,24 @@ export function computeOmrLayout(input: OmrLayoutInput): OmrLayout {
     nonShortItems.push({ kind: 'true_false', localIdx: i, width: OMR_CLUSTER_WIDTH });
   }
 
-  // Group into tiers: 4 non-short clusters/tier, optionally sharing the last non-short tier
-  // with short_answer ONLY when ALL short_answer questions fit in remaining horizontal width.
+  // Group MCQ & Đ/S at up to 5 clusters per tier; attach short_answer inline ONLY if all fit cleanly
   const tierItems: QueuedItem[][] = [];
-  for (let i = 0; i < nonShortItems.length; i += 4) {
-    tierItems.push(nonShortItems.slice(i, i + 4));
+  for (let i = 0; i < nonShortItems.length; i += 5) {
+    tierItems.push(nonShortItems.slice(i, i + 5));
   }
 
   let inlineShortAttached = false;
   if (shortClusterCount > 0 && tierItems.length > 0) {
     const lastTier = tierItems[tierItems.length - 1];
     const usedWidth =
-      lastTier.length * OMR_CLUSTER_WIDTH + Math.max(0, lastTier.length - 1) * 28;
+      lastTier.length * OMR_CLUSTER_WIDTH + Math.max(0, lastTier.length - 1) * OMR_CLUSTER_GAP;
     const minNeededForAllShorts =
-      shortClusterCount * shortDefaultWidth + shortClusterCount * shortMinGap;
-    if (lastTier.length < 4 && usedWidth + minNeededForAllShorts <= availWidth) {
+      shortClusterCount * shortMinWidth + shortClusterCount * shortMinGap;
+    if (lastTier.length < 5 && usedWidth + minNeededForAllShorts <= availWidth) {
       const remainingForEach = Math.floor(
         (availWidth - usedWidth - (shortClusterCount + 1) * shortMinGap) / shortClusterCount,
       );
-      const saW = Math.min(286, Math.max(shortDefaultWidth, remainingForEach));
+      const saW = Math.min(300, Math.max(shortMinWidth, remainingForEach));
       for (let s = 0; s < shortClusterCount; s++) {
         lastTier.push({ kind: 'short_answer', localIdx: s, width: saW });
       }
@@ -480,10 +485,10 @@ export function computeOmrLayout(input: OmrLayoutInput): OmrLayout {
   }
 
   if (shortClusterCount > 0 && !inlineShortAttached) {
-    // Dedicated full-width TLN tier(s), up to 6 single-question clusters per tier
-    for (let s = 0; s < shortClusterCount; s += 6) {
-      const countInRow = Math.min(6, shortClusterCount - s);
-      const saW = countInRow >= 6 ? 244 : countInRow === 5 ? 280 : 288;
+    // Dedicated full-width TLN tier(s), up to 8 single-question clusters per tier
+    for (let s = 0; s < shortClusterCount; s += 8) {
+      const countInRow = Math.min(8, shortClusterCount - s);
+      const saW = getShortClusterWidth(countInRow);
       const row: QueuedItem[] = [];
       for (let j = 0; j < countInRow; j++) {
         row.push({ kind: 'short_answer', localIdx: s + j, width: saW });
@@ -497,7 +502,7 @@ export function computeOmrLayout(input: OmrLayoutInput): OmrLayout {
   }
 
   const tiers = Math.max(1, tierItems.length);
-  const bubbleRadius = tiers <= 2 ? OMR_BUBBLE_RADIUS : tiers === 3 ? 18 : 16;
+  const bubbleRadius = tiers <= 2 ? OMR_BUBBLE_RADIUS : tiers === 3 ? 21 : 18;
 
   interface TierVerticalSpec {
     topMarkerY: number;
@@ -513,29 +518,39 @@ export function computeOmrLayout(input: OmrLayoutInput): OmrLayout {
     shortRow0GapFromBoxBottom: number;
   }
 
+  const getTierShortRadius = (saWidth: number, tierBucket: 1 | 2 | 3 | 4): number => {
+    if (saWidth <= 236) {
+      return tierBucket <= 2 ? 19 : tierBucket === 3 ? 18 : 16.5;
+    }
+    if (saWidth <= 270) {
+      return tierBucket <= 2 ? 20 : tierBucket === 3 ? 18.5 : 17;
+    }
+    return tierBucket <= 2 ? 21 : tierBucket === 3 ? 19 : 17.5;
+  };
+
   let height = 1260;
   const tierSpecs: TierVerticalSpec[] = [];
 
   if (shortClusterCount === 0) {
-    // Exact historical geometry for pure MCQ / TF sheets
-    let rowPitch = 96;
-    let tierTopYs = [138];
-    let vertPad = 62;
+    let rowPitch = 100;
+    let tierTopYs = [128];
+    let vertPad = 52;
     if (tiers === 2) {
-      rowPitch = 68;
-      height = 1794;
-      tierTopYs = [132, 940];
-      vertPad = 56;
+      rowPitch = 74;
+      height = 1860;
+      tierTopYs = [104, 964];
+      vertPad = 48;
     } else if (tiers === 3) {
-      rowPitch = 51;
-      height = 2036;
-      tierTopYs = [108, 728, 1348];
-      vertPad = 46;
+      rowPitch = 60;
+      height = 2280;
+      tierTopYs = [100, 794, 1488];
+      vertPad = 48;
     } else if (tiers >= 4) {
-      rowPitch = 44;
-      height = tiers === 4 ? 2420 : 2420 + (tiers - 4) * 572;
-      tierTopYs = Array.from({ length: tiers }, (_, i) => 114 + i * 572);
-      vertPad = 42;
+      rowPitch = 48;
+      const tH = 9 * rowPitch + 2 * 44; // 520
+      tierTopYs = Array.from({ length: tiers }, (_, i) => 100 + i * (tH + 56));
+      vertPad = 44;
+      height = Math.max(2480, tierTopYs[tiers - 1] + tH + 100);
     }
 
     for (let t = 0; t < tiers; t++) {
@@ -546,138 +561,143 @@ export function computeOmrLayout(input: OmrLayoutInput): OmrLayout {
         bottomMarkerY,
         rowPitch,
         vertPad,
-        shortBubbleRadius: 19,
-        shortBoxHeight: 40,
-        shortRowPitch: 60,
+        shortBubbleRadius: 20,
+        shortBoxHeight: 42,
+        shortRowPitch: 62,
         shortSpecialExtraGap: 10,
         shortHeaderGapFromMarker: 40,
         shortBoxTopOffsetFromHeader: 12,
-        shortRow0GapFromBoxBottom: 40,
+        shortRow0GapFromBoxBottom: 42,
       });
     }
   } else if (tiers === 1) {
-    height = 1260;
-    const shortCountInTier = tierItems[0].filter((it) => it.kind === 'short_answer').length;
+    height = 1280;
+    const firstSa = tierItems[0].find((it) => it.kind === 'short_answer');
+    const r = getTierShortRadius(firstSa?.width ?? 296, 1);
     tierSpecs.push({
-      topMarkerY: 138,
-      bottomMarkerY: 1126, // span 988
-      rowPitch: 96,
-      vertPad: 62,
-      shortBubbleRadius: shortCountInTier >= 6 ? 20.5 : 21,
+      topMarkerY: 124,
+      bottomMarkerY: 1156, // span 1032
+      rowPitch: 98,
+      vertPad: 52,
+      shortBubbleRadius: r,
       shortBoxHeight: 46,
-      shortRowPitch: 68,
+      shortRowPitch: 70,
       shortSpecialExtraGap: 14,
-      shortHeaderGapFromMarker: 42,
+      shortHeaderGapFromMarker: 44,
       shortBoxTopOffsetFromHeader: 14,
       shortRow0GapFromBoxBottom: 46,
     });
   } else if (tiers === 2) {
-    height = 1972; // 1972 / 1740 = 1.133 -> full width A4
+    height = 2060; // 2060 / 2100 = 0.981 -> full A4 width
     const t0HasShort = tierItems[0].some((it) => it.kind === 'short_answer');
     const t1HasShort = tierItems[1].some((it) => it.kind === 'short_answer');
     if (!t0HasShort && t1HasShort) {
-      // Most common THPT mix (e.g. 18 MCQ + 4 Đ/S on Tier 0, 6 TLN on Tier 1)
-      const shortCount1 = tierItems[1].filter((it) => it.kind === 'short_answer').length;
+      // Standard mix (e.g. 18 MCQ + 4 Đ/S on Tier 0, 6–8 TLN on Tier 1)
+      const firstSa1 = tierItems[1].find((it) => it.kind === 'short_answer');
+      const r1 = getTierShortRadius(firstSa1?.width ?? 296, 2);
       tierSpecs.push({
-        topMarkerY: 116,
-        bottomMarkerY: 864,
-        rowPitch: 72,
-        vertPad: 50,
-        shortBubbleRadius: 20,
-        shortBoxHeight: 44,
-        shortRowPitch: 62,
+        topMarkerY: 104,
+        bottomMarkerY: 884, // 780
+        rowPitch: 76,
+        vertPad: 48,
+        shortBubbleRadius: r1,
+        shortBoxHeight: 46,
+        shortRowPitch: 68,
         shortSpecialExtraGap: 12,
-        shortHeaderGapFromMarker: 40,
+        shortHeaderGapFromMarker: 42,
         shortBoxTopOffsetFromHeader: 12,
         shortRow0GapFromBoxBottom: 44,
       });
       tierSpecs.push({
-        topMarkerY: 928,
-        bottomMarkerY: 1852, // span 924
-        rowPitch: 72,
-        vertPad: 50,
-        shortBubbleRadius: shortCount1 >= 6 ? 20 : 21,
-        shortBoxHeight: 44,
-        shortRowPitch: 62,
+        topMarkerY: 946,
+        bottomMarkerY: 1940, // 994
+        rowPitch: 76,
+        vertPad: 48,
+        shortBubbleRadius: r1,
+        shortBoxHeight: 46,
+        shortRowPitch: 68,
         shortSpecialExtraGap: 12,
         shortHeaderGapFromMarker: 42,
         shortBoxTopOffsetFromHeader: 12,
         shortRow0GapFromBoxBottom: 44,
       });
     } else {
-      // Both tiers have short_answer (e.g. >6 TLN) or shared first tier
-      const topYs = [110, 998];
+      const topYs = [104, 1054];
       for (let t = 0; t < 2; t++) {
-        const shortCountT = tierItems[t].filter((it) => it.kind === 'short_answer').length;
+        const firstSaT = tierItems[t].find((it) => it.kind === 'short_answer');
+        const rT = getTierShortRadius(firstSaT?.width ?? 296, 2);
         tierSpecs.push({
           topMarkerY: topYs[t],
-          bottomMarkerY: topYs[t] + 826,
-          rowPitch: 76,
-          vertPad: 71,
-          shortBubbleRadius: shortCountT >= 6 ? 19.5 : 20,
-          shortBoxHeight: 38,
-          shortRowPitch: 56,
+          bottomMarkerY: topYs[t] + 890,
+          rowPitch: 86,
+          vertPad: 58,
+          shortBubbleRadius: rT,
+          shortBoxHeight: 42,
+          shortRowPitch: 60,
           shortSpecialExtraGap: 10,
-          shortHeaderGapFromMarker: 38,
+          shortHeaderGapFromMarker: 40,
           shortBoxTopOffsetFromHeader: 12,
           shortRow0GapFromBoxBottom: 40,
         });
       }
     }
   } else {
-    // tiers >= 3 with short_answer: keep tiers <= 3 inside 2056 height for 100% full-width A4
     const shortTierIndices = tierItems
       .map((row, idx) => (row.some((it) => it.kind === 'short_answer') ? idx : -1))
       .filter((idx) => idx >= 0);
     const nonShortTierCount = tiers - shortTierIndices.length;
     const tierGapY = 56;
-    const topStartY = 104;
+    const topStartY = 100;
 
     if (tiers === 3) {
-      height = 2056; // 2056 / 1740 = 1.1816 <= 1.20
-      const totalSpanBudget = height - topStartY - 102 - (tiers - 1) * tierGapY;
-      const nonShortHeight = 476; // rowPitch 44, vertPad 40
+      height = 2280; // 2280 / 2100 = 1.086 <= 1.23
+      const totalSpanBudget = height - topStartY - 100 - (tiers - 1) * tierGapY; // 1968
+      const nonShortHeight = 560; // rowPitch 52, vertPad 46
       const remainingForShort = Math.max(
-        580 * shortTierIndices.length,
+        640 * shortTierIndices.length,
         totalSpanBudget - nonShortTierCount * nonShortHeight,
       );
       const shortTierHeight = Math.floor(remainingForShort / Math.max(1, shortTierIndices.length));
-      const spaciousShort = shortTierHeight >= 740;
+      const spaciousShort = shortTierHeight >= 800;
 
       let cursorY = topStartY;
       for (let t = 0; t < tiers; t++) {
         const hasShort = tierItems[t].some((it) => it.kind === 'short_answer');
+        const firstSaT = tierItems[t].find((it) => it.kind === 'short_answer');
+        const rT = getTierShortRadius(firstSaT?.width ?? 296, 3);
         const hT = hasShort ? shortTierHeight : nonShortHeight;
         tierSpecs.push({
           topMarkerY: cursorY,
           bottomMarkerY: cursorY + hT,
-          rowPitch: 44,
-          vertPad: 40,
-          shortBubbleRadius: spaciousShort ? 18 : 17.5,
-          shortBoxHeight: spaciousShort ? 36 : 30,
-          shortRowPitch: spaciousShort ? 52 : 42,
+          rowPitch: 52,
+          vertPad: 46,
+          shortBubbleRadius: spaciousShort ? rT : Math.min(18, rT),
+          shortBoxHeight: spaciousShort ? 40 : 32,
+          shortRowPitch: spaciousShort ? 58 : 45,
           shortSpecialExtraGap: spaciousShort ? 10 : 8,
-          shortHeaderGapFromMarker: spaciousShort ? 36 : 32,
+          shortHeaderGapFromMarker: spaciousShort ? 38 : 34,
           shortBoxTopOffsetFromHeader: 10,
           shortRow0GapFromBoxBottom: spaciousShort ? 38 : 32,
         });
         cursorY += hT + tierGapY;
       }
     } else {
-      const nonShortHeight = 476;
-      const shortTierHeight = 660;
-      let cursorY = 106;
+      const nonShortHeight = 520;
+      const shortTierHeight = 710;
+      let cursorY = 100;
       for (let t = 0; t < tiers; t++) {
         const hasShort = tierItems[t].some((it) => it.kind === 'short_answer');
+        const firstSaT = tierItems[t].find((it) => it.kind === 'short_answer');
+        const rT = getTierShortRadius(firstSaT?.width ?? 296, 4);
         const hT = hasShort ? shortTierHeight : nonShortHeight;
         tierSpecs.push({
           topMarkerY: cursorY,
           bottomMarkerY: cursorY + hT,
-          rowPitch: 44,
-          vertPad: 40,
-          shortBubbleRadius: 16.5,
-          shortBoxHeight: 30,
-          shortRowPitch: 43,
+          rowPitch: 48,
+          vertPad: 44,
+          shortBubbleRadius: rT,
+          shortBoxHeight: 32,
+          shortRowPitch: 46,
           shortSpecialExtraGap: 8,
           shortHeaderGapFromMarker: 34,
           shortBoxTopOffsetFromHeader: 10,
@@ -685,12 +705,10 @@ export function computeOmrLayout(input: OmrLayoutInput): OmrLayout {
         });
         cursorY += hT + tierGapY;
       }
-      height = Math.max(2420, cursorY - tierGapY + 102);
+      height = Math.max(2520, cursorY - tierGapY + 100);
     }
   }
 
-  const outerMarginX = 46;
-  const outerMarginY = 46;
   const outerMarkers: OmrMarkerQuad = {
     tl: { x: outerMarginX, y: outerMarginY },
     tr: { x: OMR_WIDTH - outerMarginX, y: outerMarginY },
@@ -713,9 +731,16 @@ export function computeOmrLayout(input: OmrLayoutInput): OmrLayout {
     const firstRowY = topMarkerY + tSpec.vertPad;
 
     const totalItemWidths = rowItems.reduce((sum, it) => sum + it.width, 0);
-    const gapCount = rowItems.length >= 4 ? rowItems.length - 1 : rowItems.length + 1;
+    const hasShortInRow = rowItems.some((it) => it.kind === 'short_answer');
+    const isFullNonShortRow = !hasShortInRow && rowItems.length >= 5;
+    const gapCount = isFullNonShortRow || (hasShortInRow && rowItems.length >= 6)
+      ? rowItems.length - 1
+      : rowItems.length + 1;
     const clusterGap = Math.max(8, Math.round((availWidth - totalItemWidths) / gapCount));
-    let cursorX = rowItems.length >= 4 ? clusterSideInset : clusterSideInset + clusterGap;
+    let cursorX =
+      isFullNonShortRow || (hasShortInRow && rowItems.length >= 6)
+        ? clusterSideInset
+        : clusterSideInset + clusterGap;
 
     for (let col = 0; col < rowItems.length; col++) {
       const item = rowItems[col];
@@ -794,13 +819,13 @@ export function computeOmrLayout(input: OmrLayoutInput): OmrLayout {
             OMR_TF_MIN_SUB_ITEMS,
             Math.min(OMR_TF_MAX_SUB_ITEMS, tfStatementCounts[tfIdx] ?? 4),
           );
-          const tfRowStep = (9 * tSpec.rowPitch) / 10;
-          const headerY = firstRowY;
-          const dividerY = subCount > 5 ? firstRowY + 5.5 * tfRowStep : undefined;
+          const tfRowStep = (9 * tSpec.rowPitch) / 9.75;
+          const headerY = firstRowY - 0.1 * tfRowStep;
+          const dividerY = subCount > 5 ? firstRowY + 5.15 * tfRowStep : undefined;
 
           const subItems: OmrTrueFalseSubSpec[] = Array.from({ length: subCount }, (_, subIdx) => {
             const subLabel = OMR_TF_SUB_LABELS[subIdx] || String.fromCharCode(97 + subIdx);
-            const subRowY = firstRowY + (1 + subIdx) * tfRowStep;
+            const subRowY = firstRowY + (0.65 + subIdx) * tfRowStep;
             const bubbles = OMR_TF_OPTION_LOCAL_XS.map((lx, optIdx) => ({
               optionIndex: optIdx,
               label: optIdx === 0 ? 'Đ' : 'S',
@@ -843,13 +868,16 @@ export function computeOmrLayout(input: OmrLayoutInput): OmrLayout {
               OMR_TF_MIN_SUB_ITEMS,
               Math.min(4, tfStatementCounts[tfIdx] ?? 4),
             );
-            const baseSlot = slot === 0 ? 0 : 5;
-            const headerY = firstRowY + baseSlot * tSpec.rowPitch;
-            const dividerY = slot === 0 ? firstRowY + 4.5 * tSpec.rowPitch : undefined;
+            const subStep = tSpec.rowPitch * 0.9;
+            const headerY =
+              slot === 0 ? firstRowY - tSpec.rowPitch * 0.12 : firstRowY + tSpec.rowPitch * 4.75;
+            const firstSubY =
+              slot === 0 ? firstRowY + tSpec.rowPitch * 0.55 : firstRowY + tSpec.rowPitch * 5.4;
+            const dividerY = slot === 0 ? firstRowY + tSpec.rowPitch * 4.05 : undefined;
 
             const subItems: OmrTrueFalseSubSpec[] = Array.from({ length: subCount }, (_, subIdx) => {
               const subLabel = OMR_TF_SUB_LABELS[subIdx] || String.fromCharCode(97 + subIdx);
-              const subRowY = firstRowY + (baseSlot + 1 + subIdx) * tSpec.rowPitch;
+              const subRowY = firstSubY + subIdx * subStep;
               const bubbles = OMR_TF_OPTION_LOCAL_XS.map((lx, optIdx) => ({
                 optionIndex: optIdx,
                 label: optIdx === 0 ? 'Đ' : 'S',
@@ -903,9 +931,9 @@ export function computeOmrLayout(input: OmrLayoutInput): OmrLayout {
         // 1 wide single-question TLN cluster with 4 independent corner markers
         const shortIdx = item.localIdx;
         const qNum = mcqCount + tfCount + shortIdx + 1;
-        const colPitch = cw >= 274 ? 56 : 52;
+        const colPitch = cw >= 285 ? 58 : cw >= 250 ? 52 : 48;
         const startColLocalX = (cw - 3 * colPitch) / 2;
-        const boxWidth = Math.min(42, colPitch - 10);
+        const boxWidth = Math.min(44, colPitch - 8);
 
         const headerY = topMarkerY + tSpec.shortHeaderGapFromMarker;
         const boxTopY = headerY + tSpec.shortBoxTopOffsetFromHeader;
