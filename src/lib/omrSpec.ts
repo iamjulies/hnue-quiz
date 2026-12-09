@@ -1,8 +1,10 @@
 import { isEnglishQuizContext } from './ai';
-import type { Quiz } from '../types/database';
+import { getNormalizedShortAnswers, getQuestionType } from './scoring';
+import type { Question, Quiz } from '../types/database';
 
 export const OMR_MAX_QUESTIONS = 80;
 export const OMR_MAX_TF_QUESTIONS = 16;
+export const OMR_MAX_SHORT_QUESTIONS = 16;
 export const OMR_WIDTH = 1740;
 export const OMR_OUTER_MARKER_SIZE = 76;
 export const OMR_LOCAL_MARKER_SIZE = 30;
@@ -16,6 +18,11 @@ export const OMR_TF_OPTION_LOCAL_XS = [164, 268] as const;
 export const OMR_TF_SUB_LABELS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'] as const;
 export const OMR_TF_MIN_SUB_ITEMS = 2;
 export const OMR_TF_MAX_SUB_ITEMS = 10;
+
+export const OMR_SHORT_COL_OFFSET_XS = [36, 70, 104, 138] as const;
+export const OMR_SHORT_SLOT_OFFSET_XS = [0, 182] as const;
+export const OMR_SHORT_ROW_LABELS = ['-/,' , '0', '1', '2', '3', '4', '5', '6', '7', '8', '9'] as const;
+export const OMR_SHORT_SPECIAL_COL_CHARS = ['-', ',', ',', null] as const;
 
 export interface OmrPoint {
   x: number;
@@ -65,9 +72,40 @@ export interface OmrTrueFalseQuestionSpec {
   subItems: OmrTrueFalseSubSpec[];
 }
 
+export interface OmrShortBubbleSpec {
+  rowIndex: number; // 0 = - or ,, 1..10 = digits '0'..'9'
+  char: string; // '-', ',', '0'..'9'
+  cx: number;
+  cy: number;
+  r: number;
+}
+
+export interface OmrShortColumnSpec {
+  colIndex: number; // 0..3
+  centerX: number;
+  boxX: number;
+  boxY: number;
+  boxWidth: number;
+  boxHeight: number;
+  bubbles: OmrShortBubbleSpec[];
+}
+
+export interface OmrShortQuestionSpec {
+  questionNumber: number; // 1-based matching printOrderedQuestions
+  clusterIndex: number;
+  slotInCluster: 0 | 1; // left slot (0) or right slot (1)
+  headerX: number;
+  headerY: number;
+  boxTopY: number;
+  boxHeight: number;
+  specialRowDividerY: number;
+  columns: [OmrShortColumnSpec, OmrShortColumnSpec, OmrShortColumnSpec, OmrShortColumnSpec];
+  rowLabels: { rowIndex: number; label: string; y: number; xLeft: number }[];
+}
+
 export interface OmrClusterSpec {
   clusterIndex: number;
-  kind: 'mcq' | 'true_false';
+  kind: 'mcq' | 'true_false' | 'short_answer';
   tierIndex: number;
   colIndex: number;
   startQuestion: number;
@@ -80,6 +118,7 @@ export interface OmrClusterSpec {
   markerSize: number;
   questions: OmrQuestionSpec[];
   tfQuestions: OmrTrueFalseQuestionSpec[];
+  shortQuestions: OmrShortQuestionSpec[];
 }
 
 export type OmrLayoutInput =
@@ -88,6 +127,7 @@ export type OmrLayoutInput =
       totalQuestions?: number;
       mcqCount?: number;
       tfCount?: number;
+      shortCount?: number;
       tfStatementCounts?: number[];
     };
 
@@ -96,6 +136,7 @@ export interface OmrLayout {
   height: number;
   mcqCount: number;
   tfCount: number;
+  shortCount: number;
   tfStatementCounts: number[];
   tfSingleColumnMode: boolean;
   effectiveQuestions: number;
@@ -105,6 +146,7 @@ export interface OmrLayout {
   clusters: OmrClusterSpec[];
   questions: OmrQuestionSpec[];
   tfQuestions: OmrTrueFalseQuestionSpec[];
+  shortQuestions: OmrShortQuestionSpec[];
 }
 
 export interface OmrQrPayload {
@@ -113,6 +155,7 @@ export interface OmrQrPayload {
   totalQuestions?: number;
   mcqCount?: number;
   tfCount?: number;
+  shortCount?: number;
   tfStatementCounts?: number[];
   raw: string;
 }
@@ -144,6 +187,7 @@ export function buildOmrQrPayload(params: {
   totalQuestions: number;
   mcqCount?: number;
   tfCount?: number;
+  shortCount?: number;
   tfStatementCounts?: number[];
 }): string {
   const explicitCounts = sanitizeTfStatementCounts(params.tfStatementCounts, params.tfCount);
@@ -151,19 +195,28 @@ export function buildOmrQrPayload(params: {
     params.tfCount !== undefined
       ? Math.max(0, Math.min(OMR_MAX_TF_QUESTIONS, Math.floor(params.tfCount)))
       : explicitCounts.length;
+  const sa =
+    params.shortCount !== undefined
+      ? Math.max(0, Math.min(OMR_MAX_SHORT_QUESTIONS, Math.floor(params.shortCount)))
+      : 0;
   const total = Math.max(1, Math.min(OMR_MAX_QUESTIONS, Math.floor(params.totalQuestions || 10)));
   const mcq =
     params.mcqCount !== undefined
       ? Math.max(0, Math.min(OMR_MAX_QUESTIONS, Math.floor(params.mcqCount)))
-      : Math.max(0, total - tf);
+      : Math.max(0, total - tf - sa);
   const code = params.shareCode?.trim() || '';
   const query = new URLSearchParams({
     omr: '1',
-    n: String(mcq + tf),
+    n: String(mcq + tf + sa),
   });
+  if (tf > 0 || sa > 0) {
+    query.set('m', String(mcq));
+  }
   if (tf > 0) {
     query.set('tf', String(tf));
-    query.set('m', String(mcq));
+  }
+  if (sa > 0) {
+    query.set('sa', String(sa));
   }
   if (code) query.set('c', code);
 
@@ -211,6 +264,8 @@ export function parseOmrQrPayload(rawText: string): OmrQrPayload | null {
         mcqCount?: number;
         tf?: number;
         tfCount?: number;
+        sa?: number;
+        shortCount?: number;
         tfc?: string | number[];
         tfStatementCounts?: number[];
       };
@@ -221,6 +276,12 @@ export function parseOmrQrPayload(rawText: string): OmrQrPayload | null {
             ? parsed.tfCount
             : typeof parsed.tf === 'number'
               ? parsed.tf
+              : undefined;
+        const sa =
+          typeof parsed.shortCount === 'number'
+            ? parsed.shortCount
+            : typeof parsed.sa === 'number'
+              ? parsed.sa
               : undefined;
         const mcq =
           typeof parsed.mcqCount === 'number'
@@ -244,6 +305,7 @@ export function parseOmrQrPayload(rawText: string): OmrQrPayload | null {
           totalQuestions: total,
           mcqCount: mcq,
           tfCount: tf ?? tfStatementCounts?.length,
+          shortCount: sa,
           tfStatementCounts,
           raw: trimmed,
         };
@@ -259,10 +321,13 @@ export function parseOmrQrPayload(rawText: string): OmrQrPayload | null {
     const nRaw = params.get('n');
     const tfRaw = params.get('tf');
     const mRaw = params.get('m');
+    const saRaw = params.get('sa');
     const nParsed = nRaw ? Number(nRaw) : NaN;
     const tfParsed = tfRaw ? Number(tfRaw) : NaN;
     const mParsed = mRaw ? Number(mRaw) : NaN;
+    const saParsed = saRaw ? Number(saRaw) : NaN;
     const resolvedTf = Number.isFinite(tfParsed) && tfParsed >= 0 ? tfParsed : undefined;
+    const resolvedSa = Number.isFinite(saParsed) && saParsed >= 0 ? saParsed : undefined;
     const tfStatementCounts = parseTfStatementCountsToken(params.get('tfc'), resolvedTf);
     return {
       quizId: hashQuizMatch[1],
@@ -270,6 +335,7 @@ export function parseOmrQrPayload(rawText: string): OmrQrPayload | null {
       totalQuestions: Number.isFinite(nParsed) && nParsed > 0 ? nParsed : undefined,
       mcqCount: Number.isFinite(mParsed) && mParsed >= 0 ? mParsed : undefined,
       tfCount: resolvedTf ?? tfStatementCounts?.length,
+      shortCount: resolvedSa,
       tfStatementCounts,
       raw: trimmed,
     };
@@ -289,6 +355,7 @@ export function parseOmrQrPayload(rawText: string): OmrQrPayload | null {
 function resolveLayoutCounts(input: OmrLayoutInput): {
   mcqCount: number;
   tfCount: number;
+  shortCount: number;
   tfStatementCounts: number[];
   tfSingleColumnMode: boolean;
 } {
@@ -296,6 +363,7 @@ function resolveLayoutCounts(input: OmrLayoutInput): {
     return {
       mcqCount: Math.max(1, Math.min(OMR_MAX_QUESTIONS, Math.floor(input || 10))),
       tfCount: 0,
+      shortCount: 0,
       tfStatementCounts: [],
       tfSingleColumnMode: false,
     };
@@ -308,16 +376,24 @@ function resolveLayoutCounts(input: OmrLayoutInput): {
       : hasExplicitStatementCounts
         ? Math.min(OMR_MAX_TF_QUESTIONS, input.tfStatementCounts!.length)
         : 0;
+  const rawShort =
+    input.shortCount !== undefined
+      ? Math.max(0, Math.min(OMR_MAX_SHORT_QUESTIONS, Math.floor(input.shortCount)))
+      : 0;
   const tfStatementCounts =
     rawTf > 0 ? sanitizeTfStatementCounts(input.tfStatementCounts, rawTf) : [];
   const tfSingleColumnMode = tfStatementCounts.some((c) => c > 4);
 
   if (input.mcqCount !== undefined) {
-    const rawMcq = Math.max(0, Math.min(OMR_MAX_QUESTIONS - rawTf, Math.floor(input.mcqCount)));
-    if (rawMcq === 0 && rawTf === 0) {
+    const rawMcq = Math.max(
+      0,
+      Math.min(OMR_MAX_QUESTIONS - rawTf - rawShort, Math.floor(input.mcqCount)),
+    );
+    if (rawMcq === 0 && rawTf === 0 && rawShort === 0) {
       return {
         mcqCount: 10,
         tfCount: 0,
+        shortCount: 0,
         tfStatementCounts: [],
         tfSingleColumnMode: false,
       };
@@ -325,15 +401,17 @@ function resolveLayoutCounts(input: OmrLayoutInput): {
     return {
       mcqCount: rawMcq,
       tfCount: rawTf,
+      shortCount: rawShort,
       tfStatementCounts,
       tfSingleColumnMode,
     };
   }
   const total = Math.max(1, Math.min(OMR_MAX_QUESTIONS, Math.floor(input.totalQuestions || 10)));
-  const mcqCount = Math.max(0, total - rawTf);
+  const mcqCount = Math.max(0, total - rawTf - rawShort);
   return {
     mcqCount,
     tfCount: rawTf,
+    shortCount: rawShort,
     tfStatementCounts,
     tfSingleColumnMode,
   };
@@ -341,21 +419,25 @@ function resolveLayoutCounts(input: OmrLayoutInput): {
 
 /**
  * Computes exact normalized template coordinates for an OMR sheet supporting:
- * - Pure MCQ (1..80 questions) — keeps exact legacy geometry when tfCount === 0
+ * - Pure MCQ (1..80 questions) — keeps exact legacy geometry when tfCount === 0 && shortCount === 0
  * - Standard True/False <= 4 sub-items/question (2 paired per cluster, up to 8/tier)
  * - Extended True/False 5..10 sub-items/question (1 question per column/cluster with 4 corner markers, up to 4/tier)
- * - Mixed (Part I MCQ on top tier(s), Part II True/False on bottom tier(s))
+ * - Short Answer (Part III): 2 questions paired per cluster (each 4 cols x 11 rows + 4 writing boxes), up to 8/tier
+ * - Mixed multi-part layout: Part I MCQ -> Part II True/False -> Part III Short Answer
  */
 export function computeOmrLayout(input: OmrLayoutInput): OmrLayout {
-  const { mcqCount, tfCount, tfStatementCounts, tfSingleColumnMode } = resolveLayoutCounts(input);
-  const effectiveQuestions = mcqCount + tfCount;
+  const { mcqCount, tfCount, shortCount, tfStatementCounts, tfSingleColumnMode } =
+    resolveLayoutCounts(input);
+  const effectiveQuestions = mcqCount + tfCount + shortCount;
 
   const mcqClusterCount = mcqCount > 0 ? Math.ceil(mcqCount / 10) : 0;
   const tfClusterCount = tfCount > 0 ? (tfSingleColumnMode ? tfCount : Math.ceil(tfCount / 2)) : 0;
+  const shortClusterCount = shortCount > 0 ? Math.ceil(shortCount / 2) : 0;
 
   const mcqTierCount = mcqClusterCount > 0 ? Math.ceil(mcqClusterCount / 4) : 0;
   const tfTierCount = tfClusterCount > 0 ? Math.ceil(tfClusterCount / 4) : 0;
-  const tiers = Math.max(1, mcqTierCount + tfTierCount);
+  const shortTierCount = shortClusterCount > 0 ? Math.ceil(shortClusterCount / 4) : 0;
+  const tiers = Math.max(1, mcqTierCount + tfTierCount + shortTierCount);
 
   // Preserve exact historical dimensions for pure 1-tier / 2-tier MCQ sheets
   let rowPitch = 96;
@@ -396,6 +478,7 @@ export function computeOmrLayout(input: OmrLayoutInput): OmrLayout {
   const clusters: OmrClusterSpec[] = [];
   const allMcqQuestions: OmrQuestionSpec[] = [];
   const allTfQuestions: OmrTrueFalseQuestionSpec[] = [];
+  const allShortQuestions: OmrShortQuestionSpec[] = [];
 
   const getTierGeometry = (tierIdx: number, countInTier: number) => {
     const clusterGap =
@@ -478,6 +561,7 @@ export function computeOmrLayout(input: OmrLayoutInput): OmrLayout {
         markerSize: OMR_LOCAL_MARKER_SIZE,
         questions: clusterQuestions,
         tfQuestions: [],
+        shortQuestions: [],
       });
 
       globalClusterIdx++;
@@ -631,6 +715,142 @@ export function computeOmrLayout(input: OmrLayoutInput): OmrLayout {
         markerSize: OMR_LOCAL_MARKER_SIZE,
         questions: [],
         tfQuestions: clusterTfQuestions,
+        shortQuestions: [],
+      });
+
+      globalClusterIdx++;
+    }
+  }
+
+  // 3. Part III Tiers: Short Answer (2 paired questions/cluster, each 4 cols x 11 rows + 4 writing boxes)
+  const shortBubbleRadius = tiers === 1 || tiers === 2 ? 14 : tiers === 3 ? 13.5 : 12;
+  const shortBoxHeight = tiers === 1 || tiers === 2 ? 32 : tiers === 3 ? 28 : 26;
+  const shortRowPitch = tiers === 1 ? 62 : tiers === 2 ? 46 : tiers === 3 ? 36 : 32;
+  const shortHeaderOffset = tiers === 1 || tiers === 2 ? -12 : -10;
+  const shortBoxOffset = tiers === 1 || tiers === 2 ? 4 : tiers === 3 ? 2 : -2;
+  const shortRow0Gap = tiers === 1 ? 84 : tiers === 2 ? 66 : tiers === 3 ? 54 : 42;
+  const shortSpecialExtraGap = tiers === 1 ? 10 : tiers === 2 ? 10 : 8;
+
+  for (let tierOffset = 0; tierOffset < shortTierCount; tierOffset++) {
+    const tierIdx = mcqTierCount + tfTierCount + tierOffset;
+    const firstShortCluster = tierOffset * 4;
+    const clustersInTier = Math.min(4, Math.max(0, shortClusterCount - firstShortCluster));
+    if (clustersInTier === 0) continue;
+
+    const { clusterGap, tierStartX, topMarkerY, firstRowY, bottomMarkerY } = getTierGeometry(
+      tierIdx,
+      clustersInTier,
+    );
+
+    for (let col = 0; col < clustersInTier; col++) {
+      const shortClusterLocalIdx = firstShortCluster + col;
+      const cx0 = tierStartX + col * (OMR_CLUSTER_WIDTH + clusterGap);
+      const localHalf = OMR_LOCAL_MARKER_SIZE / 2;
+
+      const markers: OmrMarkerQuad = {
+        tl: { x: cx0 + localHalf, y: topMarkerY },
+        tr: { x: cx0 + OMR_CLUSTER_WIDTH - localHalf, y: topMarkerY },
+        br: { x: cx0 + OMR_CLUSTER_WIDTH - localHalf, y: bottomMarkerY },
+        bl: { x: cx0 + localHalf, y: bottomMarkerY },
+      };
+
+      const shortStartLocal = shortClusterLocalIdx * 2;
+      const startQuestion = mcqCount + tfCount + shortStartLocal + 1;
+      const endQuestion = mcqCount + tfCount + Math.min(shortCount, shortStartLocal + 2);
+      const clusterShortQuestions: OmrShortQuestionSpec[] = [];
+
+      const headerY = firstRowY + shortHeaderOffset;
+      const boxTopY = firstRowY + shortBoxOffset;
+      const row0Y = firstRowY + shortRow0Gap;
+      const row1Y = row0Y + shortRowPitch + shortSpecialExtraGap;
+      const specialRowDividerY = (row0Y + row1Y) / 2;
+
+      for (let slot = 0; slot < 2; slot++) {
+        const shortIdx = shortStartLocal + slot;
+        if (shortIdx >= shortCount) break;
+        const qNum = mcqCount + tfCount + shortIdx + 1;
+        const slotOffsetX = OMR_SHORT_SLOT_OFFSET_XS[slot];
+        const headerX = cx0 + slotOffsetX + 87;
+
+        const columns = OMR_SHORT_COL_OFFSET_XS.map((colOffsetX, colIdx) => {
+          const centerX = cx0 + slotOffsetX + colOffsetX;
+          const boxWidth = 28;
+          const boxX = centerX - boxWidth / 2;
+          const bubbles: OmrShortBubbleSpec[] = [];
+
+          const specialChar = OMR_SHORT_SPECIAL_COL_CHARS[colIdx];
+          if (specialChar) {
+            bubbles.push({
+              rowIndex: 0,
+              char: specialChar,
+              cx: centerX,
+              cy: row0Y,
+              r: shortBubbleRadius,
+            });
+          }
+
+          for (let digit = 0; digit <= 9; digit++) {
+            const rowIndex = digit + 1;
+            const cy = row1Y + digit * shortRowPitch;
+            bubbles.push({
+              rowIndex,
+              char: String(digit),
+              cx: centerX,
+              cy,
+              r: shortBubbleRadius,
+            });
+          }
+
+          return {
+            colIndex: colIdx,
+            centerX,
+            boxX,
+            boxY: boxTopY,
+            boxWidth,
+            boxHeight: shortBoxHeight,
+            bubbles,
+          };
+        }) as [OmrShortColumnSpec, OmrShortColumnSpec, OmrShortColumnSpec, OmrShortColumnSpec];
+
+        const rowLabels = OMR_SHORT_ROW_LABELS.map((label, rIdx) => ({
+          rowIndex: rIdx,
+          label,
+          y: rIdx === 0 ? row0Y : row1Y + (rIdx - 1) * shortRowPitch,
+          xLeft: cx0 + slotOffsetX + 12,
+        }));
+
+        const shortSpec: OmrShortQuestionSpec = {
+          questionNumber: qNum,
+          clusterIndex: globalClusterIdx,
+          slotInCluster: slot as 0 | 1,
+          headerX,
+          headerY,
+          boxTopY,
+          boxHeight: shortBoxHeight,
+          specialRowDividerY,
+          columns,
+          rowLabels,
+        };
+        clusterShortQuestions.push(shortSpec);
+        allShortQuestions.push(shortSpec);
+      }
+
+      clusters.push({
+        clusterIndex: globalClusterIdx,
+        kind: 'short_answer',
+        tierIndex: tierIdx,
+        colIndex: col,
+        startQuestion,
+        endQuestion,
+        x: cx0,
+        y: topMarkerY - localHalf,
+        width: OMR_CLUSTER_WIDTH,
+        height: bottomMarkerY - topMarkerY + OMR_LOCAL_MARKER_SIZE,
+        markers,
+        markerSize: OMR_LOCAL_MARKER_SIZE,
+        questions: [],
+        tfQuestions: [],
+        shortQuestions: clusterShortQuestions,
       });
 
       globalClusterIdx++;
@@ -642,6 +862,7 @@ export function computeOmrLayout(input: OmrLayoutInput): OmrLayout {
     height,
     mcqCount,
     tfCount,
+    shortCount,
     tfStatementCounts,
     tfSingleColumnMode,
     effectiveQuestions,
@@ -651,7 +872,55 @@ export function computeOmrLayout(input: OmrLayoutInput): OmrLayout {
     clusters,
     questions: allMcqQuestions,
     tfQuestions: allTfQuestions,
+    shortQuestions: allShortQuestions,
   };
+}
+
+export interface OmrShortAnswerWarning {
+  questionNumber: number; // 1-based print order
+  canonicalAnswer: string;
+  reasons: string[];
+}
+
+/**
+ * Checks Part III (short_answer) questions for THPT OMR sheet compatibility:
+ * max 4 characters and only characters in {0..9, -, ,}.
+ */
+export function getOmrShortAnswerWarnings(
+  questions: Pick<Question, 'id' | 'question_type' | 'short_answers' | 'options'>[],
+): OmrShortAnswerWarning[] {
+  const warnings: OmrShortAnswerWarning[] = [];
+  questions.forEach((q, idx) => {
+    if (getQuestionType(q) !== 'short_answer') return;
+    const rawFirst = Array.isArray(q.short_answers) ? String(q.short_answers[0] ?? '').trim() : '';
+    const normalizedList = getNormalizedShortAnswers(q);
+    const primary = (rawFirst || normalizedList[0] || '').replace(/\./g, ',').replace(/\s+/g, '');
+    const reasons: string[] = [];
+
+    if (!primary) {
+      reasons.push('Chưa có đáp án chuẩn');
+    } else {
+      if (primary.length > 4) {
+        reasons.push(
+          `Đáp án "${primary}" dài ${primary.length} ký tự (phiếu OMR chỉ tô tối đa 4 ký tự)`,
+        );
+      }
+      if (!/^[0-9,-]+$/.test(primary)) {
+        reasons.push(
+          `Đáp án "${primary}" chứa ký tự ngoài {0..9, -, ,} nên không thể tô trên phiếu OMR`,
+        );
+      }
+    }
+
+    if (reasons.length > 0) {
+      warnings.push({
+        questionNumber: idx + 1,
+        canonicalAnswer: primary || '(trống)',
+        reasons,
+      });
+    }
+  });
+  return warnings;
 }
 
 export interface OmrSheetStrings {
@@ -673,6 +942,7 @@ export interface OmrSheetStrings {
   scanToGrade: string;
   clusterPrefix: string;
   tfClusterPrefix: string;
+  shortClusterPrefix: string;
   tfBubbleLabels: [string, string];
   footerNote: string;
 }
@@ -708,6 +978,7 @@ export function getOmrSheetStrings(isEnglish: boolean): OmrSheetStrings {
       scanToGrade: 'SCAN TO GRADE',
       clusterPrefix: 'Q',
       tfClusterPrefix: 'T/F',
+      shortClusterPrefix: 'SA',
       tfBubbleLabels: ['T', 'F'],
       footerNote:
         'HNUE Quiz OMR Sheet — Scan the sheet directly in HNUE Quiz (Camera or Photo Upload) for instant automated grading.',
@@ -728,12 +999,13 @@ export function getOmrSheetStrings(isEnglish: boolean): OmrSheetStrings {
     scoreLabel: 'Điểm',
     instructionsLabel: 'Hướng dẫn tô',
     instructionsBody:
-      'Dùng bút chì đậm hoặc bút mực xanh/đen tô kín 1 ô tròn duy nhất cho mỗi câu hoặc từng ý Đ/S. Không làm rách, gập nếp hoặc vẽ đè lên 4 ô vuông góc, ô định vị và mã QR.',
+      'Dùng bút chì đậm hoặc bút mực xanh/đen tô kín 1 ô tròn duy nhất cho mỗi câu, từng ý Đ/S hoặc từng cột trả lời ngắn. Không làm rách, gập nếp hoặc vẽ đè lên 4 ô vuông góc, ô định vị và mã QR.',
     sampleRight: 'Tô đúng',
     sampleWrong: 'Tô sai',
     scanToGrade: 'QUÉT ĐỂ CHẤM ĐIỂM',
     clusterPrefix: 'Câu',
     tfClusterPrefix: 'Đ/S',
+    shortClusterPrefix: 'TLN',
     tfBubbleLabels: ['Đ', 'S'],
     footerNote:
       'Phiếu OMR HNUE Quiz — Quét trực tiếp bằng camera hoặc tải ảnh lên HNUE Quiz để chấm điểm tức thì.',

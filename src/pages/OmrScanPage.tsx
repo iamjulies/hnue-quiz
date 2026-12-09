@@ -37,7 +37,15 @@ import { isEnglishQuizContext } from '../lib/ai';
 import { deleteGuestAttempt, getGuestAttempts, saveGuestAttempt } from '../lib/guestStorage';
 import { printWithKatexReady, sanitizeFileTitle } from '../lib/print';
 import { normalizeVietnamese } from '../lib/vietnamese';
-import { OMR_MAX_QUESTIONS, OMR_MAX_TF_QUESTIONS, OMR_OPTION_LABELS, type OmrMarkerQuad, type OmrPoint } from '../lib/omrSpec';
+import {
+  getOmrShortAnswerWarnings,
+  OMR_MAX_QUESTIONS,
+  OMR_MAX_SHORT_QUESTIONS,
+  OMR_MAX_TF_QUESTIONS,
+  OMR_OPTION_LABELS,
+  type OmrMarkerQuad,
+  type OmrPoint,
+} from '../lib/omrSpec';
 import {
   compressOmrScanForUpload,
   exportOmrScanAsJpgBlob,
@@ -50,6 +58,8 @@ import {
 import {
   createEmptyTrueFalseSelection,
   evaluateQuestionResult,
+  formatShortAnswerKey,
+  getNormalizedShortAnswers,
   getNormalizedTrueFalseAnswers,
   getTrueFalseSubLabel,
   isEducationPsychCourseContext,
@@ -180,6 +190,7 @@ function splitQuestionsForOmr(
   orderedQuestions: Question[];
   mcqCount: number;
   tfCount: number;
+  shortCount: number;
   tfStatementCounts: number[];
 } {
   const isEnglish = quizContext
@@ -196,11 +207,15 @@ function splitQuestionsForOmr(
   const tf = ordered
     .filter((q) => isTrueFalseQuestion(q))
     .slice(0, OMR_MAX_TF_QUESTIONS);
+  const short = ordered
+    .filter((q) => isShortAnswerQuestion(q))
+    .slice(0, OMR_MAX_SHORT_QUESTIONS);
   const tfStatementCounts = tf.map((q) => Math.max(2, Math.min(10, q.options.length)));
   return {
-    orderedQuestions: [...mcq, ...tf],
+    orderedQuestions: [...mcq, ...tf, ...short],
     mcqCount: mcq.length,
     tfCount: tf.length,
+    shortCount: short.length,
     tfStatementCounts,
   };
 }
@@ -218,12 +233,17 @@ function buildOmrAnswerFingerprint(
   gradedQuestions: Question[],
   answersByQuestionNumber: Record<number, number | null>,
   tfAnswersByQuestionNumber: Record<number, TrueFalseSelectionTuple>,
+  shortAnswersByQuestionNumber: Record<number, string> = {},
 ): string {
   return `${quizId}::${gradedQuestions
     .map((q, idx) => {
       const qNum = idx + 1;
       if (isTrueFalseQuestion(q)) {
         return `TF(${encodeTfTupleFingerprint(tfAnswersByQuestionNumber[qNum], q.options.length)})`;
+      }
+      if (isShortAnswerQuestion(q)) {
+        const txt = (shortAnswersByQuestionNumber[qNum] ?? '').trim();
+        return `SA(${txt || '-'})`;
       }
       const val = answersByQuestionNumber[qNum];
       return val === null || val === undefined ? '-' : String(val);
@@ -238,6 +258,7 @@ function buildFingerprintFromAnswerPairs(
     question_id: string;
     selected_index: number | null;
     tf_selected?: (boolean | null)[] | null;
+    short_answer_text?: string | null;
   }>,
 ): string {
   const byQid = new Map(answerEntries.map((a) => [a.question_id, a]));
@@ -246,6 +267,10 @@ function buildFingerprintFromAnswerPairs(
       const entry = byQid.get(q.id);
       if (isTrueFalseQuestion(q)) {
         return `TF(${encodeTfTupleFingerprint(entry?.tf_selected, q.options.length)})`;
+      }
+      if (isShortAnswerQuestion(q)) {
+        const txt = (entry?.short_answer_text ?? '').trim();
+        return `SA(${txt || '-'})`;
       }
       const val = entry?.selected_index;
       return val === null || val === undefined ? '-' : String(val);
@@ -400,8 +425,12 @@ export const OmrScanPage: React.FC = () => {
   const [tfAnswersByQuestionNumber, setTfAnswersByQuestionNumber] = useState<
     Record<number, TrueFalseSelectionTuple>
   >({});
+  const [shortAnswersByQuestionNumber, setShortAnswersByQuestionNumber] = useState<
+    Record<number, string>
+  >({});
   const [resolvedAmbiguous, setResolvedAmbiguous] = useState<Record<number, boolean>>({});
   const [resolvedTfSub, setResolvedTfSub] = useState<Record<string, boolean>>({});
+  const [resolvedShort, setResolvedShort] = useState<Record<number, boolean>>({});
   const [onlyAmbiguousFilter, setOnlyAmbiguousFilter] = useState(false);
   const [showOverlayBubbles, setShowOverlayBubbles] = useState(true);
   const [enableLocalRefinement, setEnableLocalRefinement] = useState(false);
@@ -581,10 +610,16 @@ export const OmrScanPage: React.FC = () => {
         (s) => s.selectedValue,
       ) as TrueFalseSelectionTuple;
     }
+    const initialShortAnswers: Record<number, string> = {};
+    for (const saQ of result.shortQuestions || []) {
+      initialShortAnswers[saQ.questionNumber] = saQ.value;
+    }
     setAnswersByQuestionNumber(initialAnswers);
     setTfAnswersByQuestionNumber(initialTfAnswers);
+    setShortAnswersByQuestionNumber(initialShortAnswers);
     setResolvedAmbiguous({});
     setResolvedTfSub({});
+    setResolvedShort({});
     setOnlyAmbiguousFilter(false);
     setAttemptSaved(false);
     setAttemptUpdated(false);
@@ -614,6 +649,7 @@ export const OmrScanPage: React.FC = () => {
         knownTotalQuestions: currentSplit ? currentSplit.orderedQuestions.length : undefined,
         knownMcqCount: currentSplit ? currentSplit.mcqCount : undefined,
         knownTfCount: currentSplit ? currentSplit.tfCount : undefined,
+        knownShortCount: currentSplit ? currentSplit.shortCount : undefined,
         knownTfStatementCounts: currentSplit ? currentSplit.tfStatementCounts : undefined,
         enableLocalRefinement,
       });
@@ -641,10 +677,13 @@ export const OmrScanPage: React.FC = () => {
         const exactTf = exactSplit
           ? exactSplit.tfCount
           : initialScan.qrPayload.tfCount ?? initialScan.detectedTfCount;
+        const exactShort = exactSplit
+          ? exactSplit.shortCount
+          : initialScan.qrPayload.shortCount ?? initialScan.detectedShortCount;
         const exactTfCounts = exactSplit
           ? exactSplit.tfStatementCounts
           : initialScan.qrPayload.tfStatementCounts ?? initialScan.detectedTfStatementCounts;
-        const exactTotal = exactMcq + exactTf;
+        const exactTotal = exactMcq + exactTf + exactShort;
 
         const sameTfCounts =
           exactTfCounts.length === initialScan.detectedTfStatementCounts.length &&
@@ -653,6 +692,7 @@ export const OmrScanPage: React.FC = () => {
         if (
           exactMcq !== initialScan.detectedMcqCount ||
           exactTf !== initialScan.detectedTfCount ||
+          exactShort !== initialScan.detectedShortCount ||
           !sameTfCounts
         ) {
           const regraded = gradeOrientedOmrCanvas({
@@ -661,6 +701,7 @@ export const OmrScanPage: React.FC = () => {
             totalQuestions: exactTotal,
             mcqCount: exactMcq,
             tfCount: exactTf,
+            shortCount: exactShort,
             tfStatementCounts: exactTfCounts,
             qrPayload: initialScan.qrPayload,
             rotationAppliedDeg: initialScan.rotationAppliedDeg,
@@ -730,6 +771,7 @@ export const OmrScanPage: React.FC = () => {
       totalQuestions: split.orderedQuestions.length || 40,
       mcqCount: split.orderedQuestions.length > 0 ? split.mcqCount : 40,
       tfCount: split.orderedQuestions.length > 0 ? split.tfCount : 0,
+      shortCount: split.orderedQuestions.length > 0 ? split.shortCount : 0,
       tfStatementCounts:
         split.orderedQuestions.length > 0 ? split.tfStatementCounts : undefined,
       qrPayload: scanResult.qrPayload,
@@ -751,13 +793,16 @@ export const OmrScanPage: React.FC = () => {
       const targetTf = split
         ? split.tfCount
         : scanResult.qrPayload?.tfCount ?? scanResult.detectedTfCount;
+      const targetShort = split
+        ? split.shortCount
+        : scanResult.qrPayload?.shortCount ?? scanResult.detectedShortCount;
       const targetTfCounts = split
         ? split.tfStatementCounts
         : scanResult.qrPayload?.tfStatementCounts ?? scanResult.detectedTfStatementCounts;
-      const totalCount =
-        targetMcq + targetTf > 0
-          ? targetMcq + targetTf
-          : scanResult.qrPayload?.totalQuestions || scanResult.detectedLayoutQuestions || 40;
+      const hasKnownTotals = targetMcq + targetTf + targetShort > 0;
+      const totalCount = hasKnownTotals
+        ? targetMcq + targetTf + targetShort
+        : scanResult.qrPayload?.totalQuestions || scanResult.detectedLayoutQuestions || 40;
       const useLocal =
         overrideLocalRefinement !== undefined ? overrideLocalRefinement : enableLocalRefinement;
       try {
@@ -765,8 +810,9 @@ export const OmrScanPage: React.FC = () => {
           orientedCanvas: scanResult.orientedCanvas,
           corners: nextCorners,
           totalQuestions: totalCount,
-          mcqCount: targetMcq + targetTf > 0 ? targetMcq : undefined,
-          tfCount: targetMcq + targetTf > 0 ? targetTf : undefined,
+          mcqCount: hasKnownTotals ? targetMcq : undefined,
+          tfCount: hasKnownTotals ? targetTf : undefined,
+          shortCount: hasKnownTotals ? targetShort : undefined,
           tfStatementCounts: targetTf > 0 ? targetTfCounts : undefined,
           qrPayload: scanResult.qrPayload,
           rotationAppliedDeg: scanResult.rotationAppliedDeg,
@@ -785,15 +831,21 @@ export const OmrScanPage: React.FC = () => {
             (s) => s.selectedValue,
           ) as TrueFalseSelectionTuple;
         }
+        const nextShortAns: Record<number, string> = {};
+        for (const saQ of updated.shortQuestions || []) {
+          nextShortAns[saQ.questionNumber] = saQ.value;
+        }
         setAnswersByQuestionNumber(nextAns);
         setTfAnswersByQuestionNumber(nextTfAns);
+        setShortAnswersByQuestionNumber(nextShortAns);
         setResolvedAmbiguous({});
         setResolvedTfSub({});
+        setResolvedShort({});
       } catch {
         // Ignore degenerate corner placement while dragging
       }
     },
-    [scanResult, questions, enableLocalRefinement],
+    [scanResult, questions, selectedQuiz, enableLocalRefinement],
   );
 
   // Render interactive preview canvas (oriented paper + quad frame + detected bubbles)
@@ -881,6 +933,35 @@ export const OmrScanPage: React.FC = () => {
           });
         });
       }
+      for (const saQ of scanResult.shortQuestions || []) {
+        const isQAmbiguous = saQ.hasAmbiguous && !resolvedShort[saQ.questionNumber];
+        saQ.columns.forEach((col) => {
+          const colAmbig = isQAmbiguous && (col.status === 'ambiguous' || saQ.skippedMiddleCols.includes(col.colIndex));
+          const r = Math.max(4, col.bubblePixelRadius * 1.05);
+          col.bubbleCenters.forEach((bInfo, idx) => {
+            const pt = bInfo.point;
+            const isChosen = col.selectedRowIndex === bInfo.rowIndex && col.status !== 'blank';
+            const bScore = col.scores[idx]?.score ?? 0;
+
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
+
+            if (isChosen) {
+              ctx.fillStyle = colAmbig || isQAmbiguous ? 'rgba(245, 158, 11, 0.35)' : 'rgba(16, 185, 129, 0.32)';
+              ctx.fill();
+              ctx.strokeStyle = colAmbig || isQAmbiguous ? '#d97706' : '#059669';
+              ctx.lineWidth = Math.max(2, scanResult.imageWidth * 0.0022);
+              ctx.stroke();
+            } else if (colAmbig && bScore >= 0.15) {
+              ctx.strokeStyle = '#f59e0b';
+              ctx.lineWidth = Math.max(1.6, scanResult.imageWidth * 0.0016);
+              ctx.setLineDash([4, 3]);
+              ctx.stroke();
+              ctx.setLineDash([]);
+            }
+          });
+        });
+      }
     }
 
     // Draw 4 draggable corner handles
@@ -907,8 +988,10 @@ export const OmrScanPage: React.FC = () => {
     scanResult,
     answersByQuestionNumber,
     tfAnswersByQuestionNumber,
+    shortAnswersByQuestionNumber,
     resolvedAmbiguous,
     resolvedTfSub,
+    resolvedShort,
     showOverlayBubbles,
     draggingCorner,
   ]);
@@ -1000,12 +1083,21 @@ export const OmrScanPage: React.FC = () => {
     setResolvedTfSub((prev) => ({ ...prev, [`${qNum}-${subIdx}`]: true }));
   };
 
-  // Ordered OMR questions matching printOrderedQuestions (Part I MCQ -> Part II True/False)
+  const handleManualChangeShortAnswer = (qNum: number, rawValue: string) => {
+    setShortAnswersByQuestionNumber((prev) => ({ ...prev, [qNum]: rawValue }));
+    setResolvedShort((prev) => ({ ...prev, [qNum]: true }));
+  };
+
+  // Ordered OMR questions matching printOrderedQuestions (Part I MCQ -> Part II TF -> Part III Short Answer)
   const omrSplit = useMemo(
     () => splitQuestionsForOmr(questions, selectedQuiz),
     [questions, selectedQuiz],
   );
   const gradedQuestions = omrSplit.orderedQuestions;
+  const omrShortWarnings = useMemo(
+    () => getOmrShortAnswerWarnings(gradedQuestions),
+    [gradedQuestions],
+  );
 
   const unresolvedAmbiguousCount = useMemo(() => {
     if (!scanResult) return 0;
@@ -1021,8 +1113,11 @@ export const OmrScanPage: React.FC = () => {
         ).length,
       0,
     );
-    return mcqAmbig + tfAmbig;
-  }, [scanResult, resolvedAmbiguous, resolvedTfSub]);
+    const shortAmbig = (scanResult.shortQuestions || []).filter(
+      (saQ) => saQ.hasAmbiguous && !resolvedShort[saQ.questionNumber],
+    ).length;
+    return mcqAmbig + tfAmbig + shortAmbig;
+  }, [scanResult, resolvedAmbiguous, resolvedTfSub, resolvedShort]);
 
   const isEducationPsychQuiz = useMemo(
     () =>
@@ -1037,6 +1132,7 @@ export const OmrScanPage: React.FC = () => {
   const gradingSummary = useMemo(() => {
     const mcqById: Record<string, number | undefined> = {};
     const tfById: Record<string, TrueFalseSelectionTuple | undefined> = {};
+    const shortById: Record<string, string | undefined> = {};
     let wrong = 0;
     let blank = 0;
 
@@ -1052,6 +1148,16 @@ export const OmrScanPage: React.FC = () => {
         );
         if (!ev.isAnsweredAny) blank++;
         else if (!ev.isFullyCorrect) wrong++;
+      } else if (isShortAnswerQuestion(q)) {
+        const rawText = (shortAnswersByQuestionNumber[qNum] ?? '').trim();
+        if (rawText) shortById[q.id] = rawText;
+        const ev = evaluateQuestionResult(
+          q,
+          { shortAnswerText: rawText || null },
+          { isEducationPsych: isEducationPsychQuiz },
+        );
+        if (!ev.isAnsweredAny) blank++;
+        else if (!ev.isFullyCorrect) wrong++;
       } else {
         const picked = answersByQuestionNumber[qNum] ?? null;
         if (picked !== null && picked !== undefined) mcqById[q.id] = picked;
@@ -1063,6 +1169,7 @@ export const OmrScanPage: React.FC = () => {
 
     const session = summarizeSessionResults(gradedQuestions, mcqById, tfById, {
       isEducationPsych: isEducationPsychQuiz,
+      shortAnswers: shortById,
     });
     return {
       ...session,
@@ -1072,7 +1179,13 @@ export const OmrScanPage: React.FC = () => {
       blank,
       scoreOutOf10: session.scoreOutOf10,
     };
-  }, [gradedQuestions, answersByQuestionNumber, tfAnswersByQuestionNumber, isEducationPsychQuiz]);
+  }, [
+    gradedQuestions,
+    answersByQuestionNumber,
+    tfAnswersByQuestionNumber,
+    shortAnswersByQuestionNumber,
+    isEducationPsychQuiz,
+  ]);
 
   useEffect(() => {
     if (stage !== 'graded' || gradingSummary.scoreOutOf10 < 8.5) return;
@@ -1091,6 +1204,7 @@ export const OmrScanPage: React.FC = () => {
       gradedQuestions,
       answersByQuestionNumber,
       tfAnswersByQuestionNumber,
+      shortAnswersByQuestionNumber,
     );
 
     if (forceNew) {
@@ -1122,7 +1236,7 @@ export const OmrScanPage: React.FC = () => {
           if (!isDuplicate) {
             const { data: recentAttempts } = await supabase
               .from('attempts')
-              .select('id, attempt_answers(question_id, selected_index, tf_selected)')
+              .select('id, attempt_answers(question_id, selected_index, tf_selected, short_answer_text)')
               .eq('user_id', user.id)
               .eq('quiz_id', selectedQuiz.id)
               .order('completed_at', { ascending: false })
@@ -1210,13 +1324,38 @@ export const OmrScanPage: React.FC = () => {
         const answerRows = gradedQuestions.map((q, idx) => {
           const qNum = idx + 1;
           if (isTrueFalseQuestion(q)) {
-            const tfSelected = normalizeTrueFalseSelection(tfAnswersByQuestionNumber[qNum]);
-            const evalRes = evaluateQuestionResult(q, { tfSelected });
+            const tfSelected = normalizeTrueFalseSelection(
+              tfAnswersByQuestionNumber[qNum],
+              q.options.length,
+            );
+            const evalRes = evaluateQuestionResult(
+              q,
+              { tfSelected },
+              { isEducationPsych: isEducationPsychQuiz },
+            );
             return {
               attempt_id: attemptId!,
               question_id: q.id,
               selected_index: null,
               tf_selected: tfSelected,
+              short_answer_text: null,
+              earned_ratio: evalRes.earnedRatio,
+              is_correct: evalRes.isFullyCorrect,
+            };
+          }
+          if (isShortAnswerQuestion(q)) {
+            const rawText = (shortAnswersByQuestionNumber[qNum] ?? '').trim();
+            const evalRes = evaluateQuestionResult(
+              q,
+              { shortAnswerText: rawText || null },
+              { isEducationPsych: isEducationPsychQuiz },
+            );
+            return {
+              attempt_id: attemptId!,
+              question_id: q.id,
+              selected_index: null,
+              tf_selected: null,
+              short_answer_text: rawText || null,
               earned_ratio: evalRes.earnedRatio,
               is_correct: evalRes.isFullyCorrect,
             };
@@ -1228,6 +1367,7 @@ export const OmrScanPage: React.FC = () => {
             question_id: q.id,
             selected_index: selected,
             tf_selected: null,
+            short_answer_text: null,
             earned_ratio: evalRes.earnedRatio,
             is_correct: evalRes.isFullyCorrect,
           };
@@ -1346,12 +1486,36 @@ export const OmrScanPage: React.FC = () => {
           answers: gradedQuestions.map((q, idx) => {
             const qNum = idx + 1;
             if (isTrueFalseQuestion(q)) {
-              const tfSelected = normalizeTrueFalseSelection(tfAnswersByQuestionNumber[qNum]);
-              const evalRes = evaluateQuestionResult(q, { tfSelected });
+              const tfSelected = normalizeTrueFalseSelection(
+                tfAnswersByQuestionNumber[qNum],
+                q.options.length,
+              );
+              const evalRes = evaluateQuestionResult(
+                q,
+                { tfSelected },
+                { isEducationPsych: isEducationPsychQuiz },
+              );
               return {
                 question_id: q.id,
                 selected_index: null,
                 tf_selected: tfSelected,
+                short_answer_text: null,
+                earned_ratio: evalRes.earnedRatio,
+                is_correct: evalRes.isFullyCorrect,
+              };
+            }
+            if (isShortAnswerQuestion(q)) {
+              const rawText = (shortAnswersByQuestionNumber[qNum] ?? '').trim();
+              const evalRes = evaluateQuestionResult(
+                q,
+                { shortAnswerText: rawText || null },
+                { isEducationPsych: isEducationPsychQuiz },
+              );
+              return {
+                question_id: q.id,
+                selected_index: null,
+                tf_selected: null,
+                short_answer_text: rawText || null,
                 earned_ratio: evalRes.earnedRatio,
                 is_correct: evalRes.isFullyCorrect,
               };
@@ -1362,6 +1526,7 @@ export const OmrScanPage: React.FC = () => {
               question_id: q.id,
               selected_index: selected,
               tf_selected: null,
+              short_answer_text: null,
               earned_ratio: evalRes.earnedRatio,
               is_correct: evalRes.isFullyCorrect,
             };
@@ -1412,6 +1577,7 @@ export const OmrScanPage: React.FC = () => {
       gradedQuestions,
       answersByQuestionNumber,
       tfAnswersByQuestionNumber,
+      shortAnswersByQuestionNumber,
     );
     const nowIso = new Date().toISOString();
     const estimatedSeconds = Math.max(60, (selectedQuiz.time_limit_minutes || 20) * 60);
@@ -1451,13 +1617,38 @@ export const OmrScanPage: React.FC = () => {
         const answerRows = gradedQuestions.map((q, idx) => {
           const qNum = idx + 1;
           if (isTrueFalseQuestion(q)) {
-            const tfSelected = normalizeTrueFalseSelection(tfAnswersByQuestionNumber[qNum]);
-            const evalRes = evaluateQuestionResult(q, { tfSelected });
+            const tfSelected = normalizeTrueFalseSelection(
+              tfAnswersByQuestionNumber[qNum],
+              q.options.length,
+            );
+            const evalRes = evaluateQuestionResult(
+              q,
+              { tfSelected },
+              { isEducationPsych: isEducationPsychQuiz },
+            );
             return {
               attempt_id: targetId,
               question_id: q.id,
               selected_index: null,
               tf_selected: tfSelected,
+              short_answer_text: null,
+              earned_ratio: evalRes.earnedRatio,
+              is_correct: evalRes.isFullyCorrect,
+            };
+          }
+          if (isShortAnswerQuestion(q)) {
+            const rawText = (shortAnswersByQuestionNumber[qNum] ?? '').trim();
+            const evalRes = evaluateQuestionResult(
+              q,
+              { shortAnswerText: rawText || null },
+              { isEducationPsych: isEducationPsychQuiz },
+            );
+            return {
+              attempt_id: targetId,
+              question_id: q.id,
+              selected_index: null,
+              tf_selected: null,
+              short_answer_text: rawText || null,
               earned_ratio: evalRes.earnedRatio,
               is_correct: evalRes.isFullyCorrect,
             };
@@ -1469,6 +1660,7 @@ export const OmrScanPage: React.FC = () => {
             question_id: q.id,
             selected_index: selected,
             tf_selected: null,
+            short_answer_text: null,
             earned_ratio: evalRes.earnedRatio,
             is_correct: evalRes.isFullyCorrect,
           };
@@ -1555,12 +1747,36 @@ export const OmrScanPage: React.FC = () => {
           answers: gradedQuestions.map((q, idx) => {
             const qNum = idx + 1;
             if (isTrueFalseQuestion(q)) {
-              const tfSelected = normalizeTrueFalseSelection(tfAnswersByQuestionNumber[qNum]);
-              const evalRes = evaluateQuestionResult(q, { tfSelected });
+              const tfSelected = normalizeTrueFalseSelection(
+                tfAnswersByQuestionNumber[qNum],
+                q.options.length,
+              );
+              const evalRes = evaluateQuestionResult(
+                q,
+                { tfSelected },
+                { isEducationPsych: isEducationPsychQuiz },
+              );
               return {
                 question_id: q.id,
                 selected_index: null,
                 tf_selected: tfSelected,
+                short_answer_text: null,
+                earned_ratio: evalRes.earnedRatio,
+                is_correct: evalRes.isFullyCorrect,
+              };
+            }
+            if (isShortAnswerQuestion(q)) {
+              const rawText = (shortAnswersByQuestionNumber[qNum] ?? '').trim();
+              const evalRes = evaluateQuestionResult(
+                q,
+                { shortAnswerText: rawText || null },
+                { isEducationPsych: isEducationPsychQuiz },
+              );
+              return {
+                question_id: q.id,
+                selected_index: null,
+                tf_selected: null,
+                short_answer_text: rawText || null,
                 earned_ratio: evalRes.earnedRatio,
                 is_correct: evalRes.isFullyCorrect,
               };
@@ -1571,6 +1787,7 @@ export const OmrScanPage: React.FC = () => {
               question_id: q.id,
               selected_index: selected,
               tf_selected: null,
+              short_answer_text: null,
               earned_ratio: evalRes.earnedRatio,
               is_correct: evalRes.isFullyCorrect,
             };
@@ -1635,6 +1852,7 @@ export const OmrScanPage: React.FC = () => {
           totalQuestions: gradedQuestions.length,
           mcqCount: omrSplit.mcqCount,
           tfCount: omrSplit.tfCount,
+          shortCount: omrSplit.shortCount,
           tfStatementCounts: omrSplit.tfStatementCounts,
         });
         setPrintQrUrl(url);
@@ -1882,12 +2100,14 @@ export const OmrScanPage: React.FC = () => {
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
                   {selectedQuiz.course ? `${selectedQuiz.course.code} — ${selectedQuiz.course.name} • ` : ''}
                   {questions.length} câu hỏi
-                  {questions.length > OMR_MAX_QUESTIONS
-                    ? ` (phiếu OMR chấm ${OMR_MAX_QUESTIONS} câu đầu)`
+                  {omrSplit.orderedQuestions.length < questions.length
+                    ? ` (phiếu OMR chấm ${omrSplit.mcqCount} MCQ + ${omrSplit.tfCount} Đ/S + ${omrSplit.shortCount} TLN)`
                     : ''}
-                  {questions.some((q) => isShortAnswerQuestion(q))
-                    ? ' • Lưu ý: OMR Pha 1 chỉ chấm Phần I & II (Phần III Trả lời ngắn sẽ hỗ trợ ở Pha 2)'
-                    : ''}
+                  {omrShortWarnings.length > 0 && (
+                    <span className="ml-1.5 font-semibold text-amber-600 dark:text-amber-400">
+                      • Cảnh báo OMR Phần III: {omrShortWarnings.map((w) => `Câu ${w.questionNumber} (${w.canonicalAnswer})`).join(', ')} vượt quá 4 ký tự hoặc chứa ký tự ngoài {'{0..9, -, ,}'}.
+                    </span>
+                  )}
                 </p>
               </div>
             </div>
@@ -2223,11 +2443,20 @@ export const OmrScanPage: React.FC = () => {
                           (scanResult.tfQuestions || []).filter((tfQ) => {
                             const t = tfAnswersByQuestionNumber[tfQ.questionNumber];
                             return t ? t.some((v) => v !== null) : tfQ.answeredSubCount > 0;
-                          }).length}
-                        /{scanResult.questions.length + (scanResult.tfQuestions?.length ?? 0)} câu)
+                          }).length +
+                          (scanResult.shortQuestions || []).filter(
+                            (saQ) =>
+                              (shortAnswersByQuestionNumber[saQ.questionNumber] ?? saQ.value).trim()
+                                .length > 0,
+                          ).length}
+                        /
+                        {scanResult.questions.length +
+                          (scanResult.tfQuestions?.length ?? 0) +
+                          (scanResult.shortQuestions?.length ?? 0)}{' '}
+                        câu)
                       </h2>
                       <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                        Bấm chọn lại chữ cái A–D hoặc Đ/S nếu muốn sửa tay trước khi chốt điểm.
+                        Bấm chọn A–D, Đ/S hoặc nhập/sửa đáp án trả lời ngắn nếu muốn sửa tay trước khi chốt điểm.
                       </p>
                     </div>
                     <button
@@ -2245,7 +2474,9 @@ export const OmrScanPage: React.FC = () => {
                   </div>
 
                   <div className="max-h-[560px] space-y-2 overflow-y-auto pr-1">
-                    {scanResult.questions.length > 0 && (scanResult.tfQuestions?.length ?? 0) > 0 && (
+                    {scanResult.questions.length > 0 &&
+                      ((scanResult.tfQuestions?.length ?? 0) > 0 ||
+                        (scanResult.shortQuestions?.length ?? 0) > 0) && (
                       <div className="px-1 pt-1 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                         Phần I — Trắc nghiệm 4 lựa chọn ({scanResult.questions.length} câu)
                       </div>
@@ -2456,6 +2687,103 @@ export const OmrScanPage: React.FC = () => {
                           </div>
                         );
                       })}
+
+                    {(scanResult.shortQuestions?.length ?? 0) > 0 && (
+                      <div className="px-1 pt-2 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        {scanResult.questions.length > 0 || (scanResult.tfQuestions?.length ?? 0) > 0
+                          ? (scanResult.tfQuestions?.length ?? 0) > 0
+                            ? 'Phần III — '
+                            : 'Phần II — '
+                          : ''}
+                        Trắc nghiệm trả lời ngắn ({scanResult.shortQuestions.length} câu)
+                      </div>
+                    )}
+                    {(scanResult.shortQuestions || [])
+                      .filter((saQ) => {
+                        if (!onlyAmbiguousFilter) return true;
+                        return saQ.hasAmbiguous && !resolvedShort[saQ.questionNumber];
+                      })
+                      .map((saQ) => {
+                        const val =
+                          shortAnswersByQuestionNumber[saQ.questionNumber] !== undefined
+                            ? shortAnswersByQuestionNumber[saQ.questionNumber]
+                            : saQ.value;
+                        const isFlagged = saQ.hasAmbiguous && !resolvedShort[saQ.questionNumber];
+
+                        return (
+                          <div
+                            key={`sa-${saQ.questionNumber}`}
+                            className={`space-y-2 rounded-2xl border p-3 transition ${
+                              isFlagged
+                                ? 'border-amber-400 bg-amber-50/80 dark:border-amber-700/80 dark:bg-amber-950/30'
+                                : 'border-slate-200 bg-slate-50/50 dark:border-slate-800 dark:bg-slate-950/40'
+                            }`}
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                                <span className="inline-flex h-7 items-center rounded-lg bg-white px-2.5 text-xs font-extrabold text-slate-800 ring-1 ring-slate-200 dark:bg-slate-900 dark:text-slate-100 dark:ring-slate-700">
+                                  Câu {saQ.questionNumber} (Trả lời ngắn)
+                                </span>
+                                {isFlagged && (
+                                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 dark:text-amber-300">
+                                    <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                                    {saQ.reason || 'Tô lỗi cần kiểm tra'}
+                                  </span>
+                                )}
+                              </div>
+
+                              <div className="flex items-center gap-1.5">
+                                <input
+                                  type="text"
+                                  value={val}
+                                  maxLength={12}
+                                  placeholder="Trống"
+                                  onChange={(e) =>
+                                    handleManualChangeShortAnswer(saQ.questionNumber, e.target.value)
+                                  }
+                                  className="h-8 w-24 rounded-lg border border-slate-300 bg-white px-2.5 text-center font-mono text-sm font-bold text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleManualChangeShortAnswer(saQ.questionNumber, '')
+                                  }
+                                  className={`rounded-lg border px-2 py-1.5 text-[11px] font-semibold transition ${
+                                    !val.trim()
+                                      ? 'border-slate-500 bg-slate-700 text-white dark:bg-slate-600'
+                                      : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400'
+                                  }`}
+                                >
+                                  Trống
+                                </button>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                              <span>Đọc 4 cột:</span>
+                              {saQ.columns.map((c) => {
+                                const isColGap = saQ.skippedMiddleCols.includes(c.colIndex);
+                                const isColBad = c.status === 'ambiguous' || isColGap;
+                                return (
+                                  <span
+                                    key={c.colIndex}
+                                    title={c.reason || (isColGap ? 'Bỏ trống cột giữa' : '')}
+                                    className={`inline-flex h-6 min-w-6 items-center justify-center rounded border px-1 font-mono font-bold ${
+                                      isColBad
+                                        ? 'border-amber-400 bg-amber-100 text-amber-800 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-200'
+                                        : c.status === 'filled'
+                                          ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
+                                          : 'border-slate-200 bg-white text-slate-400 dark:border-slate-700 dark:bg-slate-900'
+                                    }`}
+                                  >
+                                    {c.selectedChar ?? '·'}
+                                  </span>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      })}
                   </div>
                 </div>
               </div>
@@ -2520,19 +2848,15 @@ export const OmrScanPage: React.FC = () => {
                 </div>
               </div>
 
-              {gradingSummary.hasTrueFalse && (
+              {(gradingSummary.hasTrueFalse || gradingSummary.hasShortAnswer) && (
                 <p className="mt-2 text-xs font-semibold text-indigo-700 dark:text-indigo-300">
                   {gradingSummary.usesLinearTrueFalse
-                    ? 'Quy đổi tuyến tính (1 trọng số / 1 ý Đ/S = 1 câu MCQ): '
-                    : 'Quy đổi GDPT 2025 (Đ/S 4 ý = 4× MCQ): '}
+                    ? 'Quy đổi tuyến tính: '
+                    : 'Quy đổi GDPT 2025: '}
                   <strong>
                     {gradingSummary.totalEarnedWeight}/{gradingSummary.totalMaxWeight}
                   </strong>{' '}
-                  trọng số • Đúng{' '}
-                  <strong>
-                    {gradingSummary.tfMatchedSubCount}/{gradingSummary.tfTotalSubCount}
-                  </strong>{' '}
-                  ý Đúng/Sai
+                  trọng số
                   {gradingSummary.mcqCount > 0 && (
                     <>
                       {' '}
@@ -2541,6 +2865,26 @@ export const OmrScanPage: React.FC = () => {
                         {gradingSummary.mcqCorrectCount}/{gradingSummary.mcqCount}
                       </strong>{' '}
                       câu
+                    </>
+                  )}
+                  {gradingSummary.hasTrueFalse && (
+                    <>
+                      {' '}
+                      • Phần II đúng{' '}
+                      <strong>
+                        {gradingSummary.tfMatchedSubCount}/{gradingSummary.tfTotalSubCount}
+                      </strong>{' '}
+                      ý Đ/S
+                    </>
+                  )}
+                  {gradingSummary.hasShortAnswer && (
+                    <>
+                      {' '}
+                      • Phần III đúng{' '}
+                      <strong>
+                        {gradingSummary.shortAnswerCorrectCount}/{gradingSummary.shortAnswerCount}
+                      </strong>{' '}
+                      câu trả lời ngắn
                     </>
                   )}
                 </p>
@@ -2688,11 +3032,26 @@ export const OmrScanPage: React.FC = () => {
               {gradedQuestions.map((q, idx) => {
                 const qNum = idx + 1;
                 const isTf = isTrueFalseQuestion(q);
+                const isShort = isShortAnswerQuestion(q);
                 const picked = answersByQuestionNumber[qNum] ?? null;
-                const tfPicked = normalizeTrueFalseSelection(tfAnswersByQuestionNumber[qNum]);
+                const tfPicked = normalizeTrueFalseSelection(
+                  tfAnswersByQuestionNumber[qNum],
+                  q.options.length,
+                );
+                const saPicked = (shortAnswersByQuestionNumber[qNum] ?? '').trim();
                 const evalResult = isTf
-                  ? evaluateQuestionResult(q, { tfSelected: tfPicked })
-                  : evaluateQuestionResult(q, { selectedIndex: picked });
+                  ? evaluateQuestionResult(
+                      q,
+                      { tfSelected: tfPicked },
+                      { isEducationPsych: isEducationPsychQuiz },
+                    )
+                  : isShort
+                    ? evaluateQuestionResult(
+                        q,
+                        { shortAnswerText: saPicked || null },
+                        { isEducationPsych: isEducationPsychQuiz },
+                      )
+                    : evaluateQuestionResult(q, { selectedIndex: picked });
                 const isCorrect = evalResult.isFullyCorrect;
                 const isPartialTf =
                   isTf && !isCorrect && evalResult.matchedSubCount > 0;
@@ -2705,6 +3064,7 @@ export const OmrScanPage: React.FC = () => {
                   ? getPassageRangeAtIndex(gradedQuestions, idx, trimmedPassage)
                   : null;
                 const tfExpected = isTf ? getNormalizedTrueFalseAnswers(q) : null;
+                const saAccepted = isShort ? getNormalizedShortAnswers(q) : [];
 
                 return (
                   <React.Fragment key={q.id}>
@@ -2747,7 +3107,9 @@ export const OmrScanPage: React.FC = () => {
                           <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                             {isTf
                               ? `Tô: ${formatTfSelectionBadge(tfPicked, isCambridgeExam, q.options.length)}`
-                              : `Tô: ${picked !== null ? String.fromCharCode(65 + picked) : 'Bỏ trống'}`}
+                              : isShort
+                                ? `Tô: ${saPicked || 'Bỏ trống'}`
+                                : `Tô: ${picked !== null ? String.fromCharCode(65 + picked) : 'Bỏ trống'}`}
                           </span>
                         </div>
 
@@ -2763,11 +3125,17 @@ export const OmrScanPage: React.FC = () => {
                           >
                             {isTf
                               ? `Đúng ${evalResult.matchedSubCount}/${evalResult.totalSubCount} ý (+${evalResult.earnedWeight}/${evalResult.maxWeight}đ)`
-                              : isCorrect
-                                ? 'Chính xác'
-                                : picked === null
-                                  ? 'Bỏ trống'
-                                  : 'Chưa đúng'}
+                              : isShort
+                                ? isCorrect
+                                  ? 'Chính xác'
+                                  : !saPicked
+                                    ? 'Bỏ trống'
+                                    : 'Chưa đúng'
+                                : isCorrect
+                                  ? 'Chính xác'
+                                  : picked === null
+                                    ? 'Bỏ trống'
+                                    : 'Chưa đúng'}
                           </span>
                           {user && (
                             <button
@@ -2855,6 +3223,36 @@ export const OmrScanPage: React.FC = () => {
                             );
                           })}
                         </div>
+                      ) : isShort ? (
+                        <div className="grid gap-2 sm:grid-cols-2">
+                          <div
+                            className={`rounded-xl border p-3.5 text-sm ${
+                              isCorrect
+                                ? 'border-emerald-500 bg-emerald-50 text-emerald-950 dark:bg-emerald-950/40 dark:text-emerald-100'
+                                : 'border-rose-400 bg-rose-50 text-rose-950 dark:bg-rose-950/40 dark:text-rose-100'
+                            }`}
+                          >
+                            <div className="text-[11px] font-bold uppercase opacity-75">
+                              Đáp án đọc từ phiếu
+                            </div>
+                            <div className="mt-1 font-mono text-base font-extrabold">
+                              {saPicked || 'Bỏ trống'}
+                            </div>
+                          </div>
+                          <div className="rounded-xl border border-emerald-400 bg-emerald-50/70 p-3.5 text-sm text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-100">
+                            <div className="text-[11px] font-bold uppercase text-emerald-700 dark:text-emerald-300">
+                              Đáp án chuẩn
+                            </div>
+                            <div className="mt-1 font-mono text-base font-extrabold">
+                              {formatShortAnswerKey(q, true)}
+                            </div>
+                            {saAccepted.length > 1 && (
+                              <div className="mt-1 text-[11px] opacity-80">
+                                Chấp nhận: {saAccepted.join(' | ')}
+                              </div>
+                            )}
+                          </div>
+                        </div>
                       ) : (
                         <div className="grid gap-2 sm:grid-cols-2">
                           {q.options.map((opt, optIdx) => {
@@ -2914,6 +3312,7 @@ export const OmrScanPage: React.FC = () => {
             totalQuestions={gradedQuestions.length}
             mcqCount={omrSplit.mcqCount}
             tfCount={omrSplit.tfCount}
+            shortCount={omrSplit.shortCount}
             tfStatementCounts={omrSplit.tfStatementCounts}
             qrDataUrl={printQrUrl}
           />

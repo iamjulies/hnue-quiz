@@ -15,6 +15,7 @@ export async function generateOmrQrDataUrl(params: {
   totalQuestions: number;
   mcqCount?: number;
   tfCount?: number;
+  shortCount?: number;
   tfStatementCounts?: number[];
 }): Promise<string> {
   const payload = buildOmrQrPayload(params);
@@ -34,6 +35,7 @@ interface OmrAnswerSheetProps {
   totalQuestions: number;
   mcqCount?: number;
   tfCount?: number;
+  shortCount?: number;
   tfStatementCounts?: number[];
   qrDataUrl?: string;
   schoolLabel?: string;
@@ -47,6 +49,7 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
   totalQuestions,
   mcqCount,
   tfCount,
+  shortCount,
   tfStatementCounts,
   qrDataUrl: externalQrDataUrl,
   schoolLabel,
@@ -58,12 +61,15 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
   const layout = useMemo(
     () =>
       computeOmrLayout(
-        mcqCount !== undefined || tfCount !== undefined || tfCountsKey.length > 0
-          ? { totalQuestions, mcqCount, tfCount, tfStatementCounts }
+        mcqCount !== undefined ||
+          tfCount !== undefined ||
+          shortCount !== undefined ||
+          tfCountsKey.length > 0
+          ? { totalQuestions, mcqCount, tfCount, shortCount, tfStatementCounts }
           : totalQuestions,
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [totalQuestions, mcqCount, tfCount, tfCountsKey],
+    [totalQuestions, mcqCount, tfCount, shortCount, tfCountsKey],
   );
   const isEnglish = useMemo(() => isOmrEnglishQuiz(quiz), [quiz]);
   const t = useMemo(() => getOmrSheetStrings(isEnglish), [isEnglish]);
@@ -80,6 +86,7 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
       totalQuestions: effectiveTotal,
       mcqCount: layout.mcqCount,
       tfCount: layout.tfCount,
+      shortCount: layout.shortCount,
       tfStatementCounts: layout.tfStatementCounts,
     })
       .then((url) => {
@@ -177,14 +184,25 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
                     <strong>
                       {effectiveTotal} {t.questionsUnit}
                     </strong>
-                    {layout.tfCount > 0 && (
+                    {(layout.tfCount > 0 || layout.shortCount > 0) && (
                       <span className="text-slate-700">
                         {' '}
-                        ({layout.mcqCount > 0 ? `${layout.mcqCount} MCQ + ` : ''}
-                        {layout.tfCount} {t.tfClusterPrefix})
+                        (
+                        {[
+                          layout.mcqCount > 0 ? `${layout.mcqCount} MCQ` : null,
+                          layout.tfCount > 0 ? `${layout.tfCount} ${t.tfClusterPrefix}` : null,
+                          layout.shortCount > 0
+                            ? `${layout.shortCount} ${t.shortClusterPrefix}`
+                            : null,
+                        ]
+                          .filter(Boolean)
+                          .join(' + ')}
+                        )
                       </span>
                     )}
-                    {layout.tfCount === 0 && totalQuestions > OMR_MAX_QUESTIONS
+                    {layout.tfCount === 0 &&
+                    layout.shortCount === 0 &&
+                    totalQuestions > OMR_MAX_QUESTIONS
                       ? ` (max ${OMR_MAX_QUESTIONS})`
                       : ''}
                   </span>
@@ -310,11 +328,15 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
           {layout.clusters.map((cluster) => {
             const firstY = cluster.questions[0]?.numberY ?? cluster.markers.tl.y + 60;
             const clusterTitle =
-              cluster.kind === 'true_false'
-                ? `${t.tfClusterPrefix} ${cluster.startQuestion}${
+              cluster.kind === 'short_answer'
+                ? `${t.shortClusterPrefix} ${cluster.startQuestion}${
                     cluster.endQuestion > cluster.startQuestion ? ` – ${cluster.endQuestion}` : ''
                   }`
-                : `${t.clusterPrefix} ${cluster.startQuestion} – ${cluster.endQuestion}`;
+                : cluster.kind === 'true_false'
+                  ? `${t.tfClusterPrefix} ${cluster.startQuestion}${
+                      cluster.endQuestion > cluster.startQuestion ? ` – ${cluster.endQuestion}` : ''
+                    }`
+                  : `${t.clusterPrefix} ${cluster.startQuestion} – ${cluster.endQuestion}`;
 
             return (
               <g key={`cluster-${cluster.clusterIndex}`}>
@@ -433,7 +455,7 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
                       </g>
                     ))}
                   </>
-                ) : (
+                ) : cluster.kind === 'true_false' ? (
                   <>
                     {/* Part II True/False Question Blocks (paired a–d or single-column a–j) */}
                     {cluster.tfQuestions.map((tfSpec) => {
@@ -522,6 +544,94 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
                               strokeDasharray="6 4"
                             />
                           )}
+                        </g>
+                      );
+                    })}
+                  </>
+                ) : (
+                  <>
+                    {/* Part III Short Answer Question Blocks (paired 2 per cluster, 4 cols x 11 rows) */}
+                    {cluster.shortQuestions.length > 1 && (
+                      <line
+                        x1={cluster.x + cluster.width / 2}
+                        y1={cluster.markers.tl.y + localHalf + 12}
+                        x2={cluster.x + cluster.width / 2}
+                        y2={cluster.markers.bl.y - localHalf - 12}
+                        stroke="#cbd5e1"
+                        strokeWidth={1.6}
+                        strokeDasharray="6 4"
+                      />
+                    )}
+                    {cluster.shortQuestions.map((shortSpec) => {
+                      const bubbleR = shortSpec.columns[0]?.bubbles[0]?.r ?? 13;
+                      const bubbleTextFont = Math.max(12, Math.round(bubbleR * 1.15));
+                      const bubbleTextOffset = Math.round(bubbleTextFont * 0.34);
+                      const slotMinX = shortSpec.columns[0].boxX - 2;
+                      const slotMaxX = shortSpec.columns[3].boxX + shortSpec.columns[3].boxWidth + 2;
+
+                      return (
+                        <g key={`sa-${shortSpec.questionNumber}`}>
+                          <text
+                            x={shortSpec.headerX}
+                            y={shortSpec.headerY}
+                            textAnchor="middle"
+                            fontSize={16}
+                            fontWeight="bold"
+                            fill="#0f172a"
+                            style={timesFontStyle}
+                          >
+                            {isEnglish ? `Q${shortSpec.questionNumber}` : `Câu ${shortSpec.questionNumber}`}
+                          </text>
+
+                          {shortSpec.columns.map((colSpec) => (
+                            <g key={`sa-${shortSpec.questionNumber}-col-${colSpec.colIndex}`}>
+                              <rect
+                                x={colSpec.boxX}
+                                y={colSpec.boxY}
+                                width={colSpec.boxWidth}
+                                height={colSpec.boxHeight}
+                                rx={3}
+                                fill="#ffffff"
+                                stroke="#475569"
+                                strokeWidth={1.6}
+                              />
+                              {colSpec.bubbles.map((b) => (
+                                <g
+                                  key={`sa-b-${shortSpec.questionNumber}-${colSpec.colIndex}-${b.rowIndex}`}
+                                >
+                                  <circle
+                                    cx={b.cx}
+                                    cy={b.cy}
+                                    r={b.r}
+                                    fill="#ffffff"
+                                    stroke="#94a3b8"
+                                    strokeWidth={2}
+                                  />
+                                  <text
+                                    x={b.cx}
+                                    y={b.cy + bubbleTextOffset}
+                                    textAnchor="middle"
+                                    fontSize={bubbleTextFont}
+                                    fontWeight="bold"
+                                    fill="#94a3b8"
+                                    style={timesFontStyle}
+                                  >
+                                    {b.char}
+                                  </text>
+                                </g>
+                              ))}
+                            </g>
+                          ))}
+
+                          <line
+                            x1={slotMinX}
+                            y1={shortSpec.specialRowDividerY}
+                            x2={slotMaxX}
+                            y2={shortSpec.specialRowDividerY}
+                            stroke="#cbd5e1"
+                            strokeWidth={1.3}
+                            strokeDasharray="4 3"
+                          />
                         </g>
                       );
                     })}

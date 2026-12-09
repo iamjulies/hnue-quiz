@@ -46,6 +46,32 @@ export interface OmrDetectedTrueFalseQuestion {
   answeredSubCount: number;
 }
 
+export interface OmrDetectedShortColumn {
+  colIndex: number; // 0..3
+  selectedChar: string | null; // '-', ',', '0'..'9', or null
+  selectedRowIndex: number | null; // 0..10
+  status: OmrBubbleStatus;
+  reason?: string;
+  scores: { rowIndex: number; char: string; score: number }[];
+  bubbleCenters: { rowIndex: number; char: string; point: OmrPoint }[];
+  bubblePixelRadius: number;
+}
+
+export interface OmrDetectedShortQuestion {
+  questionNumber: number; // 1-based matching printOrderedQuestions
+  value: string; // Concatenated left-to-right characters (e.g. "-1,5")
+  status: OmrBubbleStatus;
+  hasAmbiguous: boolean;
+  reason?: string;
+  skippedMiddleCols: number[]; // 0-based col indices left blank between filled columns
+  columns: [
+    OmrDetectedShortColumn,
+    OmrDetectedShortColumn,
+    OmrDetectedShortColumn,
+    OmrDetectedShortColumn,
+  ];
+}
+
 export interface OmrScanResult {
   imageWidth: number;
   imageHeight: number;
@@ -58,6 +84,7 @@ export interface OmrScanResult {
   detectedLayoutQuestions: number;
   detectedMcqCount: number;
   detectedTfCount: number;
+  detectedShortCount: number;
   detectedTfStatementCounts: number[];
   detectedClusterCount: number;
   localRefinementEnabled: boolean;
@@ -65,6 +92,7 @@ export interface OmrScanResult {
   totalClusters: number;
   questions: OmrDetectedQuestion[];
   tfQuestions: OmrDetectedTrueFalseQuestion[];
+  shortQuestions: OmrDetectedShortQuestion[];
   ambiguousCount: number;
   answeredCount: number;
 }
@@ -1142,6 +1170,125 @@ function classifyTrueFalseRow(
   };
 }
 
+export function classifyShortAnswerColumn(
+  colIndex: number,
+  bubbleScores: { rowIndex: number; char: string; score: number }[],
+  clusterEmptyBaseline: number,
+): {
+  selectedChar: string | null;
+  selectedRowIndex: number | null;
+  status: OmrBubbleStatus;
+  reason?: string;
+} {
+  if (bubbleScores.length === 0) {
+    return { selectedChar: null, selectedRowIndex: null, status: 'blank' };
+  }
+  const emptyBaseline = clamp(clusterEmptyBaseline, 0.03, 0.16);
+  const sorted = [...bubbleScores].sort((a, b) => b.score - a.score);
+  const top1 = sorted[0];
+  const top2 = sorted[1];
+  const delta1 = top1.score - emptyBaseline;
+  const delta2 = top2 ? top2.score - emptyBaseline : -1;
+  const gap12 = top2 ? top1.score - top2.score : 1;
+
+  if (delta1 < 0.135 && top1.score < 0.215) {
+    if (delta1 >= 0.085 || top1.score >= 0.17) {
+      return {
+        selectedChar: top1.char,
+        selectedRowIndex: top1.rowIndex,
+        status: 'ambiguous',
+        reason: `Cột ${colIndex + 1}: nét tô mờ hoặc có dấu tẩy xóa`,
+      };
+    }
+    return {
+      selectedChar: null,
+      selectedRowIndex: null,
+      status: 'blank',
+    };
+  }
+
+  if (
+    top2 &&
+    delta2 >= 0.12 &&
+    (gap12 < 0.085 || delta2 / Math.max(0.01, delta1) >= 0.62)
+  ) {
+    return {
+      selectedChar: top1.char,
+      selectedRowIndex: top1.rowIndex,
+      status: 'ambiguous',
+      reason: `Cột ${colIndex + 1}: tô 2 ô trở lên trong cùng 1 cột`,
+    };
+  }
+
+  if (delta1 < 0.195 && top1.score < 0.275) {
+    return {
+      selectedChar: top1.char,
+      selectedRowIndex: top1.rowIndex,
+      status: 'ambiguous',
+      reason: `Cột ${colIndex + 1}: tô chưa đậm hoặc chưa kín 60% lõi ô`,
+    };
+  }
+
+  return {
+    selectedChar: top1.char,
+    selectedRowIndex: top1.rowIndex,
+    status: 'filled',
+  };
+}
+
+export function assembleShortAnswerQuestion(
+  questionNumber: number,
+  columns: [
+    OmrDetectedShortColumn,
+    OmrDetectedShortColumn,
+    OmrDetectedShortColumn,
+    OmrDetectedShortColumn,
+  ],
+): OmrDetectedShortQuestion {
+  const activeIndices = columns
+    .map((c, idx) => (c.status !== 'blank' ? idx : -1))
+    .filter((idx) => idx >= 0);
+
+  const skippedMiddleCols: number[] = [];
+  if (activeIndices.length >= 2) {
+    const firstActive = activeIndices[0];
+    const lastActive = activeIndices[activeIndices.length - 1];
+    for (let k = firstActive + 1; k < lastActive; k++) {
+      if (columns[k].status === 'blank') {
+        skippedMiddleCols.push(k);
+      }
+    }
+  }
+
+  const columnReasons = columns
+    .filter((c) => c.status === 'ambiguous' && c.reason)
+    .map((c) => c.reason as string);
+
+  if (skippedMiddleCols.length > 0) {
+    columnReasons.push(
+      `Bỏ trống cột ${skippedMiddleCols.map((c) => c + 1).join(', ')} ở giữa (tô nhảy cóc)`,
+    );
+  }
+
+  const hasAmbiguous = columnReasons.length > 0;
+  const value = columns.map((c) => c.selectedChar ?? '').join('');
+  const status: OmrBubbleStatus = hasAmbiguous
+    ? 'ambiguous'
+    : activeIndices.length > 0
+      ? 'filled'
+      : 'blank';
+
+  return {
+    questionNumber,
+    value,
+    status,
+    hasAmbiguous,
+    reason: columnReasons.length > 0 ? columnReasons.join('; ') : undefined,
+    skippedMiddleCols,
+    columns,
+  };
+}
+
 /**
  * Grades an oriented canvas using explicit outer corner coordinates.
  * Defaults to globalHomography across the 4 large corner markers (TL, TR, BR, BL)
@@ -1153,6 +1300,7 @@ export function gradeOrientedOmrCanvas(params: {
   totalQuestions: number;
   mcqCount?: number;
   tfCount?: number;
+  shortCount?: number;
   tfStatementCounts?: number[];
   qrPayload: OmrQrPayload | null;
   rotationAppliedDeg: 0 | 90 | 180 | 270;
@@ -1165,6 +1313,7 @@ export function gradeOrientedOmrCanvas(params: {
     totalQuestions,
     mcqCount,
     tfCount,
+    shortCount,
     tfStatementCounts,
     qrPayload,
     rotationAppliedDeg,
@@ -1183,24 +1332,29 @@ export function gradeOrientedOmrCanvas(params: {
   const gray = buildInkLuma(imgData.data, w, h);
 
   const resolvedTfCounts = tfStatementCounts ?? qrPayload?.tfStatementCounts;
-  const hasExplicitTfSplit =
-    tfCount !== undefined || (Array.isArray(resolvedTfCounts) && resolvedTfCounts.length > 0);
+  const hasExplicitParts =
+    tfCount !== undefined ||
+    shortCount !== undefined ||
+    (Array.isArray(resolvedTfCounts) && resolvedTfCounts.length > 0);
   const layoutInput: OmrLayoutInput =
-    mcqCount !== undefined || hasExplicitTfSplit
+    mcqCount !== undefined || hasExplicitParts
       ? {
           totalQuestions,
           mcqCount,
           tfCount,
+          shortCount,
           tfStatementCounts: resolvedTfCounts,
         }
       : qrPayload &&
           (qrPayload.mcqCount !== undefined ||
             qrPayload.tfCount !== undefined ||
+            qrPayload.shortCount !== undefined ||
             (qrPayload.tfStatementCounts && qrPayload.tfStatementCounts.length > 0))
         ? {
             totalQuestions,
             mcqCount: qrPayload.mcqCount,
             tfCount: qrPayload.tfCount,
+            shortCount: qrPayload.shortCount,
             tfStatementCounts: qrPayload.tfStatementCounts,
           }
         : totalQuestions;
@@ -1230,6 +1384,7 @@ export function gradeOrientedOmrCanvas(params: {
 
   const detectedQuestions: OmrDetectedQuestion[] = [];
   const detectedTfQuestions: OmrDetectedTrueFalseQuestion[] = [];
+  const detectedShortQuestions: OmrDetectedShortQuestion[] = [];
   let localRefinedClusters = 0;
 
   for (const cluster of layout.clusters) {
@@ -1270,7 +1425,7 @@ export function gradeOrientedOmrCanvas(params: {
             { x: lastQ.bubbles[3].cx, y: lastQ.bubbles[3].cy },
           );
         }
-      } else {
+      } else if (cluster.kind === 'true_false') {
         const firstTf = cluster.tfQuestions[0];
         const lastTf = cluster.tfQuestions[cluster.tfQuestions.length - 1];
         if (firstTf && firstTf.subItems.length > 0) {
@@ -1285,6 +1440,22 @@ export function gradeOrientedOmrCanvas(params: {
             { x: lastSub.bubbles[0].cx, y: lastSub.bubbles[0].cy },
             { x: lastSub.bubbles[1].cx, y: lastSub.bubbles[1].cy },
           );
+        }
+      } else {
+        const firstShort = cluster.shortQuestions[0];
+        const lastShort = cluster.shortQuestions[cluster.shortQuestions.length - 1];
+        if (firstShort) {
+          const b0 = firstShort.columns[0].bubbles[0];
+          const bLast = firstShort.columns[0].bubbles[firstShort.columns[0].bubbles.length - 1];
+          if (b0) extremeBubblePts.push({ x: b0.cx, y: b0.cy });
+          if (bLast) extremeBubblePts.push({ x: bLast.cx, y: bLast.cy });
+        }
+        if (lastShort) {
+          const c3 = lastShort.columns[3];
+          const b0 = c3.bubbles[0];
+          const bLast = c3.bubbles[c3.bubbles.length - 1];
+          if (b0) extremeBubblePts.push({ x: b0.cx, y: b0.cy });
+          if (bLast) extremeBubblePts.push({ x: bLast.cx, y: bLast.cy });
         }
       }
 
@@ -1346,7 +1517,9 @@ export function gradeOrientedOmrCanvas(params: {
     // 3. Measure 60% inner core darkness of every bubble in the cluster
     const firstMcqRadius = cluster.questions[0]?.bubbles[0]?.r;
     const firstTfRadius = cluster.tfQuestions[0]?.subItems[0]?.bubbles[0]?.r;
-    const bubbleRadiusPx = (firstMcqRadius ?? firstTfRadius ?? OMR_BUBBLE_RADIUS) * avgPxPerUnit;
+    const firstShortRadius = cluster.shortQuestions[0]?.columns[0]?.bubbles[0]?.r;
+    const bubbleRadiusPx =
+      (firstMcqRadius ?? firstTfRadius ?? firstShortRadius ?? OMR_BUBBLE_RADIUS) * avgPxPerUnit;
     const coreRadiusPx = bubbleRadiusPx * 0.6;
 
     if (cluster.kind === 'mcq') {
@@ -1383,7 +1556,7 @@ export function gradeOrientedOmrCanvas(params: {
           bubblePixelRadius: bubbleRadiusPx,
         });
       }
-    } else {
+    } else if (cluster.kind === 'true_false') {
       const sampledTf = cluster.tfQuestions.map((tfSpec) => ({
         tfSpec,
         subs: tfSpec.subItems.map((sub) => {
@@ -1442,21 +1615,97 @@ export function gradeOrientedOmrCanvas(params: {
           answeredSubCount: subItems.filter((s) => s.selectedValue !== null).length,
         });
       }
+    } else {
+      const sampledShorts = cluster.shortQuestions.map((shortSpec) => ({
+        shortSpec,
+        cols: shortSpec.columns.map((colSpec) => {
+          const bubbleCenters: { rowIndex: number; char: string; point: OmrPoint }[] = [];
+          const bubbleScores: { rowIndex: number; char: string; score: number }[] = [];
+          for (const bubble of colSpec.bubbles) {
+            const imgCenter = applyHomography(activeHomography, { x: bubble.cx, y: bubble.cy });
+            bubbleCenters.push({
+              rowIndex: bubble.rowIndex,
+              char: bubble.char,
+              point: imgCenter,
+            });
+            const { rawDark, darkFraction } = sampleBubbleCore(
+              gray,
+              w,
+              h,
+              imgCenter,
+              coreRadiusPx,
+              localPaperWhite,
+              contrastSpan,
+            );
+            const combinedScore = clamp(0.55 * rawDark + 0.45 * darkFraction, 0, 1);
+            bubbleScores.push({
+              rowIndex: bubble.rowIndex,
+              char: bubble.char,
+              score: combinedScore,
+            });
+          }
+          return {
+            colIndex: colSpec.colIndex,
+            bubbleCenters,
+            bubbleScores,
+          };
+        }),
+      }));
+
+      const allShortScores = sampledShorts
+        .flatMap((q) => q.cols.flatMap((c) => c.bubbleScores.map((s) => s.score)))
+        .sort((a, b) => a - b);
+      const clusterEmptyBaseline =
+        allShortScores.length > 0
+          ? allShortScores[Math.floor(allShortScores.length * 0.25)]
+          : 0.08;
+
+      for (const entry of sampledShorts) {
+        const columns = entry.cols.map((colData) => {
+          const cls = classifyShortAnswerColumn(
+            colData.colIndex,
+            colData.bubbleScores,
+            clusterEmptyBaseline,
+          );
+          return {
+            colIndex: colData.colIndex,
+            selectedChar: cls.selectedChar,
+            selectedRowIndex: cls.selectedRowIndex,
+            status: cls.status,
+            reason: cls.reason,
+            scores: colData.bubbleScores,
+            bubbleCenters: colData.bubbleCenters,
+            bubblePixelRadius: bubbleRadiusPx,
+          } satisfies OmrDetectedShortColumn;
+        }) as [
+          OmrDetectedShortColumn,
+          OmrDetectedShortColumn,
+          OmrDetectedShortColumn,
+          OmrDetectedShortColumn,
+        ];
+
+        detectedShortQuestions.push(
+          assembleShortAnswerQuestion(entry.shortSpec.questionNumber, columns),
+        );
+      }
     }
   }
 
   detectedQuestions.sort((a, b) => a.questionNumber - b.questionNumber);
   detectedTfQuestions.sort((a, b) => a.questionNumber - b.questionNumber);
+  detectedShortQuestions.sort((a, b) => a.questionNumber - b.questionNumber);
 
   const mcqAmbiguousCount = detectedQuestions.filter((q) => q.status === 'ambiguous').length;
   const tfAmbiguousSubCount = detectedTfQuestions.reduce(
     (sum, q) => sum + q.subItems.filter((s) => s.status === 'ambiguous').length,
     0,
   );
-  const ambiguousCount = mcqAmbiguousCount + tfAmbiguousSubCount;
+  const shortAmbiguousCount = detectedShortQuestions.filter((q) => q.hasAmbiguous).length;
+  const ambiguousCount = mcqAmbiguousCount + tfAmbiguousSubCount + shortAmbiguousCount;
   const answeredCount =
     detectedQuestions.filter((q) => q.selectedIndex !== null).length +
-    detectedTfQuestions.filter((q) => q.answeredSubCount > 0).length;
+    detectedTfQuestions.filter((q) => q.answeredSubCount > 0).length +
+    detectedShortQuestions.filter((q) => q.value.trim().length > 0).length;
 
   return {
     imageWidth: w,
@@ -1469,6 +1718,7 @@ export function gradeOrientedOmrCanvas(params: {
     detectedLayoutQuestions: layout.effectiveQuestions,
     detectedMcqCount: layout.mcqCount,
     detectedTfCount: layout.tfCount,
+    detectedShortCount: layout.shortCount,
     detectedTfStatementCounts: layout.tfStatementCounts,
     detectedClusterCount: layout.clusters.length,
     localRefinementEnabled: enableLocalRefinement,
@@ -1476,6 +1726,7 @@ export function gradeOrientedOmrCanvas(params: {
     totalClusters: layout.clusters.length,
     questions: detectedQuestions,
     tfQuestions: detectedTfQuestions,
+    shortQuestions: detectedShortQuestions,
     ambiguousCount,
     answeredCount,
   };
@@ -1484,6 +1735,7 @@ export function gradeOrientedOmrCanvas(params: {
 interface CandidateLayoutSpec {
   mcqCount: number;
   tfCount: number;
+  shortCount?: number;
   tfStatementCounts?: number[];
 }
 
@@ -1500,8 +1752,12 @@ const CANDIDATE_LAYOUT_SPECS: CandidateLayoutSpec[] = [
   { mcqCount: 0, tfCount: 8 },
   { mcqCount: 0, tfCount: 12 },
   { mcqCount: 0, tfCount: 16 },
+  { mcqCount: 0, tfCount: 0, shortCount: 6 },
   { mcqCount: 0, tfCount: 4, tfStatementCounts: [10, 10, 10, 10] },
   { mcqCount: 12, tfCount: 4 },
+  { mcqCount: 12, tfCount: 2, shortCount: 4 },
+  { mcqCount: 12, tfCount: 4, shortCount: 6 },
+  { mcqCount: 18, tfCount: 4, shortCount: 6 },
   { mcqCount: 12, tfCount: 4, tfStatementCounts: [10, 10, 10, 10] },
   { mcqCount: 16, tfCount: 6 },
   { mcqCount: 18, tfCount: 4 },
@@ -1511,7 +1767,7 @@ const CANDIDATE_LAYOUT_SPECS: CandidateLayoutSpec[] = [
 ];
 
 /**
- * When QR is missing/unreadable, evaluates candidate layouts (MCQ, True/False, and Mixed presets)
+ * When QR is missing/unreadable, evaluates candidate layouts (MCQ, True/False, Short Answer, and Mixed presets)
  * against the detected 4 outer corners by counting matching small cluster fiducials + bubble evidence
  * and outer aspect ratio consistency.
  */
@@ -1526,13 +1782,14 @@ function inferQuestionCountFromMarkers(
   const avgH = (dist(corners.tl, corners.bl) + dist(corners.tr, corners.br)) / 2;
   const quadAspect = avgW / Math.max(1, avgH);
 
-  let bestSpec: CandidateLayoutSpec = { mcqCount: fallbackCount, tfCount: 0 };
+  let bestSpec: CandidateLayoutSpec = { mcqCount: fallbackCount, tfCount: 0, shortCount: 0 };
   let bestScore = -Infinity;
 
   for (const spec of CANDIDATE_LAYOUT_SPECS) {
     const layoutN = computeOmrLayout({
       mcqCount: spec.mcqCount,
       tfCount: spec.tfCount,
+      shortCount: spec.shortCount ?? 0,
       tfStatementCounts: spec.tfStatementCounts,
     });
     const homography = solveHomography(
@@ -1599,7 +1856,7 @@ function inferQuestionCountFromMarkers(
           }
           if (clusterDarkSum > 0.16) activeBubbleClusters++;
         }
-      } else {
+      } else if (cluster.kind === 'true_false') {
         const tf0 = cluster.tfQuestions[0];
         const subA = tf0?.subItems[0];
         const subLast = tf0?.subItems[tf0.subItems.length - 1];
@@ -1612,6 +1869,25 @@ function inferQuestionCountFromMarkers(
               const core = sampleBubbleCore(gray, w, h, p, rPx * 0.6, 235, 160);
               clusterDarkSum += core.rawDark;
             }
+          }
+          if (clusterDarkSum > 0.08) activeBubbleClusters++;
+        }
+      } else {
+        const sa0 = cluster.shortQuestions[0];
+        const col0 = sa0?.columns[0];
+        const col3 = sa0?.columns[3];
+        if (col0 && col3) {
+          let clusterDarkSum = 0;
+          const rPx = col0.bubbles[0].r * avgPx;
+          for (const sampleBubble of [
+            col0.bubbles[0],
+            col0.bubbles[col0.bubbles.length - 1],
+            col3.bubbles[0],
+            col3.bubbles[col3.bubbles.length - 1],
+          ].filter(Boolean)) {
+            const p = applyHomography(homography, { x: sampleBubble.cx, y: sampleBubble.cy });
+            const core = sampleBubbleCore(gray, w, h, p, rPx * 0.6, 235, 160);
+            clusterDarkSum += core.rawDark;
           }
           if (clusterDarkSum > 0.08) activeBubbleClusters++;
         }
@@ -1649,6 +1925,7 @@ export function runFullOmrScan(params: {
   knownTotalQuestions?: number;
   knownMcqCount?: number;
   knownTfCount?: number;
+  knownShortCount?: number;
   knownTfStatementCounts?: number[];
   enableLocalRefinement?: boolean;
 }): OmrScanResult {
@@ -1658,6 +1935,7 @@ export function runFullOmrScan(params: {
     knownTotalQuestions,
     knownMcqCount,
     knownTfCount,
+    knownShortCount,
     knownTfStatementCounts,
     enableLocalRefinement = false,
   } = params;
@@ -1715,10 +1993,12 @@ export function runFullOmrScan(params: {
     qrInfo?.payload !== undefined &&
     (qrInfo.payload.mcqCount !== undefined ||
       qrInfo.payload.tfCount !== undefined ||
+      qrInfo.payload.shortCount !== undefined ||
       (qrInfo.payload.tfStatementCounts && qrInfo.payload.tfStatementCounts.length > 0));
   const hasKnownSplit =
     knownMcqCount !== undefined ||
     knownTfCount !== undefined ||
+    knownShortCount !== undefined ||
     (knownTfStatementCounts !== undefined && knownTfStatementCounts.length > 0);
   const explicitCount = qrInfo?.payload.totalQuestions || knownTotalQuestions;
 
@@ -1731,15 +2011,19 @@ export function runFullOmrScan(params: {
         totalQuestions: qrInfo?.payload.totalQuestions,
         mcqCount: qrInfo?.payload.mcqCount,
         tfCount: qrInfo?.payload.tfCount,
+        shortCount: qrInfo?.payload.shortCount,
         tfStatementCounts: qrInfo?.payload.tfStatementCounts ?? knownTfStatementCounts,
       })
     : hasKnownSplit
       ? computeOmrLayout({
           totalQuestions:
             knownTotalQuestions ??
-            (knownMcqCount ?? 0) + (knownTfCount ?? knownTfStatementCounts?.length ?? 0),
+            (knownMcqCount ?? 0) +
+              (knownTfCount ?? knownTfStatementCounts?.length ?? 0) +
+              (knownShortCount ?? 0),
           mcqCount: knownMcqCount,
           tfCount: knownTfCount,
+          shortCount: knownShortCount,
           tfStatementCounts: knownTfStatementCounts,
         })
       : explicitCount
@@ -1748,7 +2032,7 @@ export function runFullOmrScan(params: {
 
   const tier1Layout = computeOmrLayout(30);
   const tier2Layout = computeOmrLayout(60);
-  const mixedLayout = computeOmrLayout({ mcqCount: 24, tfCount: 4 });
+  const mixedLayout = computeOmrLayout({ mcqCount: 12, tfCount: 4, shortCount: 6 });
 
   const targetAspects = explicitLayout
     ? [getLayoutAspect(explicitLayout)]
@@ -1770,6 +2054,7 @@ export function runFullOmrScan(params: {
     ? {
         mcqCount: explicitLayout.mcqCount,
         tfCount: explicitLayout.tfCount,
+        shortCount: explicitLayout.shortCount,
         tfStatementCounts: explicitLayout.tfStatementCounts,
       }
     : inferQuestionCountFromMarkers(gray, w, h, corners, fallbackTotalQuestions);
@@ -1777,9 +2062,10 @@ export function runFullOmrScan(params: {
   return gradeOrientedOmrCanvas({
     orientedCanvas,
     corners,
-    totalQuestions: resolvedSpec.mcqCount + resolvedSpec.tfCount,
+    totalQuestions: resolvedSpec.mcqCount + resolvedSpec.tfCount + (resolvedSpec.shortCount ?? 0),
     mcqCount: resolvedSpec.mcqCount,
     tfCount: resolvedSpec.tfCount,
+    shortCount: resolvedSpec.shortCount ?? 0,
     tfStatementCounts: resolvedSpec.tfStatementCounts,
     qrPayload: qrInfo?.payload ?? null,
     rotationAppliedDeg: rotationDeg,

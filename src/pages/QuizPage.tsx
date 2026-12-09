@@ -35,7 +35,12 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
-import { OMR_MAX_QUESTIONS, OMR_MAX_TF_QUESTIONS } from '../lib/omrSpec';
+import {
+  getOmrShortAnswerWarnings,
+  OMR_MAX_QUESTIONS,
+  OMR_MAX_SHORT_QUESTIONS,
+  OMR_MAX_TF_QUESTIONS,
+} from '../lib/omrSpec';
 import { invalidateCache, loadSWR } from '../lib/cache';
 import {
   BOOKMARKS_CHANGED_EVENT,
@@ -1037,6 +1042,10 @@ export const QuizPage: React.FC = () => {
     () => rawQuestions.filter((q) => isTrueFalseQuestion(q)).length,
     [rawQuestions],
   );
+  const rawShortCount = useMemo(
+    () => rawQuestions.filter((q) => isShortAnswerQuestion(q)).length,
+    [rawQuestions],
+  );
   const printPartPoints = useMemo(
     () => computePartScalePointsFromQuestions(rawQuestions),
     [rawQuestions],
@@ -1047,12 +1056,17 @@ export const QuizPage: React.FC = () => {
   );
   const omrMcqCount = Math.min(rawMcqCount, OMR_MAX_QUESTIONS);
   const omrTfCount = Math.min(rawTfCount, OMR_MAX_TF_QUESTIONS);
+  const omrShortCount = Math.min(rawShortCount, OMR_MAX_SHORT_QUESTIONS);
   const omrTfStatementCounts = useMemo(
     () =>
       printOrderedQuestions
         .filter((q) => isTrueFalseQuestion(q))
         .slice(0, OMR_MAX_TF_QUESTIONS)
         .map((q) => Math.max(2, Math.min(10, q.options.length))),
+    [printOrderedQuestions],
+  );
+  const omrShortWarnings = useMemo(
+    () => getOmrShortAnswerWarnings(printOrderedQuestions),
     [printOrderedQuestions],
   );
   const activePrintPartsCount =
@@ -1262,9 +1276,10 @@ export const QuizPage: React.FC = () => {
         const omrUrl = await generateOmrQrDataUrl({
           quizId: quiz.id,
           shareCode: quiz.share_code,
-          totalQuestions: omrMcqCount + omrTfCount,
+          totalQuestions: omrMcqCount + omrTfCount + omrShortCount,
           mcqCount: omrMcqCount,
           tfCount: omrTfCount,
+          shortCount: omrShortCount,
           tfStatementCounts: omrTfStatementCounts,
         });
         setOmrQrDataUrl(omrUrl);
@@ -1570,13 +1585,24 @@ export const QuizPage: React.FC = () => {
                       </span>
                       <span className="text-[11px] text-slate-500 dark:text-slate-400">
                         In riêng phiếu tô trắc nghiệm gắn QR đề để quét chấm điểm
-                        {hasShortAnswerQuestions
-                          ? ' (Pha 1 chỉ chấm Phần I & II; Phần III sẽ hỗ trợ ở Pha 2)'
-                          : omrMcqCount + omrTfCount < rawQuestions.length
-                            ? ` (tối đa ${OMR_MAX_QUESTIONS} MCQ + ${OMR_MAX_TF_QUESTIONS} Đ/S)`
-                            : ''}
+                        {omrMcqCount + omrTfCount + omrShortCount < rawQuestions.length
+                          ? ` (tối đa ${OMR_MAX_QUESTIONS} MCQ + ${OMR_MAX_TF_QUESTIONS} Đ/S + ${OMR_MAX_SHORT_QUESTIONS} TLN)`
+                          : ''}
                       </span>
                     </button>
+                    {omrShortWarnings.length > 0 && (
+                      <div className="mt-2 rounded-xl border border-amber-300/80 bg-amber-50 px-3 py-2 text-[10.5px] leading-relaxed text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200">
+                        <strong className="inline-flex items-center gap-1">
+                          <AlertTriangle className="h-3 w-3 shrink-0 text-amber-600 dark:text-amber-400" />
+                          Lưu ý Phần III OMR ({omrShortWarnings.length} câu):
+                        </strong>{' '}
+                        {omrShortWarnings
+                          .slice(0, 3)
+                          .map((w) => `Câu ${w.questionNumber} (${w.canonicalAnswer})`)
+                          .join(', ')}
+                        {omrShortWarnings.length > 3 ? '…' : ''} vượt quá 4 ký tự hoặc chứa ký tự ngoài {'{0..9, -, ,}'}.
+                      </div>
+                    )}
                     <div className="mt-2 rounded-xl bg-slate-50 px-3 py-2 text-[10px] leading-relaxed text-slate-500 dark:bg-slate-950 dark:text-slate-400">
                       Mẹo: Bỏ chọn <strong>Headers and footers</strong> trong hộp thoại in trình duyệt để PDF không dính link URL.
                     </div>
@@ -2149,9 +2175,10 @@ export const QuizPage: React.FC = () => {
         >
           <OmrAnswerSheet
             quiz={quiz}
-            totalQuestions={omrMcqCount + omrTfCount}
+            totalQuestions={omrMcqCount + omrTfCount + omrShortCount}
             mcqCount={omrMcqCount}
             tfCount={omrTfCount}
+            shortCount={omrShortCount}
             tfStatementCounts={omrTfStatementCounts}
             qrDataUrl={omrQrDataUrl}
             schoolLabel={printSchoolLabel}
