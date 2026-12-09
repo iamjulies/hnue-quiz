@@ -537,7 +537,9 @@ function getProfilePromptSection(
       return [
         'ĐẶC THÙ TÂM LÍ HỌC / GIÁO DỤC HỌC / PPDH (BẮT BUỘC):',
         '- Ưu tiên xen kẽ các câu hỏi tình huống sư phạm thực tế trên lớp học, giao tiếp sư phạm, thiết kế hoạt động dạy học và đánh giá năng lực học sinh theo hướng đổi mới dạy học (CT GDPT 2018).',
+        '- Với câu hỏi xác định khái niệm, quy luật, đặc điểm, nguyên tắc hoặc kĩ năng: 4 phương án chỉ nêu ngắn gọn tên khái niệm/kĩ năng ngang tầm trừu tượng với 3 phương án nhiễu; CẤM TUYỆT ĐỐI chêm chú thích, định nghĩa hay liên hệ trong ngoặc đơn (...) hoặc vế phụ vào riêng đáp án đúng.',
         '- Phương án nhiễu phản ánh các hướng xử lý sư phạm chưa tối ưu hoặc nhầm lẫn khái niệm tâm lí/phương pháp dạy học; giữ "passage" cho tình huống chung nhiều câu hỏi nếu cần.',
+        '- TUYỆT ĐỐI KHÔNG hỏi số liệu điều tra/khảo sát thực nghiệm minh họa vụn vặt trong giáo trình (VD: số lượng mẫu khảo sát "615 học sinh...", tên địa phương khảo sát hay tỷ lệ % điều tra cục bộ); chỉ khai thác bản chất tâm lí, quy luật, nguyên tắc, kĩ năng và vận dụng sư phạm.',
       ];
     case 'general':
     default:
@@ -782,18 +784,20 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
     profile === 'english'
       ? [
           'QUY TẮC CỐT LÕI CHỐNG ĐOÁN MÒ & CHUẨN ĐỀ TIẾNG ANH (BẮT BUỘC):',
-          '- Cả 4 options phải có độ dài, từ loại và cấu trúc ngữ pháp tương đương nhau (chênh lệch ≤ 20–30%); không nhồi giải thích vào đáp án đúng.',
+          '- Cả 4 options phải có độ dài, từ loại và cấu trúc ngữ pháp tương đương nhau (chênh lệch ≤ 20–30%).',
+          '- CẤM TUYỆT ĐỐI chêm chú thích, định nghĩa, dịch nghĩa hay giải thích trong ngoặc đơn (...) hoặc vế phụ vào riêng đáp án đúng; toàn bộ phần giải thích/dẫn chứng phải đẩy 100% xuống trường "explanation".',
           '- CẤM TUYỆT ĐỐI phương án gộp/phụ thuộc thứ tự ("All of the above", "None of the above", "Both A and B"); không lạm dụng từ tuyệt đối ("always", "never", "all", "only") làm dấu hiệu nhận biết phương án nhiễu.',
           '- KHÔNG copy nguyên văn cụm từ khóa trong câu dẫn/đoạn văn vào riêng đáp án đúng; hãy diễn đạt lại (paraphrase) đúng nghĩa tương đương ở trình độ B1.',
           '- Phân bố ngẫu nhiên "correct_index" đều giữa 0, 1, 2, 3; KHÔNG ghi tiền tố "A. ", "B. ", "C. ", "D. " trong "options"; giải thích ngắn gọn bằng tiếng Việt trong "explanation".',
           '- TRÌNH BÀY CÂU HỎI NHIỀU Ý (BẮT BUỘC): Nếu câu hỏi có nhiều ý/phát biểu (1)–(4), a)–d) hoặc nhiều dữ kiện/công thức, dùng \\n\\n tách riêng câu dẫn, đặt MỖI ý hoặc công thức trên một dòng riêng (dùng \\n), và tách câu hỏi chốt xuống dòng cuối.',
-          '- KHÔNG chèn thẻ trích dẫn nguồn dạng [cite...], [cite_start], [cite_end] vào câu hỏi, đoạn văn, phương án hay giải thích.',
+          '- KHÔNG chèn thẻ trích dẫn nguồn dạng [cite...], [cite_start], [cite_end] và CẤM dùng cụm tự quy chiếu tài liệu ("according to the uploaded material", "in the textbook survey...") vào câu hỏi.',
         ]
       : [
           ...(resolvedFormat.mcqCount > 0
             ? [
                 'QUY TẮC CỐT LÕI CHO CÂU 4 LỰA CHỌN ("question_type": "mcq"):',
-                '- Cả 4 phương án A, B, C, D phải có độ dài, văn phong và cấu trúc tương đương nhau (chênh lệch ≤ 20–30%); không nhồi lời giải thích hay mệnh đề phụ chứng minh vào đáp án đúng.',
+                '- Cả 4 phương án A, B, C, D phải có độ dài, văn phong và mức độ trừu tượng/cụ thể tương đương nhau (chênh lệch ≤ 20–30%).',
+                '- CẤM TUYỆT ĐỐI BỆNH "THÈM GIẢI THÍCH" TRONG ĐÁP ÁN ĐÚNG: TUYỆT ĐỐI KHÔNG chêm cụm từ giải thích, định nghĩa, diễn giải, ví dụ minh họa hay gợi ý trong ngoặc đơn (...) hoặc vế phụ nối thêm vào riêng đáp án đúng (VD SAI: "Tính lịch sử (quan điểm phát triển)", "Kĩ năng đối đầu (đưa phản hồi và đối đầu trực tiếp)"). Các phương án trả lời chỉ nêu ngắn gọn tên khái niệm, quy luật, đặc điểm, nguyên tắc hoặc kĩ năng ngang tầm trừu tượng với 3 phương án nhiễu; 100% phần diễn giải/liên hệ với tình huống PHẢI đẩy xuống trường "explanation".',
                 '- CẤM TUYỆT ĐỐI phương án gộp/phụ thuộc thứ tự ("Tất cả đều đúng", "Tất cả đều sai", "Cả A và B đều đúng"); không lạm dụng từ tuyệt đối ("luôn luôn", "tất cả", "duy nhất", "không bao giờ"); không copy nguyên văn cụm từ khóa ở câu dẫn vào riêng đáp án đúng.',
                 '- Câu hỏi có ≥ 2 vế/yếu tố ưu tiên thiết kế 4 phương án đối xứng 2x2 (VD: tăng–tăng, tăng–giảm, giảm–tăng, giảm–giảm). Câu tính toán giữ cùng định dạng/đơn vị/số chữ số thập phân ở cả 4 phương án.',
                 '- TRÌNH BÀY CÂU HỎI NHIỀU Ý / NHIỀU CÔNG THỨC (BẮT BUỘC): Với câu hỏi có nhiều phát biểu (1)–(4) hoặc nhiều công thức/phương trình, dùng \\n\\n tách riêng câu dẫn, đặt MỖI ý trên một dòng riêng (dùng \\n), và tách câu hỏi chốt xuống dòng cuối.',
@@ -813,7 +817,7 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
           ...(resolvedFormat.shortAnswerCount > 0
             ? getShortAnswerGdptRules(isMatrixCourse)
             : []),
-          '- KHÔNG chèn thẻ trích dẫn nguồn dạng [cite...], [cite_start], [cite_end] vào câu hỏi, đoạn văn, phương án hay giải thích.',
+          '- CẤM dùng cụm tự quy chiếu tài liệu ("được trình bày trong tài liệu", "theo bảng/mục trong tài liệu", "theo khảo sát nêu trong sách"...) và KHÔNG chèn thẻ trích dẫn nguồn dạng [cite...], [cite_start], [cite_end]; mọi câu hỏi phải đứng độc lập, tự nhiên như đề thi thật.',
         ];
 
   const mixedPartDescriptions: string[] = [];
@@ -856,7 +860,7 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
     params.topic ? `Chủ đề trọng tâm: ${params.topic}.` : '',
     buildDifficultyPromptLine(params.difficulty, effectiveCount),
     hasSourceMaterial
-      ? 'BÁM SÁT TÀI LIỆU (BẮT BUỘC): Bám sát tuyệt đối nội dung trong tệp đính kèm/văn bản được cung cấp; ưu tiên số liệu, định nghĩa, định lý và lập luận trong tài liệu, không bịa kiến thức ngoài luồng.'
+      ? 'BÁM SÁT TÀI LIỆU (BẮT BUỘC): Bám sát nội dung trong tệp đính kèm/văn bản được cung cấp; chỉ khai thác kiến thức cốt lõi, khái niệm, quy luật, nguyên tắc, định lý, phương pháp, kĩ năng và vận dụng tình huống (không bịa kiến thức ngoài luồng). CẤM TUYỆT ĐỐI hỏi các chi tiết thống kê/khảo sát thực nghiệm minh họa vụn vặt trong giáo trình (như cỡ mẫu khảo sát "615 học sinh tại Hà Nội, Nam Định...", địa bàn khảo sát hay tỷ lệ % điều tra cục bộ — trừ khi là bài toán/bảng số liệu tính toán thực thụ). CẤM dùng cụm tự quy chiếu tài liệu trong câu hỏi như "được trình bày trong tài liệu", "theo bảng/mục trong tài liệu", "theo khảo sát nêu trong sách"; mọi câu hỏi phải đứng độc lập, tự nhiên như đề thi thật.'
       : '',
     ...getProfilePromptSection(
       profile,
@@ -1080,7 +1084,7 @@ export function buildStudyNoteInstruction(params: GenerateStudyNoteParams): stri
     'Hãy biên soạn bản TÓM TẮT LÝ THUYẾT & CÔNG THỨC TRỌNG TÂM cô đọng, chuẩn sư phạm đại học, tối ưu để sinh viên ôn thi trắc nghiệm nhanh và chính xác.',
     params.topic ? `Chủ đề / Chương trọng tâm: ${params.topic}.` : '',
     hasSourceMaterial
-      ? 'BÁM SÁT TÀI LIỆU (BẮT BUỘC): Tổng hợp trung thực và đầy đủ từ tệp đính kèm/nội dung được cung cấp; ưu tiên số liệu, định nghĩa, định lý, phản ứng và lập luận cốt lõi trong tài liệu.'
+      ? 'BÁM SÁT TÀI LIỆU (BẮT BUỘC): Tổng hợp trung thực và đầy đủ từ tệp đính kèm/nội dung được cung cấp; ưu tiên kiến thức cốt lõi, định nghĩa, định lý, công thức, phản ứng, bảng số liệu bài tập và lập luận trong tài liệu (tránh sa đà trích dẫn cỡ mẫu khảo sát minh họa vụn vặt).'
       : '',
     ...getStudyNoteProfileSection(profile, courseLabel),
     'YÊU CẦU CẤU TRÚC & ĐỊNH DẠNG (BẮT BUỘC):',
