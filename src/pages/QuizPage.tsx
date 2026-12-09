@@ -56,10 +56,14 @@ import {
   createEmptyTrueFalseSelection,
   evaluateQuestionResult,
   formatPoints,
+  formatShortAnswerKey,
   formatTrueFalseKeySummary,
+  getNormalizedShortAnswers,
   getNormalizedTrueFalseAnswers,
   getTrueFalseSubLabel,
   isEducationPsychCourseContext,
+  isMcqQuestion,
+  isShortAnswerQuestion,
   isTrueFalseQuestion,
   normalizeTrueFalseSelection,
   orderQuestionsByPartAndShuffle,
@@ -168,6 +172,8 @@ interface QuizDraft {
   answers: Record<string, number>;
   tfAnswers?: Record<string, TrueFalseSelectionTuple>;
   checkedTfIds?: string[];
+  shortAnswers?: Record<string, string>;
+  checkedShortIds?: string[];
   flagged: Record<string, boolean>;
   secondsLeft: number;
   elapsedSeconds: number;
@@ -331,6 +337,8 @@ export const QuizPage: React.FC = () => {
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [tfAnswers, setTfAnswers] = useState<Record<string, TrueFalseSelectionTuple>>({});
   const [checkedTfMap, setCheckedTfMap] = useState<Record<string, boolean>>({});
+  const [shortAnswers, setShortAnswers] = useState<Record<string, string>>({});
+  const [checkedShortMap, setCheckedShortMap] = useState<Record<string, boolean>>({});
   const [flagged, setFlagged] = useState<Record<string, boolean>>({});
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
@@ -590,6 +598,8 @@ export const QuizPage: React.FC = () => {
       answers,
       tfAnswers,
       checkedTfIds: Object.keys(checkedTfMap).filter((id) => checkedTfMap[id]),
+      shortAnswers,
+      checkedShortIds: Object.keys(checkedShortMap).filter((id) => checkedShortMap[id]),
       flagged,
       secondsLeft,
       elapsedSeconds,
@@ -605,6 +615,8 @@ export const QuizPage: React.FC = () => {
     answers,
     tfAnswers,
     checkedTfMap,
+    shortAnswers,
+    checkedShortMap,
     flagged,
     secondsLeft,
     elapsedSeconds,
@@ -660,6 +672,10 @@ export const QuizPage: React.FC = () => {
       questionOrders: sessionQuestions.map((q) => ({ id: q.id, optionOrder: q.optionOrder })),
       currentIndex,
       answers,
+      tfAnswers,
+      checkedTfIds: Object.keys(checkedTfMap).filter((id) => checkedTfMap[id]),
+      shortAnswers,
+      checkedShortIds: Object.keys(checkedShortMap).filter((id) => checkedShortMap[id]),
       flagged,
       secondsLeft,
       elapsedSeconds,
@@ -680,7 +696,7 @@ export const QuizPage: React.FC = () => {
       const base = byId.get(item.id);
       if (!base) continue;
       const validOrder =
-        !isTrueFalseQuestion(base) &&
+        isMcqQuestion(base) &&
         Array.isArray(item.optionOrder) &&
         item.optionOrder.length === base.options.length
           ? item.optionOrder
@@ -710,6 +726,12 @@ export const QuizPage: React.FC = () => {
       restoredChecked[qid] = true;
     }
     setCheckedTfMap(restoredChecked);
+    setShortAnswers(pendingDraft.shortAnswers || {});
+    const restoredShortChecked: Record<string, boolean> = {};
+    for (const qid of pendingDraft.checkedShortIds || []) {
+      restoredShortChecked[qid] = true;
+    }
+    setCheckedShortMap(restoredShortChecked);
     setFlagged(pendingDraft.flagged || {});
     setSecondsLeft(pendingDraft.secondsLeft ?? (quiz?.time_limit_minutes || 20) * 60);
     setElapsedSeconds(pendingDraft.elapsedSeconds || 0);
@@ -757,7 +779,7 @@ export const QuizPage: React.FC = () => {
       return {
         ...q,
         optionOrder:
-          !isTrueFalseQuestion(q) && quiz.shuffle_options ? shuffleArray(indices) : indices,
+          isMcqQuestion(q) && quiz.shuffle_options ? shuffleArray(indices) : indices,
       };
     });
 
@@ -767,6 +789,8 @@ export const QuizPage: React.FC = () => {
     setAnswers({});
     setTfAnswers({});
     setCheckedTfMap({});
+    setShortAnswers({});
+    setCheckedShortMap({});
     setFlagged({});
     setElapsedSeconds(0);
     setTabSwitchCount(0);
@@ -816,6 +840,17 @@ export const QuizPage: React.FC = () => {
     setCheckedTfMap((prev) => ({ ...prev, [questionId]: true }));
   };
 
+  const handleChangeShortAnswer = (questionId: string, val: string) => {
+    if (phase !== 'running') return;
+    if (mode === 'study' && checkedShortMap[questionId]) return;
+    setShortAnswers((prev) => ({ ...prev, [questionId]: val }));
+  };
+
+  const handleCheckShortAnswerQuestion = (questionId: string) => {
+    if (phase !== 'running') return;
+    setCheckedShortMap((prev) => ({ ...prev, [questionId]: true }));
+  };
+
   // Keyboard shortcuts during quiz session: 1-4 / A-D select option, ArrowLeft/ArrowRight navigate
   useEffect(() => {
     if (phase !== 'running' || showSubmitConfirm || sessionQuestions.length === 0) return;
@@ -836,7 +871,7 @@ export const QuizPage: React.FC = () => {
       const activeQuestion = sessionQuestions[currentIndex];
       if (!activeQuestion) return;
 
-      if (!isTrueFalseQuestion(activeQuestion)) {
+      if (isMcqQuestion(activeQuestion)) {
         const keyLower = e.key.toLowerCase();
         let dispIdx = -1;
         if (keyLower >= '1' && keyLower <= '4') {
@@ -927,8 +962,9 @@ export const QuizPage: React.FC = () => {
     () =>
       summarizeSessionResults(sessionQuestions, answers, tfAnswers, {
         isEducationPsych: isEducationPsychQuiz,
+        shortAnswers,
       }),
-    [sessionQuestions, answers, tfAnswers, isEducationPsychQuiz],
+    [sessionQuestions, answers, tfAnswers, shortAnswers, isEducationPsychQuiz],
   );
   const sessionPartPoints = useMemo(
     () =>
@@ -936,8 +972,14 @@ export const QuizPage: React.FC = () => {
         scoreSummary.mcqCount,
         scoreSummary.tfCount,
         scoreSummary.tfTotalSubCount,
+        scoreSummary.shortAnswerCount,
       ),
-    [scoreSummary.mcqCount, scoreSummary.tfCount, scoreSummary.tfTotalSubCount],
+    [
+      scoreSummary.mcqCount,
+      scoreSummary.tfCount,
+      scoreSummary.tfTotalSubCount,
+      scoreSummary.shortAnswerCount,
+    ],
   );
 
   const correctCount = scoreSummary.fullCorrectCount;
@@ -954,7 +996,11 @@ export const QuizPage: React.FC = () => {
     [rawQuestions],
   );
   const hasMcqQuestions = useMemo(
-    () => rawQuestions.some((q) => !isTrueFalseQuestion(q)),
+    () => rawQuestions.some((q) => isMcqQuestion(q)),
+    [rawQuestions],
+  );
+  const hasShortAnswerQuestions = useMemo(
+    () => rawQuestions.some((q) => isShortAnswerQuestion(q)),
     [rawQuestions],
   );
   const usesLinearPrintTrueFalse = useMemo(
@@ -984,7 +1030,7 @@ export const QuizPage: React.FC = () => {
       : baseHint;
   }, [rawQuestions, usesLinearPrintTrueFalse]);
   const rawMcqCount = useMemo(
-    () => rawQuestions.filter((q) => !isTrueFalseQuestion(q)).length,
+    () => rawQuestions.filter((q) => isMcqQuestion(q)).length,
     [rawQuestions],
   );
   const rawTfCount = useMemo(
@@ -1009,7 +1055,11 @@ export const QuizPage: React.FC = () => {
         .map((q) => Math.max(2, Math.min(10, q.options.length))),
     [printOrderedQuestions],
   );
-  const isMixedPrintFormat = hasTrueFalseQuestions && hasMcqQuestions;
+  const activePrintPartsCount =
+    (hasMcqQuestions ? 1 : 0) +
+    (hasTrueFalseQuestions ? 1 : 0) +
+    (hasShortAnswerQuestions ? 1 : 0);
+  const isMixedPrintFormat = activePrintPartsCount >= 2;
 
   useEffect(() => {
     if (phase !== 'result' || scoreOutOf10 < 8.5) {
@@ -1057,17 +1107,20 @@ export const QuizPage: React.FC = () => {
               {
                 selectedIndex: answers[q.id] ?? null,
                 tfSelected: tfAnswers[q.id] ?? null,
+                shortAnswerText: shortAnswers[q.id] ?? null,
               },
               { isEducationPsych: isEducationPsychQuiz },
             );
             const isTf = isTrueFalseQuestion(q);
+            const isShort = isShortAnswerQuestion(q);
             return {
               attempt_id: attemptRow.id,
               question_id: q.id,
-              selected_index: isTf ? null : (answers[q.id] ?? null),
+              selected_index: isTf || isShort ? null : (answers[q.id] ?? null),
               tf_selected: isTf
                 ? normalizeTrueFalseSelection(tfAnswers[q.id], q.options.length)
                 : null,
+              short_answer_text: isShort ? (shortAnswers[q.id]?.trim() || null) : null,
               earned_ratio: evalRes.earnedRatio,
               is_correct: evalRes.isFullyCorrect,
             };
@@ -1083,6 +1136,7 @@ export const QuizPage: React.FC = () => {
                 {
                   selectedIndex: answers[q.id] ?? null,
                   tfSelected: tfAnswers[q.id] ?? null,
+                  shortAnswerText: shortAnswers[q.id] ?? null,
                 },
                 { isEducationPsych: isEducationPsychQuiz },
               );
@@ -1122,16 +1176,19 @@ export const QuizPage: React.FC = () => {
               {
                 selectedIndex: answers[q.id] ?? null,
                 tfSelected: tfAnswers[q.id] ?? null,
+                shortAnswerText: shortAnswers[q.id] ?? null,
               },
               { isEducationPsych: isEducationPsychQuiz },
             );
             const isTf = isTrueFalseQuestion(q);
+            const isShort = isShortAnswerQuestion(q);
             return {
               question_id: q.id,
-              selected_index: isTf ? null : (answers[q.id] ?? null),
+              selected_index: isTf || isShort ? null : (answers[q.id] ?? null),
               tf_selected: isTf
                 ? normalizeTrueFalseSelection(tfAnswers[q.id], q.options.length)
                 : null,
+              short_answer_text: isShort ? (shortAnswers[q.id]?.trim() || null) : null,
               earned_ratio: evalRes.earnedRatio,
               is_correct: evalRes.isFullyCorrect,
             };
@@ -1146,6 +1203,7 @@ export const QuizPage: React.FC = () => {
               {
                 selectedIndex: answers[q.id] ?? null,
                 tfSelected: tfAnswers[q.id] ?? null,
+                shortAnswerText: shortAnswers[q.id] ?? null,
               },
               { isEducationPsych: isEducationPsychQuiz },
             );
@@ -1314,7 +1372,17 @@ export const QuizPage: React.FC = () => {
 
   // ==================== LOBBY SCREEN ====================
   if (phase === 'lobby') {
-    const draftAnswered = pendingDraft ? Object.keys(pendingDraft.answers || {}).length : 0;
+    const draftAnswered = pendingDraft
+      ? new Set([
+          ...Object.keys(pendingDraft.answers || {}),
+          ...Object.entries(pendingDraft.tfAnswers || {})
+            .filter(([, vals]) => Array.isArray(vals) && vals.some((v) => v !== null))
+            .map(([id]) => id),
+          ...Object.entries(pendingDraft.shortAnswers || {})
+            .filter(([, val]) => Boolean(String(val ?? '').trim()))
+            .map(([id]) => id),
+        ]).size
+      : 0;
     const printSchoolLabel = 'HNUE QUIZ • ÔN THI CỘNG ĐỒNG';
 
     return (
@@ -1502,9 +1570,11 @@ export const QuizPage: React.FC = () => {
                       </span>
                       <span className="text-[11px] text-slate-500 dark:text-slate-400">
                         In riêng phiếu tô trắc nghiệm gắn QR đề để quét chấm điểm
-                        {omrMcqCount + omrTfCount < rawQuestions.length
-                          ? ` (tối đa ${OMR_MAX_QUESTIONS} MCQ + ${OMR_MAX_TF_QUESTIONS} Đ/S)`
-                          : ''}
+                        {hasShortAnswerQuestions
+                          ? ' (Pha 1 chỉ chấm Phần I & II; Phần III sẽ hỗ trợ ở Pha 2)'
+                          : omrMcqCount + omrTfCount < rawQuestions.length
+                            ? ` (tối đa ${OMR_MAX_QUESTIONS} MCQ + ${OMR_MAX_TF_QUESTIONS} Đ/S)`
+                            : ''}
                       </span>
                     </button>
                     <div className="mt-2 rounded-xl bg-slate-50 px-3 py-2 text-[10px] leading-relaxed text-slate-500 dark:bg-slate-950 dark:text-slate-400">
@@ -1765,9 +1835,14 @@ export const QuizPage: React.FC = () => {
         <div className="space-y-4">
           {printOrderedQuestions.map((q, idx) => {
             const isTf = isTrueFalseQuestion(q);
-            const prevIsTf = idx > 0 ? isTrueFalseQuestion(printOrderedQuestions[idx - 1]) : false;
-            const showPart1Header = isMixedPrintFormat && idx === 0 && !isTf;
+            const isShort = isShortAnswerQuestion(q);
+            const prevQ = idx > 0 ? printOrderedQuestions[idx - 1] : null;
+            const prevIsTf = prevQ ? isTrueFalseQuestion(prevQ) : false;
+            const prevIsShort = prevQ ? isShortAnswerQuestion(prevQ) : false;
+            const showPart1Header = isMixedPrintFormat && idx === 0 && !isTf && !isShort;
             const showPart2Header = hasTrueFalseQuestions && isTf && (idx === 0 || !prevIsTf);
+            const showPart3Header =
+              hasShortAnswerQuestions && isShort && (idx === 0 || !prevIsShort);
 
             const trimmedPassage = q.passage?.trim() || '';
             const prevPassage =
@@ -1784,8 +1859,9 @@ export const QuizPage: React.FC = () => {
             );
             const isLongPassage =
               showPassageHeader && !isShortOrMediumPassage(trimmedPassage);
-            const hasPartHeader = showPart1Header || showPart2Header;
+            const hasPartHeader = showPart1Header || showPart2Header || showPart3Header;
             const { showNumberLabel, cleanContent } = formatPrintQuestionContent(q.content);
+            const primaryShortPrintAns = isShort ? getNormalizedShortAnswers(q)[0] || '' : '';
 
             const partHeaderNode = hasPartHeader ? (
               <>
@@ -1797,6 +1873,11 @@ export const QuizPage: React.FC = () => {
                 {showPart2Header && (
                   <div className="cambridge-title mt-3 border-b border-black/40 pb-1 text-[11.5pt] font-bold uppercase print:break-after-avoid">
                     {isMixedPrintFormat ? 'PHẦN II. ' : ''}Câu trắc nghiệm đúng sai ({formatPoints(printPartPoints.part2Points)} điểm — {tfHeaderHint})
+                  </div>
+                )}
+                {showPart3Header && (
+                  <div className="cambridge-title mt-3 border-b border-black/40 pb-1 text-[11.5pt] font-bold uppercase print:break-after-avoid">
+                    {isMixedPrintFormat ? 'PHẦN III. ' : ''}Câu trắc nghiệm trả lời ngắn ({formatPoints(printPartPoints.part3Points)} điểm — điền số nguyên hoặc số thập phân, không ghi đơn vị)
                   </div>
                 )}
               </>
@@ -1914,7 +1995,25 @@ export const QuizPage: React.FC = () => {
             const questionNode = (
               <div className="print:break-inside-avoid">
                 {stemNode}
-                {isTf ? (
+                {isShort ? (
+                  <div className="mt-2 flex flex-wrap items-center gap-2 pl-4 text-[10.5pt]">
+                    <span className="cambridge-label font-bold">Đáp án:</span>
+                    <div className="inline-flex items-center gap-1" aria-hidden="true">
+                      {Array.from({ length: 4 }, (_, boxIdx) => (
+                        <span
+                          key={boxIdx}
+                          className="inline-block h-6 w-6 border border-black"
+                        />
+                      ))}
+                    </div>
+                    {primaryShortPrintAns.length > 4 && (
+                      <span
+                        aria-hidden="true"
+                        className="inline-block min-w-[72px] border-b border-dotted border-black pb-0.5"
+                      />
+                    )}
+                  </div>
+                ) : isTf ? (
                   <div className="mt-1.5 space-y-1.5 pl-4 text-[10.5pt]">
                     {q.options.map((opt, optIdx) => renderTfOptionRow(opt, optIdx))}
                   </div>
@@ -1995,7 +2094,9 @@ export const QuizPage: React.FC = () => {
                   <strong>Câu {idx + 1}:</strong>{' '}
                   {isTrueFalseQuestion(q)
                     ? formatTrueFalseKeySummary(q, true)
-                    : String.fromCharCode(65 + q.correct_index)}
+                    : isShortAnswerQuestion(q)
+                      ? formatShortAnswerKey(q, false)
+                      : String.fromCharCode(65 + q.correct_index)}
                 </div>
               ))}
             </div>
@@ -2003,6 +2104,7 @@ export const QuizPage: React.FC = () => {
             <div className="space-y-3">
               {printOrderedQuestions.map((q, idx) => {
                 const isTf = isTrueFalseQuestion(q);
+                const isShort = isShortAnswerQuestion(q);
                 return (
                   <div key={`exp-${q.id}`} className="print:break-inside-avoid">
                     <div>
@@ -2010,9 +2112,11 @@ export const QuizPage: React.FC = () => {
                         Câu {idx + 1} — Đáp án đúng:{' '}
                         {isTf
                           ? formatTrueFalseKeySummary(q, false)
-                          : `${String.fromCharCode(65 + q.correct_index)}.`}
+                          : isShort
+                            ? formatShortAnswerKey(q, true)
+                            : `${String.fromCharCode(65 + q.correct_index)}.`}
                       </strong>{' '}
-                      {!isTf && (
+                      {!isTf && !isShort && (
                         <MathChemRenderer
                           content={q.options[q.correct_index] || ''}
                           inline
@@ -2155,6 +2259,7 @@ export const QuizPage: React.FC = () => {
           {
             selectedIndex: answers[q.id] ?? null,
             tfSelected: tfAnswers[q.id] ?? null,
+            shortAnswerText: shortAnswers[q.id] ?? null,
           },
           { isEducationPsych: isEducationPsychQuiz },
         ).isFullyCorrect,
@@ -2211,23 +2316,39 @@ export const QuizPage: React.FC = () => {
             </div>
           </div>
 
-          {scoreSummary.hasTrueFalse && (
+          {(scoreSummary.hasTrueFalse || scoreSummary.hasShortAnswer) && (
             <p className="mt-3 text-xs font-medium text-slate-500 dark:text-slate-400">
               Tổng trọng số đạt{' '}
               <strong className="text-slate-800 dark:text-slate-200">
                 {scoreSummary.totalEarnedWeight}/{scoreSummary.totalMaxWeight}
-              </strong>{' '}
+              </strong>
               {scoreSummary.mcqCount > 0 && (
                 <>
+                  {' '}
                   • Phần I ({formatPoints(sessionPartPoints.part1Points)} điểm):{' '}
-                  {scoreSummary.mcqCorrectCount}/{scoreSummary.mcqCount} câu MCQ{' '}
+                  {scoreSummary.mcqCorrectCount}/{scoreSummary.mcqCount} câu MCQ
                 </>
               )}
-              •{' '}
-              {scoreSummary.mcqCount > 0
-                ? `Phần II (${formatPoints(sessionPartPoints.part2Points)} điểm)`
-                : `Phần Đúng/Sai (${formatPoints(sessionPartPoints.part2Points)} điểm)`}
-              : {scoreSummary.tfMatchedSubCount}/{scoreSummary.tfTotalSubCount} ý Đúng/Sai
+              {scoreSummary.tfCount > 0 && (
+                <>
+                  {' '}
+                  •{' '}
+                  {scoreSummary.mcqCount > 0 || scoreSummary.shortAnswerCount > 0
+                    ? `Phần II (${formatPoints(sessionPartPoints.part2Points)} điểm)`
+                    : `Phần Đúng/Sai (${formatPoints(sessionPartPoints.part2Points)} điểm)`}
+                  : {scoreSummary.tfMatchedSubCount}/{scoreSummary.tfTotalSubCount} ý Đúng/Sai
+                </>
+              )}
+              {scoreSummary.shortAnswerCount > 0 && (
+                <>
+                  {' '}
+                  •{' '}
+                  {scoreSummary.mcqCount > 0 || scoreSummary.tfCount > 0
+                    ? `Phần III (${formatPoints(sessionPartPoints.part3Points)} điểm)`
+                    : `Trả lời ngắn (${formatPoints(sessionPartPoints.part3Points)} điểm)`}
+                  : {scoreSummary.shortAnswerCorrectCount}/{scoreSummary.shortAnswerCount} câu
+                </>
+              )}
             </p>
           )}
 
@@ -2301,14 +2422,17 @@ export const QuizPage: React.FC = () => {
           </h2>
           {sessionQuestions.map((q, idx) => {
             const isTf = isTrueFalseQuestion(q);
+            const isShort = isShortAnswerQuestion(q);
             const selectedOrig = answers[q.id];
             const tfPicked = normalizeTrueFalseSelection(tfAnswers[q.id], q.options.length);
             const tfExpected = getNormalizedTrueFalseAnswers(q);
+            const shortEntered = shortAnswers[q.id] ?? '';
             const evalRes = evaluateQuestionResult(
               q,
               {
                 selectedIndex: selectedOrig ?? null,
                 tfSelected: tfPicked,
+                shortAnswerText: shortEntered,
               },
               { isEducationPsych: isEducationPsychQuiz },
             );
@@ -2366,6 +2490,11 @@ export const QuizPage: React.FC = () => {
                         Đúng/Sai ({evalRes.totalSubCount} ý)
                       </span>
                     )}
+                    {isShort && (
+                      <span className="rounded-lg bg-sky-50 px-2 py-0.5 text-[11px] font-bold text-sky-700 dark:bg-sky-950/50 dark:text-sky-300">
+                        Trả lời ngắn
+                      </span>
+                    )}
                     <DifficultyBadge difficulty={q.difficulty} compact />
                   </div>
                   <div className="flex items-center gap-2">
@@ -2382,9 +2511,13 @@ export const QuizPage: React.FC = () => {
                         ? `Đúng ${evalRes.matchedSubCount}/${evalRes.totalSubCount} ý • ${evalRes.earnedWeight}/${evalRes.maxWeight} trọng số (${Math.round(evalRes.earnedRatio * 100)}%)`
                         : isCorrect
                           ? 'Chính xác'
-                          : selectedOrig === undefined
-                            ? 'Bỏ trống'
-                            : 'Chưa đúng'}
+                          : isShort
+                            ? shortEntered.trim()
+                              ? 'Chưa đúng'
+                              : 'Bỏ trống'
+                            : selectedOrig === undefined
+                              ? 'Bỏ trống'
+                              : 'Chưa đúng'}
                     </span>
                     {user && (
                       <button
@@ -2407,7 +2540,32 @@ export const QuizPage: React.FC = () => {
                   <MathChemRenderer content={q.content} />
                 </div>
 
-                {isTf ? (
+                {isShort ? (
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <div
+                      className={`rounded-xl border p-3.5 text-sm ${
+                        isCorrect
+                          ? 'border-emerald-400 bg-emerald-50/80 text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950/35 dark:text-emerald-100'
+                          : 'border-rose-300 bg-rose-50/70 text-rose-950 dark:border-rose-800 dark:bg-rose-950/30 dark:text-rose-100'
+                      }`}
+                    >
+                      <div className="text-[11px] font-bold uppercase tracking-wide opacity-75">
+                        Bạn đã nhập
+                      </div>
+                      <div className="mt-1 font-mono text-base font-extrabold tabular-nums">
+                        {shortEntered.trim() || 'Bỏ trống'}
+                      </div>
+                    </div>
+                    <div className="rounded-xl border border-emerald-400 bg-emerald-50/80 p-3.5 text-sm text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950/35 dark:text-emerald-100">
+                      <div className="text-[11px] font-bold uppercase tracking-wide opacity-75">
+                        Đáp án chuẩn
+                      </div>
+                      <div className="mt-1 font-mono text-base font-extrabold tabular-nums">
+                        {formatShortAnswerKey(q, true)}
+                      </div>
+                    </div>
+                  </div>
+                ) : isTf ? (
                   <div className="space-y-2">
                     {q.options.map((opt, subIdx) => {
                       const expectedVal = tfExpected[subIdx];
@@ -2490,25 +2648,35 @@ export const QuizPage: React.FC = () => {
   // ==================== RUNNING QUIZ SCREEN ====================
   const activeQ = sessionQuestions[currentIndex];
   const activeIsTf = isTrueFalseQuestion(activeQ);
+  const activeIsShort = isShortAnswerQuestion(activeQ);
   const selectedOrig = answers[activeQ.id];
   const activeTfPicked = normalizeTrueFalseSelection(tfAnswers[activeQ.id], activeQ.options.length);
   const activeTfExpected = getNormalizedTrueFalseAnswers(activeQ);
+  const activeShortText = shortAnswers[activeQ.id] ?? '';
   const activeEval = evaluateQuestionResult(
     activeQ,
     {
       selectedIndex: selectedOrig ?? null,
       tfSelected: activeTfPicked,
+      shortAnswerText: activeShortText,
     },
     { isEducationPsych: isEducationPsychQuiz },
   );
   const showInstantFeedback = activeIsTf
     ? mode === 'study' && Boolean(checkedTfMap[activeQ.id])
-    : mode === 'study' && selectedOrig !== undefined;
+    : activeIsShort
+      ? mode === 'study' && Boolean(checkedShortMap[activeQ.id])
+      : mode === 'study' && selectedOrig !== undefined;
 
-  const isQuestionComplete = (q: PreparedQuestion) =>
-    isTrueFalseQuestion(q)
-      ? normalizeTrueFalseSelection(tfAnswers[q.id], q.options.length).every((v) => v !== null)
-      : answers[q.id] !== undefined;
+  const isQuestionComplete = (q: PreparedQuestion) => {
+    if (isTrueFalseQuestion(q)) {
+      return normalizeTrueFalseSelection(tfAnswers[q.id], q.options.length).every((v) => v !== null);
+    }
+    if (isShortAnswerQuestion(q)) {
+      return Boolean((shortAnswers[q.id] ?? '').trim());
+    }
+    return answers[q.id] !== undefined;
+  };
 
   const answeredCount = sessionQuestions.filter(isQuestionComplete).length;
   const unansweredCount = sessionQuestions.length - answeredCount;
@@ -2536,23 +2704,29 @@ export const QuizPage: React.FC = () => {
                 <span className="cambridge-label rounded-lg bg-indigo-50 px-3 py-1 text-xs font-extrabold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
                   Câu {currentIndex + 1} / {sessionQuestions.length}
                 </span>
-                {scoreSummary.mcqCount > 0 && scoreSummary.tfCount > 0 ? (
+                {[scoreSummary.mcqCount > 0, scoreSummary.tfCount > 0, scoreSummary.shortAnswerCount > 0].filter(Boolean).length >= 2 ? (
                   activeIsTf ? (
                     <span className="rounded-lg bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
                       Phần II ({formatPoints(sessionPartPoints.part2Points)} điểm • Đ/S {activeEval.totalSubCount} ý)
                     </span>
-                  ) : (
+                  ) : activeIsShort ? (
                     <span className="rounded-lg bg-sky-50 px-2.5 py-1 text-[11px] font-bold text-sky-700 dark:bg-sky-950/50 dark:text-sky-300">
+                      Phần III ({formatPoints(sessionPartPoints.part3Points)} điểm • Trả lời ngắn)
+                    </span>
+                  ) : (
+                    <span className="rounded-lg bg-indigo-50 px-2.5 py-1 text-[11px] font-bold text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300">
                       Phần I ({formatPoints(sessionPartPoints.part1Points)} điểm)
                     </span>
                   )
-                ) : (
-                  activeIsTf && (
-                    <span className="rounded-lg bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
-                      Đúng/Sai {activeEval.totalSubCount} ý (10 điểm)
-                    </span>
-                  )
-                )}
+                ) : activeIsTf ? (
+                  <span className="rounded-lg bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+                    Đúng/Sai {activeEval.totalSubCount} ý (10 điểm)
+                  </span>
+                ) : activeIsShort ? (
+                  <span className="rounded-lg bg-sky-50 px-2.5 py-1 text-[11px] font-bold text-sky-700 dark:bg-sky-950/50 dark:text-sky-300">
+                    Trả lời ngắn (10 điểm)
+                  </span>
+                ) : null}
                 {mode !== 'exam' && <DifficultyBadge difficulty={activeQ.difficulty} />}
               </div>
 
@@ -2601,7 +2775,91 @@ export const QuizPage: React.FC = () => {
               />
             </div>
 
-            {activeIsTf ? (
+            {activeIsShort ? (
+              <div className="space-y-3">
+                <div
+                  className={`rounded-2xl border p-4 transition ${
+                    showInstantFeedback
+                      ? activeEval.isFullyCorrect
+                        ? 'border-emerald-400 bg-emerald-50/70 dark:border-emerald-700 dark:bg-emerald-950/30'
+                        : 'border-rose-400 bg-rose-50/60 dark:border-rose-700 dark:bg-rose-950/30'
+                      : 'border-slate-200 bg-slate-50/60 dark:border-slate-800 dark:bg-slate-950/60'
+                  }`}
+                >
+                  <label
+                    htmlFor={`short-input-${activeQ.id}`}
+                    className="mb-2 block text-xs font-bold text-slate-700 dark:text-slate-300"
+                  >
+                    Đáp số của bạn
+                  </label>
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                    <div className="relative min-w-0 flex-1">
+                      <input
+                        id={`short-input-${activeQ.id}`}
+                        type="text"
+                        inputMode="decimal"
+                        maxLength={64}
+                        disabled={showInstantFeedback}
+                        value={activeShortText}
+                        onChange={(e) => handleChangeShortAnswer(activeQ.id, e.target.value)}
+                        onKeyDown={(e) => {
+                          if (
+                            mode === 'study' &&
+                            !showInstantFeedback &&
+                            e.key === 'Enter' &&
+                            activeShortText.trim()
+                          ) {
+                            e.preventDefault();
+                            handleCheckShortAnswerQuestion(activeQ.id);
+                          }
+                        }}
+                        placeholder="VD: -2,5 hoặc 0,25 hoặc 2025..."
+                        className="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-4 py-3 pr-10 font-mono text-lg font-extrabold text-slate-900 tabular-nums outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 disabled:opacity-80 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                      />
+                      {!showInstantFeedback && activeShortText && (
+                        <button
+                          type="button"
+                          onClick={() => handleChangeShortAnswer(activeQ.id, '')}
+                          className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                          title="Xóa đáp án vừa nhập"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      )}
+                    </div>
+                    {mode === 'study' && !showInstantFeedback && (
+                      <button
+                        type="button"
+                        disabled={!activeShortText.trim()}
+                        onClick={() => handleCheckShortAnswerQuestion(activeQ.id)}
+                        className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-3 text-xs font-bold text-white shadow-xs transition hover:bg-indigo-700 disabled:opacity-50"
+                      >
+                        <CheckCircle2 className="h-4 w-4" />
+                        Kiểm tra câu này
+                      </button>
+                    )}
+                  </div>
+                  <p className="mt-2 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+                    Chỉ điền số nguyên hoặc số thập phân (dùng dấu <code>,</code> hoặc <code>.</code>), không ghi phân số hay đơn vị.
+                  </p>
+                </div>
+
+                {showInstantFeedback && (
+                  <div
+                    className={`rounded-xl border px-3.5 py-2.5 text-xs font-bold ${
+                      activeEval.isFullyCorrect
+                        ? 'border-emerald-200 bg-emerald-50/80 text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/35 dark:text-emerald-200'
+                        : 'border-rose-200 bg-rose-50/80 text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/35 dark:text-rose-200'
+                    }`}
+                  >
+                    {activeEval.isFullyCorrect ? 'Chính xác!' : 'Chưa đúng.'} Đáp án chuẩn:{' '}
+                    <span className="font-mono text-sm font-extrabold">
+                      {formatShortAnswerKey(activeQ, true)}
+                    </span>
+                  </div>
+                )}
+              </div>
+            ) : activeIsTf ? (
               <div className="space-y-3">
                 {activeQ.options.map((stmt, subIdx) => {
                   const pickedVal = activeTfPicked[subIdx];
@@ -2785,7 +3043,7 @@ export const QuizPage: React.FC = () => {
             <div className="mt-3 hidden items-center justify-between gap-2 text-[11px] text-slate-400 md:flex dark:text-slate-500">
               <span>Bôi đen đề để highlight • Chuột phải vào highlight để xóa</span>
               <span>
-                {activeIsTf
+                {activeIsTf || activeIsShort
                   ? 'Phím tắt: ← → chuyển câu'
                   : 'Phím tắt: A-D / 1-4 chọn đáp án • ← → chuyển câu'}
               </span>
@@ -2812,18 +3070,26 @@ export const QuizPage: React.FC = () => {
         {sessionQuestions.map((q, idx) => {
           const isCurr = idx === currentIndex;
           const isTf = isTrueFalseQuestion(q);
+          const isShort = isShortAnswerQuestion(q);
           const isDone = isQuestionComplete(q);
           const isPartialTf =
             isTf &&
             !isDone &&
             normalizeTrueFalseSelection(tfAnswers[q.id], q.options.length).some((v) => v !== null);
-          const isStudyChecked = mode === 'study' && (isTf ? Boolean(checkedTfMap[q.id]) : isDone);
+          const isStudyChecked =
+            mode === 'study' &&
+            (isTf
+              ? Boolean(checkedTfMap[q.id])
+              : isShort
+                ? Boolean(checkedShortMap[q.id])
+                : isDone);
           const evalRes = isStudyChecked
             ? evaluateQuestionResult(
                 q,
                 {
                   selectedIndex: answers[q.id] ?? null,
                   tfSelected: tfAnswers[q.id] ?? null,
+                  shortAnswerText: shortAnswers[q.id] ?? null,
                 },
                 { isEducationPsych: isEducationPsychQuiz },
               )

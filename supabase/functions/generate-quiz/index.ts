@@ -20,16 +20,17 @@ const RESPONSE_SCHEMA = {
       items: {
         type: "OBJECT",
         properties: {
-          question_type: { type: "STRING", enum: ["mcq", "true_false"] },
+          question_type: { type: "STRING", enum: ["mcq", "true_false", "short_answer"] },
           passage: { type: "STRING" },
           content: { type: "STRING" },
           options: { type: "ARRAY", items: { type: "STRING" } },
           correct_index: { type: "INTEGER" },
           tf_answers: { type: "ARRAY", items: { type: "BOOLEAN" } },
+          short_answers: { type: "ARRAY", items: { type: "STRING" } },
           explanation: { type: "STRING" },
           difficulty: { type: "STRING", enum: ["easy", "medium", "hard"] },
         },
-        required: ["content", "options", "correct_index", "explanation", "difficulty"],
+        required: ["question_type", "content", "explanation", "difficulty"],
       },
     },
   },
@@ -523,9 +524,20 @@ Deno.serve(async (req: Request) => {
     const count = Math.min(100, Math.max(3, Number(body.questionCount || 10)));
     const rawFormat = String(body.quizFormat || "mcq_only");
     const quizFormat =
-      rawFormat === "true_false_only" || rawFormat === "mixed_gdpt_2025" ? rawFormat : "mcq_only";
-    const reqMcqCount = Math.min(80, Math.max(1, Number(body.mcqCount || 12)));
-    const reqTfCount = Math.min(20, Math.max(1, Number(body.trueFalseCount || 2)));
+      rawFormat === "true_false_only" ||
+      rawFormat === "short_answer_only" ||
+      rawFormat === "mixed_gdpt_2025"
+        ? rawFormat
+        : "mcq_only";
+    const parsedReqMcq = Math.round(Number(body.mcqCount ?? 12));
+    const parsedReqTf = Math.round(Number(body.trueFalseCount ?? 2));
+    const parsedReqShort = Math.round(Number(body.shortAnswerCount ?? 0));
+    const reqMcqCount = Math.min(80, Math.max(0, Number.isFinite(parsedReqMcq) ? parsedReqMcq : 12));
+    const reqTfCount = Math.min(20, Math.max(0, Number.isFinite(parsedReqTf) ? parsedReqTf : 2));
+    const reqShortCount = Math.min(
+      20,
+      Math.max(0, Number.isFinite(parsedReqShort) ? parsedReqShort : 0),
+    );
     const rawTfSubItemCount = body.tfSubItemCount;
     const difficulty = String(body.difficulty || "mixed");
     const rawFocus = String(body.englishFocus || "mixed_pet");
@@ -589,6 +601,7 @@ Deno.serve(async (req: Request) => {
             format: "mcq_only" as const,
             mcqCount: profile === "english" && partsTotal > 0 ? Math.min(90, partsTotal) : count,
             trueFalseCount: 0,
+            shortAnswerCount: 0,
             totalCount: profile === "english" && partsTotal > 0 ? Math.min(90, partsTotal) : count,
           }
         : quizFormat === "true_false_only"
@@ -596,14 +609,32 @@ Deno.serve(async (req: Request) => {
               format: "true_false_only" as const,
               mcqCount: 0,
               trueFalseCount: Math.min(25, Math.max(1, Number(body.trueFalseCount || count))),
+              shortAnswerCount: 0,
               totalCount: Math.min(25, Math.max(1, Number(body.trueFalseCount || count))),
             }
-          : {
-              format: "mixed_gdpt_2025" as const,
-              mcqCount: reqMcqCount,
-              trueFalseCount: reqTfCount,
-              totalCount: reqMcqCount + reqTfCount,
-            };
+          : quizFormat === "short_answer_only"
+            ? {
+                format: "short_answer_only" as const,
+                mcqCount: 0,
+                trueFalseCount: 0,
+                shortAnswerCount: Math.min(25, Math.max(1, Number(body.shortAnswerCount || count))),
+                totalCount: Math.min(25, Math.max(1, Number(body.shortAnswerCount || count))),
+              }
+            : reqMcqCount + reqTfCount + reqShortCount <= 0
+              ? {
+                  format: "mixed_gdpt_2025" as const,
+                  mcqCount: 12,
+                  trueFalseCount: 2,
+                  shortAnswerCount: 0,
+                  totalCount: 14,
+                }
+              : {
+                  format: "mixed_gdpt_2025" as const,
+                  mcqCount: reqMcqCount,
+                  trueFalseCount: reqTfCount,
+                  shortAnswerCount: reqShortCount,
+                  totalCount: reqMcqCount + reqTfCount + reqShortCount,
+                };
     const effectiveCount = resolvedFormat.totalCount;
     const englishBreakdown =
       profile === "english" && partsTotal > 0 ? buildEnglishPartsSummary(sanitizedParts) : "";
@@ -641,6 +672,23 @@ Deno.serve(async (req: Request) => {
             : '- Trong "explanation", giải thích rõ TỪNG Ý theo đúng số lượng K của câu (mỗi ý 1 dòng bắt đầu bằng "a) Đúng — ...", "b) Sai — ...", ... đến hết K ý trong phạm vi a..j).',
         ];
 
+    const shortAnswerRules = [
+      "QUY TẮC RA CÂU HỎI TRẮC NGHIỆM TRẢ LỜI NGẮN (\"question_type\": \"short_answer\" — CHUẨN GDPT 2025–2026, BẮT BUỘC):",
+      "- Gán \"question_type\": \"short_answer\", \"options\": [], \"correct_index\": 0.",
+      "- Trường \"short_answers\" là mảng chứa đáp số chuẩn duy nhất ở phần tử đầu tiên (VD: [\"0,5\"], [\"-1,25\"], [\"2025\"]).",
+      "- Đáp số trong \"short_answers\" BẮT BUỘC phải là SỐ NGUYÊN hoặc SỐ THẬP PHÂN HỮU HẠN (chỉ dùng chữ số 0–9, dấu trừ \"-\", dấu phẩy \",\"; viết kiểu Việt Nam dùng dấu \",\" ở phần tử đầu tiên).",
+      "- TUYỆT ĐỐI KHÔNG để đáp án ở dạng phân số (a/b), ký hiệu căn thức (√, \\sqrt), hằng số (π, e), chữ cái hay ký hiệu đơn vị (kg, cm, %, m/s, đồng...) trong \"short_answers\".",
+      "- Nếu kết quả lí thuyết ra phân số vô hạn tuần hoàn, căn thức hoặc số vô tỉ (VD: 1/3, √2, π), đề bài (\"content\") BẮT BUỘC phải yêu cầu quy đổi sang số thập phân và nêu rõ quy cách làm tròn (VD: \"làm tròn kết quả đến hàng phần mười\" hoặc \"hàng phần trăm\") sao cho đáp số cuối gọn tối đa 4 ký tự (VD: \"0,33\", \"1,41\", \"3,14\").",
+      "- Ghi rõ ĐƠN VỊ tính yêu cầu ngay trong câu hỏi \"content\" (VD: \"... theo đơn vị cm\", \"... tính theo %\"), nhưng TUYỆT ĐỐI KHÔNG ghi đơn vị vào \"short_answers\".",
+      "- Ưu tiên thiết kế số liệu sao cho đáp số cuối gọn TỐI ĐA 4 KÝ TỰ (tính cả dấu \"-\" và dấu \",\", VD: \"-2,5\", \"0,75\", \"12,4\", \"105\") để đúng chuẩn đề THPT & sẵn sàng tương thích Phiếu tô OMR.",
+      "- Trong \"explanation\", trình bày rõ từng bước giải và lưu ý chỉ thực hiện làm tròn ở bước cuối cùng.",
+      ...(isMatrixCourse
+        ? [
+            "- ĐẶC BIỆT (MÔN MA TRẬN KHÔNG MÁY TÍNH): mọi phép tính trong câu trả lời ngắn BẮT BUỘC tính được bằng tay gọn nhẹ ra số nguyên hoặc số thập phân đơn giản (như -1,5; 0,5; 2,5; 12).",
+          ]
+        : []),
+    ];
+
     const coreRules =
       profile === "english"
         ? [
@@ -653,7 +701,7 @@ Deno.serve(async (req: Request) => {
             "- KHÔNG chèn thẻ trích dẫn nguồn dạng [cite...], [cite_start], [cite_end] vào câu hỏi, đoạn văn, phương án hay giải thích.",
           ]
         : [
-            ...(resolvedFormat.format !== "true_false_only"
+            ...(resolvedFormat.mcqCount > 0
               ? [
                   "QUY TẮC CỐT LÕI CHO CÂU 4 LỰA CHỌN (\"question_type\": \"mcq\"):",
                   "- Cả 4 phương án A, B, C, D phải có độ dài, văn phong và cấu trúc tương đương nhau (chênh lệch ≤ 20–30%); không nhồi lời giải thích hay mệnh đề phụ chứng minh vào đáp án đúng.",
@@ -679,7 +727,7 @@ Deno.serve(async (req: Request) => {
                     : []),
                 ]
               : []),
-            ...(resolvedFormat.format !== "mcq_only"
+            ...(resolvedFormat.trueFalseCount > 0
               ? [
                   ...trueFalseRules,
                   ...(isEducationPsych &&
@@ -692,8 +740,26 @@ Deno.serve(async (req: Request) => {
                     : []),
                 ]
               : []),
+            ...(resolvedFormat.shortAnswerCount > 0 ? shortAnswerRules : []),
             "- KHÔNG chèn thẻ trích dẫn nguồn dạng [cite...], [cite_start], [cite_end] vào câu hỏi, đoạn văn, phương án hay giải thích.",
           ];
+
+    const mixedPartDescriptions: string[] = [];
+    if (resolvedFormat.mcqCount > 0) {
+      mixedPartDescriptions.push(
+        `Phần I gồm ${resolvedFormat.mcqCount} câu 4 lựa chọn A, B, C, D ("question_type": "mcq")`,
+      );
+    }
+    if (resolvedFormat.trueFalseCount > 0) {
+      mixedPartDescriptions.push(
+        `Phần II gồm ${resolvedFormat.trueFalseCount} câu Đúng/Sai ${tfSubRangeText} ("question_type": "true_false")`,
+      );
+    }
+    if (resolvedFormat.shortAnswerCount > 0) {
+      mixedPartDescriptions.push(
+        `Phần III gồm ${resolvedFormat.shortAnswerCount} câu Trả lời ngắn chuẩn số nguyên/thập phân THPT ("question_type": "short_answer")`,
+      );
+    }
 
     const instruction =
       task === "study_note"
@@ -725,9 +791,11 @@ Deno.serve(async (req: Request) => {
                       ? `chuẩn TLGD HNUE, mỗi câu gồm 1 tình huống/ngữ cảnh và ${tfSubRangeText}`
                       : "chuẩn GDPT 2025, mỗi câu gồm 1 câu dẫn ngữ cảnh và 4 ý độc lập a, b, c, d"
                   }) bằng tiếng Việt học thuật chuẩn xác.`
-                : resolvedFormat.format === "mixed_gdpt_2025"
-                  ? `Hãy biên soạn đề thi kết hợp gồm ĐÚNG ${effectiveCount} CÂU theo thứ tự bắt buộc: trước tiên là ${resolvedFormat.mcqCount} câu Phần I ("question_type": "mcq" — 4 lựa chọn A, B, C, D), ngay sau đó là ${resolvedFormat.trueFalseCount} câu Phần II ("question_type": "true_false" — Đúng/Sai ${tfSubRangeText}).`
-                  : `Hãy biên soạn đúng ${effectiveCount} câu hỏi trắc nghiệm khách quan (4 phương án A, B, C, D, chỉ 1 đáp án đúng, "question_type": "mcq") bằng tiếng Việt học thuật chuẩn xác.`,
+                : resolvedFormat.format === "short_answer_only"
+                  ? `Hãy biên soạn đúng ${resolvedFormat.shortAnswerCount} câu hỏi TRẮC NGHIỆM TRẢ LỜI NGẮN ("question_type": "short_answer" — chuẩn GDPT 2025–2026, đáp số là số nguyên hoặc số thập phân tối đa 4 ký tự, không phân số hay đơn vị) bằng tiếng Việt học thuật chuẩn xác.`
+                  : resolvedFormat.format === "mixed_gdpt_2025"
+                    ? `Hãy biên soạn đề thi kết hợp gồm ĐÚNG ${effectiveCount} CÂU theo đúng thứ tự bắt buộc: ${mixedPartDescriptions.join(", ")}.`
+                    : `Hãy biên soạn đúng ${effectiveCount} câu hỏi trắc nghiệm khách quan (4 phương án A, B, C, D, chỉ 1 đáp án đúng, "question_type": "mcq") bằng tiếng Việt học thuật chuẩn xác.`,
             topic ? `Chủ đề trọng tâm: ${topic}.` : "",
             buildDifficultyPromptLine(difficulty, effectiveCount),
             hasSource

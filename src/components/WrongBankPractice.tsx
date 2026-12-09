@@ -4,9 +4,11 @@ import type { Question, TrueFalseSelectionTuple } from '../types/database';
 import {
   createEmptyTrueFalseSelection,
   evaluateQuestionResult,
+  formatShortAnswerKey,
   getNormalizedTrueFalseAnswers,
   getTrueFalseSubLabel,
   isEducationPsychCourseContext,
+  isShortAnswerQuestion,
   isTrueFalseQuestion,
   normalizeTrueFalseSelection,
 } from '../lib/scoring';
@@ -47,9 +49,11 @@ export const WrongBankPractice: React.FC<WrongBankPracticeProps> = ({
   const sessionItems = useMemo<PreparedWrongPracticeItem[]>(() => {
     return shuffleArr(items).map((entry) => {
       const indices = entry.question.options.map((_, idx) => idx);
+      const keepOrder =
+        isTrueFalseQuestion(entry.question) || isShortAnswerQuestion(entry.question);
       return {
         ...entry,
-        optionOrder: isTrueFalseQuestion(entry.question) ? indices : shuffleArr(indices),
+        optionOrder: keepOrder ? indices : shuffleArr(indices),
       };
     });
   }, [items]);
@@ -58,6 +62,8 @@ export const WrongBankPractice: React.FC<WrongBankPracticeProps> = ({
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [tfAnswers, setTfAnswers] = useState<Record<string, TrueFalseSelectionTuple>>({});
   const [checkedTfIds, setCheckedTfIds] = useState<Record<string, boolean>>({});
+  const [shortAnswers, setShortAnswers] = useState<Record<string, string>>({});
+  const [checkedShortIds, setCheckedShortIds] = useState<Record<string, boolean>>({});
   const [masteredIds, setMasteredIds] = useState<Set<string>>(() => new Set());
   const [completed, setCompleted] = useState(false);
 
@@ -69,9 +75,11 @@ export const WrongBankPractice: React.FC<WrongBankPracticeProps> = ({
   const activeItem = sessionItems[currentIdx];
   const activeQ = activeItem.question;
   const activeIsTf = isTrueFalseQuestion(activeQ);
+  const activeIsShort = isShortAnswerQuestion(activeQ);
   const pickedOrig = answers[activeQ.id];
   const activeTfPicked = normalizeTrueFalseSelection(tfAnswers[activeQ.id], activeQ.options.length);
   const activeTfExpected = getNormalizedTrueFalseAnswers(activeQ);
+  const activeShortText = shortAnswers[activeQ.id] ?? '';
   const activeIsEdPsych = isEducationPsychCourseContext({
     courseCode: activeItem.courseCode,
     courseName: activeItem.courseName,
@@ -82,17 +90,22 @@ export const WrongBankPractice: React.FC<WrongBankPracticeProps> = ({
     {
       selectedIndex: pickedOrig ?? null,
       tfSelected: activeTfPicked,
+      shortAnswerText: activeShortText,
     },
     { isEducationPsych: activeIsEdPsych },
   );
-  const isAnswered = activeIsTf ? Boolean(checkedTfIds[activeQ.id]) : pickedOrig !== undefined;
+  const isAnswered = activeIsTf
+    ? Boolean(checkedTfIds[activeQ.id])
+    : activeIsShort
+      ? Boolean(checkedShortIds[activeQ.id])
+      : pickedOrig !== undefined;
   const isRight = isAnswered && activeEval.isFullyCorrect;
 
-  const answeredCount = sessionItems.filter((item) =>
-    isTrueFalseQuestion(item.question)
-      ? Boolean(checkedTfIds[item.question.id])
-      : answers[item.question.id] !== undefined,
-  ).length;
+  const answeredCount = sessionItems.filter((item) => {
+    if (isTrueFalseQuestion(item.question)) return Boolean(checkedTfIds[item.question.id]);
+    if (isShortAnswerQuestion(item.question)) return Boolean(checkedShortIds[item.question.id]);
+    return answers[item.question.id] !== undefined;
+  }).length;
   const masteredCount = masteredIds.size;
 
   const handlePickOption = (origIdx: number) => {
@@ -122,6 +135,19 @@ export const WrongBankPractice: React.FC<WrongBankPracticeProps> = ({
   const handleCheckTf = () => {
     if (isAnswered || !activeEval.isAnsweredAny) return;
     setCheckedTfIds((prev) => ({ ...prev, [activeQ.id]: true }));
+    if (activeEval.isFullyCorrect && !masteredIds.has(activeQ.id)) {
+      setMasteredIds((prev) => {
+        const next = new Set(prev);
+        next.add(activeQ.id);
+        return next;
+      });
+      void onMastered(activeQ.id);
+    }
+  };
+
+  const handleCheckShort = () => {
+    if (isAnswered || !activeShortText.trim()) return;
+    setCheckedShortIds((prev) => ({ ...prev, [activeQ.id]: true }));
     if (activeEval.isFullyCorrect && !masteredIds.has(activeQ.id)) {
       setMasteredIds((prev) => {
         const next = new Set(prev);
@@ -219,7 +245,50 @@ export const WrongBankPractice: React.FC<WrongBankPracticeProps> = ({
           <MathChemRenderer content={activeQ.content} />
         </div>
 
-        {activeIsTf ? (
+        {activeIsShort ? (
+          <div className="space-y-3">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <input
+                type="text"
+                disabled={isAnswered}
+                value={activeShortText}
+                onChange={(e) =>
+                  setShortAnswers((prev) => ({ ...prev, [activeQ.id]: e.target.value }))
+                }
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !isAnswered && activeShortText.trim()) {
+                    e.preventDefault();
+                    handleCheckShort();
+                  }
+                }}
+                placeholder="Nhập đáp số (VD: -2,5 hoặc 0,25)..."
+                className="w-full min-w-0 flex-1 rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 font-mono text-base font-bold text-slate-900 tabular-nums outline-none focus:border-indigo-500 focus:bg-white disabled:opacity-75 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              />
+              {!isAnswered && (
+                <button
+                  type="button"
+                  disabled={!activeShortText.trim()}
+                  onClick={handleCheckShort}
+                  className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  Kiểm tra
+                </button>
+              )}
+            </div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              Chỉ điền số nguyên hoặc số thập phân (dùng dấu <code>,</code> hoặc <code>.</code>), không ghi phân số hay đơn vị.
+            </p>
+            {isAnswered && (
+              <div className="rounded-xl border border-emerald-300 bg-emerald-50/70 px-3.5 py-2.5 text-xs font-bold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/35 dark:text-emerald-200">
+                Đáp án chuẩn:{' '}
+                <span className="font-mono text-sm">
+                  {formatShortAnswerKey(activeQ, true)}
+                </span>
+              </div>
+            )}
+          </div>
+        ) : activeIsTf ? (
           <div className="space-y-2.5">
             {activeQ.options.map((stmt, subIdx) => {
               const pickedVal = activeTfPicked[subIdx];

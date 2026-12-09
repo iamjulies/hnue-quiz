@@ -54,6 +54,7 @@ import {
   validateNewCourse,
 } from '../lib/courses';
 import {
+  getNormalizedShortAnswers,
   getNormalizedTrueFalseAnswers,
   getTrueFalseSubLabel,
   isEducationPsychCourseContext,
@@ -96,6 +97,7 @@ interface CreatePrefs {
   quizFormat: QuizFormat;
   mcqPartCount: number;
   tfQuestionCount: number;
+  shortAnswerPartCount: number;
   tfSubItemCount: TrueFalseSubItemOption;
   difficulty: 'mixed' | Difficulty;
   quizDifficulty: Difficulty;
@@ -127,6 +129,7 @@ const DEFAULT_CREATE_PREFS: CreatePrefs = {
   quizFormat: 'mcq_only',
   mcqPartCount: 24,
   tfQuestionCount: 4,
+  shortAnswerPartCount: 6,
   tfSubItemCount: 4,
   difficulty: 'mixed',
   quizDifficulty: 'medium',
@@ -191,11 +194,14 @@ function loadCreatePrefs(): CreatePrefs {
   const parsedTime = Number(raw.timeLimit);
   const parsedCount = Number(raw.questionCount);
   const validFormat: QuizFormat =
-    raw.quizFormat === 'true_false_only' || raw.quizFormat === 'mixed_gdpt_2025'
+    raw.quizFormat === 'true_false_only' ||
+    raw.quizFormat === 'short_answer_only' ||
+    raw.quizFormat === 'mixed_gdpt_2025'
       ? raw.quizFormat
       : 'mcq_only';
   const parsedMcqPart = Number(raw.mcqPartCount);
   const parsedTfCount = Number(raw.tfQuestionCount);
+  const parsedShortPart = Number((raw as Partial<CreatePrefs>).shortAnswerPartCount);
   const rawSubCount = raw.tfSubItemCount;
   const validTfSubItemCount: TrueFalseSubItemOption =
     rawSubCount === 'auto_4_10'
@@ -203,6 +209,19 @@ function loadCreatePrefs(): CreatePrefs {
       : typeof rawSubCount === 'number' && [4, 5, 6, 7, 8, 9, 10].includes(Math.round(rawSubCount))
         ? (Math.round(rawSubCount) as TrueFalseSubItemOption)
         : DEFAULT_CREATE_PREFS.tfSubItemCount;
+
+  const normalizedMcqPart =
+    Number.isFinite(parsedMcqPart) && parsedMcqPart >= 0 && parsedMcqPart <= 80
+      ? Math.round(parsedMcqPart)
+      : DEFAULT_CREATE_PREFS.mcqPartCount;
+  const normalizedTfPart =
+    Number.isFinite(parsedTfCount) && parsedTfCount >= 0 && parsedTfCount <= 25
+      ? Math.round(parsedTfCount)
+      : DEFAULT_CREATE_PREFS.tfQuestionCount;
+  const normalizedShortPart =
+    Number.isFinite(parsedShortPart) && parsedShortPart >= 0 && parsedShortPart <= 25
+      ? Math.round(parsedShortPart)
+      : DEFAULT_CREATE_PREFS.shortAnswerPartCount;
 
   return {
     courseId: typeof raw.courseId === 'string' ? raw.courseId : '',
@@ -214,13 +233,17 @@ function loadCreatePrefs(): CreatePrefs {
         : DEFAULT_CREATE_PREFS.questionCount,
     quizFormat: validFormat,
     mcqPartCount:
-      Number.isFinite(parsedMcqPart) && parsedMcqPart >= 1 && parsedMcqPart <= 80
-        ? Math.round(parsedMcqPart)
+      normalizedMcqPart + normalizedTfPart + normalizedShortPart > 0
+        ? normalizedMcqPart
         : DEFAULT_CREATE_PREFS.mcqPartCount,
     tfQuestionCount:
-      Number.isFinite(parsedTfCount) && parsedTfCount >= 1 && parsedTfCount <= 25
-        ? Math.round(parsedTfCount)
+      normalizedMcqPart + normalizedTfPart + normalizedShortPart > 0
+        ? normalizedTfPart
         : DEFAULT_CREATE_PREFS.tfQuestionCount,
+    shortAnswerPartCount:
+      normalizedMcqPart + normalizedTfPart + normalizedShortPart > 0
+        ? normalizedShortPart
+        : DEFAULT_CREATE_PREFS.shortAnswerPartCount,
     tfSubItemCount: validTfSubItemCount,
     difficulty: validDiff,
     quizDifficulty: raw.quizDifficulty
@@ -258,13 +281,16 @@ function loadCreateHistory(): CreateHistory {
 function loadCreateDraft(): CreateDraft {
   const raw = readStorageJson<Partial<CreateDraft>>(CREATE_DRAFT_KEY, {});
   const draftQuestions = Array.isArray(raw.questions)
-    ? raw.questions.filter(
-        (q): q is DraftQuestion =>
-          Boolean(q) &&
-          typeof q.content === 'string' &&
-          Array.isArray(q.options) &&
-          q.options.length === 4,
-      )
+    ? raw.questions.filter((q): q is DraftQuestion => {
+        if (!q || typeof q.content !== 'string') return false;
+        if (q.question_type === 'short_answer') {
+          return Array.isArray(q.short_answers) && q.short_answers.length >= 1;
+        }
+        if (q.question_type === 'true_false') {
+          return Array.isArray(q.options) && q.options.length >= TRUE_FALSE_MIN_SUB_ITEMS;
+        }
+        return Array.isArray(q.options) && q.options.length === 4;
+      })
     : [];
   return {
     title: typeof raw.title === 'string' ? raw.title : '',
@@ -277,6 +303,20 @@ function loadCreateDraft(): CreateDraft {
 
 function serializeDraftQuestionForJson(q: DraftQuestion) {
   const isTf = q.question_type === 'true_false';
+  const isShort = q.question_type === 'short_answer';
+  if (isShort) {
+    const cleanShorts = getNormalizedShortAnswers({ short_answers: q.short_answers });
+    return {
+      question_type: 'short_answer' as const,
+      passage: q.passage?.trim() || '',
+      content: q.content,
+      options: [],
+      correct_index: 0,
+      short_answers: cleanShorts.length > 0 ? cleanShorts : ['0'],
+      explanation: q.explanation,
+      difficulty: q.difficulty,
+    };
+  }
   const tfAnswers = isTf
     ? getNormalizedTrueFalseAnswers({
         tf_answers: q.tf_answers,
@@ -375,56 +415,92 @@ function parseStrictEditableQuestionsJson(
     const rawType = String(obj.question_type ?? obj.questionType ?? '')
       .trim()
       .toLowerCase();
-    if (rawType && rawType !== 'mcq' && rawType !== 'true_false' && rawType !== 'tf') {
+    if (
+      rawType &&
+      rawType !== 'mcq' &&
+      rawType !== 'true_false' &&
+      rawType !== 'tf' &&
+      rawType !== 'short_answer' &&
+      rawType !== 'short' &&
+      rawType !== 'sa'
+    ) {
       throw new Error(
-        `${label}: "question_type" không hợp lệ ("${rawType}"), chỉ hỗ trợ "mcq" hoặc "true_false".`,
+        `${label}: "question_type" không hợp lệ ("${rawType}"), chỉ hỗ trợ "mcq", "true_false" hoặc "short_answer".`,
       );
     }
 
     const hasTfAnswersField = Array.isArray(obj.tf_answers) || Array.isArray(obj.tfAnswers);
+    const rawShortCandidates = Array.isArray(obj.short_answers)
+      ? obj.short_answers
+      : Array.isArray(obj.shortAnswers)
+        ? obj.shortAnswers
+        : typeof obj.short_answer === 'string' || typeof obj.short_answer === 'number'
+          ? [String(obj.short_answer)]
+          : typeof obj.correct_answer === 'string' || typeof obj.correct_answer === 'number'
+            ? [String(obj.correct_answer)]
+            : null;
+    const isShort =
+      rawType === 'short_answer' ||
+      rawType === 'short' ||
+      rawType === 'sa' ||
+      (!rawType && rawShortCandidates !== null && !hasTfAnswersField);
     const isTf = rawType === 'true_false' || rawType === 'tf' || (!rawType && hasTfAnswersField);
 
-    if (!Array.isArray(obj.options)) {
-      throw new Error(`${label}: thiếu mảng "options".`);
-    }
-    if (obj.options.some((o) => typeof o !== 'string')) {
-      throw new Error(`${label}: mọi phần tử trong "options" phải là chuỗi văn bản.`);
-    }
-
-    if (isTf) {
-      if (
-        obj.options.length < TRUE_FALSE_MIN_SUB_ITEMS ||
-        obj.options.length > TRUE_FALSE_MAX_SUB_ITEMS
-      ) {
+    if (isShort) {
+      const cleanedShorts = (rawShortCandidates ?? [])
+        .map((v) => String(v ?? '').trim())
+        .filter(Boolean);
+      if (cleanedShorts.length === 0) {
         throw new Error(
-          `${label}: câu Đúng/Sai phải có từ ${TRUE_FALSE_MIN_SUB_ITEMS} đến ${TRUE_FALSE_MAX_SUB_ITEMS} ý trong "options" (hiện có ${obj.options.length}).`,
+          `${label}: câu Trả lời ngắn ("short_answer") phải có ít nhất 1 đáp án trong mảng "short_answers" (VD: ["0,5"]).`,
         );
       }
-      const rawTf = Array.isArray(obj.tf_answers)
-        ? obj.tf_answers
-        : Array.isArray(obj.tfAnswers)
-          ? obj.tfAnswers
-          : null;
-      if (!rawTf || rawTf.length !== obj.options.length) {
-        throw new Error(
-          `${label}: "tf_answers" phải là mảng gồm đúng ${obj.options.length} giá trị true/false khớp với "options".`,
-        );
-      }
-      if (rawTf.some((v) => typeof v !== 'boolean')) {
-        throw new Error(`${label}: mọi phần tử trong "tf_answers" phải là boolean (true hoặc false).`);
+      if (obj.options !== undefined && !Array.isArray(obj.options)) {
+        throw new Error(`${label}: nếu khai báo "options" trên câu Trả lời ngắn thì phải là mảng [].`);
       }
     } else {
-      if (obj.options.length !== 4) {
-        throw new Error(
-          `${label}: câu 4 lựa chọn ("mcq") phải có đúng 4 phương án trong "options" (hiện có ${obj.options.length}).`,
-        );
+      if (!Array.isArray(obj.options)) {
+        throw new Error(`${label}: thiếu mảng "options".`);
       }
-      const rawCorrect = obj.correct_index ?? obj.correctIndex;
-      if (
-        rawCorrect !== undefined &&
-        (typeof rawCorrect !== 'number' || !Number.isInteger(rawCorrect) || rawCorrect < 0 || rawCorrect > 3)
-      ) {
-        throw new Error(`${label}: "correct_index" phải là số nguyên từ 0 đến 3.`);
+      if (obj.options.some((o) => typeof o !== 'string')) {
+        throw new Error(`${label}: mọi phần tử trong "options" phải là chuỗi văn bản.`);
+      }
+
+      if (isTf) {
+        if (
+          obj.options.length < TRUE_FALSE_MIN_SUB_ITEMS ||
+          obj.options.length > TRUE_FALSE_MAX_SUB_ITEMS
+        ) {
+          throw new Error(
+            `${label}: câu Đúng/Sai phải có từ ${TRUE_FALSE_MIN_SUB_ITEMS} đến ${TRUE_FALSE_MAX_SUB_ITEMS} ý trong "options" (hiện có ${obj.options.length}).`,
+          );
+        }
+        const rawTf = Array.isArray(obj.tf_answers)
+          ? obj.tf_answers
+          : Array.isArray(obj.tfAnswers)
+            ? obj.tfAnswers
+            : null;
+        if (!rawTf || rawTf.length !== obj.options.length) {
+          throw new Error(
+            `${label}: "tf_answers" phải là mảng gồm đúng ${obj.options.length} giá trị true/false khớp với "options".`,
+          );
+        }
+        if (rawTf.some((v) => typeof v !== 'boolean')) {
+          throw new Error(`${label}: mọi phần tử trong "tf_answers" phải là boolean (true hoặc false).`);
+        }
+      } else {
+        if (obj.options.length !== 4) {
+          throw new Error(
+            `${label}: câu 4 lựa chọn ("mcq") phải có đúng 4 phương án trong "options" (hiện có ${obj.options.length}).`,
+          );
+        }
+        const rawCorrect = obj.correct_index ?? obj.correctIndex;
+        if (
+          rawCorrect !== undefined &&
+          (typeof rawCorrect !== 'number' || !Number.isInteger(rawCorrect) || rawCorrect < 0 || rawCorrect > 3)
+        ) {
+          throw new Error(`${label}: "correct_index" phải là số nguyên từ 0 đến 3.`);
+        }
       }
     }
 
@@ -515,6 +591,9 @@ export const CreateQuizPage: React.FC = () => {
   const [quizFormat, setQuizFormat] = useState<QuizFormat>(initialPrefs.quizFormat);
   const [mcqPartCount, setMcqPartCount] = useState(initialPrefs.mcqPartCount);
   const [tfQuestionCount, setTfQuestionCount] = useState(initialPrefs.tfQuestionCount);
+  const [shortAnswerPartCount, setShortAnswerPartCount] = useState(
+    initialPrefs.shortAnswerPartCount,
+  );
   const [tfSubItemCount, setTfSubItemCount] = useState<TrueFalseSubItemOption>(
     initialPrefs.tfSubItemCount,
   );
@@ -586,6 +665,7 @@ export const CreateQuizPage: React.FC = () => {
       setQuizFormat(prefs.quizFormat);
       setMcqPartCount(prefs.mcqPartCount);
       setTfQuestionCount(prefs.tfQuestionCount);
+      setShortAnswerPartCount(prefs.shortAnswerPartCount);
       setTfSubItemCount(prefs.tfSubItemCount);
       setDifficulty(prefs.difficulty);
       setQuizDifficulty(prefs.quizDifficulty);
@@ -610,6 +690,7 @@ export const CreateQuizPage: React.FC = () => {
       quizFormat,
       mcqPartCount,
       tfQuestionCount,
+      shortAnswerPartCount,
       tfSubItemCount,
       difficulty,
       quizDifficulty,
@@ -627,6 +708,7 @@ export const CreateQuizPage: React.FC = () => {
     quizFormat,
     mcqPartCount,
     tfQuestionCount,
+    shortAnswerPartCount,
     tfSubItemCount,
     difficulty,
     quizDifficulty,
@@ -857,6 +939,21 @@ export const CreateQuizPage: React.FC = () => {
           qsRes.data.map((item) => {
             const opts = Array.isArray(item.options) ? [...item.options] : [];
             const isTf = item.question_type === 'true_false';
+            const isShort = item.question_type === 'short_answer';
+            if (isShort) {
+              const shorts = getNormalizedShortAnswers({ short_answers: item.short_answers });
+              return {
+                tempId: item.id,
+                question_type: 'short_answer',
+                passage: item.passage || '',
+                content: item.content,
+                options: [],
+                correct_index: 0,
+                short_answers: shorts.length > 0 ? shorts : ['0'],
+                explanation: item.explanation || '',
+                difficulty: item.difficulty,
+              };
+            }
             const minOpts = isTf ? TRUE_FALSE_MIN_SUB_ITEMS : 4;
             while (opts.length < minOpts) opts.push('');
             return {
@@ -1057,6 +1154,7 @@ export const CreateQuizPage: React.FC = () => {
         quizFormat: isEnglishCourse ? 'mcq_only' : quizFormat,
         mcqCount: isEnglishCourse ? undefined : mcqPartCount,
         trueFalseCount: isEnglishCourse ? undefined : tfQuestionCount,
+        shortAnswerCount: isEnglishCourse ? undefined : shortAnswerPartCount,
         tfSubItemCount: !isEnglishCourse && isEducationPsychCourse ? tfSubItemCount : 4,
         englishParts: isEnglishCourse ? englishParts : undefined,
         textContent: combinedTextContent,
@@ -1068,10 +1166,12 @@ export const CreateQuizPage: React.FC = () => {
         questionCount: isEnglishCourse
           ? englishTotalQuestions
           : quizFormat === 'mixed_gdpt_2025'
-            ? mcqPartCount + tfQuestionCount
+            ? Math.max(1, mcqPartCount + tfQuestionCount + shortAnswerPartCount)
             : quizFormat === 'true_false_only'
               ? tfQuestionCount
-              : questionCount,
+              : quizFormat === 'short_answer_only'
+                ? shortAnswerPartCount
+                : questionCount,
         difficulty,
       });
 
@@ -1145,10 +1245,12 @@ export const CreateQuizPage: React.FC = () => {
   const totalRequestedQuestions = isEnglishCourse
     ? englishTotalQuestions
     : quizFormat === 'mixed_gdpt_2025'
-      ? mcqPartCount + tfQuestionCount
+      ? Math.max(1, mcqPartCount + tfQuestionCount + shortAnswerPartCount)
       : quizFormat === 'true_false_only'
         ? tfQuestionCount
-        : questionCount;
+        : quizFormat === 'short_answer_only'
+          ? shortAnswerPartCount
+          : questionCount;
 
   const promptText = buildCopyPastePrompt({
     courseName: selectedCourseName,
@@ -1158,6 +1260,7 @@ export const CreateQuizPage: React.FC = () => {
     quizFormat: isEnglishCourse ? 'mcq_only' : quizFormat,
     mcqCount: isEnglishCourse ? undefined : mcqPartCount,
     trueFalseCount: isEnglishCourse ? undefined : tfQuestionCount,
+    shortAnswerCount: isEnglishCourse ? undefined : shortAnswerPartCount,
     tfSubItemCount: !isEnglishCourse && isEducationPsychCourse ? tfSubItemCount : 4,
     englishParts: isEnglishCourse ? englishParts : undefined,
     textContent: combinedTextContent,
@@ -1341,9 +1444,10 @@ export const CreateQuizPage: React.FC = () => {
         question_type: type,
         passage: '',
         content: '',
-        options: ['', '', '', ''],
+        options: type === 'short_answer' ? [] : ['', '', '', ''],
         correct_index: 0,
         ...(type === 'true_false' ? { tf_answers: [true, false, true, false] } : {}),
+        ...(type === 'short_answer' ? { short_answers: [''] } : {}),
         explanation: '',
         difficulty: 'medium',
       },
@@ -1403,6 +1507,18 @@ export const CreateQuizPage: React.FC = () => {
     setQuestions((prev) =>
       prev.map((q, i) => {
         if (i !== qIdx) return q;
+        if (nextType === 'short_answer') {
+          const existingShorts = Array.isArray(q.short_answers) && q.short_answers.length > 0
+            ? [...q.short_answers]
+            : [''];
+          return {
+            ...q,
+            question_type: 'short_answer',
+            options: [],
+            correct_index: 0,
+            short_answers: existingShorts,
+          };
+        }
         if (nextType === 'true_false') {
           const baseOpts = [...q.options];
           while (baseOpts.length < TRUE_FALSE_MIN_SUB_ITEMS) baseOpts.push('');
@@ -1426,6 +1542,43 @@ export const CreateQuizPage: React.FC = () => {
           options: mcqOpts.slice(0, 4),
           correct_index: Math.max(0, Math.min(3, q.correct_index || 0)),
         };
+      }),
+    );
+  };
+
+  const updateShortAnswerItem = (qIdx: number, ansIdx: number, val: string) => {
+    setQuestions((prev) =>
+      prev.map((q, i) => {
+        if (i !== qIdx) return q;
+        const curr = Array.isArray(q.short_answers) && q.short_answers.length > 0
+          ? [...q.short_answers]
+          : [''];
+        curr[ansIdx] = val;
+        return { ...q, short_answers: curr };
+      }),
+    );
+  };
+
+  const addShortAnswerVariant = (qIdx: number) => {
+    setQuestions((prev) =>
+      prev.map((q, i) => {
+        if (i !== qIdx) return q;
+        const curr = Array.isArray(q.short_answers) && q.short_answers.length > 0
+          ? [...q.short_answers]
+          : [''];
+        if (curr.length >= 6) return q;
+        return { ...q, short_answers: [...curr, ''] };
+      }),
+    );
+  };
+
+  const removeShortAnswerVariant = (qIdx: number, ansIdx: number) => {
+    setQuestions((prev) =>
+      prev.map((q, i) => {
+        if (i !== qIdx) return q;
+        const curr = Array.isArray(q.short_answers) ? q.short_answers : [''];
+        if (curr.length <= 1) return q;
+        return { ...q, short_answers: curr.filter((_, idx) => idx !== ansIdx) };
       }),
     );
   };
@@ -1512,6 +1665,26 @@ export const CreateQuizPage: React.FC = () => {
 
       const rows = questions.map((q, idx) => {
         const isTf = q.question_type === 'true_false';
+        const isShort = q.question_type === 'short_answer';
+        if (isShort) {
+          const cleanShorts = getNormalizedShortAnswers({ short_answers: q.short_answers });
+          if (cleanShorts.length === 0) {
+            throw new Error(`Câu ${idx + 1} (Trả lời ngắn): vui lòng nhập ít nhất 1 đáp án chuẩn.`);
+          }
+          return {
+            quiz_id: savedQuizId!,
+            question_type: 'short_answer',
+            passage: (q.passage?.trim() || '').normalize('NFC'),
+            content: (q.content.trim() || `Câu hỏi ${idx + 1}`).normalize('NFC'),
+            options: [],
+            correct_index: 0,
+            tf_answers: null,
+            short_answers: cleanShorts,
+            explanation: q.explanation.trim().normalize('NFC'),
+            difficulty: q.difficulty,
+            order_index: idx,
+          };
+        }
         const cleanOpts = q.options.map((o, oi) =>
           (
             o.trim() ||
@@ -1528,6 +1701,7 @@ export const CreateQuizPage: React.FC = () => {
           tf_answers: isTf
             ? getNormalizedTrueFalseAnswers({ tf_answers: q.tf_answers, options: cleanOpts })
             : null,
+          short_answers: null,
           explanation: q.explanation.trim().normalize('NFC'),
           difficulty: q.difficulty,
           order_index: idx,
@@ -2121,9 +2295,25 @@ export const CreateQuizPage: React.FC = () => {
                       </option>
                     ))}
                   </select>
+                ) : quizFormat === 'short_answer_only' ? (
+                  <select
+                    value={shortAnswerPartCount}
+                    onChange={(e) => setShortAnswerPartCount(Number(e.target.value))}
+                    className="w-full min-w-0 max-w-full self-start rounded-xl border border-sky-300 bg-sky-50/70 px-3 py-2 text-sm font-semibold text-sky-900 outline-none focus:border-sky-500 focus:bg-white dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-200 dark:focus:bg-slate-950"
+                  >
+                    {[2, 4, 6, 8, 10, 12, 16, 20].map((n) => (
+                      <option key={n} value={n}>
+                        {n} câu Trả lời ngắn
+                      </option>
+                    ))}
+                  </select>
                 ) : (
                   <div className="inline-flex min-w-0 items-center justify-center self-start rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-extrabold text-indigo-800 dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-200">
-                    {mcqPartCount} MCQ + {tfQuestionCount} Đ/S
+                    {mcqPartCount > 0 ? `${mcqPartCount} MCQ` : ''}
+                    {mcqPartCount > 0 && tfQuestionCount > 0 ? ' + ' : ''}
+                    {tfQuestionCount > 0 ? `${tfQuestionCount} Đ/S` : ''}
+                    {(mcqPartCount > 0 || tfQuestionCount > 0) && shortAnswerPartCount > 0 ? ' + ' : ''}
+                    {shortAnswerPartCount > 0 ? `${shortAnswerPartCount} TLN` : ''}
                   </div>
                 )}
                 <select
@@ -2158,7 +2348,7 @@ export const CreateQuizPage: React.FC = () => {
                     </span>
                   </div>
 
-                  <div className="grid gap-2 sm:grid-cols-3">
+                  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                     {(
                       [
                         {
@@ -2176,9 +2366,14 @@ export const CreateQuizPage: React.FC = () => {
                             : 'Chấm bậc thang 0.4 / 1.0 / 2.0 / 4.0',
                         },
                         {
+                          value: 'short_answer_only',
+                          label: 'Chỉ Trả lời ngắn (Phần III)',
+                          sub: 'Đáp số nguyên / thập phân THPT (1×)',
+                        },
+                        {
                           value: 'mixed_gdpt_2025',
-                          label: 'Kết hợp Phần I + Phần II',
-                          sub: 'Chọn riêng số câu mỗi phần',
+                          label: 'Kết hợp GDPT 2025',
+                          sub: 'Tùy chọn Phần I + Phần II + Phần III',
                         },
                       ] as const
                     ).map((opt) => {
@@ -2234,24 +2429,29 @@ export const CreateQuizPage: React.FC = () => {
 
                   {quizFormat === 'mixed_gdpt_2025' && (
                     <div className="space-y-2.5 rounded-xl border border-indigo-200/80 bg-white p-3 dark:border-indigo-900/50 dark:bg-slate-900">
-                      <div className="grid gap-3 sm:grid-cols-2">
+                      <div className="grid gap-3 sm:grid-cols-3">
                         <div>
                           <label className="mb-1 block text-[11px] font-bold text-slate-700 dark:text-slate-300">
-                            Số câu Phần I — 4 phương án (1–80 câu • trọng số 1/câu)
+                            Phần I — 4 phương án (0–80 câu • 1×)
                           </label>
                           <input
                             type="number"
-                            min={1}
+                            min={0}
                             max={80}
                             value={mcqPartCount}
                             onChange={(e) => {
-                              const n = Math.round(Number(e.target.value) || 1);
-                              setMcqPartCount(Math.max(1, Math.min(80, n)));
+                              const raw = Math.round(Number(e.target.value) || 0);
+                              const clamped = Math.max(0, Math.min(80, raw));
+                              if (clamped === 0 && tfQuestionCount === 0 && shortAnswerPartCount === 0) {
+                                setMcqPartCount(1);
+                                return;
+                              }
+                              setMcqPartCount(clamped);
                             }}
                             className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-sm font-bold text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                           />
                           <div className="mt-1.5 flex flex-wrap gap-1">
-                            {[20, 24, 50, 60, 64].map((presetMcq) => (
+                            {[12, 20, 24, 50, 64].map((presetMcq) => (
                               <button
                                 key={presetMcq}
                                 type="button"
@@ -2270,21 +2470,47 @@ export const CreateQuizPage: React.FC = () => {
                         <div>
                           <label className="mb-1 block text-[11px] font-bold text-emerald-800 dark:text-emerald-300">
                             {isEducationPsychCourse
-                              ? `Số câu Phần II — Đúng/Sai ${
+                              ? `Phần II — Đúng/Sai ${
                                   tfSubItemCount === 'auto_4_10' ? '4–10' : tfSubItemCount
-                                } ý`
-                              : 'Số câu Phần II — Đúng/Sai 4 ý (trọng số 4/câu)'}
+                                } ý (0–20)`
+                              : 'Phần II — Đúng/Sai 4 ý (0–20 câu • 4×)'}
                           </label>
                           <input
                             type="number"
-                            min={1}
+                            min={0}
                             max={20}
                             value={tfQuestionCount}
                             onChange={(e) => {
-                              const n = Math.round(Number(e.target.value) || 1);
-                              setTfQuestionCount(Math.max(1, Math.min(20, n)));
+                              const raw = Math.round(Number(e.target.value) || 0);
+                              const clamped = Math.max(0, Math.min(20, raw));
+                              if (clamped === 0 && mcqPartCount === 0 && shortAnswerPartCount === 0) {
+                                setTfQuestionCount(1);
+                                return;
+                              }
+                              setTfQuestionCount(clamped);
                             }}
                             className="w-full rounded-lg border border-emerald-300 bg-emerald-50/40 px-3 py-1.5 text-sm font-bold text-emerald-900 outline-none focus:border-emerald-500 focus:bg-white dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200"
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-[11px] font-bold text-sky-800 dark:text-sky-300">
+                            Phần III — Trả lời ngắn (0–20 câu • 1×)
+                          </label>
+                          <input
+                            type="number"
+                            min={0}
+                            max={20}
+                            value={shortAnswerPartCount}
+                            onChange={(e) => {
+                              const raw = Math.round(Number(e.target.value) || 0);
+                              const clamped = Math.max(0, Math.min(20, raw));
+                              if (clamped === 0 && mcqPartCount === 0 && tfQuestionCount === 0) {
+                                setShortAnswerPartCount(1);
+                                return;
+                              }
+                              setShortAnswerPartCount(clamped);
+                            }}
+                            className="w-full rounded-lg border border-sky-300 bg-sky-50/40 px-3 py-1.5 text-sm font-bold text-sky-900 outline-none focus:border-sky-500 focus:bg-white dark:border-sky-800 dark:bg-sky-950/30 dark:text-sky-200"
                           />
                         </div>
                       </div>
@@ -2302,11 +2528,13 @@ export const CreateQuizPage: React.FC = () => {
                                   setQuizFormat('mixed_gdpt_2025');
                                   setMcqPartCount(64);
                                   setTfQuestionCount(4);
+                                  setShortAnswerPartCount(0);
                                   setTfSubItemCount(4);
                                 }}
                                 className={`rounded-lg border px-2 py-1 text-[11px] font-bold transition ${
                                   mcqPartCount === 64 &&
                                   tfQuestionCount === 4 &&
+                                  shortAnswerPartCount === 0 &&
                                   tfSubItemCount === 4
                                     ? 'border-emerald-500 bg-emerald-50 text-emerald-700 dark:border-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-300'
                                     : 'border-emerald-200 bg-emerald-50/60 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300'
@@ -2320,11 +2548,13 @@ export const CreateQuizPage: React.FC = () => {
                                   setQuizFormat('mixed_gdpt_2025');
                                   setMcqPartCount(20);
                                   setTfQuestionCount(4);
+                                  setShortAnswerPartCount(0);
                                   setTfSubItemCount('auto_4_10');
                                 }}
                                 className={`rounded-lg border px-2 py-1 text-[11px] font-bold transition ${
                                   mcqPartCount === 20 &&
                                   tfQuestionCount === 4 &&
+                                  shortAnswerPartCount === 0 &&
                                   tfSubItemCount === 'auto_4_10'
                                     ? 'border-emerald-500 bg-emerald-50 text-emerald-700 dark:border-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-300'
                                     : 'border-emerald-200 bg-emerald-50/60 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300'
@@ -2335,9 +2565,10 @@ export const CreateQuizPage: React.FC = () => {
                             </>
                           )}
                           {[
-                            { mcq: 24, tf: 4, label: '24 MCQ + 4 Đ/S (chuẩn 0.25đ / 1.0đ)' },
-                            { mcq: 16, tf: 6, label: '16 MCQ + 6 Đ/S' },
-                            { mcq: 12, tf: 2, label: '12 MCQ + 2 Đ/S (kiểm tra ngắn)' },
+                            { mcq: 12, tf: 4, short: 6, label: 'Chuẩn THPT 2025 (12 ABCD + 4 Đ/S + 6 TLN)' },
+                            { mcq: 24, tf: 4, short: 0, label: '24 MCQ + 4 Đ/S (0.25đ / 1.0đ)' },
+                            { mcq: 16, tf: 6, short: 0, label: '16 MCQ + 6 Đ/S' },
+                            { mcq: 12, tf: 2, short: 4, label: '12 MCQ + 2 Đ/S + 4 TLN' },
                           ].map((preset) => (
                             <button
                               key={preset.label}
@@ -2345,9 +2576,12 @@ export const CreateQuizPage: React.FC = () => {
                               onClick={() => {
                                 setMcqPartCount(preset.mcq);
                                 setTfQuestionCount(preset.tf);
+                                setShortAnswerPartCount(preset.short);
                               }}
                               className={`rounded-lg border px-2 py-1 text-[11px] font-bold transition ${
-                                mcqPartCount === preset.mcq && tfQuestionCount === preset.tf
+                                mcqPartCount === preset.mcq &&
+                                tfQuestionCount === preset.tf &&
+                                shortAnswerPartCount === preset.short
                                   ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:border-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-300'
                                   : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
                               }`}
@@ -2357,11 +2591,12 @@ export const CreateQuizPage: React.FC = () => {
                           ))}
                         </div>
                         <span className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
-                          Tổng: {mcqPartCount + tfQuestionCount} câu •{' '}
-                          {isEducationPsychCourse && tfSubItemCount === 'auto_4_10'
-                            ? `${mcqPartCount + tfQuestionCount * 4}–${mcqPartCount + tfQuestionCount * 10} trọng số`
+                          Tổng: {mcqPartCount + tfQuestionCount + shortAnswerPartCount} câu •{' '}
+                          {isEducationPsychCourse && tfQuestionCount > 0 && tfSubItemCount === 'auto_4_10'
+                            ? `${mcqPartCount + shortAnswerPartCount + tfQuestionCount * 4}–${mcqPartCount + shortAnswerPartCount + tfQuestionCount * 10} trọng số`
                             : `${
                                 mcqPartCount +
+                                shortAnswerPartCount +
                                 tfQuestionCount *
                                   (isEducationPsychCourse && typeof tfSubItemCount === 'number'
                                     ? tfSubItemCount
@@ -2742,6 +2977,13 @@ export const CreateQuizPage: React.FC = () => {
             </button>
             <button
               type="button"
+              onClick={() => addBlankQuestion('short_answer')}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-sky-300 bg-sky-50 px-3.5 py-2 text-xs font-bold text-sky-700 hover:bg-sky-100 dark:border-sky-800 dark:bg-sky-950/50 dark:text-sky-300 dark:hover:bg-sky-950"
+            >
+              <Plus className="h-4 w-4" /> Thêm câu Trả lời ngắn
+            </button>
+            <button
+              type="button"
               disabled={saving || questions.length === 0}
               onClick={handleSaveQuiz}
               className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2 text-xs font-bold text-white shadow-md hover:bg-indigo-700 disabled:opacity-50"
@@ -2760,9 +3002,11 @@ export const CreateQuizPage: React.FC = () => {
                   Chỉnh sửa JSON toàn bộ bộ đề ({questions.length} câu hiện tại)
                 </h3>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Hỗ trợ cả <code className="font-mono">mcq</code> (4 lựa chọn) và{' '}
+                  Hỗ trợ <code className="font-mono">mcq</code> (4 lựa chọn),{' '}
                   <code className="font-mono">true_false</code> (2–10 ý kèm{' '}
-                  <code className="font-mono">tf_answers</code>). Dữ liệu cũ sẽ được giữ nguyên nếu JSON bị lỗi.
+                  <code className="font-mono">tf_answers</code>) và{' '}
+                  <code className="font-mono">short_answer</code> (kèm{' '}
+                  <code className="font-mono">short_answers</code>). Dữ liệu cũ sẽ được giữ nguyên nếu JSON bị lỗi.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
@@ -2837,10 +3081,13 @@ export const CreateQuizPage: React.FC = () => {
           const isPreview = Boolean(previewIdx[q.tempId]);
           const isEditingSingleJson = questionJsonDrafts[q.tempId] !== undefined;
           const isTf = q.question_type === 'true_false';
+          const isShort = q.question_type === 'short_answer';
           const tfAns = getNormalizedTrueFalseAnswers({
             tf_answers: q.tf_answers,
             options: q.options,
           });
+          const shortAnsList =
+            Array.isArray(q.short_answers) && q.short_answers.length > 0 ? q.short_answers : [''];
           return (
             <div
               key={q.tempId}
@@ -2857,7 +3104,7 @@ export const CreateQuizPage: React.FC = () => {
                       type="button"
                       onClick={() => switchQuestionType(qIdx, 'mcq')}
                       className={`px-2 py-1 transition ${
-                        !isTf
+                        !isTf && !isShort
                           ? 'bg-indigo-600 text-white'
                           : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
                       }`}
@@ -2874,6 +3121,17 @@ export const CreateQuizPage: React.FC = () => {
                       }`}
                     >
                       Đúng/Sai {isTf ? `${q.options.length} ý` : '4–10 ý'} (4×)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => switchQuestionType(qIdx, 'short_answer')}
+                      className={`px-2 py-1 transition ${
+                        isShort
+                          ? 'bg-sky-600 text-white'
+                          : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      Trả lời ngắn (1×)
                     </button>
                   </div>
                 </div>
@@ -2999,7 +3257,16 @@ export const CreateQuizPage: React.FC = () => {
                   <div className="text-sm font-semibold">
                     <MathChemRenderer content={q.content} />
                   </div>
-                  {isTf ? (
+                  {isShort ? (
+                    <div className="rounded-xl border border-sky-200 bg-sky-50/60 p-3 text-sm dark:border-sky-800/60 dark:bg-sky-950/30">
+                      <span className="text-xs font-bold text-sky-700 dark:text-sky-300">
+                        Đáp án chuẩn (Trả lời ngắn):{' '}
+                      </span>
+                      <span className="font-mono font-extrabold text-slate-900 dark:text-white">
+                        {shortAnsList.filter((s) => s.trim()).join(' • ') || 'Chưa nhập đáp án'}
+                      </span>
+                    </div>
+                  ) : isTf ? (
                     <div className="space-y-2">
                       {q.options.map((opt, oIdx) => {
                         const isTrue = tfAns[oIdx];
@@ -3085,7 +3352,54 @@ export const CreateQuizPage: React.FC = () => {
                     className="w-full rounded-xl border border-slate-300 bg-slate-50 p-2.5 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
                   />
 
-                  {isTf ? (
+                  {isShort ? (
+                    <div className="space-y-2 rounded-xl border border-sky-200/80 bg-sky-50/40 p-3 dark:border-sky-900/50 dark:bg-sky-950/20">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-sky-900 dark:text-sky-200">
+                          Đáp số chuẩn chấp nhận (chỉ ghi số nguyên/thập phân, không ghi đơn vị hay phân số):
+                        </span>
+                        {shortAnsList.length < 6 && (
+                          <button
+                            type="button"
+                            onClick={() => addShortAnswerVariant(qIdx)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-sky-300 bg-white px-2.5 py-1 text-[11px] font-bold text-sky-700 hover:bg-sky-50 dark:border-sky-700 dark:bg-slate-900 dark:text-sky-300"
+                          >
+                            <Plus className="h-3 w-3" /> Thêm biến thể tương đương
+                          </button>
+                        )}
+                      </div>
+                      <div className="space-y-2">
+                        {shortAnsList.map((ansVal, ansIdx) => (
+                          <div key={ansIdx} className="flex items-center gap-2">
+                            <span className="shrink-0 text-[11px] font-bold text-slate-500">
+                              {ansIdx === 0 ? 'Chính:' : `Phụ ${ansIdx}:`}
+                            </span>
+                            <input
+                              type="text"
+                              value={ansVal}
+                              onChange={(e) => updateShortAnswerItem(qIdx, ansIdx, e.target.value)}
+                              placeholder={
+                                ansIdx === 0
+                                  ? 'VD: -2,5 hoặc 0,25 hoặc 2025 (ưu tiên <= 4 ký tự)'
+                                  : 'Biến thể hợp lệ khác (nếu có)'
+                              }
+                              className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs font-bold text-slate-900 outline-none focus:border-sky-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                            />
+                            {shortAnsList.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() => removeShortAnswerVariant(qIdx, ansIdx)}
+                                className="rounded-lg border border-slate-200 p-1.5 text-slate-400 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 dark:border-slate-700"
+                                title="Xóa đáp án phụ"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ) : isTf ? (
                     <div className="space-y-2">
                       {q.options.map((opt, oIdx) => {
                         const isTrue = tfAns[oIdx];
@@ -3192,7 +3506,9 @@ export const CreateQuizPage: React.FC = () => {
                     placeholder={
                       isTf
                         ? 'Giải thích chi tiết cho từng ý a), b), c), d) (hỗ trợ LaTeX & $\\ce{...}$)'
-                        : 'Giải thích chi tiết đáp án (hỗ trợ LaTeX & $\\ce{...}$)'
+                        : isShort
+                          ? 'Giải thích từng bước và chỉ làm tròn ở bước cuối cùng (hỗ trợ LaTeX & $\\ce{...}$)'
+                          : 'Giải thích chi tiết đáp án (hỗ trợ LaTeX & $\\ce{...}$)'
                     }
                     className="w-full rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-xs outline-none focus:border-indigo-500 dark:border-slate-800 dark:bg-slate-950"
                   />

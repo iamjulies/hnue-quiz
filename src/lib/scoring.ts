@@ -7,6 +7,7 @@ import type {
 
 export const MCQ_QUESTION_WEIGHT = 1;
 export const TRUE_FALSE_QUESTION_WEIGHT = 4;
+export const SHORT_ANSWER_QUESTION_WEIGHT = 1;
 export const TRUE_FALSE_MIN_SUB_ITEMS = 2;
 export const TRUE_FALSE_MAX_SUB_ITEMS = 10;
 export const TRUE_FALSE_SUB_LABELS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'] as const;
@@ -37,11 +38,21 @@ export function getTrueFalseSubLabel(index: number): string {
 }
 
 export function getQuestionType(question: Pick<Question, 'question_type'>): QuestionType {
-  return question.question_type === 'true_false' ? 'true_false' : 'mcq';
+  if (question.question_type === 'true_false') return 'true_false';
+  if (question.question_type === 'short_answer') return 'short_answer';
+  return 'mcq';
+}
+
+export function isMcqQuestion(question: Pick<Question, 'question_type'>): boolean {
+  return getQuestionType(question) === 'mcq';
 }
 
 export function isTrueFalseQuestion(question: Pick<Question, 'question_type'>): boolean {
   return getQuestionType(question) === 'true_false';
+}
+
+export function isShortAnswerQuestion(question: Pick<Question, 'question_type'>): boolean {
+  return getQuestionType(question) === 'short_answer';
 }
 
 export function getQuestionMaxWeight(
@@ -50,9 +61,100 @@ export function getQuestionMaxWeight(
     tf_answers?: boolean[] | null;
   },
 ): number {
-  return isTrueFalseQuestion(question)
-    ? getTrueFalseSubCount(question)
-    : MCQ_QUESTION_WEIGHT;
+  if (isTrueFalseQuestion(question)) {
+    return getTrueFalseSubCount(question);
+  }
+  if (isShortAnswerQuestion(question)) {
+    return SHORT_ANSWER_QUESTION_WEIGHT;
+  }
+  return MCQ_QUESTION_WEIGHT;
+}
+
+export function getNormalizedShortAnswers(question: {
+  short_answers?: string[] | null;
+}): string[] {
+  if (!Array.isArray(question.short_answers)) return [];
+  const seen = new Set<string>();
+  const cleaned: string[] = [];
+  for (const item of question.short_answers) {
+    const val = String(item ?? '')
+      .normalize('NFC')
+      .trim();
+    if (!val || seen.has(val)) continue;
+    seen.add(val);
+    cleaned.push(val);
+  }
+  return cleaned;
+}
+
+/**
+ * Normalizes a THPT short answer string:
+ * - NFC & trims whitespace, collapses spaces, removes spaces adjacent to leading sign
+ * - Maps Unicode minus characters (−, –, —) to ASCII '-'
+ * - Removes leading '+' on positive numbers (e.g. "+5" -> "5")
+ * - Converts decimal commas ',' to dots '.' and lowercases text
+ */
+export function normalizeShortAnswer(raw?: string | null): string {
+  let s = String(raw ?? '')
+    .normalize('NFC')
+    .trim()
+    .replace(/[\u2212\u2013\u2014]/g, '-')
+    .replace(/\s+/g, ' ')
+    .replace(/^([+-])\s+(\d)/, '$1$2')
+    .replace(/,/g, '.')
+    .toLowerCase();
+  if (/^\+(?:\d|\.)/.test(s)) {
+    s = s.slice(1);
+  }
+  return s;
+}
+
+/**
+ * Parses strictly an integer or finite decimal number (no fractions like `1/2`, per THPT exam rules).
+ */
+export function parseShortDecimalValue(raw?: string | null): number | null {
+  const s = normalizeShortAnswer(raw).replace(/\s+/g, '');
+  if (!/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(s)) {
+    return null;
+  }
+  const num = Number(s);
+  if (!Number.isFinite(num)) return null;
+  return Object.is(num, -0) ? 0 : num;
+}
+
+export function isShortAnswerMatch(
+  userText?: string | null,
+  acceptedAnswers?: string[] | null,
+): boolean {
+  const normUser = normalizeShortAnswer(userText);
+  if (!normUser) return false;
+  const compactUser = normUser.replace(/\s+/g, '');
+  const userNum = parseShortDecimalValue(normUser);
+
+  for (const candidate of acceptedAnswers ?? []) {
+    const normCand = normalizeShortAnswer(candidate);
+    if (!normCand) continue;
+    if (normUser === normCand || compactUser === normCand.replace(/\s+/g, '')) {
+      return true;
+    }
+    if (userNum !== null) {
+      const candNum = parseShortDecimalValue(normCand);
+      if (candNum !== null && Math.abs(userNum - candNum) <= 1e-9) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+export function formatShortAnswerKey(
+  question: { short_answers?: string[] | null },
+  includeVariants = false,
+): string {
+  const list = getNormalizedShortAnswers(question);
+  if (list.length === 0) return '—';
+  if (!includeVariants || list.length === 1) return list[0];
+  return `${list[0]} (hoặc ${list.slice(1).join(', ')})`;
 }
 
 export function getTrueFalseSubCount(question: {
@@ -109,6 +211,8 @@ export interface ScoringEvaluationOptions {
   linearTrueFalse?: boolean;
   /** Education Psychology (PSYC101) always scores True/False statements linearly (no THPT curve). */
   isEducationPsych?: boolean;
+  /** Optional map of short-answer responses keyed by question id when calling `summarizeSessionResults`. */
+  shortAnswers?: Record<string, string | undefined>;
 }
 
 export interface QuestionEvaluationResult {
@@ -127,10 +231,12 @@ export interface QuestionEvaluationResult {
 export function evaluateQuestionResult(
   question: Pick<Question, 'question_type' | 'correct_index' | 'tf_answers'> & {
     options?: string[] | null;
+    short_answers?: string[] | null;
   },
   response: {
     selectedIndex?: number | null;
     tfSelected?: (boolean | null)[] | null;
+    shortAnswerText?: string | null;
   },
   options?: ScoringEvaluationOptions,
 ): QuestionEvaluationResult {
@@ -175,6 +281,25 @@ export function evaluateQuestionResult(
     };
   }
 
+  if (isShortAnswerQuestion(question)) {
+    const accepted = getNormalizedShortAnswers(question);
+    const normalizedInput = normalizeShortAnswer(response.shortAnswerText);
+    const hasEntered = normalizedInput.length > 0;
+    const isRight = hasEntered && isShortAnswerMatch(response.shortAnswerText, accepted);
+
+    return {
+      questionType: 'short_answer',
+      maxWeight: SHORT_ANSWER_QUESTION_WEIGHT,
+      matchedSubCount: isRight ? 1 : 0,
+      totalSubCount: 1,
+      earnedRatio: isRight ? 1 : 0,
+      earnedWeight: isRight ? SHORT_ANSWER_QUESTION_WEIGHT : 0,
+      isFullyCorrect: isRight,
+      isAnsweredAny: hasEntered,
+      isAnsweredComplete: hasEntered,
+    };
+  }
+
   const hasPicked =
     response.selectedIndex !== null &&
     response.selectedIndex !== undefined &&
@@ -205,7 +330,10 @@ export interface SessionScoreSummary {
   tfFullCorrectCount: number;
   tfMatchedSubCount: number;
   tfTotalSubCount: number;
+  shortAnswerCount: number;
+  shortAnswerCorrectCount: number;
   hasTrueFalse: boolean;
+  hasShortAnswer: boolean;
   usesLinearTrueFalse: boolean;
 }
 
@@ -213,6 +341,7 @@ export function summarizeSessionResults(
   questions: Array<
     Pick<Question, 'id' | 'question_type' | 'correct_index' | 'tf_answers'> & {
       options?: string[] | null;
+      short_answers?: string[] | null;
     }
   >,
   mcqAnswers: Record<string, number | undefined>,
@@ -228,7 +357,10 @@ export function summarizeSessionResults(
   let tfFullCorrectCount = 0;
   let tfMatchedSubCount = 0;
   let tfTotalSubCount = 0;
+  let shortAnswerCount = 0;
+  let shortAnswerCorrectCount = 0;
   let usesLinearTrueFalse = Boolean(options?.linearTrueFalse || options?.isEducationPsych);
+  const shortAnswersMap = options?.shortAnswers ?? {};
 
   for (const q of questions) {
     const res = evaluateQuestionResult(
@@ -236,6 +368,7 @@ export function summarizeSessionResults(
       {
         selectedIndex: mcqAnswers[q.id] ?? null,
         tfSelected: tfAnswers[q.id] ?? null,
+        shortAnswerText: shortAnswersMap[q.id] ?? null,
       },
       options,
     );
@@ -251,6 +384,9 @@ export function summarizeSessionResults(
       tfTotalSubCount += res.totalSubCount;
       if (res.usesLinearTrueFalse) usesLinearTrueFalse = true;
       if (res.isFullyCorrect) tfFullCorrectCount += 1;
+    } else if (res.questionType === 'short_answer') {
+      shortAnswerCount += 1;
+      if (res.isFullyCorrect) shortAnswerCorrectCount += 1;
     } else {
       mcqCount += 1;
       if (res.isFullyCorrect) mcqCorrectCount += 1;
@@ -271,7 +407,10 @@ export function summarizeSessionResults(
     tfFullCorrectCount,
     tfMatchedSubCount,
     tfTotalSubCount,
+    shortAnswerCount,
+    shortAnswerCorrectCount,
     hasTrueFalse: tfCount > 0,
+    hasShortAnswer: shortAnswerCount > 0,
     usesLinearTrueFalse,
   };
 }
@@ -290,34 +429,41 @@ export function formatTrueFalseKeySummary(
 }
 
 /**
- * Computes out-of-10 points allocated to Part I (MCQ) and Part II (True/False).
- * Each MCQ item has weight 1 and each True/False question has weight equal to its number of sub-statements
- * (e.g. 4 for standard THPT, 5..10 for expanded True/False). When `tfTotalWeight` is omitted, falls back
- * to `tfCount * TRUE_FALSE_QUESTION_WEIGHT` (4 per question).
+ * Computes out-of-10 points allocated to Part I (MCQ), Part II (True/False), and Part III (Short Answer).
+ * Each MCQ item has weight 1, each Short Answer item has weight 1, and each True/False question has
+ * weight equal to its number of sub-statements.
  */
 export function computePartScalePoints(
   mcqCount: number,
   tfCount: number,
   tfTotalWeight?: number,
-): { part1Points: number; part2Points: number } {
+  shortCount = 0,
+): { part1Points: number; part2Points: number; part3Points: number } {
   const part1Weight = Math.max(0, mcqCount) * MCQ_QUESTION_WEIGHT;
   const part2Weight =
     tfTotalWeight !== undefined
       ? Math.max(0, tfTotalWeight)
       : Math.max(0, tfCount) * TRUE_FALSE_QUESTION_WEIGHT;
-  const totalWeight = part1Weight + part2Weight;
+  const part3Weight = Math.max(0, shortCount) * SHORT_ANSWER_QUESTION_WEIGHT;
+  const totalWeight = part1Weight + part2Weight + part3Weight;
   if (totalWeight <= 0) {
-    return { part1Points: 0, part2Points: 0 };
+    return { part1Points: 0, part2Points: 0, part3Points: 0 };
   }
-  if (part1Weight > 0 && part2Weight > 0) {
-    const part1Points = Number(((part1Weight / totalWeight) * 10).toFixed(2));
-    const part2Points = Number((10 - part1Points).toFixed(2));
-    return { part1Points, part2Points };
+
+  let part1Points = part1Weight > 0 ? Number(((part1Weight / totalWeight) * 10).toFixed(2)) : 0;
+  let part2Points = part2Weight > 0 ? Number(((part2Weight / totalWeight) * 10).toFixed(2)) : 0;
+  let part3Points = part3Weight > 0 ? Number(((part3Weight / totalWeight) * 10).toFixed(2)) : 0;
+
+  // Assign rounding remainder cleanly to the last active part so active parts sum to exactly 10
+  if (part3Weight > 0) {
+    part3Points = Number((10 - part1Points - part2Points).toFixed(2));
+  } else if (part2Weight > 0) {
+    part2Points = Number((10 - part1Points).toFixed(2));
+  } else {
+    part1Points = 10;
   }
-  if (part1Weight > 0) {
-    return { part1Points: 10, part2Points: 0 };
-  }
-  return { part1Points: 0, part2Points: 10 };
+
+  return { part1Points, part2Points, part3Points };
 }
 
 export function computePartScalePointsFromQuestions(
@@ -327,19 +473,22 @@ export function computePartScalePointsFromQuestions(
       tf_answers?: boolean[] | null;
     }
   >,
-): { part1Points: number; part2Points: number } {
+): { part1Points: number; part2Points: number; part3Points: number } {
   let mcqCount = 0;
   let tfCount = 0;
   let tfTotalWeight = 0;
+  let shortCount = 0;
   for (const q of questions) {
     if (isTrueFalseQuestion(q)) {
       tfCount += 1;
       tfTotalWeight += getQuestionMaxWeight(q);
+    } else if (isShortAnswerQuestion(q)) {
+      shortCount += 1;
     } else {
       mcqCount += 1;
     }
   }
-  return computePartScalePoints(mcqCount, tfCount, tfTotalWeight);
+  return computePartScalePoints(mcqCount, tfCount, tfTotalWeight, shortCount);
 }
 
 /** Formats decimal points in Vietnamese style without trailing zeroes (e.g. 6, 4, 5,5). */
@@ -490,7 +639,7 @@ function orderEnglishSubPool<T extends Pick<Question, 'passage' | 'content'>>(
 }
 
 /**
- * Orders questions so Part I (MCQ) always precedes Part II (True/False), shuffling only within each part.
+ * Orders questions into Part I (MCQ) -> Part II (True/False) -> Part III (Short Answer), shuffling only within each part.
  * For English (Cambridge PET) quizzes, orders Part I into:
  * 1) Vocab & Grammar -> 2) PET Part 1 -> 3) PET Part 3 -> 4) PET Part 5,
  * shuffling strictly within each group while keeping shared-passage blocks (and Cloze gap sequence) intact.
@@ -504,18 +653,21 @@ export function orderQuestionsByPartAndShuffle<
 ): T[] {
   const isEnglish = Boolean(options?.isEnglish);
   const referencePool = options?.referencePool ?? pool;
-  const mcqPool = pool.filter((q) => !isTrueFalseQuestion(q));
+  const mcqPool = pool.filter((q) => isMcqQuestion(q));
   const tfPool = pool.filter((q) => isTrueFalseQuestion(q));
+  const shortPool = pool.filter((q) => isShortAnswerQuestion(q));
 
-  const orderPart = (subPool: T[]): T[] => {
-    if (isEnglish) {
+  const orderPart = (subPool: T[], allowEnglishSort: boolean): T[] => {
+    if (subPool.length === 0) return [];
+    if (isEnglish && allowEnglishSort) {
       return orderEnglishSubPool(subPool, shuffle, referencePool);
     }
     return shuffle ? shuffleRespectingPassages(subPool) : [...subPool];
   };
 
-  if (mcqPool.length > 0 && tfPool.length > 0) {
-    return [...orderPart(mcqPool), ...orderPart(tfPool)];
-  }
-  return orderPart(pool);
+  return [
+    ...orderPart(mcqPool, true),
+    ...orderPart(tfPool, true),
+    ...orderPart(shortPool, false),
+  ];
 }

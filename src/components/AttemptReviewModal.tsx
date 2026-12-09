@@ -17,6 +17,8 @@ import { isEnglishQuizContext } from '../lib/ai';
 import {
   evaluateQuestionResult,
   formatPoints,
+  formatShortAnswerKey,
+  getNormalizedShortAnswers,
   getNormalizedTrueFalseAnswers,
   getTrueFalseSubLabel,
   isEducationPsychCourseContext,
@@ -34,6 +36,7 @@ interface StoredReviewAnswer {
   question_id: string;
   selected_index: number | null;
   tf_selected?: (boolean | null)[] | null;
+  short_answer_text?: string | null;
   is_correct: boolean;
 }
 
@@ -42,6 +45,7 @@ interface ReviewQuestionItem {
   questionNumber: number;
   selectedIndex: number | null;
   tfSelected: (boolean | null)[] | null;
+  shortAnswerText: string | null;
   hasStoredAnswer: boolean;
   evaluation: QuestionEvaluationResult;
 }
@@ -118,7 +122,7 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
           !isGuestMode
             ? supabase
                 .from('attempt_answers')
-                .select('question_id, selected_index, tf_selected, is_correct')
+                .select('question_id, selected_index, tf_selected, short_answer_text, is_correct')
                 .eq('attempt_id', attempt.id)
             : Promise.resolve({ data: null, error: null }),
           !attempt.quiz?.title || !attempt.quiz?.course?.name
@@ -153,11 +157,18 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
 
         const nextAnswerMap = new Map<string, StoredReviewAnswer>();
         const rawAnswerRows: Array<
-          Pick<AttemptAnswer, 'question_id' | 'selected_index' | 'tf_selected' | 'is_correct'> | GuestAnswerEntry
+          | Pick<
+              AttemptAnswer,
+              'question_id' | 'selected_index' | 'tf_selected' | 'short_answer_text' | 'is_correct'
+            >
+          | GuestAnswerEntry
         > = isGuestMode
           ? guestRecord?.answers ?? []
           : ((answersRes.data as Array<
-              Pick<AttemptAnswer, 'question_id' | 'selected_index' | 'tf_selected' | 'is_correct'>
+              Pick<
+                AttemptAnswer,
+                'question_id' | 'selected_index' | 'tf_selected' | 'short_answer_text' | 'is_correct'
+              >
             >) ?? []);
 
         for (const row of rawAnswerRows) {
@@ -166,6 +177,8 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
             question_id: row.question_id,
             selected_index: typeof row.selected_index === 'number' ? row.selected_index : null,
             tf_selected: Array.isArray(row.tf_selected) ? row.tf_selected : null,
+            short_answer_text:
+              typeof row.short_answer_text === 'string' ? row.short_answer_text : null,
             is_correct: Boolean(row.is_correct),
           });
         }
@@ -233,11 +246,13 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
       const stored = answerMap.get(question.id);
       const selectedIndex = stored ? stored.selected_index : null;
       const tfSelected = stored?.tf_selected ?? null;
+      const shortAnswerText = stored?.short_answer_text ?? null;
       const evaluation = evaluateQuestionResult(
         question,
         {
           selectedIndex,
           tfSelected,
+          shortAnswerText,
         },
         { isEducationPsych },
       );
@@ -247,6 +262,7 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
         questionNumber: idx + 1,
         selectedIndex,
         tfSelected,
+        shortAnswerText,
         hasStoredAnswer: Boolean(stored),
         evaluation,
       };
@@ -404,11 +420,21 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
                 </div>
               ) : (
                 filteredItems.map((item, visibleIdx) => {
-                  const { question, questionNumber, selectedIndex, tfSelected, evaluation } = item;
+                  const {
+                    question,
+                    questionNumber,
+                    selectedIndex,
+                    tfSelected,
+                    shortAnswerText,
+                    evaluation,
+                  } = item;
                   const isTf = evaluation.questionType === 'true_false';
+                  const isShort = evaluation.questionType === 'short_answer';
                   const isCorrect = evaluation.isFullyCorrect;
                   const tfPicked = normalizeTrueFalseSelection(tfSelected, question.options.length);
                   const tfExpected = getNormalizedTrueFalseAnswers(question);
+                  const shortAccepted = getNormalizedShortAnswers(question);
+                  const trimmedShortUser = shortAnswerText?.trim() || '';
 
                   const trimmedPassage = question.passage?.trim() || '';
                   const prevPassage =
@@ -455,6 +481,11 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
                                 Đúng/Sai ({evaluation.totalSubCount} ý)
                               </span>
                             )}
+                            {isShort && (
+                              <span className="rounded-lg bg-sky-50 px-2 py-0.5 text-[11px] font-bold text-sky-700 dark:bg-sky-950/50 dark:text-sky-300">
+                                Trả lời ngắn
+                              </span>
+                            )}
                             <QuizDifficultyBadge difficulty={question.difficulty} compact />
                           </div>
 
@@ -471,9 +502,13 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
                               ? `Đúng ${evaluation.matchedSubCount}/${evaluation.totalSubCount} ý • ${formatPoints(evaluation.earnedWeight)}/${formatPoints(evaluation.maxWeight)} trọng số (${Math.round(evaluation.earnedRatio * 100)}%)`
                               : isCorrect
                                 ? 'Chính xác • 1/1'
-                                : selectedIndex === null
-                                  ? 'Bỏ trống • 0/1'
-                                  : 'Chưa đúng • 0/1'}
+                                : isShort
+                                  ? trimmedShortUser
+                                    ? 'Chưa đúng • 0/1'
+                                    : 'Bỏ trống • 0/1'
+                                  : selectedIndex === null
+                                    ? 'Bỏ trống • 0/1'
+                                    : 'Chưa đúng • 0/1'}
                           </span>
                         </div>
 
@@ -481,7 +516,32 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
                           <MathChemRenderer content={question.content} />
                         </div>
 
-                        {isTf ? (
+                        {isShort ? (
+                          <div className="grid gap-2 sm:grid-cols-2">
+                            <div
+                              className={`rounded-xl border p-3.5 text-sm ${
+                                isCorrect
+                                  ? 'border-emerald-400 bg-emerald-50/80 text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950/35 dark:text-emerald-100'
+                                  : 'border-rose-300 bg-rose-50/70 text-rose-950 dark:border-rose-800 dark:bg-rose-950/30 dark:text-rose-100'
+                              }`}
+                            >
+                              <div className="text-[11px] font-bold uppercase tracking-wide opacity-75">
+                                Bạn đã nhập
+                              </div>
+                              <div className="mt-1 font-mono text-base font-extrabold tabular-nums">
+                                {trimmedShortUser || 'Bỏ trống'}
+                              </div>
+                            </div>
+                            <div className="rounded-xl border border-emerald-400 bg-emerald-50/80 p-3.5 text-sm text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950/35 dark:text-emerald-100">
+                              <div className="text-[11px] font-bold uppercase tracking-wide opacity-75">
+                                Đáp án chuẩn
+                              </div>
+                              <div className="mt-1 font-mono text-base font-extrabold tabular-nums">
+                                {formatShortAnswerKey(question, shortAccepted.length > 1)}
+                              </div>
+                            </div>
+                          </div>
+                        ) : isTf ? (
                           <div className="space-y-2">
                             {question.options.map((opt, subIdx) => {
                               const expectedVal = tfExpected[subIdx];

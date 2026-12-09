@@ -56,9 +56,12 @@ import { formatProfileAffiliation } from '../lib/profile';
 import { isEnglishQuizContext } from '../lib/ai';
 import { printWithKatexReady, sanitizeFileTitle } from '../lib/print';
 import {
+  formatShortAnswerKey,
   formatTrueFalseKeySummary,
+  getNormalizedShortAnswers,
   getNormalizedTrueFalseAnswers,
   getTrueFalseSubLabel,
+  isShortAnswerQuestion,
   isTrueFalseQuestion,
 } from '../lib/scoring';
 import type { Attempt, Question, Quiz } from '../types/database';
@@ -224,6 +227,7 @@ export const DashboardPage: React.FC = () => {
   );
   const [revealedIds, setRevealedIds] = useState<Record<string, number>>({});
   const [revealedTfIds, setRevealedTfIds] = useState<Record<string, boolean>>({});
+  const [revealedShortIds, setRevealedShortIds] = useState<Record<string, boolean>>({});
   const [wrongCourseFilter, setWrongCourseFilter] = useState<string>('all');
   const [wrongPracticeLimit, setWrongPracticeLimit] = useState<'20' | '30' | 'all'>('30');
   const [practicingWrongItems, setPracticingWrongItems] = useState<WrongQuestionItem[] | null>(null);
@@ -1420,7 +1424,9 @@ export const DashboardPage: React.FC = () => {
                 {filteredWrongItems.map(({ question, quizTitle, quizId, courseCode }) => {
                   const picked = revealedIds[question.id];
                   const isTf = isTrueFalseQuestion(question);
+                  const isShort = isShortAnswerQuestion(question);
                   const isTfRevealed = Boolean(revealedTfIds[question.id]);
+                  const isShortRevealed = Boolean(revealedShortIds[question.id]);
                   const tfExpected = getNormalizedTrueFalseAnswers(question);
                   return (
                     <div
@@ -1439,6 +1445,11 @@ export const DashboardPage: React.FC = () => {
                               Đúng/Sai {question.options.length} ý
                             </span>
                           )}
+                          {isShort && (
+                            <span className="rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-bold text-sky-700 dark:bg-sky-950/60 dark:text-sky-300">
+                              Trả lời ngắn
+                            </span>
+                          )}
                           <span className="font-bold text-amber-600 dark:text-amber-400">
                             Từ đề: {quizTitle}
                           </span>
@@ -1455,7 +1466,28 @@ export const DashboardPage: React.FC = () => {
                         <MathChemRenderer content={question.content} />
                       </div>
 
-                      {isTf ? (
+                      {isShort ? (
+                        <div className="space-y-2">
+                          {isShortRevealed ? (
+                            <div className="rounded-xl border border-emerald-300 bg-emerald-50/70 px-3.5 py-2.5 text-sm font-bold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/35 dark:text-emerald-200">
+                              Đáp án chuẩn:{' '}
+                              <span className="font-mono text-base font-extrabold">
+                                {formatShortAnswerKey(question, true)}
+                              </span>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setRevealedShortIds((prev) => ({ ...prev, [question.id]: true }))
+                              }
+                              className="rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-300"
+                            >
+                              Xem đáp án Trả lời ngắn &amp; giải thích
+                            </button>
+                          )}
+                        </div>
+                      ) : isTf ? (
                         <div className="space-y-2">
                           {question.options.map((opt, idx) => (
                             <div
@@ -1523,7 +1555,8 @@ export const DashboardPage: React.FC = () => {
                         </div>
                       )}
 
-                      {(isTf ? isTfRevealed : picked !== undefined) && question.explanation && (
+                      {(isTf ? isTfRevealed : isShort ? isShortRevealed : picked !== undefined) &&
+                        question.explanation && (
                         <div className="mt-3 rounded-xl bg-indigo-50/60 p-3.5 text-sm leading-relaxed text-slate-700 dark:bg-indigo-950/30 dark:text-slate-300">
                           <strong>Giải thích: </strong>
                           <MathChemRenderer content={question.explanation} />
@@ -1824,7 +1857,25 @@ export const DashboardPage: React.FC = () => {
                         className="cambridge-question-text"
                       />
                     </div>
-                    {isTrueFalseQuestion(q) ? (
+                    {isShortAnswerQuestion(q) ? (
+                      <div className="mt-2 flex flex-wrap items-center gap-2 pl-4 text-[10.5pt]">
+                        <span className="cambridge-label font-bold">Đáp án:</span>
+                        <div className="inline-flex items-center gap-1" aria-hidden="true">
+                          {Array.from({ length: 4 }, (_, boxIdx) => (
+                            <span
+                              key={boxIdx}
+                              className="inline-block h-6 w-6 border border-black"
+                            />
+                          ))}
+                        </div>
+                        {(getNormalizedShortAnswers(q)[0]?.length ?? 0) > 4 && (
+                          <span
+                            aria-hidden="true"
+                            className="inline-block min-w-[72px] border-b border-dotted border-black pb-0.5"
+                          />
+                        )}
+                      </div>
+                    ) : isTrueFalseQuestion(q) ? (
                       <div className="mt-1.5 space-y-1.5 pl-4 text-[10.5pt]">
                         {q.options.map((opt, optIdx) => (
                           <div
@@ -1888,7 +1939,9 @@ export const DashboardPage: React.FC = () => {
                     <strong>Câu {idx + 1}:</strong>{' '}
                     {isTrueFalseQuestion(item.question)
                       ? formatTrueFalseKeySummary(item.question, true)
-                      : String.fromCharCode(65 + item.question.correct_index)}
+                      : isShortAnswerQuestion(item.question)
+                        ? formatShortAnswerKey(item.question, false)
+                        : String.fromCharCode(65 + item.question.correct_index)}
                   </div>
                 ))}
               </div>
@@ -1897,6 +1950,7 @@ export const DashboardPage: React.FC = () => {
                 {wrongPracticePool.map((item, idx) => {
                   const q = item.question;
                   const isTf = isTrueFalseQuestion(q);
+                  const isShort = isShortAnswerQuestion(q);
                   return (
                     <div key={`exp-wrong-${q.id}`} className="print:break-inside-avoid">
                       <div>
@@ -1904,9 +1958,11 @@ export const DashboardPage: React.FC = () => {
                           Câu {idx + 1} — Đáp án đúng:{' '}
                           {isTf
                             ? formatTrueFalseKeySummary(q, false)
-                            : `${String.fromCharCode(65 + q.correct_index)}.`}
+                            : isShort
+                              ? formatShortAnswerKey(q, true)
+                              : `${String.fromCharCode(65 + q.correct_index)}.`}
                         </strong>{' '}
-                        {!isTf && (
+                        {!isTf && !isShort && (
                           <MathChemRenderer
                             content={q.options[q.correct_index] || ''}
                             inline

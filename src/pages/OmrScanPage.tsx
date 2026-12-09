@@ -53,6 +53,8 @@ import {
   getNormalizedTrueFalseAnswers,
   getTrueFalseSubLabel,
   isEducationPsychCourseContext,
+  isMcqQuestion,
+  isShortAnswerQuestion,
   isTrueFalseQuestion,
   normalizeTrueFalseSelection,
   orderQuestionsByPartAndShuffle,
@@ -189,7 +191,7 @@ function splitQuestionsForOmr(
     : false;
   const ordered = orderQuestionsByPartAndShuffle(rawQuestions, false, { isEnglish });
   const mcq = ordered
-    .filter((q) => !isTrueFalseQuestion(q))
+    .filter((q) => isMcqQuestion(q))
     .slice(0, OMR_MAX_QUESTIONS);
   const tf = ordered
     .filter((q) => isTrueFalseQuestion(q))
@@ -1882,6 +1884,9 @@ export const OmrScanPage: React.FC = () => {
                   {questions.length} câu hỏi
                   {questions.length > OMR_MAX_QUESTIONS
                     ? ` (phiếu OMR chấm ${OMR_MAX_QUESTIONS} câu đầu)`
+                    : ''}
+                  {questions.some((q) => isShortAnswerQuestion(q))
+                    ? ' • Lưu ý: OMR Pha 1 chỉ chấm Phần I & II (Phần III Trả lời ngắn sẽ hỗ trợ ở Pha 2)'
                     : ''}
                 </p>
               </div>

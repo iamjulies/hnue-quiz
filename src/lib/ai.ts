@@ -178,6 +178,7 @@ export interface GenerateQuizParams {
   quizFormat?: QuizFormat;
   mcqCount?: number;
   trueFalseCount?: number;
+  shortAnswerCount?: number;
   tfSubItemCount?: TrueFalseSubItemOption;
   englishParts?: EnglishPartsSelection;
   englishFocus?: EnglishFocus;
@@ -553,14 +554,22 @@ export function resolveQuizFormatCounts(params: {
   questionCount?: number;
   mcqCount?: number;
   trueFalseCount?: number;
+  shortAnswerCount?: number;
   isEnglish?: boolean;
-}): { format: QuizFormat; mcqCount: number; trueFalseCount: number; totalCount: number } {
+}): {
+  format: QuizFormat;
+  mcqCount: number;
+  trueFalseCount: number;
+  shortAnswerCount: number;
+  totalCount: number;
+} {
   const totalFallback = Math.max(1, Math.round(Number(params.questionCount) || 10));
   if (params.isEnglish || !params.quizFormat || params.quizFormat === 'mcq_only') {
     return {
       format: 'mcq_only',
       mcqCount: totalFallback,
       trueFalseCount: 0,
+      shortAnswerCount: 0,
       totalCount: totalFallback,
     };
   }
@@ -570,16 +579,41 @@ export function resolveQuizFormatCounts(params: {
       format: 'true_false_only',
       mcqCount: 0,
       trueFalseCount: tf,
+      shortAnswerCount: 0,
       totalCount: tf,
     };
   }
-  const mcq = Math.max(1, Math.round(Number(params.mcqCount) || 12));
-  const tf = Math.max(1, Math.round(Number(params.trueFalseCount) || 2));
+  if (params.quizFormat === 'short_answer_only') {
+    const sa = Math.max(1, Math.round(Number(params.shortAnswerCount ?? totalFallback) || 6));
+    return {
+      format: 'short_answer_only',
+      mcqCount: 0,
+      trueFalseCount: 0,
+      shortAnswerCount: sa,
+      totalCount: sa,
+    };
+  }
+  let mcq = Math.max(0, Math.round(Number(params.mcqCount ?? 12)));
+  let tf = Math.max(0, Math.round(Number(params.trueFalseCount ?? 2)));
+  const sa = Math.max(0, Math.round(Number(params.shortAnswerCount ?? 0)));
+  if (!Number.isFinite(mcq)) mcq = 0;
+  if (!Number.isFinite(tf)) tf = 0;
+  const safeSa = Number.isFinite(sa) ? sa : 0;
+  if (mcq + tf + safeSa <= 0) {
+    return {
+      format: 'mixed_gdpt_2025',
+      mcqCount: 12,
+      trueFalseCount: 2,
+      shortAnswerCount: 0,
+      totalCount: 14,
+    };
+  }
   return {
     format: 'mixed_gdpt_2025',
     mcqCount: mcq,
     trueFalseCount: tf,
-    totalCount: mcq + tf,
+    shortAnswerCount: safeSa,
+    totalCount: mcq + tf + safeSa,
   };
 }
 
@@ -662,6 +696,25 @@ function getTrueFalseGdptRules(opts?: {
   ].filter(Boolean);
 }
 
+function getShortAnswerGdptRules(isMatrixCourse: boolean): string[] {
+  return [
+    'QUY TẮC RA CÂU HỎI TRẮC NGHIỆM TRẢ LỜI NGẮN ("question_type": "short_answer" — CHUẨN GDPT 2025–2026, BẮT BUỘC):',
+    '- Gán "question_type": "short_answer", "options": [], "correct_index": 0.',
+    '- Trường "short_answers" là mảng chứa đáp số chuẩn duy nhất ở phần tử đầu tiên (VD: ["0,5"], ["-1,25"], ["2025"]).',
+    '- Đáp số trong "short_answers" BẮT BUỘC phải là SỐ NGUYÊN hoặc SỐ THẬP PHÂN HỮU HẠN (chỉ dùng chữ số 0–9, dấu trừ "-", dấu phẩy ","; viết kiểu Việt Nam dùng dấu "," ở phần tử đầu tiên).',
+    '- TUYỆT ĐỐI KHÔNG để đáp án ở dạng phân số (a/b), ký hiệu căn thức (√, \\sqrt), hằng số (π, e), chữ cái hay ký hiệu đơn vị (kg, cm, %, m/s, đồng...) trong "short_answers".',
+    '- Nếu kết quả lí thuyết ra phân số vô hạn tuần hoàn, căn thức hoặc số vô tỉ (VD: 1/3, √2, π), đề bài ("content") BẮT BUỘC phải yêu cầu quy đổi sang số thập phân và nêu rõ quy cách làm tròn (VD: "làm tròn kết quả đến hàng phần mười" hoặc "hàng phần trăm") sao cho đáp số cuối gọn tối đa 4 ký tự (VD: "0,33", "1,41", "3,14").',
+    '- Ghi rõ ĐƠN VỊ tính yêu cầu ngay trong câu hỏi "content" (VD: "... theo đơn vị cm", "... tính theo %"), nhưng TUYỆT ĐỐI KHÔNG ghi đơn vị vào "short_answers".',
+    '- Ưu tiên thiết kế số liệu sao cho đáp số cuối gọn TỐI ĐA 4 KÝ TỰ (tính cả dấu "-" và dấu ",", VD: "-2,5", "0,75", "12,4", "105") để đúng chuẩn đề THPT & sẵn sàng tương thích Phiếu tô OMR.',
+    '- Trong "explanation", trình bày rõ từng bước giải và lưu ý chỉ thực hiện làm tròn ở bước cuối cùng.',
+    ...(isMatrixCourse
+      ? [
+          '- ĐẶC BIỆT (MÔN MA TRẬN KHÔNG MÁY TÍNH): mọi phép tính trong câu trả lời ngắn BẮT BUỘC tính được bằng tay gọn nhẹ ra số nguyên hoặc số thập phân đơn giản (như -1,5; 0,5; 2,5; 12).',
+        ]
+      : []),
+  ];
+}
+
 export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
   const hasSourceMaterial =
     Boolean(params.textContent?.trim()) ||
@@ -689,6 +742,7 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
     questionCount: params.questionCount,
     mcqCount: params.mcqCount,
     trueFalseCount: params.trueFalseCount,
+    shortAnswerCount: params.shortAnswerCount,
     isEnglish: profile === 'english',
   });
   const effectiveCount =
@@ -697,7 +751,7 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
     profile === 'english' && partsTotal > 0 ? buildEnglishPartsSummary(sanitizedParts) : '';
 
   const educationPsychMcqDistributionRule =
-    isEducationPsych && resolvedFormat.format !== 'true_false_only'
+    isEducationPsych && resolvedFormat.mcqCount > 0
       ? [
           '- ĐA DẠNG DẠNG CÂU PHẦN I TLGD HNUE (BẮT BUỘC):',
           '  * Bổ sung dạng CÂU TRÍCH DẪN PHÁT BIỂU / QUAN ĐIỂM KINH ĐIỂN (VD: câu nói nổi tiếng của J. Watson, J. Piaget, L.X. Vưgotxki, "Trẻ em không phải người lớn thu nhỏ lại"...) yêu cầu xác định trường phái/học thuyết tâm lí hoặc chỉ ra hạt nhân hợp lí / sai lầm trong quan điểm đó.',
@@ -736,7 +790,7 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
           '- KHÔNG chèn thẻ trích dẫn nguồn dạng [cite...], [cite_start], [cite_end] vào câu hỏi, đoạn văn, phương án hay giải thích.',
         ]
       : [
-          ...(resolvedFormat.format !== 'true_false_only'
+          ...(resolvedFormat.mcqCount > 0
             ? [
                 'QUY TẮC CỐT LÕI CHO CÂU 4 LỰA CHỌN ("question_type": "mcq"):',
                 '- Cả 4 phương án A, B, C, D phải có độ dài, văn phong và cấu trúc tương đương nhau (chênh lệch ≤ 20–30%); không nhồi lời giải thích hay mệnh đề phụ chứng minh vào đáp án đúng.',
@@ -747,7 +801,7 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
                 ...educationPsychMcqDistributionRule,
               ]
             : []),
-          ...(resolvedFormat.format !== 'mcq_only'
+          ...(resolvedFormat.trueFalseCount > 0
             ? [
                 ...getTrueFalseGdptRules({
                   isEducationPsych,
@@ -756,8 +810,28 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
                 ...educationPsychSixtyEightTfNote,
               ]
             : []),
+          ...(resolvedFormat.shortAnswerCount > 0
+            ? getShortAnswerGdptRules(isMatrixCourse)
+            : []),
           '- KHÔNG chèn thẻ trích dẫn nguồn dạng [cite...], [cite_start], [cite_end] vào câu hỏi, đoạn văn, phương án hay giải thích.',
         ];
+
+  const mixedPartDescriptions: string[] = [];
+  if (resolvedFormat.mcqCount > 0) {
+    mixedPartDescriptions.push(
+      `Phần I gồm ${resolvedFormat.mcqCount} câu 4 lựa chọn A, B, C, D ("question_type": "mcq")`,
+    );
+  }
+  if (resolvedFormat.trueFalseCount > 0) {
+    mixedPartDescriptions.push(
+      `Phần II gồm ${resolvedFormat.trueFalseCount} câu Đúng/Sai ${tfSubSpec.rangeText} ("question_type": "true_false")`,
+    );
+  }
+  if (resolvedFormat.shortAnswerCount > 0) {
+    mixedPartDescriptions.push(
+      `Phần III gồm ${resolvedFormat.shortAnswerCount} câu Trả lời ngắn chuẩn số nguyên/thập phân THPT ("question_type": "short_answer")`,
+    );
+  }
 
   const leadPromptLine =
     profile === 'english'
@@ -770,9 +844,11 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
               ? `chuẩn TLGD HNUE, mỗi câu gồm 1 tình huống/ngữ cảnh và ${tfSubSpec.rangeText}`
               : 'chuẩn GDPT 2025, mỗi câu gồm 1 câu dẫn ngữ cảnh và 4 ý độc lập a, b, c, d'
           }) bằng tiếng Việt học thuật chuẩn xác.`
-        : resolvedFormat.format === 'mixed_gdpt_2025'
-          ? `Hãy biên soạn đề thi kết hợp gồm ĐÚNG ${effectiveCount} CÂU theo thứ tự bắt buộc: trước tiên là ${resolvedFormat.mcqCount} câu Phần I ("question_type": "mcq" — 4 lựa chọn A, B, C, D), ngay sau đó là ${resolvedFormat.trueFalseCount} câu Phần II ("question_type": "true_false" — Đúng/Sai ${tfSubSpec.rangeText}).`
-          : `Hãy biên soạn đúng ${effectiveCount} câu hỏi trắc nghiệm khách quan (4 lựa chọn A, B, C, D, chỉ 1 đáp án đúng, "question_type": "mcq") bằng tiếng Việt học thuật chuẩn xác.`;
+        : resolvedFormat.format === 'short_answer_only'
+          ? `Hãy biên soạn đúng ${resolvedFormat.shortAnswerCount} câu hỏi TRẮC NGHIỆM TRẢ LỜI NGẮN ("question_type": "short_answer" — chuẩn GDPT 2025–2026, đáp số là số nguyên hoặc số thập phân tối đa 4 ký tự, không phân số hay đơn vị) bằng tiếng Việt học thuật chuẩn xác.`
+          : resolvedFormat.format === 'mixed_gdpt_2025'
+            ? `Hãy biên soạn đề thi kết hợp gồm ĐÚNG ${effectiveCount} CÂU theo đúng thứ tự bắt buộc: ${mixedPartDescriptions.join(', ')}.`
+            : `Hãy biên soạn đúng ${effectiveCount} câu hỏi trắc nghiệm khách quan (4 lựa chọn A, B, C, D, chỉ 1 đáp án đúng, "question_type": "mcq") bằng tiếng Việt học thuật chuẩn xác.`;
 
   const lines = [
     `Bạn là giảng viên đại học giàu kinh nghiệm, chuyên sâu về học phần: ${courseLabel}.`,
@@ -845,19 +921,26 @@ export function buildCopyPastePrompt(params: GenerateQuizParams): string {
     questionCount: params.questionCount,
     mcqCount: params.mcqCount,
     trueFalseCount: params.trueFalseCount,
+    shortAnswerCount: params.shortAnswerCount,
     isEnglish: profile === 'english',
   });
 
   const tfJsonConstraint =
-    isEducationPsych && resolvedFormat.format !== 'mcq_only'
+    isEducationPsych && resolvedFormat.trueFalseCount > 0
       ? tfSpec.fixedCount
         ? `- Với mỗi câu "true_false": mảng "options" và mảng "tf_answers" đều có ĐÚNG K = ${tfSpec.fixedCount} phần tử, khớp thứ tự 1-1; "explanation" giải thích đủ ${tfSpec.fixedCount} ý a)–${getTrueFalseSubLabel(tfSpec.fixedCount - 1)}).`
         : '- Với mỗi câu "true_false": phân bổ đa dạng số lượng ý K (4 <= K <= 10) giữa các câu (KHÔNG ra toàn bộ 4 ý giống nhau); mảng "options" và mảng "tf_answers" của mỗi câu BẮT BUỘC có độ dài ĐÚNG BẰNG K phần tử khớp thứ tự 1-1, và "explanation" giải thích rõ đủ K ý từ a) đến hết (tối đa j)).'
       : '';
 
+  const shortJsonConstraint =
+    resolvedFormat.shortAnswerCount > 0
+      ? '- Với mỗi câu "short_answer": đặt "options": [], "correct_index": 0 và "short_answers": ["<số nguyên hoặc số thập phân gọn <= 4 ký tự, không đơn vị, không phân số>"].'
+      : '';
+
   const jsonRules = [
     '- Xuất TOÀN BỘ kết quả vào DUY NHẤT 1 khối code block ```json ... ``` (KHÔNG thêm lời chào hay văn bản bên ngoài khối code block).',
     tfJsonConstraint,
+    shortJsonConstraint,
     latexRule,
   ]
     .filter(Boolean)
@@ -900,12 +983,22 @@ ${sampleOptsJson}
     "difficulty": "medium"
   }`;
 
-  const sampleArrayBody =
-    resolvedFormat.format === 'true_false_only'
-      ? tfSampleBlock
-      : resolvedFormat.format === 'mixed_gdpt_2025'
-        ? `${mcqSampleBlock},\n${tfSampleBlock}`
-        : mcqSampleBlock;
+  const shortSampleBlock = `  {
+    "question_type": "short_answer",
+    "passage": "",
+    "content": "Tính giá trị biểu thức ... (làm tròn kết quả đến hàng phần trăm, không ghi đơn vị).",
+    "options": [],
+    "correct_index": 0,
+    "short_answers": ["1,25"],
+    "explanation": "Lời giải chi tiết từng bước và chỉ làm tròn ở bước cuối cùng -> 1,25.",
+    "difficulty": "medium"
+  }`;
+
+  const sampleBlocks: string[] = [];
+  if (resolvedFormat.mcqCount > 0) sampleBlocks.push(mcqSampleBlock);
+  if (resolvedFormat.trueFalseCount > 0) sampleBlocks.push(tfSampleBlock);
+  if (resolvedFormat.shortAnswerCount > 0) sampleBlocks.push(shortSampleBlock);
+  const sampleArrayBody = sampleBlocks.length > 0 ? sampleBlocks.join(',\n') : mcqSampleBlock;
 
   return `${buildQuizSystemInstruction(params)}
 
@@ -1202,13 +1295,21 @@ function extractCompleteQuestionObjects(text: string): unknown[] {
         }
         try {
           const parsed = JSON.parse(snippet) as Record<string, unknown>;
-          if (parsed && (parsed.content || parsed.question) && Array.isArray(parsed.options)) {
+          if (
+            parsed &&
+            (parsed.content || parsed.question) &&
+            (Array.isArray(parsed.options) || Array.isArray(parsed.short_answers))
+          ) {
             objects.push(parsed);
           }
         } catch {
           try {
             const repaired = JSON.parse(repairMalformedJson(snippet)) as Record<string, unknown>;
-            if (repaired && (repaired.content || repaired.question) && Array.isArray(repaired.options)) {
+            if (
+              repaired &&
+              (repaired.content || repaired.question) &&
+              (Array.isArray(repaired.options) || Array.isArray(repaired.short_answers))
+            ) {
               objects.push(repaired);
             }
           } catch {
@@ -1297,13 +1398,36 @@ export function parseQuestionsFromRawJson(raw: string): DraftQuestion[] {
       : Array.isArray(obj.tfAnswers)
         ? obj.tfAnswers
         : null;
+    const rawShortRaw = Array.isArray(obj.short_answers)
+      ? obj.short_answers
+      : Array.isArray(obj.shortAnswers)
+        ? obj.shortAnswers
+        : typeof obj.short_answer === 'string' || typeof obj.short_answer === 'number'
+          ? [String(obj.short_answer)]
+          : typeof obj.correct_answer === 'string' || typeof obj.correct_answer === 'number'
+            ? [String(obj.correct_answer)]
+            : null;
     const rawType = String(obj.question_type ?? obj.questionType ?? '').toLowerCase();
     const questionType: QuestionType =
-      rawType === 'true_false' || rawType === 'tf' || rawTf !== null ? 'true_false' : 'mcq';
+      rawType === 'short_answer' ||
+      rawType === 'short' ||
+      rawType === 'sa' ||
+      (rawShortRaw !== null && rawTf === null)
+        ? 'short_answer'
+        : rawType === 'true_false' || rawType === 'tf' || rawTf !== null
+          ? 'true_false'
+          : 'mcq';
 
     let options: string[];
     let tfAnswers: TrueFalseBooleanTuple | undefined;
-    if (questionType === 'true_false') {
+    let shortAnswers: string[] | undefined;
+    if (questionType === 'short_answer') {
+      options = [];
+      const cleanedShort = (rawShortRaw ?? [])
+        .map((s) => stripCitationTags(String(s)).normalize('NFC').trim())
+        .filter(Boolean);
+      shortAnswers = cleanedShort.length > 0 ? cleanedShort : [rawOptions[0] || '0'];
+    } else if (questionType === 'true_false') {
       const cleanedSubs = rawOptions.slice(0, TRUE_FALSE_MAX_SUB_ITEMS).map(stripOptionPrefix);
       const minCount = cleanedSubs.length === 0 ? 4 : TRUE_FALSE_MIN_SUB_ITEMS;
       while (cleanedSubs.length < minCount) {
@@ -1332,7 +1456,12 @@ export function parseQuestionsFromRawJson(raw: string): DraftQuestion[] {
     }
 
     let correctIdx = Number(obj.correct_index ?? obj.correctIndex ?? 0);
-    if (questionType === 'true_false' || !Number.isInteger(correctIdx) || correctIdx < 0 || correctIdx > 3) {
+    if (
+      questionType !== 'mcq' ||
+      !Number.isInteger(correctIdx) ||
+      correctIdx < 0 ||
+      correctIdx > 3
+    ) {
       correctIdx = 0;
     }
 
@@ -1348,6 +1477,7 @@ export function parseQuestionsFromRawJson(raw: string): DraftQuestion[] {
       options,
       correct_index: correctIdx,
       ...(tfAnswers ? { tf_answers: tfAnswers } : {}),
+      ...(shortAnswers ? { short_answers: shortAnswers } : {}),
       explanation: stripCitationTags(String(obj.explanation ?? '')).trim(),
       difficulty,
     };
@@ -1366,7 +1496,7 @@ const GEMINI_RESPONSE_SCHEMA = {
       items: {
         type: 'OBJECT',
         properties: {
-          question_type: { type: 'STRING', enum: ['mcq', 'true_false'] },
+          question_type: { type: 'STRING', enum: ['mcq', 'true_false', 'short_answer'] },
           passage: { type: 'STRING' },
           content: { type: 'STRING' },
           options: {
@@ -1378,10 +1508,14 @@ const GEMINI_RESPONSE_SCHEMA = {
             type: 'ARRAY',
             items: { type: 'BOOLEAN' },
           },
+          short_answers: {
+            type: 'ARRAY',
+            items: { type: 'STRING' },
+          },
           explanation: { type: 'STRING' },
           difficulty: { type: 'STRING', enum: ['easy', 'medium', 'hard'] },
         },
-        required: ['content', 'options', 'correct_index', 'explanation', 'difficulty'],
+        required: ['question_type', 'content', 'explanation', 'difficulty'],
       },
     },
   },
@@ -1702,6 +1836,7 @@ export async function generateQuizWithAI(
       questionCount: params.questionCount,
       mcqCount: params.mcqCount,
       trueFalseCount: params.trueFalseCount,
+      shortAnswerCount: params.shortAnswerCount,
       isEnglish: profile === 'english',
     });
     const partsTotal = getEnglishPartsTotal(sanitizeEnglishParts(params.englishParts));

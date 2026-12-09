@@ -9,6 +9,7 @@ export interface GuestAnswerEntry {
   question_id: string;
   selected_index: number | null;
   tf_selected?: (boolean | null)[] | null;
+  short_answer_text?: string | null;
   earned_ratio?: number;
   is_correct: boolean;
 }
@@ -310,6 +311,7 @@ export async function syncGuestAttemptsToSupabase(userId: string): Promise<numbe
               question_id: ans.question_id,
               selected_index: ans.selected_index,
               tf_selected: ans.tf_selected ?? null,
+              short_answer_text: ans.short_answer_text ?? null,
               earned_ratio:
                 typeof ans.earned_ratio === 'number'
                   ? ans.earned_ratio
