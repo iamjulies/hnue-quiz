@@ -1,0 +1,315 @@
+import type { Difficulty, QuizFormat } from '../../types/database';
+
+export interface AttachedBinaryFile {
+  name?: string;
+  mimeType: string;
+  base64: string;
+}
+
+export type EnglishPartKey = 'pet_part1' | 'pet_part3' | 'pet_part5' | 'vocab_grammar';
+export type EnglishPartsSelection = Partial<Record<EnglishPartKey, number>>;
+
+export const DEFAULT_ENGLISH_PARTS: Required<EnglishPartsSelection> = {
+  pet_part1: 5,
+  pet_part3: 5,
+  pet_part5: 6,
+  vocab_grammar: 10,
+};
+
+export const ENGLISH_PART_CONFIGS: Array<{
+  key: EnglishPartKey;
+  shortTitle: string;
+  label: string;
+  hint: string;
+  defaultCount: number;
+  maxCount: number;
+}> = [
+  {
+    key: 'pet_part1',
+    shortTitle: 'PET Part 1',
+    label: 'PET Part 1 (Short Texts / Notices / Emails)',
+    hint: 'Văn bản ngắn 30–60 từ trong passage (biển báo, tin nhắn, email) hỏi ý nghĩa/mục đích.',
+    defaultCount: 5,
+    maxCount: 20,
+  },
+  {
+    key: 'pet_part3',
+    shortTitle: 'PET Part 3',
+    label: 'PET Part 3 (Reading Comprehension)',
+    hint: 'Đoạn văn 220–320 từ dùng chung passage cho nhóm câu đọc hiểu sâu.',
+    defaultCount: 5,
+    maxCount: 20,
+  },
+  {
+    key: 'pet_part5',
+    shortTitle: 'PET Part 5',
+    label: 'PET Part 5 (4-option Multiple-Choice Cloze)',
+    hint: 'Đoạn văn 130–180 từ có chỗ trống (1), (2), (3)... trong passage; 4 đáp án cùng từ loại.',
+    defaultCount: 6,
+    maxCount: 20,
+  },
+  {
+    key: 'vocab_grammar',
+    shortTitle: 'Vocab & Grammar',
+    label: 'Vocabulary & Grammar in Context (Destination B1)',
+    hint: 'Câu hỏi đơn lẻ (passage trống) luyện từ vựng, collocations & ngữ pháp theo Unit.',
+    defaultCount: 10,
+    maxCount: 30,
+  },
+];
+
+export function sanitizeEnglishParts(raw?: unknown): EnglishPartsSelection {
+  if (!raw || typeof raw !== 'object') return {};
+  const input = raw as Record<string, unknown>;
+  const cleaned: EnglishPartsSelection = {};
+  for (const cfg of ENGLISH_PART_CONFIGS) {
+    const val = Number(input[cfg.key]);
+    if (Number.isFinite(val) && val >= 1) {
+      cleaned[cfg.key] = Math.min(cfg.maxCount, Math.max(1, Math.round(val)));
+    }
+  }
+  return cleaned;
+}
+
+export function getEnglishPartsTotal(parts?: EnglishPartsSelection): number {
+  if (!parts) return 0;
+  return ENGLISH_PART_CONFIGS.reduce((sum, cfg) => {
+    const val = Number(parts[cfg.key]);
+    return Number.isFinite(val) && val > 0 ? sum + Math.round(val) : sum;
+  }, 0);
+}
+
+export type EnglishFocus =
+  | 'mixed_pet'
+  | 'pet_part1'
+  | 'pet_part3'
+  | 'pet_part5'
+  | 'vocab_grammar';
+
+export const ENGLISH_FOCUS_OPTIONS: Array<{
+  value: EnglishFocus;
+  label: string;
+  hint: string;
+}> = [
+  {
+    value: 'mixed_pet',
+    label: 'Đề tổng hợp Reading & Use of English (PET Part 1 + Part 3 + Part 5 + Vocab/Grammar)',
+    hint: 'Phối hợp đầy đủ các dạng chuẩn Cambridge B1 PET theo tài liệu tải lên.',
+  },
+  {
+    value: 'pet_part1',
+    label: 'Chỉ PET Part 1 (Short Texts / Notices / Emails)',
+    hint: '100% văn bản ngắn 30–60 từ trong passage (biển báo, tin nhắn, email) hỏi ý nghĩa/mục đích.',
+  },
+  {
+    value: 'pet_part3',
+    label: 'Chỉ PET Part 3 (Reading Comprehension)',
+    hint: '100% đoạn văn 220–320 từ dùng chung passage cho 4–5 câu đọc hiểu sâu.',
+  },
+  {
+    value: 'pet_part5',
+    label: 'Chỉ PET Part 5 (4-option Multiple-Choice Cloze)',
+    hint: '100% đoạn văn 130–180 từ có chỗ trống (1), (2), (3)... trong passage; 4 đáp án cùng từ loại.',
+  },
+  {
+    value: 'vocab_grammar',
+    label: 'Chỉ Vocabulary & Grammar in Context (Destination B1)',
+    hint: '100% câu hỏi đơn lẻ (passage trống) luyện từ vựng, collocations & ngữ pháp theo Unit.',
+  },
+];
+
+export type TrueFalseSubItemOption = 'auto_4_10' | 4 | 5 | 6 | 7 | 8 | 9 | 10;
+
+export interface GenerateQuizParams {
+  courseName: string;
+  courseCode?: string;
+  courseCategory?: string;
+  topic: string;
+  quizFormat?: QuizFormat;
+  mcqCount?: number;
+  trueFalseCount?: number;
+  shortAnswerCount?: number;
+  tfSubItemCount?: TrueFalseSubItemOption;
+  englishParts?: EnglishPartsSelection;
+  englishFocus?: EnglishFocus;
+  textContent?: string;
+  files?: AttachedBinaryFile[];
+  attachedFileNames?: string[];
+  /** Legacy single-file fields kept for compatibility */
+  fileBase64?: string;
+  fileMimeType?: string;
+  questionCount: number;
+  difficulty: 'mixed' | Difficulty;
+}
+
+export interface GenerateStudyNoteParams {
+  courseName: string;
+  courseCode?: string;
+  courseCategory?: string;
+  topic: string;
+  textContent?: string;
+  files?: AttachedBinaryFile[];
+  attachedFileNames?: string[];
+}
+
+export interface GeneratedStudyNote {
+  title: string;
+  summary: string;
+  content: string;
+}
+
+export interface DifficultyConfig {
+  value: 'mixed' | Difficulty;
+  selectLabel: string;
+  promptLabel: string;
+  ratios: { easy: number; medium: number; hard: number };
+}
+
+export const DIFFICULTY_OPTIONS: DifficultyConfig[] = [
+  {
+    value: 'mixed',
+    selectLabel: 'Ma trận chuẩn (30% Dễ • 50% TB • 20% Khó)',
+    promptLabel: 'Ma trận thi chuẩn (30% Dễ • 50% Trung bình • 20% Khó)',
+    ratios: { easy: 0.3, medium: 0.5, hard: 0.2 },
+  },
+  {
+    value: 'easy',
+    selectLabel: 'Nền tảng (70% Dễ • 30% TB)',
+    promptLabel: 'Nền tảng / Cơ bản (70% Dễ • 30% Trung bình • 0% Khó)',
+    ratios: { easy: 0.7, medium: 0.3, hard: 0 },
+  },
+  {
+    value: 'medium',
+    selectLabel: 'Chuẩn kiểm tra (20% Dễ • 60% TB • 20% Khó)',
+    promptLabel: 'Chuẩn kiểm tra (20% Dễ • 60% Trung bình • 20% Khó)',
+    ratios: { easy: 0.2, medium: 0.6, hard: 0.2 },
+  },
+  {
+    value: 'hard',
+    selectLabel: 'Nâng cao (10% Dễ • 40% TB • 50% Khó)',
+    promptLabel: 'Nâng cao / Phân loại (10% Dễ • 40% Trung bình • 50% Khó)',
+    ratios: { easy: 0.1, medium: 0.4, hard: 0.5 },
+  },
+];
+
+export function buildDifficultyPromptLine(difficulty: 'mixed' | Difficulty, questionCount: number): string {
+  const cfg = DIFFICULTY_OPTIONS.find((item) => item.value === difficulty) ?? DIFFICULTY_OPTIONS[0];
+  const total = Math.max(1, Math.round(questionCount));
+  const easyCount = cfg.ratios.easy === 0 ? 0 : Math.round(total * cfg.ratios.easy);
+  let hardCount = cfg.ratios.hard === 0 ? 0 : Math.round(total * cfg.ratios.hard);
+  if (easyCount + hardCount > total) {
+    hardCount = Math.max(0, total - easyCount);
+  }
+  const mediumCount = Math.max(0, total - easyCount - hardCount);
+
+  return `Mức độ: ${cfg.promptLabel}. Phân bố bắt buộc (tổng ${total} câu): ${easyCount} câu "easy", ${mediumCount} câu "medium", ${hardCount} câu "hard" — hãy gán đúng trường "difficulty" ("easy" | "medium" | "hard") tương ứng cho từng câu theo đúng số lượng trên.`;
+}
+
+export type PromptProfile =
+  | 'chemistry'
+  | 'math_it'
+  | 'english'
+  | 'politics_law'
+  | 'pedagogy_psych'
+  | 'general';
+
+export const ENGLISH_PROFILE_REGEX =
+  /ti[eế]ng\s*anh|\benglish\b|\bcambridge\b|\bpet\b|\bb1\b|\btoeic\b|\bielts\b/i;
+
+export function isEnglishQuizContext(params: {
+  courseName?: string | null;
+  courseCode?: string | null;
+  title?: string | null;
+}): boolean {
+  const code = params.courseCode?.trim() || '';
+  const combined = `${params.courseName || ''} ${code} ${params.title || ''}`.trim();
+  return Boolean(code && /^ENGL/i.test(code)) || ENGLISH_PROFILE_REGEX.test(combined);
+}
+
+const PEDAGOGY_PROFILE_REGEX =
+  /t[aâ]m\s*l[iíý]\s*h[oọ]c|gi[aá]o\s*d[uụ]c\s*h[oọ]c|giao\s*ti[eế]p\s*s[uư]\s*ph[aạ]m|l[yý]\s*lu[aậ]n\s*d[aạ]y\s*h[oọ]c|\bppdh\b|ph[uư][oơ]ng\s*ph[aá]p\s*d[aạ]y\s*h[oọ]c|d[aạ]y\s*h[oọ]c|đ[aá]nh\s*gi[aá]\s*(?:trong\s+)?gi[aá]o\s*d[uụ]c|ch[uư][oơ]ng\s*tr[iì]nh\s*nh[aà]\s*tr[uư][oờ]ng|\bnvsp\b|nghi[eệ]p\s*v[uụ]\s*s[uư]\s*ph[aạ]m|s[uư]\s*ph[aạ]m/i;
+
+const MATH_IT_PROFILE_REGEX =
+  /\bto[aá]n\b|\bmath\s*160\b|th[oố]ng\s*k[eê]|ma\s*tr[aậ]n|đ[iị]nh\s*th[uứ]c|vi\s*t[ií]ch\s*ph[aâ]n|đ[aạ]i\s*s[oố]|gi[aả]i\s*t[ií]ch|x[aá]c\s*su[aấ]t|khoa\s*h[oọ]c\s*m[aá]y\s*t[ií]nh|tin\s*h[oọ]c|l[aậ]p\s*tr[iì]nh|c[aấ]u\s*tr[uú]c\s*d[uữ]\s*li[eệ]u|thu[aậ]t\s*to[aá]n|c[oơ]\s*s[oở]\s*d[uữ]\s*li[eệ]u|\b(?:math|calculus|algebra|statistics|computer\s*science|programming)\b/i;
+
+export const MATRIX_COURSE_REGEX =
+  /\bmath\s*160\b|ma\s*tr[aậ]n|đ[iị]nh\s*th[uứ]c|đ[aạ]i\s*s[oố]\s*tuy[eế]n\s*t[ií]nh|\blinear\s*algebra\b|\bmatrix\b|\bdeterminant\b/i;
+
+export function isMatrixCourseContext(params: {
+  courseName?: string | null;
+  courseCode?: string | null;
+  topic?: string | null;
+}): boolean {
+  const code = params.courseCode?.trim() || '';
+  if (/^MATH\s*160$/i.test(code)) return true;
+  const combined = `${code} ${params.courseName || ''} ${params.topic || ''}`.trim();
+  return MATRIX_COURSE_REGEX.test(combined);
+}
+
+const POLITICS_LAW_PROFILE_REGEX =
+  /tri[eế]t\s*h[oọ]c|kinh\s*t[eế]\s*ch[ií]nh\s*tr[iị]|\bktct\b|\bcnxhkh\b|ch[uủ]\s*ngh[iĩ]a\s*x[aã]\s*h[oộ]i|t[uư]\s*t[uư][oở]ng\s*h[oồ]\s*ch[ií]\s*minh|\btthcm\b|l[iị]ch\s*s[uử]\s*đ[aả]ng|ph[aá]p\s*lu[aậ]t|lu[aậ]t\s*h[oọ]c|qu[oố]c\s*ph[oò]ng|\bgdqp\b|an\s*ninh|qu[aâ]n\s*s[uự]|chi[eế]n\s*đ[aấ]u|ch[ií]nh\s*tr[iị]\s*h[oọ]c/i;
+
+const CHEM_COURSE_TOPIC_REGEX =
+  /\bchem(?:istry)?\b|h[oó]a\s+(?:h[oọ]c|l[yý]|đ[aạ]i\s*c[uư][oơ]ng|v[oô]\s*c[oơ]|h[uữ]u\s*c[oơ]|ph[aâ]n\s*t[ií]ch|sinh|m[oô]i\s*tr[uư][oờ]ng|l[uư][oợ]ng\s*t[uử]|ch[aấ]t|tr[iị])|ho[aá]\s+(?:h[oọ]c|l[yý]|đ[aạ]i\s*c[uư][oơ]ng|v[oô]\s*c[oơ]|h[uữ]u\s*c[oơ]|ph[aâ]n\s*t[ií]ch|sinh|m[oô]i\s*tr[uư][oờ]ng|l[uư][oợ]ng\s*t[uử])|v[oô]\s*c[oơ]|h[uữ]u\s*c[oơ]|hidrocacbon|hydrocarbon|c[aâ]n\s*b[aằ]ng\s*ion|ph[aâ]n\s*t[ií]ch\s*th[eể]\s*t[ií]ch|ph[aâ]n\s*t[ií]ch\s*c[oô]ng\s*c[uụ]|th\s*ph[aâ]n\s*t[ií]ch|th\s*h[uữ]u\s*c[oơ]|pp\s*ph[oổ]|c[aấ]u\s*tr[uú]c\s*ho[aá]\s*h[oọ]c|c[aấ]u\s*tr[uú]c\s*h[oó]a\s*h[oọ]c|khtn|khoa\s*h[oọ]c\s*t[uự]\s*nhi[eê]n|đ[iị][eệ]n\s*ho[aá]|đ[iị][eệ]n\s*h[oó]a|nhi[eệ]t\s*đ[oộ]ng|đ[oộ]ng\s*h[oó]a|l[uư][oợ]ng\s*t[uử]|iupac/i;
+
+const CHEM_TEXT_REGEX =
+  /\\ce\{|h[oó]a\s*h[oọ]c|ho[aá]\s*h[oọ]c|nguy[eê]n\s*t[oố]\s*h[oó]a|ph[aả]n\s*[uứ]ng\s*h[oó]a|li[eê]n\s*k[eế]t\s*h[oó]a|c[aâ]n\s*b[aằ]ng\s*h[oó]a|h[oó]a\s*tr[iị]|h[oó]a\s*ch[aấ]t|chu[aẩ]n\s*đ[oộ]|hiđrocacbon|hidrocacbon|axit\s+cacboxylic|acid\s+carboxylic|iupac|\bpka\b|\bpkb\b|\bmol\/l\b/i;
+
+export function detectPromptProfile(
+  courseName = '',
+  topic = '',
+  extra?: { courseCode?: string; courseCategory?: string; textContent?: string },
+): PromptProfile {
+  const code = extra?.courseCode?.trim() || '';
+  const category = extra?.courseCategory?.trim() || '';
+  const headerText = `${courseName} ${topic}`.trim();
+
+  if ((code && /^ENGL/i.test(code)) || ENGLISH_PROFILE_REGEX.test(headerText)) {
+    return 'english';
+  }
+  if (
+    category === 'Nghiệp vụ Sư phạm' ||
+    (code && /^PSYC/i.test(code)) ||
+    PEDAGOGY_PROFILE_REGEX.test(headerText)
+  ) {
+    return 'pedagogy_psych';
+  }
+  if ((code && /^(?:MATH|COMP)/i.test(code)) || MATH_IT_PROFILE_REGEX.test(headerText)) {
+    return 'math_it';
+  }
+  if (
+    category === 'GD Quốc phòng' ||
+    (code && /^(?:PHIS|POLI|DEFE)/i.test(code)) ||
+    POLITICS_LAW_PROFILE_REGEX.test(headerText)
+  ) {
+    return 'politics_law';
+  }
+  if (
+    category === 'Chuyên ngành Hóa học' ||
+    (code && /^CHEM/i.test(code)) ||
+    CHEM_COURSE_TOPIC_REGEX.test(headerText) ||
+    (extra?.textContent && CHEM_TEXT_REGEX.test(extra.textContent.slice(0, 6000)))
+  ) {
+    return 'chemistry';
+  }
+  return 'general';
+}
+
+export function isEnglishContext(params: {
+  courseName?: string;
+  courseCode?: string;
+  courseCategory?: string;
+  topic?: string;
+}): boolean {
+  return detectPromptProfile(params.courseName, params.topic, params) === 'english';
+}
+
+export function isChemistryContext(params: {
+  courseName?: string;
+  courseCode?: string;
+  courseCategory?: string;
+  topic?: string;
+  textContent?: string;
+}): boolean {
+  return detectPromptProfile(params.courseName, params.topic, params) === 'chemistry';
+}

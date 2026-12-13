@@ -1,0 +1,528 @@
+import {
+  DEFAULT_ENGLISH_PARTS,
+  getEnglishPartsTotal,
+  parseQuestionsFromRawJson,
+  sanitizeEnglishParts,
+  type EnglishPartsSelection,
+  type TrueFalseSubItemOption,
+} from '../../lib/ai';
+import {
+  getNormalizedShortAnswers,
+  getNormalizedTrueFalseAnswers,
+  TRUE_FALSE_MAX_SUB_ITEMS,
+  TRUE_FALSE_MIN_SUB_ITEMS,
+} from '../../lib/scoring';
+import { normalizeQuizDifficulty } from '../QuizDifficultyBadge';
+import type {
+  Difficulty,
+  DraftQuestion,
+  QuizFormat,
+  Visibility,
+} from '../../types/database';
+
+export const MAX_FILES = 5;
+export const MAX_FILE_SIZE_BYTES = 8 * 1024 * 1024; // 8MB / tệp
+export const MAX_TOTAL_SIZE_BYTES = 15 * 1024 * 1024; // 15MB tổng dung lượng
+export const EDGE_BINARY_LIMIT_BYTES = 6 * 1024 * 1024; // ~6MB payload Edge Function chung
+
+export const CREATE_PREFS_KEY = 'hnue-create-prefs';
+export const RECENT_COURSES_KEY = 'hnue-recent-courses';
+export const CREATE_HISTORY_KEY = 'hnue-create-history';
+export const CREATE_DRAFT_KEY = 'hnue-create-draft';
+export const MAX_HISTORY_ITEMS = 5;
+
+export interface CreatePrefs {
+  courseId: string;
+  activeTab: 'ai' | 'prompt' | 'manual';
+  timeLimit: number;
+  questionCount: number;
+  quizFormat: QuizFormat;
+  mcqPartCount: number;
+  tfQuestionCount: number;
+  shortAnswerPartCount: number;
+  tfSubItemCount: TrueFalseSubItemOption;
+  difficulty: 'mixed' | Difficulty;
+  quizDifficulty: Difficulty;
+  visibility: Visibility;
+  shuffleQuestions: boolean;
+  shuffleOptions: boolean;
+  englishParts: EnglishPartsSelection;
+}
+
+export interface CreateHistory {
+  titles: string[];
+  topics: string[];
+  descriptions: string[];
+}
+
+export interface CreateDraft {
+  title: string;
+  description: string;
+  topic: string;
+  sourceText: string;
+  questions: DraftQuestion[];
+}
+
+export interface UploadedFileItem {
+  id: string;
+  name: string;
+  size: number;
+  mimeType: string;
+  kind: 'binary' | 'text';
+  base64?: string;
+  extractedText?: string;
+}
+
+export const DEFAULT_CREATE_PREFS: CreatePrefs = {
+  courseId: '',
+  activeTab: 'ai',
+  timeLimit: 25,
+  questionCount: 10,
+  quizFormat: 'mcq_only',
+  mcqPartCount: 24,
+  tfQuestionCount: 4,
+  shortAnswerPartCount: 6,
+  tfSubItemCount: 4,
+  difficulty: 'mixed',
+  quizDifficulty: 'medium',
+  visibility: 'public',
+  shuffleQuestions: true,
+  shuffleOptions: true,
+  englishParts: { ...DEFAULT_ENGLISH_PARTS },
+};
+
+export const DEFAULT_CREATE_HISTORY: CreateHistory = {
+  titles: [],
+  topics: [],
+  descriptions: [],
+};
+
+export function readStorageJson<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+export function writeStorageJson(key: string, value: unknown): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Ignore storage quota / private mode failures
+  }
+}
+
+export function pushUniqueRecent(list: string[], value: string, max = MAX_HISTORY_ITEMS): string[] {
+  const clean = value.trim();
+  if (!clean) return list;
+  return [clean, ...list.filter((item) => item !== clean)].slice(0, max);
+}
+
+export function sanitizeStringArray(val: unknown): string[] {
+  if (!Array.isArray(val)) return [];
+  return val
+    .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+    .slice(0, MAX_HISTORY_ITEMS);
+}
+
+export function loadCreatePrefs(): CreatePrefs {
+  const raw = readStorageJson<Partial<CreatePrefs>>(CREATE_PREFS_KEY, {});
+  const validTab =
+    raw.activeTab === 'ai' || raw.activeTab === 'prompt' || raw.activeTab === 'manual'
+      ? raw.activeTab
+      : DEFAULT_CREATE_PREFS.activeTab;
+  const validDiff =
+    raw.difficulty === 'mixed' ||
+    raw.difficulty === 'easy' ||
+    raw.difficulty === 'medium' ||
+    raw.difficulty === 'hard'
+      ? raw.difficulty
+      : DEFAULT_CREATE_PREFS.difficulty;
+  const validVisibility =
+    raw.visibility === 'public' || raw.visibility === 'unlisted' || raw.visibility === 'private'
+      ? raw.visibility
+      : DEFAULT_CREATE_PREFS.visibility;
+  const sanitizedParts = sanitizeEnglishParts(raw.englishParts);
+  const validEnglishParts =
+    getEnglishPartsTotal(sanitizedParts) > 0
+      ? sanitizedParts
+      : { ...DEFAULT_ENGLISH_PARTS };
+  const parsedTime = Number(raw.timeLimit);
+  const parsedCount = Number(raw.questionCount);
+  const validFormat: QuizFormat =
+    raw.quizFormat === 'true_false_only' ||
+    raw.quizFormat === 'short_answer_only' ||
+    raw.quizFormat === 'mixed_gdpt_2025'
+      ? raw.quizFormat
+      : 'mcq_only';
+  const parsedMcqPart = Number(raw.mcqPartCount);
+  const parsedTfCount = Number(raw.tfQuestionCount);
+  const parsedShortPart = Number((raw as Partial<CreatePrefs>).shortAnswerPartCount);
+  const rawSubCount = raw.tfSubItemCount;
+  const validTfSubItemCount: TrueFalseSubItemOption =
+    rawSubCount === 'auto_4_10'
+      ? 'auto_4_10'
+      : typeof rawSubCount === 'number' && [4, 5, 6, 7, 8, 9, 10].includes(Math.round(rawSubCount))
+        ? (Math.round(rawSubCount) as TrueFalseSubItemOption)
+        : DEFAULT_CREATE_PREFS.tfSubItemCount;
+
+  const normalizedMcqPart =
+    Number.isFinite(parsedMcqPart) && parsedMcqPart >= 0 && parsedMcqPart <= 80
+      ? Math.round(parsedMcqPart)
+      : DEFAULT_CREATE_PREFS.mcqPartCount;
+  const normalizedTfPart =
+    Number.isFinite(parsedTfCount) && parsedTfCount >= 0 && parsedTfCount <= 25
+      ? Math.round(parsedTfCount)
+      : DEFAULT_CREATE_PREFS.tfQuestionCount;
+  const normalizedShortPart =
+    Number.isFinite(parsedShortPart) && parsedShortPart >= 0 && parsedShortPart <= 25
+      ? Math.round(parsedShortPart)
+      : DEFAULT_CREATE_PREFS.shortAnswerPartCount;
+
+  return {
+    courseId: typeof raw.courseId === 'string' ? raw.courseId : '',
+    activeTab: validTab,
+    timeLimit: Number.isFinite(parsedTime) && parsedTime >= 1 && parsedTime <= 180 ? parsedTime : 25,
+    questionCount:
+      [5, 10, 15, 20, 30, 40, 50, 60, 64].includes(parsedCount)
+        ? parsedCount
+        : DEFAULT_CREATE_PREFS.questionCount,
+    quizFormat: validFormat,
+    mcqPartCount:
+      normalizedMcqPart + normalizedTfPart + normalizedShortPart > 0
+        ? normalizedMcqPart
+        : DEFAULT_CREATE_PREFS.mcqPartCount,
+    tfQuestionCount:
+      normalizedMcqPart + normalizedTfPart + normalizedShortPart > 0
+        ? normalizedTfPart
+        : DEFAULT_CREATE_PREFS.tfQuestionCount,
+    shortAnswerPartCount:
+      normalizedMcqPart + normalizedTfPart + normalizedShortPart > 0
+        ? normalizedShortPart
+        : DEFAULT_CREATE_PREFS.shortAnswerPartCount,
+    tfSubItemCount: validTfSubItemCount,
+    difficulty: validDiff,
+    quizDifficulty: raw.quizDifficulty
+      ? normalizeQuizDifficulty(raw.quizDifficulty)
+      : DEFAULT_CREATE_PREFS.quizDifficulty,
+    visibility: validVisibility,
+    shuffleQuestions:
+      typeof raw.shuffleQuestions === 'boolean'
+        ? raw.shuffleQuestions
+        : DEFAULT_CREATE_PREFS.shuffleQuestions,
+    shuffleOptions:
+      typeof raw.shuffleOptions === 'boolean'
+        ? raw.shuffleOptions
+        : DEFAULT_CREATE_PREFS.shuffleOptions,
+    englishParts: validEnglishParts,
+  };
+}
+
+export function loadCreateHistory(): CreateHistory {
+  const raw = readStorageJson<Partial<CreateHistory>>(CREATE_HISTORY_KEY, DEFAULT_CREATE_HISTORY);
+  return {
+    titles: sanitizeStringArray(raw.titles),
+    topics: sanitizeStringArray(raw.topics),
+    descriptions: sanitizeStringArray(raw.descriptions),
+  };
+}
+
+export function loadCreateDraft(): CreateDraft {
+  const raw = readStorageJson<Partial<CreateDraft>>(CREATE_DRAFT_KEY, {});
+  const draftQuestions = Array.isArray(raw.questions)
+    ? raw.questions.filter((q): q is DraftQuestion => {
+        if (!q || typeof q.content !== 'string') return false;
+        if (q.question_type === 'short_answer') {
+          return Array.isArray(q.short_answers) && q.short_answers.length >= 1;
+        }
+        if (q.question_type === 'true_false') {
+          return Array.isArray(q.options) && q.options.length >= TRUE_FALSE_MIN_SUB_ITEMS;
+        }
+        return Array.isArray(q.options) && q.options.length === 4;
+      })
+    : [];
+  return {
+    title: typeof raw.title === 'string' ? raw.title : '',
+    description: typeof raw.description === 'string' ? raw.description : '',
+    topic: typeof raw.topic === 'string' ? raw.topic : '',
+    sourceText: typeof raw.sourceText === 'string' ? raw.sourceText : '',
+    questions: draftQuestions,
+  };
+}
+
+export function serializeDraftQuestionForJson(q: DraftQuestion) {
+  const isTf = q.question_type === 'true_false';
+  const isShort = q.question_type === 'short_answer';
+  if (isShort) {
+    const cleanShorts = getNormalizedShortAnswers({ short_answers: q.short_answers });
+    return {
+      question_type: 'short_answer' as const,
+      passage: q.passage?.trim() || '',
+      content: q.content,
+      options: [],
+      correct_index: 0,
+      short_answers: cleanShorts.length > 0 ? cleanShorts : ['0'],
+      explanation: q.explanation,
+      difficulty: q.difficulty,
+    };
+  }
+  const tfAnswers = isTf
+    ? getNormalizedTrueFalseAnswers({
+        tf_answers: q.tf_answers,
+        options: q.options,
+      })
+    : undefined;
+
+  return {
+    question_type: isTf ? ('true_false' as const) : ('mcq' as const),
+    passage: q.passage?.trim() || '',
+    content: q.content,
+    options: q.options,
+    ...(isTf ? { tf_answers: tfAnswers } : { correct_index: q.correct_index }),
+    explanation: q.explanation,
+    difficulty: q.difficulty,
+  };
+}
+
+function stripOptionalJsonFence(raw: string): string {
+  const trimmed = raw.trim();
+  const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  return fenced ? fenced[1].trim() : trimmed;
+}
+
+export function parseStrictEditableQuestionsJson(
+  raw: string,
+  opts?: { singleQuestion?: boolean },
+): DraftQuestion[] {
+  const cleaned = stripOptionalJsonFence(raw);
+  if (!cleaned) {
+    throw new Error('Nội dung JSON đang trống.');
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(cleaned);
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : 'Cú pháp không hợp lệ';
+    throw new Error(
+      `Lỗi cú pháp JSON (${detail}). Vui lòng kiểm tra dấu ngoặc, dấu phẩy hoặc dấu gạch chéo kép (\\\\) trong công thức LaTeX.`,
+    );
+  }
+
+  let list: unknown[];
+  if (opts?.singleQuestion) {
+    if (Array.isArray(parsed)) {
+      list = parsed;
+    } else if (
+      parsed &&
+      typeof parsed === 'object' &&
+      Array.isArray((parsed as { questions?: unknown[] }).questions)
+    ) {
+      list = (parsed as { questions: unknown[] }).questions;
+    } else if (parsed && typeof parsed === 'object') {
+      list = [parsed];
+    } else {
+      throw new Error('JSON câu hỏi phải là một đối tượng {...}.');
+    }
+
+    if (list.length !== 1) {
+      throw new Error('Chế độ sửa từng câu chỉ nhận đúng 1 câu hỏi JSON.');
+    }
+  } else {
+    if (Array.isArray(parsed)) {
+      list = parsed;
+    } else if (
+      parsed &&
+      typeof parsed === 'object' &&
+      Array.isArray((parsed as { questions?: unknown[] }).questions)
+    ) {
+      list = (parsed as { questions: unknown[] }).questions;
+    } else {
+      throw new Error(
+        'JSON toàn bộ đề phải có dạng { "questions": [...] } hoặc mảng câu hỏi [...].',
+      );
+    }
+
+    if (list.length === 0) {
+      throw new Error('Danh sách "questions" trong JSON đang trống (cần ít nhất 1 câu hỏi).');
+    }
+  }
+
+  for (let i = 0; i < list.length; i++) {
+    const rawItem = list[i];
+    const label = opts?.singleQuestion ? 'Câu hỏi' : `Câu ${i + 1}`;
+    if (!rawItem || typeof rawItem !== 'object' || Array.isArray(rawItem)) {
+      throw new Error(`${label}: mỗi phần tử phải là một đối tượng JSON {...}.`);
+    }
+
+    const obj = rawItem as Record<string, unknown>;
+    const contentVal = obj.content ?? obj.question;
+    if (typeof contentVal !== 'string' || !contentVal.trim()) {
+      throw new Error(`${label}: thiếu trường "content" (chuỗi nội dung câu hỏi).`);
+    }
+
+    const rawType = String(obj.question_type ?? obj.questionType ?? '')
+      .trim()
+      .toLowerCase();
+    if (
+      rawType &&
+      rawType !== 'mcq' &&
+      rawType !== 'true_false' &&
+      rawType !== 'tf' &&
+      rawType !== 'short_answer' &&
+      rawType !== 'short' &&
+      rawType !== 'sa'
+    ) {
+      throw new Error(
+        `${label}: "question_type" không hợp lệ ("${rawType}"), chỉ hỗ trợ "mcq", "true_false" hoặc "short_answer".`,
+      );
+    }
+
+    const hasTfAnswersField = Array.isArray(obj.tf_answers) || Array.isArray(obj.tfAnswers);
+    const rawShortCandidates = Array.isArray(obj.short_answers)
+      ? obj.short_answers
+      : Array.isArray(obj.shortAnswers)
+        ? obj.shortAnswers
+        : typeof obj.short_answer === 'string' || typeof obj.short_answer === 'number'
+          ? [String(obj.short_answer)]
+          : typeof obj.correct_answer === 'string' || typeof obj.correct_answer === 'number'
+            ? [String(obj.correct_answer)]
+            : null;
+    const isShort =
+      rawType === 'short_answer' ||
+      rawType === 'short' ||
+      rawType === 'sa' ||
+      (!rawType && rawShortCandidates !== null && !hasTfAnswersField);
+    const isTf = rawType === 'true_false' || rawType === 'tf' || (!rawType && hasTfAnswersField);
+
+    if (isShort) {
+      const cleanedShorts = (rawShortCandidates ?? [])
+        .map((v) => String(v ?? '').trim())
+        .filter(Boolean);
+      if (cleanedShorts.length === 0) {
+        throw new Error(
+          `${label}: câu Trả lời ngắn ("short_answer") phải có ít nhất 1 đáp án trong mảng "short_answers" (VD: ["0,5"]).`,
+        );
+      }
+      if (obj.options !== undefined && !Array.isArray(obj.options)) {
+        throw new Error(`${label}: nếu khai báo "options" trên câu Trả lời ngắn thì phải là mảng [].`);
+      }
+    } else {
+      if (!Array.isArray(obj.options)) {
+        throw new Error(`${label}: thiếu mảng "options".`);
+      }
+      if (obj.options.some((o) => typeof o !== 'string')) {
+        throw new Error(`${label}: mọi phần tử trong "options" phải là chuỗi văn bản.`);
+      }
+
+      if (isTf) {
+        if (
+          obj.options.length < TRUE_FALSE_MIN_SUB_ITEMS ||
+          obj.options.length > TRUE_FALSE_MAX_SUB_ITEMS
+        ) {
+          throw new Error(
+            `${label}: câu Đúng/Sai phải có từ ${TRUE_FALSE_MIN_SUB_ITEMS} đến ${TRUE_FALSE_MAX_SUB_ITEMS} ý trong "options" (hiện có ${obj.options.length}).`,
+          );
+        }
+        const rawTf = Array.isArray(obj.tf_answers)
+          ? obj.tf_answers
+          : Array.isArray(obj.tfAnswers)
+            ? obj.tfAnswers
+            : null;
+        if (!rawTf || rawTf.length !== obj.options.length) {
+          throw new Error(
+            `${label}: "tf_answers" phải là mảng gồm đúng ${obj.options.length} giá trị true/false khớp với "options".`,
+          );
+        }
+        if (rawTf.some((v) => typeof v !== 'boolean')) {
+          throw new Error(`${label}: mọi phần tử trong "tf_answers" phải là boolean (true hoặc false).`);
+        }
+      } else {
+        if (obj.options.length !== 4) {
+          throw new Error(
+            `${label}: câu 4 lựa chọn ("mcq") phải có đúng 4 phương án trong "options" (hiện có ${obj.options.length}).`,
+          );
+        }
+        const rawCorrect = obj.correct_index ?? obj.correctIndex;
+        if (
+          rawCorrect !== undefined &&
+          (typeof rawCorrect !== 'number' || !Number.isInteger(rawCorrect) || rawCorrect < 0 || rawCorrect > 3)
+        ) {
+          throw new Error(`${label}: "correct_index" phải là số nguyên từ 0 đến 3.`);
+        }
+      }
+    }
+
+    if (obj.difficulty !== undefined) {
+      const diff = String(obj.difficulty).toLowerCase();
+      if (diff !== 'easy' && diff !== 'medium' && diff !== 'hard') {
+        throw new Error(`${label}: "difficulty" chỉ nhận "easy", "medium" hoặc "hard".`);
+      }
+    }
+  }
+
+  return parseQuestionsFromRawJson(JSON.stringify(list));
+}
+
+export function preserveQuestionTempIdsOnBulkApply(
+  prevList: DraftQuestion[],
+  normalized: DraftQuestion[],
+): DraftQuestion[] {
+  const usedPrevIds = new Set<string>();
+  return normalized.map((nextQ, idx) => {
+    const nextType = nextQ.question_type || 'mcq';
+    const nextContent = nextQ.content.trim();
+    const exactMatch = prevList.find(
+      (p) =>
+        !usedPrevIds.has(p.tempId) &&
+        (p.question_type || 'mcq') === nextType &&
+        p.content.trim() === nextContent,
+    );
+    if (exactMatch) {
+      usedPrevIds.add(exactMatch.tempId);
+      return { ...nextQ, tempId: exactMatch.tempId };
+    }
+    const positional = prevList[idx];
+    if (
+      positional &&
+      !usedPrevIds.has(positional.tempId) &&
+      prevList.length === normalized.length &&
+      (positional.question_type || 'mcq') === nextType
+    ) {
+      usedPrevIds.add(positional.tempId);
+      return { ...nextQ, tempId: positional.tempId };
+    }
+    return nextQ;
+  });
+}
+
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+export function makeShareCode(): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let out = '';
+  for (let i = 0; i < 6; i++) {
+    out += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return out;
+}
+
+export function fileToBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = String(reader.result || '');
+      const comma = result.indexOf(',');
+      resolve(comma >= 0 ? result.slice(comma + 1) : result);
+    };
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+}

@@ -1,0 +1,496 @@
+import React from 'react';
+import {
+  AlertCircle,
+  Check,
+  CheckCircle2,
+  ClipboardCopy,
+  Eye,
+  Plus,
+  Trash2,
+  X,
+} from 'lucide-react';
+import {
+  getNormalizedTrueFalseAnswers,
+  getTrueFalseSubLabel,
+  TRUE_FALSE_MAX_SUB_ITEMS,
+  TRUE_FALSE_MIN_SUB_ITEMS,
+} from '../../lib/scoring';
+import type {
+  Difficulty,
+  DraftQuestion,
+  QuestionType,
+} from '../../types/database';
+import { MathChemRenderer } from '../MathChemRenderer';
+
+interface QuestionEditorCardProps {
+  q: DraftQuestion;
+  qIdx: number;
+  prevPassage?: string;
+  isPreview: boolean;
+  isEditingSingleJson: boolean;
+  singleJsonDraft: string;
+  singleJsonError?: string;
+  isCopiedSingleJson: boolean;
+  onSwitchType: (qIdx: number, nextType: QuestionType) => void;
+  onUpdateQuestion: (qIdx: number, patch: Partial<DraftQuestion>) => void;
+  onUpdateOption: (qIdx: number, oIdx: number, val: string) => void;
+  onUpdateTrueFalseAnswer: (qIdx: number, subIdx: number, val: boolean) => void;
+  onAddTrueFalseSubItem: (qIdx: number) => void;
+  onRemoveTrueFalseSubItem: (qIdx: number, subIdx: number) => void;
+  onUpdateShortAnswerItem: (qIdx: number, ansIdx: number, val: string) => void;
+  onAddShortAnswerVariant: (qIdx: number) => void;
+  onRemoveShortAnswerVariant: (qIdx: number, ansIdx: number) => void;
+  onTogglePreview: (tempId: string) => void;
+  onDelete: (qIdx: number) => void;
+  onToggleSingleJson: (q: DraftQuestion) => void;
+  onChangeSingleJsonDraft: (tempId: string, val: string) => void;
+  onCopySingleJson: (tempId: string) => void;
+  onApplySingleJson: (qIdx: number, tempId: string) => void;
+}
+
+export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
+  q,
+  qIdx,
+  prevPassage,
+  isPreview,
+  isEditingSingleJson,
+  singleJsonDraft,
+  singleJsonError,
+  isCopiedSingleJson,
+  onSwitchType,
+  onUpdateQuestion,
+  onUpdateOption,
+  onUpdateTrueFalseAnswer,
+  onAddTrueFalseSubItem,
+  onRemoveTrueFalseSubItem,
+  onUpdateShortAnswerItem,
+  onAddShortAnswerVariant,
+  onRemoveShortAnswerVariant,
+  onTogglePreview,
+  onDelete,
+  onToggleSingleJson,
+  onChangeSingleJsonDraft,
+  onCopySingleJson,
+  onApplySingleJson,
+}) => {
+  const isTf = q.question_type === 'true_false';
+  const isShort = q.question_type === 'short_answer';
+  const tfAns = getNormalizedTrueFalseAnswers({
+    tf_answers: q.tf_answers,
+    options: q.options,
+  });
+  const shortAnsList =
+    Array.isArray(q.short_answers) && q.short_answers.length > 0 ? q.short_answers : [''];
+
+  return (
+    <div
+      id={`draft-q-${q.tempId}`}
+      className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="rounded-lg bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+            Câu {qIdx + 1}
+          </span>
+          <div className="inline-flex overflow-hidden rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-bold dark:border-slate-700 dark:bg-slate-950">
+            <button
+              type="button"
+              onClick={() => onSwitchType(qIdx, 'mcq')}
+              className={`px-2 py-1 transition ${
+                !isTf && !isShort
+                  ? 'bg-indigo-600 text-white'
+                  : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+              }`}
+            >
+              4 lựa chọn (1×)
+            </button>
+            <button
+              type="button"
+              onClick={() => onSwitchType(qIdx, 'true_false')}
+              className={`px-2 py-1 transition ${
+                isTf
+                  ? 'bg-emerald-600 text-white'
+                  : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+              }`}
+            >
+              Đúng/Sai {isTf ? `${q.options.length} ý` : '4–10 ý'} (4×)
+            </button>
+            <button
+              type="button"
+              onClick={() => onSwitchType(qIdx, 'short_answer')}
+              className={`px-2 py-1 transition ${
+                isShort
+                  ? 'bg-sky-600 text-white'
+                  : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+              }`}
+            >
+              Trả lời ngắn (1×)
+            </button>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={q.difficulty}
+            onChange={(e) =>
+              onUpdateQuestion(qIdx, { difficulty: e.target.value as Difficulty })
+            }
+            className="min-w-0 max-w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-950"
+          >
+            <option value="easy">Dễ</option>
+            <option value="medium">Trung bình</option>
+            <option value="hard">Khó</option>
+          </select>
+          <button
+            type="button"
+            onClick={() => onToggleSingleJson(q)}
+            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
+              isEditingSingleJson
+                ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
+                : 'border-slate-200 hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800'
+            }`}
+          >
+            <span className="font-mono font-bold">{'{ }'}</span> JSON
+          </button>
+          <button
+            type="button"
+            onClick={() => onTogglePreview(q.tempId)}
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+          >
+            <Eye className="h-3.5 w-3.5" />
+            {isPreview ? 'Sửa text' : 'Xem LaTeX'}
+          </button>
+          <button
+            type="button"
+            onClick={() => onDelete(qIdx)}
+            className="rounded-lg p-1.5 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+            title="Xóa câu này"
+          >
+            <Trash2 className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+
+      {isEditingSingleJson ? (
+        <div className="min-w-0 space-y-2.5 rounded-xl border border-indigo-200/80 bg-slate-50 p-3.5 dark:border-indigo-900/60 dark:bg-slate-950">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
+              Sửa trực tiếp JSON Câu {qIdx + 1}
+            </span>
+            <button
+              type="button"
+              onClick={() => onCopySingleJson(q.tempId)}
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              {isCopiedSingleJson ? (
+                <Check className="h-3 w-3 text-emerald-500" />
+              ) : (
+                <ClipboardCopy className="h-3 w-3" />
+              )}
+              {isCopiedSingleJson ? 'Đã copy' : 'Copy'}
+            </button>
+          </div>
+
+          <textarea
+            rows={11}
+            value={singleJsonDraft}
+            onChange={(e) => onChangeSingleJsonDraft(q.tempId, e.target.value)}
+            spellCheck={false}
+            className="w-full min-w-0 rounded-xl border border-slate-300 bg-white p-3 font-mono text-xs leading-relaxed text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+          />
+
+          {singleJsonError && (
+            <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-2.5 text-xs font-medium text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span className="min-w-0 break-words">{singleJsonError}</span>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => onToggleSingleJson(q)}
+              className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              Hủy
+            </button>
+            <button
+              type="button"
+              onClick={() => onApplySingleJson(qIdx, q.tempId)}
+              className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-emerald-700"
+            >
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              Áp dụng
+            </button>
+          </div>
+        </div>
+      ) : isPreview ? (
+        <div className="space-y-3 rounded-xl bg-slate-50 p-4 dark:bg-slate-950">
+          {q.passage?.trim() && (
+            <div className="rounded-xl border border-indigo-200/80 bg-white p-3.5 text-sm leading-relaxed text-slate-700 dark:border-indigo-900/60 dark:bg-slate-900 dark:text-slate-200">
+              <div className="mb-1 text-[11px] font-bold tracking-wide text-indigo-600 uppercase dark:text-indigo-400">
+                Đoạn văn dùng chung
+              </div>
+              <MathChemRenderer content={q.passage} />
+            </div>
+          )}
+          <div className="text-sm font-semibold">
+            <MathChemRenderer content={q.content} />
+          </div>
+          {isShort ? (
+            <div className="rounded-xl border border-sky-200 bg-sky-50/60 p-3 text-sm dark:border-sky-800/60 dark:bg-sky-950/30">
+              <span className="text-xs font-bold text-sky-700 dark:text-sky-300">
+                Đáp án chuẩn (Trả lời ngắn):{' '}
+              </span>
+              <span className="font-mono font-extrabold text-slate-900 dark:text-white">
+                {shortAnsList.filter((s) => s.trim()).join(' • ') || 'Chưa nhập đáp án'}
+              </span>
+            </div>
+          ) : isTf ? (
+            <div className="space-y-2">
+              {q.options.map((opt, oIdx) => {
+                const isTrue = tfAns[oIdx];
+                return (
+                  <div
+                    key={oIdx}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white p-3 text-sm dark:border-slate-800 dark:bg-slate-900"
+                  >
+                    <div className="min-w-0 flex-1 leading-relaxed">
+                      <strong className="mr-1.5">{getTrueFalseSubLabel(oIdx)})</strong>
+                      <MathChemRenderer content={opt} inline />
+                    </div>
+                    <span
+                      className={`shrink-0 rounded-lg px-2.5 py-0.5 text-xs font-extrabold ${
+                        isTrue
+                          ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                          : 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
+                      }`}
+                    >
+                      {isTrue ? 'Đúng' : 'Sai'}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="grid gap-2 sm:grid-cols-2">
+              {q.options.map((opt, oIdx) => (
+                <div
+                  key={oIdx}
+                  className={`rounded-xl border p-3 text-sm leading-relaxed ${
+                    q.correct_index === oIdx
+                      ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/30'
+                      : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900'
+                  }`}
+                >
+                  <strong className="mr-1.5">{String.fromCharCode(65 + oIdx)}.</strong>
+                  <MathChemRenderer content={opt} inline />
+                </div>
+              ))}
+            </div>
+          )}
+          {q.explanation && (
+            <div className="border-t border-slate-200 pt-2.5 text-sm leading-relaxed text-slate-600 dark:border-slate-800 dark:text-slate-300">
+              <strong>Giải thích: </strong>
+              <MathChemRenderer content={q.explanation} />
+            </div>
+          )}
+        </div>
+      ) : (
+        <>
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                Đoạn văn dùng chung (tùy chọn — cho Reading / Cloze Gap-fill)
+              </label>
+              {qIdx > 0 && prevPassage?.trim() && (
+                <button
+                  type="button"
+                  onClick={() => onUpdateQuestion(qIdx, { passage: prevPassage || '' })}
+                  className="rounded-lg bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:text-indigo-300 dark:hover:bg-indigo-900/60"
+                >
+                  Dùng lại đoạn văn câu trước
+                </button>
+              )}
+            </div>
+            <textarea
+              rows={q.passage?.trim() ? 4 : 2}
+              value={q.passage || ''}
+              onChange={(e) => onUpdateQuestion(qIdx, { passage: e.target.value })}
+              placeholder="Dán đoạn văn đọc hiểu hoặc bài điền từ (1), (2), (3)... nếu câu này thuộc nhóm câu hỏi đọc hiểu..."
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-xs text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
+            />
+          </div>
+
+          <textarea
+            rows={2}
+            value={q.content}
+            onChange={(e) => onUpdateQuestion(qIdx, { content: e.target.value })}
+            placeholder="Nội dung câu hỏi (VD: Cho $\ce{H2SO4}$ tác dụng với... hoặc Question (1)...)"
+            className="w-full rounded-xl border border-slate-300 bg-slate-50 p-2.5 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
+          />
+
+          {isShort ? (
+            <div className="space-y-2 rounded-xl border border-sky-200/80 bg-sky-50/40 p-3 dark:border-sky-900/50 dark:bg-sky-950/20">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold text-sky-900 dark:text-sky-200">
+                  Đáp số chuẩn chấp nhận (chỉ ghi số nguyên/thập phân, không ghi đơn vị hay phân số):
+                </span>
+                {shortAnsList.length < 6 && (
+                  <button
+                    type="button"
+                    onClick={() => onAddShortAnswerVariant(qIdx)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-sky-300 bg-white px-2.5 py-1 text-[11px] font-bold text-sky-700 hover:bg-sky-50 dark:border-sky-700 dark:bg-slate-900 dark:text-sky-300"
+                  >
+                    <Plus className="h-3 w-3" /> Thêm biến thể tương đương
+                  </button>
+                )}
+              </div>
+              <div className="space-y-2">
+                {shortAnsList.map((ansVal, ansIdx) => (
+                  <div key={ansIdx} className="flex items-center gap-2">
+                    <span className="shrink-0 text-[11px] font-bold text-slate-500">
+                      {ansIdx === 0 ? 'Chính:' : `Phụ ${ansIdx}:`}
+                    </span>
+                    <input
+                      type="text"
+                      value={ansVal}
+                      onChange={(e) => onUpdateShortAnswerItem(qIdx, ansIdx, e.target.value)}
+                      placeholder={
+                        ansIdx === 0
+                          ? 'VD: -2,5 hoặc 0,25 hoặc 2025 (ưu tiên <= 4 ký tự)'
+                          : 'Biến thể hợp lệ khác (nếu có)'
+                      }
+                      className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs font-bold text-slate-900 outline-none focus:border-sky-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    />
+                    {shortAnsList.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => onRemoveShortAnswerVariant(qIdx, ansIdx)}
+                        className="rounded-lg border border-slate-200 p-1.5 text-slate-400 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 dark:border-slate-700"
+                        title="Xóa đáp án phụ"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : isTf ? (
+            <div className="space-y-2">
+              {q.options.map((opt, oIdx) => {
+                const isTrue = tfAns[oIdx];
+                const subLbl = getTrueFalseSubLabel(oIdx);
+                return (
+                  <div key={oIdx} className="flex flex-wrap items-center gap-2">
+                    <span className="w-6 text-xs font-extrabold text-slate-600 dark:text-slate-300">
+                      {subLbl})
+                    </span>
+                    <input
+                      type="text"
+                      value={opt}
+                      onChange={(e) => onUpdateOption(qIdx, oIdx, e.target.value)}
+                      placeholder={`Mệnh đề ${subLbl})...`}
+                      className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:focus:bg-slate-950"
+                    />
+                    <div className="inline-flex shrink-0 overflow-hidden rounded-xl border border-slate-200 text-xs font-bold dark:border-slate-700">
+                      <button
+                        type="button"
+                        onClick={() => onUpdateTrueFalseAnswer(qIdx, oIdx, true)}
+                        className={`px-3 py-1.5 transition ${
+                          isTrue
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-slate-50 text-slate-500 hover:bg-slate-100 dark:bg-slate-950 dark:text-slate-400'
+                        }`}
+                      >
+                        Đúng
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onUpdateTrueFalseAnswer(qIdx, oIdx, false)}
+                        className={`px-3 py-1.5 transition ${
+                          !isTrue
+                            ? 'bg-rose-600 text-white'
+                            : 'bg-slate-50 text-slate-500 hover:bg-slate-100 dark:bg-slate-950 dark:text-slate-400'
+                        }`}
+                      >
+                        Sai
+                      </button>
+                    </div>
+                    {q.options.length > TRUE_FALSE_MIN_SUB_ITEMS && (
+                      <button
+                        type="button"
+                        onClick={() => onRemoveTrueFalseSubItem(qIdx, oIdx)}
+                        title={`Xóa ý ${subLbl})`}
+                        className="rounded-lg border border-slate-200 p-1.5 text-slate-400 transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 dark:border-slate-700 dark:hover:border-rose-800 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Hiện có {q.options.length}/{TRUE_FALSE_MAX_SUB_ITEMS} ý (hỗ trợ 2–10 ý a–j)
+                </span>
+                {q.options.length < TRUE_FALSE_MAX_SUB_ITEMS && (
+                  <button
+                    type="button"
+                    onClick={() => onAddTrueFalseSubItem(qIdx)}
+                    className="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700 transition hover:bg-emerald-100 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300 dark:hover:bg-emerald-900/40"
+                  >
+                    <Plus className="h-3.5 w-3.5" /> Thêm ý ({getTrueFalseSubLabel(q.options.length)})
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              {q.options.map((opt, oIdx) => (
+                <div key={oIdx} className="flex items-center gap-2">
+                  <input
+                    type="radio"
+                    name={`correct-${q.tempId}`}
+                    checked={q.correct_index === oIdx}
+                    onChange={() => onUpdateQuestion(qIdx, { correct_index: oIdx })}
+                    title="Đánh dấu là đáp án đúng"
+                    className="h-4 w-4 text-emerald-600"
+                  />
+                  <span className="text-xs font-bold text-slate-500">
+                    {String.fromCharCode(65 + oIdx)}.
+                  </span>
+                  <input
+                    type="text"
+                    value={opt}
+                    onChange={(e) => onUpdateOption(qIdx, oIdx, e.target.value)}
+                    placeholder={`Phương án ${String.fromCharCode(65 + oIdx)}`}
+                    className={`min-w-0 flex-1 rounded-xl border px-3 py-1.5 text-xs outline-none ${
+                      q.correct_index === oIdx
+                        ? 'border-emerald-400 bg-emerald-50/40 dark:border-emerald-700 dark:bg-emerald-950/20'
+                        : 'border-slate-300 bg-slate-50 dark:border-slate-700 dark:bg-slate-950'
+                    }`}
+                  />
+                </div>
+              ))}
+            </div>
+          )}
+
+          <textarea
+            rows={2}
+            value={q.explanation}
+            onChange={(e) => onUpdateQuestion(qIdx, { explanation: e.target.value })}
+            placeholder={
+              isTf
+                ? 'Giải thích chi tiết cho từng ý a), b), c), d) (hỗ trợ LaTeX & $\\ce{...}$)'
+                : isShort
+                  ? 'Giải thích từng bước và chỉ làm tròn ở bước cuối cùng (hỗ trợ LaTeX & $\\ce{...}$)'
+                  : 'Giải thích chi tiết đáp án (hỗ trợ LaTeX & $\\ce{...}$)'
+            }
+            className="w-full rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-xs outline-none focus:border-indigo-500 dark:border-slate-800 dark:bg-slate-950"
+          />
+        </>
+      )}
+    </div>
+  );
+};
