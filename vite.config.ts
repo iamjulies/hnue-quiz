@@ -47,4 +47,38 @@ export default defineConfig({
     __BUILD_NUMBER__: JSON.stringify(buildNumber),
   },
   plugins: [react(), tailwindcss(), githubPagesSpaPlugin()],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined;
+          if (id.includes('@supabase/')) return 'supabase';
+          if (id.includes('/katex/') || id.includes('\\katex\\')) return 'katex';
+          if (
+            id.includes('react-markdown') ||
+            id.includes('remark-') ||
+            id.includes('rehype-') ||
+            id.includes('micromark') ||
+            id.includes('mdast-') ||
+            id.includes('hast-') ||
+            id.includes('unified')
+          ) {
+            return 'markdown';
+          }
+          if (id.includes('mammoth') || id.includes('jszip')) return 'docx-mammoth';
+          if (id.includes('jsqr') || id.includes('qrcode')) return 'qr-omr';
+          if (id.includes('lucide-react')) return 'icons';
+          if (
+            id.includes('react-dom') ||
+            id.includes('react-router') ||
+            id.includes('/react/') ||
+            id.includes('\\react\\')
+          ) {
+            return 'react-vendor';
+          }
+          return undefined;
+        },
+      },
+    },
+  },
 });

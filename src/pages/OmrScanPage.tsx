@@ -5,14 +5,10 @@ import {
   ArrowLeft,
   Award,
   BookOpen,
-  Camera,
   Check,
   CheckCircle2,
-  Crosshair,
   Download,
   Eye,
-  FileUp,
-  Filter,
   Loader2,
   Move,
   Printer,
@@ -24,8 +20,6 @@ import {
   Search,
   Sparkles,
   Trophy,
-  Upload,
-  VideoOff,
   XCircle,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
@@ -43,7 +37,6 @@ import {
   OMR_MAX_QUESTIONS,
   OMR_MAX_SHORT_QUESTIONS,
   OMR_MAX_TF_QUESTIONS,
-  OMR_OPTION_LABELS,
   type OmrMarkerQuad,
   type OmrPoint,
 } from '../lib/omrSpec';
@@ -75,6 +68,8 @@ import type { Question, Quiz, TrueFalseSelectionTuple } from '../types/database'
 import { MathChemRenderer } from '../components/MathChemRenderer';
 import { GuestNoticeBanner } from '../components/GuestNoticeBanner';
 import { OmrAnswerSheet, generateOmrQrDataUrl } from '../components/OmrAnswerSheet';
+import { OmrSourcePanel } from '../components/omr/OmrSourcePanel';
+import { OmrManualReviewPanel } from '../components/omr/OmrManualReviewPanel';
 
 type CornerKey = keyof OmrMarkerQuad;
 
@@ -2164,183 +2159,25 @@ export const OmrScanPage: React.FC = () => {
 
         {/* ==================== STAGE 1: CAPTURE / UPLOAD ==================== */}
         {stage === 'capture' && (
-          <div className="grid gap-6 lg:grid-cols-12">
-            <div className="min-w-0 space-y-4 lg:col-span-8">
-              <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6 dark:border-slate-800 dark:bg-slate-900">
-                {/* Input Mode Switcher */}
-                <div className="mb-5 flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      stopCamera();
-                      setInputMode('upload');
-                    }}
-                    className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
-                      inputMode === 'upload'
-                        ? 'bg-indigo-600 text-white shadow-xs'
-                        : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300'
-                    }`}
-                  >
-                    <Upload className="h-4 w-4" />
-                    Tải ảnh chụp / Scan
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void startCamera()}
-                    className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
-                      inputMode === 'camera'
-                        ? 'bg-emerald-600 text-white shadow-xs'
-                        : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300'
-                    }`}
-                  >
-                    <Camera className="h-4 w-4" />
-                    Quét bằng Camera trực tiếp
-                  </button>
-                </div>
-
-                {inputMode === 'upload' ? (
-                  <div
-                    onDragOver={(e) => {
-                      e.preventDefault();
-                      setIsDraggingFile(true);
-                    }}
-                    onDragLeave={() => setIsDraggingFile(false)}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      setIsDraggingFile(false);
-                      void handleImageFiles(e.dataTransfer.files);
-                    }}
-                    className={`flex flex-col items-center justify-center rounded-2xl border-2 border-dashed p-8 text-center transition ${
-                      isDraggingFile
-                        ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/30'
-                        : 'border-slate-300 bg-slate-50/70 dark:border-slate-700 dark:bg-slate-950/40'
-                    }`}
-                  >
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept="image/*"
-                      onChange={(e) => void handleImageFiles(e.target.files)}
-                      className="hidden"
-                    />
-                    <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-100 text-indigo-600 dark:bg-indigo-950/70 dark:text-indigo-400">
-                      {scanningImage ? (
-                        <Loader2 className="h-7 w-7 animate-spin" />
-                      ) : (
-                        <FileUp className="h-7 w-7" />
-                      )}
-                    </div>
-                    <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
-                      {scanningImage ? 'Đang nắn phẳng & nhận diện phiếu tô...' : 'Kéo thả hoặc chọn ảnh phiếu OMR'}
-                    </h2>
-                    <p className="mt-1 max-w-md text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                      Hỗ trợ ảnh chụp điện thoại (kể cả xoay ngang/dọc) hoặc ảnh scan. Mọi xử lý chạy 100% trên máy bạn, không gửi ảnh lên server.
-                    </p>
-                    <button
-                      type="button"
-                      disabled={scanningImage}
-                      onClick={() => fileInputRef.current?.click()}
-                      className="mt-4 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-indigo-700 disabled:opacity-60"
-                    >
-                      <Upload className="h-4 w-4" />
-                      Chọn ảnh từ thiết bị
-                    </button>
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    {cameraError ? (
-                      <div className="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-center text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-300">
-                        <VideoOff className="mx-auto mb-2 h-8 w-8" />
-                        <p>{cameraError}</p>
-                        <button
-                          type="button"
-                          onClick={() => void startCamera()}
-                          className="mt-3 rounded-xl bg-rose-600 px-4 py-2 font-bold text-white"
-                        >
-                          Thử mở lại Camera
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="relative overflow-hidden rounded-2xl bg-slate-950">
-                        <video
-                          ref={videoRef}
-                          playsInline
-                          muted
-                          className="aspect-[3/4] max-h-[540px] w-full object-cover sm:aspect-[4/3]"
-                        />
-
-                        {/* Framing guide overlay */}
-                        <div className="pointer-events-none absolute inset-4 rounded-xl border-2 border-dashed border-white/60 sm:inset-6">
-                          <div className="absolute top-0 left-0 h-6 w-6 rounded-tl-lg border-t-4 border-l-4 border-emerald-400" />
-                          <div className="absolute top-0 right-0 h-6 w-6 rounded-tr-lg border-t-4 border-r-4 border-emerald-400" />
-                          <div className="absolute bottom-0 left-0 h-6 w-6 rounded-bl-lg border-b-4 border-l-4 border-emerald-400" />
-                          <div className="absolute right-0 bottom-0 h-6 w-6 rounded-br-lg border-r-4 border-b-4 border-emerald-400" />
-                        </div>
-
-                        {liveQrDetected && (
-                          <div className="absolute top-3 left-1/2 -translate-x-1/2 rounded-full bg-emerald-600/95 px-3.5 py-1 text-xs font-bold text-white shadow-lg">
-                            Đã bắt QR: {liveQrDetected.shareCode || 'Đề HNUE'} (
-                            {liveQrDetected.totalQuestions || '?'} câu)
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <button
-                        type="button"
-                        onClick={stopCamera}
-                        className="rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-                      >
-                        Tắt Camera
-                      </button>
-                      <button
-                        type="button"
-                        disabled={!cameraActive || scanningImage}
-                        onClick={() => void handleCaptureCameraFrame()}
-                        className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-50"
-                      >
-                        {scanningImage ? (
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                        ) : (
-                          <Camera className="h-4 w-4" />
-                        )}
-                        Chụp ảnh &amp; Quét chấm điểm
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Tips Panel */}
-            <aside className="min-w-0 lg:col-span-4">
-              <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-                <h3 className="flex items-center gap-2 text-sm font-extrabold text-slate-900 dark:text-white">
-                  <Crosshair className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
-                  Mẹo chụp đạt độ chính xác 99%+
-                </h3>
-                <ul className="mt-3 space-y-2.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-                  <li className="flex gap-2">
-                    <span className="mt-0.5 font-bold text-indigo-600">1.</span>
-                    <span>Đưa trọn <strong>QR Code ở góc trên</strong> và <strong>4 ô vuông đen lớn ở 4 góc</strong> vào trong khung hình.</span>
-                  </li>
-                  <li className="flex gap-2">
-                    <span className="mt-0.5 font-bold text-indigo-600">2.</span>
-                    <span>Đặt phiếu phẳng dưới ánh sáng đều, tránh bóng tay hoặc lóa đèn che mất cụm câu hỏi.</span>
-                  </li>
-                  <li className="flex gap-2">
-                    <span className="mt-0.5 font-bold text-indigo-600">3.</span>
-                    <span>Nếu giấy hơi cong, các <strong>ô vuông nhỏ ở đầu/cuối mỗi cụm 10 câu</strong> sẽ tự nắn lại tọa độ cục bộ.</span>
-                  </li>
-                  <li className="flex gap-2">
-                    <span className="mt-0.5 font-bold text-indigo-600">4.</span>
-                    <span>Các câu tô mờ hoặc có 2 vết tô gần nhau sẽ được <strong>gắn cờ vàng</strong> để bạn xác nhận tay trước khi chấm.</span>
-                  </li>
-                </ul>
-              </div>
-            </aside>
-          </div>
+          <OmrSourcePanel
+            inputMode={inputMode}
+            onSelectUploadMode={() => {
+              stopCamera();
+              setInputMode('upload');
+            }}
+            onStartCamera={() => void startCamera()}
+            onStopCamera={stopCamera}
+            isDraggingFile={isDraggingFile}
+            onChangeDraggingFile={setIsDraggingFile}
+            onHandleImageFiles={(files) => void handleImageFiles(files)}
+            fileInputRef={fileInputRef}
+            scanningImage={scanningImage}
+            cameraError={cameraError}
+            videoRef={videoRef}
+            liveQrDetected={liveQrDetected}
+            cameraActive={cameraActive}
+            onCaptureCameraFrame={() => void handleCaptureCameraFrame()}
+          />
         )}
 
         {/* ==================== STAGE 2: VERIFY & CORRECT FLAGGED BUBBLES ==================== */}
@@ -2468,358 +2305,22 @@ export const OmrScanPage: React.FC = () => {
 
               {/* Right: Answer Verification & Amber Flag Table */}
               <div className="min-w-0 lg:col-span-6">
-                <div className="rounded-3xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5 dark:border-slate-800 dark:bg-slate-900">
-                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                        Đối chiếu bài tô (
-                        {Object.values(answersByQuestionNumber).filter((v) => v !== null && v !== undefined).length +
-                          (scanResult.tfQuestions || []).filter((tfQ) => {
-                            const t = tfAnswersByQuestionNumber[tfQ.questionNumber];
-                            return t ? t.some((v) => v !== null) : tfQ.answeredSubCount > 0;
-                          }).length +
-                          (scanResult.shortQuestions || []).filter(
-                            (saQ) =>
-                              (shortAnswersByQuestionNumber[saQ.questionNumber] ?? saQ.value).trim()
-                                .length > 0,
-                          ).length}
-                        /
-                        {scanResult.questions.length +
-                          (scanResult.tfQuestions?.length ?? 0) +
-                          (scanResult.shortQuestions?.length ?? 0)}{' '}
-                        câu)
-                      </h2>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                        Bấm chọn A–D, Đ/S hoặc nhập/sửa đáp án trả lời ngắn nếu muốn sửa tay trước khi chốt điểm.
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setOnlyAmbiguousFilter((v) => !v)}
-                      className={`inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
-                        onlyAmbiguousFilter
-                          ? 'border-amber-400 bg-amber-100 text-amber-900 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
-                          : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300'
-                      }`}
-                    >
-                      <Filter className="h-3.5 w-3.5" />
-                      Chỉ câu/ý nghi ngờ ({unresolvedAmbiguousCount})
-                    </button>
-                  </div>
-
-                  <div className="max-h-[560px] space-y-2 overflow-y-auto pr-1">
-                    {scanResult.questions.length > 0 &&
-                      ((scanResult.tfQuestions?.length ?? 0) > 0 ||
-                        (scanResult.shortQuestions?.length ?? 0) > 0) && (
-                      <div className="px-1 pt-1 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                        Phần I — Trắc nghiệm 4 lựa chọn ({scanResult.questions.length} câu)
-                      </div>
-                    )}
-                    {scanResult.questions
-                      .filter((q) => {
-                        if (!onlyAmbiguousFilter) return true;
-                        return q.status === 'ambiguous' && !resolvedAmbiguous[q.questionNumber];
-                      })
-                      .map((q) => {
-                        const chosen = answersByQuestionNumber[q.questionNumber] ?? null;
-                        const isFlagged = q.status === 'ambiguous' && !resolvedAmbiguous[q.questionNumber];
-
-                        return (
-                          <div
-                            key={q.questionNumber}
-                            className={`rounded-2xl border p-3 transition ${
-                              isFlagged
-                                ? 'border-amber-400 bg-amber-50/80 dark:border-amber-700/80 dark:bg-amber-950/30'
-                                : 'border-slate-200 bg-slate-50/50 dark:border-slate-800 dark:bg-slate-950/40'
-                            }`}
-                          >
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <div className="flex items-center gap-2">
-                                <span className="inline-flex h-7 min-w-9 items-center justify-center rounded-lg bg-white px-2 text-xs font-extrabold text-slate-800 ring-1 ring-slate-200 dark:bg-slate-900 dark:text-slate-100 dark:ring-slate-700">
-                                  Câu {q.questionNumber}
-                                </span>
-                                {isFlagged && (
-                                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 dark:text-amber-300">
-                                    <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                                    {q.reason || 'Cần xác nhận'}
-                                  </span>
-                                )}
-                              </div>
-
-                              <div className="flex items-center gap-1.5">
-                                {OMR_OPTION_LABELS.map((label, optIdx) => {
-                                  const active = chosen === optIdx;
-                                  return (
-                                    <button
-                                      key={label}
-                                      type="button"
-                                      onClick={() => handleManualSelectAnswer(q.questionNumber, optIdx)}
-                                      className={`flex h-8 w-8 items-center justify-center rounded-lg border text-xs font-extrabold transition ${
-                                        active
-                                          ? 'border-indigo-600 bg-indigo-600 text-white shadow-xs'
-                                          : 'border-slate-300 bg-white text-slate-700 hover:border-indigo-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
-                                      }`}
-                                      title={`Mức tô: ${Math.round(q.scores[optIdx] * 100)}%`}
-                                    >
-                                      {label}
-                                    </button>
-                                  );
-                                })}
-                                <button
-                                  type="button"
-                                  onClick={() => handleManualSelectAnswer(q.questionNumber, null)}
-                                  className={`rounded-lg border px-2 py-1.5 text-[11px] font-semibold transition ${
-                                    chosen === null
-                                      ? 'border-slate-500 bg-slate-700 text-white dark:bg-slate-600'
-                                      : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400'
-                                  }`}
-                                >
-                                  Trống
-                                </button>
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      })}
-
-                    {(scanResult.tfQuestions?.length ?? 0) > 0 && (
-                      <div className="px-1 pt-2 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                        {scanResult.questions.length > 0 ? 'Phần II — ' : ''}
-                        Trắc nghiệm Đúng / Sai ({scanResult.tfQuestions.length} câu)
-                      </div>
-                    )}
-                    {(scanResult.tfQuestions || [])
-                      .filter((tfQ) => {
-                        if (!onlyAmbiguousFilter) return true;
-                        return tfQ.subItems.some(
-                          (sub) =>
-                            sub.status === 'ambiguous' &&
-                            !resolvedTfSub[`${tfQ.questionNumber}-${sub.subIndex}`],
-                        );
-                      })
-                      .map((tfQ) => {
-                        const subTotal = tfQ.subItems.length;
-                        const tuple =
-                          tfAnswersByQuestionNumber[tfQ.questionNumber] ??
-                          createEmptyTrueFalseSelection(subTotal);
-                        const answeredInQ = tuple.slice(0, subTotal).filter((v) => v !== null).length;
-                        const anyUnresolved = tfQ.subItems.some(
-                          (sub) =>
-                            sub.status === 'ambiguous' &&
-                            !resolvedTfSub[`${tfQ.questionNumber}-${sub.subIndex}`],
-                        );
-                        const tfTrueLbl = isCambridgeExam ? 'T' : 'Đ';
-                        const tfFalseLbl = isCambridgeExam ? 'F' : 'S';
-
-                        return (
-                          <div
-                            key={`tf-${tfQ.questionNumber}`}
-                            className={`space-y-2 rounded-2xl border p-3 transition ${
-                              anyUnresolved
-                                ? 'border-amber-400 bg-amber-50/80 dark:border-amber-700/80 dark:bg-amber-950/30'
-                                : 'border-slate-200 bg-slate-50/50 dark:border-slate-800 dark:bg-slate-950/40'
-                            }`}
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="inline-flex h-7 items-center rounded-lg bg-white px-2.5 text-xs font-extrabold text-slate-800 ring-1 ring-slate-200 dark:bg-slate-900 dark:text-slate-100 dark:ring-slate-700">
-                                Câu {tfQ.questionNumber} (Đúng/Sai {subTotal} ý)
-                              </span>
-                              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                                {answeredInQ}/{subTotal} ý
-                              </span>
-                            </div>
-
-                            <div className="grid gap-1.5 sm:grid-cols-2">
-                              {tfQ.subItems.map((sub) => {
-                                const subVal = tuple[sub.subIndex];
-                                const subFlagged =
-                                  sub.status === 'ambiguous' &&
-                                  !resolvedTfSub[`${tfQ.questionNumber}-${sub.subIndex}`];
-                                return (
-                                  <div
-                                    key={`tf-${tfQ.questionNumber}-${sub.label}`}
-                                    className={`flex items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5 ${
-                                      subFlagged
-                                        ? 'border-amber-400 bg-amber-100/70 dark:border-amber-700 dark:bg-amber-950/50'
-                                        : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900'
-                                    }`}
-                                  >
-                                    <div className="flex min-w-0 items-center gap-1.5">
-                                      <span className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
-                                        {sub.label})
-                                      </span>
-                                      {subFlagged && (
-                                        <span
-                                          title={sub.reason || 'Cần kiểm tra lại'}
-                                          className="inline-flex items-center gap-0.5 truncate text-[10px] font-bold text-amber-700 dark:text-amber-300"
-                                        >
-                                          <AlertTriangle className="h-3 w-3 shrink-0" />
-                                          Kiểm tra
-                                        </span>
-                                      )}
-                                    </div>
-
-                                    <div className="flex shrink-0 items-center gap-1">
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          handleManualSelectTfAnswer(
-                                            tfQ.questionNumber,
-                                            sub.subIndex,
-                                            true,
-                                          )
-                                        }
-                                        title={`Mức tô ${tfTrueLbl}: ${Math.round(sub.scores[0] * 100)}%`}
-                                        className={`flex h-7 w-7 items-center justify-center rounded-lg border text-xs font-extrabold transition ${
-                                          subVal === true
-                                            ? 'border-indigo-600 bg-indigo-600 text-white shadow-xs'
-                                            : 'border-slate-300 bg-white text-slate-700 hover:border-indigo-400 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300'
-                                        }`}
-                                      >
-                                        {tfTrueLbl}
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          handleManualSelectTfAnswer(
-                                            tfQ.questionNumber,
-                                            sub.subIndex,
-                                            false,
-                                          )
-                                        }
-                                        title={`Mức tô ${tfFalseLbl}: ${Math.round(sub.scores[1] * 100)}%`}
-                                        className={`flex h-7 w-7 items-center justify-center rounded-lg border text-xs font-extrabold transition ${
-                                          subVal === false
-                                            ? 'border-indigo-600 bg-indigo-600 text-white shadow-xs'
-                                            : 'border-slate-300 bg-white text-slate-700 hover:border-indigo-400 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300'
-                                        }`}
-                                      >
-                                        {tfFalseLbl}
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          handleManualSelectTfAnswer(
-                                            tfQ.questionNumber,
-                                            sub.subIndex,
-                                            null,
-                                          )
-                                        }
-                                        className={`rounded-lg border px-1.5 py-1 text-[10px] font-semibold transition ${
-                                          subVal === null
-                                            ? 'border-slate-500 bg-slate-700 text-white dark:bg-slate-600'
-                                            : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-400'
-                                        }`}
-                                      >
-                                        Trống
-                                      </button>
-                                    </div>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        );
-                      })}
-
-                    {(scanResult.shortQuestions?.length ?? 0) > 0 && (
-                      <div className="px-1 pt-2 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                        {scanResult.questions.length > 0 || (scanResult.tfQuestions?.length ?? 0) > 0
-                          ? (scanResult.tfQuestions?.length ?? 0) > 0
-                            ? 'Phần III — '
-                            : 'Phần II — '
-                          : ''}
-                        Trắc nghiệm trả lời ngắn ({scanResult.shortQuestions.length} câu)
-                      </div>
-                    )}
-                    {(scanResult.shortQuestions || [])
-                      .filter((saQ) => {
-                        if (!onlyAmbiguousFilter) return true;
-                        return saQ.hasAmbiguous && !resolvedShort[saQ.questionNumber];
-                      })
-                      .map((saQ) => {
-                        const val =
-                          shortAnswersByQuestionNumber[saQ.questionNumber] !== undefined
-                            ? shortAnswersByQuestionNumber[saQ.questionNumber]
-                            : saQ.value;
-                        const isFlagged = saQ.hasAmbiguous && !resolvedShort[saQ.questionNumber];
-
-                        return (
-                          <div
-                            key={`sa-${saQ.questionNumber}`}
-                            className={`space-y-2 rounded-2xl border p-3 transition ${
-                              isFlagged
-                                ? 'border-amber-400 bg-amber-50/80 dark:border-amber-700/80 dark:bg-amber-950/30'
-                                : 'border-slate-200 bg-slate-50/50 dark:border-slate-800 dark:bg-slate-950/40'
-                            }`}
-                          >
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <div className="flex min-w-0 flex-wrap items-center gap-2">
-                                <span className="inline-flex h-7 items-center rounded-lg bg-white px-2.5 text-xs font-extrabold text-slate-800 ring-1 ring-slate-200 dark:bg-slate-900 dark:text-slate-100 dark:ring-slate-700">
-                                  Câu {saQ.questionNumber} (Trả lời ngắn)
-                                </span>
-                                {isFlagged && (
-                                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 dark:text-amber-300">
-                                    <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                                    {saQ.reason || 'Tô lỗi cần kiểm tra'}
-                                  </span>
-                                )}
-                              </div>
-
-                              <div className="flex items-center gap-1.5">
-                                <input
-                                  type="text"
-                                  value={val}
-                                  maxLength={12}
-                                  placeholder="Trống"
-                                  onChange={(e) =>
-                                    handleManualChangeShortAnswer(saQ.questionNumber, e.target.value)
-                                  }
-                                  className="h-8 w-24 rounded-lg border border-slate-300 bg-white px-2.5 text-center font-mono text-sm font-bold text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    handleManualChangeShortAnswer(saQ.questionNumber, '')
-                                  }
-                                  className={`rounded-lg border px-2 py-1.5 text-[11px] font-semibold transition ${
-                                    !val.trim()
-                                      ? 'border-slate-500 bg-slate-700 text-white dark:bg-slate-600'
-                                      : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400'
-                                  }`}
-                                >
-                                  Trống
-                                </button>
-                              </div>
-                            </div>
-
-                            <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                              <span>Đọc 4 cột:</span>
-                              {saQ.columns.map((c) => {
-                                const isColGap = saQ.skippedMiddleCols.includes(c.colIndex);
-                                const isColBad = c.status === 'ambiguous' || isColGap;
-                                return (
-                                  <span
-                                    key={c.colIndex}
-                                    title={c.reason || (isColGap ? 'Bỏ trống cột giữa' : '')}
-                                    className={`inline-flex h-6 min-w-6 items-center justify-center rounded border px-1 font-mono font-bold ${
-                                      isColBad
-                                        ? 'border-amber-400 bg-amber-100 text-amber-800 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-200'
-                                        : c.status === 'filled'
-                                          ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
-                                          : 'border-slate-200 bg-white text-slate-400 dark:border-slate-700 dark:bg-slate-900'
-                                    }`}
-                                  >
-                                    {c.selectedChar ?? '·'}
-                                  </span>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        );
-                      })}
-                  </div>
-                </div>
+                <OmrManualReviewPanel
+                  scanResult={scanResult}
+                  answersByQuestionNumber={answersByQuestionNumber}
+                  tfAnswersByQuestionNumber={tfAnswersByQuestionNumber}
+                  shortAnswersByQuestionNumber={shortAnswersByQuestionNumber}
+                  onlyAmbiguousFilter={onlyAmbiguousFilter}
+                  onToggleOnlyAmbiguousFilter={() => setOnlyAmbiguousFilter((v) => !v)}
+                  unresolvedAmbiguousCount={unresolvedAmbiguousCount}
+                  resolvedAmbiguous={resolvedAmbiguous}
+                  resolvedTfSub={resolvedTfSub}
+                  resolvedShort={resolvedShort}
+                  isCambridgeExam={isCambridgeExam}
+                  onManualSelectAnswer={handleManualSelectAnswer}
+                  onManualSelectTfAnswer={handleManualSelectTfAnswer}
+                  onManualChangeShortAnswer={handleManualChangeShortAnswer}
+                />
               </div>
             </div>
           </div>

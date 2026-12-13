@@ -1,0 +1,459 @@
+import React from 'react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Flag,
+  X,
+} from 'lucide-react';
+import {
+  formatPoints,
+  formatShortAnswerKey,
+  getTrueFalseSubLabel,
+  type QuestionEvaluationResult,
+  type SessionScoreSummary,
+} from '../../lib/scoring';
+import type { QuizMode, TrueFalseSelectionTuple } from '../../types/database';
+import { MathChemRenderer } from '../MathChemRenderer';
+import { HighlightableContent, type TextHighlight } from '../HighlightableContent';
+import { DifficultyBadge, type PreparedQuestion } from './quizUtils';
+import { QuestionReportModal } from './QuestionReportModal';
+
+interface QuizQuestionCardProps {
+  activeQ: PreparedQuestion;
+  currentIndex: number;
+  totalQuestions: number;
+  mode: QuizMode;
+  activeIsTf: boolean;
+  activeIsShort: boolean;
+  selectedOrig: number | undefined;
+  activeTfPicked: TrueFalseSelectionTuple;
+  activeTfExpected: boolean[];
+  activeShortText: string;
+  activeEval: QuestionEvaluationResult;
+  showInstantFeedback: boolean;
+  scoreSummary: SessionScoreSummary;
+  sessionPartPoints: {
+    part1Points: number;
+    part2Points: number;
+    part3Points: number;
+  };
+  isFlagged: boolean;
+  onToggleFlag: (questionId: string) => void;
+  canReport: boolean;
+  reportingId: string | null;
+  reportReason: string;
+  isReportSent: boolean;
+  onToggleReport: (questionId: string) => void;
+  onChangeReportReason: (value: string) => void;
+  onSubmitReport: (questionId: string) => void;
+  highlights: TextHighlight[];
+  onAddHighlight: (targetKey: string, hl: TextHighlight) => void;
+  onRequestRemoveHighlight: (targetKey: string, hlId: string, x: number, y: number) => void;
+  onSelectOption: (questionId: string, origIdx: number) => void;
+  onSelectTrueFalseSub: (questionId: string, subIdx: number, val: boolean) => void;
+  onCheckTrueFalseQuestion: (questionId: string) => void;
+  onChangeShortAnswer: (questionId: string, value: string) => void;
+  onCheckShortAnswerQuestion: (questionId: string) => void;
+  onPrev: () => void;
+  onNext: () => void;
+  onRequestSubmit: () => void;
+}
+
+export const QuizQuestionCard: React.FC<QuizQuestionCardProps> = ({
+  activeQ,
+  currentIndex,
+  totalQuestions,
+  mode,
+  activeIsTf,
+  activeIsShort,
+  selectedOrig,
+  activeTfPicked,
+  activeTfExpected,
+  activeShortText,
+  activeEval,
+  showInstantFeedback,
+  scoreSummary,
+  sessionPartPoints,
+  isFlagged,
+  onToggleFlag,
+  canReport,
+  reportingId,
+  reportReason,
+  isReportSent,
+  onToggleReport,
+  onChangeReportReason,
+  onSubmitReport,
+  highlights,
+  onAddHighlight,
+  onRequestRemoveHighlight,
+  onSelectOption,
+  onSelectTrueFalseSub,
+  onCheckTrueFalseQuestion,
+  onChangeShortAnswer,
+  onCheckShortAnswerQuestion,
+  onPrev,
+  onNext,
+  onRequestSubmit,
+}) => {
+  const partCount = [
+    scoreSummary.mcqCount > 0,
+    scoreSummary.tfCount > 0,
+    scoreSummary.shortAnswerCount > 0,
+  ].filter(Boolean).length;
+
+  return (
+    <div className="min-w-0 rounded-3xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6 dark:border-slate-800 dark:bg-slate-900">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span className="cambridge-label rounded-lg bg-indigo-50 px-3 py-1 text-xs font-extrabold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+            Câu {currentIndex + 1} / {totalQuestions}
+          </span>
+          {partCount >= 2 ? (
+            activeIsTf ? (
+              <span className="rounded-lg bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+                Phần II ({formatPoints(sessionPartPoints.part2Points)} điểm • Đ/S {activeEval.totalSubCount} ý)
+              </span>
+            ) : activeIsShort ? (
+              <span className="rounded-lg bg-sky-50 px-2.5 py-1 text-[11px] font-bold text-sky-700 dark:bg-sky-950/50 dark:text-sky-300">
+                Phần III ({formatPoints(sessionPartPoints.part3Points)} điểm • Trả lời ngắn)
+              </span>
+            ) : (
+              <span className="rounded-lg bg-indigo-50 px-2.5 py-1 text-[11px] font-bold text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300">
+                Phần I ({formatPoints(sessionPartPoints.part1Points)} điểm)
+              </span>
+            )
+          ) : activeIsTf ? (
+            <span className="rounded-lg bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+              Đúng/Sai {activeEval.totalSubCount} ý (10 điểm)
+            </span>
+          ) : activeIsShort ? (
+            <span className="rounded-lg bg-sky-50 px-2.5 py-1 text-[11px] font-bold text-sky-700 dark:bg-sky-950/50 dark:text-sky-300">
+              Trả lời ngắn (10 điểm)
+            </span>
+          ) : null}
+          {mode !== 'exam' && <DifficultyBadge difficulty={activeQ.difficulty} />}
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onToggleFlag(activeQ.id)}
+            className={`inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+              isFlagged
+                ? 'border-amber-400 bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300'
+                : 'border-slate-200 text-slate-500 hover:bg-slate-100 dark:border-slate-800 dark:hover:bg-slate-800'
+            }`}
+          >
+            <Flag className="h-3.5 w-3.5" />
+            {isFlagged ? 'Đã gắn cờ' : 'Đánh dấu'}
+          </button>
+          {canReport && (
+            <button
+              type="button"
+              onClick={() => onToggleReport(activeQ.id)}
+              className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-500 hover:bg-slate-100 dark:border-slate-800 dark:hover:bg-slate-800"
+              title="Báo lỗi câu hỏi cho người tạo đề"
+            >
+              <AlertTriangle className="h-3.5 w-3.5" /> Báo lỗi
+            </button>
+          )}
+        </div>
+      </div>
+
+      <QuestionReportModal
+        isOpen={reportingId === activeQ.id}
+        isSent={isReportSent}
+        reason={reportReason}
+        onChangeReason={onChangeReportReason}
+        onSubmit={() => onSubmitReport(activeQ.id)}
+      />
+
+      <div className="cambridge-question-text mb-6 text-base font-medium text-slate-900 dark:text-slate-100">
+        <HighlightableContent
+          targetKey={`question:${activeQ.id}`}
+          content={activeQ.content}
+          highlights={highlights}
+          onAddHighlight={(hl) => onAddHighlight(`question:${activeQ.id}`, hl)}
+          onRequestRemove={(hlId, x, y) =>
+            onRequestRemoveHighlight(`question:${activeQ.id}`, hlId, x, y)
+          }
+          clearSelectionAfterHighlight={true}
+        />
+      </div>
+
+      {activeIsShort ? (
+        <div className="space-y-3">
+          <div
+            className={`rounded-2xl border p-4 transition ${
+              showInstantFeedback
+                ? activeEval.isFullyCorrect
+                  ? 'border-emerald-400 bg-emerald-50/70 dark:border-emerald-700 dark:bg-emerald-950/30'
+                  : 'border-rose-400 bg-rose-50/60 dark:border-rose-700 dark:bg-rose-950/30'
+                : 'border-slate-200 bg-slate-50/60 dark:border-slate-800 dark:bg-slate-950/60'
+            }`}
+          >
+            <label
+              htmlFor={`short-input-${activeQ.id}`}
+              className="mb-2 block text-xs font-bold text-slate-700 dark:text-slate-300"
+            >
+              Đáp số của bạn
+            </label>
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <div className="relative min-w-0 flex-1">
+                <input
+                  id={`short-input-${activeQ.id}`}
+                  type="text"
+                  inputMode="decimal"
+                  maxLength={64}
+                  disabled={showInstantFeedback}
+                  value={activeShortText}
+                  onChange={(e) => onChangeShortAnswer(activeQ.id, e.target.value)}
+                  onKeyDown={(e) => {
+                    if (
+                      mode === 'study' &&
+                      !showInstantFeedback &&
+                      e.key === 'Enter' &&
+                      activeShortText.trim()
+                    ) {
+                      e.preventDefault();
+                      onCheckShortAnswerQuestion(activeQ.id);
+                    }
+                  }}
+                  placeholder="VD: -2,5 hoặc 0,25 hoặc 2025..."
+                  className="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-4 py-3 pr-10 font-mono text-lg font-extrabold text-slate-900 tabular-nums outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 disabled:opacity-80 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                />
+                {!showInstantFeedback && activeShortText && (
+                  <button
+                    type="button"
+                    onClick={() => onChangeShortAnswer(activeQ.id, '')}
+                    className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                    title="Xóa đáp án vừa nhập"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+              {mode === 'study' && !showInstantFeedback && (
+                <button
+                  type="button"
+                  disabled={!activeShortText.trim()}
+                  onClick={() => onCheckShortAnswerQuestion(activeQ.id)}
+                  className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-3 text-xs font-bold text-white shadow-xs transition hover:bg-indigo-700 disabled:opacity-50"
+                >
+                  <CheckCircle2 className="h-4 w-4" />
+                  Kiểm tra câu này
+                </button>
+              )}
+            </div>
+            <p className="mt-2 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+              Chỉ điền số nguyên hoặc số thập phân (dùng dấu <code>,</code> hoặc <code>.</code>), không ghi phân số hay đơn vị.
+            </p>
+          </div>
+
+          {showInstantFeedback && (
+            <div
+              className={`rounded-xl border px-3.5 py-2.5 text-xs font-bold ${
+                activeEval.isFullyCorrect
+                  ? 'border-emerald-200 bg-emerald-50/80 text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/35 dark:text-emerald-200'
+                  : 'border-rose-200 bg-rose-50/80 text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/35 dark:text-rose-200'
+              }`}
+            >
+              {activeEval.isFullyCorrect ? 'Chính xác!' : 'Chưa đúng.'} Đáp án chuẩn:{' '}
+              <span className="font-mono text-sm font-extrabold">
+                {formatShortAnswerKey(activeQ, true)}
+              </span>
+            </div>
+          )}
+        </div>
+      ) : activeIsTf ? (
+        <div className="space-y-3">
+          {activeQ.options.map((stmt, subIdx) => {
+            const pickedVal = activeTfPicked[subIdx];
+            const expectedVal = activeTfExpected[subIdx];
+            const subRight = showInstantFeedback && pickedVal !== null && pickedVal === expectedVal;
+
+            return (
+              <div
+                key={subIdx}
+                className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4 text-sm transition ${
+                  showInstantFeedback
+                    ? subRight
+                      ? 'border-emerald-400 bg-emerald-50/70 dark:border-emerald-700 dark:bg-emerald-950/30'
+                      : 'border-rose-400 bg-rose-50/60 dark:border-rose-700 dark:bg-rose-950/30'
+                    : pickedVal !== null
+                      ? 'border-indigo-300 bg-indigo-50/40 dark:border-indigo-700 dark:bg-indigo-950/25'
+                      : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950'
+                }`}
+              >
+                <div className="min-w-0 flex-1 leading-relaxed text-slate-900 dark:text-slate-100">
+                  <strong className="mr-1.5 text-indigo-700 dark:text-indigo-300">
+                    {getTrueFalseSubLabel(subIdx)})
+                  </strong>
+                  <MathChemRenderer content={stmt} inline />
+                  {showInstantFeedback && !subRight && (
+                    <span className="ml-2 inline-block rounded-md bg-emerald-600 px-2 py-0.5 text-[11px] font-bold text-white">
+                      Đáp án: {expectedVal ? 'Đúng' : 'Sai'}
+                    </span>
+                  )}
+                </div>
+
+                <div className="inline-flex shrink-0 overflow-hidden rounded-xl border border-slate-200 text-xs font-bold dark:border-slate-700">
+                  {[
+                    { val: true, label: 'Đúng' },
+                    { val: false, label: 'Sai' },
+                  ].map((btn) => {
+                    const isBtnSelected = pickedVal === btn.val;
+                    let cls =
+                      'bg-slate-50 text-slate-600 hover:bg-slate-100 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800';
+                    if (showInstantFeedback) {
+                      if (expectedVal === btn.val) {
+                        cls = 'bg-emerald-600 text-white';
+                      } else if (isBtnSelected) {
+                        cls = 'bg-rose-600 text-white';
+                      }
+                    } else if (isBtnSelected) {
+                      cls =
+                        btn.val === true
+                          ? 'bg-emerald-600 text-white'
+                          : 'bg-rose-600 text-white';
+                    }
+                    return (
+                      <button
+                        key={btn.label}
+                        type="button"
+                        disabled={showInstantFeedback}
+                        onClick={() => onSelectTrueFalseSub(activeQ.id, subIdx, btn.val)}
+                        className={`px-3.5 py-2 transition disabled:cursor-default ${cls}`}
+                      >
+                        {btn.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+
+          {mode === 'study' && !showInstantFeedback && (
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <span className="text-xs text-slate-500 dark:text-slate-400">
+                Chọn Đúng hoặc Sai cho cả {activeEval.totalSubCount} ý a–
+                {getTrueFalseSubLabel(Math.max(1, activeEval.totalSubCount) - 1)} rồi kiểm tra để xem điểm{' '}
+                {activeEval.usesLinearTrueFalse ? 'tuyến tính từng ý' : 'bậc thang'} &amp; giải thích.
+              </span>
+              <button
+                type="button"
+                disabled={!activeEval.isAnsweredAny}
+                onClick={() => onCheckTrueFalseQuestion(activeQ.id)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-indigo-700 disabled:opacity-50"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                Kiểm tra câu này
+              </button>
+            </div>
+          )}
+
+          {showInstantFeedback && (
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2 text-xs font-bold text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-200">
+              Kết quả câu này: Đúng {activeEval.matchedSubCount}/{activeEval.totalSubCount} ý •{' '}
+              {activeEval.earnedWeight}/{activeEval.maxWeight} trọng số (
+              {Math.round(activeEval.earnedRatio * 100)}%)
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {activeQ.optionOrder.map((origIdx, dispIdx) => {
+            const isSelected = selectedOrig === origIdx;
+            const isRight = origIdx === activeQ.correct_index;
+
+            let cardStyle =
+              'border-slate-200 bg-white hover:border-indigo-400 hover:bg-indigo-50/30 dark:border-slate-800 dark:bg-slate-950 dark:hover:border-indigo-500';
+            if (showInstantFeedback) {
+              if (isRight) {
+                cardStyle =
+                  'border-emerald-500 bg-emerald-50 text-emerald-950 dark:bg-emerald-950/40 dark:text-emerald-100';
+              } else if (isSelected) {
+                cardStyle =
+                  'border-rose-500 bg-rose-50 text-rose-950 dark:bg-rose-950/40 dark:text-rose-100';
+              }
+            } else if (isSelected) {
+              cardStyle =
+                'border-indigo-600 bg-indigo-50/70 ring-1 ring-indigo-600 dark:border-indigo-500 dark:bg-indigo-950/40';
+            }
+
+            return (
+              <button
+                key={dispIdx}
+                type="button"
+                onClick={() => onSelectOption(activeQ.id, origIdx)}
+                className={`cambridge-option flex w-full items-start gap-3 rounded-2xl border p-4 text-left text-sm transition ${cardStyle}`}
+              >
+                <span
+                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-bold ${
+                    isSelected
+                      ? 'bg-indigo-600 text-white'
+                      : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                  }`}
+                >
+                  {String.fromCharCode(65 + dispIdx)}
+                </span>
+                <div className="flex-1 pt-0.5">
+                  <MathChemRenderer content={activeQ.options[origIdx]} inline />
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {showInstantFeedback && activeQ.explanation && (
+        <div className="cambridge-explanation mt-5 rounded-2xl border border-indigo-200 bg-indigo-50/60 p-4 text-sm leading-relaxed text-slate-800 dark:border-indigo-900/60 dark:bg-indigo-950/30 dark:text-slate-200">
+          <div className="cambridge-label mb-1 font-bold text-indigo-700 dark:text-indigo-300">
+            Giải thích chi tiết:
+          </div>
+          <MathChemRenderer content={activeQ.explanation} />
+        </div>
+      )}
+
+      <div className="mt-6 flex items-center justify-between border-t border-slate-100 pt-4 dark:border-slate-800">
+        <button
+          type="button"
+          disabled={currentIndex === 0}
+          onClick={onPrev}
+          className="inline-flex items-center gap-1 rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold disabled:opacity-40 dark:border-slate-700"
+        >
+          <ChevronLeft className="h-4 w-4" /> Câu trước
+        </button>
+
+        {currentIndex < totalQuestions - 1 ? (
+          <button
+            type="button"
+            onClick={onNext}
+            className="inline-flex items-center gap-1 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700"
+          >
+            Câu tiếp theo <ChevronRight className="h-4 w-4" />
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={onRequestSubmit}
+            className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-5 py-2 text-xs font-bold text-white hover:bg-emerald-700"
+          >
+            Hoàn thành & Nộp bài
+          </button>
+        )}
+      </div>
+      <div className="mt-3 hidden items-center justify-between gap-2 text-[11px] text-slate-400 md:flex dark:text-slate-500">
+        <span>Bôi đen đề để highlight • Chuột phải vào highlight để xóa</span>
+        <span>
+          {activeIsTf || activeIsShort
+            ? 'Phím tắt: ← → chuyển câu'
+            : 'Phím tắt: A-D / 1-4 chọn đáp án • ← → chuyển câu'}
+        </span>
+      </div>
+    </div>
+  );
+};

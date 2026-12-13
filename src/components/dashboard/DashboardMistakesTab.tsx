@@ -1,0 +1,350 @@
+import React from 'react';
+import { Link } from 'react-router-dom';
+import {
+  CheckCircle2,
+  ChevronDown,
+  Loader2,
+  Play,
+  Printer,
+  RotateCcw,
+} from 'lucide-react';
+import type { WrongQuestionItem } from '../../lib/wrongBank';
+import {
+  formatShortAnswerKey,
+  getNormalizedTrueFalseAnswers,
+  getTrueFalseSubLabel,
+  isShortAnswerQuestion,
+  isTrueFalseQuestion,
+} from '../../lib/scoring';
+import { MathChemRenderer } from '../MathChemRenderer';
+import { WrongBankPractice } from '../WrongBankPractice';
+
+export interface WrongCourseOption {
+  id: string;
+  label: string;
+  count: number;
+}
+
+interface DashboardMistakesTabProps {
+  wrongItems: WrongQuestionItem[];
+  filteredWrongItems: WrongQuestionItem[];
+  wrongPracticePool: WrongQuestionItem[];
+  wrongCourseOptions: WrongCourseOption[];
+  wrongCourseFilter: string;
+  onChangeWrongCourseFilter: (value: string) => void;
+  wrongPracticeLimit: '20' | '30' | 'all';
+  onChangeWrongPracticeLimit: (value: '20' | '30' | 'all') => void;
+  practicingWrongItems: WrongQuestionItem[] | null;
+  onStartPracticingWrong: (pool: WrongQuestionItem[]) => void;
+  onClosePracticingWrong: () => void;
+  onMasteredWrongQuestion: (questionId: string) => Promise<void> | void;
+  wrongPrintMenuRef: React.RefObject<HTMLDivElement | null>;
+  showWrongPrintMenu: boolean;
+  onToggleWrongPrintMenu: () => void;
+  preparingWrongPrint: boolean;
+  onPrintWrongBank: (includeAnswers: boolean) => void;
+  revealedIds: Record<string, number>;
+  onRevealMcq: (questionId: string, idx: number) => void;
+  revealedTfIds: Record<string, boolean>;
+  onRevealTf: (questionId: string) => void;
+  revealedShortIds: Record<string, boolean>;
+  onRevealShort: (questionId: string) => void;
+}
+
+export const DashboardMistakesTab: React.FC<DashboardMistakesTabProps> = ({
+  wrongItems,
+  filteredWrongItems,
+  wrongPracticePool,
+  wrongCourseOptions,
+  wrongCourseFilter,
+  onChangeWrongCourseFilter,
+  wrongPracticeLimit,
+  onChangeWrongPracticeLimit,
+  practicingWrongItems,
+  onStartPracticingWrong,
+  onClosePracticingWrong,
+  onMasteredWrongQuestion,
+  wrongPrintMenuRef,
+  showWrongPrintMenu,
+  onToggleWrongPrintMenu,
+  preparingWrongPrint,
+  onPrintWrongBank,
+  revealedIds,
+  onRevealMcq,
+  revealedTfIds,
+  onRevealTf,
+  revealedShortIds,
+  onRevealShort,
+}) => {
+  return (
+    <div className="space-y-4">
+      {practicingWrongItems ? (
+        <WrongBankPractice
+          items={practicingWrongItems}
+          onMastered={onMasteredWrongQuestion}
+          onClose={onClosePracticingWrong}
+        />
+      ) : wrongItems.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center dark:border-slate-800 dark:bg-slate-900">
+          <CheckCircle2 className="mx-auto mb-2 h-8 w-8 text-emerald-500" />
+          <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+            Tuyệt vời! Bạn không còn câu sai nào tồn đọng.
+          </p>
+        </div>
+      ) : (
+        <>
+          {/* Practice launcher & filter bar */}
+          <div className="flex flex-col justify-between gap-3 rounded-2xl border border-indigo-200/80 bg-indigo-50/50 p-4 sm:flex-row sm:items-center dark:border-indigo-900/60 dark:bg-indigo-950/25">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              {wrongCourseOptions.length > 0 && (
+                <select
+                  value={wrongCourseFilter}
+                  onChange={(e) => onChangeWrongCourseFilter(e.target.value)}
+                  aria-label="Lọc câu sai theo học phần"
+                  className="w-full min-w-0 max-w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-indigo-500 sm:w-auto sm:max-w-xs dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                >
+                  <option value="all">Tất cả học phần ({wrongItems.length} câu)</option>
+                  {wrongCourseOptions.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.label} ({opt.count})
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              {filteredWrongItems.length > 20 && (
+                <select
+                  value={wrongPracticeLimit}
+                  onChange={(e) =>
+                    onChangeWrongPracticeLimit(e.target.value as '20' | '30' | 'all')
+                  }
+                  aria-label="Số câu ôn lại"
+                  className="min-w-0 max-w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                >
+                  <option value="20">Tối đa 20 câu</option>
+                  <option value="30">Tối đa 30 câu</option>
+                  <option value="all">Tất cả ({filteredWrongItems.length} câu)</option>
+                </select>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative" ref={wrongPrintMenuRef}>
+                <button
+                  type="button"
+                  disabled={wrongPracticePool.length === 0 || preparingWrongPrint}
+                  onClick={onToggleWrongPrintMenu}
+                  className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs font-bold text-slate-700 shadow-xs transition hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                >
+                  {preparingWrongPrint ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Printer className="h-3.5 w-3.5" />
+                  )}
+                  {preparingWrongPrint ? 'Đang tải font in...' : 'In / Xuất PDF'}
+                  {!preparingWrongPrint && <ChevronDown className="h-3.5 w-3.5 opacity-70" />}
+                </button>
+
+                {showWrongPrintMenu && (
+                  <div className="absolute right-0 z-30 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-2xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-900">
+                    <button
+                      type="button"
+                      onClick={() => onPrintWrongBank(false)}
+                      className="flex w-full flex-col rounded-xl px-3 py-2 text-left transition hover:bg-indigo-50 dark:hover:bg-indigo-950/50"
+                    >
+                      <span className="text-xs font-bold text-slate-900 dark:text-white">
+                        Chỉ đề câu hỏi ({wrongPracticePool.length} câu)
+                      </span>
+                      <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                        Xuất phiếu ôn tập sạch để tự làm trên giấy / PDF
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onPrintWrongBank(true)}
+                      className="mt-1 flex w-full flex-col rounded-xl px-3 py-2 text-left transition hover:bg-indigo-50 dark:hover:bg-indigo-950/50"
+                    >
+                      <span className="text-xs font-bold text-slate-900 dark:text-white">
+                        Kèm đáp án &amp; hướng dẫn giải
+                      </span>
+                      <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                        Ngắt trang riêng bảng đáp án và lời giải ở cuối
+                      </span>
+                    </button>
+                    <div className="mt-2 rounded-xl bg-slate-50 px-3 py-2 text-[10px] leading-relaxed text-slate-500 dark:bg-slate-950 dark:text-slate-400">
+                      Mẹo: Bỏ chọn <strong>Headers and footers</strong> trong hộp thoại in trình duyệt để PDF không dính link URL.
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <button
+                type="button"
+                disabled={wrongPracticePool.length === 0}
+                onClick={() => onStartPracticingWrong(wrongPracticePool)}
+                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-indigo-700 disabled:opacity-50"
+              >
+                <Play className="h-3.5 w-3.5" />
+                Luyện lại {wrongPracticePool.length} câu hay sai
+              </button>
+            </div>
+          </div>
+
+          {filteredWrongItems.map(({ question, quizTitle, quizId, courseCode, wrongCount }) => {
+            const picked = revealedIds[question.id];
+            const isTf = isTrueFalseQuestion(question);
+            const isShort = isShortAnswerQuestion(question);
+            const isTfRevealed = Boolean(revealedTfIds[question.id]);
+            const isShortRevealed = Boolean(revealedShortIds[question.id]);
+            const tfExpected = getNormalizedTrueFalseAnswers(question);
+            return (
+              <div
+                key={question.id}
+                className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"
+              >
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {courseCode && (
+                      <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+                        {courseCode}
+                      </span>
+                    )}
+                    {isTf && (
+                      <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                        Đúng/Sai {question.options.length} ý
+                      </span>
+                    )}
+                    {isShort && (
+                      <span className="rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-bold text-sky-700 dark:bg-sky-950/60 dark:text-sky-300">
+                        Trả lời ngắn
+                      </span>
+                    )}
+                    {typeof wrongCount === 'number' && wrongCount > 1 && (
+                      <span className="rounded bg-rose-50 px-1.5 py-0.5 text-[10px] font-bold text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
+                        Sai {wrongCount} lần
+                      </span>
+                    )}
+                    <span className="font-bold text-amber-600 dark:text-amber-400">
+                      Từ đề: {quizTitle}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => void onMasteredWrongQuestion(question.id)}
+                      className="inline-flex items-center gap-1 font-semibold text-emerald-600 hover:underline dark:text-emerald-400"
+                      title="Đánh dấu đã thuộc và gỡ khỏi Ngân hàng câu sai (vẫn giữ lịch sử bài làm)"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" /> Đã thuộc
+                    </button>
+                    <Link
+                      to={`/quiz/${quizId}`}
+                      className="inline-flex items-center gap-1 font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
+                    >
+                      <RotateCcw className="h-3 w-3" /> Luyện lại trong đề
+                    </Link>
+                  </div>
+                </div>
+
+                <div className="mb-3 text-sm font-semibold text-slate-900 dark:text-white">
+                  <MathChemRenderer content={question.content} />
+                </div>
+
+                {isShort ? (
+                  <div className="space-y-2">
+                    {isShortRevealed ? (
+                      <div className="rounded-xl border border-emerald-300 bg-emerald-50/70 px-3.5 py-2.5 text-sm font-bold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/35 dark:text-emerald-200">
+                        Đáp án chuẩn:{' '}
+                        <span className="font-mono text-base font-extrabold">
+                          {formatShortAnswerKey(question, true)}
+                        </span>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => onRevealShort(question.id)}
+                        className="rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-300"
+                      >
+                        Xem đáp án Trả lời ngắn &amp; giải thích
+                      </button>
+                    )}
+                  </div>
+                ) : isTf ? (
+                  <div className="space-y-2">
+                    {question.options.map((opt, idx) => (
+                      <div
+                        key={idx}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm dark:border-slate-800 dark:bg-slate-950"
+                      >
+                        <div className="min-w-0 flex-1 leading-relaxed">
+                          <strong className="mr-1.5">{getTrueFalseSubLabel(idx)})</strong>
+                          <MathChemRenderer content={opt} inline />
+                        </div>
+                        {isTfRevealed && (
+                          <span
+                            className={`shrink-0 rounded-lg px-2.5 py-0.5 text-xs font-extrabold ${
+                              tfExpected[idx]
+                                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                                : 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
+                            }`}
+                          >
+                            {tfExpected[idx] ? 'Đúng' : 'Sai'}
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                    {!isTfRevealed && (
+                      <button
+                        type="button"
+                        onClick={() => onRevealTf(question.id)}
+                        className="rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-300"
+                      >
+                        Xem đáp án Đúng/Sai &amp; giải thích
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {question.options.map((opt, idx) => {
+                      const isRevealed = picked !== undefined;
+                      const isCorrect = idx === question.correct_index;
+                      const isPicked = idx === picked;
+                      let cls =
+                        'border-slate-200 bg-slate-50 hover:border-indigo-400 dark:border-slate-800 dark:bg-slate-950';
+                      if (isRevealed) {
+                        if (isCorrect) {
+                          cls = 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40';
+                        } else if (isPicked) {
+                          cls = 'border-rose-500 bg-rose-50 dark:bg-rose-950/40';
+                        }
+                      }
+                      return (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => onRevealMcq(question.id, idx)}
+                          className={`min-w-0 rounded-xl border p-3.5 text-left text-sm leading-relaxed transition ${cls}`}
+                        >
+                          <strong className="mr-1.5">{String.fromCharCode(65 + idx)}.</strong>
+                          <MathChemRenderer content={opt} inline />
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {(isTf ? isTfRevealed : isShort ? isShortRevealed : picked !== undefined) &&
+                  question.explanation && (
+                    <div className="mt-3 rounded-xl bg-indigo-50/60 p-3.5 text-sm leading-relaxed text-slate-700 dark:bg-indigo-950/30 dark:text-slate-300">
+                      <strong>Giải thích: </strong>
+                      <MathChemRenderer content={question.explanation} />
+                    </div>
+                  )}
+              </div>
+            );
+          })}
+        </>
+      )}
+    </div>
+  );
+};
