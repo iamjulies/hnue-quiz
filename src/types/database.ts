@@ -132,6 +132,18 @@ export interface AttemptAnswer {
   created_at: string;
 }
 
+export interface WrongBankEntry {
+  id: string;
+  user_id: string;
+  question_id: string;
+  quiz_id: string;
+  wrong_count: number;
+  is_mastered: boolean;
+  last_wrong_at: string;
+  last_practiced_at?: string | null;
+  updated_at: string;
+}
+
 export interface QuizRating {
   quiz_id: string;
   user_id: string;

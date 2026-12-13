@@ -35,6 +35,7 @@ import { launchCelebrationFireworks } from '../lib/celebration';
 import { getCourseColor } from '../lib/courseColors';
 import { isEnglishQuizContext } from '../lib/ai';
 import { deleteGuestAttempt, getGuestAttempts, saveGuestAttempt } from '../lib/guestStorage';
+import { syncUserWrongBankBatch } from '../lib/wrongBank';
 import { printWithKatexReady, sanitizeFileTitle } from '../lib/print';
 import { normalizeVietnamese } from '../lib/vietnamese';
 import {
@@ -1380,6 +1381,21 @@ export const OmrScanPage: React.FC = () => {
           return;
         }
 
+        try {
+          await syncUserWrongBankBatch({
+            userId: user.id,
+            mode: 'omr',
+            entries: answerRows.map((row) => ({
+              questionId: row.question_id,
+              quizId: selectedQuiz.id,
+              isCorrect: row.is_correct,
+              isAnswered: true,
+            })),
+          });
+        } catch (wbErr) {
+          console.warn('[OMR] Không thể đồng bộ wrong_bank:', wbErr);
+        }
+
         if (!hasCompletedSaveOnScan && !forceNew) {
           const mergeCandidate = findRecentMergeableOmrAttempt(
             user.id,
@@ -1468,70 +1484,73 @@ export const OmrScanPage: React.FC = () => {
           mergeCandidate && getGuestAttempts().some((a) => a.id === mergeCandidate.id);
 
         const nowIso = new Date().toISOString();
-        const saved = saveGuestAttempt({
-          id: savedGuestAttemptIdRef.current || undefined,
-          completed_at: nowIso,
-          quiz_id: selectedQuiz.id,
-          quiz_title: selectedQuiz.title,
-          course_id: selectedQuiz.course?.id ?? selectedQuiz.course_id ?? null,
-          course_code: selectedQuiz.course?.code,
-          course_name: selectedQuiz.course?.name || 'Khác',
-          course_category: selectedQuiz.course?.category,
-          mode: 'study',
-          score: gradingSummary.scoreOutOf10,
-          correct_count: gradingSummary.correct,
-          total_questions: gradedQuestions.length,
-          duration_seconds: estimatedSeconds,
-          tab_switch_count: 0,
-          answers: gradedQuestions.map((q, idx) => {
-            const qNum = idx + 1;
-            if (isTrueFalseQuestion(q)) {
-              const tfSelected = normalizeTrueFalseSelection(
-                tfAnswersByQuestionNumber[qNum],
-                q.options.length,
-              );
-              const evalRes = evaluateQuestionResult(
-                q,
-                { tfSelected },
-                { isEducationPsych: isEducationPsychQuiz },
-              );
+        const saved = saveGuestAttempt(
+          {
+            id: savedGuestAttemptIdRef.current || undefined,
+            completed_at: nowIso,
+            quiz_id: selectedQuiz.id,
+            quiz_title: selectedQuiz.title,
+            course_id: selectedQuiz.course?.id ?? selectedQuiz.course_id ?? null,
+            course_code: selectedQuiz.course?.code,
+            course_name: selectedQuiz.course?.name || 'Khác',
+            course_category: selectedQuiz.course?.category,
+            mode: 'study',
+            score: gradingSummary.scoreOutOf10,
+            correct_count: gradingSummary.correct,
+            total_questions: gradedQuestions.length,
+            duration_seconds: estimatedSeconds,
+            tab_switch_count: 0,
+            answers: gradedQuestions.map((q, idx) => {
+              const qNum = idx + 1;
+              if (isTrueFalseQuestion(q)) {
+                const tfSelected = normalizeTrueFalseSelection(
+                  tfAnswersByQuestionNumber[qNum],
+                  q.options.length,
+                );
+                const evalRes = evaluateQuestionResult(
+                  q,
+                  { tfSelected },
+                  { isEducationPsych: isEducationPsychQuiz },
+                );
+                return {
+                  question_id: q.id,
+                  selected_index: null,
+                  tf_selected: tfSelected,
+                  short_answer_text: null,
+                  earned_ratio: evalRes.earnedRatio,
+                  is_correct: evalRes.isFullyCorrect,
+                };
+              }
+              if (isShortAnswerQuestion(q)) {
+                const rawText = (shortAnswersByQuestionNumber[qNum] ?? '').trim();
+                const evalRes = evaluateQuestionResult(
+                  q,
+                  { shortAnswerText: rawText || null },
+                  { isEducationPsych: isEducationPsychQuiz },
+                );
+                return {
+                  question_id: q.id,
+                  selected_index: null,
+                  tf_selected: null,
+                  short_answer_text: rawText || null,
+                  earned_ratio: evalRes.earnedRatio,
+                  is_correct: evalRes.isFullyCorrect,
+                };
+              }
+              const selected = answersByQuestionNumber[qNum] ?? null;
+              const evalRes = evaluateQuestionResult(q, { selectedIndex: selected });
               return {
                 question_id: q.id,
-                selected_index: null,
-                tf_selected: tfSelected,
+                selected_index: selected,
+                tf_selected: null,
                 short_answer_text: null,
                 earned_ratio: evalRes.earnedRatio,
                 is_correct: evalRes.isFullyCorrect,
               };
-            }
-            if (isShortAnswerQuestion(q)) {
-              const rawText = (shortAnswersByQuestionNumber[qNum] ?? '').trim();
-              const evalRes = evaluateQuestionResult(
-                q,
-                { shortAnswerText: rawText || null },
-                { isEducationPsych: isEducationPsychQuiz },
-              );
-              return {
-                question_id: q.id,
-                selected_index: null,
-                tf_selected: null,
-                short_answer_text: rawText || null,
-                earned_ratio: evalRes.earnedRatio,
-                is_correct: evalRes.isFullyCorrect,
-              };
-            }
-            const selected = answersByQuestionNumber[qNum] ?? null;
-            const evalRes = evaluateQuestionResult(q, { selectedIndex: selected });
-            return {
-              question_id: q.id,
-              selected_index: selected,
-              tf_selected: null,
-              short_answer_text: null,
-              earned_ratio: evalRes.earnedRatio,
-              is_correct: evalRes.isFullyCorrect,
-            };
-          }),
-        });
+            }),
+          },
+          { syncMode: 'omr' },
+        );
 
         if (!isUpdatingExisting && !forceNew) {
           if (guestTargetValid && mergeCandidate && mergeCandidate.id !== saved.id) {
@@ -1669,6 +1688,21 @@ export const OmrScanPage: React.FC = () => {
         if (insAnsErr) {
           setSaveError(`Không thể ghi chi tiết câu trả lời mới: ${insAnsErr.message}`);
           return;
+        }
+
+        try {
+          await syncUserWrongBankBatch({
+            userId: user.id,
+            mode: 'omr',
+            entries: answerRows.map((row) => ({
+              questionId: row.question_id,
+              quizId: selectedQuiz.id,
+              isCorrect: row.is_correct,
+              isAnswered: true,
+            })),
+          });
+        } catch (wbErr) {
+          console.warn('[OMR] Không thể đồng bộ wrong_bank sau khi gộp:', wbErr);
         }
 
         if (duplicateNewId && duplicateNewId !== targetId) {

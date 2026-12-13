@@ -1343,11 +1343,38 @@ export const CreateQuizPage: React.FC = () => {
     setError('');
     try {
       const normalized = parseStrictEditableQuestionsJson(bulkJsonText);
-      setQuestions(normalized);
+      const prevList = questions;
+      const usedPrevIds = new Set<string>();
+      const preserved = normalized.map((nextQ, idx) => {
+        const nextType = nextQ.question_type || 'mcq';
+        const nextContent = nextQ.content.trim();
+        const exactMatch = prevList.find(
+          (p) =>
+            !usedPrevIds.has(p.tempId) &&
+            (p.question_type || 'mcq') === nextType &&
+            p.content.trim() === nextContent,
+        );
+        if (exactMatch) {
+          usedPrevIds.add(exactMatch.tempId);
+          return { ...nextQ, tempId: exactMatch.tempId };
+        }
+        const positional = prevList[idx];
+        if (
+          positional &&
+          !usedPrevIds.has(positional.tempId) &&
+          prevList.length === normalized.length &&
+          (positional.question_type || 'mcq') === nextType
+        ) {
+          usedPrevIds.add(positional.tempId);
+          return { ...nextQ, tempId: positional.tempId };
+        }
+        return nextQ;
+      });
+      setQuestions(preserved);
       setQuestionJsonDrafts({});
       setQuestionJsonErrors({});
       setShowBulkJsonEditor(false);
-      setAiStatus(`Đã áp dụng thành công ${normalized.length} câu hỏi từ JSON!`);
+      setAiStatus(`Đã áp dụng thành công ${preserved.length} câu hỏi từ JSON!`);
     } catch (err) {
       setBulkJsonError(err instanceof Error ? err.message : 'Dữ liệu JSON không hợp lệ.');
     }
@@ -1619,6 +1646,8 @@ export const CreateQuizPage: React.FC = () => {
     try {
       let savedQuizId = quizId;
 
+      let existingQuestionIdSet = new Set<string>();
+
       if (isEditing && quizId) {
         const { error: uErr } = await supabase
           .from('quizzes')
@@ -1637,7 +1666,12 @@ export const CreateQuizPage: React.FC = () => {
           .eq('id', quizId);
         if (uErr) throw uErr;
 
-        await supabase.from('questions').delete().eq('quiz_id', quizId);
+        const { data: existingRows, error: exErr } = await supabase
+          .from('questions')
+          .select('id')
+          .eq('quiz_id', quizId);
+        if (exErr) throw exErr;
+        existingQuestionIdSet = new Set((existingRows ?? []).map((r) => r.id));
       } else {
         const { data: created, error: cErr } = await supabase
           .from('quizzes')
@@ -1708,8 +1742,44 @@ export const CreateQuizPage: React.FC = () => {
         };
       });
 
-      const { error: qErr } = await supabase.from('questions').insert(rows);
-      if (qErr) throw qErr;
+      const retainedIds = new Set<string>();
+      const rowsToUpdate: Array<Record<string, unknown>> = [];
+      const rowsToInsert: Array<Record<string, unknown>> = [];
+
+      rows.forEach((row, idx) => {
+        const candidateId = questions[idx]?.tempId;
+        if (isEditing && candidateId && existingQuestionIdSet.has(candidateId) && !retainedIds.has(candidateId)) {
+          retainedIds.add(candidateId);
+          rowsToUpdate.push({ id: candidateId, ...row });
+        } else {
+          rowsToInsert.push(row);
+        }
+      });
+
+      if (isEditing && quizId) {
+        const idsToDelete = Array.from(existingQuestionIdSet).filter((id) => !retainedIds.has(id));
+        if (idsToDelete.length > 0) {
+          const { error: delErr } = await supabase
+            .from('questions')
+            .delete()
+            .eq('quiz_id', quizId)
+            .in('id', idsToDelete);
+          if (delErr) throw delErr;
+        }
+        if (rowsToUpdate.length > 0) {
+          const { error: upErr } = await supabase
+            .from('questions')
+            .upsert(rowsToUpdate, { onConflict: 'id' });
+          if (upErr) throw upErr;
+        }
+        if (rowsToInsert.length > 0) {
+          const { error: insErr } = await supabase.from('questions').insert(rowsToInsert);
+          if (insErr) throw insErr;
+        }
+      } else if (rowsToInsert.length > 0) {
+        const { error: qErr } = await supabase.from('questions').insert(rowsToInsert);
+        if (qErr) throw qErr;
+      }
 
       if (!isEditing) {
         recordRecentCourse(courseId);

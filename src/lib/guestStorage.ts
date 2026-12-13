@@ -1,7 +1,12 @@
 import { supabase } from './supabase';
 import type { Attempt, Question, QuizMode } from '../types/database';
+import {
+  resolveWrongBankTransition,
+  type WrongBankSyncMode,
+} from './wrongBank';
 
 export const GUEST_ATTEMPTS_KEY = 'hnue-guest-attempts';
+export const GUEST_WRONG_BANK_KEY = 'hnue-guest-wrong-bank';
 export const GUEST_SYNCED_EVENT = 'hnue-guest-synced';
 const MAX_GUEST_ATTEMPTS = 50;
 
@@ -12,6 +17,7 @@ export interface GuestAnswerEntry {
   short_answer_text?: string | null;
   earned_ratio?: number;
   is_correct: boolean;
+  is_answered?: boolean;
 }
 
 export interface GuestAttemptRecord {
@@ -32,6 +38,19 @@ export interface GuestAttemptRecord {
   answers: GuestAnswerEntry[];
 }
 
+export interface GuestWrongBankRecord {
+  question_id: string;
+  quiz_id: string;
+  quiz_title: string;
+  course_id?: string | null;
+  course_code?: string;
+  course_name?: string;
+  wrong_count: number;
+  is_mastered: boolean;
+  last_wrong_at: string;
+  updated_at: string;
+}
+
 export function getGuestAttempts(): GuestAttemptRecord[] {
   try {
     const raw = localStorage.getItem(GUEST_ATTEMPTS_KEY);
@@ -46,11 +65,119 @@ export function getGuestAttempts(): GuestAttemptRecord[] {
   }
 }
 
+function writeGuestWrongBank(records: GuestWrongBankRecord[]): void {
+  try {
+    localStorage.setItem(GUEST_WRONG_BANK_KEY, JSON.stringify(records));
+  } catch {
+    // Ignore storage quota or private mode errors
+  }
+}
+
+function readRawGuestWrongBank(): GuestWrongBankRecord[] {
+  try {
+    const raw = localStorage.getItem(GUEST_WRONG_BANK_KEY);
+    if (raw === null) {
+      // One-time lazy backfill from existing localStorage attempts so legacy guest mistakes persist
+      const attempts = getGuestAttempts();
+      if (attempts.length === 0) return [];
+      const byQid = new Map<string, GuestWrongBankRecord>();
+      // Iterate oldest -> newest so wrong_count & latest mastered status match history
+      for (const att of [...attempts].reverse()) {
+        for (const ans of att.answers || []) {
+          if (!ans.question_id) continue;
+          const prev = byQid.get(ans.question_id);
+          if (!ans.is_correct) {
+            byQid.set(ans.question_id, {
+              question_id: ans.question_id,
+              quiz_id: att.quiz_id,
+              quiz_title: att.quiz_title || 'Bộ đề trắc nghiệm',
+              course_id: att.course_id ?? null,
+              course_code: att.course_code,
+              course_name: att.course_name,
+              wrong_count: prev ? prev.wrong_count + 1 : 1,
+              is_mastered: false,
+              last_wrong_at: att.completed_at,
+              updated_at: att.completed_at,
+            });
+          } else if (prev && !prev.is_mastered) {
+            byQid.set(ans.question_id, {
+              ...prev,
+              is_mastered: true,
+              updated_at: att.completed_at,
+            });
+          }
+        }
+      }
+      const seeded = Array.from(byQid.values());
+      writeGuestWrongBank(seeded);
+      return seeded;
+    }
+
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is GuestWrongBankRecord => Boolean(item && item.question_id && item.quiz_id),
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function syncGuestWrongBankBatch(params: {
+  quizId: string;
+  quizTitle: string;
+  courseId?: string | null;
+  courseCode?: string;
+  courseName?: string;
+  mode: WrongBankSyncMode;
+  entries: Array<{
+    questionId: string;
+    isCorrect: boolean;
+    isAnswered?: boolean;
+  }>;
+}): void {
+  const { quizId, quizTitle, courseId, courseCode, courseName, mode, entries } = params;
+  if (!quizId || entries.length === 0) return;
+
+  const existing = readRawGuestWrongBank();
+  const byQid = new Map(existing.map((item) => [item.question_id, item]));
+  const nowIso = new Date().toISOString();
+
+  for (const entry of entries) {
+    if (!entry.questionId) continue;
+    const action = resolveWrongBankTransition(mode, entry.isCorrect, entry.isAnswered ?? true);
+    const prev = byQid.get(entry.questionId);
+    if (action === 'wrong') {
+      byQid.set(entry.questionId, {
+        question_id: entry.questionId,
+        quiz_id: quizId,
+        quiz_title: quizTitle || prev?.quiz_title || 'Bộ đề trắc nghiệm',
+        course_id: courseId ?? prev?.course_id ?? null,
+        course_code: courseCode ?? prev?.course_code,
+        course_name: courseName ?? prev?.course_name,
+        wrong_count: prev ? prev.wrong_count + 1 : 1,
+        is_mastered: false,
+        last_wrong_at: nowIso,
+        updated_at: nowIso,
+      });
+    } else if (action === 'master' && prev && !prev.is_mastered) {
+      byQid.set(entry.questionId, {
+        ...prev,
+        is_mastered: true,
+        updated_at: nowIso,
+      });
+    }
+  }
+
+  writeGuestWrongBank(Array.from(byQid.values()));
+}
+
 export function saveGuestAttempt(
   entry: Omit<GuestAttemptRecord, 'id' | 'completed_at'> & {
     id?: string;
     completed_at?: string;
   },
+  options?: { syncMode?: WrongBankSyncMode },
 ): GuestAttemptRecord {
   const record: GuestAttemptRecord = {
     ...entry,
@@ -69,6 +196,27 @@ export function saveGuestAttempt(
     // Ignore storage quota or private mode errors
   }
 
+  if (Array.isArray(record.answers) && record.answers.length > 0) {
+    syncGuestWrongBankBatch({
+      quizId: record.quiz_id,
+      quizTitle: record.quiz_title,
+      courseId: record.course_id,
+      courseCode: record.course_code,
+      courseName: record.course_name,
+      mode: options?.syncMode ?? record.mode,
+      entries: record.answers.map((ans) => ({
+        questionId: ans.question_id,
+        isCorrect: ans.is_correct,
+        isAnswered:
+          typeof ans.is_answered === 'boolean'
+            ? ans.is_answered
+            : ans.selected_index !== null ||
+              Boolean(ans.short_answer_text?.trim()) ||
+              (Array.isArray(ans.tf_selected) && ans.tf_selected.some((v) => v !== null)),
+      })),
+    });
+  }
+
   return record;
 }
 
@@ -85,29 +233,20 @@ export function deleteGuestAttempt(id: string) {
 export function clearGuestAttempts(): void {
   try {
     localStorage.removeItem(GUEST_ATTEMPTS_KEY);
+    localStorage.removeItem(GUEST_WRONG_BANK_KEY);
   } catch {
     // Ignore storage quota or private mode errors
   }
 }
 
 export function getGuestWrongQuestionIds(quizId?: string): Set<string> {
-  const attempts = getGuestAttempts();
-  const latestStatus = new Map<string, boolean>();
-
-  // Attempts are sorted newest -> oldest, so first occurrence per question_id is latest status
-  for (const att of attempts) {
-    if (quizId && att.quiz_id !== quizId) continue;
-    for (const ans of att.answers || []) {
-      if (!latestStatus.has(ans.question_id)) {
-        latestStatus.set(ans.question_id, ans.is_correct);
-      }
-    }
-  }
-
+  const records = readRawGuestWrongBank();
   const wrongSet = new Set<string>();
-  latestStatus.forEach((isCorrect, qId) => {
-    if (!isCorrect) wrongSet.add(qId);
-  });
+  for (const item of records) {
+    if (item.is_mastered) continue;
+    if (quizId && item.quiz_id !== quizId) continue;
+    wrongSet.add(item.question_id);
+  }
   return wrongSet;
 }
 
@@ -118,72 +257,33 @@ export function getGuestLatestWrongEntries(): Array<{
   course_id?: string | null;
   course_code?: string;
   course_name?: string;
+  wrong_count?: number;
+  last_wrong_at?: string;
 }> {
-  const attempts = getGuestAttempts();
-  const latestByQuestion = new Map<
-    string,
-    {
-      is_correct: boolean;
-      quiz_id: string;
-      quiz_title: string;
-      course_id?: string | null;
-      course_code?: string;
-      course_name?: string;
-    }
-  >();
-
-  for (const att of attempts) {
-    for (const ans of att.answers || []) {
-      if (!latestByQuestion.has(ans.question_id)) {
-        latestByQuestion.set(ans.question_id, {
-          is_correct: ans.is_correct,
-          quiz_id: att.quiz_id,
-          quiz_title: att.quiz_title || 'Bộ đề trắc nghiệm',
-          course_id: att.course_id ?? null,
-          course_code: att.course_code,
-          course_name: att.course_name,
-        });
-      }
-    }
-  }
-
-  const list: Array<{
-    question_id: string;
-    quiz_id: string;
-    quiz_title: string;
-    course_id?: string | null;
-    course_code?: string;
-    course_name?: string;
-  }> = [];
-  latestByQuestion.forEach((val, question_id) => {
-    if (!val.is_correct) {
-      list.push({
-        question_id,
-        quiz_id: val.quiz_id,
-        quiz_title: val.quiz_title,
-        course_id: val.course_id,
-        course_code: val.course_code,
-        course_name: val.course_name,
-      });
-    }
-  });
-  return list;
+  return readRawGuestWrongBank()
+    .filter((item) => !item.is_mastered)
+    .sort((a, b) => new Date(b.last_wrong_at).getTime() - new Date(a.last_wrong_at).getTime())
+    .map((item) => ({
+      question_id: item.question_id,
+      quiz_id: item.quiz_id,
+      quiz_title: item.quiz_title || 'Bộ đề trắc nghiệm',
+      course_id: item.course_id ?? null,
+      course_code: item.course_code,
+      course_name: item.course_name,
+      wrong_count: item.wrong_count,
+      last_wrong_at: item.last_wrong_at,
+    }));
 }
 
-/** Removes wrong answer entries for a question from guest localStorage once mastered in practice. */
+/** Marks a guest wrong-bank question as mastered without deleting historical attempt_answers. */
 export function markGuestQuestionMastered(questionId: string): void {
-  try {
-    const existing = getGuestAttempts();
-    const updated = existing.map((att) => ({
-      ...att,
-      answers: (att.answers || []).filter(
-        (ans) => !(ans.question_id === questionId && !ans.is_correct),
-      ),
-    }));
-    localStorage.setItem(GUEST_ATTEMPTS_KEY, JSON.stringify(updated));
-  } catch {
-    // Ignore storage quota or private mode errors
-  }
+  if (!questionId) return;
+  const records = readRawGuestWrongBank();
+  const nowIso = new Date().toISOString();
+  const updated = records.map((item) =>
+    item.question_id === questionId ? { ...item, is_mastered: true, updated_at: nowIso } : item,
+  );
+  writeGuestWrongBank(updated);
 }
 
 export function guestRecordsToAttempts(records: GuestAttemptRecord[]): Attempt[] {
@@ -238,6 +338,8 @@ export interface GuestWrongItem {
   courseId?: string | null;
   courseCode?: string;
   courseName?: string;
+  wrongCount?: number;
+  lastWrongAt?: string;
 }
 
 export async function loadGuestWrongItems(): Promise<GuestWrongItem[]> {
@@ -259,6 +361,8 @@ export async function loadGuestWrongItems(): Promise<GuestWrongItem[]> {
       courseId: e.course_id,
       courseCode: e.course_code,
       courseName: e.course_name,
+      wrongCount: e.wrong_count,
+      lastWrongAt: e.last_wrong_at,
     });
     return acc;
   }, []);
@@ -267,8 +371,8 @@ export async function loadGuestWrongItems(): Promise<GuestWrongItem[]> {
 let activeSyncPromise: Promise<number> | null = null;
 
 /**
- * Uploads any locally-stored guest attempts & answers into Supabase when a user logs in,
- * then clears `hnue-guest-attempts`. Uses an in-flight lock to avoid duplicate inserts.
+ * Uploads any locally-stored guest attempts, answers & wrong_bank items into Supabase
+ * when a user logs in, then clears local guest caches.
  */
 export async function syncGuestAttemptsToSupabase(userId: string): Promise<number> {
   if (!userId) return 0;
@@ -276,10 +380,10 @@ export async function syncGuestAttemptsToSupabase(userId: string): Promise<numbe
 
   activeSyncPromise = (async () => {
     const records = getGuestAttempts();
-    if (records.length === 0) return 0;
+    const guestWrongRows = readRawGuestWrongBank();
+    if (records.length === 0 && guestWrongRows.length === 0) return 0;
 
     let syncedCount = 0;
-    // Sync oldest -> newest so chronological order and latest answer status match
     const ordered = [...records].reverse();
 
     for (const rec of ordered) {
@@ -326,6 +430,41 @@ export async function syncGuestAttemptsToSupabase(userId: string): Promise<numbe
         syncedCount += 1;
       } catch {
         // Ignore stale quizzes/questions that may no longer exist in Supabase
+      }
+    }
+
+    if (guestWrongRows.length > 0) {
+      try {
+        const qIds = guestWrongRows.map((item) => item.question_id);
+        const { data: validQuestions } = await supabase
+          .from('questions')
+          .select('id, quiz_id')
+          .in('id', qIds);
+        const validByQid = new Map(
+          (validQuestions || []).map((q) => [q.id, q.quiz_id]),
+        );
+
+        const wrongUpserts = guestWrongRows
+          .filter((item) => validByQid.has(item.question_id))
+          .map((item) => ({
+            user_id: userId,
+            question_id: item.question_id,
+            quiz_id: validByQid.get(item.question_id)!,
+            wrong_count: Math.max(1, item.wrong_count || 1),
+            is_mastered: Boolean(item.is_mastered),
+            last_wrong_at: item.last_wrong_at || new Date().toISOString(),
+            last_practiced_at: item.updated_at || item.last_wrong_at || new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          }));
+
+        if (wrongUpserts.length > 0) {
+          await supabase
+            .from('wrong_bank')
+            .upsert(wrongUpserts, { onConflict: 'user_id,question_id' });
+          syncedCount = Math.max(syncedCount, 1);
+        }
+      } catch {
+        // Ignore stale questions that may have been removed
       }
     }
 

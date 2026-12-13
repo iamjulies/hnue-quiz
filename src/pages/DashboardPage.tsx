@@ -48,10 +48,17 @@ import {
   deleteGuestAttempt,
   GUEST_SYNCED_EVENT,
   getGuestAttempts,
+  getGuestWrongQuestionIds,
   guestRecordsToAttempts,
   loadGuestWrongItems,
   markGuestQuestionMastered,
 } from '../lib/guestStorage';
+import {
+  clearUserWrongBank,
+  fetchUserWrongBankItems,
+  markWrongBankMastered,
+  type WrongQuestionItem,
+} from '../lib/wrongBank';
 import { formatProfileAffiliation } from '../lib/profile';
 import { isEnglishQuizContext } from '../lib/ai';
 import { printWithKatexReady, sanitizeFileTitle } from '../lib/print';
@@ -64,7 +71,7 @@ import {
   isShortAnswerQuestion,
   isTrueFalseQuestion,
 } from '../lib/scoring';
-import type { Attempt, Question, Quiz } from '../types/database';
+import type { Attempt, Quiz } from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
 import { QuizDifficultyBadge } from '../components/QuizDifficultyBadge';
 import { QuizArchivedBadge } from '../components/QuizArchivedBadge';
@@ -74,15 +81,6 @@ import { SettingsModal } from '../components/SettingsModal';
 import { StudyOverviewCards, StudyTrendAndCourses } from '../components/StudyStatsSection';
 import { UserAvatar } from '../components/UserAvatar';
 import { WrongBankPractice } from '../components/WrongBankPractice';
-
-interface WrongQuestionItem {
-  question: Question;
-  quizTitle: string;
-  quizId: string;
-  courseId?: string | null;
-  courseCode?: string;
-  courseName?: string;
-}
 
 function formatDuration(sec: number): string {
   const m = Math.floor(sec / 60);
@@ -111,79 +109,6 @@ function getWrongPassageRange(
     endIdx++;
   }
   return { startNum: startIdx + 1, endNum: endIdx + 1 };
-}
-
-interface RawAttemptAnswerRow {
-  question_id: string;
-  is_correct: boolean;
-  question:
-    | (Question & {
-        quiz?: {
-          id: string;
-          title: string;
-          course?: { id: string; code: string; name: string } | null;
-        };
-      })
-    | null;
-}
-
-function buildWrongItemsFromAnswerRows(rows: RawAttemptAnswerRow[] | null | undefined): WrongQuestionItem[] {
-  const nextWrongItems: WrongQuestionItem[] = [];
-  if (!rows || rows.length === 0) return nextWrongItems;
-
-  const latestByQuestion = new Map<
-    string,
-    {
-      isCorrect: boolean;
-      question: Question;
-      quizTitle: string;
-      quizId: string;
-      courseId?: string | null;
-      courseCode?: string;
-      courseName?: string;
-    }
-  >();
-
-  for (const row of rows) {
-    if (!latestByQuestion.has(row.question_id) && row.question) {
-      latestByQuestion.set(row.question_id, {
-        isCorrect: row.is_correct,
-        question: row.question,
-        quizTitle: row.question.quiz?.title || 'Bộ đề trắc nghiệm',
-        quizId: row.question.quiz?.id || row.question.quiz_id,
-        courseId: row.question.quiz?.course?.id ?? null,
-        courseCode: row.question.quiz?.course?.code,
-        courseName: row.question.quiz?.course?.name,
-      });
-    }
-  }
-
-  latestByQuestion.forEach((val) => {
-    if (!val.isCorrect) {
-      nextWrongItems.push({
-        question: val.question,
-        quizTitle: val.quizTitle,
-        quizId: val.quizId,
-        courseId: val.courseId,
-        courseCode: val.courseCode,
-        courseName: val.courseName,
-      });
-    }
-  });
-
-  return nextWrongItems;
-}
-
-async function fetchUserWrongItems(): Promise<WrongQuestionItem[]> {
-  const { data } = await supabase
-    .from('attempt_answers')
-    .select(
-      'question_id, is_correct, created_at, question:questions(*, quiz:quizzes(id, title, course:courses(id, code, name)))',
-    )
-    .order('created_at', { ascending: false })
-    .limit(200);
-
-  return buildWrongItemsFromAnswerRows(data as unknown as RawAttemptAnswerRow[] | null);
 }
 
 interface DashboardCachePayload {
@@ -288,7 +213,7 @@ export const DashboardPage: React.FC = () => {
       };
       refreshGuestSaved();
 
-      if (guestRecords.length === 0) {
+      if (guestRecords.length === 0 && getGuestWrongQuestionIds().size === 0) {
         setWrongItems([]);
         setLoading(false);
       } else {
@@ -329,7 +254,7 @@ export const DashboardPage: React.FC = () => {
             .select('*, course:courses(*), questions(count), attempts(count)')
             .eq('author_id', userId)
             .order('created_at', { ascending: false }),
-          fetchUserWrongItems().catch(() => [] as WrongQuestionItem[]),
+          fetchUserWrongBankItems(userId).catch(() => [] as WrongQuestionItem[]),
           supabase
             .from('user_follows')
             .select('*', { count: 'exact', head: true })
@@ -468,12 +393,13 @@ export const DashboardPage: React.FC = () => {
   const handleMasteredWrongQuestion = async (questionId: string) => {
     setWrongItems((prev) => prev.filter((item) => item.question.id !== questionId));
     if (user) {
-      await supabase
-        .from('attempt_answers')
-        .delete()
-        .eq('question_id', questionId)
-        .eq('is_correct', false);
-      invalidateCache('dashboard:');
+      try {
+        await markWrongBankMastered(user.id, questionId);
+        invalidateCache('dashboard:');
+      } catch {
+        // Restore list on failure
+        void fetchUserWrongBankItems(user.id).then(setWrongItems).catch(() => {});
+      }
     } else {
       markGuestQuestionMastered(questionId);
     }
@@ -692,7 +618,7 @@ export const DashboardPage: React.FC = () => {
         invalidateCache('dashboard:');
         invalidateCache('leaderboard:');
 
-        const refreshedWrong = await fetchUserWrongItems().catch(() => null);
+        const refreshedWrong = await fetchUserWrongBankItems(user.id).catch(() => null);
         if (refreshedWrong !== null) {
           setWrongItems(refreshedWrong);
         }
@@ -752,6 +678,7 @@ export const DashboardPage: React.FC = () => {
           setHistoryActionError(`Không thể xóa toàn bộ lịch sử: ${delErr.message}`);
           return;
         }
+        await clearUserWrongBank(user.id).catch(() => {});
       } else {
         clearGuestAttempts();
       }
@@ -1421,7 +1348,7 @@ export const DashboardPage: React.FC = () => {
                   </div>
                 </div>
 
-                {filteredWrongItems.map(({ question, quizTitle, quizId, courseCode }) => {
+                {filteredWrongItems.map(({ question, quizTitle, quizId, courseCode, wrongCount }) => {
                   const picked = revealedIds[question.id];
                   const isTf = isTrueFalseQuestion(question);
                   const isShort = isShortAnswerQuestion(question);
@@ -1450,16 +1377,31 @@ export const DashboardPage: React.FC = () => {
                               Trả lời ngắn
                             </span>
                           )}
+                          {typeof wrongCount === 'number' && wrongCount > 1 && (
+                            <span className="rounded bg-rose-50 px-1.5 py-0.5 text-[10px] font-bold text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
+                              Sai {wrongCount} lần
+                            </span>
+                          )}
                           <span className="font-bold text-amber-600 dark:text-amber-400">
                             Từ đề: {quizTitle}
                           </span>
                         </div>
-                        <Link
-                          to={`/quiz/${quizId}`}
-                          className="inline-flex items-center gap-1 font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
-                        >
-                          <RotateCcw className="h-3 w-3" /> Luyện lại trong đề
-                        </Link>
+                        <div className="flex flex-wrap items-center gap-3">
+                          <button
+                            type="button"
+                            onClick={() => void handleMasteredWrongQuestion(question.id)}
+                            className="inline-flex items-center gap-1 font-semibold text-emerald-600 hover:underline dark:text-emerald-400"
+                            title="Đánh dấu đã thuộc và gỡ khỏi Ngân hàng câu sai (vẫn giữ lịch sử bài làm)"
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5" /> Đã thuộc
+                          </button>
+                          <Link
+                            to={`/quiz/${quizId}`}
+                            className="inline-flex items-center gap-1 font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
+                          >
+                            <RotateCcw className="h-3 w-3" /> Luyện lại trong đề
+                          </Link>
+                        </div>
                       </div>
 
                       <div className="mb-3 text-sm font-semibold text-slate-900 dark:text-white">

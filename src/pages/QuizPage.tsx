@@ -52,6 +52,11 @@ import { getCourseColor } from '../lib/courseColors';
 import { formatProfileAffiliation } from '../lib/profile';
 import { useQuizSession } from '../lib/quizSession';
 import { getGuestWrongQuestionIds, saveGuestAttempt } from '../lib/guestStorage';
+import {
+  fetchQuizWrongQuestionIds,
+  resolveWrongBankTransition,
+  syncUserWrongBankBatch,
+} from '../lib/wrongBank';
 import { launchCelebrationFireworks } from '../lib/celebration';
 import { isEnglishQuizContext, isMatrixCourseContext } from '../lib/ai';
 import { printWithKatexReady, sanitizeFileTitle } from '../lib/print';
@@ -354,6 +359,7 @@ export const QuizPage: React.FC = () => {
   const [pendingGuestMode, setPendingGuestMode] = useState<'exam' | 'study' | null>(null);
   const [skipGuestPromptSession, setSkipGuestPromptSession] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [saveSyncWarning, setSaveSyncWarning] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
   const [showQrModal, setShowQrModal] = useState(false);
   const [printQrDataUrl, setPrintQrDataUrl] = useState('');
@@ -511,27 +517,13 @@ export const QuizPage: React.FC = () => {
         }
       }
 
-      if (user && qs.length > 0) {
+      if (user && qs.length > 0 && qRes.data?.id) {
         const qIds = qs.map((q) => q.id);
-        const { data: ansData } = await supabase
-          .from('attempt_answers')
-          .select('question_id, is_correct')
-          .in('question_id', qIds)
-          .order('created_at', { ascending: false });
-
-        if (ansData && active) {
-          // Track questions whose most recent answer was incorrect
-          const latestStatus = new Map<string, boolean>();
-          for (const row of ansData) {
-            if (!latestStatus.has(row.question_id)) {
-              latestStatus.set(row.question_id, row.is_correct);
-            }
-          }
-          const wrongSet = new Set<string>();
-          latestStatus.forEach((isCorrect, id) => {
-            if (!isCorrect) wrongSet.add(id);
-          });
-          setWrongQuestionIds(wrongSet);
+        try {
+          const wrongSet = await fetchQuizWrongQuestionIds(user.id, qRes.data.id);
+          if (active) setWrongQuestionIds(wrongSet);
+        } catch {
+          if (active) setWrongQuestionIds(new Set());
         }
 
         if (qRes.data?.author_id === user.id) {
@@ -803,6 +795,7 @@ export const QuizPage: React.FC = () => {
     setShowSubmitConfirm(false);
     setHighlightsByKey({});
     setHlMenu(null);
+    setSaveSyncWarning(null);
     setSecondsLeft((quiz.time_limit_minutes || 20) * 60);
     setPhase('running');
   };
@@ -1089,15 +1082,51 @@ export const QuizPage: React.FC = () => {
     if (submitting || phase !== 'running') return;
     setShowSubmitConfirm(false);
     setSubmitting(true);
+    setSaveSyncWarning(null);
     setPhase('result');
     setTabWarning(null);
     if (quiz) clearDraft(quiz.id);
     setPendingDraft(null);
 
     const finalTabSwitches = mode === 'exam' ? tabSwitchCount : 0;
+    const evaluatedList = sessionQuestions.map((q) => ({
+      q,
+      evalRes: evaluateQuestionResult(
+        q,
+        {
+          selectedIndex: answers[q.id] ?? null,
+          tfSelected: tfAnswers[q.id] ?? null,
+          shortAnswerText: shortAnswers[q.id] ?? null,
+        },
+        { isEducationPsych: isEducationPsychQuiz },
+      ),
+    }));
+
+    const applyLocalWrongSetUpdate = () => {
+      setWrongQuestionIds((prev) => {
+        const next = new Set(prev);
+        for (const { q, evalRes } of evaluatedList) {
+          const action = resolveWrongBankTransition(
+            mode,
+            evalRes.isFullyCorrect,
+            evalRes.isAnsweredAny,
+          );
+          if (action === 'wrong') next.add(q.id);
+          else if (action === 'master') next.delete(q.id);
+        }
+        return next;
+      });
+    };
 
     if (user && quiz) {
       try {
+        const syncEntries = evaluatedList.map(({ q, evalRes }) => ({
+          questionId: q.id,
+          quizId: quiz.id,
+          isCorrect: evalRes.isFullyCorrect,
+          isAnswered: evalRes.isAnsweredAny,
+        }));
+
         const { data: attemptRow, error: aErr } = await supabase
           .from('attempts')
           .insert({
@@ -1113,18 +1142,12 @@ export const QuizPage: React.FC = () => {
           .select('*')
           .single();
 
-        if (!aErr && attemptRow) {
+        let answersSaveFailed = false;
+        if (aErr || !attemptRow) {
+          answersSaveFailed = true;
+        } else {
           setHasUserAttempted(true);
-          const answerRows = sessionQuestions.map((q) => {
-            const evalRes = evaluateQuestionResult(
-              q,
-              {
-                selectedIndex: answers[q.id] ?? null,
-                tfSelected: tfAnswers[q.id] ?? null,
-                shortAnswerText: shortAnswers[q.id] ?? null,
-              },
-              { isEducationPsych: isEducationPsychQuiz },
-            );
+          const answerRows = evaluatedList.map(({ q, evalRes }) => {
             const isTf = isTrueFalseQuestion(q);
             const isShort = isShortAnswerQuestion(q);
             return {
@@ -1139,93 +1162,85 @@ export const QuizPage: React.FC = () => {
               is_correct: evalRes.isFullyCorrect,
             };
           });
-          await supabase.from('attempt_answers').insert(answerRows);
-
-          // Update local mistake bank set
-          setWrongQuestionIds((prev) => {
-            const next = new Set(prev);
-            for (const q of sessionQuestions) {
-              const evalRes = evaluateQuestionResult(
-                q,
-                {
-                  selectedIndex: answers[q.id] ?? null,
-                  tfSelected: tfAnswers[q.id] ?? null,
-                  shortAnswerText: shortAnswers[q.id] ?? null,
-                },
-                { isEducationPsych: isEducationPsychQuiz },
-              );
-              if (evalRes.isFullyCorrect) next.delete(q.id);
-              else next.add(q.id);
-            }
-            return next;
-          });
-
-          // Refresh leaderboard
-          invalidateCache('leaderboard:');
-          invalidateCache('dashboard:');
-          const lbRows = await fetchQuizLeaderboard(quiz.id);
-          setLeaderboard(lbRows);
+          let { error: ansErr } = await supabase.from('attempt_answers').insert(answerRows);
+          if (ansErr) {
+            const retryRes = await supabase.from('attempt_answers').insert(answerRows);
+            ansErr = retryRes.error;
+          }
+          if (ansErr) {
+            answersSaveFailed = true;
+          }
         }
+
+        let wrongBankFailed = false;
+        try {
+          await syncUserWrongBankBatch({
+            userId: user.id,
+            entries: syncEntries,
+            mode,
+          });
+          applyLocalWrongSetUpdate();
+        } catch {
+          wrongBankFailed = true;
+        }
+
+        if (answersSaveFailed && wrongBankFailed) {
+          setSaveSyncWarning(
+            'Không thể lưu kết quả bài làm và cập nhật Ngân hàng câu sai lên máy chủ. Vui lòng kiểm tra kết nối mạng.',
+          );
+        } else if (answersSaveFailed) {
+          setSaveSyncWarning(
+            'Đã cập nhật Ngân hàng câu sai nhưng chưa lưu được chi tiết bài làm vào Lịch sử.',
+          );
+        } else if (wrongBankFailed) {
+          setSaveSyncWarning(
+            'Đã lưu lịch sử bài làm nhưng chưa đồng bộ được vào Ngân hàng câu sai.',
+          );
+        }
+
+        invalidateCache('leaderboard:');
+        invalidateCache('dashboard:');
+        const lbRows = await fetchQuizLeaderboard(quiz.id).catch(() => leaderboard);
+        setLeaderboard(lbRows);
       } finally {
         setSubmitting(false);
       }
     } else if (quiz) {
       try {
-        saveGuestAttempt({
-          quiz_id: quiz.id,
-          quiz_title: quiz.title,
-          course_id: quiz.course?.id ?? quiz.course_id ?? null,
-          course_code: quiz.course?.code,
-          course_name: quiz.course?.name || 'Khác',
-          course_category: quiz.course?.category,
-          mode,
-          score: scoreOutOf10,
-          correct_count: correctCount,
-          total_questions: sessionQuestions.length,
-          duration_seconds: elapsedSeconds,
-          tab_switch_count: finalTabSwitches,
-          answers: sessionQuestions.map((q) => {
-            const evalRes = evaluateQuestionResult(
-              q,
-              {
-                selectedIndex: answers[q.id] ?? null,
-                tfSelected: tfAnswers[q.id] ?? null,
-                shortAnswerText: shortAnswers[q.id] ?? null,
-              },
-              { isEducationPsych: isEducationPsychQuiz },
-            );
-            const isTf = isTrueFalseQuestion(q);
-            const isShort = isShortAnswerQuestion(q);
-            return {
-              question_id: q.id,
-              selected_index: isTf || isShort ? null : (answers[q.id] ?? null),
-              tf_selected: isTf
-                ? normalizeTrueFalseSelection(tfAnswers[q.id], q.options.length)
-                : null,
-              short_answer_text: isShort ? (shortAnswers[q.id]?.trim() || null) : null,
-              earned_ratio: evalRes.earnedRatio,
-              is_correct: evalRes.isFullyCorrect,
-            };
-          }),
-        });
+        saveGuestAttempt(
+          {
+            quiz_id: quiz.id,
+            quiz_title: quiz.title,
+            course_id: quiz.course?.id ?? quiz.course_id ?? null,
+            course_code: quiz.course?.code,
+            course_name: quiz.course?.name || 'Khác',
+            course_category: quiz.course?.category,
+            mode,
+            score: scoreOutOf10,
+            correct_count: correctCount,
+            total_questions: sessionQuestions.length,
+            duration_seconds: elapsedSeconds,
+            tab_switch_count: finalTabSwitches,
+            answers: evaluatedList.map(({ q, evalRes }) => {
+              const isTf = isTrueFalseQuestion(q);
+              const isShort = isShortAnswerQuestion(q);
+              return {
+                question_id: q.id,
+                selected_index: isTf || isShort ? null : (answers[q.id] ?? null),
+                tf_selected: isTf
+                  ? normalizeTrueFalseSelection(tfAnswers[q.id], q.options.length)
+                  : null,
+                short_answer_text: isShort ? (shortAnswers[q.id]?.trim() || null) : null,
+                earned_ratio: evalRes.earnedRatio,
+                is_correct: evalRes.isFullyCorrect,
+                is_answered: evalRes.isAnsweredAny,
+              };
+            }),
+          },
+          { syncMode: mode },
+        );
 
-        setWrongQuestionIds((prev) => {
-          const next = new Set(prev);
-          for (const q of sessionQuestions) {
-            const evalRes = evaluateQuestionResult(
-              q,
-              {
-                selectedIndex: answers[q.id] ?? null,
-                tfSelected: tfAnswers[q.id] ?? null,
-                shortAnswerText: shortAnswers[q.id] ?? null,
-              },
-              { isEducationPsych: isEducationPsychQuiz },
-            );
-            if (evalRes.isFullyCorrect) next.delete(q.id);
-            else next.add(q.id);
-          }
-          return next;
-        });
+        applyLocalWrongSetUpdate();
       } finally {
         setSubmitting(false);
       }
@@ -1645,6 +1660,12 @@ export const QuizPage: React.FC = () => {
               )}
             </div>
           </div>
+
+          {saveSyncWarning && (
+            <div className="mx-auto mt-4 max-w-lg rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-semibold text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+              {saveSyncWarning}
+            </div>
+          )}
 
           {!user && (
             <div className="mt-5">
@@ -2392,6 +2413,12 @@ export const QuizPage: React.FC = () => {
               >
                 {tabSwitchCount} lần
               </span>
+            </div>
+          )}
+
+          {saveSyncWarning && (
+            <div className="mx-auto mt-4 max-w-lg rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-semibold text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+              {saveSyncWarning}
             </div>
           )}
 
