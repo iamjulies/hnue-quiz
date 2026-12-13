@@ -22,12 +22,13 @@ import { getQuestionMaxWeight } from '../lib/scoring';
 import type { Course, Profile, QuestionType } from '../types/database';
 import { UserAvatar } from '../components/UserAvatar';
 
-const LEADERBOARD_CACHE_KEY = 'leaderboard:data:v3';
+const LEADERBOARD_CACHE_KEY = 'leaderboard:data:v4';
 
 interface RawLeaderboardAttempt {
   id: string;
   quiz_id: string;
   user_id: string;
+  mode?: string;
   score: number;
   correct_count: number;
   total_questions: number;
@@ -59,6 +60,7 @@ interface LeaderboardPayload {
   attempts: RawLeaderboardAttempt[];
   publicQuizzes: RawPublicQuiz[];
   quizTotalWeights: Record<string, number>;
+  quizQuestionCounts?: Record<string, number>;
 }
 
 interface LeaderboardEntry {
@@ -81,6 +83,7 @@ function buildLeaderboard(
   attempts: RawLeaderboardAttempt[],
   courseIdFilter: string | null,
   quizTotalWeights: Record<string, number>,
+  quizQuestionCounts: Record<string, number> = {},
 ): LeaderboardEntry[] {
   // Keep only the single best attempt per (user_id, quiz_id) to prevent score farming
   const bestByUserQuiz = new Map<
@@ -97,6 +100,9 @@ function buildLeaderboard(
 
   for (const row of attempts) {
     if (!row.quiz || row.quiz.visibility !== 'public') continue;
+    if (row.mode === 'mistakes') continue;
+    const expectedCount = quizQuestionCounts[row.quiz_id] ?? 0;
+    if (expectedCount > 0 && (Number(row.total_questions) || 0) < expectedCount) continue;
     if (courseIdFilter && row.quiz.course_id !== courseIdFilter) continue;
 
     const key = `${row.user_id}::${row.quiz_id}`;
@@ -274,6 +280,9 @@ export const LeaderboardPage: React.FC = () => {
   const [quizTotalWeights, setQuizTotalWeights] = useState<Record<string, number>>(
     () => initialDataCache?.data.quizTotalWeights ?? {},
   );
+  const [quizQuestionCounts, setQuizQuestionCounts] = useState<Record<string, number>>(
+    () => initialDataCache?.data.quizQuestionCounts ?? {},
+  );
   const [selectedCourseId, setSelectedCourseId] = useState<string>(() => {
     const courseList = initialCoursesCache ? filterVisibleCourses(initialCoursesCache.data) : [];
     const attemptList = initialDataCache?.data.attempts ?? [];
@@ -321,9 +330,10 @@ export const LeaderboardPage: React.FC = () => {
           supabase
             .from('attempts')
             .select(
-              'id, quiz_id, user_id, score, correct_count, total_questions, duration_seconds, quiz:quizzes!inner(id, course_id, visibility, author_id)',
+              'id, quiz_id, user_id, mode, score, correct_count, total_questions, duration_seconds, quiz:quizzes!inner(id, course_id, visibility, author_id)',
             )
             .eq('quiz.visibility', 'public')
+            .in('mode', ['exam', 'study'])
             .limit(5000),
           supabase
             .from('quizzes')
@@ -361,8 +371,10 @@ export const LeaderboardPage: React.FC = () => {
         }
 
         const nextQuizTotalWeights: Record<string, number> = {};
+        const nextQuizQuestionCounts: Record<string, number> = {};
         for (const q of rawQuizzes) {
           if (Array.isArray(q.questions) && q.questions.length > 0) {
+            nextQuizQuestionCounts[q.id] = q.questions.length;
             nextQuizTotalWeights[q.id] = q.questions.reduce(
               (sum, item) =>
                 sum +
@@ -385,6 +397,7 @@ export const LeaderboardPage: React.FC = () => {
             profile: q.author_id ? (profileMap.get(q.author_id) ?? null) : null,
           })),
           quizTotalWeights: nextQuizTotalWeights,
+          quizQuestionCounts: nextQuizQuestionCounts,
         };
       },
       (payload) => {
@@ -392,6 +405,7 @@ export const LeaderboardPage: React.FC = () => {
         setAttempts(payload.attempts);
         setPublicQuizzes(payload.publicQuizzes);
         setQuizTotalWeights(payload.quizTotalWeights || {});
+        setQuizQuestionCounts(payload.quizQuestionCounts || {});
         syncDefaultCourse(latestCourses, payload.attempts);
       },
       {
@@ -431,8 +445,9 @@ export const LeaderboardPage: React.FC = () => {
       attempts,
       tab === 'course' ? selectedCourseId || null : null,
       quizTotalWeights,
+      quizQuestionCounts,
     );
-  }, [attempts, tab, selectedCourseId, quizTotalWeights]);
+  }, [attempts, tab, selectedCourseId, quizTotalWeights, quizQuestionCounts]);
 
   const creatorEntries = useMemo(() => {
     return buildCreatorLeaderboard(publicQuizzes, attempts, creatorCourseId || null);

@@ -104,9 +104,15 @@ function isBetterLeaderboardAttempt(candidate: Attempt, current: Attempt): boole
   return new Date(candidate.completed_at).getTime() > new Date(current.completed_at).getTime();
 }
 
-function pickTopUniqueLeaderboard(rows: Attempt[], limit = 15): Attempt[] {
+function pickTopUniqueLeaderboard(
+  rows: Attempt[],
+  limit = 15,
+  minTotalQuestions = 0,
+): Attempt[] {
   const bestByUser = new Map<string, Attempt>();
   for (const row of rows) {
+    if (row.mode === 'mistakes') continue;
+    if (minTotalQuestions > 0 && (row.total_questions ?? 0) < minTotalQuestions) continue;
     const existing = bestByUser.get(row.user_id);
     if (!existing || isBetterLeaderboardAttempt(row, existing)) {
       bestByUser.set(row.user_id, row);
@@ -119,16 +125,25 @@ function pickTopUniqueLeaderboard(rows: Attempt[], limit = 15): Attempt[] {
     .slice(0, limit);
 }
 
-async function fetchQuizLeaderboard(quizId: string): Promise<Attempt[]> {
+async function fetchQuizLeaderboardRaw(quizId: string): Promise<Attempt[]> {
   const { data } = await supabase
     .from('attempts')
     .select('*, profile:profiles(id, full_name, student_class, faculty, school, avatar_url)')
     .eq('quiz_id', quizId)
+    .in('mode', ['exam', 'study'])
     .order('score', { ascending: false })
     .order('duration_seconds', { ascending: true })
     .order('completed_at', { ascending: false })
     .limit(200);
-  return pickTopUniqueLeaderboard((data as Attempt[]) || [], 15);
+  return (data as Attempt[]) || [];
+}
+
+async function fetchQuizLeaderboard(
+  quizId: string,
+  minTotalQuestions = 0,
+): Promise<Attempt[]> {
+  const rows = await fetchQuizLeaderboardRaw(quizId);
+  return pickTopUniqueLeaderboard(rows, 15, minTotalQuestions);
 }
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -368,14 +383,14 @@ export const QuizPage: React.FC = () => {
 
     async function load() {
       setLoading(true);
-      const [qRes, qsRes, lbRows, ratingsRes, myAttRes] = await Promise.all([
+      const [qRes, qsRes, lbRawRows, ratingsRes, myAttRes] = await Promise.all([
         supabase
           .from('quizzes')
           .select('*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class, faculty, school)')
           .eq('id', currentQuizId)
           .maybeSingle(),
         supabase.from('questions').select('*').eq('quiz_id', currentQuizId).order('order_index'),
-        fetchQuizLeaderboard(currentQuizId),
+        fetchQuizLeaderboardRaw(currentQuizId),
         supabase
           .from('quiz_ratings')
           .select('*, profile:profiles(id, full_name, student_class, avatar_url)')
@@ -394,7 +409,7 @@ export const QuizPage: React.FC = () => {
       setQuiz((qRes.data as Quiz) || null);
       const qs = (qsRes.data as Question[]) || [];
       setRawQuestions(qs);
-      setLeaderboard(lbRows);
+      setLeaderboard(pickTopUniqueLeaderboard(lbRawRows, 15, qs.length));
       setRatings((ratingsRes.data as QuizRating[]) || []);
       setHasUserAttempted((myAttRes.count ?? 0) > 0);
 
@@ -1094,7 +1109,9 @@ export const QuizPage: React.FC = () => {
 
         invalidateCache('leaderboard:');
         invalidateCache('dashboard:');
-        const lbRows = await fetchQuizLeaderboard(quiz.id).catch(() => leaderboard);
+        const lbRows = await fetchQuizLeaderboard(quiz.id, rawQuestions.length).catch(
+          () => leaderboard,
+        );
         setLeaderboard(lbRows);
       } finally {
         setSubmitting(false);
