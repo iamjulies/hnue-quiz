@@ -1109,6 +1109,7 @@ export const QuizPage: React.FC = () => {
 
         invalidateCache('leaderboard:');
         invalidateCache('dashboard:');
+        invalidateCache('user-progress:');
         const lbRows = await fetchQuizLeaderboard(quiz.id, rawQuestions.length).catch(
           () => leaderboard,
         );

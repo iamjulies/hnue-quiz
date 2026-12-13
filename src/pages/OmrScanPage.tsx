@@ -1437,6 +1437,7 @@ export const OmrScanPage: React.FC = () => {
         rememberLocalOmrFingerprint(user.id, currentFingerprint);
         invalidateCache('leaderboard:');
         invalidateCache('dashboard:');
+        invalidateCache('user-progress:');
         setAttemptUpdated(hasCompletedSaveOnScan);
         setAttemptSaved(true);
       } catch {
@@ -1744,6 +1745,7 @@ export const OmrScanPage: React.FC = () => {
         rememberLocalOmrFingerprint(user.id, currentFingerprint);
         invalidateCache('leaderboard:');
         invalidateCache('dashboard:');
+        invalidateCache('user-progress:');
         setMergeTargetAttemptId(null);
         setAttemptUpdated(true);
         setAttemptMerged(true);

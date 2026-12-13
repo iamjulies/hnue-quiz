@@ -13,6 +13,7 @@ import {
   FlaskConical,
   Plus,
   QrCode,
+  RotateCcw,
   ScanLine,
   Search,
   Star,
@@ -45,7 +46,13 @@ import {
   type CourseMaterialCountsMap,
 } from '../lib/courses';
 import { getCourseColor } from '../lib/courseColors';
+import { GUEST_SYNCED_EVENT } from '../lib/guestStorage';
 import { aggregateRatingsByQuiz } from '../lib/ratings';
+import {
+  fetchUserQuizProgress,
+  getUserQuizProgressCacheKey,
+  type UserQuizProgress,
+} from '../lib/userQuizProgress';
 import { normalizeVietnamese } from '../lib/vietnamese';
 import type { Course, Difficulty, Quiz } from '../types/database';
 import { CourseCard } from '../components/CourseCard';
@@ -57,6 +64,7 @@ import {
   QuizDifficultyBadge,
 } from '../components/QuizDifficultyBadge';
 import { QuizArchivedBadge } from '../components/QuizArchivedBadge';
+import { QuizAttemptedBadge } from '../components/QuizAttemptedBadge';
 import { QuizQrModal } from '../components/QuizQrModal';
 
 interface CoursesQuizzesCachePayload {
@@ -69,11 +77,13 @@ export const CoursesPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useAuth();
   const quizzesCacheKey = `quizzes:courses:${user?.id ?? 'guest'}`;
+  const progressCacheKey = getUserQuizProgressCacheKey(user?.id);
 
   const initialCoursesCache = getCached<Course[]>(COURSES_CACHE_KEY);
   const initialCountsCache = getCached<CourseMaterialCountsMap>(COURSE_MATERIAL_COUNTS_CACHE_KEY);
   const initialQuizzesCache = getCached<CoursesQuizzesCachePayload>(quizzesCacheKey);
   const initialBookmarksCache = getCached<string[]>(getBookmarkCacheKey(user?.id));
+  const initialProgressCache = getCached<Record<string, UserQuizProgress>>(progressCacheKey);
 
   const [allCourses, setAllCourses] = useState<Course[]>(() => initialCoursesCache?.data ?? []);
   const [materialCounts, setMaterialCounts] = useState<CourseMaterialCountsMap>(
@@ -84,6 +94,7 @@ export const CoursesPage: React.FC = () => {
   const [selectedCategory, setSelectedCategory] = useState<string>('Tất cả');
   const [selectedCourseId, setSelectedCourseId] = useState<string>(courseId || 'all');
   const [selectedDifficulty, setSelectedDifficulty] = useState<'all' | Difficulty>('all');
+  const [completionFilter, setCompletionFilter] = useState<'all' | 'todo' | 'done'>('all');
   const [query, setQuery] = useState(searchParams.get('q') || '');
   const [onlyMine, setOnlyMine] = useState(false);
   const [onlyFollowing, setOnlyFollowing] = useState(false);
@@ -95,6 +106,9 @@ export const CoursesPage: React.FC = () => {
   );
   const [bookmarkedIds, setBookmarkedIds] = useState<Set<string>>(
     () => new Set(initialBookmarksCache?.data ?? []),
+  );
+  const [progressByQuiz, setProgressByQuiz] = useState<Record<string, UserQuizProgress>>(
+    () => initialProgressCache?.data ?? {},
   );
   const [loading, setLoading] = useState<boolean>(() => !initialQuizzesCache);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -204,6 +218,24 @@ export const CoursesPage: React.FC = () => {
     };
   }, [user?.id]);
 
+  useEffect(() => {
+    let active = true;
+    const loadProgress = () => {
+      void loadSWR<Record<string, UserQuizProgress>>(
+        progressCacheKey,
+        () => fetchUserQuizProgress(user?.id),
+        (map) => setProgressByQuiz(map),
+        { isActive: () => active },
+      );
+    };
+    loadProgress();
+    window.addEventListener(GUEST_SYNCED_EVENT, loadProgress);
+    return () => {
+      active = false;
+      window.removeEventListener(GUEST_SYNCED_EVENT, loadProgress);
+    };
+  }, [progressCacheKey, user?.id]);
+
   const handleToggleBookmark = async (quizId: string) => {
     const currently = bookmarkedIds.has(quizId);
     setBookmarkedIds((prev) => {
@@ -235,6 +267,9 @@ export const CoursesPage: React.FC = () => {
       ) {
         return false;
       }
+      const hasDone = Boolean(progressByQuiz[quiz.id]?.userAttempts);
+      if (completionFilter === 'done' && !hasDone) return false;
+      if (completionFilter === 'todo' && hasDone) return false;
       if (onlyMine && quiz.author_id !== user?.id) return false;
       if (onlyFollowing && (!quiz.author_id || !followingIds.has(quiz.author_id))) return false;
       if (onlyBookmarked && !bookmarkedIds.has(quiz.id)) return false;
@@ -248,6 +283,8 @@ export const CoursesPage: React.FC = () => {
     selectedCategory,
     selectedCourseId,
     selectedDifficulty,
+    completionFilter,
+    progressByQuiz,
     onlyMine,
     onlyFollowing,
     onlyBookmarked,
@@ -607,6 +644,16 @@ export const CoursesPage: React.FC = () => {
             ))}
           </select>
           <select
+            value={completionFilter}
+            onChange={(e) => setCompletionFilter(e.target.value as 'all' | 'todo' | 'done')}
+            aria-label="Lọc theo trạng thái đã làm"
+            className="w-full min-w-0 max-w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none sm:w-auto dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
+          >
+            <option value="all">Tất cả trạng thái</option>
+            <option value="todo">Chưa làm</option>
+            <option value="done">Đã làm</option>
+          </select>
+          <select
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as 'newest' | 'highest_rated')}
             aria-label="Sắp xếp bộ đề"
@@ -706,6 +753,8 @@ export const CoursesPage: React.FC = () => {
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {filteredQuizzes.map((quiz) => {
             const isAuthor = user?.id && quiz.author_id === user.id;
+            const quizProgress = progressByQuiz[quiz.id];
+            const hasDoneQuiz = Boolean(quizProgress?.userAttempts);
             return (
               <div
                 key={quiz.id}
@@ -722,6 +771,7 @@ export const CoursesPage: React.FC = () => {
                     </span>
                     <div className="flex flex-wrap items-center gap-1.5">
                       <QuizDifficultyBadge difficulty={quiz.difficulty} />
+                      <QuizAttemptedBadge progress={quizProgress} />
                       <QuizArchivedBadge isArchived={quiz.is_archived} />
                       {quiz.visibility === 'private' && (
                         <span className="rounded-lg bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
@@ -847,7 +897,15 @@ export const CoursesPage: React.FC = () => {
                       to={`/quiz/${quiz.id}`}
                       className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-semibold whitespace-nowrap text-white hover:bg-indigo-700"
                     >
-                      <FlaskConical className="h-3.5 w-3.5 shrink-0" /> Vào thi
+                      {hasDoneQuiz ? (
+                        <>
+                          <RotateCcw className="h-3.5 w-3.5 shrink-0" /> Làm lại
+                        </>
+                      ) : (
+                        <>
+                          <FlaskConical className="h-3.5 w-3.5 shrink-0" /> Vào thi
+                        </>
+                      )}
                     </Link>
                   </div>
                 </div>

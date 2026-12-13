@@ -10,6 +10,7 @@ import {
   FlaskConical,
   GraduationCap,
   Moon,
+  RotateCcw,
   Search,
   Sparkles,
   Star,
@@ -40,11 +41,18 @@ import {
   type CourseMaterialCountsMap,
 } from '../lib/courses';
 import { getCourseColor } from '../lib/courseColors';
+import { GUEST_SYNCED_EVENT } from '../lib/guestStorage';
 import { aggregateRatingsByQuiz } from '../lib/ratings';
+import {
+  fetchUserQuizProgress,
+  getUserQuizProgressCacheKey,
+  type UserQuizProgress,
+} from '../lib/userQuizProgress';
 import { normalizeVietnamese } from '../lib/vietnamese';
 import type { Course, Quiz } from '../types/database';
 import { CourseCard } from '../components/CourseCard';
 import { MathChemRenderer } from '../components/MathChemRenderer';
+import { QuizAttemptedBadge } from '../components/QuizAttemptedBadge';
 import { QuizDifficultyBadge } from '../components/QuizDifficultyBadge';
 import { InstallPwaButton } from '../components/InstallPwaButton';
 
@@ -52,10 +60,12 @@ const HOME_QUIZZES_CACHE_KEY = 'quizzes:home:v2';
 
 export const HomePage: React.FC = () => {
   const { user, profile } = useAuth();
+  const progressCacheKey = getUserQuizProgressCacheKey(user?.id);
   const initialCoursesCache = getCached<Course[]>(COURSES_CACHE_KEY);
   const initialCountsCache = getCached<CourseMaterialCountsMap>(COURSE_MATERIAL_COUNTS_CACHE_KEY);
   const initialQuizzesCache = getCached<Quiz[]>(HOME_QUIZZES_CACHE_KEY);
   const initialBookmarkCache = getCached<string[]>(getBookmarkCacheKey(user?.id));
+  const initialProgressCache = getCached<Record<string, UserQuizProgress>>(progressCacheKey);
 
   const [courses, setCourses] = useState<Course[]>(() =>
     initialCoursesCache ? filterVisibleCourses(initialCoursesCache.data) : [],
@@ -66,6 +76,9 @@ export const HomePage: React.FC = () => {
   const [quizzes, setQuizzes] = useState<Quiz[]>(() => initialQuizzesCache?.data ?? []);
   const [bookmarkedIds, setBookmarkedIds] = useState<Set<string>>(
     () => new Set(initialBookmarkCache?.data ?? []),
+  );
+  const [progressByQuiz, setProgressByQuiz] = useState<Record<string, UserQuizProgress>>(
+    () => initialProgressCache?.data ?? {},
   );
   const [selectedCategory, setSelectedCategory] = useState<string>('Tất cả');
   const [showAllCourses, setShowAllCourses] = useState(false);
@@ -90,6 +103,24 @@ export const HomePage: React.FC = () => {
       window.removeEventListener(BOOKMARKS_CHANGED_EVENT, loadBookmarks);
     };
   }, [user?.id]);
+
+  useEffect(() => {
+    let active = true;
+    const loadProgress = () => {
+      void loadSWR<Record<string, UserQuizProgress>>(
+        progressCacheKey,
+        () => fetchUserQuizProgress(user?.id),
+        (map) => setProgressByQuiz(map),
+        { isActive: () => active },
+      );
+    };
+    loadProgress();
+    window.addEventListener(GUEST_SYNCED_EVENT, loadProgress);
+    return () => {
+      active = false;
+      window.removeEventListener(GUEST_SYNCED_EVENT, loadProgress);
+    };
+  }, [progressCacheKey, user?.id]);
 
   const handleToggleBookmark = async (quizId: string) => {
     const currently = bookmarkedIds.has(quizId);
@@ -519,6 +550,8 @@ export const HomePage: React.FC = () => {
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {displayedHomeQuizzes.map((quiz) => {
             const isBookmarked = bookmarkedIds.has(quiz.id);
+            const quizProgress = progressByQuiz[quiz.id];
+            const hasDoneQuiz = Boolean(quizProgress?.userAttempts);
             return (
             <div
               key={quiz.id}
@@ -540,6 +573,7 @@ export const HomePage: React.FC = () => {
                       Mã: {quiz.share_code}
                     </span>
                     <QuizDifficultyBadge difficulty={quiz.difficulty} />
+                    <QuizAttemptedBadge progress={quizProgress} />
                   </div>
                   <button
                     type="button"
@@ -612,7 +646,15 @@ export const HomePage: React.FC = () => {
                     to={`/quiz/${quiz.id}`}
                     className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-indigo-600 px-3 py-1.5 font-semibold whitespace-nowrap text-white hover:bg-indigo-700"
                   >
-                    <FlaskConical className="h-3.5 w-3.5 shrink-0" /> Vào thi
+                    {hasDoneQuiz ? (
+                      <>
+                        <RotateCcw className="h-3.5 w-3.5 shrink-0" /> Làm lại
+                      </>
+                    ) : (
+                      <>
+                        <FlaskConical className="h-3.5 w-3.5 shrink-0" /> Vào thi
+                      </>
+                    )}
                   </Link>
                 </div>
               </div>
