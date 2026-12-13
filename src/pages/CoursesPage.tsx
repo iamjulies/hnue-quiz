@@ -48,13 +48,14 @@ import {
 import { getCourseColor } from '../lib/courseColors';
 import { GUEST_SYNCED_EVENT } from '../lib/guestStorage';
 import { aggregateRatingsByQuiz } from '../lib/ratings';
+import { getQuestionMaxWeight } from '../lib/scoring';
 import {
   fetchUserQuizProgress,
   getUserQuizProgressCacheKey,
   type UserQuizProgress,
 } from '../lib/userQuizProgress';
 import { normalizeVietnamese } from '../lib/vietnamese';
-import type { Course, Difficulty, Quiz } from '../types/database';
+import type { Course, Difficulty, QuestionType, Quiz } from '../types/database';
 import { CourseCard } from '../components/CourseCard';
 import { MathChemRenderer } from '../components/MathChemRenderer';
 import { GuestNoticeBanner } from '../components/GuestNoticeBanner';
@@ -67,8 +68,20 @@ import { QuizArchivedBadge } from '../components/QuizArchivedBadge';
 import { QuizAttemptedBadge } from '../components/QuizAttemptedBadge';
 import { QuizQrModal } from '../components/QuizQrModal';
 
+interface CourseQuizItem extends Quiz {
+  total_weight?: number;
+  has_mcq?: boolean;
+  has_true_false?: boolean;
+  has_short_answer?: boolean;
+}
+
+interface RawQuizQuestionMeta {
+  question_type?: QuestionType | null;
+  options?: string[] | null;
+}
+
 interface CoursesQuizzesCachePayload {
-  quizzes: Quiz[];
+  quizzes: CourseQuizItem[];
   followingIds: string[];
 }
 
@@ -76,7 +89,7 @@ export const CoursesPage: React.FC = () => {
   const { courseId } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useAuth();
-  const quizzesCacheKey = `quizzes:courses:${user?.id ?? 'guest'}`;
+  const quizzesCacheKey = `quizzes:courses:v2:${user?.id ?? 'guest'}`;
   const progressCacheKey = getUserQuizProgressCacheKey(user?.id);
 
   const initialCoursesCache = getCached<Course[]>(COURSES_CACHE_KEY);
@@ -90,17 +103,20 @@ export const CoursesPage: React.FC = () => {
     () => initialCountsCache?.data ?? {},
   );
   const [showCourseDirectory, setShowCourseDirectory] = useState(false);
-  const [quizzes, setQuizzes] = useState<Quiz[]>(() => initialQuizzesCache?.data.quizzes ?? []);
+  const [quizzes, setQuizzes] = useState<CourseQuizItem[]>(() => initialQuizzesCache?.data.quizzes ?? []);
   const [selectedCategory, setSelectedCategory] = useState<string>('Tất cả');
   const [selectedCourseId, setSelectedCourseId] = useState<string>(courseId || 'all');
   const [selectedDifficulty, setSelectedDifficulty] = useState<'all' | Difficulty>('all');
-  const [completionFilter, setCompletionFilter] = useState<'all' | 'todo' | 'done'>('all');
+  const [completionFilter, setCompletionFilter] = useState<'all' | 'todo' | 'done' | 'improve'>('all');
+  const [formatFilter, setFormatFilter] = useState<'all' | 'tf' | 'short' | 'full_3'>('all');
   const [query, setQuery] = useState(searchParams.get('q') || '');
   const [onlyMine, setOnlyMine] = useState(false);
   const [onlyFollowing, setOnlyFollowing] = useState(false);
   const [onlyBookmarked, setOnlyBookmarked] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
-  const [sortBy, setSortBy] = useState<'newest' | 'highest_rated'>('newest');
+  const [sortBy, setSortBy] = useState<
+    'newest' | 'highest_rated' | 'most_attempted' | 'heaviest' | 'lightest'
+  >('newest');
   const [followingIds, setFollowingIds] = useState<Set<string>>(
     () => new Set(initialQuizzesCache?.data.followingIds ?? []),
   );
@@ -152,7 +168,7 @@ export const CoursesPage: React.FC = () => {
           supabase
             .from('quizzes')
             .select(
-              '*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class), questions(count), attempts(count)',
+              '*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class), questions(question_type, options), attempts(count)',
             )
             .order('is_official', { ascending: false })
             .order('created_at', { ascending: false }),
@@ -166,15 +182,33 @@ export const CoursesPage: React.FC = () => {
         const ratingMap = rRes.data
           ? aggregateRatingsByQuiz(rRes.data as Array<{ quiz_id: string; rating: number }>)
           : new Map();
-        const mapped = (
+        const mapped: CourseQuizItem[] = (
           (qRes.data as Array<
-            Quiz & { questions?: Array<{ count: number }>; attempts?: Array<{ count: number }> }
+            Quiz & { questions?: RawQuizQuestionMeta[]; attempts?: Array<{ count: number }> }
           >) ?? []
         ).map((q) => {
           const r = ratingMap.get(q.id);
+          const qRows = Array.isArray(q.questions) ? q.questions : [];
+          let totalWeight = 0;
+          let hasMcq = false;
+          let hasTf = false;
+          let hasShort = false;
+          for (const item of qRows) {
+            totalWeight += getQuestionMaxWeight({
+              question_type: item.question_type ?? undefined,
+              options: item.options,
+            });
+            if (item.question_type === 'true_false') hasTf = true;
+            else if (item.question_type === 'short_answer') hasShort = true;
+            else hasMcq = true;
+          }
           return {
             ...q,
-            question_count: q.questions?.[0]?.count ?? 0,
+            question_count: qRows.length,
+            total_weight: totalWeight,
+            has_mcq: hasMcq,
+            has_true_false: hasTf,
+            has_short_answer: hasShort,
             attempt_count: q.attempts?.[0]?.count ?? 0,
             rating_avg: r?.avg ?? 0,
             rating_count: r?.count ?? 0,
@@ -267,9 +301,19 @@ export const CoursesPage: React.FC = () => {
       ) {
         return false;
       }
-      const hasDone = Boolean(progressByQuiz[quiz.id]?.userAttempts);
+      const prog = progressByQuiz[quiz.id];
+      const hasDone = Boolean(prog?.userAttempts);
       if (completionFilter === 'done' && !hasDone) return false;
       if (completionFilter === 'todo' && hasDone) return false;
+      if (completionFilter === 'improve' && (!hasDone || prog.bestScore >= 8)) return false;
+      if (formatFilter === 'tf' && !quiz.has_true_false) return false;
+      if (formatFilter === 'short' && !quiz.has_short_answer) return false;
+      if (
+        formatFilter === 'full_3' &&
+        !(quiz.has_mcq && quiz.has_true_false && quiz.has_short_answer)
+      ) {
+        return false;
+      }
       if (onlyMine && quiz.author_id !== user?.id) return false;
       if (onlyFollowing && (!quiz.author_id || !followingIds.has(quiz.author_id))) return false;
       if (onlyBookmarked && !bookmarkedIds.has(quiz.id)) return false;
@@ -284,6 +328,7 @@ export const CoursesPage: React.FC = () => {
     selectedCourseId,
     selectedDifficulty,
     completionFilter,
+    formatFilter,
     progressByQuiz,
     onlyMine,
     onlyFollowing,
@@ -316,6 +361,29 @@ export const CoursesPage: React.FC = () => {
         const aCnt = a.rating_count ?? 0;
         const bCnt = b.rating_count ?? 0;
         if (bCnt !== aCnt) return bCnt - aCnt;
+        return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+      }
+      if (sortBy === 'most_attempted') {
+        const diff = (b.attempt_count ?? 0) - (a.attempt_count ?? 0);
+        if (diff !== 0) return diff;
+        const rDiff = (b.rating_count ?? 0) - (a.rating_count ?? 0);
+        if (rDiff !== 0) return rDiff;
+        return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+      }
+      if (sortBy === 'heaviest') {
+        const aW = a.total_weight ?? a.question_count ?? 0;
+        const bW = b.total_weight ?? b.question_count ?? 0;
+        if (bW !== aW) return bW - aW;
+        const qDiff = (b.question_count ?? 0) - (a.question_count ?? 0);
+        if (qDiff !== 0) return qDiff;
+        return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+      }
+      if (sortBy === 'lightest') {
+        const aW = a.total_weight ?? a.question_count ?? 0;
+        const bW = b.total_weight ?? b.question_count ?? 0;
+        if (aW !== bW) return aW - bW;
+        const qDiff = (a.question_count ?? 0) - (b.question_count ?? 0);
+        if (qDiff !== 0) return qDiff;
         return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
       }
       return 0;
@@ -645,22 +713,48 @@ export const CoursesPage: React.FC = () => {
           </select>
           <select
             value={completionFilter}
-            onChange={(e) => setCompletionFilter(e.target.value as 'all' | 'todo' | 'done')}
+            onChange={(e) =>
+              setCompletionFilter(e.target.value as 'all' | 'todo' | 'done' | 'improve')
+            }
             aria-label="Lọc theo trạng thái đã làm"
             className="w-full min-w-0 max-w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none sm:w-auto dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
           >
             <option value="all">Tất cả trạng thái</option>
             <option value="todo">Chưa làm</option>
             <option value="done">Đã làm</option>
+            <option value="improve">Cần cải thiện (&lt; 8đ)</option>
+          </select>
+          <select
+            value={formatFilter}
+            onChange={(e) => setFormatFilter(e.target.value as 'all' | 'tf' | 'short' | 'full_3')}
+            aria-label="Lọc theo dạng đề"
+            className="w-full min-w-0 max-w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none sm:w-auto dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
+          >
+            <option value="all">Tất cả dạng đề</option>
+            <option value="tf">Có Đúng/Sai</option>
+            <option value="short">Có Trả lời ngắn</option>
+            <option value="full_3">Form đủ 3 phần</option>
           </select>
           <select
             value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as 'newest' | 'highest_rated')}
+            onChange={(e) =>
+              setSortBy(
+                e.target.value as
+                  | 'newest'
+                  | 'highest_rated'
+                  | 'most_attempted'
+                  | 'heaviest'
+                  | 'lightest',
+              )
+            }
             aria-label="Sắp xếp bộ đề"
             className="w-full min-w-0 max-w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none sm:w-auto dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
           >
             <option value="newest">Mới nhất</option>
             <option value="highest_rated">Đánh giá cao nhất</option>
+            <option value="most_attempted">Phổ biến nhất</option>
+            <option value="heaviest">Nặng nhất (nhiều trọng số)</option>
+            <option value="lightest">Nhẹ nhất (làm nhanh)</option>
           </select>
           <button
             type="button"
@@ -817,6 +911,12 @@ export const CoursesPage: React.FC = () => {
                     <span className="inline-flex items-center gap-1 whitespace-nowrap">
                       <Atom className="h-3.5 w-3.5 shrink-0 text-indigo-500" />
                       {quiz.question_count ?? 0} câu
+                      {typeof quiz.total_weight === 'number' &&
+                        quiz.total_weight > (quiz.question_count ?? 0) && (
+                          <span className="text-[11px] text-slate-400">
+                            ({quiz.total_weight} trọng số)
+                          </span>
+                        )}
                     </span>
                     <span className="inline-flex items-center gap-1 whitespace-nowrap">
                       <Clock className="h-3.5 w-3.5 shrink-0 text-emerald-500" />

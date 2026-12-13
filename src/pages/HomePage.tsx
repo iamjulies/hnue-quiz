@@ -43,27 +43,32 @@ import {
 import { getCourseColor } from '../lib/courseColors';
 import { GUEST_SYNCED_EVENT } from '../lib/guestStorage';
 import { aggregateRatingsByQuiz } from '../lib/ratings';
+import { getQuestionMaxWeight } from '../lib/scoring';
 import {
   fetchUserQuizProgress,
   getUserQuizProgressCacheKey,
   type UserQuizProgress,
 } from '../lib/userQuizProgress';
 import { normalizeVietnamese } from '../lib/vietnamese';
-import type { Course, Quiz } from '../types/database';
+import type { Course, QuestionType, Quiz } from '../types/database';
 import { CourseCard } from '../components/CourseCard';
 import { MathChemRenderer } from '../components/MathChemRenderer';
 import { QuizAttemptedBadge } from '../components/QuizAttemptedBadge';
 import { QuizDifficultyBadge } from '../components/QuizDifficultyBadge';
 import { InstallPwaButton } from '../components/InstallPwaButton';
 
-const HOME_QUIZZES_CACHE_KEY = 'quizzes:home:v2';
+const HOME_QUIZZES_CACHE_KEY = 'quizzes:home:v3';
+
+interface HomeQuizItem extends Quiz {
+  total_weight?: number;
+}
 
 export const HomePage: React.FC = () => {
   const { user, profile } = useAuth();
   const progressCacheKey = getUserQuizProgressCacheKey(user?.id);
   const initialCoursesCache = getCached<Course[]>(COURSES_CACHE_KEY);
   const initialCountsCache = getCached<CourseMaterialCountsMap>(COURSE_MATERIAL_COUNTS_CACHE_KEY);
-  const initialQuizzesCache = getCached<Quiz[]>(HOME_QUIZZES_CACHE_KEY);
+  const initialQuizzesCache = getCached<HomeQuizItem[]>(HOME_QUIZZES_CACHE_KEY);
   const initialBookmarkCache = getCached<string[]>(getBookmarkCacheKey(user?.id));
   const initialProgressCache = getCached<Record<string, UserQuizProgress>>(progressCacheKey);
 
@@ -73,7 +78,7 @@ export const HomePage: React.FC = () => {
   const [materialCounts, setMaterialCounts] = useState<CourseMaterialCountsMap>(
     () => initialCountsCache?.data ?? {},
   );
-  const [quizzes, setQuizzes] = useState<Quiz[]>(() => initialQuizzesCache?.data ?? []);
+  const [quizzes, setQuizzes] = useState<HomeQuizItem[]>(() => initialQuizzesCache?.data ?? []);
   const [bookmarkedIds, setBookmarkedIds] = useState<Set<string>>(
     () => new Set(initialBookmarkCache?.data ?? []),
   );
@@ -175,13 +180,13 @@ export const HomePage: React.FC = () => {
       { isActive },
     );
 
-    void loadSWR<Quiz[]>(
+    void loadSWR<HomeQuizItem[]>(
       HOME_QUIZZES_CACHE_KEY,
       async () => {
         const { data, error } = await supabase
           .from('quizzes')
           .select(
-            '*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class), questions(count), attempts(count)',
+            '*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class), questions(question_type, options), attempts(count)',
           )
           .eq('visibility', 'public')
           .eq('is_archived', false)
@@ -192,7 +197,10 @@ export const HomePage: React.FC = () => {
         if (error) throw error;
         const rawQuizzes =
           (data as Array<
-            Quiz & { questions?: Array<{ count: number }>; attempts?: Array<{ count: number }> }
+            Quiz & {
+              questions?: Array<{ question_type?: QuestionType | null; options?: string[] | null }>;
+              attempts?: Array<{ count: number }>;
+            }
           >) ?? [];
         const quizIds = rawQuizzes.map((q) => q.id);
         let ratingMap = new Map<string, { avg: number; count: number }>();
@@ -209,9 +217,20 @@ export const HomePage: React.FC = () => {
         }
         return rawQuizzes.map((q) => {
           const r = ratingMap.get(q.id);
+          const qRows = Array.isArray(q.questions) ? q.questions : [];
+          const totalWeight = qRows.reduce(
+            (sum, item) =>
+              sum +
+              getQuestionMaxWeight({
+                question_type: item.question_type ?? undefined,
+                options: item.options,
+              }),
+            0,
+          );
           return {
             ...q,
-            question_count: q.questions?.[0]?.count ?? 0,
+            question_count: qRows.length,
+            total_weight: totalWeight,
             attempt_count: q.attempts?.[0]?.count ?? 0,
             rating_avg: r?.avg ?? 0,
             rating_count: r?.count ?? 0,
@@ -613,6 +632,12 @@ export const HomePage: React.FC = () => {
                   <span className="inline-flex items-center gap-1 whitespace-nowrap">
                     <Atom className="h-3.5 w-3.5 shrink-0 text-indigo-500" />
                     {quiz.question_count ?? 0} câu
+                    {typeof quiz.total_weight === 'number' &&
+                      quiz.total_weight > (quiz.question_count ?? 0) && (
+                        <span className="text-[11px] text-slate-400">
+                          ({quiz.total_weight} trọng số)
+                        </span>
+                      )}
                   </span>
                   <span className="inline-flex items-center gap-1 whitespace-nowrap">
                     <Clock className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
