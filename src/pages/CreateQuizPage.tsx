@@ -7,7 +7,12 @@ import {
   Archive,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  ClipboardPaste,
   Download,
+  Eye,
+  FolderInput,
   History,
   KeyRound,
   Loader2,
@@ -15,6 +20,8 @@ import {
   RotateCcw,
   Save,
   ShieldAlert,
+  Shuffle,
+  SlidersHorizontal,
   Wand2,
   X,
 } from 'lucide-react';
@@ -47,6 +54,7 @@ import {
 import {
   getNormalizedShortAnswers,
   getNormalizedTrueFalseAnswers,
+  getQuestionMaxWeight,
   getTrueFalseSubLabel,
   isEducationPsychCourseContext,
   TRUE_FALSE_MAX_SUB_ITEMS,
@@ -68,8 +76,12 @@ import {
   QUIZ_DIFFICULTY_OPTIONS,
 } from '../components/QuizDifficultyBadge';
 import { AiGeneratorPanel } from '../components/create-quiz/AiGeneratorPanel';
+import { ImportFromQuizModal } from '../components/create-quiz/ImportFromQuizModal';
 import { JsonBatchModal } from '../components/create-quiz/JsonBatchModal';
 import { QuestionEditorCard } from '../components/create-quiz/QuestionEditorCard';
+import { balanceMcqAnswerPositions } from '../components/create-quiz/quizBalanceHelpers';
+import { QuizPreviewModal } from '../components/create-quiz/QuizPreviewModal';
+import { SmartPasteModal } from '../components/create-quiz/SmartPasteModal';
 import {
   CREATE_DRAFT_KEY,
   CREATE_HISTORY_KEY,
@@ -270,6 +282,11 @@ export const CreateQuizPage: React.FC = () => {
   // Draft questions editor
   const [questions, setQuestions] = useState<DraftQuestion[]>(initialDraft.questions);
   const [previewIdx, setPreviewIdx] = useState<Record<string, boolean>>({});
+  const [collapsedIds, setCollapsedIds] = useState<Record<string, boolean>>({});
+  const [showAdvancedOptions, setShowAdvancedOptions] = useState(false);
+  const [showSmartPaste, setShowSmartPaste] = useState(false);
+  const [showImportFromQuiz, setShowImportFromQuiz] = useState(false);
+  const [showQuizPreview, setShowQuizPreview] = useState(false);
   const [showBulkJsonEditor, setShowBulkJsonEditor] = useState(false);
   const [bulkJsonText, setBulkJsonText] = useState('');
   const [bulkJsonError, setBulkJsonError] = useState('');
@@ -971,6 +988,76 @@ export const CreateQuizPage: React.FC = () => {
 
   const handleRunQuizLint = () => {
     setLintIssues(lintDraftQuestions(questions));
+  };
+
+  const questionSummary = useMemo(() => {
+    let mcq = 0;
+    let tf = 0;
+    let short = 0;
+    let totalWeight = 0;
+    for (const q of questions) {
+      if (q.question_type === 'true_false') tf += 1;
+      else if (q.question_type === 'short_answer') short += 1;
+      else mcq += 1;
+      totalWeight += getQuestionMaxWeight({
+        question_type: q.question_type,
+        options: q.options,
+      });
+    }
+    return { total: questions.length, mcq, tf, short, totalWeight };
+  }, [questions]);
+
+  const allCollapsed = useMemo(
+    () => questions.length > 0 && questions.every((q) => Boolean(collapsedIds[q.tempId])),
+    [questions, collapsedIds],
+  );
+
+  const handleToggleCollapseAll = () => {
+    if (allCollapsed) {
+      setCollapsedIds({});
+      return;
+    }
+    const next: Record<string, boolean> = {};
+    questions.forEach((q) => {
+      next[q.tempId] = true;
+    });
+    setCollapsedIds(next);
+  };
+
+  const handleMoveQuestion = (qIdx: number, direction: -1 | 1) => {
+    const targetIdx = qIdx + direction;
+    if (targetIdx < 0 || targetIdx >= questions.length) return;
+    setQuestions((prev) => {
+      const next = [...prev];
+      [next[qIdx], next[targetIdx]] = [next[targetIdx], next[qIdx]];
+      return next;
+    });
+  };
+
+  const handleBalanceMcqAnswers = () => {
+    const { questions: balanced, counts, changedCount, mcqCount } =
+      balanceMcqAnswerPositions(questions);
+    if (mcqCount === 0) {
+      setError('Chưa có câu 4 lựa chọn (MCQ) nào để đảo đều đáp án.');
+      return;
+    }
+    setQuestions(balanced);
+    setError('');
+    setAiStatus(
+      `Đã đảo đều ${mcqCount} câu MCQ (cập nhật ${changedCount} câu) • Phân bổ A:${counts[0]} / B:${counts[1]} / C:${counts[2]} / D:${counts[3]}`,
+    );
+  };
+
+  const handleSmartPasteImport = (parsed: DraftQuestion[], mode: 'append' | 'replace') => {
+    setQuestions((prev) => (mode === 'replace' ? parsed : [...prev, ...parsed]));
+    setError('');
+    setAiStatus(`Đã nạp ${parsed.length} câu hỏi từ văn bản thô (không tốn quota AI).`);
+  };
+
+  const handleImportFromQuiz = (picked: DraftQuestion[]) => {
+    setQuestions((prev) => [...prev, ...picked]);
+    setError('');
+    setAiStatus(`Đã thêm ${picked.length} câu hỏi từ bộ đề có sẵn.`);
   };
 
   const handleDuplicateQuestion = (qIdx: number) => {
@@ -1798,57 +1885,6 @@ export const CreateQuizPage: React.FC = () => {
           </div>
         )}
 
-        <div className="min-w-0 sm:col-span-6">
-          <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">
-            Mô tả ngắn (hỗ trợ LaTeX / \ce&#123;&#125;)
-          </label>
-          <input
-            type="text"
-            list={!isEditing ? 'hnue-description-history' : undefined}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder="VD: Bám sát đề cương giữa kỳ K73..."
-            className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
-          />
-          {renderHistoryChips(history.descriptions, setDescription)}
-        </div>
-
-        <div className="min-w-0 sm:col-span-3">
-          <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">
-            Quyền chia sẻ
-          </label>
-          <select
-            value={visibility}
-            onChange={(e) => setVisibility(e.target.value as Visibility)}
-            className="w-full min-w-0 max-w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
-          >
-            <option value="public">Công khai (Cả lớp thấy)</option>
-            <option value="unlisted">Chỉ ai có link / mã đề</option>
-            <option value="private">Riêng tư (Chỉ mình tôi)</option>
-          </select>
-        </div>
-
-        <div className="flex flex-col justify-end gap-1.5 sm:col-span-3">
-          <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
-            <input
-              type="checkbox"
-              checked={shuffleQuestions}
-              onChange={(e) => setShuffleQuestions(e.target.checked)}
-              className="rounded text-indigo-600"
-            />
-            Trộn thứ tự câu hỏi khi thi
-          </label>
-          <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
-            <input
-              type="checkbox"
-              checked={shuffleOptions}
-              onChange={(e) => setShuffleOptions(e.target.checked)}
-              className="rounded text-indigo-600"
-            />
-            Đảo đáp án A/B/C/D khi thi
-          </label>
-        </div>
-
         <div className="min-w-0 border-t border-slate-100 pt-3 sm:col-span-12 dark:border-slate-800">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex flex-wrap items-center gap-2">
@@ -1880,27 +1916,100 @@ export const CreateQuizPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="mt-3 flex flex-col gap-2 border-t border-slate-100 pt-3 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800">
-            <div className="space-y-0.5">
-              <span className="block text-xs font-semibold text-slate-600 dark:text-slate-400">
-                Trạng thái form đề:
-              </span>
-              <span className="block text-[11px] text-slate-400 dark:text-slate-500">
-                Đề lưu trữ sẽ ẩn khỏi danh sách mặc định để tránh nhầm với form mới nhất (vẫn giữ nguyên lịch sử &amp; cho phép làm bài).
-              </span>
-            </div>
+          <div className="mt-3 border-t border-slate-100 pt-3 dark:border-slate-800">
             <button
               type="button"
-              onClick={() => setIsArchived((v) => !v)}
-              className={`inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-bold transition ${
-                isArchived
-                  ? 'border-amber-500 bg-amber-50 text-amber-800 shadow-xs dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-200'
-                  : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300 dark:hover:bg-slate-800'
-              }`}
+              onClick={() => setShowAdvancedOptions((v) => !v)}
+              className="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-slate-50/80 px-3.5 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-200 dark:hover:bg-slate-800"
             >
-              <Archive className="h-3.5 w-3.5" />
-              {isArchived ? 'Đang gắn mác: Đề form cũ / Lưu trữ' : 'Đề form cũ / Lưu trữ (Tắt)'}
+              <span className="inline-flex items-center gap-2">
+                <SlidersHorizontal className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
+                Tùy chọn nâng cao (Mô tả, Quyền chia sẻ, Trộn đề, Lưu trữ)
+              </span>
+              {showAdvancedOptions ? (
+                <ChevronUp className="h-4 w-4 text-slate-400" />
+              ) : (
+                <ChevronDown className="h-4 w-4 text-slate-400" />
+              )}
             </button>
+
+            {showAdvancedOptions && (
+              <div className="mt-3 grid gap-4 rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4 sm:grid-cols-12 dark:border-slate-800 dark:bg-slate-950/40">
+                <div className="min-w-0 sm:col-span-6">
+                  <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">
+                    Mô tả ngắn (hỗ trợ LaTeX / \ce&#123;&#125;)
+                  </label>
+                  <input
+                    type="text"
+                    list={!isEditing ? 'hnue-description-history' : undefined}
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder="VD: Bám sát đề cương giữa kỳ K73..."
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  />
+                  {renderHistoryChips(history.descriptions, setDescription)}
+                </div>
+
+                <div className="min-w-0 sm:col-span-3">
+                  <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">
+                    Quyền chia sẻ
+                  </label>
+                  <select
+                    value={visibility}
+                    onChange={(e) => setVisibility(e.target.value as Visibility)}
+                    className="w-full min-w-0 max-w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  >
+                    <option value="public">Công khai (Cả lớp thấy)</option>
+                    <option value="unlisted">Chỉ ai có link / mã đề</option>
+                    <option value="private">Riêng tư (Chỉ mình tôi)</option>
+                  </select>
+                </div>
+
+                <div className="flex flex-col justify-end gap-1.5 sm:col-span-3">
+                  <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+                    <input
+                      type="checkbox"
+                      checked={shuffleQuestions}
+                      onChange={(e) => setShuffleQuestions(e.target.checked)}
+                      className="rounded text-indigo-600"
+                    />
+                    Trộn thứ tự câu hỏi khi thi
+                  </label>
+                  <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+                    <input
+                      type="checkbox"
+                      checked={shuffleOptions}
+                      onChange={(e) => setShuffleOptions(e.target.checked)}
+                      className="rounded text-indigo-600"
+                    />
+                    Đảo đáp án A/B/C/D khi thi
+                  </label>
+                </div>
+
+                <div className="flex flex-col gap-2 border-t border-slate-200/80 pt-3 sm:col-span-12 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800">
+                  <div className="space-y-0.5">
+                    <span className="block text-xs font-semibold text-slate-600 dark:text-slate-400">
+                      Trạng thái form đề:
+                    </span>
+                    <span className="block text-[11px] text-slate-400 dark:text-slate-500">
+                      Đề lưu trữ sẽ ẩn khỏi danh sách mặc định để tránh nhầm với form mới nhất (vẫn giữ nguyên lịch sử &amp; cho phép làm bài).
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsArchived((v) => !v)}
+                    className={`inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-bold transition ${
+                      isArchived
+                        ? 'border-amber-500 bg-amber-50 text-amber-800 shadow-xs dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-200'
+                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <Archive className="h-3.5 w-3.5" />
+                    {isArchived ? 'Đang gắn mác: Đề form cũ / Lưu trữ' : 'Đề form cũ / Lưu trữ (Tắt)'}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -1924,6 +2033,73 @@ export const CreateQuizPage: React.FC = () => {
           </datalist>
         </>
       )}
+
+      {/* Khối 2 — Nạp câu hỏi nhanh */}
+      <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
+        <span className="mr-1 text-xs font-extrabold text-slate-500 dark:text-slate-400">
+          Nạp câu hỏi nhanh:
+        </span>
+        {!isEditing && (
+          <button
+            type="button"
+            onClick={() => setActiveTab('ai')}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+              activeTab === 'ai'
+                ? 'bg-indigo-600 text-white shadow-xs'
+                : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200'
+            }`}
+          >
+            <Wand2 className="h-3.5 w-3.5" /> AI từ tài liệu
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => setShowSmartPaste(true)}
+          className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700 transition hover:bg-emerald-100 dark:border-emerald-800/70 dark:bg-emerald-950/40 dark:text-emerald-300"
+        >
+          <ClipboardPaste className="h-3.5 w-3.5" /> Dán đề thô
+        </button>
+        {!isEditing && (
+          <button
+            type="button"
+            onClick={() => setActiveTab('prompt')}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+              activeTab === 'prompt'
+                ? 'bg-indigo-600 text-white shadow-xs'
+                : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200'
+            }`}
+          >
+            Prompt / JSON
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => setShowImportFromQuiz(true)}
+          className="inline-flex items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-bold text-sky-700 transition hover:bg-sky-100 dark:border-sky-800/70 dark:bg-sky-950/40 dark:text-sky-300"
+        >
+          <FolderInput className="h-3.5 w-3.5" /> Lấy từ đề cũ
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            if (!isEditing) setActiveTab('manual');
+            if (questions.length === 0) addBlankQuestion('mcq');
+            requestAnimationFrame(() => {
+              document.getElementById('quiz-question-toolbar')?.scrollIntoView({
+                behavior: 'smooth',
+                block: 'start',
+              });
+            });
+          }}
+          className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+            !isEditing && activeTab === 'manual'
+              ? 'bg-indigo-600 text-white shadow-xs'
+              : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200'
+          }`}
+        >
+          <Plus className="h-3.5 w-3.5" /> Soạn tay
+        </button>
+      </div>
 
       {/* Mode Tabs */}
       {!isEditing && (
@@ -1994,28 +2170,105 @@ export const CreateQuizPage: React.FC = () => {
         </div>
       )}
 
-      {/* Question Review & Editor List */}
+      {/* Khối 3 — Sticky Toolbar & Danh sách câu hỏi */}
       <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">
-            Danh sách câu hỏi ({questions.length} câu)
-          </h2>
-          <div className="flex flex-wrap gap-2">
+        <div
+          id="quiz-question-toolbar"
+          className="sticky top-16 z-20 space-y-2.5 rounded-2xl border border-slate-200/90 bg-white/95 p-3.5 shadow-sm backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0">
+              <h2 className="text-base font-extrabold text-slate-900 sm:text-lg dark:text-white">
+                Danh sách câu hỏi ({questionSummary.total} câu)
+              </h2>
+              <p className="mt-0.5 text-xs font-medium text-slate-500 dark:text-slate-400">
+                {questionSummary.mcq} MCQ • {questionSummary.tf} Đ/S • {questionSummary.short} TLN • Tổng trọng số:{' '}
+                <strong className="text-indigo-600 dark:text-indigo-400">
+                  {questionSummary.totalWeight}
+                </strong>
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={questions.length === 0}
+                onClick={handleToggleCollapseAll}
+                className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+              >
+                {allCollapsed ? (
+                  <ChevronDown className="h-3.5 w-3.5" />
+                ) : (
+                  <ChevronUp className="h-3.5 w-3.5" />
+                )}
+                {allCollapsed ? 'Mở rộng tất cả' : 'Thu gọn tất cả'}
+              </button>
+              <button
+                type="button"
+                disabled={questionSummary.mcq === 0}
+                onClick={handleBalanceMcqAnswers}
+                title="Xáo trộn 4 lựa chọn để tỷ lệ đáp án A, B, C, D đồng đều"
+                className="inline-flex items-center gap-1 rounded-xl border border-violet-200 bg-violet-50 px-3 py-1.5 text-xs font-bold text-violet-700 hover:bg-violet-100 disabled:opacity-50 dark:border-violet-800/70 dark:bg-violet-950/40 dark:text-violet-300"
+              >
+                <Shuffle className="h-3.5 w-3.5" /> Đảo đều A/B/C/D
+              </button>
+              <button
+                type="button"
+                disabled={questions.length === 0}
+                onClick={handleRunQuizLint}
+                className="inline-flex items-center gap-1 rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800 hover:bg-amber-100 disabled:opacity-50 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-300"
+              >
+                <ShieldAlert className="h-3.5 w-3.5" /> Kiểm tra lỗi
+              </button>
+              <button
+                type="button"
+                disabled={questions.length === 0}
+                onClick={() => setShowQuizPreview(true)}
+                className="inline-flex items-center gap-1 rounded-xl border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-bold text-sky-700 hover:bg-sky-100 disabled:opacity-50 dark:border-sky-800/70 dark:bg-sky-950/40 dark:text-sky-300"
+              >
+                <Eye className="h-3.5 w-3.5" /> Xem trước đề
+              </button>
+              <button
+                type="button"
+                disabled={saving || questions.length === 0}
+                onClick={handleSaveQuiz}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-1.5 text-xs font-bold text-white shadow-md hover:bg-indigo-700 disabled:opacity-50"
+              >
+                <Save className="h-3.5 w-3.5" />
+                {saving ? 'Đang lưu...' : isEditing ? 'Cập nhật bộ đề' : 'Lưu / Xuất bản'}
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2 dark:border-slate-800">
             <button
               type="button"
-              disabled={questions.length === 0}
-              onClick={handleRunQuizLint}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-bold text-amber-800 hover:bg-amber-100 disabled:opacity-50 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-300 dark:hover:bg-amber-950/70"
+              onClick={() => addBlankQuestion('mcq')}
+              className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
             >
-              <ShieldAlert className="h-4 w-4" /> Kiểm tra lỗi đề
+              <Plus className="h-3.5 w-3.5" /> Câu 4 lựa chọn
+            </button>
+            <button
+              type="button"
+              onClick={() => addBlankQuestion('true_false')}
+              className="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300"
+            >
+              <Plus className="h-3.5 w-3.5" /> Câu Đúng/Sai
+            </button>
+            <button
+              type="button"
+              onClick={() => addBlankQuestion('short_answer')}
+              className="inline-flex items-center gap-1 rounded-xl border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-bold text-sky-700 hover:bg-sky-100 dark:border-sky-800 dark:bg-sky-950/50 dark:text-sky-300"
+            >
+              <Plus className="h-3.5 w-3.5" /> Câu Trả lời ngắn
             </button>
             <button
               type="button"
               onClick={handleToggleBulkJsonEditor}
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition ${
+              className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1 text-[11px] font-bold transition ${
                 showBulkJsonEditor
                   ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
-                  : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
               }`}
             >
               <span className="font-mono font-extrabold">{'{ }'}</span> Sửa JSON toàn bộ
@@ -2024,39 +2277,9 @@ export const CreateQuizPage: React.FC = () => {
               type="button"
               disabled={questions.length === 0}
               onClick={handleExportJson}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+              className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
             >
-              <Download className="h-4 w-4" /> Tải đề .json
-            </button>
-            <button
-              type="button"
-              onClick={() => addBlankQuestion('mcq')}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
-            >
-              <Plus className="h-4 w-4" /> Thêm câu 4 lựa chọn
-            </button>
-            <button
-              type="button"
-              onClick={() => addBlankQuestion('true_false')}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300 dark:hover:bg-emerald-950"
-            >
-              <Plus className="h-4 w-4" /> Thêm câu Đúng/Sai
-            </button>
-            <button
-              type="button"
-              onClick={() => addBlankQuestion('short_answer')}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-sky-300 bg-sky-50 px-3.5 py-2 text-xs font-bold text-sky-700 hover:bg-sky-100 dark:border-sky-800 dark:bg-sky-950/50 dark:text-sky-300 dark:hover:bg-sky-950"
-            >
-              <Plus className="h-4 w-4" /> Thêm câu Trả lời ngắn
-            </button>
-            <button
-              type="button"
-              disabled={saving || questions.length === 0}
-              onClick={handleSaveQuiz}
-              className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2 text-xs font-bold text-white shadow-md hover:bg-indigo-700 disabled:opacity-50"
-            >
-              <Save className="h-4 w-4" />
-              {saving ? 'Đang lưu bộ đề...' : isEditing ? 'Cập nhật bộ đề' : 'Xuất bản bộ đề'}
+              <Download className="h-3.5 w-3.5" /> Tải .json
             </button>
           </div>
         </div>
@@ -2143,6 +2366,9 @@ export const CreateQuizPage: React.FC = () => {
             qIdx={qIdx}
             prevPassage={qIdx > 0 ? questions[qIdx - 1]?.passage : undefined}
             isPreview={Boolean(previewIdx[q.tempId])}
+            isCollapsed={Boolean(collapsedIds[q.tempId])}
+            canMoveUp={qIdx > 0}
+            canMoveDown={qIdx < questions.length - 1}
             isEditingSingleJson={questionJsonDrafts[q.tempId] !== undefined}
             singleJsonDraft={questionJsonDrafts[q.tempId] ?? ''}
             singleJsonError={questionJsonErrors[q.tempId]}
@@ -2159,6 +2385,11 @@ export const CreateQuizPage: React.FC = () => {
             onTogglePreview={(tempId) =>
               setPreviewIdx((prev) => ({ ...prev, [tempId]: !prev[tempId] }))
             }
+            onToggleCollapse={(tempId) =>
+              setCollapsedIds((prev) => ({ ...prev, [tempId]: !prev[tempId] }))
+            }
+            onMoveUp={(idx) => handleMoveQuestion(idx, -1)}
+            onMoveDown={(idx) => handleMoveQuestion(idx, 1)}
             onDuplicate={handleDuplicateQuestion}
             onDelete={(idx) => setQuestions((prev) => prev.filter((_, i) => i !== idx))}
             onToggleSingleJson={handleToggleSingleQuestionJson}
@@ -2177,6 +2408,31 @@ export const CreateQuizPage: React.FC = () => {
           />
         ))}
       </div>
+
+      <SmartPasteModal
+        open={showSmartPaste}
+        existingCount={questions.length}
+        onClose={() => setShowSmartPaste(false)}
+        onImport={handleSmartPasteImport}
+      />
+
+      <ImportFromQuizModal
+        open={showImportFromQuiz}
+        currentQuizId={quizId}
+        userId={user?.id}
+        onClose={() => setShowImportFromQuiz(false)}
+        onImportQuestions={handleImportFromQuiz}
+      />
+
+      <QuizPreviewModal
+        open={showQuizPreview}
+        title={title}
+        courseName={selectedCourse?.name}
+        timeLimit={timeLimit}
+        questions={questions}
+        isEducationPsychCourse={isEducationPsychCourse}
+        onClose={() => setShowQuizPreview(false)}
+      />
     </div>
   );
 };

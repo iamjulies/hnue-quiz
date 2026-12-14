@@ -1,8 +1,12 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import {
   AlertCircle,
+  ArrowDown,
+  ArrowUp,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   ClipboardCopy,
   Copy,
   Eye,
@@ -28,6 +32,9 @@ interface QuestionEditorCardProps {
   qIdx: number;
   prevPassage?: string;
   isPreview: boolean;
+  isCollapsed?: boolean;
+  canMoveUp?: boolean;
+  canMoveDown?: boolean;
   isEditingSingleJson: boolean;
   singleJsonDraft: string;
   singleJsonError?: string;
@@ -42,6 +49,9 @@ interface QuestionEditorCardProps {
   onAddShortAnswerVariant: (qIdx: number) => void;
   onRemoveShortAnswerVariant: (qIdx: number, ansIdx: number) => void;
   onTogglePreview: (tempId: string) => void;
+  onToggleCollapse?: (tempId: string) => void;
+  onMoveUp?: (qIdx: number) => void;
+  onMoveDown?: (qIdx: number) => void;
   onDuplicate: (qIdx: number) => void;
   onDelete: (qIdx: number) => void;
   onToggleSingleJson: (q: DraftQuestion) => void;
@@ -50,11 +60,32 @@ interface QuestionEditorCardProps {
   onApplySingleJson: (qIdx: number, tempId: string) => void;
 }
 
+const QUICK_MATH_SNIPPETS: { label: string; insert: string; cursorOffset?: number; title: string }[] = [
+  { label: '$...$', insert: '$$', cursorOffset: 1, title: 'Cặp dấu toán học inline $...$' },
+  { label: '\\frac{}{}', insert: '\\frac{}{}', cursorOffset: 6, title: 'Phân số' },
+  { label: '\\ce{}', insert: '\\ce{}', cursorOffset: 4, title: 'Công thức hóa học' },
+  { label: '^{}', insert: '^{}', cursorOffset: 2, title: 'Số mũ / điện tích' },
+  { label: '_{}', insert: '_{}', cursorOffset: 2, title: 'Chỉ số dưới' },
+  { label: '\\sqrt{}', insert: '\\sqrt{}', cursorOffset: 6, title: 'Căn bậc hai' },
+  { label: '\\rightarrow', insert: '\\rightarrow ', cursorOffset: 12, title: 'Mũi tên phản ứng / suy ra' },
+  { label: '^{\\circ}', insert: '^{\\circ}', cursorOffset: 8, title: 'Độ (°)' },
+];
+
+type FocusedField =
+  | { kind: 'passage'; el: HTMLTextAreaElement }
+  | { kind: 'content'; el: HTMLTextAreaElement }
+  | { kind: 'explanation'; el: HTMLTextAreaElement }
+  | { kind: 'option'; index: number; el: HTMLInputElement }
+  | { kind: 'short'; index: number; el: HTMLInputElement };
+
 export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
   q,
   qIdx,
   prevPassage,
   isPreview,
+  isCollapsed = false,
+  canMoveUp = false,
+  canMoveDown = false,
   isEditingSingleJson,
   singleJsonDraft,
   singleJsonError,
@@ -69,6 +100,9 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
   onAddShortAnswerVariant,
   onRemoveShortAnswerVariant,
   onTogglePreview,
+  onToggleCollapse,
+  onMoveUp,
+  onMoveDown,
   onDuplicate,
   onDelete,
   onToggleSingleJson,
@@ -76,6 +110,8 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
   onCopySingleJson,
   onApplySingleJson,
 }) => {
+  const activeFieldRef = useRef<FocusedField | null>(null);
+  const contentTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const isTf = q.question_type === 'true_false';
   const isShort = q.question_type === 'short_answer';
   const tfAns = getNormalizedTrueFalseAnswers({
@@ -84,6 +120,122 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
   });
   const shortAnsList =
     Array.isArray(q.short_answers) && q.short_answers.length > 0 ? q.short_answers : [''];
+
+  const difficultyLabel =
+    q.difficulty === 'easy' ? 'Dễ' : q.difficulty === 'hard' ? 'Khó' : 'TB';
+  const typeShortLabel = isTf
+    ? `Đúng/Sai ${q.options.length} ý`
+    : isShort
+      ? 'Trả lời ngắn'
+      : 'MCQ';
+
+  const handleInsertSnippet = (insert: string, cursorOffset?: number) => {
+    const target =
+      activeFieldRef.current ??
+      (contentTextareaRef.current
+        ? { kind: 'content' as const, el: contentTextareaRef.current }
+        : null);
+    if (!target) return;
+
+    const { el } = target;
+    const currentValue = el.value ?? '';
+    const start = el.selectionStart ?? currentValue.length;
+    const end = el.selectionEnd ?? start;
+    const nextValue = currentValue.slice(0, start) + insert + currentValue.slice(end);
+    const nextCursor = start + (cursorOffset ?? insert.length);
+
+    if (target.kind === 'passage') {
+      onUpdateQuestion(qIdx, { passage: nextValue });
+    } else if (target.kind === 'content') {
+      onUpdateQuestion(qIdx, { content: nextValue });
+    } else if (target.kind === 'explanation') {
+      onUpdateQuestion(qIdx, { explanation: nextValue });
+    } else if (target.kind === 'option') {
+      onUpdateOption(qIdx, target.index, nextValue);
+    } else if (target.kind === 'short') {
+      onUpdateShortAnswerItem(qIdx, target.index, nextValue);
+    }
+
+    requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(nextCursor, nextCursor);
+    });
+  };
+
+  if (isCollapsed && !isEditingSingleJson) {
+    return (
+      <div
+        id={`draft-q-${q.tempId}`}
+        className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-3 transition hover:border-indigo-300 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-indigo-800"
+      >
+        <button
+          type="button"
+          onClick={() => onToggleCollapse?.(q.tempId)}
+          className="flex min-w-0 flex-1 items-center gap-2 text-left"
+        >
+          <span className="shrink-0 rounded-lg bg-indigo-50 px-2 py-0.5 text-xs font-extrabold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+            Câu {qIdx + 1}
+          </span>
+          <span className="shrink-0 rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+            {typeShortLabel} • {difficultyLabel}
+          </span>
+          <span className="min-w-0 truncate text-xs font-medium text-slate-700 dark:text-slate-200">
+            {q.content?.trim() || '(Chưa nhập nội dung câu hỏi)'}
+          </span>
+        </button>
+
+        <div className="flex shrink-0 items-center gap-1">
+          {onMoveUp && (
+            <button
+              type="button"
+              disabled={!canMoveUp}
+              onClick={() => onMoveUp(qIdx)}
+              title="Di chuyển lên"
+              className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-35 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              <ArrowUp className="h-3.5 w-3.5" />
+            </button>
+          )}
+          {onMoveDown && (
+            <button
+              type="button"
+              disabled={!canMoveDown}
+              onClick={() => onMoveDown(qIdx)}
+              title="Di chuyển xuống"
+              className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-35 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              <ArrowDown className="h-3.5 w-3.5" />
+            </button>
+          )}
+          {onToggleCollapse && (
+            <button
+              type="button"
+              onClick={() => onToggleCollapse(q.tempId)}
+              className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-300"
+            >
+              <ChevronDown className="h-3.5 w-3.5" /> Mở sửa
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => onDuplicate(qIdx)}
+            title="Nhân bản câu này xuống dưới"
+            className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+          >
+            <Copy className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => onDelete(qIdx)}
+            title="Xóa câu này"
+            className="rounded-lg p-1.5 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -162,6 +314,39 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
             <Eye className="h-3.5 w-3.5" />
             {isPreview ? 'Sửa text' : 'Xem LaTeX'}
           </button>
+          {onMoveUp && (
+            <button
+              type="button"
+              disabled={!canMoveUp}
+              onClick={() => onMoveUp(qIdx)}
+              title="Di chuyển lên"
+              className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-35 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              <ArrowUp className="h-3.5 w-3.5" />
+            </button>
+          )}
+          {onMoveDown && (
+            <button
+              type="button"
+              disabled={!canMoveDown}
+              onClick={() => onMoveDown(qIdx)}
+              title="Di chuyển xuống"
+              className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-35 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              <ArrowDown className="h-3.5 w-3.5" />
+            </button>
+          )}
+          {onToggleCollapse && (
+            <button
+              type="button"
+              onClick={() => onToggleCollapse(q.tempId)}
+              title="Thu gọn câu này"
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              <ChevronUp className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Thu gọn</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => onDuplicate(qIdx)}
@@ -309,6 +494,24 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
         </div>
       ) : (
         <>
+          <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200/80 bg-slate-50/80 px-2.5 py-1.5 dark:border-slate-800 dark:bg-slate-950/70">
+            <span className="mr-1 text-[10px] font-bold tracking-wide text-slate-400 uppercase">
+              Chèn nhanh:
+            </span>
+            {QUICK_MATH_SNIPPETS.map((item) => (
+              <button
+                key={item.label}
+                type="button"
+                title={item.title}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => handleInsertSnippet(item.insert, item.cursorOffset)}
+                className="rounded-md border border-slate-200 bg-white px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-indigo-700 dark:hover:bg-indigo-950/60"
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label className="text-xs font-semibold text-slate-600 dark:text-slate-400">
@@ -327,6 +530,9 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
             <textarea
               rows={q.passage?.trim() ? 4 : 2}
               value={q.passage || ''}
+              onFocus={(e) => {
+                activeFieldRef.current = { kind: 'passage', el: e.currentTarget };
+              }}
               onChange={(e) => onUpdateQuestion(qIdx, { passage: e.target.value })}
               placeholder="Dán đoạn văn đọc hiểu hoặc bài điền từ (1), (2), (3)... nếu câu này thuộc nhóm câu hỏi đọc hiểu..."
               className="w-full rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-xs text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
@@ -334,8 +540,12 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
           </div>
 
           <textarea
+            ref={contentTextareaRef}
             rows={2}
             value={q.content}
+            onFocus={(e) => {
+              activeFieldRef.current = { kind: 'content', el: e.currentTarget };
+            }}
             onChange={(e) => onUpdateQuestion(qIdx, { content: e.target.value })}
             placeholder="Nội dung câu hỏi (VD: Cho $\ce{H2SO4}$ tác dụng với... hoặc Question (1)...)"
             className="w-full rounded-xl border border-slate-300 bg-slate-50 p-2.5 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
@@ -366,6 +576,9 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
                     <input
                       type="text"
                       value={ansVal}
+                      onFocus={(e) => {
+                        activeFieldRef.current = { kind: 'short', index: ansIdx, el: e.currentTarget };
+                      }}
                       onChange={(e) => onUpdateShortAnswerItem(qIdx, ansIdx, e.target.value)}
                       placeholder={
                         ansIdx === 0
@@ -401,6 +614,9 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
                     <input
                       type="text"
                       value={opt}
+                      onFocus={(e) => {
+                        activeFieldRef.current = { kind: 'option', index: oIdx, el: e.currentTarget };
+                      }}
                       onChange={(e) => onUpdateOption(qIdx, oIdx, e.target.value)}
                       placeholder={`Mệnh đề ${subLbl})...`}
                       className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:focus:bg-slate-950"
@@ -475,6 +691,9 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
                   <input
                     type="text"
                     value={opt}
+                    onFocus={(e) => {
+                      activeFieldRef.current = { kind: 'option', index: oIdx, el: e.currentTarget };
+                    }}
                     onChange={(e) => onUpdateOption(qIdx, oIdx, e.target.value)}
                     placeholder={`Phương án ${String.fromCharCode(65 + oIdx)}`}
                     className={`min-w-0 flex-1 rounded-xl border px-3 py-1.5 text-xs outline-none ${
@@ -491,6 +710,9 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
           <textarea
             rows={2}
             value={q.explanation}
+            onFocus={(e) => {
+              activeFieldRef.current = { kind: 'explanation', el: e.currentTarget };
+            }}
             onChange={(e) => onUpdateQuestion(qIdx, { explanation: e.target.value })}
             placeholder={
               isTf

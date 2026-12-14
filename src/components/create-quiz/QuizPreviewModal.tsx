@@ -1,0 +1,252 @@
+import React, { useMemo, useState } from 'react';
+import { Clock, Eye, EyeOff, FileCheck2, X } from 'lucide-react';
+import {
+  computePartScalePointsFromQuestions,
+  formatPoints,
+  getNormalizedShortAnswers,
+  getNormalizedTrueFalseAnswers,
+  getTrueFalseSubLabel,
+  orderQuestionsByPartAndShuffle,
+} from '../../lib/scoring';
+import type { DraftQuestion } from '../../types/database';
+import { MathChemRenderer } from '../MathChemRenderer';
+
+interface QuizPreviewModalProps {
+  open: boolean;
+  title: string;
+  courseName?: string;
+  timeLimit: number;
+  questions: DraftQuestion[];
+  isEducationPsychCourse?: boolean;
+  onClose: () => void;
+}
+
+export const QuizPreviewModal: React.FC<QuizPreviewModalProps> = ({
+  open,
+  title,
+  courseName,
+  timeLimit,
+  questions,
+  isEducationPsychCourse,
+  onClose,
+}) => {
+  const [showAnswers, setShowAnswers] = useState(true);
+
+  const orderedQuestions = useMemo(
+    () => orderQuestionsByPartAndShuffle(questions, false),
+    [questions],
+  );
+
+  const partPoints = useMemo(
+    () => computePartScalePointsFromQuestions(orderedQuestions),
+    [orderedQuestions],
+  );
+
+  const mcqQuestions = useMemo(
+    () => orderedQuestions.filter((q) => q.question_type !== 'true_false' && q.question_type !== 'short_answer'),
+    [orderedQuestions],
+  );
+  const tfQuestions = useMemo(
+    () => orderedQuestions.filter((q) => q.question_type === 'true_false'),
+    [orderedQuestions],
+  );
+  const shortQuestions = useMemo(
+    () => orderedQuestions.filter((q) => q.question_type === 'short_answer'),
+    [orderedQuestions],
+  );
+
+  if (!open) return null;
+
+  const renderQuestionList = (list: DraftQuestion[], startNumber: number) =>
+    list.map((q, idx) => {
+      const qNum = startNumber + idx;
+      const isTf = q.question_type === 'true_false';
+      const isShort = q.question_type === 'short_answer';
+      const tfAns = getNormalizedTrueFalseAnswers({
+        tf_answers: q.tf_answers,
+        options: q.options,
+      });
+      const shortAns = getNormalizedShortAnswers({
+        short_answers: q.short_answers,
+      });
+
+      return (
+        <div
+          key={q.tempId}
+          className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"
+        >
+          {q.passage?.trim() && (
+            <div className="rounded-xl border border-indigo-200/70 bg-indigo-50/40 p-3 text-xs leading-relaxed text-slate-700 dark:border-indigo-900/50 dark:bg-indigo-950/20 dark:text-slate-200">
+              <MathChemRenderer content={q.passage} />
+            </div>
+          )}
+
+          <div className="text-sm leading-relaxed font-semibold text-slate-900 dark:text-white">
+            <span className="mr-1.5 font-extrabold text-indigo-600 dark:text-indigo-400">
+              Câu {qNum}.
+            </span>
+            <MathChemRenderer content={q.content || '(Chưa nhập nội dung)'} inline />
+          </div>
+
+          {isShort ? (
+            <div className="rounded-xl border border-sky-200 bg-sky-50/60 px-3.5 py-2.5 text-xs dark:border-sky-800/60 dark:bg-sky-950/30">
+              <span className="font-semibold text-slate-600 dark:text-slate-300">
+                Ô điền đáp án:{' '}
+              </span>
+              <span className="font-mono font-extrabold text-sky-700 dark:text-sky-300">
+                {showAnswers
+                  ? shortAns.filter(Boolean).join(' • ') || '(chưa nhập đáp án)'
+                  : '[ ____ ]'}
+              </span>
+            </div>
+          ) : isTf ? (
+            <div className="space-y-1.5">
+              {q.options.map((opt, oIdx) => {
+                const isTrue = tfAns[oIdx];
+                return (
+                  <div
+                    key={oIdx}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-2 text-xs dark:border-slate-800 dark:bg-slate-950/60"
+                  >
+                    <div className="min-w-0 flex-1 leading-relaxed">
+                      <strong className="mr-1.5">{getTrueFalseSubLabel(oIdx)})</strong>
+                      <MathChemRenderer content={opt} inline />
+                    </div>
+                    {showAnswers && (
+                      <span
+                        className={`shrink-0 rounded-lg px-2 py-0.5 text-[11px] font-extrabold ${
+                          isTrue
+                            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                            : 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
+                        }`}
+                      >
+                        {isTrue ? 'Đúng' : 'Sai'}
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="grid gap-2 sm:grid-cols-2">
+              {q.options.map((opt, oIdx) => {
+                const isCorrect = showAnswers && q.correct_index === oIdx;
+                return (
+                  <div
+                    key={oIdx}
+                    className={`rounded-xl border px-3 py-2 text-xs leading-relaxed ${
+                      isCorrect
+                        ? 'border-emerald-500 bg-emerald-50/70 font-semibold text-emerald-950 dark:border-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-100'
+                        : 'border-slate-200 bg-slate-50/50 text-slate-700 dark:border-slate-800 dark:bg-slate-950/50 dark:text-slate-200'
+                    }`}
+                  >
+                    <strong className="mr-1.5">{String.fromCharCode(65 + oIdx)}.</strong>
+                    <MathChemRenderer content={opt} inline />
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {showAnswers && q.explanation?.trim() && (
+            <div className="border-t border-slate-100 pt-2 text-xs leading-relaxed text-slate-600 dark:border-slate-800 dark:text-slate-300">
+              <strong className="text-slate-800 dark:text-slate-200">Giải thích: </strong>
+              <MathChemRenderer content={q.explanation} inline />
+            </div>
+          )}
+        </div>
+      );
+    });
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-xs">
+      <div className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-slate-200 bg-slate-50 shadow-2xl dark:border-slate-800 dark:bg-slate-950">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-5 py-4 dark:border-slate-800 dark:bg-slate-900">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <FileCheck2 className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />
+              <h3 className="truncate text-base font-extrabold text-slate-900 dark:text-white">
+                {title.trim() || 'Xem trước bộ đề hoàn chỉnh'}
+              </h3>
+            </div>
+            <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
+              {courseName && <span>{courseName}</span>}
+              <span className="inline-flex items-center gap-1">
+                <Clock className="h-3.5 w-3.5" /> {timeLimit} phút
+              </span>
+              <span>Tổng {orderedQuestions.length} câu</span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowAnswers((v) => !v)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+            >
+              {showAnswers ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+              {showAnswers ? 'Ẩn đáp án' : 'Hiện đáp án'}
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-xl p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+        </div>
+
+        <div className="flex-1 space-y-6 overflow-y-auto p-5">
+          {orderedQuestions.length === 0 ? (
+            <p className="py-12 text-center text-sm text-slate-400">
+              Chưa có câu hỏi nào để xem trước.
+            </p>
+          ) : (
+            <>
+              {mcqQuestions.length > 0 && (
+                <section className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-indigo-50 px-3.5 py-2 text-xs font-extrabold text-indigo-900 dark:bg-indigo-950/50 dark:text-indigo-200">
+                    <span>PHẦN I. Câu trắc nghiệm nhiều phương án lựa chọn ({mcqQuestions.length} câu)</span>
+                    <span>{formatPoints(partPoints.part1Points)} điểm</span>
+                  </div>
+                  <div className="space-y-3">{renderQuestionList(mcqQuestions, 1)}</div>
+                </section>
+              )}
+
+              {tfQuestions.length > 0 && (
+                <section className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-emerald-50 px-3.5 py-2 text-xs font-extrabold text-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200">
+                    <span>
+                      PHẦN II. Câu trắc nghiệm đúng sai ({tfQuestions.length} câu
+                      {isEducationPsychCourse ? ' • chấm tuyến tính theo từng ý' : ''})
+                    </span>
+                    <span>{formatPoints(partPoints.part2Points)} điểm</span>
+                  </div>
+                  <div className="space-y-3">
+                    {renderQuestionList(tfQuestions, mcqQuestions.length + 1)}
+                  </div>
+                </section>
+              )}
+
+              {shortQuestions.length > 0 && (
+                <section className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-sky-50 px-3.5 py-2 text-xs font-extrabold text-sky-900 dark:bg-sky-950/50 dark:text-sky-200">
+                    <span>PHẦN III. Câu trắc nghiệm trả lời ngắn ({shortQuestions.length} câu)</span>
+                    <span>{formatPoints(partPoints.part3Points)} điểm</span>
+                  </div>
+                  <div className="space-y-3">
+                    {renderQuestionList(
+                      shortQuestions,
+                      mcqQuestions.length + tfQuestions.length + 1,
+                    )}
+                  </div>
+                </section>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
