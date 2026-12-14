@@ -4,11 +4,15 @@ import {
   Check,
   CheckCircle2,
   ExternalLink,
+  Heart,
   KeyRound,
+  Moon,
   Move,
+  Palette,
   RotateCcw,
   RotateCw,
   Save,
+  Sun,
   Trash2,
   Upload,
   User,
@@ -25,6 +29,7 @@ import { useAuth } from '../lib/auth';
 import { invalidateCache } from '../lib/cache';
 import { validateDisplayName } from '../lib/profile';
 import { supabase } from '../lib/supabase';
+import { useTheme, type Theme } from '../lib/theme';
 import { FacultySelect } from './FacultySelect';
 import { SchoolSelect } from './SchoolSelect';
 import {
@@ -52,6 +57,7 @@ interface AvatarCropSession {
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) => {
   const { user, profile, refreshProfile } = useAuth();
+  const { theme, setTheme } = useTheme();
   const [apiKey, setApiKey] = useState('');
   const [fullName, setFullName] = useState('');
   const [fullNameError, setFullNameError] = useState<string | null>(null);
@@ -521,6 +527,72 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
               </div>
             </div>
           )}
+
+          <div className="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-950/50">
+            <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
+              <Palette className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+              Giao diện hiển thị
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              {(
+                [
+                  {
+                    id: 'light' as Theme,
+                    label: 'Sáng',
+                    Icon: Sun,
+                    iconCls: 'text-amber-500',
+                    dots: ['#ffffff', '#4f46e5'],
+                  },
+                  {
+                    id: 'dark' as Theme,
+                    label: 'Tối',
+                    Icon: Moon,
+                    iconCls: 'text-indigo-400',
+                    dots: ['#0f172a', '#6366f1'],
+                  },
+                  {
+                    id: 'girl_in_love' as Theme,
+                    label: 'A Girl So In Love',
+                    Icon: Heart,
+                    iconCls: 'fill-pink-500 text-pink-500',
+                    dots: ['#ec4899', '#60a5fa'],
+                  },
+                ]
+              ).map((opt) => {
+                const active = theme === opt.id;
+                const Icon = opt.Icon;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setTheme(opt.id)}
+                    className={`flex flex-col items-start gap-1.5 rounded-xl border p-2.5 text-left transition ${
+                      active
+                        ? 'border-indigo-500 bg-indigo-50/70 ring-1 ring-indigo-500 dark:bg-indigo-950/50'
+                        : 'border-slate-200 bg-white hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <div className="flex w-full items-center justify-between gap-1">
+                      <Icon className={`h-4 w-4 shrink-0 ${opt.iconCls}`} />
+                      <span className="flex items-center gap-1">
+                        <span
+                          className="h-2.5 w-2.5 rounded-full border border-slate-300 dark:border-slate-600"
+                          style={{ backgroundColor: opt.dots[0] }}
+                        />
+                        <span
+                          className="h-2.5 w-2.5 rounded-full border border-slate-300 dark:border-slate-600"
+                          style={{ backgroundColor: opt.dots[1] }}
+                        />
+                      </span>
+                    </div>
+                    <span className="text-[11px] leading-tight font-bold text-slate-800 dark:text-slate-100">
+                      {opt.label}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
           <div className="space-y-2.5 rounded-xl border border-indigo-200/70 bg-indigo-50/50 p-4 dark:border-indigo-900/50 dark:bg-indigo-950/20">
             <div className="flex items-center justify-between">

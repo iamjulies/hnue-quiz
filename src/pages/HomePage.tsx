@@ -5,6 +5,7 @@ import {
   Beaker,
   BookOpen,
   Clock,
+  Heart,
   Moon,
   Search,
   Sparkles,
@@ -16,6 +17,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
+import { useTheme } from '../lib/theme';
 import { getCached, loadSWR } from '../lib/cache';
 import {
   BOOKMARKS_CHANGED_EVENT,
@@ -53,6 +55,8 @@ const HOME_QUIZZES_CACHE_KEY = 'quizzes:home:v3';
 
 export const HomePage: React.FC = () => {
   const { user, profile } = useAuth();
+  const { theme } = useTheme();
+  const isLoveTheme = theme === 'girl_in_love';
   const progressCacheKey = getUserQuizProgressCacheKey(user?.id);
   const initialCoursesCache = getCached<Course[]>(COURSES_CACHE_KEY);
   const initialCountsCache = getCached<CourseMaterialCountsMap>(COURSE_MATERIAL_COUNTS_CACHE_KEY);
@@ -268,19 +272,37 @@ export const HomePage: React.FC = () => {
   return (
     <div className="mx-auto max-w-7xl space-y-8 px-4 py-6 sm:space-y-10 sm:px-6 sm:py-8">
       {/* Unified Greeting + Hero Banner */}
-      <section className="relative overflow-hidden rounded-3xl border border-slate-200/80 bg-gradient-to-br from-indigo-600 via-blue-700 to-emerald-600 p-5 text-white shadow-xl sm:p-8 dark:border-slate-800">
-        <div className="pointer-events-none absolute -top-20 -right-20 h-72 w-72 rounded-full bg-white/10 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-24 left-1/3 h-64 w-64 rounded-full bg-emerald-400/20 blur-3xl" />
+      <section
+        className={`relative overflow-hidden rounded-3xl border p-5 text-white shadow-xl sm:p-8 ${
+          isLoveTheme
+            ? 'border-pink-200/80 bg-gradient-to-br from-pink-400 via-fuchsia-400/90 to-sky-400'
+            : 'border-slate-200/80 bg-gradient-to-br from-indigo-600 via-blue-700 to-emerald-600 dark:border-slate-800'
+        }`}
+      >
+        <div className="pointer-events-none absolute -top-20 -right-20 h-72 w-72 rounded-full bg-white/15 blur-3xl" />
+        <div
+          className={`pointer-events-none absolute -bottom-24 left-1/3 h-64 w-64 rounded-full blur-3xl ${
+            isLoveTheme ? 'bg-sky-200/35' : 'bg-emerald-400/20'
+          }`}
+        />
 
         <div className="relative z-10 grid items-center gap-6 sm:gap-8 lg:grid-cols-12">
           <div className="min-w-0 space-y-4 lg:col-span-7">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="inline-flex max-w-full items-center gap-2 rounded-full bg-white/15 px-3.5 py-1 text-xs font-semibold backdrop-blur-xs">
-                <GreetingIcon className="h-4 w-4 shrink-0 text-amber-200" />
-                <span className="truncate">
-                  {greetingMeta.label},{' '}
-                  {user ? welcomeName : 'Chào mừng đến với HNUE Quiz'}
-                </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex max-w-full items-center gap-2 rounded-full bg-white/15 px-3.5 py-1 text-xs font-semibold backdrop-blur-xs">
+                  <GreetingIcon className="h-4 w-4 shrink-0 text-amber-200" />
+                  <span className="truncate">
+                    {greetingMeta.label},{' '}
+                    {user ? welcomeName : 'Chào mừng đến với HNUE Quiz'}
+                  </span>
+                </div>
+                {isLoveTheme && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-white/25 px-2.5 py-1 text-[11px] font-bold tracking-wide text-white backdrop-blur-xs">
+                    <Heart className="h-3 w-3 fill-pink-100 text-pink-100" />
+                    a girl so in love
+                  </span>
+                )}
               </div>
               <InstallPwaButton variant="welcome" onlyWhenDirectlyInstallable />
             </div>

@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 
-type Theme = 'light' | 'dark';
+export type Theme = 'light' | 'dark' | 'girl_in_love';
 
 interface ThemeContextValue {
   theme: Theme;
@@ -16,22 +16,26 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setThemeState] = useState<Theme>(() => {
     if (typeof window === 'undefined') return 'light';
     const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved === 'dark' || saved === 'light') return saved;
+    if (saved === 'dark' || saved === 'light' || saved === 'girl_in_love') return saved;
     return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   });
 
   useEffect(() => {
     const root = document.documentElement;
+    root.classList.remove('dark', 'theme-love');
     if (theme === 'dark') {
       root.classList.add('dark');
-    } else {
-      root.classList.remove('dark');
+    } else if (theme === 'girl_in_love') {
+      root.classList.add('theme-love');
     }
     localStorage.setItem(STORAGE_KEY, theme);
   }, [theme]);
 
   const setTheme = (next: Theme) => setThemeState(next);
-  const toggleTheme = () => setThemeState((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  const toggleTheme = () =>
+    setThemeState((prev) =>
+      prev === 'light' ? 'dark' : prev === 'dark' ? 'girl_in_love' : 'light',
+    );
 
   return (
     <ThemeContext.Provider value={{ theme, toggleTheme, setTheme }}>
