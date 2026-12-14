@@ -39,10 +39,30 @@ function isMissingBookmarksTableError(error: { code?: string; message?: string }
   );
 }
 
+async function syncGuestBookmarksToCloud(userId: string): Promise<void> {
+  const guestIds = getGuestBookmarkIds();
+  if (guestIds.length === 0) return;
+  const rows = guestIds.map((quizId) => ({
+    user_id: userId,
+    quiz_id: quizId,
+  }));
+  const { error } = await supabase
+    .from('quiz_bookmarks')
+    .upsert(rows, { onConflict: 'user_id,quiz_id', ignoreDuplicates: true });
+  if (!error) {
+    try {
+      localStorage.removeItem(GUEST_BOOKMARKS_KEY);
+    } catch {
+      // ignore storage errors
+    }
+  }
+}
+
 export async function fetchBookmarkIds(userId?: string | null): Promise<string[]> {
   if (!userId) {
     return getGuestBookmarkIds();
   }
+  await syncGuestBookmarksToCloud(userId).catch(() => {});
   const { data, error } = await supabase
     .from('quiz_bookmarks')
     .select('quiz_id')
@@ -127,6 +147,7 @@ export async function fetchBookmarkedQuizzes(userId?: string | null): Promise<Qu
   let useLocalFallback = !userId;
 
   if (userId) {
+    await syncGuestBookmarksToCloud(userId).catch(() => {});
     const { data, error } = await supabase
       .from('quiz_bookmarks')
       .select(

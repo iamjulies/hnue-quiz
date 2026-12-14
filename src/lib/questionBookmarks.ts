@@ -68,12 +68,33 @@ function isMissingTableError(error: { code?: string; message?: string } | null):
   );
 }
 
+async function syncGuestQuestionBookmarksToCloud(userId: string): Promise<void> {
+  const entries = getGuestQuestionBookmarkEntries();
+  if (entries.length === 0) return;
+  const rows = entries.map((e) => ({
+    user_id: userId,
+    question_id: e.questionId,
+    quiz_id: e.quizId,
+  }));
+  const { error } = await supabase
+    .from('question_bookmarks')
+    .upsert(rows, { onConflict: 'user_id,question_id', ignoreDuplicates: true });
+  if (!error) {
+    try {
+      localStorage.removeItem(GUEST_QUESTION_BOOKMARKS_KEY);
+    } catch {
+      // ignore storage errors
+    }
+  }
+}
+
 export async function fetchBookmarkedQuestionIds(
   userId?: string | null,
 ): Promise<string[]> {
   if (!userId) {
     return getGuestQuestionBookmarkEntries().map((e) => e.questionId);
   }
+  await syncGuestQuestionBookmarksToCloud(userId).catch(() => {});
   const { data, error } = await supabase
     .from('question_bookmarks')
     .select('question_id')
@@ -152,6 +173,7 @@ export async function fetchBookmarkedQuestionItems(
   userId?: string | null,
 ): Promise<BookmarkedQuestionItem[]> {
   if (userId) {
+    await syncGuestQuestionBookmarksToCloud(userId).catch(() => {});
     const { data, error } = await supabase
       .from('question_bookmarks')
       .select(

@@ -20,6 +20,7 @@ export interface Profile {
   bio: string;
   avatar_url: string;
   equipped_badge_id?: string | null;
+  weekly_goal?: number | null;
   created_at: string;
 }
 

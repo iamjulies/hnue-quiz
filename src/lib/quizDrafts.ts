@@ -231,26 +231,36 @@ export async function fetchUserQuizDraftSummaries(
     }
   }
 
-  // Merge local drafts if newer or missing from cloud
+  // Merge local drafts if newer or missing from cloud, and auto-migrate to Cloud
   const missingMetaIds: string[] = [];
+  const draftsToSync: QuizDraft[] = [];
   for (const local of localDrafts) {
+    const answered = countDraftAnswered(local);
+    if (answered <= 0) continue;
     const existing = byQuizId.get(local.quizId);
     const localTs = new Date(local.savedAt || 0).getTime();
     const existingTs = existing ? new Date(existing.updatedAt || 0).getTime() : -1;
     if (!existing || localTs > existingTs) {
       if (!existing) missingMetaIds.push(local.quizId);
+      if (userId) {
+        draftsToSync.push(local);
+      }
       byQuizId.set(local.quizId, {
         quizId: local.quizId,
         title: existing?.title || 'Đề thi đang làm dở',
         courseName: existing?.courseName || '',
         courseCode: existing?.courseCode || '',
         mode: local.mode || 'study',
-        answeredCount: countDraftAnswered(local),
+        answeredCount: answered,
         totalQuestions: local.questionOrders.length,
         updatedAt: local.savedAt || new Date().toISOString(),
-        source: existing ? 'cloud' : 'local',
+        source: userId ? 'cloud' : existing ? 'cloud' : 'local',
       });
     }
+  }
+
+  if (userId && draftsToSync.length > 0) {
+    await Promise.allSettled(draftsToSync.map((d) => upsertCloudQuizDraft(userId, d)));
   }
 
   if (missingMetaIds.length > 0) {

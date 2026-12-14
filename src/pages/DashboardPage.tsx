@@ -149,6 +149,10 @@ export const DashboardPage: React.FC = () => {
   const [wrappedOpen, setWrappedOpen] = useState(false);
   const [equippingBadgeId, setEquippingBadgeId] = useState<string | null>(null);
   const [weeklyGoal, setWeeklyGoal] = useState<number>(() => {
+    const profileGoal = Number(profile?.weekly_goal);
+    if (Number.isFinite(profileGoal) && profileGoal >= 1 && profileGoal <= 30) {
+      return profileGoal;
+    }
     try {
       const saved = Number(localStorage.getItem('hnue_weekly_goal'));
       return Number.isFinite(saved) && saved >= 1 && saved <= 30 ? saved : 5;
@@ -156,6 +160,18 @@ export const DashboardPage: React.FC = () => {
       return 5;
     }
   });
+
+  useEffect(() => {
+    const profileGoal = Number(profile?.weekly_goal);
+    if (Number.isFinite(profileGoal) && profileGoal >= 1 && profileGoal <= 30) {
+      setWeeklyGoal(profileGoal);
+      try {
+        localStorage.setItem('hnue_weekly_goal', String(profileGoal));
+      } catch {
+        // ignore
+      }
+    }
+  }, [profile?.weekly_goal]);
   const [attempts, setAttempts] = useState<Attempt[]>(
     () => initialDashboardCache?.data.attempts ?? [],
   );
@@ -844,6 +860,15 @@ export const DashboardPage: React.FC = () => {
         localStorage.setItem('hnue_weekly_goal', String(next));
       } catch {
         // ignore
+      }
+      if (user?.id) {
+        void supabase
+          .from('profiles')
+          .update({ weekly_goal: next })
+          .eq('id', user.id)
+          .then(({ error }) => {
+            if (!error) void refreshProfile();
+          });
       }
       return next;
     });
