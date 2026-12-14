@@ -39,6 +39,12 @@ import {
   fetchBookmarkedQuizzes,
   toggleQuizBookmark,
 } from '../lib/bookmarks';
+import {
+  QUESTION_BOOKMARKS_CHANGED_EVENT,
+  fetchBookmarkedQuestionItems,
+  toggleQuestionBookmark,
+  type BookmarkedQuestionItem,
+} from '../lib/questionBookmarks';
 import { getCourseColor } from '../lib/courseColors';
 import {
   clearGuestAttempts,
@@ -88,6 +94,7 @@ import { DashboardMyQuizzesTab } from '../components/dashboard/DashboardMyQuizze
 import { ActivityHeatmap } from '../components/dashboard/ActivityHeatmap';
 import { BadgesSection } from '../components/dashboard/BadgesSection';
 import { QuizWrappedModal } from '../components/dashboard/QuizWrappedModal';
+import { SavedQuestionsPanel } from '../components/dashboard/SavedQuestionsPanel';
 import {
   computeStreaksAndHeatmap,
   computeUserBadges,
@@ -136,6 +143,8 @@ export const DashboardPage: React.FC = () => {
   const [tab, setTab] = useState<
     'stats' | 'drafts' | 'history' | 'mistakes' | 'saved' | 'my-quizzes'
   >('stats');
+  const [savedSubTab, setSavedSubTab] = useState<'quizzes' | 'questions'>('quizzes');
+  const [bookmarkedQuestions, setBookmarkedQuestions] = useState<BookmarkedQuestionItem[]>([]);
   const [drafts, setDrafts] = useState<QuizDraftSummary[]>([]);
   const [wrappedOpen, setWrappedOpen] = useState(false);
   const [equippingBadgeId, setEquippingBadgeId] = useState<string | null>(null);
@@ -219,6 +228,43 @@ export const DashboardPage: React.FC = () => {
       active = false;
     };
   }, [user?.id]);
+
+  useEffect(() => {
+    let active = true;
+    const loadSavedQuestions = () => {
+      void fetchBookmarkedQuestionItems(user?.id)
+        .then((list) => {
+          if (active) setBookmarkedQuestions(list);
+        })
+        .catch(() => {
+          if (active) setBookmarkedQuestions([]);
+        });
+    };
+    loadSavedQuestions();
+    window.addEventListener(QUESTION_BOOKMARKS_CHANGED_EVENT, loadSavedQuestions);
+    window.addEventListener(GUEST_SYNCED_EVENT, loadSavedQuestions);
+    return () => {
+      active = false;
+      window.removeEventListener(QUESTION_BOOKMARKS_CHANGED_EVENT, loadSavedQuestions);
+      window.removeEventListener(GUEST_SYNCED_EVENT, loadSavedQuestions);
+    };
+  }, [user?.id]);
+
+  const handleRemoveBookmarkedQuestion = async (questionId: string, quizId: string) => {
+    setBookmarkedQuestions((prev) => prev.filter((item) => item.question.id !== questionId));
+    try {
+      await toggleQuestionBookmark({
+        questionId,
+        quizId,
+        currentlyBookmarked: true,
+        userId: user?.id,
+      });
+    } catch {
+      void fetchBookmarkedQuestionItems(user?.id)
+        .then(setBookmarkedQuestions)
+        .catch(() => {});
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -826,7 +872,13 @@ export const DashboardPage: React.FC = () => {
     }
   };
 
-  if (isGuestMode && !loading && attempts.length === 0 && drafts.length === 0) {
+  if (
+    isGuestMode &&
+    !loading &&
+    attempts.length === 0 &&
+    drafts.length === 0 &&
+    bookmarkedQuestions.length === 0
+  ) {
     return (
       <div className="mx-auto max-w-xl px-4 py-16 text-center">
         <div className="rounded-3xl border border-slate-200 bg-white p-8 dark:border-slate-800 dark:bg-slate-900">
@@ -1277,7 +1329,7 @@ export const DashboardPage: React.FC = () => {
                 : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
             }`}
           >
-            <Bookmark className="h-3.5 w-3.5" /> Đề đã lưu ({bookmarkedQuizzes.length})
+            <Bookmark className="h-3.5 w-3.5" /> Đã lưu ({bookmarkedQuizzes.length + bookmarkedQuestions.length})
           </button>
           {!isGuestMode && (
             <button
@@ -1459,13 +1511,45 @@ export const DashboardPage: React.FC = () => {
             onRevealShort={(qId) => setRevealedShortIds((prev) => ({ ...prev, [qId]: true }))}
           />
         ) : tab === 'saved' ? (
-          <div className="grid gap-4 md:grid-cols-2">
-            {bookmarkedQuizzes.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500 md:col-span-2 dark:border-slate-800 dark:bg-slate-900">
-                <Bookmark className="mx-auto mb-2 h-8 w-8 text-amber-400" />
-                Bạn chưa lưu bộ đề nào. Hãy bấm biểu tượng Bookmark trên thẻ đề để lưu lại ôn tập sau!
-              </div>
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-2 dark:border-slate-800 dark:bg-slate-900">
+              <button
+                type="button"
+                onClick={() => setSavedSubTab('quizzes')}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+                  savedSubTab === 'quizzes'
+                    ? 'bg-amber-500 text-white shadow-xs'
+                    : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+                }`}
+              >
+                <Bookmark className="h-3.5 w-3.5" /> Bộ đề đã lưu ({bookmarkedQuizzes.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setSavedSubTab('questions')}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+                  savedSubTab === 'questions'
+                    ? 'bg-indigo-600 text-white shadow-xs'
+                    : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+                }`}
+              >
+                <BookOpen className="h-3.5 w-3.5" /> Câu hỏi học thuộc ({bookmarkedQuestions.length})
+              </button>
+            </div>
+
+            {savedSubTab === 'questions' ? (
+              <SavedQuestionsPanel
+                items={bookmarkedQuestions}
+                onRemoveBookmark={handleRemoveBookmarkedQuestion}
+              />
             ) : (
+              <div className="grid gap-4 md:grid-cols-2">
+                {bookmarkedQuizzes.length === 0 ? (
+                  <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500 md:col-span-2 dark:border-slate-800 dark:bg-slate-900">
+                    <Bookmark className="mx-auto mb-2 h-8 w-8 text-amber-400" />
+                    Bạn chưa lưu bộ đề nào. Hãy bấm biểu tượng Bookmark trên thẻ đề để lưu lại ôn tập sau!
+                  </div>
+                ) : (
               bookmarkedQuizzes.map((q) => (
                 <div
                   key={q.id}
@@ -1546,6 +1630,8 @@ export const DashboardPage: React.FC = () => {
                   </div>
                 </div>
               ))
+            )}
+              </div>
             )}
           </div>
         ) : (

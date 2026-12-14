@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
+  Bookmark,
   BookOpen,
   CheckCircle2,
   Clock,
@@ -12,7 +13,13 @@ import {
   XCircle,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { useAuth } from '../lib/auth';
 import { getGuestAttempts, type GuestAnswerEntry } from '../lib/guestStorage';
+import {
+  fetchBookmarkedQuestionIds,
+  QUESTION_BOOKMARKS_CHANGED_EVENT,
+  toggleQuestionBookmark,
+} from '../lib/questionBookmarks';
 import { isEnglishQuizContext } from '../lib/ai';
 import {
   evaluateQuestionResult,
@@ -68,6 +75,52 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
   isGuestMode,
   onClose,
 }) => {
+  const { user } = useAuth();
+  const [bookmarkedQuestionIds, setBookmarkedQuestionIds] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (!attempt) return;
+    let active = true;
+    const loadSaved = () => {
+      fetchBookmarkedQuestionIds(user?.id)
+        .then((ids) => {
+          if (active) setBookmarkedQuestionIds(new Set(ids));
+        })
+        .catch(() => {});
+    };
+    loadSaved();
+    window.addEventListener(QUESTION_BOOKMARKS_CHANGED_EVENT, loadSaved);
+    return () => {
+      active = false;
+      window.removeEventListener(QUESTION_BOOKMARKS_CHANGED_EVENT, loadSaved);
+    };
+  }, [attempt, user?.id]);
+
+  const handleToggleQuestionBookmark = async (questionId: string) => {
+    if (!attempt?.quiz_id) return;
+    const currently = bookmarkedQuestionIds.has(questionId);
+    setBookmarkedQuestionIds((prev) => {
+      const next = new Set(prev);
+      if (currently) next.delete(questionId);
+      else next.add(questionId);
+      return next;
+    });
+    try {
+      await toggleQuestionBookmark({
+        questionId,
+        quizId: attempt.quiz_id,
+        currentlyBookmarked: currently,
+        userId: user?.id,
+      });
+    } catch {
+      setBookmarkedQuestionIds((prev) => {
+        const next = new Set(prev);
+        if (currently) next.add(questionId);
+        else next.delete(questionId);
+        return next;
+      });
+    }
+  };
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [filter, setFilter] = useState<ReviewFilter>('all');
@@ -489,27 +542,50 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
                             <QuizDifficultyBadge difficulty={question.difficulty} compact />
                           </div>
 
-                          <span
-                            className={`rounded-lg px-2.5 py-0.5 text-[11px] font-bold ${
-                              isCorrect
-                                ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
-                                : isTf && evaluation.matchedSubCount > 0
-                                  ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
-                                  : 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
-                            }`}
-                          >
-                            {isTf
-                              ? `Đúng ${evaluation.matchedSubCount}/${evaluation.totalSubCount} ý • ${formatPoints(evaluation.earnedWeight)}/${formatPoints(evaluation.maxWeight)} trọng số (${Math.round(evaluation.earnedRatio * 100)}%)`
-                              : isCorrect
-                                ? 'Chính xác • 1/1'
-                                : isShort
-                                  ? trimmedShortUser
-                                    ? 'Chưa đúng • 0/1'
-                                    : 'Bỏ trống • 0/1'
-                                  : selectedIndex === null
-                                    ? 'Bỏ trống • 0/1'
-                                    : 'Chưa đúng • 0/1'}
-                          </span>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => void handleToggleQuestionBookmark(question.id)}
+                              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-semibold transition ${
+                                bookmarkedQuestionIds.has(question.id)
+                                  ? 'border-indigo-400 bg-indigo-50 text-indigo-700 dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
+                                  : 'border-slate-200 text-slate-500 hover:bg-slate-100 dark:border-slate-800 dark:hover:bg-slate-800'
+                              }`}
+                              title={
+                                bookmarkedQuestionIds.has(question.id)
+                                  ? 'Bỏ lưu câu hỏi học thuộc'
+                                  : 'Lưu câu hỏi để học thuộc'
+                              }
+                            >
+                              <Bookmark
+                                className={`h-3 w-3 ${
+                                  bookmarkedQuestionIds.has(question.id) ? 'fill-current' : ''
+                                }`}
+                              />
+                              {bookmarkedQuestionIds.has(question.id) ? 'Đã lưu' : 'Lưu câu'}
+                            </button>
+                            <span
+                              className={`rounded-lg px-2.5 py-0.5 text-[11px] font-bold ${
+                                isCorrect
+                                  ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                                  : isTf && evaluation.matchedSubCount > 0
+                                    ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
+                                    : 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
+                              }`}
+                            >
+                              {isTf
+                                ? `Đúng ${evaluation.matchedSubCount}/${evaluation.totalSubCount} ý • ${formatPoints(evaluation.earnedWeight)}/${formatPoints(evaluation.maxWeight)} trọng số (${Math.round(evaluation.earnedRatio * 100)}%)`
+                                : isCorrect
+                                  ? 'Chính xác • 1/1'
+                                  : isShort
+                                    ? trimmedShortUser
+                                      ? 'Chưa đúng • 0/1'
+                                      : 'Bỏ trống • 0/1'
+                                    : selectedIndex === null
+                                      ? 'Bỏ trống • 0/1'
+                                      : 'Chưa đúng • 0/1'}
+                            </span>
+                          </div>
                         </div>
 
                         <div className="mb-3 text-sm font-semibold leading-relaxed text-slate-900 dark:text-white">

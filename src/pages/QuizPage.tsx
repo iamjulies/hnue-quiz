@@ -170,6 +170,11 @@ import {
   upsertCloudQuizDraft,
 } from '../lib/quizDrafts';
 import {
+  fetchBookmarkedQuestionIds,
+  QUESTION_BOOKMARKS_CHANGED_EVENT,
+  toggleQuestionBookmark,
+} from '../lib/questionBookmarks';
+import {
   formatDuration,
   formatPassageScope,
   getPassageRangeAtIndex,
@@ -271,6 +276,7 @@ export const QuizPage: React.FC = () => {
     };
   }, [quiz?.id]);
   const [bookmarked, setBookmarked] = useState(false);
+  const [bookmarkedQuestionIds, setBookmarkedQuestionIds] = useState<Set<string>>(new Set());
   const [bookmarkBusy, setBookmarkBusy] = useState(false);
   const [showPrintMenu, setShowPrintMenu] = useState(false);
   const [printIncludeAnswers, setPrintIncludeAnswers] = useState(false);
@@ -335,6 +341,49 @@ export const QuizPage: React.FC = () => {
       window.removeEventListener(BOOKMARKS_CHANGED_EVENT, refreshBookmark);
     };
   }, [quizId, user?.id]);
+
+  useEffect(() => {
+    let active = true;
+    const loadQBookmarks = () => {
+      fetchBookmarkedQuestionIds(user?.id)
+        .then((ids) => {
+          if (active) setBookmarkedQuestionIds(new Set(ids));
+        })
+        .catch(() => {});
+    };
+    loadQBookmarks();
+    window.addEventListener(QUESTION_BOOKMARKS_CHANGED_EVENT, loadQBookmarks);
+    return () => {
+      active = false;
+      window.removeEventListener(QUESTION_BOOKMARKS_CHANGED_EVENT, loadQBookmarks);
+    };
+  }, [user?.id]);
+
+  const handleToggleQuestionBookmark = async (questionId: string) => {
+    if (!quiz?.id) return;
+    const currently = bookmarkedQuestionIds.has(questionId);
+    setBookmarkedQuestionIds((prev) => {
+      const next = new Set(prev);
+      if (currently) next.delete(questionId);
+      else next.add(questionId);
+      return next;
+    });
+    try {
+      await toggleQuestionBookmark({
+        questionId,
+        quizId: quiz.id,
+        currentlyBookmarked: currently,
+        userId: user?.id,
+      });
+    } catch {
+      setBookmarkedQuestionIds((prev) => {
+        const next = new Set(prev);
+        if (currently) next.add(questionId);
+        else next.delete(questionId);
+        return next;
+      });
+    }
+  };
 
   useEffect(() => {
     if (!showPrintMenu) return;
@@ -1900,6 +1949,8 @@ export const QuizPage: React.FC = () => {
         onRetry={() => startSession(mode)}
         onPracticeWrong={(wrongOnes) => startSession('mistakes', wrongOnes)}
         onBackToLobby={() => setPhase('lobby')}
+        bookmarkedQuestionIds={bookmarkedQuestionIds}
+        onToggleBookmarkQuestion={(qId) => void handleToggleQuestionBookmark(qId)}
       />
     );
   }
@@ -1974,6 +2025,8 @@ export const QuizPage: React.FC = () => {
       sessionPartPoints={sessionPartPoints}
       isFlagged={Boolean(flagged[activeQ.id])}
       onToggleFlag={(qId) => setFlagged((prev) => ({ ...prev, [qId]: !prev[qId] }))}
+      isBookmarked={bookmarkedQuestionIds.has(activeQ.id)}
+      onToggleBookmark={(qId) => void handleToggleQuestionBookmark(qId)}
       canReport={Boolean(user)}
       reportingId={reportingId}
       reportReason={reportReason}

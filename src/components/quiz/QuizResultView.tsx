@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
   Award,
+  Bookmark,
   BookOpen,
   CheckCircle2,
   EyeOff,
@@ -68,6 +69,8 @@ interface QuizResultViewProps {
   onRetry: () => void;
   onPracticeWrong: (wrongOnes: PreparedQuestion[]) => void;
   onBackToLobby: () => void;
+  bookmarkedQuestionIds?: Set<string>;
+  onToggleBookmarkQuestion?: (questionId: string) => void;
 }
 
 export const QuizResultView: React.FC<QuizResultViewProps> = ({
@@ -100,6 +103,8 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
   onRetry,
   onPracticeWrong,
   onBackToLobby,
+  bookmarkedQuestionIds,
+  onToggleBookmarkQuestion,
 }) => {
   const [onlyWrong, setOnlyWrong] = useState(false);
 
@@ -405,6 +410,24 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
                               ? 'Bỏ trống'
                               : 'Chưa đúng'}
                     </span>
+                    {onToggleBookmarkQuestion && (() => {
+                      const savedQ = Boolean(bookmarkedQuestionIds?.has(q.id));
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => onToggleBookmarkQuestion(q.id)}
+                          className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
+                            savedQ
+                              ? 'border-indigo-400 bg-indigo-50 text-indigo-700 dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
+                              : 'border-slate-200 text-slate-500 hover:bg-slate-100 dark:border-slate-800 dark:hover:bg-slate-800'
+                          }`}
+                          title={savedQ ? 'Bỏ lưu câu hỏi học thuộc' : 'Lưu câu hỏi để học thuộc'}
+                        >
+                          <Bookmark className={`h-3 w-3 ${savedQ ? 'fill-current' : ''}`} />
+                          {savedQ ? 'Đã lưu' : 'Lưu câu'}
+                        </button>
+                      );
+                    })()}
                     {userId && (
                       <button
                         type="button"

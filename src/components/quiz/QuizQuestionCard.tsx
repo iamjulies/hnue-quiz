@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   AlertTriangle,
+  Bookmark,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -41,6 +42,8 @@ interface QuizQuestionCardProps {
   };
   isFlagged: boolean;
   onToggleFlag: (questionId: string) => void;
+  isBookmarked?: boolean;
+  onToggleBookmark?: (questionId: string) => void;
   canReport: boolean;
   reportingId: string | null;
   reportReason: string;
@@ -78,6 +81,8 @@ export const QuizQuestionCard: React.FC<QuizQuestionCardProps> = ({
   sessionPartPoints,
   isFlagged,
   onToggleFlag,
+  isBookmarked = false,
+  onToggleBookmark,
   canReport,
   reportingId,
   reportReason,
@@ -137,6 +142,21 @@ export const QuizQuestionCard: React.FC<QuizQuestionCardProps> = ({
         </div>
 
         <div className="flex items-center gap-2">
+          {mode === 'study' && onToggleBookmark && (
+            <button
+              type="button"
+              onClick={() => onToggleBookmark(activeQ.id)}
+              className={`inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                isBookmarked
+                  ? 'border-indigo-400 bg-indigo-50 text-indigo-700 dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
+                  : 'border-slate-200 text-slate-500 hover:bg-slate-100 dark:border-slate-800 dark:hover:bg-slate-800'
+              }`}
+              title={isBookmarked ? 'Bỏ lưu câu hỏi học thuộc' : 'Lưu câu hỏi để học thuộc'}
+            >
+              <Bookmark className={`h-3.5 w-3.5 ${isBookmarked ? 'fill-current' : ''}`} />
+              {isBookmarked ? 'Đã lưu' : 'Lưu câu'}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => onToggleFlag(activeQ.id)}

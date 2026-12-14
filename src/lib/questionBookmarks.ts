@@ -1,0 +1,246 @@
+import type { Question } from '../types/database';
+import { invalidateCache, setCached } from './cache';
+import { supabase } from './supabase';
+
+export const GUEST_QUESTION_BOOKMARKS_KEY = 'hnue-guest-question-bookmarks';
+export const QUESTION_BOOKMARKS_CHANGED_EVENT = 'hnue:question-bookmarks-changed';
+
+export interface GuestQuestionBookmarkEntry {
+  questionId: string;
+  quizId: string;
+  createdAt: string;
+}
+
+export interface BookmarkedQuestionItem {
+  question: Question;
+  quizId: string;
+  quizTitle: string;
+  courseId?: string;
+  courseCode?: string;
+  courseName?: string;
+  courseCategory?: string;
+  createdAt: string;
+}
+
+export function getQuestionBookmarkCacheKey(userId?: string | null): string {
+  return `question-bookmarks:${userId ?? 'guest'}`;
+}
+
+export function getGuestQuestionBookmarkEntries(): GuestQuestionBookmarkEntry[] {
+  try {
+    const raw = localStorage.getItem(GUEST_QUESTION_BOOKMARKS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is GuestQuestionBookmarkEntry =>
+        Boolean(item) &&
+        typeof item.questionId === 'string' &&
+        typeof item.quizId === 'string',
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function setGuestQuestionBookmarkEntries(
+  entries: GuestQuestionBookmarkEntry[],
+): void {
+  try {
+    const seen = new Set<string>();
+    const unique = entries.filter((e) => {
+      if (seen.has(e.questionId)) return false;
+      seen.add(e.questionId);
+      return true;
+    });
+    localStorage.setItem(GUEST_QUESTION_BOOKMARKS_KEY, JSON.stringify(unique));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function isMissingTableError(error: { code?: string; message?: string } | null): boolean {
+  if (!error) return false;
+  return (
+    error.code === '42P01' ||
+    error.code === 'PGRST205' ||
+    (error.message?.includes('question_bookmarks') ?? false)
+  );
+}
+
+export async function fetchBookmarkedQuestionIds(
+  userId?: string | null,
+): Promise<string[]> {
+  if (!userId) {
+    return getGuestQuestionBookmarkEntries().map((e) => e.questionId);
+  }
+  const { data, error } = await supabase
+    .from('question_bookmarks')
+    .select('question_id')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    if (isMissingTableError(error)) {
+      return getGuestQuestionBookmarkEntries().map((e) => e.questionId);
+    }
+    throw error;
+  }
+  return ((data as Array<{ question_id: string }>) ?? []).map((r) => r.question_id);
+}
+
+export async function toggleQuestionBookmark(params: {
+  questionId: string;
+  quizId: string;
+  currentlyBookmarked: boolean;
+  userId?: string | null;
+}): Promise<boolean> {
+  const { questionId, quizId, currentlyBookmarked, userId } = params;
+  const nextState = !currentlyBookmarked;
+
+  const toggleLocal = () => {
+    const current = getGuestQuestionBookmarkEntries();
+    const updated = nextState
+      ? [
+          { questionId, quizId, createdAt: new Date().toISOString() },
+          ...current.filter((e) => e.questionId !== questionId),
+        ]
+      : current.filter((e) => e.questionId !== questionId);
+    setGuestQuestionBookmarkEntries(updated);
+    setCached(
+      getQuestionBookmarkCacheKey(userId),
+      updated.map((e) => e.questionId),
+    );
+  };
+
+  if (userId) {
+    if (nextState) {
+      const { error } = await supabase.from('question_bookmarks').upsert(
+        {
+          user_id: userId,
+          question_id: questionId,
+          quiz_id: quizId,
+        },
+        { onConflict: 'user_id,question_id' },
+      );
+      if (error) {
+        if (isMissingTableError(error)) toggleLocal();
+        else throw error;
+      }
+    } else {
+      const { error } = await supabase
+        .from('question_bookmarks')
+        .delete()
+        .eq('user_id', userId)
+        .eq('question_id', questionId);
+      if (error) {
+        if (isMissingTableError(error)) toggleLocal();
+        else throw error;
+      }
+    }
+  } else {
+    toggleLocal();
+  }
+
+  invalidateCache(`question-bookmarks:${userId ?? 'guest'}`);
+  invalidateCache(`dashboard:${userId ?? 'guest'}`);
+  window.dispatchEvent(new Event(QUESTION_BOOKMARKS_CHANGED_EVENT));
+  return nextState;
+}
+
+export async function fetchBookmarkedQuestionItems(
+  userId?: string | null,
+): Promise<BookmarkedQuestionItem[]> {
+  if (userId) {
+    const { data, error } = await supabase
+      .from('question_bookmarks')
+      .select(
+        'question_id, quiz_id, created_at, question:questions(*), quiz:quizzes(id, title, course:courses(id, code, name, category))',
+      )
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false });
+
+    if (!error && Array.isArray(data)) {
+      const items: BookmarkedQuestionItem[] = [];
+      for (const row of data as unknown as Array<{
+        question_id: string;
+        quiz_id: string;
+        created_at: string;
+        question: Question | null;
+        quiz: {
+          id: string;
+          title: string;
+          course?: { id?: string; code?: string; name?: string; category?: string } | null;
+        } | null;
+      }>) {
+        if (!row.question) continue;
+        items.push({
+          question: row.question,
+          quizId: row.quiz_id,
+          quizTitle: row.quiz?.title || 'Bộ đề trắc nghiệm',
+          courseId: row.quiz?.course?.id,
+          courseCode: row.quiz?.course?.code,
+          courseName: row.quiz?.course?.name,
+          courseCategory: row.quiz?.course?.category,
+          createdAt: row.created_at,
+        });
+      }
+      return items;
+    }
+    if (error && !isMissingTableError(error)) {
+      throw error;
+    }
+  }
+
+  // Guest fallback
+  const entries = getGuestQuestionBookmarkEntries();
+  if (entries.length === 0) return [];
+  const qIds = entries.map((e) => e.questionId);
+  const quizIds = Array.from(new Set(entries.map((e) => e.quizId)));
+
+  const [qRes, quizRes] = await Promise.all([
+    supabase.from('questions').select('*').in('id', qIds),
+    supabase
+      .from('quizzes')
+      .select('id, title, course:courses(id, code, name, category)')
+      .in('id', quizIds),
+  ]);
+
+  const qMap = new Map<string, Question>(
+    ((qRes.data as Question[]) ?? []).map((q) => [q.id, q]),
+  );
+  const quizMap = new Map<
+    string,
+    {
+      id: string;
+      title: string;
+      course?: { id?: string; code?: string; name?: string; category?: string } | null;
+    }
+  >(
+    (
+      (quizRes.data as unknown as Array<{
+        id: string;
+        title: string;
+        course?: { id?: string; code?: string; name?: string; category?: string } | null;
+      }>) ?? []
+    ).map((qz) => [qz.id, qz]),
+  );
+
+  const results: BookmarkedQuestionItem[] = [];
+  for (const entry of entries) {
+    const q = qMap.get(entry.questionId);
+    if (!q) continue;
+    const qz = quizMap.get(entry.quizId);
+    results.push({
+      question: q,
+      quizId: entry.quizId,
+      quizTitle: qz?.title || 'Bộ đề trắc nghiệm',
+      courseId: qz?.course?.id,
+      courseCode: qz?.course?.code,
+      courseName: qz?.course?.name,
+      courseCategory: qz?.course?.category,
+      createdAt: entry.createdAt,
+    });
+  }
+  return results;
+}
