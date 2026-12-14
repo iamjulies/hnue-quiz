@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
+import { usePageMeta } from '../lib/pageMeta';
 import {
   getOmrShortAnswerWarnings,
   OMR_MAX_QUESTIONS,
@@ -217,6 +218,12 @@ export const QuizPage: React.FC = () => {
   const { setSession, clearSession } = useQuizSession();
 
   const [quiz, setQuiz] = useState<Quiz | null>(null);
+  usePageMeta(
+    quiz ? `${quiz.title} - HNUE Quiz` : undefined,
+    quiz
+      ? `Ôn thi và làm đề ${quiz.title}${quiz.course?.name ? ` (${quiz.course.name})` : ''} miễn phí trên HNUE Quiz.`
+      : undefined,
+  );
   const [rawQuestions, setRawQuestions] = useState<Question[]>([]);
   const [leaderboard, setLeaderboard] = useState<Attempt[]>([]);
   const [wrongQuestionIds, setWrongQuestionIds] = useState<Set<string>>(new Set());

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   AlertTriangle,
@@ -48,6 +48,7 @@ import {
 import { getCourseColor } from '../lib/courseColors';
 import { normalizeVietnamese } from '../lib/vietnamese';
 import { printWithKatexReady, sanitizeFileTitle } from '../lib/print';
+import { usePageMeta } from '../lib/pageMeta';
 import {
   EDGE_UPLOAD_BINARY_LIMIT_BYTES,
   formatFileSize,
@@ -141,8 +142,10 @@ function extractTocHeadings(markdown: string): TocHeadingItem[] {
 
 export const NotesPage: React.FC = () => {
   const { user } = useAuth();
-  const [searchParams, setSearchParams] = useSearchParams();
-  const targetNoteId = searchParams.get('note');
+  const navigate = useNavigate();
+  const { noteId: paramNoteId } = useParams<{ noteId?: string }>();
+  const [searchParams] = useSearchParams();
+  const targetNoteId = paramNoteId || searchParams.get('note');
 
   const initialCoursesCache = getCached<Course[]>(COURSES_CACHE_KEY);
   const initialNotesCache = getCached<StudyNote[]>(NOTES_CACHE_KEY);
@@ -158,6 +161,15 @@ export const NotesPage: React.FC = () => {
     const matched = targetNoteId ? cached.find((item) => item.id === targetNoteId) : undefined;
     return matched || cached[0];
   });
+  usePageMeta(
+    activeNote ? `${activeNote.title} | Lý thuyết - HNUE Quiz` : undefined,
+    activeNote
+      ? cleanTocLabel(activeNote.content.replace(/[#>*`]/g, ' ').replace(/\s+/g, ' ').trim()).slice(
+          0,
+          155,
+        )
+      : undefined,
+  );
   const [loading, setLoading] = useState<boolean>(() => !initialNotesCache);
   const [noteFontSize, setNoteFontSize] = useState<NoteFontSize>(() => {
     try {
@@ -319,14 +331,7 @@ export const NotesPage: React.FC = () => {
 
   const handleSelectNote = (note: StudyNote, scrollOnMobile = false) => {
     setActiveNote(note);
-    setSearchParams(
-      (prev) => {
-        const next = new URLSearchParams(prev);
-        next.set('note', note.id);
-        return next;
-      },
-      { replace: true },
-    );
+    navigate(`/notes/${note.id}`, { replace: true });
     if (scrollOnMobile && typeof window !== 'undefined' && window.innerWidth < 1024) {
       requestAnimationFrame(() => {
         document.getElementById('note-reader-panel')?.scrollIntoView({
@@ -349,7 +354,7 @@ export const NotesPage: React.FC = () => {
 
   const handleCopyNoteLink = async () => {
     if (!activeNote) return;
-    const url = `${window.location.origin}${import.meta.env.BASE_URL}notes?note=${activeNote.id}`;
+    const url = `${window.location.origin}${import.meta.env.BASE_URL}notes/${activeNote.id}`;
     try {
       await navigator.clipboard.writeText(url);
       setCopiedNoteLink(true);

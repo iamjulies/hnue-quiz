@@ -4,6 +4,7 @@ import { AlertTriangle, ArrowUp, Home, Loader2, RotateCcw } from 'lucide-react';
 import { ThemeProvider } from './lib/theme';
 import { AuthProvider } from './lib/auth';
 import { QuizSessionProvider, useQuizSession } from './lib/quizSession';
+import { setPageMeta } from './lib/pageMeta';
 import { routeLoaders, scheduleBackgroundPrefetch } from './lib/routePrefetch';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
@@ -218,6 +219,30 @@ function AppShell() {
     return scheduleBackgroundPrefetch();
   }, []);
 
+  useEffect(() => {
+    const ROUTE_META: Array<[string, string, string]> = [
+      ['/courses', 'Kho học phần & Đề thi - HNUE Quiz', 'Khám phá kho học phần và đề thi trắc nghiệm 3 dạng chuẩn THPT 2025–2026 miễn phí trên HNUE Quiz.'],
+      ['/notes', 'Tóm tắt Lý thuyết - HNUE Quiz', 'Kho tóm tắt lý thuyết học phần trình bày chuẩn công thức Toán LaTeX và Hóa học trên HNUE Quiz.'],
+      ['/create', 'Soạn đề thi AI & Thủ công - HNUE Quiz', 'Tạo đề thi trắc nghiệm từ PDF, Word hoặc văn bản thô bằng AI và trình soạn JSON.'],
+      ['/edit', 'Chỉnh sửa bộ đề - HNUE Quiz', 'Chỉnh sửa câu hỏi, đáp án và cấu hình bộ đề trên HNUE Quiz.'],
+      ['/omr', 'Quét & Chấm phiếu OMR - HNUE Quiz', 'Chấm phiếu trả lời trắc nghiệm OMR trực tiếp bằng camera điện thoại hoặc ảnh chụp.'],
+      ['/leaderboard', 'Bảng xếp hạng - HNUE Quiz', 'Bảng vàng vinh danh thành tích ôn thi trắc nghiệm trên HNUE Quiz.'],
+      ['/dashboard', 'Hồ sơ & Thống kê học tập - HNUE Quiz', 'Theo dõi tiến độ, lịch sử làm bài, ngân hàng câu sai và câu hỏi học thuộc.'],
+      ['/user/profile', 'Hồ sơ & Thống kê học tập - HNUE Quiz', 'Theo dõi tiến độ, lịch sử làm bài, ngân hàng câu sai và câu hỏi học thuộc.'],
+      ['/about', 'Giới thiệu HNUE Quiz - Nền tảng ôn thi cộng đồng', 'Tìm hiểu về dự án phi lợi nhuận HNUE Quiz của @iamjulies, các công cụ học tập và câu hỏi thường gặp.'],
+      ['/privacy', 'Chính sách bảo mật - HNUE Quiz', 'Thông tin minh bạch về bảo mật dữ liệu Supabase, localStorage, ảnh chụp OMR và quảng cáo Google AdSense.'],
+      ['/contact', 'Liên hệ & Góp ý - HNUE Quiz', 'Kênh liên hệ hỗ trợ, báo lỗi câu hỏi và đóng góp đề thi cho cộng đồng HNUE Quiz.'],
+      ['/disclaimer', 'Miễn trừ trách nhiệm - HNUE Quiz', 'Thông tin phạm vi hoạt động, nguồn gốc học liệu và miễn trừ trách nhiệm của HNUE Quiz.'],
+      ['/login', 'Đăng nhập & Đăng ký - HNUE Quiz', 'Đăng nhập tài khoản HNUE Quiz để đồng bộ tiến độ ôn thi và ghi danh Bảng xếp hạng.'],
+    ];
+    const matched = ROUTE_META.find(([prefix]) => pathname.startsWith(prefix));
+    if (matched) {
+      setPageMeta(matched[1], matched[2]);
+    } else {
+      setPageMeta();
+    }
+  }, [pathname]);
+
   return (
     <>
       <ScrollToTop />
@@ -236,6 +261,7 @@ function AppShell() {
                 <Route path="/courses" element={<CoursesPage />} />
                 <Route path="/courses/:courseId" element={<CoursesPage />} />
                 <Route path="/notes" element={<NotesPage />} />
+                <Route path="/notes/:noteId" element={<NotesPage />} />
                 <Route path="/create" element={<CreateQuizPage />} />
                 <Route path="/edit/:quizId" element={<CreateQuizPage />} />
                 <Route path="/quiz/:quizId" element={<QuizPage />} />

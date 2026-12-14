@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Disallow: /login
+Disallow: /user/profile
+Disallow: /dashboard
+Disallow: /create
+Disallow: /edit/
+
+Sitemap: https://hnue-quiz.pages.dev/sitemap.xml
