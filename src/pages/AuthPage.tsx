@@ -91,7 +91,7 @@ export const AuthPage: React.FC = () => {
               faculty: faculty.trim(),
               student_class: studentClass.trim(),
             },
-            emailRedirectTo: `${window.location.origin}/hnue-quiz/#/homepage`,
+            emailRedirectTo: `${window.location.origin}${import.meta.env.BASE_URL}#/homepage`,
           },
         });
         if (signUpErr) throw signUpErr;

@@ -426,7 +426,7 @@ export const CoursesPage: React.FC = () => {
   }, [baseFilteredQuizzes, showArchived, sortBy]);
 
   const handleCopyShareLink = (quiz: Quiz) => {
-    const url = `${window.location.origin}/hnue-quiz/#/quiz/${quiz.id}`;
+    const url = `${window.location.origin}${import.meta.env.BASE_URL}#/quiz/${quiz.id}`;
     navigator.clipboard.writeText(url);
     setCopiedId(quiz.id);
     setTimeout(() => setCopiedId(null), 2000);

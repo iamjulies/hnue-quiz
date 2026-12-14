@@ -5,7 +5,7 @@ import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const BASE_PATH = '/hnue-quiz/';
+const BASE_PATH = process.env.VITE_BASE_PATH?.trim() || (process.env.CF_PAGES ? '/' : '/hnue-quiz/');
 
 function resolveBuildNumber(): string {
   const envBuild = process.env.VITE_BUILD_NUMBER?.trim();

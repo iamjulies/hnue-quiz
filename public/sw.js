@@ -2,14 +2,22 @@ const SHELL_CACHE = 'hnue-quiz-shell-v1';
 const ASSETS_CACHE = 'hnue-quiz-assets-v1';
 const ACTIVE_CACHES = new Set([SHELL_CACHE, ASSETS_CACHE]);
 
-const SCOPE_PREFIX = '/hnue-quiz/';
-const ASSETS_PREFIX = '/hnue-quiz/assets/';
+const SCOPE_PREFIX = (() => {
+  try {
+    const scopeUrl = (self.registration && self.registration.scope) || self.location.href;
+    const pathname = new URL(scopeUrl).pathname;
+    return pathname.endsWith('/') ? pathname : `${pathname}/`;
+  } catch {
+    return '/';
+  }
+})();
+const ASSETS_PREFIX = `${SCOPE_PREFIX}assets/`;
 const SHELL_PRECACHE_URLS = [
-  '/hnue-quiz/',
-  '/hnue-quiz/index.html',
-  '/hnue-quiz/manifest.webmanifest',
-  '/hnue-quiz/pwa-192x192.png',
-  '/hnue-quiz/pwa-512x512.png',
+  SCOPE_PREFIX,
+  `${SCOPE_PREFIX}index.html`,
+  `${SCOPE_PREFIX}manifest.webmanifest`,
+  `${SCOPE_PREFIX}pwa-192x192.png`,
+  `${SCOPE_PREFIX}pwa-512x512.png`,
 ];
 
 self.addEventListener('install', (event) => {

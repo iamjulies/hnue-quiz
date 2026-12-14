@@ -159,7 +159,13 @@ export interface OmrQrPayload {
   raw: string;
 }
 
-const PUBLIC_ORIGIN_BASE = 'https://iamjulies.github.io/hnue-quiz';
+function getPublicOriginBase(): string {
+  const originBase =
+    typeof window !== 'undefined' && window.location?.origin
+      ? `${window.location.origin}${import.meta.env.BASE_URL}`
+      : `https://iamjulies.github.io${import.meta.env.BASE_URL}`;
+  return originBase.endsWith('/') ? originBase : `${originBase}/`;
+}
 
 export function sanitizeTfStatementCounts(
   rawCounts?: readonly (number | string)[] | null,
@@ -223,7 +229,7 @@ export function buildOmrQrPayload(params: {
   if (tf > 0 && explicitCounts.length === tf && explicitCounts.some((count) => count !== 4)) {
     queryStr += `&tfc=${explicitCounts.join(',')}`;
   }
-  return `${PUBLIC_ORIGIN_BASE}/#/quiz/${params.quizId}?${queryStr}`;
+  return `${getPublicOriginBase()}#/quiz/${params.quizId}?${queryStr}`;
 }
 
 const UUID_REGEX =

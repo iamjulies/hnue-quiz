@@ -3,10 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <link rel="manifest" href="/hnue-quiz/manifest.webmanifest" />
-    <link rel="icon" type="image/png" sizes="192x192" href="/hnue-quiz/pwa-192x192.png" />
-    <link rel="icon" type="image/jpeg" href="/hnue-quiz/logo.jpg" />
-    <link rel="apple-touch-icon" sizes="192x192" href="/hnue-quiz/pwa-192x192.png" />
+    <link rel="manifest" href="%BASE_URL%manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="192x192" href="%BASE_URL%pwa-192x192.png" />
+    <link rel="icon" type="image/jpeg" href="%BASE_URL%logo.jpg" />
+    <link rel="apple-touch-icon" sizes="192x192" href="%BASE_URL%pwa-192x192.png" />
     <meta name="theme-color" content="#0f172a" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -62,14 +62,22 @@
       (function () {
         try {
           if (!('serviceWorker' in navigator)) return;
-          var expectedScopePrefix = window.location.origin + '/hnue-quiz/';
+          var basePath = '%BASE_URL%';
+          if (!basePath || basePath.charAt(0) !== '/') basePath = '/';
+          var expectedScopePrefix = window.location.origin + basePath;
           navigator.serviceWorker.getRegistrations().then(function (regs) {
             var unregistered = false;
             var promises = [];
             for (var i = 0; i < regs.length; i++) {
               var scope = regs[i].scope || '';
-              if (scope === window.location.origin + '/' || scope.indexOf(expectedScopePrefix) !== 0) {
-                if (navigator.serviceWorker.controller || scope === window.location.origin + '/') {
+              if (
+                scope.indexOf(expectedScopePrefix) !== 0 ||
+                (basePath !== '/' && scope === window.location.origin + '/')
+              ) {
+                if (
+                  navigator.serviceWorker.controller ||
+                  (basePath !== '/' && scope === window.location.origin + '/')
+                ) {
                   unregistered = true;
                   promises.push(regs[i].unregister());
                 }
@@ -84,9 +92,9 @@
               });
               return;
             }
-            if (window.location.pathname.indexOf('/hnue-quiz/') === 0) {
+            if (window.location.pathname.indexOf(basePath) === 0) {
               navigator.serviceWorker
-                .register('/hnue-quiz/sw.js', { scope: '/hnue-quiz/' })
+                .register(basePath + 'sw.js', { scope: basePath })
                 .catch(function () {});
             }
           });

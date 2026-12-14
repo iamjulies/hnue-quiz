@@ -12,10 +12,13 @@ interface QuizQrModalProps {
   } | null;
 }
 
-const PUBLIC_ORIGIN_BASE = 'https://iamjulies.github.io/hnue-quiz';
-
 export function buildQuizShareUrl(quizId: string): string {
-  return `${PUBLIC_ORIGIN_BASE}/#/quiz/${quizId}`;
+  const originBase =
+    typeof window !== 'undefined' && window.location?.origin
+      ? `${window.location.origin}${import.meta.env.BASE_URL}`
+      : `https://iamjulies.github.io${import.meta.env.BASE_URL}`;
+  const normalizedBase = originBase.endsWith('/') ? originBase : `${originBase}/`;
+  return `${normalizedBase}#/quiz/${quizId}`;
 }
 
 export async function generateQuizQrDataUrl(
