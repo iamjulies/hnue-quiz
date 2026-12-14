@@ -149,10 +149,16 @@ export const OmrSourcePanel: React.FC<OmrSourcePanelProps> = ({
 
                   {/* Framing guide overlay */}
                   <div className="pointer-events-none absolute inset-4 rounded-xl border-2 border-dashed border-white/60 sm:inset-6">
-                    <div className="absolute top-0 left-0 h-6 w-6 rounded-tl-lg border-t-4 border-l-4 border-emerald-400" />
-                    <div className="absolute top-0 right-0 h-6 w-6 rounded-tr-lg border-t-4 border-r-4 border-emerald-400" />
-                    <div className="absolute bottom-0 left-0 h-6 w-6 rounded-bl-lg border-b-4 border-l-4 border-emerald-400" />
-                    <div className="absolute right-0 bottom-0 h-6 w-6 rounded-br-lg border-r-4 border-b-4 border-emerald-400" />
+                    <div className="absolute top-0 left-0 h-7 w-7 rounded-tl-lg border-t-4 border-l-4 border-emerald-400" />
+                    <div className="absolute top-0 right-0 h-7 w-7 rounded-tr-lg border-t-4 border-r-4 border-emerald-400" />
+                    <div className="absolute bottom-0 left-0 h-7 w-7 rounded-bl-lg border-b-4 border-l-4 border-emerald-400" />
+                    <div className="absolute right-0 bottom-0 h-7 w-7 rounded-br-lg border-r-4 border-b-4 border-emerald-400" />
+
+                    <div className="absolute inset-x-3 bottom-2 flex justify-center">
+                      <span className="rounded-full bg-slate-950/75 px-3 py-1 text-center text-[11px] font-semibold text-white/95 backdrop-blur-xs">
+                        Căn 4 ô vuông góc vào khung, giữ điện thoại song song mặt giấy
+                      </span>
+                    </div>
                   </div>
 
                   {liveQrDetected && (

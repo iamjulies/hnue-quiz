@@ -3,16 +3,20 @@ import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
   Beaker,
+  BookmarkCheck,
   BookOpen,
   Clock,
   Heart,
   Moon,
+  PlayCircle,
+  Printer,
+  RotateCcw,
+  ScanLine,
   Search,
   Sparkles,
   Sun,
   Sunrise,
   Trophy,
-  Users,
   Wand2,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
@@ -141,6 +145,61 @@ export const HomePage: React.FC = () => {
   };
 
   const normalizedSearch = useMemo(() => normalizeVietnamese(search), [search]);
+
+  const inProgressDraft = useMemo(() => {
+    if (!user) return null;
+    try {
+      let best: {
+        quizId: string;
+        answeredCount: number;
+        totalCount: number;
+        savedAt: string;
+      } | null = null;
+
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (!key || !key.startsWith('hnue-quiz-draft-')) continue;
+        const raw = localStorage.getItem(key);
+        if (!raw) continue;
+        const parsed = JSON.parse(raw) as {
+          quizId?: string;
+          questionOrders?: unknown[];
+          answers?: Record<string, unknown>;
+          tfAnswers?: Record<string, unknown>;
+          shortAnswers?: Record<string, string>;
+          savedAt?: string;
+        };
+        if (!parsed?.quizId || !Array.isArray(parsed.questionOrders) || parsed.questionOrders.length === 0) {
+          continue;
+        }
+        const mcqAnswered = parsed.answers ? Object.keys(parsed.answers).length : 0;
+        const tfAnswered = parsed.tfAnswers ? Object.keys(parsed.tfAnswers).length : 0;
+        const shortAnswered = parsed.shortAnswers
+          ? Object.values(parsed.shortAnswers).filter((v) => typeof v === 'string' && v.trim().length > 0).length
+          : 0;
+        const answeredCount = mcqAnswered + tfAnswered + shortAnswered;
+        const savedAt = parsed.savedAt || '';
+        if (!best || savedAt > best.savedAt) {
+          best = {
+            quizId: parsed.quizId,
+            answeredCount,
+            totalCount: parsed.questionOrders.length,
+            savedAt,
+          };
+        }
+      }
+
+      if (!best) return null;
+      const matchedQuiz = quizzes.find((q) => q.id === best!.quizId);
+      return {
+        ...best,
+        title: matchedQuiz?.title || 'Đề thi đang làm dở',
+        courseName: matchedQuiz?.course?.name || '',
+      };
+    } catch {
+      return null;
+    }
+  }, [user, quizzes]);
 
   const displayedHomeQuizzes = useMemo(() => {
     const activeQuizzes = quizzes.filter((q) => !q.is_archived);
@@ -491,51 +550,167 @@ export const HomePage: React.FC = () => {
         </div>
       </section>
 
-      {/* Feature Highlights (LetQA style) */}
-      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {[
-          {
-            icon: Wand2,
-            color: 'text-indigo-600 bg-indigo-50 dark:bg-indigo-950/50 dark:text-indigo-400',
-            title: 'Up tài liệu -> AI tạo đề',
-            desc: 'Đọc trực tiếp PDF slide, DOCX hoặc văn bản bằng Gemini AI, kèm chế độ copy-paste prompt vô hạn.',
-          },
-          {
-            icon: Clock,
-            color: 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/50 dark:text-emerald-400',
-            title: '3 chế độ luyện thi',
-            desc: 'Thi thử bấm giờ, Ôn tập xem giải thích ngay, và Cày lại các câu bạn từng làm sai.',
-          },
-          {
-            icon: Users,
-            color: 'text-amber-600 bg-amber-50 dark:bg-amber-950/50 dark:text-amber-400',
-            title: 'Chia sẻ cho cả lớp',
-            desc: 'Gửi link hoặc mã đề 6 ký tự cho bạn cùng lớp vào làm chung, góp ý sửa lỗi câu hỏi.',
-          },
-          {
-            icon: Trophy,
-            color: 'text-rose-600 bg-rose-50 dark:bg-rose-950/50 dark:text-rose-400',
-            title: 'Bảng xếp hạng & Thống kê',
-            desc: 'Theo dõi điểm số, tốc độ làm bài của cả lớp và tiến độ từng học phần theo kỳ học.',
-          },
-        ].map((item) => {
-          const Icon = item.icon;
-          return (
-            <div
-              key={item.title}
-              className="rounded-2xl border border-slate-200 bg-white p-5 transition hover:-translate-y-0.5 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
+      {/* Quick Study Corner (logged in) or Feature Highlights (guest) */}
+      {user ? (
+        <section className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-extrabold text-slate-900 sm:text-lg dark:text-white">
+              Góc học nhanh
+            </h2>
+            <span className="text-xs text-slate-500 dark:text-slate-400">
+              Lối tắt ôn thi dành riêng cho bạn
+            </span>
+          </div>
+
+          <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+            {inProgressDraft && (
+              <Link
+                to={`/quiz/${inProgressDraft.quizId}`}
+                className="group flex flex-col justify-between rounded-2xl border-2 border-indigo-400/80 bg-gradient-to-br from-indigo-50 via-white to-sky-50 p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md dark:border-indigo-700/80 dark:from-indigo-950/50 dark:via-slate-900 dark:to-slate-900"
+              >
+                <div>
+                  <div className="mb-2 inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-extrabold text-white">
+                    <PlayCircle className="h-3.5 w-3.5" /> Tiếp tục đề đang làm dở
+                  </div>
+                  <h3 className="line-clamp-2 text-sm font-extrabold text-slate-900 dark:text-white">
+                    {inProgressDraft.title}
+                  </h3>
+                  <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
+                    Đã làm{' '}
+                    <strong>
+                      {inProgressDraft.answeredCount}/{inProgressDraft.totalCount}
+                    </strong>{' '}
+                    câu
+                    {inProgressDraft.courseName ? ` • ${inProgressDraft.courseName}` : ''}
+                  </p>
+                </div>
+                <span className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-indigo-600 group-hover:underline dark:text-indigo-400">
+                  Làm tiếp ngay <ArrowRight className="h-3.5 w-3.5" />
+                </span>
+              </Link>
+            )}
+
+            <Link
+              to="/dashboard"
+              className="group flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 transition hover:-translate-y-0.5 hover:border-rose-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
             >
-              <div className={`mb-3 inline-flex rounded-xl p-2.5 ${item.color}`}>
-                <Icon className="h-5 w-5" />
+              <div>
+                <div className="mb-2.5 inline-flex rounded-xl bg-rose-50 p-2.5 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400">
+                  <RotateCcw className="h-5 w-5" />
+                </div>
+                <h3 className="font-bold text-slate-900 dark:text-white">Ôn câu hay sai</h3>
+                <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                  Mở Ngân hàng câu sai để luyện lại các câu bạn từng chọn nhầm.
+                </p>
               </div>
-              <h3 className="font-bold text-slate-900 dark:text-white">{item.title}</h3>
-              <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                {item.desc}
-              </p>
-            </div>
-          );
-        })}
-      </section>
+              <span className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-rose-600 group-hover:underline dark:text-rose-400">
+                Vào ôn ngay <ArrowRight className="h-3.5 w-3.5" />
+              </span>
+            </Link>
+
+            <Link
+              to="/courses"
+              className="group flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 transition hover:-translate-y-0.5 hover:border-amber-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
+            >
+              <div>
+                <div className="mb-2.5 inline-flex rounded-xl bg-amber-50 p-2.5 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400">
+                  <BookmarkCheck className="h-5 w-5" />
+                </div>
+                <h3 className="font-bold text-slate-900 dark:text-white">Bộ đề đã lưu</h3>
+                <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                  Tìm nhanh các bộ đề bạn đã đánh dấu và lọc theo mức độ, dạng đề.
+                </p>
+              </div>
+              <span className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-amber-600 group-hover:underline dark:text-amber-400">
+                Mở kho đề <ArrowRight className="h-3.5 w-3.5" />
+              </span>
+            </Link>
+
+            <Link
+              to="/omr"
+              className="group flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 transition hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
+            >
+              <div>
+                <div className="mb-2.5 inline-flex rounded-xl bg-emerald-50 p-2.5 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400">
+                  <ScanLine className="h-5 w-5" />
+                </div>
+                <h3 className="font-bold text-slate-900 dark:text-white">Chấm phiếu OMR</h3>
+                <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                  Quét phiếu tô giấy 3 phần bằng camera điện thoại, chấm điểm tức thì.
+                </p>
+              </div>
+              <span className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-emerald-600 group-hover:underline dark:text-emerald-400">
+                Mở máy quét <ArrowRight className="h-3.5 w-3.5" />
+              </span>
+            </Link>
+
+            {!inProgressDraft && (
+              <Link
+                to="/create"
+                className="group flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 transition hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
+              >
+                <div>
+                  <div className="mb-2.5 inline-flex rounded-xl bg-indigo-50 p-2.5 text-indigo-600 dark:bg-indigo-950/50 dark:text-indigo-400">
+                    <Wand2 className="h-5 w-5" />
+                  </div>
+                  <h3 className="font-bold text-slate-900 dark:text-white">Tạo đề mới</h3>
+                  <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                    Tạo đề bằng AI, dán đề thô miễn phí hoặc lấy câu từ đề có sẵn.
+                  </p>
+                </div>
+                <span className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-indigo-600 group-hover:underline dark:text-indigo-400">
+                  Soạn đề ngay <ArrowRight className="h-3.5 w-3.5" />
+                </span>
+              </Link>
+            )}
+          </div>
+        </section>
+      ) : (
+        <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {[
+            {
+              icon: Wand2,
+              color: 'text-indigo-600 bg-indigo-50 dark:bg-indigo-950/50 dark:text-indigo-400',
+              title: 'AI tạo đề & Kho Lý thuyết',
+              desc: 'Đọc PDF slide, DOCX bằng Gemini AI, dán đề thô miễn phí và tóm tắt lý thuyết chuẩn LaTeX.',
+            },
+            {
+              icon: Clock,
+              color: 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/50 dark:text-emerald-400',
+              title: 'Đủ 3 dạng câu hỏi THPT',
+              desc: 'Hỗ trợ trắc nghiệm 4 lựa chọn, Đúng/Sai 4–10 ý (a–j) và Trả lời ngắn kèm chấm điểm chuẩn.',
+            },
+            {
+              icon: Printer,
+              color: 'text-amber-600 bg-amber-50 dark:bg-amber-950/50 dark:text-amber-400',
+              title: 'In đề PDF & Quét OMR',
+              desc: 'Xuất đề PDF chuẩn + phiếu tô OMR riêng biệt, quét chấm điểm bằng camera điện thoại.',
+            },
+            {
+              icon: Trophy,
+              color: 'text-rose-600 bg-rose-50 dark:bg-rose-950/50 dark:text-rose-400',
+              title: 'Bảng xếp hạng & Ôn câu sai',
+              desc: 'Đua top XP cùng bạn bè, lưu bộ đề hay và cày lại các câu từng làm sai trong Ngân hàng.',
+            },
+          ].map((item) => {
+            const Icon = item.icon;
+            return (
+              <div
+                key={item.title}
+                className="rounded-2xl border border-slate-200 bg-white p-5 transition hover:-translate-y-0.5 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
+              >
+                <div className={`mb-3 inline-flex rounded-xl p-2.5 ${item.color}`}>
+                  <Icon className="h-5 w-5" />
+                </div>
+                <h3 className="font-bold text-slate-900 dark:text-white">{item.title}</h3>
+                <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                  {item.desc}
+                </p>
+              </div>
+            );
+          })}
+        </section>
+      )}
 
       {/* HNUE Chemistry Courses Grid */}
       <section className="space-y-4">

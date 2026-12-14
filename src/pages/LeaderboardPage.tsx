@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import {
   Award,
   BookOpen,
+  Calendar,
   Crown,
   Flame,
   Info,
@@ -10,6 +11,7 @@ import {
   PenLine,
   Sparkles,
   Trophy,
+  UserCheck,
   Users,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
@@ -33,6 +35,7 @@ interface RawLeaderboardAttempt {
   correct_count: number;
   total_questions: number;
   duration_seconds: number;
+  completed_at?: string | null;
   profile: Profile | null;
   quiz: {
     id: string;
@@ -268,6 +271,9 @@ export const LeaderboardPage: React.FC = () => {
   const initialDataCache = getCached<LeaderboardPayload>(LEADERBOARD_CACHE_KEY);
 
   const [tab, setTab] = useState<'global' | 'course' | 'creators'>('global');
+  const [timeframe, setTimeframe] = useState<'all' | 'week' | 'month'>('all');
+  const [friendsOnly, setFriendsOnly] = useState(false);
+  const [followingIds, setFollowingIds] = useState<Set<string>>(new Set());
   const [courses, setCourses] = useState<Course[]>(() =>
     initialCoursesCache ? filterVisibleCourses(initialCoursesCache.data) : [],
   );
@@ -330,7 +336,7 @@ export const LeaderboardPage: React.FC = () => {
           supabase
             .from('attempts')
             .select(
-              'id, quiz_id, user_id, mode, score, correct_count, total_questions, duration_seconds, quiz:quizzes!inner(id, course_id, visibility, author_id)',
+              'id, quiz_id, user_id, mode, score, correct_count, total_questions, duration_seconds, completed_at, quiz:quizzes!inner(id, course_id, visibility, author_id)',
             )
             .eq('quiz.visibility', 'public')
             .in('mode', ['exam', 'study'])
@@ -419,16 +425,57 @@ export const LeaderboardPage: React.FC = () => {
     };
   }, []);
 
+  useEffect(() => {
+    if (!user?.id) {
+      setFollowingIds(new Set());
+      setFriendsOnly(false);
+      return;
+    }
+    let active = true;
+    void supabase
+      .from('user_follows')
+      .select('following_id')
+      .eq('follower_id', user.id)
+      .then(({ data }) => {
+        if (!active || !data) return;
+        setFollowingIds(new Set(data.map((r) => r.following_id)));
+      });
+    return () => {
+      active = false;
+    };
+  }, [user?.id]);
+
+  const filteredAttemptsByTimeframe = useMemo(() => {
+    if (timeframe === 'all') return attempts;
+    const now = new Date();
+    let cutoffMs = 0;
+    if (timeframe === 'week') {
+      const startOfWeek = new Date(now);
+      const day = startOfWeek.getDay();
+      const diffToMonday = day === 0 ? 6 : day - 1;
+      startOfWeek.setDate(startOfWeek.getDate() - diffToMonday);
+      startOfWeek.setHours(0, 0, 0, 0);
+      cutoffMs = startOfWeek.getTime();
+    } else {
+      const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
+      cutoffMs = startOfMonth.getTime();
+    }
+    return attempts.filter((row) => {
+      if (!row.completed_at) return false;
+      return new Date(row.completed_at).getTime() >= cutoffMs;
+    });
+  }, [attempts, timeframe]);
+
   const courseParticipantCounts = useMemo(() => {
     const map = new Map<string, Set<string>>();
-    for (const row of attempts) {
+    for (const row of filteredAttemptsByTimeframe) {
       const cid = row.quiz?.course_id;
       if (!cid) continue;
       if (!map.has(cid)) map.set(cid, new Set());
       map.get(cid)!.add(row.user_id);
     }
     return map;
-  }, [attempts]);
+  }, [filteredAttemptsByTimeframe]);
 
   const courseCreatorCounts = useMemo(() => {
     const map = new Map<string, Set<string>>();
@@ -441,17 +488,34 @@ export const LeaderboardPage: React.FC = () => {
   }, [publicQuizzes]);
 
   const entries = useMemo(() => {
-    return buildLeaderboard(
-      attempts,
+    const list = buildLeaderboard(
+      filteredAttemptsByTimeframe,
       tab === 'course' ? selectedCourseId || null : null,
       quizTotalWeights,
       quizQuestionCounts,
     );
-  }, [attempts, tab, selectedCourseId, quizTotalWeights, quizQuestionCounts]);
+    if (friendsOnly && user?.id) {
+      return list.filter((e) => e.userId === user.id || followingIds.has(e.userId));
+    }
+    return list;
+  }, [
+    filteredAttemptsByTimeframe,
+    tab,
+    selectedCourseId,
+    quizTotalWeights,
+    quizQuestionCounts,
+    friendsOnly,
+    user?.id,
+    followingIds,
+  ]);
 
   const creatorEntries = useMemo(() => {
-    return buildCreatorLeaderboard(publicQuizzes, attempts, creatorCourseId || null);
-  }, [publicQuizzes, attempts, creatorCourseId]);
+    const list = buildCreatorLeaderboard(publicQuizzes, attempts, creatorCourseId || null);
+    if (friendsOnly && user?.id) {
+      return list.filter((e) => e.authorId === user.id || followingIds.has(e.authorId));
+    }
+    return list;
+  }, [publicQuizzes, attempts, creatorCourseId, friendsOnly, user?.id, followingIds]);
 
   const myRankIndex = useMemo(() => {
     if (!user) return -1;
@@ -501,9 +565,9 @@ export const LeaderboardPage: React.FC = () => {
             </div>
             {tab === 'creators' ? (
               <p className="leading-relaxed text-blue-50/90">
-                Chỉ thống kê các bộ đề <strong>công khai (public)</strong>. Hệ thống loại trừ lượt
-                làm bài của chính tác giả và xếp hạng theo <strong>lượt người khác làm</strong>,
-                sau đó đến số người luyện và số đề công khai.
+                Chỉ thống kê các bộ đề <strong>công khai (public)</strong>. Chỉ tính lượt Thi thử/Ôn
+                tập của người khác trên đề công khai (không tính lượt tự làm và ôn câu sai), xếp hạng
+                theo <strong>lượt người khác làm</strong>, sau đó đến số người luyện và số đề công khai.
               </p>
             ) : (
               <p className="leading-relaxed text-blue-50/90">
@@ -557,12 +621,56 @@ export const LeaderboardPage: React.FC = () => {
           </button>
         </div>
 
-        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
-          <Users className="h-4 w-4" />{' '}
-          {tab === 'creators'
-            ? `${activeTotalCount} tác giả đã chia sẻ đề`
-            : `${activeTotalCount} thành viên đã tham gia`}
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          {tab !== 'creators' && (
+            <div className="inline-flex items-center overflow-hidden rounded-xl border border-slate-200 bg-white p-0.5 text-xs font-bold dark:border-slate-800 dark:bg-slate-900">
+              <Calendar className="mr-1 ml-2 h-3.5 w-3.5 text-slate-400" />
+              {(
+                [
+                  { id: 'week', label: 'Tuần này' },
+                  { id: 'month', label: 'Tháng này' },
+                  { id: 'all', label: 'Tất cả' },
+                ] as const
+              ).map((tf) => (
+                <button
+                  key={tf.id}
+                  type="button"
+                  onClick={() => setTimeframe(tf.id)}
+                  className={`rounded-lg px-2.5 py-1.5 transition ${
+                    timeframe === tf.id
+                      ? 'bg-indigo-600 text-white'
+                      : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  {tf.label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {user && (
+            <button
+              type="button"
+              onClick={() => setFriendsOnly((v) => !v)}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                friendsOnly
+                  ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
+                  : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'
+              }`}
+              title="Chỉ hiện bản thân và những người bạn đang theo dõi"
+            >
+              <UserCheck className="h-3.5 w-3.5" />
+              Bạn bè / Đang theo dõi
+            </button>
+          )}
+
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
+            <Users className="h-4 w-4" />{' '}
+            {tab === 'creators'
+              ? `${activeTotalCount} tác giả đã chia sẻ đề`
+              : `${activeTotalCount} thành viên đã tham gia`}
+          </span>
+        </div>
       </div>
 
       {/* Course Selector for Tab 2 */}

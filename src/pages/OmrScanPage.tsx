@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   Download,
   Eye,
+  FileSpreadsheet,
   Loader2,
   Move,
   Printer,
@@ -19,7 +20,9 @@ import {
   ScanLine,
   Search,
   Sparkles,
+  Trash2,
   Trophy,
+  UserPlus,
   XCircle,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
@@ -448,6 +451,24 @@ export const OmrScanPage: React.FC = () => {
   // Quick print OMR sheet from selected quiz
   const [preparingPrint, setPreparingPrint] = useState(false);
   const [printQrUrl, setPrintQrUrl] = useState('');
+
+  // Multi-sheet session batch table & CSV export
+  const [sessionResults, setSessionResults] = useState<
+    {
+      id: string;
+      studentName: string;
+      quizTitle: string;
+      quizCode: string;
+      score10: number;
+      correct: number;
+      wrong: number;
+      blank: number;
+      total: number;
+      timestamp: string;
+    }[]
+  >([]);
+  const [studentNameInput, setStudentNameInput] = useState('');
+  const [addedCurrentToSession, setAddedCurrentToSession] = useState(false);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -1958,7 +1979,81 @@ export const OmrScanPage: React.FC = () => {
     uploadedImagePathRef.current = null;
     setSaveError('');
     setScanError('');
+    setStudentNameInput('');
+    setAddedCurrentToSession(false);
     setStage('capture');
+  };
+
+  const handleAddCurrentToSession = () => {
+    if (!selectedQuiz) return;
+    const label =
+      studentNameInput.trim() || `Thí sinh #${sessionResults.length + 1}`;
+    const entry = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      studentName: label,
+      quizTitle: selectedQuiz.title,
+      quizCode: selectedQuiz.share_code || '',
+      score10: gradingSummary.scoreOutOf10,
+      correct: gradingSummary.correct,
+      wrong: gradingSummary.wrong,
+      blank: gradingSummary.blank,
+      total: gradingSummary.total,
+      timestamp: new Date().toLocaleTimeString('vi-VN', {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      }),
+    };
+    setSessionResults((prev) => [...prev, entry]);
+    setStudentNameInput('');
+    setAddedCurrentToSession(true);
+  };
+
+  const handleExportSessionCsv = () => {
+    if (sessionResults.length === 0) return;
+    const escapeCsv = (val: string | number) => {
+      const str = String(val ?? '');
+      return `"${str.replace(/"/g, '""')}"`;
+    };
+    const headers = [
+      'STT',
+      'Thí sinh / Mã SV',
+      'Bộ đề',
+      'Mã đề',
+      'Điểm (Hệ 10)',
+      'Số câu đúng',
+      'Số câu sai',
+      'Bỏ trống',
+      'Tổng số câu',
+      'Thời gian chấm',
+    ];
+    const rows = sessionResults.map((row, idx) =>
+      [
+        idx + 1,
+        row.studentName,
+        row.quizTitle,
+        row.quizCode,
+        row.score10,
+        row.correct,
+        row.wrong,
+        row.blank,
+        row.total,
+        row.timestamp,
+      ]
+        .map(escapeCsv)
+        .join(','),
+    );
+    const csvContent = `\uFEFF${[headers.map(escapeCsv).join(','), ...rows].join('\r\n')}`;
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    const baseCode = selectedQuiz?.share_code || 'omr';
+    link.download = `bang-diem-${sanitizeFileTitle(baseCode)}-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
   };
 
   const handleScanNextSheetSameQuiz = () => {
@@ -2556,7 +2651,116 @@ export const OmrScanPage: React.FC = () => {
                   <RotateCcw className="h-4 w-4" /> Đổi bộ đề khác
                 </button>
               </div>
+
+              {/* Lưu vào bảng tổng hợp phiên chấm nhiều tờ */}
+              <div className="mx-auto mt-5 flex max-w-2xl flex-col gap-2 rounded-2xl border border-slate-200 bg-slate-50/80 p-3.5 sm:flex-row sm:items-center dark:border-slate-800 dark:bg-slate-950/60">
+                <input
+                  type="text"
+                  value={studentNameInput}
+                  onChange={(e) => setStudentNameInput(e.target.value)}
+                  placeholder="Tên / Mã thí sinh (tùy chọn, VD: Nguyễn Văn A - 725101)"
+                  className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                />
+                <button
+                  type="button"
+                  disabled={addedCurrentToSession}
+                  onClick={handleAddCurrentToSession}
+                  className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-indigo-700 disabled:bg-emerald-600 disabled:opacity-90"
+                >
+                  {addedCurrentToSession ? (
+                    <>
+                      <Check className="h-3.5 w-3.5" /> Đã lưu vào bảng phiên
+                    </>
+                  ) : (
+                    <>
+                      <UserPlus className="h-3.5 w-3.5" /> Lưu vào bảng phiên
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
+
+            {sessionResults.length > 0 && (
+              <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
+                      <FileSpreadsheet className="h-4 w-4 text-emerald-600" />
+                      Bảng điểm phiên chấm ({sessionResults.length} tờ)
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Gom nhiều tờ liên tiếp để xuất file Excel (.csv UTF-8).
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleExportSessionCsv}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-700"
+                    >
+                      <Download className="h-3.5 w-3.5" /> Xuất bảng điểm (.csv)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSessionResults([])}
+                      className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-500 hover:bg-rose-50 hover:text-rose-600 dark:border-slate-700 dark:text-slate-400"
+                    >
+                      Xóa bảng
+                    </button>
+                  </div>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[540px] border-collapse text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300">
+                        <th className="px-3 py-2 font-bold">#</th>
+                        <th className="px-3 py-2 font-bold">Thí sinh / Mã SV</th>
+                        <th className="px-3 py-2 font-bold">Bộ đề</th>
+                        <th className="px-3 py-2 font-bold">Điểm (10)</th>
+                        <th className="px-3 py-2 font-bold">Đúng / Sai / Trống</th>
+                        <th className="px-3 py-2 font-bold">Giờ chấm</th>
+                        <th className="px-3 py-2 text-right font-bold">Xóa</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {sessionResults.map((row, idx) => (
+                        <tr key={row.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                          <td className="px-3 py-2 font-mono text-slate-400">{idx + 1}</td>
+                          <td className="px-3 py-2 font-bold text-slate-900 dark:text-white">
+                            {row.studentName}
+                          </td>
+                          <td className="max-w-[200px] truncate px-3 py-2 text-slate-600 dark:text-slate-300">
+                            {row.quizTitle}
+                          </td>
+                          <td className="px-3 py-2 font-mono font-extrabold text-indigo-600 dark:text-indigo-400">
+                            {row.score10}
+                          </td>
+                          <td className="px-3 py-2 text-slate-600 dark:text-slate-300">
+                            <span className="font-semibold text-emerald-600">{row.correct}</span> /{' '}
+                            <span className="font-semibold text-rose-600">{row.wrong}</span> /{' '}
+                            <span className="text-slate-400">{row.blank}</span>
+                          </td>
+                          <td className="px-3 py-2 font-mono text-slate-400">{row.timestamp}</td>
+                          <td className="px-3 py-2 text-right">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setSessionResults((prev) => prev.filter((item) => item.id !== row.id))
+                              }
+                              className="rounded-lg p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40"
+                              title="Xóa dòng này"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
 
             {/* Detailed Answer & Explanation Review */}
             <div className="space-y-4">
