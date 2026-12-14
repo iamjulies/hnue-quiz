@@ -7,6 +7,9 @@ export const routeLoaders = {
   publicProfile: () => import('../pages/PublicProfilePage'),
   leaderboard: () => import('../pages/LeaderboardPage'),
   disclaimer: () => import('../pages/DisclaimerPage'),
+  about: () => import('../pages/AboutPage'),
+  privacy: () => import('../pages/PrivacyPage'),
+  contact: () => import('../pages/ContactPage'),
 } as const;
 
 export type RouteLoaderKey = keyof typeof routeLoaders;
@@ -39,6 +42,12 @@ export function prefetchRoute(path: string): void {
     prefetchByKey('quiz');
   } else if (clean.startsWith('/disclaimer')) {
     prefetchByKey('disclaimer');
+  } else if (clean.startsWith('/about')) {
+    prefetchByKey('about');
+  } else if (clean.startsWith('/privacy')) {
+    prefetchByKey('privacy');
+  } else if (clean.startsWith('/contact')) {
+    prefetchByKey('contact');
   }
 }
 

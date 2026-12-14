@@ -81,6 +81,21 @@ export const Footer: React.FC = () => {
                 </Link>
               </li>
               <li>
+                <Link to="/about" className="hover:text-indigo-600 dark:hover:text-indigo-400">
+                  Giới thiệu nền tảng
+                </Link>
+              </li>
+              <li>
+                <Link to="/privacy" className="hover:text-indigo-600 dark:hover:text-indigo-400">
+                  Chính sách bảo mật
+                </Link>
+              </li>
+              <li>
+                <Link to="/contact" className="hover:text-indigo-600 dark:hover:text-indigo-400">
+                  Liên hệ & Góp ý
+                </Link>
+              </li>
+              <li>
                 <Link to="/disclaimer" className="hover:text-indigo-600 dark:hover:text-indigo-400">
                   Miễn trừ trách nhiệm
                 </Link>

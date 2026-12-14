@@ -154,6 +154,9 @@ const DashboardPage = lazyPage(routeLoaders.dashboard, 'DashboardPage');
 const PublicProfilePage = lazyPage(routeLoaders.publicProfile, 'PublicProfilePage');
 const LeaderboardPage = lazyPage(routeLoaders.leaderboard, 'LeaderboardPage');
 const DisclaimerPage = lazyPage(routeLoaders.disclaimer, 'DisclaimerPage');
+const AboutPage = lazyPage(routeLoaders.about, 'AboutPage');
+const PrivacyPage = lazyPage(routeLoaders.privacy, 'PrivacyPage');
+const ContactPage = lazyPage(routeLoaders.contact, 'ContactPage');
 
 function PageFallback() {
   return (
@@ -243,6 +246,9 @@ function AppShell() {
                 <Route path="/user/:userId" element={<PublicProfilePage />} />
                 <Route path="/leaderboard" element={<LeaderboardPage />} />
                 <Route path="/login" element={<AuthPage />} />
+                <Route path="/about" element={<AboutPage />} />
+                <Route path="/privacy" element={<PrivacyPage />} />
+                <Route path="/contact" element={<ContactPage />} />
                 <Route path="/disclaimer" element={<DisclaimerPage />} />
                 <Route path="*" element={<Navigate to="/homepage" replace />} />
               </Routes>

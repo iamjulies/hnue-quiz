@@ -1,0 +1,222 @@
+import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  ArrowLeft,
+  Bug,
+  Check,
+  Copy,
+  ExternalLink,
+  FilePlus2,
+  Heart,
+  Mail,
+  MessageCircle,
+  Send,
+} from 'lucide-react';
+import { useTheme } from '../lib/theme';
+
+const SUPPORT_EMAIL = 'iamjulies.artist@gmail.com';
+
+export const ContactPage: React.FC = () => {
+  const { theme } = useTheme();
+  const isLoveTheme = theme === 'girl_in_love';
+  const [copiedEmail, setCopiedEmail] = useState(false);
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, []);
+
+  const handleCopyEmail = async () => {
+    try {
+      await navigator.clipboard.writeText(SUPPORT_EMAIL);
+      setCopiedEmail(true);
+      window.setTimeout(() => setCopiedEmail(false), 2000);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
+
+  return (
+    <div className="mx-auto max-w-4xl space-y-6 px-4 py-8 sm:px-6">
+      <div>
+        <Link
+          to="/homepage"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          Quay về trang chủ
+        </Link>
+      </div>
+
+      {/* Header Banner */}
+      <section
+        className={`rounded-3xl border p-6 shadow-lg sm:p-8 ${
+          isLoveTheme
+            ? 'border-pink-200 bg-gradient-to-br from-pink-100 via-rose-50 to-sky-100 text-[#3b1d36]'
+            : 'border-slate-200 bg-gradient-to-br from-indigo-600 via-blue-700 to-cyan-600 text-white dark:border-slate-800'
+        }`}
+      >
+        <div
+          className={`mb-3 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${
+            isLoveTheme
+              ? 'border border-pink-200 bg-white/85 text-pink-700'
+              : 'bg-white/15 text-white backdrop-blur-xs'
+          }`}
+        >
+          {isLoveTheme ? (
+            <Heart className="h-3.5 w-3.5 fill-pink-500 text-pink-500" />
+          ) : (
+            <Send className="h-3.5 w-3.5 text-amber-300" />
+          )}
+          Kết nối & Hỗ trợ cộng đồng
+        </div>
+        <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
+          Liên Hệ & Góp Ý
+        </h1>
+        <p
+          className={`mt-2 max-w-2xl text-xs leading-relaxed sm:text-sm ${
+            isLoveTheme ? 'text-[#6d4c64]' : 'text-blue-100'
+          }`}
+        >
+          Mọi phản hồi về lỗi đề thi, đề xuất tính năng mới hoặc nhu cầu đóng góp học liệu đều giúp{' '}
+          <strong>HNUE Quiz</strong> hoàn thiện hơn mỗi ngày.
+        </p>
+      </section>
+
+      {/* Official Channels */}
+      <div className="grid gap-4 sm:grid-cols-3">
+        {/* Email */}
+        <div className="flex flex-col justify-between rounded-3xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+          <div>
+            <div className="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400">
+              <Mail className="h-5 w-5" />
+            </div>
+            <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">
+              Email hỗ trợ
+            </h2>
+            <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+              Phù hợp cho yêu cầu bản quyền, gỡ học liệu, hỗ trợ tài khoản hoặc hợp tác.
+            </p>
+            <p className="mt-2 truncate font-mono text-xs font-semibold text-indigo-600 dark:text-indigo-400">
+              {SUPPORT_EMAIL}
+            </p>
+          </div>
+          <div className="mt-4 flex items-center gap-2">
+            <a
+              href={`mailto:${SUPPORT_EMAIL}?subject=%5BHNUE%20Quiz%5D%20G%C3%B3p%20%C3%BD%20%2F%20H%E1%BB%97%20tr%E1%BB%A3`}
+              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-2 text-xs font-bold text-white transition hover:bg-indigo-700"
+            >
+              Gửi Email
+            </a>
+            <button
+              type="button"
+              onClick={() => void handleCopyEmail()}
+              title="Sao chép email"
+              className="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-slate-50 p-2 text-slate-600 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+            >
+              {copiedEmail ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
+            </button>
+          </div>
+        </div>
+
+        {/* Facebook */}
+        <div className="flex flex-col justify-between rounded-3xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+          <div>
+            <div className="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-400">
+              <MessageCircle className="h-5 w-5" />
+            </div>
+            <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">
+              Facebook (@iamjulies.artist)
+            </h2>
+            <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+              Kênh nhắn tin trực tiếp nhanh nhất để báo lỗi hiển thị, góp ý giao diện hoặc gửi đề.
+            </p>
+          </div>
+          <a
+            href="https://www.facebook.com/iamjulies.artist"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-4 inline-flex items-center justify-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50/80 px-3 py-2 text-xs font-bold text-blue-700 transition hover:bg-blue-100 dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-300"
+          >
+            Nhắn qua Facebook <ExternalLink className="h-3.5 w-3.5" />
+          </a>
+        </div>
+
+        {/* GitHub Issues */}
+        <div className="flex flex-col justify-between rounded-3xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+          <div>
+            <div className="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-200">
+              <Bug className="h-5 w-5" />
+            </div>
+            <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">
+              GitHub Issues
+            </h2>
+            <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+              Báo cáo lỗi kỹ thuật, theo dõi tiến độ sửa lỗi hoặc đề xuất nâng cấp mã nguồn mở.
+            </p>
+          </div>
+          <a
+            href="https://github.com/iamjulies/hnue-quiz/issues"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-4 inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+          >
+            Mở GitHub Issue <ExternalLink className="h-3.5 w-3.5" />
+          </a>
+        </div>
+      </div>
+
+      {/* Guides */}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+          <div className="mb-3 flex items-center gap-2.5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400">
+              <Bug className="h-5 w-5" />
+            </div>
+            <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
+              Cách báo lỗi câu hỏi sai
+            </h2>
+          </div>
+          <ol className="list-decimal space-y-2 pl-5 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+            <li>
+              Trong lúc làm bài hoặc ở màn hình xem lại đáp án, bấm vào nút{' '}
+              <strong>Báo lỗi</strong> ngay góc câu hỏi.
+            </li>
+            <li>
+              Chọn lý do (sai đáp án, lỗi công thức LaTeX, thiếu dữ kiện...) và mô tả ngắn gọn để
+              tác giả bộ đề nhận thông báo sửa ngay.
+            </li>
+            <li>
+              Nếu phát hiện lỗi hệ thống chung, hãy chụp màn hình và gửi qua Facebook hoặc GitHub
+              Issues kèm đường dẫn trang bị lỗi.
+            </li>
+          </ol>
+        </section>
+
+        <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+          <div className="mb-3 flex items-center gap-2.5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400">
+              <FilePlus2 className="h-5 w-5" />
+            </div>
+            <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
+              Đóng góp đề thi & Tài liệu mới
+            </h2>
+          </div>
+          <div className="space-y-2 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+            <p>
+              Bạn có thể đăng nhập và dùng trực tiếp trang{' '}
+              <Link to="/create" className="font-bold text-indigo-600 hover:underline dark:text-indigo-400">
+                Soạn đề
+              </Link>{' '}
+              để tạo bộ đề mới từ file PDF/Word hoặc dán đề thô, sau đó bật chế độ{' '}
+              <strong>Công khai</strong> để chia sẻ cho cả lớp.
+            </p>
+            <p>
+              Nếu muốn đề xuất thêm mã học phần mới hoặc gửi file tài liệu tổng hợp nhờ đưa lên
+              hệ thống, hãy nhắn qua Facebook hoặc Email ở trên.
+            </p>
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+};

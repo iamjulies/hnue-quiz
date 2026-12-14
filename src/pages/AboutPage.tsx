@@ -1,0 +1,223 @@
+import React, { useEffect } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  ArrowLeft,
+  BookOpen,
+  Bot,
+  Camera,
+  CheckCircle2,
+  FileText,
+  GraduationCap,
+  HelpCircle,
+  Heart,
+  Sparkles,
+} from 'lucide-react';
+import { useTheme } from '../lib/theme';
+
+const CORE_TOOLS = [
+  {
+    icon: GraduationCap,
+    title: 'Kho học phần & đề thi 3 dạng chuẩn THPT 2025–2026',
+    desc: 'Hỗ trợ đầy đủ Trắc nghiệm 4 lựa chọn (ABCD), Đúng/Sai 4–10 ý và Trả lời ngắn kèm công thức Toán (LaTeX) & Hóa học (mhchem).',
+    color: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400',
+  },
+  {
+    icon: Bot,
+    title: 'Tạo đề AI từ tài liệu PDF / Word / Text',
+    desc: 'Tải lên giáo trình hoặc đề cương để AI tự động trích xuất câu hỏi, đáp án và giải thích chi tiết; hỗ trợ dán đề thô và sửa JSON hàng loạt.',
+    color: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400',
+  },
+  {
+    icon: Camera,
+    title: 'Chấm phiếu tô OMR bằng camera',
+    desc: 'In phiếu tô A4 có mã QR định danh, chụp ảnh trực tiếp bằng điện thoại hoặc tải ảnh lên để quét chấm điểm tự động cả 3 phần thi.',
+    color: 'bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400',
+  },
+  {
+    icon: FileText,
+    title: 'Kho tóm tắt Lý thuyết & Học thuộc',
+    desc: 'Hệ thống ghi chú lý thuyết trình bày chuẩn giáo trình, có mục lục tự động, in PDF, lưu câu hỏi học thuộc dạng Flashcard và Ngân hàng câu sai.',
+    color: 'bg-sky-50 text-sky-600 dark:bg-sky-950/60 dark:text-sky-400',
+  },
+] as const;
+
+const FAQS = [
+  {
+    q: 'HNUE Quiz có hoàn toàn miễn phí không?',
+    a: 'Có. Đây là dự án cộng đồng phi lợi nhuận do @iamjulies phát triển nhằm hỗ trợ sinh viên Đại học Sư phạm Hà Nội và người tự học ôn thi trực tuyến miễn phí.',
+  },
+  {
+    q: 'Không đăng nhập tài khoản có làm bài được không?',
+    a: 'Có. Bạn có thể làm đề ở chế độ Khách (tiến độ và câu sai lưu tạm trên trình duyệt). Tuy nhiên, khi đăng nhập bạn sẽ được đồng bộ nháp làm dở, câu hỏi học thuộc, mục tiêu tuần xuyên thiết bị và ghi danh lên Bảng xếp hạng.',
+  },
+  {
+    q: 'Tính năng chấm phiếu OMR có gửi ảnh của tôi lên máy chủ không?',
+    a: 'Ảnh chụp phiếu tô OMR được xử lý trực tiếp ngay trên trình duyệt của bạn. Ảnh chỉ được tải lên lưu trữ khi bạn chủ động bấm nút lưu kết quả vào lịch sử tài khoản.',
+  },
+  {
+    q: 'Làm sao để báo lỗi câu hỏi sai hoặc đóng góp đề thi mới?',
+    a: 'Bạn có thể bấm nút "Báo lỗi câu hỏi" ngay trong màn hình làm bài hoặc xem lại kết quả, hoặc liên hệ trực tiếp qua trang Liên hệ / GitHub Issues.',
+  },
+] as const;
+
+export const AboutPage: React.FC = () => {
+  const { theme } = useTheme();
+  const isLoveTheme = theme === 'girl_in_love';
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, []);
+
+  return (
+    <div className="mx-auto max-w-4xl space-y-6 px-4 py-8 sm:px-6">
+      <div>
+        <Link
+          to="/homepage"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          Quay về trang chủ
+        </Link>
+      </div>
+
+      {/* Header Banner */}
+      <section
+        className={`rounded-3xl border p-6 shadow-lg sm:p-8 ${
+          isLoveTheme
+            ? 'border-pink-200 bg-gradient-to-br from-pink-100 via-rose-50 to-sky-100 text-[#3b1d36]'
+            : 'border-slate-200 bg-gradient-to-br from-indigo-600 via-blue-700 to-emerald-600 text-white dark:border-slate-800'
+        }`}
+      >
+        <div
+          className={`mb-3 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${
+            isLoveTheme
+              ? 'border border-pink-200 bg-white/85 text-pink-700'
+              : 'bg-white/15 text-white backdrop-blur-xs'
+          }`}
+        >
+          {isLoveTheme ? (
+            <Heart className="h-3.5 w-3.5 fill-pink-500 text-pink-500" />
+          ) : (
+            <Sparkles className="h-3.5 w-3.5 text-amber-300" />
+          )}
+          Giới thiệu nền tảng
+        </div>
+        <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
+          Về HNUE Quiz
+        </h1>
+        <p
+          className={`mt-2 max-w-2xl text-xs leading-relaxed sm:text-sm ${
+            isLoveTheme ? 'text-[#6d4c64]' : 'text-blue-100'
+          }`}
+        >
+          <strong>HNUE Quiz</strong> là dự án cộng đồng phi lợi nhuận do{' '}
+          <strong>@iamjulies</strong> xây dựng và duy trì, hướng tới mục tiêu giúp sinh viên
+          Đại học Sư phạm Hà Nội (HNUE) và cộng đồng tự học có một không gian ôn tập trắc nghiệm
+          hiện đại, trực quan và miễn phí.
+        </p>
+      </section>
+
+      {/* Mission */}
+      <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+        <div className="mb-3 flex items-center gap-2.5">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400">
+            <BookOpen className="h-5 w-5" />
+          </div>
+          <h2 className="text-base font-extrabold text-slate-900 sm:text-lg dark:text-white">
+            Sứ mệnh & Định hướng phát triển
+          </h2>
+        </div>
+        <div className="space-y-2.5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+          <p>
+            Xuất phát từ nhu cầu tổng hợp đề cương, luyện đề theo chuẩn cấu trúc mới và sửa nhanh
+            những câu hỏi hay sai trước mỗi kỳ thi học phần, HNUE Quiz kết hợp quy trình học tập
+            khép kín: <strong>Đọc tóm tắt lý thuyết → Luyện đề hoặc thi thử → Xem giải thích chi tiết → Ôn lại câu sai & Flashcard</strong>.
+          </p>
+          <p>
+            Toàn bộ hệ thống được thiết kế nhẹ, ưu tiên trải nghiệm trên cả điện thoại và máy tính,
+            hỗ trợ cài đặt như ứng dụng (PWA) và đồng bộ tiến độ xuyên suốt các thiết bị.
+          </p>
+        </div>
+      </section>
+
+      {/* Core Tools */}
+      <section className="space-y-3">
+        <h2 className="px-1 text-base font-extrabold text-slate-900 sm:text-lg dark:text-white">
+          Các công cụ cốt lõi
+        </h2>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {CORE_TOOLS.map((tool) => {
+            const Icon = tool.icon;
+            return (
+              <div
+                key={tool.title}
+                className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900"
+              >
+                <div className={`mb-3 inline-flex h-10 w-10 items-center justify-center rounded-xl ${tool.color}`}>
+                  <Icon className="h-5 w-5" />
+                </div>
+                <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                  {tool.title}
+                </h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                  {tool.desc}
+                </p>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* FAQ */}
+      <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+        <div className="mb-4 flex items-center gap-2.5">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400">
+            <HelpCircle className="h-5 w-5" />
+          </div>
+          <h2 className="text-base font-extrabold text-slate-900 sm:text-lg dark:text-white">
+            Câu hỏi thường gặp (FAQ)
+          </h2>
+        </div>
+        <div className="space-y-3">
+          {FAQS.map((item) => (
+            <div
+              key={item.q}
+              className="rounded-2xl border border-slate-100 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/60"
+            >
+              <div className="flex items-start gap-2">
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                <div className="space-y-1">
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">{item.q}</h3>
+                  <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                    {item.a}
+                  </p>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Quick Actions */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-xs dark:border-slate-800 dark:bg-slate-900">
+        <span className="text-slate-600 dark:text-slate-300">
+          Tìm hiểu thêm về quyền riêng tư hoặc gửi phản hồi cho nhóm phát triển:
+        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            to="/privacy"
+            className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 font-semibold text-slate-700 transition hover:border-indigo-300 hover:text-indigo-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+          >
+            Chính sách bảo mật
+          </Link>
+          <Link
+            to="/contact"
+            className="rounded-xl bg-indigo-600 px-3.5 py-1.5 font-bold text-white transition hover:bg-indigo-700"
+          >
+            Liên hệ & Góp ý
+          </Link>
+        </div>
+      </div>
+    </div>
+  );
+};
