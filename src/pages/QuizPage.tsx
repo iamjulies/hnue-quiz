@@ -164,6 +164,7 @@ import { QuizSidebarNav } from '../components/quiz/QuizSidebarNav';
 import { QuizResultView } from '../components/quiz/QuizResultView';
 import {
   clearAllQuizDraft,
+  countDraftAnswered,
   resolveLatestQuizDraft,
   saveLocalQuizDraft,
   upsertCloudQuizDraft,
@@ -246,6 +247,7 @@ export const QuizPage: React.FC = () => {
   const [printQrDataUrl, setPrintQrDataUrl] = useState('');
   const autoSaveTimerRef = useRef<number | null>(null);
   const latestDraftRef = useRef<QuizDraft | null>(null);
+  const isSubmittedRef = useRef(false);
 
   useEffect(() => {
     if (!quiz?.id) {
@@ -470,7 +472,7 @@ export const QuizPage: React.FC = () => {
 
   // Auto-save progress draft to localStorage (instant) and keep latestDraftRef updated
   useEffect(() => {
-    if (phase !== 'running' || !quizId || sessionQuestions.length === 0) {
+    if (phase !== 'running' || isSubmittedRef.current || !quizId || sessionQuestions.length === 0) {
       latestDraftRef.current = null;
       return;
     }
@@ -490,6 +492,10 @@ export const QuizPage: React.FC = () => {
       tabSwitchCount,
       savedAt: new Date().toISOString(),
     };
+    if (countDraftAnswered(snapshot) <= 0) {
+      latestDraftRef.current = null;
+      return;
+    }
     latestDraftRef.current = snapshot;
     saveLocalQuizDraft(snapshot);
   }, [
@@ -511,12 +517,16 @@ export const QuizPage: React.FC = () => {
 
   // Debounced cloud sync when answers/navigation/flags change (for logged-in users)
   useEffect(() => {
-    if (phase !== 'running' || !user?.id || !quizId || sessionQuestions.length === 0) return;
+    if (phase !== 'running' || isSubmittedRef.current || !user?.id || !quizId || sessionQuestions.length === 0) return;
     if (autoSaveTimerRef.current) {
       window.clearTimeout(autoSaveTimerRef.current);
     }
     autoSaveTimerRef.current = window.setTimeout(() => {
-      if (latestDraftRef.current) {
+      if (
+        !isSubmittedRef.current &&
+        latestDraftRef.current &&
+        countDraftAnswered(latestDraftRef.current) > 0
+      ) {
         void upsertCloudQuizDraft(user.id, latestDraftRef.current);
       }
     }, 3000);
@@ -541,13 +551,13 @@ export const QuizPage: React.FC = () => {
     flagged,
   ]);
 
-  // Flush cloud draft when leaving page while running
+  // Flush cloud draft when leaving page while running (only if not submitted & answered >= 1)
   useEffect(() => {
     if (phase !== 'running' || !user?.id) return;
     const handleFlush = () => {
-      if (latestDraftRef.current) {
-        void upsertCloudQuizDraft(user.id, latestDraftRef.current);
-      }
+      if (isSubmittedRef.current || !latestDraftRef.current) return;
+      if (countDraftAnswered(latestDraftRef.current) <= 0) return;
+      void upsertCloudQuizDraft(user.id, latestDraftRef.current);
     };
     window.addEventListener('pagehide', handleFlush);
     return () => {
@@ -615,11 +625,16 @@ export const QuizPage: React.FC = () => {
       tabSwitchCount,
       savedAt: new Date().toISOString(),
     };
-    saveLocalQuizDraft(snapshot);
-    if (user?.id) {
-      void upsertCloudQuizDraft(user.id, snapshot);
+    if (countDraftAnswered(snapshot) > 0) {
+      saveLocalQuizDraft(snapshot);
+      if (user?.id) {
+        void upsertCloudQuizDraft(user.id, snapshot);
+      }
+      setPendingDraft(snapshot);
+    } else {
+      latestDraftRef.current = null;
+      setPendingDraft(null);
     }
-    setPendingDraft(snapshot);
     setTabWarning(null);
     setPhase('lobby');
   };
@@ -645,6 +660,7 @@ export const QuizPage: React.FC = () => {
       return;
     }
 
+    isSubmittedRef.current = false;
     setMode(pendingDraft.mode);
     setSessionQuestions(restoredQuestions);
     setCurrentIndex(Math.min(pendingDraft.currentIndex || 0, restoredQuestions.length - 1));
@@ -703,6 +719,12 @@ export const QuizPage: React.FC = () => {
     }
     if (pool.length === 0) return;
 
+    isSubmittedRef.current = false;
+    if (autoSaveTimerRef.current) {
+      window.clearTimeout(autoSaveTimerRef.current);
+      autoSaveTimerRef.current = null;
+    }
+    latestDraftRef.current = null;
     void clearAllQuizDraft(quiz.id, user?.id);
     setPendingDraft(null);
 
@@ -1025,13 +1047,19 @@ export const QuizPage: React.FC = () => {
 
   const submitQuiz = async () => {
     if (submitting || phase !== 'running') return;
+    isSubmittedRef.current = true;
+    latestDraftRef.current = null;
+    if (autoSaveTimerRef.current) {
+      window.clearTimeout(autoSaveTimerRef.current);
+      autoSaveTimerRef.current = null;
+    }
+    if (quiz) void clearAllQuizDraft(quiz.id, user?.id);
+    setPendingDraft(null);
     setShowSubmitConfirm(false);
     setSubmitting(true);
     setSaveSyncWarning(null);
     setPhase('result');
     setTabWarning(null);
-    if (quiz) void clearAllQuizDraft(quiz.id, user?.id);
-    setPendingDraft(null);
 
     const finalTabSwitches = mode === 'exam' ? tabSwitchCount : 0;
     const evaluatedList = sessionQuestions.map((q) => ({

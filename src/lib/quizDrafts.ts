@@ -50,6 +50,7 @@ export function loadLocalQuizDraft(quizId: string): QuizDraft | null {
 }
 
 export function saveLocalQuizDraft(draft: QuizDraft): void {
+  if (countDraftAnswered(draft) <= 0) return;
   try {
     localStorage.setItem(getQuizDraftKey(draft.quizId), JSON.stringify(draft));
   } catch {
@@ -75,7 +76,7 @@ export function listLocalQuizDrafts(): QuizDraft[] {
       if (!raw) continue;
       const parsed = JSON.parse(raw) as QuizDraft;
       if (!parsed || !parsed.quizId || !Array.isArray(parsed.questionOrders)) continue;
-      if (parsed.questionOrders.length === 0) continue;
+      if (parsed.questionOrders.length === 0 || countDraftAnswered(parsed) <= 0) continue;
       items.push(parsed);
     }
   } catch {
@@ -114,6 +115,8 @@ export async function upsertCloudQuizDraft(
   userId: string,
   draft: QuizDraft,
 ): Promise<void> {
+  const answeredCount = countDraftAnswered(draft);
+  if (answeredCount <= 0) return;
   try {
     await supabase.from('quiz_drafts').upsert(
       {
@@ -121,7 +124,7 @@ export async function upsertCloudQuizDraft(
         quiz_id: draft.quizId,
         mode: draft.mode,
         draft_payload: draft,
-        answered_count: countDraftAnswered(draft),
+        answered_count: answeredCount,
         total_questions: draft.questionOrders.length,
         updated_at: draft.savedAt || new Date().toISOString(),
       },
@@ -275,7 +278,9 @@ export async function fetchUserQuizDraftSummaries(
     }
   }
 
-  return Array.from(byQuizId.values()).sort(
-    (a, b) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime(),
-  );
+  return Array.from(byQuizId.values())
+    .filter((d) => d.answeredCount > 0)
+    .sort(
+      (a, b) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime(),
+    );
 }
