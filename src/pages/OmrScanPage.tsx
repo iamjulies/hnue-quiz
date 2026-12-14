@@ -1943,8 +1943,10 @@ export const OmrScanPage: React.FC = () => {
     setScanResult(null);
     setAnswersByQuestionNumber({});
     setTfAnswersByQuestionNumber({});
+    setShortAnswersByQuestionNumber({});
     setResolvedAmbiguous({});
     setResolvedTfSub({});
+    setResolvedShort({});
     setAttemptSaved(false);
     setAttemptUpdated(false);
     setAttemptMerged(false);
@@ -1957,6 +1959,15 @@ export const OmrScanPage: React.FC = () => {
     setSaveError('');
     setScanError('');
     setStage('capture');
+  };
+
+  const handleScanNextSheetSameQuiz = () => {
+    const shouldReopenCamera = inputMode === 'camera';
+    resetToCapture();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (shouldReopenCamera) {
+      void startCamera();
+    }
   };
 
   const handleDownloadScannedJpg = async () => {
@@ -2526,10 +2537,23 @@ export const OmrScanPage: React.FC = () => {
 
                 <button
                   type="button"
-                  onClick={resetToCapture}
+                  onClick={handleScanNextSheetSameQuiz}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-700"
+                >
+                  <ScanLine className="h-4 w-4" /> Quét tờ tiếp theo (giữ nguyên mã đề)
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    stopCamera();
+                    setInputMode('upload');
+                    resetToCapture();
+                    setShowQuizPicker(true);
+                  }}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
                 >
-                  <RotateCcw className="h-4 w-4" /> Quét phiếu khác
+                  <RotateCcw className="h-4 w-4" /> Đổi bộ đề khác
                 </button>
               </div>
             </div>

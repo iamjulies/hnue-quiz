@@ -359,14 +359,14 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setFilter('wrong')}
+                  onClick={() => setFilter((f) => (f === 'wrong' ? 'all' : 'wrong'))}
                   className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
                     filter === 'wrong'
                       ? 'bg-rose-600 text-white shadow-xs'
                       : 'border border-rose-200 bg-rose-50/70 text-rose-700 hover:bg-rose-100 dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-300'
                   }`}
                 >
-                  Câu sai ({wrongCount})
+                  Chỉ xem câu sai / chưa đúng ({wrongCount})
                 </button>
                 <button
                   type="button"

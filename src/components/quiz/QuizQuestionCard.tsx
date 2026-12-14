@@ -450,8 +450,8 @@ export const QuizQuestionCard: React.FC<QuizQuestionCardProps> = ({
         <span>Bôi đen đề để highlight • Chuột phải vào highlight để xóa</span>
         <span>
           {activeIsTf || activeIsShort
-            ? 'Phím tắt: ← → chuyển câu'
-            : 'Phím tắt: A-D / 1-4 chọn đáp án • ← → chuyển câu'}
+            ? 'Phím tắt: ← → chuyển câu • F gắn cờ'
+            : 'Phím tắt: A–D / 1–4 chọn đáp án • F gắn cờ • ← → chuyển câu'}
         </span>
       </div>
     </div>

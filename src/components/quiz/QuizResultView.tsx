@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -101,18 +101,28 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
   onPracticeWrong,
   onBackToLobby,
 }) => {
-  const wrongOnes = sessionQuestions.filter(
-    (q) =>
-      !evaluateQuestionResult(
-        q,
-        {
-          selectedIndex: answers[q.id] ?? null,
-          tfSelected: tfAnswers[q.id] ?? null,
-          shortAnswerText: shortAnswers[q.id] ?? null,
-        },
-        { isEducationPsych: isEducationPsychQuiz },
-      ).isFullyCorrect,
+  const [onlyWrong, setOnlyWrong] = useState(false);
+
+  const wrongIdSet = new Set(
+    sessionQuestions
+      .filter(
+        (q) =>
+          !evaluateQuestionResult(
+            q,
+            {
+              selectedIndex: answers[q.id] ?? null,
+              tfSelected: tfAnswers[q.id] ?? null,
+              shortAnswerText: shortAnswers[q.id] ?? null,
+            },
+            { isEducationPsych: isEducationPsychQuiz },
+          ).isFullyCorrect,
+      )
+      .map((q) => q.id),
   );
+  const wrongOnes = sessionQuestions.filter((q) => wrongIdSet.has(q.id));
+  const displayedReviewItems = sessionQuestions
+    .map((q, idx) => ({ q, idx }))
+    .filter(({ q }) => (!onlyWrong ? true : wrongIdSet.has(q.id)));
   const isHighScore = scoreOutOf10 >= 8.5;
 
   return (
@@ -250,7 +260,7 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
               onClick={() => onPracticeWrong(wrongOnes)}
               className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-4 py-2.5 text-sm font-bold text-white hover:bg-amber-600"
             >
-              <Sparkles className="h-4 w-4" /> Ôn ngay {wrongOnes.length} câu vừa sai
+              <Sparkles className="h-4 w-4" /> Làm lại ngay {wrongOnes.length} câu vừa sai
             </button>
           )}
           <button
@@ -275,10 +285,27 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
 
       {/* Detailed Answer Review */}
       <div className="space-y-4">
-        <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">
-          Chi tiết đáp án & giải thích
-        </h2>
-        {sessionQuestions.map((q, idx) => {
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">
+            Chi tiết đáp án &amp; giải thích
+          </h2>
+          {wrongOnes.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setOnlyWrong((v) => !v)}
+              aria-pressed={onlyWrong}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                onlyWrong
+                  ? 'border-rose-500 bg-rose-600 text-white shadow-xs'
+                  : 'border-rose-200 bg-rose-50/70 text-rose-700 hover:bg-rose-100 dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-300'
+              }`}
+            >
+              <XCircle className="h-3.5 w-3.5 shrink-0" />
+              Chỉ xem câu sai / chưa đúng ({wrongOnes.length})
+            </button>
+          )}
+        </div>
+        {displayedReviewItems.map(({ q, idx }, dispIdx) => {
           const isTf = isTrueFalseQuestion(q);
           const isShort = isShortAnswerQuestion(q);
           const selectedOrig = answers[q.id];
@@ -296,7 +323,8 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
           );
           const isCorrect = evalRes.isFullyCorrect;
           const trimmedPassage = q.passage?.trim() || '';
-          const prevPassage = idx > 0 ? sessionQuestions[idx - 1].passage?.trim() || '' : '';
+          const prevPassage =
+            dispIdx > 0 ? displayedReviewItems[dispIdx - 1].q.passage?.trim() || '' : '';
           const showGroupPassage = Boolean(trimmedPassage) && trimmedPassage !== prevPassage;
           const passageRange = showGroupPassage
             ? getPassageRangeAtIndex(sessionQuestions, idx, trimmedPassage)

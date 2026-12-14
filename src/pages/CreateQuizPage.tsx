@@ -14,6 +14,7 @@ import {
   Plus,
   RotateCcw,
   Save,
+  ShieldAlert,
   Wand2,
   X,
 } from 'lucide-react';
@@ -99,6 +100,105 @@ import {
   type UploadedFileItem,
 } from '../components/create-quiz/quizDraftHelpers';
 
+interface QuizLintIssue {
+  tempId: string;
+  qIndex: number;
+  kind: 'latex' | 'duplicate_option' | 'omr_short';
+  message: string;
+}
+
+function hasOddLatexDollars(text: string | undefined | null): boolean {
+  if (!text) return false;
+  const unescaped = text.replace(/\\\$/g, '');
+  const doubleCount = (unescaped.match(/\$\$/g) || []).length;
+  if (doubleCount % 2 !== 0) return true;
+  const remaining = unescaped.replace(/\$\$/g, '');
+  const singleCount = (remaining.match(/\$/g) || []).length;
+  return singleCount % 2 !== 0;
+}
+
+function lintDraftQuestions(questions: DraftQuestion[]): QuizLintIssue[] {
+  const issues: QuizLintIssue[] = [];
+
+  questions.forEach((q, idx) => {
+    const qNum = idx + 1;
+    if (hasOddLatexDollars(q.passage)) {
+      issues.push({
+        tempId: q.tempId,
+        qIndex: idx,
+        kind: 'latex',
+        message: `Câu ${qNum} (Đoạn văn / Tình huống): Lẻ dấu $ LaTeX (chưa đóng cặp $...$ hoặc $$...$$).`,
+      });
+    }
+    if (hasOddLatexDollars(q.content)) {
+      issues.push({
+        tempId: q.tempId,
+        qIndex: idx,
+        kind: 'latex',
+        message: `Câu ${qNum} (Nội dung câu hỏi): Lẻ dấu $ LaTeX (chưa đóng cặp $...$ hoặc $$...$$).`,
+      });
+    }
+    q.options.forEach((opt, oIdx) => {
+      if (hasOddLatexDollars(opt)) {
+        const lbl =
+          q.question_type === 'true_false'
+            ? `ý ${getTrueFalseSubLabel(oIdx)})`
+            : `đáp án ${String.fromCharCode(65 + oIdx)}`;
+        issues.push({
+          tempId: q.tempId,
+          qIndex: idx,
+          kind: 'latex',
+          message: `Câu ${qNum} (${lbl}): Lẻ dấu $ LaTeX (chưa đóng cặp $...$ hoặc $$...$$).`,
+        });
+      }
+    });
+    if (hasOddLatexDollars(q.explanation)) {
+      issues.push({
+        tempId: q.tempId,
+        qIndex: idx,
+        kind: 'latex',
+        message: `Câu ${qNum} (Giải thích): Lẻ dấu $ LaTeX (chưa đóng cặp $...$ hoặc $$...$$).`,
+      });
+    }
+
+    if (!q.question_type || q.question_type === 'mcq') {
+      const seen = new Map<string, number>();
+      q.options.forEach((opt, oIdx) => {
+        const norm = opt.trim().replace(/\s+/g, ' ').toLowerCase();
+        if (!norm) return;
+        const prevIdx = seen.get(norm);
+        if (prevIdx !== undefined) {
+          issues.push({
+            tempId: q.tempId,
+            qIndex: idx,
+            kind: 'duplicate_option',
+            message: `Câu ${qNum}: Phương án ${String.fromCharCode(65 + prevIdx)} và ${String.fromCharCode(65 + oIdx)} bị trùng nội dung.`,
+          });
+        } else {
+          seen.set(norm, oIdx);
+        }
+      });
+    }
+
+    if (q.question_type === 'short_answer') {
+      const normalizedList = getNormalizedShortAnswers({
+        short_answers: q.short_answers,
+      });
+      const canonical = normalizedList[0] || '';
+      if (canonical && (canonical.length > 4 || !/^-?[0-9]+(?:,[0-9]+)?$/.test(canonical))) {
+        issues.push({
+          tempId: q.tempId,
+          qIndex: idx,
+          kind: 'omr_short',
+          message: `Câu ${qNum} (Trả lời ngắn): Đáp án "${canonical}" vượt quá 4 ký tự hoặc chứa ký tự ngoài {0..9, -, ,} (không tô được trên phiếu OMR).`,
+        });
+      }
+    }
+  });
+
+  return issues;
+}
+
 export const CreateQuizPage: React.FC = () => {
   const { quizId } = useParams();
   const isEditing = Boolean(quizId);
@@ -177,6 +277,7 @@ export const CreateQuizPage: React.FC = () => {
   const [questionJsonDrafts, setQuestionJsonDrafts] = useState<Record<string, string>>({});
   const [questionJsonErrors, setQuestionJsonErrors] = useState<Record<string, string>>({});
   const [copiedQuestionJsonId, setCopiedQuestionJsonId] = useState<string | null>(null);
+  const [lintIssues, setLintIssues] = useState<QuizLintIssue[] | null>(null);
   const [saving, setSaving] = useState(false);
 
   // Author question reports inbox
@@ -867,6 +968,34 @@ export const CreateQuizPage: React.FC = () => {
 
   const buildBulkJsonString = (list: DraftQuestion[] = questions): string =>
     JSON.stringify({ questions: list.map(serializeDraftQuestionForJson) }, null, 2);
+
+  const handleRunQuizLint = () => {
+    setLintIssues(lintDraftQuestions(questions));
+  };
+
+  const handleDuplicateQuestion = (qIdx: number) => {
+    const src = questions[qIdx];
+    if (!src) return;
+    const newTempId = crypto.randomUUID();
+    const cloned: DraftQuestion = {
+      ...src,
+      tempId: newTempId,
+      options: [...src.options],
+      tf_answers: src.tf_answers ? [...src.tf_answers] : undefined,
+      short_answers: src.short_answers ? [...src.short_answers] : undefined,
+    };
+    setQuestions((prev) => {
+      const next = [...prev];
+      next.splice(qIdx + 1, 0, cloned);
+      return next;
+    });
+    requestAnimationFrame(() => {
+      document.getElementById(`draft-q-${newTempId}`)?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center',
+      });
+    });
+  };
 
   const handleToggleBulkJsonEditor = () => {
     setBulkJsonError('');
@@ -1874,6 +2003,14 @@ export const CreateQuizPage: React.FC = () => {
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
+              disabled={questions.length === 0}
+              onClick={handleRunQuizLint}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-bold text-amber-800 hover:bg-amber-100 disabled:opacity-50 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-300 dark:hover:bg-amber-950/70"
+            >
+              <ShieldAlert className="h-4 w-4" /> Kiểm tra lỗi đề
+            </button>
+            <button
+              type="button"
               onClick={handleToggleBulkJsonEditor}
               className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition ${
                 showBulkJsonEditor
@@ -1924,6 +2061,60 @@ export const CreateQuizPage: React.FC = () => {
           </div>
         </div>
 
+        {lintIssues !== null && (
+          <div
+            className={`rounded-2xl border p-4 text-xs ${
+              lintIssues.length === 0
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-200'
+                : 'border-amber-300 bg-amber-50/90 text-amber-950 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 font-extrabold">
+                {lintIssues.length === 0 ? (
+                  <>
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                    <span>Không phát hiện lỗi LaTeX, phương án trùng hay giới hạn OMR nào!</span>
+                  </>
+                ) : (
+                  <>
+                    <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                    <span>Phát hiện {lintIssues.length} cảnh báo cần kiểm tra (bấm vào để nhảy tới câu):</span>
+                  </>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setLintIssues(null)}
+                className="rounded-lg p-1 hover:bg-black/5 dark:hover:bg-white/10"
+                aria-label="Đóng kết quả kiểm tra"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+            {lintIssues.length > 0 && (
+              <ul className="mt-2.5 max-h-48 space-y-1.5 overflow-y-auto">
+                {lintIssues.map((issue, i) => (
+                  <li key={`${issue.tempId}-${issue.kind}-${i}`}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        document.getElementById(`draft-q-${issue.tempId}`)?.scrollIntoView({
+                          behavior: 'smooth',
+                          block: 'center',
+                        });
+                      }}
+                      className="w-full rounded-xl border border-amber-200/80 bg-white/80 px-3 py-1.5 text-left font-medium text-amber-900 transition hover:bg-white dark:border-amber-800/60 dark:bg-slate-900/80 dark:text-amber-200 dark:hover:bg-slate-900"
+                    >
+                      {issue.message}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+
         {showBulkJsonEditor && (
           <JsonBatchModal
             questionCount={questions.length}
@@ -1968,6 +2159,7 @@ export const CreateQuizPage: React.FC = () => {
             onTogglePreview={(tempId) =>
               setPreviewIdx((prev) => ({ ...prev, [tempId]: !prev[tempId] }))
             }
+            onDuplicate={handleDuplicateQuestion}
             onDelete={(idx) => setQuestions((prev) => prev.filter((_, i) => i !== idx))}
             onToggleSingleJson={handleToggleSingleQuestionJson}
             onChangeSingleJsonDraft={(tempId, val) => {

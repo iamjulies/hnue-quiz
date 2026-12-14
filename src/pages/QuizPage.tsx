@@ -797,6 +797,12 @@ export const QuizPage: React.FC = () => {
         }
       }
 
+      if (e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        setFlagged((prev) => ({ ...prev, [activeQuestion.id]: !prev[activeQuestion.id] }));
+        return;
+      }
+
       if (e.key === 'ArrowLeft') {
         e.preventDefault();
         setCurrentIndex((i) => Math.max(0, i - 1));
@@ -2144,9 +2150,28 @@ export const QuizPage: React.FC = () => {
                   Lưu ý trước khi nộp bài:
                 </div>
                 {unansweredCount > 0 && (
-                  <p>
-                    • Vẫn còn <strong>{unansweredCount}</strong> câu chưa chọn đáp án.
-                  </p>
+                  <div className="space-y-1.5">
+                    <p>
+                      • Vẫn còn <strong>{unansweredCount}</strong> câu chưa chọn đáp án (bấm vào số câu để điền nhanh):
+                    </p>
+                    <div className="flex max-h-28 flex-wrap gap-1.5 overflow-y-auto pt-0.5">
+                      {sessionQuestions.map((q, idx) =>
+                        isQuestionComplete(q) ? null : (
+                          <button
+                            key={q.id}
+                            type="button"
+                            onClick={() => {
+                              setShowSubmitConfirm(false);
+                              setCurrentIndex(idx);
+                            }}
+                            className="rounded-lg border border-amber-300 bg-white px-2 py-1 text-[11px] font-bold text-amber-900 transition hover:bg-amber-100 dark:border-amber-700 dark:bg-slate-900 dark:text-amber-200 dark:hover:bg-amber-900/40"
+                          >
+                            Câu {idx + 1}
+                          </button>
+                        ),
+                      )}
+                    </div>
+                  </div>
                 )}
                 {flaggedCount > 0 && (
                   <p className="flex items-center gap-1">

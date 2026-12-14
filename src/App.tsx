@@ -1,6 +1,6 @@
-import { Component, Suspense, lazy, useEffect, type ComponentType, type ErrorInfo, type ReactNode } from 'react';
+import { Component, Suspense, lazy, useEffect, useState, type ComponentType, type ErrorInfo, type ReactNode } from 'react';
 import { HashRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { AlertTriangle, Home, Loader2, RotateCcw } from 'lucide-react';
+import { AlertTriangle, ArrowUp, Home, Loader2, RotateCcw } from 'lucide-react';
 import { ThemeProvider } from './lib/theme';
 import { AuthProvider } from './lib/auth';
 import { QuizSessionProvider, useQuizSession } from './lib/quizSession';
@@ -178,6 +178,35 @@ function ScrollToTop() {
   return null;
 }
 
+function BackToTopButton({ isExamFocus }: { isExamFocus: boolean }) {
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => {
+      setVisible(window.scrollY > 400);
+    };
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  if (!visible) return null;
+
+  return (
+    <button
+      type="button"
+      onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+      aria-label="Lên đầu trang"
+      title="Lên đầu trang"
+      className={`fixed right-4 z-30 inline-flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-white/90 text-slate-700 shadow-lg backdrop-blur-md transition hover:border-indigo-500 hover:bg-indigo-600 hover:text-white print:hidden dark:border-slate-700 dark:bg-slate-900/90 dark:text-slate-200 dark:hover:border-indigo-500 dark:hover:bg-indigo-600 ${
+        !isExamFocus ? 'bottom-20 xl:bottom-6' : 'bottom-6'
+      }`}
+    >
+      <ArrowUp className="h-4 w-4" />
+    </button>
+  );
+}
+
 function AppShell() {
   const { pathname } = useLocation();
   const { isExamFocus } = useQuizSession();
@@ -221,6 +250,7 @@ function AppShell() {
           </RouteErrorBoundary>
         </main>
         <Footer />
+        <BackToTopButton isExamFocus={isExamFocus} />
       </div>
     </>
   );
