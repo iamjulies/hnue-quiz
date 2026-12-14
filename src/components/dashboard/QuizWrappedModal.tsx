@@ -671,7 +671,7 @@ export const QuizWrappedModal: React.FC<QuizWrappedModalProps> = ({
                 {/* Footer */}
                 <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-dashed border-[#171219]/35 pt-2">
                   <span className="truncate text-[9px] font-semibold text-[#171219]/70">
-                    iamjulies.github.io/hnue-quiz
+                    hnue-quiz.pages.dev
                   </span>
                   <div className="flex items-center gap-1.5">
                     <svg width="36" height="12" viewBox="0 0 36 12" fill="#171219" aria-hidden="true">

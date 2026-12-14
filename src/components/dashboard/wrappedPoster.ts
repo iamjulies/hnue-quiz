@@ -468,7 +468,7 @@ export async function generateWrappedPosterPng(
   ctx.textAlign = 'left';
   ctx.fillStyle = 'rgba(23, 18, 25, 0.75)';
   ctx.font = `600 22px ${sans}`;
-  ctx.fillText('Ôn thi miễn phí tại iamjulies.github.io/hnue-quiz', padX, footY + 58);
+  ctx.fillText('Ôn thi miễn phí tại hnue-quiz.pages.dev', padX, footY + 58);
 
   // Barcode
   const bcX = fx + fw - 230;

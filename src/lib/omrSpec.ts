@@ -163,7 +163,7 @@ function getPublicOriginBase(): string {
   const originBase =
     typeof window !== 'undefined' && window.location?.origin
       ? `${window.location.origin}${import.meta.env.BASE_URL}`
-      : `https://iamjulies.github.io${import.meta.env.BASE_URL}`;
+      : 'https://hnue-quiz.pages.dev/';
   return originBase.endsWith('/') ? originBase : `${originBase}/`;
 }
 
