@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Download, PlusSquare, Share, Smartphone, X } from 'lucide-react';
 import { useQuizSession } from '../lib/quizSession';
+import { useTheme } from '../lib/theme';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -109,6 +110,8 @@ export const InstallPwaButton: React.FC<InstallPwaButtonProps> = ({
   onlyWhenDirectlyInstallable = false,
 }) => {
   const { isExamFocus } = useQuizSession();
+  const { theme } = useTheme();
+  const isLoveTheme = theme === 'girl_in_love';
   const { isStandalone, isIos, canPromptNative, promptNativeInstall } = usePwaInstall();
   const [guideOpen, setGuideOpen] = useState(false);
 
@@ -134,7 +137,9 @@ export const InstallPwaButton: React.FC<InstallPwaButtonProps> = ({
 
   const buttonClass =
     variant === 'welcome'
-      ? 'inline-flex shrink-0 items-center justify-center gap-2 rounded-2xl border border-indigo-200 bg-white/90 px-4 py-2.5 text-sm font-bold text-indigo-700 shadow-xs transition hover:bg-white dark:border-indigo-800/70 dark:bg-slate-900/90 dark:text-indigo-300 dark:hover:bg-slate-900'
+      ? isLoveTheme
+        ? 'inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full border border-pink-200 bg-white/85 px-3.5 py-1 text-xs font-semibold text-pink-700 shadow-xs transition hover:bg-white'
+        : 'inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full border border-white/25 bg-white/15 px-3.5 py-1 text-xs font-semibold text-white backdrop-blur-xs transition hover:bg-white/25'
       : 'inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/80 px-3 py-1.5 font-semibold text-emerald-700 transition hover:bg-emerald-100 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300 dark:hover:bg-emerald-950/70';
 
   return (
