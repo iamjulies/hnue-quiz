@@ -72,6 +72,46 @@ interface TocHeadingItem {
   text: string;
 }
 
+function cleanTocLabel(raw: string): string {
+  return raw
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/\*\*|__|`/g, '')
+    .replace(/(^|\s)[*_]([^*_]+)[*_](?=\s|$)/g, '$1$2')
+    .replace(/\$\$?/g, '')
+    .replace(/\\ce\{([^}]*)\}/g, '$1')
+    .replace(/\\text\{([^}]*)\}/g, '$1')
+    .replace(/\\mathrm\{([^}]*)\}/g, '$1')
+    .replace(/\\frac\{([^}]*)\}\{([^}]*)\}/g, '$1/$2')
+    .replace(/\\sqrt\{([^}]*)\}/g, '√($1)')
+    .replace(/\\le(?:q)?\b/g, '≤')
+    .replace(/\\ge(?:q)?\b/g, '≥')
+    .replace(/\\neq?\b/g, '≠')
+    .replace(/\\approx\b/g, '≈')
+    .replace(/\\pm\b/g, '±')
+    .replace(/\\times\b/g, '×')
+    .replace(/\\cdot\b/g, '·')
+    .replace(/\\leftrightarrow\b/g, '↔')
+    .replace(/\\rightarrow|\\to\b/g, '→')
+    .replace(/\\leftarrow\b/g, '←')
+    .replace(/\\varphi\b/g, 'φ')
+    .replace(/\\phi\b/g, 'ϕ')
+    .replace(/\\alpha\b/g, 'α')
+    .replace(/\\beta\b/g, 'β')
+    .replace(/\\gamma\b/g, 'γ')
+    .replace(/\\Delta\b/g, 'Δ')
+    .replace(/\\delta\b/g, 'δ')
+    .replace(/\\theta\b/g, 'θ')
+    .replace(/\\omega\b/g, 'ω')
+    .replace(/\\Omega\b/g, 'Ω')
+    .replace(/\\pi\b/g, 'π')
+    .replace(/\\circ\b/g, '°')
+    .replace(/\\infty\b/g, '∞')
+    .replace(/\\([A-Za-z]+)/g, '$1')
+    .replace(/[{}]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function extractTocHeadings(markdown: string): TocHeadingItem[] {
   const lines = markdown.replace(/\r\n/g, '\n').split('\n');
   const items: TocHeadingItem[] = [];
@@ -89,10 +129,7 @@ function extractTocHeadings(markdown: string): TocHeadingItem[] {
     const match = trimmed.match(/^(#{2,3})\s+(.+?)\s*#*$/);
     if (match) {
       const level = match[1].length as 2 | 3;
-      const cleanText = match[2]
-        .replace(/\*\*|__|`/g, '')
-        .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-        .trim();
+      const cleanText = cleanTocLabel(match[2]);
       if (cleanText) {
         items.push({ index: headingIdx, level, text: cleanText });
       }
@@ -1248,13 +1285,14 @@ export const NotesPage: React.FC = () => {
                     )}
                   </button>
                   {tocOpen && (
-                    <div className="mt-2.5 grid gap-1.5 border-t border-slate-200/70 pt-2.5 sm:grid-cols-2 dark:border-slate-800">
+                    <div className="mt-2.5 columns-1 gap-x-6 space-y-1 border-t border-slate-200/70 pt-2.5 sm:columns-2 dark:border-slate-800">
                       {tocItems.map((item) => (
                         <button
                           key={`${item.index}-${item.text}`}
                           type="button"
                           onClick={() => handleScrollToHeading(item.index)}
-                          className={`truncate rounded-lg px-2 py-1 text-left text-xs transition hover:bg-indigo-50 hover:text-indigo-700 dark:hover:bg-indigo-950/50 dark:hover:text-indigo-300 ${
+                          title={item.text}
+                          className={`block w-full break-inside-avoid truncate rounded-lg px-2 py-1 text-left text-xs transition hover:bg-indigo-50 hover:text-indigo-700 dark:hover:bg-indigo-950/50 dark:hover:text-indigo-300 ${
                             item.level === 3
                               ? 'pl-5 text-slate-500 dark:text-slate-400'
                               : 'font-semibold text-slate-700 dark:text-slate-200'
