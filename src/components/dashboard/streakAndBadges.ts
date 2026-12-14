@@ -244,27 +244,121 @@ export function computeUserBadges(params: {
   ];
 }
 
+export interface WrappedWindowInfo {
+  isOpen: boolean;
+  periodLabel: string;
+  dataStart: Date;
+  dataEnd: Date;
+  daysRemaining: number;
+  daysUntilOpen: number;
+  nextOpenLabel: string;
+}
+
+export interface WrappedAvailability {
+  month: WrappedWindowInfo;
+  year: WrappedWindowInfo;
+  anyOpen: boolean;
+  defaultPeriod: 'month' | 'year';
+  bannerLabel: string;
+}
+
+export function getWrappedAvailability(now = new Date()): WrappedAvailability {
+  const y = now.getFullYear();
+  const m = now.getMonth(); // 0..11
+  const d = now.getDate(); // 1..31
+  const todayStart = new Date(y, m, d, 0, 0, 0, 0);
+
+  // 1. Wrapped Tháng (tổng kết tháng vừa qua, mở ngày 01..07 tháng hiện tại)
+  const prevMonthYear = m === 0 ? y - 1 : y;
+  const prevMonthIdx = m === 0 ? 11 : m - 1;
+  const monthDataStart = new Date(prevMonthYear, prevMonthIdx, 1, 0, 0, 0, 0);
+  const monthDataEnd = new Date(prevMonthYear, prevMonthIdx + 1, 0, 23, 59, 59, 999);
+  const monthIsOpen = d >= 1 && d <= 7;
+  const monthDaysRemaining = monthIsOpen ? 7 - d + 1 : 0;
+
+  const nextMonthOpenYear = m === 11 ? y + 1 : y;
+  const nextMonthOpenIdx = m === 11 ? 0 : m + 1;
+  const nextMonthOpenDate = new Date(nextMonthOpenYear, nextMonthOpenIdx, 1, 0, 0, 0, 0);
+  const monthDaysUntilOpen = monthIsOpen
+    ? 0
+    : Math.max(1, Math.round((nextMonthOpenDate.getTime() - todayStart.getTime()) / 86_400_000));
+  const monthNextOpenLabel = `01/${String(nextMonthOpenIdx + 1).padStart(2, '0')}/${nextMonthOpenYear}`;
+
+  const monthInfo: WrappedWindowInfo = {
+    isOpen: monthIsOpen,
+    periodLabel: `Tháng ${prevMonthIdx + 1}/${prevMonthYear}`,
+    dataStart: monthDataStart,
+    dataEnd: monthDataEnd,
+    daysRemaining: monthDaysRemaining,
+    daysUntilOpen: monthDaysUntilOpen,
+    nextOpenLabel: monthNextOpenLabel,
+  };
+
+  // 2. Wrapped Năm Y: dữ liệu 01/12/(Y-1) -> 30/11/Y, mở từ 01/12/Y -> 31/12/Y
+  const yearDataStart = new Date(y - 1, 11, 1, 0, 0, 0, 0);
+  const yearDataEnd = new Date(y, 10, 30, 23, 59, 59, 999);
+  const yearIsOpen = m === 11; // Tháng 12
+  const yearDaysRemaining = yearIsOpen ? 31 - d + 1 : 0;
+  const nextYearOpenDate = new Date(y, 11, 1, 0, 0, 0, 0);
+  const yearDaysUntilOpen = yearIsOpen
+    ? 0
+    : Math.max(1, Math.round((nextYearOpenDate.getTime() - todayStart.getTime()) / 86_400_000));
+  const yearNextOpenLabel = `01/12/${y}`;
+
+  const yearInfo: WrappedWindowInfo = {
+    isOpen: yearIsOpen,
+    periodLabel: `Năm ${y}`,
+    dataStart: yearDataStart,
+    dataEnd: yearDataEnd,
+    daysRemaining: yearDaysRemaining,
+    daysUntilOpen: yearDaysUntilOpen,
+    nextOpenLabel: yearNextOpenLabel,
+  };
+
+  const anyOpen = monthInfo.isOpen || yearInfo.isOpen;
+  const defaultPeriod: 'month' | 'year' =
+    monthInfo.isOpen ? 'month' : yearInfo.isOpen ? 'year' : 'month';
+
+  let bannerLabel: string;
+  if (monthInfo.isOpen && yearInfo.isOpen) {
+    bannerLabel = `Wrapped ${yearInfo.periodLabel} & ${monthInfo.periodLabel} đang mở`;
+  } else if (monthInfo.isOpen) {
+    bannerLabel = `Wrapped ${monthInfo.periodLabel} đã mở (còn ${monthInfo.daysRemaining} ngày)`;
+  } else if (yearInfo.isOpen) {
+    bannerLabel = `Wrapped ${yearInfo.periodLabel} đang mở (còn ${yearInfo.daysRemaining} ngày)`;
+  } else {
+    const minWait = Math.min(monthInfo.daysUntilOpen, yearInfo.daysUntilOpen);
+    bannerLabel = `Wrapped sắp mở (còn ${minWait} ngày)`;
+  }
+
+  return {
+    month: monthInfo,
+    year: yearInfo,
+    anyOpen,
+    defaultPeriod,
+    bannerLabel,
+  };
+}
+
 export function computeWrappedStats(params: {
   attempts: Attempt[];
   myQuizzes: Quiz[];
   period: 'month' | 'year';
+  now?: Date;
 }): WrappedStats {
-  const { attempts, myQuizzes, period } = params;
-  const now = new Date();
-  const curYear = now.getFullYear();
-  const curMonth = now.getMonth();
+  const { attempts, myQuizzes, period, now = new Date() } = params;
+  const availability = getWrappedAvailability(now);
+  const windowInfo = period === 'year' ? availability.year : availability.month;
+  const startMs = windowInfo.dataStart.getTime();
+  const endMs = windowInfo.dataEnd.getTime();
 
   const periodAttempts = attempts.filter((a) => {
     if (!a.completed_at) return false;
-    const d = new Date(a.completed_at);
-    if (d.getFullYear() !== curYear) return false;
-    return period === 'year' || d.getMonth() === curMonth;
+    const t = new Date(a.completed_at).getTime();
+    return t >= startMs && t <= endMs;
   });
 
-  const periodLabel =
-    period === 'month'
-      ? `Tháng ${curMonth + 1}/${curYear}`
-      : `Năm ${curYear}`;
+  const periodLabel = windowInfo.periodLabel;
 
   const attemptCount = periodAttempts.length;
   const totalQuestionsConquered = periodAttempts.reduce(

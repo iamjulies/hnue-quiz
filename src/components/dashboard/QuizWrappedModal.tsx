@@ -15,7 +15,7 @@ import {
 import { useTheme } from '../../lib/theme';
 import type { Attempt, Quiz } from '../../types/database';
 import { formatTotalStudyTime } from '../StudyStatsSection';
-import { computeWrappedStats } from './streakAndBadges';
+import { computeWrappedStats, getWrappedAvailability } from './streakAndBadges';
 import { generateWrappedPosterPng } from './wrappedPoster';
 
 interface QuizWrappedModalProps {
@@ -44,11 +44,13 @@ export const QuizWrappedModal: React.FC<QuizWrappedModalProps> = ({
   const { theme } = useTheme();
   const isLoveTheme = theme === 'girl_in_love';
 
-  const [period, setPeriod] = useState<'month' | 'year'>('month');
+  const availability = useMemo(() => getWrappedAvailability(), []);
+  const [period, setPeriod] = useState<'month' | 'year'>(() => availability.defaultPeriod);
   const [slideIdx, setSlideIdx] = useState(0);
   const [exporting, setExporting] = useState(false);
   const touchStartXRef = useRef<number | null>(null);
 
+  const activeWindow = period === 'year' ? availability.year : availability.month;
   const stats = useMemo(
     () => computeWrappedStats({ attempts, myQuizzes, period }),
     [attempts, myQuizzes, period],
@@ -56,8 +58,9 @@ export const QuizWrappedModal: React.FC<QuizWrappedModalProps> = ({
 
   useEffect(() => {
     if (!open) return;
+    setPeriod(availability.defaultPeriod);
     setSlideIdx(0);
-  }, [open, period]);
+  }, [open, availability.defaultPeriod]);
 
   useEffect(() => {
     if (!open) return;
@@ -161,7 +164,10 @@ export const QuizWrappedModal: React.FC<QuizWrappedModalProps> = ({
             >
               <button
                 type="button"
-                onClick={() => setPeriod('month')}
+                onClick={() => {
+                  setPeriod('month');
+                  setSlideIdx(0);
+                }}
                 className={`rounded-lg px-2.5 py-1 transition ${
                   period === 'month'
                     ? isLoveTheme
@@ -170,11 +176,17 @@ export const QuizWrappedModal: React.FC<QuizWrappedModalProps> = ({
                     : ''
                 }`}
               >
-                {isLoveTheme ? 'tháng này' : 'Tháng này'}
+                {isLoveTheme ? 'tháng' : 'Tháng'}{' '}
+                {availability.month.isOpen
+                  ? `(${availability.month.daysRemaining}d)`
+                  : `(🔒 ${availability.month.daysUntilOpen}d)`}
               </button>
               <button
                 type="button"
-                onClick={() => setPeriod('year')}
+                onClick={() => {
+                  setPeriod('year');
+                  setSlideIdx(0);
+                }}
                 className={`rounded-lg px-2.5 py-1 transition ${
                   period === 'year'
                     ? isLoveTheme
@@ -183,7 +195,10 @@ export const QuizWrappedModal: React.FC<QuizWrappedModalProps> = ({
                     : ''
                 }`}
               >
-                {isLoveTheme ? 'năm nay' : 'Năm nay'}
+                {isLoveTheme ? 'năm' : 'Năm'}{' '}
+                {availability.year.isOpen
+                  ? `(${availability.year.daysRemaining}d)`
+                  : `(🔒 ${availability.year.daysUntilOpen}d)`}
               </button>
             </div>
 
@@ -201,7 +216,65 @@ export const QuizWrappedModal: React.FC<QuizWrappedModalProps> = ({
 
         {/* Slide Body */}
         <div className="relative z-10 flex flex-1 flex-col justify-center px-6 py-4">
-          {stats.attemptCount === 0 ? (
+          {!activeWindow.isOpen ? (
+            <div className="space-y-4 text-center">
+              <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-white/15 text-3xl">
+                ⏳
+              </div>
+              <h3 className="text-xl font-extrabold">
+                {isLoveTheme
+                  ? `wrapped ${period === 'year' ? 'năm' : 'tháng'} sắp mở`
+                  : `Wrapped ${period === 'year' ? availability.year.periodLabel : 'Tháng tới'} sắp mở`}
+              </h3>
+              <p
+                className={`text-xs leading-relaxed ${
+                  isLoveTheme ? 'text-[#6D4C64]' : 'text-slate-300'
+                }`}
+              >
+                {period === 'month' ? (
+                  <>
+                    Wrapped Tháng tổng kết tháng vừa qua sẽ mở trong <strong>7 ngày đầu tháng</strong>{' '}
+                    (từ ngày 01 đến hết ngày 07). Đợt tiếp theo mở vào{' '}
+                    <strong>{availability.month.nextOpenLabel}</strong> (còn{' '}
+                    <strong>{availability.month.daysUntilOpen} ngày</strong>).
+                  </>
+                ) : (
+                  <>
+                    Wrapped Năm tổng kết từ 01/12 năm trước đến 30/11 năm nay và mở trọn{' '}
+                    <strong>tháng 12</strong> (01/12 – 31/12). Đợt tiếp theo mở vào{' '}
+                    <strong>{availability.year.nextOpenLabel}</strong> (còn{' '}
+                    <strong>{availability.year.daysUntilOpen} ngày</strong>).
+                  </>
+                )}
+              </p>
+              {period === 'month' && availability.year.isOpen && (
+                <button
+                  type="button"
+                  onClick={() => setPeriod('year')}
+                  className={`rounded-xl px-4 py-2 text-xs font-bold ${
+                    isLoveTheme
+                      ? 'bg-pink-500 text-white'
+                      : 'bg-emerald-500 text-slate-950'
+                  }`}
+                >
+                  Xem Wrapped {availability.year.periodLabel} đang mở →
+                </button>
+              )}
+              {period === 'year' && availability.month.isOpen && (
+                <button
+                  type="button"
+                  onClick={() => setPeriod('month')}
+                  className={`rounded-xl px-4 py-2 text-xs font-bold ${
+                    isLoveTheme
+                      ? 'bg-pink-500 text-white'
+                      : 'bg-emerald-500 text-slate-950'
+                  }`}
+                >
+                  Xem Wrapped {availability.month.periodLabel} đang mở →
+                </button>
+              )}
+            </div>
+          ) : stats.attemptCount === 0 ? (
             <div className="space-y-4 text-center">
               <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-white/15 text-3xl">
                 ✨

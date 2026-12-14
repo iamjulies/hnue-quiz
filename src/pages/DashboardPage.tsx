@@ -90,6 +90,7 @@ import { QuizWrappedModal } from '../components/dashboard/QuizWrappedModal';
 import {
   computeStreaksAndHeatmap,
   computeUserBadges,
+  getWrappedAvailability,
 } from '../components/dashboard/streakAndBadges';
 
 function shouldCenterPrintOption(opt: string): boolean {
@@ -738,6 +739,7 @@ export const DashboardPage: React.FC = () => {
   }, [attempts]);
 
   const streakHeatmap = useMemo(() => computeStreaksAndHeatmap(attempts), [attempts]);
+  const wrappedAvailability = useMemo(() => getWrappedAvailability(), []);
   const userBadges = useMemo(
     () =>
       computeUserBadges({
@@ -976,9 +978,13 @@ export const DashboardPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setWrappedOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-fuchsia-600 via-indigo-600 to-emerald-500 px-4 py-2 text-xs font-extrabold text-white shadow-sm transition hover:brightness-110"
+                className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-extrabold transition ${
+                  wrappedAvailability.anyOpen
+                    ? 'bg-gradient-to-r from-fuchsia-600 via-indigo-600 to-emerald-500 text-white shadow-sm hover:brightness-110'
+                    : 'border border-slate-300 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
+                }`}
               >
-                <Sparkles className="h-3.5 w-3.5" /> Xem Wrapped Tháng / Năm
+                <Sparkles className="h-3.5 w-3.5" /> {wrappedAvailability.bannerLabel}
               </button>
               {isGuestMode ? (
                 <>
