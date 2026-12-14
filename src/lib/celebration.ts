@@ -1,40 +1,44 @@
-import confetti, { type Shape } from 'canvas-confetti';
+import confetti from 'canvas-confetti';
 
 const CELEBRATION_COLORS = ['#f59e0b', '#6366f1', '#10b981', '#ec4899', '#f97316', '#fbbf24'];
 
-function getCelebrationShapes(): Shape[] {
-  try {
-    if (typeof confetti.shapeFromPath === 'function') {
-      const ribbonWave = confetti.shapeFromPath({
-        path: 'M0 8 C3 2, 7 2, 10 8 C13 14, 17 14, 20 8 L20 11 C17 17, 13 17, 10 11 C7 5, 3 5, 0 11 Z',
-      });
-      const ribbonCurl = confetti.shapeFromPath({
-        path: 'M2 12 C2 4, 10 2, 14 7 C17 11, 12 16, 8 13 C5 11, 8 6, 13 6 C18 6, 22 10, 22 16 L19 16 C19 12, 16 9, 13 9 C10 9, 9 11, 10 12 C12 13, 13 10, 11 8 C9 6, 5 7, 5 12 Z',
-      });
-      return [ribbonWave, ribbonCurl, 'circle', 'square'];
-    }
-  } catch {
-    // Fallback cleanly to built-in shapes when Path2D is unavailable
-  }
-  return ['circle', 'square'];
+let sharedConfettiInstance: ReturnType<typeof confetti.create> | null = null;
+
+function getConfettiInstance() {
+  if (sharedConfettiInstance) return sharedConfettiInstance;
+  // Tắt OffscreenCanvas worker (useWorker: false) để tránh xung đột GPU compositor gây nhấp nháy màn hình
+  sharedConfettiInstance = confetti.create(undefined as unknown as HTMLCanvasElement, {
+    resize: true,
+    useWorker: false,
+  });
+  return sharedConfettiInstance;
 }
 
 /**
- * Fires multi-burst fireworks and curly ribbon confetti from center and both sides.
+ * Fires smooth 60fps celebration confetti without OffscreenCanvas worker flicker.
  * Returns a cleanup handler that cancels pending bursts and resets the confetti canvas.
  */
 export function launchCelebrationFireworks(): () => void {
   const timers: number[] = [];
-  const shapes = getCelebrationShapes();
+  let instance: ReturnType<typeof confetti.create> | null = null;
+
+  try {
+    instance = getConfettiInstance();
+  } catch {
+    return () => {};
+  }
 
   const fire = (opts: confetti.Options) => {
+    if (!instance) return;
     try {
-      void confetti({
+      void instance({
         colors: CELEBRATION_COLORS,
-        shapes,
-        scalar: 1.15,
-        ticks: 220,
+        shapes: ['circle', 'square'],
+        scalar: 1.05,
+        ticks: 180,
         gravity: 0.95,
+        zIndex: 9999,
+        disableForReducedMotion: true,
         ...opts,
       });
     } catch {
@@ -42,71 +46,38 @@ export function launchCelebrationFireworks(): () => void {
     }
   };
 
-  // Burst 1: immediate center + dual side cannons
+  // Burst 1: immediate center + dual side cannons (145 particles)
   fire({
-    particleCount: 85,
-    spread: 85,
-    startVelocity: 48,
+    particleCount: 65,
+    spread: 80,
+    startVelocity: 45,
     origin: { x: 0.5, y: 0.58 },
   });
   fire({
-    particleCount: 55,
+    particleCount: 40,
     angle: 60,
-    spread: 62,
-    startVelocity: 54,
+    spread: 58,
+    startVelocity: 50,
     origin: { x: 0.06, y: 0.66 },
   });
   fire({
-    particleCount: 55,
+    particleCount: 40,
     angle: 120,
-    spread: 62,
-    startVelocity: 54,
+    spread: 58,
+    startVelocity: 50,
     origin: { x: 0.94, y: 0.66 },
   });
 
-  // Burst 2: aerial left & right bursts
+  // Burst 2: aerial finale (55 particles, total ~200)
   timers.push(
     window.setTimeout(() => {
       fire({
         particleCount: 55,
-        spread: 100,
-        startVelocity: 36,
-        origin: { x: 0.25, y: 0.34 },
+        spread: 105,
+        startVelocity: 38,
+        origin: { x: 0.5, y: 0.34 },
       });
-      fire({
-        particleCount: 55,
-        spread: 100,
-        startVelocity: 36,
-        origin: { x: 0.75, y: 0.34 },
-      });
-    }, 380),
-  );
-
-  // Burst 3: grand finale crown + side ribbons
-  timers.push(
-    window.setTimeout(() => {
-      fire({
-        particleCount: 80,
-        spread: 120,
-        startVelocity: 42,
-        scalar: 1.25,
-        origin: { x: 0.5, y: 0.3 },
-      });
-      fire({
-        particleCount: 38,
-        angle: 55,
-        spread: 55,
-        startVelocity: 46,
-        origin: { x: 0.08, y: 0.52 },
-      });
-      fire({
-        particleCount: 38,
-        angle: 125,
-        spread: 55,
-        startVelocity: 46,
-        origin: { x: 0.92, y: 0.52 },
-      });
-    }, 820),
+    }, 360),
   );
 
   return () => {
@@ -114,7 +85,7 @@ export function launchCelebrationFireworks(): () => void {
       window.clearTimeout(id);
     }
     try {
-      confetti.reset();
+      instance?.reset();
     } catch {
       // Ignore cleanup errors
     }

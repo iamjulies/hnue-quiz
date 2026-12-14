@@ -248,6 +248,8 @@ export const QuizPage: React.FC = () => {
   const autoSaveTimerRef = useRef<number | null>(null);
   const latestDraftRef = useRef<QuizDraft | null>(null);
   const isSubmittedRef = useRef(false);
+  const celebratedResultRef = useRef(false);
+  const celebrationCleanupRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     if (!quiz?.id) {
@@ -1036,14 +1038,25 @@ export const QuizPage: React.FC = () => {
   const isMixedPrintFormat = activePrintPartsCount >= 2;
 
   useEffect(() => {
-    if (phase !== 'result' || scoreOutOf10 < 8.5) {
+    if (phase !== 'result') {
+      celebratedResultRef.current = false;
+      celebrationCleanupRef.current?.();
+      celebrationCleanupRef.current = null;
       return;
     }
-    const stopCelebration = launchCelebrationFireworks();
-    return () => {
-      stopCelebration();
-    };
+    if (scoreOutOf10 < 8.5 || celebratedResultRef.current) {
+      return;
+    }
+    celebratedResultRef.current = true;
+    celebrationCleanupRef.current = launchCelebrationFireworks();
   }, [phase, scoreOutOf10]);
+
+  useEffect(() => {
+    return () => {
+      celebrationCleanupRef.current?.();
+      celebrationCleanupRef.current = null;
+    };
+  }, []);
 
   const submitQuiz = async () => {
     if (submitting || phase !== 'running') return;

@@ -480,6 +480,8 @@ export const OmrScanPage: React.FC = () => {
   const savedGuestAttemptIdRef = useRef<string | null>(null);
   const savedFingerprintRef = useRef<string | null>(null);
   const uploadedImagePathRef = useRef<string | null>(null);
+  const celebratedGradeRef = useRef(false);
+  const celebrationCleanupRef = useRef<(() => void) | null>(null);
 
   // Load quiz directory for manual picker fallback
   useEffect(() => {
@@ -1205,10 +1207,23 @@ export const OmrScanPage: React.FC = () => {
   ]);
 
   useEffect(() => {
-    if (stage !== 'graded' || gradingSummary.scoreOutOf10 < 8.5) return;
-    const stop = launchCelebrationFireworks();
-    return () => stop();
+    if (stage !== 'graded') {
+      celebratedGradeRef.current = false;
+      celebrationCleanupRef.current?.();
+      celebrationCleanupRef.current = null;
+      return;
+    }
+    if (gradingSummary.scoreOutOf10 < 8.5 || celebratedGradeRef.current) return;
+    celebratedGradeRef.current = true;
+    celebrationCleanupRef.current = launchCelebrationFireworks();
   }, [stage, gradingSummary.scoreOutOf10]);
+
+  useEffect(() => {
+    return () => {
+      celebrationCleanupRef.current?.();
+      celebrationCleanupRef.current = null;
+    };
+  }, []);
 
   const handleSaveAttemptToCloud = async (options?: { forceNew?: boolean }) => {
     const forceNew = Boolean(options?.forceNew);
