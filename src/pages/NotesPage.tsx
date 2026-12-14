@@ -1,18 +1,26 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   AlertTriangle,
+  ArrowLeft,
   ArrowRight,
   BookOpen,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   ClipboardCopy,
+  Clock,
   Eye,
   FileText,
   FileUp,
   KeyRound,
+  Link2,
+  List,
   Loader2,
+  PanelLeftClose,
+  PanelLeftOpen,
   Pencil,
   Plus,
   Printer,
@@ -54,10 +62,49 @@ import { GuestNoticeBanner } from '../components/GuestNoticeBanner';
 const DEFAULT_NOTE_TEMPLATE =
   '## Công thức trọng tâm\n\n$$\\ce{A + B <=> C + D}$$\n\n- Ghi chú 1: $\\Delta G^\\circ = -RT\\ln K$';
 const NOTES_CACHE_KEY = 'notes:list';
+const NOTE_FONT_SIZE_KEY = 'hnue_note_font_size';
+
+type NoteFontSize = 'sm' | 'md' | 'lg';
+
+interface TocHeadingItem {
+  index: number;
+  level: 2 | 3;
+  text: string;
+}
+
+function extractTocHeadings(markdown: string): TocHeadingItem[] {
+  const lines = markdown.replace(/\r\n/g, '\n').split('\n');
+  const items: TocHeadingItem[] = [];
+  let inFence = false;
+  let headingIdx = 0;
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (/^```/.test(trimmed)) {
+      inFence = !inFence;
+      continue;
+    }
+    if (inFence) continue;
+
+    const match = trimmed.match(/^(#{2,3})\s+(.+?)\s*#*$/);
+    if (match) {
+      const level = match[1].length as 2 | 3;
+      const cleanText = match[2]
+        .replace(/\*\*|__|`/g, '')
+        .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+        .trim();
+      if (cleanText) {
+        items.push({ index: headingIdx, level, text: cleanText });
+      }
+      headingIdx += 1;
+    }
+  }
+  return items;
+}
 
 export const NotesPage: React.FC = () => {
   const { user } = useAuth();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const targetNoteId = searchParams.get('note');
 
   const initialCoursesCache = getCached<Course[]>(COURSES_CACHE_KEY);
@@ -75,6 +122,20 @@ export const NotesPage: React.FC = () => {
     return matched || cached[0];
   });
   const [loading, setLoading] = useState<boolean>(() => !initialNotesCache);
+  const [noteFontSize, setNoteFontSize] = useState<NoteFontSize>(() => {
+    try {
+      const saved = localStorage.getItem(NOTE_FONT_SIZE_KEY);
+      if (saved === 'sm' || saved === 'md' || saved === 'lg') return saved;
+    } catch {
+      // ignore
+    }
+    return 'md';
+  });
+  const [focusReadingMode, setFocusReadingMode] = useState(false);
+  const [tocOpen, setTocOpen] = useState(true);
+  const [copiedNoteLink, setCopiedNoteLink] = useState(false);
+  const [copiedMarkdown, setCopiedMarkdown] = useState(false);
+  const readerProseRef = useRef<HTMLDivElement | null>(null);
 
   // Composer / Editor state
   const [composing, setComposing] = useState(false);
@@ -183,6 +244,101 @@ export const NotesPage: React.FC = () => {
       ).includes(qNorm);
     });
   }, [notes, selectedCourseId, searchQuery]);
+
+  const tocItems = useMemo(
+    () => (activeNote?.content ? extractTocHeadings(activeNote.content) : []),
+    [activeNote?.content],
+  );
+
+  const readingTimeMinutes = useMemo(() => {
+    if (!activeNote?.content) return 1;
+    const words = activeNote.content
+      .replace(/[#>*`$_~\-\[\]()]/g, ' ')
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean).length;
+    return Math.max(1, Math.ceil(words / 200));
+  }, [activeNote?.content]);
+
+  const activeNoteIndex = useMemo(() => {
+    if (!activeNote) return -1;
+    return filteredNotes.findIndex((n) => n.id === activeNote.id);
+  }, [filteredNotes, activeNote]);
+
+  const prevNote = activeNoteIndex > 0 ? filteredNotes[activeNoteIndex - 1] : null;
+  const nextNote =
+    activeNoteIndex >= 0 && activeNoteIndex < filteredNotes.length - 1
+      ? filteredNotes[activeNoteIndex + 1]
+      : null;
+
+  const handleChangeFontSize = (size: NoteFontSize) => {
+    setNoteFontSize(size);
+    try {
+      localStorage.setItem(NOTE_FONT_SIZE_KEY, size);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleSelectNote = (note: StudyNote, scrollOnMobile = false) => {
+    setActiveNote(note);
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.set('note', note.id);
+        return next;
+      },
+      { replace: true },
+    );
+    if (scrollOnMobile && typeof window !== 'undefined' && window.innerWidth < 1024) {
+      requestAnimationFrame(() => {
+        document.getElementById('note-reader-panel')?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'start',
+        });
+      });
+    }
+  };
+
+  const handleScrollToHeading = (headingIndex: number) => {
+    const container = readerProseRef.current;
+    if (!container) return;
+    const headings = container.querySelectorAll('h2, h3');
+    const target = headings[headingIndex];
+    if (target) {
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
+  const handleCopyNoteLink = async () => {
+    if (!activeNote) return;
+    const url = `${window.location.origin}${window.location.pathname}#/notes?note=${activeNote.id}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedNoteLink(true);
+      window.setTimeout(() => setCopiedNoteLink(false), 2000);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleCopyMarkdown = async () => {
+    if (!activeNote) return;
+    try {
+      await navigator.clipboard.writeText(activeNote.content);
+      setCopiedMarkdown(true);
+      window.setTimeout(() => setCopiedMarkdown(false), 2000);
+    } catch {
+      // ignore
+    }
+  };
+
+  const fontSizeClass =
+    noteFontSize === 'sm'
+      ? 'text-[15px]'
+      : noteFontSize === 'lg'
+        ? 'text-[18.5px]'
+        : 'text-[16.5px]';
 
   const totalUploadedSize = uploadedFiles.reduce((sum, f) => sum + f.size, 0);
   const binaryFiles = uploadedFiles.filter((f) => f.kind === 'binary' && f.base64);
@@ -743,7 +899,7 @@ export const NotesPage: React.FC = () => {
               </div>
 
               {previewMode ? (
-                <div className="min-h-[220px] rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950">
+                <div className="study-note-prose min-h-[220px] rounded-xl border border-slate-200 bg-slate-50 p-4 text-[16.5px] text-slate-800 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100">
                   <MathChemRenderer content={content} />
                 </div>
               ) : (
@@ -829,86 +985,117 @@ export const NotesPage: React.FC = () => {
 
       {/* Master-Detail Reader */}
       <div className="grid gap-6 lg:grid-cols-12">
-        <div className="min-w-0 space-y-3 lg:col-span-4">
-          <div className="relative">
-            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Tìm kiếm nhanh tiêu đề, nội dung..."
-              className="w-full rounded-xl border border-slate-200 bg-white py-2 pr-8 pl-9 text-xs text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                title="Xóa tìm kiếm"
-                className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
+        {!focusReadingMode && (
+          <div className="min-w-0 space-y-3 lg:sticky lg:top-20 lg:col-span-4 lg:max-h-[calc(100vh-140px)] lg:self-start lg:overflow-y-auto lg:pr-1">
+            <div className="relative">
+              <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Tìm kiếm nhanh tiêu đề, nội dung..."
+                className="w-full rounded-xl border border-slate-200 bg-white py-2 pr-8 pl-9 text-xs text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  title="Xóa tìm kiếm"
+                  className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+
+            {loading ? (
+              <div className="h-40 animate-pulse rounded-2xl bg-slate-200 dark:bg-slate-800" />
+            ) : filteredNotes.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-900">
+                {searchQuery
+                  ? 'Không tìm thấy bài tóm tắt phù hợp.'
+                  : 'Chưa có tài liệu tóm tắt nào cho mục này.'}
+              </div>
+            ) : (
+              filteredNotes.map((note) => (
+                <button
+                  key={note.id}
+                  type="button"
+                  onClick={() => handleSelectNote(note, true)}
+                  className={`w-full rounded-2xl border p-4 text-left transition ${
+                    activeNote?.id === note.id
+                      ? 'border-indigo-500 bg-indigo-50/70 shadow-sm dark:border-indigo-500 dark:bg-indigo-950/30'
+                      : 'border-slate-200 bg-white hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900'
+                  }`}
+                >
+                  <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px]">
+                    <span
+                      className={`rounded-md px-2 py-0.5 font-bold ${
+                        getCourseColor(note.course?.code, note.course?.category).badge
+                      }`}
+                    >
+                      {note.course?.name || 'Học phần chung'}
+                    </span>
+                    {note.is_official && (
+                      <span className="shrink-0 rounded bg-emerald-100 px-1.5 py-0.5 font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
+                        Chuẩn HNUE
+                      </span>
+                    )}
+                  </div>
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">{note.title}</h3>
+                  {note.summary && (
+                    <div className="mt-1 line-clamp-2 text-xs text-slate-500 dark:text-slate-400">
+                      <MathChemRenderer content={note.summary} />
+                    </div>
+                  )}
+                </button>
+              ))
             )}
           </div>
+        )}
 
-          {loading ? (
-            <div className="h-40 animate-pulse rounded-2xl bg-slate-200 dark:bg-slate-800" />
-          ) : filteredNotes.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-900">
-              {searchQuery
-                ? 'Không tìm thấy bài tóm tắt phù hợp.'
-                : 'Chưa có tài liệu tóm tắt nào cho mục này.'}
-            </div>
-          ) : (
-            filteredNotes.map((note) => (
-              <button
-                key={note.id}
-                type="button"
-                onClick={() => setActiveNote(note)}
-                className={`w-full rounded-2xl border p-4 text-left transition ${
-                  activeNote?.id === note.id
-                    ? 'border-indigo-500 bg-indigo-50/70 shadow-sm dark:border-indigo-500 dark:bg-indigo-950/30'
-                    : 'border-slate-200 bg-white hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900'
-                }`}
+        <div
+          id="note-reader-panel"
+          className={`min-w-0 scroll-mt-20 ${focusReadingMode ? 'lg:col-span-12' : 'lg:col-span-8'}`}
+        >
+          {filteredNotes.length > 1 && (
+            <div className="mb-3 flex items-center gap-2 lg:hidden">
+              <span className="shrink-0 text-xs font-bold text-slate-500">Chuyển bài:</span>
+              <select
+                value={activeNote?.id || ''}
+                onChange={(e) => {
+                  const found = filteredNotes.find((n) => n.id === e.target.value);
+                  if (found) handleSelectNote(found, false);
+                }}
+                className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-indigo-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100"
               >
-                <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px]">
-                  <span
-                    className={`rounded-md px-2 py-0.5 font-bold ${
-                      getCourseColor(note.course?.code, note.course?.category).badge
-                    }`}
-                  >
-                    {note.course?.name || 'Học phần chung'}
-                  </span>
-                  {note.is_official && (
-                    <span className="shrink-0 rounded bg-emerald-100 px-1.5 py-0.5 font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
-                      Chuẩn HNUE
-                    </span>
-                  )}
-                </div>
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white">{note.title}</h3>
-                {note.summary && (
-                  <div className="mt-1 line-clamp-2 text-xs text-slate-500 dark:text-slate-400">
-                    <MathChemRenderer content={note.summary} />
-                  </div>
-                )}
-              </button>
-            ))
+                {filteredNotes.map((n) => (
+                  <option key={n.id} value={n.id}>
+                    {n.course?.code ? `[${n.course.code}] ` : ''}
+                    {n.title}
+                  </option>
+                ))}
+              </select>
+            </div>
           )}
-        </div>
 
-        <div className="min-w-0 lg:col-span-8">
           {activeNote ? (
             <article className="min-w-0 overflow-hidden rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8 dark:border-slate-800 dark:bg-slate-900">
-              <div className="mb-4 flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-4 dark:border-slate-800">
+              <div className="mb-5 flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-4 dark:border-slate-800">
                 <div className="min-w-0 flex-1">
-                  <span
-                    className={`study-note-label inline-block rounded-lg px-2.5 py-1 text-xs font-bold ${
-                      getCourseColor(activeNote.course?.code, activeNote.course?.category).badge
-                    }`}
-                  >
-                    {activeNote.course?.code} • {activeNote.course?.name}
-                  </span>
-                  <h2 className="study-note-label mt-1.5 text-xl font-extrabold text-slate-900 dark:text-white">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={`study-note-label inline-block rounded-lg px-2.5 py-1 text-xs font-bold ${
+                        getCourseColor(activeNote.course?.code, activeNote.course?.category).badge
+                      }`}
+                    >
+                      {activeNote.course?.code} • {activeNote.course?.name}
+                    </span>
+                    <span className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                      <Clock className="h-3 w-3" /> ~{readingTimeMinutes} phút đọc
+                    </span>
+                  </div>
+                  <h2 className="study-note-label mt-2 text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
                     {activeNote.title}
                   </h2>
                   <p className="mt-1 text-xs text-slate-400">
@@ -930,6 +1117,74 @@ export const NotesPage: React.FC = () => {
                 </div>
 
                 <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+                  <div
+                    className="inline-flex items-center overflow-hidden rounded-xl border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-950"
+                    title="Chỉnh cỡ chữ khi đọc"
+                  >
+                    {(
+                      [
+                        { id: 'sm', label: 'A-' },
+                        { id: 'md', label: 'A' },
+                        { id: 'lg', label: 'A+' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => handleChangeFontSize(opt.id)}
+                        className={`px-2.5 py-1.5 text-xs font-bold transition ${
+                          noteFontSize === opt.id
+                            ? 'bg-indigo-600 text-white'
+                            : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setFocusReadingMode((v) => !v)}
+                    className="hidden items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-100 lg:inline-flex dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800"
+                    title={focusReadingMode ? 'Hiện lại danh sách bên trái' : 'Mở rộng khung đọc toàn chiều ngang'}
+                  >
+                    {focusReadingMode ? (
+                      <PanelLeftOpen className="h-3.5 w-3.5" />
+                    ) : (
+                      <PanelLeftClose className="h-3.5 w-3.5" />
+                    )}
+                    {focusReadingMode ? 'Hiện danh sách' : 'Đọc tập trung'}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleCopyNoteLink}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800"
+                    title="Sao chép đường dẫn trực tiếp tới bài này"
+                  >
+                    {copiedNoteLink ? (
+                      <Check className="h-3.5 w-3.5 text-emerald-500" />
+                    ) : (
+                      <Link2 className="h-3.5 w-3.5" />
+                    )}
+                    {copiedNoteLink ? 'Đã chép link' : 'Sao chép link'}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleCopyMarkdown}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800"
+                    title="Sao chép nội dung Markdown gốc"
+                  >
+                    {copiedMarkdown ? (
+                      <Check className="h-3.5 w-3.5 text-emerald-500" />
+                    ) : (
+                      <ClipboardCopy className="h-3.5 w-3.5" />
+                    )}
+                    {copiedMarkdown ? 'Đã chép MD' : 'Chép MD'}
+                  </button>
+
                   <button
                     type="button"
                     onClick={handlePrintNote}
@@ -975,9 +1230,93 @@ export const NotesPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="study-note-prose min-w-0 overflow-x-auto text-sm text-slate-700 dark:text-slate-200">
+              {tocItems.length >= 2 && (
+                <div className="mb-5 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-950/60">
+                  <button
+                    type="button"
+                    onClick={() => setTocOpen((v) => !v)}
+                    className="flex w-full items-center justify-between text-left text-xs font-extrabold text-slate-700 dark:text-slate-200"
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      <List className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
+                      Mục lục bài viết ({tocItems.length} mục)
+                    </span>
+                    {tocOpen ? (
+                      <ChevronUp className="h-4 w-4 text-slate-400" />
+                    ) : (
+                      <ChevronDown className="h-4 w-4 text-slate-400" />
+                    )}
+                  </button>
+                  {tocOpen && (
+                    <div className="mt-2.5 grid gap-1.5 border-t border-slate-200/70 pt-2.5 sm:grid-cols-2 dark:border-slate-800">
+                      {tocItems.map((item) => (
+                        <button
+                          key={`${item.index}-${item.text}`}
+                          type="button"
+                          onClick={() => handleScrollToHeading(item.index)}
+                          className={`truncate rounded-lg px-2 py-1 text-left text-xs transition hover:bg-indigo-50 hover:text-indigo-700 dark:hover:bg-indigo-950/50 dark:hover:text-indigo-300 ${
+                            item.level === 3
+                              ? 'pl-5 text-slate-500 dark:text-slate-400'
+                              : 'font-semibold text-slate-700 dark:text-slate-200'
+                          }`}
+                        >
+                          {item.level === 3 ? '↳ ' : '• '}
+                          {item.text}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div
+                ref={readerProseRef}
+                className={`study-note-prose min-w-0 overflow-x-auto text-slate-800 dark:text-slate-200 ${fontSizeClass}`}
+              >
                 <MathChemRenderer content={activeNote.content} />
               </div>
+
+              {(prevNote || nextNote) && (
+                <div className="mt-8 grid gap-3 border-t border-slate-100 pt-5 sm:grid-cols-2 dark:border-slate-800">
+                  {prevNote ? (
+                    <button
+                      type="button"
+                      onClick={() => handleSelectNote(prevNote, true)}
+                      className="flex min-w-0 items-center gap-2.5 rounded-2xl border border-slate-200 bg-slate-50/70 p-3 text-left transition hover:border-indigo-300 hover:bg-indigo-50/50 dark:border-slate-800 dark:bg-slate-950/60 dark:hover:border-indigo-800"
+                    >
+                      <ArrowLeft className="h-4 w-4 shrink-0 text-slate-400" />
+                      <div className="min-w-0">
+                        <div className="text-[10px] font-bold tracking-wide text-slate-400 uppercase">
+                          Bài trước
+                        </div>
+                        <div className="truncate text-xs font-bold text-slate-800 dark:text-slate-100">
+                          {prevNote.title}
+                        </div>
+                      </div>
+                    </button>
+                  ) : (
+                    <div className="hidden sm:block" />
+                  )}
+
+                  {nextNote && (
+                    <button
+                      type="button"
+                      onClick={() => handleSelectNote(nextNote, true)}
+                      className="flex min-w-0 items-center justify-end gap-2.5 rounded-2xl border border-slate-200 bg-slate-50/70 p-3 text-right transition hover:border-indigo-300 hover:bg-indigo-50/50 dark:border-slate-800 dark:bg-slate-950/60 dark:hover:border-indigo-800"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-[10px] font-bold tracking-wide text-slate-400 uppercase">
+                          Bài tiếp theo
+                        </div>
+                        <div className="truncate text-xs font-bold text-slate-800 dark:text-slate-100">
+                          {nextNote.title}
+                        </div>
+                      </div>
+                      <ArrowRight className="h-4 w-4 shrink-0 text-slate-400" />
+                    </button>
+                  )}
+                </div>
+              )}
             </article>
           ) : (
             <div className="flex h-64 flex-col items-center justify-center rounded-3xl border border-dashed border-slate-300 bg-white text-slate-400 dark:border-slate-800 dark:bg-slate-900">

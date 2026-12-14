@@ -200,13 +200,79 @@
   background-color: rgba(2, 6, 23, 0.7);
 }
 
-/* Study notes headings, tables & badges */
+/* Study notes headings, body, tables, blockquotes & badges (Times New Roman textbook style) */
+.study-note-prose,
 .study-note-prose h1,
 .study-note-prose h2,
 .study-note-prose h3,
+.study-note-prose p,
+.study-note-prose li,
 .study-note-prose th,
+.study-note-prose td,
+.study-note-prose blockquote,
 .study-note-label {
-  font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+  font-family: 'Times New Roman', Times, serif;
+}
+
+.study-note-prose {
+  line-height: 1.72;
+}
+
+.study-note-prose pre,
+.study-note-prose code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.study-note-prose h1 {
+  font-size: 1.45em;
+  font-weight: 700;
+  line-height: 1.3;
+  margin: 1.15em 0 0.55em;
+}
+
+.study-note-prose h2 {
+  font-size: 1.25em;
+  font-weight: 700;
+  line-height: 1.35;
+  margin: 1.3em 0 0.5em;
+  padding-bottom: 0.25em;
+  border-bottom: 1px solid rgb(226 232 240);
+  scroll-margin-top: 5.5rem;
+}
+
+.dark .study-note-prose h2 {
+  border-bottom-color: rgb(30 41 59);
+}
+
+.theme-love .study-note-prose h2 {
+  border-bottom-color: rgb(249 168 212);
+}
+
+.study-note-prose h3 {
+  font-size: 1.1em;
+  font-weight: 700;
+  line-height: 1.4;
+  margin: 1em 0 0.4em;
+  scroll-margin-top: 5.5rem;
+}
+
+.study-note-prose blockquote {
+  border-left: 3.5px solid rgb(99 102 241);
+  background-color: rgba(238, 242, 255, 0.55);
+  border-radius: 0 0.75rem 0.75rem 0;
+  padding: 0.65rem 1rem;
+  margin: 0.85rem 0;
+  font-style: italic;
+}
+
+.dark .study-note-prose blockquote {
+  border-left-color: rgb(129 140 248);
+  background-color: rgba(30, 27, 75, 0.35);
+}
+
+.theme-love .study-note-prose blockquote {
+  border-left-color: rgb(236 72 153);
+  background-color: rgba(253, 242, 248, 0.85);
 }
 
 /* 3D Olympic Leaderboard Podium animations */
@@ -412,22 +478,18 @@
     max-width: 100% !important;
   }
 
-  /* Study note PDF: Plus Jakarta Sans headings/tables + Noto Serif body (full Vietnamese subset) */
-  .print-note-sheet {
-    font-family: 'Noto Serif', Georgia, 'Times New Roman', serif !important;
-  }
-
+  /* Study note PDF: Times New Roman textbook typography */
+  .print-note-sheet,
   .print-note-sheet h1,
   .print-note-sheet h2,
   .print-note-sheet h3,
   .print-note-sheet th,
-  .print-note-sheet .study-note-label {
-    font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif !important;
-  }
-
+  .print-note-sheet td,
+  .print-note-sheet .study-note-label,
   .print-note-sheet .chem-prose p,
-  .print-note-sheet .chem-prose li {
-    font-family: 'Noto Serif', Georgia, 'Times New Roman', serif !important;
+  .print-note-sheet .chem-prose li,
+  .print-note-sheet .chem-prose blockquote {
+    font-family: 'Times New Roman', Times, serif !important;
   }
 
   /* Cambridge English PDF typography overrides */
