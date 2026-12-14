@@ -1,0 +1,258 @@
+import React from 'react';
+import { Link } from 'react-router-dom';
+import {
+  Atom,
+  Bookmark,
+  Check,
+  Clock,
+  Copy,
+  Edit3,
+  FlaskConical,
+  QrCode,
+  RotateCcw,
+  Star,
+  Trash2,
+  Users,
+} from 'lucide-react';
+import { getCourseColor } from '../lib/courseColors';
+import type { UserQuizProgress } from '../lib/userQuizProgress';
+import type { Quiz } from '../types/database';
+import { MathChemRenderer } from './MathChemRenderer';
+import { QuizArchivedBadge } from './QuizArchivedBadge';
+import { QuizAttemptedBadge } from './QuizAttemptedBadge';
+import { QuizDifficultyBadge } from './QuizDifficultyBadge';
+
+export interface QuizCardItem extends Quiz {
+  total_weight?: number;
+}
+
+interface QuizCardProps {
+  quiz: QuizCardItem;
+  progress?: UserQuizProgress;
+  isBookmarked: boolean;
+  onToggleBookmark: (quizId: string) => void;
+  isAuthor?: boolean;
+  isCopied?: boolean;
+  onCopyShareLink?: (quiz: Quiz) => void;
+  onOpenQr?: (quiz: Quiz) => void;
+  onDelete?: (quizId: string) => void;
+  showOfficialAuthor?: boolean;
+}
+
+export const QuizCard: React.FC<QuizCardProps> = ({
+  quiz,
+  progress,
+  isBookmarked,
+  onToggleBookmark,
+  isAuthor = false,
+  isCopied = false,
+  onCopyShareLink,
+  onOpenQr,
+  onDelete,
+  showOfficialAuthor = true,
+}) => {
+  const hasDoneQuiz = Boolean(progress?.userAttempts);
+
+  return (
+    <div className="flex min-w-0 flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 transition hover:shadow-md dark:border-slate-800 dark:bg-slate-900">
+      <div>
+        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+          <span
+            className={`rounded-lg px-2.5 py-0.5 text-[11px] font-semibold ${
+              getCourseColor(quiz.course?.code, quiz.course?.category).badge
+            }`}
+          >
+            {quiz.course?.name || 'Học phần chung'}
+          </span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="rounded-lg bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+              {quiz.share_code}
+            </span>
+            <QuizDifficultyBadge difficulty={quiz.difficulty} />
+            <QuizArchivedBadge isArchived={quiz.is_archived} />
+            {quiz.visibility === 'private' && (
+              <span className="rounded-lg bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
+                Riêng tư
+              </span>
+            )}
+          </div>
+        </div>
+
+        <h3 className="text-base font-bold text-slate-900 dark:text-white">{quiz.title}</h3>
+        {quiz.description && (
+          <div className="mt-1.5 line-clamp-2 text-xs text-slate-500 dark:text-slate-400">
+            <MathChemRenderer content={quiz.description} />
+          </div>
+        )}
+
+        {(showOfficialAuthor || (!quiz.is_official && quiz.author_id)) && (
+          <p className="mt-3 text-[11px] text-slate-400">
+            Tác giả:{' '}
+            {quiz.is_official ? (
+              <span className="font-medium text-slate-600 dark:text-slate-300">
+                Khoa Hóa học HNUE
+              </span>
+            ) : quiz.author_id ? (
+              <Link
+                to={`/user/${quiz.author_id}`}
+                className="font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
+              >
+                {quiz.author?.full_name || 'Thành viên'}
+              </Link>
+            ) : (
+              <span className="font-medium text-slate-600 dark:text-slate-300">Thành viên</span>
+            )}
+          </p>
+        )}
+      </div>
+
+      <div className="mt-4 space-y-2.5 border-t border-slate-100 pt-3 dark:border-slate-800">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
+          <span className="inline-flex items-center gap-1 whitespace-nowrap">
+            <Atom className="h-3.5 w-3.5 shrink-0 text-indigo-500" />
+            {quiz.question_count ?? 0} câu
+            {typeof quiz.total_weight === 'number' &&
+              quiz.total_weight > (quiz.question_count ?? 0) && (
+                <span className="text-[11px] text-slate-400">
+                  ({quiz.total_weight} trọng số)
+                </span>
+              )}
+          </span>
+          <span className="inline-flex items-center gap-1 whitespace-nowrap">
+            <Clock className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+            {quiz.time_limit_minutes}p
+          </span>
+          <span className="inline-flex items-center gap-1 whitespace-nowrap">
+            <Users className="h-3.5 w-3.5 shrink-0 text-sky-500" />
+            {(quiz.attempt_count ?? 0).toLocaleString('vi-VN')} lượt làm
+          </span>
+          {(quiz.rating_count ?? 0) > 0 && (
+            <span className="inline-flex items-center gap-1 font-semibold whitespace-nowrap text-amber-600 dark:text-amber-400">
+              <Star className="h-3.5 w-3.5 shrink-0 fill-amber-400 text-amber-400" />
+              {Number(quiz.rating_avg).toFixed(1)} ({quiz.rating_count})
+            </span>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => onToggleBookmark(quiz.id)}
+              title={isBookmarked ? 'Bỏ lưu đề' : 'Lưu đề yêu thích'}
+              aria-label={isBookmarked ? 'Bỏ lưu đề' : 'Lưu đề yêu thích'}
+              className={`rounded-lg border p-1.5 transition ${
+                isBookmarked
+                  ? 'border-amber-300 bg-amber-50 text-amber-500 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-400'
+                  : 'border-slate-200 text-slate-500 hover:bg-slate-100 dark:border-slate-800 dark:hover:bg-slate-800'
+              }`}
+            >
+              <Bookmark
+                className={`h-3.5 w-3.5 ${
+                  isBookmarked ? 'fill-amber-500 dark:fill-amber-400' : ''
+                }`}
+              />
+            </button>
+            {onCopyShareLink && (
+              <button
+                type="button"
+                onClick={() => onCopyShareLink(quiz)}
+                title="Sao chép link chia sẻ"
+                className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-100 dark:border-slate-800 dark:hover:bg-slate-800"
+              >
+                {isCopied ? (
+                  <Check className="h-3.5 w-3.5 text-emerald-500" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" />
+                )}
+              </button>
+            )}
+            {onOpenQr && (
+              <button
+                type="button"
+                onClick={() => onOpenQr(quiz)}
+                title="Chia sẻ qua QR Code"
+                className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-100 dark:border-slate-800 dark:hover:bg-slate-800"
+              >
+                <QrCode className="h-3.5 w-3.5" />
+              </button>
+            )}
+            {isAuthor && (
+              <>
+                <Link
+                  to={`/edit/${quiz.id}`}
+                  title="Chỉnh sửa bộ đề"
+                  className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-100 dark:border-slate-800 dark:hover:bg-slate-800"
+                >
+                  <Edit3 className="h-3.5 w-3.5" />
+                </Link>
+                {onDelete && (
+                  <button
+                    type="button"
+                    onClick={() => onDelete(quiz.id)}
+                    title="Xóa bộ đề"
+                    className="rounded-lg border border-slate-200 p-1.5 text-rose-500 hover:bg-rose-50 dark:border-slate-800 dark:hover:bg-rose-950/40"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-end gap-1.5">
+            <QuizAttemptedBadge progress={progress} />
+            <Link
+              to={`/quiz/${quiz.id}`}
+              className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-semibold whitespace-nowrap text-white hover:bg-indigo-700"
+            >
+              {hasDoneQuiz ? (
+                <>
+                  <RotateCcw className="h-3.5 w-3.5 shrink-0" /> Làm lại
+                </>
+              ) : (
+                <>
+                  <FlaskConical className="h-3.5 w-3.5 shrink-0" /> Làm bài
+                </>
+              )}
+            </Link>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export const QuizCardSkeleton: React.FC = () => {
+  return (
+    <div className="flex min-w-0 animate-pulse flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+      <div>
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <div className="h-5 w-28 rounded-lg bg-slate-200 dark:bg-slate-800" />
+          <div className="flex gap-1.5">
+            <div className="h-5 w-14 rounded-lg bg-slate-200 dark:bg-slate-800" />
+            <div className="h-5 w-16 rounded-lg bg-slate-200 dark:bg-slate-800" />
+          </div>
+        </div>
+        <div className="h-5 w-4/5 rounded-md bg-slate-200 dark:bg-slate-800" />
+        <div className="mt-2 h-3.5 w-full rounded bg-slate-100 dark:bg-slate-800/70" />
+        <div className="mt-1.5 h-3.5 w-2/3 rounded bg-slate-100 dark:bg-slate-800/70" />
+        <div className="mt-3 h-3 w-32 rounded bg-slate-100 dark:bg-slate-800/70" />
+      </div>
+      <div className="mt-4 space-y-2.5 border-t border-slate-100 pt-3 dark:border-slate-800">
+        <div className="flex gap-3">
+          <div className="h-3.5 w-14 rounded bg-slate-200 dark:bg-slate-800" />
+          <div className="h-3.5 w-10 rounded bg-slate-200 dark:bg-slate-800" />
+          <div className="h-3.5 w-16 rounded bg-slate-200 dark:bg-slate-800" />
+        </div>
+        <div className="flex items-center justify-between">
+          <div className="flex gap-1.5">
+            <div className="h-7 w-7 rounded-lg bg-slate-200 dark:bg-slate-800" />
+            <div className="h-7 w-7 rounded-lg bg-slate-200 dark:bg-slate-800" />
+          </div>
+          <div className="h-7 w-20 rounded-xl bg-slate-200 dark:bg-slate-800" />
+        </div>
+      </div>
+    </div>
+  );
+};

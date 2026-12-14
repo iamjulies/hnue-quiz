@@ -2,24 +2,14 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import {
   Archive,
-  Atom,
   Bookmark,
   BookOpen,
   ChevronDown,
-  Clock,
-  Copy,
-  Check,
   Filter,
-  FlaskConical,
   Plus,
-  QrCode,
-  RotateCcw,
   ScanLine,
   Search,
-  Star,
-  Trash2,
-  Users,
-  Edit3,
+  X,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
@@ -45,7 +35,6 @@ import {
   validateNewCourse,
   type CourseMaterialCountsMap,
 } from '../lib/courses';
-import { getCourseColor } from '../lib/courseColors';
 import { GUEST_SYNCED_EVENT } from '../lib/guestStorage';
 import { aggregateRatingsByQuiz } from '../lib/ratings';
 import { getQuestionMaxWeight } from '../lib/scoring';
@@ -57,19 +46,15 @@ import {
 import { normalizeVietnamese } from '../lib/vietnamese';
 import type { Course, Difficulty, QuestionType, Quiz } from '../types/database';
 import { CourseCard } from '../components/CourseCard';
-import { MathChemRenderer } from '../components/MathChemRenderer';
 import { GuestNoticeBanner } from '../components/GuestNoticeBanner';
+import { QuizCard, QuizCardSkeleton, type QuizCardItem } from '../components/QuizCard';
 import {
   normalizeQuizDifficulty,
   QUIZ_DIFFICULTY_OPTIONS,
-  QuizDifficultyBadge,
 } from '../components/QuizDifficultyBadge';
-import { QuizArchivedBadge } from '../components/QuizArchivedBadge';
-import { QuizAttemptedBadge } from '../components/QuizAttemptedBadge';
 import { QuizQrModal } from '../components/QuizQrModal';
 
-interface CourseQuizItem extends Quiz {
-  total_weight?: number;
+interface CourseQuizItem extends QuizCardItem {
   has_mcq?: boolean;
   has_true_false?: boolean;
   has_short_answer?: boolean;
@@ -114,6 +99,7 @@ export const CoursesPage: React.FC = () => {
   const [onlyFollowing, setOnlyFollowing] = useState(false);
   const [onlyBookmarked, setOnlyBookmarked] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
+  const [showFilters, setShowFilters] = useState(false);
   const [sortBy, setSortBy] = useState<
     'newest' | 'highest_rated' | 'most_attempted' | 'heaviest' | 'lightest'
   >('newest');
@@ -343,6 +329,27 @@ export const CoursesPage: React.FC = () => {
     () => baseFilteredQuizzes.filter((q) => Boolean(q.is_archived)).length,
     [baseFilteredQuizzes],
   );
+
+  const activeFilterCount =
+    (selectedCourseId !== 'all' ? 1 : 0) +
+    (selectedDifficulty !== 'all' ? 1 : 0) +
+    (completionFilter !== 'all' ? 1 : 0) +
+    (formatFilter !== 'all' ? 1 : 0) +
+    (onlyBookmarked ? 1 : 0) +
+    (showArchived ? 1 : 0) +
+    (onlyMine ? 1 : 0) +
+    (onlyFollowing ? 1 : 0);
+
+  const clearAllFilters = () => {
+    setSelectedCourseId('all');
+    setSelectedDifficulty('all');
+    setCompletionFilter('all');
+    setFormatFilter('all');
+    setOnlyBookmarked(false);
+    setShowArchived(false);
+    setOnlyMine(false);
+    setOnlyFollowing(false);
+  };
 
   const filteredQuizzes = useMemo(() => {
     const visible = showArchived
@@ -657,163 +664,297 @@ export const CoursesPage: React.FC = () => {
         })}
       </div>
 
-      {/* Search & Course Filter Bar */}
+      {/* Compact Search, Sort & Collapsible Filter Bar */}
       <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-        <div className="relative w-full min-w-0">
-          <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setSearchParams(e.target.value ? { q: e.target.value } : {});
-            }}
-            placeholder="Tìm theo tên đề, mã đề (CHEM01), học phần..."
-            className="w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50 py-2 pr-3 pl-9 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
-          />
-        </div>
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500">
-            <Filter className="h-3.5 w-3.5" /> Học phần:
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <div className="relative min-w-0 flex-1">
+            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setSearchParams(e.target.value ? { q: e.target.value } : {});
+              }}
+              placeholder="Tìm theo tên đề, mã đề (CHEM01), học phần..."
+              className="w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50 py-2 pr-3 pl-9 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
+            />
           </div>
-          <select
-            value={selectedCourseId}
-            onChange={(e) => setSelectedCourseId(e.target.value)}
-            className="w-full min-w-0 max-w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none sm:w-auto sm:max-w-xs dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
-          >
-            <option value="all">
-              {selectedCategory === 'Tất cả' ? 'Tất cả học phần' : `Tất cả môn (${selectedCategory})`}
-            </option>
-            {groupCoursesByCategory(
-              selectedCategory === 'Tất cả'
-                ? courses
-                : courses.filter((c) => c.category === selectedCategory),
-            ).map((group) => (
-              <optgroup key={group.category} label={group.category}>
-                {group.items.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.code} — {c.name}
+          <div className="flex items-center gap-2">
+            <select
+              value={sortBy}
+              onChange={(e) =>
+                setSortBy(
+                  e.target.value as
+                    | 'newest'
+                    | 'highest_rated'
+                    | 'most_attempted'
+                    | 'heaviest'
+                    | 'lightest',
+                )
+              }
+              aria-label="Sắp xếp bộ đề"
+              className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none sm:w-auto sm:flex-initial dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
+            >
+              <option value="newest">Mới nhất</option>
+              <option value="highest_rated">Đánh giá cao nhất</option>
+              <option value="most_attempted">Phổ biến nhất</option>
+              <option value="heaviest">Nặng nhất (nhiều trọng số)</option>
+              <option value="lightest">Nhẹ nhất (làm nhanh)</option>
+            </select>
+            <button
+              type="button"
+              onClick={() => setShowFilters((v) => !v)}
+              aria-expanded={showFilters}
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition ${
+                showFilters || activeFilterCount > 0
+                  ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
+                  : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800'
+              }`}
+            >
+              <Filter className="h-3.5 w-3.5 shrink-0" />
+              <span>Bộ lọc</span>
+              {activeFilterCount > 0 && (
+                <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-indigo-600 px-1 text-[10px] font-extrabold text-white">
+                  {activeFilterCount}
+                </span>
+              )}
+              <ChevronDown
+                className={`h-3.5 w-3.5 transition-transform ${showFilters ? 'rotate-180' : ''}`}
+              />
+            </button>
+          </div>
+        </div>
+
+        {showFilters && (
+          <div className="space-y-3 border-t border-slate-100 pt-3 dark:border-slate-800">
+            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+              <select
+                value={selectedCourseId}
+                onChange={(e) => setSelectedCourseId(e.target.value)}
+                aria-label="Lọc theo học phần"
+                className="w-full min-w-0 max-w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
+              >
+                <option value="all">
+                  {selectedCategory === 'Tất cả'
+                    ? 'Tất cả học phần'
+                    : `Tất cả môn (${selectedCategory})`}
+                </option>
+                {groupCoursesByCategory(
+                  selectedCategory === 'Tất cả'
+                    ? courses
+                    : courses.filter((c) => c.category === selectedCategory),
+                ).map((group) => (
+                  <optgroup key={group.category} label={group.category}>
+                    {group.items.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.code} — {c.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+              <select
+                value={selectedDifficulty}
+                onChange={(e) => setSelectedDifficulty(e.target.value as 'all' | Difficulty)}
+                aria-label="Lọc theo độ khó"
+                className="w-full min-w-0 max-w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
+              >
+                <option value="all">Tất cả mức độ</option>
+                {QUIZ_DIFFICULTY_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
                   </option>
                 ))}
-              </optgroup>
-            ))}
-          </select>
-          <select
-            value={selectedDifficulty}
-            onChange={(e) => setSelectedDifficulty(e.target.value as 'all' | Difficulty)}
-            aria-label="Lọc theo độ khó"
-            className="w-full min-w-0 max-w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none sm:w-auto dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
-          >
-            <option value="all">Tất cả mức độ</option>
-            {QUIZ_DIFFICULTY_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-          <select
-            value={completionFilter}
-            onChange={(e) =>
-              setCompletionFilter(e.target.value as 'all' | 'todo' | 'done' | 'improve')
-            }
-            aria-label="Lọc theo trạng thái đã làm"
-            className="w-full min-w-0 max-w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none sm:w-auto dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
-          >
-            <option value="all">Tất cả trạng thái</option>
-            <option value="todo">Chưa làm</option>
-            <option value="done">Đã làm</option>
-            <option value="improve">Cần cải thiện (&lt; 8đ)</option>
-          </select>
-          <select
-            value={formatFilter}
-            onChange={(e) => setFormatFilter(e.target.value as 'all' | 'tf' | 'short' | 'full_3')}
-            aria-label="Lọc theo dạng đề"
-            className="w-full min-w-0 max-w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none sm:w-auto dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
-          >
-            <option value="all">Tất cả dạng đề</option>
-            <option value="tf">Có Đúng/Sai</option>
-            <option value="short">Có Trả lời ngắn</option>
-            <option value="full_3">Form đủ 3 phần</option>
-          </select>
-          <select
-            value={sortBy}
-            onChange={(e) =>
-              setSortBy(
-                e.target.value as
-                  | 'newest'
-                  | 'highest_rated'
-                  | 'most_attempted'
-                  | 'heaviest'
-                  | 'lightest',
-              )
-            }
-            aria-label="Sắp xếp bộ đề"
-            className="w-full min-w-0 max-w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none sm:w-auto dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
-          >
-            <option value="newest">Mới nhất</option>
-            <option value="highest_rated">Đánh giá cao nhất</option>
-            <option value="most_attempted">Phổ biến nhất</option>
-            <option value="heaviest">Nặng nhất (nhiều trọng số)</option>
-            <option value="lightest">Nhẹ nhất (làm nhanh)</option>
-          </select>
-          <button
-            type="button"
-            onClick={() => setOnlyBookmarked((v) => !v)}
-            className={`inline-flex items-center gap-1 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
-              onlyBookmarked
-                ? 'border-amber-500 bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
-                : 'border-slate-200 text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800'
-            }`}
-          >
-            <Bookmark className={`h-3.5 w-3.5 ${onlyBookmarked ? 'fill-amber-500' : ''}`} />
-            Đề đã lưu ({bookmarkedIds.size})
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowArchived((v) => !v)}
-            className={`inline-flex items-center gap-1 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
-              showArchived
-                ? 'border-amber-500 bg-amber-50 text-amber-800 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
-                : 'border-slate-200 text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800'
-            }`}
-          >
-            <Archive className="h-3.5 w-3.5" />
-            Hiện đề form cũ / lưu trữ ({archivedCount})
-          </button>
-          {user && (
-            <>
+              </select>
+              <select
+                value={completionFilter}
+                onChange={(e) =>
+                  setCompletionFilter(e.target.value as 'all' | 'todo' | 'done' | 'improve')
+                }
+                aria-label="Lọc theo trạng thái đã làm"
+                className="w-full min-w-0 max-w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
+              >
+                <option value="all">Tất cả trạng thái</option>
+                <option value="todo">Chưa làm</option>
+                <option value="done">Đã làm</option>
+                <option value="improve">Cần cải thiện (&lt; 8đ)</option>
+              </select>
+              <select
+                value={formatFilter}
+                onChange={(e) => setFormatFilter(e.target.value as 'all' | 'tf' | 'short' | 'full_3')}
+                aria-label="Lọc theo dạng đề"
+                className="w-full min-w-0 max-w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
+              >
+                <option value="all">Tất cả dạng đề</option>
+                <option value="tf">Có Đúng/Sai</option>
+                <option value="short">Có Trả lời ngắn</option>
+                <option value="full_3">Form đủ 3 phần</option>
+              </select>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={() => setOnlyMine((v) => !v)}
-                className={`rounded-xl border px-3 py-2 text-xs font-semibold transition ${
-                  onlyMine
-                    ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
+                onClick={() => setOnlyBookmarked((v) => !v)}
+                className={`inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                  onlyBookmarked
+                    ? 'border-amber-500 bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
                     : 'border-slate-200 text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800'
                 }`}
+              >
+                <Bookmark className={`h-3.5 w-3.5 ${onlyBookmarked ? 'fill-amber-500' : ''}`} />
+                Đề đã lưu ({bookmarkedIds.size})
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowArchived((v) => !v)}
+                className={`inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                  showArchived
+                    ? 'border-amber-500 bg-amber-50 text-amber-800 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
+                    : 'border-slate-200 text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800'
+                }`}
+              >
+                <Archive className="h-3.5 w-3.5" />
+                Hiện đề form cũ / lưu trữ ({archivedCount})
+              </button>
+              {user && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setOnlyMine((v) => !v)}
+                    className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                      onlyMine
+                        ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
+                        : 'border-slate-200 text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    Đề của tôi
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setOnlyFollowing((v) => !v)}
+                    className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                      onlyFollowing
+                        ? 'border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                        : 'border-slate-200 text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    Đang theo dõi ({followingIds.size})
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        )}
+
+        {activeFilterCount > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2.5 text-xs dark:border-slate-800">
+            <span className="font-semibold text-slate-400">Đang lọc:</span>
+            {selectedCourseId !== 'all' && (
+              <button
+                type="button"
+                onClick={() => setSelectedCourseId('all')}
+                className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 px-2 py-0.5 font-semibold text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950/50 dark:text-indigo-300"
+              >
+                {courses.find((c) => c.id === selectedCourseId)?.code || 'Học phần'}
+                <X className="h-3 w-3" />
+              </button>
+            )}
+            {selectedDifficulty !== 'all' && (
+              <button
+                type="button"
+                onClick={() => setSelectedDifficulty('all')}
+                className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 px-2 py-0.5 font-semibold text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950/50 dark:text-indigo-300"
+              >
+                {QUIZ_DIFFICULTY_OPTIONS.find((d) => d.value === selectedDifficulty)?.label}
+                <X className="h-3 w-3" />
+              </button>
+            )}
+            {completionFilter !== 'all' && (
+              <button
+                type="button"
+                onClick={() => setCompletionFilter('all')}
+                className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:text-emerald-300"
+              >
+                {completionFilter === 'todo'
+                  ? 'Chưa làm'
+                  : completionFilter === 'done'
+                    ? 'Đã làm'
+                    : 'Cần cải thiện (< 8đ)'}
+                <X className="h-3 w-3" />
+              </button>
+            )}
+            {formatFilter !== 'all' && (
+              <button
+                type="button"
+                onClick={() => setFormatFilter('all')}
+                className="inline-flex items-center gap-1 rounded-lg bg-sky-50 px-2 py-0.5 font-semibold text-sky-700 hover:bg-sky-100 dark:bg-sky-950/50 dark:text-sky-300"
+              >
+                {formatFilter === 'tf'
+                  ? 'Có Đúng/Sai'
+                  : formatFilter === 'short'
+                    ? 'Có Trả lời ngắn'
+                    : 'Form đủ 3 phần'}
+                <X className="h-3 w-3" />
+              </button>
+            )}
+            {onlyBookmarked && (
+              <button
+                type="button"
+                onClick={() => setOnlyBookmarked(false)}
+                className="inline-flex items-center gap-1 rounded-lg bg-amber-50 px-2 py-0.5 font-semibold text-amber-700 hover:bg-amber-100 dark:bg-amber-950/50 dark:text-amber-300"
+              >
+                Đề đã lưu
+                <X className="h-3 w-3" />
+              </button>
+            )}
+            {showArchived && (
+              <button
+                type="button"
+                onClick={() => setShowArchived(false)}
+                className="inline-flex items-center gap-1 rounded-lg bg-amber-50 px-2 py-0.5 font-semibold text-amber-700 hover:bg-amber-100 dark:bg-amber-950/50 dark:text-amber-300"
+              >
+                Gồm form cũ
+                <X className="h-3 w-3" />
+              </button>
+            )}
+            {onlyMine && (
+              <button
+                type="button"
+                onClick={() => setOnlyMine(false)}
+                className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 px-2 py-0.5 font-semibold text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950/50 dark:text-indigo-300"
               >
                 Đề của tôi
+                <X className="h-3 w-3" />
               </button>
+            )}
+            {onlyFollowing && (
               <button
                 type="button"
-                onClick={() => setOnlyFollowing((v) => !v)}
-                className={`rounded-xl border px-3 py-2 text-xs font-semibold transition ${
-                  onlyFollowing
-                    ? 'border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
-                    : 'border-slate-200 text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800'
-                }`}
+                onClick={() => setOnlyFollowing(false)}
+                className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:text-emerald-300"
               >
-                Đang theo dõi ({followingIds.size})
+                Đang theo dõi
+                <X className="h-3 w-3" />
               </button>
-            </>
-          )}
-        </div>
+            )}
+            <button
+              type="button"
+              onClick={clearAllFilters}
+              className="ml-auto inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-0.5 font-bold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              <X className="h-3 w-3" /> Xóa bộ lọc
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Quiz Grid */}
       {loading ? (
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {[1, 2, 3, 4, 5, 6].map((n) => (
-            <div key={n} className="h-44 animate-pulse rounded-2xl bg-slate-200/70 dark:bg-slate-800/70" />
+            <QuizCardSkeleton key={n} />
           ))}
         </div>
       ) : filteredQuizzes.length === 0 ? (
@@ -845,173 +986,20 @@ export const CoursesPage: React.FC = () => {
         </div>
       ) : (
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {filteredQuizzes.map((quiz) => {
-            const isAuthor = user?.id && quiz.author_id === user.id;
-            const quizProgress = progressByQuiz[quiz.id];
-            const hasDoneQuiz = Boolean(quizProgress?.userAttempts);
-            return (
-              <div
-                key={quiz.id}
-                className="flex min-w-0 flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 transition hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
-              >
-                <div>
-                  <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                    <span
-                      className={`rounded-lg px-2.5 py-0.5 text-[11px] font-semibold ${
-                        getCourseColor(quiz.course?.code, quiz.course?.category).badge
-                      }`}
-                    >
-                      {quiz.course?.name || 'Học phần chung'}
-                    </span>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <QuizDifficultyBadge difficulty={quiz.difficulty} />
-                      <QuizAttemptedBadge progress={quizProgress} />
-                      <QuizArchivedBadge isArchived={quiz.is_archived} />
-                      {quiz.visibility === 'private' && (
-                        <span className="rounded-lg bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
-                          Riêng tư
-                        </span>
-                      )}
-                      <span className="rounded-lg bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
-                        {quiz.share_code}
-                      </span>
-                    </div>
-                  </div>
-
-                  <h3 className="text-base font-bold text-slate-900 dark:text-white">{quiz.title}</h3>
-                  {quiz.description && (
-                    <div className="mt-1.5 line-clamp-2 text-xs text-slate-500 dark:text-slate-400">
-                      <MathChemRenderer content={quiz.description} />
-                    </div>
-                  )}
-
-                  <p className="mt-3 text-[11px] text-slate-400">
-                    Tác giả:{' '}
-                    {quiz.is_official ? (
-                      <span className="font-medium text-slate-600 dark:text-slate-300">
-                        Khoa Hóa học HNUE
-                      </span>
-                    ) : quiz.author_id ? (
-                      <Link
-                        to={`/user/${quiz.author_id}`}
-                        className="font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
-                      >
-                        {quiz.author?.full_name || 'Thành viên'}
-                      </Link>
-                    ) : (
-                      <span className="font-medium text-slate-600 dark:text-slate-300">
-                        Thành viên
-                      </span>
-                    )}
-                  </p>
-                </div>
-
-                <div className="mt-4 space-y-2.5 border-t border-slate-100 pt-3 dark:border-slate-800">
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
-                    <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                      <Atom className="h-3.5 w-3.5 shrink-0 text-indigo-500" />
-                      {quiz.question_count ?? 0} câu
-                      {typeof quiz.total_weight === 'number' &&
-                        quiz.total_weight > (quiz.question_count ?? 0) && (
-                          <span className="text-[11px] text-slate-400">
-                            ({quiz.total_weight} trọng số)
-                          </span>
-                        )}
-                    </span>
-                    <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                      <Clock className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
-                      {quiz.time_limit_minutes}p
-                    </span>
-                    <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                      <Users className="h-3.5 w-3.5 shrink-0 text-sky-500" />
-                      {(quiz.attempt_count ?? 0).toLocaleString('vi-VN')} lượt làm
-                    </span>
-                    {(quiz.rating_count ?? 0) > 0 && (
-                      <span className="inline-flex items-center gap-1 font-semibold whitespace-nowrap text-amber-600 dark:text-amber-400">
-                        <Star className="h-3.5 w-3.5 shrink-0 fill-amber-400 text-amber-400" />
-                        {Number(quiz.rating_avg).toFixed(1)} ({quiz.rating_count})
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => handleToggleBookmark(quiz.id)}
-                        title={bookmarkedIds.has(quiz.id) ? 'Bỏ lưu đề' : 'Lưu đề yêu thích'}
-                        aria-label={bookmarkedIds.has(quiz.id) ? 'Bỏ lưu đề' : 'Lưu đề yêu thích'}
-                        className={`rounded-lg border p-1.5 transition ${
-                          bookmarkedIds.has(quiz.id)
-                            ? 'border-amber-300 bg-amber-50 text-amber-500 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-400'
-                            : 'border-slate-200 text-slate-500 hover:bg-slate-100 dark:border-slate-800 dark:hover:bg-slate-800'
-                        }`}
-                      >
-                        <Bookmark
-                          className={`h-3.5 w-3.5 ${
-                            bookmarkedIds.has(quiz.id) ? 'fill-amber-500 dark:fill-amber-400' : ''
-                          }`}
-                        />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleCopyShareLink(quiz)}
-                        title="Sao chép link chia sẻ"
-                        className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-100 dark:border-slate-800 dark:hover:bg-slate-800"
-                      >
-                        {copiedId === quiz.id ? (
-                          <Check className="h-3.5 w-3.5 text-emerald-500" />
-                        ) : (
-                          <Copy className="h-3.5 w-3.5" />
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setQrQuiz(quiz)}
-                        title="Chia sẻ qua QR Code"
-                        className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-100 dark:border-slate-800 dark:hover:bg-slate-800"
-                      >
-                        <QrCode className="h-3.5 w-3.5" />
-                      </button>
-                      {isAuthor && (
-                        <>
-                          <Link
-                            to={`/edit/${quiz.id}`}
-                            title="Chỉnh sửa bộ đề"
-                            className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-100 dark:border-slate-800 dark:hover:bg-slate-800"
-                          >
-                            <Edit3 className="h-3.5 w-3.5" />
-                          </Link>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteQuiz(quiz.id)}
-                            title="Xóa bộ đề"
-                            className="rounded-lg border border-slate-200 p-1.5 text-rose-500 hover:bg-rose-50 dark:border-slate-800 dark:hover:bg-rose-950/40"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </>
-                      )}
-                    </div>
-                    <Link
-                      to={`/quiz/${quiz.id}`}
-                      className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-semibold whitespace-nowrap text-white hover:bg-indigo-700"
-                    >
-                      {hasDoneQuiz ? (
-                        <>
-                          <RotateCcw className="h-3.5 w-3.5 shrink-0" /> Làm lại
-                        </>
-                      ) : (
-                        <>
-                          <FlaskConical className="h-3.5 w-3.5 shrink-0" /> Vào thi
-                        </>
-                      )}
-                    </Link>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
+          {filteredQuizzes.map((quiz) => (
+            <QuizCard
+              key={quiz.id}
+              quiz={quiz}
+              progress={progressByQuiz[quiz.id]}
+              isBookmarked={bookmarkedIds.has(quiz.id)}
+              onToggleBookmark={handleToggleBookmark}
+              isAuthor={Boolean(user?.id && quiz.author_id === user.id)}
+              isCopied={copiedId === quiz.id}
+              onCopyShareLink={handleCopyShareLink}
+              onOpenQr={setQrQuiz}
+              onDelete={handleDeleteQuiz}
+            />
+          ))}
         </div>
       )}
 

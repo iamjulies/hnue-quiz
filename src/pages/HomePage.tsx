@@ -2,18 +2,12 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
-  Atom,
   Beaker,
-  Bookmark,
   BookOpen,
   Clock,
-  FlaskConical,
-  GraduationCap,
   Moon,
-  RotateCcw,
   Search,
   Sparkles,
-  Star,
   Sun,
   Sunrise,
   Trophy,
@@ -40,7 +34,6 @@ import {
   sortCoursesByMaterials,
   type CourseMaterialCountsMap,
 } from '../lib/courses';
-import { getCourseColor } from '../lib/courseColors';
 import { GUEST_SYNCED_EVENT } from '../lib/guestStorage';
 import { aggregateRatingsByQuiz } from '../lib/ratings';
 import { getQuestionMaxWeight } from '../lib/scoring';
@@ -53,22 +46,17 @@ import { normalizeVietnamese } from '../lib/vietnamese';
 import type { Course, QuestionType, Quiz } from '../types/database';
 import { CourseCard } from '../components/CourseCard';
 import { MathChemRenderer } from '../components/MathChemRenderer';
-import { QuizAttemptedBadge } from '../components/QuizAttemptedBadge';
-import { QuizDifficultyBadge } from '../components/QuizDifficultyBadge';
+import { QuizCard, QuizCardSkeleton, type QuizCardItem } from '../components/QuizCard';
 import { InstallPwaButton } from '../components/InstallPwaButton';
 
 const HOME_QUIZZES_CACHE_KEY = 'quizzes:home:v3';
-
-interface HomeQuizItem extends Quiz {
-  total_weight?: number;
-}
 
 export const HomePage: React.FC = () => {
   const { user, profile } = useAuth();
   const progressCacheKey = getUserQuizProgressCacheKey(user?.id);
   const initialCoursesCache = getCached<Course[]>(COURSES_CACHE_KEY);
   const initialCountsCache = getCached<CourseMaterialCountsMap>(COURSE_MATERIAL_COUNTS_CACHE_KEY);
-  const initialQuizzesCache = getCached<HomeQuizItem[]>(HOME_QUIZZES_CACHE_KEY);
+  const initialQuizzesCache = getCached<QuizCardItem[]>(HOME_QUIZZES_CACHE_KEY);
   const initialBookmarkCache = getCached<string[]>(getBookmarkCacheKey(user?.id));
   const initialProgressCache = getCached<Record<string, UserQuizProgress>>(progressCacheKey);
 
@@ -78,7 +66,7 @@ export const HomePage: React.FC = () => {
   const [materialCounts, setMaterialCounts] = useState<CourseMaterialCountsMap>(
     () => initialCountsCache?.data ?? {},
   );
-  const [quizzes, setQuizzes] = useState<HomeQuizItem[]>(() => initialQuizzesCache?.data ?? []);
+  const [quizzes, setQuizzes] = useState<QuizCardItem[]>(() => initialQuizzesCache?.data ?? []);
   const [bookmarkedIds, setBookmarkedIds] = useState<Set<string>>(
     () => new Set(initialBookmarkCache?.data ?? []),
   );
@@ -89,6 +77,7 @@ export const HomePage: React.FC = () => {
   const [showAllCourses, setShowAllCourses] = useState(false);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState<boolean>(() => !initialCoursesCache);
+  const [loadingQuizzes, setLoadingQuizzes] = useState<boolean>(() => !initialQuizzesCache);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -180,7 +169,7 @@ export const HomePage: React.FC = () => {
       { isActive },
     );
 
-    void loadSWR<HomeQuizItem[]>(
+    void loadSWR<QuizCardItem[]>(
       HOME_QUIZZES_CACHE_KEY,
       async () => {
         const { data, error } = await supabase
@@ -238,7 +227,10 @@ export const HomePage: React.FC = () => {
         });
       },
       (mapped) => setQuizzes(mapped),
-      { isActive },
+      {
+        isActive,
+        onLoading: (val) => setLoadingQuizzes(val),
+      },
     );
 
     return () => {
@@ -275,60 +267,41 @@ export const HomePage: React.FC = () => {
 
   return (
     <div className="mx-auto max-w-7xl space-y-8 px-4 py-6 sm:space-y-10 sm:px-6 sm:py-8">
-      {/* Personalized Welcome Card */}
-      <section className="relative overflow-hidden rounded-3xl border border-indigo-200/80 bg-gradient-to-r from-indigo-50 via-blue-50 to-emerald-50 p-5 shadow-xs sm:p-6 dark:border-indigo-900/60 dark:from-indigo-950/60 dark:via-slate-900 dark:to-emerald-950/50">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="min-w-0 space-y-1.5">
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${greetingMeta.badgeCls}`}
-            >
-              <GreetingIcon className="h-3.5 w-3.5 shrink-0" />
-              {greetingMeta.label}
-            </span>
-            <h2 className="text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl dark:text-white">
-              {user ? `Xin chào, ${welcomeName}` : 'Chào mừng bạn đến với HNUE Quiz'}
-            </h2>
-            <p className="max-w-2xl text-xs leading-relaxed text-slate-600 sm:text-sm dark:text-slate-300">
-              {user
-                ? 'Chúc bạn ôn tập hiệu quả hôm nay! Chọn nhanh học phần, làm đề chuẩn cấu trúc mới hoặc quét phiếu OMR tức thì.'
-                : 'Nền tảng ôn thi trắc nghiệm miễn phí theo học phần, hỗ trợ tạo đề AI từ tài liệu và chấm phiếu OMR.'}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
-            <InstallPwaButton variant="welcome" onlyWhenDirectlyInstallable />
-            <Link
-              to="/courses"
-              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-indigo-700"
-            >
-              Khám phá kho đề
-              <ArrowRight className="h-4 w-4 shrink-0" />
-            </Link>
-          </div>
-        </div>
-      </section>
-
-      {/* Hero Banner (LetQA-inspired clean & academic HNUE ChemHub) */}
-      <section className="relative overflow-hidden rounded-3xl border border-slate-200/80 bg-gradient-to-br from-indigo-600 via-blue-700 to-emerald-600 p-5 text-white shadow-xl sm:p-10 dark:border-slate-800">
+      {/* Unified Greeting + Hero Banner */}
+      <section className="relative overflow-hidden rounded-3xl border border-slate-200/80 bg-gradient-to-br from-indigo-600 via-blue-700 to-emerald-600 p-5 text-white shadow-xl sm:p-8 dark:border-slate-800">
         <div className="pointer-events-none absolute -top-20 -right-20 h-72 w-72 rounded-full bg-white/10 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-24 left-1/3 h-64 w-64 rounded-full bg-emerald-400/20 blur-3xl" />
 
         <div className="relative z-10 grid items-center gap-6 sm:gap-8 lg:grid-cols-12">
-          <div className="min-w-0 space-y-5 lg:col-span-7">
-            <div className="inline-flex max-w-full items-center gap-2 rounded-full bg-white/15 px-3.5 py-1 text-xs font-semibold backdrop-blur-xs">
-              <GraduationCap className="h-4 w-4 shrink-0 text-emerald-300" />
-              <span className="truncate">HNUE Quiz • Trường Đại học Sư phạm Hà Nội</span>
+          <div className="min-w-0 space-y-4 lg:col-span-7">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="inline-flex max-w-full items-center gap-2 rounded-full bg-white/15 px-3.5 py-1 text-xs font-semibold backdrop-blur-xs">
+                <GreetingIcon className="h-4 w-4 shrink-0 text-amber-200" />
+                <span className="truncate">
+                  {greetingMeta.label},{' '}
+                  {user ? welcomeName : 'Chào mừng đến với HNUE Quiz'}
+                </span>
+              </div>
+              <InstallPwaButton variant="welcome" onlyWhenDirectlyInstallable />
             </div>
 
-            <h1 className="text-2xl leading-tight font-extrabold tracking-tight sm:text-4xl lg:text-5xl">
-              Ôn Thi Trắc Nghiệm ĐHSP Hà Nội{' '}
-              <span className="text-emerald-200">Miễn Phí & Không Giới Hạn</span>
-            </h1>
+            {user ? (
+              <h1 className="text-2xl leading-tight font-extrabold tracking-tight sm:text-3xl lg:text-4xl">
+                Chúc bạn ôn tập hiệu quả hôm nay!{' '}
+                <span className="text-emerald-200">Chọn học phần hoặc đề mới nhất</span>
+              </h1>
+            ) : (
+              <h1 className="text-2xl leading-tight font-extrabold tracking-tight sm:text-4xl lg:text-5xl">
+                Ôn Thi Trắc Nghiệm ĐHSP Hà Nội{' '}
+                <span className="text-emerald-200">Miễn Phí &amp; Không Giới Hạn</span>
+              </h1>
+            )}
 
-            <p className="max-w-2xl text-sm leading-relaxed text-blue-100 sm:text-base">
+            <p className="max-w-2xl text-xs leading-relaxed text-blue-100 sm:text-sm">
               Tải lên slide, giáo trình PDF/Word để AI tạo đề chuẩn{' '}
               <code className="rounded bg-white/15 px-1.5 py-0.5 text-xs text-white">\ce&#123;...&#125;</code>{' '}
-              & LaTeX, lưu ngân hàng đề online cho cả lớp cùng thi thử, ôn tập giải thích chi tiết
-              và tự động gom lại các câu hay sai.
+              &amp; LaTeX, lưu ngân hàng đề online cho cả lớp cùng thi thử, quét phiếu OMR và tự
+              động gom câu hay sai.
             </p>
 
             <form onSubmit={handleSearchSubmit} className="flex max-w-xl flex-col gap-2.5 sm:flex-row">
@@ -338,42 +311,49 @@ export const HomePage: React.FC = () => {
                   type="text"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Tìm học phần, bộ đề (Hóa hữu cơ, Hóa lý, Nhiệt động...)"
-                  className="w-full rounded-2xl bg-white py-3 pr-4 pl-10 text-sm text-slate-900 placeholder:text-slate-400 shadow-lg outline-none focus:ring-2 focus:ring-emerald-300"
+                  placeholder="Tìm học phần, bộ đề (Hóa hữu cơ, Hóa lý, Tâm lý học...)"
+                  className="w-full rounded-2xl bg-white py-2.5 pr-4 pl-10 text-sm text-slate-900 placeholder:text-slate-400 shadow-lg outline-none focus:ring-2 focus:ring-emerald-300 sm:py-3"
                 />
               </div>
               <button
                 type="submit"
-                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-2xl bg-emerald-400 px-5 py-3 text-sm font-bold text-slate-950 shadow-lg transition hover:bg-emerald-300"
+                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-2xl bg-emerald-400 px-5 py-2.5 text-sm font-bold text-slate-950 shadow-lg transition hover:bg-emerald-300 sm:py-3"
               >
                 Tìm kiếm <ArrowRight className="h-4 w-4" />
               </button>
             </form>
 
-            <div className="flex flex-wrap gap-3 pt-1">
+            <div className="flex flex-wrap gap-2.5 pt-0.5">
+              <Link
+                to="/courses"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-bold text-indigo-700 shadow-xs transition hover:bg-blue-50 sm:text-sm"
+              >
+                Khám phá kho đề
+                <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+              </Link>
               <Link
                 to="/create"
-                className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/20 px-4 py-2.5 text-sm font-semibold text-white shadow-xs backdrop-blur-xs transition hover:bg-white/30"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-white/20 px-3.5 py-2 text-xs font-semibold text-white shadow-xs backdrop-blur-xs transition hover:bg-white/30 sm:text-sm"
               >
-                <Wand2 className="h-4 w-4 shrink-0 text-emerald-200" />
-                Soạn đề từ tài liệu
+                <Wand2 className="h-3.5 w-3.5 shrink-0 text-emerald-200" />
+                Soạn đề AI
               </Link>
               <Link
                 to="/notes"
-                className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/15 px-4 py-2.5 text-sm font-semibold text-white backdrop-blur-xs transition hover:bg-white/25"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/15 px-3.5 py-2 text-xs font-semibold text-white backdrop-blur-xs transition hover:bg-white/25 sm:text-sm"
               >
-                <BookOpen className="h-4 w-4 shrink-0 text-amber-200" />
-                Kho tóm tắt lý thuyết
+                <BookOpen className="h-3.5 w-3.5 shrink-0 text-amber-200" />
+                Lý thuyết
               </Link>
             </div>
           </div>
 
-          {/* Live Chemistry LaTeX Preview Card */}
-          <div className="min-w-0 lg:col-span-5">
+          {/* Live Chemistry LaTeX Preview Card (hidden on very small mobile to save vertical scroll) */}
+          <div className="hidden min-w-0 sm:block lg:col-span-5">
             <div className="rounded-2xl border border-white/20 bg-white/95 p-4 text-slate-900 shadow-2xl sm:p-5 dark:bg-slate-900/95 dark:text-slate-100">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-indigo-600 dark:text-indigo-400">
                 <span className="inline-flex items-center gap-1.5">
-                  <Sparkles className="h-4 w-4 shrink-0" /> Hiển thị chuẩn Hóa học & LaTeX
+                  <Sparkles className="h-4 w-4 shrink-0" /> Hiển thị chuẩn Hóa học &amp; LaTeX
                 </span>
                 <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
                   KaTeX + mhchem
@@ -566,127 +546,26 @@ export const HomePage: React.FC = () => {
           </Link>
         </div>
 
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {displayedHomeQuizzes.map((quiz) => {
-            const isBookmarked = bookmarkedIds.has(quiz.id);
-            const quizProgress = progressByQuiz[quiz.id];
-            const hasDoneQuiz = Boolean(quizProgress?.userAttempts);
-            return (
-            <div
-              key={quiz.id}
-              className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 transition hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
-            >
-              <div>
-                <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    {quiz.course && (
-                      <span
-                        className={`rounded-lg px-2 py-0.5 text-[11px] font-semibold ${
-                          getCourseColor(quiz.course.code, quiz.course.category).badge
-                        }`}
-                      >
-                        {quiz.course.name}
-                      </span>
-                    )}
-                    <span className="rounded-lg bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
-                      Mã: {quiz.share_code}
-                    </span>
-                    <QuizDifficultyBadge difficulty={quiz.difficulty} />
-                    <QuizAttemptedBadge progress={quizProgress} />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleToggleBookmark(quiz.id)}
-                    title={isBookmarked ? 'Bỏ lưu đề' : 'Lưu đề yêu thích'}
-                    aria-label={isBookmarked ? 'Bỏ lưu đề' : 'Lưu đề yêu thích'}
-                    className={`rounded-lg p-1.5 transition ${
-                      isBookmarked
-                        ? 'bg-amber-50 text-amber-500 hover:bg-amber-100 dark:bg-amber-950/50 dark:text-amber-400'
-                        : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200'
-                    }`}
-                  >
-                    <Bookmark className={`h-4 w-4 ${isBookmarked ? 'fill-amber-500 dark:fill-amber-400' : ''}`} />
-                  </button>
-                </div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-white">{quiz.title}</h3>
-                {quiz.description && (
-                  <div className="mt-1.5 line-clamp-2 text-xs text-slate-500 dark:text-slate-400">
-                    <MathChemRenderer content={quiz.description} />
-                  </div>
-                )}
-                {!quiz.is_official && quiz.author_id && (
-                  <p className="mt-2.5 text-[11px] text-slate-400">
-                    Tác giả:{' '}
-                    <Link
-                      to={`/user/${quiz.author_id}`}
-                      className="font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
-                    >
-                      {quiz.author?.full_name || 'Thành viên'}
-                    </Link>
-                  </p>
-                )}
-              </div>
-
-              <div className="mt-4 space-y-2.5 border-t border-slate-100 pt-3 text-xs dark:border-slate-800">
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-slate-500 dark:text-slate-400">
-                  <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                    <Atom className="h-3.5 w-3.5 shrink-0 text-indigo-500" />
-                    {quiz.question_count ?? 0} câu
-                    {typeof quiz.total_weight === 'number' &&
-                      quiz.total_weight > (quiz.question_count ?? 0) && (
-                        <span className="text-[11px] text-slate-400">
-                          ({quiz.total_weight} trọng số)
-                        </span>
-                      )}
-                  </span>
-                  <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                    <Clock className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
-                    {quiz.time_limit_minutes}p
-                  </span>
-                  <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                    <Users className="h-3.5 w-3.5 shrink-0 text-sky-500" />
-                    {(quiz.attempt_count ?? 0).toLocaleString('vi-VN')} lượt làm
-                  </span>
-                  {(quiz.rating_count ?? 0) > 0 && (
-                    <span className="inline-flex items-center gap-1 font-semibold whitespace-nowrap text-amber-600 dark:text-amber-400">
-                      <Star className="h-3.5 w-3.5 shrink-0 fill-amber-400 text-amber-400" />
-                      {Number(quiz.rating_avg).toFixed(1)} ({quiz.rating_count})
-                    </span>
-                  )}
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleToggleBookmark(quiz.id)}
-                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap transition ${
-                      isBookmarked
-                        ? 'border-amber-300 bg-amber-50 text-amber-600 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-400'
-                        : 'border-slate-200 text-slate-500 hover:bg-slate-100 dark:border-slate-800 dark:text-slate-400 dark:hover:bg-slate-800'
-                    }`}
-                  >
-                    <Bookmark className={`h-3 w-3 shrink-0 ${isBookmarked ? 'fill-amber-500 dark:fill-amber-400' : ''}`} />
-                    {isBookmarked ? 'Đã lưu' : 'Lưu đề'}
-                  </button>
-                  <Link
-                    to={`/quiz/${quiz.id}`}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-indigo-600 px-3 py-1.5 font-semibold whitespace-nowrap text-white hover:bg-indigo-700"
-                  >
-                    {hasDoneQuiz ? (
-                      <>
-                        <RotateCcw className="h-3.5 w-3.5 shrink-0" /> Làm lại
-                      </>
-                    ) : (
-                      <>
-                        <FlaskConical className="h-3.5 w-3.5 shrink-0" /> Vào thi
-                      </>
-                    )}
-                  </Link>
-                </div>
-              </div>
-            </div>
-            );
-          })}
-        </div>
+        {loadingQuizzes && displayedHomeQuizzes.length === 0 ? (
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {[1, 2, 3].map((n) => (
+              <QuizCardSkeleton key={n} />
+            ))}
+          </div>
+        ) : (
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {displayedHomeQuizzes.map((quiz) => (
+              <QuizCard
+                key={quiz.id}
+                quiz={quiz}
+                progress={progressByQuiz[quiz.id]}
+                isBookmarked={bookmarkedIds.has(quiz.id)}
+                onToggleBookmark={handleToggleBookmark}
+                showOfficialAuthor={false}
+              />
+            ))}
+          </div>
+        )}
       </section>
     </div>
   );
