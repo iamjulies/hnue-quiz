@@ -193,9 +193,27 @@ export const PrivacyPage: React.FC = () => {
         </section>
 
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-xs dark:border-slate-800 dark:bg-slate-900">
-          <span className="text-slate-600 dark:text-slate-300">
-            Có thắc mắc về dữ liệu hoặc yêu cầu xóa tài khoản?
-          </span>
+          <div className="space-y-1">
+            <span className="block font-semibold text-slate-700 dark:text-slate-200">
+              Có thắc mắc về dữ liệu hoặc yêu cầu xóa tài khoản?
+            </span>
+            <span className="block text-slate-500 dark:text-slate-400">
+              Liên hệ:{' '}
+              <a
+                href="mailto:duwchao@gmail.com"
+                className="font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
+              >
+                duwchao@gmail.com
+              </a>{' '}
+              • Học vụ HNUE:{' '}
+              <a
+                href="mailto:stu765211004@hnue.edu.vn"
+                className="font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
+              >
+                stu765211004@hnue.edu.vn
+              </a>
+            </span>
+          </div>
           <div className="flex flex-wrap items-center gap-2">
             <Link
               to="/disclaimer"
