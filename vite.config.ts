@@ -13,14 +13,33 @@ function resolveBuildNumber(): string {
     return envBuild;
   }
   try {
-    const count = execSync('git rev-list --count HEAD', { encoding: 'utf8' }).trim();
+    let count = execSync('git rev-list --count HEAD', { encoding: 'utf8' }).trim();
+    if (count === '1') {
+      // Cloudflare Pages / CI uses shallow clone (--depth=1); unshallow to get true commit count
+      try {
+        execSync('git fetch --unshallow --quiet', { stdio: 'ignore' });
+        count = execSync('git rev-list --count HEAD', { encoding: 'utf8' }).trim();
+      } catch {
+        // Fallback below if unshallow is unavailable
+      }
+    }
+    if (count && count !== '1') {
+      return count;
+    }
+    const sha = (
+      process.env.CF_PAGES_COMMIT_SHA?.trim() ||
+      execSync('git rev-parse --short HEAD', { encoding: 'utf8' }).trim()
+    ).slice(0, 7);
+    if (sha) {
+      return sha;
+    }
     if (count) {
       return count;
     }
   } catch {
     // Fallback when git history is unavailable
   }
-  return 'local';
+  return process.env.CF_PAGES_COMMIT_SHA?.trim().slice(0, 7) || 'local';
 }
 
 const buildNumber = resolveBuildNumber();
