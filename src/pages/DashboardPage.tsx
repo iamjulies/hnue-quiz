@@ -77,6 +77,7 @@ import { MathChemRenderer } from '../components/MathChemRenderer';
 import { QuizDifficultyBadge } from '../components/QuizDifficultyBadge';
 import { QuizArchivedBadge } from '../components/QuizArchivedBadge';
 import { AttemptReviewModal } from '../components/AttemptReviewModal';
+import { EquippedBadgePill } from '../components/EquippedBadgePill';
 import { FollowListModal } from '../components/FollowListModal';
 import { SettingsModal } from '../components/SettingsModal';
 import { StudyOverviewCards, StudyTrendAndCourses } from '../components/StudyStatsSection';
@@ -126,7 +127,7 @@ interface DashboardCachePayload {
 }
 
 export const DashboardPage: React.FC = () => {
-  const { user, profile } = useAuth();
+  const { user, profile, refreshProfile } = useAuth();
   const dashboardCacheKey = user ? `dashboard:${user.id}` : null;
   const initialDashboardCache = dashboardCacheKey
     ? getCached<DashboardCachePayload>(dashboardCacheKey)
@@ -137,6 +138,7 @@ export const DashboardPage: React.FC = () => {
   >('stats');
   const [drafts, setDrafts] = useState<QuizDraftSummary[]>([]);
   const [wrappedOpen, setWrappedOpen] = useState(false);
+  const [equippingBadgeId, setEquippingBadgeId] = useState<string | null>(null);
   const [weeklyGoal, setWeeklyGoal] = useState<number>(() => {
     try {
       const saved = Number(localStorage.getItem('hnue_weekly_goal'));
@@ -272,7 +274,7 @@ export const DashboardPage: React.FC = () => {
         await Promise.all([
           supabase
             .from('attempts')
-            .select('*, quiz:quizzes(id, title, share_code, course:courses(id, code, name, category))')
+            .select('*, quiz:quizzes(id, title, share_code, time_limit_minutes, course:courses(id, code, name, category))')
             .eq('user_id', userId)
             .order('completed_at', { ascending: false })
             .limit(100),
@@ -806,6 +808,24 @@ export const DashboardPage: React.FC = () => {
     setDrafts((prev) => prev.filter((d) => d.quizId !== quizId));
   };
 
+  const handleToggleEquipBadge = async (badgeId: string) => {
+    if (!user?.id) return;
+    const nextId = profile?.equipped_badge_id === badgeId ? null : badgeId;
+    setEquippingBadgeId(badgeId);
+    try {
+      const { error } = await supabase
+        .from('profiles')
+        .update({ equipped_badge_id: nextId })
+        .eq('id', user.id);
+      if (!error) {
+        await refreshProfile();
+        invalidateCache('leaderboard:');
+      }
+    } finally {
+      setEquippingBadgeId(null);
+    }
+  };
+
   if (isGuestMode && !loading && attempts.length === 0 && drafts.length === 0) {
     return (
       <div className="mx-auto max-w-xl px-4 py-16 text-center">
@@ -897,9 +917,14 @@ export const DashboardPage: React.FC = () => {
                 </button>
               )}
               <div className="space-y-1">
-                <h1 className="text-xl font-extrabold text-slate-900 sm:text-2xl dark:text-white">
-                  {displayName}
-                </h1>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="text-xl font-extrabold text-slate-900 sm:text-2xl dark:text-white">
+                    {displayName}
+                  </h1>
+                  {!isGuestMode && (
+                    <EquippedBadgePill badgeId={profile?.equipped_badge_id} />
+                  )}
+                </div>
 
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
                   {!isGuestMode && user?.email && (
@@ -1295,7 +1320,13 @@ export const DashboardPage: React.FC = () => {
               }
             />
             <ActivityHeatmap data={streakHeatmap} />
-            <BadgesSection badges={userBadges} />
+            <BadgesSection
+              badges={userBadges}
+              equippedBadgeId={profile?.equipped_badge_id}
+              equippingBadgeId={equippingBadgeId}
+              canEquip={!isGuestMode && Boolean(user)}
+              onToggleEquipBadge={(id) => void handleToggleEquipBadge(id)}
+            />
           </div>
         ) : tab === 'drafts' ? (
           <div className="grid gap-4 md:grid-cols-2">

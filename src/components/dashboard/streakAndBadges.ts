@@ -1,4 +1,7 @@
+import { computeAllUserBadges, type UserBadgeItem } from '../../lib/badges';
 import type { Attempt, Quiz } from '../../types/database';
+
+export type { UserBadgeItem };
 
 export interface HeatmapCell {
   dateKey: string;
@@ -12,17 +15,6 @@ export interface StreakHeatmapResult {
   bestStreak: number;
   weeks: HeatmapCell[][];
   totalActiveDays: number;
-}
-
-export interface UserBadgeItem {
-  id: string;
-  title: string;
-  description: string;
-  emoji: string;
-  unlocked: boolean;
-  progressPct: number;
-  progressLabel: string;
-  accentCls: string;
 }
 
 export interface WrappedCourseSummary {
@@ -143,105 +135,7 @@ export function computeUserBadges(params: {
   myQuizzes: Quiz[];
   bestStreak: number;
 }): UserBadgeItem[] {
-  const { attempts, myQuizzes, bestStreak } = params;
-  const totalAttempts = attempts.length;
-  const bestScore =
-    totalAttempts > 0 ? Math.max(...attempts.map((a) => Number(a.score) || 0)) : 0;
-
-  let hasNightAttempt = false;
-  for (const a of attempts) {
-    if (!a.completed_at) continue;
-    const h = new Date(a.completed_at).getHours();
-    if (h >= 23 || h < 5) {
-      hasNightAttempt = true;
-      break;
-    }
-  }
-
-  const maxOtherQuizAttempts = myQuizzes.reduce((maxVal, q) => {
-    if (q.visibility !== 'public') return maxVal;
-    return Math.max(maxVal, q.attempt_count ?? 0);
-  }, 0);
-
-  return [
-    {
-      id: 'starter',
-      title: 'Khởi động',
-      description: 'Hoàn thành ít nhất 1 lượt làm bài',
-      emoji: '🚀',
-      unlocked: totalAttempts >= 1,
-      progressPct: totalAttempts >= 1 ? 100 : 0,
-      progressLabel: `${Math.min(1, totalAttempts)}/1 lượt`,
-      accentCls:
-        'border-indigo-300 bg-gradient-to-br from-indigo-50 to-white dark:border-indigo-700/70 dark:from-indigo-950/50 dark:to-slate-900',
-    },
-    {
-      id: 'busy_bee',
-      title: 'Ong chăm chỉ',
-      description: 'Đạt chuỗi học liên tiếp ≥ 7 ngày',
-      emoji: '🐝',
-      unlocked: bestStreak >= 7,
-      progressPct: Math.min(100, Math.round((bestStreak / 7) * 100)),
-      progressLabel: `${Math.min(7, bestStreak)}/7 ngày`,
-      accentCls:
-        'border-amber-300 bg-gradient-to-br from-amber-50 to-white dark:border-amber-700/70 dark:from-amber-950/50 dark:to-slate-900',
-    },
-    {
-      id: 'record_holder',
-      title: 'Kỷ lục gia',
-      description: 'Đạt chuỗi học liên tiếp ≥ 14 ngày',
-      emoji: '🔥',
-      unlocked: bestStreak >= 14,
-      progressPct: Math.min(100, Math.round((bestStreak / 14) * 100)),
-      progressLabel: `${Math.min(14, bestStreak)}/14 ngày`,
-      accentCls:
-        'border-orange-300 bg-gradient-to-br from-orange-50 to-white dark:border-orange-700/70 dark:from-orange-950/50 dark:to-slate-900',
-    },
-    {
-      id: 'score_95',
-      title: 'Điểm 9.5+',
-      description: 'Đạt tối thiểu 9.5 điểm ở một bộ đề',
-      emoji: '🌟',
-      unlocked: bestScore >= 9.5,
-      progressPct: Math.min(100, Math.round((bestScore / 9.5) * 100)),
-      progressLabel: `${bestScore.toFixed(1)}/9.5đ`,
-      accentCls:
-        'border-emerald-300 bg-gradient-to-br from-emerald-50 to-white dark:border-emerald-700/70 dark:from-emerald-950/50 dark:to-slate-900',
-    },
-    {
-      id: 'perfect_10',
-      title: 'Tuyệt đối 10đ',
-      description: 'Chinh phục điểm 10 tròn trĩnh',
-      emoji: '👑',
-      unlocked: bestScore >= 10,
-      progressPct: Math.min(100, Math.round((bestScore / 10) * 100)),
-      progressLabel: `${bestScore.toFixed(1)}/10đ`,
-      accentCls:
-        'border-yellow-300 bg-gradient-to-br from-yellow-50 to-white dark:border-yellow-700/70 dark:from-yellow-950/50 dark:to-slate-900',
-    },
-    {
-      id: 'night_owl',
-      title: 'Cú đêm',
-      description: 'Nộp bài trong khung giờ 23h – 04h',
-      emoji: '🦉',
-      unlocked: hasNightAttempt,
-      progressPct: hasNightAttempt ? 100 : 0,
-      progressLabel: hasNightAttempt ? 'Đã mở khóa' : '0/1 lượt đêm',
-      accentCls:
-        'border-violet-300 bg-gradient-to-br from-violet-50 to-white dark:border-violet-700/70 dark:from-violet-950/50 dark:to-slate-900',
-    },
-    {
-      id: 'community_author',
-      title: 'Tác giả cộng đồng',
-      description: 'Có đề công khai đạt ≥ 10 lượt làm',
-      emoji: '✍️',
-      unlocked: maxOtherQuizAttempts >= 10,
-      progressPct: Math.min(100, Math.round((maxOtherQuizAttempts / 10) * 100)),
-      progressLabel: `${Math.min(10, maxOtherQuizAttempts)}/10 lượt`,
-      accentCls:
-        'border-sky-300 bg-gradient-to-br from-sky-50 to-white dark:border-sky-700/70 dark:from-sky-950/50 dark:to-slate-900',
-    },
-  ];
+  return computeAllUserBadges(params);
 }
 
 export interface WrappedWindowInfo {

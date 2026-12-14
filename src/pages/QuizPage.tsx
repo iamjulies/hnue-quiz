@@ -128,7 +128,7 @@ function pickTopUniqueLeaderboard(
 async function fetchQuizLeaderboardRaw(quizId: string): Promise<Attempt[]> {
   const { data } = await supabase
     .from('attempts')
-    .select('*, profile:profiles(id, full_name, student_class, faculty, school, avatar_url)')
+    .select('*, profile:profiles(id, full_name, student_class, faculty, school, avatar_url, equipped_badge_id)')
     .eq('quiz_id', quizId)
     .in('mode', ['exam', 'study'])
     .order('score', { ascending: false })

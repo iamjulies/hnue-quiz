@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import type { Profile } from '../types/database';
+import { EquippedBadgePill } from './EquippedBadgePill';
 
 export interface PodiumLearnerEntry {
   userId: string;
@@ -261,6 +262,12 @@ export const LeaderboardPodium: React.FC<LeaderboardPodiumProps> = ({
                 >
                   {name}
                 </h3>
+
+                {profile?.equipped_badge_id && (
+                  <div className="mt-1 flex justify-center">
+                    <EquippedBadgePill badgeId={profile.equipped_badge_id} compact />
+                  </div>
+                )}
 
                 {(cohortLabel || schoolLabel) && (
                   <div className="mt-1.5 flex flex-col items-center gap-1">

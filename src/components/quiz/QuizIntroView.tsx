@@ -32,6 +32,7 @@ import { MathChemRenderer } from '../MathChemRenderer';
 import { QuizDifficultyBadge } from '../QuizDifficultyBadge';
 import { QuizArchivedBadge } from '../QuizArchivedBadge';
 import { UserAvatar } from '../UserAvatar';
+import { EquippedBadgePill } from '../EquippedBadgePill';
 import { GuestNoticeBanner } from '../GuestNoticeBanner';
 import { QuizRatingSection } from '../QuizRatingSection';
 import { formatDuration, type QuizDraft } from './quizUtils';
@@ -508,6 +509,7 @@ export const QuizIntroView: React.FC<QuizIntroViewProps> = ({
                           size="xs"
                         />
                         <span>{row.profile?.full_name || 'Thành viên'}</span>
+                        <EquippedBadgePill badgeId={row.profile?.equipped_badge_id} compact />
                       </Link>
                     </td>
                     <td className="py-3 pr-3 text-slate-500">

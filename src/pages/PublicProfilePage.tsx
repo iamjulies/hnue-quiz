@@ -24,6 +24,7 @@ import { formatProfileAffiliation } from '../lib/profile';
 import type { Profile, Quiz, StudyNote } from '../types/database';
 import { FollowListModal } from '../components/FollowListModal';
 import { UserAvatar } from '../components/UserAvatar';
+import { EquippedBadgePill } from '../components/EquippedBadgePill';
 import { MathChemRenderer } from '../components/MathChemRenderer';
 import {
   StudyOverviewCards,
@@ -303,6 +304,7 @@ export const PublicProfilePage: React.FC = () => {
                 <h1 className="text-xl font-extrabold text-slate-900 sm:text-2xl dark:text-white">
                   {displayName}
                 </h1>
+                <EquippedBadgePill badgeId={profile.equipped_badge_id} />
                 {isMutualFriend && (
                   <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/60 dark:text-emerald-300">
                     <Handshake className="h-3.5 w-3.5" /> Bạn bè

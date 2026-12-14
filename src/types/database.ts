@@ -19,6 +19,7 @@ export interface Profile {
   school: string;
   bio: string;
   avatar_url: string;
+  equipped_badge_id?: string | null;
   created_at: string;
 }
 

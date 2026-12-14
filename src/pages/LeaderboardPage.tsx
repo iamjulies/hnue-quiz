@@ -24,6 +24,7 @@ import { getQuestionMaxWeight } from '../lib/scoring';
 import type { Course, Profile, QuestionType } from '../types/database';
 import { UserAvatar } from '../components/UserAvatar';
 import { LeaderboardPodium } from '../components/LeaderboardPodium';
+import { EquippedBadgePill } from '../components/EquippedBadgePill';
 
 const LEADERBOARD_CACHE_KEY = 'leaderboard:data:v4';
 
@@ -370,7 +371,7 @@ export const LeaderboardPage: React.FC = () => {
         if (uniqueProfileIds.length > 0) {
           const { data: profilesData } = await supabase
             .from('profiles')
-            .select('id, full_name, student_class, faculty, school, avatar_url')
+            .select('id, full_name, student_class, faculty, school, avatar_url, equipped_badge_id')
             .in('id', uniqueProfileIds);
           if (profilesData) {
             profileMap = new Map((profilesData as Profile[]).map((p) => [p.id, p]));
@@ -1021,6 +1022,10 @@ export const LeaderboardPage: React.FC = () => {
                             >
                               <UserAvatar src={row.profile?.avatar_url} name={name} size="sm" />
                               <span>{name}</span>
+                              <EquippedBadgePill
+                                badgeId={row.profile?.equipped_badge_id}
+                                compact
+                              />
                               {isMe && (
                                 <span className="rounded-md bg-indigo-100 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
                                   Bạn
