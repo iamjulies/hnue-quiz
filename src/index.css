@@ -734,3 +734,386 @@
     border-color: #fbcfe8;
   }
 }
+
+/* ==================== 3D LEADERBOARD TOP 3 PODIUM ==================== */
+.podium-stage {
+  position: relative;
+  width: 100%;
+  padding: 36px 24px 28px;
+  border-radius: 32px;
+  background:
+    radial-gradient(ellipse 60% 45% at 50% 0%, rgba(254, 243, 199, 0.72), transparent 70%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.94) 0%, rgba(248, 250, 252, 0.88) 100%);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1.5px solid rgba(255, 255, 255, 0.95);
+  box-shadow:
+    0 24px 60px -15px rgba(15, 23, 42, 0.08),
+    0 0 0 1px rgba(226, 232, 240, 0.75),
+    inset 0 2px 12px rgba(255, 255, 255, 0.9);
+}
+
+.dark .podium-stage {
+  background:
+    radial-gradient(ellipse 60% 45% at 50% 0%, rgba(245, 158, 11, 0.14), transparent 70%),
+    linear-gradient(180deg, rgba(15, 23, 42, 0.92) 0%, rgba(2, 6, 23, 0.95) 100%);
+  border: 1px solid rgba(51, 65, 85, 0.75);
+  box-shadow:
+    0 24px 60px -15px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.theme-love .podium-stage {
+  background:
+    radial-gradient(ellipse 60% 45% at 50% 0%, rgba(254, 240, 138, 0.45), transparent 70%),
+    linear-gradient(180deg, rgba(255, 251, 252, 0.94) 0%, rgba(253, 242, 248, 0.9) 100%);
+  border: 1.5px solid #f9a8d4;
+  box-shadow: 4px 4px 0 rgba(244, 114, 182, 0.25);
+}
+
+.podium-stage::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background-image: radial-gradient(rgba(148, 163, 184, 0.22) 1px, transparent 1px);
+  background-size: 22px 22px;
+  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.45) 0%, transparent 65%);
+  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.45) 0%, transparent 65%);
+  pointer-events: none;
+}
+
+.podium-grid {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: 1fr 1.14fr 1fr;
+  gap: 20px;
+  align-items: end;
+}
+
+.podium-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  border-radius: 26px;
+  padding-top: 24px;
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.35s ease;
+  transform-style: preserve-3d;
+  will-change: transform;
+  animation: podiumRise 0.75s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.podium-card:hover {
+  transform: translateY(-8px);
+}
+
+.podium-card.rank-1 {
+  padding-top: 28px;
+  background:
+    linear-gradient(180deg, rgba(255, 253, 242, 0.96) 0%, rgba(255, 255, 255, 0.92) 65%) padding-box,
+    linear-gradient(145deg, #fde047 0%, #f59e0b 45%, rgba(253, 224, 71, 0.35) 100%) border-box;
+  border: 2px solid transparent;
+  box-shadow:
+    0 26px 50px -12px rgba(245, 158, 11, 0.32),
+    0 8px 20px -6px rgba(217, 119, 6, 0.14);
+  animation-delay: 0.08s;
+}
+
+.dark .podium-card.rank-1 {
+  background:
+    linear-gradient(180deg, rgba(69, 26, 3, 0.42) 0%, rgba(15, 23, 42, 0.96) 65%) padding-box,
+    linear-gradient(145deg, #fde047 0%, #f59e0b 45%, rgba(253, 224, 71, 0.25) 100%) border-box;
+}
+
+.podium-card.rank-2 {
+  background:
+    linear-gradient(180deg, rgba(248, 250, 252, 0.95) 0%, rgba(255, 255, 255, 0.92) 65%) padding-box,
+    linear-gradient(145deg, #cbd5e1 0%, #94a3b8 50%, rgba(203, 213, 225, 0.35) 100%) border-box;
+  border: 1.5px solid transparent;
+  box-shadow:
+    0 20px 40px -14px rgba(148, 163, 184, 0.28),
+    0 4px 14px -4px rgba(15, 23, 42, 0.05);
+  animation-delay: 0.2s;
+}
+
+.dark .podium-card.rank-2 {
+  background:
+    linear-gradient(180deg, rgba(30, 41, 59, 0.72) 0%, rgba(15, 23, 42, 0.96) 65%) padding-box,
+    linear-gradient(145deg, #94a3b8 0%, #475569 50%, rgba(148, 163, 184, 0.25) 100%) border-box;
+}
+
+.podium-card.rank-3 {
+  background:
+    linear-gradient(180deg, rgba(255, 247, 237, 0.95) 0%, rgba(255, 255, 255, 0.92) 65%) padding-box,
+    linear-gradient(145deg, #fdba74 0%, #ea580c 50%, rgba(253, 186, 116, 0.35) 100%) border-box;
+  border: 1.5px solid transparent;
+  box-shadow:
+    0 20px 40px -14px rgba(234, 88, 12, 0.24),
+    0 4px 14px -4px rgba(15, 23, 42, 0.05);
+  animation-delay: 0.32s;
+}
+
+.dark .podium-card.rank-3 {
+  background:
+    linear-gradient(180deg, rgba(67, 20, 7, 0.45) 0%, rgba(15, 23, 42, 0.96) 65%) padding-box,
+    linear-gradient(145deg, #fb923c 0%, #9a3412 50%, rgba(251, 146, 60, 0.25) 100%) border-box;
+}
+
+.podium-card .card-sheen {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.podium-card.rank-1 .card-sheen::after {
+  content: '';
+  position: absolute;
+  top: -50%;
+  left: -80%;
+  width: 55%;
+  height: 200%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.55) 50%,
+    transparent 100%
+  );
+  transform: rotate(24deg);
+  animation: goldSweep 4.8s ease-in-out infinite;
+}
+
+.dark .podium-card.rank-1 .card-sheen::after {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(253, 224, 71, 0.16) 50%,
+    transparent 100%
+  );
+}
+
+.podium-card .glare {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    circle 240px at var(--mx, 50%) var(--my, 30%),
+    rgba(255, 255, 255, 0.4),
+    transparent 70%
+  );
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+.dark .podium-card .glare {
+  background: radial-gradient(
+    circle 240px at var(--mx, 50%) var(--my, 30%),
+    rgba(255, 255, 255, 0.12),
+    transparent 70%
+  );
+}
+
+.podium-card:hover .glare {
+  opacity: 1;
+}
+
+.podium-crown-wrap {
+  margin-bottom: 6px;
+  animation: floatCrown 3.2s ease-in-out infinite;
+  filter: drop-shadow(0 6px 10px rgba(245, 158, 11, 0.35));
+}
+
+.podium-avatar-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 12px;
+}
+
+.podium-card.rank-1 .podium-avatar-wrap {
+  width: 92px;
+  height: 92px;
+}
+
+.podium-card.rank-2 .podium-avatar-wrap,
+.podium-card.rank-3 .podium-avatar-wrap {
+  width: 72px;
+  height: 72px;
+}
+
+.podium-card.rank-1 .podium-avatar-ring {
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, #fde047, #f59e0b, #fffbeb, #d97706, #fde047);
+  animation: spinRing 6s linear infinite;
+  box-shadow: 0 0 22px rgba(245, 158, 11, 0.45);
+}
+
+.podium-card.rank-2 .podium-avatar-ring {
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #e2e8f0, #64748b);
+}
+
+.podium-card.rank-3 .podium-avatar-ring {
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #fed7aa, #ea580c);
+}
+
+.podium-avatar-inner {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  border: 3px solid #ffffff;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  color: #ffffff;
+  user-select: none;
+}
+
+.dark .podium-avatar-inner {
+  border-color: #0f172a;
+}
+
+.podium-pedestal {
+  width: 100%;
+  border-radius: 0 0 24px 24px;
+  overflow: hidden;
+  position: relative;
+}
+
+.podium-pedestal-bevel {
+  height: 10px;
+  width: 100%;
+}
+
+.podium-pedestal-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  overflow: hidden;
+}
+
+.podium-pedestal-body::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(125deg, rgba(255, 255, 255, 0.32) 0%, transparent 48%);
+  pointer-events: none;
+}
+
+.podium-card.rank-1 .podium-pedestal-bevel {
+  background: linear-gradient(90deg, #fef08a, #fde047, #fef08a);
+}
+.podium-card.rank-1 .podium-pedestal-body {
+  height: 126px;
+  background: linear-gradient(180deg, #facc15 0%, #f59e0b 48%, #d97706 100%);
+  color: #451a03;
+}
+
+.podium-card.rank-2 .podium-pedestal-bevel {
+  background: linear-gradient(90deg, #f1f5f9, #e2e8f0, #f1f5f9);
+}
+.podium-card.rank-2 .podium-pedestal-body {
+  height: 98px;
+  background: linear-gradient(180deg, #cbd5e1 0%, #94a3b8 55%, #64748b 100%);
+  color: #0f172a;
+}
+
+.podium-card.rank-3 .podium-pedestal-bevel {
+  background: linear-gradient(90deg, #fed7aa, #fdba74, #fed7aa);
+}
+.podium-card.rank-3 .podium-pedestal-body {
+  height: 84px;
+  background: linear-gradient(180deg, #fb923c 0%, #ea580c 55%, #9a3412 100%);
+  color: #ffffff;
+}
+
+@keyframes podiumRise {
+  from {
+    opacity: 0;
+    transform: translateY(28px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes floatCrown {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-3deg);
+  }
+  50% {
+    transform: translateY(-5px) rotate(3deg);
+  }
+}
+
+@keyframes spinRing {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes goldSweep {
+  0%,
+  55% {
+    left: -85%;
+  }
+  100% {
+    left: 145%;
+  }
+}
+
+@media (max-width: 840px) {
+  .podium-stage {
+    padding: 24px 14px 20px;
+    border-radius: 24px;
+  }
+  .podium-grid {
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+  .podium-card.rank-1 {
+    order: 1;
+  }
+  .podium-card.rank-2 {
+    order: 2;
+  }
+  .podium-card.rank-3 {
+    order: 3;
+  }
+  .podium-card.rank-1 .podium-pedestal-body {
+    height: 100px;
+  }
+  .podium-card.rank-2 .podium-pedestal-body,
+  .podium-card.rank-3 .podium-pedestal-body {
+    height: 80px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .podium-card,
+  .podium-crown-wrap,
+  .podium-card.rank-1 .podium-avatar-ring,
+  .podium-card.rank-1 .card-sheen::after {
+    animation: none !important;
+  }
+}

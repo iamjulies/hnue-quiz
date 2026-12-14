@@ -23,6 +23,7 @@ import { formatProfileAffiliation } from '../lib/profile';
 import { getQuestionMaxWeight } from '../lib/scoring';
 import type { Course, Profile, QuestionType } from '../types/database';
 import { UserAvatar } from '../components/UserAvatar';
+import { LeaderboardPodium } from '../components/LeaderboardPodium';
 
 const LEADERBOARD_CACHE_KEY = 'leaderboard:data:v4';
 
@@ -920,205 +921,18 @@ export const LeaderboardPage: React.FC = () => {
         </div>
       ) : (
         <>
-          {/* 3D Olympic Top 3 Podium (Mobile: 1 -> 2 -> 3, Desktop md+: 2 - 1 - 3) */}
-          <div className="relative overflow-hidden rounded-3xl border border-slate-200/80 bg-gradient-to-b from-indigo-50/70 via-white to-slate-50/90 p-5 shadow-xs sm:p-7 dark:border-slate-800 dark:from-slate-900 dark:via-slate-900 dark:to-slate-950">
-            {/* Ambient Stage Spotlights */}
-            <div className="pointer-events-none absolute -top-12 left-1/2 h-48 w-72 -translate-x-1/2 rounded-full bg-amber-400/20 blur-3xl dark:bg-amber-400/15" />
-            <div className="pointer-events-none absolute top-12 left-1/4 h-36 w-36 -translate-x-1/2 rounded-full bg-violet-400/15 blur-3xl dark:bg-indigo-500/15" />
-
-            <div className="relative z-10 grid items-end gap-4 pt-2 md:grid-cols-3 md:gap-5">
-              {podiumSlots.map(({ learnerEntry, creatorEntry, rank }) => {
-                const isFirst = rank === 1;
-                const isSecond = rank === 2;
-                const badge = isFirst ? '🥇' : isSecond ? '🥈' : '🥉';
-                const orderClass = isFirst
-                  ? 'order-1 md:order-2'
-                  : isSecond
-                    ? 'order-2 md:order-1'
-                    : 'order-3 md:order-3';
-                const courseTarget =
-                  tab === 'creators'
-                    ? '/create'
-                    : tab === 'course' && selectedCourseId
-                      ? `/courses/${selectedCourseId}`
-                      : '/courses';
-
-                const pedestalBase = isFirst ? (
-                  <div className="relative flex h-16 flex-col items-center justify-center overflow-hidden rounded-b-3xl border-t-4 border-yellow-200/90 bg-gradient-to-b from-amber-400 via-yellow-500 to-amber-600 px-3 text-amber-950 shadow-lg shadow-amber-500/25 md:h-28 dark:border-amber-300/70">
-                    <div className="pointer-events-none absolute inset-x-0 top-0 h-2 bg-white/25" />
-                    <span className="text-3xl leading-none font-black tracking-tight drop-shadow-xs md:text-5xl">
-                      1
-                    </span>
-                    <span className="mt-1 text-[10px] font-black tracking-widest uppercase opacity-90">
-                      Quán quân • Top 1
-                    </span>
-                  </div>
-                ) : isSecond ? (
-                  <div className="relative flex h-12 flex-col items-center justify-center overflow-hidden rounded-b-3xl border-t-4 border-white/80 bg-gradient-to-b from-slate-300 via-slate-400 to-slate-500 px-3 text-slate-900 shadow-md md:h-20 dark:border-slate-300/60 dark:from-slate-500 dark:via-slate-600 dark:to-slate-700 dark:text-white">
-                    <div className="pointer-events-none absolute inset-x-0 top-0 h-1.5 bg-white/25" />
-                    <span className="text-2xl leading-none font-black md:text-4xl">2</span>
-                    <span className="mt-0.5 text-[10px] font-bold tracking-wider uppercase opacity-80">
-                      Top 2
-                    </span>
-                  </div>
-                ) : (
-                  <div className="relative flex h-10 flex-col items-center justify-center overflow-hidden rounded-b-3xl border-t-4 border-orange-200/80 bg-gradient-to-b from-orange-400 via-amber-600 to-amber-800 px-3 text-orange-50 shadow-md md:h-14 dark:border-orange-300/50">
-                    <div className="pointer-events-none absolute inset-x-0 top-0 h-1.5 bg-white/20" />
-                    <span className="text-xl leading-none font-black md:text-3xl">3</span>
-                  </div>
-                );
-
-                const activeEntry = tab === 'creators' ? creatorEntry : learnerEntry;
-
-                if (!activeEntry) {
-                  return (
-                    <div key={`placeholder-${rank}`} className={`flex min-w-0 flex-col ${orderClass}`}>
-                      <div className="flex flex-1 flex-col items-center justify-center rounded-t-3xl border border-b-0 border-dashed border-slate-300 bg-white/75 p-5 text-center backdrop-blur-xs dark:border-slate-700 dark:bg-slate-900/65">
-                        <div className="mb-2 text-2xl opacity-50">{badge}</div>
-                        <span className="rounded-full bg-slate-200/80 px-2.5 py-0.5 text-[11px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                          Hạng #{rank}
-                        </span>
-                        <p className="mt-2 text-xs font-semibold text-slate-500 dark:text-slate-400">
-                          Vị trí Top {rank} đang chờ bạn
-                        </p>
-                        <Link
-                          to={courseTarget}
-                          className="mt-3 rounded-xl border border-indigo-200 bg-white px-3 py-1.5 text-[11px] font-bold text-indigo-600 transition hover:bg-indigo-50 dark:border-indigo-900/60 dark:bg-slate-950 dark:text-indigo-400 dark:hover:bg-indigo-950/40"
-                        >
-                          {tab === 'creators' ? 'Tạo đề ngay →' : 'Làm đề ghi điểm →'}
-                        </Link>
-                      </div>
-                      {pedestalBase}
-                    </div>
-                  );
-                }
-
-                const entryUserId =
-                  tab === 'creators'
-                    ? (activeEntry as CreatorLeaderboardEntry).authorId
-                    : (activeEntry as LeaderboardEntry).userId;
-                const name = activeEntry.profile?.full_name?.trim() || 'Thành viên';
-                const sub = formatProfileAffiliation(activeEntry.profile);
-                const cardStyle = isFirst
-                  ? 'border-amber-300/90 bg-gradient-to-b from-amber-50/95 via-white to-white shadow-[0_10px_30px_-8px_rgba(251,191,36,0.35)] dark:border-amber-500/60 dark:from-amber-950/45 dark:via-slate-900 dark:to-slate-900'
-                  : isSecond
-                    ? 'border-slate-300/90 bg-gradient-to-b from-slate-100/90 via-white to-white shadow-[0_8px_24px_-8px_rgba(148,163,184,0.35)] dark:border-slate-600/80 dark:from-slate-800/60 dark:via-slate-900 dark:to-slate-900'
-                    : 'border-orange-300/80 bg-gradient-to-b from-orange-50/85 via-white to-white shadow-[0_8px_24px_-8px_rgba(251,146,60,0.28)] dark:border-amber-800/70 dark:from-orange-950/30 dark:via-slate-900 dark:to-slate-900';
-
-                const avatarClass = isFirst
-                  ? 'ring-4 ring-amber-400/80 ring-offset-2 ring-offset-amber-50 shadow-[0_0_30px_rgba(251,191,36,0.45)] dark:ring-offset-slate-900'
-                  : isSecond
-                    ? 'ring-2 ring-slate-300 ring-offset-2 ring-offset-white shadow-md dark:ring-slate-500 dark:ring-offset-slate-900'
-                    : 'ring-2 ring-orange-300 ring-offset-2 ring-offset-white shadow-md dark:ring-amber-700 dark:ring-offset-slate-900';
-
-                const primaryMetricLabel =
-                  tab === 'creators'
-                    ? `${(activeEntry as CreatorLeaderboardEntry).otherAttemptsCount.toLocaleString('vi-VN')} lượt làm`
-                    : `${(activeEntry as LeaderboardEntry).totalXp.toLocaleString('vi-VN')} XP`;
-
-                return (
-                  <Link
-                    key={entryUserId}
-                    to={`/user/${entryUserId}`}
-                    className={`group flex min-w-0 flex-col transition-all duration-300 hover:-translate-y-1.5 ${orderClass}`}
-                  >
-                    <div
-                      className={`relative flex flex-col items-center overflow-hidden rounded-t-3xl border border-b-0 p-5 text-center ${cardStyle}`}
-                    >
-                      {isFirst && (
-                        <>
-                          <div className="pointer-events-none absolute -top-10 left-1/2 h-32 w-32 -translate-x-1/2 rounded-full bg-amber-400/25 blur-2xl dark:bg-amber-400/20" />
-                          <div className="animate-podium-shimmer pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/45 to-transparent dark:via-amber-200/15" />
-                        </>
-                      )}
-
-                      <div className="relative z-10 flex w-full flex-col items-center">
-                        {isFirst ? (
-                          <div className="animate-float-slow mb-1.5 flex items-center justify-center">
-                            <Crown className="h-7 w-7 fill-amber-400 text-amber-500 drop-shadow-[0_2px_8px_rgba(251,191,36,0.65)]" />
-                          </div>
-                        ) : (
-                          <div className="mb-2 flex items-center gap-1.5">
-                            <span className="text-xl">{badge}</span>
-                            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                              #{rank}
-                            </span>
-                          </div>
-                        )}
-
-                        <UserAvatar
-                          src={activeEntry.profile?.avatar_url}
-                          name={name}
-                          size={isFirst ? 'lg' : 'md'}
-                          className={avatarClass}
-                        />
-                        <h3 className="mt-3 max-w-full truncate text-base font-extrabold text-slate-900 group-hover:text-indigo-600 dark:text-white dark:group-hover:text-indigo-400">
-                          {name}
-                        </h3>
-                        {sub && (
-                          <p className="mt-0.5 max-w-full truncate text-xs text-slate-500 dark:text-slate-400">
-                            {sub}
-                          </p>
-                        )}
-
-                        {isFirst ? (
-                          <div className="relative mt-3 inline-flex items-center gap-1.5 overflow-hidden rounded-full bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 px-4 py-1.5 text-xs font-black text-amber-950 shadow-md shadow-amber-500/25">
-                            <span className="animate-podium-shimmer pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-white/55 to-transparent" />
-                            {tab === 'creators' ? (
-                              <Users className="relative z-10 h-3.5 w-3.5 text-emerald-700" />
-                            ) : (
-                              <Flame className="relative z-10 h-3.5 w-3.5 text-rose-600" />
-                            )}
-                            <span className="relative z-10">{primaryMetricLabel}</span>
-                          </div>
-                        ) : (
-                          <div className="mt-3 inline-flex items-center gap-1 rounded-full bg-indigo-600 px-3.5 py-1 text-xs font-black text-white shadow-xs">
-                            {tab === 'creators' ? (
-                              <Users className="h-3.5 w-3.5 text-emerald-300" />
-                            ) : (
-                              <Flame className="h-3.5 w-3.5 text-amber-300" />
-                            )}
-                            {primaryMetricLabel}
-                          </div>
-                        )}
-
-                        {tab === 'creators' ? (
-                          <div className="mt-2.5 flex items-center gap-4 text-[11px] text-slate-500 dark:text-slate-400">
-                            <span>
-                              <strong>
-                                {(activeEntry as CreatorLeaderboardEntry).publicQuizzesCount}
-                              </strong>{' '}
-                              đề công khai
-                            </span>
-                            <span>
-                              <strong>
-                                {(activeEntry as CreatorLeaderboardEntry).uniqueLearnersCount}
-                              </strong>{' '}
-                              người luyện
-                            </span>
-                          </div>
-                        ) : (
-                          <div className="mt-2.5 flex items-center gap-4 text-[11px] text-slate-500 dark:text-slate-400">
-                            <span>
-                              <strong>{(activeEntry as LeaderboardEntry).quizzesCompleted}</strong> đề
-                            </span>
-                            <span>
-                              TB:{' '}
-                              <strong>
-                                {(activeEntry as LeaderboardEntry).avgScore.toFixed(2)}
-                              </strong>
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    {pedestalBase}
-                  </Link>
-                );
-              })}
-            </div>
-          </div>
+          {/* 3D Top 3 Podium (Mobile: 1 -> 2 -> 3, Desktop: 2 - 1 - 3) */}
+          <LeaderboardPodium
+            slots={podiumSlots}
+            mode={tab === 'creators' ? 'creators' : 'learner'}
+            emptyTargetUrl={
+              tab === 'creators'
+                ? '/create'
+                : tab === 'course' && selectedCourseId
+                  ? `/courses/${selectedCourseId}`
+                  : '/courses'
+            }
+          />
 
           {/* Detail Table (Rank #4+) */}
           <div className="rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900">
