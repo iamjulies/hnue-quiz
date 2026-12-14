@@ -22,6 +22,7 @@ import {
   Mail,
   PlayCircle,
   Plus,
+  Sparkles,
   Star,
   Target,
   Trash2,
@@ -83,6 +84,13 @@ import { UserAvatar } from '../components/UserAvatar';
 import { DashboardHistoryTab } from '../components/dashboard/DashboardHistoryTab';
 import { DashboardMistakesTab } from '../components/dashboard/DashboardMistakesTab';
 import { DashboardMyQuizzesTab } from '../components/dashboard/DashboardMyQuizzesTab';
+import { ActivityHeatmap } from '../components/dashboard/ActivityHeatmap';
+import { BadgesSection } from '../components/dashboard/BadgesSection';
+import { QuizWrappedModal } from '../components/dashboard/QuizWrappedModal';
+import {
+  computeStreaksAndHeatmap,
+  computeUserBadges,
+} from '../components/dashboard/streakAndBadges';
 
 function shouldCenterPrintOption(opt: string): boolean {
   return /\\begin\{(?:pmatrix|bmatrix|vmatrix|matrix|Bmatrix|Vmatrix)\}|\\(?:d|c)?frac\{/.test(opt);
@@ -127,6 +135,7 @@ export const DashboardPage: React.FC = () => {
     'stats' | 'drafts' | 'history' | 'mistakes' | 'saved' | 'my-quizzes'
   >('stats');
   const [drafts, setDrafts] = useState<QuizDraftSummary[]>([]);
+  const [wrappedOpen, setWrappedOpen] = useState(false);
   const [weeklyGoal, setWeeklyGoal] = useState<number>(() => {
     try {
       const saved = Number(localStorage.getItem('hnue_weekly_goal'));
@@ -728,26 +737,18 @@ export const DashboardPage: React.FC = () => {
     ).length;
   }, [attempts]);
 
-  const studyStreakDays = useMemo(() => {
-    const dayKeys = new Set(
-      attempts.map((a) => {
-        const d = new Date(a.completed_at);
-        return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+  const streakHeatmap = useMemo(() => computeStreaksAndHeatmap(attempts), [attempts]);
+  const userBadges = useMemo(
+    () =>
+      computeUserBadges({
+        attempts,
+        myQuizzes,
+        bestStreak: streakHeatmap.bestStreak,
       }),
-    );
-    let streak = 0;
-    const cursor = new Date();
-    cursor.setHours(0, 0, 0, 0);
-    const keyOf = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
-    if (!dayKeys.has(keyOf(cursor))) {
-      cursor.setDate(cursor.getDate() - 1);
-    }
-    while (dayKeys.has(keyOf(cursor))) {
-      streak += 1;
-      cursor.setDate(cursor.getDate() - 1);
-    }
-    return streak;
-  }, [attempts]);
+    [attempts, myQuizzes, streakHeatmap.bestStreak],
+  );
+
+  const studyStreakDays = streakHeatmap.currentStreak;
 
   const achievementBadges = useMemo(() => {
     const badges: { id: string; label: string; cls: string; icon: 'flame' | 'award' | 'trophy' | 'star' }[] = [];
@@ -972,6 +973,13 @@ export const DashboardPage: React.FC = () => {
             </div>
 
             <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setWrappedOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-fuchsia-600 via-indigo-600 to-emerald-500 px-4 py-2 text-xs font-extrabold text-white shadow-sm transition hover:brightness-110"
+              >
+                <Sparkles className="h-3.5 w-3.5" /> Xem Wrapped Tháng / Năm
+              </button>
               {isGuestMode ? (
                 <>
                   <Link
@@ -1270,15 +1278,19 @@ export const DashboardPage: React.FC = () => {
         {loading ? (
           <div className="h-56 animate-pulse rounded-3xl bg-slate-200 dark:bg-slate-800" />
         ) : tab === 'stats' ? (
-          <StudyTrendAndCourses
-            recent10={stats.recent10}
-            courseStats={stats.courseStats}
-            emptyChartAction={
-              <Link to="/courses" className="mt-2 text-xs font-bold text-indigo-600 underline">
-                Làm thử một bộ đề ngay
-              </Link>
-            }
-          />
+          <div className="space-y-6">
+            <StudyTrendAndCourses
+              recent10={stats.recent10}
+              courseStats={stats.courseStats}
+              emptyChartAction={
+                <Link to="/courses" className="mt-2 text-xs font-bold text-indigo-600 underline">
+                  Làm thử một bộ đề ngay
+                </Link>
+              }
+            />
+            <ActivityHeatmap data={streakHeatmap} />
+            <BadgesSection badges={userBadges} />
+          </div>
         ) : tab === 'drafts' ? (
           <div className="grid gap-4 md:grid-cols-2">
             {drafts.length === 0 ? (
@@ -1812,6 +1824,16 @@ export const DashboardPage: React.FC = () => {
           </div>
         </div>
       )}
+      <QuizWrappedModal
+        open={wrappedOpen}
+        onClose={() => setWrappedOpen(false)}
+        displayName={displayName}
+        affiliation={formatProfileAffiliation(profile) || 'Sinh viên'}
+        rankLabel={isGuestMode ? 'Khách ôn thi' : `${stats.totalAttempts} lượt luyện tập`}
+        avatarUrl={profile?.avatar_url}
+        attempts={attempts}
+        myQuizzes={myQuizzes}
+      />
     </>
   );
 };
