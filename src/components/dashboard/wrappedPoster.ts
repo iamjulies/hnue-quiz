@@ -10,6 +10,14 @@ export interface WrappedPosterInput {
   isLoveTheme: boolean;
 }
 
+const INK = '#171219';
+const PAPER = '#f6f1e7';
+const CARD_WHITE = '#fffdf9';
+const RISO_PINK = '#cf194c';
+const RISO_BLUE = '#1e40af';
+const STRIP_PINK = '#f9e3ea';
+const STAMP_YELLOW = '#f5e663';
+
 function drawRoundedRect(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -57,7 +65,6 @@ function drawWrappedText(
     lines.push(current);
   }
 
-  // Ellipsize last line if overflow
   if (lines.length === maxLines) {
     let last = lines[maxLines - 1];
     while (ctx.measureText(last).width > maxWidth && last.length > 3) {
@@ -90,25 +97,39 @@ function loadImageWithTimeout(src: string, timeoutMs = 3500): Promise<HTMLImageE
   });
 }
 
-function drawAuroraGlow(
-  ctx: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
-  radius: number,
-  colorInner: string,
-  colorOuter: string,
-) {
-  const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
-  g.addColorStop(0, colorInner);
-  g.addColorStop(0.55, colorOuter);
-  g.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = g;
-  ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
+function createDiagonalHatchPattern(ctx: CanvasRenderingContext2D): CanvasPattern | null {
+  const pCanvas = document.createElement('canvas');
+  pCanvas.width = 16;
+  pCanvas.height = 16;
+  const pCtx = pCanvas.getContext('2d');
+  if (!pCtx) return null;
+  pCtx.fillStyle = '#ede6d8';
+  pCtx.fillRect(0, 0, 16, 16);
+  pCtx.strokeStyle = 'rgba(23, 18, 25, 0.25)';
+  pCtx.lineWidth = 2;
+  pCtx.beginPath();
+  pCtx.moveTo(-4, 16);
+  pCtx.lineTo(16, -4);
+  pCtx.moveTo(0, 20);
+  pCtx.lineTo(20, 0);
+  pCtx.stroke();
+  return ctx.createPattern(pCanvas, 'repeat');
+}
+
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'HQ';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
 export async function generateWrappedPosterPng(
   input: WrappedPosterInput,
 ): Promise<Blob> {
+  if (typeof document !== 'undefined' && document.fonts?.ready) {
+    await document.fonts.ready.catch(() => {});
+  }
+
   const W = 1080;
   const H = 1920;
   const canvas = document.createElement('canvas');
@@ -118,291 +139,353 @@ export async function generateWrappedPosterPng(
   if (!ctx) throw new Error('Không khởi tạo được Canvas 2D.');
 
   const { stats, isLoveTheme } = input;
-  const fontStack = '"Plus Jakarta Sans", "Inter", "Segoe UI", system-ui, sans-serif';
+  const sans = '"Be Vietnam Pro", "Plus Jakarta Sans", "Inter", system-ui, sans-serif';
+  const serifItalic = '"Newsreader", Georgia, serif';
+  const mono = '"JetBrains Mono", ui-monospace, monospace';
 
-  // 1. Deep background gradient
-  const bgGrad = ctx.createLinearGradient(0, 0, W, H);
-  if (isLoveTheme) {
-    bgGrad.addColorStop(0, '#E0F2FE');
-    bgGrad.addColorStop(0.5, '#FCE7F3');
-    bgGrad.addColorStop(1, '#FFF5F8');
-  } else {
-    bgGrad.addColorStop(0, '#070B19');
-    bgGrad.addColorStop(0.45, '#141136');
-    bgGrad.addColorStop(1, '#1E143B');
-  }
-  ctx.fillStyle = bgGrad;
+  // 1. Risograph Paper Base + Corner Radial Tints + Subtle Grain
+  ctx.fillStyle = PAPER;
   ctx.fillRect(0, 0, W, H);
 
-  // 2. Aurora Radial Glows (soft diffused blobs, no hard circle outlines)
-  if (isLoveTheme) {
-    drawAuroraGlow(ctx, 200, 260, 520, 'rgba(56, 189, 248, 0.34)', 'rgba(56, 189, 248, 0.08)');
-    drawAuroraGlow(ctx, 880, 620, 560, 'rgba(244, 114, 182, 0.36)', 'rgba(244, 114, 182, 0.09)');
-    drawAuroraGlow(ctx, 320, 1480, 520, 'rgba(192, 132, 252, 0.24)', 'rgba(192, 132, 252, 0.06)');
-  } else {
-    drawAuroraGlow(ctx, 180, 280, 540, 'rgba(99, 102, 241, 0.42)', 'rgba(99, 102, 241, 0.12)');
-    drawAuroraGlow(ctx, 920, 660, 580, 'rgba(16, 185, 129, 0.30)', 'rgba(16, 185, 129, 0.08)');
-    drawAuroraGlow(ctx, 300, 1440, 560, 'rgba(236, 72, 153, 0.28)', 'rgba(236, 72, 153, 0.07)');
+  const topRightGlow = ctx.createRadialGradient(W, 0, 0, W, 0, 860);
+  topRightGlow.addColorStop(0, 'rgba(207, 25, 76, 0.11)');
+  topRightGlow.addColorStop(1, 'rgba(207, 25, 76, 0)');
+  ctx.fillStyle = topRightGlow;
+  ctx.fillRect(0, 0, W, H);
+
+  const bottomLeftGlow = ctx.createRadialGradient(0, H, 0, 0, H, 860);
+  bottomLeftGlow.addColorStop(0, 'rgba(30, 64, 175, 0.08)');
+  bottomLeftGlow.addColorStop(1, 'rgba(30, 64, 175, 0)');
+  ctx.fillStyle = bottomLeftGlow;
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle deterministic paper grain
+  ctx.fillStyle = 'rgba(23, 18, 25, 0.035)';
+  for (let i = 0; i < 600; i++) {
+    const gx = ((i * 197 + 31) % W);
+    const gy = ((i * 353 + 73) % H);
+    ctx.fillRect(gx, gy, 2, 2);
   }
 
-  // 3. Wavy decorative curves + dot grid
-  ctx.save();
-  ctx.strokeStyle = isLoveTheme ? 'rgba(236, 72, 153, 0.14)' : 'rgba(255, 255, 255, 0.08)';
-  ctx.lineWidth = 3;
-  for (let i = 0; i < 3; i++) {
-    ctx.beginPath();
-    const yOff = 1520 + i * 48;
-    ctx.moveTo(0, yOff);
-    ctx.bezierCurveTo(320, yOff - 90, 720, yOff + 90, W, yOff - 40);
-    ctx.stroke();
-  }
-  ctx.fillStyle = isLoveTheme ? 'rgba(219, 39, 119, 0.12)' : 'rgba(255, 255, 255, 0.08)';
-  for (let gx = 72; gx <= W - 72; gx += 44) {
-    for (let gy = 80; gy <= 260; gy += 44) {
-      ctx.beginPath();
-      ctx.arc(gx, gy, 2.2, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-  ctx.restore();
+  // 2. Outer Poster Card with hard shadow
+  const fx = 52;
+  const fy = 52;
+  const fw = W - 104;
+  const fh = H - 104;
 
-  const textPrimary = isLoveTheme ? '#3B1D36' : '#FFFFFF';
-  const textSecondary = isLoveTheme ? '#6D4C64' : 'rgba(226, 232, 240, 0.78)';
-  const cardBg = isLoveTheme ? 'rgba(255, 251, 252, 0.88)' : 'rgba(15, 23, 42, 0.62)';
-  const cardBorder = isLoveTheme ? 'rgba(244, 114, 182, 0.42)' : 'rgba(255, 255, 255, 0.14)';
-
-  // 4. Top Brand & Period Pill
-  ctx.textAlign = 'left';
-  ctx.fillStyle = isLoveTheme ? '#DB2777' : '#A5B4FC';
-  ctx.font = `800 28px ${fontStack}`;
-  ctx.fillText(isLoveTheme ? 'hnue quiz • a girl so in love' : 'HNUE QUIZ WRAPPED', 72, 118);
-
-  drawRoundedRect(ctx, 730, 82, 278, 54, 27);
-  ctx.fillStyle = isLoveTheme ? '#FCE7F3' : 'rgba(99, 102, 241, 0.25)';
+  drawRoundedRect(ctx, fx, fy + 8, fw, fh, 36);
+  ctx.fillStyle = INK;
   ctx.fill();
-  ctx.strokeStyle = isLoveTheme ? '#F472B6' : 'rgba(165, 180, 252, 0.45)';
+
+  drawRoundedRect(ctx, fx, fy, fw, fh, 36);
+  ctx.fillStyle = PAPER;
+  ctx.fill();
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  // 3. Masthead
+  const padX = fx + 52;
+  const innerW = fw - 104;
+  ctx.textAlign = 'left';
+  ctx.fillStyle = RISO_PINK;
+  ctx.font = `italic 600 32px ${serifItalic}`;
+  ctx.fillText(isLoveTheme ? 'hnue quiz • a girl so in love' : 'hnue quiz • wrapped', padX, fy + 78);
+
+  ctx.textAlign = 'right';
+  ctx.fillStyle = INK;
+  ctx.font = `800 24px ${mono}`;
+  ctx.fillText(stats.periodLabel.toUpperCase(), fx + fw - 52, fy + 76);
+
+  ctx.strokeStyle = 'rgba(23, 18, 25, 0.18)';
   ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(padX, fy + 104);
+  ctx.lineTo(fx + fw - 52, fy + 104);
+  ctx.stroke();
+
+  // 4. Identity Row
+  const idY = fy + 138;
+  const boxSize = 116;
+  ctx.fillStyle = RISO_PINK;
+  ctx.fillRect(padX + 6, idY + 6, boxSize, boxSize);
+  ctx.fillStyle = INK;
+  ctx.fillRect(padX, idY, boxSize, boxSize);
+
+  const avatarImg = input.avatarUrl ? await loadImageWithTimeout(input.avatarUrl) : null;
+  if (avatarImg) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(padX + 4, idY + 4, boxSize - 8, boxSize - 8);
+    ctx.clip();
+    ctx.drawImage(avatarImg, padX + 4, idY + 4, boxSize - 8, boxSize - 8);
+    ctx.restore();
+  } else {
+    ctx.textAlign = 'center';
+    ctx.fillStyle = CARD_WHITE;
+    ctx.font = `900 44px ${sans}`;
+    ctx.fillText(getInitials(input.displayName), padX + boxSize / 2, idY + 74);
+  }
+
+  ctx.textAlign = 'left';
+  ctx.fillStyle = INK;
+  ctx.font = `900 42px ${sans}`;
+  drawWrappedText(ctx, input.displayName || 'Thành viên HNUE', padX + 144, idY + 50, 520, 48, 1);
+
+  ctx.fillStyle = 'rgba(23, 18, 25, 0.72)';
+  ctx.font = `600 24px ${sans}`;
+  drawWrappedText(ctx, input.affiliation || 'ĐHSP Hà Nội', padX + 144, idY + 94, 520, 32, 1);
+
+  // Tilted yellow stamp (2.5deg)
+  ctx.save();
+  const stampX = fx + fw - 150;
+  const stampY = idY + 56;
+  ctx.translate(stampX, stampY);
+  ctx.rotate((2.5 * Math.PI) / 180);
+  drawRoundedRect(ctx, -108, -26, 216, 52, 10);
+  ctx.fillStyle = STAMP_YELLOW;
+  ctx.fill();
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 2.5;
   ctx.stroke();
   ctx.textAlign = 'center';
-  ctx.fillStyle = isLoveTheme ? '#BE185D' : '#E0E7FF';
-  ctx.font = `800 24px ${fontStack}`;
-  ctx.fillText(stats.periodLabel.toUpperCase(), 869, 118);
-
-  // 5. Profile Header Card
-  drawRoundedRect(ctx, 72, 176, 936, 230, 36);
-  ctx.fillStyle = cardBg;
-  ctx.fill();
-  ctx.strokeStyle = cardBorder;
-  ctx.lineWidth = 2;
-  ctx.stroke();
-
-  // Avatar
-  const avX = 182;
-  const avY = 291;
-  const avR = 72;
-  const avatarImg = input.avatarUrl ? await loadImageWithTimeout(input.avatarUrl) : null;
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(avX, avY, avR, 0, Math.PI * 2);
-  ctx.closePath();
-  ctx.clip();
-  if (avatarImg) {
-    ctx.drawImage(avatarImg, avX - avR, avY - avR, avR * 2, avR * 2);
-  } else {
-    const avGrad = ctx.createLinearGradient(avX - avR, avY - avR, avX + avR, avY + avR);
-    avGrad.addColorStop(0, isLoveTheme ? '#EC4899' : '#6366F1');
-    avGrad.addColorStop(1, isLoveTheme ? '#38BDF8' : '#10B981');
-    ctx.fillStyle = avGrad;
-    ctx.fillRect(avX - avR, avY - avR, avR * 2, avR * 2);
-    ctx.fillStyle = '#FFFFFF';
-    ctx.textAlign = 'center';
-    ctx.font = `800 54px ${fontStack}`;
-    ctx.fillText((input.displayName || 'H').charAt(0).toUpperCase(), avX, avY + 19);
-  }
+  ctx.fillStyle = INK;
+  ctx.font = `800 20px ${mono}`;
+  ctx.fillText(`★ ${input.rankLabel || 'HNUE'}`, 0, 7);
   ctx.restore();
 
-  ctx.textAlign = 'left';
-  ctx.fillStyle = textPrimary;
-  ctx.font = `800 40px ${fontStack}`;
-  drawWrappedText(ctx, input.displayName || 'Thành viên HNUE', 284, 250, 680, 46, 1);
-
-  ctx.fillStyle = textSecondary;
-  ctx.font = `600 24px ${fontStack}`;
-  drawWrappedText(
-    ctx,
-    `${input.affiliation || 'Sinh viên'} • ${input.rankLabel}`,
-    284,
-    296,
-    680,
-    32,
-    1,
-  );
-
-  // Persona Stamp
-  drawRoundedRect(ctx, 284, 326, 360, 46, 23);
-  ctx.fillStyle = isLoveTheme ? '#0EA5E9' : '#10B981';
-  ctx.fill();
-  ctx.fillStyle = '#FFFFFF';
-  ctx.font = `800 22px ${fontStack}`;
-  ctx.fillText(`✦ Hệ ôn thi: ${stats.personaTitle}`, 306, 357);
-
-  // 6. Hero Stat + 4-week mini bar chart
-  drawRoundedRect(ctx, 72, 442, 936, 320, 40);
-  ctx.fillStyle = cardBg;
-  ctx.fill();
-  ctx.strokeStyle = cardBorder;
-  ctx.lineWidth = 2;
+  // 5. Archetype Strip (#f9e3ea, full width inside frame)
+  const stripY = idY + 150;
+  const stripH = 68;
+  ctx.fillStyle = STRIP_PINK;
+  ctx.fillRect(fx + 2, stripY, fw - 4, stripH);
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(fx, stripY);
+  ctx.lineTo(fx + fw, stripY);
+  ctx.moveTo(fx, stripY + stripH);
+  ctx.lineTo(fx + fw, stripY + stripH);
   ctx.stroke();
 
-  ctx.fillStyle = textSecondary;
-  ctx.font = `700 26px ${fontStack}`;
-  ctx.fillText('SỐ CÂU HỎI ĐÃ CHINH PHỤC', 116, 510);
+  ctx.textAlign = 'left';
+  ctx.fillStyle = INK;
+  ctx.font = `800 24px ${mono}`;
+  ctx.fillText(`HỆ ÔN THI: ${stats.personaTitle.toUpperCase()}`, padX, stripY + 42);
 
-  const numGrad = ctx.createLinearGradient(116, 530, 520, 690);
-  if (isLoveTheme) {
-    numGrad.addColorStop(0, '#DB2777');
-    numGrad.addColorStop(1, '#0284C7');
-  } else {
-    numGrad.addColorStop(0, '#34D399');
-    numGrad.addColorStop(0.55, '#38BDF8');
-    numGrad.addColorStop(1, '#A78BFA');
+  const hourMatch = stats.peakHourLabel.match(/^(\d{2})/);
+  const hourBadge = hourMatch ? `[${hourMatch[1]}H+]` : '[HNUE]';
+  ctx.textAlign = 'right';
+  ctx.fillStyle = RISO_PINK;
+  ctx.font = `800 24px ${mono}`;
+  ctx.fillText(hourBadge, fx + fw - 52, stripY + 42);
+
+  // 6. Hero Section: 3-color big number + diagonal hatch 4-week bars
+  const heroY = stripY + stripH + 64;
+  const numStr = String(stats.totalQuestionsConquered);
+  const digitColors = [RISO_PINK, INK, RISO_BLUE];
+  ctx.font = `900 138px ${sans}`;
+  ctx.textAlign = 'left';
+  let cursorX = padX;
+  for (let i = 0; i < numStr.length; i++) {
+    const ch = numStr[i];
+    ctx.fillStyle = digitColors[i % digitColors.length];
+    ctx.fillText(ch, cursorX, heroY + 116);
+    cursorX += ctx.measureText(ch).width;
   }
-  ctx.fillStyle = numGrad;
-  ctx.font = `900 132px ${fontStack}`;
-  ctx.fillText(String(stats.totalQuestionsConquered), 112, 650);
 
-  ctx.fillStyle = textSecondary;
-  ctx.font = `600 24px ${fontStack}`;
-  ctx.fillText(`Giờ vàng học tập: ${stats.peakHourLabel}`, 116, 712);
+  ctx.fillStyle = INK;
+  ctx.font = `600 28px ${sans}`;
+  ctx.fillText('câu hỏi', padX, heroY + 168);
+  const w1 = ctx.measureText('câu hỏi ').width;
+  ctx.fillStyle = RISO_PINK;
+  ctx.font = `italic 600 32px ${serifItalic}`;
+  ctx.fillText('đã chinh phục', padX + w1, heroY + 168);
 
-  // 4-week mini bar chart on right side
-  const chartX = 640;
-  const chartBaseY = 675;
+  // 4-week mini bar chart on right
+  const chartX = fx + fw - 370;
+  const chartBaseY = heroY + 150;
   const maxBar = Math.max(1, ...stats.weeklyBars);
-  const barW = 54;
-  const barGap = 24;
+  let maxIdx = 0;
+  stats.weeklyBars.forEach((v, idx) => {
+    if (v > stats.weeklyBars[maxIdx]) maxIdx = idx;
+  });
+  const hatchPattern = createDiagonalHatchPattern(ctx);
+  const barW = 58;
+  const barGap = 22;
+
   stats.weeklyBars.forEach((val, idx) => {
-    const h = Math.max(22, Math.round((val / maxBar) * 140));
+    const bh = Math.max(24, Math.round((val / maxBar) * 140));
     const bx = chartX + idx * (barW + barGap);
-    const by = chartBaseY - h;
-    drawRoundedRect(ctx, bx, by, barW, h, 14);
-    const bGrad = ctx.createLinearGradient(bx, by, bx, chartBaseY);
-    if (isLoveTheme) {
-      bGrad.addColorStop(0, '#EC4899');
-      bGrad.addColorStop(1, '#38BDF8');
+    const by = chartBaseY - bh;
+    const isPeak = idx === maxIdx && val > 0;
+
+    if (isPeak) {
+      ctx.fillStyle = INK;
+      ctx.fillRect(bx + 5, by + 5, barW, bh);
+      ctx.fillStyle = RISO_PINK;
+      ctx.fillRect(bx, by, barW, bh);
     } else {
-      bGrad.addColorStop(0, '#818CF8');
-      bGrad.addColorStop(1, '#34D399');
+      ctx.fillStyle = hatchPattern || '#e5dec9';
+      ctx.fillRect(bx, by, barW, bh);
     }
-    ctx.fillStyle = bGrad;
-    ctx.fill();
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.2;
+    ctx.strokeRect(bx, by, barW, bh);
 
     ctx.textAlign = 'center';
-    ctx.fillStyle = textSecondary;
-    ctx.font = `700 20px ${fontStack}`;
+    ctx.fillStyle = isPeak ? RISO_PINK : INK;
+    ctx.font = `700 20px ${mono}`;
     ctx.fillText(`T${idx + 1}`, bx + barW / 2, chartBaseY + 32);
   });
 
-  // 7. 4 Metric Cards (2x2)
-  const metrics = [
-    { label: 'Lượt làm đề', val: `${stats.attemptCount} lượt` },
-    { label: 'Điểm cao nhất', val: `${stats.bestScore.toFixed(2)} / 10` },
-    { label: 'Chuỗi dài nhất', val: `${stats.maxStreak} ngày` },
-    { label: 'Thời gian ôn', val: formatTotalStudyTime(stats.totalDurationSec) },
-  ];
-  ctx.textAlign = 'left';
-  metrics.forEach((m, idx) => {
-    const col = idx % 2;
-    const row = Math.floor(idx / 2);
-    const mx = 72 + col * 480;
-    const my = 798 + row * 194;
-    drawRoundedRect(ctx, mx, my, 456, 170, 32);
-    ctx.fillStyle = cardBg;
-    ctx.fill();
-    ctx.strokeStyle = cardBorder;
-    ctx.lineWidth = 2;
-    ctx.stroke();
+  // 7. Swiss Matrix Grid 2x2
+  const gridY = heroY + 230;
+  const gridH = 340;
+  const halfW = innerW / 2;
+  const halfH = gridH / 2;
 
-    ctx.fillStyle = textSecondary;
-    ctx.font = `700 24px ${fontStack}`;
-    ctx.fillText(m.label, mx + 36, my + 60);
-
-    ctx.fillStyle = textPrimary;
-    ctx.font = `900 44px ${fontStack}`;
-    drawWrappedText(ctx, m.val, mx + 36, my + 124, 384, 48, 1);
-  });
-
-  // 8. Favorite Course Card with drawWrappedText
-  drawRoundedRect(ctx, 72, 1200, 936, 260, 38);
-  ctx.fillStyle = cardBg;
-  ctx.fill();
-  ctx.strokeStyle = cardBorder;
+  ctx.strokeStyle = 'rgba(23, 18, 25, 0.18)';
   ctx.lineWidth = 2;
+  ctx.strokeRect(padX, gridY, innerW, gridH);
+  ctx.beginPath();
+  ctx.moveTo(padX + halfW, gridY);
+  ctx.lineTo(padX + halfW, gridY + gridH);
+  ctx.moveTo(padX, gridY + halfH);
+  ctx.lineTo(padX + innerW, gridY + halfH);
   ctx.stroke();
 
-  ctx.fillStyle = isLoveTheme ? '#DB2777' : '#34D399';
-  ctx.font = `800 24px ${fontStack}`;
-  ctx.fillText('HỌC PHẦN CHÂN ÁI', 112, 1262);
+  const matrixCells = [
+    { num: '01', label: 'SỐ LƯỢT LÀM ĐỀ', val: `${stats.attemptCount} lượt` },
+    { num: '02', label: 'TỔNG THỜI GIAN ÔN', val: formatTotalStudyTime(stats.totalDurationSec) },
+    { num: '03', label: 'ĐIỂM CAO NHẤT', val: `${stats.bestScore.toFixed(2)} / 10` },
+    { num: '04', label: 'CHUỖI STREAK MAX', val: `${stats.maxStreak} ngày` },
+  ];
+
+  ctx.textAlign = 'left';
+  matrixCells.forEach((cell, idx) => {
+    const col = idx % 2;
+    const row = Math.floor(idx / 2);
+    const cx = padX + col * halfW + 28;
+    const cy = gridY + row * halfH;
+
+    ctx.fillStyle = RISO_PINK;
+    ctx.font = `800 19px ${mono}`;
+    ctx.fillText(`${cell.num} • ${cell.label}`, cx, cy + 48);
+
+    ctx.fillStyle = INK;
+    ctx.font = `900 44px ${sans}`;
+    drawWrappedText(ctx, cell.val, cx, cy + 118, halfW - 56, 48, 1);
+  });
+
+  // 8. Favorite Course Box (#171219 dark block)
+  const favY = gridY + gridH + 46;
+  const favH = 260;
+  drawRoundedRect(ctx, padX, favY, innerW, favH, 24);
+  ctx.fillStyle = INK;
+  ctx.fill();
+
+  ctx.textAlign = 'right';
+  ctx.fillStyle = 'rgba(246, 241, 231, 0.22)';
+  ctx.font = `700 32px ${mono}`;
+  ctx.fillText('[ • • ]', padX + innerW - 28, favY + 58);
+
+  ctx.textAlign = 'left';
+  ctx.fillStyle = STAMP_YELLOW;
+  ctx.font = `800 20px ${mono}`;
+  ctx.fillText('HỌC PHẦN CHÂN ÁI', padX + 36, favY + 56);
 
   const favTitle = stats.favoriteCourse
     ? `${stats.favoriteCourse.code} — ${stats.favoriteCourse.name}`
     : 'Chưa có học phần nổi bật trong kỳ này';
-  ctx.fillStyle = textPrimary;
-  ctx.font = `800 38px ${fontStack}`;
-  const nextY = drawWrappedText(ctx, favTitle, 112, 1322, 856, 48, 2);
+  ctx.fillStyle = PAPER;
+  ctx.font = `800 38px ${sans}`;
+  const afterTitleY = drawWrappedText(ctx, favTitle, padX + 36, favY + 116, innerW - 72, 48, 2);
 
   if (stats.favoriteCourse) {
-    ctx.fillStyle = textSecondary;
-    ctx.font = `600 24px ${fontStack}`;
+    ctx.fillStyle = 'rgba(246, 241, 231, 0.78)';
+    ctx.font = `600 24px ${mono}`;
     ctx.fillText(
-      `${stats.favoriteCourse.attemptsCount} lượt luyện (${stats.favoriteCourse.sharePct}%) • Điểm TB ${stats.favoriteCourse.avgScore.toFixed(2)}`,
-      112,
-      Math.max(nextY + 18, 1418),
+      `${stats.favoriteCourse.attemptsCount} lượt (${stats.favoriteCourse.sharePct}%) • TB ${stats.favoriteCourse.avgScore.toFixed(2)}đ`,
+      padX + 36,
+      Math.max(afterTitleY + 14, favY + 218),
     );
   }
 
-  // 9. Unlocked Badges Strip
-  drawRoundedRect(ctx, 72, 1496, 936, 224, 36);
-  ctx.fillStyle = cardBg;
-  ctx.fill();
-  ctx.strokeStyle = cardBorder;
-  ctx.lineWidth = 2;
-  ctx.stroke();
+  // 9. Unlocked Badges Stamps
+  const badgeSectionY = favY + favH + 46;
+  ctx.textAlign = 'left';
+  ctx.fillStyle = INK;
+  ctx.font = `800 20px ${mono}`;
+  ctx.fillText(`HUY HIỆU ĐÃ MỞ KHÓA (${stats.unlockedBadges.length})`, padX, badgeSectionY);
 
-  ctx.fillStyle = textSecondary;
-  ctx.font = `800 24px ${fontStack}`;
-  ctx.fillText(`HUY HIỆU ĐÃ MỞ KHÓA (${stats.unlockedBadges.length})`, 112, 1556);
-
+  let bx = padX;
+  let by = badgeSectionY + 26;
   if (stats.unlockedBadges.length === 0) {
-    ctx.fillStyle = textSecondary;
-    ctx.font = `600 26px ${fontStack}`;
-    ctx.fillText('Hãy làm thêm bộ đề để mở khóa huy hiệu đầu tiên!', 112, 1630);
+    ctx.fillStyle = 'rgba(23, 18, 25, 0.6)';
+    ctx.font = `600 24px ${sans}`;
+    ctx.fillText('Hoàn thành thêm đề để mở khóa huy hiệu đầu tiên!', padX, by + 34);
   } else {
-    let bx = 112;
-    const by = 1590;
-    for (const b of stats.unlockedBadges.slice(0, 4)) {
-      const chipText = `${b.emoji} ${b.title}`;
-      ctx.font = `700 22px ${fontStack}`;
-      const chipW = Math.min(240, ctx.measureText(chipText).width + 44);
-      if (bx + chipW > 970) break;
-      drawRoundedRect(ctx, bx, by, chipW, 64, 22);
-      ctx.fillStyle = isLoveTheme ? '#FCE7F3' : 'rgba(99, 102, 241, 0.25)';
+    for (const b of stats.unlockedBadges.slice(0, 6)) {
+      const label = `${b.emoji} ${b.title}`;
+      ctx.font = `800 22px ${sans}`;
+      const pillW = Math.min(innerW, ctx.measureText(label).width + 44);
+      if (bx + pillW > padX + innerW) {
+        bx = padX;
+        by += 68;
+      }
+      if (by > fy + fh - 190) break;
+
+      drawRoundedRect(ctx, bx + 3, by + 3, pillW, 52, 26);
+      ctx.fillStyle = INK;
       ctx.fill();
-      ctx.strokeStyle = isLoveTheme ? '#F472B6' : 'rgba(165, 180, 252, 0.45)';
-      ctx.lineWidth = 1.5;
+
+      drawRoundedRect(ctx, bx, by, pillW, 52, 26);
+      ctx.fillStyle = CARD_WHITE;
+      ctx.fill();
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.2;
       ctx.stroke();
 
-      ctx.fillStyle = textPrimary;
-      ctx.fillText(chipText, bx + 20, by + 40);
-      bx += chipW + 16;
+      ctx.fillStyle = INK;
+      ctx.fillText(label, bx + 22, by + 34);
+      bx += pillW + 16;
     }
   }
 
-  // 10. Footer link
-  ctx.textAlign = 'center';
-  ctx.fillStyle = textSecondary;
-  ctx.font = `700 26px ${fontStack}`;
-  ctx.fillText('iamjulies.github.io/hnue-quiz', W / 2, 1835);
+  // 10. Footer with dashed line + barcode
+  const footY = fy + fh - 110;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(23, 18, 25, 0.35)';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([8, 6]);
+  ctx.beginPath();
+  ctx.moveTo(padX, footY);
+  ctx.lineTo(padX + innerW, footY);
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.textAlign = 'left';
+  ctx.fillStyle = 'rgba(23, 18, 25, 0.75)';
+  ctx.font = `600 22px ${sans}`;
+  ctx.fillText('Ôn thi miễn phí tại iamjulies.github.io/hnue-quiz', padX, footY + 58);
+
+  // Barcode
+  const bcX = fx + fw - 230;
+  const bcY = footY + 20;
+  const widths = [3, 1, 4, 2, 1, 3, 2, 4, 1, 2, 3, 1, 4, 2, 3, 1, 2, 4];
+  let curBcX = bcX;
+  ctx.fillStyle = INK;
+  widths.forEach((bw, i) => {
+    if (i % 2 === 0) {
+      ctx.fillRect(curBcX, bcY, bw * 2, 32);
+    }
+    curBcX += bw * 2 + 2;
+  });
+  ctx.textAlign = 'right';
+  ctx.fillStyle = INK;
+  ctx.font = `800 18px ${mono}`;
+  ctx.fillText('HNUE•K76', fx + fw - 52, bcY + 54);
 
   return new Promise<Blob>((resolve, reject) => {
     canvas.toBlob(

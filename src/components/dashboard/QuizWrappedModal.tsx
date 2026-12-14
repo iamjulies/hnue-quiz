@@ -465,30 +465,248 @@ export const QuizWrappedModal: React.FC<QuizWrappedModalProps> = ({
               </div>
             </div>
           ) : (
-            <div className="space-y-5 text-center">
-              <div className="text-4xl">🎓</div>
-              <h3 className="text-2xl font-black">
-                {isLoveTheme ? 'lưu lại kỷ niệm ôn thi' : 'Tổng kết hoàn tất!'}
-              </h3>
-              <p className="text-xs leading-relaxed opacity-85">
-                Tải ngay ảnh Poster Story (1080×1920) chất lượng cao để chia sẻ lên Story hoặc giữ làm kỷ niệm cho {stats.periodLabel.toLowerCase()}.
-              </p>
+            <div className="flex h-full flex-col justify-between gap-2.5 overflow-y-auto pr-0.5">
+              {/* Swiss Editorial / Risograph Paper Poster Preview */}
+              <div
+                className="relative overflow-hidden rounded-[20px] border-[1.5px] border-[#171219] bg-[#f6f1e7] p-3.5 text-[#171219] shadow-[0_2px_0_#171219]"
+                style={{
+                  backgroundImage:
+                    'radial-gradient(circle at 100% 0%, rgba(207,25,76,0.09), transparent 55%), radial-gradient(circle at 0% 100%, rgba(30,64,175,0.07), transparent 55%)',
+                }}
+              >
+                {/* Masthead */}
+                <div className="flex items-center justify-between gap-2 border-b border-[#171219]/20 pb-1.5">
+                  <span
+                    className="truncate text-xs font-semibold italic text-[#cf194c]"
+                    style={{ fontFamily: '"Newsreader", Georgia, serif' }}
+                  >
+                    {isLoveTheme ? 'hnue quiz • a girl so in love' : 'hnue quiz • wrapped'}
+                  </span>
+                  <span
+                    className="shrink-0 text-[10px] font-extrabold tracking-wide uppercase"
+                    style={{ fontFamily: '"JetBrains Mono", monospace' }}
+                  >
+                    {stats.periodLabel}
+                  </span>
+                </div>
+
+                {/* Identity */}
+                <div className="mt-2.5 flex items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden bg-[#171219] text-xs font-black text-[#fffdf9] shadow-[2.5px_2.5px_0_#cf194c]">
+                      {avatarUrl ? (
+                        <img src={avatarUrl} alt={displayName} className="h-full w-full object-cover" />
+                      ) : (
+                        (displayName || 'HQ').slice(0, 2).toUpperCase()
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="truncate text-xs font-black">{displayName}</div>
+                      <div className="truncate text-[10px] text-[#171219]/70">{affiliation}</div>
+                    </div>
+                  </div>
+                  <span
+                    className="shrink-0 rotate-[2.5deg] rounded border border-[#171219] bg-[#f5e663] px-1.5 py-0.5 text-[9px] font-extrabold text-[#171219]"
+                    style={{ fontFamily: '"JetBrains Mono", monospace' }}
+                  >
+                    ★ {rankLabel || 'HNUE'}
+                  </span>
+                </div>
+
+                {/* Archetype Strip */}
+                <div
+                  className="-mx-3.5 mt-2.5 flex items-center justify-between border-y-[1.2px] border-[#171219] bg-[#f9e3ea] px-3.5 py-1 text-[10px] font-extrabold"
+                  style={{ fontFamily: '"JetBrains Mono", monospace' }}
+                >
+                  <span className="truncate">HỆ ÔN THI: {stats.personaTitle.toUpperCase()}</span>
+                  <span className="shrink-0 text-[#cf194c]">
+                    [{stats.peakHourLabel.slice(0, 2)}H+]
+                  </span>
+                </div>
+
+                {/* Hero Number + 4-Week Bars */}
+                <div className="mt-2.5 flex items-end justify-between gap-2">
+                  <div>
+                    <div className="flex items-baseline text-4xl leading-none font-black tracking-tight">
+                      {String(stats.totalQuestionsConquered)
+                        .split('')
+                        .map((ch, idx) => (
+                          <span
+                            key={idx}
+                            style={{
+                              color:
+                                idx % 3 === 0 ? '#cf194c' : idx % 3 === 1 ? '#171219' : '#1e40af',
+                            }}
+                          >
+                            {ch}
+                          </span>
+                        ))}
+                    </div>
+                    <div className="mt-0.5 text-[11px] font-semibold">
+                      câu hỏi{' '}
+                      <span
+                        className="italic text-[#cf194c]"
+                        style={{ fontFamily: '"Newsreader", Georgia, serif' }}
+                      >
+                        đã chinh phục
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* 4-week mini bar chart */}
+                  <div className="flex items-end gap-1.5">
+                    {(() => {
+                      const maxB = Math.max(1, ...stats.weeklyBars);
+                      let peakI = 0;
+                      stats.weeklyBars.forEach((v, i) => {
+                        if (v > stats.weeklyBars[peakI]) peakI = i;
+                      });
+                      return stats.weeklyBars.map((val, idx) => {
+                        const hPx = Math.max(10, Math.round((val / maxB) * 38));
+                        const isPeak = idx === peakI && val > 0;
+                        return (
+                          <div key={idx} className="flex flex-col items-center gap-0.5">
+                            <div
+                              className={`w-3.5 border border-[#171219] ${
+                                isPeak
+                                  ? 'bg-[#cf194c] shadow-[1.5px_1.5px_0_#171219]'
+                                  : 'bg-[repeating-linear-gradient(45deg,rgba(23,18,25,0.22),rgba(23,18,25,0.22)_2px,transparent_2px,transparent_4px)]'
+                              }`}
+                              style={{ height: `${hPx}px` }}
+                            />
+                            <span
+                              className={`text-[8px] font-bold ${
+                                isPeak ? 'text-[#cf194c]' : 'text-[#171219]/70'
+                              }`}
+                              style={{ fontFamily: '"JetBrains Mono", monospace' }}
+                            >
+                              T{idx + 1}
+                            </span>
+                          </div>
+                        );
+                      });
+                    })()}
+                  </div>
+                </div>
+
+                {/* Swiss Matrix 2x2 */}
+                <div className="mt-2.5 grid grid-cols-2 border border-[#171219]/20 text-[10px]">
+                  <div className="border-r border-b border-[#171219]/20 p-2">
+                    <div
+                      className="text-[8px] font-extrabold text-[#cf194c]"
+                      style={{ fontFamily: '"JetBrains Mono", monospace' }}
+                    >
+                      01 • LƯỢT LÀM ĐỀ
+                    </div>
+                    <div className="mt-0.5 text-sm font-black">{stats.attemptCount} lượt</div>
+                  </div>
+                  <div className="border-b border-[#171219]/20 p-2">
+                    <div
+                      className="text-[8px] font-extrabold text-[#cf194c]"
+                      style={{ fontFamily: '"JetBrains Mono", monospace' }}
+                    >
+                      02 • THỜI GIAN ÔN
+                    </div>
+                    <div className="mt-0.5 text-sm font-black">
+                      {formatTotalStudyTime(stats.totalDurationSec)}
+                    </div>
+                  </div>
+                  <div className="border-r border-[#171219]/20 p-2">
+                    <div
+                      className="text-[8px] font-extrabold text-[#cf194c]"
+                      style={{ fontFamily: '"JetBrains Mono", monospace' }}
+                    >
+                      03 • ĐIỂM CAO NHẤT
+                    </div>
+                    <div className="mt-0.5 text-sm font-black">
+                      {stats.bestScore.toFixed(2)} / 10
+                    </div>
+                  </div>
+                  <div className="p-2">
+                    <div
+                      className="text-[8px] font-extrabold text-[#cf194c]"
+                      style={{ fontFamily: '"JetBrains Mono", monospace' }}
+                    >
+                      04 • STREAK MAX
+                    </div>
+                    <div className="mt-0.5 text-sm font-black">{stats.maxStreak} ngày</div>
+                  </div>
+                </div>
+
+                {/* Favorite Course Black Box */}
+                <div className="relative mt-2.5 rounded-xl bg-[#171219] p-2.5 text-[#f6f1e7]">
+                  <span
+                    className="absolute top-2 right-2.5 text-[10px] font-bold text-[#f6f1e7]/25"
+                    style={{ fontFamily: '"JetBrains Mono", monospace' }}
+                  >
+                    [ • • ]
+                  </span>
+                  <div
+                    className="text-[8px] font-extrabold text-[#f5e663]"
+                    style={{ fontFamily: '"JetBrains Mono", monospace' }}
+                  >
+                    HỌC PHẦN CHÂN ÁI
+                  </div>
+                  <div className="mt-0.5 line-clamp-2 text-xs font-extrabold leading-snug">
+                    {stats.favoriteCourse
+                      ? `${stats.favoriteCourse.code} — ${stats.favoriteCourse.name}`
+                      : 'Chưa có học phần nổi bật'}
+                  </div>
+                </div>
+
+                {/* Unlocked Badges Stamps */}
+                {stats.unlockedBadges.length > 0 && (
+                  <div className="mt-2.5 flex flex-wrap gap-1.5">
+                    {stats.unlockedBadges.slice(0, 4).map((b) => (
+                      <span
+                        key={b.id}
+                        className="inline-flex items-center gap-1 rounded-full border border-[#171219] bg-[#fffdf9] px-2 py-0.5 text-[9px] font-extrabold shadow-[1.5px_1.5px_0_#171219]"
+                      >
+                        {b.emoji} {b.title}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                {/* Footer */}
+                <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-dashed border-[#171219]/35 pt-2">
+                  <span className="truncate text-[9px] font-semibold text-[#171219]/70">
+                    iamjulies.github.io/hnue-quiz
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <svg width="36" height="12" viewBox="0 0 36 12" fill="#171219" aria-hidden="true">
+                      <rect x="0" y="0" width="2" height="12" />
+                      <rect x="4" y="0" width="1" height="12" />
+                      <rect x="7" y="0" width="3" height="12" />
+                      <rect x="12" y="0" width="2" height="12" />
+                      <rect x="16" y="0" width="1" height="12" />
+                      <rect x="19" y="0" width="3" height="12" />
+                      <rect x="24" y="0" width="2" height="12" />
+                      <rect x="28" y="0" width="1" height="12" />
+                      <rect x="31" y="0" width="3" height="12" />
+                    </svg>
+                    <span
+                      className="text-[8px] font-extrabold"
+                      style={{ fontFamily: '"JetBrains Mono", monospace' }}
+                    >
+                      HNUE•K76
+                    </span>
+                  </div>
+                </div>
+              </div>
+
               <button
                 type="button"
                 disabled={exporting}
                 onClick={() => void handleDownloadPoster()}
-                className={`inline-flex w-full items-center justify-center gap-2 rounded-2xl px-5 py-3.5 text-sm font-extrabold shadow-lg transition disabled:opacity-60 ${
-                  isLoveTheme
-                    ? 'bg-gradient-to-r from-pink-500 to-sky-500 text-white hover:brightness-105'
-                    : 'bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 hover:brightness-105'
-                }`}
+                className="inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-2xl border-[1.5px] border-[#171219] bg-[#cf194c] px-5 py-3 text-sm font-extrabold text-[#fffdf9] shadow-[0_3px_0_#171219] transition hover:brightness-110 disabled:opacity-60"
               >
                 {exporting ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
                   <Download className="h-4 w-4" />
                 )}
-                {exporting ? 'Đang vẽ Poster...' : 'Tải ảnh Poster (.png)'}
+                {exporting ? 'Đang xuất Poster 1080×1920...' : 'Tải ảnh Poster (.png)'}
               </button>
             </div>
           )}
