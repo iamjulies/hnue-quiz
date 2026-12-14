@@ -15,6 +15,7 @@ import {
   Users,
 } from 'lucide-react';
 import { getCourseColor } from '../lib/courseColors';
+import { formatShortSchoolName } from '../lib/courses';
 import type { UserQuizProgress } from '../lib/userQuizProgress';
 import type { Quiz } from '../types/database';
 import { MathChemRenderer } from './MathChemRenderer';
@@ -52,18 +53,26 @@ export const QuizCard: React.FC<QuizCardProps> = ({
   showOfficialAuthor = true,
 }) => {
   const hasDoneQuiz = Boolean(progress?.userAttempts);
+  const shortSchool = formatShortSchoolName(quiz.course?.school);
 
   return (
     <div className="flex min-w-0 flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 transition hover:shadow-md dark:border-slate-800 dark:bg-slate-900">
       <div>
         <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-          <span
-            className={`rounded-lg px-2.5 py-0.5 text-[11px] font-semibold ${
-              getCourseColor(quiz.course?.code, quiz.course?.category).badge
-            }`}
-          >
-            {quiz.course?.name || 'Học phần chung'}
-          </span>
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+            <span
+              className={`rounded-lg px-2.5 py-0.5 text-[11px] font-semibold ${
+                getCourseColor(quiz.course?.code, quiz.course?.category).badge
+              }`}
+            >
+              {quiz.course?.name || 'Học phần chung'}
+            </span>
+            {shortSchool && (
+              <span className="max-w-[140px] truncate rounded-md border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[10px] font-bold text-sky-700 dark:border-sky-800/70 dark:bg-sky-950/50 dark:text-sky-300">
+                {shortSchool}
+              </span>
+            )}
+          </div>
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="rounded-lg bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
               {quiz.share_code}

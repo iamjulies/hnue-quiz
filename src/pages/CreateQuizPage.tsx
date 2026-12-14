@@ -49,6 +49,7 @@ import {
   fetchAllCourses,
   filterVisibleCourses,
   groupCoursesByCategory,
+  HNUE_SCHOOL_NAME,
   validateNewCourse,
 } from '../lib/courses';
 import {
@@ -214,7 +215,7 @@ function lintDraftQuestions(questions: DraftQuestion[]): QuizLintIssue[] {
 export const CreateQuizPage: React.FC = () => {
   const { quizId } = useParams();
   const isEditing = Boolean(quizId);
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const navigate = useNavigate();
 
   const [initialPrefs] = useState<CreatePrefs>(() =>
@@ -552,6 +553,7 @@ export const CreateQuizPage: React.FC = () => {
         name: nameClean,
         category: quickCourseCat,
         description: quickCourseDesc.trim(),
+        school: profile?.school?.trim() || HNUE_SCHOOL_NAME,
         created_by: user.id,
         is_official: false,
       })
@@ -814,6 +816,7 @@ export const CreateQuizPage: React.FC = () => {
         courseName: selectedCourseName,
         courseCode: selectedCourse?.code,
         courseCategory: selectedCourse?.category,
+        courseSchool: selectedCourse?.school,
         topic: topic.trim() || title.trim(),
         quizFormat: isEnglishCourse ? 'mcq_only' : quizFormat,
         mcqCount: isEnglishCourse ? undefined : mcqPartCount,
@@ -920,6 +923,7 @@ export const CreateQuizPage: React.FC = () => {
     courseName: selectedCourseName,
     courseCode: selectedCourse?.code,
     courseCategory: selectedCourse?.category,
+    courseSchool: selectedCourse?.school,
     topic: topic.trim() || title.trim() || selectedCourseName,
     quizFormat: isEnglishCourse ? 'mcq_only' : quizFormat,
     mcqCount: isEnglishCourse ? undefined : mcqPartCount,

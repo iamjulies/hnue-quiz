@@ -2,7 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import { getCourseColor } from '../lib/courseColors';
-import type { CourseMaterialCount } from '../lib/courses';
+import { formatShortSchoolName, type CourseMaterialCount } from '../lib/courses';
 import type { Course } from '../types/database';
 
 interface CourseCardProps {
@@ -18,6 +18,7 @@ export const CourseCard: React.FC<CourseCardProps> = ({
 }) => {
   const color = getCourseColor(course.code, course.category);
   const totalMaterials = counts.quizzesCount + counts.notesCount;
+  const shortSchool = formatShortSchoolName(course.school);
 
   return (
     <Link
@@ -36,6 +37,11 @@ export const CourseCard: React.FC<CourseCardProps> = ({
         <h3 className="text-base font-bold text-slate-900 group-hover:text-indigo-600 dark:text-white dark:group-hover:text-indigo-400">
           {course.name}
         </h3>
+        {shortSchool && (
+          <span className="mt-1 inline-block max-w-full truncate rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10px] font-bold text-sky-700 dark:border-sky-800/70 dark:bg-sky-950/50 dark:text-sky-300">
+            {shortSchool}
+          </span>
+        )}
         <p className="mt-1 line-clamp-2 text-xs text-slate-500 dark:text-slate-400">
           {course.description}
         </p>

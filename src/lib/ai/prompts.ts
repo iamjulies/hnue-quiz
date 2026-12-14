@@ -506,8 +506,20 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
             ? `Hãy biên soạn đề thi kết hợp gồm ĐÚNG ${effectiveCount} CÂU theo đúng thứ tự bắt buộc: ${mixedPartDescriptions.join(', ')}.`
             : `Hãy biên soạn đúng ${effectiveCount} câu hỏi trắc nghiệm khách quan (4 lựa chọn A, B, C, D, chỉ 1 đáp án đúng, "question_type": "mcq") bằng tiếng Việt học thuật chuẩn xác.`;
 
+  const courseSchool = params.courseSchool?.trim();
+  const isOtherSchool = Boolean(
+    courseSchool &&
+      courseSchool !== 'Trường Đại học Sư phạm Hà Nội' &&
+      courseSchool !== 'Dùng chung / Trường khác',
+  );
+
   const lines = [
-    `Bạn là giảng viên đại học giàu kinh nghiệm, chuyên sâu về học phần: ${courseLabel}.`,
+    `Bạn là giảng viên đại học giàu kinh nghiệm${
+      isOtherSchool ? ` tại ${courseSchool}` : ''
+    }, chuyên sâu về học phần: ${courseLabel}.`,
+    isOtherSchool
+      ? `Bối cảnh đào tạo: Biên soạn theo chương trình và chuẩn đánh giá học phần "${courseLabel}" của ${courseSchool} (không áp đặt quy chuẩn riêng của ĐHSP Hà Nội).`
+      : '',
     leadPromptLine,
     params.topic ? `Chủ đề trọng tâm: ${params.topic}.` : '',
     buildDifficultyPromptLine(params.difficulty, effectiveCount),

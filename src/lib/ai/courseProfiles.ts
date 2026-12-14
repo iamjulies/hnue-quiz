@@ -124,6 +124,7 @@ export interface GenerateQuizParams {
   courseName: string;
   courseCode?: string;
   courseCategory?: string;
+  courseSchool?: string | null;
   topic: string;
   quizFormat?: QuizFormat;
   mcqCount?: number;

@@ -4,6 +4,7 @@ import {
   Archive,
   Bookmark,
   BookOpen,
+  Building2,
   ChevronDown,
   Filter,
   Plus,
@@ -31,6 +32,9 @@ import {
   filterVisibleCourses,
   getCourseMaterialCount,
   groupCoursesByCategory,
+  HNUE_SCHOOL_NAME,
+  matchesCourseSchoolScope,
+  SHARED_OTHER_SCHOOL_NAME,
   sortCoursesByMaterials,
   validateNewCourse,
   type CourseMaterialCountsMap,
@@ -53,6 +57,7 @@ import {
   QUIZ_DIFFICULTY_OPTIONS,
 } from '../components/QuizDifficultyBadge';
 import { QuizQrModal } from '../components/QuizQrModal';
+import { SchoolSelect } from '../components/SchoolSelect';
 
 interface CourseQuizItem extends QuizCardItem {
   has_mcq?: boolean;
@@ -73,7 +78,7 @@ interface CoursesQuizzesCachePayload {
 export const CoursesPage: React.FC = () => {
   const { courseId } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const quizzesCacheKey = `quizzes:courses:v2:${user?.id ?? 'guest'}`;
   const progressCacheKey = getUserQuizProgressCacheKey(user?.id);
 
@@ -91,6 +96,9 @@ export const CoursesPage: React.FC = () => {
   const [quizzes, setQuizzes] = useState<CourseQuizItem[]>(() => initialQuizzesCache?.data.quizzes ?? []);
   const [selectedCategory, setSelectedCategory] = useState<string>('Tất cả');
   const [selectedCourseId, setSelectedCourseId] = useState<string>(courseId || 'all');
+  const [schoolScope, setSchoolScope] = useState<'my_school' | 'hnue' | 'all'>(() =>
+    profile?.school && profile.school !== HNUE_SCHOOL_NAME ? 'my_school' : 'hnue',
+  );
   const [selectedDifficulty, setSelectedDifficulty] = useState<'all' | Difficulty>('all');
   const [completionFilter, setCompletionFilter] = useState<'all' | 'todo' | 'done' | 'improve'>('all');
   const [formatFilter, setFormatFilter] = useState<'all' | 'tf' | 'short' | 'full_3'>('all');
@@ -122,8 +130,20 @@ export const CoursesPage: React.FC = () => {
   const [newCourseName, setNewCourseName] = useState('');
   const [newCourseCat, setNewCourseCat] = useState<string>(CUSTOM_COURSE_DEFAULT_CATEGORY);
   const [newCourseDesc, setNewCourseDesc] = useState('');
+  const [newCourseSchool, setNewCourseSchool] = useState<string>(
+    () => profile?.school || HNUE_SCHOOL_NAME,
+  );
   const [creatingCourse, setCreatingCourse] = useState(false);
   const [courseError, setCourseError] = useState('');
+
+  useEffect(() => {
+    if (profile?.school) {
+      setNewCourseSchool((prev) => prev || profile.school);
+      if (profile.school !== HNUE_SCHOOL_NAME) {
+        setSchoolScope((prev) => (prev === 'hnue' ? 'my_school' : prev));
+      }
+    }
+  }, [profile?.school]);
 
   useEffect(() => {
     setSelectedCourseId(courseId || 'all');
@@ -279,6 +299,12 @@ export const CoursesPage: React.FC = () => {
   const baseFilteredQuizzes = useMemo(() => {
     const qNorm = normalizeVietnamese(query);
     return quizzes.filter((quiz) => {
+      if (
+        selectedCourseId === 'all' &&
+        !matchesCourseSchoolScope(quiz.course?.school, schoolScope, profile?.school)
+      ) {
+        return false;
+      }
       if (selectedCategory !== 'Tất cả' && quiz.course?.category !== selectedCategory) return false;
       if (selectedCourseId !== 'all' && quiz.course_id !== selectedCourseId) return false;
       if (
@@ -323,6 +349,8 @@ export const CoursesPage: React.FC = () => {
     bookmarkedIds,
     user?.id,
     query,
+    schoolScope,
+    profile?.school,
   ]);
 
   const archivedCount = useMemo(
@@ -429,13 +457,14 @@ export const CoursesPage: React.FC = () => {
   const filteredCourseCards = useMemo(() => {
     const qNorm = normalizeVietnamese(query);
     return courses.filter((c) => {
+      if (!matchesCourseSchoolScope(c.school, schoolScope, profile?.school)) return false;
       if (selectedCategory !== 'Tất cả' && c.category !== selectedCategory) return false;
       if (!qNorm) return true;
-      return normalizeVietnamese(`${c.code} ${c.name} ${c.description} ${c.category}`).includes(
-        qNorm,
-      );
+      return normalizeVietnamese(
+        `${c.code} ${c.name} ${c.description} ${c.category} ${c.school || ''}`,
+      ).includes(qNorm);
     });
-  }, [courses, selectedCategory, query]);
+  }, [courses, selectedCategory, query, schoolScope, profile?.school]);
 
   const customCoursesCount = useMemo(
     () => allCourses.filter((c) => !c.is_official && c.created_by === user?.id).length,
@@ -468,6 +497,7 @@ export const CoursesPage: React.FC = () => {
         name: nameClean,
         category: newCourseCat,
         description: newCourseDesc.trim(),
+        school: newCourseSchool.trim() || SHARED_OTHER_SCHOOL_NAME,
         created_by: user.id,
         is_official: false,
       })
@@ -575,7 +605,7 @@ export const CoursesPage: React.FC = () => {
             </span>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-4">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <input
               required
               minLength={3}
@@ -600,26 +630,47 @@ export const CoursesPage: React.FC = () => {
               placeholder="Mô tả ngắn"
               className="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
             />
-            <div className="flex min-w-0 gap-2">
-              <select
-                value={newCourseCat}
-                onChange={(e) => setNewCourseCat(e.target.value)}
-                className="min-w-0 max-w-full flex-1 rounded-xl border border-slate-300 bg-white px-2 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-              >
-                {COURSE_CATEGORIES.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {cat}
-                  </option>
-                ))}
-              </select>
-              <button
-                type="submit"
-                disabled={creatingCourse || customCoursesCount >= 5}
-                className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
-              >
-                Lưu
-              </button>
+            <select
+              value={newCourseCat}
+              onChange={(e) => setNewCourseCat(e.target.value)}
+              className="min-w-0 max-w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+            >
+              {COURSE_CATEGORIES.map((cat) => (
+                <option key={cat} value={cat}>
+                  {cat}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+            <div className="min-w-0 flex-1">
+              <SchoolSelect
+                value={newCourseSchool}
+                onChange={setNewCourseSchool}
+                showLeadingIcon
+                placeholder="Chọn trường đại học (hoặc để trống cho Dùng chung / Trường khác)"
+                triggerClassName="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              />
             </div>
+            <button
+              type="button"
+              onClick={() => setNewCourseSchool(SHARED_OTHER_SCHOOL_NAME)}
+              className={`shrink-0 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                newCourseSchool === SHARED_OTHER_SCHOOL_NAME
+                  ? 'border-indigo-500 bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
+                  : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
+              }`}
+            >
+              Dùng chung / Trường khác
+            </button>
+            <button
+              type="submit"
+              disabled={creatingCourse || customCoursesCount >= 5}
+              className="shrink-0 rounded-xl bg-indigo-600 px-5 py-2 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
+            >
+              Lưu học phần
+            </button>
           </div>
 
           {courseError && (
@@ -629,6 +680,33 @@ export const CoursesPage: React.FC = () => {
           )}
         </form>
       )}
+
+      {/* School Scope Filter */}
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-500 dark:text-slate-400">
+          <Building2 className="h-3.5 w-3.5" /> Phạm vi trường:
+        </span>
+        {(
+          [
+            ...(profile?.school ? [{ id: 'my_school' as const, label: 'Trường của tôi' }] : []),
+            { id: 'hnue' as const, label: 'ĐHSP Hà Nội' },
+            { id: 'all' as const, label: 'Tất cả các trường' },
+          ] as const
+        ).map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => setSchoolScope(item.id)}
+            className={`rounded-full px-3 py-1 text-xs font-bold transition ${
+              schoolScope === item.id
+                ? 'bg-sky-600 text-white shadow-xs'
+                : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'
+            }`}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
 
       {/* Category Pills */}
       <div className="flex flex-wrap gap-2">

@@ -3,6 +3,32 @@ import type { Course } from '../types/database';
 
 export const COURSES_CACHE_KEY = 'courses:all';
 export const COURSE_MATERIAL_COUNTS_CACHE_KEY = 'courses:material-counts';
+export const HNUE_SCHOOL_NAME = 'Trường Đại học Sư phạm Hà Nội';
+export const SHARED_OTHER_SCHOOL_NAME = 'Dùng chung / Trường khác';
+
+export function formatShortSchoolName(school?: string | null): string | null {
+  const trimmed = school?.trim();
+  if (!trimmed || trimmed === HNUE_SCHOOL_NAME) return null;
+  return trimmed
+    .replace(/^Trường Đại học\s+/i, 'ĐH ')
+    .replace(/^Đại học\s+/i, 'ĐH ')
+    .replace(/^Học viện\s+/i, 'HV ');
+}
+
+export function matchesCourseSchoolScope(
+  courseSchool: string | null | undefined,
+  scope: 'my_school' | 'hnue' | 'all',
+  userSchool?: string | null,
+): boolean {
+  if (scope === 'all') return true;
+  const normalizedCourseSchool = courseSchool?.trim() || HNUE_SCHOOL_NAME;
+  if (normalizedCourseSchool === SHARED_OTHER_SCHOOL_NAME) return true;
+  if (scope === 'hnue') {
+    return normalizedCourseSchool === HNUE_SCHOOL_NAME;
+  }
+  const targetSchool = userSchool?.trim() || HNUE_SCHOOL_NAME;
+  return normalizedCourseSchool === targetSchool;
+}
 
 export interface CourseMaterialCount {
   quizzesCount: number;

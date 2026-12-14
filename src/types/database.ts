@@ -31,6 +31,7 @@ export interface Course {
   icon: string;
   color: string;
   is_official: boolean;
+  school?: string | null;
   created_by: string | null;
   created_at: string;
 }
