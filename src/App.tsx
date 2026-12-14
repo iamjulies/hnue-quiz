@@ -258,15 +258,15 @@ function AppShell() {
 
 export function App() {
   return (
-    <ThemeProvider>
-      <AuthProvider>
+    <AuthProvider>
+      <ThemeProvider>
         <QuizSessionProvider>
           <HashRouter>
             <AppShell />
           </HashRouter>
         </QuizSessionProvider>
-      </AuthProvider>
-    </ThemeProvider>
+      </ThemeProvider>
+    </AuthProvider>
   );
 }
 

@@ -1,11 +1,12 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
+import { useAuth } from './auth';
 
 export type Theme = 'light' | 'dark' | 'girl_in_love';
 
 interface ThemeContextValue {
   theme: Theme;
   toggleTheme: () => void;
-  setTheme: (theme: Theme) => void;
+  setTheme: (theme: Theme) => boolean;
 }
 
 const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
@@ -13,6 +14,8 @@ const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
 const STORAGE_KEY = 'hnue-theme';
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
+  const { user, loading: authLoading } = useAuth();
+
   const [theme, setThemeState] = useState<Theme>(() => {
     if (typeof window === 'undefined') return 'light';
     const saved = localStorage.getItem(STORAGE_KEY);
@@ -20,22 +23,42 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   });
 
+  // Lock 'girl_in_love' exclusively to signed-in users once auth settles
+  useEffect(() => {
+    if (!authLoading && !user && theme === 'girl_in_love') {
+      setThemeState('light');
+    }
+  }, [authLoading, user, theme]);
+
   useEffect(() => {
     const root = document.documentElement;
+    const effectiveTheme: Theme =
+      theme === 'girl_in_love' && !authLoading && !user ? 'light' : theme;
+
     root.classList.remove('dark', 'theme-love');
-    if (theme === 'dark') {
+    if (effectiveTheme === 'dark') {
       root.classList.add('dark');
-    } else if (theme === 'girl_in_love') {
+    } else if (effectiveTheme === 'girl_in_love') {
       root.classList.add('theme-love');
     }
-    localStorage.setItem(STORAGE_KEY, theme);
-  }, [theme]);
+    localStorage.setItem(STORAGE_KEY, effectiveTheme);
+  }, [theme, user, authLoading]);
 
-  const setTheme = (next: Theme) => setThemeState(next);
+  const setTheme = (next: Theme): boolean => {
+    if (next === 'girl_in_love' && !user) {
+      return false;
+    }
+    setThemeState(next);
+    return true;
+  };
+
   const toggleTheme = () =>
-    setThemeState((prev) =>
-      prev === 'light' ? 'dark' : prev === 'dark' ? 'girl_in_love' : 'light',
-    );
+    setThemeState((prev) => {
+      if (!user) {
+        return prev === 'dark' ? 'light' : 'dark';
+      }
+      return prev === 'light' ? 'dark' : prev === 'dark' ? 'girl_in_love' : 'light';
+    });
 
   return (
     <ThemeContext.Provider value={{ theme, toggleTheme, setTheme }}>

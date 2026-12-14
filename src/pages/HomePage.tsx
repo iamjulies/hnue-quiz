@@ -273,33 +273,71 @@ export const HomePage: React.FC = () => {
     <div className="mx-auto max-w-7xl space-y-8 px-4 py-6 sm:space-y-10 sm:px-6 sm:py-8">
       {/* Unified Greeting + Hero Banner */}
       <section
-        className={`relative overflow-hidden rounded-3xl border p-5 text-white shadow-xl sm:p-8 ${
+        className={`relative overflow-hidden rounded-3xl border p-5 shadow-xl sm:p-8 ${
           isLoveTheme
-            ? 'border-pink-200/80 bg-gradient-to-br from-pink-400 via-fuchsia-400/90 to-sky-400'
-            : 'border-slate-200/80 bg-gradient-to-br from-indigo-600 via-blue-700 to-emerald-600 dark:border-slate-800'
+            ? 'border-2 border-pink-300 bg-gradient-to-br from-sky-100 via-pink-100/90 to-rose-50 text-[#3b1d36] shadow-[4px_4px_0px_rgba(244,114,182,0.32)]'
+            : 'border-slate-200/80 bg-gradient-to-br from-indigo-600 via-blue-700 to-emerald-600 text-white dark:border-slate-800'
         }`}
       >
-        <div className="pointer-events-none absolute -top-20 -right-20 h-72 w-72 rounded-full bg-white/15 blur-3xl" />
-        <div
-          className={`pointer-events-none absolute -bottom-24 left-1/3 h-64 w-64 rounded-full blur-3xl ${
-            isLoveTheme ? 'bg-sky-200/35' : 'bg-emerald-400/20'
-          }`}
-        />
+        {isLoveTheme ? (
+          <>
+            {/* Washi tape & zine stickers */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -top-2 left-8 h-5 w-20 -rotate-3 border border-sky-300/60 bg-sky-200/75 shadow-xs"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -top-2 right-10 hidden h-5 w-20 rotate-2 border border-pink-300/60 bg-pink-200/75 shadow-xs sm:block"
+            />
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              className="pointer-events-none absolute right-6 bottom-4 h-10 w-10 rotate-12 text-pink-300/60"
+              fill="currentColor"
+            >
+              <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
+            </svg>
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              className="pointer-events-none absolute top-12 right-1/3 h-6 w-6 -rotate-12 text-sky-400/50"
+              fill="currentColor"
+            >
+              <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z" />
+            </svg>
+          </>
+        ) : (
+          <>
+            <div className="pointer-events-none absolute -top-20 -right-20 h-72 w-72 rounded-full bg-white/10 blur-3xl" />
+            <div className="pointer-events-none absolute -bottom-24 left-1/3 h-64 w-64 rounded-full bg-emerald-400/20 blur-3xl" />
+          </>
+        )}
 
         <div className="relative z-10 grid items-center gap-6 sm:gap-8 lg:grid-cols-12">
           <div className="min-w-0 space-y-4 lg:col-span-7">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
-                <div className="inline-flex max-w-full items-center gap-2 rounded-full bg-white/15 px-3.5 py-1 text-xs font-semibold backdrop-blur-xs">
-                  <GreetingIcon className="h-4 w-4 shrink-0 text-amber-200" />
+                <div
+                  className={`inline-flex max-w-full items-center gap-2 rounded-full px-3.5 py-1 text-xs font-semibold ${
+                    isLoveTheme
+                      ? 'border border-pink-200 bg-white/85 text-[#3b1d36] shadow-xs'
+                      : 'bg-white/15 text-white backdrop-blur-xs'
+                  }`}
+                >
+                  <GreetingIcon
+                    className={`h-4 w-4 shrink-0 ${
+                      isLoveTheme ? 'text-pink-500' : 'text-amber-200'
+                    }`}
+                  />
                   <span className="truncate">
                     {greetingMeta.label},{' '}
                     {user ? welcomeName : 'Chào mừng đến với HNUE Quiz'}
                   </span>
                 </div>
                 {isLoveTheme && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-white/25 px-2.5 py-1 text-[11px] font-bold tracking-wide text-white backdrop-blur-xs">
-                    <Heart className="h-3 w-3 fill-pink-100 text-pink-100" />
+                  <span className="love-tagline inline-flex items-center gap-1 rounded-full border border-sky-200 bg-sky-50/90 px-2.5 py-1 text-[11px] font-bold tracking-wide text-sky-700">
+                    <Heart className="h-3 w-3 fill-pink-500 text-pink-500" />
                     a girl so in love
                   </span>
                 )}
@@ -307,7 +345,18 @@ export const HomePage: React.FC = () => {
               <InstallPwaButton variant="welcome" onlyWhenDirectlyInstallable />
             </div>
 
-            {user ? (
+            {isLoveTheme ? (
+              <div className="space-y-2">
+                <p className="love-tagline text-xs font-semibold text-pink-700 sm:text-sm">
+                  ôn thi trắc nghiệm{' '}
+                  <span className="line-through opacity-55">căng thẳng</span> nhẹ nhàng hơn xíu 🩷
+                </p>
+                <h1 className="text-2xl leading-tight font-extrabold tracking-tight text-[#3b1d36] sm:text-3xl lg:text-4xl">
+                  Chúc {welcomeName} ôn tập thật chill hôm nay!{' '}
+                  <span className="text-pink-600">Chọn học phần hoặc đề mới nhất</span>
+                </h1>
+              </div>
+            ) : user ? (
               <h1 className="text-2xl leading-tight font-extrabold tracking-tight sm:text-3xl lg:text-4xl">
                 Chúc bạn ôn tập hiệu quả hôm nay!{' '}
                 <span className="text-emerald-200">Chọn học phần hoặc đề mới nhất</span>
@@ -319,9 +368,19 @@ export const HomePage: React.FC = () => {
               </h1>
             )}
 
-            <p className="max-w-2xl text-xs leading-relaxed text-blue-100 sm:text-sm">
+            <p
+              className={`max-w-2xl text-xs leading-relaxed sm:text-sm ${
+                isLoveTheme ? 'text-[#6d4c64]' : 'text-blue-100'
+              }`}
+            >
               Tải lên slide, giáo trình PDF/Word để AI tạo đề chuẩn{' '}
-              <code className="rounded bg-white/15 px-1.5 py-0.5 text-xs text-white">\ce&#123;...&#125;</code>{' '}
+              <code
+                className={`rounded px-1.5 py-0.5 text-xs ${
+                  isLoveTheme ? 'bg-pink-200/70 text-[#3b1d36]' : 'bg-white/15 text-white'
+                }`}
+              >
+                \ce&#123;...&#125;
+              </code>{' '}
               &amp; LaTeX, lưu ngân hàng đề online cho cả lớp cùng thi thử, quét phiếu OMR và tự
               động gom câu hay sai.
             </p>
@@ -334,12 +393,20 @@ export const HomePage: React.FC = () => {
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Tìm học phần, bộ đề (Hóa hữu cơ, Hóa lý, Tâm lý học...)"
-                  className="w-full rounded-2xl bg-white py-2.5 pr-4 pl-10 text-sm text-slate-900 placeholder:text-slate-400 shadow-lg outline-none focus:ring-2 focus:ring-emerald-300 sm:py-3"
+                  className={`w-full rounded-2xl bg-white py-2.5 pr-4 pl-10 text-sm text-slate-900 placeholder:text-slate-400 outline-none sm:py-3 ${
+                    isLoveTheme
+                      ? 'border border-pink-200 shadow-xs focus:ring-2 focus:ring-pink-300'
+                      : 'shadow-lg focus:ring-2 focus:ring-emerald-300'
+                  }`}
                 />
               </div>
               <button
                 type="submit"
-                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-2xl bg-emerald-400 px-5 py-2.5 text-sm font-bold text-slate-950 shadow-lg transition hover:bg-emerald-300 sm:py-3"
+                className={`inline-flex shrink-0 items-center justify-center gap-2 rounded-2xl px-5 py-2.5 text-sm font-bold shadow-lg transition sm:py-3 ${
+                  isLoveTheme
+                    ? 'bg-pink-500 text-white hover:bg-pink-600'
+                    : 'bg-emerald-400 text-slate-950 hover:bg-emerald-300'
+                }`}
               >
                 Tìm kiếm <ArrowRight className="h-4 w-4" />
               </button>
@@ -348,31 +415,57 @@ export const HomePage: React.FC = () => {
             <div className="flex flex-wrap gap-2.5 pt-0.5">
               <Link
                 to="/courses"
-                className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-bold text-indigo-700 shadow-xs transition hover:bg-blue-50 sm:text-sm"
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold shadow-xs transition sm:text-sm ${
+                  isLoveTheme
+                    ? 'border border-pink-200 bg-white text-pink-600 hover:bg-pink-50'
+                    : 'bg-white text-indigo-700 hover:bg-blue-50'
+                }`}
               >
                 Khám phá kho đề
                 <ArrowRight className="h-3.5 w-3.5 shrink-0" />
               </Link>
               <Link
                 to="/create"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-white/20 px-3.5 py-2 text-xs font-semibold text-white shadow-xs backdrop-blur-xs transition hover:bg-white/30 sm:text-sm"
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold shadow-xs transition sm:text-sm ${
+                  isLoveTheme
+                    ? 'border-sky-200 bg-sky-50/90 text-sky-700 hover:bg-sky-100'
+                    : 'border-white/25 bg-white/20 text-white backdrop-blur-xs hover:bg-white/30'
+                }`}
               >
-                <Wand2 className="h-3.5 w-3.5 shrink-0 text-emerald-200" />
+                <Wand2
+                  className={`h-3.5 w-3.5 shrink-0 ${
+                    isLoveTheme ? 'text-sky-600' : 'text-emerald-200'
+                  }`}
+                />
                 Soạn đề AI
               </Link>
               <Link
                 to="/notes"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/15 px-3.5 py-2 text-xs font-semibold text-white backdrop-blur-xs transition hover:bg-white/25 sm:text-sm"
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition sm:text-sm ${
+                  isLoveTheme
+                    ? 'border-pink-200 bg-white/80 text-[#3b1d36] hover:bg-white'
+                    : 'border-white/20 bg-white/15 text-white backdrop-blur-xs hover:bg-white/25'
+                }`}
               >
-                <BookOpen className="h-3.5 w-3.5 shrink-0 text-amber-200" />
+                <BookOpen
+                  className={`h-3.5 w-3.5 shrink-0 ${
+                    isLoveTheme ? 'text-pink-500' : 'text-amber-200'
+                  }`}
+                />
                 Lý thuyết
               </Link>
             </div>
           </div>
 
-          {/* Live Chemistry LaTeX Preview Card (hidden on very small mobile to save vertical scroll) */}
+          {/* Live Chemistry LaTeX Preview Card (Polaroid frame in girl_in_love theme) */}
           <div className="hidden min-w-0 sm:block lg:col-span-5">
-            <div className="rounded-2xl border border-white/20 bg-white/95 p-4 text-slate-900 shadow-2xl sm:p-5 dark:bg-slate-900/95 dark:text-slate-100">
+            <div
+              className={`rounded-2xl p-4 text-slate-900 sm:p-5 dark:bg-slate-900/95 dark:text-slate-100 ${
+                isLoveTheme
+                  ? 'border-2 border-pink-200 bg-white pb-6 shadow-[4px_4px_0px_rgba(56,189,248,0.28)] sm:rotate-1'
+                  : 'border border-white/20 bg-white/95 shadow-2xl'
+              }`}
+            >
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-indigo-600 dark:text-indigo-400">
                 <span className="inline-flex items-center gap-1.5">
                   <Sparkles className="h-4 w-4 shrink-0" /> Hiển thị chuẩn Hóa học &amp; LaTeX

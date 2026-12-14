@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   BookOpen,
   Check,
   FlaskConical,
   Hash,
   Heart,
+  Lock,
   LogIn,
   LogOut,
   Moon,
@@ -31,8 +32,10 @@ export const Navbar: React.FC = () => {
   const { user, profile, signOut } = useAuth();
   const { isExamFocus } = useQuizSession();
   const navigate = useNavigate();
+  const location = useLocation();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
+  const [loveLockToast, setLoveLockToast] = useState(false);
   const themeMenuRef = useRef<HTMLDivElement | null>(null);
   const [shareCode, setShareCode] = useState('');
   const [codeError, setCodeError] = useState('');
@@ -54,6 +57,12 @@ export const Navbar: React.FC = () => {
       document.removeEventListener('keydown', handleEsc);
     };
   }, [themeMenuOpen]);
+
+  useEffect(() => {
+    if (!loveLockToast) return;
+    const t = window.setTimeout(() => setLoveLockToast(false), 5000);
+    return () => window.clearTimeout(t);
+  }, [loveLockToast]);
 
   const confirmLeaveExam = (): boolean => {
     if (!isExamFocus) return true;
@@ -122,6 +131,12 @@ export const Navbar: React.FC = () => {
                 <span className="hidden rounded-md bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 sm:inline-block dark:bg-emerald-950 dark:text-emerald-300">
                   FREE
                 </span>
+                {theme === 'girl_in_love' && (
+                  <span className="love-tagline hidden items-center gap-1 rounded-full border border-pink-200 bg-pink-50 px-2 py-0.5 text-[10px] font-bold text-pink-600 sm:inline-flex">
+                    <Heart className="h-2.5 w-2.5 fill-pink-500 text-pink-500" />
+                    a girl so in love
+                  </span>
+                )}
               </div>
               <p className="hidden text-[11px] font-medium text-slate-500 sm:block dark:text-slate-400">
                 Ôn thi trắc nghiệm • ĐHSP Hà Nội
@@ -198,7 +213,7 @@ export const Navbar: React.FC = () => {
               </button>
 
               {themeMenuOpen && (
-                <div className="absolute right-0 z-50 mt-2 w-56 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900">
+                <div className="absolute right-0 z-50 mt-2 w-64 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900">
                   {(
                     [
                       {
@@ -207,6 +222,7 @@ export const Navbar: React.FC = () => {
                         Icon: Sun,
                         iconCls: 'text-amber-500',
                         dots: ['#ffffff', '#4f46e5'],
+                        membersOnly: false,
                       },
                       {
                         id: 'dark' as Theme,
@@ -214,25 +230,31 @@ export const Navbar: React.FC = () => {
                         Icon: Moon,
                         iconCls: 'text-indigo-400',
                         dots: ['#0f172a', '#6366f1'],
+                        membersOnly: false,
                       },
                       {
                         id: 'girl_in_love' as Theme,
-                        label: 'A Girl So In Love',
+                        label: 'a girl so in love',
                         Icon: Heart,
                         iconCls: 'fill-pink-500 text-pink-500',
-                        dots: ['#ec4899', '#60a5fa'],
+                        dots: ['#ec4899', '#38bdf8'],
+                        membersOnly: true,
                       },
                     ]
                   ).map((opt) => {
                     const active = theme === opt.id;
+                    const locked = opt.membersOnly && !user;
                     const Icon = opt.Icon;
                     return (
                       <button
                         key={opt.id}
                         type="button"
                         onClick={() => {
-                          setTheme(opt.id);
+                          const ok = setTheme(opt.id);
                           setThemeMenuOpen(false);
+                          if (!ok) {
+                            setLoveLockToast(true);
+                          }
                         }}
                         className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold transition ${
                           active
@@ -243,6 +265,12 @@ export const Navbar: React.FC = () => {
                         <span className="flex min-w-0 items-center gap-2">
                           <Icon className={`h-3.5 w-3.5 shrink-0 ${opt.iconCls}`} />
                           <span className="truncate">{opt.label}</span>
+                          {locked && (
+                            <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-pink-50 px-1.5 py-0.5 text-[9px] font-bold text-pink-600 dark:bg-pink-950/60 dark:text-pink-300">
+                              <Lock className="h-2.5 w-2.5" />
+                              Thành viên
+                            </span>
+                          )}
                         </span>
                         <span className="flex shrink-0 items-center gap-1">
                           <span
@@ -258,6 +286,38 @@ export const Navbar: React.FC = () => {
                       </button>
                     );
                   })}
+                </div>
+              )}
+
+              {loveLockToast && !user && (
+                <div className="absolute right-0 z-50 mt-2 w-72 rounded-2xl border border-pink-200 bg-white p-3 text-xs shadow-xl dark:border-pink-900/60 dark:bg-slate-900">
+                  <div className="flex items-start gap-2">
+                    <Heart className="mt-0.5 h-4 w-4 shrink-0 fill-pink-500 text-pink-500" />
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <p className="font-semibold text-slate-800 dark:text-slate-100">
+                        Đăng nhập để mở khóa giao diện <strong>a girl so in love</strong> 🩷
+                      </p>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setLoveLockToast(false);
+                            navigate('/login', { state: { from: location.pathname } });
+                          }}
+                          className="rounded-lg bg-pink-500 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-pink-600"
+                        >
+                          Đăng nhập ngay
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setLoveLockToast(false)}
+                          className="rounded-lg px-2 py-1 text-[11px] font-semibold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                        >
+                          Đóng
+                        </button>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               )}
             </div>
