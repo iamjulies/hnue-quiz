@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
   Atom,
+  Award,
   BarChart3,
   Bookmark,
   BookOpen,
@@ -10,6 +11,7 @@ import {
   Clock,
   CloudUpload,
   Edit3,
+  ExternalLink,
   Flame,
   FlaskConical,
   GraduationCap,
@@ -18,8 +20,12 @@ import {
   Loader2,
   LogIn,
   Mail,
+  PlayCircle,
   Plus,
   Star,
+  Target,
+  Trash2,
+  Trophy,
   UserCog,
   Users,
   X,
@@ -60,6 +66,11 @@ import {
   isShortAnswerQuestion,
   isTrueFalseQuestion,
 } from '../lib/scoring';
+import {
+  clearAllQuizDraft,
+  fetchUserQuizDraftSummaries,
+  type QuizDraftSummary,
+} from '../lib/quizDrafts';
 import type { Attempt, Quiz } from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
 import { QuizDifficultyBadge } from '../components/QuizDifficultyBadge';
@@ -112,7 +123,18 @@ export const DashboardPage: React.FC = () => {
     ? getCached<DashboardCachePayload>(dashboardCacheKey)
     : null;
 
-  const [tab, setTab] = useState<'stats' | 'history' | 'mistakes' | 'saved' | 'my-quizzes'>('stats');
+  const [tab, setTab] = useState<
+    'stats' | 'drafts' | 'history' | 'mistakes' | 'saved' | 'my-quizzes'
+  >('stats');
+  const [drafts, setDrafts] = useState<QuizDraftSummary[]>([]);
+  const [weeklyGoal, setWeeklyGoal] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem('hnue_weekly_goal'));
+      return Number.isFinite(saved) && saved >= 1 && saved <= 30 ? saved : 5;
+    } catch {
+      return 5;
+    }
+  });
   const [attempts, setAttempts] = useState<Attempt[]>(
     () => initialDashboardCache?.data.attempts ?? [],
   );
@@ -175,6 +197,16 @@ export const DashboardPage: React.FC = () => {
       document.removeEventListener('keydown', handleEsc);
     };
   }, [showWrongPrintMenu]);
+
+  useEffect(() => {
+    let active = true;
+    void fetchUserQuizDraftSummaries(user?.id).then((list) => {
+      if (active) setDrafts(list);
+    });
+    return () => {
+      active = false;
+    };
+  }, [user?.id]);
 
   useEffect(() => {
     let active = true;
@@ -682,7 +714,96 @@ export const DashboardPage: React.FC = () => {
     }
   };
 
-  if (isGuestMode && !loading && attempts.length === 0) {
+  const weeklyCompletedCount = useMemo(() => {
+    const now = new Date();
+    const startOfWeek = new Date(now);
+    const day = startOfWeek.getDay();
+    const diffToMonday = day === 0 ? 6 : day - 1;
+    startOfWeek.setDate(startOfWeek.getDate() - diffToMonday);
+    startOfWeek.setHours(0, 0, 0, 0);
+    const cutoff = startOfWeek.getTime();
+
+    return attempts.filter(
+      (a) => a.mode !== 'mistakes' && new Date(a.completed_at).getTime() >= cutoff,
+    ).length;
+  }, [attempts]);
+
+  const studyStreakDays = useMemo(() => {
+    const dayKeys = new Set(
+      attempts.map((a) => {
+        const d = new Date(a.completed_at);
+        return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+      }),
+    );
+    let streak = 0;
+    const cursor = new Date();
+    cursor.setHours(0, 0, 0, 0);
+    const keyOf = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+    if (!dayKeys.has(keyOf(cursor))) {
+      cursor.setDate(cursor.getDate() - 1);
+    }
+    while (dayKeys.has(keyOf(cursor))) {
+      streak += 1;
+      cursor.setDate(cursor.getDate() - 1);
+    }
+    return streak;
+  }, [attempts]);
+
+  const achievementBadges = useMemo(() => {
+    const badges: { id: string; label: string; cls: string; icon: 'flame' | 'award' | 'trophy' | 'star' }[] = [];
+    if (studyStreakDays >= 3) {
+      badges.push({
+        id: 'streak',
+        label: `Chuỗi học ${studyStreakDays} ngày`,
+        cls: 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-200',
+        icon: 'flame',
+      });
+    }
+    if (myQuizzes.some((q) => q.visibility === 'public')) {
+      badges.push({
+        id: 'creator',
+        label: 'Tác giả chia sẻ',
+        cls: 'border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-800/70 dark:bg-indigo-950/50 dark:text-indigo-200',
+        icon: 'award',
+      });
+    }
+    if (attempts.some((a) => Number(a.score) >= 9.5)) {
+      badges.push({
+        id: 'high-score',
+        label: 'Điểm 9.5+',
+        cls: 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/50 dark:text-emerald-200',
+        icon: 'trophy',
+      });
+    }
+    if (attempts.length >= 10) {
+      badges.push({
+        id: 'diligent',
+        label: `Chăm chỉ (${attempts.length} lượt)`,
+        cls: 'border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-800/70 dark:bg-sky-950/50 dark:text-sky-200',
+        icon: 'star',
+      });
+    }
+    return badges;
+  }, [studyStreakDays, myQuizzes, attempts]);
+
+  const handleAdjustWeeklyGoal = (delta: number) => {
+    setWeeklyGoal((prev) => {
+      const next = Math.max(1, Math.min(30, prev + delta));
+      try {
+        localStorage.setItem('hnue_weekly_goal', String(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
+
+  const handleDeleteDraft = async (quizId: string) => {
+    await clearAllQuizDraft(quizId, user?.id);
+    setDrafts((prev) => prev.filter((d) => d.quizId !== quizId));
+  };
+
+  if (isGuestMode && !loading && attempts.length === 0 && drafts.length === 0) {
     return (
       <div className="mx-auto max-w-xl px-4 py-16 text-center">
         <div className="rounded-3xl border border-slate-200 bg-white p-8 dark:border-slate-800 dark:bg-slate-900">
@@ -830,6 +951,23 @@ export const DashboardPage: React.FC = () => {
                     </button>
                   </div>
                 )}
+
+                {achievementBadges.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-2">
+                    {achievementBadges.map((b) => (
+                      <span
+                        key={b.id}
+                        className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${b.cls}`}
+                      >
+                        {b.icon === 'flame' && <Flame className="h-3 w-3" />}
+                        {b.icon === 'award' && <Award className="h-3 w-3" />}
+                        {b.icon === 'trophy' && <Trophy className="h-3 w-3" />}
+                        {b.icon === 'star' && <Star className="h-3 w-3" />}
+                        {b.label}
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -852,6 +990,14 @@ export const DashboardPage: React.FC = () => {
                 </>
               ) : (
                 <>
+                  {user && (
+                    <Link
+                      to={`/user/${user.id}`}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" /> Xem trang công khai
+                    </Link>
+                  )}
                   <button
                     type="button"
                     onClick={() => setEditProfileOpen(true)}
@@ -867,6 +1013,56 @@ export const DashboardPage: React.FC = () => {
                   </Link>
                 </>
               )}
+            </div>
+          </div>
+
+          {/* Mini Weekly Goal */}
+          <div className="mt-4 flex flex-col gap-2.5 rounded-2xl border border-slate-200/80 bg-slate-50/70 px-4 py-3 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:bg-slate-950/60">
+            <div className="flex min-w-0 flex-1 items-center gap-3">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-indigo-100 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400">
+                <Target className="h-4 w-4" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-bold text-slate-700 dark:text-slate-200">
+                    Mục tiêu tuần này
+                  </span>
+                  <span className="font-extrabold text-indigo-600 dark:text-indigo-400">
+                    {weeklyCompletedCount} / {weeklyGoal} đề
+                    {weeklyCompletedCount >= weeklyGoal ? ' • Đạt mục tiêu!' : ''}
+                  </span>
+                </div>
+                <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                  <div
+                    className={`h-full rounded-full transition-all ${
+                      weeklyCompletedCount >= weeklyGoal ? 'bg-emerald-500' : 'bg-indigo-600'
+                    }`}
+                    style={{
+                      width: `${Math.min(100, Math.round((weeklyCompletedCount / weeklyGoal) * 100))}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5 self-end sm:self-center">
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">Đặt mục tiêu:</span>
+              <button
+                type="button"
+                onClick={() => handleAdjustWeeklyGoal(-1)}
+                className="h-6 w-6 rounded-lg border border-slate-200 bg-white text-xs font-bold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+              >
+                -
+              </button>
+              <span className="min-w-[20px] text-center text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                {weeklyGoal}
+              </span>
+              <button
+                type="button"
+                onClick={() => handleAdjustWeeklyGoal(1)}
+                className="h-6 w-6 rounded-lg border border-slate-200 bg-white text-xs font-bold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+              >
+                +
+              </button>
             </div>
           </div>
 
@@ -942,12 +1138,57 @@ export const DashboardPage: React.FC = () => {
           );
         })()}
 
+        {/* Top Resume Banner for In-Progress Drafts */}
+        {drafts.length > 0 && (
+          <div className="flex flex-col justify-between gap-3 rounded-2xl border border-indigo-300/80 bg-gradient-to-r from-indigo-50 via-white to-sky-50 px-5 py-3.5 shadow-xs sm:flex-row sm:items-center dark:border-indigo-800/70 dark:from-indigo-950/50 dark:via-slate-900 dark:to-slate-900">
+            <div className="min-w-0 space-y-0.5">
+              <div className="flex items-center gap-2 text-xs font-extrabold text-indigo-700 dark:text-indigo-300">
+                <PlayCircle className="h-4 w-4 shrink-0" />
+                Tiếp tục đề đang làm dở
+                {drafts.length > 1 && (
+                  <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] dark:bg-indigo-900/60">
+                    +{drafts.length - 1} đề khác
+                  </span>
+                )}
+              </div>
+              <div className="truncate text-sm font-bold text-slate-900 dark:text-white">
+                {drafts[0].title}
+              </div>
+              <div className="text-xs text-slate-500 dark:text-slate-400">
+                Đã làm{' '}
+                <strong>
+                  {drafts[0].answeredCount}/{drafts[0].totalQuestions}
+                </strong>{' '}
+                câu • {drafts[0].mode === 'exam' ? 'Thi thử' : 'Ôn tập'}
+                {drafts[0].courseName ? ` • ${drafts[0].courseName}` : ''}
+              </div>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              {drafts.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => setTab('drafts')}
+                  className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                >
+                  Xem tất cả ({drafts.length})
+                </button>
+              )}
+              <Link
+                to={`/quiz/${drafts[0].quizId}`}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-indigo-700"
+              >
+                <PlayCircle className="h-4 w-4" /> Làm tiếp ngay
+              </Link>
+            </div>
+          </div>
+        )}
+
         {/* Navigation Tabs */}
-        <div className="flex flex-wrap gap-2">
+        <div className="flex items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <button
             type="button"
             onClick={() => setTab('stats')}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
+            className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-4 py-2 text-xs font-bold transition ${
               tab === 'stats'
                 ? 'bg-indigo-600 text-white'
                 : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
@@ -957,8 +1198,19 @@ export const DashboardPage: React.FC = () => {
           </button>
           <button
             type="button"
+            onClick={() => setTab('drafts')}
+            className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-4 py-2 text-xs font-bold transition ${
+              tab === 'drafts'
+                ? 'bg-indigo-600 text-white'
+                : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+            }`}
+          >
+            <PlayCircle className="h-3.5 w-3.5" /> Đang làm dở ({drafts.length})
+          </button>
+          <button
+            type="button"
             onClick={() => setTab('history')}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
+            className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-4 py-2 text-xs font-bold transition ${
               tab === 'history'
                 ? 'bg-indigo-600 text-white'
                 : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
@@ -969,7 +1221,7 @@ export const DashboardPage: React.FC = () => {
           <button
             type="button"
             onClick={() => setTab('mistakes')}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
+            className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-4 py-2 text-xs font-bold transition ${
               tab === 'mistakes'
                 ? 'bg-amber-500 text-white'
                 : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
@@ -980,7 +1232,7 @@ export const DashboardPage: React.FC = () => {
           <button
             type="button"
             onClick={() => setTab('saved')}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
+            className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-4 py-2 text-xs font-bold transition ${
               tab === 'saved'
                 ? 'bg-amber-500 text-white'
                 : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
@@ -992,7 +1244,7 @@ export const DashboardPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setTab('my-quizzes')}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
+              className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-4 py-2 text-xs font-bold transition ${
                 tab === 'my-quizzes'
                   ? 'bg-indigo-600 text-white'
                   : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
@@ -1027,6 +1279,94 @@ export const DashboardPage: React.FC = () => {
               </Link>
             }
           />
+        ) : tab === 'drafts' ? (
+          <div className="grid gap-4 md:grid-cols-2">
+            {drafts.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500 md:col-span-2 dark:border-slate-800 dark:bg-slate-900">
+                <PlayCircle className="mx-auto mb-2 h-8 w-8 text-indigo-400" />
+                Bạn không có bộ đề nào đang làm dở. Khi thoát giữa chừng lúc làm bài, tiến độ sẽ tự động lưu tại đây (đồng bộ xuyên thiết bị khi đã đăng nhập).
+              </div>
+            ) : (
+              drafts.map((d) => {
+                const pct =
+                  d.totalQuestions > 0
+                    ? Math.min(100, Math.round((d.answeredCount / d.totalQuestions) * 100))
+                    : 0;
+                return (
+                  <div
+                    key={d.quizId}
+                    className="flex flex-col justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 transition hover:shadow-sm dark:border-slate-800 dark:bg-slate-900"
+                  >
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {d.courseName && (
+                            <span className="rounded bg-indigo-50 px-2 py-0.5 font-bold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+                              {d.courseCode ? `${d.courseCode} • ` : ''}
+                              {d.courseName}
+                            </span>
+                          )}
+                          <span
+                            className={`rounded px-2 py-0.5 font-bold ${
+                              d.mode === 'exam'
+                                ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300'
+                                : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'
+                            }`}
+                          >
+                            {d.mode === 'exam' ? 'Thi thử' : 'Ôn tập'}
+                          </span>
+                        </div>
+                        <span className="text-slate-400">
+                          {new Date(d.updatedAt).toLocaleString('vi-VN')}
+                        </span>
+                      </div>
+
+                      <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                        {d.title}
+                      </h3>
+
+                      <div>
+                        <div className="mb-1 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+                          <span>
+                            Đã làm{' '}
+                            <strong className="text-slate-800 dark:text-slate-200">
+                              {d.answeredCount}/{d.totalQuestions}
+                            </strong>{' '}
+                            câu
+                          </span>
+                          <span className="font-bold text-indigo-600 dark:text-indigo-400">
+                            {pct}%
+                          </span>
+                        </div>
+                        <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                          <div
+                            className="h-full rounded-full bg-indigo-600 transition-all"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5 dark:border-slate-800">
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteDraft(d.quizId)}
+                        className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-500 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-rose-950/40"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" /> Xóa nháp
+                      </button>
+                      <Link
+                        to={`/quiz/${d.quizId}`}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-indigo-700"
+                      >
+                        <PlayCircle className="h-3.5 w-3.5" /> Làm tiếp
+                      </Link>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
         ) : tab === 'history' ? (
           <DashboardHistoryTab
             attempts={attempts}

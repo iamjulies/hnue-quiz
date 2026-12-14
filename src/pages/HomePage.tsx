@@ -41,6 +41,7 @@ import {
   type CourseMaterialCountsMap,
 } from '../lib/courses';
 import { GUEST_SYNCED_EVENT } from '../lib/guestStorage';
+import { fetchUserQuizDraftSummaries, type QuizDraftSummary } from '../lib/quizDrafts';
 import { aggregateRatingsByQuiz } from '../lib/ratings';
 import { getQuestionMaxWeight } from '../lib/scoring';
 import {
@@ -146,60 +147,22 @@ export const HomePage: React.FC = () => {
 
   const normalizedSearch = useMemo(() => normalizeVietnamese(search), [search]);
 
-  const inProgressDraft = useMemo(() => {
-    if (!user) return null;
-    try {
-      let best: {
-        quizId: string;
-        answeredCount: number;
-        totalCount: number;
-        savedAt: string;
-      } | null = null;
+  const [inProgressDraft, setInProgressDraft] = useState<QuizDraftSummary | null>(null);
 
-      for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i);
-        if (!key || !key.startsWith('hnue-quiz-draft-')) continue;
-        const raw = localStorage.getItem(key);
-        if (!raw) continue;
-        const parsed = JSON.parse(raw) as {
-          quizId?: string;
-          questionOrders?: unknown[];
-          answers?: Record<string, unknown>;
-          tfAnswers?: Record<string, unknown>;
-          shortAnswers?: Record<string, string>;
-          savedAt?: string;
-        };
-        if (!parsed?.quizId || !Array.isArray(parsed.questionOrders) || parsed.questionOrders.length === 0) {
-          continue;
-        }
-        const mcqAnswered = parsed.answers ? Object.keys(parsed.answers).length : 0;
-        const tfAnswered = parsed.tfAnswers ? Object.keys(parsed.tfAnswers).length : 0;
-        const shortAnswered = parsed.shortAnswers
-          ? Object.values(parsed.shortAnswers).filter((v) => typeof v === 'string' && v.trim().length > 0).length
-          : 0;
-        const answeredCount = mcqAnswered + tfAnswered + shortAnswered;
-        const savedAt = parsed.savedAt || '';
-        if (!best || savedAt > best.savedAt) {
-          best = {
-            quizId: parsed.quizId,
-            answeredCount,
-            totalCount: parsed.questionOrders.length,
-            savedAt,
-          };
-        }
-      }
-
-      if (!best) return null;
-      const matchedQuiz = quizzes.find((q) => q.id === best!.quizId);
-      return {
-        ...best,
-        title: matchedQuiz?.title || 'Đề thi đang làm dở',
-        courseName: matchedQuiz?.course?.name || '',
-      };
-    } catch {
-      return null;
+  useEffect(() => {
+    if (!user?.id) {
+      setInProgressDraft(null);
+      return;
     }
-  }, [user, quizzes]);
+    let active = true;
+    void fetchUserQuizDraftSummaries(user.id).then((list) => {
+      if (!active) return;
+      setInProgressDraft(list[0] ?? null);
+    });
+    return () => {
+      active = false;
+    };
+  }, [user?.id]);
 
   const displayedHomeQuizzes = useMemo(() => {
     const activeQuizzes = quizzes.filter((q) => !q.is_archived);
@@ -578,7 +541,7 @@ export const HomePage: React.FC = () => {
                   <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
                     Đã làm{' '}
                     <strong>
-                      {inProgressDraft.answeredCount}/{inProgressDraft.totalCount}
+                      {inProgressDraft.answeredCount}/{inProgressDraft.totalQuestions}
                     </strong>{' '}
                     câu
                     {inProgressDraft.courseName ? ` • ${inProgressDraft.courseName}` : ''}

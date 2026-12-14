@@ -1,0 +1,281 @@
+import type { QuizDraft } from '../components/quiz/quizUtils';
+import type { QuizMode } from '../types/database';
+import { supabase } from './supabase';
+
+export const QUIZ_DRAFT_PREFIX = 'hnue-quiz-draft-';
+
+export interface QuizDraftSummary {
+  quizId: string;
+  title: string;
+  courseName: string;
+  courseCode: string;
+  mode: QuizMode;
+  answeredCount: number;
+  totalQuestions: number;
+  updatedAt: string;
+  source: 'cloud' | 'local';
+}
+
+export function getQuizDraftKey(quizId: string): string {
+  return `${QUIZ_DRAFT_PREFIX}${quizId}`;
+}
+
+export function countDraftAnswered(draft: QuizDraft): number {
+  const mcqCount = draft.answers ? Object.keys(draft.answers).length : 0;
+  const tfCount = draft.tfAnswers
+    ? Object.values(draft.tfAnswers).filter(
+        (arr) => Array.isArray(arr) && arr.some((v) => v === true || v === false),
+      ).length
+    : 0;
+  const shortCount = draft.shortAnswers
+    ? Object.values(draft.shortAnswers).filter(
+        (v) => typeof v === 'string' && v.trim().length > 0,
+      ).length
+    : 0;
+  return mcqCount + tfCount + shortCount;
+}
+
+export function loadLocalQuizDraft(quizId: string): QuizDraft | null {
+  try {
+    const raw = localStorage.getItem(getQuizDraftKey(quizId));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as QuizDraft;
+    if (!parsed || parsed.quizId !== quizId || !Array.isArray(parsed.questionOrders)) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function saveLocalQuizDraft(draft: QuizDraft): void {
+  try {
+    localStorage.setItem(getQuizDraftKey(draft.quizId), JSON.stringify(draft));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function clearLocalQuizDraft(quizId: string): void {
+  try {
+    localStorage.removeItem(getQuizDraftKey(quizId));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function listLocalQuizDrafts(): QuizDraft[] {
+  const items: QuizDraft[] = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key || !key.startsWith(QUIZ_DRAFT_PREFIX)) continue;
+      const raw = localStorage.getItem(key);
+      if (!raw) continue;
+      const parsed = JSON.parse(raw) as QuizDraft;
+      if (!parsed || !parsed.quizId || !Array.isArray(parsed.questionOrders)) continue;
+      if (parsed.questionOrders.length === 0) continue;
+      items.push(parsed);
+    }
+  } catch {
+    // ignore
+  }
+  return items.sort(
+    (a, b) => new Date(b.savedAt || 0).getTime() - new Date(a.savedAt || 0).getTime(),
+  );
+}
+
+export async function fetchCloudQuizDraft(
+  userId: string,
+  quizId: string,
+): Promise<QuizDraft | null> {
+  try {
+    const { data, error } = await supabase
+      .from('quiz_drafts')
+      .select('draft_payload, updated_at')
+      .eq('user_id', userId)
+      .eq('quiz_id', quizId)
+      .maybeSingle();
+
+    if (error || !data || !data.draft_payload) return null;
+    const payload = data.draft_payload as QuizDraft;
+    if (!payload.quizId || !Array.isArray(payload.questionOrders)) return null;
+    return {
+      ...payload,
+      savedAt: payload.savedAt || data.updated_at || new Date().toISOString(),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function upsertCloudQuizDraft(
+  userId: string,
+  draft: QuizDraft,
+): Promise<void> {
+  try {
+    await supabase.from('quiz_drafts').upsert(
+      {
+        user_id: userId,
+        quiz_id: draft.quizId,
+        mode: draft.mode,
+        draft_payload: draft,
+        answered_count: countDraftAnswered(draft),
+        total_questions: draft.questionOrders.length,
+        updated_at: draft.savedAt || new Date().toISOString(),
+      },
+      { onConflict: 'user_id,quiz_id' },
+    );
+  } catch {
+    // ignore transient network errors
+  }
+}
+
+export async function deleteCloudQuizDraft(
+  userId: string,
+  quizId: string,
+): Promise<void> {
+  try {
+    await supabase
+      .from('quiz_drafts')
+      .delete()
+      .eq('user_id', userId)
+      .eq('quiz_id', quizId);
+  } catch {
+    // ignore transient network errors
+  }
+}
+
+export async function resolveLatestQuizDraft(
+  quizId: string,
+  userId?: string,
+): Promise<QuizDraft | null> {
+  const local = loadLocalQuizDraft(quizId);
+  if (!userId) return local;
+
+  const cloud = await fetchCloudQuizDraft(userId, quizId);
+  if (!cloud && !local) return null;
+  if (!cloud) return local;
+  if (!local) {
+    saveLocalQuizDraft(cloud);
+    return cloud;
+  }
+
+  const localTs = new Date(local.savedAt || 0).getTime();
+  const cloudTs = new Date(cloud.savedAt || 0).getTime();
+  if (cloudTs > localTs) {
+    saveLocalQuizDraft(cloud);
+    return cloud;
+  }
+  return local;
+}
+
+export async function clearAllQuizDraft(
+  quizId: string,
+  userId?: string,
+): Promise<void> {
+  clearLocalQuizDraft(quizId);
+  if (userId) {
+    await deleteCloudQuizDraft(userId, quizId);
+  }
+}
+
+export async function fetchUserQuizDraftSummaries(
+  userId?: string,
+): Promise<QuizDraftSummary[]> {
+  const localDrafts = listLocalQuizDrafts();
+  const byQuizId = new Map<string, QuizDraftSummary>();
+
+  if (userId) {
+    try {
+      const { data, error } = await supabase
+        .from('quiz_drafts')
+        .select(
+          'quiz_id, mode, answered_count, total_questions, updated_at, quiz:quizzes(id, title, course:courses(name, code))',
+        )
+        .eq('user_id', userId)
+        .order('updated_at', { ascending: false });
+
+      if (!error && Array.isArray(data)) {
+        for (const row of data as unknown as Array<{
+          quiz_id: string;
+          mode: QuizMode;
+          answered_count: number;
+          total_questions: number;
+          updated_at: string;
+          quiz?: {
+            id: string;
+            title: string;
+            course?: { name?: string; code?: string } | null;
+          } | null;
+        }>) {
+          byQuizId.set(row.quiz_id, {
+            quizId: row.quiz_id,
+            title: row.quiz?.title || 'Đề thi đang làm dở',
+            courseName: row.quiz?.course?.name || '',
+            courseCode: row.quiz?.course?.code || '',
+            mode: row.mode || 'study',
+            answeredCount: row.answered_count ?? 0,
+            totalQuestions: row.total_questions ?? 0,
+            updatedAt: row.updated_at,
+            source: 'cloud',
+          });
+        }
+      }
+    } catch {
+      // fallback to local drafts
+    }
+  }
+
+  // Merge local drafts if newer or missing from cloud
+  const missingMetaIds: string[] = [];
+  for (const local of localDrafts) {
+    const existing = byQuizId.get(local.quizId);
+    const localTs = new Date(local.savedAt || 0).getTime();
+    const existingTs = existing ? new Date(existing.updatedAt || 0).getTime() : -1;
+    if (!existing || localTs > existingTs) {
+      if (!existing) missingMetaIds.push(local.quizId);
+      byQuizId.set(local.quizId, {
+        quizId: local.quizId,
+        title: existing?.title || 'Đề thi đang làm dở',
+        courseName: existing?.courseName || '',
+        courseCode: existing?.courseCode || '',
+        mode: local.mode || 'study',
+        answeredCount: countDraftAnswered(local),
+        totalQuestions: local.questionOrders.length,
+        updatedAt: local.savedAt || new Date().toISOString(),
+        source: existing ? 'cloud' : 'local',
+      });
+    }
+  }
+
+  if (missingMetaIds.length > 0) {
+    try {
+      const { data } = await supabase
+        .from('quizzes')
+        .select('id, title, course:courses(name, code)')
+        .in('id', missingMetaIds);
+      if (Array.isArray(data)) {
+        for (const q of data as Array<{
+          id: string;
+          title: string;
+          course?: { name?: string; code?: string } | null;
+        }>) {
+          const item = byQuizId.get(q.id);
+          if (item) {
+            item.title = q.title;
+            item.courseName = q.course?.name || '';
+            item.courseCode = q.course?.code || '';
+          }
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  return Array.from(byQuizId.values()).sort(
+    (a, b) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime(),
+  );
+}
