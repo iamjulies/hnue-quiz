@@ -18,7 +18,7 @@ export function buildQuizShareUrl(quizId: string): string {
       ? `${window.location.origin}${import.meta.env.BASE_URL}`
       : 'https://hnue-quiz.pages.dev/';
   const normalizedBase = originBase.endsWith('/') ? originBase : `${originBase}/`;
-  return `${normalizedBase}#/quiz/${quizId}`;
+  return `${normalizedBase}quiz/${quizId}`;
 }
 
 export async function generateQuizQrDataUrl(

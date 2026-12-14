@@ -29,6 +29,8 @@ function githubPagesSpaPlugin() {
   return {
     name: 'github-pages-spa',
     closeBundle() {
+      // Cloudflare Pages serves SPA fallback (index.html with HTTP 200) only when 404.html is absent
+      if (process.env.CF_PAGES) return;
       const distDir = path.resolve(__dirname, 'dist');
       const indexFile = path.join(distDir, 'index.html');
       const notFoundFile = path.join(distDir, '404.html');

@@ -349,7 +349,7 @@ export const NotesPage: React.FC = () => {
 
   const handleCopyNoteLink = async () => {
     if (!activeNote) return;
-    const url = `${window.location.origin}${window.location.pathname}#/notes?note=${activeNote.id}`;
+    const url = `${window.location.origin}${import.meta.env.BASE_URL}notes?note=${activeNote.id}`;
     try {
       await navigator.clipboard.writeText(url);
       setCopiedNoteLink(true);

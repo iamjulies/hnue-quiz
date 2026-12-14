@@ -229,7 +229,7 @@ export function buildOmrQrPayload(params: {
   if (tf > 0 && explicitCounts.length === tf && explicitCounts.some((count) => count !== 4)) {
     queryStr += `&tfc=${explicitCounts.join(',')}`;
   }
-  return `${getPublicOriginBase()}#/quiz/${params.quizId}?${queryStr}`;
+  return `${getPublicOriginBase()}quiz/${params.quizId}?${queryStr}`;
 }
 
 const UUID_REGEX =

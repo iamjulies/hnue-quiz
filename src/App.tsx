@@ -1,5 +1,5 @@
 import { Component, Suspense, lazy, useEffect, useState, type ComponentType, type ErrorInfo, type ReactNode } from 'react';
-import { HashRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AlertTriangle, ArrowUp, Home, Loader2, RotateCcw } from 'lucide-react';
 import { ThemeProvider } from './lib/theme';
 import { AuthProvider } from './lib/auth';
@@ -261,9 +261,9 @@ export function App() {
     <AuthProvider>
       <ThemeProvider>
         <QuizSessionProvider>
-          <HashRouter>
+          <BrowserRouter basename={import.meta.env.BASE_URL}>
             <AppShell />
-          </HashRouter>
+          </BrowserRouter>
         </QuizSessionProvider>
       </ThemeProvider>
     </AuthProvider>

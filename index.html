@@ -6,10 +6,22 @@
     <script>
       (function () {
         try {
+          var h = window.location.hash || '';
+          var hashPath = h.indexOf('#/') === 0 ? h.slice(2) : '';
           if (window.location.hostname === 'iamjulies.github.io') {
-            window.location.replace(
-              'https://hnue-quiz.pages.dev/' + window.location.search + window.location.hash
-            );
+            var cleanPath = hashPath
+              ? hashPath
+              : window.location.pathname.replace(/^\/hnue-quiz\/?/, '').replace(/^\/+/, '') +
+                window.location.search +
+                h;
+            window.location.replace('https://hnue-quiz.pages.dev/' + cleanPath);
+            return;
+          }
+          if (hashPath) {
+            var base = '%BASE_URL%';
+            if (!base || base.charAt(0) !== '/') base = '/';
+            if (base.charAt(base.length - 1) !== '/') base += '/';
+            window.history.replaceState(null, '', base + hashPath);
           }
         } catch (e) {}
       })();
