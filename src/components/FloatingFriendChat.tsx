@@ -1,181 +1,294 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
+  ArrowLeft,
   ArrowRight,
   BookOpen,
-  Check,
-  CheckCircle2,
-  Inbox,
+  Clock,
+  Flame,
   Loader2,
   MessageCircle,
+  Paperclip,
+  Search,
   Send,
   Sparkles,
-  Users,
   X,
 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { fetchBookmarkIds } from '../lib/bookmarks';
+import { COURSES_CACHE_KEY, fetchAllCourses, filterVisibleCourses } from '../lib/courses';
+import { getCourseColor } from '../lib/courseColors';
+import { getCached, loadSWR } from '../lib/cache';
 import { getPresetMessageLabel, sendFriendPing, usePresetMessages } from '../lib/presetMessages';
 import { supabase } from '../lib/supabase';
-import type { NotificationItem, Profile } from '../types/database';
+import type {
+  Course,
+  FriendMessage,
+  FriendMessageReaction,
+  Profile,
+} from '../types/database';
 import { UserAvatar } from './UserAvatar';
 
 interface FloatingFriendChatProps {
   isExamFocus: boolean;
 }
 
-interface QuickQuizOption {
+interface FriendProfileSummary {
+  id: string;
+  full_name: string;
+  avatar_url: string;
+  study_note_code?: number | null;
+}
+
+interface QuizMiniMeta {
   id: string;
   title: string;
   share_code: string | null;
+  course_id: string | null;
   author_id: string | null;
+  time_limit_minutes: number;
+  question_count: number;
   isBookmarked?: boolean;
+  isRecentAttempt?: boolean;
 }
 
-function formatRelativeTime(isoDate: string): string {
-  const diffSec = Math.max(0, Math.floor((Date.now() - new Date(isoDate).getTime()) / 1000));
+const REACTIONS: FriendMessageReaction[] = ['❤️', '🔥', '😭', '👏'];
+
+const STUDY_NOTES: Array<{ code: number; short: string; full: string }> = [
+  { code: 1, short: '📚 Cày đề', full: '📚 Đang cày đề' },
+  { code: 2, short: '🔥 Giữ Streak', full: '🔥 Đang giữ Streak' },
+  { code: 3, short: '🎯 Chuẩn bị thi', full: '🎯 Chuẩn bị thi' },
+  { code: 4, short: '☕ Giải lao', full: '☕ Nghỉ giải lao' },
+  { code: 5, short: '💪 Thách đấu', full: '💪 Sẵn sàng thách đấu' },
+];
+
+const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
+
+function toVnDateKey(iso: string): string {
+  const ts = new Date(iso).getTime();
+  if (!Number.isFinite(ts)) return '';
+  const vn = new Date(ts + VN_OFFSET_MS);
+  const y = vn.getUTCFullYear();
+  const m = String(vn.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(vn.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function computePairStreak(messages: FriendMessage[]): number {
+  if (messages.length === 0) return 0;
+  const dateSet = new Set<string>();
+  for (const m of messages) {
+    const key = toVnDateKey(m.created_at);
+    if (key) dateSet.add(key);
+  }
+  if (dateSet.size === 0) return 0;
+
+  const nowVnMs = Date.now() + VN_OFFSET_MS;
+  const todayKey = toVnDateKey(new Date().toISOString());
+  const yesterdayKey = toVnDateKey(new Date(nowVnMs - VN_OFFSET_MS - 24 * 60 * 60 * 1000).toISOString());
+
+  let cursorMs = 0;
+  if (dateSet.has(todayKey)) {
+    cursorMs = Date.now();
+  } else if (dateSet.has(yesterdayKey)) {
+    cursorMs = Date.now() - 24 * 60 * 60 * 1000;
+  } else {
+    return 0;
+  }
+
+  let streak = 0;
+  while (streak < 365) {
+    const key = toVnDateKey(new Date(cursorMs).toISOString());
+    if (!dateSet.has(key)) break;
+    streak += 1;
+    cursorMs -= 24 * 60 * 60 * 1000;
+  }
+  return streak;
+}
+
+function formatShortTime(iso: string): string {
+  const diffSec = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
   if (diffSec < 60) return 'Vừa xong';
   const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return `${diffMin}p trước`;
+  if (diffMin < 60) return `${diffMin}p`;
   const diffHour = Math.floor(diffMin / 60);
-  if (diffHour < 24) return `${diffHour}h trước`;
+  if (diffHour < 24) return `${diffHour}h`;
   const diffDay = Math.floor(diffHour / 24);
-  if (diffDay < 7) return `${diffDay} ngày trước`;
-  return new Date(isoDate).toLocaleDateString('vi-VN');
+  if (diffDay < 7) return `${diffDay}n`;
+  return new Date(iso).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
 }
 
 export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFocus }) => {
-  const { user } = useAuth();
+  const { user, profile, refreshProfile } = useAuth();
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const presetMessages = usePresetMessages();
 
   const [open, setOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<'compose' | 'inbox'>('compose');
-  const [friends, setFriends] = useState<Array<Pick<Profile, 'id' | 'full_name' | 'avatar_url'>>>([]);
+  const [mobileView, setMobileView] = useState<'list' | 'chat'>('list');
+
+  const [friends, setFriends] = useState<FriendProfileSummary[]>([]);
   const [loadingFriends, setLoadingFriends] = useState(false);
+  const [friendSearch, setFriendSearch] = useState('');
   const [selectedFriendId, setSelectedFriendId] = useState('');
 
-  const [sendMode, setSendMode] = useState<'quick' | 'quiz'>('quick');
-  const [quizOptions, setQuizOptions] = useState<QuickQuizOption[]>([]);
-  const [loadingQuizzes, setLoadingQuizzes] = useState(false);
-  const [quizSearch, setQuizSearch] = useState('');
-  const [selectedQuizId, setSelectedQuizId] = useState('');
+  const [messages, setMessages] = useState<FriendMessage[]>([]);
+  const [loadingMessages, setLoadingMessages] = useState(false);
 
+  const [courses, setCourses] = useState<Course[]>(() => {
+    const cached = getCached<Course[]>(COURSES_CACHE_KEY);
+    return cached ? filterVisibleCourses(cached.data) : [];
+  });
+  const [quizMetaMap, setQuizMetaMap] = useState<Record<string, QuizMiniMeta>>({});
+  const [pickerQuizzes, setPickerQuizzes] = useState<QuizMiniMeta[]>([]);
+  const [loadingQuizzes, setLoadingQuizzes] = useState(false);
+
+  // Smart QuizPicker states
+  const [showQuizPicker, setShowQuizPicker] = useState(false);
+  const [quizSearch, setQuizSearch] = useState('');
+  const [quizCourseFilter, setQuizCourseFilter] = useState('');
+  const [quizGroupFilter, setQuizGroupFilter] = useState<'all' | 'mine' | 'saved' | 'recent'>('all');
+  const [attachedQuizId, setAttachedQuizId] = useState<string | null>(null);
+
+  // Message composer states
   const [selectedMsgCode, setSelectedMsgCode] = useState<number>(6);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState('');
-  const [sendSuccess, setSendSuccess] = useState('');
 
-  const [pings, setPings] = useState<NotificationItem[]>([]);
-  const [loadingPings, setLoadingPings] = useState(false);
-  const [quickReplyingKey, setQuickReplyingKey] = useState<string | null>(null);
-  const [quickRepliedIds, setQuickRepliedIds] = useState<Set<string>>(new Set());
+  // IG Notes picker state
+  const [showNotePicker, setShowNotePicker] = useState(false);
+  const [savingNote, setSavingNote] = useState(false);
+
+  // Reaction menu open on a friend's message id
+  const [activeReactionMsgId, setActiveReactionMsgId] = useState<string | null>(null);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const chatEndRef = useRef<HTMLDivElement | null>(null);
 
   const shouldHide = !user || isExamFocus || pathname.startsWith('/quiz');
 
-  const filteredPresetMessages = useMemo(() => {
-    const list = presetMessages.filter((m) => m.category === sendMode);
-    return list.length > 0 ? list : presetMessages;
-  }, [presetMessages, sendMode]);
+  const courseById = useMemo(() => {
+    const map = new Map<string, Course>();
+    for (const c of courses) map.set(c.id, c);
+    return map;
+  }, [courses]);
+
+  const unreadCount = useMemo(() => {
+    if (!user?.id) return 0;
+    return messages.filter((m) => m.recipient_id === user.id && !m.is_read).length;
+  }, [messages, user?.id]);
+
+  // Preset messages filtered by whether a quiz is attached
+  const composerPresetMessages = useMemo(() => {
+    const targetCat = attachedQuizId ? 'quiz' : 'quick';
+    const filtered = presetMessages.filter((m) => m.category === targetCat);
+    return filtered.length > 0 ? filtered : presetMessages;
+  }, [attachedQuizId, presetMessages]);
 
   useEffect(() => {
     if (
-      filteredPresetMessages.length > 0 &&
-      !filteredPresetMessages.some((m) => m.code === selectedMsgCode)
+      composerPresetMessages.length > 0 &&
+      !composerPresetMessages.some((m) => m.code === selectedMsgCode)
     ) {
-      setSelectedMsgCode(filteredPresetMessages[0].code);
+      setSelectedMsgCode(composerPresetMessages[0].code);
     }
-  }, [filteredPresetMessages, selectedMsgCode]);
+  }, [composerPresetMessages, selectedMsgCode]);
 
-  const unreadCount = useMemo(
-    () => pings.filter((p) => !p.is_read).length,
-    [pings],
-  );
+  const fetchQuizMetaByIds = useCallback(async (ids: string[]) => {
+    const unique = Array.from(new Set(ids.filter(Boolean)));
+    if (unique.length === 0) return;
+    const { data, error } = await supabase
+      .from('quizzes')
+      .select('id, title, share_code, course_id, author_id, time_limit_minutes, questions(count)')
+      .in('id', unique);
+    if (error || !data) return;
 
-  const fetchPings = useCallback(async () => {
+    setQuizMetaMap((prev) => {
+      const next = { ...prev };
+      for (const row of data as Array<{
+        id: string;
+        title: string;
+        share_code: string | null;
+        course_id: string | null;
+        author_id: string | null;
+        time_limit_minutes: number;
+        questions?: Array<{ count: number }>;
+      }>) {
+        next[row.id] = {
+          ...(prev[row.id] ?? {}),
+          id: row.id,
+          title: row.title,
+          share_code: row.share_code,
+          course_id: row.course_id,
+          author_id: row.author_id,
+          time_limit_minutes: row.time_limit_minutes,
+          question_count: row.questions?.[0]?.count ?? prev[row.id]?.question_count ?? 0,
+        };
+      }
+      return next;
+    });
+  }, []);
+
+  const fetchAllMessages = useCallback(async () => {
     if (!user?.id) return;
-    setLoadingPings(true);
+    setLoadingMessages(true);
     try {
       const { data, error } = await supabase
-        .from('notifications')
-        .select(
-          'id, user_id, actor_id, type, quiz_id, metadata, is_read, created_at, actor:profiles!notifications_actor_id_fkey(id, full_name, avatar_url)',
-        )
-        .eq('user_id', user.id)
-        .in('type', ['friend_ping', 'quiz_ping'])
+        .from('friend_messages')
+        .select('id, sender_id, recipient_id, msg_code, quiz_id, reaction, is_read, created_at')
+        .or(`sender_id.eq.${user.id},recipient_id.eq.${user.id}`)
         .order('created_at', { ascending: false })
-        .limit(30);
+        .limit(300);
 
       if (!error && data) {
-        setPings(data as unknown as NotificationItem[]);
+        const rows = (data as FriendMessage[]).slice().reverse();
+        setMessages(rows);
+        const quizIds = rows.map((r) => r.quiz_id).filter((id): id is string => Boolean(id));
+        if (quizIds.length > 0) {
+          void fetchQuizMetaByIds(quizIds);
+        }
       }
     } finally {
-      setLoadingPings(false);
+      setLoadingMessages(false);
     }
-  }, [user?.id]);
-
-  const markPingsAsRead = useCallback(async () => {
-    if (!user?.id) return;
-    const hasUnread = pings.some((p) => !p.is_read);
-    if (!hasUnread) return;
-    setPings((prev) => prev.map((p) => ({ ...p, is_read: true })));
-    await supabase
-      .from('notifications')
-      .update({ is_read: true })
-      .eq('user_id', user.id)
-      .in('type', ['friend_ping', 'quiz_ping'])
-      .eq('is_read', false);
-  }, [pings, user?.id]);
+  }, [fetchQuizMetaByIds, user?.id]);
 
   useEffect(() => {
     if (!user?.id || shouldHide) return;
-    void fetchPings();
-  }, [fetchPings, shouldHide, user?.id]);
+    void fetchAllMessages();
+  }, [fetchAllMessages, shouldHide, user?.id]);
 
+  // Realtime subscription for 2-way friend_messages
   useEffect(() => {
     if (!user?.id) return;
     let active = true;
     const channel = supabase
-      .channel(`floating-friend-chat:${user.id}`)
+      .channel(`friend-messages-rt:${user.id}`)
       .on(
         'postgres_changes',
         {
-          event: 'INSERT',
+          event: '*',
           schema: 'public',
-          table: 'notifications',
-          filter: `user_id=eq.${user.id}`,
+          table: 'friend_messages',
         },
-        async (payload) => {
-          const inserted = payload.new as NotificationItem | undefined;
-          if (!inserted?.id || !active) return;
-          if (inserted.type !== 'friend_ping' && (inserted.type as string) !== 'quiz_ping') {
-            return;
-          }
-
-          let enriched: NotificationItem = {
-            ...inserted,
-            metadata: inserted.metadata ?? {},
-          };
-
-          if (inserted.actor_id) {
-            const { data: actorProfile } = await supabase
-              .from('profiles')
-              .select('id, full_name, avatar_url')
-              .eq('id', inserted.actor_id)
-              .maybeSingle();
-            if (!active) return;
-            if (actorProfile) {
-              enriched = { ...enriched, actor: actorProfile };
+        (payload) => {
+          if (!active) return;
+          if (payload.eventType === 'INSERT') {
+            const row = payload.new as FriendMessage;
+            if (!row?.id) return;
+            if (row.sender_id !== user.id && row.recipient_id !== user.id) return;
+            setMessages((prev) => {
+              if (prev.some((m) => m.id === row.id)) return prev;
+              return [...prev, row];
+            });
+            if (row.quiz_id) {
+              void fetchQuizMetaByIds([row.quiz_id]);
             }
+          } else if (payload.eventType === 'UPDATE') {
+            const row = payload.new as FriendMessage;
+            if (!row?.id) return;
+            setMessages((prev) => prev.map((m) => (m.id === row.id ? row : m)));
           }
-
-          setPings((prev) => {
-            if (prev.some((x) => x.id === enriched.id)) return prev;
-            return [enriched, ...prev].slice(0, 30);
-          });
         },
       )
       .subscribe();
@@ -184,31 +297,21 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
       active = false;
       void supabase.removeChannel(channel);
     };
-  }, [user?.id]);
+  }, [fetchQuizMetaByIds, user?.id]);
 
-  // Mark inbox items as read when opening inbox tab
-  useEffect(() => {
-    if (open && activeTab === 'inbox') {
-      void markPingsAsRead();
-    }
-  }, [activeTab, markPingsAsRead, open]);
-
-  // Close on click outside
-  useEffect(() => {
-    if (!open) return;
-    const handleOutside = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
-  }, [open]);
-
-  // Load mutual friends & quick quizzes when popup opens
+  // Load mutual friends, courses, and smart quiz picker items when popup opens
   useEffect(() => {
     if (!open || !user?.id) return;
     let active = true;
+
+    void loadSWR<Course[]>(
+      COURSES_CACHE_KEY,
+      fetchAllCourses,
+      (raw) => {
+        if (active) setCourses(filterVisibleCourses(raw));
+      },
+      { isActive: () => active },
+    );
 
     setLoadingFriends(true);
     Promise.all([
@@ -232,14 +335,16 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
 
         const { data: profs } = await supabase
           .from('profiles')
-          .select('id, full_name, avatar_url')
+          .select('id, full_name, avatar_url, study_note_code')
           .in('id', mutualIds);
         if (!active) return;
-        const list = (profs as Array<Pick<Profile, 'id' | 'full_name' | 'avatar_url'>>) ?? [];
+        const list = ((profs as Profile[]) ?? []).map((p) => ({
+          id: p.id,
+          full_name: p.full_name || 'Thành viên',
+          avatar_url: p.avatar_url || '',
+          study_note_code: p.study_note_code ?? null,
+        }));
         setFriends(list);
-        if (list.length > 0) {
-          setSelectedFriendId((prev) => (prev && list.some((f) => f.id === prev) ? prev : list[0].id));
-        }
         setLoadingFriends(false);
       })
       .catch(() => {
@@ -250,29 +355,55 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
     Promise.all([
       fetchBookmarkIds(user.id),
       supabase
+        .from('attempts')
+        .select('quiz_id')
+        .eq('user_id', user.id)
+        .order('completed_at', { ascending: false })
+        .limit(30),
+      supabase
         .from('quizzes')
-        .select('id, title, share_code, author_id, visibility')
+        .select(
+          'id, title, share_code, course_id, author_id, time_limit_minutes, visibility, questions(count)',
+        )
         .or(`visibility.eq.public,author_id.eq.${user.id}`)
         .eq('is_archived', false)
         .order('created_at', { ascending: false })
-        .limit(50),
+        .limit(80),
     ])
-      .then(([bookmarkedIds, quizzesRes]) => {
+      .then(([bookmarkedIds, recentAttemptsRes, quizzesRes]) => {
         if (!active) return;
         const bookmarkSet = new Set(bookmarkedIds);
-        const rows = ((quizzesRes.data as QuickQuizOption[]) ?? []).map((q) => ({
-          ...q,
+        const recentSet = new Set(
+          ((recentAttemptsRes.data as Array<{ quiz_id: string }>) ?? []).map((a) => a.quiz_id),
+        );
+        const rows = (
+          (quizzesRes.data as Array<{
+            id: string;
+            title: string;
+            share_code: string | null;
+            course_id: string | null;
+            author_id: string | null;
+            time_limit_minutes: number;
+            questions?: Array<{ count: number }>;
+          }>) ?? []
+        ).map((q) => ({
+          id: q.id,
+          title: q.title,
+          share_code: q.share_code,
+          course_id: q.course_id,
+          author_id: q.author_id,
+          time_limit_minutes: q.time_limit_minutes,
+          question_count: q.questions?.[0]?.count ?? 0,
           isBookmarked: bookmarkSet.has(q.id),
+          isRecentAttempt: recentSet.has(q.id),
         }));
-        rows.sort((a, b) => {
-          const aPriority = (a.isBookmarked ? 2 : 0) + (a.author_id === user.id ? 1 : 0);
-          const bPriority = (b.isBookmarked ? 2 : 0) + (b.author_id === user.id ? 1 : 0);
-          return bPriority - aPriority;
+
+        setPickerQuizzes(rows);
+        setQuizMetaMap((prev) => {
+          const next = { ...prev };
+          for (const q of rows) next[q.id] = q;
+          return next;
         });
-        setQuizOptions(rows);
-        if (rows.length > 0) {
-          setSelectedQuizId((prev) => (prev && rows.some((q) => q.id === prev) ? prev : rows[0].id));
-        }
         setLoadingQuizzes(false);
       })
       .catch(() => {
@@ -284,60 +415,185 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
     };
   }, [open, user?.id]);
 
-  const filteredQuizOptions = useMemo(() => {
-    const q = quizSearch.trim().toLowerCase();
-    if (!q) return quizOptions;
-    return quizOptions.filter(
-      (item) =>
-        item.title.toLowerCase().includes(q) ||
-        (item.share_code && item.share_code.toLowerCase().includes(q)),
+  // Build sorted conversations with preview, unread count, and streak
+  const conversations = useMemo(() => {
+    if (!user?.id) return [];
+    const byFriend = new Map<string, FriendMessage[]>();
+    for (const m of messages) {
+      const otherId = m.sender_id === user.id ? m.recipient_id : m.sender_id;
+      const arr = byFriend.get(otherId) ?? [];
+      arr.push(m);
+      byFriend.set(otherId, arr);
+    }
+
+    return friends
+      .map((f) => {
+        const thread = byFriend.get(f.id) ?? [];
+        const lastMsg = thread.length > 0 ? thread[thread.length - 1] : null;
+        const unread = thread.filter((m) => m.recipient_id === user.id && !m.is_read).length;
+        const streak = computePairStreak(thread);
+        return {
+          friend: f,
+          thread,
+          lastMsg,
+          unread,
+          streak,
+        };
+      })
+      .sort((a, b) => {
+        if (a.lastMsg && b.lastMsg) {
+          return (
+            new Date(b.lastMsg.created_at).getTime() - new Date(a.lastMsg.created_at).getTime()
+          );
+        }
+        if (a.lastMsg && !b.lastMsg) return -1;
+        if (!a.lastMsg && b.lastMsg) return 1;
+        return a.friend.full_name.localeCompare(b.friend.full_name, 'vi');
+      });
+  }, [friends, messages, user?.id]);
+
+  // Auto-select first conversation on desktop when opening
+  useEffect(() => {
+    if (!open || conversations.length === 0) return;
+    if (!selectedFriendId || !conversations.some((c) => c.friend.id === selectedFriendId)) {
+      setSelectedFriendId(conversations[0].friend.id);
+    }
+  }, [conversations, open, selectedFriendId]);
+
+  const activeConversation = useMemo(
+    () => conversations.find((c) => c.friend.id === selectedFriendId) ?? null,
+    [conversations, selectedFriendId],
+  );
+
+  // Mark messages from active friend as read when viewing their thread
+  useEffect(() => {
+    if (!open || !user?.id || !selectedFriendId) return;
+    // On mobile, only mark read when actually inside the chat view
+    const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 768;
+    if (!isDesktop && mobileView !== 'chat') return;
+
+    const hasUnread = messages.some(
+      (m) => m.sender_id === selectedFriendId && m.recipient_id === user.id && !m.is_read,
     );
-  }, [quizOptions, quizSearch]);
+    if (!hasUnread) return;
+
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.sender_id === selectedFriendId && m.recipient_id === user.id
+          ? { ...m, is_read: true }
+          : m,
+      ),
+    );
+    void supabase
+      .from('friend_messages')
+      .update({ is_read: true })
+      .eq('recipient_id', user.id)
+      .eq('sender_id', selectedFriendId)
+      .eq('is_read', false);
+  }, [messages, mobileView, open, selectedFriendId, user?.id]);
+
+  // Scroll to bottom of chat when thread updates
+  useEffect(() => {
+    if (!open || !activeConversation) return;
+    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [activeConversation?.thread.length, open, selectedFriendId, mobileView]);
+
+  // Close popup when clicking outside
+  useEffect(() => {
+    if (!open) return;
+    const onOutside = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+        setShowQuizPicker(false);
+        setShowNotePicker(false);
+        setActiveReactionMsgId(null);
+      }
+    };
+    document.addEventListener('mousedown', onOutside);
+    return () => document.removeEventListener('mousedown', onOutside);
+  }, [open]);
+
+  const filteredConversations = useMemo(() => {
+    const q = friendSearch.trim().toLowerCase();
+    if (!q) return conversations;
+    return conversations.filter((c) => c.friend.full_name.toLowerCase().includes(q));
+  }, [conversations, friendSearch]);
+
+  const filteredPickerQuizzes = useMemo(() => {
+    const q = quizSearch.trim().toLowerCase();
+    return pickerQuizzes.filter((item) => {
+      if (quizCourseFilter && item.course_id !== quizCourseFilter) return false;
+      if (quizGroupFilter === 'mine' && item.author_id !== user?.id) return false;
+      if (quizGroupFilter === 'saved' && !item.isBookmarked) return false;
+      if (quizGroupFilter === 'recent' && !item.isRecentAttempt) return false;
+      if (!q) return true;
+      return (
+        item.title.toLowerCase().includes(q) ||
+        (item.share_code && item.share_code.toLowerCase().includes(q))
+      );
+    });
+  }, [pickerQuizzes, quizCourseFilter, quizGroupFilter, quizSearch, user?.id]);
+
+  const attachedQuiz = attachedQuizId ? quizMetaMap[attachedQuizId] ?? null : null;
 
   if (shouldHide) return null;
+
+  const handleSelectConversation = (friendId: string) => {
+    setSelectedFriendId(friendId);
+    setMobileView('chat');
+    setSendError('');
+    setActiveReactionMsgId(null);
+  };
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedFriendId || sending) return;
-    if (sendMode === 'quiz' && !selectedQuizId) {
-      setSendError('Vui lòng chọn một bộ đề để đính kèm.');
-      return;
-    }
     setSendError('');
-    setSendSuccess('');
     setSending(true);
     try {
       await sendFriendPing({
         targetUserId: selectedFriendId,
         msgCode: selectedMsgCode,
-        quizId: sendMode === 'quiz' ? selectedQuizId : null,
+        quizId: attachedQuizId,
       });
-      setSendSuccess('Đã gửi lời nhắn cho bạn bè!');
-      window.setTimeout(() => setSendSuccess(''), 3000);
+      setAttachedQuizId(null);
+      setShowQuizPicker(false);
+      // Fallback refresh in case Realtime lags
+      void fetchAllMessages();
     } catch (err) {
-      setSendError(err instanceof Error ? err.message : 'Không thể gửi lời nhắn lúc này.');
+      setSendError(err instanceof Error ? err.message : 'Không thể gửi tin nhắn lúc này.');
     } finally {
       setSending(false);
     }
   };
 
-  const handleQuickReply = async (pingItem: NotificationItem, msgCode: 7 | 8) => {
-    if (!pingItem.actor_id || quickReplyingKey) return;
-    const key = `${pingItem.id}:${msgCode}`;
-    setQuickReplyingKey(key);
+  const handleReact = async (msg: FriendMessage, emoji: FriendMessageReaction) => {
+    if (msg.recipient_id !== user.id) return;
+    const nextReaction = msg.reaction === emoji ? null : emoji;
+    setActiveReactionMsgId(null);
+    setMessages((prev) =>
+      prev.map((m) => (m.id === msg.id ? { ...m, reaction: nextReaction } : m)),
+    );
+    await supabase
+      .from('friend_messages')
+      .update({ reaction: nextReaction })
+      .eq('id', msg.id)
+      .eq('recipient_id', user.id);
+  };
+
+  const handleSaveStudyNote = async (code: number | null) => {
+    if (!user?.id || savingNote) return;
+    setSavingNote(true);
+    setShowNotePicker(false);
     try {
-      await sendFriendPing({
-        targetUserId: pingItem.actor_id,
-        msgCode,
-        quizId: null,
-      });
-      setQuickRepliedIds((prev) => new Set(prev).add(pingItem.id));
-    } catch {
-      // ignore silent error on quick reply
+      await supabase.from('profiles').update({ study_note_code: code }).eq('id', user.id);
+      await refreshProfile();
     } finally {
-      setQuickReplyingKey(null);
+      setSavingNote(false);
     }
   };
+
+  const myStudyNote = STUDY_NOTES.find((n) => n.code === profile?.study_note_code) ?? null;
 
   return (
     <div ref={containerRef} className="print:hidden">
@@ -346,9 +602,7 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
         type="button"
         onClick={() => {
           setOpen((v) => !v);
-          if (!open && unreadCount > 0) {
-            setActiveTab('inbox');
-          }
+          if (!open) setMobileView('list');
         }}
         aria-label="Nhắn tin nhanh bạn bè"
         title="Nhắn tin nhanh bạn bè"
@@ -362,330 +616,652 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
         )}
       </button>
 
-      {/* Mini Messenger Popup */}
+      {/* Instagram Direct Style Popup */}
       {open && (
-        <div className="fixed bottom-36 left-4 z-50 flex max-h-[min(74vh,520px)] w-[min(calc(100vw-2rem),380px)] flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl xl:bottom-20 xl:left-6 dark:border-slate-800 dark:bg-slate-900 love:border-pink-200 love:bg-[#fffbfc]">
-          {/* Popup Header */}
-          <div className="flex items-center justify-between border-b border-slate-100 bg-gradient-to-r from-indigo-600 to-blue-600 px-4 py-3 text-white dark:border-slate-800 love:from-pink-500 love:to-rose-500">
-            <div className="flex items-center gap-2">
-              <MessageCircle className="h-4 w-4" />
-              <span className="text-sm font-extrabold">Nhắn nhanh bạn bè</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              className="rounded-lg p-1 text-white/80 transition hover:bg-white/15 hover:text-white"
-              aria-label="Đóng"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-
-          {/* Tabs */}
-          <div className="grid grid-cols-2 gap-1 border-b border-slate-100 bg-slate-50/80 p-1.5 dark:border-slate-800 dark:bg-slate-950/60 love:border-pink-100 love:bg-pink-50/40">
-            <button
-              type="button"
-              onClick={() => setActiveTab('compose')}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold transition ${
-                activeTab === 'compose'
-                  ? 'bg-white text-indigo-600 shadow-xs dark:bg-slate-900 dark:text-indigo-400 love:text-pink-600'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
-              }`}
-            >
-              <Send className="h-3.5 w-3.5" /> Nhắn nhanh
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('inbox')}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold transition ${
-                activeTab === 'inbox'
-                  ? 'bg-white text-indigo-600 shadow-xs dark:bg-slate-900 dark:text-indigo-400 love:text-pink-600'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
-              }`}
-            >
-              <Inbox className="h-3.5 w-3.5" />
-              <span>Hộp thư ({pings.length})</span>
-              {unreadCount > 0 && (
-                <span className="rounded-full bg-rose-500 px-1.5 py-0.2 text-[10px] font-black text-white">
-                  {unreadCount}
+        <div className="fixed bottom-36 left-4 z-50 flex h-[min(78vh,560px)] w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl md:w-[min(calc(100vw-3rem),720px)] md:flex-row xl:bottom-20 xl:left-6 dark:border-slate-800 dark:bg-slate-900 love:border-pink-200 love:bg-[#fffbfc]">
+          {/* LEFT COLUMN: Conversation List + IG Notes */}
+          <aside
+            className={`flex h-full flex-col border-slate-100 md:w-[270px] md:shrink-0 md:border-r dark:border-slate-800 love:border-pink-100 ${
+              mobileView === 'chat' ? 'hidden md:flex' : 'flex w-full'
+            }`}
+          >
+            {/* Left Header */}
+            <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3 dark:border-slate-800 love:border-pink-100">
+              <div className="flex items-center gap-2">
+                <MessageCircle className="h-4 w-4 text-indigo-600 dark:text-indigo-400 love:text-pink-600" />
+                <span className="text-sm font-extrabold text-slate-900 dark:text-white">
+                  Direct Ôn Thi
                 </span>
-              )}
-            </button>
-          </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 md:hidden dark:hover:bg-slate-800"
+                aria-label="Đóng"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
 
-          {/* Body */}
-          <div className="flex-1 overflow-y-auto p-4">
-            {activeTab === 'compose' ? (
-              <form onSubmit={handleSend} className="space-y-3.5">
-                {/* Friend selector */}
-                <div>
-                  <label className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-slate-700 dark:text-slate-300">
-                    <Users className="h-3.5 w-3.5" /> Chọn bạn bè (theo dõi chéo)
-                  </label>
-                  {loadingFriends ? (
-                    <div className="flex items-center gap-2 py-2 text-xs text-slate-400">
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" /> Đang tải bạn bè...
-                    </div>
-                  ) : friends.length === 0 ? (
-                    <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-3 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-400">
-                      Bạn chưa có bạn bè theo dõi chéo nào. Hãy theo dõi lại nhau trên{' '}
-                      <Link
-                        to="/leaderboard"
-                        onClick={() => setOpen(false)}
-                        className="font-bold text-indigo-600 hover:underline dark:text-indigo-400 love:text-pink-600"
-                      >
-                        Bảng xếp hạng
-                      </Link>{' '}
-                      để nhắn nhanh nhé!
-                    </div>
-                  ) : (
-                    <div className="flex gap-1.5 overflow-x-auto pb-1">
-                      {friends.map((f) => {
-                        const active = selectedFriendId === f.id;
-                        const name = f.full_name?.trim() || 'Thành viên';
-                        return (
-                          <button
-                            key={f.id}
-                            type="button"
-                            onClick={() => setSelectedFriendId(f.id)}
-                            className={`flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition ${
-                              active
-                                ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:border-indigo-400 dark:bg-indigo-950/60 dark:text-indigo-200 love:border-pink-400 love:bg-pink-50 love:text-pink-700'
-                                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300'
-                            }`}
-                          >
-                            <UserAvatar src={f.avatar_url} name={name} size="xs" />
-                            <span className="max-w-[110px] truncate">{name}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
+            {/* Search Friends */}
+            <div className="px-3 pt-2.5 pb-1.5">
+              <div className="relative">
+                <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={friendSearch}
+                  onChange={(e) => setFriendSearch(e.target.value)}
+                  placeholder="Tìm bạn bè..."
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 py-1.5 pr-3 pl-8 text-xs text-slate-800 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100 love:border-pink-200"
+                />
+              </div>
+            </div>
 
-                {/* Mode selector */}
-                <div>
-                  <label className="mb-1.5 block text-xs font-bold text-slate-700 dark:text-slate-300">
-                    Chế độ gửi
-                  </label>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setSendMode('quick')}
-                      className={`inline-flex items-center justify-center gap-1.5 rounded-xl border px-2.5 py-2 text-[11px] font-bold transition ${
-                        sendMode === 'quick'
-                          ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:border-indigo-400 dark:bg-indigo-950/50 dark:text-indigo-200 love:border-pink-400 love:bg-pink-50 love:text-pink-700'
-                          : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300'
-                      }`}
-                    >
-                      <Sparkles className="h-3.5 w-3.5 shrink-0" />
-                      Lời chúc / Streak
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSendMode('quiz')}
-                      className={`inline-flex items-center justify-center gap-1.5 rounded-xl border px-2.5 py-2 text-[11px] font-bold transition ${
-                        sendMode === 'quiz'
-                          ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:border-indigo-400 dark:bg-indigo-950/50 dark:text-indigo-200 love:border-pink-400 love:bg-pink-50 love:text-pink-700'
-                          : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300'
-                      }`}
-                    >
-                      <BookOpen className="h-3.5 w-3.5 shrink-0" />
-                      Kèm bộ đề
-                    </button>
-                  </div>
-                </div>
-
-                {/* Quiz picker if mode === 'quiz' */}
-                {sendMode === 'quiz' && (
-                  <div className="space-y-1.5">
-                    <input
-                      type="text"
-                      value={quizSearch}
-                      onChange={(e) => setQuizSearch(e.target.value)}
-                      placeholder="Tìm nhanh tên đề hoặc #mã đề..."
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
+            {/* Horizontal IG Notes Strip */}
+            <div className="relative border-b border-slate-100 px-3 py-2 dark:border-slate-800 love:border-pink-100">
+              <div className="flex items-end gap-3 overflow-x-auto pt-4 pb-1">
+                {/* My IG Note */}
+                <button
+                  type="button"
+                  onClick={() => setShowNotePicker((v) => !v)}
+                  className="group relative flex shrink-0 flex-col items-center gap-1"
+                  title="Cập nhật trạng thái học tập của bạn"
+                >
+                  <span className="absolute -top-3.5 left-1/2 z-10 -translate-x-1/2 rounded-full border border-slate-200 bg-white px-1.5 py-0.5 text-[9px] font-bold whitespace-nowrap text-slate-700 shadow-2xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 love:border-pink-200">
+                    {myStudyNote ? myStudyNote.short : '+ Ghi chú'}
+                  </span>
+                  <div className="rounded-full ring-2 ring-indigo-500/40 ring-offset-1 dark:ring-offset-slate-900 love:ring-pink-400/50">
+                    <UserAvatar
+                      src={profile?.avatar_url}
+                      name={profile?.full_name || 'Bạn'}
+                      size="sm"
                     />
-                    {loadingQuizzes ? (
-                      <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
-                        <Loader2 className="h-3 w-3 animate-spin" /> Đang tải bộ đề...
-                      </div>
-                    ) : (
-                      <select
-                        value={selectedQuizId}
-                        onChange={(e) => setSelectedQuizId(e.target.value)}
-                        className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-medium text-slate-800 outline-none focus:border-indigo-500 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200"
+                  </div>
+                  <span className="max-w-[54px] truncate text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                    Ghi chú
+                  </span>
+                </button>
+
+                {/* Friends' IG Notes */}
+                {friends.map((f) => {
+                  const note = STUDY_NOTES.find((n) => n.code === f.study_note_code);
+                  return (
+                    <button
+                      key={`note-${f.id}`}
+                      type="button"
+                      onClick={() => handleSelectConversation(f.id)}
+                      className="relative flex shrink-0 flex-col items-center gap-1"
+                    >
+                      {note && (
+                        <span className="absolute -top-3.5 left-1/2 z-10 -translate-x-1/2 rounded-full border border-indigo-100 bg-indigo-50 px-1.5 py-0.5 text-[9px] font-bold whitespace-nowrap text-indigo-700 shadow-2xs dark:border-indigo-800 dark:bg-indigo-950 dark:text-indigo-200 love:border-pink-200 love:bg-pink-50 love:text-pink-700">
+                          {note.short}
+                        </span>
+                      )}
+                      <UserAvatar src={f.avatar_url} name={f.full_name} size="sm" />
+                      <span className="max-w-[54px] truncate text-[10px] font-medium text-slate-600 dark:text-slate-300">
+                        {f.full_name.split(' ').slice(-1)[0]}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* IG Note Picker Popover */}
+              {showNotePicker && (
+                <div className="mt-2 rounded-2xl border border-slate-200 bg-slate-50 p-2 shadow-sm dark:border-slate-700 dark:bg-slate-950 love:border-pink-200 love:bg-pink-50/60">
+                  <div className="mb-1.5 flex items-center justify-between text-[10px] font-bold text-slate-500">
+                    <span>Trạng thái học tập của bạn</span>
+                    {profile?.study_note_code && (
+                      <button
+                        type="button"
+                        onClick={() => void handleSaveStudyNote(null)}
+                        className="text-rose-500 hover:underline"
                       >
-                        {filteredQuizOptions.length === 0 ? (
-                          <option value="">Không tìm thấy bộ đề phù hợp</option>
-                        ) : (
-                          filteredQuizOptions.map((q) => (
-                            <option key={q.id} value={q.id}>
-                              {q.isBookmarked ? '★ ' : ''}
-                              {q.title}
-                              {q.share_code ? ` (#${q.share_code})` : ''}
-                            </option>
-                          ))
-                        )}
-                      </select>
+                        Xóa
+                      </button>
                     )}
                   </div>
-                )}
-
-                {/* Preset message picker */}
-                <div>
-                  <label className="mb-1.5 block text-xs font-bold text-slate-700 dark:text-slate-300">
-                    Chọn mẫu câu nhắn
-                  </label>
-                  <div className="space-y-1.5">
-                    {filteredPresetMessages.map((msg) => {
-                      const active = selectedMsgCode === msg.code;
-                      return (
-                        <button
-                          key={msg.code}
-                          type="button"
-                          onClick={() => setSelectedMsgCode(msg.code)}
-                          className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-xs transition ${
-                            active
-                              ? 'border-indigo-500 bg-indigo-50/90 font-bold text-indigo-800 dark:border-indigo-400 dark:bg-indigo-950/60 dark:text-indigo-200 love:border-pink-400 love:bg-pink-50 love:text-pink-800'
-                              : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300'
-                          }`}
-                        >
-                          <span>{msg.label}</span>
-                          {active && <Check className="h-3.5 w-3.5 shrink-0" />}
-                        </button>
-                      );
-                    })}
+                  <div className="flex flex-wrap gap-1">
+                    {STUDY_NOTES.map((n) => (
+                      <button
+                        key={n.code}
+                        type="button"
+                        onClick={() => void handleSaveStudyNote(n.code)}
+                        className={`rounded-full px-2 py-1 text-[10px] font-bold transition ${
+                          profile?.study_note_code === n.code
+                            ? 'bg-indigo-600 text-white love:bg-pink-500'
+                            : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
+                        }`}
+                      >
+                        {n.full}
+                      </button>
+                    ))}
                   </div>
                 </div>
+              )}
+            </div>
 
-                {sendError && (
-                  <p className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-medium text-rose-600 dark:bg-rose-950/50 dark:text-rose-300">
-                    {sendError}
-                  </p>
-                )}
+            {/* Conversation List */}
+            <div className="flex-1 overflow-y-auto p-1.5">
+              {loadingFriends ? (
+                <div className="flex items-center justify-center gap-2 py-8 text-xs text-slate-400">
+                  <Loader2 className="h-4 w-4 animate-spin" /> Đang tải bạn bè...
+                </div>
+              ) : friends.length === 0 ? (
+                <div className="m-2 rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-4 text-center text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-400">
+                  Chưa có bạn bè theo dõi chéo. Hãy kết bạn trên{' '}
+                  <Link
+                    to="/leaderboard"
+                    onClick={() => setOpen(false)}
+                    className="font-bold text-indigo-600 hover:underline dark:text-indigo-400 love:text-pink-600"
+                  >
+                    Bảng xếp hạng
+                  </Link>{' '}
+                  để mở khóa chat!
+                </div>
+              ) : filteredConversations.length === 0 ? (
+                <p className="py-6 text-center text-xs text-slate-400">
+                  Không tìm thấy bạn bè phù hợp.
+                </p>
+              ) : (
+                filteredConversations.map(({ friend, lastMsg, unread, streak }) => {
+                  const isActive = friend.id === selectedFriendId;
+                  const lastText = lastMsg
+                    ? `${lastMsg.sender_id === user.id ? 'Bạn: ' : ''}${getPresetMessageLabel(
+                        lastMsg.msg_code,
+                        presetMessages,
+                      )}`
+                    : 'Chưa có tin nhắn • Bắt đầu ngay';
 
-                {sendSuccess && (
-                  <p className="flex items-center gap-1.5 rounded-xl bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
-                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                    {sendSuccess}
-                  </p>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={sending || friends.length === 0 || !selectedFriendId}
-                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50 love:bg-pink-500 love:hover:bg-pink-600"
-                >
-                  {sending ? (
-                    <>
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" /> Đang gửi...
-                    </>
-                  ) : (
-                    <>
-                      <Send className="h-3.5 w-3.5" /> Gửi lời nhắn
-                    </>
-                  )}
-                </button>
-              </form>
-            ) : (
-              <div className="space-y-2.5">
-                {loadingPings ? (
-                  <div className="flex items-center justify-center gap-2 py-8 text-xs text-slate-400">
-                    <Loader2 className="h-4 w-4 animate-spin" /> Đang tải hộp thư...
-                  </div>
-                ) : pings.length === 0 ? (
-                  <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 px-4 py-8 text-center text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-950/40 dark:text-slate-400">
-                    Chưa có lời nhắn nào từ bạn bè. Hãy thử gửi lời nhắc ôn thi cho một người bạn nhé!
-                  </div>
-                ) : (
-                  pings.map((item) => {
-                    const actorName = item.actor?.full_name?.trim() || 'Một người bạn';
-                    const msgText = getPresetMessageLabel(item.metadata?.msg_code, presetMessages);
-                    const quizTitle = item.metadata?.quiz_title;
-                    const replied = quickRepliedIds.has(item.id);
-
-                    return (
-                      <div
-                        key={item.id}
-                        className="space-y-2 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-950/50 love:border-pink-100 love:bg-pink-50/30"
-                      >
-                        <div className="flex items-start gap-2.5">
-                          <UserAvatar
-                            src={item.actor?.avatar_url}
-                            name={actorName}
-                            size="sm"
-                          />
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="truncate text-xs font-extrabold text-slate-900 dark:text-white">
-                                {actorName}
-                              </span>
-                              <span className="shrink-0 text-[10px] text-slate-400">
-                                {formatRelativeTime(item.created_at)}
-                              </span>
-                            </div>
-                            <p className="mt-0.5 text-xs leading-relaxed text-slate-700 dark:text-slate-300">
-                              “{msgText}”
-                            </p>
-                            {quizTitle && (
-                              <p className="mt-1 truncate text-[11px] font-bold text-indigo-600 dark:text-indigo-400 love:text-pink-600">
-                                📝 {quizTitle}
-                              </p>
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1">
-                          <div className="flex flex-wrap items-center gap-1">
-                            {replied ? (
-                              <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2 py-1 text-[10px] font-bold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
-                                <Check className="h-3 w-3" /> Đã trả lời
-                              </span>
-                            ) : (
-                              <>
-                                <button
-                                  type="button"
-                                  disabled={!item.actor_id || quickReplyingKey !== null}
-                                  onClick={() => void handleQuickReply(item, 7)}
-                                  className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[10px] font-bold text-slate-600 transition hover:border-indigo-400 hover:text-indigo-600 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
-                                  title={getPresetMessageLabel(7, presetMessages)}
-                                >
-                                  🔥 Nhắc Streak
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={!item.actor_id || quickReplyingKey !== null}
-                                  onClick={() => void handleQuickReply(item, 8)}
-                                  className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[10px] font-bold text-slate-600 transition hover:border-indigo-400 hover:text-indigo-600 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
-                                  title={getPresetMessageLabel(8, presetMessages)}
-                                >
-                                  🍀 Chúc thi tốt
-                                </button>
-                              </>
-                            )}
-                          </div>
-
-                          {item.quiz_id && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setOpen(false);
-                                navigate(`/quiz/${item.quiz_id}`);
-                              }}
-                              className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-indigo-700 love:bg-pink-500 love:hover:bg-pink-600"
-                            >
-                              Làm ngay <ArrowRight className="h-3 w-3" />
-                            </button>
-                          )}
-                        </div>
+                  return (
+                    <button
+                      key={friend.id}
+                      type="button"
+                      onClick={() => handleSelectConversation(friend.id)}
+                      className={`flex w-full items-center gap-2.5 rounded-2xl px-2.5 py-2 text-left transition ${
+                        isActive
+                          ? 'bg-indigo-50/90 dark:bg-indigo-950/50 love:bg-pink-50'
+                          : 'hover:bg-slate-50 dark:hover:bg-slate-800/50'
+                      }`}
+                    >
+                      <div className="relative shrink-0">
+                        <UserAvatar src={friend.avatar_url} name={friend.full_name} size="sm" />
+                        {unread > 0 && (
+                          <span className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-rose-500 dark:border-slate-900" />
+                        )}
                       </div>
-                    );
-                  })
-                )}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-1">
+                          <span
+                            className={`truncate text-xs ${
+                              unread > 0
+                                ? 'font-black text-slate-900 dark:text-white'
+                                : 'font-bold text-slate-800 dark:text-slate-100'
+                            }`}
+                          >
+                            {friend.full_name}
+                          </span>
+                          <div className="flex shrink-0 items-center gap-1">
+                            {streak >= 2 && (
+                              <span
+                                className="rounded-full bg-amber-50 px-1.5 py-0.2 text-[9px] font-black text-amber-600 dark:bg-amber-950/60 dark:text-amber-300"
+                                title={`Chuỗi ${streak} ngày tương tác liên tiếp`}
+                              >
+                                🔥{streak}
+                              </span>
+                            )}
+                            {lastMsg && (
+                              <span className="text-[10px] text-slate-400">
+                                {formatShortTime(lastMsg.created_at)}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <p
+                          className={`truncate text-[11px] ${
+                            unread > 0
+                              ? 'font-semibold text-slate-800 dark:text-slate-200'
+                              : 'text-slate-500 dark:text-slate-400'
+                          }`}
+                        >
+                          {lastText}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </aside>
+
+          {/* RIGHT COLUMN: 1-1 Chat View */}
+          <section
+            className={`flex h-full min-w-0 flex-1 flex-col ${
+              mobileView === 'list' ? 'hidden md:flex' : 'flex w-full'
+            }`}
+          >
+            {activeConversation ? (
+              <>
+                {/* Chat Header */}
+                <div className="flex items-center justify-between border-b border-slate-100 px-3 py-2.5 dark:border-slate-800 love:border-pink-100">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setMobileView('list')}
+                      className="inline-flex items-center gap-1 rounded-lg px-1.5 py-1 text-xs font-bold text-slate-600 hover:bg-slate-100 md:hidden dark:text-slate-300 dark:hover:bg-slate-800"
+                    >
+                      <ArrowLeft className="h-4 w-4" />
+                    </button>
+                    <UserAvatar
+                      src={activeConversation.friend.avatar_url}
+                      name={activeConversation.friend.full_name}
+                      size="sm"
+                    />
+                    <div className="min-w-0">
+                      <Link
+                        to={`/user/${activeConversation.friend.id}`}
+                        onClick={() => setOpen(false)}
+                        className="block truncate text-xs font-extrabold text-slate-900 hover:text-indigo-600 hover:underline dark:text-white love:hover:text-pink-600"
+                      >
+                        {activeConversation.friend.full_name}
+                      </Link>
+                      <div className="flex items-center gap-1.5 text-[10px] text-slate-400">
+                        <span>Bạn bè theo dõi chéo</span>
+                        {activeConversation.streak >= 1 && (
+                          <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-50 px-1.5 py-0.2 font-extrabold text-amber-600 dark:bg-amber-950/60 dark:text-amber-300">
+                            <Flame className="h-2.5 w-2.5" /> {activeConversation.streak} ngày
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setOpen(false)}
+                    className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                    aria-label="Đóng"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                {/* Chat Messages */}
+                <div className="flex-1 space-y-2.5 overflow-y-auto px-3 py-3">
+                  {loadingMessages && activeConversation.thread.length === 0 ? (
+                    <div className="flex items-center justify-center gap-2 py-10 text-xs text-slate-400">
+                      <Loader2 className="h-4 w-4 animate-spin" /> Đang tải hội thoại...
+                    </div>
+                  ) : activeConversation.thread.length === 0 ? (
+                    <div className="flex h-full flex-col items-center justify-center px-4 text-center">
+                      <Sparkles className="mb-2 h-7 w-7 text-indigo-300 love:text-pink-300" />
+                      <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
+                        Bắt đầu cuộc trò chuyện với {activeConversation.friend.full_name}
+                      </p>
+                      <p className="mt-1 text-[11px] text-slate-400">
+                        Chọn mẫu câu bên dưới hoặc đính kèm bộ đề để rủ bạn cùng ôn thi!
+                      </p>
+                    </div>
+                  ) : (
+                    activeConversation.thread.map((msg) => {
+                      const isMine = msg.sender_id === user.id;
+                      const msgText = getPresetMessageLabel(msg.msg_code, presetMessages);
+                      const quizMeta = msg.quiz_id ? quizMetaMap[msg.quiz_id] : null;
+                      const course = quizMeta?.course_id
+                        ? courseById.get(quizMeta.course_id) ?? null
+                        : null;
+                      const courseColor = course
+                        ? getCourseColor(course.code, course.category)
+                        : null;
+                      const reactionMenuOpen = activeReactionMsgId === msg.id;
+
+                      return (
+                        <div
+                          key={msg.id}
+                          className={`flex items-end gap-1.5 ${
+                            isMine ? 'justify-end' : 'justify-start'
+                          }`}
+                        >
+                          {!isMine && (
+                            <UserAvatar
+                              src={activeConversation.friend.avatar_url}
+                              name={activeConversation.friend.full_name}
+                              size="xs"
+                              className="mb-4 shrink-0"
+                            />
+                          )}
+
+                          <div
+                            className={`group relative max-w-[82%] space-y-1 ${
+                              isMine ? 'items-end' : 'items-start'
+                            }`}
+                          >
+                            <div
+                              onClick={() => {
+                                if (!isMine) {
+                                  setActiveReactionMsgId((prev) =>
+                                    prev === msg.id ? null : msg.id,
+                                  );
+                                }
+                              }}
+                              className={`relative rounded-2xl px-3 py-2 text-xs leading-relaxed shadow-2xs ${
+                                isMine
+                                  ? 'rounded-br-sm bg-indigo-600 text-white love:bg-pink-500'
+                                  : 'cursor-pointer rounded-bl-sm bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-100 love:bg-pink-50 love:text-rose-950'
+                              }`}
+                            >
+                              <p>{msgText}</p>
+
+                              {/* Mini Quiz Card */}
+                              {msg.quiz_id && (
+                                <div
+                                  className={`mt-2 rounded-xl border p-2.5 ${
+                                    isMine
+                                      ? 'border-white/20 bg-white/15 text-white'
+                                      : 'border-slate-200 bg-white text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 love:border-pink-200'
+                                  }`}
+                                >
+                                  <div className="mb-1 flex flex-wrap items-center gap-1">
+                                    {course && courseColor && (
+                                      <span
+                                        className={`rounded px-1.5 py-0.2 text-[9px] font-extrabold ${
+                                          isMine
+                                            ? 'bg-white/25 text-white'
+                                            : courseColor.badge
+                                        }`}
+                                      >
+                                        {course.code}
+                                      </span>
+                                    )}
+                                    {quizMeta?.share_code && (
+                                      <span className="text-[9px] font-bold opacity-80">
+                                        #{quizMeta.share_code}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="line-clamp-2 text-[11px] font-extrabold">
+                                    {quizMeta?.title || 'Bộ đề ôn tập'}
+                                  </div>
+                                  {quizMeta && (
+                                    <div className="mt-1 flex items-center gap-2 text-[10px] opacity-85">
+                                      <span>{quizMeta.question_count} câu</span>
+                                      <span>•</span>
+                                      <span className="inline-flex items-center gap-0.5">
+                                        <Clock className="h-2.5 w-2.5" />
+                                        {quizMeta.time_limit_minutes}p
+                                      </span>
+                                    </div>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setOpen(false);
+                                      navigate(`/quiz/${msg.quiz_id}`);
+                                    }}
+                                    className={`mt-2 inline-flex w-full items-center justify-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-extrabold transition ${
+                                      isMine
+                                        ? 'bg-white text-indigo-700 hover:bg-indigo-50 love:text-pink-600'
+                                        : 'bg-indigo-600 text-white hover:bg-indigo-700 love:bg-pink-500 love:hover:bg-pink-600'
+                                    }`}
+                                  >
+                                    Làm bài ngay <ArrowRight className="h-3 w-3" />
+                                  </button>
+                                </div>
+                              )}
+
+                              {/* Reaction Badge */}
+                              {msg.reaction && (
+                                <span
+                                  className={`absolute -bottom-2 ${
+                                    isMine ? 'left-2' : 'right-2'
+                                  } rounded-full border border-slate-200 bg-white px-1.5 py-0.2 text-[11px] leading-tight shadow-xs dark:border-slate-700 dark:bg-slate-900`}
+                                >
+                                  {msg.reaction}
+                                </span>
+                              )}
+                            </div>
+
+                            {/* Quick Reaction Picker on Friend's Message */}
+                            {!isMine && reactionMenuOpen && (
+                              <div className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-1 shadow-md dark:border-slate-700 dark:bg-slate-900">
+                                {REACTIONS.map((emoji) => (
+                                  <button
+                                    key={emoji}
+                                    type="button"
+                                    onClick={() => void handleReact(msg, emoji)}
+                                    className={`rounded-full px-1 text-sm transition hover:scale-125 ${
+                                      msg.reaction === emoji
+                                        ? 'bg-indigo-100 dark:bg-indigo-950'
+                                        : ''
+                                    }`}
+                                  >
+                                    {emoji}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+
+                            <div
+                              className={`flex items-center gap-1 px-1 text-[9px] text-slate-400 ${
+                                isMine ? 'justify-end' : 'justify-start'
+                              }`}
+                            >
+                              <span>{formatShortTime(msg.created_at)}</span>
+                              {!isMine && !msg.reaction && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setActiveReactionMsgId((prev) =>
+                                      prev === msg.id ? null : msg.id,
+                                    )
+                                  }
+                                  className="opacity-0 transition group-hover:opacity-100 hover:text-indigo-500"
+                                >
+                                  • Thả cảm xúc
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                  <div ref={chatEndRef} />
+                </div>
+
+                {/* Bottom Composer + Smart QuizPicker */}
+                <div className="relative border-t border-slate-100 bg-slate-50/70 p-2.5 dark:border-slate-800 dark:bg-slate-950/50 love:border-pink-100 love:bg-pink-50/40">
+                  {/* Smart QuizPicker Drawer */}
+                  {showQuizPicker && (
+                    <div className="mb-2.5 space-y-2 rounded-2xl border border-slate-200 bg-white p-2.5 shadow-lg dark:border-slate-700 dark:bg-slate-900 love:border-pink-200">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="flex items-center gap-1.5 text-[11px] font-extrabold text-slate-800 dark:text-slate-100">
+                          <BookOpen className="h-3.5 w-3.5 text-indigo-500 love:text-pink-500" />
+                          Chọn bộ đề đính kèm
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setShowQuizPicker(false)}
+                          className="rounded p-0.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                        <input
+                          type="text"
+                          value={quizSearch}
+                          onChange={(e) => setQuizSearch(e.target.value)}
+                          placeholder="Tìm tên đề hoặc #mã đề..."
+                          className="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] text-slate-800 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
+                        />
+                        <select
+                          value={quizCourseFilter}
+                          onChange={(e) => setQuizCourseFilter(e.target.value)}
+                          className="w-full rounded-xl border border-slate-200 bg-slate-50 px-2 py-1.5 text-[11px] text-slate-700 outline-none focus:border-indigo-500 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200"
+                        >
+                          <option value="">Tất cả học phần</option>
+                          {courses.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.code} — {c.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="flex flex-wrap gap-1">
+                        {(
+                          [
+                            { id: 'all', label: 'Tất cả' },
+                            { id: 'mine', label: 'Đề tôi tạo' },
+                            { id: 'saved', label: 'Đã lưu' },
+                            { id: 'recent', label: 'Vừa làm' },
+                          ] as const
+                        ).map((g) => (
+                          <button
+                            key={g.id}
+                            type="button"
+                            onClick={() => setQuizGroupFilter(g.id)}
+                            className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold transition ${
+                              quizGroupFilter === g.id
+                                ? 'bg-indigo-600 text-white love:bg-pink-500'
+                                : 'border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300'
+                            }`}
+                          >
+                            {g.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className="max-h-36 space-y-1 overflow-y-auto pr-0.5">
+                        {loadingQuizzes ? (
+                          <div className="flex items-center justify-center gap-1.5 py-4 text-[11px] text-slate-400">
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" /> Đang tải bộ đề...
+                          </div>
+                        ) : filteredPickerQuizzes.length === 0 ? (
+                          <p className="py-3 text-center text-[11px] text-slate-400">
+                            Không có bộ đề nào khớp bộ lọc.
+                          </p>
+                        ) : (
+                          filteredPickerQuizzes.map((q) => {
+                            const c = q.course_id ? courseById.get(q.course_id) : null;
+                            const active = attachedQuizId === q.id;
+                            return (
+                              <button
+                                key={q.id}
+                                type="button"
+                                onClick={() => {
+                                  setAttachedQuizId(q.id);
+                                  setShowQuizPicker(false);
+                                }}
+                                className={`flex w-full items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5 text-left text-[11px] transition ${
+                                  active
+                                    ? 'border-indigo-500 bg-indigo-50 dark:border-indigo-400 dark:bg-indigo-950/60 love:border-pink-400 love:bg-pink-50'
+                                    : 'border-slate-100 bg-slate-50/70 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-950/60 dark:hover:bg-slate-800'
+                                }`}
+                              >
+                                <div className="min-w-0 flex-1">
+                                  <div className="truncate font-bold text-slate-800 dark:text-slate-100">
+                                    {q.title}
+                                  </div>
+                                  <div className="flex items-center gap-1.5 text-[10px] text-slate-400">
+                                    {c && <span>{c.code}</span>}
+                                    {q.share_code && <span>#{q.share_code}</span>}
+                                    <span>• {q.question_count} câu</span>
+                                  </div>
+                                </div>
+                                <span className="shrink-0 text-[10px] font-bold text-indigo-600 dark:text-indigo-400 love:text-pink-600">
+                                  Chọn
+                                </span>
+                              </button>
+                            );
+                          })
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Attached Quiz Preview */}
+                  {attachedQuiz && (
+                    <div className="mb-2 flex items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50/80 px-2.5 py-1.5 text-[11px] dark:border-indigo-800/60 dark:bg-indigo-950/40 love:border-pink-200 love:bg-pink-50">
+                      <div className="min-w-0 flex-1">
+                        <span className="font-extrabold text-indigo-800 dark:text-indigo-200 love:text-pink-800">
+                          📝 {attachedQuiz.title}
+                        </span>
+                        <span className="ml-1.5 text-[10px] text-indigo-600/80 dark:text-indigo-300/80">
+                          ({attachedQuiz.question_count} câu • {attachedQuiz.time_limit_minutes}p)
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setAttachedQuizId(null)}
+                        className="rounded p-0.5 text-indigo-500 hover:bg-indigo-100 dark:hover:bg-indigo-900 love:text-pink-600"
+                        aria-label="Gỡ bộ đề"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  )}
+
+                  {sendError && (
+                    <p className="mb-1.5 rounded-lg bg-rose-50 px-2.5 py-1 text-[11px] font-medium text-rose-600 dark:bg-rose-950/50 dark:text-rose-300">
+                      {sendError}
+                    </p>
+                  )}
+
+                  <form onSubmit={handleSend} className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setShowQuizPicker((v) => !v)}
+                      title="Đính kèm bộ đề"
+                      className={`inline-flex h-9 shrink-0 items-center gap-1 rounded-xl border px-2.5 text-[11px] font-bold transition ${
+                        attachedQuizId || showQuizPicker
+                          ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:border-indigo-400 dark:bg-indigo-950/60 dark:text-indigo-200 love:border-pink-400 love:bg-pink-50 love:text-pink-700'
+                          : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
+                      }`}
+                    >
+                      <Paperclip className="h-3.5 w-3.5" />
+                      <span className="hidden sm:inline">Đề</span>
+                    </button>
+
+                    <select
+                      value={selectedMsgCode}
+                      onChange={(e) => setSelectedMsgCode(Number(e.target.value))}
+                      className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-medium text-slate-800 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                    >
+                      {composerPresetMessages.map((m) => (
+                        <option key={m.code} value={m.code}>
+                          {m.label}
+                        </option>
+                      ))}
+                    </select>
+
+                    <button
+                      type="submit"
+                      disabled={sending}
+                      aria-label="Gửi"
+                      className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-xs transition hover:bg-indigo-700 disabled:opacity-50 love:bg-pink-500 love:hover:bg-pink-600"
+                    >
+                      {sending ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Send className="h-4 w-4" />
+                      )}
+                    </button>
+                  </form>
+                </div>
+              </>
+            ) : (
+              <div className="flex h-full flex-col items-center justify-center p-6 text-center">
+                <MessageCircle className="mb-2 h-8 w-8 text-slate-300 dark:text-slate-700" />
+                <p className="text-xs font-bold text-slate-500 dark:text-slate-400">
+                  Chọn một người bạn ở cột bên trái để bắt đầu trò chuyện
+                </p>
               </div>
             )}
-          </div>
+          </section>
         </div>
       )}
     </div>

@@ -22,6 +22,20 @@ export interface Profile {
   equipped_badge_id?: string | null;
   weekly_goal?: number | null;
   streak_freeze_dates?: string[] | null;
+  study_note_code?: number | null;
+  created_at: string;
+}
+
+export type FriendMessageReaction = '❤️' | '🔥' | '😭' | '👏';
+
+export interface FriendMessage {
+  id: string;
+  sender_id: string;
+  recipient_id: string;
+  msg_code: number;
+  quiz_id: string | null;
+  reaction: FriendMessageReaction | null;
+  is_read: boolean;
   created_at: string;
 }
 
