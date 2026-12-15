@@ -362,10 +362,22 @@ function getProfilePromptSection(
         "- Tạo phương án nhiễu từ các lỗi sai tính toán hoặc tư duy thuật toán thường gặp (sai dấu, thiếu điều kiện biên, nhầm chỉ số/độ phức tạp, sai công thức biến đổi) và giữ cùng định dạng biểu diễn ở cả 4 phương án.",
         ...(isMatrixCourse
           ? [
-              "RÀNG BUỘC MÔN MA TRẬN / ĐẠI SỐ TUYẾN TÍNH — KHÔNG ĐƯỢC SỬ DỤNG MÁY TÍNH CẦM TAY (BẮT BUỘC TUÂN THỦ):",
+              "RÀNG BUỘC MÔN MA TRẬN / ĐẠI SỐ TUYẾN TÍNH (MATH160) — KHÔNG ĐƯỢC SỬ DỤNG MÁY TÍNH CẦM TAY (BẮT BUỘC TUÂN THỦ):",
               "- Thi KHÔNG ĐƯỢC SỬ DỤNG MÁY TÍNH CẦM TAY: mọi câu tính toán (định thức, ma trận nghịch đảo, hạng ma trận, nhân/lũy thừa ma trận, hệ phương trình tuyến tính, trị riêng/vectơ riêng, số phức...) BẮT BUỘC phải tính được bằng tay gọn nhẹ trong 1–2 phút.",
               "- Ưu tiên số nguyên nhỏ (chủ yếu từ -3 đến 3), bố trí nhiều số 0, 1, -1, ma trận tam giác, đối xứng hoặc có quy luật đặc biệt; chọn det(A) đẹp (như ±1, ±2, ±3) để nghịch đảo/nghiệm không ra phân số cồng kềnh; đa thức đặc trưng có nghiệm nguyên đẹp; số phức dùng góc lượng giác chuẩn (π/6, π/4, π/3, π/2...).",
               "- TUYỆT ĐỐI TRÁNH ra ma trận 3×3, 4×4 toàn số lớn/lẻ lộn xộn hoặc phép tính số học phức tạp phải dùng máy tính cầm tay.",
+              "- ĐA DẠNG 5 KỸ THUẬT RA ĐỀ TRẮC NGHIỆM TOÁN CAO CẤP HNUE:",
+              `  1) Nhận diện mệnh đề / Đếm số mệnh đề đúng: Kiểm tra bản chất lý thuyết hoặc cho 3–4 mệnh đề rồi hỏi "Có bao nhiêu mệnh đề đúng?" (bẫy bỏ sót điều kiện ma trận vuông, $${bs}det(A) ${bs}neq 0$, hoặc đánh đồng giao hoán $AB = BA$).`,
+              "  2) Tính tay nhanh: Định thức, hạng, vết (trace), phần tử của $A^{-1}$, tích ma trận, nghiệm hệ.",
+              "  3) Biện luận tham số: Tìm $m$ để khả nghịch, hạng bằng $r$, hệ có nghiệm duy nhất/vô nghiệm/vô số nghiệm/không tầm thường, hoặc chéo hóa được (bẫy đáp án thỏa điều kiện cần nhưng thiếu điều kiện đủ như số chiều không gian riêng).",
+              `  4) Khái quát hóa & Lũy thừa cao: Ma trận cấp $n ${bs}times n$, $A^{2026}$, định thức quy nạp/Vandermonde (bẫy $n-1$ vs $n+1$, dấu $(-1)^n$ vs $(-1)^{n(n-1)/2}$).`,
+              `  5) Suy luận ngược từ đẳng thức ma trận: Cho $A^2 - 3A + 2I = O$ rồi hỏi $A^{-1}$, $${bs}det(A+I)$ hoặc giá trị riêng (bẫy chia trực tiếp cho ma trận hoặc suy từ $A^2=A$ ra $A=I,O$ mà quên trường hợp suy biến).`,
+              "- BẪY KINH ĐIỂN THEO 6 CHƯƠNG MATH160 (TÍCH HỢP VÀO PHƯƠNG ÁN NHIỄU):",
+              `  * Ánh xạ & Phép thế: Ngược thứ tự $g ${bs}circ f$, nhân phép thế từ trái sang phải, đếm thiếu nghịch thế làm sai dấu $${bs}text{sgn}(${bs}sigma)$.`,
+              `  * Ma trận, Định thức & Nghịch đảo: Nhầm vị trí nhân $AX = B ${bs}Rightarrow X = BA^{-1}$, nhầm $(AB)^T = A^T B^T$, quên $k^n$ trong $${bs}det(kA) = k^n ${bs}det(A)$, quên chuyển vị $A_{ji}$ khi lấy phần tử $(i,j)$ của $A^{-1}$.`,
+              `  * Hạng & Hệ PTTT: Nhầm $r(AB) ${bs}le ${bs}min${bs}{r(A), r(B)${bs}}$ thành dấu bằng; tưởng $${bs}det(A) = 0$ luôn vô nghiệm thay vì có thể vô số nghiệm.`,
+              `  * Trị riêng, VTR & Chéo hóa: Chọn $${bs}vec{0}$ làm VTR, xếp lệch thứ tự cột $P$ và $D$, nhầm $D = P^{-1}AP$ với $PAP^{-1}$.`,
+              "- CẤU TRÚC 4 PHƯƠNG ÁN NHIỄU ĐẶC TRƯNG: Ưu tiên dùng bộ đối xứng 2 cặp cho câu tham số (VD: `m = 1`, `m = -1`, `m ≠ 1`, `m ≠ -1`) hoặc bộ lũy tiến theo bước giải (kết quả trung gian / quên đổi dấu hoặc chuyển vị / đáp án đúng / sai dấu).",
               "- Trong trường \"explanation\", trình bày ngắn gọn mẹo biến đổi / cách tính tay nhanh (như khai triển theo dòng/cột nhiều số 0, biến đổi sơ cấp, tính chất định thức...).",
             ]
           : []),
