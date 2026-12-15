@@ -613,19 +613,31 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [activeConversation?.thread.length, open, selectedFriendId, mobileView]);
 
-  // Close popup when clicking outside
+  // Close popup on Escape or clicking outside
   useEffect(() => {
     if (!open) return;
+    const closeAll = () => {
+      setOpen(false);
+      setShowQuizPicker(false);
+      setShowNotePicker(false);
+      setActiveReactionMsgId(null);
+    };
     const onOutside = (e: MouseEvent) => {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpen(false);
-        setShowQuizPicker(false);
-        setShowNotePicker(false);
-        setActiveReactionMsgId(null);
+        closeAll();
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        closeAll();
       }
     };
     document.addEventListener('mousedown', onOutside);
-    return () => document.removeEventListener('mousedown', onOutside);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onOutside);
+      document.removeEventListener('keydown', onKeyDown);
+    };
   }, [open]);
 
   const filteredConversations = useMemo(() => {
@@ -792,15 +804,26 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
         )}
       </button>
 
-      {/* Instagram Direct Style Popup */}
+      {/* Instagram Direct Style Modal */}
       {open && (
-        <div className="fixed bottom-36 left-4 z-50 flex h-[min(78vh,560px)] w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl md:w-[min(calc(100vw-3rem),720px)] md:flex-row xl:bottom-20 xl:left-6 dark:border-slate-800 dark:bg-slate-900 love:border-pink-200 love:bg-[#fffbfc]">
-          {/* LEFT COLUMN: Conversation List + IG Notes */}
-          <aside
-            className={`flex h-full flex-col border-slate-100 md:w-[270px] md:shrink-0 md:border-r dark:border-slate-800 love:border-pink-100 ${
-              mobileView === 'chat' ? 'hidden md:flex' : 'flex w-full'
-            }`}
-          >
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setOpen(false);
+              setShowQuizPicker(false);
+              setShowNotePicker(false);
+              setActiveReactionMsgId(null);
+            }
+          }}
+          className="fixed inset-0 z-50 flex items-end justify-center p-3 pb-24 sm:p-4 md:items-center md:bg-slate-950/60 md:backdrop-blur-sm"
+        >
+          <div className="flex h-[min(78vh,560px)] w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-3xl border border-slate-300 bg-white shadow-[0_24px_70px_-12px_rgba(15,23,42,0.45)] ring-1 ring-slate-900/10 md:h-[min(86vh,680px)] md:w-[min(calc(100vw-3rem),920px)] md:flex-row dark:border-indigo-400/30 dark:bg-slate-900 dark:ring-white/15 dark:shadow-[0_24px_80px_-12px_rgba(0,0,0,0.85)] love:border-pink-300 love:bg-[#fffbfc] love:ring-pink-400/20">
+            {/* LEFT COLUMN: Conversation List + IG Notes */}
+            <aside
+              className={`flex h-full flex-col border-slate-200 bg-slate-50/90 md:w-[330px] md:shrink-0 md:border-r dark:border-slate-800 dark:bg-slate-950/75 love:border-pink-200/80 love:bg-pink-50/50 ${
+                mobileView === 'chat' ? 'hidden md:flex' : 'flex w-full'
+              }`}
+            >
             {/* Left Header */}
             <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3 dark:border-slate-800 love:border-pink-100">
               <div className="flex items-center gap-2">
@@ -835,7 +858,7 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
 
             {/* Horizontal IG Notes Strip */}
             <div className="relative border-b border-slate-100 px-3 py-2 dark:border-slate-800 love:border-pink-100">
-              <div className="flex items-end gap-3 overflow-x-auto pt-4 pb-1">
+              <div className="flex items-end gap-3 overflow-x-auto pt-4 pb-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
                 {/* My IG Note */}
                 <button
                   type="button"
@@ -1012,7 +1035,7 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
 
           {/* RIGHT COLUMN: 1-1 Chat View */}
           <section
-            className={`flex h-full min-w-0 flex-1 flex-col ${
+            className={`flex h-full min-w-0 flex-1 flex-col bg-white dark:bg-slate-900 love:bg-[#fffbfc] ${
               mobileView === 'list' ? 'hidden md:flex' : 'flex w-full'
             }`}
           >
@@ -1438,6 +1461,7 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
               </div>
             )}
           </section>
+          </div>
         </div>
       )}
     </div>
