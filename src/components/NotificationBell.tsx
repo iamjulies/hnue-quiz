@@ -1,8 +1,24 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Bell, BookOpen, CheckCheck, Send, Sparkles, Trophy, UserPlus, X } from 'lucide-react';
+import {
+  Bell,
+  BellRing,
+  BookOpen,
+  CheckCheck,
+  Send,
+  Sparkles,
+  Trophy,
+  UserPlus,
+  X,
+} from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useQuizSession } from '../lib/quizSession';
+import {
+  getBrowserNotificationPermission,
+  playNotificationChime,
+  requestBrowserNotificationPermission,
+  showBrowserNotification,
+} from '../lib/notifyAlert';
 import {
   getPresetMessageLabel,
   usePresetMessages,
@@ -118,6 +134,9 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(false);
   const [toastItem, setToastItem] = useState<NotificationItem | null>(null);
+  const [notifPermission, setNotifPermission] = useState<NotificationPermission | 'unsupported'>(() =>
+    getBrowserNotificationPermission(),
+  );
   const containerRef = useRef<HTMLDivElement | null>(null);
   const isExamFocusRef = useRef(isExamFocus);
   const knownNotificationIdsRef = useRef<Set<string>>(new Set());
@@ -221,8 +240,32 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
             setUnreadCount((prev) => prev + 1);
           }
 
-          if (!isExamFocusRef.current) {
+          if (!isExamFocusRef.current && enriched.type !== 'friend_ping') {
             setToastItem(enriched);
+            playNotificationChime();
+            const { actorName, quizTitle } = getNotificationDisplayInfo(enriched);
+            let body = `vừa chia sẻ đề công khai mới: ${quizTitle}`;
+            if (enriched.type === 'new_follower') {
+              body = enriched.metadata?.is_mutual
+                ? 'vừa theo dõi lại bạn — hai bạn đã là bạn bè'
+                : 'vừa bắt đầu theo dõi bạn';
+            } else if (enriched.type === 'mutual_attempt') {
+              body = `vừa hoàn thành đề ${quizTitle}`;
+            }
+            showBrowserNotification({
+              title: `${actorName} • HNUE Quiz`,
+              body,
+              tag: `notif-${enriched.id}`,
+              onClick: () => {
+                if (enriched.type === 'new_follower' && enriched.actor_id) {
+                  navigate(`/user/${enriched.actor_id}`);
+                } else if (enriched.quiz_id) {
+                  navigate(`/quiz/${enriched.quiz_id}`);
+                } else if (enriched.actor_id) {
+                  navigate(`/user/${enriched.actor_id}`);
+                }
+              },
+            });
           }
         },
       )
@@ -358,6 +401,25 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
             )}
           </div>
 
+          {notifPermission === 'default' && (
+            <button
+              type="button"
+              onClick={async () => {
+                const res = await requestBrowserNotificationPermission();
+                setNotifPermission(res);
+              }}
+              className="flex w-full items-center justify-between gap-2 border-b border-indigo-100 bg-indigo-50/80 px-4 py-2 text-left text-[11px] font-semibold text-indigo-800 transition hover:bg-indigo-100/80 dark:border-indigo-900/50 dark:bg-indigo-950/40 dark:text-indigo-200 dark:hover:bg-indigo-950/70"
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <BellRing className="h-3.5 w-3.5 shrink-0 text-indigo-600 dark:text-indigo-400" />
+                Bật thông báo đẩy để không bỏ lỡ tin nhắn từ bạn bè
+              </span>
+              <span className="shrink-0 rounded-md bg-indigo-600 px-2 py-0.5 text-[10px] font-bold text-white">
+                Bật
+              </span>
+            </button>
+          )}
+
           <div className="max-h-96 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
             {loading && items.length === 0 ? (
               <div className="space-y-2 p-4">
@@ -469,7 +531,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
                 void handleItemClick(target);
               }
             }}
-            className="fixed bottom-20 left-4 z-50 w-[min(calc(100vw-2rem),360px)] cursor-pointer rounded-2xl border border-slate-200 bg-white p-3.5 text-left shadow-2xl ring-1 ring-slate-900/5 transition hover:border-indigo-300 hover:bg-slate-50/90 xl:bottom-4 print:hidden dark:border-slate-700 dark:bg-slate-900 dark:ring-white/10 dark:hover:border-indigo-700 dark:hover:bg-slate-800/90"
+            className="fixed top-16 right-4 z-50 w-[min(calc(100vw-2rem),360px)] cursor-pointer rounded-2xl border border-slate-200 bg-white p-3.5 text-left shadow-2xl ring-1 ring-slate-900/5 transition-all duration-200 hover:border-indigo-300 hover:bg-slate-50/90 print:hidden dark:border-slate-700 dark:bg-slate-900 dark:ring-white/10 dark:hover:border-indigo-700 dark:hover:bg-slate-800/90"
           >
             <div className="mb-2 flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-indigo-600 dark:text-indigo-400">

@@ -20,6 +20,7 @@ import { COURSES_CACHE_KEY, fetchAllCourses, filterVisibleCourses } from '../lib
 import { getCourseColor } from '../lib/courseColors';
 import { getCached, loadSWR } from '../lib/cache';
 import { getPresetMessageLabel, sendFriendPing, usePresetMessages } from '../lib/presetMessages';
+import { playNotificationChime, showBrowserNotification } from '../lib/notifyAlert';
 import { supabase } from '../lib/supabase';
 import type {
   Course,
@@ -161,11 +162,57 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
 
   // Reaction menu open on a friend's message id
   const [activeReactionMsgId, setActiveReactionMsgId] = useState<string | null>(null);
+  const [chatToast, setChatToast] = useState<{
+    id: string;
+    senderId: string;
+    senderName: string;
+    senderAvatar: string;
+    msgText: string;
+    quizTitle?: string | null;
+  } | null>(null);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
 
   const shouldHide = !user || isExamFocus || pathname.startsWith('/quiz');
+
+  const openRef = useRef(open);
+  const mobileViewRef = useRef(mobileView);
+  const selectedFriendIdRef = useRef(selectedFriendId);
+  const friendsRef = useRef(friends);
+  const presetMessagesRef = useRef(presetMessages);
+  const quizMetaMapRef = useRef(quizMetaMap);
+  const shouldHideRef = useRef(shouldHide);
+
+  useEffect(() => {
+    openRef.current = open;
+    if (open) setChatToast(null);
+  }, [open]);
+  useEffect(() => {
+    mobileViewRef.current = mobileView;
+  }, [mobileView]);
+  useEffect(() => {
+    selectedFriendIdRef.current = selectedFriendId;
+  }, [selectedFriendId]);
+  useEffect(() => {
+    friendsRef.current = friends;
+  }, [friends]);
+  useEffect(() => {
+    presetMessagesRef.current = presetMessages;
+  }, [presetMessages]);
+  useEffect(() => {
+    quizMetaMapRef.current = quizMetaMap;
+  }, [quizMetaMap]);
+  useEffect(() => {
+    shouldHideRef.current = shouldHide;
+    if (shouldHide) setChatToast(null);
+  }, [shouldHide]);
+
+  useEffect(() => {
+    if (!chatToast) return;
+    const timer = window.setTimeout(() => setChatToast(null), 6000);
+    return () => window.clearTimeout(timer);
+  }, [chatToast]);
 
   const courseById = useMemo(() => {
     const map = new Map<string, Course>();
@@ -283,6 +330,74 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
             });
             if (row.quiz_id) {
               void fetchQuizMetaByIds([row.quiz_id]);
+            }
+
+            if (row.sender_id !== user.id && row.recipient_id === user.id && !shouldHideRef.current) {
+              const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 768;
+              const isViewingThisThread =
+                openRef.current &&
+                selectedFriendIdRef.current === row.sender_id &&
+                (isDesktop || mobileViewRef.current === 'chat');
+
+              if (!isViewingThisThread) {
+                playNotificationChime();
+                const msgText = getPresetMessageLabel(row.msg_code, presetMessagesRef.current);
+
+                void (async () => {
+                  let sender = friendsRef.current.find((f) => f.id === row.sender_id);
+                  if (!sender) {
+                    const { data: prof } = await supabase
+                      .from('profiles')
+                      .select('id, full_name, avatar_url')
+                      .eq('id', row.sender_id)
+                      .maybeSingle();
+                    if (prof && active) {
+                      sender = {
+                        id: prof.id,
+                        full_name: prof.full_name || 'Bạn bè',
+                        avatar_url: prof.avatar_url || '',
+                      };
+                    }
+                  }
+
+                  let quizTitle: string | null = row.quiz_id
+                    ? quizMetaMapRef.current[row.quiz_id]?.title ?? null
+                    : null;
+                  if (row.quiz_id && !quizTitle) {
+                    const { data: qData } = await supabase
+                      .from('quizzes')
+                      .select('title')
+                      .eq('id', row.quiz_id)
+                      .maybeSingle();
+                    if (qData?.title) quizTitle = qData.title;
+                  }
+
+                  if (!active || shouldHideRef.current) return;
+                  const senderName = sender?.full_name || 'Một người bạn';
+                  const senderAvatar = sender?.avatar_url || '';
+
+                  showBrowserNotification({
+                    title: `${senderName} • Direct Ôn Thi`,
+                    body: quizTitle ? `${msgText} — 📝 ${quizTitle}` : msgText,
+                    tag: `dm-${row.sender_id}`,
+                    onClick: () => {
+                      setChatToast(null);
+                      setOpen(true);
+                      setSelectedFriendId(row.sender_id);
+                      setMobileView('chat');
+                    },
+                  });
+
+                  setChatToast({
+                    id: row.id,
+                    senderId: row.sender_id,
+                    senderName,
+                    senderAvatar,
+                    msgText,
+                    quizTitle,
+                  });
+                })();
+              }
             }
           } else if (payload.eventType === 'UPDATE') {
             const row = payload.new as FriendMessage;
@@ -597,6 +712,67 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
 
   return (
     <div ref={containerRef} className="print:hidden">
+      {/* Floating Incoming DM Toast above bubble */}
+      {!open && chatToast && (
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => {
+            const targetSender = chatToast.senderId;
+            setChatToast(null);
+            setOpen(true);
+            setSelectedFriendId(targetSender);
+            setMobileView('chat');
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              const targetSender = chatToast.senderId;
+              setChatToast(null);
+              setOpen(true);
+              setSelectedFriendId(targetSender);
+              setMobileView('chat');
+            }
+          }}
+          className="fixed bottom-34 left-4 z-50 w-[min(calc(100vw-2rem),320px)] cursor-pointer rounded-2xl border border-slate-200 bg-white p-3 text-left shadow-2xl ring-1 ring-slate-900/5 transition-all duration-200 hover:border-indigo-300 xl:bottom-20 xl:left-6 dark:border-slate-700 dark:bg-slate-900 dark:ring-white/10 love:border-pink-200 love:bg-[#fffbfc]"
+        >
+          <div className="flex items-start gap-2.5">
+            <UserAvatar
+              src={chatToast.senderAvatar}
+              name={chatToast.senderName}
+              size="sm"
+              className="shrink-0"
+            />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center justify-between gap-1">
+                <span className="truncate text-xs font-extrabold text-slate-900 dark:text-white">
+                  {chatToast.senderName}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Đóng"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setChatToast(null);
+                  }}
+                  className="rounded p-0.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+              <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-slate-700 dark:text-slate-300">
+                “{chatToast.msgText}”
+              </p>
+              {chatToast.quizTitle && (
+                <p className="mt-1 truncate text-[10px] font-bold text-indigo-600 dark:text-indigo-400 love:text-pink-600">
+                  📝 {chatToast.quizTitle}
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Floating Chat Bubble */}
       <button
         type="button"

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
+  Bell,
   Check,
   CheckCircle2,
   ExternalLink,
@@ -19,9 +20,19 @@ import {
   Trash2,
   Upload,
   User,
+  Volume2,
   X,
   ZoomIn,
 } from 'lucide-react';
+import {
+  getBrowserNotificationPermission,
+  isBrowserPushEnabled,
+  isNotifySoundEnabled,
+  playNotificationChime,
+  requestBrowserNotificationPermission,
+  setBrowserPushEnabled,
+  setNotifySoundEnabled,
+} from '../lib/notifyAlert';
 import {
   getPersonalGeminiKey,
   isLikelyValidGeminiKey,
@@ -75,6 +86,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [loveLockHint, setLoveLockHint] = useState(false);
+  const [notifySound, setNotifySound] = useState<boolean>(() => isNotifySoundEnabled());
+  const [pushEnabled, setPushEnabled] = useState<boolean>(
+    () => isBrowserPushEnabled() && getBrowserNotificationPermission() === 'granted',
+  );
+  const [pushPermission, setPushPermission] = useState<NotificationPermission | 'unsupported'>(() =>
+    getBrowserNotificationPermission(),
+  );
 
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const dragOriginRef = useRef<{
@@ -104,6 +122,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
       setAvatarUrl(profile?.avatar_url || '');
       setAvatarError(null);
       setMessage(null);
+      const perm = getBrowserNotificationPermission();
+      setPushPermission(perm);
+      setNotifySound(isNotifySoundEnabled());
+      setPushEnabled(isBrowserPushEnabled() && perm === 'granted');
     } else {
       closeCropper();
     }
@@ -623,6 +645,92 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
                 </Link>
               </div>
             )}
+          </div>
+
+          <div className="space-y-2.5 rounded-xl border border-slate-200/80 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-950/40">
+            <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+              <Bell className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+              Thông báo &amp; Âm thanh
+            </div>
+
+            <div className="flex items-center justify-between gap-3 pt-1">
+              <div className="flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300">
+                <Volume2 className="h-4 w-4 text-slate-400" />
+                <span>Âm thanh thông báo (“ting!”)</span>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={notifySound}
+                onClick={() => {
+                  const next = !notifySound;
+                  setNotifySound(next);
+                  setNotifySoundEnabled(next);
+                  if (next) playNotificationChime();
+                }}
+                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                  notifySound ? 'bg-indigo-600' : 'bg-slate-300 dark:bg-slate-700'
+                }`}
+              >
+                <span
+                  className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${
+                    notifySound ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300">
+                  <Bell className="h-4 w-4 text-slate-400" />
+                  <span>Thông báo đẩy trên thiết bị</span>
+                </div>
+                {pushPermission === 'denied' && (
+                  <p className="mt-0.5 text-[11px] text-rose-500">
+                    Trình duyệt đang chặn quyền thông báo. Hãy bật lại trong cài đặt trang web.
+                  </p>
+                )}
+                {pushPermission === 'unsupported' && (
+                  <p className="mt-0.5 text-[11px] text-slate-400">
+                    Trình duyệt hiện tại không hỗ trợ Web Notification.
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={pushEnabled}
+                disabled={pushPermission === 'denied' || pushPermission === 'unsupported'}
+                onClick={async () => {
+                  if (pushEnabled) {
+                    setPushEnabled(false);
+                    setBrowserPushEnabled(false);
+                    return;
+                  }
+                  const perm =
+                    pushPermission === 'granted'
+                      ? 'granted'
+                      : await requestBrowserNotificationPermission();
+                  setPushPermission(perm);
+                  if (perm === 'granted') {
+                    setPushEnabled(true);
+                    setBrowserPushEnabled(true);
+                  } else {
+                    setPushEnabled(false);
+                  }
+                }}
+                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                  pushEnabled ? 'bg-indigo-600' : 'bg-slate-300 dark:bg-slate-700'
+                }`}
+              >
+                <span
+                  className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${
+                    pushEnabled ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </div>
           </div>
 
           <div className="space-y-2.5 rounded-xl border border-indigo-200/70 bg-indigo-50/50 p-4 dark:border-indigo-900/50 dark:bg-indigo-950/20">
