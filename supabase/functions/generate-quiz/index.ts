@@ -383,10 +383,16 @@ function getProfilePromptSection(
     }
     case "politics_law":
       return [
-        "ĐẶC THÙ LÝ LUẬN CHÍNH TRỊ / PHÁP LUẬT / GDQP (BẮT BUỘC):",
-        "- Dùng văn phong tiếng Việt học thuật chuẩn giáo trình; bám sát chính xác khái niệm, phạm trù, quy luật, điều luật hoặc mốc sự kiện lịch sử, không suy diễn ngoài tài liệu.",
-        "- Dùng tình huống thực tiễn/xã hội mới gắn với hệ thống lý luận chuẩn (không chủ quan cảm tính); phần dẫn cô đọng không dài dòng loãng ý, tránh hỏi học vẹt kiểu \"Theo tác giả X...\", tuyệt đối tránh phủ định kép.",
-        "- Đảm bảo 4 phương án có ranh giới khái niệm rõ ràng, xây dựng từ các phạm trù, chức năng hoặc giai đoạn lịch sử dễ nhầm lẫn nhưng minh bạch; không lạm dụng LaTeX không cần thiết.",
+        "ĐẶC THÙ TRIẾT HỌC / LÝ LUẬN CHÍNH TRỊ / PHÁP LUẬT / GDQP BẬC ĐẠI HỌC (BẮT BUỘC):",
+        "- Dùng văn phong tiếng Việt học thuật chuẩn giáo trình; bám sát chính xác khái niệm, phạm trù, quy luật, điều luật hoặc mốc sự kiện lịch sử, phần dẫn cô đọng không dài dòng loãng ý, không lạm dụng LaTeX không cần thiết.",
+        "- ĐA DẠNG CẤU TRÚC CÂU HỎI: Kết hợp linh hoạt giữa: (1) Hoàn thiện mệnh đề / luận điểm kinh điển; (2) Xác định phát biểu đúng hoặc \"chưa chuẩn xác\" (tuyệt đối KHÔNG dùng phủ định kép); (3) Sắp xếp thứ tự / tiến trình nhận thức hoặc phát triển (VD: trực quan sinh động -> tư duy trừu tượng -> thực tiễn); (4) Phân tích tình huống thực tiễn mới (học tập, công nghệ, quản lý, câu trích dẫn đời sống/báo chí) để xác định quy luật, nguyên lý hoặc cặp phạm trù chi phối (đặc biệt cho câu mức Vận dụng / Khó).",
+        "- TRÁNH HỌC VẸT & CHỐNG PHƯƠNG ÁN GỘP: Tránh hỏi học vẹt kiểu \"Theo tác giả X ở trang Y...\", tuyệt đối KHÔNG dùng phương án \"Tất cả đều đúng\", \"Cả A và B\", đảm bảo 4 phương án có ranh giới khái niệm rõ ràng.",
+        "- KỸ THUẬT TẠO PHƯƠNG ÁN NHIỄU (DISTRACTORS) SẮC BÉN:",
+        "  * Đánh tráo thuật ngữ gần nghĩa/dễ nhầm (thế giới quan ↔ phương pháp luận, tồn tại xã hội ↔ ý thức xã hội, điều kiện ↔ nguyên nhân, cái chung ↔ cái tất nhiên);",
+        "  * Đảo ngược vế quan hệ nhân–quả hoặc quan hệ vật chất–ý thức;",
+        "  * Dùng đúng hệ từ khóa học thuật (biện chứng, khách quan, thực tiễn, vận động) nhưng ghép sai logic quan hệ;",
+        "  * Dùng góc nhìn khoa học thường thức/vật lý hẹp để bẫy tư duy phạm trù triết học khái quát (VD: đồng nhất vật chất với vật thể cụ thể hay vận động với di chuyển cơ học);",
+        "  * Bóp méo phạm vi áp dụng một cách tinh tế nhưng vẫn tránh lạm dụng các từ tuyệt đối lộ liễu (luôn luôn, tất cả, duy nhất) để chống đoán mò.",
       ];
     case "pedagogy_psych":
       return [
