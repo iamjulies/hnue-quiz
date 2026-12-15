@@ -1,0 +1,106 @@
+import { useEffect, useState } from 'react';
+import { getCached, loadSWR } from './cache';
+import { supabase } from './supabase';
+
+export type PresetMessageCategory = 'quiz' | 'quick';
+
+export interface PresetMessageItem {
+  code: number;
+  label: string;
+  category: PresetMessageCategory;
+  sort_order: number;
+}
+
+export const PRESET_MESSAGES_CACHE_KEY = 'preset_messages:active:v1';
+const PRESET_MESSAGES_TTL_MS = 10 * 60 * 1000; // 10 phút
+
+export const DEFAULT_PRESET_MESSAGES: PresetMessageItem[] = [
+  { code: 1, label: 'Thách bạn vượt qua điểm số của mình ở đề này!', category: 'quiz', sort_order: 1 },
+  { code: 2, label: 'Đề này hay lắm, vào làm thử xem!', category: 'quiz', sort_order: 2 },
+  { code: 3, label: 'Cùng cày đề này để ôn thi nhé!', category: 'quiz', sort_order: 3 },
+  { code: 4, label: 'Mình vừa làm xong đề này, tới lượt bạn đó!', category: 'quiz', sort_order: 4 },
+  { code: 5, label: 'Đề này hơi khó, thử sức xem bạn được mấy điểm?', category: 'quiz', sort_order: 5 },
+  { code: 6, label: 'Đang rủ bạn vào ôn thi cùng nè!', category: 'quick', sort_order: 6 },
+  { code: 7, label: 'Hôm nay đã giữ chuỗi Streak chưa? Vào làm 1 đề thôi!', category: 'quick', sort_order: 7 },
+  { code: 8, label: 'Chúc bạn ôn thi thật tốt và đạt điểm cao nhé!', category: 'quick', sort_order: 8 },
+];
+
+export async function fetchPresetMessages(
+  onUpdate?: (messages: PresetMessageItem[]) => void,
+): Promise<PresetMessageItem[]> {
+  const cached = getCached<PresetMessageItem[]>(PRESET_MESSAGES_CACHE_KEY);
+  if (cached?.data && cached.data.length > 0 && onUpdate) {
+    onUpdate(cached.data);
+  }
+
+  try {
+    const res = await loadSWR<PresetMessageItem[]>(
+      PRESET_MESSAGES_CACHE_KEY,
+      async () => {
+        const { data, error } = await supabase
+          .from('preset_messages')
+          .select('code, label, category, sort_order')
+          .eq('is_active', true)
+          .order('sort_order', { ascending: true })
+          .order('code', { ascending: true });
+        if (error) throw error;
+        const rows = (data as PresetMessageItem[]) ?? [];
+        return rows.length > 0 ? rows : DEFAULT_PRESET_MESSAGES;
+      },
+      (fresh) => {
+        if (fresh.length > 0) onUpdate?.(fresh);
+      },
+      { ttlMs: PRESET_MESSAGES_TTL_MS },
+    );
+    return res && res.length > 0 ? res : DEFAULT_PRESET_MESSAGES;
+  } catch {
+    return cached?.data && cached.data.length > 0 ? cached.data : DEFAULT_PRESET_MESSAGES;
+  }
+}
+
+export function usePresetMessages(): PresetMessageItem[] {
+  const [messages, setMessages] = useState<PresetMessageItem[]>(() => {
+    const cached = getCached<PresetMessageItem[]>(PRESET_MESSAGES_CACHE_KEY);
+    return cached?.data && cached.data.length > 0 ? cached.data : DEFAULT_PRESET_MESSAGES;
+  });
+
+  useEffect(() => {
+    let active = true;
+    void fetchPresetMessages((next) => {
+      if (active) setMessages(next);
+    }).then((next) => {
+      if (active) setMessages(next);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  return messages;
+}
+
+export function getPresetMessageLabel(
+  code?: number | null,
+  messages: PresetMessageItem[] = DEFAULT_PRESET_MESSAGES,
+): string {
+  if (typeof code !== 'number' || !Number.isFinite(code)) {
+    return 'vừa gửi cho bạn một lời nhắc ôn thi!';
+  }
+  const found =
+    messages.find((m) => m.code === code) ??
+    DEFAULT_PRESET_MESSAGES.find((m) => m.code === code);
+  return found ? found.label : `vừa gửi lời nhắn (#${code})!`;
+}
+
+export async function sendFriendPing(params: {
+  targetUserId: string;
+  msgCode: number;
+  quizId?: string | null;
+}): Promise<void> {
+  const { error } = await supabase.rpc('send_friend_ping', {
+    p_target_user_id: params.targetUserId,
+    p_msg_code: params.msgCode,
+    p_quiz_id: params.quizId ?? null,
+  });
+  if (error) throw error;
+}

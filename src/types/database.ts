@@ -170,7 +170,7 @@ export interface QuestionReport {
   reporter?: Pick<Profile, 'id' | 'full_name' | 'student_class'> | null;
 }
 
-export type NotificationType = 'mutual_attempt' | 'new_quiz' | 'new_follower';
+export type NotificationType = 'mutual_attempt' | 'new_quiz' | 'new_follower' | 'friend_ping';
 
 export interface NotificationMetadata {
   quiz_title?: string;
@@ -180,6 +180,7 @@ export interface NotificationMetadata {
   mode?: QuizMode;
   share_code?: string;
   is_mutual?: boolean;
+  msg_code?: number;
 }
 
 export interface NotificationItem {

@@ -1,8 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Bell, BookOpen, CheckCheck, Sparkles, Trophy, UserPlus, X } from 'lucide-react';
+import { Bell, BookOpen, CheckCheck, Send, Sparkles, Trophy, UserPlus, X } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useQuizSession } from '../lib/quizSession';
+import {
+  getPresetMessageLabel,
+  usePresetMessages,
+  type PresetMessageItem,
+} from '../lib/presetMessages';
 import type { NotificationItem } from '../types/database';
 import { UserAvatar } from './UserAvatar';
 
@@ -37,7 +42,9 @@ function renderNotificationTypeBadge(type: NotificationItem['type']) {
       ? 'bg-amber-500 text-white'
       : type === 'new_follower'
         ? 'bg-sky-500 text-white'
-        : 'bg-emerald-500 text-white';
+        : type === 'friend_ping'
+          ? 'bg-pink-500 text-white'
+          : 'bg-emerald-500 text-white';
 
   return (
     <span
@@ -47,6 +54,8 @@ function renderNotificationTypeBadge(type: NotificationItem['type']) {
         <Trophy className="h-2.5 w-2.5" />
       ) : type === 'new_follower' ? (
         <UserPlus className="h-2.5 w-2.5" />
+      ) : type === 'friend_ping' ? (
+        <Send className="h-2.5 w-2.5" />
       ) : (
         <BookOpen className="h-2.5 w-2.5" />
       )}
@@ -54,7 +63,10 @@ function renderNotificationTypeBadge(type: NotificationItem['type']) {
   );
 }
 
-function renderNotificationMessage(item: NotificationItem) {
+function renderNotificationMessage(
+  item: NotificationItem,
+  presetMessages: PresetMessageItem[],
+) {
   const { actorName, quizTitle } = getNotificationDisplayInfo(item);
 
   if (item.type === 'new_follower') {
@@ -64,6 +76,25 @@ function renderNotificationMessage(item: NotificationItem) {
         {item.metadata?.is_mutual
           ? 'vừa theo dõi lại bạn — hai bạn đã là bạn bè'
           : 'vừa bắt đầu theo dõi bạn'}
+      </>
+    );
+  }
+
+  if (item.type === 'friend_ping') {
+    const pingText = getPresetMessageLabel(item.metadata?.msg_code, presetMessages);
+    return (
+      <>
+        <strong className="font-bold text-slate-900 dark:text-white">{actorName}</strong>:{' '}
+        <span>“{pingText}”</span>
+        {item.quiz_id && (
+          <>
+            {' '}
+            —{' '}
+            <strong className="font-semibold text-indigo-700 dark:text-indigo-300">
+              {quizTitle}
+            </strong>
+          </>
+        )}
       </>
     );
   }
@@ -81,6 +112,7 @@ function renderNotificationMessage(item: NotificationItem) {
 
 export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) => {
   const { isExamFocus } = useQuizSession();
+  const presetMessages = usePresetMessages();
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -372,7 +404,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
 
                     <div className="min-w-0 flex-1">
                       <p className="text-xs leading-relaxed text-slate-700 dark:text-slate-200">
-                        {renderNotificationMessage(item)}
+                        {renderNotificationMessage(item, presetMessages)}
                       </p>
 
                       <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-slate-400 dark:text-slate-500">
@@ -465,7 +497,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
 
               <div className="min-w-0 flex-1">
                 <p className="line-clamp-3 text-xs leading-relaxed text-slate-700 dark:text-slate-200">
-                  {renderNotificationMessage(toastItem)}
+                  {renderNotificationMessage(toastItem, presetMessages)}
                 </p>
 
                 <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-slate-400 dark:text-slate-500">
