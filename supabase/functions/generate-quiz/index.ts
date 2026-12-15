@@ -396,11 +396,16 @@ function getProfilePromptSection(
       ];
     case "pedagogy_psych":
       return [
-        "ĐẶC THÙ TÂM LÍ HỌC / GIÁO DỤC HỌC / PPDH (BẮT BUỘC):",
-        "- Ưu tiên xen kẽ các câu hỏi tình huống sư phạm thực tế trên lớp học, giao tiếp sư phạm, thiết kế hoạt động dạy học và đánh giá năng lực học sinh theo hướng đổi mới dạy học (CT GDPT 2018).",
-        "- Dùng tình huống thực tiễn/giáo dục mới gắn với hệ thống lý luận chuẩn (không chủ quan cảm tính); phần dẫn cô đọng không dài dòng loãng ý, tránh hỏi học vẹt kiểu \"Theo tác giả X...\", tuyệt đối tránh phủ định kép và đảm bảo 4 phương án có ranh giới khái niệm rõ ràng.",
+        "ĐẶC THÙ TÂM LÍ HỌC GIÁO DỤC / GIÁO DỤC HỌC / PPDH (BẮT BUỘC):",
+        "- ĐA DẠNG ĐỦ 3 TẦNG NHẬN THỨC:",
+        "  * Nhận biết: Xác định khái niệm/thuật ngữ từ mô tả hiện tượng tâm lí, phân loại/dấu hiệu đặc trưng theo lứa tuổi, tác giả & học thuyết/quy luật phát triển tâm lí (gắn với bản chất quy luật, không hỏi học vẹt kiểu \"Theo tác giả X ở trang Y...\").",
+        "  * Thông hiểu – So sánh: So sánh cặp khái niệm dễ nhầm (động cơ ↔ hứng thú, ghi nhớ máy móc ↔ ghi nhớ có ý nghĩa, nhận thức ↔ tự ý thức), hỏi nguyên nhân – cơ chế biến đổi tâm lí lứa tuổi, và dạng 3 đúng – 1 lệch bản chất (\"chưa chính xác / ngoại trừ\", tuyệt đối KHÔNG dùng phủ định kép).",
+        "  * Vận dụng – Xử lý tình huống sư phạm: Kể tình huống lớp học/gia đình ngắn gọn cô đọng (giữ \"passage\" cho tình huống dùng chung nhiều câu nếu cần); yêu cầu rút ra kết luận sư phạm từ quy luật tâm lí hoặc chọn cách ứng xử tối ưu/mang tính giáo dục nhất trong 4 cách phản ứng theo định hướng CT GDPT 2018.",
+        "- KỸ THUẬT TẠO PHƯƠNG ÁN NHIỄU (DISTRACTORS) ĐẶC THÙ TLHGD:",
+        "  * Bẫy bẻ từ khóa vai trò: Đánh tráo mức độ vai trò giữa các yếu tố phát triển nhân cách (VD: \"tiền đề vật chất\", \"vai trò chủ đạo\", \"quyết định trực tiếp\" ↔ \"quyết định tuyệt đối\", \"yếu tố duy nhất\");",
+        "  * Bẫy 4 phương án đều \"có lý\": Cả 4 phương án đều nói điều đúng về mặt sư phạm/đạo đức, nhưng chỉ 1 phương án giải quyết đúng trọng tâm câu hỏi đặt ra;",
+        "  * Bẫy lệch lứa tuổi / thiếu ý: Dùng đặc điểm đúng ở lứa tuổi khác (VD: đặc điểm THCS gán cho THPT) hoặc chỉ đúng một phần khái niệm làm phương án nhiễu; đảm bảo 4 phương án có ranh giới khái niệm rõ ràng.",
         "- Với câu hỏi xác định khái niệm, quy luật, đặc điểm, nguyên tắc hoặc kĩ năng: 4 phương án chỉ nêu ngắn gọn tên khái niệm/kĩ năng ngang tầm trừu tượng với 3 phương án nhiễu; CẤM TUYỆT ĐỐI chêm chú thích, định nghĩa hay liên hệ trong ngoặc đơn (...) hoặc vế phụ vào riêng đáp án đúng.",
-        "- Phương án nhiễu phản ánh các hướng xử lý sư phạm chưa tối ưu hoặc nhầm lẫn khái niệm tâm lí/phương pháp dạy học; giữ \"passage\" cho tình huống chung nhiều câu hỏi nếu cần.",
         "- TUYỆT ĐỐI KHÔNG hỏi số liệu điều tra/khảo sát thực nghiệm minh họa vụn vặt trong giáo trình (VD: số lượng mẫu khảo sát \"615 học sinh...\", tên địa phương khảo sát hay tỷ lệ % điều tra cục bộ); chỉ khai thác bản chất tâm lí, quy luật, nguyên tắc, kĩ năng và vận dụng sư phạm.",
       ];
     case "general":
