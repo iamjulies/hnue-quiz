@@ -13,6 +13,7 @@ import {
   Send,
 } from 'lucide-react';
 import { useTheme } from '../lib/theme';
+import { DonateModal } from '../components/DonateModal';
 
 const PRIMARY_EMAIL = 'duwchao@gmail.com';
 const HNUE_EMAIL = 'stu765211004@hnue.edu.vn';
@@ -21,6 +22,7 @@ export const ContactPage: React.FC = () => {
   const { theme } = useTheme();
   const isLoveTheme = theme === 'girl_in_love';
   const [copiedEmail, setCopiedEmail] = useState<'primary' | 'hnue' | null>(null);
+  const [donateOpen, setDonateOpen] = useState(false);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -257,6 +259,22 @@ export const ContactPage: React.FC = () => {
           </div>
         </section>
       </div>
+
+      {/* Voluntary Support */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200/80 bg-amber-50/70 p-4 text-xs dark:border-amber-900/50 dark:bg-amber-950/25 love:border-pink-200 love:bg-pink-50/60">
+        <span className="font-semibold text-amber-950 dark:text-amber-200 love:text-[#3b1d36]">
+          Đồng hành duy trì HNUE Quiz 100% Free — Mời dev gói mì
+        </span>
+        <button
+          type="button"
+          onClick={() => setDonateOpen(true)}
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-amber-300 bg-white px-3.5 py-1.5 font-bold text-amber-800 transition hover:bg-amber-100/80 dark:border-amber-700/70 dark:bg-slate-900 dark:text-amber-300 love:border-pink-300 love:text-pink-700"
+        >
+          🍜 Mời dev gói mì
+        </button>
+      </div>
+
+      <DonateModal open={donateOpen} onClose={() => setDonateOpen(false)} />
     </div>
   );
 };

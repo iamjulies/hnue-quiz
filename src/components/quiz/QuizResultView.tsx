@@ -26,6 +26,7 @@ import {
 import type { Quiz, QuizMode, QuizRating, TrueFalseSelectionTuple } from '../../types/database';
 import { MathChemRenderer } from '../MathChemRenderer';
 import { QuizRatingSection } from '../QuizRatingSection';
+import { DonateModal } from '../DonateModal';
 import { QuestionReportModal } from './QuestionReportModal';
 import {
   DifficultyBadge,
@@ -107,6 +108,7 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
   onToggleBookmarkQuestion,
 }) => {
   const [onlyWrong, setOnlyWrong] = useState(false);
+  const [donateOpen, setDonateOpen] = useState(false);
 
   const wrongIdSet = new Set(
     sessionQuestions
@@ -277,6 +279,24 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Subtle Donate Banner */}
+      <div className="flex flex-col items-center justify-between gap-3 rounded-2xl border border-amber-200/80 bg-gradient-to-r from-amber-50/70 via-orange-50/50 to-rose-50/60 px-5 py-3.5 text-xs sm:flex-row dark:border-amber-900/50 dark:from-amber-950/25 dark:via-slate-900 dark:to-slate-900 love:border-pink-200 love:from-pink-50/70 love:to-rose-50/60">
+        <p className="text-center font-medium text-slate-700 sm:text-left dark:text-slate-300">
+          {scoreOutOf10 >= 8
+            ? 'Làm bài mượt quá! Nếu HNUE Quiz giúp bạn tự tin hơn trước giờ thi, mời Hạo một gói mì tiếp sức nhé 🍜'
+            : 'Sai ở đây để vào phòng thi không sai nữa! Thấy web hữu ích thì mời dev gói mì giữ server chạy mượt nha 🍜'}
+        </p>
+        <button
+          type="button"
+          onClick={() => setDonateOpen(true)}
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-amber-300 bg-white px-3.5 py-1.5 text-xs font-extrabold text-amber-800 shadow-2xs transition hover:bg-amber-50 dark:border-amber-700/70 dark:bg-slate-900 dark:text-amber-300 dark:hover:bg-amber-950/50 love:border-pink-300 love:text-pink-700 love:hover:bg-pink-50"
+        >
+          🍜 Mời gói mì
+        </button>
+      </div>
+
+      <DonateModal open={donateOpen} onClose={() => setDonateOpen(false)} />
 
       {/* Rating prompt on result */}
       <QuizRatingSection

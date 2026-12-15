@@ -16,6 +16,7 @@ import {
 import { useTheme } from '../../lib/theme';
 import type { Attempt, Quiz } from '../../types/database';
 import { formatTotalStudyTime } from '../StudyStatsSection';
+import { DonateModal } from '../DonateModal';
 import { computeWrappedStats, getWrappedAvailability } from './streakAndBadges';
 import { generateWrappedPosterPng, type WrappedPosterStyle } from './wrappedPoster';
 
@@ -53,6 +54,7 @@ export const QuizWrappedModal: React.FC<QuizWrappedModalProps> = ({
   const [posterStyle, setPosterStyle] = useState<WrappedPosterStyle>('paper');
   const [goldLockHint, setGoldLockHint] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [donateOpen, setDonateOpen] = useState(false);
   const touchStartXRef = useRef<number | null>(null);
 
   const activeWindow = period === 'year' ? availability.year : availability.month;
@@ -896,6 +898,16 @@ export const QuizWrappedModal: React.FC<QuizWrappedModalProps> = ({
                 )}
                 {exporting ? 'Đang xuất Poster 1080×1920...' : 'Tải ảnh Poster (.png)'}
               </button>
+
+              <button
+                type="button"
+                onClick={() => setDonateOpen(true)}
+                className={`mt-1 text-center text-xs font-semibold underline-offset-4 transition hover:underline ${
+                  isLoveTheme ? 'text-[#6d4c64] hover:text-pink-700' : 'text-slate-300 hover:text-amber-300'
+                }`}
+              >
+                Thấy Wrapped xịn không? Mời tác giả gói mì 🍜
+              </button>
             </div>
           )}
         </div>
@@ -927,6 +939,8 @@ export const QuizWrappedModal: React.FC<QuizWrappedModalProps> = ({
           </button>
         </div>
       </div>
+
+      <DonateModal open={donateOpen} onClose={() => setDonateOpen(false)} />
     </div>
   );
 };

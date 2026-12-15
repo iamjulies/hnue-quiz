@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ExternalLink } from 'lucide-react';
 import { InstallPwaButton } from './InstallPwaButton';
+import { DonateModal } from './DonateModal';
 
 const OTHER_PROJECTS = [
   { name: 'VirtualLab', url: 'https://iamjulies.github.io/virtuallab/' },
@@ -10,6 +11,8 @@ const OTHER_PROJECTS = [
 ] as const;
 
 export const Footer: React.FC = () => {
+  const [donateOpen, setDonateOpen] = useState(false);
+
   return (
     <footer className="border-t border-slate-200/80 bg-white text-slate-600 print:hidden dark:border-slate-800/80 dark:bg-slate-950 dark:text-slate-400">
       <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
@@ -133,6 +136,13 @@ export const Footer: React.FC = () => {
                 >
                   Facebook (Góp ý / Báo lỗi) <ExternalLink className="h-3.5 w-3.5" />
                 </a>
+                <button
+                  type="button"
+                  onClick={() => setDonateOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-1.5 font-semibold text-amber-800 transition hover:bg-amber-100 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300 dark:hover:bg-amber-950/70 love:border-pink-200 love:bg-pink-50 love:text-pink-700"
+                >
+                  🍜 Ủng hộ gói mì
+                </button>
               </div>
 
               <div className="space-y-1.5">
@@ -167,6 +177,8 @@ export const Footer: React.FC = () => {
           Copyright © 2026 HNUE Quiz • Phát triển bởi @iamjulies. All rights reserved. • build.{__BUILD_NUMBER__}
         </div>
       </div>
+
+      <DonateModal open={donateOpen} onClose={() => setDonateOpen(false)} />
     </footer>
   );
 };
