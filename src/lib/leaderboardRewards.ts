@@ -311,10 +311,10 @@ export function computeLeaderboardRewards(
     let titleBadge: string | null = null;
     if (prevMonthRank === 1) titleBadge = `👑 Quán quân Tháng ${prevMonthNumber}`;
     else if (prevMonthRank === 2) titleBadge = `🥈 Á quân Tháng ${prevMonthNumber}`;
-    else if (prevMonthRank === 3) titleBadge = `🥉 Top 3 Tháng ${prevMonthNumber}`;
+    else if (prevMonthRank === 3) titleBadge = `🥉 Quý quân Tháng ${prevMonthNumber}`;
     else if (prevWeekRank === 1) titleBadge = '🥇 Quán quân Tuần trước';
     else if (prevWeekRank === 2) titleBadge = '🥈 Á quân Tuần';
-    else if (prevWeekRank === 3) titleBadge = '🥉 Top 3 Tuần';
+    else if (prevWeekRank === 3) titleBadge = '🥉 Quý quân Tuần';
 
     rewardsByUser[userId] = {
       prevWeekRank,
