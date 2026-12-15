@@ -26,6 +26,7 @@ export interface RewardAttemptRow {
 export interface UserPeriodReward {
   prevWeekRank: 1 | 2 | 3 | null;
   prevMonthRank: 1 | 2 | 3 | null;
+  isPrevWeekTop5?: boolean;
   frame: RankFrameKind | null;
   titleBadge: string | null;
 }
@@ -93,7 +94,8 @@ function aggregatePeriodTop(
   endMs: number,
   quizTotalWeights: Record<string, number>,
   quizQuestionCounts: Record<string, number>,
-): Array<PeriodChampion & { rank: 1 | 2 | 3 }> {
+  limit = 3,
+): Array<PeriodChampion & { rank: number }> {
   const bestByUserQuiz = new Map<
     string,
     {
@@ -189,7 +191,7 @@ function aggregatePeriodTop(
 
   return Array.from(byUser.entries())
     .sort((a, b) => b[1].totalXp - a[1].totalXp)
-    .slice(0, 3)
+    .slice(0, limit)
     .map(([userId, val], idx) => {
       let topCourseId: string | null = null;
       let maxCourseXp = -1;
@@ -200,7 +202,7 @@ function aggregatePeriodTop(
         }
       }
       return {
-        rank: (idx + 1) as 1 | 2 | 3,
+        rank: idx + 1,
         userId,
         profile: val.profile,
         totalXp: val.totalXp,
@@ -223,32 +225,37 @@ export function computeLeaderboardRewards(
     prevMonthNumber,
   } = getVietnamPeriodBounds(now);
 
-  const weekTop = aggregatePeriodTop(
+  const weekTop5 = aggregatePeriodTop(
     attempts,
     prevWeekStartMs,
     prevWeekEndMs,
     quizTotalWeights,
     quizQuestionCounts,
+    5,
   );
+  const weekTop = weekTop5.slice(0, 3);
+  const weekTop5Set = new Set(weekTop5.map((item) => item.userId));
   const monthTop = aggregatePeriodTop(
     attempts,
     prevMonthStartMs,
     prevMonthEndMs,
     quizTotalWeights,
     quizQuestionCounts,
+    3,
   );
 
   const rewardsByUser: Record<string, UserPeriodReward> = {};
   const weekRankMap = new Map<string, 1 | 2 | 3>();
   const monthRankMap = new Map<string, 1 | 2 | 3>();
 
-  for (const item of weekTop) weekRankMap.set(item.userId, item.rank);
-  for (const item of monthTop) monthRankMap.set(item.userId, item.rank);
+  for (const item of weekTop) weekRankMap.set(item.userId, item.rank as 1 | 2 | 3);
+  for (const item of monthTop) monthRankMap.set(item.userId, item.rank as 1 | 2 | 3);
 
-  const allUserIds = new Set([...weekRankMap.keys(), ...monthRankMap.keys()]);
+  const allUserIds = new Set([...weekTop5Set, ...monthRankMap.keys()]);
   for (const userId of allUserIds) {
     const prevWeekRank = weekRankMap.get(userId) ?? null;
     const prevMonthRank = monthRankMap.get(userId) ?? null;
+    const isPrevWeekTop5 = weekTop5Set.has(userId);
 
     let frame: RankFrameKind | null = null;
     if (prevMonthRank && prevWeekRank) {
@@ -268,6 +275,7 @@ export function computeLeaderboardRewards(
     rewardsByUser[userId] = {
       prevWeekRank,
       prevMonthRank,
+      isPrevWeekTop5,
       frame,
       titleBadge,
     };

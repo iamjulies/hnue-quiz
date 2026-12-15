@@ -876,7 +876,30 @@ export const DashboardPage: React.FC = () => {
     ).length;
   }, [attempts]);
 
-  const streakHeatmap = useMemo(() => computeStreaksAndHeatmap(attempts), [attempts]);
+  const streakHeatmap = useMemo(
+    () =>
+      computeStreaksAndHeatmap(attempts, {
+        persistedFreezeDates: profile?.streak_freeze_dates,
+        isPrevWeekTop5: Boolean(myRankReward?.isPrevWeekTop5),
+      }),
+    [attempts, profile?.streak_freeze_dates, myRankReward?.isPrevWeekTop5],
+  );
+
+  const lastPersistedFreezeKeyRef = useRef<string>('');
+  useEffect(() => {
+    if (!user || streakHeatmap.newlyFrozenDates.length === 0) return;
+    const signature = streakHeatmap.freezeDateKeys.join(',');
+    if (lastPersistedFreezeKeyRef.current === signature) return;
+    lastPersistedFreezeKeyRef.current = signature;
+
+    void supabase
+      .from('profiles')
+      .update({ streak_freeze_dates: streakHeatmap.freezeDateKeys })
+      .eq('id', user.id)
+      .then(({ error }) => {
+        if (!error) void refreshProfile();
+      });
+  }, [user, streakHeatmap.newlyFrozenDates.length, streakHeatmap.freezeDateKeys, refreshProfile]);
   const wrappedAvailability = useMemo(() => getWrappedAvailability(), []);
   const userBadges = useMemo(
     () =>

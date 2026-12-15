@@ -21,6 +21,7 @@ export interface Profile {
   avatar_url: string;
   equipped_badge_id?: string | null;
   weekly_goal?: number | null;
+  streak_freeze_dates?: string[] | null;
   created_at: string;
 }
 

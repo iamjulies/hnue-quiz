@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { CalendarDays, Check, Clock, Flame, Sparkles, Trophy } from 'lucide-react';
+import { CalendarDays, Check, Clock, Flame, Shield, Sparkles, Trophy } from 'lucide-react';
 import { useTheme } from '../../lib/theme';
 import type { HeatmapCell, StreakHeatmapResult } from './streakAndBadges';
 
@@ -39,6 +39,9 @@ const LOVE_PALETTE: Record<0 | 1 | 2 | 3 | 4, { bg: string; border: string }> = 
   4: { bg: '#be185d', border: '#9d174d' },
 };
 
+const ICE_FREEZE_LIGHT = { bg: '#38bdf8', border: '#0284c7' };
+const ICE_FREEZE_DARK = { bg: '#0ea5e9', border: '#7dd3fc' };
+
 export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({ data }) => {
   const { theme } = useTheme();
   const isLove = theme === 'girl_in_love';
@@ -53,6 +56,7 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({ data }) => {
   const cardRef = useRef<HTMLDivElement | null>(null);
 
   const palette = isLove ? LOVE_PALETTE : isDark ? DARK_PALETTE : LIGHT_PALETTE;
+  const iceColors = isDark ? ICE_FREEZE_DARK : ICE_FREEZE_LIGHT;
 
   const visibleWeeks = useMemo(() => {
     const count = RANGE_OPTIONS.find((o) => o.value === range)?.weeks ?? 26;
@@ -110,11 +114,13 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({ data }) => {
             {hovered.cell.weekdayLabel}, {hovered.cell.fullDateLabel}
           </div>
           <div className="text-[10px] text-slate-300 love:text-pink-200">
-            {hovered.cell.count > 0
-              ? `${hovered.cell.count} đề • ${hovered.cell.questionCount} câu`
-              : hovered.cell.isFuture
-                ? 'Ngày sắp tới'
-                : 'Chưa có hoạt động'}
+            {hovered.cell.isFrozen
+              ? '🛡️ Ngày được Khiên bảo vệ chuỗi'
+              : hovered.cell.count > 0
+                ? `${hovered.cell.count} đề • ${hovered.cell.questionCount} câu`
+                : hovered.cell.isFuture
+                  ? 'Ngày sắp tới'
+                  : 'Chưa có hoạt động'}
           </div>
         </div>
       )}
@@ -175,10 +181,23 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({ data }) => {
               Kỷ lục: <strong>{data.bestStreak} ngày</strong>
             </span>
           </div>
+          <div
+            title="Kiếm Khiên khi lọt Top 5 Tuần trước (+1) hoặc đạt chuỗi 7 ngày học liên tiếp (+1). Tối đa 2 Khiên, tự động cứu chuỗi nếu nghỉ đúng 1 ngày."
+            className="inline-flex cursor-help items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-bold text-sky-800 dark:border-sky-800/60 dark:bg-sky-950/50 dark:text-sky-300"
+          >
+            <Shield className="h-3.5 w-3.5 fill-sky-400/30 text-sky-500" />
+            <span>
+              🛡️ {data.availableShields}/{data.maxShields} Khiên bảo vệ
+            </span>
+          </div>
 
           {data.todayActive ? (
             <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">
               🔥 Đã giữ chuỗi hôm nay
+            </span>
+          ) : data.yesterdayFrozen && data.currentStreak > 0 ? (
+            <span className="inline-flex items-center gap-1 rounded-full border border-sky-300 bg-sky-50 px-2.5 py-1 text-[11px] font-bold text-sky-800 dark:border-sky-800 dark:bg-sky-950/50 dark:text-sky-300">
+              🛡️ Khiên đã bảo vệ hôm qua — làm 1 đề hôm nay nhé!
             </span>
           ) : data.yesterdayActive && data.currentStreak > 0 ? (
             <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-300">
@@ -197,19 +216,33 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({ data }) => {
             <div key={day.dateKey} className="flex flex-col items-center gap-0.5">
               <div
                 title={`${day.shortLabel}: ${
-                  day.active ? 'Đã hoàn thành' : day.isFuture ? 'Sắp tới' : 'Chưa làm'
+                  day.active
+                    ? 'Đã hoàn thành'
+                    : day.frozen
+                      ? 'Được Khiên bảo vệ'
+                      : day.isFuture
+                        ? 'Sắp tới'
+                        : 'Chưa làm'
                 }`}
                 className={`flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-bold transition ${
                   day.active
                     ? 'bg-emerald-500 text-white shadow-xs love:bg-pink-500'
-                    : day.isToday
-                      ? 'animate-pulse border-2 border-dashed border-amber-500 bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300'
-                      : day.isFuture
-                        ? 'border border-slate-200/80 bg-white/60 text-slate-300 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-600'
-                        : 'border border-slate-200 bg-slate-100 text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500'
+                    : day.frozen
+                      ? 'bg-sky-400 text-white shadow-xs dark:bg-sky-500'
+                      : day.isToday
+                        ? 'animate-pulse border-2 border-dashed border-amber-500 bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300'
+                        : day.isFuture
+                          ? 'border border-slate-200/80 bg-white/60 text-slate-300 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-600'
+                          : 'border border-slate-200 bg-slate-100 text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500'
                 }`}
               >
-                {day.active ? <Check className="h-3 w-3 stroke-[3]" /> : day.shortLabel}
+                {day.active ? (
+                  <Check className="h-3 w-3 stroke-[3]" />
+                ) : day.frozen ? (
+                  <Shield className="h-3 w-3" />
+                ) : (
+                  day.shortLabel
+                )}
               </div>
               <span className="text-[9px] font-semibold text-slate-400">{day.shortLabel}</span>
             </div>
@@ -250,13 +283,17 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({ data }) => {
               {visibleWeeks.map((week, wIdx) => (
                 <div key={wIdx} className="grid grid-rows-7 gap-[3px]">
                   {week.map((cell) => {
-                    const colors = palette[cell.level];
+                    const colors = cell.isFrozen ? iceColors : palette[cell.level];
                     const isHovered = hovered?.cell.dateKey === cell.dateKey;
                     return (
                       <button
                         key={cell.dateKey}
                         type="button"
-                        aria-label={`${cell.weekdayLabel}, ${cell.fullDateLabel}: ${cell.count} đề, ${cell.questionCount} câu`}
+                        aria-label={`${cell.weekdayLabel}, ${cell.fullDateLabel}: ${
+                          cell.isFrozen
+                            ? 'Ngày được Khiên bảo vệ chuỗi'
+                            : `${cell.count} đề, ${cell.questionCount} câu`
+                        }`}
                         onMouseEnter={(e) => handleCellEnter(cell, e.currentTarget)}
                         onFocus={(e) => handleCellEnter(cell, e.currentTarget)}
                         onClick={(e) => handleCellEnter(cell, e.currentTarget)}
@@ -284,19 +321,33 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({ data }) => {
       {/* 5-level Legend */}
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
         <span>Chạm hoặc rê chuột vào từng ô để xem chi tiết</span>
-        <div className="flex items-center gap-1.5">
-          <span>Ít</span>
-          {([0, 1, 2, 3, 4] as const).map((lvl) => (
-            <span
-              key={lvl}
-              style={{
-                backgroundColor: palette[lvl].bg,
-                borderColor: palette[lvl].border,
-              }}
-              className="inline-block h-3 w-3 rounded-[3px] border"
-            />
-          ))}
-          <span>Nhiều</span>
+        <div className="flex items-center gap-2.5">
+          {data.freezeDateKeys.length > 0 && (
+            <span className="inline-flex items-center gap-1">
+              <span
+                style={{
+                  backgroundColor: iceColors.bg,
+                  borderColor: iceColors.border,
+                }}
+                className="inline-block h-3 w-3 rounded-[3px] border"
+              />
+              <span>Khiên</span>
+            </span>
+          )}
+          <div className="flex items-center gap-1.5">
+            <span>Ít</span>
+            {([0, 1, 2, 3, 4] as const).map((lvl) => (
+              <span
+                key={lvl}
+                style={{
+                  backgroundColor: palette[lvl].bg,
+                  borderColor: palette[lvl].border,
+                }}
+                className="inline-block h-3 w-3 rounded-[3px] border"
+              />
+            ))}
+            <span>Nhiều</span>
+          </div>
         </div>
       </div>
     </div>

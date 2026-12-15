@@ -1,4 +1,5 @@
 import { computeAllUserBadges, type UserBadgeItem } from '../../lib/badges';
+import { resolveStreakFreezes, toLocalDateKey } from '../../lib/streakFreeze';
 import type { Attempt, Quiz } from '../../types/database';
 
 export type { UserBadgeItem };
@@ -15,12 +16,14 @@ export interface HeatmapCell {
   level: 0 | 1 | 2 | 3 | 4;
   isToday: boolean;
   isFuture: boolean;
+  isFrozen: boolean;
 }
 
 export interface CurrentWeekDayStatus {
   dateKey: string;
   shortLabel: string;
   active: boolean;
+  frozen: boolean;
   isToday: boolean;
   isFuture: boolean;
 }
@@ -32,7 +35,12 @@ export interface StreakHeatmapResult {
   totalActiveDays: number;
   todayActive: boolean;
   yesterdayActive: boolean;
+  yesterdayFrozen: boolean;
   currentWeekDays: CurrentWeekDayStatus[];
+  freezeDateKeys: string[];
+  newlyFrozenDates: string[];
+  availableShields: number;
+  maxShields: number;
 }
 
 export interface WrappedCourseSummary {
@@ -61,11 +69,9 @@ export interface WrappedStats {
   unlockedBadges: UserBadgeItem[];
 }
 
-function toLocalDateKey(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
+export interface ComputeStreakOptions {
+  persistedFreezeDates?: string[] | null;
+  isPrevWeekTop5?: boolean;
 }
 
 const WEEKDAY_FULL_LABELS = [
@@ -88,7 +94,10 @@ function computeHeatmapLevel(attemptsCount: number, questionsCount: number): 0 |
   return 1;
 }
 
-export function computeStreaksAndHeatmap(attempts: Attempt[]): StreakHeatmapResult {
+export function computeStreaksAndHeatmap(
+  attempts: Attempt[],
+  options?: ComputeStreakOptions,
+): StreakHeatmapResult {
   const countsByDay = new Map<string, number>();
   const questionsByDay = new Map<string, number>();
   for (const a of attempts) {
@@ -107,32 +116,46 @@ export function computeStreaksAndHeatmap(attempts: Attempt[]): StreakHeatmapResu
   const yesterday = new Date(today);
   yesterday.setDate(today.getDate() - 1);
   const yesterdayKey = toLocalDateKey(yesterday);
+
+  const activeDayKeys = new Set(countsByDay.keys());
+  const freezeRes = resolveStreakFreezes({
+    activeDayKeys,
+    persistedFreezeDates: options?.persistedFreezeDates,
+    isPrevWeekTop5: options?.isPrevWeekTop5,
+    today,
+  });
+  const freezeSet = new Set(freezeRes.freezeDateKeys);
+
   const todayActive = countsByDay.has(todayKey);
   const yesterdayActive = countsByDay.has(yesterdayKey);
+  const yesterdayFrozen = freezeSet.has(yesterdayKey) && !yesterdayActive;
 
-  // Current streak (today or yesterday backwards)
+  // Current streak (today or yesterday backwards, bridged by freezeSet; counts real active days)
   let currentStreak = 0;
   const cursor = new Date(today);
-  if (!countsByDay.has(toLocalDateKey(cursor))) {
+  if (!countsByDay.has(toLocalDateKey(cursor)) && !freezeSet.has(toLocalDateKey(cursor))) {
     cursor.setDate(cursor.getDate() - 1);
   }
-  while (countsByDay.has(toLocalDateKey(cursor))) {
-    currentStreak += 1;
+  while (countsByDay.has(toLocalDateKey(cursor)) || freezeSet.has(toLocalDateKey(cursor))) {
+    if (countsByDay.has(toLocalDateKey(cursor))) {
+      currentStreak += 1;
+    }
     cursor.setDate(cursor.getDate() - 1);
   }
 
-  // Best streak across all active days
-  const sortedKeys = Array.from(countsByDay.keys()).sort();
+  // Best streak across all active + frozen days (counts real active days in each unbroken chain)
+  const allStreakKeys = Array.from(new Set([...countsByDay.keys(), ...freezeSet])).sort();
   let bestStreak = 0;
   let running = 0;
   let prevTime: number | null = null;
-  for (const key of sortedKeys) {
+  for (const key of allStreakKeys) {
     const [yy, mm, dd] = key.split('-').map(Number);
     const utcDay = Date.UTC(yy, mm - 1, dd);
+    const isReal = countsByDay.has(key);
     if (prevTime !== null && utcDay - prevTime === 86_400_000) {
-      running += 1;
+      if (isReal) running += 1;
     } else {
-      running = 1;
+      running = isReal ? 1 : 0;
     }
     if (running > bestStreak) bestStreak = running;
     prevTime = utcDay;
@@ -157,6 +180,7 @@ export function computeStreaksAndHeatmap(attempts: Attempt[]): StreakHeatmapResu
       const dateKey = toLocalDateKey(cellDate);
       const count = countsByDay.get(dateKey) ?? 0;
       const questionCount = questionsByDay.get(dateKey) ?? 0;
+      const isFrozen = freezeSet.has(dateKey) && count === 0;
       const dd = String(cellDate.getDate()).padStart(2, '0');
       const mm = String(cellDate.getMonth() + 1).padStart(2, '0');
       const yyyy = cellDate.getFullYear();
@@ -172,6 +196,7 @@ export function computeStreaksAndHeatmap(attempts: Attempt[]): StreakHeatmapResu
         level: computeHeatmapLevel(count, questionCount),
         isToday: dateKey === todayKey,
         isFuture: cellDate.getTime() > today.getTime(),
+        isFrozen,
       });
     }
     weeks.push(col);
@@ -181,10 +206,12 @@ export function computeStreaksAndHeatmap(attempts: Attempt[]): StreakHeatmapResu
     const d = new Date(currentWeekMonday);
     d.setDate(currentWeekMonday.getDate() + r);
     const key = toLocalDateKey(d);
+    const active = countsByDay.has(key);
     return {
       dateKey: key,
       shortLabel: WEEKDAY_SHORT_LABELS[r],
-      active: countsByDay.has(key),
+      active,
+      frozen: freezeSet.has(key) && !active,
       isToday: key === todayKey,
       isFuture: d.getTime() > today.getTime(),
     };
@@ -197,7 +224,12 @@ export function computeStreaksAndHeatmap(attempts: Attempt[]): StreakHeatmapResu
     totalActiveDays: countsByDay.size,
     todayActive,
     yesterdayActive,
+    yesterdayFrozen,
     currentWeekDays,
+    freezeDateKeys: freezeRes.freezeDateKeys,
+    newlyFrozenDates: freezeRes.newlyFrozenDates,
+    availableShields: freezeRes.availableShields,
+    maxShields: freezeRes.maxShields,
   };
 }
 
