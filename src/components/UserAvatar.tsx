@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Crown } from 'lucide-react';
 
 export function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -134,11 +135,14 @@ export async function resizeImageToDataUrl(file: File): Promise<string> {
   }
 }
 
+export type AvatarRankFrame = 'gold' | 'silver' | 'bronze' | 1 | 2 | 3 | null;
+
 interface UserAvatarProps {
   src?: string | null;
   name: string;
   size?: 'xs' | 'sm' | 'md' | 'lg';
   className?: string;
+  rankFrame?: AvatarRankFrame;
 }
 
 const SIZE_CLASSES: Record<'xs' | 'sm' | 'md' | 'lg', string> = {
@@ -148,36 +152,69 @@ const SIZE_CLASSES: Record<'xs' | 'sm' | 'md' | 'lg', string> = {
   lg: 'h-16 w-16 text-xl',
 };
 
+function normalizeRankFrame(rankFrame?: AvatarRankFrame): 'gold' | 'silver' | 'bronze' | null {
+  if (rankFrame === 1 || rankFrame === 'gold') return 'gold';
+  if (rankFrame === 2 || rankFrame === 'silver') return 'silver';
+  if (rankFrame === 3 || rankFrame === 'bronze') return 'bronze';
+  return null;
+}
+
+const FRAME_RING_CLASSES: Record<'gold' | 'silver' | 'bronze', string> = {
+  gold: 'ring-2 ring-amber-400 ring-offset-1 ring-offset-white dark:ring-offset-slate-900 shadow-[0_0_10px_rgba(251,191,36,0.45)]',
+  silver:
+    'ring-2 ring-sky-300 ring-offset-1 ring-offset-white dark:ring-indigo-300 dark:ring-offset-slate-900 shadow-[0_0_8px_rgba(125,211,252,0.4)]',
+  bronze:
+    'ring-2 ring-orange-400/90 ring-offset-1 ring-offset-white dark:ring-rose-400/80 dark:ring-offset-slate-900 shadow-[0_0_8px_rgba(251,146,60,0.35)]',
+};
+
 export const UserAvatar: React.FC<UserAvatarProps> = ({
   src,
   name,
   size = 'sm',
   className = '',
+  rankFrame = null,
 }) => {
   const [imgFailed, setImgFailed] = useState(false);
   const cleanSrc = src?.trim() || '';
+  const frame = normalizeRankFrame(rankFrame);
+  const frameClass = frame ? FRAME_RING_CLASSES[frame] : '';
 
   React.useEffect(() => {
     setImgFailed(false);
   }, [cleanSrc]);
 
-  if (cleanSrc && !imgFailed) {
-    return (
+  const avatarNode =
+    cleanSrc && !imgFailed ? (
       <img
         src={cleanSrc}
         alt={name}
         onError={() => setImgFailed(true)}
-        className={`shrink-0 rounded-full border border-slate-200 object-cover dark:border-slate-700 ${SIZE_CLASSES[size]} ${className}`}
+        className={`shrink-0 rounded-full border border-slate-200 object-cover dark:border-slate-700 ${SIZE_CLASSES[size]} ${frameClass} ${className}`}
       />
+    ) : (
+      <div
+        aria-label={name}
+        className={`flex shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-600 via-blue-600 to-emerald-500 font-extrabold text-white ${SIZE_CLASSES[size]} ${frameClass} ${className}`}
+      >
+        {getInitials(name)}
+      </div>
     );
-  }
+
+  if (!frame) return avatarNode;
 
   return (
-    <div
-      aria-label={name}
-      className={`flex shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-600 via-blue-600 to-emerald-500 font-extrabold text-white ${SIZE_CLASSES[size]} ${className}`}
-    >
-      {getInitials(name)}
-    </div>
+    <span className="relative inline-flex shrink-0">
+      {avatarNode}
+      {frame === 'gold' && (
+        <span
+          title="Quán quân kỳ trước"
+          className={`pointer-events-none absolute -top-1.5 -right-1.5 flex items-center justify-center rounded-full bg-amber-400 text-amber-950 shadow-xs ${
+            size === 'lg' ? 'h-5 w-5' : size === 'md' ? 'h-4 w-4' : 'h-3.5 w-3.5'
+          }`}
+        >
+          <Crown className={size === 'lg' ? 'h-3 w-3' : 'h-2.5 w-2.5'} />
+        </span>
+      )}
+    </span>
   );
 };

@@ -33,6 +33,7 @@ import { QuizDifficultyBadge } from '../QuizDifficultyBadge';
 import { QuizArchivedBadge } from '../QuizArchivedBadge';
 import { UserAvatar } from '../UserAvatar';
 import { EquippedBadgePill } from '../EquippedBadgePill';
+import { useLeaderboardRewards } from '../../lib/leaderboardRewards';
 import { GuestNoticeBanner } from '../GuestNoticeBanner';
 import { QuizRatingSection } from '../QuizRatingSection';
 import { formatDuration, type QuizDraft } from './quizUtils';
@@ -113,6 +114,7 @@ export const QuizIntroView: React.FC<QuizIntroViewProps> = ({
   onRatingsChange,
   leaderboard,
 }) => {
+  const rewards = useLeaderboardRewards(leaderboard.length > 0);
   const draftAnswered = pendingDraft
     ? new Set([
         ...Object.keys(pendingDraft.answers || {}),
@@ -493,7 +495,9 @@ export const QuizIntroView: React.FC<QuizIntroViewProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {leaderboard.map((row, idx) => (
+                {leaderboard.map((row, idx) => {
+                  const reward = rewards?.rewardsByUser[row.user_id];
+                  return (
                   <tr key={row.id} className="text-xs sm:text-sm">
                     <td className="py-3 pr-3 font-bold">
                       {idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : idx + 1}
@@ -501,14 +505,20 @@ export const QuizIntroView: React.FC<QuizIntroViewProps> = ({
                     <td className="py-3 pr-3 font-semibold text-slate-900 dark:text-white">
                       <Link
                         to={`/user/${row.profile?.id || row.user_id}`}
-                        className="inline-flex items-center gap-2 hover:text-indigo-600 hover:underline dark:hover:text-indigo-400"
+                        className="inline-flex flex-wrap items-center gap-2 hover:text-indigo-600 hover:underline dark:hover:text-indigo-400"
                       >
                         <UserAvatar
                           src={row.profile?.avatar_url}
                           name={row.profile?.full_name || 'Thành viên'}
                           size="xs"
+                          rankFrame={reward?.frame ?? null}
                         />
                         <span>{row.profile?.full_name || 'Thành viên'}</span>
+                        {reward?.titleBadge && (
+                          <span className="rounded-full border border-amber-300/80 bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-800 dark:border-amber-700/60 dark:bg-amber-950/50 dark:text-amber-300">
+                            {reward.titleBadge}
+                          </span>
+                        )}
                         <EquippedBadgePill badgeId={row.profile?.equipped_badge_id} compact />
                       </Link>
                     </td>
@@ -534,7 +544,8 @@ export const QuizIntroView: React.FC<QuizIntroViewProps> = ({
                       )}
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>

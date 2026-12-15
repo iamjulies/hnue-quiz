@@ -24,6 +24,7 @@ import { formatProfileAffiliation } from '../lib/profile';
 import type { Profile, Quiz, StudyNote } from '../types/database';
 import { FollowListModal } from '../components/FollowListModal';
 import { UserAvatar } from '../components/UserAvatar';
+import { useLeaderboardRewards } from '../lib/leaderboardRewards';
 import { EquippedBadgePill } from '../components/EquippedBadgePill';
 import { MathChemRenderer } from '../components/MathChemRenderer';
 import {
@@ -60,6 +61,8 @@ interface FriendStatsRpcResponse {
 export const PublicProfilePage: React.FC = () => {
   const { userId } = useParams();
   const { user } = useAuth();
+  const rewards = useLeaderboardRewards(Boolean(userId));
+  const profileRankReward = userId ? rewards?.rewardsByUser[userId] ?? null : null;
   const location = useLocation();
 
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -304,6 +307,7 @@ export const PublicProfilePage: React.FC = () => {
               src={profile.avatar_url}
               name={displayName}
               size="lg"
+              rankFrame={profileRankReward?.frame ?? null}
               className="shadow-lg shadow-indigo-500/20"
             />
             <div className="min-w-0 space-y-1.5">
@@ -312,6 +316,11 @@ export const PublicProfilePage: React.FC = () => {
                   {displayName}
                 </h1>
                 <EquippedBadgePill badgeId={profile.equipped_badge_id} />
+                {profileRankReward?.titleBadge && (
+                  <span className="inline-flex items-center rounded-full border border-amber-300/80 bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-800 dark:border-amber-700/70 dark:bg-amber-950/60 dark:text-amber-300">
+                    {profileRankReward.titleBadge}
+                  </span>
+                )}
                 {isMutualFriend && (
                   <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/60 dark:text-emerald-300">
                     <Handshake className="h-3.5 w-3.5" /> Bạn bè

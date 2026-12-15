@@ -88,6 +88,7 @@ import { FollowListModal } from '../components/FollowListModal';
 import { SettingsModal } from '../components/SettingsModal';
 import { StudyOverviewCards, StudyTrendAndCourses } from '../components/StudyStatsSection';
 import { UserAvatar } from '../components/UserAvatar';
+import { useLeaderboardRewards } from '../lib/leaderboardRewards';
 import { DashboardHistoryTab } from '../components/dashboard/DashboardHistoryTab';
 import { DashboardMistakesTab } from '../components/dashboard/DashboardMistakesTab';
 import { DashboardMyQuizzesTab } from '../components/dashboard/DashboardMyQuizzesTab';
@@ -135,6 +136,8 @@ interface DashboardCachePayload {
 
 export const DashboardPage: React.FC = () => {
   const { user, profile, refreshProfile } = useAuth();
+  const rewards = useLeaderboardRewards(Boolean(user));
+  const myRankReward = user ? rewards?.rewardsByUser[user.id] ?? null : null;
   const dashboardCacheKey = user ? `dashboard:${user.id}` : null;
   const initialDashboardCache = dashboardCacheKey
     ? getCached<DashboardCachePayload>(dashboardCacheKey)
@@ -1057,6 +1060,7 @@ export const DashboardPage: React.FC = () => {
                     src={profile?.avatar_url}
                     name={displayName}
                     size="lg"
+                    rankFrame={myRankReward?.frame ?? null}
                     className="shadow-lg shadow-indigo-500/20"
                   />
                   <span className="absolute inset-0 flex items-center justify-center rounded-full bg-slate-950/45 text-[10px] font-bold text-white opacity-0 transition group-hover:opacity-100">
@@ -1069,6 +1073,11 @@ export const DashboardPage: React.FC = () => {
                   <h1 className="text-xl font-extrabold text-slate-900 sm:text-2xl dark:text-white">
                     {displayName}
                   </h1>
+                  {!isGuestMode && myRankReward?.titleBadge && (
+                    <span className="inline-flex items-center rounded-full border border-amber-300/80 bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-800 dark:border-amber-700/70 dark:bg-amber-950/60 dark:text-amber-300">
+                      {myRankReward.titleBadge}
+                    </span>
+                  )}
                   {!isGuestMode && (
                     <EquippedBadgePill badgeId={profile?.equipped_badge_id} />
                   )}

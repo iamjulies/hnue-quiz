@@ -1,0 +1,382 @@
+import { useEffect, useState } from 'react';
+import { getCached, loadSWR } from './cache';
+import { getQuestionMaxWeight } from './scoring';
+import { supabase } from './supabase';
+import type { Profile, QuestionType } from '../types/database';
+
+export type RankFrameKind = 'gold' | 'silver' | 'bronze';
+
+export interface RewardAttemptRow {
+  quiz_id: string;
+  user_id: string;
+  mode?: string | null;
+  score: number;
+  correct_count: number;
+  total_questions: number;
+  duration_seconds: number;
+  completed_at?: string | null;
+  profile?: Profile | null;
+  quiz?: {
+    id: string;
+    course_id: string | null;
+    visibility: string;
+  } | null;
+}
+
+export interface UserPeriodReward {
+  prevWeekRank: 1 | 2 | 3 | null;
+  prevMonthRank: 1 | 2 | 3 | null;
+  frame: RankFrameKind | null;
+  titleBadge: string | null;
+}
+
+export interface PeriodChampion {
+  userId: string;
+  profile: Profile | null;
+  totalXp: number;
+  topCourseId: string | null;
+}
+
+export interface LeaderboardRewardsResult {
+  rewardsByUser: Record<string, UserPeriodReward>;
+  prevWeekChampion: PeriodChampion | null;
+  prevMonthChampion: PeriodChampion | null;
+  prevMonthNumber: number;
+}
+
+const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
+const REWARDS_CACHE_KEY = 'leaderboard:rewards:v1';
+
+function getVietnamPeriodBounds(now = new Date()): {
+  prevWeekStartMs: number;
+  prevWeekEndMs: number;
+  prevMonthStartMs: number;
+  prevMonthEndMs: number;
+  prevMonthNumber: number;
+} {
+  const vnNow = new Date(now.getTime() + VN_OFFSET_MS);
+  const y = vnNow.getUTCFullYear();
+  const m = vnNow.getUTCMonth();
+  const d = vnNow.getUTCDate();
+  const dow = vnNow.getUTCDay(); // 0=Sun..6=Sat
+  const diffToMonday = dow === 0 ? 6 : dow - 1;
+
+  // Current VN week Monday 00:00 in UTC ms
+  const currentWeekMondayMs = Date.UTC(y, m, d - diffToMonday) - VN_OFFSET_MS;
+  const prevWeekStartMs = currentWeekMondayMs - 7 * 24 * 60 * 60 * 1000;
+  const prevWeekEndMs = currentWeekMondayMs;
+
+  const prevM = m === 0 ? 11 : m - 1;
+  const prevY = m === 0 ? y - 1 : y;
+  const prevMonthStartMs = Date.UTC(prevY, prevM, 1) - VN_OFFSET_MS;
+  const prevMonthEndMs = Date.UTC(y, m, 1) - VN_OFFSET_MS;
+
+  return {
+    prevWeekStartMs,
+    prevWeekEndMs,
+    prevMonthStartMs,
+    prevMonthEndMs,
+    prevMonthNumber: prevM + 1,
+  };
+}
+
+function rankToFrame(rank: 1 | 2 | 3 | null): RankFrameKind | null {
+  if (rank === 1) return 'gold';
+  if (rank === 2) return 'silver';
+  if (rank === 3) return 'bronze';
+  return null;
+}
+
+function aggregatePeriodTop(
+  attempts: RewardAttemptRow[],
+  startMs: number,
+  endMs: number,
+  quizTotalWeights: Record<string, number>,
+  quizQuestionCounts: Record<string, number>,
+): Array<PeriodChampion & { rank: 1 | 2 | 3 }> {
+  const bestByUserQuiz = new Map<
+    string,
+    {
+      quizId: string;
+      courseId: string | null;
+      userId: string;
+      profile: Profile | null;
+      bestScore: number;
+      bestCorrectCount: number;
+      bestDuration: number;
+    }
+  >();
+
+  for (const row of attempts) {
+    if (!row.quiz || row.quiz.visibility !== 'public') continue;
+    if (row.mode === 'mistakes') continue;
+    if (!row.completed_at) continue;
+    const ts = new Date(row.completed_at).getTime();
+    if (!Number.isFinite(ts) || ts < startMs || ts >= endMs) continue;
+
+    const expectedCount = quizQuestionCounts[row.quiz_id] ?? 0;
+    if (expectedCount > 0 && (Number(row.total_questions) || 0) < expectedCount) continue;
+
+    const key = `${row.user_id}::${row.quiz_id}`;
+    const score = Number(row.score) || 0;
+    const correct = Number(row.correct_count) || 0;
+    const duration = Number(row.duration_seconds) || 0;
+    const existing = bestByUserQuiz.get(key);
+
+    if (!existing) {
+      bestByUserQuiz.set(key, {
+        quizId: row.quiz_id,
+        courseId: row.quiz.course_id ?? null,
+        userId: row.user_id,
+        profile: row.profile ?? null,
+        bestScore: score,
+        bestCorrectCount: correct,
+        bestDuration: duration,
+      });
+    } else {
+      const isBetter =
+        score > existing.bestScore ||
+        (score === existing.bestScore && correct > existing.bestCorrectCount) ||
+        (score === existing.bestScore &&
+          correct === existing.bestCorrectCount &&
+          duration < existing.bestDuration);
+      if (isBetter) {
+        bestByUserQuiz.set(key, {
+          quizId: row.quiz_id,
+          courseId: row.quiz.course_id ?? existing.courseId,
+          userId: row.user_id,
+          profile: row.profile || existing.profile,
+          bestScore: score,
+          bestCorrectCount: correct,
+          bestDuration: duration,
+        });
+      }
+    }
+  }
+
+  const byUser = new Map<
+    string,
+    {
+      profile: Profile | null;
+      totalXp: number;
+      courseXp: Map<string, number>;
+    }
+  >();
+
+  for (const item of bestByUserQuiz.values()) {
+    const totalWeight = quizTotalWeights[item.quizId] ?? 0;
+    const weightedCorrect =
+      totalWeight > 0 ? (item.bestScore / 10) * totalWeight : item.bestCorrectCount;
+    const xp = Math.round(item.bestScore * weightedCorrect * 10);
+
+    const prev = byUser.get(item.userId);
+    if (!prev) {
+      const courseXp = new Map<string, number>();
+      if (item.courseId) courseXp.set(item.courseId, xp);
+      byUser.set(item.userId, {
+        profile: item.profile,
+        totalXp: xp,
+        courseXp,
+      });
+    } else {
+      prev.totalXp += xp;
+      if (!prev.profile && item.profile) prev.profile = item.profile;
+      if (item.courseId) {
+        prev.courseXp.set(item.courseId, (prev.courseXp.get(item.courseId) ?? 0) + xp);
+      }
+    }
+  }
+
+  return Array.from(byUser.entries())
+    .sort((a, b) => b[1].totalXp - a[1].totalXp)
+    .slice(0, 3)
+    .map(([userId, val], idx) => {
+      let topCourseId: string | null = null;
+      let maxCourseXp = -1;
+      for (const [cid, cxp] of val.courseXp.entries()) {
+        if (cxp > maxCourseXp) {
+          maxCourseXp = cxp;
+          topCourseId = cid;
+        }
+      }
+      return {
+        rank: (idx + 1) as 1 | 2 | 3,
+        userId,
+        profile: val.profile,
+        totalXp: val.totalXp,
+        topCourseId,
+      };
+    });
+}
+
+export function computeLeaderboardRewards(
+  attempts: RewardAttemptRow[],
+  quizTotalWeights: Record<string, number>,
+  quizQuestionCounts: Record<string, number> = {},
+  now = new Date(),
+): LeaderboardRewardsResult {
+  const {
+    prevWeekStartMs,
+    prevWeekEndMs,
+    prevMonthStartMs,
+    prevMonthEndMs,
+    prevMonthNumber,
+  } = getVietnamPeriodBounds(now);
+
+  const weekTop = aggregatePeriodTop(
+    attempts,
+    prevWeekStartMs,
+    prevWeekEndMs,
+    quizTotalWeights,
+    quizQuestionCounts,
+  );
+  const monthTop = aggregatePeriodTop(
+    attempts,
+    prevMonthStartMs,
+    prevMonthEndMs,
+    quizTotalWeights,
+    quizQuestionCounts,
+  );
+
+  const rewardsByUser: Record<string, UserPeriodReward> = {};
+  const weekRankMap = new Map<string, 1 | 2 | 3>();
+  const monthRankMap = new Map<string, 1 | 2 | 3>();
+
+  for (const item of weekTop) weekRankMap.set(item.userId, item.rank);
+  for (const item of monthTop) monthRankMap.set(item.userId, item.rank);
+
+  const allUserIds = new Set([...weekRankMap.keys(), ...monthRankMap.keys()]);
+  for (const userId of allUserIds) {
+    const prevWeekRank = weekRankMap.get(userId) ?? null;
+    const prevMonthRank = monthRankMap.get(userId) ?? null;
+
+    let frame: RankFrameKind | null = null;
+    if (prevMonthRank && prevWeekRank) {
+      frame = rankToFrame(Math.min(prevMonthRank, prevWeekRank) as 1 | 2 | 3);
+    } else {
+      frame = rankToFrame(prevMonthRank ?? prevWeekRank);
+    }
+
+    let titleBadge: string | null = null;
+    if (prevMonthRank === 1) titleBadge = `👑 Quán quân Tháng ${prevMonthNumber}`;
+    else if (prevMonthRank === 2) titleBadge = `🥈 Á quân Tháng ${prevMonthNumber}`;
+    else if (prevMonthRank === 3) titleBadge = `🥉 Top 3 Tháng ${prevMonthNumber}`;
+    else if (prevWeekRank === 1) titleBadge = '🥇 Quán quân Tuần trước';
+    else if (prevWeekRank === 2) titleBadge = '🥈 Á quân Tuần';
+    else if (prevWeekRank === 3) titleBadge = '🥉 Top 3 Tuần';
+
+    rewardsByUser[userId] = {
+      prevWeekRank,
+      prevMonthRank,
+      frame,
+      titleBadge,
+    };
+  }
+
+  return {
+    rewardsByUser,
+    prevWeekChampion: weekTop[0]
+      ? {
+          userId: weekTop[0].userId,
+          profile: weekTop[0].profile,
+          totalXp: weekTop[0].totalXp,
+          topCourseId: weekTop[0].topCourseId,
+        }
+      : null,
+    prevMonthChampion: monthTop[0]
+      ? {
+          userId: monthTop[0].userId,
+          profile: monthTop[0].profile,
+          totalXp: monthTop[0].totalXp,
+          topCourseId: monthTop[0].topCourseId,
+        }
+      : null,
+    prevMonthNumber,
+  };
+}
+
+export async function fetchLeaderboardRewardsSnapshot(
+  onUpdate?: (res: LeaderboardRewardsResult) => void,
+): Promise<LeaderboardRewardsResult | null> {
+  const cached = getCached<LeaderboardRewardsResult>(REWARDS_CACHE_KEY);
+  if (cached?.data && onUpdate) {
+    onUpdate(cached.data);
+  }
+
+  return loadSWR<LeaderboardRewardsResult>(
+    REWARDS_CACHE_KEY,
+    async () => {
+      const { prevWeekStartMs, prevMonthStartMs } = getVietnamPeriodBounds();
+      const earliestIso = new Date(Math.min(prevWeekStartMs, prevMonthStartMs)).toISOString();
+
+      const [attemptsRes, quizzesRes] = await Promise.all([
+        supabase
+          .from('attempts')
+          .select(
+            'quiz_id, user_id, mode, score, correct_count, total_questions, duration_seconds, completed_at, quiz:quizzes!inner(id, course_id, visibility)',
+          )
+          .eq('quiz.visibility', 'public')
+          .in('mode', ['exam', 'study'])
+          .gte('completed_at', earliestIso)
+          .limit(5000),
+        supabase
+          .from('quizzes')
+          .select('id, questions(question_type, options)')
+          .eq('visibility', 'public')
+          .limit(5000),
+      ]);
+
+      if (attemptsRes.error) throw attemptsRes.error;
+      if (quizzesRes.error) throw quizzesRes.error;
+
+      const quizTotalWeights: Record<string, number> = {};
+      const quizQuestionCounts: Record<string, number> = {};
+      for (const q of (quizzesRes.data as Array<{
+        id: string;
+        questions?: Array<{ question_type?: QuestionType | null; options?: string[] | null }>;
+      }>) ?? []) {
+        const qs = q.questions ?? [];
+        quizQuestionCounts[q.id] = qs.length;
+        quizTotalWeights[q.id] = qs.reduce(
+          (sum, item) =>
+            sum +
+            getQuestionMaxWeight({
+              question_type: item.question_type ?? undefined,
+              options: item.options,
+            }),
+          0,
+        );
+      }
+
+      const attempts = (attemptsRes.data as unknown as RewardAttemptRow[]) ?? [];
+      return computeLeaderboardRewards(attempts, quizTotalWeights, quizQuestionCounts);
+    },
+    (res) => {
+      onUpdate?.(res);
+    },
+    { ttlMs: 5 * 60 * 1000 },
+  );
+}
+
+export function useLeaderboardRewards(enabled = true): LeaderboardRewardsResult | null {
+  const [rewards, setRewards] = useState<LeaderboardRewardsResult | null>(
+    () => getCached<LeaderboardRewardsResult>(REWARDS_CACHE_KEY)?.data ?? null,
+  );
+
+  useEffect(() => {
+    if (!enabled) return;
+    let active = true;
+    void fetchLeaderboardRewardsSnapshot((res) => {
+      if (active) setRewards(res);
+    })
+      .then((res) => {
+        if (active) setRewards(res);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [enabled]);
+
+  return rewards;
+}

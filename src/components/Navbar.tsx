@@ -26,10 +26,13 @@ import { supabase } from '../lib/supabase';
 import { NotificationBell } from './NotificationBell';
 import { SettingsModal } from './SettingsModal';
 import { UserAvatar } from './UserAvatar';
+import { useLeaderboardRewards } from '../lib/leaderboardRewards';
 
 export const Navbar: React.FC = () => {
   const { theme, setTheme } = useTheme();
   const { user, profile, signOut } = useAuth();
+  const rewards = useLeaderboardRewards(Boolean(user));
+  const myRankFrame = user ? rewards?.rewardsByUser[user.id]?.frame ?? null : null;
   const { isExamFocus } = useQuizSession();
   const navigate = useNavigate();
   const location = useLocation();
@@ -343,7 +346,7 @@ export const Navbar: React.FC = () => {
                   aria-label="Hồ sơ cá nhân"
                   className="inline-flex shrink-0 items-center justify-center rounded-full ring-2 ring-indigo-500/20 transition hover:ring-indigo-500/50 sm:hidden"
                 >
-                  <UserAvatar src={profile?.avatar_url} name={displayName} size="sm" />
+                  <UserAvatar src={profile?.avatar_url} name={displayName} size="sm" rankFrame={myRankFrame} />
                 </Link>
                 <div className="hidden items-center gap-1.5 sm:flex">
                   <Link
@@ -352,7 +355,7 @@ export const Navbar: React.FC = () => {
                     {...getPrefetchHandlers('/user/profile')}
                     className="inline-flex items-center gap-2 rounded-xl border border-slate-200/80 bg-slate-50 py-1 pr-3 pl-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
                   >
-                    <UserAvatar src={profile?.avatar_url} name={displayName} size="sm" />
+                    <UserAvatar src={profile?.avatar_url} name={displayName} size="sm" rankFrame={myRankFrame} />
                     <span className="max-w-[115px] truncate">{displayName}</span>
                   </Link>
                   <button

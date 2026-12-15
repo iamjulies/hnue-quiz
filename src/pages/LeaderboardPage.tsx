@@ -25,6 +25,7 @@ import type { Course, Profile, QuestionType } from '../types/database';
 import { UserAvatar } from '../components/UserAvatar';
 import { LeaderboardPodium } from '../components/LeaderboardPodium';
 import { EquippedBadgePill } from '../components/EquippedBadgePill';
+import { computeLeaderboardRewards } from '../lib/leaderboardRewards';
 
 const LEADERBOARD_CACHE_KEY = 'leaderboard:data:v4';
 
@@ -303,6 +304,11 @@ export const LeaderboardPage: React.FC = () => {
   });
   const [creatorCourseId, setCreatorCourseId] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(() => !initialDataCache);
+
+  const rewards = useMemo(
+    () => computeLeaderboardRewards(attempts, quizTotalWeights, quizQuestionCounts),
+    [attempts, quizTotalWeights, quizQuestionCounts],
+  );
 
   useEffect(() => {
     let active = true;
@@ -584,6 +590,91 @@ export const LeaderboardPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Hall of Fame: Prev Week & Prev Month Champions */}
+      {(rewards.prevWeekChampion || rewards.prevMonthChampion) && (
+        <section className="rounded-3xl border border-amber-200/80 bg-gradient-to-br from-amber-50/80 via-white to-orange-50/70 p-4 shadow-2xs sm:p-5 dark:border-amber-900/50 dark:from-amber-950/30 dark:via-slate-900 dark:to-orange-950/20 love:border-pink-200 love:from-pink-50/70 love:via-[#fffbfc] love:to-amber-50/60">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 text-sm font-extrabold text-amber-900 dark:text-amber-200 love:text-pink-900">
+              <Crown className="h-4 w-4 text-amber-500" />
+              Vinh danh Tuần trước &amp; Tháng {rewards.prevMonthNumber}
+            </h2>
+            <span className="text-[11px] font-medium text-amber-700/80 dark:text-amber-300/70 love:text-pink-700/80">
+              Top 1–3 kỳ trước được trao khung Avatar &amp; danh hiệu toàn trang
+            </span>
+          </div>
+
+          <div className="grid gap-3 md:grid-cols-2">
+            {(
+              [
+                {
+                  key: 'week',
+                  label: '🥇 Quán quân Tuần trước',
+                  champ: rewards.prevWeekChampion,
+                },
+                {
+                  key: 'month',
+                  label: `👑 Quán quân Tháng ${rewards.prevMonthNumber}`,
+                  champ: rewards.prevMonthChampion,
+                },
+              ] as const
+            ).map(({ key, label, champ }) => {
+              if (!champ) return null;
+              const champName = champ.profile?.full_name?.trim() || 'Thành viên';
+              const topCourse = champ.topCourseId
+                ? courses.find((c) => c.id === champ.topCourseId)
+                : null;
+              return (
+                <div
+                  key={key}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200/80 bg-white/90 p-3.5 dark:border-amber-800/50 dark:bg-slate-900/80 love:border-pink-200 love:bg-white"
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <UserAvatar
+                      src={champ.profile?.avatar_url}
+                      name={champName}
+                      size="md"
+                      rankFrame="gold"
+                    />
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-bold text-amber-700 dark:text-amber-300 love:text-pink-600">
+                        {label}
+                      </div>
+                      <Link
+                        to={`/user/${champ.userId}`}
+                        className="block truncate text-sm font-extrabold text-slate-900 hover:text-indigo-600 hover:underline dark:text-white"
+                      >
+                        {champName}
+                      </Link>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                        <span className="font-bold text-indigo-600 dark:text-indigo-400">
+                          {champ.totalXp.toLocaleString('vi-VN')} XP
+                        </span>
+                        {topCourse && (
+                          <span
+                            className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                              getCourseColor(topCourse.code, topCourse.category).badge
+                            }`}
+                          >
+                            {topCourse.code || topCourse.name}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <Link
+                    to={topCourse ? `/courses/${topCourse.id}` : '/courses'}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-amber-500 px-3 py-1.5 text-xs font-bold text-white shadow-2xs transition hover:bg-amber-600 love:bg-pink-500 love:hover:bg-pink-600"
+                  >
+                    ⚡ Vượt mặt ngay
+                  </Link>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Tabs */}
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1005,6 +1096,7 @@ export const LeaderboardPage: React.FC = () => {
                       const rank = idx + 4;
                       const isMe = user?.id === row.id;
                       const name = row.profile?.full_name?.trim() || 'Thành viên';
+                      const reward = rewards.rewardsByUser[row.id];
                       return (
                         <tr
                           key={row.id}
@@ -1018,10 +1110,20 @@ export const LeaderboardPage: React.FC = () => {
                           <td className="py-3 pr-3">
                             <Link
                               to={`/user/${row.id}`}
-                              className="inline-flex items-center gap-2.5 font-semibold text-slate-900 hover:text-indigo-600 hover:underline dark:text-white dark:hover:text-indigo-400"
+                              className="inline-flex flex-wrap items-center gap-2 font-semibold text-slate-900 hover:text-indigo-600 hover:underline dark:text-white dark:hover:text-indigo-400"
                             >
-                              <UserAvatar src={row.profile?.avatar_url} name={name} size="sm" />
+                              <UserAvatar
+                                src={row.profile?.avatar_url}
+                                name={name}
+                                size="sm"
+                                rankFrame={reward?.frame ?? null}
+                              />
                               <span>{name}</span>
+                              {reward?.titleBadge && (
+                                <span className="rounded-full border border-amber-300/80 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:border-amber-700/60 dark:bg-amber-950/50 dark:text-amber-300">
+                                  {reward.titleBadge}
+                                </span>
+                              )}
                               <EquippedBadgePill
                                 badgeId={row.profile?.equipped_badge_id}
                                 compact
