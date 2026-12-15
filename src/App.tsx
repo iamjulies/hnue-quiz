@@ -8,6 +8,7 @@ import { setPageMeta } from './lib/pageMeta';
 import { routeLoaders, scheduleBackgroundPrefetch } from './lib/routePrefetch';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
+import { FloatingFriendChat } from './components/FloatingFriendChat';
 import { HomePage } from './pages/HomePage';
 import { CoursesPage } from './pages/CoursesPage';
 import { AuthPage } from './pages/AuthPage';
@@ -282,6 +283,7 @@ function AppShell() {
           </RouteErrorBoundary>
         </main>
         <Footer />
+        <FloatingFriendChat isExamFocus={isExamFocus} />
         <BackToTopButton isExamFocus={isExamFocus} />
       </div>
     </>
