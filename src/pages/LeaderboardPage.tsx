@@ -604,7 +604,13 @@ export const LeaderboardPage: React.FC = () => {
             </span>
           </div>
 
-          <div className="grid gap-3 md:grid-cols-2">
+          <div
+            className={`grid gap-3 ${
+              rewards.prevWeekChampion && rewards.prevMonthChampion
+                ? 'md:grid-cols-2'
+                : 'grid-cols-1'
+            }`}
+          >
             {(
               [
                 {
@@ -667,7 +673,7 @@ export const LeaderboardPage: React.FC = () => {
                     to={topCourse ? `/courses/${topCourse.id}` : '/courses'}
                     className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-amber-500 px-3 py-1.5 text-xs font-bold text-white shadow-2xs transition hover:bg-amber-600 love:bg-pink-500 love:hover:bg-pink-600"
                   >
-                    ⚡ Vượt mặt ngay
+                    {champ.userId === user?.id ? '🔥 Giữ vững ngôi đầu' : '⚡ Vượt mặt ngay'}
                   </Link>
                 </div>
               );
