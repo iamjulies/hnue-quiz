@@ -1,5 +1,6 @@
 const NOTIFY_SOUND_KEY = 'hnue-notify-sound';
 const NOTIFY_PUSH_KEY = 'hnue-notify-push';
+export const NOTIFICATIONS_SYNCED_EVENT = 'hnue-notifications-synced';
 
 let sharedAudioCtx: AudioContext | null = null;
 

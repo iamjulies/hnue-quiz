@@ -22,7 +22,11 @@ import { COURSES_CACHE_KEY, fetchAllCourses, filterVisibleCourses } from '../lib
 import { getCourseColor } from '../lib/courseColors';
 import { getCached, loadSWR } from '../lib/cache';
 import { getPresetMessageLabel, sendFriendPing, usePresetMessages } from '../lib/presetMessages';
-import { playNotificationChime, showBrowserNotification } from '../lib/notifyAlert';
+import {
+  NOTIFICATIONS_SYNCED_EVENT,
+  playNotificationChime,
+  showBrowserNotification,
+} from '../lib/notifyAlert';
 import { supabase } from '../lib/supabase';
 import type {
   Course,
@@ -616,12 +620,22 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
           : m,
       ),
     );
-    void supabase
-      .from('friend_messages')
-      .update({ is_read: true })
-      .eq('recipient_id', user.id)
-      .eq('sender_id', selectedFriendId)
-      .eq('is_read', false);
+    void Promise.all([
+      supabase
+        .from('friend_messages')
+        .update({ is_read: true })
+        .eq('recipient_id', user.id)
+        .eq('sender_id', selectedFriendId)
+        .eq('is_read', false),
+      supabase
+        .from('notifications')
+        .delete()
+        .eq('user_id', user.id)
+        .eq('actor_id', selectedFriendId)
+        .eq('type', 'friend_ping'),
+    ]).then(() => {
+      window.dispatchEvent(new CustomEvent(NOTIFICATIONS_SYNCED_EVENT));
+    });
   }, [messages, mobileView, open, selectedFriendId, user?.id]);
 
   // Scroll to bottom of chat when thread updates

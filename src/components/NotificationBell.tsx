@@ -15,6 +15,7 @@ import { supabase } from '../lib/supabase';
 import { useQuizSession } from '../lib/quizSession';
 import {
   getBrowserNotificationPermission,
+  NOTIFICATIONS_SYNCED_EVENT,
   playNotificationChime,
   requestBrowserNotificationPermission,
   showBrowserNotification,
@@ -190,11 +191,18 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
     const onFocus = () => {
       void fetchNotifications();
     };
+    const onSynced = () => {
+      void fetchNotifications();
+    };
     window.addEventListener('focus', onFocus);
-    return () => window.removeEventListener('focus', onFocus);
+    window.addEventListener(NOTIFICATIONS_SYNCED_EVENT, onSynced);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      window.removeEventListener(NOTIFICATIONS_SYNCED_EVENT, onSynced);
+    };
   }, [fetchNotifications]);
 
-  // Realtime subscription for incoming notifications
+  // Realtime subscription for incoming / updated / deleted notifications
   useEffect(() => {
     let active = true;
 
@@ -203,12 +211,42 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
       .on(
         'postgres_changes',
         {
-          event: 'INSERT',
+          event: '*',
           schema: 'public',
           table: 'notifications',
           filter: `user_id=eq.${userId}`,
         },
         async (payload) => {
+          if (!active) return;
+
+          if (payload.eventType === 'DELETE') {
+            const deletedId = (payload.old as { id?: string } | undefined)?.id;
+            if (deletedId) {
+              setItems((prev) => {
+                const target = prev.find((x) => x.id === deletedId);
+                if (target && !target.is_read) {
+                  setUnreadCount((c) => Math.max(0, c - 1));
+                }
+                return prev.filter((x) => x.id !== deletedId);
+              });
+            }
+            return;
+          }
+
+          if (payload.eventType === 'UPDATE') {
+            const updated = payload.new as NotificationItem | undefined;
+            if (!updated?.id) return;
+            setItems((prev) => {
+              const oldItem = prev.find((x) => x.id === updated.id);
+              if (oldItem && !oldItem.is_read && updated.is_read) {
+                setUnreadCount((c) => Math.max(0, c - 1));
+              }
+              return prev.map((x) => (x.id === updated.id ? { ...x, ...updated } : x));
+            });
+            return;
+          }
+
+          if (payload.eventType !== 'INSERT') return;
           const inserted = payload.new as NotificationItem | undefined;
           if (!inserted?.id || !active) return;
 
@@ -327,17 +365,13 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
   };
 
   const handleItemClick = async (item: NotificationItem) => {
+    setItems((prev) => prev.filter((x) => x.id !== item.id));
     if (!item.is_read) {
-      setItems((prev) => prev.map((x) => (x.id === item.id ? { ...x, is_read: true } : x)));
       setUnreadCount((prev) => Math.max(0, prev - 1));
-      await supabase
-        .from('notifications')
-        .update({ is_read: true })
-        .eq('id', item.id)
-        .eq('user_id', userId);
     }
-
     setOpen(false);
+    void supabase.from('notifications').delete().eq('id', item.id).eq('user_id', userId);
+
     if (item.type === 'new_follower' && item.actor_id) {
       navigate(`/user/${item.actor_id}`);
     } else if (item.quiz_id) {

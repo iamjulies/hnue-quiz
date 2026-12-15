@@ -1,8 +1,8 @@
 import { Component, Suspense, lazy, useEffect, useState, type ComponentType, type ErrorInfo, type ReactNode } from 'react';
-import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { AlertTriangle, ArrowUp, Home, Loader2, RotateCcw } from 'lucide-react';
 import { ThemeProvider } from './lib/theme';
-import { AuthProvider } from './lib/auth';
+import { AuthProvider, useAuth } from './lib/auth';
 import { QuizSessionProvider, useQuizSession } from './lib/quizSession';
 import { setPageMeta } from './lib/pageMeta';
 import { routeLoaders, scheduleBackgroundPrefetch } from './lib/routePrefetch';
@@ -214,7 +214,15 @@ function BackToTopButton({ isExamFocus }: { isExamFocus: boolean }) {
 
 function AppShell() {
   const { pathname } = useLocation();
+  const navigate = useNavigate();
   const { isExamFocus } = useQuizSession();
+  const { isPasswordRecovery } = useAuth();
+
+  useEffect(() => {
+    if (isPasswordRecovery && pathname !== '/reset-password') {
+      navigate('/reset-password', { replace: true });
+    }
+  }, [isPasswordRecovery, navigate, pathname]);
 
   useEffect(() => {
     return scheduleBackgroundPrefetch();
@@ -273,6 +281,7 @@ function AppShell() {
                 <Route path="/user/:userId" element={<PublicProfilePage />} />
                 <Route path="/leaderboard" element={<LeaderboardPage />} />
                 <Route path="/login" element={<AuthPage />} />
+                <Route path="/reset-password" element={<AuthPage initialMode="reset" />} />
                 <Route path="/about" element={<AboutPage />} />
                 <Route path="/privacy" element={<PrivacyPage />} />
                 <Route path="/contact" element={<ContactPage />} />
