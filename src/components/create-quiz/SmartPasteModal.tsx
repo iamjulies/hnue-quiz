@@ -103,7 +103,7 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({
             value={rawText}
             onChange={(e) => setRawText(e.target.value)}
             placeholder="Dán nguyên văn đề thi từ Word, PDF hoặc ghi chú vào đây..."
-            className="w-full min-w-0 rounded-2xl border border-slate-300 bg-slate-50 p-3.5 font-mono text-xs leading-relaxed text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+            className="w-full min-w-0 rounded-2xl border border-slate-300 bg-slate-50 p-3.5 font-mono text-xs leading-relaxed text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
           />
 
           <div className="rounded-2xl border border-slate-200 bg-slate-50/80 p-3.5 dark:border-slate-800 dark:bg-slate-950/60">

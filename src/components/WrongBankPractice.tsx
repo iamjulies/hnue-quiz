@@ -262,7 +262,7 @@ export const WrongBankPractice: React.FC<WrongBankPracticeProps> = ({
                   }
                 }}
                 placeholder="Nhập đáp số (VD: -2,5 hoặc 0,25)..."
-                className="w-full min-w-0 flex-1 rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 font-mono text-base font-bold text-slate-900 tabular-nums outline-none focus:border-indigo-500 focus:bg-white disabled:opacity-75 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                className="w-full min-w-0 flex-1 rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 font-mono text-base font-bold text-slate-900 tabular-nums outline-none focus:border-indigo-500 focus:bg-white disabled:opacity-75 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
               />
               {!isAnswered && (
                 <button

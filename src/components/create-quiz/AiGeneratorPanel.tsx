@@ -400,7 +400,7 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                           }
                           setMcqPartCount(clamped);
                         }}
-                        className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-sm font-bold text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                        className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-sm font-bold text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
                       />
                       <div className="mt-1.5 flex flex-wrap gap-1">
                         {[12, 20, 24, 50, 64].map((presetMcq) => (
@@ -438,7 +438,7 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                           }
                           setTfQuestionCount(clamped);
                         }}
-                        className="w-full rounded-lg border border-emerald-300 bg-emerald-50/40 px-3 py-1.5 text-sm font-bold text-emerald-900 outline-none focus:border-emerald-500 focus:bg-white dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200"
+                        className="w-full rounded-lg border border-emerald-300 bg-emerald-50/40 px-3 py-1.5 text-sm font-bold text-emerald-900 outline-none focus:border-emerald-500 focus:bg-white dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200 dark:focus:bg-emerald-950/40"
                       />
                     </div>
                     <div>
@@ -456,7 +456,7 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                           }
                           setShortAnswerPartCount(clamped);
                         }}
-                        className="w-full rounded-lg border border-sky-300 bg-sky-50/40 px-3 py-1.5 text-sm font-bold text-sky-900 outline-none focus:border-sky-500 focus:bg-white dark:border-sky-800 dark:bg-sky-950/30 dark:text-sky-200"
+                        className="w-full rounded-lg border border-sky-300 bg-sky-50/40 px-3 py-1.5 text-sm font-bold text-sky-900 outline-none focus:border-sky-500 focus:bg-white dark:border-sky-800 dark:bg-sky-950/30 dark:text-sky-200 dark:focus:bg-sky-950/40"
                       />
                     </div>
                   </div>

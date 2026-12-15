@@ -690,7 +690,7 @@ export const NoteComposer: React.FC<NoteComposerProps> = ({
                   rows={16}
                   value={content}
                   onChange={(e) => setContent(e.target.value)}
-                  className="min-h-[340px] w-full flex-1 rounded-xl border border-slate-300 bg-slate-50 p-3.5 font-mono text-xs leading-relaxed text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 love:border-pink-200 love:focus:border-pink-400"
+                  className="min-h-[340px] w-full flex-1 rounded-xl border border-slate-300 bg-slate-50 p-3.5 font-mono text-xs leading-relaxed text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950 love:border-pink-200 love:focus:border-pink-400 love:focus:bg-white"
                 />
               </div>
             )}

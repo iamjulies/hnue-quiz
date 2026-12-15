@@ -2180,7 +2180,7 @@ export const OmrScanPage: React.FC = () => {
                 value={quizSearch}
                 onChange={(e) => setQuizSearch(e.target.value)}
                 placeholder="Nhập tên đề, mã đề hoặc môn học..."
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pr-3 pl-9 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pr-3 pl-9 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
               />
             </div>
             <div className="grid max-h-64 gap-2 overflow-y-auto sm:grid-cols-2">
