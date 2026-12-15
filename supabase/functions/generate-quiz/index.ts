@@ -250,6 +250,21 @@ function isMatrixCourseContext(params: {
   return MATRIX_COURSE_REGEX.test(combined);
 }
 
+const STATISTICS_COURSE_REGEX =
+  /\bmath\s*137\b|th[oố]ng\s*k[eê]|x[aá]c\s*su[aấ]t\s*th[oố]ng\s*k[eê]|\bstatistics\b/i;
+
+function isStatisticsCourseContext(params: {
+  courseName?: string;
+  courseCode?: string;
+  topic?: string;
+}): boolean {
+  if (isMatrixCourseContext(params)) return false;
+  const code = params.courseCode?.trim() || "";
+  if (/^MATH\s*137$/i.test(code)) return true;
+  const combined = `${code} ${params.courseName || ""} ${params.topic || ""}`.trim();
+  return STATISTICS_COURSE_REGEX.test(combined);
+}
+
 const POLITICS_LAW_PROFILE_REGEX =
   /tri[eế]t\s*h[oọ]c|kinh\s*t[eế]\s*ch[ií]nh\s*tr[iị]|\bktct\b|\bcnxhkh\b|ch[uủ]\s*ngh[iĩ]a\s*x[aã]\s*h[oộ]i|t[uư]\s*t[uư][oở]ng\s*h[oồ]\s*ch[ií]\s*minh|\btthcm\b|l[iị]ch\s*s[uử]\s*đ[aả]ng|ph[aá]p\s*lu[aậ]t|lu[aậ]t\s*h[oọ]c|qu[oố]c\s*ph[oò]ng|\bgdqp\b|an\s*ninh|qu[aâ]n\s*s[uự]|chi[eế]n\s*đ[aấ]u|ch[ií]nh\s*tr[iị]\s*h[oọ]c/i;
 
@@ -344,6 +359,7 @@ function getProfilePromptSection(
   englishFocus?: EnglishFocus,
   englishParts?: EnglishPartsSelection,
   isMatrixCourse = false,
+  isStatisticsCourse = false,
 ): string[] {
   switch (profile) {
     case "chemistry":
@@ -379,6 +395,18 @@ function getProfilePromptSection(
               `  * Trị riêng, VTR & Chéo hóa: Chọn $${bs}vec{0}$ làm VTR, xếp lệch thứ tự cột $P$ và $D$, nhầm $D = P^{-1}AP$ với $PAP^{-1}$.`,
               "- CẤU TRÚC 4 PHƯƠNG ÁN NHIỄU ĐẶC TRƯNG: Ưu tiên dùng bộ đối xứng 2 cặp cho câu tham số (VD: `m = 1`, `m = -1`, `m ≠ 1`, `m ≠ -1`) hoặc bộ lũy tiến theo bước giải (kết quả trung gian / quên đổi dấu hoặc chuyển vị / đáp án đúng / sai dấu).",
               "- Trong trường \"explanation\", trình bày ngắn gọn mẹo biến đổi / cách tính tay nhanh (như khai triển theo dòng/cột nhiều số 0, biến đổi sơ cấp, tính chất định thức...).",
+            ]
+          : []),
+        ...(isStatisticsCourse
+          ? [
+              "ĐẶC THÙ THỐNG KÊ / THỐNG KÊ XÃ HỘI HỌC (MATH137 — BẮT BUỘC):",
+              "- ĐA DẠNG ĐỦ 6 NHÓM CÂU HỎI BẬC ĐẠI HỌC:",
+              `  1) Khái niệm, Biến số & Thang đo: Phân loại biến xã hội học vào 4 thang đo (định danh, thứ bậc, khoảng, tỷ lệ); phân biệt tổng thể, mẫu, đơn vị mẫu, tham số vs thống kê mẫu; nhận diện phát biểu sai về phân phối chuẩn, sai số chọn mẫu và mức ý nghĩa $${bs}alpha$.`,
+              `  2) Tính toán nhanh & Suy ngược tham số: Tính trung bình, phương sai/độ lệch chuẩn, xác suất, thống kê kiểm định ($Z, t, ${bs}chi^2$), hệ số tương quan/hồi quy từ bộ số liệu ngắn gọn; hoặc cho sẵn độ rộng khoảng tin cậy/giá trị kiểm định để tìm ngược cỡ mẫu $n$ hoặc độ lệch chuẩn (tạo bẫy nhiễu từ nhầm $z_{${bs}alpha/2}$ vs $t_{${bs}alpha/2}$, sai bước làm tròn hoặc quy đổi %).`,
+              `  3) Thống kê suy diễn ($H_0 / H_1$, $p$-value & Sai lầm): Lập cặp giả thuyết $H_0, H_1$ (1 phía vs 2 phía) từ phát biểu xã hội học; kết luận dựa trên $p$-value / miền bác bỏ với $${bs}alpha$; nhận diện sai lầm loại I ($${bs}alpha$) và sai lầm loại II ($${bs}beta$) gắn với tình huống thực tế (kết luận oan vs bỏ sót hiện tượng).`,
+              `  4) Đọc bảng output & Diễn giải ý nghĩa: Đọc bảng tóm tắt kiểm định/hồi quy (sai số chuẩn, $p$-value, ước lượng điểm); diễn giải đúng ý nghĩa thực tế của khoảng tin cậy, hệ số góc $b$ trong $${bs}hat{y} = a + bx$ và hệ số xác định $R^2$.`,
+              `  5) Điều kiện áp dụng & Vi phạm giả định: Chọn kiểm định/khoảng tin cậy phù hợp theo cỡ mẫu, đã biết/chưa biết $${bs}sigma$, 1 mẫu/2 mẫu, định tính/định lượng; phát hiện lỗi thiết kế mẫu phi xác suất hoặc xấp xỉ chuẩn khi mẫu quá nhỏ.`,
+              `  6) Tình huống nối tiếp ("passage") & Tác động thay đổi: Có thể dùng trường "passage" chứa bối cảnh khảo sát ngắn cho chuỗi câu nối tiếp; hỏi tác động khi tăng $n$ gấp 4 lần, giảm $${bs}alpha$ ($0{,}05 ${bs}to 0{,}01$), hoặc thêm giá trị ngoại lai (outlier) đối với trung bình, trung vị, độ rộng khoảng tin cậy.`,
             ]
           : []),
       ];
@@ -604,6 +632,11 @@ Deno.serve(async (req: Request) => {
       textContent,
     });
     const isMatrixCourse = isMatrixCourseContext({
+      courseName,
+      courseCode,
+      topic,
+    });
+    const isStatisticsCourse = isStatisticsCourseContext({
       courseName,
       courseCode,
       topic,
@@ -842,6 +875,7 @@ Deno.serve(async (req: Request) => {
               englishFocus,
               sanitizedParts,
               isMatrixCourse,
+              isStatisticsCourse,
             ),
             ...coreRules,
           ]

@@ -8,6 +8,7 @@ import {
   detectPromptProfile,
   getEnglishPartsTotal,
   isMatrixCourseContext,
+  isStatisticsCourseContext,
   sanitizeEnglishParts,
   type EnglishFocus,
   type EnglishPartsSelection,
@@ -144,6 +145,7 @@ function getProfilePromptSection(
   englishFocus?: EnglishFocus,
   englishParts?: EnglishPartsSelection,
   isMatrixCourse = false,
+  isStatisticsCourse = false,
 ): string[] {
   switch (profile) {
     case 'chemistry':
@@ -179,6 +181,18 @@ function getProfilePromptSection(
               '  * Trị riêng, VTR & Chéo hóa: Chọn $\\vec{0}$ làm VTR, xếp lệch thứ tự cột $P$ và $D$, nhầm $D = P^{-1}AP$ với $PAP^{-1}$.',
               '- CẤU TRÚC 4 PHƯƠNG ÁN NHIỄU ĐẶC TRƯNG: Ưu tiên dùng bộ đối xứng 2 cặp cho câu tham số (VD: `m = 1`, `m = -1`, `m ≠ 1`, `m ≠ -1`) hoặc bộ lũy tiến theo bước giải (kết quả trung gian / quên đổi dấu hoặc chuyển vị / đáp án đúng / sai dấu).',
               '- Trong trường "explanation", trình bày ngắn gọn mẹo biến đổi / cách tính tay nhanh (như khai triển theo dòng/cột nhiều số 0, biến đổi sơ cấp, tính chất định thức...).',
+            ]
+          : []),
+        ...(isStatisticsCourse
+          ? [
+              'ĐẶC THÙ THỐNG KÊ / THỐNG KÊ XÃ HỘI HỌC (MATH137 — BẮT BUỘC):',
+              '- ĐA DẠNG ĐỦ 6 NHÓM CÂU HỎI BẬC ĐẠI HỌC:',
+              '  1) Khái niệm, Biến số & Thang đo: Phân loại biến xã hội học vào 4 thang đo (định danh, thứ bậc, khoảng, tỷ lệ); phân biệt tổng thể, mẫu, đơn vị mẫu, tham số vs thống kê mẫu; nhận diện phát biểu sai về phân phối chuẩn, sai số chọn mẫu và mức ý nghĩa $\\alpha$.',
+              '  2) Tính toán nhanh & Suy ngược tham số: Tính trung bình, phương sai/độ lệch chuẩn, xác suất, thống kê kiểm định ($Z, t, \\chi^2$), hệ số tương quan/hồi quy từ bộ số liệu ngắn gọn; hoặc cho sẵn độ rộng khoảng tin cậy/giá trị kiểm định để tìm ngược cỡ mẫu $n$ hoặc độ lệch chuẩn (tạo bẫy nhiễu từ nhầm $z_{\\alpha/2}$ vs $t_{\\alpha/2}$, sai bước làm tròn hoặc quy đổi %).',
+              '  3) Thống kê suy diễn ($H_0 / H_1$, $p$-value & Sai lầm): Lập cặp giả thuyết $H_0, H_1$ (1 phía vs 2 phía) từ phát biểu xã hội học; kết luận dựa trên $p$-value / miền bác bỏ với $\\alpha$; nhận diện sai lầm loại I ($\\alpha$) và sai lầm loại II ($\\beta$) gắn với tình huống thực tế (kết luận oan vs bỏ sót hiện tượng).',
+              '  4) Đọc bảng output & Diễn giải ý nghĩa: Đọc bảng tóm tắt kiểm định/hồi quy (sai số chuẩn, $p$-value, ước lượng điểm); diễn giải đúng ý nghĩa thực tế của khoảng tin cậy, hệ số góc $b$ trong $\\hat{y} = a + bx$ và hệ số xác định $R^2$.',
+              '  5) Điều kiện áp dụng & Vi phạm giả định: Chọn kiểm định/khoảng tin cậy phù hợp theo cỡ mẫu, đã biết/chưa biết $\\sigma$, 1 mẫu/2 mẫu, định tính/định lượng; phát hiện lỗi thiết kế mẫu phi xác suất hoặc xấp xỉ chuẩn khi mẫu quá nhỏ.',
+              '  6) Tình huống nối tiếp ("passage") & Tác động thay đổi: Có thể dùng trường "passage" chứa bối cảnh khảo sát ngắn cho chuỗi câu nối tiếp; hỏi tác động khi tăng $n$ gấp 4 lần, giảm $\\alpha$ ($0{,}05 \\to 0{,}01$), hoặc thêm giá trị ngoại lai (outlier) đối với trung bình, trung vị, độ rộng khoảng tin cậy.',
             ]
           : []),
       ];
@@ -410,6 +424,11 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
     courseCode: params.courseCode,
     topic: params.topic,
   });
+  const isStatisticsCourse = isStatisticsCourseContext({
+    courseName: params.courseName,
+    courseCode: params.courseCode,
+    topic: params.topic,
+  });
   const isEducationPsych = isEducationPsychCourseContext({
     courseName: params.courseName,
     courseCode: params.courseCode,
@@ -562,6 +581,7 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
       params.englishFocus,
       sanitizedParts,
       isMatrixCourse,
+      isStatisticsCourse,
     ),
     ...mcqRules,
     'Trả về JSON hợp lệ theo schema được yêu cầu.',

@@ -247,6 +247,21 @@ export function isMatrixCourseContext(params: {
   return MATRIX_COURSE_REGEX.test(combined);
 }
 
+export const STATISTICS_COURSE_REGEX =
+  /\bmath\s*137\b|th[oố]ng\s*k[eê]|x[aá]c\s*su[aấ]t\s*th[oố]ng\s*k[eê]|\bstatistics\b/i;
+
+export function isStatisticsCourseContext(params: {
+  courseName?: string | null;
+  courseCode?: string | null;
+  topic?: string | null;
+}): boolean {
+  if (isMatrixCourseContext(params)) return false;
+  const code = params.courseCode?.trim() || '';
+  if (/^MATH\s*137$/i.test(code)) return true;
+  const combined = `${code} ${params.courseName || ''} ${params.topic || ''}`.trim();
+  return STATISTICS_COURSE_REGEX.test(combined);
+}
+
 const PHILOSOPHY_COURSE_REGEX = /tri[eế]t\s*h[oọ]c|\bphilosophy\b/i;
 
 export function isPhilosophyCourseContext(params: {
