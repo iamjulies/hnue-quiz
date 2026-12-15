@@ -174,10 +174,20 @@ export function validateNewCourse(
   if (nameClean.length < 3 || nameClean.length > 80) {
     return 'Tên học phần phải dài từ 3 đến 80 ký tự.';
   }
-  if (existingCourses.some((c) => c.code.trim().toUpperCase() === codeClean)) {
+  const codeMatch = existingCourses.find((c) => c.code.trim().toUpperCase() === codeClean);
+  if (codeMatch) {
+    if (codeMatch.category === ARCHIVED_LEGACY_CATEGORY) {
+      return `Mã học phần "${codeClean}" (${codeMatch.name}) đang nằm trong mục "${ARCHIVED_LEGACY_CATEGORY}" nên tạm ẩn. Hãy dùng mã khác (VD: thêm hậu tố) hoặc liên hệ quản trị viên khôi phục.`;
+    }
     return `Mã học phần "${codeClean}" đã tồn tại trong danh sách.`;
   }
-  if (existingCourses.some((c) => c.name.trim().toLowerCase() === nameClean.toLowerCase())) {
+  const nameMatch = existingCourses.find(
+    (c) => c.name.trim().toLowerCase() === nameClean.toLowerCase(),
+  );
+  if (nameMatch) {
+    if (nameMatch.category === ARCHIVED_LEGACY_CATEGORY) {
+      return `Học phần "${nameClean}" (mã ${nameMatch.code}) đang nằm trong mục "${ARCHIVED_LEGACY_CATEGORY}" nên tạm ẩn. Hãy đặt tên khác hoặc liên hệ quản trị viên khôi phục.`;
+    }
     return `Học phần "${nameClean}" đã tồn tại trong danh sách.`;
   }
   return null;

@@ -231,7 +231,7 @@ const PEDAGOGY_PROFILE_REGEX =
   /t[aâ]m\s*l[iíý]\s*h[oọ]c|gi[aá]o\s*d[uụ]c\s*h[oọ]c|giao\s*ti[eế]p\s*s[uư]\s*ph[aạ]m|l[yý]\s*lu[aậ]n\s*d[aạ]y\s*h[oọ]c|\bppdh\b|ph[uư][oơ]ng\s*ph[aá]p\s*d[aạ]y\s*h[oọ]c|d[aạ]y\s*h[oọ]c|đ[aá]nh\s*gi[aá]\s*(?:trong\s+)?gi[aá]o\s*d[uụ]c|ch[uư][oơ]ng\s*tr[iì]nh\s*nh[aà]\s*tr[uư][oờ]ng|\bnvsp\b|nghi[eệ]p\s*v[uụ]\s*s[uư]\s*ph[aạ]m|s[uư]\s*ph[aạ]m/i;
 
 const MATH_IT_PROFILE_REGEX =
-  /\bto[aá]n\b|\bmath\s*160\b|th[oố]ng\s*k[eê]|ma\s*tr[aậ]n|đ[iị]nh\s*th[uứ]c|vi\s*t[ií]ch\s*ph[aâ]n|đ[aạ]i\s*s[oố]|gi[aả]i\s*t[ií]ch|x[aá]c\s*su[aấ]t|khoa\s*h[oọ]c\s*m[aá]y\s*t[ií]nh|tin\s*h[oọ]c|l[aậ]p\s*tr[iì]nh|c[aấ]u\s*tr[uú]c\s*d[uữ]\s*li[eệ]u|thu[aậ]t\s*to[aá]n|c[oơ]\s*s[oở]\s*d[uữ]\s*li[eệ]u|\b(?:math|calculus|algebra|statistics|computer\s*science|programming)\b/i;
+  /\bto[aá]n\b|\bmath\s*\d*\b|th[oố]ng\s*k[eê]|ma\s*tr[aậ]n|đ[iị]nh\s*th[uứ]c|vi\s*t[ií]ch\s*ph[aâ]n|đ[aạ]i\s*s[oố]|gi[aả]i\s*t[ií]ch|h[iì]nh\s*h[oọ]c|x[aá]c\s*su[aấ]t|v[aậ]t\s*l[iíý]|khoa\s*h[oọ]c\s*m[aá]y\s*t[ií]nh|tin\s*h[oọ]c|l[aậ]p\s*tr[iì]nh|c[aấ]u\s*tr[uú]c\s*d[uữ]\s*li[eệ]u|thu[aậ]t\s*to[aá]n|c[oơ]\s*s[oở]\s*d[uữ]\s*li[eệ]u|\b(?:math|calculus|algebra|geometry|statistics|physics|computer\s*science|programming)\b/i;
 
 export const MATRIX_COURSE_REGEX =
   /\bmath\s*160\b|ma\s*tr[aậ]n|đ[iị]nh\s*th[uứ]c|đ[aạ]i\s*s[oố]\s*tuy[eế]n\s*t[ií]nh|\blinear\s*algebra\b|\bmatrix\b|\bdeterminant\b/i;
@@ -276,10 +276,10 @@ export function isPhilosophyCourseContext(params: {
 }
 
 const POLITICS_LAW_PROFILE_REGEX =
-  /tri[eế]t\s*h[oọ]c|kinh\s*t[eế]\s*ch[ií]nh\s*tr[iị]|\bktct\b|\bcnxhkh\b|ch[uủ]\s*ngh[iĩ]a\s*x[aã]\s*h[oộ]i|t[uư]\s*t[uư][oở]ng\s*h[oồ]\s*ch[ií]\s*minh|\btthcm\b|l[iị]ch\s*s[uử]\s*đ[aả]ng|ph[aá]p\s*lu[aậ]t|lu[aậ]t\s*h[oọ]c|qu[oố]c\s*ph[oò]ng|\bgdqp\b|an\s*ninh|qu[aâ]n\s*s[uự]|chi[eế]n\s*đ[aấ]u|ch[ií]nh\s*tr[iị]\s*h[oọ]c/i;
+  /tri[eế]t\s*h[oọ]c|kinh\s*t[eế]|x[aã]\s*h[oộ]i\s*h[oọ]c|v[aă]n\s*h[oọ]c|ng[uữ]\s*v[aă]n|s[uử]\s*h[oọ]c|l[iị]ch\s*s[uử]|đ[iị]a\s*l[iíý]|\bktct\b|\bcnxhkh\b|ch[uủ]\s*ngh[iĩ]a\s*x[aã]\s*h[oộ]i|t[uư]\s*t[uư][oở]ng\s*h[oồ]\s*ch[ií]\s*minh|\btthcm\b|ph[aá]p\s*lu[aậ]t|lu[aậ]t\s*h[oọ]c|\blu[aậ]t\b|qu[oố]c\s*ph[oò]ng|\bgdqp\b|an\s*ninh|qu[aâ]n\s*s[uự]|chi[eế]n\s*đ[aấ]u|ch[ií]nh\s*tr[iị]|c[oô]ng\s*d[aâ]n/i;
 
 const CHEM_COURSE_TOPIC_REGEX =
-  /\bchem(?:istry)?\b|h[oó]a\s+(?:h[oọ]c|l[yý]|đ[aạ]i\s*c[uư][oơ]ng|v[oô]\s*c[oơ]|h[uữ]u\s*c[oơ]|ph[aâ]n\s*t[ií]ch|sinh|m[oô]i\s*tr[uư][oờ]ng|l[uư][oợ]ng\s*t[uử]|ch[aấ]t|tr[iị])|ho[aá]\s+(?:h[oọ]c|l[yý]|đ[aạ]i\s*c[uư][oơ]ng|v[oô]\s*c[oơ]|h[uữ]u\s*c[oơ]|ph[aâ]n\s*t[ií]ch|sinh|m[oô]i\s*tr[uư][oờ]ng|l[uư][oợ]ng\s*t[uử])|v[oô]\s*c[oơ]|h[uữ]u\s*c[oơ]|hidrocacbon|hydrocarbon|c[aâ]n\s*b[aằ]ng\s*ion|ph[aâ]n\s*t[ií]ch\s*th[eể]\s*t[ií]ch|ph[aâ]n\s*t[ií]ch\s*c[oô]ng\s*c[uụ]|th\s*ph[aâ]n\s*t[ií]ch|th\s*h[uữ]u\s*c[oơ]|pp\s*ph[oổ]|c[aấ]u\s*tr[uú]c\s*ho[aá]\s*h[oọ]c|c[aấ]u\s*tr[uú]c\s*h[oó]a\s*h[oọ]c|khtn|khoa\s*h[oọ]c\s*t[uự]\s*nhi[eê]n|đ[iị][eệ]n\s*ho[aá]|đ[iị][eệ]n\s*h[oó]a|nhi[eệ]t\s*đ[oộ]ng|đ[oộ]ng\s*h[oó]a|l[uư][oợ]ng\s*t[uử]|iupac/i;
+  /\bchem(?:istry)?\b|\bbio(?:logy)?\b|sinh\s*h[oọ]c|sinh\s*th[aá]i|di\s*truy[eề]n|h[oó]a\s+(?:h[oọ]c|l[yý]|đ[aạ]i\s*c[uư][oơ]ng|v[oô]\s*c[oơ]|h[uữ]u\s*c[oơ]|ph[aâ]n\s*t[ií]ch|sinh|m[oô]i\s*tr[uư][oờ]ng|l[uư][oợ]ng\s*t[uử]|ch[aấ]t|tr[iị])|ho[aá]\s+(?:h[oọ]c|l[yý]|đ[aạ]i\s*c[uư][oơ]ng|v[oô]\s*c[oơ]|h[uữ]u\s*c[oơ]|ph[aâ]n\s*t[ií]ch|sinh|m[oô]i\s*tr[uư][oờ]ng|l[uư][oợ]ng\s*t[uử])|v[oô]\s*c[oơ]|h[uữ]u\s*c[oơ]|hidrocacbon|hydrocarbon|c[aâ]n\s*b[aằ]ng\s*ion|ph[aâ]n\s*t[ií]ch\s*th[eể]\s*t[ií]ch|ph[aâ]n\s*t[ií]ch\s*c[oô]ng\s*c[uụ]|th\s*ph[aâ]n\s*t[ií]ch|th\s*h[uữ]u\s*c[oơ]|pp\s*ph[oổ]|c[aấ]u\s*tr[uú]c\s*ho[aá]\s*h[oọ]c|c[aấ]u\s*tr[uú]c\s*h[oó]a\s*h[oọ]c|khtn|khoa\s*h[oọ]c\s*t[uự]\s*nhi[eê]n|đ[iị][eệ]n\s*ho[aá]|đ[iị][eệ]n\s*h[oó]a|nhi[eệ]t\s*đ[oộ]ng|đ[oộ]ng\s*h[oó]a|l[uư][oợ]ng\s*t[uử]|iupac/i;
 
 const CHEM_TEXT_REGEX =
   /\\ce\{|h[oó]a\s*h[oọ]c|ho[aá]\s*h[oọ]c|nguy[eê]n\s*t[oố]\s*h[oó]a|ph[aả]n\s*[uứ]ng\s*h[oó]a|li[eê]n\s*k[eế]t\s*h[oó]a|c[aâ]n\s*b[aằ]ng\s*h[oó]a|h[oó]a\s*tr[iị]|h[oó]a\s*ch[aấ]t|chu[aẩ]n\s*đ[oộ]|hiđrocacbon|hidrocacbon|axit\s+cacboxylic|acid\s+carboxylic|iupac|\bpka\b|\bpkb\b|\bmol\/l\b/i;
@@ -296,33 +296,36 @@ export function detectPromptProfile(
   if ((code && /^ENGL/i.test(code)) || ENGLISH_PROFILE_REGEX.test(headerText)) {
     return 'english';
   }
-  if (
-    category === 'Nghiệp vụ Sư phạm' ||
-    (code && /^PSYC/i.test(code)) ||
-    PEDAGOGY_PROFILE_REGEX.test(headerText)
-  ) {
+  if ((code && /^PSYC/i.test(code)) || PEDAGOGY_PROFILE_REGEX.test(headerText)) {
     return 'pedagogy_psych';
   }
-  if ((code && /^(?:MATH|COMP)/i.test(code)) || MATH_IT_PROFILE_REGEX.test(headerText)) {
+  if ((code && /^(?:MATH|COMP|PHYS)/i.test(code)) || MATH_IT_PROFILE_REGEX.test(headerText)) {
     return 'math_it';
   }
   if (
-    category === 'GD Quốc phòng' ||
-    (code && /^(?:PHIL|PHIS|POLI|DEFE)/i.test(code)) ||
+    (code && /^(?:PHIL|PHIS|POLI|DEFE|LAWS?)/i.test(code)) ||
     POLITICS_LAW_PROFILE_REGEX.test(headerText)
   ) {
     return 'politics_law';
   }
   if (
-    category === 'Chuyên ngành Hóa học' ||
-    (code && /^CHEM/i.test(code)) ||
+    (code && /^(?:CHEM|BIO)/i.test(code)) ||
     CHEM_COURSE_TOPIC_REGEX.test(headerText) ||
     (extra?.textContent && CHEM_TEXT_REGEX.test(extra.textContent.slice(0, 6000)))
   ) {
     return 'chemistry';
   }
+
+  // Fallback thông minh theo category khi mã/tên môn tự thêm không khớp regex
+  if (category === 'Chuyên ngành Hóa học') return 'chemistry';
+  if (category === 'Nghiệp vụ Sư phạm') return 'pedagogy_psych';
+  if (category === 'Lý luận & Môn chung' || category === 'GD Quốc phòng') return 'politics_law';
+  if (category === 'Toán - Tin & Ngoại ngữ') return 'math_it';
+
   return 'general';
 }
+
+export const detectCourseDomainProfile = detectPromptProfile;
 
 export function isEnglishContext(params: {
   courseName?: string;
