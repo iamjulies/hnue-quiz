@@ -8,6 +8,7 @@ import {
   Download,
   Flame,
   Loader2,
+  Lock,
   Sparkles,
   Trophy,
   X,
@@ -16,7 +17,7 @@ import { useTheme } from '../../lib/theme';
 import type { Attempt, Quiz } from '../../types/database';
 import { formatTotalStudyTime } from '../StudyStatsSection';
 import { computeWrappedStats, getWrappedAvailability } from './streakAndBadges';
-import { generateWrappedPosterPng } from './wrappedPoster';
+import { generateWrappedPosterPng, type WrappedPosterStyle } from './wrappedPoster';
 
 interface QuizWrappedModalProps {
   open: boolean;
@@ -27,6 +28,7 @@ interface QuizWrappedModalProps {
   avatarUrl?: string | null;
   attempts: Attempt[];
   myQuizzes: Quiz[];
+  isGoldChampionUnlocked?: boolean;
 }
 
 const TOTAL_SLIDES = 5;
@@ -40,6 +42,7 @@ export const QuizWrappedModal: React.FC<QuizWrappedModalProps> = ({
   avatarUrl,
   attempts,
   myQuizzes,
+  isGoldChampionUnlocked = false,
 }) => {
   const { theme } = useTheme();
   const isLoveTheme = theme === 'girl_in_love';
@@ -47,6 +50,8 @@ export const QuizWrappedModal: React.FC<QuizWrappedModalProps> = ({
   const availability = useMemo(() => getWrappedAvailability(), []);
   const [period, setPeriod] = useState<'month' | 'year'>(() => availability.defaultPeriod);
   const [slideIdx, setSlideIdx] = useState(0);
+  const [posterStyle, setPosterStyle] = useState<WrappedPosterStyle>('paper');
+  const [goldLockHint, setGoldLockHint] = useState(false);
   const [exporting, setExporting] = useState(false);
   const touchStartXRef = useRef<number | null>(null);
 
@@ -60,6 +65,8 @@ export const QuizWrappedModal: React.FC<QuizWrappedModalProps> = ({
     if (!open) return;
     setPeriod(availability.defaultPeriod);
     setSlideIdx(0);
+    setPosterStyle('paper');
+    setGoldLockHint(false);
   }, [open, availability.defaultPeriod]);
 
   useEffect(() => {
@@ -91,11 +98,12 @@ export const QuizWrappedModal: React.FC<QuizWrappedModalProps> = ({
         avatarUrl,
         stats,
         isLoveTheme,
+        posterStyle,
       });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `hnue-quiz-wrapped-${period}.png`;
+      a.download = `hnue-quiz-wrapped-${period}${posterStyle === 'gold' ? '-gold' : ''}.png`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -466,240 +474,420 @@ export const QuizWrappedModal: React.FC<QuizWrappedModalProps> = ({
             </div>
           ) : (
             <div className="flex h-full flex-col justify-between gap-2.5 overflow-y-auto pr-0.5">
-              {/* Swiss Editorial / Risograph Paper Poster Preview */}
-              <div
-                className="relative overflow-hidden rounded-[20px] border-[1.5px] border-[#171219] bg-[#f6f1e7] p-3.5 text-[#171219] shadow-[0_2px_0_#171219]"
-                style={{
-                  backgroundImage:
-                    'radial-gradient(circle at 100% 0%, rgba(207,25,76,0.09), transparent 55%), radial-gradient(circle at 0% 100%, rgba(30,64,175,0.07), transparent 55%)',
-                }}
-              >
-                {/* Masthead */}
-                <div className="flex items-center justify-between gap-2 border-b border-[#171219]/20 pb-1.5">
-                  <span
-                    className="truncate text-xs font-semibold italic text-[#cf194c]"
-                    style={{ fontFamily: '"Newsreader", Georgia, serif' }}
+              {/* Poster Style Selector */}
+              <div className="space-y-1.5">
+                <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-black/15 p-1 text-[11px] font-bold">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPosterStyle('paper');
+                      setGoldLockHint(false);
+                    }}
+                    className={`rounded-lg px-2.5 py-1.5 transition ${
+                      posterStyle === 'paper'
+                        ? 'bg-[#f6f1e7] text-[#171219] shadow-xs'
+                        : isLoveTheme
+                          ? 'text-[#3B1D36]/75 hover:bg-white/40'
+                          : 'text-white/75 hover:bg-white/10'
+                    }`}
                   >
-                    {isLoveTheme ? 'hnue quiz • a girl so in love' : 'hnue quiz • wrapped'}
-                  </span>
-                  <span
-                    className="shrink-0 text-[10px] font-extrabold tracking-wide uppercase"
-                    style={{ fontFamily: '"JetBrains Mono", monospace' }}
+                    Editorial Paper
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!isGoldChampionUnlocked) {
+                        setGoldLockHint(true);
+                        return;
+                      }
+                      setGoldLockHint(false);
+                      setPosterStyle('gold');
+                    }}
+                    className={`inline-flex items-center justify-center gap-1 rounded-lg px-2.5 py-1.5 transition ${
+                      posterStyle === 'gold'
+                        ? 'bg-[#121016] text-[#f5e663] ring-1 ring-[#e5b94c] shadow-xs'
+                        : !isGoldChampionUnlocked
+                          ? isLoveTheme
+                            ? 'text-[#3B1D36]/55 hover:bg-white/30'
+                            : 'text-white/55 hover:bg-white/10'
+                          : isLoveTheme
+                            ? 'text-[#3B1D36] hover:bg-white/40'
+                            : 'text-amber-300 hover:bg-white/10'
+                    }`}
                   >
-                    {stats.periodLabel}
-                  </span>
+                    {!isGoldChampionUnlocked && <Lock className="h-3 w-3" />}
+                    <span>Gold Champion 🏆</span>
+                  </button>
                 </div>
 
-                {/* Identity */}
-                <div className="mt-2.5 flex items-center justify-between gap-2">
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden bg-[#171219] text-xs font-black text-[#fffdf9] shadow-[2.5px_2.5px_0_#cf194c]">
-                      {avatarUrl ? (
-                        <img src={avatarUrl} alt={displayName} className="h-full w-full object-cover" />
-                      ) : (
-                        (displayName || 'HQ').slice(0, 2).toUpperCase()
-                      )}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="truncate text-xs font-black">{displayName}</div>
-                      <div className="truncate text-[10px] text-[#171219]/70">{affiliation}</div>
-                    </div>
-                  </div>
-                  <span
-                    className="shrink-0 rotate-[2.5deg] rounded border border-[#171219] bg-[#f5e663] px-1.5 py-0.5 text-[9px] font-extrabold text-[#171219]"
-                    style={{ fontFamily: '"JetBrains Mono", monospace' }}
+                {goldLockHint && !isGoldChampionUnlocked && (
+                  <p
+                    className={`rounded-xl px-3 py-1.5 text-[10px] font-semibold ${
+                      isLoveTheme
+                        ? 'bg-white/80 text-pink-800'
+                        : 'bg-amber-500/15 text-amber-200 ring-1 ring-amber-400/30'
+                    }`}
                   >
-                    ★ {rankLabel || 'HNUE'}
-                  </span>
-                </div>
+                    🔒 Lọt Top 3 Tuần/Tháng hoặc đạt Streak 14 ngày để mở khóa phiên bản Gold Champion.
+                  </p>
+                )}
+              </div>
 
-                {/* Archetype Strip */}
-                <div
-                  className="-mx-3.5 mt-2.5 flex items-center justify-between border-y-[1.2px] border-[#171219] bg-[#f9e3ea] px-3.5 py-1 text-[10px] font-extrabold"
-                  style={{ fontFamily: '"JetBrains Mono", monospace' }}
-                >
-                  <span className="truncate">HỆ ÔN THI: {stats.personaTitle.toUpperCase()}</span>
-                  <span className="shrink-0 text-[#cf194c]">
-                    [{stats.peakHourLabel.slice(0, 2)}H+]
-                  </span>
-                </div>
-
-                {/* Hero Number + 4-Week Bars */}
-                <div className="mt-2.5 flex items-end justify-between gap-2">
-                  <div>
-                    <div className="flex items-baseline text-4xl leading-none font-black tracking-tight">
-                      {String(stats.totalQuestionsConquered)
-                        .split('')
-                        .map((ch, idx) => (
-                          <span
-                            key={idx}
-                            style={{
-                              color:
-                                idx % 3 === 0 ? '#cf194c' : idx % 3 === 1 ? '#171219' : '#1e40af',
-                            }}
-                          >
-                            {ch}
-                          </span>
-                        ))}
-                    </div>
-                    <div className="mt-0.5 text-[11px] font-semibold">
-                      câu hỏi{' '}
+              {/* Swiss Editorial / Gold Champion Poster Preview */}
+              {(() => {
+                const isGold = posterStyle === 'gold';
+                return (
+                  <div
+                    className={`relative overflow-hidden rounded-[20px] border-[1.5px] p-3.5 ${
+                      isGold
+                        ? 'border-[#e5b94c] bg-[#121016] text-[#fffdf9] shadow-[0_2px_0_#e5b94c]'
+                        : 'border-[#171219] bg-[#f6f1e7] text-[#171219] shadow-[0_2px_0_#171219]'
+                    }`}
+                    style={{
+                      backgroundImage: isGold
+                        ? 'radial-gradient(circle at 100% 0%, rgba(229,185,76,0.16), transparent 55%), radial-gradient(circle at 0% 100%, rgba(245,230,99,0.08), transparent 55%)'
+                        : 'radial-gradient(circle at 100% 0%, rgba(207,25,76,0.09), transparent 55%), radial-gradient(circle at 0% 100%, rgba(30,64,175,0.07), transparent 55%)',
+                    }}
+                  >
+                    {/* Masthead */}
+                    <div
+                      className={`flex items-center justify-between gap-2 border-b pb-1.5 ${
+                        isGold ? 'border-[#e5b94c]/30' : 'border-[#171219]/20'
+                      }`}
+                    >
                       <span
-                        className="italic text-[#cf194c]"
+                        className={`truncate text-xs font-semibold italic ${
+                          isGold ? 'text-[#f5e663]' : 'text-[#cf194c]'
+                        }`}
                         style={{ fontFamily: '"Newsreader", Georgia, serif' }}
                       >
-                        đã chinh phục
+                        {isGold
+                          ? 'hnue quiz • gold champion'
+                          : isLoveTheme
+                            ? 'hnue quiz • a girl so in love'
+                            : 'hnue quiz • wrapped'}
                       </span>
-                    </div>
-                  </div>
-
-                  {/* 4-week mini bar chart */}
-                  <div className="flex items-end gap-1.5">
-                    {(() => {
-                      const maxB = Math.max(1, ...stats.weeklyBars);
-                      let peakI = 0;
-                      stats.weeklyBars.forEach((v, i) => {
-                        if (v > stats.weeklyBars[peakI]) peakI = i;
-                      });
-                      return stats.weeklyBars.map((val, idx) => {
-                        const hPx = Math.max(10, Math.round((val / maxB) * 38));
-                        const isPeak = idx === peakI && val > 0;
-                        return (
-                          <div key={idx} className="flex flex-col items-center gap-0.5">
-                            <div
-                              className={`w-3.5 border border-[#171219] ${
-                                isPeak
-                                  ? 'bg-[#cf194c] shadow-[1.5px_1.5px_0_#171219]'
-                                  : 'bg-[repeating-linear-gradient(45deg,rgba(23,18,25,0.22),rgba(23,18,25,0.22)_2px,transparent_2px,transparent_4px)]'
-                              }`}
-                              style={{ height: `${hPx}px` }}
-                            />
-                            <span
-                              className={`text-[8px] font-bold ${
-                                isPeak ? 'text-[#cf194c]' : 'text-[#171219]/70'
-                              }`}
-                              style={{ fontFamily: '"JetBrains Mono", monospace' }}
-                            >
-                              T{idx + 1}
-                            </span>
-                          </div>
-                        );
-                      });
-                    })()}
-                  </div>
-                </div>
-
-                {/* Swiss Matrix 2x2 */}
-                <div className="mt-2.5 grid grid-cols-2 border border-[#171219]/20 text-[10px]">
-                  <div className="border-r border-b border-[#171219]/20 p-2">
-                    <div
-                      className="text-[8px] font-extrabold text-[#cf194c]"
-                      style={{ fontFamily: '"JetBrains Mono", monospace' }}
-                    >
-                      01 • LƯỢT LÀM ĐỀ
-                    </div>
-                    <div className="mt-0.5 text-sm font-black">{stats.attemptCount} lượt</div>
-                  </div>
-                  <div className="border-b border-[#171219]/20 p-2">
-                    <div
-                      className="text-[8px] font-extrabold text-[#cf194c]"
-                      style={{ fontFamily: '"JetBrains Mono", monospace' }}
-                    >
-                      02 • THỜI GIAN ÔN
-                    </div>
-                    <div className="mt-0.5 text-sm font-black">
-                      {formatTotalStudyTime(stats.totalDurationSec)}
-                    </div>
-                  </div>
-                  <div className="border-r border-[#171219]/20 p-2">
-                    <div
-                      className="text-[8px] font-extrabold text-[#cf194c]"
-                      style={{ fontFamily: '"JetBrains Mono", monospace' }}
-                    >
-                      03 • ĐIỂM CAO NHẤT
-                    </div>
-                    <div className="mt-0.5 text-sm font-black">
-                      {stats.bestScore.toFixed(2)} / 10
-                    </div>
-                  </div>
-                  <div className="p-2">
-                    <div
-                      className="text-[8px] font-extrabold text-[#cf194c]"
-                      style={{ fontFamily: '"JetBrains Mono", monospace' }}
-                    >
-                      04 • STREAK MAX
-                    </div>
-                    <div className="mt-0.5 text-sm font-black">{stats.maxStreak} ngày</div>
-                  </div>
-                </div>
-
-                {/* Favorite Course Black Box */}
-                <div className="relative mt-2.5 rounded-xl bg-[#171219] p-2.5 text-[#f6f1e7]">
-                  <span
-                    className="absolute top-2 right-2.5 text-[10px] font-bold text-[#f6f1e7]/25"
-                    style={{ fontFamily: '"JetBrains Mono", monospace' }}
-                  >
-                    [ • • ]
-                  </span>
-                  <div
-                    className="text-[8px] font-extrabold text-[#f5e663]"
-                    style={{ fontFamily: '"JetBrains Mono", monospace' }}
-                  >
-                    HỌC PHẦN CHÂN ÁI
-                  </div>
-                  <div className="mt-0.5 line-clamp-2 text-xs font-extrabold leading-snug">
-                    {stats.favoriteCourse
-                      ? `${stats.favoriteCourse.code} — ${stats.favoriteCourse.name}`
-                      : 'Chưa có học phần nổi bật'}
-                  </div>
-                </div>
-
-                {/* Unlocked Badges Stamps */}
-                {stats.unlockedBadges.length > 0 && (
-                  <div className="mt-2.5 flex flex-wrap gap-1.5">
-                    {stats.unlockedBadges.slice(0, 4).map((b) => (
                       <span
-                        key={b.id}
-                        className="inline-flex items-center gap-1 rounded-full border border-[#171219] bg-[#fffdf9] px-2 py-0.5 text-[9px] font-extrabold shadow-[1.5px_1.5px_0_#171219]"
+                        className={`shrink-0 text-[10px] font-extrabold tracking-wide uppercase ${
+                          isGold ? 'text-[#e5b94c]' : ''
+                        }`}
+                        style={{ fontFamily: '"JetBrains Mono", monospace' }}
                       >
-                        {b.emoji} {b.title}
+                        {stats.periodLabel}
                       </span>
-                    ))}
-                  </div>
-                )}
+                    </div>
 
-                {/* Footer */}
-                <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-dashed border-[#171219]/35 pt-2">
-                  <span className="truncate text-[9px] font-semibold text-[#171219]/70">
-                    hnue-quiz.pages.dev
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    <svg width="36" height="12" viewBox="0 0 36 12" fill="#171219" aria-hidden="true">
-                      <rect x="0" y="0" width="2" height="12" />
-                      <rect x="4" y="0" width="1" height="12" />
-                      <rect x="7" y="0" width="3" height="12" />
-                      <rect x="12" y="0" width="2" height="12" />
-                      <rect x="16" y="0" width="1" height="12" />
-                      <rect x="19" y="0" width="3" height="12" />
-                      <rect x="24" y="0" width="2" height="12" />
-                      <rect x="28" y="0" width="1" height="12" />
-                      <rect x="31" y="0" width="3" height="12" />
-                    </svg>
-                    <span
-                      className="text-[8px] font-extrabold"
+                    {/* Identity */}
+                    <div className="mt-2.5 flex items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <div
+                          className={`flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden text-xs font-black text-[#fffdf9] ${
+                            isGold
+                              ? 'border border-[#e5b94c] bg-[#1c1824] shadow-[2.5px_2.5px_0_#e5b94c]'
+                              : 'bg-[#171219] shadow-[2.5px_2.5px_0_#cf194c]'
+                          }`}
+                        >
+                          {avatarUrl ? (
+                            <img
+                              src={avatarUrl}
+                              alt={displayName}
+                              className="h-full w-full object-cover"
+                            />
+                          ) : (
+                            (displayName || 'HQ').slice(0, 2).toUpperCase()
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="truncate text-xs font-black">{displayName}</div>
+                          <div
+                            className={`truncate text-[10px] ${
+                              isGold ? 'text-[#fffdf9]/70' : 'text-[#171219]/70'
+                            }`}
+                          >
+                            {affiliation}
+                          </div>
+                        </div>
+                      </div>
+                      <span
+                        className={`shrink-0 rotate-[2.5deg] rounded border border-[#171219] px-1.5 py-0.5 text-[9px] font-extrabold text-[#171219] ${
+                          isGold ? 'bg-[#e5b94c]' : 'bg-[#f5e663]'
+                        }`}
+                        style={{ fontFamily: '"JetBrains Mono", monospace' }}
+                      >
+                        {isGold ? '🏆 GOLD TIER' : `★ ${rankLabel || 'HNUE'}`}
+                      </span>
+                    </div>
+
+                    {/* Archetype Strip */}
+                    <div
+                      className={`-mx-3.5 mt-2.5 flex items-center justify-between border-y-[1.2px] px-3.5 py-1 text-[10px] font-extrabold ${
+                        isGold
+                          ? 'border-[#e5b94c] bg-[#1d1926] text-[#f5e663]'
+                          : 'border-[#171219] bg-[#f9e3ea]'
+                      }`}
                       style={{ fontFamily: '"JetBrains Mono", monospace' }}
                     >
-                      HNUE•K76
-                    </span>
+                      <span className="truncate">HỆ ÔN THI: {stats.personaTitle.toUpperCase()}</span>
+                      <span className={`shrink-0 ${isGold ? 'text-[#e5b94c]' : 'text-[#cf194c]'}`}>
+                        [{stats.peakHourLabel.slice(0, 2)}H+]
+                      </span>
+                    </div>
+
+                    {/* Hero Number + 4-Week Bars */}
+                    <div className="mt-2.5 flex items-end justify-between gap-2">
+                      <div>
+                        <div className="flex items-baseline text-4xl leading-none font-black tracking-tight">
+                          {String(stats.totalQuestionsConquered)
+                            .split('')
+                            .map((ch, idx) => (
+                              <span
+                                key={idx}
+                                style={{
+                                  color: isGold
+                                    ? idx % 3 === 0
+                                      ? '#f5e663'
+                                      : idx % 3 === 1
+                                        ? '#fffdf9'
+                                        : '#e5b94c'
+                                    : idx % 3 === 0
+                                      ? '#cf194c'
+                                      : idx % 3 === 1
+                                        ? '#171219'
+                                        : '#1e40af',
+                                }}
+                              >
+                                {ch}
+                              </span>
+                            ))}
+                        </div>
+                        <div className="mt-0.5 text-[11px] font-semibold">
+                          câu hỏi{' '}
+                          <span
+                            className={`italic ${isGold ? 'text-[#e5b94c]' : 'text-[#cf194c]'}`}
+                            style={{ fontFamily: '"Newsreader", Georgia, serif' }}
+                          >
+                            đã chinh phục
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* 4-week mini bar chart */}
+                      <div className="flex items-end gap-1.5">
+                        {(() => {
+                          const maxB = Math.max(1, ...stats.weeklyBars);
+                          let peakI = 0;
+                          stats.weeklyBars.forEach((v, i) => {
+                            if (v > stats.weeklyBars[peakI]) peakI = i;
+                          });
+                          return stats.weeklyBars.map((val, idx) => {
+                            const hPx = Math.max(10, Math.round((val / maxB) * 38));
+                            const isPeak = idx === peakI && val > 0;
+                            return (
+                              <div key={idx} className="flex flex-col items-center gap-0.5">
+                                <div
+                                  className={`w-3.5 border ${
+                                    isGold ? 'border-[#e5b94c]' : 'border-[#171219]'
+                                  } ${
+                                    isPeak
+                                      ? isGold
+                                        ? 'bg-[#e5b94c] shadow-[1.5px_1.5px_0_#f5e663]'
+                                        : 'bg-[#cf194c] shadow-[1.5px_1.5px_0_#171219]'
+                                      : isGold
+                                        ? 'bg-[repeating-linear-gradient(45deg,rgba(229,185,76,0.28),rgba(229,185,76,0.28)_2px,transparent_2px,transparent_4px)]'
+                                        : 'bg-[repeating-linear-gradient(45deg,rgba(23,18,25,0.22),rgba(23,18,25,0.22)_2px,transparent_2px,transparent_4px)]'
+                                  }`}
+                                  style={{ height: `${hPx}px` }}
+                                />
+                                <span
+                                  className={`text-[8px] font-bold ${
+                                    isPeak
+                                      ? isGold
+                                        ? 'text-[#f5e663]'
+                                        : 'text-[#cf194c]'
+                                      : isGold
+                                        ? 'text-[#fffdf9]/65'
+                                        : 'text-[#171219]/70'
+                                  }`}
+                                  style={{ fontFamily: '"JetBrains Mono", monospace' }}
+                                >
+                                  T{idx + 1}
+                                </span>
+                              </div>
+                            );
+                          });
+                        })()}
+                      </div>
+                    </div>
+
+                    {/* Swiss Matrix 2x2 */}
+                    <div
+                      className={`mt-2.5 grid grid-cols-2 border text-[10px] ${
+                        isGold ? 'border-[#e5b94c]/30' : 'border-[#171219]/20'
+                      }`}
+                    >
+                      <div
+                        className={`border-r border-b p-2 ${
+                          isGold ? 'border-[#e5b94c]/30' : 'border-[#171219]/20'
+                        }`}
+                      >
+                        <div
+                          className={`text-[8px] font-extrabold ${
+                            isGold ? 'text-[#e5b94c]' : 'text-[#cf194c]'
+                          }`}
+                          style={{ fontFamily: '"JetBrains Mono", monospace' }}
+                        >
+                          01 • LƯỢT LÀM ĐỀ
+                        </div>
+                        <div className="mt-0.5 text-sm font-black">{stats.attemptCount} lượt</div>
+                      </div>
+                      <div
+                        className={`border-b p-2 ${
+                          isGold ? 'border-[#e5b94c]/30' : 'border-[#171219]/20'
+                        }`}
+                      >
+                        <div
+                          className={`text-[8px] font-extrabold ${
+                            isGold ? 'text-[#e5b94c]' : 'text-[#cf194c]'
+                          }`}
+                          style={{ fontFamily: '"JetBrains Mono", monospace' }}
+                        >
+                          02 • THỜI GIAN ÔN
+                        </div>
+                        <div className="mt-0.5 text-sm font-black">
+                          {formatTotalStudyTime(stats.totalDurationSec)}
+                        </div>
+                      </div>
+                      <div
+                        className={`border-r p-2 ${
+                          isGold ? 'border-[#e5b94c]/30' : 'border-[#171219]/20'
+                        }`}
+                      >
+                        <div
+                          className={`text-[8px] font-extrabold ${
+                            isGold ? 'text-[#e5b94c]' : 'text-[#cf194c]'
+                          }`}
+                          style={{ fontFamily: '"JetBrains Mono", monospace' }}
+                        >
+                          03 • ĐIỂM CAO NHẤT
+                        </div>
+                        <div className="mt-0.5 text-sm font-black">
+                          {stats.bestScore.toFixed(2)} / 10
+                        </div>
+                      </div>
+                      <div className="p-2">
+                        <div
+                          className={`text-[8px] font-extrabold ${
+                            isGold ? 'text-[#e5b94c]' : 'text-[#cf194c]'
+                          }`}
+                          style={{ fontFamily: '"JetBrains Mono", monospace' }}
+                        >
+                          04 • STREAK MAX
+                        </div>
+                        <div className="mt-0.5 text-sm font-black">{stats.maxStreak} ngày</div>
+                      </div>
+                    </div>
+
+                    {/* Favorite Course Box */}
+                    <div
+                      className={`relative mt-2.5 rounded-xl p-2.5 ${
+                        isGold
+                          ? 'border border-[#e5b94c] bg-[#1c1824] text-[#fffdf9]'
+                          : 'bg-[#171219] text-[#f6f1e7]'
+                      }`}
+                    >
+                      <span
+                        className={`absolute top-2 right-2.5 text-[10px] font-bold ${
+                          isGold ? 'text-[#e5b94c]/40' : 'text-[#f6f1e7]/25'
+                        }`}
+                        style={{ fontFamily: '"JetBrains Mono", monospace' }}
+                      >
+                        [ • • ]
+                      </span>
+                      <div
+                        className="text-[8px] font-extrabold text-[#f5e663]"
+                        style={{ fontFamily: '"JetBrains Mono", monospace' }}
+                      >
+                        HỌC PHẦN CHÂN ÁI
+                      </div>
+                      <div className="mt-0.5 line-clamp-2 text-xs leading-snug font-extrabold">
+                        {stats.favoriteCourse
+                          ? `${stats.favoriteCourse.code} — ${stats.favoriteCourse.name}`
+                          : 'Chưa có học phần nổi bật'}
+                      </div>
+                    </div>
+
+                    {/* Unlocked Badges Stamps */}
+                    {stats.unlockedBadges.length > 0 && (
+                      <div className="mt-2.5 flex flex-wrap gap-1.5">
+                        {stats.unlockedBadges.slice(0, 4).map((b) => (
+                          <span
+                            key={b.id}
+                            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9px] font-extrabold ${
+                              isGold
+                                ? 'border-[#e5b94c] bg-[#1c1824] text-[#fffdf9] shadow-[1.5px_1.5px_0_#e5b94c]'
+                                : 'border-[#171219] bg-[#fffdf9] shadow-[1.5px_1.5px_0_#171219]'
+                            }`}
+                          >
+                            {b.emoji} {b.title}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Footer */}
+                    <div
+                      className={`mt-2.5 flex items-center justify-between gap-2 border-t border-dashed pt-2 ${
+                        isGold ? 'border-[#e5b94c]/40' : 'border-[#171219]/35'
+                      }`}
+                    >
+                      <span
+                        className={`truncate text-[9px] font-semibold ${
+                          isGold ? 'text-[#fffdf9]/70' : 'text-[#171219]/70'
+                        }`}
+                      >
+                        hnue-quiz.pages.dev
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <svg
+                          width="36"
+                          height="12"
+                          viewBox="0 0 36 12"
+                          fill={isGold ? '#e5b94c' : '#171219'}
+                          aria-hidden="true"
+                        >
+                          <rect x="0" y="0" width="2" height="12" />
+                          <rect x="4" y="0" width="1" height="12" />
+                          <rect x="7" y="0" width="3" height="12" />
+                          <rect x="12" y="0" width="2" height="12" />
+                          <rect x="16" y="0" width="1" height="12" />
+                          <rect x="19" y="0" width="3" height="12" />
+                          <rect x="24" y="0" width="2" height="12" />
+                          <rect x="28" y="0" width="1" height="12" />
+                          <rect x="31" y="0" width="3" height="12" />
+                        </svg>
+                        <span
+                          className={`text-[8px] font-extrabold ${
+                            isGold ? 'text-[#f5e663]' : ''
+                          }`}
+                          style={{ fontFamily: '"JetBrains Mono", monospace' }}
+                        >
+                          {isGold ? 'HNUE•GOLD' : 'HNUE•K76'}
+                        </span>
+                      </div>
+                    </div>
                   </div>
-                </div>
-              </div>
+                );
+              })()}
 
               <button
                 type="button"
                 disabled={exporting}
                 onClick={() => void handleDownloadPoster()}
-                className="inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-2xl border-[1.5px] border-[#171219] bg-[#cf194c] px-5 py-3 text-sm font-extrabold text-[#fffdf9] shadow-[0_3px_0_#171219] transition hover:brightness-110 disabled:opacity-60"
+                className={`inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-2xl border-[1.5px] px-5 py-3 text-sm font-extrabold transition hover:brightness-110 disabled:opacity-60 ${
+                  posterStyle === 'gold'
+                    ? 'border-[#f5e663] bg-gradient-to-r from-[#e5b94c] to-[#f5e663] text-[#121016] shadow-[0_3px_0_#92400e]'
+                    : 'border-[#171219] bg-[#cf194c] text-[#fffdf9] shadow-[0_3px_0_#171219]'
+                }`}
               >
                 {exporting ? (
                   <Loader2 className="h-4 w-4 animate-spin" />

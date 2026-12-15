@@ -1,6 +1,8 @@
 import { formatTotalStudyTime } from '../StudyStatsSection';
 import type { WrappedStats } from './streakAndBadges';
 
+export type WrappedPosterStyle = 'paper' | 'gold';
+
 export interface WrappedPosterInput {
   displayName: string;
   affiliation: string;
@@ -8,6 +10,7 @@ export interface WrappedPosterInput {
   avatarUrl?: string | null;
   stats: WrappedStats;
   isLoveTheme: boolean;
+  posterStyle?: WrappedPosterStyle;
 }
 
 const INK = '#171219';
@@ -97,15 +100,18 @@ function loadImageWithTimeout(src: string, timeoutMs = 3500): Promise<HTMLImageE
   });
 }
 
-function createDiagonalHatchPattern(ctx: CanvasRenderingContext2D): CanvasPattern | null {
+function createDiagonalHatchPattern(
+  ctx: CanvasRenderingContext2D,
+  isGold = false,
+): CanvasPattern | null {
   const pCanvas = document.createElement('canvas');
   pCanvas.width = 16;
   pCanvas.height = 16;
   const pCtx = pCanvas.getContext('2d');
   if (!pCtx) return null;
-  pCtx.fillStyle = '#ede6d8';
+  pCtx.fillStyle = isGold ? '#1c1824' : '#ede6d8';
   pCtx.fillRect(0, 0, 16, 16);
-  pCtx.strokeStyle = 'rgba(23, 18, 25, 0.25)';
+  pCtx.strokeStyle = isGold ? 'rgba(229, 185, 76, 0.35)' : 'rgba(23, 18, 25, 0.25)';
   pCtx.lineWidth = 2;
   pCtx.beginPath();
   pCtx.moveTo(-4, 16);
@@ -138,32 +144,44 @@ export async function generateWrappedPosterPng(
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Không khởi tạo được Canvas 2D.');
 
-  const { stats, isLoveTheme } = input;
+  const { stats, isLoveTheme, posterStyle = 'paper' } = input;
+  const isGold = posterStyle === 'gold';
   const sans = '"Be Vietnam Pro", "Plus Jakarta Sans", "Inter", system-ui, sans-serif';
   const serifItalic = '"Newsreader", Georgia, serif';
   const mono = '"JetBrains Mono", ui-monospace, monospace';
 
-  // 1. Risograph Paper Base + Corner Radial Tints + Subtle Grain
-  ctx.fillStyle = PAPER;
+  const bgBase = isGold ? '#121016' : PAPER;
+  const inkMain = isGold ? '#fffdf9' : INK;
+  const inkMuted = isGold ? 'rgba(255, 253, 249, 0.72)' : 'rgba(23, 18, 25, 0.72)';
+  const accentPrimary = isGold ? '#e5b94c' : RISO_PINK;
+  const accentBright = isGold ? '#f5e663' : RISO_PINK;
+  const accentThird = isGold ? '#e5b94c' : RISO_BLUE;
+  const cardSurface = isGold ? '#1c1824' : CARD_WHITE;
+  const stripBg = isGold ? '#1d1926' : STRIP_PINK;
+  const borderMain = isGold ? '#e5b94c' : INK;
+  const gridLine = isGold ? 'rgba(229, 185, 76, 0.28)' : 'rgba(23, 18, 25, 0.18)';
+
+  // 1. Base + Corner Radial Tints + Subtle Grain
+  ctx.fillStyle = bgBase;
   ctx.fillRect(0, 0, W, H);
 
   const topRightGlow = ctx.createRadialGradient(W, 0, 0, W, 0, 860);
-  topRightGlow.addColorStop(0, 'rgba(207, 25, 76, 0.11)');
-  topRightGlow.addColorStop(1, 'rgba(207, 25, 76, 0)');
+  topRightGlow.addColorStop(0, isGold ? 'rgba(229, 185, 76, 0.18)' : 'rgba(207, 25, 76, 0.11)');
+  topRightGlow.addColorStop(1, isGold ? 'rgba(229, 185, 76, 0)' : 'rgba(207, 25, 76, 0)');
   ctx.fillStyle = topRightGlow;
   ctx.fillRect(0, 0, W, H);
 
   const bottomLeftGlow = ctx.createRadialGradient(0, H, 0, 0, H, 860);
-  bottomLeftGlow.addColorStop(0, 'rgba(30, 64, 175, 0.08)');
-  bottomLeftGlow.addColorStop(1, 'rgba(30, 64, 175, 0)');
+  bottomLeftGlow.addColorStop(0, isGold ? 'rgba(245, 230, 99, 0.1)' : 'rgba(30, 64, 175, 0.08)');
+  bottomLeftGlow.addColorStop(1, isGold ? 'rgba(245, 230, 99, 0)' : 'rgba(30, 64, 175, 0)');
   ctx.fillStyle = bottomLeftGlow;
   ctx.fillRect(0, 0, W, H);
 
   // Subtle deterministic paper grain
-  ctx.fillStyle = 'rgba(23, 18, 25, 0.035)';
+  ctx.fillStyle = isGold ? 'rgba(229, 185, 76, 0.045)' : 'rgba(23, 18, 25, 0.035)';
   for (let i = 0; i < 600; i++) {
-    const gx = ((i * 197 + 31) % W);
-    const gy = ((i * 353 + 73) % H);
+    const gx = (i * 197 + 31) % W;
+    const gy = (i * 353 + 73) % H;
     ctx.fillRect(gx, gy, 2, 2);
   }
 
@@ -174,13 +192,13 @@ export async function generateWrappedPosterPng(
   const fh = H - 104;
 
   drawRoundedRect(ctx, fx, fy + 8, fw, fh, 36);
-  ctx.fillStyle = INK;
+  ctx.fillStyle = borderMain;
   ctx.fill();
 
   drawRoundedRect(ctx, fx, fy, fw, fh, 36);
-  ctx.fillStyle = PAPER;
+  ctx.fillStyle = bgBase;
   ctx.fill();
-  ctx.strokeStyle = INK;
+  ctx.strokeStyle = borderMain;
   ctx.lineWidth = 3;
   ctx.stroke();
 
@@ -188,16 +206,24 @@ export async function generateWrappedPosterPng(
   const padX = fx + 52;
   const innerW = fw - 104;
   ctx.textAlign = 'left';
-  ctx.fillStyle = RISO_PINK;
+  ctx.fillStyle = accentBright;
   ctx.font = `italic 600 32px ${serifItalic}`;
-  ctx.fillText(isLoveTheme ? 'hnue quiz • a girl so in love' : 'hnue quiz • wrapped', padX, fy + 78);
+  ctx.fillText(
+    isGold
+      ? 'hnue quiz • gold champion'
+      : isLoveTheme
+        ? 'hnue quiz • a girl so in love'
+        : 'hnue quiz • wrapped',
+    padX,
+    fy + 78,
+  );
 
   ctx.textAlign = 'right';
-  ctx.fillStyle = INK;
+  ctx.fillStyle = isGold ? accentPrimary : inkMain;
   ctx.font = `800 24px ${mono}`;
   ctx.fillText(stats.periodLabel.toUpperCase(), fx + fw - 52, fy + 76);
 
-  ctx.strokeStyle = 'rgba(23, 18, 25, 0.18)';
+  ctx.strokeStyle = gridLine;
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.moveTo(padX, fy + 104);
@@ -207,10 +233,15 @@ export async function generateWrappedPosterPng(
   // 4. Identity Row
   const idY = fy + 138;
   const boxSize = 116;
-  ctx.fillStyle = RISO_PINK;
+  ctx.fillStyle = accentPrimary;
   ctx.fillRect(padX + 6, idY + 6, boxSize, boxSize);
-  ctx.fillStyle = INK;
+  ctx.fillStyle = isGold ? '#1c1824' : INK;
   ctx.fillRect(padX, idY, boxSize, boxSize);
+  if (isGold) {
+    ctx.strokeStyle = accentPrimary;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(padX, idY, boxSize, boxSize);
+  }
 
   const avatarImg = input.avatarUrl ? await loadImageWithTimeout(input.avatarUrl) : null;
   if (avatarImg) {
@@ -228,11 +259,11 @@ export async function generateWrappedPosterPng(
   }
 
   ctx.textAlign = 'left';
-  ctx.fillStyle = INK;
+  ctx.fillStyle = inkMain;
   ctx.font = `900 42px ${sans}`;
   drawWrappedText(ctx, input.displayName || 'Thành viên HNUE', padX + 144, idY + 50, 520, 48, 1);
 
-  ctx.fillStyle = 'rgba(23, 18, 25, 0.72)';
+  ctx.fillStyle = inkMuted;
   ctx.font = `600 24px ${sans}`;
   drawWrappedText(ctx, input.affiliation || 'ĐHSP Hà Nội', padX + 144, idY + 94, 520, 32, 1);
 
@@ -243,7 +274,7 @@ export async function generateWrappedPosterPng(
   ctx.translate(stampX, stampY);
   ctx.rotate((2.5 * Math.PI) / 180);
   drawRoundedRect(ctx, -108, -26, 216, 52, 10);
-  ctx.fillStyle = STAMP_YELLOW;
+  ctx.fillStyle = isGold ? '#e5b94c' : STAMP_YELLOW;
   ctx.fill();
   ctx.strokeStyle = INK;
   ctx.lineWidth = 2.5;
@@ -251,15 +282,15 @@ export async function generateWrappedPosterPng(
   ctx.textAlign = 'center';
   ctx.fillStyle = INK;
   ctx.font = `800 20px ${mono}`;
-  ctx.fillText(`★ ${input.rankLabel || 'HNUE'}`, 0, 7);
+  ctx.fillText(isGold ? '🏆 GOLD TIER' : `★ ${input.rankLabel || 'HNUE'}`, 0, 7);
   ctx.restore();
 
-  // 5. Archetype Strip (#f9e3ea, full width inside frame)
+  // 5. Archetype Strip (full width inside frame)
   const stripY = idY + 150;
   const stripH = 68;
-  ctx.fillStyle = STRIP_PINK;
+  ctx.fillStyle = stripBg;
   ctx.fillRect(fx + 2, stripY, fw - 4, stripH);
-  ctx.strokeStyle = INK;
+  ctx.strokeStyle = borderMain;
   ctx.lineWidth = 2.2;
   ctx.beginPath();
   ctx.moveTo(fx, stripY);
@@ -269,21 +300,21 @@ export async function generateWrappedPosterPng(
   ctx.stroke();
 
   ctx.textAlign = 'left';
-  ctx.fillStyle = INK;
+  ctx.fillStyle = isGold ? accentBright : inkMain;
   ctx.font = `800 24px ${mono}`;
   ctx.fillText(`HỆ ÔN THI: ${stats.personaTitle.toUpperCase()}`, padX, stripY + 42);
 
   const hourMatch = stats.peakHourLabel.match(/^(\d{2})/);
   const hourBadge = hourMatch ? `[${hourMatch[1]}H+]` : '[HNUE]';
   ctx.textAlign = 'right';
-  ctx.fillStyle = RISO_PINK;
+  ctx.fillStyle = accentPrimary;
   ctx.font = `800 24px ${mono}`;
   ctx.fillText(hourBadge, fx + fw - 52, stripY + 42);
 
   // 6. Hero Section: 3-color big number + diagonal hatch 4-week bars
   const heroY = stripY + stripH + 64;
   const numStr = String(stats.totalQuestionsConquered);
-  const digitColors = [RISO_PINK, INK, RISO_BLUE];
+  const digitColors = [accentBright, inkMain, accentThird];
   ctx.font = `900 138px ${sans}`;
   ctx.textAlign = 'left';
   let cursorX = padX;
@@ -294,11 +325,11 @@ export async function generateWrappedPosterPng(
     cursorX += ctx.measureText(ch).width;
   }
 
-  ctx.fillStyle = INK;
+  ctx.fillStyle = inkMain;
   ctx.font = `600 28px ${sans}`;
   ctx.fillText('câu hỏi', padX, heroY + 168);
   const w1 = ctx.measureText('câu hỏi ').width;
-  ctx.fillStyle = RISO_PINK;
+  ctx.fillStyle = accentPrimary;
   ctx.font = `italic 600 32px ${serifItalic}`;
   ctx.fillText('đã chinh phục', padX + w1, heroY + 168);
 
@@ -310,7 +341,7 @@ export async function generateWrappedPosterPng(
   stats.weeklyBars.forEach((v, idx) => {
     if (v > stats.weeklyBars[maxIdx]) maxIdx = idx;
   });
-  const hatchPattern = createDiagonalHatchPattern(ctx);
+  const hatchPattern = createDiagonalHatchPattern(ctx, isGold);
   const barW = 58;
   const barGap = 22;
 
@@ -321,20 +352,20 @@ export async function generateWrappedPosterPng(
     const isPeak = idx === maxIdx && val > 0;
 
     if (isPeak) {
-      ctx.fillStyle = INK;
+      ctx.fillStyle = isGold ? '#f5e663' : INK;
       ctx.fillRect(bx + 5, by + 5, barW, bh);
-      ctx.fillStyle = RISO_PINK;
+      ctx.fillStyle = accentPrimary;
       ctx.fillRect(bx, by, barW, bh);
     } else {
-      ctx.fillStyle = hatchPattern || '#e5dec9';
+      ctx.fillStyle = hatchPattern || (isGold ? '#1c1824' : '#e5dec9');
       ctx.fillRect(bx, by, barW, bh);
     }
-    ctx.strokeStyle = INK;
+    ctx.strokeStyle = borderMain;
     ctx.lineWidth = 2.2;
     ctx.strokeRect(bx, by, barW, bh);
 
     ctx.textAlign = 'center';
-    ctx.fillStyle = isPeak ? RISO_PINK : INK;
+    ctx.fillStyle = isPeak ? accentBright : inkMuted;
     ctx.font = `700 20px ${mono}`;
     ctx.fillText(`T${idx + 1}`, bx + barW / 2, chartBaseY + 32);
   });
@@ -345,7 +376,7 @@ export async function generateWrappedPosterPng(
   const halfW = innerW / 2;
   const halfH = gridH / 2;
 
-  ctx.strokeStyle = 'rgba(23, 18, 25, 0.18)';
+  ctx.strokeStyle = gridLine;
   ctx.lineWidth = 2;
   ctx.strokeRect(padX, gridY, innerW, gridH);
   ctx.beginPath();
@@ -369,24 +400,29 @@ export async function generateWrappedPosterPng(
     const cx = padX + col * halfW + 28;
     const cy = gridY + row * halfH;
 
-    ctx.fillStyle = RISO_PINK;
+    ctx.fillStyle = accentPrimary;
     ctx.font = `800 19px ${mono}`;
     ctx.fillText(`${cell.num} • ${cell.label}`, cx, cy + 48);
 
-    ctx.fillStyle = INK;
+    ctx.fillStyle = inkMain;
     ctx.font = `900 44px ${sans}`;
     drawWrappedText(ctx, cell.val, cx, cy + 118, halfW - 56, 48, 1);
   });
 
-  // 8. Favorite Course Box (#171219 dark block)
+  // 8. Favorite Course Box
   const favY = gridY + gridH + 46;
   const favH = 260;
   drawRoundedRect(ctx, padX, favY, innerW, favH, 24);
-  ctx.fillStyle = INK;
+  ctx.fillStyle = isGold ? '#1c1824' : INK;
   ctx.fill();
+  if (isGold) {
+    ctx.strokeStyle = accentPrimary;
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+  }
 
   ctx.textAlign = 'right';
-  ctx.fillStyle = 'rgba(246, 241, 231, 0.22)';
+  ctx.fillStyle = isGold ? 'rgba(229, 185, 76, 0.35)' : 'rgba(246, 241, 231, 0.22)';
   ctx.font = `700 32px ${mono}`;
   ctx.fillText('[ • • ]', padX + innerW - 28, favY + 58);
 
@@ -398,12 +434,12 @@ export async function generateWrappedPosterPng(
   const favTitle = stats.favoriteCourse
     ? `${stats.favoriteCourse.code} — ${stats.favoriteCourse.name}`
     : 'Chưa có học phần nổi bật trong kỳ này';
-  ctx.fillStyle = PAPER;
+  ctx.fillStyle = isGold ? '#fffdf9' : PAPER;
   ctx.font = `800 38px ${sans}`;
   const afterTitleY = drawWrappedText(ctx, favTitle, padX + 36, favY + 116, innerW - 72, 48, 2);
 
   if (stats.favoriteCourse) {
-    ctx.fillStyle = 'rgba(246, 241, 231, 0.78)';
+    ctx.fillStyle = isGold ? 'rgba(229, 185, 76, 0.88)' : 'rgba(246, 241, 231, 0.78)';
     ctx.font = `600 24px ${mono}`;
     ctx.fillText(
       `${stats.favoriteCourse.attemptsCount} lượt (${stats.favoriteCourse.sharePct}%) • TB ${stats.favoriteCourse.avgScore.toFixed(2)}đ`,
@@ -415,14 +451,14 @@ export async function generateWrappedPosterPng(
   // 9. Unlocked Badges Stamps
   const badgeSectionY = favY + favH + 46;
   ctx.textAlign = 'left';
-  ctx.fillStyle = INK;
+  ctx.fillStyle = isGold ? accentPrimary : inkMain;
   ctx.font = `800 20px ${mono}`;
   ctx.fillText(`HUY HIỆU ĐÃ MỞ KHÓA (${stats.unlockedBadges.length})`, padX, badgeSectionY);
 
   let bx = padX;
   let by = badgeSectionY + 26;
   if (stats.unlockedBadges.length === 0) {
-    ctx.fillStyle = 'rgba(23, 18, 25, 0.6)';
+    ctx.fillStyle = inkMuted;
     ctx.font = `600 24px ${sans}`;
     ctx.fillText('Hoàn thành thêm đề để mở khóa huy hiệu đầu tiên!', padX, by + 34);
   } else {
@@ -437,17 +473,17 @@ export async function generateWrappedPosterPng(
       if (by > fy + fh - 190) break;
 
       drawRoundedRect(ctx, bx + 3, by + 3, pillW, 52, 26);
-      ctx.fillStyle = INK;
+      ctx.fillStyle = borderMain;
       ctx.fill();
 
       drawRoundedRect(ctx, bx, by, pillW, 52, 26);
-      ctx.fillStyle = CARD_WHITE;
+      ctx.fillStyle = cardSurface;
       ctx.fill();
-      ctx.strokeStyle = INK;
+      ctx.strokeStyle = borderMain;
       ctx.lineWidth = 2.2;
       ctx.stroke();
 
-      ctx.fillStyle = INK;
+      ctx.fillStyle = inkMain;
       ctx.fillText(label, bx + 22, by + 34);
       bx += pillW + 16;
     }
@@ -456,7 +492,7 @@ export async function generateWrappedPosterPng(
   // 10. Footer with dashed line + barcode
   const footY = fy + fh - 110;
   ctx.save();
-  ctx.strokeStyle = 'rgba(23, 18, 25, 0.35)';
+  ctx.strokeStyle = isGold ? 'rgba(229, 185, 76, 0.45)' : 'rgba(23, 18, 25, 0.35)';
   ctx.lineWidth = 2;
   ctx.setLineDash([8, 6]);
   ctx.beginPath();
@@ -466,7 +502,7 @@ export async function generateWrappedPosterPng(
   ctx.restore();
 
   ctx.textAlign = 'left';
-  ctx.fillStyle = 'rgba(23, 18, 25, 0.75)';
+  ctx.fillStyle = inkMuted;
   ctx.font = `600 22px ${sans}`;
   ctx.fillText('Ôn thi miễn phí tại hnue-quiz.pages.dev', padX, footY + 58);
 
@@ -475,7 +511,7 @@ export async function generateWrappedPosterPng(
   const bcY = footY + 20;
   const widths = [3, 1, 4, 2, 1, 3, 2, 4, 1, 2, 3, 1, 4, 2, 3, 1, 2, 4];
   let curBcX = bcX;
-  ctx.fillStyle = INK;
+  ctx.fillStyle = isGold ? accentPrimary : INK;
   widths.forEach((bw, i) => {
     if (i % 2 === 0) {
       ctx.fillRect(curBcX, bcY, bw * 2, 32);
@@ -483,9 +519,9 @@ export async function generateWrappedPosterPng(
     curBcX += bw * 2 + 2;
   });
   ctx.textAlign = 'right';
-  ctx.fillStyle = INK;
+  ctx.fillStyle = isGold ? accentBright : INK;
   ctx.font = `800 18px ${mono}`;
-  ctx.fillText('HNUE•K76', fx + fw - 52, bcY + 54);
+  ctx.fillText(isGold ? 'HNUE•GOLD' : 'HNUE•K76', fx + fw - 52, bcY + 54);
 
   return new Promise<Blob>((resolve, reject) => {
     canvas.toBlob(

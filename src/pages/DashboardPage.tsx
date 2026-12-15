@@ -907,8 +907,16 @@ export const DashboardPage: React.FC = () => {
         attempts,
         myQuizzes,
         bestStreak: streakHeatmap.bestStreak,
+        isTop3Week: Boolean(myRankReward?.isTop3WeekAny),
+        isTop3Month: Boolean(myRankReward?.isTop3MonthAny),
       }),
-    [attempts, myQuizzes, streakHeatmap.bestStreak],
+    [
+      attempts,
+      myQuizzes,
+      streakHeatmap.bestStreak,
+      myRankReward?.isTop3WeekAny,
+      myRankReward?.isTop3MonthAny,
+    ],
   );
 
   const studyStreakDays = streakHeatmap.currentStreak;
@@ -2086,6 +2094,11 @@ export const DashboardPage: React.FC = () => {
         avatarUrl={profile?.avatar_url}
         attempts={attempts}
         myQuizzes={myQuizzes}
+        isGoldChampionUnlocked={Boolean(
+          myRankReward?.isTop3WeekAny ||
+            myRankReward?.isTop3MonthAny ||
+            streakHeatmap.bestStreak >= 14,
+        )}
       />
     </>
   );

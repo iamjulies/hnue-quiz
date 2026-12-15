@@ -214,6 +214,24 @@ export const BADGE_DEFINITIONS: BadgeDefinition[] = [
     pillCls: 'border-slate-300 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200',
     accentCls: 'border-slate-300 bg-gradient-to-br from-slate-100 to-white dark:border-slate-700 dark:from-slate-800/70 dark:to-slate-900',
   },
+  {
+    id: 'top3_week',
+    category: 'community',
+    title: 'Top 3 Tuần',
+    description: 'Lọt Top 3 Bảng xếp hạng Tuần trước hoặc Tuần hiện tại',
+    emoji: '🏆',
+    pillCls: 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-700/70 dark:bg-amber-950/60 dark:text-amber-300',
+    accentCls: 'border-amber-300 bg-gradient-to-br from-amber-50 to-white dark:border-amber-700/70 dark:from-amber-950/50 dark:to-slate-900',
+  },
+  {
+    id: 'top3_month',
+    category: 'community',
+    title: 'Top 3 Tháng',
+    description: 'Lọt Top 3 Bảng xếp hạng Tháng trước hoặc Tháng hiện tại',
+    emoji: '👑',
+    pillCls: 'border-yellow-400 bg-yellow-50 text-yellow-900 dark:border-yellow-700/70 dark:bg-yellow-950/60 dark:text-yellow-300',
+    accentCls: 'border-yellow-400 bg-gradient-to-br from-yellow-50 to-white dark:border-yellow-700/70 dark:from-yellow-950/50 dark:to-slate-900',
+  },
 ];
 
 const BADGE_MAP = new Map<string, BadgeDefinition>(
@@ -229,8 +247,10 @@ export function computeAllUserBadges(params: {
   attempts: Attempt[];
   myQuizzes: Quiz[];
   bestStreak: number;
+  isTop3Week?: boolean;
+  isTop3Month?: boolean;
 }): UserBadgeItem[] {
-  const { attempts, myQuizzes, bestStreak } = params;
+  const { attempts, myQuizzes, bestStreak, isTop3Week = false, isTop3Month = false } = params;
   const totalAttempts = attempts.length;
   const bestScore =
     totalAttempts > 0 ? Math.max(...attempts.map((a) => Number(a.score) || 0)) : 0;
@@ -380,6 +400,16 @@ export function computeAllUserBadges(params: {
       unlocked: omrCount >= 1,
       progressPct: omrCount >= 1 ? 100 : 0,
       progressLabel: `${Math.min(1, omrCount)}/1 lượt OMR`,
+    },
+    top3_week: {
+      unlocked: isTop3Week,
+      progressPct: isTop3Week ? 100 : 0,
+      progressLabel: isTop3Week ? 'Đã đạt Top 3 Tuần' : 'Chưa lọt Top 3 Tuần',
+    },
+    top3_month: {
+      unlocked: isTop3Month,
+      progressPct: isTop3Month ? 100 : 0,
+      progressLabel: isTop3Month ? 'Đã đạt Top 3 Tháng' : 'Chưa lọt Top 3 Tháng',
     },
   };
 

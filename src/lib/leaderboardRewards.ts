@@ -27,6 +27,8 @@ export interface UserPeriodReward {
   prevWeekRank: 1 | 2 | 3 | null;
   prevMonthRank: 1 | 2 | 3 | null;
   isPrevWeekTop5?: boolean;
+  isTop3WeekAny?: boolean;
+  isTop3MonthAny?: boolean;
   frame: RankFrameKind | null;
   titleBadge: string | null;
 }
@@ -51,8 +53,12 @@ const REWARDS_CACHE_KEY = 'leaderboard:rewards:v1';
 function getVietnamPeriodBounds(now = new Date()): {
   prevWeekStartMs: number;
   prevWeekEndMs: number;
+  currWeekStartMs: number;
+  currWeekEndMs: number;
   prevMonthStartMs: number;
   prevMonthEndMs: number;
+  currMonthStartMs: number;
+  currMonthEndMs: number;
   prevMonthNumber: number;
 } {
   const vnNow = new Date(now.getTime() + VN_OFFSET_MS);
@@ -66,17 +72,24 @@ function getVietnamPeriodBounds(now = new Date()): {
   const currentWeekMondayMs = Date.UTC(y, m, d - diffToMonday) - VN_OFFSET_MS;
   const prevWeekStartMs = currentWeekMondayMs - 7 * 24 * 60 * 60 * 1000;
   const prevWeekEndMs = currentWeekMondayMs;
+  const currWeekEndMs = now.getTime() + 1;
 
   const prevM = m === 0 ? 11 : m - 1;
   const prevY = m === 0 ? y - 1 : y;
   const prevMonthStartMs = Date.UTC(prevY, prevM, 1) - VN_OFFSET_MS;
   const prevMonthEndMs = Date.UTC(y, m, 1) - VN_OFFSET_MS;
+  const currMonthStartMs = prevMonthEndMs;
+  const currMonthEndMs = now.getTime() + 1;
 
   return {
     prevWeekStartMs,
     prevWeekEndMs,
+    currWeekStartMs: currentWeekMondayMs,
+    currWeekEndMs,
     prevMonthStartMs,
     prevMonthEndMs,
+    currMonthStartMs,
+    currMonthEndMs,
     prevMonthNumber: prevM + 1,
   };
 }
@@ -220,8 +233,12 @@ export function computeLeaderboardRewards(
   const {
     prevWeekStartMs,
     prevWeekEndMs,
+    currWeekStartMs,
+    currWeekEndMs,
     prevMonthStartMs,
     prevMonthEndMs,
+    currMonthStartMs,
+    currMonthEndMs,
     prevMonthNumber,
   } = getVietnamPeriodBounds(now);
 
@@ -243,6 +260,26 @@ export function computeLeaderboardRewards(
     quizQuestionCounts,
     3,
   );
+  const currWeekTop3Set = new Set(
+    aggregatePeriodTop(
+      attempts,
+      currWeekStartMs,
+      currWeekEndMs,
+      quizTotalWeights,
+      quizQuestionCounts,
+      3,
+    ).map((item) => item.userId),
+  );
+  const currMonthTop3Set = new Set(
+    aggregatePeriodTop(
+      attempts,
+      currMonthStartMs,
+      currMonthEndMs,
+      quizTotalWeights,
+      quizQuestionCounts,
+      3,
+    ).map((item) => item.userId),
+  );
 
   const rewardsByUser: Record<string, UserPeriodReward> = {};
   const weekRankMap = new Map<string, 1 | 2 | 3>();
@@ -251,11 +288,18 @@ export function computeLeaderboardRewards(
   for (const item of weekTop) weekRankMap.set(item.userId, item.rank as 1 | 2 | 3);
   for (const item of monthTop) monthRankMap.set(item.userId, item.rank as 1 | 2 | 3);
 
-  const allUserIds = new Set([...weekTop5Set, ...monthRankMap.keys()]);
+  const allUserIds = new Set([
+    ...weekTop5Set,
+    ...monthRankMap.keys(),
+    ...currWeekTop3Set,
+    ...currMonthTop3Set,
+  ]);
   for (const userId of allUserIds) {
     const prevWeekRank = weekRankMap.get(userId) ?? null;
     const prevMonthRank = monthRankMap.get(userId) ?? null;
     const isPrevWeekTop5 = weekTop5Set.has(userId);
+    const isTop3WeekAny = Boolean(prevWeekRank || currWeekTop3Set.has(userId));
+    const isTop3MonthAny = Boolean(prevMonthRank || currMonthTop3Set.has(userId));
 
     let frame: RankFrameKind | null = null;
     if (prevMonthRank && prevWeekRank) {
@@ -276,6 +320,8 @@ export function computeLeaderboardRewards(
       prevWeekRank,
       prevMonthRank,
       isPrevWeekTop5,
+      isTop3WeekAny,
+      isTop3MonthAny,
       frame,
       titleBadge,
     };

@@ -237,6 +237,8 @@ export function computeUserBadges(params: {
   attempts: Attempt[];
   myQuizzes: Quiz[];
   bestStreak: number;
+  isTop3Week?: boolean;
+  isTop3Month?: boolean;
 }): UserBadgeItem[] {
   return computeAllUserBadges(params);
 }
