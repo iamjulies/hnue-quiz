@@ -35,6 +35,7 @@ import {
   getEnglishPartsTotal,
   getPersonalGeminiKey,
   isEnglishContext,
+  isPhilosophyCourseContext,
   parseQuestionsFromRawJson,
   repairJsonWithAI,
   type EnglishPartKey,
@@ -414,6 +415,20 @@ export const CreateQuizPage: React.FC = () => {
   const handleSelectCourse = (nextId: string) => {
     setCourseId(nextId);
     recordRecentCourse(nextId);
+    if (!isEditing && questions.length === 0) {
+      const targetCourse = courses.find((c) => c.id === nextId);
+      if (
+        targetCourse &&
+        isPhilosophyCourseContext({
+          courseCode: targetCourse.code,
+          courseName: targetCourse.name,
+        })
+      ) {
+        setQuizFormat('mcq_only');
+        setQuestionCount(80);
+        setTimeLimit(90);
+      }
+    }
   };
 
   const recordHistory = (entries: { title?: string; topic?: string; description?: string }) => {
@@ -684,6 +699,11 @@ export const CreateQuizPage: React.FC = () => {
     courseCategory: selectedCourse?.category,
   });
   const isEducationPsychCourse = isEducationPsychCourseContext({
+    courseCode: selectedCourse?.code,
+    courseName: selectedCourseName,
+    topic: topic.trim() || title.trim(),
+  });
+  const isPhilosophyCourse = isPhilosophyCourseContext({
     courseCode: selectedCourse?.code,
     courseName: selectedCourseName,
     topic: topic.trim() || title.trim(),
@@ -2116,6 +2136,9 @@ export const CreateQuizPage: React.FC = () => {
           renderHistoryChips={renderHistoryChips}
           isEnglishCourse={isEnglishCourse}
           isEducationPsychCourse={isEducationPsychCourse}
+          isPhilosophyCourse={isPhilosophyCourse}
+          timeLimit={timeLimit}
+          setTimeLimit={setTimeLimit}
           englishParts={englishParts}
           activeEnglishPartsCount={activeEnglishPartsCount}
           englishTotalQuestions={englishTotalQuestions}

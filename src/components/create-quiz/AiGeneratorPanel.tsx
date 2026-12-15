@@ -36,6 +36,9 @@ interface AiGeneratorPanelProps {
   renderHistoryChips: (items: string[], onPick: (val: string) => void) => React.ReactNode;
   isEnglishCourse: boolean;
   isEducationPsychCourse: boolean;
+  isPhilosophyCourse: boolean;
+  timeLimit: number;
+  setTimeLimit: (val: number) => void;
   englishParts: EnglishPartsSelection;
   activeEnglishPartsCount: number;
   englishTotalQuestions: number;
@@ -88,6 +91,9 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
   renderHistoryChips,
   isEnglishCourse,
   isEducationPsychCourse,
+  isPhilosophyCourse,
+  timeLimit,
+  setTimeLimit,
   englishParts,
   activeEnglishPartsCount,
   englishTotalQuestions,
@@ -196,7 +202,7 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                 onChange={(e) => setQuestionCount(Number(e.target.value))}
                 className="w-full min-w-0 max-w-full self-start rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
               >
-                {[5, 10, 15, 20, 30, 40, 50, 60, 64].map((n) => (
+                {[5, 10, 15, 20, 30, 40, 50, 60, 64, 80].map((n) => (
                   <option key={n} value={n}>
                     {n} câu 4 lựa chọn
                   </option>
@@ -270,6 +276,29 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                     : '1 câu Đúng/Sai = 4× trọng số 1 câu 4 lựa chọn'}
                 </span>
               </div>
+
+              {isPhilosophyCourse && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2 dark:border-amber-900/50 dark:bg-amber-950/30">
+                  <span className="text-[11px] font-bold text-amber-900 dark:text-amber-200">
+                    Gợi ý chuẩn môn Triết học:
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuizFormat('mcq_only');
+                      setQuestionCount(80);
+                      setTimeLimit(90);
+                    }}
+                    className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                      quizFormat === 'mcq_only' && questionCount === 80 && timeLimit === 90
+                        ? 'border-amber-500 bg-amber-500 text-white shadow-xs'
+                        : 'border-amber-300 bg-white text-amber-800 hover:bg-amber-100 dark:border-amber-700 dark:bg-slate-900 dark:text-amber-200 dark:hover:bg-amber-950/60'
+                    }`}
+                  >
+                    Chuẩn Triết học (80 câu ABCD • 90 phút)
+                  </button>
+                </div>
+              )}
 
               <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                 {(

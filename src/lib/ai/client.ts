@@ -294,6 +294,38 @@ function stripOptionPrefix(text: string): string {
   return text.replace(/^[A-Ja-j][.)]\s+/, '').trim();
 }
 
+const AI_MONOLOGUE_SPLIT_REGEX =
+  /(?:^|\n\s*|\s+)(?:Wait(?:\s*[—–\-:,]|\s+(?:let|a\s+sec|actually|no|I|the|option|correct|hmm))|Let\s+me\s+(?:fix|check|verify|re-?check|double[- ]?check|recalculate|adjust|think)|Let['’]s\s+(?:check|verify|re-?check|fix|double[- ]?check)|Hold\s+on(?:\s*[—–\-:,]|\s+let)|Actually,\s*(?:let['’]s|the\s+correct|option|index)|Note\s+to\s+self\s*:|Self[- ]?check\s*:)/i;
+
+const AI_META_LINE_REGEX =
+  /\b(?:correct_index|option\s+index|tf_answers|short_answers|let\s+me\s+fix|let['’]s\s+check|double[- ]?check)\b/i;
+
+export function sanitizeAiExplanation(raw: string): string {
+  const cleaned = stripCitationTags(raw).trim();
+  if (!cleaned) return '';
+
+  const match = AI_MONOLOGUE_SPLIT_REGEX.exec(cleaned);
+  let text = cleaned;
+  if (match && match.index !== undefined) {
+    const prefix = cleaned.slice(0, match.index).trim();
+    if (prefix.length >= 12) {
+      text = prefix;
+    } else {
+      const kept = cleaned
+        .split(/\n+/)
+        .filter((line) => !AI_MONOLOGUE_SPLIT_REGEX.test(line) && !AI_META_LINE_REGEX.test(line));
+      text = kept.join('\n').trim();
+    }
+  }
+
+  return text
+    .split('\n')
+    .filter((line) => !AI_META_LINE_REGEX.test(line))
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 export function parseQuestionsFromRawJson(raw: string): DraftQuestion[] {
   const cleaned = extractJsonCandidate(raw);
 
@@ -422,7 +454,7 @@ export function parseQuestionsFromRawJson(raw: string): DraftQuestion[] {
       correct_index: correctIdx,
       ...(tfAnswers ? { tf_answers: tfAnswers } : {}),
       ...(shortAnswers ? { short_answers: shortAnswers } : {}),
-      explanation: stripCitationTags(String(obj.explanation ?? '')).trim(),
+      explanation: sanitizeAiExplanation(String(obj.explanation ?? '')),
       difficulty,
     };
   });

@@ -247,6 +247,19 @@ export function isMatrixCourseContext(params: {
   return MATRIX_COURSE_REGEX.test(combined);
 }
 
+const PHILOSOPHY_COURSE_REGEX = /tri[eế]t\s*h[oọ]c|\bphilosophy\b/i;
+
+export function isPhilosophyCourseContext(params: {
+  courseName?: string | null;
+  courseCode?: string | null;
+  topic?: string | null;
+}): boolean {
+  const code = params.courseCode?.trim() || '';
+  if (/^PHIL\s*105$/i.test(code)) return true;
+  const combined = `${code} ${params.courseName || ''} ${params.topic || ''}`.trim();
+  return PHILOSOPHY_COURSE_REGEX.test(combined);
+}
+
 const POLITICS_LAW_PROFILE_REGEX =
   /tri[eế]t\s*h[oọ]c|kinh\s*t[eế]\s*ch[ií]nh\s*tr[iị]|\bktct\b|\bcnxhkh\b|ch[uủ]\s*ngh[iĩ]a\s*x[aã]\s*h[oộ]i|t[uư]\s*t[uư][oở]ng\s*h[oồ]\s*ch[ií]\s*minh|\btthcm\b|l[iị]ch\s*s[uử]\s*đ[aả]ng|ph[aá]p\s*lu[aậ]t|lu[aậ]t\s*h[oọ]c|qu[oố]c\s*ph[oò]ng|\bgdqp\b|an\s*ninh|qu[aâ]n\s*s[uự]|chi[eế]n\s*đ[aấ]u|ch[ií]nh\s*tr[iị]\s*h[oọ]c/i;
 
@@ -280,7 +293,7 @@ export function detectPromptProfile(
   }
   if (
     category === 'GD Quốc phòng' ||
-    (code && /^(?:PHIS|POLI|DEFE)/i.test(code)) ||
+    (code && /^(?:PHIL|PHIS|POLI|DEFE)/i.test(code)) ||
     POLITICS_LAW_PROFILE_REGEX.test(headerText)
   ) {
     return 'politics_law';

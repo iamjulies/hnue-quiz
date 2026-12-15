@@ -2,6 +2,7 @@ import {
   DEFAULT_ENGLISH_PARTS,
   getEnglishPartsTotal,
   parseQuestionsFromRawJson,
+  sanitizeAiExplanation,
   sanitizeEnglishParts,
   type EnglishPartsSelection,
   type TrueFalseSubItemOption,
@@ -464,7 +465,10 @@ export function parseStrictEditableQuestionsJson(
     }
   }
 
-  return parseQuestionsFromRawJson(JSON.stringify(list));
+  return parseQuestionsFromRawJson(JSON.stringify(list)).map((q) => ({
+    ...q,
+    explanation: sanitizeAiExplanation(q.explanation),
+  }));
 }
 
 export function preserveQuestionTempIdsOnBulkApply(

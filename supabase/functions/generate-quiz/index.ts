@@ -351,12 +351,14 @@ function getProfilePromptSection(
         "ĐẶC THÙ MÔN HÓA HỌC / KHTN (BẮT BUỘC):",
         "- Danh pháp IUPAC chuẩn quốc tế (CT GDPT 2018 & giáo trình hiện hành: ethanoic acid, propan-2-ol, propanone, potassium permanganate, iron(II) sulfate, sulfuric acid, sodium hydroxide, copper, oxygen, hydrogen, benzene...); tuyệt đối KHÔNG dùng tên phiên âm cũ (axit axetic, axeton, đồng, oxi, hiđro, benzen).",
         `- Công thức hóa học, ion, phương trình dùng mhchem dạng $${bs}ce{...}$ (hoặc $$$${bs}ce{...}$$ đứng riêng dòng); công thức toán/nhiệt động dùng LaTeX $...$ hoặc $$...$$.`,
+        "- Câu Vận dụng cao bậc Đại học phải kiểm tra tư duy thiết lập mô hình, kết hợp nhiều quy luật/định luật hoặc xử lý dữ kiện mới (tránh chỉ kéo dài phép tính cơ học); phương án nhiễu đại diện cho lỗi sai điều kiện áp dụng hoặc nhầm bước bản chất, không lộ liễu về độ lớn để đoán bừa.",
         "- Phương án nhiễu dựa trên lỗi sai phổ biến môn Hóa (nhầm hệ số cân bằng/tỉ lệ mol, ngược dấu ΔH/ΔG/ΔS, nhầm cơ chế, chất dư/hết, nhầm danh pháp IUPAC).",
       ];
     case "math_it":
       return [
         "ĐẶC THÙ TOÁN HỌC / THỐNG KÊ / TIN HỌC (BẮT BUỘC):",
         `- Mọi công thức toán, ma trận, tích phân, xác suất-thống kê viết bằng LaTeX chuẩn trong $...$ hoặc $$...$$ (VD: $${bs}frac{a}{b}$, $${bs}sigma^2$); đoạn mã/cú pháp ngắn đặt trong backticks.`,
+        "- Câu Vận dụng cao bậc Đại học phải kiểm tra tư duy thiết lập mô hình, kết hợp nhiều định lý/quy luật hoặc xử lý dữ kiện mới (tránh chỉ kéo dài phép tính cơ học); phương án nhiễu đại diện cho lỗi sai điều kiện áp dụng hoặc nhầm bước bản chất, không lộ liễu về độ lớn để đoán bừa.",
         "- Tạo phương án nhiễu từ các lỗi sai tính toán hoặc tư duy thuật toán thường gặp (sai dấu, thiếu điều kiện biên, nhầm chỉ số/độ phức tạp, sai công thức biến đổi) và giữ cùng định dạng biểu diễn ở cả 4 phương án.",
         ...(isMatrixCourse
           ? [
@@ -383,12 +385,14 @@ function getProfilePromptSection(
       return [
         "ĐẶC THÙ LÝ LUẬN CHÍNH TRỊ / PHÁP LUẬT / GDQP (BẮT BUỘC):",
         "- Dùng văn phong tiếng Việt học thuật chuẩn giáo trình; bám sát chính xác khái niệm, phạm trù, quy luật, điều luật hoặc mốc sự kiện lịch sử, không suy diễn ngoài tài liệu.",
-        "- Phương án nhiễu xây dựng từ các khái niệm, chức năng hoặc giai đoạn lịch sử dễ nhầm lẫn nhưng rõ ràng, vừa sức; không lạm dụng LaTeX không cần thiết.",
+        "- Dùng tình huống thực tiễn/xã hội mới gắn với hệ thống lý luận chuẩn (không chủ quan cảm tính); phần dẫn cô đọng không dài dòng loãng ý, tránh hỏi học vẹt kiểu \"Theo tác giả X...\", tuyệt đối tránh phủ định kép.",
+        "- Đảm bảo 4 phương án có ranh giới khái niệm rõ ràng, xây dựng từ các phạm trù, chức năng hoặc giai đoạn lịch sử dễ nhầm lẫn nhưng minh bạch; không lạm dụng LaTeX không cần thiết.",
       ];
     case "pedagogy_psych":
       return [
         "ĐẶC THÙ TÂM LÍ HỌC / GIÁO DỤC HỌC / PPDH (BẮT BUỘC):",
         "- Ưu tiên xen kẽ các câu hỏi tình huống sư phạm thực tế trên lớp học, giao tiếp sư phạm, thiết kế hoạt động dạy học và đánh giá năng lực học sinh theo hướng đổi mới dạy học (CT GDPT 2018).",
+        "- Dùng tình huống thực tiễn/giáo dục mới gắn với hệ thống lý luận chuẩn (không chủ quan cảm tính); phần dẫn cô đọng không dài dòng loãng ý, tránh hỏi học vẹt kiểu \"Theo tác giả X...\", tuyệt đối tránh phủ định kép và đảm bảo 4 phương án có ranh giới khái niệm rõ ràng.",
         "- Với câu hỏi xác định khái niệm, quy luật, đặc điểm, nguyên tắc hoặc kĩ năng: 4 phương án chỉ nêu ngắn gọn tên khái niệm/kĩ năng ngang tầm trừu tượng với 3 phương án nhiễu; CẤM TUYỆT ĐỐI chêm chú thích, định nghĩa hay liên hệ trong ngoặc đơn (...) hoặc vế phụ vào riêng đáp án đúng.",
         "- Phương án nhiễu phản ánh các hướng xử lý sư phạm chưa tối ưu hoặc nhầm lẫn khái niệm tâm lí/phương pháp dạy học; giữ \"passage\" cho tình huống chung nhiều câu hỏi nếu cần.",
         "- TUYỆT ĐỐI KHÔNG hỏi số liệu điều tra/khảo sát thực nghiệm minh họa vụn vặt trong giáo trình (VD: số lượng mẫu khảo sát \"615 học sinh...\", tên địa phương khảo sát hay tỷ lệ % điều tra cục bộ); chỉ khai thác bản chất tâm lí, quy luật, nguyên tắc, kĩ năng và vận dụng sư phạm.",
@@ -700,6 +704,7 @@ Deno.serve(async (req: Request) => {
             "- CẤM TUYỆT ĐỐI phương án gộp/phụ thuộc thứ tự (\"All of the above\", \"None of the above\", \"Both A and B\"); không lạm dụng từ tuyệt đối (\"always\", \"never\", \"all\", \"only\") làm dấu hiệu nhận biết phương án nhiễu.",
             "- KHÔNG copy nguyên văn cụm từ khóa trong câu dẫn/đoạn văn vào riêng đáp án đúng; hãy diễn đạt lại (paraphrase) đúng nghĩa tương đương ở trình độ B1.",
             "- Phân bố ngẫu nhiên correct_index đều giữa 0, 1, 2, 3; KHÔNG ghi tiền tố A. B. C. D. trong options; giải thích ngắn gọn bằng tiếng Việt trong explanation.",
+            "- QUY TẮC TUYỆT ĐỐI CHO explanation: Mọi bước nháp và tự kiểm tra đáp án phải hoàn tất TRƯỚC KHI xuất JSON. TUYỆT ĐỐI KHÔNG viết suy nghĩ nội tâm, ghi chú tự kiểm tra hay từ ngữ tiếng Anh kỹ thuật (\"Wait\", \"Let me fix\", \"Let's check\", \"correct_index\", \"option index\") vào trường explanation; đảm bảo correct_index khớp 100% với lời giải.",
             "- TRÌNH BÀY CÂU HỎI NHIỀU Ý (BẮT BUỘC): Nếu câu hỏi có nhiều ý/phát biểu (1)–(4), a)–d) hoặc nhiều dữ kiện/công thức, dùng \\n\\n tách riêng câu dẫn, đặt MỖI ý hoặc công thức trên một dòng riêng (dùng \\n), và tách câu hỏi chốt xuống dòng cuối.",
             "- KHÔNG chèn thẻ trích dẫn nguồn dạng [cite...], [cite_start], [cite_end] và CẤM dùng cụm tự quy chiếu tài liệu (\"according to the uploaded material\", \"in the textbook survey...\") vào câu hỏi.",
           ]
@@ -711,8 +716,10 @@ Deno.serve(async (req: Request) => {
                   "- CẤM TUYỆT ĐỐI BỆNH \"THÈM GIẢI THÍCH\" TRONG ĐÁP ÁN ĐÚNG: TUYỆT ĐỐI KHÔNG chêm cụm từ giải thích, định nghĩa, diễn giải, ví dụ minh họa hay gợi ý trong ngoặc đơn (...) hoặc vế phụ nối thêm vào riêng đáp án đúng (VD SAI: \"Tính lịch sử (quan điểm phát triển)\", \"Kĩ năng đối đầu (đưa phản hồi và đối đầu trực tiếp)\"). Các phương án trả lời chỉ nêu ngắn gọn tên khái niệm, quy luật, đặc điểm, nguyên tắc hoặc kĩ năng ngang tầm trừu tượng với 3 phương án nhiễu; 100% phần diễn giải/liên hệ với tình huống PHẢI đẩy xuống trường explanation.",
                   "- CẤM TUYỆT ĐỐI phương án gộp/phụ thuộc thứ tự (\"Tất cả đều đúng\", \"Tất cả đều sai\", \"Cả A và B đều đúng\"); không lạm dụng từ tuyệt đối (\"luôn luôn\", \"tất cả\", \"duy nhất\", \"không bao giờ\"); không copy nguyên văn cụm từ khóa ở câu dẫn vào riêng đáp án đúng.",
                   "- Câu hỏi có ≥ 2 vế/yếu tố ưu tiên thiết kế 4 phương án đối xứng 2x2 (VD: tăng–tăng, tăng–giảm, giảm–tăng, giảm–giảm). Câu tính toán giữ cùng định dạng/đơn vị/số chữ số thập phân ở cả 4 phương án.",
+                  "- CHỐNG CÂU TỔ HỢP C(4,3) DỄ ĐOÁN: Với câu hỏi nhiều nhận định (1), (2), (3), (4) (đặc biệt ở mức Trung bình/Khó), CẤM ra 4 đáp án đều có đúng 3 ý kiểu (1),(2),(3) / (1),(2),(4) / (1),(3),(4) / (2),(3),(4). Phải đa dạng số lượng ý trong các phương án (VD kết hợp phương án 1 ý, 2 ý, 3 ý hoặc cả 4 ý; hoặc câu hỏi đếm số nhận định đúng) để thí sinh phải xét đúng từng nhận định.",
                   "- TRÌNH BÀY CÂU HỎI NHIỀU Ý / NHIỀU CÔNG THỨC (BẮT BUỘC): Với câu hỏi có nhiều phát biểu (1)–(4) hoặc nhiều công thức/phương trình, BẮT BUỘC dùng \\n\\n tách riêng câu dẫn, đặt MỖI phát biểu trên một dòng riêng (dùng \\n), và tách câu hỏi chốt xuống dòng cuối.",
                   "- Phân bố ngẫu nhiên correct_index đều giữa 0, 1, 2, 3; KHÔNG ghi tiền tố A. B. C. D. trong options; giải thích chi tiết trong explanation.",
+                  "- QUY TẮC TUYỆT ĐỐI CHO explanation: Mọi bước nháp và tự kiểm tra đáp án phải hoàn tất TRƯỚC KHI xuất JSON. TUYỆT ĐỐI KHÔNG viết suy nghĩ nội tâm, ghi chú tự kiểm tra hay từ ngữ tiếng Anh kỹ thuật (\"Wait\", \"Let me fix\", \"Let's check\", \"correct_index\", \"option index\", \"tf_answers\") vào trường explanation; đảm bảo đáp án khớp 100% với lời giải.",
                   ...(isEducationPsych
                     ? [
                         "- ĐA DẠNG DẠNG CÂU PHẦN I TLGD HNUE (BẮT BUỘC):",
