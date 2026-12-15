@@ -1,12 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import {
+  AlertTriangle,
   Archive,
   Bookmark,
   BookOpen,
   Building2,
   ChevronDown,
   Filter,
+  Loader2,
   Plus,
   ScanLine,
   Search,
@@ -135,6 +137,20 @@ export const CoursesPage: React.FC = () => {
   );
   const [creatingCourse, setCreatingCourse] = useState(false);
   const [courseError, setCourseError] = useState('');
+
+  // Edit / Delete custom course modals
+  const [editingCourse, setEditingCourse] = useState<Course | null>(null);
+  const [editCourseCode, setEditCourseCode] = useState('');
+  const [editCourseName, setEditCourseName] = useState('');
+  const [editCourseCat, setEditCourseCat] = useState<string>(CUSTOM_COURSE_DEFAULT_CATEGORY);
+  const [editCourseDesc, setEditCourseDesc] = useState('');
+  const [editCourseSchool, setEditCourseSchool] = useState('');
+  const [editCourseError, setEditCourseError] = useState('');
+  const [savingEditCourse, setSavingEditCourse] = useState(false);
+
+  const [deletingCourse, setDeletingCourse] = useState<Course | null>(null);
+  const [deletingCourseBusy, setDeletingCourseBusy] = useState(false);
+  const [deleteCourseError, setDeleteCourseError] = useState('');
 
   useEffect(() => {
     if (profile?.school) {
@@ -526,6 +542,113 @@ export const CoursesPage: React.FC = () => {
           ? `Mã học phần "${codeClean}" đã tồn tại trong hệ thống.`
           : error.message,
       );
+    }
+  };
+
+  const handleStartEditCourse = (course: Course) => {
+    setEditingCourse(course);
+    setEditCourseCode(course.code);
+    setEditCourseName(course.name);
+    setEditCourseCat(course.category || CUSTOM_COURSE_DEFAULT_CATEGORY);
+    setEditCourseDesc(course.description || '');
+    setEditCourseSchool(course.school || SHARED_OTHER_SCHOOL_NAME);
+    setEditCourseError('');
+  };
+
+  const handleSaveEditCourse = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user || !editingCourse) return;
+    setEditCourseError('');
+
+    const codeClean = editCourseCode.trim().toUpperCase();
+    const nameClean = editCourseName.trim();
+    const validationError = validateNewCourse(
+      { code: codeClean, name: nameClean },
+      allCourses,
+      customCoursesCount,
+      { excludeCourseId: editingCourse.id },
+    );
+    if (validationError) {
+      setEditCourseError(validationError);
+      return;
+    }
+
+    setSavingEditCourse(true);
+    const { data, error } = await supabase
+      .from('courses')
+      .update({
+        code: codeClean,
+        name: nameClean,
+        category: editCourseCat,
+        description: editCourseDesc.trim(),
+        school: editCourseSchool.trim() || SHARED_OTHER_SCHOOL_NAME,
+      })
+      .eq('id', editingCourse.id)
+      .select('*')
+      .single();
+    setSavingEditCourse(false);
+
+    if (!error && data) {
+      const updated = data as Course;
+      setAllCourses((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+      setQuizzes((prev) =>
+        prev.map((q) => (q.course_id === updated.id ? { ...q, course: updated } : q)),
+      );
+      invalidateCache(COURSES_CACHE_KEY);
+      invalidateCache('courses:');
+      invalidateCache('quizzes:');
+      setEditingCourse(null);
+    } else if (error) {
+      setEditCourseError(
+        error.code === '23505'
+          ? `Mã học phần "${codeClean}" đã tồn tại trong hệ thống.`
+          : error.message,
+      );
+    }
+  };
+
+  const handleConfirmDeleteCourse = async () => {
+    if (!user || !deletingCourse || deletingCourseBusy) return;
+    setDeletingCourseBusy(true);
+    setDeleteCourseError('');
+    const targetId = deletingCourse.id;
+
+    try {
+      // Detach any quizzes/study_notes owned by current user (or linked where permitted) before deleting course
+      await supabase
+        .from('quizzes')
+        .update({ course_id: null })
+        .eq('course_id', targetId)
+        .eq('author_id', user.id);
+      await supabase
+        .from('study_notes')
+        .update({ course_id: null })
+        .eq('course_id', targetId)
+        .eq('author_id', user.id);
+
+      const { error } = await supabase.from('courses').delete().eq('id', targetId);
+      if (error) throw error;
+
+      setAllCourses((prev) => prev.filter((c) => c.id !== targetId));
+      setQuizzes((prev) =>
+        prev.map((q) => (q.course_id === targetId ? { ...q, course_id: null, course: null } : q)),
+      );
+      if (selectedCourseId === targetId) {
+        setSelectedCourseId('all');
+      }
+      invalidateCache(COURSES_CACHE_KEY);
+      invalidateCache('courses:');
+      invalidateCache('quizzes:');
+      invalidateCache('notes:');
+      setDeletingCourse(null);
+    } catch (err) {
+      setDeleteCourseError(
+        err instanceof Error
+          ? err.message
+          : 'Không thể xóa học phần này (có thể còn tài liệu của thành viên khác liên kết tới).',
+      );
+    } finally {
+      setDeletingCourseBusy(false);
     }
   };
 
@@ -1115,6 +1238,12 @@ export const CoursesPage: React.FC = () => {
                   course={course}
                   counts={getCourseMaterialCount(materialCounts, course.id)}
                   actionLabel="Xem kho đề"
+                  canManage={!course.is_official && Boolean(user?.id) && course.created_by === user?.id}
+                  onEdit={handleStartEditCourse}
+                  onDelete={(c) => {
+                    setDeleteCourseError('');
+                    setDeletingCourse(c);
+                  }}
                 />
               ))}
             </div>
@@ -1122,6 +1251,198 @@ export const CoursesPage: React.FC = () => {
         </section>
       )}
       <QuizQrModal open={Boolean(qrQuiz)} onClose={() => setQrQuiz(null)} quiz={qrQuiz} />
+
+      {/* Edit Custom Course Modal */}
+      {editingCourse && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
+          <form
+            onSubmit={handleSaveEditCourse}
+            className="w-full max-w-lg space-y-3.5 rounded-2xl border border-slate-200 bg-white p-5 shadow-xl dark:border-slate-800 dark:bg-slate-900 love:border-pink-200 love:bg-[#fffbfc]"
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3 dark:border-slate-800">
+              <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                Chỉnh sửa học phần tự thêm
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEditingCourse(null)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">
+                  Mã môn *
+                </label>
+                <input
+                  required
+                  minLength={3}
+                  maxLength={15}
+                  value={editCourseCode}
+                  onChange={(e) => setEditCourseCode(e.target.value)}
+                  className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 uppercase dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">
+                  Nhóm học phần
+                </label>
+                <select
+                  value={editCourseCat}
+                  onChange={(e) => setEditCourseCat(e.target.value)}
+                  className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                >
+                  {COURSE_CATEGORIES.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">
+                Tên học phần *
+              </label>
+              <input
+                required
+                minLength={3}
+                maxLength={80}
+                value={editCourseName}
+                onChange={(e) => setEditCourseName(e.target.value)}
+                className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">
+                Mô tả ngắn
+              </label>
+              <input
+                value={editCourseDesc}
+                onChange={(e) => setEditCourseDesc(e.target.value)}
+                placeholder="Mô tả ngắn về học phần"
+                className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400">
+                Trường học
+              </label>
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                <div className="min-w-0 flex-1">
+                  <SchoolSelect
+                    value={editCourseSchool}
+                    onChange={setEditCourseSchool}
+                    showLeadingIcon
+                    placeholder="Chọn trường đại học"
+                    triggerClassName="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setEditCourseSchool(SHARED_OTHER_SCHOOL_NAME)}
+                  className={`shrink-0 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                    editCourseSchool === SHARED_OTHER_SCHOOL_NAME
+                      ? 'border-indigo-500 bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
+                      : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
+                  }`}
+                >
+                  Dùng chung / Trường khác
+                </button>
+              </div>
+            </div>
+
+            {editCourseError && (
+              <p className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
+                {editCourseError}
+              </p>
+            )}
+
+            <div className="flex justify-end gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setEditingCourse(null)}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300"
+              >
+                Hủy
+              </button>
+              <button
+                type="submit"
+                disabled={savingEditCourse}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-60 love:bg-pink-500 love:hover:bg-pink-600"
+              >
+                {savingEditCourse && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                Lưu thay đổi
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Delete Custom Course Confirm Modal */}
+      {deletingCourse && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xl dark:border-slate-800 dark:bg-slate-900 love:border-pink-200 love:bg-[#fffbfc]">
+            <div className="flex items-start gap-3">
+              <div className="rounded-xl bg-rose-100 p-2 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400">
+                <AlertTriangle className="h-5 w-5" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                  Xóa học phần "{deletingCourse.code} — {deletingCourse.name}"?
+                </h3>
+                <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                  Thao tác này sẽ xóa học phần khỏi danh sách và trả lại 1 lượt trong giới hạn 5 học phần tự thêm.
+                </p>
+              </div>
+            </div>
+
+            {(() => {
+              const counts = getCourseMaterialCount(materialCounts, deletingCourse.id);
+              if (counts.quizzesCount === 0 && counts.notesCount === 0) return null;
+              return (
+                <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300">
+                  Đang có <strong>{counts.quizzesCount} bộ đề</strong> và{' '}
+                  <strong>{counts.notesCount} bài lý thuyết</strong> thuộc học phần này — khi xóa,
+                  chúng sẽ chuyển về <strong>Học phần chung</strong>.
+                </div>
+              );
+            })()}
+
+            {deleteCourseError && (
+              <p className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
+                {deleteCourseError}
+              </p>
+            )}
+
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={deletingCourseBusy}
+                onClick={() => setDeletingCourse(null)}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                disabled={deletingCourseBusy}
+                onClick={() => void handleConfirmDeleteCourse()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white hover:bg-rose-700 disabled:opacity-60"
+              >
+                {deletingCourseBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                Xác nhận xóa
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

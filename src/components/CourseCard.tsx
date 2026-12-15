@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Pencil, Trash2 } from 'lucide-react';
 import { getCourseColor } from '../lib/courseColors';
 import { formatShortSchoolName, type CourseMaterialCount } from '../lib/courses';
 import type { Course } from '../types/database';
@@ -9,12 +9,18 @@ interface CourseCardProps {
   course: Course;
   counts: CourseMaterialCount;
   actionLabel?: string;
+  canManage?: boolean;
+  onEdit?: (course: Course) => void;
+  onDelete?: (course: Course) => void;
 }
 
 export const CourseCard: React.FC<CourseCardProps> = ({
   course,
   counts,
   actionLabel = 'Vào ôn tập',
+  canManage = false,
+  onEdit,
+  onDelete,
 }) => {
   const color = getCourseColor(course.code, course.category);
   const totalMaterials = counts.quizzesCount + counts.notesCount;
@@ -30,9 +36,45 @@ export const CourseCard: React.FC<CourseCardProps> = ({
           <span className={`rounded-lg px-2.5 py-1 text-xs font-bold ${color.badge}`}>
             {course.code}
           </span>
-          <span className="truncate text-[11px] font-medium text-slate-400">
-            {course.category}
-          </span>
+          <div className="flex min-w-0 items-center gap-1.5">
+            <span className="truncate text-[11px] font-medium text-slate-400">
+              {course.category}
+            </span>
+            {canManage && (onEdit || onDelete) && (
+              <div className="flex shrink-0 items-center gap-1">
+                {onEdit && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      onEdit(course);
+                    }}
+                    title="Sửa học phần"
+                    aria-label="Sửa học phần"
+                    className="rounded-lg border border-slate-200 p-1 text-slate-500 transition hover:bg-slate-100 hover:text-indigo-600 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                  </button>
+                )}
+                {onDelete && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      onDelete(course);
+                    }}
+                    title="Xóa học phần"
+                    aria-label="Xóa học phần"
+                    className="rounded-lg border border-slate-200 p-1 text-slate-500 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-rose-950/50"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
         </div>
         <h3 className="text-base font-bold text-slate-900 group-hover:text-indigo-600 dark:text-white dark:group-hover:text-indigo-400">
           {course.name}

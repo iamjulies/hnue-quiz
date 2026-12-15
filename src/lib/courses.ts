@@ -161,11 +161,13 @@ export function validateNewCourse(
   params: { code: string; name: string },
   existingCourses: Course[],
   customCoursesCount: number,
+  options?: { excludeCourseId?: string },
 ): string | null {
   const codeClean = params.code.trim().toUpperCase();
   const nameClean = params.name.trim();
+  const excludeId = options?.excludeCourseId;
 
-  if (customCoursesCount >= 5) {
+  if (!excludeId && customCoursesCount >= 5) {
     return 'Bạn đã đạt giới hạn tối đa 5 học phần tự thêm.';
   }
   if (codeClean.length < 3 || codeClean.length > 15) {
@@ -174,14 +176,17 @@ export function validateNewCourse(
   if (nameClean.length < 3 || nameClean.length > 80) {
     return 'Tên học phần phải dài từ 3 đến 80 ký tự.';
   }
-  const codeMatch = existingCourses.find((c) => c.code.trim().toUpperCase() === codeClean);
+  const others = excludeId
+    ? existingCourses.filter((c) => c.id !== excludeId)
+    : existingCourses;
+  const codeMatch = others.find((c) => c.code.trim().toUpperCase() === codeClean);
   if (codeMatch) {
     if (codeMatch.category === ARCHIVED_LEGACY_CATEGORY) {
       return `Mã học phần "${codeClean}" (${codeMatch.name}) đang nằm trong mục "${ARCHIVED_LEGACY_CATEGORY}" nên tạm ẩn. Hãy dùng mã khác (VD: thêm hậu tố) hoặc liên hệ quản trị viên khôi phục.`;
     }
     return `Mã học phần "${codeClean}" đã tồn tại trong danh sách.`;
   }
-  const nameMatch = existingCourses.find(
+  const nameMatch = others.find(
     (c) => c.name.trim().toLowerCase() === nameClean.toLowerCase(),
   );
   if (nameMatch) {
