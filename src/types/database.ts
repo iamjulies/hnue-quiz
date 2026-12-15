@@ -67,6 +67,7 @@ export interface Quiz {
   difficulty?: Difficulty;
   is_official: boolean;
   is_archived?: boolean;
+  is_author_featured?: boolean;
   created_at: string;
   updated_at: string;
   course?: Course | null;

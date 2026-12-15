@@ -138,12 +138,19 @@ export const PublicProfilePage: React.FC = () => {
       if (!active) return;
       setProfile((profRes.data as Profile) || null);
       if (quizRes.data) {
-        setQuizzes(
-          (quizRes.data as Array<Quiz & { questions?: Array<{ count: number }> }>).map((q) => ({
-            ...q,
-            question_count: q.questions?.[0]?.count ?? 0,
-          })),
-        );
+        const mappedQuizzes = (
+          quizRes.data as Array<Quiz & { questions?: Array<{ count: number }> }>
+        ).map((q) => ({
+          ...q,
+          question_count: q.questions?.[0]?.count ?? 0,
+        }));
+        mappedQuizzes.sort((a, b) => {
+          const aFeatured = a.is_author_featured && !a.is_archived ? 1 : 0;
+          const bFeatured = b.is_author_featured && !b.is_archived ? 1 : 0;
+          if (bFeatured !== aFeatured) return bFeatured - aFeatured;
+          return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+        });
+        setQuizzes(mappedQuizzes);
       }
       if (noteRes.data) setNotes(noteRes.data as StudyNote[]);
       setFollowerCount(followersRes.count || 0);
@@ -514,10 +521,16 @@ export const PublicProfilePage: React.FC = () => {
           </div>
         ) : (
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {quizzes.map((quiz) => (
+            {quizzes.map((quiz) => {
+              const isFeatured = Boolean(quiz.is_author_featured && !quiz.is_archived);
+              return (
               <div
                 key={quiz.id}
-                className="flex min-w-0 flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 transition hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
+                className={`flex min-w-0 flex-col justify-between rounded-2xl border bg-white p-5 transition hover:shadow-md dark:bg-slate-900 ${
+                  isFeatured
+                    ? 'border-orange-300/90 ring-1 ring-orange-200/70 dark:border-orange-700/70 dark:ring-orange-900/40 love:border-pink-400 love:ring-pink-200/70'
+                    : 'border-slate-200 dark:border-slate-800'
+                }`}
               >
                 <div>
                   <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
@@ -528,9 +541,16 @@ export const PublicProfilePage: React.FC = () => {
                     >
                       {quiz.course?.name || 'Học phần chung'}
                     </span>
-                    <span className="rounded-lg bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
-                      {quiz.share_code}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {isFeatured && (
+                        <span className="inline-flex items-center gap-0.5 rounded-lg border border-orange-300/80 bg-gradient-to-r from-amber-50 to-orange-50 px-2 py-0.5 text-[11px] font-bold text-orange-700 dark:border-orange-700/70 dark:from-amber-950/60 dark:to-orange-950/60 dark:text-orange-300 love:border-pink-300 love:from-pink-50 love:to-amber-50 love:text-pink-700">
+                          🔥 Tâm đắc
+                        </span>
+                      )}
+                      <span className="rounded-lg bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                        {quiz.share_code}
+                      </span>
+                    </div>
                   </div>
                   <h3 className="text-base font-bold text-slate-900 dark:text-white">
                     {quiz.title}
@@ -561,7 +581,8 @@ export const PublicProfilePage: React.FC = () => {
                   </Link>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         )
       ) : notes.length === 0 ? (

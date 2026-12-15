@@ -214,6 +214,7 @@ export const DashboardPage: React.FC = () => {
   const [confirmClearAllHistory, setConfirmClearAllHistory] = useState(false);
   const [clearingAllHistory, setClearingAllHistory] = useState(false);
   const [togglingArchiveQuizId, setTogglingArchiveQuizId] = useState<string | null>(null);
+  const [togglingFeaturedQuizId, setTogglingFeaturedQuizId] = useState<string | null>(null);
   const [historyActionError, setHistoryActionError] = useState('');
   const wrongPrintMenuRef = useRef<HTMLDivElement | null>(null);
 
@@ -460,24 +461,94 @@ export const DashboardPage: React.FC = () => {
   const handleToggleArchiveQuiz = async (quiz: Quiz) => {
     if (togglingArchiveQuizId) return;
     const nextArchived = !Boolean(quiz.is_archived);
+    const nextFeatured = nextArchived ? false : quiz.is_author_featured;
     setTogglingArchiveQuizId(quiz.id);
     setMyQuizzes((prev) =>
-      prev.map((item) => (item.id === quiz.id ? { ...item, is_archived: nextArchived } : item)),
+      prev.map((item) =>
+        item.id === quiz.id
+          ? { ...item, is_archived: nextArchived, is_author_featured: nextFeatured }
+          : item,
+      ),
     );
     try {
       const { error } = await supabase
         .from('quizzes')
-        .update({ is_archived: nextArchived, updated_at: new Date().toISOString() })
+        .update({
+          is_archived: nextArchived,
+          ...(nextArchived ? { is_author_featured: false } : {}),
+          updated_at: new Date().toISOString(),
+        })
         .eq('id', quiz.id);
       if (error) throw error;
       invalidateCache('dashboard:');
       invalidateCache('quizzes:');
+      invalidateCache('courses:');
     } catch {
       setMyQuizzes((prev) =>
-        prev.map((item) => (item.id === quiz.id ? { ...item, is_archived: quiz.is_archived } : item)),
+        prev.map((item) =>
+          item.id === quiz.id
+            ? {
+                ...item,
+                is_archived: quiz.is_archived,
+                is_author_featured: quiz.is_author_featured,
+              }
+            : item,
+        ),
       );
     } finally {
       setTogglingArchiveQuizId(null);
+    }
+  };
+
+  const handleToggleFeaturedQuiz = async (quiz: Quiz) => {
+    if (togglingFeaturedQuizId || !user) return;
+    const nextFeatured = !Boolean(quiz.is_author_featured);
+    if (
+      nextFeatured &&
+      (quiz.visibility !== 'public' || quiz.is_archived || (quiz.question_count ?? 0) < 10)
+    ) {
+      return;
+    }
+
+    const previousQuizzes = myQuizzes;
+    setTogglingFeaturedQuizId(quiz.id);
+    setMyQuizzes((prev) =>
+      prev.map((item) => {
+        if (item.id === quiz.id) {
+          return { ...item, is_author_featured: nextFeatured };
+        }
+        if (nextFeatured && quiz.course_id && item.course_id === quiz.course_id) {
+          return { ...item, is_author_featured: false };
+        }
+        return item;
+      }),
+    );
+
+    try {
+      if (nextFeatured && quiz.course_id) {
+        const { error: clearErr } = await supabase
+          .from('quizzes')
+          .update({ is_author_featured: false })
+          .eq('author_id', user.id)
+          .eq('course_id', quiz.course_id)
+          .eq('is_author_featured', true)
+          .neq('id', quiz.id);
+        if (clearErr) throw clearErr;
+      }
+
+      const { error } = await supabase
+        .from('quizzes')
+        .update({ is_author_featured: nextFeatured, updated_at: new Date().toISOString() })
+        .eq('id', quiz.id);
+      if (error) throw error;
+
+      invalidateCache('dashboard:');
+      invalidateCache('quizzes:');
+      invalidateCache('courses:');
+    } catch {
+      setMyQuizzes(previousQuizzes);
+    } finally {
+      setTogglingFeaturedQuizId(null);
     }
   };
 
@@ -1664,6 +1735,8 @@ export const DashboardPage: React.FC = () => {
             myQuizzes={myQuizzes}
             togglingArchiveQuizId={togglingArchiveQuizId}
             onToggleArchiveQuiz={(q) => void handleToggleArchiveQuiz(q)}
+            togglingFeaturedQuizId={togglingFeaturedQuizId}
+            onToggleFeaturedQuiz={(q) => void handleToggleFeaturedQuiz(q)}
           />
         )}
       </div>

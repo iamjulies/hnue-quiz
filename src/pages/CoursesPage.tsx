@@ -389,6 +389,12 @@ export const CoursesPage: React.FC = () => {
       const bArchived = b.is_archived ? 1 : 0;
       if (aArchived !== bArchived) return aArchived - bArchived;
 
+      if (selectedCourseId !== 'all') {
+        const aFeatured = a.is_author_featured && !a.is_archived ? 1 : 0;
+        const bFeatured = b.is_author_featured && !b.is_archived ? 1 : 0;
+        if (bFeatured !== aFeatured) return bFeatured - aFeatured;
+      }
+
       if (sortBy === 'highest_rated') {
         const aAvg = a.rating_avg ?? 0;
         const bAvg = b.rating_avg ?? 0;
