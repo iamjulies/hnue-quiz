@@ -33,7 +33,7 @@ export const Footer: React.FC = () => {
             </p>
             <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
               Công cụ hỗ trợ sinh viên tự ôn luyện, tải tài liệu để AI biên soạn đề thi thử, hiển
-              thị chuẩn công thức Toán học (LaTeX) & Hóa học (<code className="text-indigo-600 dark:text-indigo-400">\ce&#123;...&#125;</code>).
+              thị chuẩn công thức Toán học (LaTeX) &amp; Hóa học (phương trình, công thức hóa học).
               Các bộ đề và giải thích trên hệ thống chỉ mang tính chất tham khảo phục vụ học tập.
             </p>
             <Link

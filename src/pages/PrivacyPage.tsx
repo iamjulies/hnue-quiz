@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowLeft,
+  Calendar,
   Camera,
   Cookie,
   Database,
@@ -67,6 +68,16 @@ export const PrivacyPage: React.FC = () => {
           dữ liệu nào được thu thập, cách lưu trữ cục bộ trên trình duyệt, cơ chế xử lý ảnh OMR và
           chính sách Cookie/Quảng cáo của bên thứ ba.
         </p>
+        <div
+          className={`mt-4 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold ${
+            isLoveTheme
+              ? 'border border-pink-200 bg-white/80 text-pink-700'
+              : 'bg-white/10 text-blue-100'
+          }`}
+        >
+          <Calendar className="h-3.5 w-3.5" />
+          Cập nhật lần cuối: 16/12/2026
+        </div>
       </section>
 
       <div className="space-y-5">

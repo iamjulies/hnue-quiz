@@ -154,7 +154,7 @@ export const DisclaimerPage: React.FC = () => {
             </p>
             <p>
               <strong>Hạ tầng vận hành miễn phí:</strong> Hệ thống được triển khai và duy trì miễn
-              phí trên nền tảng tĩnh <strong>GitHub Pages</strong> kết hợp backend{' '}
+              phí trên nền tảng tĩnh <strong>Cloudflare Pages</strong> kết hợp backend{' '}
               <strong>Supabase</strong>. Dự án không thu phí người dùng và không chịu trách nhiệm
               về các gián đoạn dịch vụ khách quan từ nhà cung cấp hạ tầng hoặc hạn mức API bên thứ
               ba.
@@ -168,18 +168,26 @@ export const DisclaimerPage: React.FC = () => {
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
             <p className="leading-relaxed">
               Phát hiện bộ đề có câu hỏi sai, nội dung vi phạm bản quyền hoặc cần gỡ bỏ học liệu?
-              Hãy dùng tính năng <strong>Báo lỗi</strong> trong bài thi hoặc mở Issue tại kho mã nguồn
-              GitHub của dự án.
+              Hãy dùng tính năng <strong>Báo lỗi</strong> trong bài thi, gửi yêu cầu qua trang{' '}
+              <strong>Liên hệ &amp; Góp ý</strong> hoặc mở Issue tại kho mã nguồn GitHub của dự án.
             </p>
           </div>
-          <a
-            href="https://github.com/iamjulies/hnue-quiz/issues"
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex shrink-0 items-center justify-center rounded-xl bg-amber-600 px-3.5 py-2 font-bold text-white transition hover:bg-amber-700"
-          >
-            Gửi phản hồi GitHub
-          </a>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <Link
+              to="/contact"
+              className="inline-flex shrink-0 items-center justify-center rounded-xl border border-amber-300 bg-white px-3.5 py-2 font-bold text-amber-900 transition hover:bg-amber-100 dark:border-amber-800 dark:bg-slate-900 dark:text-amber-200 dark:hover:bg-amber-950/60"
+            >
+              Liên hệ &amp; Góp ý
+            </Link>
+            <a
+              href="https://github.com/iamjulies/hnue-quiz/issues"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex shrink-0 items-center justify-center rounded-xl bg-amber-600 px-3.5 py-2 font-bold text-white transition hover:bg-amber-700"
+            >
+              Gửi phản hồi GitHub
+            </a>
+          </div>
         </div>
       </div>
     </div>
