@@ -1,20 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
-  AlertCircle,
-  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   BookOpen,
   Check,
-  CheckCircle2,
   ChevronDown,
   ChevronUp,
   ClipboardCopy,
   Clock,
-  Eye,
-  FileText,
-  FileUp,
   KeyRound,
   Link2,
   List,
@@ -27,7 +21,6 @@ import {
   Search,
   Sparkles,
   Trash2,
-  Wand2,
   X,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
@@ -43,7 +36,6 @@ import {
   COURSES_CACHE_KEY,
   fetchAllCourses,
   filterVisibleCourses,
-  groupCoursesByCategory,
 } from '../lib/courses';
 import { getCourseColor } from '../lib/courseColors';
 import { normalizeVietnamese } from '../lib/vietnamese';
@@ -59,6 +51,14 @@ import {
 import type { Course, StudyNote } from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
 import { GuestNoticeBanner } from '../components/GuestNoticeBanner';
+import {
+  clearNoteComposerDraft,
+  loadNoteComposerDraft,
+  NoteComposer,
+  saveNoteComposerDraft,
+  type NoteComposerTab,
+  type NoteEditorLayout,
+} from '../components/notes/NoteComposer';
 
 const DEFAULT_NOTE_TEMPLATE =
   '## Công thức trọng tâm\n\n$$\\ce{A + B <=> C + D}$$\n\n- Ghi chú 1: $\\Delta G^\\circ = -RT\\ln K$';
@@ -189,8 +189,9 @@ export const NotesPage: React.FC = () => {
   // Composer / Editor state
   const [composing, setComposing] = useState(false);
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
-  const [composerTab, setComposerTab] = useState<'ai' | 'prompt' | 'manual'>('ai');
-  const [previewMode, setPreviewMode] = useState(false);
+  const [composerTab, setComposerTab] = useState<NoteComposerTab>('ai');
+  const [editorLayout, setEditorLayout] = useState<NoteEditorLayout>('split');
+  const [hasLocalDraft, setHasLocalDraft] = useState(() => Boolean(loadNoteComposerDraft()));
   const [courseId, setCourseId] = useState(() => {
     const raw = initialCoursesCache?.data;
     if (!raw?.length) return '';
@@ -408,7 +409,7 @@ export const NotesPage: React.FC = () => {
   const resetComposerForm = (defaultCourseId?: string) => {
     setEditingNoteId(null);
     setComposerTab('ai');
-    setPreviewMode(false);
+    setEditorLayout('split');
     setTitle('');
     setSummary('');
     setContent(DEFAULT_NOTE_TEMPLATE);
@@ -420,6 +421,35 @@ export const NotesPage: React.FC = () => {
     if (defaultCourseId) setCourseId(defaultCourseId);
   };
 
+  useEffect(() => {
+    if (!composing || editingNoteId) return;
+    const hasMeaningfulContent =
+      Boolean(title.trim()) ||
+      Boolean(summary.trim()) ||
+      (Boolean(content.trim()) && content !== DEFAULT_NOTE_TEMPLATE);
+    if (!hasMeaningfulContent) return;
+
+    const timer = window.setTimeout(() => {
+      saveNoteComposerDraft({
+        courseId,
+        title,
+        summary,
+        content,
+        updatedAt: Date.now(),
+      });
+      setHasLocalDraft(true);
+    }, 400);
+
+    return () => window.clearTimeout(timer);
+  }, [composing, editingNoteId, courseId, title, summary, content]);
+
+  const handleClearDraft = () => {
+    clearNoteComposerDraft();
+    setHasLocalDraft(false);
+    const defaultCid = selectedCourseId !== 'all' ? selectedCourseId : courses[0]?.id || courseId;
+    resetComposerForm(defaultCid);
+  };
+
   const handleToggleNewComposer = () => {
     if (composing) {
       setComposing(false);
@@ -427,7 +457,20 @@ export const NotesPage: React.FC = () => {
       return;
     }
     const defaultCid = selectedCourseId !== 'all' ? selectedCourseId : courses[0]?.id || courseId;
-    resetComposerForm(defaultCid);
+    const draft = loadNoteComposerDraft();
+    if (draft && (draft.title.trim() || draft.summary.trim() || draft.content.trim())) {
+      resetComposerForm(draft.courseId || defaultCid);
+      setTitle(draft.title);
+      setSummary(draft.summary);
+      setContent(draft.content || DEFAULT_NOTE_TEMPLATE);
+      setHasLocalDraft(true);
+      if (draft.content.trim() && draft.content !== DEFAULT_NOTE_TEMPLATE) {
+        setComposerTab('manual');
+        setEditorLayout('split');
+      }
+    } else {
+      resetComposerForm(defaultCid);
+    }
     setComposing(true);
   };
 
@@ -438,7 +481,7 @@ export const NotesPage: React.FC = () => {
     setSummary(note.summary || '');
     setContent(note.content);
     setComposerTab('manual');
-    setPreviewMode(false);
+    setEditorLayout('split');
     setAiStatus('');
     setAiError('');
     setComposing(true);
@@ -503,7 +546,7 @@ export const NotesPage: React.FC = () => {
       setSummary(note.summary || '');
       setContent(note.content);
       setComposerTab('manual');
-      setPreviewMode(true);
+      setEditorLayout('split');
       setAiStatus(
         `Đã tạo xong bản tóm tắt (${
           source === 'personal-key' ? 'dùng Key cá nhân' : 'dùng AI chung của lớp'
@@ -583,6 +626,8 @@ export const NotesPage: React.FC = () => {
       setNotes((prev) => [created, ...prev]);
       setActiveNote(created);
       invalidateCache('notes:');
+      clearNoteComposerDraft();
+      setHasLocalDraft(false);
       setComposing(false);
       resetComposerForm();
     } else if (error) {
@@ -670,325 +715,50 @@ export const NotesPage: React.FC = () => {
       )}
 
       {composing && user && (
-        <form
+        <NoteComposer
+          editingNoteId={editingNoteId}
+          onCancelEdit={() => {
+            setComposing(false);
+            resetComposerForm();
+          }}
+          courses={courses}
+          courseId={courseId}
+          setCourseId={setCourseId}
+          title={title}
+          setTitle={setTitle}
+          summary={summary}
+          setSummary={setSummary}
+          content={content}
+          setContent={setContent}
+          composerTab={composerTab}
+          setComposerTab={setComposerTab}
+          editorLayout={editorLayout}
+          setEditorLayout={setEditorLayout}
+          aiTopic={aiTopic}
+          setAiTopic={setAiTopic}
+          sourceText={sourceText}
+          setSourceText={setSourceText}
+          uploadedFiles={uploadedFiles}
+          totalUploadedSize={totalUploadedSize}
+          totalBinarySize={totalBinarySize}
+          exceedsEdgeLimit={exceedsEdgeLimit}
+          onFileUpload={handleFileUpload}
+          onRemoveFile={handleRemoveFile}
+          generating={generating}
+          elapsedSeconds={elapsedSeconds}
+          onGenerateAI={handleGenerateSummaryAI}
+          promptText={promptText}
+          copiedPrompt={copiedPrompt}
+          onCopyPrompt={handleCopyPrompt}
+          aiError={aiError}
+          setAiError={setAiError}
+          aiStatus={aiStatus}
+          setAiStatus={setAiStatus}
+          saving={saving}
           onSubmit={handleSaveNote}
-          className="space-y-4 rounded-2xl border border-indigo-200 bg-white p-5 shadow-sm dark:border-indigo-900/50 dark:bg-slate-900"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
-            <span className="text-sm font-extrabold text-slate-900 dark:text-white">
-              {editingNoteId ? 'Chỉnh sửa bài tóm tắt' : 'Soạn & chia sẻ bản tóm tắt mới'}
-            </span>
-            {editingNoteId && (
-              <button
-                type="button"
-                onClick={() => {
-                  setComposing(false);
-                  resetComposerForm();
-                }}
-                className="rounded-lg border border-slate-200 px-3 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-              >
-                Hủy chỉnh sửa
-              </button>
-            )}
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-3">
-            <select
-              value={courseId}
-              onChange={(e) => setCourseId(e.target.value)}
-              className="w-full min-w-0 max-w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
-            >
-              {groupCoursesByCategory(courses).map((group) => (
-                <optgroup key={group.category} label={group.category}>
-                  {group.items.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.code} — {c.name}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
-            <input
-              required
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Tiêu đề (VD: Tóm tắt Hóa phân tích - Chuẩn độ)"
-              className="w-full min-w-0 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white sm:col-span-2 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
-            />
-          </div>
-
-          <input
-            value={summary}
-            onChange={(e) => setSummary(e.target.value)}
-            placeholder="Mô tả ngắn 1–2 câu (hỗ trợ $\ce{...}$ và LaTeX)"
-            className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
-          />
-
-          {/* 3-tab Mode Switcher */}
-          <div className="flex flex-wrap gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
-            <button
-              type="button"
-              onClick={() => setComposerTab('ai')}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
-                composerTab === 'ai'
-                  ? 'bg-indigo-600 text-white'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'
-              }`}
-            >
-              <Sparkles className="h-3.5 w-3.5" /> 1. Up tài liệu & AI tóm tắt
-            </button>
-            <button
-              type="button"
-              onClick={() => setComposerTab('prompt')}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
-                composerTab === 'prompt'
-                  ? 'bg-indigo-600 text-white'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'
-              }`}
-            >
-              <ClipboardCopy className="h-3.5 w-3.5" /> 2. Copy Prompt (Free vô hạn)
-            </button>
-            <button
-              type="button"
-              onClick={() => setComposerTab('manual')}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
-                composerTab === 'manual'
-                  ? 'bg-indigo-600 text-white'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'
-              }`}
-            >
-              <FileText className="h-3.5 w-3.5" /> 3. Tự soạn Markdown
-            </button>
-          </div>
-
-          {(composerTab === 'ai' || composerTab === 'prompt') && (
-            <div className="space-y-4">
-              <input
-                type="text"
-                value={aiTopic}
-                onChange={(e) => setAiTopic(e.target.value)}
-                placeholder="Chủ đề / Chương cần tóm tắt (VD: Chương 3 - Nhiệt động học hóa học, Unit 4 Travel)"
-                className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
-              />
-
-              <div className="grid gap-4 lg:grid-cols-2">
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400">
-                      Tải lên tài liệu (PDF, DOCX, TXT/MD, hoặc ảnh bài giảng)
-                    </label>
-                    <span className="text-[11px] font-semibold text-slate-400">
-                      {uploadedFiles.length}/{MAX_UPLOAD_FILES} tệp • {formatFileSize(totalUploadedSize)}/15 MB
-                    </span>
-                  </div>
-                  <label className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 p-5 text-center transition hover:border-indigo-400 dark:border-slate-700 dark:bg-slate-950">
-                    <FileUp className="mb-2 h-7 w-7 text-indigo-500" />
-                    <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-                      Bấm chọn nhiều tệp PDF / DOCX / TXT / Ảnh cùng lúc
-                    </span>
-                    <span className="mt-1 text-[11px] text-slate-400">
-                      Tối đa {MAX_UPLOAD_FILES} tệp • 8MB/tệp • Tổng 15MB (AI chung ≤ 6MB)
-                    </span>
-                    <input
-                      type="file"
-                      multiple
-                      accept=".pdf,.docx,.txt,.md,image/*"
-                      onChange={handleFileUpload}
-                      className="hidden"
-                    />
-                  </label>
-
-                  {uploadedFiles.length > 0 && (
-                    <div className="space-y-1.5">
-                      {uploadedFiles.map((f) => (
-                        <div
-                          key={f.id}
-                          className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-slate-800 dark:bg-slate-950"
-                        >
-                          <div className="flex min-w-0 items-center gap-2">
-                            <FileText className="h-3.5 w-3.5 shrink-0 text-indigo-500" />
-                            <span className="truncate font-medium text-slate-700 dark:text-slate-200">
-                              {f.name}
-                            </span>
-                            <span className="shrink-0 text-[11px] text-slate-400">
-                              ({formatFileSize(f.size)})
-                            </span>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveFile(f.id)}
-                            title="Xóa tệp này"
-                            className="ml-2 rounded-lg p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40"
-                          >
-                            <X className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  {exceedsEdgeLimit && (
-                    <div className="flex items-start gap-2 rounded-xl bg-amber-50 p-3 text-xs text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
-                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                      <span>
-                        Tổng tệp PDF/Ảnh đang là <strong>{formatFileSize(totalBinarySize)}</strong> (vượt
-                        ngưỡng ~6MB của AI chung). Hãy xóa bớt tệp, nhập Key cá nhân trong Cài đặt
-                        hoặc chuyển sang tab Copy Prompt.
-                      </span>
-                    </div>
-                  )}
-                </div>
-
-                <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-slate-600 dark:text-slate-400">
-                    Hoặc dán nội dung giáo trình / đề cương vào đây
-                  </label>
-                  <textarea
-                    rows={5}
-                    value={sourceText}
-                    onChange={(e) => setSourceText(e.target.value)}
-                    placeholder="Dán nội dung chương học, công thức, khái niệm hoặc ghi chú bài giảng..."
-                    className="w-full rounded-2xl border border-slate-300 bg-slate-50 p-3 text-xs outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
-                  />
-                </div>
-              </div>
-
-              {composerTab === 'ai' ? (
-                <div className="space-y-3">
-                  <div className="flex justify-end">
-                    <button
-                      type="button"
-                      disabled={generating}
-                      onClick={handleGenerateSummaryAI}
-                      className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-emerald-600 px-5 py-2.5 text-sm font-bold text-white shadow-md transition hover:opacity-95 disabled:opacity-70"
-                    >
-                      {generating ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : (
-                        <Wand2 className="h-4 w-4" />
-                      )}
-                      {generating
-                        ? `Đang phân tích tài liệu & tóm tắt... (${elapsedSeconds}s)`
-                        : 'AI tóm tắt tài liệu ngay'}
-                    </button>
-                  </div>
-
-                  {generating && (
-                    <div className="flex items-start gap-3 rounded-2xl border border-indigo-200 bg-indigo-50/70 p-4 text-xs text-indigo-900 dark:border-indigo-900/60 dark:bg-indigo-950/30 dark:text-indigo-200">
-                      <Loader2 className="mt-0.5 h-5 w-5 shrink-0 animate-spin text-indigo-600 dark:text-indigo-400" />
-                      <div className="space-y-1">
-                        <div className="font-bold">
-                          AI đang đọc tài liệu & hệ thống hóa lý thuyết ({elapsedSeconds}s)...
-                        </div>
-                        <p className="text-indigo-800/80 dark:text-indigo-300/80">
-                          File PDF nhiều trang thường mất 15–45 giây. Vui lòng giữ nguyên trang chờ hoàn tất.
-                        </p>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
-                      Copy Prompt gửi Gemini / ChatGPT / NotebookLM (xuất Markdown trong 1 code block)
-                    </span>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={handleCopyPrompt}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-700"
-                      >
-                        {copiedPrompt ? <Check className="h-3.5 w-3.5" /> : <ClipboardCopy className="h-3.5 w-3.5" />}
-                        {copiedPrompt ? 'Đã copy Prompt!' : 'Copy Prompt'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setComposerTab('manual');
-                          setPreviewMode(false);
-                        }}
-                        className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
-                      >
-                        Sang Tab 3 dán Markdown <ArrowRight className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                  <textarea
-                    readOnly
-                    rows={7}
-                    value={promptText}
-                    className="w-full rounded-xl border border-slate-200 bg-white p-3 font-mono text-[11px] text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300"
-                  />
-                </div>
-              )}
-            </div>
-          )}
-
-          {composerTab === 'manual' && (
-            <div className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-slate-500">
-                  Nội dung Markdown + Công thức (<code className="text-indigo-500">\ce&#123;...&#125;</code> / LaTeX)
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setPreviewMode((p) => !p)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1 text-xs font-semibold hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
-                >
-                  <Eye className="h-3.5 w-3.5" /> {previewMode ? 'Chỉnh sửa Markdown' : 'Xem trước LaTeX'}
-                </button>
-              </div>
-
-              {previewMode ? (
-                <div className="study-note-prose min-h-[220px] rounded-xl border border-slate-200 bg-slate-50 p-4 text-[16.5px] text-slate-800 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100">
-                  <MathChemRenderer content={content} />
-                </div>
-              ) : (
-                <textarea
-                  required
-                  rows={10}
-                  value={content}
-                  onChange={(e) => setContent(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 bg-slate-50 p-3 font-mono text-xs outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
-                />
-              )}
-            </div>
-          )}
-
-          {aiError && (
-            <div className="flex items-start gap-2 rounded-xl bg-rose-50 p-3 text-xs text-rose-700 dark:bg-rose-950/40 dark:text-rose-300">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>{aiError}</span>
-            </div>
-          )}
-
-          {aiStatus && (
-            <div className="flex items-start gap-2 rounded-xl bg-emerald-50 p-3 text-xs text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>{aiStatus}</span>
-            </div>
-          )}
-
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
-            <span className="text-[11px] text-slate-400">
-              {composerTab !== 'manual'
-                ? 'Sau khi AI tạo xong hoặc dán Markdown ở Tab 3, bấm nút lưu để chia sẻ.'
-                : 'Sẵn sàng lưu vào Kho Tóm Tắt Lý Thuyết của lớp.'}
-            </span>
-            <button
-              type="submit"
-              disabled={saving}
-              className="rounded-xl bg-indigo-600 px-5 py-2 text-sm font-bold text-white hover:bg-indigo-700 disabled:opacity-60"
-            >
-              {saving
-                ? 'Đang lưu...'
-                : editingNoteId
-                  ? 'Lưu cập nhật bài tóm tắt'
-                  : 'Đăng lên thư viện lớp'}
-            </button>
-          </div>
-        </form>
+          hasLocalDraft={hasLocalDraft}
+          onClearDraft={handleClearDraft}
+        />
       )}
 
       {/* Course Filter Pills */}
