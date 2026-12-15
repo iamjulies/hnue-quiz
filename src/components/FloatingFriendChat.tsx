@@ -4,6 +4,8 @@ import {
   ArrowLeft,
   ArrowRight,
   BookOpen,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Flame,
   Loader2,
@@ -171,8 +173,23 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
     quizTitle?: string | null;
   } | null>(null);
 
+  const [notesCanScrollLeft, setNotesCanScrollLeft] = useState(false);
+  const [notesCanScrollRight, setNotesCanScrollRight] = useState(false);
+
   const containerRef = useRef<HTMLDivElement | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
+  const notesStripRef = useRef<HTMLDivElement | null>(null);
+
+  const updateNotesScrollState = useCallback(() => {
+    const el = notesStripRef.current;
+    if (!el) {
+      setNotesCanScrollLeft(false);
+      setNotesCanScrollRight(false);
+      return;
+    }
+    setNotesCanScrollLeft(el.scrollLeft > 4);
+    setNotesCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+  }, []);
 
   const shouldHide = !user || isExamFocus || pathname.startsWith('/quiz');
 
@@ -613,6 +630,27 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [activeConversation?.thread.length, open, selectedFriendId, mobileView]);
 
+  // Lock background page scroll when chat modal is open
+  useEffect(() => {
+    if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [open]);
+
+  // Update IG Notes horizontal scroll arrow visibility
+  useEffect(() => {
+    if (!open) return;
+    const raf = window.requestAnimationFrame(updateNotesScrollState);
+    window.addEventListener('resize', updateNotesScrollState);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.removeEventListener('resize', updateNotesScrollState);
+    };
+  }, [open, friends.length, mobileView, updateNotesScrollState]);
+
   // Close popup on Escape or clicking outside
   useEffect(() => {
     if (!open) return;
@@ -858,7 +896,38 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
 
             {/* Horizontal IG Notes Strip */}
             <div className="relative border-b border-slate-100 px-3 py-2 dark:border-slate-800 love:border-pink-100">
-              <div className="flex items-end gap-3 overflow-x-auto pt-4 pb-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+              {notesCanScrollLeft && (
+                <button
+                  type="button"
+                  aria-label="Cuộn ghi chú sang trái"
+                  onClick={() => notesStripRef.current?.scrollBy({ left: -180, behavior: 'smooth' })}
+                  className="absolute top-1/2 left-1 z-20 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full border border-slate-200 bg-white/95 text-slate-600 shadow-md transition hover:scale-105 hover:text-indigo-600 dark:border-slate-700 dark:bg-slate-800/95 dark:text-slate-200 love:border-pink-200 love:text-pink-600"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                </button>
+              )}
+              {notesCanScrollRight && (
+                <button
+                  type="button"
+                  aria-label="Cuộn ghi chú sang phải"
+                  onClick={() => notesStripRef.current?.scrollBy({ left: 180, behavior: 'smooth' })}
+                  className="absolute top-1/2 right-1 z-20 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full border border-slate-200 bg-white/95 text-slate-600 shadow-md transition hover:scale-105 hover:text-indigo-600 dark:border-slate-700 dark:bg-slate-800/95 dark:text-slate-200 love:border-pink-200 love:text-pink-600"
+                >
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+              )}
+              <div
+                ref={notesStripRef}
+                onScroll={updateNotesScrollState}
+                onWheel={(e) => {
+                  const el = notesStripRef.current;
+                  if (!el || el.scrollWidth <= el.clientWidth) return;
+                  if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+                    el.scrollLeft += e.deltaY;
+                  }
+                }}
+                className="flex items-end gap-3 overflow-x-auto overscroll-contain pt-4 pb-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+              >
                 {/* My IG Note */}
                 <button
                   type="button"
@@ -941,7 +1010,7 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
             </div>
 
             {/* Conversation List */}
-            <div className="flex-1 overflow-y-auto p-1.5">
+            <div className="flex-1 overflow-y-auto overscroll-contain p-1.5">
               {loadingFriends ? (
                 <div className="flex items-center justify-center gap-2 py-8 text-xs text-slate-400">
                   <Loader2 className="h-4 w-4 animate-spin" /> Đang tải bạn bè...
@@ -1086,7 +1155,7 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                 </div>
 
                 {/* Chat Messages */}
-                <div className="flex-1 space-y-2.5 overflow-y-auto px-3 py-3">
+                <div className="flex-1 space-y-2.5 overflow-y-auto overscroll-contain px-3 py-3">
                   {loadingMessages && activeConversation.thread.length === 0 ? (
                     <div className="flex items-center justify-center gap-2 py-10 text-xs text-slate-400">
                       <Loader2 className="h-4 w-4 animate-spin" /> Đang tải hội thoại...
@@ -1334,7 +1403,7 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                         ))}
                       </div>
 
-                      <div className="max-h-36 space-y-1 overflow-y-auto pr-0.5">
+                      <div className="max-h-36 space-y-1 overflow-y-auto overscroll-contain pr-0.5">
                         {loadingQuizzes ? (
                           <div className="flex items-center justify-center gap-1.5 py-4 text-[11px] text-slate-400">
                             <Loader2 className="h-3.5 w-3.5 animate-spin" /> Đang tải bộ đề...
