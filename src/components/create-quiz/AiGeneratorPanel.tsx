@@ -26,6 +26,7 @@ import {
   MAX_FILES,
   type UploadedFileItem,
 } from './quizDraftHelpers';
+import { ClampedNumberInput } from '../ClampedNumberInput';
 
 interface AiGeneratorPanelProps {
   activeTab: 'ai' | 'prompt' | 'manual';
@@ -197,17 +198,19 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                 Tổng: {englishTotalQuestions} câu
               </div>
             ) : quizFormat === 'mcq_only' ? (
-              <select
-                value={questionCount}
-                onChange={(e) => setQuestionCount(Number(e.target.value))}
-                className="w-full min-w-0 max-w-full self-start rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
-              >
-                {[5, 10, 15, 20, 30, 40, 50, 60, 64, 80].map((n) => (
-                  <option key={n} value={n}>
-                    {n} câu 4 lựa chọn
-                  </option>
-                ))}
-              </select>
+              <div className="relative flex min-w-0 items-center self-start">
+                <ClampedNumberInput
+                  value={questionCount}
+                  onChangeValue={setQuestionCount}
+                  min={10}
+                  max={100}
+                  aria-label="Số câu 4 lựa chọn (10–100)"
+                  className="w-full min-w-0 rounded-xl border border-slate-300 bg-slate-50 py-2 pr-24 pl-3 text-sm font-semibold text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
+                />
+                <span className="pointer-events-none absolute right-3 text-[11px] font-semibold text-slate-400">
+                  câu (10–100)
+                </span>
+              </div>
             ) : quizFormat === 'true_false_only' ? (
               <select
                 value={tfQuestionCount}
@@ -386,14 +389,11 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                       <label className="mb-1 block text-[11px] font-bold text-slate-700 dark:text-slate-300">
                         Phần I — 4 phương án (0–80 câu • 1×)
                       </label>
-                      <input
-                        type="number"
+                      <ClampedNumberInput
                         min={0}
                         max={80}
                         value={mcqPartCount}
-                        onChange={(e) => {
-                          const raw = Math.round(Number(e.target.value) || 0);
-                          const clamped = Math.max(0, Math.min(80, raw));
+                        onChangeValue={(clamped) => {
                           if (clamped === 0 && tfQuestionCount === 0 && shortAnswerPartCount === 0) {
                             setMcqPartCount(1);
                             return;
@@ -427,14 +427,11 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                             } ý (0–20)`
                           : 'Phần II — Đúng/Sai 4 ý (0–20 câu • 4×)'}
                       </label>
-                      <input
-                        type="number"
+                      <ClampedNumberInput
                         min={0}
                         max={20}
                         value={tfQuestionCount}
-                        onChange={(e) => {
-                          const raw = Math.round(Number(e.target.value) || 0);
-                          const clamped = Math.max(0, Math.min(20, raw));
+                        onChangeValue={(clamped) => {
                           if (clamped === 0 && mcqPartCount === 0 && shortAnswerPartCount === 0) {
                             setTfQuestionCount(1);
                             return;
@@ -448,14 +445,11 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                       <label className="mb-1 block text-[11px] font-bold text-sky-800 dark:text-sky-300">
                         Phần III — Trả lời ngắn (0–20 câu • 1×)
                       </label>
-                      <input
-                        type="number"
+                      <ClampedNumberInput
                         min={0}
                         max={20}
                         value={shortAnswerPartCount}
-                        onChange={(e) => {
-                          const raw = Math.round(Number(e.target.value) || 0);
-                          const clamped = Math.max(0, Math.min(20, raw));
+                        onChangeValue={(clamped) => {
                           if (clamped === 0 && mcqPartCount === 0 && tfQuestionCount === 0) {
                             setShortAnswerPartCount(1);
                             return;

@@ -73,6 +73,7 @@ import type {
   Visibility,
 } from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
+import { ClampedNumberInput } from '../components/ClampedNumberInput';
 import {
   normalizeQuizDifficulty,
   QUIZ_DIFFICULTY_OPTIONS,
@@ -1791,12 +1792,12 @@ export const CreateQuizPage: React.FC = () => {
           <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">
             Thời gian (phút)
           </label>
-          <input
-            type="number"
-            min={1}
-            max={180}
+          <ClampedNumberInput
+            min={5}
+            max={240}
             value={timeLimit}
-            onChange={(e) => setTimeLimit(Number(e.target.value) || 20)}
+            fallbackValue={20}
+            onChangeValue={setTimeLimit}
             className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
           />
         </div>
