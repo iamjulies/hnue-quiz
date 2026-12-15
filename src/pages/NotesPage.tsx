@@ -911,7 +911,7 @@ export const NotesPage: React.FC = () => {
                     {activeNote.title}
                   </h2>
                   <p className="mt-1 text-xs text-slate-400">
-                    Biên soạn:{' '}
+                    Sưu tầm &amp; Tổng hợp:{' '}
                     {activeNote.author_id ? (
                       <Link
                         to={`/user/${activeNote.author_id}`}
