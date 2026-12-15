@@ -4,6 +4,7 @@ import {
   Award,
   BookOpen,
   Calendar,
+  Clock,
   Crown,
   Flame,
   Info,
@@ -25,9 +26,14 @@ import type { Course, Profile, QuestionType } from '../types/database';
 import { UserAvatar } from '../components/UserAvatar';
 import { LeaderboardPodium } from '../components/LeaderboardPodium';
 import { EquippedBadgePill } from '../components/EquippedBadgePill';
-import { computeLeaderboardRewards } from '../lib/leaderboardRewards';
+import { RankDeltaBadge } from '../components/RankDeltaBadge';
+import {
+  computeLeaderboardRewards,
+  computeRankDeltaMap,
+  getSixHourComparisonMilestoneMs,
+} from '../lib/leaderboardRewards';
 
-const LEADERBOARD_CACHE_KEY = 'leaderboard:data:v4';
+const LEADERBOARD_CACHE_KEY = 'leaderboard:data:v5';
 
 interface RawLeaderboardAttempt {
   id: string;
@@ -58,6 +64,7 @@ interface RawPublicQuiz {
   course_id: string | null;
   author_id: string | null;
   visibility: string;
+  created_at?: string | null;
   profile: Profile | null;
   questions?: RawQuizQuestionMeta[];
 }
@@ -351,7 +358,9 @@ export const LeaderboardPage: React.FC = () => {
             .limit(5000),
           supabase
             .from('quizzes')
-            .select('id, course_id, author_id, visibility, questions(question_type, options)')
+            .select(
+              'id, course_id, author_id, visibility, created_at, questions(question_type, options)',
+            )
             .eq('visibility', 'public')
             .limit(5000),
         ]);
@@ -525,6 +534,73 @@ export const LeaderboardPage: React.FC = () => {
     return list;
   }, [publicQuizzes, attempts, creatorCourseId, friendsOnly, user?.id, followingIds]);
 
+  const sixHourMilestoneMs = useMemo(
+    () => getSixHourComparisonMilestoneMs(),
+    [attempts, publicQuizzes],
+  );
+
+  const learnerRankDeltas = useMemo(() => {
+    const prevAttempts = filteredAttemptsByTimeframe.filter((row) => {
+      if (!row.completed_at) return false;
+      const ts = new Date(row.completed_at).getTime();
+      return Number.isFinite(ts) && ts <= sixHourMilestoneMs;
+    });
+    let prevList = buildLeaderboard(
+      prevAttempts,
+      tab === 'course' ? selectedCourseId || null : null,
+      quizTotalWeights,
+      quizQuestionCounts,
+    );
+    if (friendsOnly && user?.id) {
+      prevList = prevList.filter((e) => e.userId === user.id || followingIds.has(e.userId));
+    }
+    return computeRankDeltaMap(
+      entries.map((e) => e.userId),
+      prevList.map((e) => e.userId),
+    );
+  }, [
+    filteredAttemptsByTimeframe,
+    sixHourMilestoneMs,
+    tab,
+    selectedCourseId,
+    quizTotalWeights,
+    quizQuestionCounts,
+    friendsOnly,
+    user?.id,
+    followingIds,
+    entries,
+  ]);
+
+  const creatorRankDeltas = useMemo(() => {
+    const prevQuizzes = publicQuizzes.filter((q) => {
+      if (!q.created_at) return true;
+      const ts = new Date(q.created_at).getTime();
+      return Number.isFinite(ts) && ts <= sixHourMilestoneMs;
+    });
+    const prevAttempts = attempts.filter((row) => {
+      if (!row.completed_at) return false;
+      const ts = new Date(row.completed_at).getTime();
+      return Number.isFinite(ts) && ts <= sixHourMilestoneMs;
+    });
+    let prevList = buildCreatorLeaderboard(prevQuizzes, prevAttempts, creatorCourseId || null);
+    if (friendsOnly && user?.id) {
+      prevList = prevList.filter((e) => e.authorId === user.id || followingIds.has(e.authorId));
+    }
+    return computeRankDeltaMap(
+      creatorEntries.map((e) => e.authorId),
+      prevList.map((e) => e.authorId),
+    );
+  }, [
+    publicQuizzes,
+    attempts,
+    sixHourMilestoneMs,
+    creatorCourseId,
+    friendsOnly,
+    user?.id,
+    followingIds,
+    creatorEntries,
+  ]);
+
   const myRankIndex = useMemo(() => {
     if (!user) return -1;
     return entries.findIndex((e) => e.userId === user.id);
@@ -541,11 +617,24 @@ export const LeaderboardPage: React.FC = () => {
   const selectedCreatorCourse = courses.find((c) => c.id === creatorCourseId);
 
   const activeTotalCount = tab === 'creators' ? creatorEntries.length : entries.length;
-  const podiumSlots = [1, 2, 3].map((rank) => ({
-    rank: rank as 1 | 2 | 3,
-    learnerEntry: entries[rank - 1] ?? null,
-    creatorEntry: creatorEntries[rank - 1] ?? null,
-  }));
+  const podiumSlots = [1, 2, 3].map((rank) => {
+    const learnerEntry = entries[rank - 1] ?? null;
+    const creatorEntry = creatorEntries[rank - 1] ?? null;
+    const rankDelta =
+      tab === 'creators'
+        ? creatorEntry
+          ? (creatorRankDeltas[creatorEntry.authorId] ?? null)
+          : null
+        : learnerEntry
+          ? (learnerRankDeltas[learnerEntry.userId] ?? null)
+          : null;
+    return {
+      rank: rank as 1 | 2 | 3,
+      learnerEntry,
+      creatorEntry,
+      rankDelta,
+    };
+  });
   const restEntries = entries.slice(3);
   const restCreatorEntries = creatorEntries.slice(3);
 
@@ -905,6 +994,10 @@ export const LeaderboardPage: React.FC = () => {
                       ) : (
                         <span>(Toàn trường)</span>
                       )}
+                      <RankDeltaBadge
+                        delta={creatorRankDeltas[myCreatorEntry.authorId]}
+                        suffix="so với mốc 6h trước"
+                      />
                     </div>
                     <div className="text-xs text-indigo-700 dark:text-indigo-300">
                       Đã chia sẻ <strong>{myCreatorEntry.publicQuizzesCount}</strong> đề công khai •{' '}
@@ -951,6 +1044,10 @@ export const LeaderboardPage: React.FC = () => {
                     ) : (
                       <span>(Toàn Server)</span>
                     )}
+                    <RankDeltaBadge
+                      delta={learnerRankDeltas[myEntry.userId]}
+                      suffix="so với mốc 6h trước"
+                    />
                   </div>
                   <div className="text-xs text-indigo-700 dark:text-indigo-300">
                     Đã hoàn thành <strong>{myEntry.quizzesCompleted}</strong> bộ đề • Điểm TB:{' '}
@@ -1045,10 +1142,15 @@ export const LeaderboardPage: React.FC = () => {
                     ? 'Bảng xếp hạng chi tiết (từ hạng #4)'
                     : `Bảng xếp hạng: ${selectedCourse?.name || 'Học phần'} (từ hạng #4)`}
               </h2>
-              <span className="inline-flex items-center gap-1 text-xs text-slate-400">
-                <Award className="h-3.5 w-3.5" />{' '}
-                {tab === 'creators' ? 'Xếp theo Lượt người khác làm' : 'Xếp theo Tổng XP'}
-              </span>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400">
+                <span className="inline-flex items-center gap-1">
+                  <Award className="h-3.5 w-3.5" />{' '}
+                  {tab === 'creators' ? 'Xếp theo Lượt người khác làm' : 'Xếp theo Tổng XP'}
+                </span>
+                <span className="inline-flex items-center gap-1 text-[11px] text-slate-400 dark:text-slate-500">
+                  <Clock className="h-3 w-3" /> Cập nhật biến động hạng mỗi 6 giờ
+                </span>
+              </div>
             </div>
 
             {(tab === 'creators' ? restCreatorEntries : restEntries).length === 0 ? (
@@ -1087,6 +1189,7 @@ export const LeaderboardPage: React.FC = () => {
                       ? restCreatorEntries.map((entry) => ({
                           id: entry.authorId,
                           profile: entry.profile,
+                          rankDelta: creatorRankDeltas[entry.authorId],
                           col1: String(entry.publicQuizzesCount),
                           col2: String(entry.uniqueLearnersCount),
                           col3: `${entry.otherAttemptsCount.toLocaleString('vi-VN')} lượt`,
@@ -1094,6 +1197,7 @@ export const LeaderboardPage: React.FC = () => {
                       : restEntries.map((entry) => ({
                           id: entry.userId,
                           profile: entry.profile,
+                          rankDelta: learnerRankDeltas[entry.userId],
                           col1: String(entry.quizzesCompleted),
                           col2: entry.avgScore.toFixed(2),
                           col3: `${entry.totalXp.toLocaleString('vi-VN')} XP`,
@@ -1111,7 +1215,10 @@ export const LeaderboardPage: React.FC = () => {
                           }`}
                         >
                           <td className="py-3 pr-3 font-extrabold text-slate-600 dark:text-slate-300">
-                            #{rank}
+                            <div className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                              <span>#{rank}</span>
+                              <RankDeltaBadge delta={row.rankDelta} compact />
+                            </div>
                           </td>
                           <td className="py-3 pr-3">
                             <Link

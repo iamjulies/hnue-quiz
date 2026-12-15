@@ -434,3 +434,60 @@ export function useLeaderboardRewards(enabled = true): LeaderboardRewardsResult 
 
   return rewards;
 }
+
+export type RankDeltaValue = 'NEW' | number;
+
+const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
+const ONE_HOUR_MS = 60 * 60 * 1000;
+
+/**
+ * Returns the UTC timestamp (ms) of the 6-hour Vietnam-time (UTC+7) reference milestone
+ * (`00:00`, `06:00`, `12:00`, `18:00`) for rank delta comparison.
+ * If less than 1 hour has elapsed since the latest milestone, steps back 6 hours
+ * so there is always a meaningful comparison window.
+ */
+export function getSixHourComparisonMilestoneMs(now = new Date()): number {
+  const nowMs = now.getTime();
+  const vnNow = new Date(nowMs + VN_OFFSET_MS);
+  const blockHour = Math.floor(vnNow.getUTCHours() / 6) * 6;
+  const latestMilestoneMs =
+    Date.UTC(
+      vnNow.getUTCFullYear(),
+      vnNow.getUTCMonth(),
+      vnNow.getUTCDate(),
+      blockHour,
+      0,
+      0,
+      0,
+    ) - VN_OFFSET_MS;
+
+  if (nowMs - latestMilestoneMs < ONE_HOUR_MS) {
+    return latestMilestoneMs - SIX_HOURS_MS;
+  }
+  return latestMilestoneMs;
+}
+
+export function computeRankDeltaMap(
+  currentIds: string[],
+  previousIds: string[],
+): Record<string, RankDeltaValue> {
+  const prevRankById = new Map<string, number>();
+  previousIds.forEach((id, idx) => {
+    if (!prevRankById.has(id)) {
+      prevRankById.set(id, idx + 1);
+    }
+  });
+
+  const deltaById: Record<string, RankDeltaValue> = {};
+  currentIds.forEach((id, idx) => {
+    const currentRank = idx + 1;
+    const prevRank = prevRankById.get(id);
+    if (prevRank === undefined) {
+      deltaById[id] = 'NEW';
+    } else {
+      deltaById[id] = prevRank - currentRank;
+    }
+  });
+
+  return deltaById;
+}

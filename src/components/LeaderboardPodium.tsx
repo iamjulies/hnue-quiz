@@ -1,7 +1,9 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import type { Profile } from '../types/database';
+import type { RankDeltaValue } from '../lib/leaderboardRewards';
 import { EquippedBadgePill } from './EquippedBadgePill';
+import { RankDeltaBadge } from './RankDeltaBadge';
 
 export interface PodiumLearnerEntry {
   userId: string;
@@ -23,6 +25,7 @@ export interface PodiumSlot {
   rank: 1 | 2 | 3;
   learnerEntry: PodiumLearnerEntry | null;
   creatorEntry: PodiumCreatorEntry | null;
+  rankDelta?: RankDeltaValue | null;
 }
 
 interface LeaderboardPodiumProps {
@@ -75,7 +78,7 @@ export const LeaderboardPodium: React.FC<LeaderboardPodiumProps> = ({
   return (
     <section className="podium-stage" aria-label="Bảng xếp hạng Top 3">
       <div className="podium-grid">
-        {desktopOrderedSlots.map(({ rank, learnerEntry, creatorEntry }) => {
+        {desktopOrderedSlots.map(({ rank, learnerEntry, creatorEntry, rankDelta }) => {
           const activeEntry = mode === 'creators' ? creatorEntry : learnerEntry;
           const rankClass = rank === 1 ? 'rank-1' : rank === 2 ? 'rank-2' : 'rank-3';
           const pedestalTitle =
@@ -175,6 +178,12 @@ export const LeaderboardPodium: React.FC<LeaderboardPodiumProps> = ({
               <div className="card-sheen">
                 <div className="glare" />
               </div>
+
+              {rankDelta !== undefined && rankDelta !== null && (
+                <div className="pointer-events-none absolute top-3.5 right-3.5 z-[3]">
+                  <RankDeltaBadge delta={rankDelta} compact />
+                </div>
+              )}
 
               {rank === 1 ? (
                 <div className="podium-crown-wrap" aria-hidden="true">
