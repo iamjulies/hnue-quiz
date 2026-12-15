@@ -6,8 +6,23 @@ export type { UserBadgeItem };
 export interface HeatmapCell {
   dateKey: string;
   label: string;
+  weekdayLabel: string;
+  fullDateLabel: string;
+  monthIndex: number;
+  dayOfMonth: number;
   count: number;
-  level: 0 | 1 | 2 | 3;
+  questionCount: number;
+  level: 0 | 1 | 2 | 3 | 4;
+  isToday: boolean;
+  isFuture: boolean;
+}
+
+export interface CurrentWeekDayStatus {
+  dateKey: string;
+  shortLabel: string;
+  active: boolean;
+  isToday: boolean;
+  isFuture: boolean;
 }
 
 export interface StreakHeatmapResult {
@@ -15,6 +30,9 @@ export interface StreakHeatmapResult {
   bestStreak: number;
   weeks: HeatmapCell[][];
   totalActiveDays: number;
+  todayActive: boolean;
+  yesterdayActive: boolean;
+  currentWeekDays: CurrentWeekDayStatus[];
 }
 
 export interface WrappedCourseSummary {
@@ -50,20 +68,51 @@ function toLocalDateKey(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
+const WEEKDAY_FULL_LABELS = [
+  'Thứ Hai',
+  'Thứ Ba',
+  'Thứ Tư',
+  'Thứ Năm',
+  'Thứ Sáu',
+  'Thứ Bảy',
+  'Chủ Nhật',
+] as const;
+
+const WEEKDAY_SHORT_LABELS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'] as const;
+
+function computeHeatmapLevel(attemptsCount: number, questionsCount: number): 0 | 1 | 2 | 3 | 4 {
+  if (attemptsCount <= 0 && questionsCount <= 0) return 0;
+  if (questionsCount > 60) return 4;
+  if (questionsCount >= 36) return 3;
+  if (questionsCount >= 16) return 2;
+  return 1;
+}
+
 export function computeStreaksAndHeatmap(attempts: Attempt[]): StreakHeatmapResult {
   const countsByDay = new Map<string, number>();
+  const questionsByDay = new Map<string, number>();
   for (const a of attempts) {
     if (!a.completed_at) continue;
     const d = new Date(a.completed_at);
     if (Number.isNaN(d.getTime())) continue;
     const key = toLocalDateKey(d);
     countsByDay.set(key, (countsByDay.get(key) ?? 0) + 1);
+    const qCount = Math.max(0, Number(a.total_questions) || 0);
+    questionsByDay.set(key, (questionsByDay.get(key) ?? 0) + qCount);
   }
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const todayKey = toLocalDateKey(today);
+  const yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
+  const yesterdayKey = toLocalDateKey(yesterday);
+  const todayActive = countsByDay.has(todayKey);
+  const yesterdayActive = countsByDay.has(yesterdayKey);
 
   // Current streak (today or yesterday backwards)
   let currentStreak = 0;
-  const cursor = new Date();
-  cursor.setHours(0, 0, 0, 0);
+  const cursor = new Date(today);
   if (!countsByDay.has(toLocalDateKey(cursor))) {
     cursor.setDate(cursor.getDate() - 1);
   }
@@ -89,44 +138,66 @@ export function computeStreaksAndHeatmap(attempts: Attempt[]): StreakHeatmapResu
     prevTime = utcDay;
   }
 
-  // 12-week (84 days) heatmap ending on today's week Sunday (or aligned Mon-Sun)
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
+  // 52-week (1 year) heatmap ending on today's week Sunday (aligned Mon-Sun)
   const todayDow = today.getDay(); // 0=Sun..6=Sat
   const diffToMonday = todayDow === 0 ? 6 : todayDow - 1;
   const currentWeekMonday = new Date(today);
   currentWeekMonday.setDate(today.getDate() - diffToMonday);
 
+  const TOTAL_WEEKS = 52;
   const startMonday = new Date(currentWeekMonday);
-  startMonday.setDate(currentWeekMonday.getDate() - 11 * 7);
+  startMonday.setDate(currentWeekMonday.getDate() - (TOTAL_WEEKS - 1) * 7);
 
   const weeks: HeatmapCell[][] = [];
-  for (let w = 0; w < 12; w++) {
+  for (let w = 0; w < TOTAL_WEEKS; w++) {
     const col: HeatmapCell[] = [];
     for (let r = 0; r < 7; r++) {
       const cellDate = new Date(startMonday);
       cellDate.setDate(startMonday.getDate() + w * 7 + r);
       const dateKey = toLocalDateKey(cellDate);
       const count = countsByDay.get(dateKey) ?? 0;
-      const level: 0 | 1 | 2 | 3 =
-        count >= 3 ? 3 : count === 2 ? 2 : count === 1 ? 1 : 0;
+      const questionCount = questionsByDay.get(dateKey) ?? 0;
+      const dd = String(cellDate.getDate()).padStart(2, '0');
+      const mm = String(cellDate.getMonth() + 1).padStart(2, '0');
+      const yyyy = cellDate.getFullYear();
       col.push({
         dateKey,
-        label: `${String(cellDate.getDate()).padStart(2, '0')}/${String(
-          cellDate.getMonth() + 1,
-        ).padStart(2, '0')}`,
+        label: `${dd}/${mm}`,
+        weekdayLabel: WEEKDAY_FULL_LABELS[r],
+        fullDateLabel: `${dd}/${mm}/${yyyy}`,
+        monthIndex: cellDate.getMonth() + 1,
+        dayOfMonth: cellDate.getDate(),
         count,
-        level,
+        questionCount,
+        level: computeHeatmapLevel(count, questionCount),
+        isToday: dateKey === todayKey,
+        isFuture: cellDate.getTime() > today.getTime(),
       });
     }
     weeks.push(col);
   }
+
+  const currentWeekDays: CurrentWeekDayStatus[] = Array.from({ length: 7 }, (_, r) => {
+    const d = new Date(currentWeekMonday);
+    d.setDate(currentWeekMonday.getDate() + r);
+    const key = toLocalDateKey(d);
+    return {
+      dateKey: key,
+      shortLabel: WEEKDAY_SHORT_LABELS[r],
+      active: countsByDay.has(key),
+      isToday: key === todayKey,
+      isFuture: d.getTime() > today.getTime(),
+    };
+  });
 
   return {
     currentStreak,
     bestStreak,
     weeks,
     totalActiveDays: countsByDay.size,
+    todayActive,
+    yesterdayActive,
+    currentWeekDays,
   };
 }
 
