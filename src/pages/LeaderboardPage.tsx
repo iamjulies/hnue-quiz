@@ -30,7 +30,7 @@ import { RankDeltaBadge } from '../components/RankDeltaBadge';
 import {
   computeLeaderboardRewards,
   computeRankDeltaMap,
-  getSixHourComparisonMilestoneMs,
+  getDailyComparisonMilestoneMs,
 } from '../lib/leaderboardRewards';
 
 const LEADERBOARD_CACHE_KEY = 'leaderboard:data:v5';
@@ -545,8 +545,8 @@ export const LeaderboardPage: React.FC = () => {
     return list;
   }, [publicQuizzes, attempts, creatorCourseId, friendsOnly, user?.id, followingIds]);
 
-  const sixHourMilestoneMs = useMemo(
-    () => getSixHourComparisonMilestoneMs(),
+  const dailyMilestoneMs = useMemo(
+    () => getDailyComparisonMilestoneMs(),
     [attempts, publicQuizzes],
   );
 
@@ -554,7 +554,7 @@ export const LeaderboardPage: React.FC = () => {
     const prevAttempts = filteredAttemptsByTimeframe.filter((row) => {
       if (!row.completed_at) return false;
       const ts = new Date(row.completed_at).getTime();
-      return Number.isFinite(ts) && ts <= sixHourMilestoneMs;
+      return Number.isFinite(ts) && ts <= dailyMilestoneMs;
     });
     let prevList = buildLeaderboard(
       prevAttempts,
@@ -571,7 +571,7 @@ export const LeaderboardPage: React.FC = () => {
     );
   }, [
     filteredAttemptsByTimeframe,
-    sixHourMilestoneMs,
+    dailyMilestoneMs,
     tab,
     selectedCourseId,
     quizTotalWeights,
@@ -586,12 +586,12 @@ export const LeaderboardPage: React.FC = () => {
     const prevQuizzes = publicQuizzes.filter((q) => {
       if (!q.created_at) return true;
       const ts = new Date(q.created_at).getTime();
-      return Number.isFinite(ts) && ts <= sixHourMilestoneMs;
+      return Number.isFinite(ts) && ts <= dailyMilestoneMs;
     });
     const prevAttempts = attempts.filter((row) => {
       if (!row.completed_at) return false;
       const ts = new Date(row.completed_at).getTime();
-      return Number.isFinite(ts) && ts <= sixHourMilestoneMs;
+      return Number.isFinite(ts) && ts <= dailyMilestoneMs;
     });
     let prevList = buildCreatorLeaderboard(prevQuizzes, prevAttempts, creatorCourseId || null);
     if (friendsOnly && user?.id) {
@@ -604,7 +604,7 @@ export const LeaderboardPage: React.FC = () => {
   }, [
     publicQuizzes,
     attempts,
-    sixHourMilestoneMs,
+    dailyMilestoneMs,
     creatorCourseId,
     friendsOnly,
     user?.id,
@@ -1010,7 +1010,7 @@ export const LeaderboardPage: React.FC = () => {
                       )}
                       <RankDeltaBadge
                         delta={creatorRankDeltas[myCreatorEntry.authorId]}
-                        suffix="so với mốc 6h trước"
+                        suffix="so với hôm qua"
                       />
                     </div>
                     <div className="text-xs text-indigo-700 dark:text-indigo-300">
@@ -1060,7 +1060,7 @@ export const LeaderboardPage: React.FC = () => {
                     )}
                     <RankDeltaBadge
                       delta={learnerRankDeltas[myEntry.userId]}
-                      suffix="so với mốc 6h trước"
+                      suffix="so với hôm qua"
                     />
                   </div>
                   <div className="text-xs text-indigo-700 dark:text-indigo-300">
@@ -1162,7 +1162,7 @@ export const LeaderboardPage: React.FC = () => {
                   {tab === 'creators' ? 'Xếp theo Lượt người khác làm' : 'Xếp theo Tổng XP'}
                 </span>
                 <span className="inline-flex items-center gap-1 text-[11px] text-slate-400 dark:text-slate-500">
-                  <Clock className="h-3 w-3" /> Cập nhật biến động hạng mỗi 6 giờ
+                  <Clock className="h-3 w-3" /> Cập nhật biến động hạng mỗi ngày (00:00)
                 </span>
               </div>
             </div>

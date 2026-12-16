@@ -437,34 +437,33 @@ export function useLeaderboardRewards(enabled = true): LeaderboardRewardsResult 
 
 export type RankDeltaValue = 'NEW' | number;
 
-const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
+const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 const ONE_HOUR_MS = 60 * 60 * 1000;
 
 /**
- * Returns the UTC timestamp (ms) of the 6-hour Vietnam-time (UTC+7) reference milestone
- * (`00:00`, `06:00`, `12:00`, `18:00`) for rank delta comparison.
- * If less than 1 hour has elapsed since the latest milestone, steps back 6 hours
+ * Returns the UTC timestamp (ms) of the daily Vietnam-time (UTC+7) 00:00 reference milestone
+ * for rank delta comparison.
+ * If less than 1 hour has elapsed since today's 00:00, steps back 24 hours to yesterday's 00:00
  * so there is always a meaningful comparison window.
  */
-export function getSixHourComparisonMilestoneMs(now = new Date()): number {
+export function getDailyComparisonMilestoneMs(now = new Date()): number {
   const nowMs = now.getTime();
   const vnNow = new Date(nowMs + VN_OFFSET_MS);
-  const blockHour = Math.floor(vnNow.getUTCHours() / 6) * 6;
-  const latestMilestoneMs =
+  const todayStartMs =
     Date.UTC(
       vnNow.getUTCFullYear(),
       vnNow.getUTCMonth(),
       vnNow.getUTCDate(),
-      blockHour,
+      0,
       0,
       0,
       0,
     ) - VN_OFFSET_MS;
 
-  if (nowMs - latestMilestoneMs < ONE_HOUR_MS) {
-    return latestMilestoneMs - SIX_HOURS_MS;
+  if (nowMs - todayStartMs < ONE_HOUR_MS) {
+    return todayStartMs - ONE_DAY_MS;
   }
-  return latestMilestoneMs;
+  return todayStartMs;
 }
 
 export function computeRankDeltaMap(
