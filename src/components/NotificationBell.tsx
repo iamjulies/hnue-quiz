@@ -140,6 +140,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
   );
   const containerRef = useRef<HTMLDivElement | null>(null);
   const isExamFocusRef = useRef(isExamFocus);
+  const wasOpenRef = useRef(false);
   const knownNotificationIdsRef = useRef<Set<string>>(new Set());
   const navigate = useNavigate();
   const location = useLocation();
@@ -353,7 +354,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
     }
   };
 
-  const handleMarkAllRead = async () => {
+  const handleMarkAllRead = useCallback(async () => {
     if (unreadCount === 0 && items.every((i) => i.is_read)) return;
     setItems((prev) => prev.map((item) => ({ ...item, is_read: true })));
     setUnreadCount(0);
@@ -362,7 +363,18 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
       .update({ is_read: true })
       .eq('user_id', userId)
       .eq('is_read', false);
-  };
+  }, [items, unreadCount, userId]);
+
+  useEffect(() => {
+    if (open) {
+      wasOpenRef.current = true;
+    } else if (wasOpenRef.current) {
+      wasOpenRef.current = false;
+      if (unreadCount > 0 || items.some((i) => !i.is_read)) {
+        void handleMarkAllRead();
+      }
+    }
+  }, [open, unreadCount, items, handleMarkAllRead]);
 
   const handleItemClick = async (item: NotificationItem) => {
     setItems((prev) => prev.filter((x) => x.id !== item.id));
