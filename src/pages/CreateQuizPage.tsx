@@ -28,6 +28,7 @@ import {
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 import { invalidateCache, loadSWR } from '../lib/cache';
+import { moderateQuizForPublish, type ModerationIssue } from '../lib/quizModeration';
 import {
   buildCopyPastePrompt,
   ENGLISH_PART_CONFIGS,
@@ -298,6 +299,11 @@ export const CreateQuizPage: React.FC = () => {
   const [questionJsonErrors, setQuestionJsonErrors] = useState<Record<string, string>>({});
   const [copiedQuestionJsonId, setCopiedQuestionJsonId] = useState<string | null>(null);
   const [lintIssues, setLintIssues] = useState<QuizLintIssue[] | null>(null);
+  const [moderationBanner, setModerationBanner] = useState<{
+    reason: string;
+    issues: ModerationIssue[];
+    savedQuizId?: string;
+  } | null>(null);
   const [saving, setSaving] = useState(false);
 
   // Author question reports inbox
@@ -1012,7 +1018,32 @@ export const CreateQuizPage: React.FC = () => {
     JSON.stringify({ questions: list.map(serializeDraftQuestionForJson) }, null, 2);
 
   const handleRunQuizLint = () => {
-    setLintIssues(lintDraftQuestions(questions));
+    const baseIssues = lintDraftQuestions(questions);
+    const mod = moderateQuizForPublish({
+      title,
+      description,
+      questions,
+      visibility,
+    });
+    const merged = [...baseIssues];
+    for (const mIssue of mod.issues) {
+      const alreadyListed = merged.some(
+        (b) =>
+          b.tempId === (mIssue.tempId || 'quiz') &&
+          (b.message === mIssue.message ||
+            (mIssue.category === 'structure' &&
+              (b.kind === 'latex' || b.kind === 'duplicate_option'))),
+      );
+      if (!alreadyListed) {
+        merged.push({
+          tempId: mIssue.tempId || 'quiz',
+          qIndex: Math.max(0, (mIssue.questionNumber ?? 1) - 1),
+          kind: mIssue.category === 'structure' ? 'duplicate_option' : 'latex',
+          message: mIssue.message,
+        });
+      }
+    }
+    setLintIssues(merged);
   };
 
   const questionSummary = useMemo(() => {
@@ -1401,9 +1432,32 @@ export const CreateQuizPage: React.FC = () => {
     }
 
     setError('');
+    setModerationBanner(null);
     setSaving(true);
     const cleanTitle = title.trim().normalize('NFC');
     const cleanDescription = description.trim().normalize('NFC');
+
+    let effectiveVisibility = visibility;
+    let downgradedModeration: { reason: string; issues: ModerationIssue[] } | null = null;
+    if (visibility === 'public' || visibility === 'unlisted') {
+      const moderation = moderateQuizForPublish({
+        title: cleanTitle,
+        description: cleanDescription,
+        questions,
+        visibility,
+      });
+      if (!moderation.passed) {
+        effectiveVisibility = 'private';
+        setVisibility('private');
+        downgradedModeration = {
+          reason:
+            moderation.autoPrivatelySavedReason ||
+            'Bộ đề đã được tự động chuyển về Riêng tư vì có vấn đề cần rà soát.',
+          issues: moderation.issues,
+        };
+      }
+    }
+
     try {
       let savedQuizId = quizId;
 
@@ -1416,7 +1470,7 @@ export const CreateQuizPage: React.FC = () => {
             course_id: courseId || null,
             title: cleanTitle,
             description: cleanDescription,
-            visibility,
+            visibility: effectiveVisibility,
             difficulty: quizDifficulty,
             is_archived: isArchived,
             time_limit_minutes: timeLimit,
@@ -1441,7 +1495,7 @@ export const CreateQuizPage: React.FC = () => {
             title: cleanTitle,
             description: cleanDescription,
             author_id: user.id,
-            visibility,
+            visibility: effectiveVisibility,
             difficulty: quizDifficulty,
             is_archived: isArchived,
             share_code: makeShareCode(),
@@ -1556,6 +1610,15 @@ export const CreateQuizPage: React.FC = () => {
       invalidateCache('quizzes:');
       invalidateCache('leaderboard:');
       invalidateCache('dashboard:');
+
+      if (downgradedModeration) {
+        setModerationBanner({
+          ...downgradedModeration,
+          savedQuizId,
+        });
+        return;
+      }
+
       navigate(`/quiz/${savedQuizId}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Có lỗi khi lưu bộ đề vào Supabase.');
@@ -2311,6 +2374,64 @@ export const CreateQuizPage: React.FC = () => {
             </button>
           </div>
         </div>
+
+        {moderationBanner && (
+          <div className="rounded-2xl border border-amber-300 bg-amber-50/90 p-4 text-xs text-amber-950 shadow-xs dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="flex items-start gap-2">
+                <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                <div>
+                  <div className="font-extrabold">
+                    Đã lưu an toàn ở chế độ Riêng tư (chưa công khai)
+                  </div>
+                  <p className="mt-0.5 text-amber-800 dark:text-amber-300">
+                    {moderationBanner.reason}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                {moderationBanner.savedQuizId && (
+                  <Link
+                    to={`/quiz/${moderationBanner.savedQuizId}`}
+                    className="rounded-lg bg-amber-600 px-3 py-1 font-bold text-white hover:bg-amber-700"
+                  >
+                    Xem đề Riêng tư →
+                  </Link>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setModerationBanner(null)}
+                  className="rounded-lg p-1 hover:bg-black/5 dark:hover:bg-white/10"
+                  aria-label="Đóng thông báo kiểm duyệt"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+            {moderationBanner.issues.length > 0 && (
+              <ul className="mt-2.5 max-h-48 space-y-1.5 overflow-y-auto">
+                {moderationBanner.issues.map((issue, i) => (
+                  <li key={`${issue.category}-${issue.questionNumber ?? 'q'}-${i}`}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (issue.tempId) {
+                          document.getElementById(`draft-q-${issue.tempId}`)?.scrollIntoView({
+                            behavior: 'smooth',
+                            block: 'center',
+                          });
+                        }
+                      }}
+                      className="w-full rounded-xl border border-amber-200/80 bg-white/80 px-3 py-1.5 text-left font-medium text-amber-900 transition hover:bg-white dark:border-amber-800/60 dark:bg-slate-900/80 dark:text-amber-200"
+                    >
+                      {issue.message}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
 
         {lintIssues !== null && (
           <div

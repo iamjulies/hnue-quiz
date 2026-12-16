@@ -108,6 +108,7 @@ function buildLeaderboard(
       bestScore: number;
       bestCorrectCount: number;
       bestDuration: number;
+      bestMode: string;
     }
   >();
 
@@ -115,6 +116,7 @@ function buildLeaderboard(
     if (!row.quiz || row.quiz.visibility !== 'public') continue;
     if (row.mode === 'mistakes') continue;
     const expectedCount = quizQuestionCounts[row.quiz_id] ?? 0;
+    if (expectedCount > 0 && expectedCount < 10) continue;
     if (expectedCount > 0 && (Number(row.total_questions) || 0) < expectedCount) continue;
     if (courseIdFilter && row.quiz.course_id !== courseIdFilter) continue;
 
@@ -122,6 +124,7 @@ function buildLeaderboard(
     const score = Number(row.score) || 0;
     const correct = Number(row.correct_count) || 0;
     const duration = Number(row.duration_seconds) || 0;
+    const attemptMode = row.mode || 'exam';
 
     const existing = bestByUserQuiz.get(key);
     if (!existing) {
@@ -132,6 +135,7 @@ function buildLeaderboard(
         bestScore: score,
         bestCorrectCount: correct,
         bestDuration: duration,
+        bestMode: attemptMode,
       });
     } else {
       const isBetter =
@@ -139,7 +143,12 @@ function buildLeaderboard(
         (score === existing.bestScore && correct > existing.bestCorrectCount) ||
         (score === existing.bestScore &&
           correct === existing.bestCorrectCount &&
-          duration < existing.bestDuration);
+          duration < existing.bestDuration) ||
+        (score === existing.bestScore &&
+          correct === existing.bestCorrectCount &&
+          duration === existing.bestDuration &&
+          attemptMode === 'exam' &&
+          existing.bestMode !== 'exam');
       if (isBetter) {
         bestByUserQuiz.set(key, {
           quizId: row.quiz_id,
@@ -148,6 +157,7 @@ function buildLeaderboard(
           bestScore: score,
           bestCorrectCount: correct,
           bestDuration: duration,
+          bestMode: attemptMode,
         });
       }
     }
@@ -168,7 +178,8 @@ function buildLeaderboard(
     const quizTotalWeight = quizTotalWeights[item.quizId] ?? 0;
     const weightedCorrect =
       quizTotalWeight > 0 ? (item.bestScore / 10) * quizTotalWeight : item.bestCorrectCount;
-    const xp = Math.round(item.bestScore * weightedCorrect * 10);
+    const modeMultiplier = item.bestMode === 'study' ? 0.75 : 1;
+    const xp = Math.round(item.bestScore * weightedCorrect * 10 * modeMultiplier);
     const agg = perUser.get(item.userId) || {
       userId: item.userId,
       profile: item.profile,
@@ -668,12 +679,11 @@ export const LeaderboardPage: React.FC = () => {
               </p>
             ) : (
               <p className="leading-relaxed text-blue-50/90">
-                Mỗi bộ đề công khai chỉ lấy <strong>1 kết quả cao nhất</strong> (không cộng dồn khi
-                cày lại nhiều lần). Công thức:{' '}
-                <code className="rounded bg-white/15 px-1">
-                  round(Điểm × Đúng quy đổi theo trọng số × 10)
+                Mỗi đề công khai (≥ 10 câu) chỉ lấy <strong>1 kết quả cao nhất</strong>.{' '}
+                <code className="inline-block rounded bg-white/15 px-1.5 py-0.5 whitespace-nowrap">
+                  XP = round(Điểm × Đúng quy đổi × 10)
                 </code>{' '}
-                (quy đổi công bằng cả câu Đúng/Sai nhiều ý theo tổng trọng số).
+                (Thi thử 100% • Ôn tập 75%).
               </p>
             )}
           </div>
@@ -686,7 +696,11 @@ export const LeaderboardPage: React.FC = () => {
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h2 className="flex items-center gap-2 text-sm font-extrabold text-amber-900 dark:text-amber-200 love:text-pink-900">
               <Crown className="h-4 w-4 text-amber-500" />
-              Vinh danh Tuần trước &amp; Tháng {rewards.prevMonthNumber}
+              {rewards.prevWeekChampion && rewards.prevMonthChampion
+                ? `Vinh danh Tuần trước & Tháng ${rewards.prevMonthNumber}`
+                : rewards.prevMonthChampion
+                  ? `Vinh danh Tháng ${rewards.prevMonthNumber}`
+                  : 'Vinh danh Tuần trước'}
             </h2>
             <span className="text-[11px] font-medium text-amber-700/80 dark:text-amber-300/70 love:text-pink-700/80">
               Top 1–3 kỳ trước được trao khung Avatar &amp; danh hiệu toàn trang
