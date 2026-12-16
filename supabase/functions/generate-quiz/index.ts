@@ -514,6 +514,19 @@ function shuffleArray<T>(items: T[]): T[] {
   return copy;
 }
 
+function isValidKeyFormat(key: string): boolean {
+  return key.length >= 20 && !/\s/.test(key);
+}
+
+function getGenerateContentUrls(apiKey: string, model: string): string[] {
+  const encodedKey = encodeURIComponent(apiKey);
+  const aiStudioUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodedKey}`;
+  const vertexExpressUrl = `https://aiplatform.googleapis.com/v1beta1/publishers/google/models/${model}:generateContent?key=${encodedKey}`;
+  return apiKey.startsWith("AQ.")
+    ? [vertexExpressUrl, aiStudioUrl]
+    : [aiStudioUrl, vertexExpressUrl];
+}
+
 function buildServerKeyPool(): string[] {
   const combined = [Deno.env.get("GEMINI_API_KEYS") || "", Deno.env.get("GEMINI_API_KEY") || ""]
     .filter(Boolean)
@@ -522,7 +535,7 @@ function buildServerKeyPool(): string[] {
   const unique = new Set<string>();
   for (const part of combined.split(/[\r\n,]+/)) {
     const clean = sanitizeKey(part);
-    if (clean && clean.startsWith("AIza")) {
+    if (clean && isValidKeyFormat(clean)) {
       unique.add(clean);
     }
   }
@@ -544,11 +557,11 @@ Deno.serve(async (req: Request) => {
     let usingServerPool = false;
 
     if (personalKey) {
-      if (!personalKey.startsWith("AIza")) {
+      if (!isValidKeyFormat(personalKey)) {
         return new Response(
           JSON.stringify({
             error:
-              "Gemini API Key cá nhân không đúng định dạng (key chuẩn của Google AI Studio luôn bắt đầu bằng \"AIza...\"). Hãy kiểm tra lại trong Cài đặt.",
+              "Gemini API Key cá nhân không hợp lệ (cần ít nhất 20 ký tự và không chứa khoảng trắng). Hãy kiểm tra lại trong Cài đặt.",
           }),
           { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
         );
@@ -560,7 +573,7 @@ Deno.serve(async (req: Request) => {
         return new Response(
           JSON.stringify({
             error:
-              "Chưa cấu hình GEMINI_API_KEYS / GEMINI_API_KEY hợp lệ trên Supabase. Hãy nhập Gemini API Key cá nhân (AIza...) trong Cài đặt hoặc dùng tab Copy Prompt.",
+              "Chưa cấu hình GEMINI_API_KEYS / GEMINI_API_KEY hợp lệ trên Supabase. Hãy nhập Gemini API Key cá nhân trong Cài đặt hoặc dùng tab Copy Prompt.",
           }),
           { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
         );
@@ -921,9 +934,12 @@ Deno.serve(async (req: Request) => {
         const timerId = setTimeout(() => controller.abort(), timeoutMs);
 
         try {
-          const res = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
-            {
+          const urls = getGenerateContentUrls(apiKey, model);
+          let res: Response | null = null;
+          let errText = "";
+
+          for (let uIdx = 0; uIdx < urls.length; uIdx++) {
+            const candidateRes = await fetch(urls[uIdx], {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               signal: controller.signal,
@@ -936,15 +952,33 @@ Deno.serve(async (req: Request) => {
                   responseSchema: activeResponseSchema,
                 },
               }),
-            },
-          );
+            });
 
-          if (!res.ok) {
-            const errText = await res.text();
+            if (candidateRes.ok) {
+              res = candidateRes;
+              break;
+            }
+
+            errText = await candidateRes.text();
+            const isEndpointAuthError =
+              candidateRes.status === 401 ||
+              candidateRes.status === 403 ||
+              (candidateRes.status === 400 &&
+                (errText.includes("API_KEY_INVALID") || errText.includes("API key not valid")));
+
+            if (isEndpointAuthError && uIdx < urls.length - 1) {
+              continue; // thử endpoint dự phòng (AI Studio <-> Vertex Express)
+            }
+            res = candidateRes;
+            break;
+          }
+
+          if (!res || !res.ok) {
+            const status = res?.status ?? 502;
             const isInvalidKey =
-              res.status === 401 ||
-              res.status === 403 ||
-              (res.status === 400 &&
+              status === 401 ||
+              status === 403 ||
+              (status === 400 &&
                 (errText.includes("API_KEY_INVALID") || errText.includes("API key not valid")));
 
             if (isInvalidKey) {
@@ -957,12 +991,12 @@ Deno.serve(async (req: Request) => {
                   { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
                 );
               }
-              lastStatus = res.status;
-              lastError = `Key #${keyIdx + 1} không hợp lệ/bị từ chối (${res.status}).`;
+              lastStatus = status;
+              lastError = `Key #${keyIdx + 1} không hợp lệ/bị từ chối (${status}).`;
               break; // chuyển ngay sang key kế tiếp trong bể
             }
 
-            if (res.status === 429) {
+            if (status === 429) {
               lastStatus = 429;
               lastError = `Key #${keyIdx + 1} / ${model} chạm giới hạn tốc độ hoặc quota (429).`;
               if (hasMoreKeys) {
@@ -971,8 +1005,8 @@ Deno.serve(async (req: Request) => {
               continue; // key cuối cùng: thử model dự phòng tiếp theo
             }
 
-            lastStatus = res.status;
-            lastError = `Model ${model} lỗi (${res.status}): ${errText.slice(0, 220)}`;
+            lastStatus = status;
+            lastError = `Model ${model} lỗi (${status}): ${errText.slice(0, 220)}`;
             continue;
           }
 

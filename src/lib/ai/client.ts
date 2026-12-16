@@ -33,7 +33,76 @@ export function sanitizeApiKey(raw: string): string {
 
 export function isLikelyValidGeminiKey(key: string): boolean {
   const clean = sanitizeApiKey(key);
-  return !clean || /^AIza[0-9A-Za-z_-]{20,}$/.test(clean);
+  return !clean || (clean.length >= 20 && !/\s/.test(clean));
+}
+
+function getGeminiGenerateContentUrls(apiKey: string, model: string): string[] {
+  const encodedKey = encodeURIComponent(apiKey);
+  const aiStudioUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodedKey}`;
+  const vertexExpressUrl = `https://aiplatform.googleapis.com/v1beta1/publishers/google/models/${model}:generateContent?key=${encodedKey}`;
+  return apiKey.startsWith('AQ.')
+    ? [vertexExpressUrl, aiStudioUrl]
+    : [aiStudioUrl, vertexExpressUrl];
+}
+
+export async function verifyGeminiApiKey(
+  rawKey: string,
+): Promise<{ valid: boolean; error?: string }> {
+  const clean = sanitizeApiKey(rawKey);
+  if (!clean) {
+    return { valid: true };
+  }
+  if (!isLikelyValidGeminiKey(clean)) {
+    return {
+      valid: false,
+      error: 'API Key phải có ít nhất 20 ký tự và không chứa khoảng trắng.',
+    };
+  }
+
+  const encodedKey = encodeURIComponent(clean);
+  const endpoints: Array<{ url: string; init: RequestInit }> = [
+    {
+      url: `https://generativelanguage.googleapis.com/v1beta/models?pageSize=1&key=${encodedKey}`,
+      init: { method: 'GET' },
+    },
+    {
+      url: `https://aiplatform.googleapis.com/v1beta1/publishers/google/models/gemini-2.5-flash:countTokens?key=${encodedKey}`,
+      init: {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [{ text: 'ping' }] }],
+        }),
+      },
+    },
+  ];
+
+  const orderedEndpoints = clean.startsWith('AQ.') ? [endpoints[1], endpoints[0]] : endpoints;
+  let lastError = 'API Key không hợp lệ, đã hết hạn hoặc chưa được cấp quyền.';
+
+  for (const ep of orderedEndpoints) {
+    try {
+      const res = await fetch(ep.url, ep.init);
+      if (res.ok) {
+        return { valid: true };
+      }
+      const errBody = await res.text();
+      if (res.status === 429) {
+        // Quota exceeded still proves the key itself is recognized by Google
+        return { valid: true };
+      }
+      if (isInvalidApiKeyError(res.status, errBody) || res.status === 403) {
+        lastError =
+          'API Key không hợp lệ, đã hết hạn hoặc chưa bật quyền Gemini/Vertex AI API.';
+        continue;
+      }
+      lastError = `Không xác thực được API Key (mã lỗi ${res.status}). Vui lòng kiểm tra lại.`;
+    } catch {
+      lastError = 'Không thể kết nối tới máy chủ Google để kiểm tra API Key. Vui lòng thử lại.';
+    }
+  }
+
+  return { valid: false, error: lastError };
 }
 
 export function getPersonalGeminiKey(): string {
@@ -545,16 +614,14 @@ function isInvalidApiKeyError(status: number, bodyText: string): boolean {
  */
 export async function repairJsonWithAI(rawJson: string): Promise<DraftQuestion[]> {
   const apiKey = sanitizeApiKey(getPersonalGeminiKey());
-  if (!apiKey || !apiKey.startsWith('AIza')) {
+  if (!apiKey || !isLikelyValidGeminiKey(apiKey)) {
     throw new Error('Cần nhập Gemini API Key cá nhân trong Cài đặt để dùng tính năng nhờ AI sửa JSON.');
   }
 
   for (const model of GEMINI_MODELS) {
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
-        apiKey,
-      )}`,
-      {
+    const urls = getGeminiGenerateContentUrls(apiKey, model);
+    for (const url of urls) {
+      const res = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -577,16 +644,16 @@ export async function repairJsonWithAI(rawJson: string): Promise<DraftQuestion[]
             responseSchema: GEMINI_RESPONSE_SCHEMA,
           },
         }),
-      },
-    );
+      });
 
-    if (!res.ok) continue;
-    const data = (await res.json()) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-    };
-    const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (text) {
-      return parseQuestionsFromRawJson(text);
+      if (!res.ok) continue;
+      const data = (await res.json()) as {
+        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      };
+      const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (text) {
+        return parseQuestionsFromRawJson(text);
+      }
     }
   }
 
@@ -605,9 +672,9 @@ async function runPersonalGeminiJsonRequest(opts: {
   maxOutputTokens?: number;
 }): Promise<{ text: string; model: string }> {
   const apiKey = sanitizeApiKey(opts.rawApiKey);
-  if (!apiKey.startsWith('AIza')) {
+  if (!apiKey || !isLikelyValidGeminiKey(apiKey)) {
     throw new Error(
-      'Gemini API Key cá nhân không đúng định dạng (key chuẩn của Google AI Studio luôn bắt đầu bằng "AIza..."). Hãy mở Cài đặt để kiểm tra lại hoặc xóa trống để dùng AI chung.',
+      'Gemini API Key cá nhân không hợp lệ (cần ít nhất 20 ký tự và không chứa khoảng trắng). Hãy mở Cài đặt để kiểm tra lại hoặc xóa trống để dùng AI chung.',
     );
   }
 
@@ -645,12 +712,12 @@ async function runPersonalGeminiJsonRequest(opts: {
   let lastError = 'Không thể kết nối tới Gemini API.';
 
   for (const model of GEMINI_MODELS) {
-    try {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
-          apiKey,
-        )}`,
-        {
+    const urls = getGeminiGenerateContentUrls(apiKey, model);
+    let modelInvalidKeyErrors = 0;
+
+    for (let uIdx = 0; uIdx < urls.length; uIdx++) {
+      try {
+        const res = await fetch(urls[uIdx], {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -662,34 +729,41 @@ async function runPersonalGeminiJsonRequest(opts: {
               responseSchema: opts.responseSchema,
             },
           }),
-        },
-      );
+        });
 
-      if (!res.ok) {
-        const errBody = await res.text();
-        if (isInvalidApiKeyError(res.status, errBody)) {
-          throw new Error(
-            'Gemini API Key cá nhân trong Cài đặt không hợp lệ (hãy kiểm tra lại key "AIza..." hoặc xóa trống ô key để dùng AI chung của lớp).',
-          );
+        if (!res.ok) {
+          const errBody = await res.text();
+          if (isInvalidApiKeyError(res.status, errBody) || res.status === 403) {
+            modelInvalidKeyErrors++;
+            if (uIdx < urls.length - 1) {
+              // Try fallback endpoint (e.g., Vertex Express <-> AI Studio)
+              continue;
+            }
+            throw new Error(
+              'Gemini API Key cá nhân trong Cài đặt không hợp lệ hoặc đã hết hạn (hãy kiểm tra lại key hoặc xóa trống ô key để dùng AI chung của lớp).',
+            );
+          }
+          lastError = `Model ${model} lỗi (${res.status}): ${errBody.slice(0, 200)}`;
+          break;
         }
-        lastError = `Model ${model} lỗi (${res.status}): ${errBody.slice(0, 200)}`;
-        continue;
-      }
 
-      const data = (await res.json()) as {
-        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-      };
-      const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (!text) {
-        lastError = opts.emptyResultError.replace('{model}', model);
-        continue;
-      }
+        const data = (await res.json()) as {
+          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+        };
+        const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (!text) {
+          lastError = opts.emptyResultError.replace('{model}', model);
+          break;
+        }
 
-      return { text, model };
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      if (msg.includes('API Key cá nhân')) throw err;
-      lastError = msg;
+        return { text, model };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (modelInvalidKeyErrors >= urls.length) {
+          throw err;
+        }
+        lastError = msg;
+      }
     }
   }
 

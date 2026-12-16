@@ -38,6 +38,7 @@ import {
   isLikelyValidGeminiKey,
   sanitizeApiKey,
   setPersonalGeminiKey,
+  verifyGeminiApiKey,
 } from '../lib/ai';
 import { useAuth } from '../lib/auth';
 import { invalidateCache } from '../lib/cache';
@@ -73,6 +74,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
   const { user, profile, refreshProfile, signOut } = useAuth();
   const { theme, setTheme } = useTheme();
   const [apiKey, setApiKey] = useState('');
+  const [keyVerifyError, setKeyVerifyError] = useState<string | null>(null);
   const [fullName, setFullName] = useState('');
   const [fullNameError, setFullNameError] = useState<string | null>(null);
   const [school, setSchool] = useState('');
@@ -116,6 +118,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
   useEffect(() => {
     if (open) {
       setApiKey(getPersonalGeminiKey());
+      setKeyVerifyError(null);
       setFullName(profile?.full_name || '');
       setFullNameError(null);
       setSchool(profile?.school || '');
@@ -152,11 +155,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
 
   const cleanedKey = sanitizeApiKey(apiKey);
   const keyFormatWarning =
-    cleanedKey.length > 0 && !cleanedKey.startsWith('AIza')
-      ? 'Gemini API Key chuẩn từ Google AI Studio luôn bắt đầu bằng "AIza...". Hãy kiểm tra lại xem bạn có dán nhầm chuỗi khác không.'
-      : cleanedKey.length > 0 && !isLikelyValidGeminiKey(cleanedKey)
-        ? 'API Key có vẻ hơi ngắn hoặc chứa ký tự lạ. Hãy kiểm tra lại trước khi tạo đề.'
-        : '';
+    cleanedKey.length > 0 && !isLikelyValidGeminiKey(cleanedKey)
+      ? 'API Key có vẻ hơi ngắn (< 20 ký tự) hoặc chứa khoảng trắng. Hãy kiểm tra lại trước khi lưu.'
+      : '';
 
   const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -260,6 +261,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
     e.preventDefault();
     setMessage(null);
     setFullNameError(null);
+    setKeyVerifyError(null);
 
     if (user) {
       const nameErr = validateDisplayName(fullName);
@@ -272,6 +274,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
     setSaving(true);
 
     try {
+      if (cleanedKey.length > 0) {
+        const verifyRes = await verifyGeminiApiKey(cleanedKey);
+        if (!verifyRes.valid) {
+          setKeyVerifyError(
+            verifyRes.error || 'API Key không hợp lệ, đã hết hạn hoặc chưa được cấp quyền.',
+          );
+          return;
+        }
+      }
+
       setPersonalGeminiKey(cleanedKey);
       setApiKey(cleanedKey);
       if (user) {
@@ -798,16 +810,28 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
             <input
               type="password"
               value={apiKey}
-              onChange={(e) => setApiKey(e.target.value)}
-              placeholder="AIzaSy... (để trống nếu dùng key chung)"
-              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              onChange={(e) => {
+                setApiKey(e.target.value);
+                if (keyVerifyError) setKeyVerifyError(null);
+              }}
+              placeholder="Dán Gemini / Vertex API Key (để trống nếu dùng key chung)"
+              className={`w-full rounded-xl border bg-white px-3 py-2 text-sm text-slate-900 outline-none dark:bg-slate-900 dark:text-slate-100 ${
+                keyVerifyError
+                  ? 'border-rose-400 focus:border-rose-500 dark:border-rose-500'
+                  : 'border-slate-300 focus:border-indigo-500 dark:border-slate-700'
+              }`}
             />
-            {keyFormatWarning && (
+            {keyVerifyError ? (
+              <div className="flex items-start gap-2 rounded-xl bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span>{keyVerifyError}</span>
+              </div>
+            ) : keyFormatWarning ? (
               <div className="flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">
                 <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                 <span>{keyFormatWarning}</span>
               </div>
-            )}
+            ) : null}
           </div>
 
           {message && (
