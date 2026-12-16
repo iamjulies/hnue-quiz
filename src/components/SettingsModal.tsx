@@ -8,6 +8,7 @@ import {
   ExternalLink,
   Heart,
   KeyRound,
+  Loader2,
   Lock,
   LogOut,
   Moon,
@@ -74,7 +75,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
   const { user, profile, refreshProfile, signOut } = useAuth();
   const { theme, setTheme } = useTheme();
   const [apiKey, setApiKey] = useState('');
+  const [checkingKey, setCheckingKey] = useState(false);
   const [keyVerifyError, setKeyVerifyError] = useState<string | null>(null);
+  const [keyVerifySuccess, setKeyVerifySuccess] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const fullNameInputRef = useRef<HTMLInputElement | null>(null);
+  const apiKeySectionRef = useRef<HTMLDivElement | null>(null);
   const [fullName, setFullName] = useState('');
   const [fullNameError, setFullNameError] = useState<string | null>(null);
   const [school, setSchool] = useState('');
@@ -118,7 +124,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
   useEffect(() => {
     if (open) {
       setApiKey(getPersonalGeminiKey());
+      setCheckingKey(false);
       setKeyVerifyError(null);
+      setKeyVerifySuccess(null);
+      setSaveError(null);
       setFullName(profile?.full_name || '');
       setFullNameError(null);
       setSchool(profile?.school || '');
@@ -257,16 +266,45 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
     }
   };
 
+  const handleVerifyKey = async () => {
+    setKeyVerifyError(null);
+    setKeyVerifySuccess(null);
+    setSaveError(null);
+    if (!cleanedKey) {
+      setKeyVerifyError('Vui lòng nhập API Key trước khi kiểm tra.');
+      return;
+    }
+
+    setCheckingKey(true);
+    try {
+      const verifyRes = await verifyGeminiApiKey(cleanedKey);
+      if (verifyRes.valid) {
+        setKeyVerifySuccess('✓ API Key hợp lệ và sẵn sàng sử dụng!');
+      } else {
+        setKeyVerifyError(
+          verifyRes.error || 'API Key không hợp lệ, đã hết hạn hoặc chưa được cấp quyền.',
+        );
+      }
+    } finally {
+      setCheckingKey(false);
+    }
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setMessage(null);
+    setSaveError(null);
     setFullNameError(null);
     setKeyVerifyError(null);
+    setKeyVerifySuccess(null);
 
     if (user) {
       const nameErr = validateDisplayName(fullName);
       if (nameErr) {
         setFullNameError(nameErr);
+        setSaveError(nameErr);
+        fullNameInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        fullNameInputRef.current?.focus();
         return;
       }
     }
@@ -277,9 +315,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
       if (cleanedKey.length > 0) {
         const verifyRes = await verifyGeminiApiKey(cleanedKey);
         if (!verifyRes.valid) {
-          setKeyVerifyError(
-            verifyRes.error || 'API Key không hợp lệ, đã hết hạn hoặc chưa được cấp quyền.',
-          );
+          const errText =
+            verifyRes.error || 'API Key không hợp lệ, đã hết hạn hoặc chưa được cấp quyền.';
+          setKeyVerifyError(errText);
+          setSaveError(errText);
+          apiKeySectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
           return;
         }
       }
@@ -310,7 +350,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
       }
       setMessage('Đã lưu cài đặt thành công!');
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : 'Có lỗi khi lưu cài đặt.');
+      setSaveError(err instanceof Error ? err.message : 'Có lỗi khi lưu cài đặt.');
     } finally {
       setSaving(false);
     }
@@ -499,11 +539,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
                   Họ và tên hiển thị
                 </label>
                 <input
+                  ref={fullNameInputRef}
                   type="text"
                   value={fullName}
                   onChange={(e) => {
                     setFullName(e.target.value);
                     if (fullNameError) setFullNameError(null);
+                    if (saveError) setSaveError(null);
                   }}
                   placeholder="VD: Nguyễn Minh Anh"
                   className={`w-full rounded-xl border bg-white px-3 py-2 text-sm text-slate-900 outline-none dark:bg-slate-900 dark:text-slate-100 ${
@@ -787,7 +829,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
             )}
           </div>
 
-          <div className="space-y-2.5 rounded-xl border border-indigo-200/70 bg-indigo-50/50 p-4 dark:border-indigo-900/50 dark:bg-indigo-950/20">
+          <div
+            ref={apiKeySectionRef}
+            className="space-y-2.5 rounded-xl border border-indigo-200/70 bg-indigo-50/50 p-4 dark:border-indigo-900/50 dark:bg-indigo-950/20"
+          >
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 text-sm font-semibold text-indigo-900 dark:text-indigo-200">
                 <KeyRound className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
@@ -807,21 +852,47 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
               <strong>Key cá nhân</strong> (chỉ lưu trong trình duyệt của bạn). Hệ thống tự động loại
               bỏ khoảng trắng và dấu ngoặc kép thừa khi dán key.
             </p>
-            <input
-              type="password"
-              value={apiKey}
-              onChange={(e) => {
-                setApiKey(e.target.value);
-                if (keyVerifyError) setKeyVerifyError(null);
-              }}
-              placeholder="Dán Gemini / Vertex API Key (để trống nếu dùng key chung)"
-              className={`w-full rounded-xl border bg-white px-3 py-2 text-sm text-slate-900 outline-none dark:bg-slate-900 dark:text-slate-100 ${
-                keyVerifyError
-                  ? 'border-rose-400 focus:border-rose-500 dark:border-rose-500'
-                  : 'border-slate-300 focus:border-indigo-500 dark:border-slate-700'
-              }`}
-            />
-            {keyVerifyError ? (
+            <div className="flex items-center gap-2">
+              <input
+                type="password"
+                value={apiKey}
+                onChange={(e) => {
+                  setApiKey(e.target.value);
+                  if (keyVerifyError) setKeyVerifyError(null);
+                  if (keyVerifySuccess) setKeyVerifySuccess(null);
+                  if (saveError) setSaveError(null);
+                }}
+                placeholder="Dán Gemini / Vertex API Key (để trống nếu dùng key chung)"
+                className={`min-w-0 flex-1 rounded-xl border bg-white px-3 py-2 text-sm text-slate-900 outline-none dark:bg-slate-900 dark:text-slate-100 ${
+                  keyVerifyError
+                    ? 'border-rose-400 focus:border-rose-500 dark:border-rose-500'
+                    : keyVerifySuccess
+                      ? 'border-emerald-400 focus:border-emerald-500 dark:border-emerald-500'
+                      : 'border-slate-300 focus:border-indigo-500 dark:border-slate-700'
+                }`}
+              />
+              <button
+                type="button"
+                onClick={handleVerifyKey}
+                disabled={checkingKey || saving || !cleanedKey}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-bold text-indigo-700 transition hover:bg-indigo-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-indigo-800/80 dark:bg-indigo-950/60 dark:text-indigo-300 dark:hover:bg-indigo-950 love:border-pink-200 love:bg-pink-50 love:text-pink-700 love:hover:bg-pink-100"
+              >
+                {checkingKey ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <span>Đang kiểm tra...</span>
+                  </>
+                ) : (
+                  <span>Kiểm tra</span>
+                )}
+              </button>
+            </div>
+            {keyVerifySuccess ? (
+              <div className="flex items-start gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+                <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span>{keyVerifySuccess}</span>
+              </div>
+            ) : keyVerifyError ? (
               <div className="flex items-start gap-2 rounded-xl bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
                 <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                 <span>{keyVerifyError}</span>
@@ -833,6 +904,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
               </div>
             ) : null}
           </div>
+
+          {saveError && (
+            <div className="flex items-start gap-2 rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{saveError}</span>
+            </div>
+          )}
 
           {message && (
             <div className="flex items-center gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">

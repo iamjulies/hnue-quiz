@@ -81,8 +81,10 @@ export async function verifyGeminiApiKey(
   let lastError = 'API Key không hợp lệ, đã hết hạn hoặc chưa được cấp quyền.';
 
   for (const ep of orderedEndpoints) {
+    const controller = new AbortController();
+    const timerId = window.setTimeout(() => controller.abort(), 10_000);
     try {
-      const res = await fetch(ep.url, ep.init);
+      const res = await fetch(ep.url, { ...ep.init, signal: controller.signal });
       if (res.ok) {
         return { valid: true };
       }
@@ -97,8 +99,16 @@ export async function verifyGeminiApiKey(
         continue;
       }
       lastError = `Không xác thực được API Key (mã lỗi ${res.status}). Vui lòng kiểm tra lại.`;
-    } catch {
-      lastError = 'Không thể kết nối tới máy chủ Google để kiểm tra API Key. Vui lòng thử lại.';
+    } catch (err) {
+      const isAbort =
+        err instanceof DOMException
+          ? err.name === 'AbortError'
+          : String(err).includes('AbortError');
+      lastError = isAbort
+        ? 'Quá thời gian kiểm tra (10 giây). Vui lòng kiểm tra kết nối mạng và thử lại.'
+        : 'Không thể kết nối tới máy chủ Google để kiểm tra API Key. Vui lòng thử lại.';
+    } finally {
+      window.clearTimeout(timerId);
     }
   }
 
