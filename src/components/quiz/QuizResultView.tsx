@@ -2,12 +2,12 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
-  Award,
   Bookmark,
   BookOpen,
   CheckCircle2,
-  EyeOff,
+  Eye,
   RotateCcw,
+  ShieldCheck,
   Sparkles,
   Trophy,
   XCircle,
@@ -131,62 +131,174 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
     .map((q, idx) => ({ q, idx }))
     .filter(({ q }) => (!onlyWrong ? true : wrongIdSet.has(q.id)));
   const isHighScore = scoreOutOf10 >= 8.5;
+  const avgSecPerQ =
+    sessionQuestions.length > 0 ? Math.round(elapsedSeconds / sessionQuestions.length) : 0;
+  const scorePercent = Math.max(0, Math.min(100, (scoreOutOf10 / 10) * 100));
+  const ringRadius = 52;
+  const ringCircumference = 2 * Math.PI * ringRadius;
+  const ringOffset = ringCircumference * (1 - scorePercent / 100);
+
+  const scoreTier =
+    scoreOutOf10 === 10
+      ? {
+          label: '🏆 Tuyệt đối 10/10',
+          badge:
+            'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300',
+          stroke: 'stroke-amber-500',
+        }
+      : scoreOutOf10 >= 8.5
+        ? {
+            label: '✨ Xuất sắc',
+            badge:
+              'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300',
+            stroke: 'stroke-emerald-500',
+          }
+        : scoreOutOf10 >= 8
+          ? {
+              label: '🌟 Giỏi',
+              badge:
+                'border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300 love:border-pink-200 love:bg-pink-50 love:text-pink-700',
+              stroke: 'stroke-indigo-500 love:stroke-pink-500',
+            }
+          : scoreOutOf10 >= 6.5
+            ? {
+                label: '👍 Khá',
+                badge:
+                  'border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-500/30 dark:bg-sky-500/15 dark:text-sky-300',
+                stroke: 'stroke-sky-500',
+              }
+            : scoreOutOf10 >= 5
+              ? {
+                  label: '📘 Trung bình',
+                  badge:
+                    'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300',
+                  stroke: 'stroke-amber-500',
+                }
+              : {
+                  label: '💪 Cần ôn thêm',
+                  badge:
+                    'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300',
+                  stroke: 'stroke-rose-500',
+                };
+
+  const scrollToReview = (filterWrongOnly = false) => {
+    if (filterWrongOnly && wrongOnes.length > 0) {
+      setOnlyWrong(true);
+    }
+    const el = document.getElementById('result-answer-review');
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
 
   return (
     <div
-      className={`mx-auto max-w-5xl space-y-6 px-4 py-8 sm:px-6 ${isCambridgeExam ? 'cambridge-exam' : ''}`}
+      className={`mx-auto max-w-5xl space-y-5 px-4 py-6 sm:px-6 ${isCambridgeExam ? 'cambridge-exam' : ''}`}
     >
-      <div className="rounded-3xl border border-slate-200 bg-white p-6 text-center shadow-sm sm:p-8 dark:border-slate-800 dark:bg-slate-900">
-        <div
-          className={`mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl text-white shadow-lg ${
-            isHighScore
-              ? 'bg-gradient-to-br from-amber-400 via-orange-500 to-rose-500 shadow-amber-500/30'
-              : 'bg-gradient-to-br from-indigo-600 to-emerald-500'
-          }`}
-        >
-          {isHighScore ? <Trophy className="h-7 w-7" /> : <Award className="h-7 w-7" />}
+      {/* Hero Result Summary Card */}
+      <div className="rounded-3xl border border-slate-200 bg-white p-5 text-center shadow-sm sm:p-6 dark:border-slate-800 dark:bg-slate-900 love:border-pink-200 love:bg-[#fffbfc]">
+        {/* Score Ring + Tier Badge */}
+        <div className="flex flex-col items-center">
+          <div className="relative flex h-28 w-28 items-center justify-center sm:h-32 sm:w-32">
+            <svg className="h-full w-full -rotate-90" viewBox="0 0 120 120" aria-hidden="true">
+              <circle
+                cx="60"
+                cy="60"
+                r={ringRadius}
+                fill="none"
+                strokeWidth="10"
+                className="stroke-slate-200 dark:stroke-slate-800 love:stroke-pink-100"
+              />
+              <circle
+                cx="60"
+                cy="60"
+                r={ringRadius}
+                fill="none"
+                strokeWidth="10"
+                strokeLinecap="round"
+                strokeDasharray={ringCircumference}
+                strokeDashoffset={ringOffset}
+                className={`${scoreTier.stroke} transition-all duration-700`}
+              />
+            </svg>
+            <div className="absolute inset-0 flex flex-col items-center justify-center">
+              <span className="text-3xl font-black tracking-tight text-slate-900 tabular-nums dark:text-white love:text-[#3b1d36]">
+                {scoreOutOf10}
+              </span>
+              <span className="text-[11px] font-bold text-slate-400 dark:text-slate-400">
+                / 10 điểm
+              </span>
+            </div>
+          </div>
+
+          <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2">
+            <span
+              className={`inline-flex items-center gap-1 rounded-full border px-3 py-0.5 text-xs font-extrabold ${scoreTier.badge}`}
+            >
+              {scoreTier.label}
+            </span>
+            {isHighScore && (
+              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                {scoreOutOf10 === 10
+                  ? 'Giữ vững phong độ nhé!'
+                  : 'Nắm rất chắc kiến thức!'}
+              </span>
+            )}
+          </div>
         </div>
-        <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">
+
+        <h1 className="mt-3 text-xl font-extrabold text-slate-900 sm:text-2xl dark:text-white">
           Kết Quả Bài Làm
         </h1>
-        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{quiz.title}</p>
+        <p className="mt-0.5 text-xs font-medium text-slate-500 sm:text-sm dark:text-slate-400">
+          {quiz.title}
+        </p>
 
-        {isHighScore && (
-          <div className="mx-auto mt-4 inline-flex items-center gap-2 rounded-full border border-amber-300 bg-gradient-to-r from-amber-50 via-yellow-50 to-orange-50 px-4 py-1.5 text-xs font-extrabold text-amber-700 shadow-xs dark:border-amber-700/60 dark:from-amber-950/50 dark:via-yellow-950/40 dark:to-orange-950/40 dark:text-amber-300">
-            <Sparkles className="h-4 w-4 shrink-0 text-amber-500" />
-            {scoreOutOf10 === 10
-              ? 'Tuyệt đối 10/10! Xuất sắc vượt trội — giữ vững phong độ nhé!'
-              : scoreOutOf10 >= 9
-                ? 'Thành tích xuất sắc! Bạn đã nắm rất chắc kiến thức phần này!'
-                : 'Chúc mừng bạn đạt điểm Giỏi! Tiếp tục phát huy nhé!'}
-          </div>
-        )}
-
-        <div className="mx-auto mt-6 grid max-w-lg grid-cols-3 gap-3">
-          <div className="rounded-2xl bg-indigo-50 p-4 dark:bg-indigo-950/40">
-            <div className="text-2xl font-black text-indigo-600 dark:text-indigo-400">
-              {scoreOutOf10}
-            </div>
-            <div className="text-xs font-medium text-slate-500">Điểm hệ 10</div>
-          </div>
-          <div className="rounded-2xl bg-emerald-50 p-4 dark:bg-emerald-950/40">
-            <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400">
+        {/* Compact Inline Stats Strip */}
+        <div className="mx-auto mt-3.5 inline-flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 rounded-2xl border border-slate-200/80 bg-slate-50/90 px-4 py-2 text-xs font-semibold text-slate-600 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-300 love:border-pink-200 love:bg-pink-50/50">
+          <span>
+            <strong className="font-extrabold text-emerald-600 dark:text-emerald-400">
               {correctCount}/{sessionQuestions.length}
-            </div>
-            <div className="text-xs font-medium text-slate-500">
-              {scoreSummary.hasTrueFalse ? 'Câu đúng trọn vẹn' : 'Câu đúng'}
-            </div>
-          </div>
-          <div className="rounded-2xl bg-slate-100 p-4 dark:bg-slate-800">
-            <div className="text-2xl font-black text-slate-800 dark:text-white">
+            </strong>{' '}
+            {scoreSummary.hasTrueFalse ? 'câu đúng trọn vẹn' : 'câu đúng'}
+          </span>
+          <span className="text-slate-300 dark:text-slate-700">•</span>
+          <span>
+            <strong className="font-extrabold text-slate-900 dark:text-white">
               {formatDuration(elapsedSeconds)}
-            </div>
-            <div className="text-xs font-medium text-slate-500">Thời gian</div>
-          </div>
+            </strong>{' '}
+            thời gian
+          </span>
+          <span className="text-slate-300 dark:text-slate-700">•</span>
+          <span>
+            TB <strong className="font-extrabold text-slate-900 dark:text-white">~{avgSecPerQ}s</strong>/câu
+          </span>
+          {mode === 'exam' && (
+            <>
+              <span className="text-slate-300 dark:text-slate-700">•</span>
+              <span className="inline-flex items-center gap-1">
+                <ShieldCheck
+                  className={`h-3.5 w-3.5 ${
+                    tabSwitchCount > 0 ? 'text-amber-500' : 'text-emerald-500'
+                  }`}
+                />
+                <strong
+                  className={
+                    tabSwitchCount > 0
+                      ? 'font-extrabold text-amber-600 dark:text-amber-400'
+                      : 'font-extrabold text-emerald-600 dark:text-emerald-400'
+                  }
+                >
+                  {tabSwitchCount}
+                </strong>{' '}
+                lần chuyển tab
+              </span>
+            </>
+          )}
         </div>
 
         {(scoreSummary.hasTrueFalse || scoreSummary.hasShortAnswer) && (
-          <p className="mt-3 text-xs font-medium text-slate-500 dark:text-slate-400">
+          <p className="mt-2.5 text-xs font-medium text-slate-500 dark:text-slate-400">
             Tổng trọng số đạt{' '}
             <strong className="text-slate-800 dark:text-slate-200">
               {scoreSummary.totalEarnedWeight}/{scoreSummary.totalMaxWeight}
@@ -221,30 +333,14 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
           </p>
         )}
 
-        {mode === 'exam' && (
-          <div className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3.5 py-1 text-xs font-semibold text-slate-600 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300">
-            <EyeOff className="h-3.5 w-3.5 text-slate-400" />
-            Số lần chuyển tab trong lúc thi:{' '}
-            <span
-              className={
-                tabSwitchCount > 0
-                  ? 'font-bold text-amber-600 dark:text-amber-400'
-                  : 'font-bold text-emerald-600 dark:text-emerald-400'
-              }
-            >
-              {tabSwitchCount} lần
-            </span>
-          </div>
-        )}
-
         {saveSyncWarning && (
-          <div className="mx-auto mt-4 max-w-lg rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-semibold text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+          <div className="mx-auto mt-3 max-w-lg rounded-xl border border-amber-300 bg-amber-50 px-4 py-2 text-xs font-semibold text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
             {saveSyncWarning}
           </div>
         )}
 
         {!userId && (
-          <p className="mt-4 text-xs text-amber-600 dark:text-amber-400">
+          <p className="mt-3 text-xs text-amber-600 dark:text-amber-400">
             Bạn đang làm bài ở chế độ khách.{' '}
             <Link to="/login" className="font-bold underline">
               Đăng nhập
@@ -253,63 +349,110 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
           </p>
         )}
 
-        <div className="mt-6 flex flex-wrap justify-center gap-3">
-          <button
-            type="button"
-            onClick={onRetry}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-indigo-700"
-          >
-            <RotateCcw className="h-4 w-4" /> Làm lại đề này
-          </button>
-          {wrongOnes.length > 0 && (
+        {/* Clear CTA Hierarchy */}
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+          {wrongOnes.length > 0 ? (
             <button
               type="button"
               onClick={() => onPracticeWrong(wrongOnes)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-4 py-2.5 text-sm font-bold text-white hover:bg-amber-600"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-4 py-2.5 text-sm font-extrabold text-white shadow-md shadow-amber-500/25 transition hover:brightness-105"
             >
               <Sparkles className="h-4 w-4" /> Làm lại ngay {wrongOnes.length} câu vừa sai
             </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 px-4 py-2.5 text-sm font-extrabold text-white shadow-md shadow-indigo-500/25 transition hover:brightness-105 love:from-pink-500 love:to-rose-500"
+            >
+              <RotateCcw className="h-4 w-4" /> Làm lại đề này
+            </button>
           )}
+
+          <button
+            type="button"
+            onClick={() => scrollToReview(false)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-slate-100/70 px-3.5 py-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-200/70 sm:text-sm dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            <Eye className="h-4 w-4" /> Xem chi tiết bài làm
+          </button>
+
+          {wrongOnes.length > 0 && (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-slate-100/70 px-3.5 py-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-200/70 sm:text-sm dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              <RotateCcw className="h-4 w-4" /> Làm lại đề này
+            </button>
+          )}
+
           <button
             type="button"
             onClick={onBackToLobby}
-            className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-slate-100/70 px-3.5 py-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-200/70 sm:text-sm dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:bg-slate-800"
           >
-            Xem Bảng xếp hạng
+            <Trophy className="h-4 w-4 text-amber-500" /> Bảng xếp hạng
           </button>
         </div>
       </div>
 
-      {/* Subtle Donate Banner */}
-      <div className="flex flex-col items-center justify-between gap-3 rounded-2xl border border-amber-200/80 bg-gradient-to-r from-amber-50/70 via-orange-50/50 to-rose-50/60 px-5 py-3.5 text-xs sm:flex-row dark:border-amber-900/50 dark:from-amber-950/25 dark:via-slate-900 dark:to-slate-900 love:border-pink-200 love:from-pink-50/70 love:to-rose-50/60">
-        <p className="text-center font-medium text-slate-700 sm:text-left dark:text-slate-300">
-          {scoreOutOf10 >= 8
-            ? 'Làm bài mượt quá! Nếu HNUE Quiz giúp bạn tự tin hơn trước giờ thi, mời Hạo một gói mì tiếp sức nhé 🍜'
-            : 'Sai ở đây để vào phòng thi không sai nữa! Thấy web hữu ích thì mời dev gói mì giữ server chạy mượt nha 🍜'}
-        </p>
-        <button
-          type="button"
-          onClick={() => setDonateOpen(true)}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-amber-300 bg-white px-3.5 py-1.5 text-xs font-extrabold text-amber-800 shadow-2xs transition hover:bg-amber-50 dark:border-amber-700/70 dark:bg-slate-900 dark:text-amber-300 dark:hover:bg-amber-950/50 love:border-pink-300 love:text-pink-700 love:hover:bg-pink-50"
-        >
-          🍜 Mời gói mì
-        </button>
+      {/* 12-Col Grid: Rating (7) + Donate (5) */}
+      <div className="grid grid-cols-1 items-stretch gap-4 md:grid-cols-12">
+        <div className="md:col-span-7">
+          <QuizRatingSection
+            quizId={quiz.id}
+            userId={userId}
+            hasAttempted={hasUserAttempted}
+            submittingAttempt={submitting}
+            ratings={ratings}
+            onRatingsChange={onRatingsChange}
+            compact
+          />
+        </div>
+
+        <div className="flex flex-col justify-between rounded-3xl border border-amber-200 bg-amber-50/70 p-5 md:col-span-5 dark:border-amber-500/20 dark:bg-amber-500/10 love:border-pink-200 love:bg-pink-50/60">
+          <div className="space-y-2.5">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-amber-100 text-lg dark:bg-amber-500/20 love:bg-pink-100">
+                🍜
+              </span>
+              <div>
+                <h2 className="text-sm font-extrabold text-slate-900 dark:text-white love:text-[#3b1d36]">
+                  Mời dev gói mì
+                </h2>
+                <p className="text-[11px] font-medium text-amber-800/80 dark:text-amber-300/80 love:text-pink-700/80">
+                  Ủng hộ tự nguyện qua VietQR
+                </p>
+              </div>
+            </div>
+
+            <p className="text-xs leading-relaxed text-slate-700 dark:text-slate-200">
+              {scoreOutOf10 >= 8
+                ? 'Làm bài mượt quá! Nếu HNUE Quiz giúp bạn tự tin hơn trước giờ thi, mời Hạo một gói mì tiếp sức nhé 🍜'
+                : 'Sai ở đây để vào phòng thi không sai nữa! Thấy web hữu ích thì mời dev gói mì giữ server chạy mượt nha 🍜'}
+            </p>
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-amber-200/70 pt-3.5 dark:border-amber-500/20 love:border-pink-200/80">
+            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+              100% tính năng luôn miễn phí
+            </span>
+            <button
+              type="button"
+              onClick={() => setDonateOpen(true)}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 py-2 text-xs font-extrabold text-white shadow-xs transition hover:bg-amber-600 love:bg-pink-500 love:hover:bg-pink-600"
+            >
+              🍜 Mời gói mì ngay
+            </button>
+          </div>
+        </div>
       </div>
 
       <DonateModal open={donateOpen} onClose={() => setDonateOpen(false)} />
 
-      {/* Rating prompt on result */}
-      <QuizRatingSection
-        quizId={quiz.id}
-        userId={userId}
-        hasAttempted={hasUserAttempted}
-        submittingAttempt={submitting}
-        ratings={ratings}
-        onRatingsChange={onRatingsChange}
-      />
-
       {/* Detailed Answer Review */}
-      <div className="space-y-4">
+      <div id="result-answer-review" className="scroll-mt-20 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">
             Chi tiết đáp án &amp; giải thích

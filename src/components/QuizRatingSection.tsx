@@ -29,7 +29,7 @@ export const QuizRatingSection: React.FC<QuizRatingSectionProps> = ({
 }) => {
   const existingMine = userId ? ratings.find((r) => r.user_id === userId) || null : null;
 
-  const [selectedRating, setSelectedRating] = useState<number>(existingMine?.rating ?? 5);
+  const [selectedRating, setSelectedRating] = useState<number>(existingMine?.rating ?? 0);
   const [hoverRating, setHoverRating] = useState<number>(0);
   const [comment, setComment] = useState<string>(existingMine?.comment ?? '');
   const [saving, setSaving] = useState(false);
@@ -41,7 +41,7 @@ export const QuizRatingSection: React.FC<QuizRatingSectionProps> = ({
       setSelectedRating(existingMine.rating);
       setComment(existingMine.comment || '');
     } else {
-      setSelectedRating(5);
+      setSelectedRating(0);
       setComment('');
     }
   }, [existingMine?.rating, existingMine?.comment, existingMine?.user_id]);
@@ -58,6 +58,10 @@ export const QuizRatingSection: React.FC<QuizRatingSectionProps> = ({
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!userId || !hasAttempted || submittingAttempt) return;
+    if (selectedRating < 1 || selectedRating > 5) {
+      setErrorMsg('Vui lòng chọn số sao trước khi gửi đánh giá.');
+      return;
+    }
     setSaving(true);
     setErrorMsg('');
     setStatusMsg('');
@@ -109,14 +113,14 @@ export const QuizRatingSection: React.FC<QuizRatingSectionProps> = ({
     }
     onRatingsChange(ratings.filter((r) => r.user_id !== userId));
     invalidateCache('quizzes:');
-    setSelectedRating(5);
+    setSelectedRating(0);
     setComment('');
     setStatusMsg('Đã xóa đánh giá của bạn.');
     setTimeout(() => setStatusMsg(''), 2500);
   };
 
   return (
-    <div className="rounded-3xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
+    <div className="flex h-full flex-col justify-between rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
@@ -167,14 +171,20 @@ export const QuizRatingSection: React.FC<QuizRatingSectionProps> = ({
                       className={`h-6 w-6 transition ${
                         filled
                           ? 'fill-amber-400 text-amber-400'
-                          : 'text-slate-300 dark:text-slate-700'
+                          : 'text-slate-300 dark:text-slate-600'
                       }`}
                     />
                   </button>
                 );
               })}
-              <span className="ml-2 text-xs font-semibold text-amber-700 dark:text-amber-300">
-                {STAR_LABELS[activeStars]}
+              <span
+                className={`ml-2 text-xs font-semibold ${
+                  activeStars > 0
+                    ? 'text-amber-700 dark:text-amber-300'
+                    : 'text-slate-400 dark:text-slate-500'
+                }`}
+              >
+                {activeStars > 0 ? STAR_LABELS[activeStars] : 'Chọn số sao'}
               </span>
             </div>
           </div>
@@ -210,8 +220,8 @@ export const QuizRatingSection: React.FC<QuizRatingSectionProps> = ({
               )}
               <button
                 type="submit"
-                disabled={saving || submittingAttempt}
-                className="rounded-xl bg-indigo-600 px-4 py-1.5 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
+                disabled={saving || submittingAttempt || selectedRating === 0}
+                className="rounded-xl bg-indigo-600 px-4 py-1.5 text-xs font-bold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {submittingAttempt
                   ? 'Đang lưu bài làm...'
