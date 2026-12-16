@@ -19,6 +19,7 @@ import {
   type TrueFalseSubItemOption,
 } from '../../lib/ai';
 import { getTrueFalseSubLabel } from '../../lib/scoring';
+import { CustomSelect } from '../CustomSelect';
 import { inferQuizDifficultyFromPromptMatrix } from '../QuizDifficultyBadge';
 import type { Difficulty, QuizFormat } from '../../types/database';
 import {
@@ -212,33 +213,33 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                 </span>
               </div>
             ) : quizFormat === 'true_false_only' ? (
-              <select
-                value={tfQuestionCount}
-                onChange={(e) => setTfQuestionCount(Number(e.target.value))}
-                className="w-full min-w-0 max-w-full self-start rounded-xl border border-emerald-300 bg-emerald-50/70 px-3 py-2 text-sm font-semibold text-emerald-900 outline-none focus:border-emerald-500 focus:bg-white dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200 dark:focus:bg-slate-950"
-              >
-                {[2, 4, 6, 8, 10, 12, 16, 20].map((n) => (
-                  <option key={n} value={n}>
-                    {isEducationPsychCourse
+              <div className="min-w-0 self-start">
+                <CustomSelect
+                  value={String(tfQuestionCount)}
+                  onChange={(val) => setTfQuestionCount(Number(val))}
+                  options={[2, 4, 6, 8, 10, 12, 16, 20].map((n) => ({
+                    value: String(n),
+                    label: isEducationPsychCourse
                       ? `${n} câu Đúng/Sai (${
                           tfSubItemCount === 'auto_4_10' ? '4–10' : tfSubItemCount
                         } ý/câu)`
-                      : `${n} câu Đúng/Sai (${n * 4} ý)`}
-                  </option>
-                ))}
-              </select>
+                      : `${n} câu Đúng/Sai (${n * 4} ý)`,
+                  }))}
+                  triggerClassName="rounded-xl border border-emerald-300 bg-emerald-50/70 px-3 py-2 text-sm font-semibold text-emerald-900 focus:border-emerald-500 focus:bg-white dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200 dark:focus:bg-slate-950 love:border-pink-200 love:bg-white love:text-rose-950"
+                />
+              </div>
             ) : quizFormat === 'short_answer_only' ? (
-              <select
-                value={shortAnswerPartCount}
-                onChange={(e) => setShortAnswerPartCount(Number(e.target.value))}
-                className="w-full min-w-0 max-w-full self-start rounded-xl border border-sky-300 bg-sky-50/70 px-3 py-2 text-sm font-semibold text-sky-900 outline-none focus:border-sky-500 focus:bg-white dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-200 dark:focus:bg-slate-950"
-              >
-                {[2, 4, 6, 8, 10, 12, 16, 20].map((n) => (
-                  <option key={n} value={n}>
-                    {n} câu Trả lời ngắn
-                  </option>
-                ))}
-              </select>
+              <div className="min-w-0 self-start">
+                <CustomSelect
+                  value={String(shortAnswerPartCount)}
+                  onChange={(val) => setShortAnswerPartCount(Number(val))}
+                  options={[2, 4, 6, 8, 10, 12, 16, 20].map((n) => ({
+                    value: String(n),
+                    label: `${n} câu Trả lời ngắn`,
+                  }))}
+                  triggerClassName="rounded-xl border border-sky-300 bg-sky-50/70 px-3 py-2 text-sm font-semibold text-sky-900 focus:border-sky-500 focus:bg-white dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-200 dark:focus:bg-slate-950 love:border-pink-200 love:bg-white love:text-rose-950"
+                />
+              </div>
             ) : (
               <div className="inline-flex min-w-0 items-center justify-center self-start rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-extrabold text-indigo-800 dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-200">
                 {mcqPartCount > 0 ? `${mcqPartCount} MCQ` : ''}
@@ -248,21 +249,20 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                 {shortAnswerPartCount > 0 ? `${shortAnswerPartCount} TLN` : ''}
               </div>
             )}
-            <select
-              value={difficulty}
-              onChange={(e) => {
-                const nextDiff = e.target.value as 'mixed' | Difficulty;
-                setDifficulty(nextDiff);
-                setQuizDifficulty(inferQuizDifficultyFromPromptMatrix(nextDiff));
-              }}
-              className="w-full min-w-0 max-w-full self-start rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
-            >
-              {DIFFICULTY_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.selectLabel}
-                </option>
-              ))}
-            </select>
+            <div className="min-w-0 self-start">
+              <CustomSelect<'mixed' | Difficulty>
+                value={difficulty}
+                onChange={(nextDiff) => {
+                  setDifficulty(nextDiff);
+                  setQuizDifficulty(inferQuizDifficultyFromPromptMatrix(nextDiff));
+                }}
+                options={DIFFICULTY_OPTIONS.map((opt) => ({
+                  value: opt.value as 'mixed' | Difficulty,
+                  label: opt.selectLabel,
+                }))}
+                triggerClassName="rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950 love:border-pink-200 love:bg-white love:text-rose-950"
+              />
+            </div>
           </div>
 
           {!isEnglishCourse && (
@@ -360,25 +360,28 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                   <span className="text-[11px] font-bold text-emerald-900 dark:text-emerald-200">
                     Số ý mỗi câu Đúng/Sai (PSYC101 • 4–10 ý):
                   </span>
-                  <select
-                    value={String(tfSubItemCount)}
-                    onChange={(e) => {
-                      const rawVal = e.target.value;
-                      setTfSubItemCount(
-                        rawVal === 'auto_4_10'
-                          ? 'auto_4_10'
-                          : (Number(rawVal) as TrueFalseSubItemOption),
-                      );
-                    }}
-                    className="rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-xs font-bold text-emerald-900 outline-none focus:border-emerald-500 dark:border-emerald-800 dark:bg-slate-900 dark:text-emerald-200"
-                  >
-                    <option value="auto_4_10">Linh hoạt 4–10 ý/câu (AI tự chọn)</option>
-                    {[4, 5, 6, 7, 8, 9, 10].map((cnt) => (
-                      <option key={cnt} value={cnt}>
-                        Cố định {cnt} ý/câu (a–{getTrueFalseSubLabel(cnt - 1)})
-                      </option>
-                    ))}
-                  </select>
+                  <div className="w-full min-w-0 sm:w-64">
+                    <CustomSelect
+                      value={String(tfSubItemCount)}
+                      onChange={(rawVal) => {
+                        setTfSubItemCount(
+                          rawVal === 'auto_4_10'
+                            ? 'auto_4_10'
+                            : (Number(rawVal) as TrueFalseSubItemOption),
+                        );
+                      }}
+                      size="sm"
+                      align="right"
+                      options={[
+                        { value: 'auto_4_10', label: 'Linh hoạt 4–10 ý/câu (AI tự chọn)' },
+                        ...[4, 5, 6, 7, 8, 9, 10].map((cnt) => ({
+                          value: String(cnt),
+                          label: `Cố định ${cnt} ý/câu (a–${getTrueFalseSubLabel(cnt - 1)})`,
+                        })),
+                      ]}
+                      triggerClassName="rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-xs font-bold text-emerald-900 focus:border-emerald-500 dark:border-emerald-800 dark:bg-slate-900 dark:text-emerald-200 love:border-pink-200 love:bg-white love:text-rose-950"
+                    />
+                  </div>
                 </div>
               )}
 

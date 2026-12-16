@@ -36,6 +36,8 @@ import type {
   Profile,
 } from '../types/database';
 import { UserAvatar } from './UserAvatar';
+import { CustomSelect } from './CustomSelect';
+import { SearchableCombobox } from './SearchableCombobox';
 
 interface FloatingFriendChatProps {
   isExamFocus: boolean;
@@ -1440,18 +1442,30 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                           placeholder="Tìm tên đề hoặc #mã đề..."
                           className="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] text-slate-800 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
                         />
-                        <select
-                          value={quizCourseFilter}
-                          onChange={(e) => setQuizCourseFilter(e.target.value)}
-                          className="w-full rounded-xl border border-slate-200 bg-slate-50 px-2 py-1.5 text-[11px] text-slate-700 outline-none focus:border-indigo-500 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200"
-                        >
-                          <option value="">Tất cả học phần</option>
-                          {courses.map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.code} — {c.name}
-                            </option>
-                          ))}
-                        </select>
+                        <SearchableCombobox
+                          value={(() => {
+                            if (!quizCourseFilter) return '';
+                            const found = courses.find((c) => c.id === quizCourseFilter);
+                            return found ? `${found.code} — ${found.name}` : '';
+                          })()}
+                          onChange={(label) => {
+                            if (!label) {
+                              setQuizCourseFilter('');
+                              return;
+                            }
+                            const found = courses.find((c) => `${c.code} — ${c.name}` === label);
+                            if (found) setQuizCourseFilter(found.id);
+                          }}
+                          options={courses.map((c) => ({
+                            name: `${c.code} — ${c.name}`,
+                            abbr: c.code,
+                          }))}
+                          placeholder="Tất cả học phần"
+                          searchPlaceholder="Tìm học phần..."
+                          hideAnonymous
+                          allOptionLabel="Tất cả học phần"
+                          triggerClassName="flex w-full min-w-0 items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 py-1.5 pl-2.5 pr-7 text-left text-[11px] text-slate-700 outline-none transition focus:border-indigo-500 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200 love:border-pink-200 love:bg-white love:text-rose-950"
+                        />
                       </div>
 
                       <div className="flex flex-wrap gap-1">
@@ -1569,17 +1583,19 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                       <span className="hidden sm:inline">Đề</span>
                     </button>
 
-                    <select
-                      value={selectedMsgCode}
-                      onChange={(e) => setSelectedMsgCode(Number(e.target.value))}
-                      className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-medium text-slate-800 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                    >
-                      {composerPresetMessages.map((m) => (
-                        <option key={m.code} value={m.code}>
-                          {m.label}
-                        </option>
-                      ))}
-                    </select>
+                    <div className="min-w-0 flex-1">
+                      <CustomSelect
+                        value={String(selectedMsgCode)}
+                        onChange={(val) => setSelectedMsgCode(Number(val))}
+                        size="sm"
+                        ariaLabel="Chọn câu nhắn nhanh"
+                        options={composerPresetMessages.map((m) => ({
+                          value: String(m.code),
+                          label: m.label,
+                        }))}
+                        triggerClassName="rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-medium text-slate-800 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 love:border-pink-200 love:bg-white love:text-rose-950"
+                      />
+                    </div>
 
                     <button
                       type="submit"

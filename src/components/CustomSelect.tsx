@@ -1,0 +1,237 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Check, ChevronDown } from 'lucide-react';
+
+export interface CustomSelectOption<T extends string = string> {
+  value: T;
+  label: string;
+  description?: string;
+  disabled?: boolean;
+}
+
+export interface CustomSelectProps<T extends string = string> {
+  value: T;
+  onChange: (value: T) => void;
+  options: Array<CustomSelectOption<T>>;
+  placeholder?: string;
+  leadingIcon?: React.ReactNode;
+  triggerClassName?: string;
+  menuClassName?: string;
+  align?: 'left' | 'right';
+  disabled?: boolean;
+  ariaLabel?: string;
+  size?: 'sm' | 'md';
+}
+
+export function CustomSelect<T extends string = string>({
+  value,
+  onChange,
+  options,
+  placeholder = 'Chọn...',
+  leadingIcon,
+  triggerClassName,
+  menuClassName,
+  align = 'left',
+  disabled = false,
+  ariaLabel,
+  size = 'md',
+}: CustomSelectProps<T>) {
+  const [open, setOpen] = useState(false);
+  const [openUpward, setOpenUpward] = useState(false);
+  const [highlightedIndex, setHighlightedIndex] = useState<number>(-1);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+
+  const selectedOption = useMemo(
+    () => options.find((opt) => opt.value === value) ?? null,
+    [options, value],
+  );
+
+  useEffect(() => {
+    if (!open) return;
+
+    const selectedIdx = options.findIndex((opt) => opt.value === value && !opt.disabled);
+    const firstEnabledIdx = options.findIndex((opt) => !opt.disabled);
+    setHighlightedIndex(selectedIdx >= 0 ? selectedIdx : firstEnabledIdx);
+
+    if (containerRef.current) {
+      const rect = containerRef.current.getBoundingClientRect();
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const spaceAbove = rect.top;
+      setOpenUpward(spaceBelow < 220 && spaceAbove > spaceBelow);
+    }
+
+    const handlePointerDown = (e: MouseEvent | TouchEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
+
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('touchstart', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('touchstart', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [open, options, value]);
+
+  const moveHighlight = (delta: 1 | -1) => {
+    if (options.length === 0) return;
+    let idx = highlightedIndex;
+    for (let step = 0; step < options.length; step++) {
+      idx = (idx + delta + options.length) % options.length;
+      if (!options[idx]?.disabled) {
+        setHighlightedIndex(idx);
+        return;
+      }
+    }
+  };
+
+  const handleTriggerKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (disabled) return;
+    if (!open) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        setOpen(true);
+      }
+      return;
+    }
+
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      moveHighlight(1);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      moveHighlight(-1);
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      const opt = options[highlightedIndex];
+      if (opt && !opt.disabled) {
+        onChange(opt.value);
+        setOpen(false);
+      }
+    } else if (e.key === 'Tab') {
+      setOpen(false);
+    }
+  };
+
+  const defaultTriggerClass =
+    size === 'sm'
+      ? `flex w-full min-w-0 items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 py-2 ${
+          leadingIcon ? 'pl-8' : 'pl-3'
+        } pr-8 text-left text-xs font-semibold text-slate-700 outline-none transition hover:border-slate-300 focus:border-indigo-500 focus:bg-white disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:border-slate-600 dark:focus:bg-slate-950 love:border-pink-200 love:bg-white love:text-rose-950 love:focus:border-pink-400`
+      : `flex w-full min-w-0 items-center justify-between gap-2 rounded-xl border border-slate-300 bg-slate-50 py-2.5 ${
+          leadingIcon ? 'pl-9' : 'pl-3'
+        } pr-8 text-left text-sm text-slate-900 outline-none transition hover:border-slate-400 focus:border-indigo-500 focus:bg-white disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:hover:border-slate-600 dark:focus:bg-slate-950 love:border-pink-200 love:bg-white love:text-rose-950 love:focus:border-pink-400`;
+
+  return (
+    <div ref={containerRef} className="relative min-w-0 w-full">
+      <div className="relative min-w-0 w-full">
+        {leadingIcon && (
+          <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-slate-400">
+            {leadingIcon}
+          </span>
+        )}
+        <button
+          ref={triggerRef}
+          type="button"
+          disabled={disabled}
+          onClick={() => !disabled && setOpen((prev) => !prev)}
+          onKeyDown={handleTriggerKeyDown}
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          aria-label={ariaLabel}
+          className={
+            triggerClassName
+              ? `flex w-full min-w-0 items-center justify-between gap-2 text-left outline-none transition disabled:cursor-not-allowed disabled:opacity-60 ${
+                  leadingIcon ? 'pl-9' : ''
+                } pr-8 ${triggerClassName}`
+              : defaultTriggerClass
+          }
+        >
+          <span
+            className={`min-w-0 flex-1 truncate ${
+              selectedOption
+                ? ''
+                : 'text-slate-400 dark:text-slate-500 love:text-rose-400'
+            }`}
+          >
+            {selectedOption ? selectedOption.label : placeholder}
+          </span>
+        </button>
+        <ChevronDown
+          className={`pointer-events-none absolute top-1/2 right-2.5 h-4 w-4 -translate-y-1/2 text-slate-400 transition-transform ${
+            open ? 'rotate-180' : ''
+          }`}
+        />
+      </div>
+
+      {open && (
+        <div
+          role="listbox"
+          aria-label={ariaLabel}
+          className={`absolute z-50 ${
+            align === 'right' ? 'right-0' : 'left-0'
+          } ${
+            openUpward ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
+          } min-w-full w-max max-w-[min(22rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900 love:border-pink-200 love:bg-[#fffbfc] ${
+            menuClassName || ''
+          }`}
+        >
+          <div className="max-h-64 space-y-0.5 overflow-y-auto overscroll-contain">
+            {options.map((opt, idx) => {
+              const isSelected = opt.value === value;
+              const isHighlighted = idx === highlightedIndex;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  role="option"
+                  aria-selected={isSelected}
+                  disabled={opt.disabled}
+                  onMouseEnter={() => setHighlightedIndex(idx)}
+                  onClick={() => {
+                    if (opt.disabled) return;
+                    onChange(opt.value);
+                    setOpen(false);
+                    triggerRef.current?.focus();
+                  }}
+                  className={`flex w-full items-center justify-between gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs transition ${
+                    opt.disabled
+                      ? 'cursor-not-allowed opacity-45'
+                      : isSelected
+                        ? 'bg-indigo-50 font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 love:bg-pink-50 love:text-pink-700'
+                        : isHighlighted
+                          ? 'bg-slate-100 text-slate-900 dark:bg-slate-800 dark:text-slate-100 love:bg-pink-50/60 love:text-rose-950'
+                          : 'text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800/70 love:text-rose-950 love:hover:bg-pink-50/50'
+                  }`}
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate">{opt.label}</div>
+                    {opt.description && (
+                      <div className="mt-0.5 truncate text-[10px] font-normal text-slate-400 dark:text-slate-500">
+                        {opt.description}
+                      </div>
+                    )}
+                  </div>
+                  {isSelected && (
+                    <Check className="h-3.5 w-3.5 shrink-0 text-indigo-600 dark:text-indigo-400 love:text-pink-600" />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -28,6 +28,7 @@ import { UserAvatar } from '../components/UserAvatar';
 import { LeaderboardPodium } from '../components/LeaderboardPodium';
 import { EquippedBadgePill } from '../components/EquippedBadgePill';
 import { RankDeltaBadge } from '../components/RankDeltaBadge';
+import { SearchableCombobox } from '../components/SearchableCombobox';
 import {
   computeLeaderboardRewards,
   computeRankDeltaMap,
@@ -918,20 +919,35 @@ export const LeaderboardPage: React.FC = () => {
             <label className="text-xs font-bold text-slate-700 dark:text-slate-200">
               Chọn học phần để xem bảng xếp hạng:
             </label>
-            <select
-              value={selectedCourseId}
-              onChange={(e) => setSelectedCourseId(e.target.value)}
-              className="w-full min-w-0 max-w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white sm:w-96 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
-            >
-              {courses.map((c) => {
-                const count = courseParticipantCounts.get(c.id)?.size ?? 0;
-                return (
-                  <option key={c.id} value={c.id}>
-                    {c.code} — {c.name} ({count} người)
-                  </option>
-                );
-              })}
-            </select>
+            <div className="w-full sm:w-96">
+              <SearchableCombobox
+                value={(() => {
+                  const found = courses.find((c) => c.id === selectedCourseId);
+                  if (!found) return '';
+                  const count = courseParticipantCounts.get(found.id)?.size ?? 0;
+                  return `${found.code} — ${found.name} (${count} người)`;
+                })()}
+                onChange={(label) => {
+                  const found = courses.find((c) => {
+                    const count = courseParticipantCounts.get(c.id)?.size ?? 0;
+                    return `${c.code} — ${c.name} (${count} người)` === label;
+                  });
+                  if (found) setSelectedCourseId(found.id);
+                }}
+                options={courses.map((c) => {
+                  const count = courseParticipantCounts.get(c.id)?.size ?? 0;
+                  return {
+                    name: `${c.code} — ${c.name} (${count} người)`,
+                    abbr: c.code,
+                  };
+                })}
+                placeholder="Chọn học phần..."
+                searchPlaceholder="Tìm mã hoặc tên học phần..."
+                hideAnonymous
+                allowClear={false}
+                triggerClassName="flex w-full min-w-0 items-center justify-between gap-2 rounded-xl border border-slate-300 bg-slate-50 py-2 pl-3 pr-8 text-left text-sm text-slate-900 outline-none transition focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950 love:border-pink-200 love:bg-white love:text-rose-950"
+              />
+            </div>
           </div>
 
           <div className="flex flex-wrap gap-1.5">
@@ -966,21 +982,40 @@ export const LeaderboardPage: React.FC = () => {
             <label className="text-xs font-bold text-slate-700 dark:text-slate-200">
               Lọc Top Người soạn đề theo phạm vi:
             </label>
-            <select
-              value={creatorCourseId}
-              onChange={(e) => setCreatorCourseId(e.target.value)}
-              className="w-full min-w-0 max-w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white sm:w-96 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
-            >
-              <option value="">Toàn trường (Tất cả học phần)</option>
-              {courses.map((c) => {
-                const count = courseCreatorCounts.get(c.id)?.size ?? 0;
-                return (
-                  <option key={c.id} value={c.id}>
-                    {c.code} — {c.name} ({count} tác giả)
-                  </option>
-                );
-              })}
-            </select>
+            <div className="w-full sm:w-96">
+              <SearchableCombobox
+                value={(() => {
+                  if (!creatorCourseId) return '';
+                  const found = courses.find((c) => c.id === creatorCourseId);
+                  if (!found) return '';
+                  const count = courseCreatorCounts.get(found.id)?.size ?? 0;
+                  return `${found.code} — ${found.name} (${count} tác giả)`;
+                })()}
+                onChange={(label) => {
+                  if (!label) {
+                    setCreatorCourseId('');
+                    return;
+                  }
+                  const found = courses.find((c) => {
+                    const count = courseCreatorCounts.get(c.id)?.size ?? 0;
+                    return `${c.code} — ${c.name} (${count} tác giả)` === label;
+                  });
+                  if (found) setCreatorCourseId(found.id);
+                }}
+                options={courses.map((c) => {
+                  const count = courseCreatorCounts.get(c.id)?.size ?? 0;
+                  return {
+                    name: `${c.code} — ${c.name} (${count} tác giả)`,
+                    abbr: c.code,
+                  };
+                })}
+                placeholder="Toàn trường (Tất cả học phần)"
+                searchPlaceholder="Tìm mã hoặc tên học phần..."
+                hideAnonymous
+                allOptionLabel="Toàn trường (Tất cả học phần)"
+                triggerClassName="flex w-full min-w-0 items-center justify-between gap-2 rounded-xl border border-slate-300 bg-slate-50 py-2 pl-3 pr-8 text-left text-sm text-slate-900 outline-none transition focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950 love:border-pink-200 love:bg-white love:text-rose-950"
+              />
+            </div>
           </div>
 
           <div className="flex flex-wrap gap-1.5">

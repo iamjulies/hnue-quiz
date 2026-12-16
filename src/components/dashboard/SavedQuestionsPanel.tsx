@@ -23,6 +23,7 @@ import {
 } from '../../lib/scoring';
 import { normalizeVietnamese } from '../../lib/vietnamese';
 import { MathChemRenderer } from '../MathChemRenderer';
+import { SearchableCombobox } from '../SearchableCombobox';
 import { WrongBankPractice } from '../WrongBankPractice';
 
 interface SavedQuestionsPanelProps {
@@ -137,18 +138,32 @@ export const SavedQuestionsPanel: React.FC<SavedQuestionsPanelProps> = ({
             )}
           </div>
 
-          <select
-            value={courseFilter}
-            onChange={(e) => setCourseFilter(e.target.value)}
-            className="min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800 outline-none sm:w-64 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
-          >
-            <option value="all">Tất cả học phần ({items.length})</option>
-            {courseOptions.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.label}
-              </option>
-            ))}
-          </select>
+          <div className="min-w-0 sm:w-64">
+            <SearchableCombobox
+              value={(() => {
+                if (courseFilter === 'all') return '';
+                const found = courseOptions.find((c) => c.id === courseFilter);
+                return found ? found.label : '';
+              })()}
+              onChange={(label) => {
+                if (!label) {
+                  setCourseFilter('all');
+                  return;
+                }
+                const found = courseOptions.find((c) => c.label === label);
+                if (found) setCourseFilter(found.id);
+              }}
+              options={courseOptions.map((c) => ({
+                name: c.label,
+                abbr: c.label.split('—')[0]?.trim(),
+              }))}
+              placeholder={`Tất cả học phần (${items.length})`}
+              searchPlaceholder="Tìm học phần..."
+              hideAnonymous
+              allOptionLabel={`Tất cả học phần (${items.length})`}
+              triggerClassName="flex w-full min-w-0 items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 py-2 pl-3 pr-8 text-left text-xs font-semibold text-slate-800 outline-none transition focus:border-indigo-500 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100 love:border-pink-200 love:bg-white love:text-rose-950"
+            />
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 dark:border-slate-800">

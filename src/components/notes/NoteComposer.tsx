@@ -361,8 +361,10 @@ export const NoteComposer: React.FC<NoteComposerProps> = ({
             options={courseOptions}
             placeholder="Chọn học phần..."
             searchPlaceholder="Tìm mã hoặc tên học phần..."
+            hideAnonymous
+            allowClear={false}
             leadingIcon={<BookOpen className="h-4 w-4 text-indigo-500 love:text-pink-500" />}
-            triggerClassName="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+            triggerClassName="w-full rounded-xl border border-slate-300 bg-slate-50 py-2 pl-9 pr-8 text-left text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
           />
         </div>
         <input

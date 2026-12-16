@@ -32,6 +32,9 @@ export interface SearchableComboboxProps {
   customSectionBanner?: string;
   optionsSectionLabel?: string;
   emptyText?: string;
+  hideAnonymous?: boolean;
+  allOptionLabel?: string;
+  allowClear?: boolean;
 }
 
 export const SearchableCombobox: React.FC<SearchableComboboxProps> = ({
@@ -49,6 +52,9 @@ export const SearchableCombobox: React.FC<SearchableComboboxProps> = ({
   customSectionBanner,
   optionsSectionLabel,
   emptyText = 'Không tìm thấy kết quả phù hợp',
+  hideAnonymous = false,
+  allOptionLabel,
+  allowClear = true,
 }) => {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -164,21 +170,21 @@ export const SearchableCombobox: React.FC<SearchableComboboxProps> = ({
             triggerClassName ||
             `flex w-full min-w-0 items-center justify-between gap-2 rounded-xl border border-slate-300 bg-slate-50 py-2.5 ${
               leadingIcon ? 'pl-9' : 'pl-3'
-            } pr-8 text-left text-sm outline-none transition focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:focus:bg-slate-950`
+            } pr-8 text-left text-sm outline-none transition focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:focus:bg-slate-950 love:border-pink-200 love:bg-white love:focus:border-pink-400`
           }
         >
           <span
             className={`min-w-0 flex-1 truncate ${
               value.trim()
-                ? 'text-slate-900 dark:text-slate-100'
-                : 'text-slate-400 dark:text-slate-500'
+                ? 'text-slate-900 dark:text-slate-100 love:text-rose-950'
+                : 'text-slate-400 dark:text-slate-500 love:text-rose-400'
             }`}
           >
             {value.trim() || placeholder}
           </span>
         </button>
 
-        {value.trim() ? (
+        {allowClear && value.trim() ? (
           <button
             type="button"
             onClick={(e) => {
@@ -201,7 +207,7 @@ export const SearchableCombobox: React.FC<SearchableComboboxProps> = ({
       </div>
 
       {open && (
-        <div className="absolute right-0 left-0 z-50 mt-1.5 max-w-full overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl dark:border-slate-700 dark:bg-slate-900">
+        <div className="absolute left-0 z-50 mt-1.5 min-w-full w-full sm:min-w-[260px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl dark:border-slate-700 dark:bg-slate-900 love:border-pink-200 love:bg-[#fffbfc]">
           <div className="border-b border-slate-100 p-2 dark:border-slate-800">
             <div className="relative">
               <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
@@ -249,28 +255,47 @@ export const SearchableCombobox: React.FC<SearchableComboboxProps> = ({
             )}
           </div>
 
-          <div className="max-h-60 overflow-y-auto py-1">
+          <div className="max-h-60 overflow-y-auto overscroll-contain py-1">
+            {allOptionLabel && (
+              <button
+                type="button"
+                onClick={() => handleSelect('')}
+                className={`sticky top-0 z-10 flex w-full items-center justify-between gap-2 border-b border-slate-100 px-3 py-2 text-left text-xs transition dark:border-slate-800 love:border-pink-100 ${
+                  !value.trim()
+                    ? 'bg-indigo-50 font-bold text-indigo-700 dark:bg-indigo-950/80 dark:text-indigo-300 love:bg-pink-50 love:text-pink-700'
+                    : 'bg-slate-50/95 font-semibold text-slate-700 hover:bg-slate-100 dark:bg-slate-900/95 dark:text-slate-200 dark:hover:bg-slate-800 love:bg-pink-50/40 love:text-rose-950'
+                }`}
+              >
+                <span className="truncate">{allOptionLabel}</span>
+                {!value.trim() && (
+                  <Check className="h-3.5 w-3.5 shrink-0 text-indigo-600 dark:text-indigo-400 love:text-pink-600" />
+                )}
+              </button>
+            )}
+
             {/* Fixed first row: Anonymous option */}
-            <button
-              type="button"
-              onClick={() => handleSelect(ANONYMOUS_OPTION_VALUE)}
-              className={`sticky top-0 z-10 flex w-full items-center justify-between gap-2 border-b border-slate-100 px-3 py-2 text-left text-xs transition dark:border-slate-800 ${
-                value === ANONYMOUS_OPTION_VALUE
-                  ? 'bg-indigo-50 font-bold text-indigo-700 dark:bg-indigo-950/80 dark:text-indigo-300'
-                  : 'bg-slate-50/95 font-semibold text-slate-700 hover:bg-slate-100 dark:bg-slate-900/95 dark:text-slate-200 dark:hover:bg-slate-800'
-              }`}
-            >
-              <span className="inline-flex min-w-0 items-center gap-2">
-                <EyeOff className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                <span className="shrink-0">{ANONYMOUS_OPTION_VALUE}</span>
-                <span className="truncate rounded-md bg-slate-200/80 px-1.5 py-0.5 text-[10px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-400">
-                  {anonymousHint}
+            {!hideAnonymous && (
+              <button
+                type="button"
+                onClick={() => handleSelect(ANONYMOUS_OPTION_VALUE)}
+                className={`sticky top-0 z-10 flex w-full items-center justify-between gap-2 border-b border-slate-100 px-3 py-2 text-left text-xs transition dark:border-slate-800 ${
+                  value === ANONYMOUS_OPTION_VALUE
+                    ? 'bg-indigo-50 font-bold text-indigo-700 dark:bg-indigo-950/80 dark:text-indigo-300'
+                    : 'bg-slate-50/95 font-semibold text-slate-700 hover:bg-slate-100 dark:bg-slate-900/95 dark:text-slate-200 dark:hover:bg-slate-800'
+                }`}
+              >
+                <span className="inline-flex min-w-0 items-center gap-2">
+                  <EyeOff className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                  <span className="shrink-0">{ANONYMOUS_OPTION_VALUE}</span>
+                  <span className="truncate rounded-md bg-slate-200/80 px-1.5 py-0.5 text-[10px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-400">
+                    {anonymousHint}
+                  </span>
                 </span>
-              </span>
-              {value === ANONYMOUS_OPTION_VALUE && (
-                <Check className="h-3.5 w-3.5 shrink-0 text-indigo-600 dark:text-indigo-400" />
-              )}
-            </button>
+                {value === ANONYMOUS_OPTION_VALUE && (
+                  <Check className="h-3.5 w-3.5 shrink-0 text-indigo-600 dark:text-indigo-400" />
+                )}
+              </button>
+            )}
 
             {showCustomOption && prioritizeCustomOnEnter && (
               <button

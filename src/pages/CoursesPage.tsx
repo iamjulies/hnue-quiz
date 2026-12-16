@@ -15,6 +15,8 @@ import {
   X,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { CustomSelect } from '../components/CustomSelect';
+import { SearchableCombobox } from '../components/SearchableCombobox';
 import { useAuth } from '../lib/auth';
 import { getCached, invalidateCache, loadSWR } from '../lib/cache';
 import {
@@ -759,17 +761,14 @@ export const CoursesPage: React.FC = () => {
               placeholder="Mô tả ngắn"
               className="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
             />
-            <select
+            <CustomSelect
               value={newCourseCat}
-              onChange={(e) => setNewCourseCat(e.target.value)}
-              className="min-w-0 max-w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-            >
-              {COURSE_CATEGORIES.map((cat) => (
-                <option key={cat} value={cat}>
-                  {cat}
-                </option>
-              ))}
-            </select>
+              onChange={setNewCourseCat}
+              options={COURSE_CATEGORIES.map((cat) => ({ value: cat, label: cat }))}
+              size="sm"
+              ariaLabel="Nhóm học phần"
+              triggerClassName="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 love:border-pink-200 love:bg-white love:text-rose-950"
+            />
           </div>
 
           <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
@@ -888,27 +887,22 @@ export const CoursesPage: React.FC = () => {
             />
           </div>
           <div className="flex items-center gap-2">
-            <select
-              value={sortBy}
-              onChange={(e) =>
-                setSortBy(
-                  e.target.value as
-                    | 'newest'
-                    | 'highest_rated'
-                    | 'most_attempted'
-                    | 'heaviest'
-                    | 'lightest',
-                )
-              }
-              aria-label="Sắp xếp bộ đề"
-              className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none sm:w-auto sm:flex-initial dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
-            >
-              <option value="newest">Mới nhất</option>
-              <option value="highest_rated">Đánh giá cao nhất</option>
-              <option value="most_attempted">Phổ biến nhất</option>
-              <option value="heaviest">Nặng nhất (nhiều trọng số)</option>
-              <option value="lightest">Nhẹ nhất (làm nhanh)</option>
-            </select>
+            <div className="min-w-0 flex-1 sm:w-56 sm:flex-initial">
+              <CustomSelect<'newest' | 'highest_rated' | 'most_attempted' | 'heaviest' | 'lightest'>
+                value={sortBy}
+                onChange={setSortBy}
+                align="right"
+                ariaLabel="Sắp xếp bộ đề"
+                options={[
+                  { value: 'newest', label: 'Mới nhất' },
+                  { value: 'highest_rated', label: 'Đánh giá cao nhất' },
+                  { value: 'most_attempted', label: 'Phổ biến nhất' },
+                  { value: 'heaviest', label: 'Nặng nhất (nhiều trọng số)' },
+                  { value: 'lightest', label: 'Nhẹ nhất (làm nhanh)' },
+                ]}
+                triggerClassName="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100 love:border-pink-200 love:bg-white love:text-rose-950"
+              />
+            </div>
             <button
               type="button"
               onClick={() => setShowFilters((v) => !v)}
@@ -936,68 +930,88 @@ export const CoursesPage: React.FC = () => {
         {showFilters && (
           <div className="space-y-3 border-t border-slate-100 pt-3 dark:border-slate-800">
             <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-              <select
-                value={selectedCourseId}
-                onChange={(e) => setSelectedCourseId(e.target.value)}
-                aria-label="Lọc theo học phần"
-                className="w-full min-w-0 max-w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
-              >
-                <option value="all">
-                  {selectedCategory === 'Tất cả'
-                    ? 'Tất cả học phần'
-                    : `Tất cả môn (${selectedCategory})`}
-                </option>
-                {groupCoursesByCategory(
+              {(() => {
+                const scopedCourses = groupCoursesByCategory(
                   selectedCategory === 'Tất cả'
                     ? courses
                     : courses.filter((c) => c.category === selectedCategory),
-                ).map((group) => (
-                  <optgroup key={group.category} label={group.category}>
-                    {group.items.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.code} — {c.name}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-              </select>
-              <select
+                ).flatMap((g) => g.items);
+                const allLabel =
+                  selectedCategory === 'Tất cả'
+                    ? 'Tất cả học phần'
+                    : `Tất cả môn (${selectedCategory})`;
+                const selectedCourseObj =
+                  selectedCourseId === 'all'
+                    ? null
+                    : scopedCourses.find((c) => c.id === selectedCourseId) ??
+                      courses.find((c) => c.id === selectedCourseId) ??
+                      null;
+                return (
+                  <SearchableCombobox
+                    value={
+                      selectedCourseObj
+                        ? `${selectedCourseObj.code} — ${selectedCourseObj.name}`
+                        : ''
+                    }
+                    onChange={(label) => {
+                      if (!label) {
+                        setSelectedCourseId('all');
+                        return;
+                      }
+                      const found =
+                        scopedCourses.find((c) => `${c.code} — ${c.name}` === label) ??
+                        courses.find((c) => `${c.code} — ${c.name}` === label);
+                      if (found) setSelectedCourseId(found.id);
+                    }}
+                    options={scopedCourses.map((c) => ({
+                      name: `${c.code} — ${c.name}`,
+                      abbr: c.code,
+                    }))}
+                    placeholder={allLabel}
+                    searchPlaceholder="Tìm mã hoặc tên học phần..."
+                    hideAnonymous
+                    allOptionLabel={allLabel}
+                    triggerClassName="flex w-full min-w-0 items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 py-2 pl-3 pr-8 text-left text-sm text-slate-900 outline-none transition focus:border-indigo-500 focus:bg-white dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100 love:border-pink-200 love:bg-white love:text-rose-950"
+                  />
+                );
+              })()}
+              <CustomSelect<'all' | Difficulty>
                 value={selectedDifficulty}
-                onChange={(e) => setSelectedDifficulty(e.target.value as 'all' | Difficulty)}
-                aria-label="Lọc theo độ khó"
-                className="w-full min-w-0 max-w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
-              >
-                <option value="all">Tất cả mức độ</option>
-                {QUIZ_DIFFICULTY_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-              <select
+                onChange={setSelectedDifficulty}
+                ariaLabel="Lọc theo độ khó"
+                options={[
+                  { value: 'all', label: 'Tất cả mức độ' },
+                  ...QUIZ_DIFFICULTY_OPTIONS.map((opt) => ({
+                    value: opt.value as 'all' | Difficulty,
+                    label: opt.label,
+                  })),
+                ]}
+                triggerClassName="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100 love:border-pink-200 love:bg-white love:text-rose-950"
+              />
+              <CustomSelect<'all' | 'todo' | 'done' | 'improve'>
                 value={completionFilter}
-                onChange={(e) =>
-                  setCompletionFilter(e.target.value as 'all' | 'todo' | 'done' | 'improve')
-                }
-                aria-label="Lọc theo trạng thái đã làm"
-                className="w-full min-w-0 max-w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
-              >
-                <option value="all">Tất cả trạng thái</option>
-                <option value="todo">Chưa làm</option>
-                <option value="done">Đã làm</option>
-                <option value="improve">Cần cải thiện (&lt; 8đ)</option>
-              </select>
-              <select
+                onChange={setCompletionFilter}
+                ariaLabel="Lọc theo trạng thái đã làm"
+                options={[
+                  { value: 'all', label: 'Tất cả trạng thái' },
+                  { value: 'todo', label: 'Chưa làm' },
+                  { value: 'done', label: 'Đã làm' },
+                  { value: 'improve', label: 'Cần cải thiện (< 8đ)' },
+                ]}
+                triggerClassName="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100 love:border-pink-200 love:bg-white love:text-rose-950"
+              />
+              <CustomSelect<'all' | 'tf' | 'short' | 'full_3'>
                 value={formatFilter}
-                onChange={(e) => setFormatFilter(e.target.value as 'all' | 'tf' | 'short' | 'full_3')}
-                aria-label="Lọc theo dạng đề"
-                className="w-full min-w-0 max-w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
-              >
-                <option value="all">Tất cả dạng đề</option>
-                <option value="tf">Có Đúng/Sai</option>
-                <option value="short">Có Trả lời ngắn</option>
-                <option value="full_3">Form đủ 3 phần</option>
-              </select>
+                onChange={setFormatFilter}
+                ariaLabel="Lọc theo dạng đề"
+                options={[
+                  { value: 'all', label: 'Tất cả dạng đề' },
+                  { value: 'tf', label: 'Có Đúng/Sai' },
+                  { value: 'short', label: 'Có Trả lời ngắn' },
+                  { value: 'full_3', label: 'Form đủ 3 phần' },
+                ]}
+                triggerClassName="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100 love:border-pink-200 love:bg-white love:text-rose-950"
+              />
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -1290,17 +1304,14 @@ export const CoursesPage: React.FC = () => {
                 <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">
                   Nhóm học phần
                 </label>
-                <select
+                <CustomSelect
                   value={editCourseCat}
-                  onChange={(e) => setEditCourseCat(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-                >
-                  {COURSE_CATEGORIES.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {cat}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setEditCourseCat}
+                  options={COURSE_CATEGORIES.map((cat) => ({ value: cat, label: cat }))}
+                  size="sm"
+                  ariaLabel="Nhóm học phần"
+                  triggerClassName="rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 love:border-pink-200 love:bg-white love:text-rose-950"
+                />
               </div>
             </div>
 

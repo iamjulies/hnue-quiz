@@ -20,6 +20,7 @@ import {
   TRUE_FALSE_MAX_SUB_ITEMS,
   TRUE_FALSE_MIN_SUB_ITEMS,
 } from '../../lib/scoring';
+import { CustomSelect } from '../CustomSelect';
 import type {
   Difficulty,
   DraftQuestion,
@@ -284,17 +285,20 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <select
-            value={q.difficulty}
-            onChange={(e) =>
-              onUpdateQuestion(qIdx, { difficulty: e.target.value as Difficulty })
-            }
-            className="min-w-0 max-w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-950"
-          >
-            <option value="easy">Dễ</option>
-            <option value="medium">Trung bình</option>
-            <option value="hard">Khó</option>
-          </select>
+          <div className="w-28">
+            <CustomSelect<Difficulty>
+              value={q.difficulty}
+              onChange={(val) => onUpdateQuestion(qIdx, { difficulty: val })}
+              size="sm"
+              ariaLabel="Mức độ câu hỏi"
+              options={[
+                { value: 'easy', label: 'Dễ' },
+                { value: 'medium', label: 'Trung bình' },
+                { value: 'hard', label: 'Khó' },
+              ]}
+              triggerClassName="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 love:border-pink-200 love:bg-white love:text-rose-950"
+            />
+          </div>
           <button
             type="button"
             onClick={() => onToggleSingleJson(q)}

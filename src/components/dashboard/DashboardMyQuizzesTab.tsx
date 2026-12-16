@@ -21,6 +21,8 @@ import { getCourseColor } from '../../lib/courseColors';
 import type { Quiz } from '../../types/database';
 import { QuizDifficultyBadge } from '../QuizDifficultyBadge';
 import { QuizArchivedBadge } from '../QuizArchivedBadge';
+import { CustomSelect } from '../CustomSelect';
+import { SearchableCombobox } from '../SearchableCombobox';
 
 interface DashboardMyQuizzesTabProps {
   myQuizzes: Quiz[];
@@ -311,47 +313,69 @@ export const DashboardMyQuizzesTab: React.FC<DashboardMyQuizzesTabProps> = ({
           </div>
 
           {/* Course Filter */}
-          <select
-            value={courseFilter}
-            onChange={(e) => setCourseFilter(e.target.value)}
-            aria-label="Lọc theo học phần"
-            className="min-w-0 max-w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 love:border-pink-200"
-          >
-            <option value="all">Tất cả học phần ({courseOptions.length})</option>
-            {courseOptions.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.code ? `${c.code} — ${c.name}` : c.name}
-              </option>
-            ))}
-          </select>
+          <div className="w-full min-w-0 sm:w-56">
+            <SearchableCombobox
+              value={(() => {
+                if (courseFilter === 'all') return '';
+                const found = courseOptions.find((c) => c.id === courseFilter);
+                return found ? (found.code ? `${found.code} — ${found.name}` : found.name) : '';
+              })()}
+              onChange={(label) => {
+                if (!label) {
+                  setCourseFilter('all');
+                  return;
+                }
+                const found = courseOptions.find(
+                  (c) => (c.code ? `${c.code} — ${c.name}` : c.name) === label,
+                );
+                if (found) setCourseFilter(found.id);
+              }}
+              options={courseOptions.map((c) => ({
+                name: c.code ? `${c.code} — ${c.name}` : c.name,
+                abbr: c.code || undefined,
+              }))}
+              placeholder={`Tất cả học phần (${courseOptions.length})`}
+              searchPlaceholder="Tìm học phần..."
+              hideAnonymous
+              allOptionLabel={`Tất cả học phần (${courseOptions.length})`}
+              triggerClassName="flex w-full min-w-0 items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 py-2 pl-3 pr-8 text-left text-xs font-semibold text-slate-700 outline-none transition focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 love:border-pink-200 love:bg-white love:text-rose-950"
+            />
+          </div>
 
           {/* Status Filter */}
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
-            aria-label="Lọc theo trạng thái"
-            className="min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 love:border-pink-200"
-          >
-            <option value="all">Mọi trạng thái</option>
-            <option value="featured">Đang Hype 🔥</option>
-            <option value="has_reports">Có báo lỗi ⚠️</option>
-            <option value="public">Công khai</option>
-            <option value="private">Riêng tư / Qua link</option>
-            <option value="archived">Lưu trữ cũ</option>
-          </select>
+          <div className="min-w-0 sm:w-44">
+            <CustomSelect<StatusFilter>
+              value={statusFilter}
+              onChange={setStatusFilter}
+              size="sm"
+              ariaLabel="Lọc theo trạng thái"
+              options={[
+                { value: 'all', label: 'Mọi trạng thái' },
+                { value: 'featured', label: 'Đang Hype 🔥' },
+                { value: 'has_reports', label: 'Có báo lỗi ⚠️' },
+                { value: 'public', label: 'Công khai' },
+                { value: 'private', label: 'Riêng tư / Qua link' },
+                { value: 'archived', label: 'Lưu trữ cũ' },
+              ]}
+            />
+          </div>
 
           {/* Sort */}
-          <select
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as SortOption)}
-            aria-label="Sắp xếp bộ đề"
-            className="min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 love:border-pink-200"
-          >
-            <option value="priority">Ưu tiên báo lỗi / Hype</option>
-            <option value="newest">Mới nhất</option>
-            <option value="most_attempted">Nhiều lượt làm nhất</option>
-            <option value="most_questions">Nhiều câu nhất</option>
-          </select>
+          <div className="min-w-0 sm:w-48">
+            <CustomSelect<SortOption>
+              value={sortBy}
+              onChange={setSortBy}
+              size="sm"
+              align="right"
+              ariaLabel="Sắp xếp bộ đề"
+              options={[
+                { value: 'priority', label: 'Ưu tiên báo lỗi / Hype' },
+                { value: 'newest', label: 'Mới nhất' },
+                { value: 'most_attempted', label: 'Nhiều lượt làm nhất' },
+                { value: 'most_questions', label: 'Nhiều câu nhất' },
+              ]}
+            />
+          </div>
 
           {/* View Mode Toggle */}
           <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 dark:border-slate-700 dark:bg-slate-950 love:border-pink-200">

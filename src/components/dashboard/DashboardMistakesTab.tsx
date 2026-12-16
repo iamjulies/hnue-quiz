@@ -18,6 +18,8 @@ import {
 } from '../../lib/scoring';
 import { MathChemRenderer } from '../MathChemRenderer';
 import { WrongBankPractice } from '../WrongBankPractice';
+import { CustomSelect } from '../CustomSelect';
+import { SearchableCombobox } from '../SearchableCombobox';
 
 export interface WrongCourseOption {
   id: string;
@@ -97,34 +99,51 @@ export const DashboardMistakesTab: React.FC<DashboardMistakesTabProps> = ({
           <div className="flex flex-col justify-between gap-3 rounded-2xl border border-indigo-200/80 bg-indigo-50/50 p-4 sm:flex-row sm:items-center dark:border-indigo-900/60 dark:bg-indigo-950/25">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               {wrongCourseOptions.length > 0 && (
-                <select
-                  value={wrongCourseFilter}
-                  onChange={(e) => onChangeWrongCourseFilter(e.target.value)}
-                  aria-label="Lọc câu sai theo học phần"
-                  className="w-full min-w-0 max-w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-indigo-500 sm:w-auto sm:max-w-xs dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                >
-                  <option value="all">Tất cả học phần ({wrongItems.length} câu)</option>
-                  {wrongCourseOptions.map((opt) => (
-                    <option key={opt.id} value={opt.id}>
-                      {opt.label} ({opt.count})
-                    </option>
-                  ))}
-                </select>
+                <div className="w-full min-w-0 sm:w-64">
+                  <SearchableCombobox
+                    value={(() => {
+                      if (wrongCourseFilter === 'all') return '';
+                      const found = wrongCourseOptions.find((o) => o.id === wrongCourseFilter);
+                      return found ? `${found.label} (${found.count})` : '';
+                    })()}
+                    onChange={(label) => {
+                      if (!label) {
+                        onChangeWrongCourseFilter('all');
+                        return;
+                      }
+                      const found = wrongCourseOptions.find(
+                        (o) => `${o.label} (${o.count})` === label,
+                      );
+                      if (found) onChangeWrongCourseFilter(found.id);
+                    }}
+                    options={wrongCourseOptions.map((opt) => ({
+                      name: `${opt.label} (${opt.count})`,
+                      abbr: opt.label.split('—')[0]?.trim(),
+                    }))}
+                    placeholder={`Tất cả học phần (${wrongItems.length} câu)`}
+                    searchPlaceholder="Tìm học phần..."
+                    hideAnonymous
+                    allOptionLabel={`Tất cả học phần (${wrongItems.length} câu)`}
+                    triggerClassName="flex w-full min-w-0 items-center justify-between gap-2 rounded-xl border border-slate-300 bg-white py-2 pl-3 pr-8 text-left text-xs font-semibold text-slate-800 outline-none transition focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 love:border-pink-200 love:bg-white love:text-rose-950"
+                  />
+                </div>
               )}
 
               {filteredWrongItems.length > 20 && (
-                <select
-                  value={wrongPracticeLimit}
-                  onChange={(e) =>
-                    onChangeWrongPracticeLimit(e.target.value as '20' | '30' | 'all')
-                  }
-                  aria-label="Số câu ôn lại"
-                  className="min-w-0 max-w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                >
-                  <option value="20">Tối đa 20 câu</option>
-                  <option value="30">Tối đa 30 câu</option>
-                  <option value="all">Tất cả ({filteredWrongItems.length} câu)</option>
-                </select>
+                <div className="w-40 min-w-0">
+                  <CustomSelect<'20' | '30' | 'all'>
+                    value={wrongPracticeLimit}
+                    onChange={onChangeWrongPracticeLimit}
+                    size="sm"
+                    ariaLabel="Số câu ôn lại"
+                    options={[
+                      { value: '20', label: 'Tối đa 20 câu' },
+                      { value: '30', label: 'Tối đa 30 câu' },
+                      { value: 'all', label: `Tất cả (${filteredWrongItems.length} câu)` },
+                    ]}
+                    triggerClassName="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 love:border-pink-200 love:bg-white love:text-rose-950"
+                  />
+                </div>
               )}
             </div>
 

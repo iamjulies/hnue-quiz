@@ -25,6 +25,8 @@ import {
   Wand2,
   X,
 } from 'lucide-react';
+import { CustomSelect } from '../components/CustomSelect';
+import { SearchableCombobox } from '../components/SearchableCombobox';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 import { invalidateCache, loadSWR } from '../lib/cache';
@@ -1834,21 +1836,29 @@ export const CreateQuizPage: React.FC = () => {
               <Plus className="h-3 w-3" /> Thêm môn khác
             </button>
           </div>
-          <select
-            value={courseId}
-            onChange={(e) => handleSelectCourse(e.target.value)}
-            className="w-full min-w-0 max-w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
-          >
-            {groupCoursesByCategory(courses).map((group) => (
-              <optgroup key={group.category} label={group.category}>
-                {group.items.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.code} — {c.name}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
+          <SearchableCombobox
+            value={(() => {
+              const selected = courses.find((c) => c.id === courseId);
+              return selected ? (selected.code ? `${selected.code} — ${selected.name}` : selected.name) : '';
+            })()}
+            onChange={(label) => {
+              const found = courses.find(
+                (c) => (c.code ? `${c.code} — ${c.name}` : c.name) === label,
+              );
+              if (found) handleSelectCourse(found.id);
+            }}
+            options={groupCoursesByCategory(courses)
+              .flatMap((g) => g.items)
+              .map((c) => ({
+                name: c.code ? `${c.code} — ${c.name}` : c.name,
+                abbr: c.code,
+              }))}
+            placeholder="Chọn học phần..."
+            searchPlaceholder="Tìm mã hoặc tên học phần..."
+            hideAnonymous
+            allowClear={false}
+            triggerClassName="flex w-full min-w-0 items-center justify-between gap-2 rounded-xl border border-slate-300 bg-slate-50 py-2 pl-3 pr-8 text-left text-sm text-slate-900 outline-none transition focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950 love:border-pink-200 love:bg-white love:text-rose-950"
+          />
         </div>
 
         <div className="min-w-0 sm:col-span-2">
@@ -1935,17 +1945,16 @@ export const CreateQuizPage: React.FC = () => {
                 placeholder="Tên học phần * (VD: Sinh học phân tử)"
                 className="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 outline-none focus:border-indigo-500 sm:col-span-4 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
               />
-              <select
-                value={quickCourseCat}
-                onChange={(e) => setQuickCourseCat(e.target.value)}
-                className="w-full min-w-0 max-w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-900 outline-none focus:border-indigo-500 sm:col-span-3 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
-              >
-                {COURSE_CATEGORIES.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {cat}
-                  </option>
-                ))}
-              </select>
+              <div className="min-w-0 sm:col-span-3">
+                <CustomSelect
+                  value={quickCourseCat}
+                  onChange={setQuickCourseCat}
+                  options={COURSE_CATEGORIES.map((cat) => ({ value: cat, label: cat }))}
+                  size="sm"
+                  ariaLabel="Nhóm học phần"
+                  triggerClassName="rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-900 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 love:border-pink-200 love:bg-white love:text-rose-950"
+                />
+              </div>
               <div className="flex min-w-0 gap-2 sm:col-span-3">
                 <input
                   type="text"
@@ -2042,15 +2051,17 @@ export const CreateQuizPage: React.FC = () => {
                   <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">
                     Quyền chia sẻ
                   </label>
-                  <select
+                  <CustomSelect<Visibility>
                     value={visibility}
-                    onChange={(e) => setVisibility(e.target.value as Visibility)}
-                    className="w-full min-w-0 max-w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-                  >
-                    <option value="public">Công khai (Cả lớp thấy)</option>
-                    <option value="unlisted">Chỉ ai có link / mã đề</option>
-                    <option value="private">Riêng tư (Chỉ mình tôi)</option>
-                  </select>
+                    onChange={setVisibility}
+                    ariaLabel="Quyền chia sẻ"
+                    options={[
+                      { value: 'public', label: 'Công khai (Cả lớp thấy)' },
+                      { value: 'unlisted', label: 'Chỉ ai có link / mã đề' },
+                      { value: 'private', label: 'Riêng tư (Chỉ mình tôi)' },
+                    ]}
+                    triggerClassName="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 love:border-pink-200 love:bg-white love:text-rose-950"
+                  />
                 </div>
 
                 <div className="flex flex-col justify-end gap-1.5 sm:col-span-3">

@@ -24,6 +24,7 @@ import {
   X,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { SearchableCombobox } from '../components/SearchableCombobox';
 import { useAuth } from '../lib/auth';
 import { getCached, invalidateCache, loadSWR } from '../lib/cache';
 import {
@@ -873,21 +874,30 @@ export const NotesPage: React.FC = () => {
           {filteredNotes.length > 1 && (
             <div className="mb-3 flex items-center gap-2 lg:hidden">
               <span className="shrink-0 text-xs font-bold text-slate-500">Chuyển bài:</span>
-              <select
-                value={activeNote?.id || ''}
-                onChange={(e) => {
-                  const found = filteredNotes.find((n) => n.id === e.target.value);
-                  if (found) handleSelectNote(found, false);
-                }}
-                className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-indigo-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100"
-              >
-                {filteredNotes.map((n) => (
-                  <option key={n.id} value={n.id}>
-                    {n.course?.code ? `[${n.course.code}] ` : ''}
-                    {n.title}
-                  </option>
-                ))}
-              </select>
+              <div className="min-w-0 flex-1">
+                <SearchableCombobox
+                  value={
+                    activeNote
+                      ? `${activeNote.course?.code ? `[${activeNote.course.code}] ` : ''}${activeNote.title}`
+                      : ''
+                  }
+                  onChange={(label) => {
+                    const found = filteredNotes.find(
+                      (n) => `${n.course?.code ? `[${n.course.code}] ` : ''}${n.title}` === label,
+                    );
+                    if (found) handleSelectNote(found, false);
+                  }}
+                  options={filteredNotes.map((n) => ({
+                    name: `${n.course?.code ? `[${n.course.code}] ` : ''}${n.title}`,
+                    abbr: n.course?.code || undefined,
+                  }))}
+                  placeholder="Chọn bài lý thuyết..."
+                  searchPlaceholder="Tìm bài lý thuyết..."
+                  hideAnonymous
+                  allowClear={false}
+                  triggerClassName="flex w-full min-w-0 items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white py-2 pl-3 pr-8 text-left text-xs font-semibold text-slate-800 outline-none transition focus:border-indigo-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100 love:border-pink-200 love:bg-white love:text-rose-950"
+                />
+              </div>
             </div>
           )}
 
