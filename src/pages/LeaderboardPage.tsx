@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
-import { usePresence } from '../lib/presence';
+import { formatPresenceLabel, usePresence } from '../lib/presence';
 import { getCached, loadSWR } from '../lib/cache';
 import { COURSES_CACHE_KEY, fetchAllCourses, filterVisibleCourses } from '../lib/courses';
 import { getCourseColor } from '../lib/courseColors';
@@ -289,7 +289,7 @@ function buildCreatorLeaderboard(
 
 export const LeaderboardPage: React.FC = () => {
   const { user } = useAuth();
-  const { isUserOnline } = usePresence();
+  const { canSeePresence, isUserOnline } = usePresence();
   const initialCoursesCache = getCached<Course[]>(COURSES_CACHE_KEY);
   const initialDataCache = getCached<LeaderboardPayload>(LEADERBOARD_CACHE_KEY);
 
@@ -635,6 +635,18 @@ export const LeaderboardPage: React.FC = () => {
   const podiumSlots = [1, 2, 3].map((rank) => {
     const learnerEntry = entries[rank - 1] ?? null;
     const creatorEntry = creatorEntries[rank - 1] ?? null;
+    const activeProfile = tab === 'creators' ? creatorEntry?.profile : learnerEntry?.profile;
+    const activeUid = tab === 'creators' ? creatorEntry?.authorId : learnerEntry?.userId;
+    const online = isUserOnline(
+      activeUid,
+      activeProfile?.show_active_status,
+      activeProfile?.last_seen_at,
+    );
+    const presence = formatPresenceLabel(
+      online,
+      activeProfile?.last_seen_at,
+      canSeePresence && activeProfile?.show_active_status !== false,
+    );
     const rankDelta =
       tab === 'creators'
         ? creatorEntry
@@ -648,6 +660,10 @@ export const LeaderboardPage: React.FC = () => {
       learnerEntry,
       creatorEntry,
       rankDelta,
+      isOnline: online,
+      offlineBadge: presence?.shortBadge ?? null,
+      lastSeenAt: activeProfile?.last_seen_at ?? null,
+      showActiveStatus: activeProfile?.show_active_status ?? true,
     };
   });
   const restEntries = entries.slice(3);
@@ -743,13 +759,28 @@ export const LeaderboardPage: React.FC = () => {
                   className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200/80 bg-white/90 p-3.5 dark:border-amber-800/50 dark:bg-slate-900/80 love:border-pink-200 love:bg-white"
                 >
                   <div className="flex min-w-0 items-center gap-3">
-                    <UserAvatar
-                      src={champ.profile?.avatar_url}
-                      name={champName}
-                      size="md"
-                      rankFrame="gold"
-                      isOnline={isUserOnline(champ.userId, champ.profile?.show_active_status)}
-                    />
+                    {(() => {
+                      const online = isUserOnline(
+                        champ.userId,
+                        champ.profile?.show_active_status,
+                        champ.profile?.last_seen_at,
+                      );
+                      const presence = formatPresenceLabel(
+                        online,
+                        champ.profile?.last_seen_at,
+                        canSeePresence && champ.profile?.show_active_status !== false,
+                      );
+                      return (
+                        <UserAvatar
+                          src={champ.profile?.avatar_url}
+                          name={champName}
+                          size="md"
+                          rankFrame="gold"
+                          isOnline={online}
+                          offlineBadge={presence?.shortBadge ?? null}
+                        />
+                      );
+                    })()}
                     <div className="min-w-0">
                       <div className="text-[11px] font-bold text-amber-700 dark:text-amber-300 love:text-pink-600">
                         {label}
@@ -1244,13 +1275,28 @@ export const LeaderboardPage: React.FC = () => {
                               to={`/user/${row.id}`}
                               className="inline-flex flex-wrap items-center gap-2 font-semibold text-slate-900 hover:text-indigo-600 hover:underline dark:text-white dark:hover:text-indigo-400"
                             >
-                              <UserAvatar
-                                src={row.profile?.avatar_url}
-                                name={name}
-                                size="sm"
-                                rankFrame={reward?.frame ?? null}
-                                isOnline={isUserOnline(row.id, row.profile?.show_active_status)}
-                              />
+                              {(() => {
+                                const online = isUserOnline(
+                                  row.id,
+                                  row.profile?.show_active_status,
+                                  row.profile?.last_seen_at,
+                                );
+                                const presence = formatPresenceLabel(
+                                  online,
+                                  row.profile?.last_seen_at,
+                                  canSeePresence && row.profile?.show_active_status !== false,
+                                );
+                                return (
+                                  <UserAvatar
+                                    src={row.profile?.avatar_url}
+                                    name={name}
+                                    size="sm"
+                                    rankFrame={reward?.frame ?? null}
+                                    isOnline={online}
+                                    offlineBadge={presence?.shortBadge ?? null}
+                                  />
+                                );
+                              })()}
                               <span>{name}</span>
                               {reward?.titleBadge && (
                                 <span className="rounded-full border border-amber-300/80 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:border-amber-700/60 dark:bg-amber-950/50 dark:text-amber-300">

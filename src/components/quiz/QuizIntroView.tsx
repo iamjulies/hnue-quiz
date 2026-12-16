@@ -34,6 +34,7 @@ import { QuizArchivedBadge } from '../QuizArchivedBadge';
 import { UserAvatar } from '../UserAvatar';
 import { EquippedBadgePill } from '../EquippedBadgePill';
 import { useLeaderboardRewards } from '../../lib/leaderboardRewards';
+import { formatPresenceLabel, usePresence } from '../../lib/presence';
 import { GuestNoticeBanner } from '../GuestNoticeBanner';
 import { QuizRatingSection } from '../QuizRatingSection';
 import { formatDuration, type QuizDraft } from './quizUtils';
@@ -115,6 +116,7 @@ export const QuizIntroView: React.FC<QuizIntroViewProps> = ({
   leaderboard,
 }) => {
   const rewards = useLeaderboardRewards(leaderboard.length > 0);
+  const { canSeePresence, isUserOnline } = usePresence();
   const draftAnswered = pendingDraft
     ? new Set([
         ...Object.keys(pendingDraft.answers || {}),
@@ -213,12 +215,33 @@ export const QuizIntroView: React.FC<QuizIntroViewProps> = ({
                 {quiz.is_official ? (
                   <strong className="text-slate-800 dark:text-slate-200">Khoa Hóa học HNUE</strong>
                 ) : quiz.author_id ? (
-                  <Link
-                    to={`/user/${quiz.author_id}`}
-                    className="font-bold text-indigo-600 hover:underline dark:text-indigo-400"
-                  >
-                    {quiz.author?.full_name || 'Thành viên'}
-                  </Link>
+                  (() => {
+                    const authorOnline = isUserOnline(
+                      quiz.author_id,
+                      quiz.author?.show_active_status,
+                      quiz.author?.last_seen_at,
+                    );
+                    const authorPresence = formatPresenceLabel(
+                      authorOnline,
+                      quiz.author?.last_seen_at,
+                      canSeePresence && quiz.author?.show_active_status !== false,
+                    );
+                    return (
+                      <Link
+                        to={`/user/${quiz.author_id}`}
+                        className="inline-flex items-center gap-1.5 align-middle font-bold text-indigo-600 hover:underline dark:text-indigo-400"
+                      >
+                        <UserAvatar
+                          src={quiz.author?.avatar_url}
+                          name={quiz.author?.full_name || 'Thành viên'}
+                          size="xs"
+                          isOnline={authorOnline}
+                          offlineBadge={authorPresence?.shortBadge ?? null}
+                        />
+                        <span>{quiz.author?.full_name || 'Thành viên'}</span>
+                      </Link>
+                    );
+                  })()
                 ) : (
                   <strong className="text-slate-800 dark:text-slate-200">Thành viên</strong>
                 )}
@@ -507,12 +530,29 @@ export const QuizIntroView: React.FC<QuizIntroViewProps> = ({
                         to={`/user/${row.profile?.id || row.user_id}`}
                         className="inline-flex flex-wrap items-center gap-2 hover:text-indigo-600 hover:underline dark:hover:text-indigo-400"
                       >
-                        <UserAvatar
-                          src={row.profile?.avatar_url}
-                          name={row.profile?.full_name || 'Thành viên'}
-                          size="xs"
-                          rankFrame={reward?.frame ?? null}
-                        />
+                        {(() => {
+                          const rowUid = row.profile?.id || row.user_id;
+                          const rowOnline = isUserOnline(
+                            rowUid,
+                            row.profile?.show_active_status,
+                            row.profile?.last_seen_at,
+                          );
+                          const rowPresence = formatPresenceLabel(
+                            rowOnline,
+                            row.profile?.last_seen_at,
+                            canSeePresence && row.profile?.show_active_status !== false,
+                          );
+                          return (
+                            <UserAvatar
+                              src={row.profile?.avatar_url}
+                              name={row.profile?.full_name || 'Thành viên'}
+                              size="xs"
+                              rankFrame={reward?.frame ?? null}
+                              isOnline={rowOnline}
+                              offlineBadge={rowPresence?.shortBadge ?? null}
+                            />
+                          );
+                        })()}
                         <span>{row.profile?.full_name || 'Thành viên'}</span>
                         {reward?.titleBadge && (
                           <span className="rounded-full border border-amber-300/80 bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-800 dark:border-amber-700/60 dark:bg-amber-950/50 dark:text-amber-300">

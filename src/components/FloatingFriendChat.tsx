@@ -973,7 +973,7 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                 {/* Friends' IG Notes */}
                 {friends.map((f) => {
                   const note = STUDY_NOTES.find((n) => n.code === f.study_note_code);
-                  const online = isUserOnline(f.id, f.show_active_status);
+                  const online = isUserOnline(f.id, f.show_active_status, f.last_seen_at);
                   const presence = formatPresenceLabel(
                     online,
                     f.last_seen_at,
@@ -1073,7 +1073,7 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                       )}`
                     : 'Chưa có tin nhắn • Bắt đầu ngay';
 
-                  const online = isUserOnline(friend.id, friend.show_active_status);
+                  const online = isUserOnline(friend.id, friend.show_active_status, friend.last_seen_at);
                   const presence = formatPresenceLabel(
                     online,
                     friend.last_seen_at,
@@ -1169,6 +1169,7 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                       const online = isUserOnline(
                         activeConversation.friend.id,
                         activeConversation.friend.show_active_status,
+                        activeConversation.friend.last_seen_at,
                       );
                       const presence = formatPresenceLabel(
                         online,

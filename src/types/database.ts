@@ -172,7 +172,10 @@ export interface QuizRating {
   comment: string;
   created_at: string;
   updated_at: string;
-  profile?: Pick<Profile, 'id' | 'full_name' | 'student_class' | 'avatar_url'> | null;
+  profile?: Pick<
+    Profile,
+    'id' | 'full_name' | 'student_class' | 'avatar_url' | 'last_seen_at' | 'show_active_status'
+  > | null;
 }
 
 export interface QuestionReport {
@@ -208,5 +211,8 @@ export interface NotificationItem {
   metadata: NotificationMetadata;
   is_read: boolean;
   created_at: string;
-  actor?: Pick<Profile, 'id' | 'full_name' | 'avatar_url'> | null;
+  actor?: Pick<
+    Profile,
+    'id' | 'full_name' | 'avatar_url' | 'last_seen_at' | 'show_active_status'
+  > | null;
 }

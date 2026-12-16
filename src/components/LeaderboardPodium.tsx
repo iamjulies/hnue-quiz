@@ -4,6 +4,7 @@ import type { Profile } from '../types/database';
 import type { RankDeltaValue } from '../lib/leaderboardRewards';
 import { EquippedBadgePill } from './EquippedBadgePill';
 import { RankDeltaBadge } from './RankDeltaBadge';
+import { formatPresenceLabel, usePresence } from '../lib/presence';
 
 export interface PodiumLearnerEntry {
   userId: string;
@@ -26,6 +27,10 @@ export interface PodiumSlot {
   learnerEntry: PodiumLearnerEntry | null;
   creatorEntry: PodiumCreatorEntry | null;
   rankDelta?: RankDeltaValue | null;
+  isOnline?: boolean;
+  offlineBadge?: string | null;
+  lastSeenAt?: string | null;
+  showActiveStatus?: boolean;
 }
 
 interface LeaderboardPodiumProps {
@@ -46,6 +51,7 @@ export const LeaderboardPodium: React.FC<LeaderboardPodiumProps> = ({
   mode,
   emptyTargetUrl,
 }) => {
+  const { canSeePresence, isUserOnline } = usePresence();
   // Desktop order: 2 - 1 - 3; Mobile CSS order: 1 - 2 - 3
   const desktopOrderedSlots = [
     slots.find((s) => s.rank === 2)!,
@@ -78,7 +84,17 @@ export const LeaderboardPodium: React.FC<LeaderboardPodiumProps> = ({
   return (
     <section className="podium-stage" aria-label="Bảng xếp hạng Top 3">
       <div className="podium-grid">
-        {desktopOrderedSlots.map(({ rank, learnerEntry, creatorEntry, rankDelta }) => {
+        {desktopOrderedSlots.map(
+          ({
+            rank,
+            learnerEntry,
+            creatorEntry,
+            rankDelta,
+            isOnline: slotIsOnline,
+            offlineBadge: slotOfflineBadgeProp,
+            lastSeenAt: slotLastSeenAtProp,
+            showActiveStatus: slotShowStatusProp,
+          }) => {
           const activeEntry = mode === 'creators' ? creatorEntry : learnerEntry;
           const rankClass = rank === 1 ? 'rank-1' : rank === 2 ? 'rank-2' : 'rank-3';
           const pedestalTitle =
@@ -166,6 +182,17 @@ export const LeaderboardPodium: React.FC<LeaderboardPodiumProps> = ({
             mode === 'creators'
               ? `${(activeEntry as PodiumCreatorEntry).otherAttemptsCount.toLocaleString('vi-VN')} lượt làm`
               : `${(activeEntry as PodiumLearnerEntry).totalXp.toLocaleString('vi-VN')} XP`;
+
+          const effectiveShowStatus = slotShowStatusProp ?? profile?.show_active_status;
+          const effectiveLastSeen = slotLastSeenAtProp ?? profile?.last_seen_at;
+          const online =
+            slotIsOnline ?? isUserOnline(entryUserId, effectiveShowStatus, effectiveLastSeen);
+          const presence = formatPresenceLabel(
+            online,
+            effectiveLastSeen,
+            canSeePresence && effectiveShowStatus !== false,
+          );
+          const offlineBadge = slotOfflineBadgeProp !== undefined ? slotOfflineBadgeProp : (presence?.shortBadge ?? null);
 
           return (
             <Link
@@ -261,6 +288,19 @@ export const LeaderboardPodium: React.FC<LeaderboardPodiumProps> = ({
                     getInitials(name)
                   )}
                 </div>
+                {online ? (
+                  <span
+                    title="Đang hoạt động"
+                    className="pointer-events-none absolute right-0.5 bottom-0.5 z-10 h-3.5 w-3.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-slate-900"
+                  />
+                ) : offlineBadge ? (
+                  <span
+                    title={presence?.text ?? undefined}
+                    className="pointer-events-none absolute -right-1 bottom-0 z-10 rounded-full bg-slate-800/90 px-1.5 py-0.5 text-[9px] leading-none font-bold text-white ring-1 ring-white dark:bg-slate-700 dark:ring-slate-900"
+                  >
+                    {offlineBadge}
+                  </span>
+                ) : null}
               </div>
 
               <div className="w-full px-4">

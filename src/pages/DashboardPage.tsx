@@ -1051,6 +1051,7 @@ export const DashboardPage: React.FC = () => {
                     name={displayName}
                     size="lg"
                     rankFrame={myRankReward?.frame ?? null}
+                    isOnline={profile?.show_active_status !== false}
                     className="shadow-lg shadow-indigo-500/20"
                   />
                   <span className="absolute inset-0 flex items-center justify-center rounded-full bg-slate-950/45 text-[10px] font-bold text-white opacity-0 transition group-hover:opacity-100">

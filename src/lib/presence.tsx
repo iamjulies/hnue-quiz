@@ -70,7 +70,11 @@ export function formatPresenceLabel(
 interface PresenceContextValue {
   onlineUserIds: Set<string>;
   canSeePresence: boolean;
-  isUserOnline: (userId?: string | null, targetShowStatus?: boolean | null) => boolean;
+  isUserOnline: (
+    userId?: string | null,
+    targetShowStatus?: boolean | null,
+    targetLastSeenAt?: string | null,
+  ) => boolean;
 }
 
 const PresenceContext = createContext<PresenceContextValue>({
@@ -80,16 +84,35 @@ const PresenceContext = createContext<PresenceContextValue>({
 });
 
 const PRESENCE_CHANNEL_NAME = 'hnue-server-presence';
-const HEARTBEAT_INTERVAL_MS = 60_000;
+const HEARTBEAT_INTERVAL_MS = 45_000;
+const ONLINE_FALLBACK_WINDOW_MS = 90_000;
 
 export const PresenceProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, profile } = useAuth();
   const [onlineUserIds, setOnlineUserIds] = useState<Set<string>>(new Set());
   const channelRef = useRef<RealtimeChannel | null>(null);
+  const subscribedRef = useRef(false);
   const lastTouchRef = useRef<number>(0);
 
   const canSeePresence = !user || profile?.show_active_status !== false;
   const shouldTrackSelf = Boolean(user?.id && profile?.show_active_status !== false);
+  const shouldTrackRef = useRef(shouldTrackSelf);
+  shouldTrackRef.current = shouldTrackSelf;
+
+  const trackSelf = useCallback(
+    (targetUserId?: string | null) => {
+      const uid = targetUserId ?? user?.id;
+      const channel = channelRef.current;
+      if (!channel || !subscribedRef.current || !shouldTrackRef.current || !uid) return;
+      void channel
+        .track({
+          user_id: uid,
+          online_at: new Date().toISOString(),
+        })
+        .catch(() => {});
+    },
+    [user?.id],
+  );
 
   const touchLastSeen = useCallback(
     async (force = false) => {
@@ -108,6 +131,7 @@ export const PresenceProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   // Subscribe to global server presence channel
   useEffect(() => {
     let active = true;
+    subscribedRef.current = false;
     const channel = supabase.channel(PRESENCE_CHANNEL_NAME, {
       config: {
         presence: {
@@ -137,40 +161,43 @@ export const PresenceProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       .on('presence', { event: 'join' }, syncOnlineUsers)
       .on('presence', { event: 'leave' }, syncOnlineUsers)
       .subscribe((status) => {
-        if (!active || status !== 'SUBSCRIBED') return;
-        if (shouldTrackSelf && user?.id) {
-          void channel.track({
-            user_id: user.id,
-            online_at: new Date().toISOString(),
-          });
+        if (!active) return;
+        if (status === 'SUBSCRIBED') {
+          subscribedRef.current = true;
+          if (shouldTrackRef.current && user?.id) {
+            void channel
+              .track({
+                user_id: user.id,
+                online_at: new Date().toISOString(),
+              })
+              .catch(() => {});
+          }
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          subscribedRef.current = false;
         }
       });
 
     return () => {
       active = false;
+      subscribedRef.current = false;
       channelRef.current = null;
       void channel.untrack().catch(() => {});
       void supabase.removeChannel(channel);
     };
   }, [user?.id]);
 
-  // React to user toggling show_active_status on/off without recreating channel
+  // React to user toggling show_active_status on/off or profile loading after SUBSCRIBED
   useEffect(() => {
     const channel = channelRef.current;
-    if (!channel) return;
+    if (!channel || !subscribedRef.current) return;
     if (shouldTrackSelf && user?.id) {
-      void channel
-        .track({
-          user_id: user.id,
-          online_at: new Date().toISOString(),
-        })
-        .catch(() => {});
+      trackSelf(user.id);
     } else {
       void channel.untrack().catch(() => {});
     }
-  }, [shouldTrackSelf, user?.id]);
+  }, [shouldTrackSelf, trackSelf, user?.id]);
 
-  // Sync profiles.last_seen_at on open, every 60s when visible, and on hide/pagehide
+  // Sync profiles.last_seen_at & re-track presence every 45s when visible, and on visibilitychange / online / pagehide
   useEffect(() => {
     if (!user?.id || profile?.show_active_status === false) return;
 
@@ -178,6 +205,7 @@ export const PresenceProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     const intervalId = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
+        trackSelf(user.id);
         void touchLastSeen(true);
       }
     }, HEARTBEAT_INTERVAL_MS);
@@ -186,8 +214,14 @@ export const PresenceProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       if (document.visibilityState === 'hidden') {
         void touchLastSeen(true);
       } else if (document.visibilityState === 'visible') {
+        trackSelf(user.id);
         void touchLastSeen(false);
       }
+    };
+
+    const onOnline = () => {
+      trackSelf(user.id);
+      void touchLastSeen(true);
     };
 
     const onPageHide = () => {
@@ -195,21 +229,37 @@ export const PresenceProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     };
 
     document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('online', onOnline);
     window.addEventListener('pagehide', onPageHide);
 
     return () => {
       window.clearInterval(intervalId);
       document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('online', onOnline);
       window.removeEventListener('pagehide', onPageHide);
     };
-  }, [profile?.show_active_status, touchLastSeen, user?.id]);
+  }, [profile?.show_active_status, touchLastSeen, trackSelf, user?.id]);
 
   const isUserOnline = useCallback(
-    (targetUserId?: string | null, targetShowStatus?: boolean | null): boolean => {
+    (
+      targetUserId?: string | null,
+      targetShowStatus?: boolean | null,
+      targetLastSeenAt?: string | null,
+    ): boolean => {
       if (!canSeePresence) return false;
       if (!targetUserId) return false;
       if (targetShowStatus === false) return false;
-      return onlineUserIds.has(targetUserId);
+      if (onlineUserIds.has(targetUserId)) return true;
+      if (targetLastSeenAt) {
+        const ts = new Date(targetLastSeenAt).getTime();
+        if (Number.isFinite(ts)) {
+          const diff = Date.now() - ts;
+          if (diff >= 0 && diff <= ONLINE_FALLBACK_WINDOW_MS) {
+            return true;
+          }
+        }
+      }
+      return false;
     },
     [canSeePresence, onlineUserIds],
   );

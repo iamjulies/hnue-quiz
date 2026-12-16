@@ -129,7 +129,7 @@ function pickTopUniqueLeaderboard(
 async function fetchQuizLeaderboardRaw(quizId: string): Promise<Attempt[]> {
   const { data } = await supabase
     .from('attempts')
-    .select('*, profile:profiles(id, full_name, student_class, faculty, school, avatar_url, equipped_badge_id)')
+    .select('*, profile:profiles(id, full_name, student_class, faculty, school, avatar_url, equipped_badge_id, last_seen_at, show_active_status)')
     .eq('quiz_id', quizId)
     .in('mode', ['exam', 'study'])
     .order('score', { ascending: false })
@@ -420,14 +420,14 @@ export const QuizPage: React.FC = () => {
       const [qRes, qsRes, lbRawRows, ratingsRes, myAttRes] = await Promise.all([
         supabase
           .from('quizzes')
-          .select('*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class, faculty, school)')
+          .select('*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class, faculty, school, avatar_url, last_seen_at, show_active_status)')
           .eq('id', currentQuizId)
           .maybeSingle(),
         supabase.from('questions').select('*').eq('quiz_id', currentQuizId).order('order_index'),
         fetchQuizLeaderboardRaw(currentQuizId),
         supabase
           .from('quiz_ratings')
-          .select('*, profile:profiles(id, full_name, student_class, avatar_url)')
+          .select('*, profile:profiles(id, full_name, student_class, avatar_url, last_seen_at, show_active_status)')
           .eq('quiz_id', quizId)
           .order('updated_at', { ascending: false }),
         user

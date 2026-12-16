@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { MessageSquare, Star, Trash2 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { invalidateCache } from '../lib/cache';
+import { formatPresenceLabel, usePresence } from '../lib/presence';
 import type { QuizRating } from '../types/database';
 import { UserAvatar } from './UserAvatar';
 
@@ -27,6 +28,7 @@ export const QuizRatingSection: React.FC<QuizRatingSectionProps> = ({
   onRatingsChange,
   compact = false,
 }) => {
+  const { canSeePresence, isUserOnline } = usePresence();
   const existingMine = userId ? ratings.find((r) => r.user_id === userId) || null : null;
 
   const [selectedRating, setSelectedRating] = useState<number>(existingMine?.rating ?? 0);
@@ -77,7 +79,7 @@ export const QuizRatingSection: React.FC<QuizRatingSectionProps> = ({
     const { data, error } = await supabase
       .from('quiz_ratings')
       .upsert(payload, { onConflict: 'quiz_id,user_id' })
-      .select('*, profile:profiles(id, full_name, student_class, avatar_url)')
+      .select('*, profile:profiles(id, full_name, student_class, avatar_url, last_seen_at, show_active_status)')
       .single();
 
     setSaving(false);
@@ -256,7 +258,18 @@ export const QuizRatingSection: React.FC<QuizRatingSectionProps> = ({
             Nhận xét từ người học ({commentsToShow.length})
           </div>
           <div className="space-y-2">
-            {commentsToShow.slice(0, 6).map((item) => (
+            {commentsToShow.slice(0, 6).map((item) => {
+              const online = isUserOnline(
+                item.user_id,
+                item.profile?.show_active_status,
+                item.profile?.last_seen_at,
+              );
+              const presence = formatPresenceLabel(
+                online,
+                item.profile?.last_seen_at,
+                canSeePresence && item.profile?.show_active_status !== false,
+              );
+              return (
               <div
                 key={item.user_id}
                 className="flex items-start gap-2.5 rounded-xl bg-slate-50 p-3 text-xs dark:bg-slate-950"
@@ -265,6 +278,8 @@ export const QuizRatingSection: React.FC<QuizRatingSectionProps> = ({
                   src={item.profile?.avatar_url}
                   name={item.profile?.full_name || 'Thành viên'}
                   size="xs"
+                  isOnline={online}
+                  offlineBadge={presence?.shortBadge ?? null}
                 />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -282,7 +297,8 @@ export const QuizRatingSection: React.FC<QuizRatingSectionProps> = ({
                   <p className="mt-1 text-slate-600 dark:text-slate-300">{item.comment}</p>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}

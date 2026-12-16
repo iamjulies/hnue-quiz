@@ -306,7 +306,7 @@ export const PublicProfilePage: React.FC = () => {
         <div className="flex flex-col justify-between gap-5 md:flex-row md:items-center">
           <div className="flex items-start gap-4">
             {(() => {
-              const online = isUserOnline(profile.id, profile.show_active_status);
+              const online = isUserOnline(profile.id, profile.show_active_status, profile.last_seen_at);
               const presence = formatPresenceLabel(
                 online,
                 profile.last_seen_at,
@@ -330,7 +330,7 @@ export const PublicProfilePage: React.FC = () => {
                   {displayName}
                 </h1>
                 {(() => {
-                  const online = isUserOnline(profile.id, profile.show_active_status);
+                  const online = isUserOnline(profile.id, profile.show_active_status, profile.last_seen_at);
                   const presence = formatPresenceLabel(
                     online,
                     profile.last_seen_at,

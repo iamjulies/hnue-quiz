@@ -26,6 +26,7 @@ import {
   type PresetMessageItem,
 } from '../lib/presetMessages';
 import type { NotificationItem } from '../types/database';
+import { formatPresenceLabel, usePresence } from '../lib/presence';
 import { UserAvatar } from './UserAvatar';
 
 interface NotificationBellProps {
@@ -129,6 +130,7 @@ function renderNotificationMessage(
 
 export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) => {
   const { isExamFocus } = useQuizSession();
+  const { canSeePresence, isUserOnline } = usePresence();
   const presetMessages = usePresetMessages();
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<NotificationItem[]>([]);
@@ -159,7 +161,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
         supabase
           .from('notifications')
           .select(
-            'id, user_id, actor_id, type, quiz_id, metadata, is_read, created_at, actor:profiles!notifications_actor_id_fkey(id, full_name, avatar_url)',
+            'id, user_id, actor_id, type, quiz_id, metadata, is_read, created_at, actor:profiles!notifications_actor_id_fkey(id, full_name, avatar_url, last_seen_at, show_active_status)',
           )
           .eq('user_id', userId)
           .order('created_at', { ascending: false })
@@ -259,7 +261,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
           if (inserted.actor_id) {
             const { data: actorProfile } = await supabase
               .from('profiles')
-              .select('id, full_name, avatar_url')
+              .select('id, full_name, avatar_url, last_seen_at, show_active_status')
               .eq('id', inserted.actor_id)
               .maybeSingle();
 
@@ -506,7 +508,28 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
                     }`}
                   >
                     <div className="relative shrink-0">
-                      <UserAvatar src={item.actor?.avatar_url} name={actorName} size="sm" />
+                      {(() => {
+                        const actorId = item.actor?.id || item.actor_id;
+                        const online = isUserOnline(
+                          actorId,
+                          item.actor?.show_active_status,
+                          item.actor?.last_seen_at,
+                        );
+                        const presence = formatPresenceLabel(
+                          online,
+                          item.actor?.last_seen_at,
+                          canSeePresence && item.actor?.show_active_status !== false,
+                        );
+                        return (
+                          <UserAvatar
+                            src={item.actor?.avatar_url}
+                            name={actorName}
+                            size="sm"
+                            isOnline={online}
+                            offlineBadge={presence?.shortBadge ?? null}
+                          />
+                        );
+                      })()}
                       {renderNotificationTypeBadge(item.type)}
                     </div>
 
@@ -599,7 +622,28 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
 
             <div className="flex items-start gap-3">
               <div className="relative shrink-0">
-                <UserAvatar src={toastItem.actor?.avatar_url} name={actorName} size="md" />
+                {(() => {
+                  const actorId = toastItem.actor?.id || toastItem.actor_id;
+                  const online = isUserOnline(
+                    actorId,
+                    toastItem.actor?.show_active_status,
+                    toastItem.actor?.last_seen_at,
+                  );
+                  const presence = formatPresenceLabel(
+                    online,
+                    toastItem.actor?.last_seen_at,
+                    canSeePresence && toastItem.actor?.show_active_status !== false,
+                  );
+                  return (
+                    <UserAvatar
+                      src={toastItem.actor?.avatar_url}
+                      name={actorName}
+                      size="md"
+                      isOnline={online}
+                      offlineBadge={presence?.shortBadge ?? null}
+                    />
+                  );
+                })()}
                 {renderNotificationTypeBadge(toastItem.type)}
               </div>
 

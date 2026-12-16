@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Loader2, Send, Users, X } from 'lucide-react';
 import { sendFriendPing, usePresetMessages } from '../lib/presetMessages';
+import { formatPresenceLabel, usePresence } from '../lib/presence';
 import { supabase } from '../lib/supabase';
 import type { Profile } from '../types/database';
 import { UserAvatar } from './UserAvatar';
@@ -23,13 +24,16 @@ export const SendToFriendModal: React.FC<SendToFriendModalProps> = ({
   preselectedFriendId = null,
 }) => {
   const presetMessages = usePresetMessages();
+  const { canSeePresence, isUserOnline } = usePresence();
   const categoryFilter = quizId ? 'quiz' : 'quick';
   const filteredMessages = useMemo(() => {
     const list = presetMessages.filter((m) => m.category === categoryFilter);
     return list.length > 0 ? list : presetMessages;
   }, [presetMessages, categoryFilter]);
 
-  const [friends, setFriends] = useState<Array<Pick<Profile, 'id' | 'full_name' | 'avatar_url'>>>([]);
+  const [friends, setFriends] = useState<
+    Array<Pick<Profile, 'id' | 'full_name' | 'avatar_url' | 'last_seen_at' | 'show_active_status'>>
+  >([]);
   const [loadingFriends, setLoadingFriends] = useState(false);
   const [selectedFriendId, setSelectedFriendId] = useState<string>(preselectedFriendId || '');
   const [selectedMsgCode, setSelectedMsgCode] = useState<number>(() => filteredMessages[0]?.code ?? 1);
@@ -72,10 +76,13 @@ export const SendToFriendModal: React.FC<SendToFriendModalProps> = ({
 
         const { data: profs } = await supabase
           .from('profiles')
-          .select('id, full_name, avatar_url')
+          .select('id, full_name, avatar_url, last_seen_at, show_active_status')
           .in('id', mutualIds);
         if (!active) return;
-        const list = (profs as Array<Pick<Profile, 'id' | 'full_name' | 'avatar_url'>>) ?? [];
+        const list =
+          (profs as Array<
+            Pick<Profile, 'id' | 'full_name' | 'avatar_url' | 'last_seen_at' | 'show_active_status'>
+          >) ?? [];
         setFriends(list);
         if (!preselectedFriendId && list.length > 0) {
           setSelectedFriendId((prev) => prev || list[0].id);
@@ -155,6 +162,12 @@ export const SendToFriendModal: React.FC<SendToFriendModalProps> = ({
               {friends.map((f) => {
                 const active = selectedFriendId === f.id;
                 const name = f.full_name?.trim() || 'Thành viên';
+                const online = isUserOnline(f.id, f.show_active_status, f.last_seen_at);
+                const presence = formatPresenceLabel(
+                  online,
+                  f.last_seen_at,
+                  canSeePresence && f.show_active_status !== false,
+                );
                 return (
                   <button
                     key={f.id}
@@ -166,7 +179,13 @@ export const SendToFriendModal: React.FC<SendToFriendModalProps> = ({
                         : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300'
                     }`}
                   >
-                    <UserAvatar src={f.avatar_url} name={name} size="xs" />
+                    <UserAvatar
+                      src={f.avatar_url}
+                      name={name}
+                      size="xs"
+                      isOnline={online}
+                      offlineBadge={presence?.shortBadge ?? null}
+                    />
                     <span className="truncate">{name}</span>
                   </button>
                 );
