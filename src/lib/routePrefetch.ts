@@ -10,6 +10,7 @@ export const routeLoaders = {
   about: () => import('../pages/AboutPage'),
   privacy: () => import('../pages/PrivacyPage'),
   contact: () => import('../pages/ContactPage'),
+  changelog: () => import('../pages/ChangelogPage'),
 } as const;
 
 export type RouteLoaderKey = keyof typeof routeLoaders;
@@ -48,6 +49,8 @@ export function prefetchRoute(path: string): void {
     prefetchByKey('privacy');
   } else if (clean.startsWith('/contact')) {
     prefetchByKey('contact');
+  } else if (clean.startsWith('/changelog')) {
+    prefetchByKey('changelog');
   }
 }
 

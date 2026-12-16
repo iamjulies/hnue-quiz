@@ -160,6 +160,7 @@ const DisclaimerPage = lazyPage(routeLoaders.disclaimer, 'DisclaimerPage');
 const AboutPage = lazyPage(routeLoaders.about, 'AboutPage');
 const PrivacyPage = lazyPage(routeLoaders.privacy, 'PrivacyPage');
 const ContactPage = lazyPage(routeLoaders.contact, 'ContactPage');
+const ChangelogPage = lazyPage(routeLoaders.changelog, 'ChangelogPage');
 
 function PageFallback() {
   return (
@@ -242,6 +243,7 @@ function AppShell() {
       ['/about', 'Giới thiệu HNUE Quiz - Nền tảng ôn thi cộng đồng', 'Tìm hiểu về dự án phi lợi nhuận HNUE Quiz của @iamjulies, các công cụ học tập và câu hỏi thường gặp.'],
       ['/privacy', 'Chính sách bảo mật - HNUE Quiz', 'Thông tin minh bạch về bảo mật dữ liệu Supabase, localStorage, ảnh chụp OMR và quảng cáo Google AdSense.'],
       ['/contact', 'Liên hệ & Góp ý - HNUE Quiz', 'Kênh liên hệ hỗ trợ, báo lỗi câu hỏi và đóng góp đề thi cho cộng đồng HNUE Quiz.'],
+      ['/changelog', 'Nhật ký cập nhật - HNUE Quiz', 'Theo dõi các tính năng mới, nâng cấp hiệu năng và cải tiến giao diện mới nhất trên HNUE Quiz.'],
       ['/disclaimer', 'Miễn trừ trách nhiệm - HNUE Quiz', 'Thông tin phạm vi hoạt động, nguồn gốc học liệu và miễn trừ trách nhiệm của HNUE Quiz.'],
       ['/login', 'Đăng nhập & Đăng ký - HNUE Quiz', 'Đăng nhập tài khoản HNUE Quiz để đồng bộ tiến độ ôn thi và ghi danh Bảng xếp hạng.'],
     ];
@@ -286,6 +288,7 @@ function AppShell() {
                 <Route path="/about" element={<AboutPage />} />
                 <Route path="/privacy" element={<PrivacyPage />} />
                 <Route path="/contact" element={<ContactPage />} />
+                <Route path="/changelog" element={<ChangelogPage />} />
                 <Route path="/disclaimer" element={<DisclaimerPage />} />
                 <Route path="*" element={<Navigate to="/homepage" replace />} />
               </Routes>

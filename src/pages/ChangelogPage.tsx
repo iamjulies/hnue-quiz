@@ -1,0 +1,229 @@
+import React, { useEffect } from 'react';
+import { Link } from 'react-router-dom';
+import { ArrowLeft, Calendar, Heart, History, Sparkles } from 'lucide-react';
+import { useTheme } from '../lib/theme';
+
+type ChangelogTag = 'Tính năng mới' | 'Nâng cấp' | 'Giao diện';
+
+interface ChangelogEntry {
+  tag: ChangelogTag;
+  text: string;
+}
+
+interface ChangelogRelease {
+  date: string;
+  entries: ChangelogEntry[];
+}
+
+const TAG_STYLE: Record<ChangelogTag, string> = {
+  'Tính năng mới':
+    'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/50 dark:text-emerald-300 love:border-pink-200 love:bg-pink-50 love:text-pink-700',
+  'Nâng cấp':
+    'border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-800/70 dark:bg-indigo-950/50 dark:text-indigo-300 love:border-sky-200 love:bg-sky-50 love:text-sky-700',
+  'Giao diện':
+    'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-300 love:border-rose-200 love:bg-rose-50 love:text-rose-700',
+};
+
+const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    date: '16/12/2026',
+    entries: [
+      {
+        tag: 'Tính năng mới',
+        text: 'Trạng thái Online/Offline & "Hoạt động X phút trước" toàn server kiểu Messenger.',
+      },
+      {
+        tag: 'Tính năng mới',
+        text: 'Hệ thống kiểm duyệt tự động khi công khai bộ đề.',
+      },
+      {
+        tag: 'Nâng cấp',
+        text: 'Đổi mốc biến động tăng/hạ hạng trên Bảng xếp hạng sang chu kỳ 24h.',
+      },
+      {
+        tag: 'Giao diện',
+        text: 'Thiết kế lại màn hình Kết quả bài làm (Score Ring) & bổ sung 14 huy hiệu mới (gồm huy hiệu Bí ẩn).',
+      },
+      {
+        tag: 'Giao diện',
+        text: 'Tối giản trang Hồ sơ cá nhân với 4 thẻ KPI tương tác & 4 tab cốt lõi.',
+      },
+      {
+        tag: 'Tính năng mới',
+        text: 'Thêm tính năng ủng hộ tự nguyện "Mời dev gói mì" qua VietQR.',
+      },
+    ],
+  },
+  {
+    date: '15/12/2026',
+    entries: [
+      {
+        tag: 'Tính năng mới',
+        text: 'Ra mắt Direct Ôn Thi (chat 2 chiều realtime bằng câu thoại preset & đính kèm bộ đề).',
+      },
+      {
+        tag: 'Tính năng mới',
+        text: 'Tiếng chuông thông báo ("ting!") & Web Push trên trình duyệt.',
+      },
+      {
+        tag: 'Tính năng mới',
+        text: 'Luồng Quên mật khẩu & đặt lại mật khẩu (/reset-password).',
+      },
+      {
+        tag: 'Nâng cấp',
+        text: 'Chuyển domain chính sang Cloudflare Pages (hnue-quiz.pages.dev) & URL sạch chuẩn SEO.',
+      },
+      {
+        tag: 'Nâng cấp',
+        text: 'Mở khóa Sửa/Xóa học phần tự tạo & nâng cấp Creator Workspace.',
+      },
+    ],
+  },
+  {
+    date: '14/12/2026',
+    entries: [
+      {
+        tag: 'Tính năng mới',
+        text: 'Ra mắt HNUE Quiz Wrapped (Poster 1080×1920 + bản Gold Champion).',
+      },
+      {
+        tag: 'Tính năng mới',
+        text: 'Streak Heatmap kiểu GitHub, Khiên Bảo vệ Chuỗi, Lưu câu hỏi học thuộc & Đeo huy hiệu lên BXH.',
+      },
+    ],
+  },
+  {
+    date: '08–09/12/2026',
+    entries: [
+      {
+        tag: 'Tính năng mới',
+        text: 'Hỗ trợ đủ 3 dạng đề chuẩn THPT 2025 (ABCD, Đúng/Sai, Trả lời ngắn) trên Web & Phiếu chấm Camera OMR.',
+      },
+      {
+        tag: 'Nâng cấp',
+        text: 'Nâng cấp HNUE Quiz thành PWA cài đặt như App trên điện thoại & máy tính.',
+      },
+      {
+        tag: 'Giao diện',
+        text: 'Thêm 6-tab Bottom Bar mobile & chế độ sửa JSON hàng loạt.',
+      },
+    ],
+  },
+  {
+    date: '06–07/12/2026',
+    entries: [
+      {
+        tag: 'Tính năng mới',
+        text: 'In PDF đề thi & Ngân hàng câu sai chuẩn công thức Toán/Hóa.',
+      },
+      {
+        tag: 'Nâng cấp',
+        text: 'Prompt AI chuyên sâu theo từng học phần & thông báo realtime bạn bè.',
+      },
+    ],
+  },
+];
+
+export const ChangelogPage: React.FC = () => {
+  const { theme } = useTheme();
+  const isLoveTheme = theme === 'girl_in_love';
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, []);
+
+  return (
+    <div className="mx-auto max-w-4xl space-y-6 px-4 py-8 sm:px-6">
+      <div>
+        <Link
+          to="/homepage"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 hover:underline dark:text-indigo-400 love:text-pink-600"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          Quay về trang chủ
+        </Link>
+      </div>
+
+      {/* Header Banner */}
+      <section
+        className={`rounded-3xl border p-6 shadow-lg sm:p-8 ${
+          isLoveTheme
+            ? 'border-pink-200 bg-gradient-to-br from-pink-100 via-rose-50 to-sky-100 text-[#3b1d36]'
+            : 'border-slate-200 bg-gradient-to-br from-indigo-600 via-blue-700 to-emerald-600 text-white dark:border-slate-800'
+        }`}
+      >
+        <div
+          className={`mb-3 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${
+            isLoveTheme
+              ? 'border border-pink-200 bg-white/85 text-pink-700'
+              : 'bg-white/15 text-white backdrop-blur-xs'
+          }`}
+        >
+          {isLoveTheme ? (
+            <Heart className="h-3.5 w-3.5 fill-pink-500 text-pink-500" />
+          ) : (
+            <History className="h-3.5 w-3.5 text-amber-300" />
+          )}
+          Lịch sử phát triển
+        </div>
+        <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
+          Nhật ký cập nhật HNUE Quiz
+        </h1>
+        <p
+          className={`mt-2 max-w-2xl text-xs leading-relaxed sm:text-sm ${
+            isLoveTheme ? 'text-[#6d4c64]' : 'text-blue-100'
+          }`}
+        >
+          Theo dõi các tính năng, cải tiến hiệu năng và nâng cấp giao diện mới nhất trên nền tảng.
+        </p>
+      </section>
+
+      {/* Timeline */}
+      <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs sm:p-7 dark:border-slate-800 dark:bg-slate-900 love:border-pink-200 love:bg-[#fffbfc]">
+        <div className="relative space-y-8 before:absolute before:top-2 before:bottom-2 before:left-[7px] before:w-0.5 before:bg-slate-200 dark:before:bg-slate-800 love:before:bg-pink-200">
+          {CHANGELOG_RELEASES.map((release, idx) => (
+            <div key={release.date} className="relative pl-7">
+              <span
+                className={`absolute top-1 left-0 flex h-4 w-4 items-center justify-center rounded-full ring-4 ring-white dark:ring-slate-900 love:ring-[#fffbfc] ${
+                  idx === 0
+                    ? 'bg-indigo-600 love:bg-pink-500'
+                    : 'bg-slate-300 dark:bg-slate-700 love:bg-pink-300'
+                }`}
+              />
+
+              <div className="mb-2.5 flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 text-sm font-extrabold text-slate-900 dark:text-white love:text-[#3b1d36]">
+                  <Calendar className="h-3.5 w-3.5 text-indigo-500 love:text-pink-500" />
+                  {release.date}
+                </span>
+                {idx === 0 && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-indigo-600 px-2 py-0.5 text-[10px] font-extrabold text-white love:bg-pink-500">
+                    <Sparkles className="h-2.5 w-2.5" /> Mới nhất
+                  </span>
+                )}
+              </div>
+
+              <ul className="space-y-2">
+                {release.entries.map((entry, eIdx) => (
+                  <li
+                    key={`${release.date}-${eIdx}`}
+                    className="flex flex-col gap-1.5 rounded-2xl border border-slate-100 bg-slate-50/70 px-3.5 py-2.5 text-xs sm:flex-row sm:items-center sm:gap-2.5 dark:border-slate-800 dark:bg-slate-950/50 love:border-pink-100 love:bg-pink-50/40"
+                  >
+                    <span
+                      className={`inline-flex w-fit shrink-0 items-center rounded-full border px-2 py-0.5 text-[10px] font-extrabold ${TAG_STYLE[entry.tag]}`}
+                    >
+                      {entry.tag}
+                    </span>
+                    <span className="leading-relaxed text-slate-700 dark:text-slate-200 love:text-[#3b1d36]">
+                      {entry.text}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+};

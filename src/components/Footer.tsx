@@ -99,6 +99,11 @@ export const Footer: React.FC = () => {
                 </Link>
               </li>
               <li>
+                <Link to="/changelog" className="hover:text-indigo-600 dark:hover:text-indigo-400">
+                  Nhật ký cập nhật
+                </Link>
+              </li>
+              <li>
                 <Link to="/disclaimer" className="hover:text-indigo-600 dark:hover:text-indigo-400">
                   Miễn trừ trách nhiệm
                 </Link>
