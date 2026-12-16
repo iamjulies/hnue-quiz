@@ -2,15 +2,14 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
+  ArrowLeft,
   Atom,
-  Award,
   BarChart3,
   Bookmark,
   BookOpen,
   Calendar,
   Clock,
   CloudUpload,
-  Edit3,
   ExternalLink,
   Flame,
   FlaskConical,
@@ -26,7 +25,6 @@ import {
   Star,
   Target,
   Trash2,
-  Trophy,
   UserCog,
   Users,
   X,
@@ -919,45 +917,6 @@ export const DashboardPage: React.FC = () => {
     ],
   );
 
-  const studyStreakDays = streakHeatmap.currentStreak;
-
-  const achievementBadges = useMemo(() => {
-    const badges: { id: string; label: string; cls: string; icon: 'flame' | 'award' | 'trophy' | 'star' }[] = [];
-    if (studyStreakDays >= 3) {
-      badges.push({
-        id: 'streak',
-        label: `Chuỗi học ${studyStreakDays} ngày`,
-        cls: 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-200',
-        icon: 'flame',
-      });
-    }
-    if (myQuizzes.some((q) => q.visibility === 'public')) {
-      badges.push({
-        id: 'creator',
-        label: 'Tác giả chia sẻ',
-        cls: 'border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-800/70 dark:bg-indigo-950/50 dark:text-indigo-200',
-        icon: 'award',
-      });
-    }
-    if (attempts.some((a) => Number(a.score) >= 9.5)) {
-      badges.push({
-        id: 'high-score',
-        label: 'Điểm 9.5+',
-        cls: 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/50 dark:text-emerald-200',
-        icon: 'trophy',
-      });
-    }
-    if (attempts.length >= 10) {
-      badges.push({
-        id: 'diligent',
-        label: `Chăm chỉ (${attempts.length} lượt)`,
-        cls: 'border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-800/70 dark:bg-sky-950/50 dark:text-sky-200',
-        icon: 'star',
-      });
-    }
-    return badges;
-  }, [studyStreakDays, myQuizzes, attempts]);
-
   const handleAdjustWeeklyGoal = (delta: number) => {
     setWeeklyGoal((prev) => {
       const next = Math.max(1, Math.min(30, prev + delta));
@@ -1068,9 +1027,9 @@ export const DashboardPage: React.FC = () => {
         )}
 
         {/* Profile Header */}
-        <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs sm:p-7 dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex flex-col justify-between gap-5 md:flex-row md:items-center">
-            <div className="flex items-start gap-4">
+        <div className="rounded-3xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5 dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
+            <div className="flex items-start gap-3.5">
               {isGuestMode ? (
                 <div className="shrink-0 rounded-full">
                   <UserAvatar
@@ -1099,7 +1058,7 @@ export const DashboardPage: React.FC = () => {
                   </span>
                 </button>
               )}
-              <div className="space-y-1">
+              <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <h1 className="text-xl font-extrabold text-slate-900 sm:text-2xl dark:text-white">
                     {displayName}
@@ -1112,9 +1071,20 @@ export const DashboardPage: React.FC = () => {
                   {!isGuestMode && (
                     <EquippedBadgePill badgeId={profile?.equipped_badge_id} />
                   )}
+                  <button
+                    type="button"
+                    onClick={() => setWrappedOpen(true)}
+                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold transition ${
+                      wrappedAvailability.anyOpen
+                        ? 'border-indigo-500 bg-indigo-600 text-white shadow-xs hover:bg-indigo-700 love:border-pink-400 love:bg-pink-500'
+                        : 'border-indigo-200 bg-indigo-50/80 text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800/70 dark:bg-indigo-950/50 dark:text-indigo-300'
+                    }`}
+                  >
+                    <Sparkles className="h-3 w-3" /> {wrappedAvailability.bannerLabel}
+                  </button>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
                   {!isGuestMode && user?.email && (
                     <span className="inline-flex items-center gap-1">
                       <Mail className="h-3.5 w-3.5 text-slate-400" />
@@ -1122,16 +1092,24 @@ export const DashboardPage: React.FC = () => {
                     </span>
                   )}
                   {!isGuestMode && formatProfileAffiliation(profile) && (
-                    <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300">
-                      <GraduationCap className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
-                      {formatProfileAffiliation(profile)}
-                    </span>
+                    <>
+                      {user?.email && <span className="text-slate-300 dark:text-slate-700">•</span>}
+                      <span className="inline-flex items-center gap-1 font-medium text-slate-700 dark:text-slate-300">
+                        <GraduationCap className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                        {formatProfileAffiliation(profile)}
+                      </span>
+                    </>
                   )}
                   {joinedDate ? (
-                    <span className="inline-flex items-center gap-1">
-                      <Calendar className="h-3.5 w-3.5 text-slate-400" />
-                      Tham gia từ {joinedDate}
-                    </span>
+                    <>
+                      {!isGuestMode && (user?.email || formatProfileAffiliation(profile)) && (
+                        <span className="text-slate-300 dark:text-slate-700">•</span>
+                      )}
+                      <span className="inline-flex items-center gap-1">
+                        <Calendar className="h-3.5 w-3.5 text-slate-400" />
+                        Tham gia từ {joinedDate}
+                      </span>
+                    </>
                   ) : (
                     <span className="inline-flex items-center gap-1">
                       <History className="h-3.5 w-3.5 text-slate-400" />
@@ -1141,17 +1119,17 @@ export const DashboardPage: React.FC = () => {
                 </div>
 
                 {!isGuestMode && profile?.bio && (
-                  <p className="pt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                  <p className="pt-0.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
                     {profile.bio}
                   </p>
                 )}
 
                 {!isGuestMode && user && (
-                  <div className="flex flex-wrap items-center gap-3 pt-1.5 text-xs">
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5 text-xs">
                     <button
                       type="button"
                       onClick={() => setFollowModalTab('followers')}
-                      className="inline-flex items-center gap-1 rounded-lg px-2 py-1 transition hover:bg-indigo-50 hover:text-indigo-700 dark:hover:bg-indigo-950/50 dark:hover:text-indigo-300"
+                      className="inline-flex items-center gap-1 rounded-lg py-0.5 pr-2 pl-0 transition hover:text-indigo-700 dark:hover:text-indigo-300"
                     >
                       <strong className="text-slate-900 dark:text-white">{followersCount}</strong>
                       <span className="text-slate-500 dark:text-slate-400">Người theo dõi</span>
@@ -1160,45 +1138,17 @@ export const DashboardPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setFollowModalTab('following')}
-                      className="inline-flex items-center gap-1 rounded-lg px-2 py-1 transition hover:bg-indigo-50 hover:text-indigo-700 dark:hover:bg-indigo-950/50 dark:hover:text-indigo-300"
+                      className="inline-flex items-center gap-1 rounded-lg px-2 py-0.5 transition hover:text-indigo-700 dark:hover:text-indigo-300"
                     >
                       <strong className="text-slate-900 dark:text-white">{followingCount}</strong>
                       <span className="text-slate-500 dark:text-slate-400">Đang theo dõi</span>
                     </button>
                   </div>
                 )}
-
-                {achievementBadges.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-1.5 pt-2">
-                    {achievementBadges.map((b) => (
-                      <span
-                        key={b.id}
-                        className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${b.cls}`}
-                      >
-                        {b.icon === 'flame' && <Flame className="h-3 w-3" />}
-                        {b.icon === 'award' && <Award className="h-3 w-3" />}
-                        {b.icon === 'trophy' && <Trophy className="h-3 w-3" />}
-                        {b.icon === 'star' && <Star className="h-3 w-3" />}
-                        {b.label}
-                      </span>
-                    ))}
-                  </div>
-                )}
               </div>
             </div>
 
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => setWrappedOpen(true)}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-extrabold transition ${
-                  wrappedAvailability.anyOpen
-                    ? 'bg-gradient-to-r from-fuchsia-600 via-indigo-600 to-emerald-500 text-white shadow-sm hover:brightness-110'
-                    : 'border border-slate-300 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
-                }`}
-              >
-                <Sparkles className="h-3.5 w-3.5" /> {wrappedAvailability.bannerLabel}
-              </button>
+            <div className="flex shrink-0 flex-wrap items-center gap-2 lg:items-end">
               {isGuestMode ? (
                 <>
                   <Link
@@ -1217,88 +1167,96 @@ export const DashboardPage: React.FC = () => {
                 </>
               ) : (
                 <>
-                  {user && (
-                    <Link
-                      to={`/user/${user.id}`}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800"
-                    >
-                      <ExternalLink className="h-3.5 w-3.5" /> Xem trang công khai
-                    </Link>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setEditProfileOpen(true)}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800"
-                  >
-                    <UserCog className="h-4 w-4" /> Chỉnh sửa hồ sơ
-                  </button>
                   <Link
                     to="/create"
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-indigo-700"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-indigo-700 love:bg-pink-500 love:hover:bg-pink-600"
                   >
                     <Plus className="h-4 w-4" /> Tạo bộ đề mới
                   </Link>
+                  <button
+                    type="button"
+                    onClick={() => setEditProfileOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800"
+                  >
+                    <UserCog className="h-3.5 w-3.5" /> Chỉnh sửa hồ sơ
+                  </button>
+                  {user && (
+                    <Link
+                      to={`/user/${user.id}`}
+                      title="Xem trang công khai"
+                      className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300 dark:hover:bg-slate-800"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                      <span className="hidden sm:inline">Trang công khai</span>
+                    </Link>
+                  )}
                 </>
               )}
             </div>
           </div>
 
-          {/* Mini Weekly Goal */}
-          <div className="mt-4 flex flex-col gap-2.5 rounded-2xl border border-slate-200/80 bg-slate-50/70 px-4 py-3 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:bg-slate-950/60">
-            <div className="flex min-w-0 flex-1 items-center gap-3">
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-indigo-100 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400">
-                <Target className="h-4 w-4" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="font-bold text-slate-700 dark:text-slate-200">
-                    Mục tiêu tuần này
-                  </span>
-                  <span className="font-extrabold text-indigo-600 dark:text-indigo-400">
-                    {weeklyCompletedCount} / {weeklyGoal} đề
-                    {weeklyCompletedCount >= weeklyGoal ? ' • Đạt mục tiêu!' : ''}
-                  </span>
-                </div>
-                <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
-                  <div
-                    className={`h-full rounded-full transition-all ${
-                      weeklyCompletedCount >= weeklyGoal ? 'bg-emerald-500' : 'bg-indigo-600'
-                    }`}
-                    style={{
-                      width: `${Math.min(100, Math.round((weeklyCompletedCount / weeklyGoal) * 100))}%`,
-                    }}
-                  />
-                </div>
-              </div>
-            </div>
-            <div className="flex shrink-0 items-center gap-1.5 self-end sm:self-center">
-              <span className="text-[11px] text-slate-500 dark:text-slate-400">Đặt mục tiêu:</span>
-              <button
-                type="button"
-                onClick={() => handleAdjustWeeklyGoal(-1)}
-                className="h-6 w-6 rounded-lg border border-slate-200 bg-white text-xs font-bold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
-              >
-                -
-              </button>
-              <span className="min-w-[20px] text-center text-xs font-extrabold text-slate-800 dark:text-slate-100">
-                {weeklyGoal}
+          {/* Compact Weekly Goal Strip */}
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-2 dark:border-slate-800 dark:bg-slate-950/60">
+            <div className="flex items-center gap-2 text-xs">
+              <Target className="h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" />
+              <span className="font-semibold text-slate-700 dark:text-slate-200">
+                Mục tiêu tuần này:
               </span>
-              <button
-                type="button"
-                onClick={() => handleAdjustWeeklyGoal(1)}
-                className="h-6 w-6 rounded-lg border border-slate-200 bg-white text-xs font-bold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
-              >
-                +
-              </button>
+              <strong className="font-extrabold text-indigo-600 dark:text-indigo-400">
+                {weeklyCompletedCount}/{weeklyGoal} đề
+              </strong>
+              {weeklyCompletedCount >= weeklyGoal && (
+                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                  Đạt mục tiêu!
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-3">
+              <div className="h-2 w-32 overflow-hidden rounded-full bg-slate-200 sm:w-44 dark:bg-slate-800">
+                <div
+                  className={`h-full rounded-full transition-all ${
+                    weeklyCompletedCount >= weeklyGoal ? 'bg-emerald-500' : 'bg-indigo-600'
+                  }`}
+                  style={{
+                    width: `${Math.min(100, Math.round((weeklyCompletedCount / weeklyGoal) * 100))}%`,
+                  }}
+                />
+              </div>
+
+              <div className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => handleAdjustWeeklyGoal(-1)}
+                  className="h-6 w-6 rounded-lg border border-slate-200 bg-white text-xs font-bold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                >
+                  -
+                </button>
+                <span className="min-w-[20px] text-center text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                  {weeklyGoal}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleAdjustWeeklyGoal(1)}
+                  className="h-6 w-6 rounded-lg border border-slate-200 bg-white text-xs font-bold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                >
+                  +
+                </button>
+              </div>
             </div>
           </div>
 
-          {/* 4 KPI Cards */}
+          {/* 4 Interactive KPI Cards */}
           <StudyOverviewCards
-            className="mt-6"
+            className="mt-3"
             stats={stats}
+            onAttemptsClick={() => setTab('history')}
             extraCard={
-              <div className="min-w-0 rounded-2xl bg-amber-50/70 p-4 dark:bg-amber-950/30">
+              <button
+                type="button"
+                onClick={() => setTab('mistakes')}
+                className="min-w-0 w-full cursor-pointer rounded-2xl bg-amber-50/70 p-4 text-left transition hover:ring-2 hover:ring-amber-400/60 dark:bg-amber-950/30"
+              >
                 <div className="flex items-center gap-2 text-xs font-semibold text-amber-600 dark:text-amber-400">
                   <Flame className="h-4 w-4 shrink-0" /> Ngân hàng câu sai
                 </div>
@@ -1306,64 +1264,13 @@ export const DashboardPage: React.FC = () => {
                   {wrongItems.length}{' '}
                   <span className="text-xs font-normal text-slate-500">câu cần ôn</span>
                 </div>
-                <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                  Tự động cập nhật sau mỗi lượt làm bài
+                <div className="mt-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                  Bấm để ôn lại ngay →
                 </div>
-              </div>
+              </button>
             }
           />
         </div>
-
-        {(() => {
-          const quizzesWithReports = myQuizzes.filter((q) => (q.open_reports_count ?? 0) > 0);
-          const totalOpenReports = quizzesWithReports.reduce(
-            (sum, q) => sum + (q.open_reports_count ?? 0),
-            0,
-          );
-          if (loading || totalOpenReports === 0) return null;
-
-          return (
-            <div className="flex flex-col justify-between gap-3 rounded-2xl border border-rose-300/80 bg-rose-50/85 px-5 py-4 sm:flex-row sm:items-center dark:border-rose-900/60 dark:bg-rose-950/30">
-              <div className="flex items-start gap-2.5">
-                <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-rose-600 dark:text-rose-400" />
-                <div className="space-y-0.5 text-xs">
-                  <div className="font-extrabold text-rose-900 dark:text-rose-100">
-                    Bạn có {totalOpenReports} báo lỗi câu hỏi chưa xử lý ({quizzesWithReports.length}{' '}
-                    bộ đề)
-                  </div>
-                  <p className="text-rose-700 dark:text-rose-300">
-                    Người học vừa gửi góp ý sửa câu hỏi. Hãy mở trang chỉnh sửa đề để kiểm tra và
-                    đánh dấu đã xử lý.
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                {quizzesWithReports.slice(0, 2).map((q) => (
-                  <Link
-                    key={q.id}
-                    to={`/edit/${q.id}`}
-                    className="inline-flex max-w-[230px] items-center gap-1.5 rounded-xl bg-rose-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-rose-700"
-                  >
-                    <Edit3 className="h-3.5 w-3.5 shrink-0" />
-                    <span className="truncate">
-                      Sửa ngay ({q.open_reports_count}): {q.title}
-                    </span>
-                  </Link>
-                ))}
-                {quizzesWithReports.length > 2 && (
-                  <button
-                    type="button"
-                    onClick={() => setTab('my-quizzes')}
-                    className="rounded-xl border border-rose-300 bg-white px-3 py-2 text-xs font-bold text-rose-700 hover:bg-rose-100 dark:border-rose-800 dark:bg-slate-900 dark:text-rose-300"
-                  >
-                    Xem tất cả →
-                  </button>
-                )}
-              </div>
-            </div>
-          );
-        })()}
 
         {/* Top Resume Banner for In-Progress Drafts */}
         {drafts.length > 0 && (
@@ -1410,7 +1317,7 @@ export const DashboardPage: React.FC = () => {
           </div>
         )}
 
-        {/* Navigation Tabs */}
+        {/* Navigation Tabs (4 Core Tabs) */}
         <div className="flex items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <button
             type="button"
@@ -1433,28 +1340,6 @@ export const DashboardPage: React.FC = () => {
             }`}
           >
             <PlayCircle className="h-3.5 w-3.5" /> Đang làm dở ({drafts.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('history')}
-            className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-4 py-2 text-xs font-bold transition ${
-              tab === 'history'
-                ? 'bg-indigo-600 text-white'
-                : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
-            }`}
-          >
-            <History className="h-3.5 w-3.5" /> Lịch sử làm bài ({attempts.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('mistakes')}
-            className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-4 py-2 text-xs font-bold transition ${
-              tab === 'mistakes'
-                ? 'bg-amber-500 text-white'
-                : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
-            }`}
-          >
-            <Flame className="h-3.5 w-3.5" /> Ngân hàng câu sai ({wrongItems.length})
           </button>
           <button
             type="button"
@@ -1605,23 +1490,50 @@ export const DashboardPage: React.FC = () => {
             )}
           </div>
         ) : tab === 'history' ? (
-          <DashboardHistoryTab
-            attempts={attempts}
-            historyActionError={historyActionError}
-            onDismissError={() => setHistoryActionError('')}
-            confirmClearAllHistory={confirmClearAllHistory}
-            onToggleConfirmClearAll={setConfirmClearAllHistory}
-            clearingAllHistory={clearingAllHistory}
-            onClearAllHistory={() => void handleClearAllHistory()}
-            confirmDeleteAttemptId={confirmDeleteAttemptId}
-            onSelectConfirmDelete={setConfirmDeleteAttemptId}
-            deletingAttemptId={deletingAttemptId}
-            onDeleteAttempt={(a) => void handleDeleteAttempt(a)}
-            onOpenOmrPreview={(a) => void handleOpenOmrPreview(a)}
-            onOpenReview={setReviewAttempt}
-          />
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-xs dark:border-slate-800 dark:bg-slate-900">
+              <button
+                type="button"
+                onClick={() => setTab('stats')}
+                className="inline-flex items-center gap-1.5 font-bold text-indigo-600 hover:underline dark:text-indigo-400"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" /> Quay lại Thống kê chi tiết
+              </button>
+              <span className="font-extrabold text-slate-800 dark:text-slate-100">
+                Lịch sử làm bài ({attempts.length})
+              </span>
+            </div>
+            <DashboardHistoryTab
+              attempts={attempts}
+              historyActionError={historyActionError}
+              onDismissError={() => setHistoryActionError('')}
+              confirmClearAllHistory={confirmClearAllHistory}
+              onToggleConfirmClearAll={setConfirmClearAllHistory}
+              clearingAllHistory={clearingAllHistory}
+              onClearAllHistory={() => void handleClearAllHistory()}
+              confirmDeleteAttemptId={confirmDeleteAttemptId}
+              onSelectConfirmDelete={setConfirmDeleteAttemptId}
+              deletingAttemptId={deletingAttemptId}
+              onDeleteAttempt={(a) => void handleDeleteAttempt(a)}
+              onOpenOmrPreview={(a) => void handleOpenOmrPreview(a)}
+              onOpenReview={setReviewAttempt}
+            />
+          </div>
         ) : tab === 'mistakes' ? (
-          <DashboardMistakesTab
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-xs dark:border-slate-800 dark:bg-slate-900">
+              <button
+                type="button"
+                onClick={() => setTab('stats')}
+                className="inline-flex items-center gap-1.5 font-bold text-indigo-600 hover:underline dark:text-indigo-400"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" /> Quay lại Thống kê chi tiết
+              </button>
+              <span className="font-extrabold text-amber-600 dark:text-amber-400">
+                Ngân hàng câu sai ({wrongItems.length})
+              </span>
+            </div>
+            <DashboardMistakesTab
             wrongItems={wrongItems}
             filteredWrongItems={filteredWrongItems}
             wrongPracticePool={wrongPracticePool}
@@ -1646,6 +1558,7 @@ export const DashboardPage: React.FC = () => {
             revealedShortIds={revealedShortIds}
             onRevealShort={(qId) => setRevealedShortIds((prev) => ({ ...prev, [qId]: true }))}
           />
+          </div>
         ) : tab === 'saved' ? (
           <div className="space-y-4">
             <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-2 dark:border-slate-800 dark:bg-slate-900">

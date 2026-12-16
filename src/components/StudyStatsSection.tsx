@@ -44,27 +44,49 @@ interface StudyOverviewCardsProps {
   stats: StudyOverviewData;
   extraCard?: React.ReactNode;
   className?: string;
+  onAttemptsClick?: () => void;
 }
 
 export const StudyOverviewCards: React.FC<StudyOverviewCardsProps> = ({
   stats,
   extraCard,
   className = '',
+  onAttemptsClick,
 }) => {
   const gridCols = extraCard ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3';
 
   return (
     <div className={`grid gap-4 ${gridCols} ${className}`.trim()}>
-      <div className="min-w-0 rounded-2xl bg-indigo-50/70 p-4 dark:bg-indigo-950/30">
-        <div className="flex items-center gap-2 text-xs font-semibold text-indigo-600 dark:text-indigo-400">
-          <History className="h-4 w-4 shrink-0" /> Tổng lượt làm bài
+      <div
+        role={onAttemptsClick ? 'button' : undefined}
+        tabIndex={onAttemptsClick ? 0 : undefined}
+        onClick={onAttemptsClick}
+        onKeyDown={(e) => {
+          if (onAttemptsClick && (e.key === 'Enter' || e.key === ' ')) {
+            e.preventDefault();
+            onAttemptsClick();
+          }
+        }}
+        className={`min-w-0 rounded-2xl bg-indigo-50/70 p-4 dark:bg-indigo-950/30 ${
+          onAttemptsClick
+            ? 'cursor-pointer transition hover:ring-2 hover:ring-indigo-400/60 dark:hover:ring-indigo-500/50'
+            : ''
+        }`}
+      >
+        <div className="flex items-center justify-between gap-2 text-xs font-semibold text-indigo-600 dark:text-indigo-400">
+          <span className="inline-flex items-center gap-2">
+            <History className="h-4 w-4 shrink-0" /> Tổng lượt làm bài
+          </span>
+          {onAttemptsClick && (
+            <span className="text-[10px] font-bold opacity-80">Xem lịch sử →</span>
+          )}
         </div>
         <div className="mt-1.5 text-2xl font-black text-slate-900 dark:text-white">
           {stats.totalAttempts}
         </div>
         <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-          Thi thử: {stats.examCount} • Ôn tập: {stats.studyCount}
-          {stats.mistakesCount > 0 ? ` • Câu sai: ${stats.mistakesCount}` : ''}
+          Thi thử: {stats.examCount} • Ôn tập: {stats.studyCount} •{' '}
+          {formatTotalStudyTime(stats.totalDurationSec)}
         </div>
       </div>
 
@@ -93,10 +115,7 @@ export const StudyOverviewCards: React.FC<StudyOverviewCardsProps> = ({
           </span>
         </div>
         <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-          Tổng thời gian ôn:{' '}
-          <strong className="text-sky-700 dark:text-sky-300">
-            {formatTotalStudyTime(stats.totalDurationSec)}
-          </strong>
+          {stats.totalCorrect}/{stats.totalQuestions} câu trả lời đúng
         </div>
       </div>
 
