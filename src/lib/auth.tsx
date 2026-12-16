@@ -4,6 +4,16 @@ import { supabase } from './supabase';
 import { syncGuestAttemptsToSupabase } from './guestStorage';
 import type { Profile } from '../types/database';
 
+type UserAuthMetadata = {
+  full_name?: string;
+  name?: string;
+  avatar_url?: string;
+  picture?: string;
+  school?: string;
+  faculty?: string;
+  student_class?: string;
+};
+
 interface AuthContextValue {
   user: User | null;
   session: Session | null;
@@ -32,9 +42,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     async (
       uid: string,
       fallbackName?: string,
-      metadata?: { school?: string; faculty?: string; student_class?: string },
+      metadata?: UserAuthMetadata,
     ) => {
       void syncGuestAttemptsToSupabase(uid);
+      const googleAvatar = metadata?.avatar_url?.trim() || metadata?.picture?.trim() || '';
+      const googleName = metadata?.full_name?.trim() || metadata?.name?.trim() || '';
+
       const { data, error } = await supabase
         .from('profiles')
         .select('*')
@@ -42,18 +55,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         .maybeSingle();
 
       if (!error && data) {
-        setProfile(data as Profile);
+        const existingProfile = data as Profile;
+        if (!existingProfile.avatar_url?.trim() && googleAvatar) {
+          const { data: updated } = await supabase
+            .from('profiles')
+            .update({ avatar_url: googleAvatar })
+            .eq('id', uid)
+            .select('*')
+            .maybeSingle();
+          setProfile((updated as Profile | null) ?? { ...existingProfile, avatar_url: googleAvatar });
+          return;
+        }
+        setProfile(existingProfile);
         return;
       }
 
       if (!data) {
-        const defaultName = fallbackName || 'Thành viên';
+        const defaultName = googleName || fallbackName || 'Thành viên';
         const { data: created } = await supabase
           .from('profiles')
           .upsert(
             {
               id: uid,
               full_name: defaultName,
+              avatar_url: googleAvatar,
               student_class: metadata?.student_class?.trim() || '',
               faculty: metadata?.faculty?.trim() || '',
               school: metadata?.school?.trim() || '',
@@ -73,7 +98,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const refreshProfile = useCallback(async () => {
     if (user) {
-      await loadProfile(user.id, user.email?.split('@')[0]);
+      const meta = user.user_metadata as UserAuthMetadata | undefined;
+      await loadProfile(
+        user.id,
+        meta?.full_name || meta?.name || user.email?.split('@')[0],
+        meta,
+      );
     }
   }, [user, loadProfile]);
 
@@ -85,12 +115,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setSession(data.session);
       setUser(data.session?.user ?? null);
       if (data.session?.user) {
-        const meta = data.session.user.user_metadata as
-          | { full_name?: string; school?: string; faculty?: string; student_class?: string }
-          | undefined;
+        const meta = data.session.user.user_metadata as UserAuthMetadata | undefined;
         loadProfile(
           data.session.user.id,
-          meta?.full_name || data.session.user.email?.split('@')[0],
+          meta?.full_name || meta?.name || data.session.user.email?.split('@')[0],
           meta,
         ).finally(() => {
           if (active) setLoading(false);
@@ -111,12 +139,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setSession(nextSession);
       setUser(nextSession?.user ?? null);
       if (nextSession?.user) {
-        const meta = nextSession.user.user_metadata as
-          | { full_name?: string; school?: string; faculty?: string; student_class?: string }
-          | undefined;
+        const meta = nextSession.user.user_metadata as UserAuthMetadata | undefined;
         loadProfile(
           nextSession.user.id,
-          meta?.full_name || nextSession.user.email?.split('@')[0],
+          meta?.full_name || meta?.name || nextSession.user.email?.split('@')[0],
           meta,
         );
       } else {

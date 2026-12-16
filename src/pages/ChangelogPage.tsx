@@ -30,6 +30,10 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
     entries: [
       {
         tag: 'Tính năng mới',
+        text: 'Đăng nhập / đăng ký nhanh bằng tài khoản Google (OAuth) & tự đồng bộ tên, ảnh đại diện.',
+      },
+      {
+        tag: 'Tính năng mới',
         text: 'Trạng thái Online/Offline & "Hoạt động X phút trước" toàn server kiểu Messenger.',
       },
       {

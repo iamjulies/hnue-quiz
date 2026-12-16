@@ -37,8 +37,35 @@ function translateAuthError(message: string): string {
   if (lower.includes('invalid format') || lower.includes('unable to validate email')) {
     return 'Địa chỉ email không đúng định dạng.';
   }
+  if (lower.includes('provider is not enabled')) {
+    return 'Đăng nhập Google chưa được kích hoạt trên hệ thống. Vui lòng thử lại sau hoặc dùng email.';
+  }
+  if (lower.includes('access_denied')) {
+    return 'Bạn đã hủy hoặc từ chối cấp quyền đăng nhập Google.';
+  }
   return message;
 }
+
+const GoogleIcon: React.FC<{ className?: string }> = ({ className = 'h-4 w-4' }) => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <path
+      fill="#4285F4"
+      d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+    />
+    <path
+      fill="#34A853"
+      d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+    />
+    <path
+      fill="#FBBC05"
+      d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+    />
+    <path
+      fill="#EA4335"
+      d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+    />
+  </svg>
+);
 
 interface AuthPageProps {
   initialMode?: 'login' | 'register' | 'forgot' | 'reset';
@@ -58,8 +85,10 @@ export const AuthPage: React.FC<AuthPageProps> = ({ initialMode = 'login' }) => 
   const [faculty, setFaculty] = useState('');
   const [studentClass, setStudentClass] = useState('');
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const isBusy = loading || googleLoading;
 
   const navigate = useNavigate();
   const location = useLocation();
@@ -155,6 +184,27 @@ export const AuthPage: React.FC<AuthPageProps> = ({ initialMode = 'login' }) => 
     }
   };
 
+  const handleGoogleAuth = async () => {
+    setError('');
+    setNotice('');
+    setGoogleLoading(true);
+    try {
+      const normalizedPath = redirectTo.startsWith('/') ? redirectTo.slice(1) : redirectTo;
+      const oauthRedirectTo = `${window.location.origin}${import.meta.env.BASE_URL}${normalizedPath}`;
+      const { error: oauthErr } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: oauthRedirectTo,
+        },
+      });
+      if (oauthErr) throw oauthErr;
+    } catch (err) {
+      const rawMsg = err instanceof Error ? err.message : 'Không thể kết nối đăng nhập Google.';
+      setError(translateAuthError(rawMsg));
+      setGoogleLoading(false);
+    }
+  };
+
   return (
     <div className="mx-auto flex min-h-[calc(100vh-140px)] max-w-md items-center px-4 py-10">
       <div className="w-full rounded-3xl border border-slate-200 bg-white p-7 shadow-xl shadow-slate-200/40 dark:border-slate-800 dark:bg-slate-900 dark:shadow-none">
@@ -232,6 +282,28 @@ export const AuthPage: React.FC<AuthPageProps> = ({ initialMode = 'login' }) => 
           <div className="mb-4 flex items-start gap-2 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
             <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
             <span>{notice}</span>
+          </div>
+        )}
+
+        {(mode === 'login' || mode === 'register') && (
+          <div className="mb-4">
+            <button
+              type="button"
+              onClick={handleGoogleAuth}
+              disabled={isBusy}
+              className="flex w-full items-center justify-center gap-2.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:hover:bg-slate-800/80 love:border-pink-200 love:bg-white love:text-rose-950 love:hover:bg-pink-50/70"
+            >
+              <GoogleIcon className="h-4 w-4 shrink-0" />
+              <span>{googleLoading ? 'Đang chuyển hướng tới Google...' : 'Tiếp tục với Google'}</span>
+            </button>
+
+            <div className="relative my-4 flex items-center">
+              <div className="flex-1 border-t border-slate-200 dark:border-slate-800 love:border-pink-200/80" />
+              <span className="px-3 text-xs font-medium text-slate-400 dark:text-slate-500 love:text-rose-400">
+                Hoặc
+              </span>
+              <div className="flex-1 border-t border-slate-200 dark:border-slate-800 love:border-pink-200/80" />
+            </div>
           </div>
         )}
 
@@ -398,7 +470,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ initialMode = 'login' }) => 
 
           <button
             type="submit"
-            disabled={loading}
+            disabled={isBusy}
             className="w-full rounded-xl bg-indigo-600 py-2.5 text-sm font-bold text-white shadow-md shadow-indigo-500/20 transition hover:bg-indigo-700 disabled:opacity-60"
           >
             {loading
