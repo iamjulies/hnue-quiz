@@ -3,8 +3,28 @@ import { Award, Check, Loader2, Lock } from 'lucide-react';
 import {
   BADGE_CATEGORY_TABS,
   type BadgeCategory,
+  type BadgeRarity,
   type UserBadgeItem,
 } from '../../lib/badges';
+
+const RARITY_META: Record<BadgeRarity, { label: string; cls: string }> = {
+  common: {
+    label: 'Phổ thông',
+    cls: 'border-slate-200 bg-slate-100 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300',
+  },
+  rare: {
+    label: 'Hiếm',
+    cls: 'border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-800/70 dark:bg-sky-950/60 dark:text-sky-300',
+  },
+  epic: {
+    label: 'Sử thi',
+    cls: 'border-purple-200 bg-purple-50 text-purple-700 dark:border-purple-800/70 dark:bg-purple-950/60 dark:text-purple-300',
+  },
+  secret: {
+    label: 'Bí ẩn',
+    cls: 'border-fuchsia-200 bg-fuchsia-50 text-fuchsia-700 dark:border-fuchsia-800/70 dark:bg-fuchsia-950/60 dark:text-fuchsia-300',
+  },
+};
 
 interface BadgesSectionProps {
   badges: UserBadgeItem[];
@@ -25,8 +45,9 @@ export const BadgesSection: React.FC<BadgesSectionProps> = ({
   const unlockedCount = badges.filter((b) => b.unlocked).length;
 
   const visibleBadges = useMemo(() => {
-    if (categoryFilter === 'all') return badges;
-    return badges.filter((b) => b.category === categoryFilter);
+    const filtered =
+      categoryFilter === 'all' ? badges : badges.filter((b) => b.category === categoryFilter);
+    return [...filtered].sort((a, b) => Number(b.unlocked) - Number(a.unlocked));
   }, [badges, categoryFilter]);
 
   return (
@@ -72,6 +93,8 @@ export const BadgesSection: React.FC<BadgesSectionProps> = ({
         {visibleBadges.map((badge) => {
           const isEquipped = equippedBadgeId === badge.id;
           const isBusy = equippingBadgeId === badge.id;
+          const isHiddenSecret = Boolean(badge.isSecret && !badge.unlocked);
+          const rarity = RARITY_META[badge.rarity ?? 'common'];
           return (
             <div
               key={badge.id}
@@ -80,7 +103,7 @@ export const BadgesSection: React.FC<BadgesSectionProps> = ({
                   ? `${badge.accentCls} ${
                       isEquipped ? 'ring-2 ring-indigo-500 ring-offset-1 dark:ring-offset-slate-900' : ''
                     } shadow-xs`
-                  : 'border-slate-200 bg-slate-50/70 opacity-70 dark:border-slate-800 dark:bg-slate-950/60'
+                  : 'border-slate-200 bg-slate-50/70 opacity-75 dark:border-slate-800 dark:bg-slate-950/60'
               }`}
             >
               <div className="flex items-start gap-3">
@@ -91,17 +114,26 @@ export const BadgesSection: React.FC<BadgesSectionProps> = ({
                       : 'bg-slate-200/70 grayscale dark:bg-slate-800'
                   }`}
                 >
-                  {badge.emoji}
+                  {isHiddenSecret ? '❓' : badge.emoji}
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-1">
                     <span className="truncate text-xs font-extrabold text-slate-900 dark:text-white">
-                      {badge.title}
+                      {isHiddenSecret ? 'Huy hiệu bí ẩn' : badge.title}
                     </span>
                     {!badge.unlocked && <Lock className="h-3 w-3 shrink-0 text-slate-400" />}
                   </div>
-                  <p className="mt-0.5 text-[11px] leading-snug text-slate-500 dark:text-slate-400">
-                    {badge.description}
+                  <div className="mt-1">
+                    <span
+                      className={`inline-block rounded-full border px-1.5 py-0.2 text-[9px] font-bold ${rarity.cls}`}
+                    >
+                      {rarity.label}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-[11px] leading-snug text-slate-500 dark:text-slate-400">
+                    {isHiddenSecret
+                      ? 'Tiếp tục luyện đề theo nhiều cách khác nhau để mở khóa...'
+                      : badge.description}
                   </p>
                 </div>
               </div>
@@ -114,9 +146,15 @@ export const BadgesSection: React.FC<BadgesSectionProps> = ({
                         badge.unlocked ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'
                       }
                     >
-                      {badge.unlocked ? 'Đã mở khóa' : badge.progressLabel}
+                      {badge.unlocked
+                        ? 'Đã mở khóa'
+                        : isHiddenSecret
+                          ? '??? — Tiếp tục ôn thi để khám phá'
+                          : badge.progressLabel}
                     </span>
-                    <span className="text-slate-400">{badge.progressPct}%</span>
+                    {!isHiddenSecret && (
+                      <span className="text-slate-400">{badge.progressPct}%</span>
+                    )}
                   </div>
                   <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-800">
                     <div
