@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Loader2, UserCheck, UserPlus, Users, X } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
+import { usePresence } from '../lib/presence';
 import { invalidateCache } from '../lib/cache';
 import { formatProfileAffiliation } from '../lib/profile';
 import type { Profile } from '../types/database';
@@ -10,7 +11,7 @@ import { UserAvatar } from './UserAvatar';
 
 type FollowMember = Pick<
   Profile,
-  'id' | 'full_name' | 'avatar_url' | 'school' | 'faculty' | 'student_class'
+  'id' | 'full_name' | 'avatar_url' | 'school' | 'faculty' | 'student_class' | 'show_active_status'
 >;
 
 interface FollowListModalProps {
@@ -35,6 +36,7 @@ export const FollowListModal: React.FC<FollowListModalProps> = ({
   onTargetFollowChange,
 }) => {
   const { user } = useAuth();
+  const { isUserOnline } = usePresence();
   const [activeTab, setActiveTab] = useState<'followers' | 'following'>(initialTab);
   const [followers, setFollowers] = useState<FollowMember[]>([]);
   const [following, setFollowing] = useState<FollowMember[]>([]);
@@ -72,14 +74,14 @@ export const FollowListModal: React.FC<FollowListModalProps> = ({
         supabase
           .from('user_follows')
           .select(
-            'created_at, profile:profiles!user_follows_follower_id_fkey(id, full_name, avatar_url, school, faculty, student_class)',
+            'created_at, profile:profiles!user_follows_follower_id_fkey(id, full_name, avatar_url, school, faculty, student_class, show_active_status)',
           )
           .eq('following_id', userId)
           .order('created_at', { ascending: false }),
         supabase
           .from('user_follows')
           .select(
-            'created_at, profile:profiles!user_follows_following_id_fkey(id, full_name, avatar_url, school, faculty, student_class)',
+            'created_at, profile:profiles!user_follows_following_id_fkey(id, full_name, avatar_url, school, faculty, student_class, show_active_status)',
           )
           .eq('follower_id', userId)
           .order('created_at', { ascending: false }),
@@ -284,7 +286,12 @@ export const FollowListModal: React.FC<FollowListModalProps> = ({
                       onClick={onClose}
                       className="flex min-w-0 flex-1 items-center gap-3"
                     >
-                      <UserAvatar src={member.avatar_url} name={displayName} size="md" />
+                      <UserAvatar
+                        src={member.avatar_url}
+                        name={displayName}
+                        size="md"
+                        isOnline={isUserOnline(member.id, member.show_active_status)}
+                      />
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
                           <span className="truncate text-sm font-bold text-slate-900 dark:text-white">

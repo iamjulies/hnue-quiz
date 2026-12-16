@@ -3,6 +3,7 @@ import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate 
 import { AlertTriangle, ArrowUp, Home, Loader2, RotateCcw } from 'lucide-react';
 import { ThemeProvider } from './lib/theme';
 import { AuthProvider, useAuth } from './lib/auth';
+import { PresenceProvider } from './lib/presence';
 import { QuizSessionProvider, useQuizSession } from './lib/quizSession';
 import { setPageMeta } from './lib/pageMeta';
 import { routeLoaders, scheduleBackgroundPrefetch } from './lib/routePrefetch';
@@ -302,13 +303,15 @@ function AppShell() {
 export function App() {
   return (
     <AuthProvider>
-      <ThemeProvider>
-        <QuizSessionProvider>
-          <BrowserRouter basename={import.meta.env.BASE_URL}>
-            <AppShell />
-          </BrowserRouter>
-        </QuizSessionProvider>
-      </ThemeProvider>
+      <PresenceProvider>
+        <ThemeProvider>
+          <QuizSessionProvider>
+            <BrowserRouter basename={import.meta.env.BASE_URL}>
+              <AppShell />
+            </BrowserRouter>
+          </QuizSessionProvider>
+        </ThemeProvider>
+      </PresenceProvider>
     </AuthProvider>
   );
 }

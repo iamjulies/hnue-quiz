@@ -143,6 +143,8 @@ interface UserAvatarProps {
   size?: 'xs' | 'sm' | 'md' | 'lg';
   className?: string;
   rankFrame?: AvatarRankFrame;
+  isOnline?: boolean;
+  offlineBadge?: string | null;
 }
 
 const SIZE_CLASSES: Record<'xs' | 'sm' | 'md' | 'lg', string> = {
@@ -173,6 +175,8 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
   size = 'sm',
   className = '',
   rankFrame = null,
+  isOnline = false,
+  offlineBadge = null,
 }) => {
   const [imgFailed, setImgFailed] = useState(false);
   const cleanSrc = src?.trim() || '';
@@ -200,7 +204,18 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
       </div>
     );
 
-  if (!frame) return avatarNode;
+  const showOfflineBadge = !isOnline && Boolean(offlineBadge);
+
+  if (!frame && !isOnline && !showOfflineBadge) return avatarNode;
+
+  const onlineDotSize =
+    size === 'lg'
+      ? 'h-3.5 w-3.5'
+      : size === 'md'
+        ? 'h-2.5 w-2.5'
+        : size === 'sm'
+          ? 'h-2 w-2'
+          : 'h-1.5 w-1.5';
 
   return (
     <span className="relative inline-flex shrink-0">
@@ -213,6 +228,20 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
           }`}
         >
           <Crown className={size === 'lg' ? 'h-3 w-3' : 'h-2.5 w-2.5'} />
+        </span>
+      )}
+      {isOnline && (
+        <span
+          title="Đang hoạt động"
+          className={`pointer-events-none absolute right-0 bottom-0 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-slate-900 ${onlineDotSize}`}
+        />
+      )}
+      {showOfflineBadge && (
+        <span
+          title={`Hoạt động ${offlineBadge} trước`}
+          className="pointer-events-none absolute -right-1 -bottom-0.5 rounded-full bg-emerald-50 px-1 py-0 text-[8px] leading-tight font-extrabold text-emerald-700 ring-1 ring-white dark:bg-slate-800 dark:text-emerald-400 dark:ring-slate-900"
+        >
+          {offlineBadge}
         </span>
       )}
     </span>

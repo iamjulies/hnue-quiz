@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
+import { formatPresenceLabel, usePresence } from '../lib/presence';
 import { fetchBookmarkIds } from '../lib/bookmarks';
 import { COURSES_CACHE_KEY, fetchAllCourses, filterVisibleCourses } from '../lib/courses';
 import { getCourseColor } from '../lib/courseColors';
@@ -45,6 +46,8 @@ interface FriendProfileSummary {
   full_name: string;
   avatar_url: string;
   study_note_code?: number | null;
+  last_seen_at?: string | null;
+  show_active_status?: boolean;
 }
 
 interface QuizMiniMeta {
@@ -127,6 +130,7 @@ function formatShortTime(iso: string): string {
 
 export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFocus }) => {
   const { user, profile, refreshProfile } = useAuth();
+  const { canSeePresence, isUserOnline } = usePresence();
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const presetMessages = usePresetMessages();
@@ -471,7 +475,7 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
 
         const { data: profs } = await supabase
           .from('profiles')
-          .select('id, full_name, avatar_url, study_note_code')
+          .select('id, full_name, avatar_url, study_note_code, last_seen_at, show_active_status')
           .in('id', mutualIds);
         if (!active) return;
         const list = ((profs as Profile[]) ?? []).map((p) => ({
@@ -479,6 +483,8 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
           full_name: p.full_name || 'Thành viên',
           avatar_url: p.avatar_url || '',
           study_note_code: p.study_note_code ?? null,
+          last_seen_at: p.last_seen_at ?? null,
+          show_active_status: p.show_active_status !== false,
         }));
         setFriends(list);
         setLoadingFriends(false);
@@ -967,6 +973,12 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                 {/* Friends' IG Notes */}
                 {friends.map((f) => {
                   const note = STUDY_NOTES.find((n) => n.code === f.study_note_code);
+                  const online = isUserOnline(f.id, f.show_active_status);
+                  const presence = formatPresenceLabel(
+                    online,
+                    f.last_seen_at,
+                    canSeePresence && f.show_active_status !== false,
+                  );
                   return (
                     <button
                       key={`note-${f.id}`}
@@ -979,7 +991,13 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                           {note.short}
                         </span>
                       )}
-                      <UserAvatar src={f.avatar_url} name={f.full_name} size="sm" />
+                      <UserAvatar
+                        src={f.avatar_url}
+                        name={f.full_name}
+                        size="sm"
+                        isOnline={online}
+                        offlineBadge={presence?.shortBadge ?? null}
+                      />
                       <span className="max-w-[54px] truncate text-[10px] font-medium text-slate-600 dark:text-slate-300">
                         {f.full_name.split(' ').slice(-1)[0]}
                       </span>
@@ -1055,6 +1073,13 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                       )}`
                     : 'Chưa có tin nhắn • Bắt đầu ngay';
 
+                  const online = isUserOnline(friend.id, friend.show_active_status);
+                  const presence = formatPresenceLabel(
+                    online,
+                    friend.last_seen_at,
+                    canSeePresence && friend.show_active_status !== false,
+                  );
+
                   return (
                     <button
                       key={friend.id}
@@ -1067,7 +1092,13 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                       }`}
                     >
                       <div className="relative shrink-0">
-                        <UserAvatar src={friend.avatar_url} name={friend.full_name} size="sm" />
+                        <UserAvatar
+                          src={friend.avatar_url}
+                          name={friend.full_name}
+                          size="sm"
+                          isOnline={online}
+                          offlineBadge={presence?.shortBadge ?? null}
+                        />
                         {unread > 0 && (
                           <span className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-rose-500 dark:border-slate-900" />
                         )}
@@ -1134,28 +1165,57 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                     >
                       <ArrowLeft className="h-4 w-4" />
                     </button>
-                    <UserAvatar
-                      src={activeConversation.friend.avatar_url}
-                      name={activeConversation.friend.full_name}
-                      size="sm"
-                    />
-                    <div className="min-w-0">
-                      <Link
-                        to={`/user/${activeConversation.friend.id}`}
-                        onClick={() => setOpen(false)}
-                        className="block truncate text-xs font-extrabold text-slate-900 hover:text-indigo-600 hover:underline dark:text-white love:hover:text-pink-600"
-                      >
-                        {activeConversation.friend.full_name}
-                      </Link>
-                      <div className="flex items-center gap-1.5 text-[10px] text-slate-400">
-                        <span>Bạn bè theo dõi chéo</span>
-                        {activeConversation.streak >= 1 && (
-                          <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-50 px-1.5 py-0.2 font-extrabold text-amber-600 dark:bg-amber-950/60 dark:text-amber-300">
-                            <Flame className="h-2.5 w-2.5" /> {activeConversation.streak} ngày
-                          </span>
-                        )}
-                      </div>
-                    </div>
+                    {(() => {
+                      const online = isUserOnline(
+                        activeConversation.friend.id,
+                        activeConversation.friend.show_active_status,
+                      );
+                      const presence = formatPresenceLabel(
+                        online,
+                        activeConversation.friend.last_seen_at,
+                        canSeePresence && activeConversation.friend.show_active_status !== false,
+                      );
+                      return (
+                        <>
+                          <UserAvatar
+                            src={activeConversation.friend.avatar_url}
+                            name={activeConversation.friend.full_name}
+                            size="sm"
+                            isOnline={online}
+                            offlineBadge={presence?.shortBadge ?? null}
+                          />
+                          <div className="min-w-0">
+                            <Link
+                              to={`/user/${activeConversation.friend.id}`}
+                              onClick={() => setOpen(false)}
+                              className="block truncate text-xs font-extrabold text-slate-900 hover:text-indigo-600 hover:underline dark:text-white love:hover:text-pink-600"
+                            >
+                              {activeConversation.friend.full_name}
+                            </Link>
+                            <div className="flex items-center gap-1.5 text-[10px] text-slate-400">
+                              {presence ? (
+                                <span
+                                  className={
+                                    presence.isOnline
+                                      ? 'font-bold text-emerald-600 dark:text-emerald-400'
+                                      : 'font-medium text-slate-500 dark:text-slate-400'
+                                  }
+                                >
+                                  {presence.text}
+                                </span>
+                              ) : (
+                                <span>Bạn bè theo dõi chéo</span>
+                              )}
+                              {activeConversation.streak >= 1 && (
+                                <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-50 px-1.5 py-0.2 font-extrabold text-amber-600 dark:bg-amber-950/60 dark:text-amber-300">
+                                  <Flame className="h-2.5 w-2.5" /> {activeConversation.streak} ngày
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </>
+                      );
+                    })()}
                   </div>
 
                   <button

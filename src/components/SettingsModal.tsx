@@ -93,6 +93,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
   const [pushPermission, setPushPermission] = useState<NotificationPermission | 'unsupported'>(() =>
     getBrowserNotificationPermission(),
   );
+  const [showActiveStatus, setShowActiveStatus] = useState<boolean>(
+    () => profile?.show_active_status !== false,
+  );
 
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const dragOriginRef = useRef<{
@@ -126,6 +129,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
       setPushPermission(perm);
       setNotifySound(isNotifySoundEnabled());
       setPushEnabled(isBrowserPushEnabled() && perm === 'granted');
+      setShowActiveStatus(profile?.show_active_status !== false);
     } else {
       closeCropper();
     }
@@ -282,6 +286,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
               student_class: studentClass.trim(),
               bio: bio.trim(),
               avatar_url: avatarUrl.trim(),
+              show_active_status: showActiveStatus,
             },
             { onConflict: 'id' },
           );
@@ -731,6 +736,43 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
                 />
               </button>
             </div>
+
+            {user && (
+              <div className="flex items-center justify-between gap-3 border-t border-slate-200/70 pt-2.5 dark:border-slate-800">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300">
+                    <span className="inline-block h-2.5 w-2.5 rounded-full bg-emerald-500" />
+                    <span>Hiển thị trạng thái hoạt động</span>
+                  </div>
+                  <p className="mt-0.5 text-[11px] text-slate-400">
+                    Nếu tắt, bạn cũng sẽ không thấy trạng thái hoạt động của người khác.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={showActiveStatus}
+                  onClick={async () => {
+                    const next = !showActiveStatus;
+                    setShowActiveStatus(next);
+                    await supabase
+                      .from('profiles')
+                      .update({ show_active_status: next })
+                      .eq('id', user.id);
+                    await refreshProfile();
+                  }}
+                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                    showActiveStatus ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-700'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${
+                      showActiveStatus ? 'translate-x-6' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="space-y-2.5 rounded-xl border border-indigo-200/70 bg-indigo-50/50 p-4 dark:border-indigo-900/50 dark:bg-indigo-950/20">

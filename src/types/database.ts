@@ -23,6 +23,8 @@ export interface Profile {
   weekly_goal?: number | null;
   streak_freeze_dates?: string[] | null;
   study_note_code?: number | null;
+  last_seen_at?: string | null;
+  show_active_status?: boolean;
   created_at: string;
 }
 

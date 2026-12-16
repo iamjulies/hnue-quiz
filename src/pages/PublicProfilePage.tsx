@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
+import { formatPresenceLabel, usePresence } from '../lib/presence';
 import { invalidateCache } from '../lib/cache';
 import { getCourseColor } from '../lib/courseColors';
 import { formatProfileAffiliation } from '../lib/profile';
@@ -61,6 +62,7 @@ interface FriendStatsRpcResponse {
 export const PublicProfilePage: React.FC = () => {
   const { userId } = useParams();
   const { user } = useAuth();
+  const { canSeePresence, isUserOnline } = usePresence();
   const rewards = useLeaderboardRewards(Boolean(userId));
   const profileRankReward = userId ? rewards?.rewardsByUser[userId] ?? null : null;
   const location = useLocation();
@@ -303,18 +305,53 @@ export const PublicProfilePage: React.FC = () => {
       <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs sm:p-8 dark:border-slate-800 dark:bg-slate-900">
         <div className="flex flex-col justify-between gap-5 md:flex-row md:items-center">
           <div className="flex items-start gap-4">
-            <UserAvatar
-              src={profile.avatar_url}
-              name={displayName}
-              size="lg"
-              rankFrame={profileRankReward?.frame ?? null}
-              className="shadow-lg shadow-indigo-500/20"
-            />
+            {(() => {
+              const online = isUserOnline(profile.id, profile.show_active_status);
+              const presence = formatPresenceLabel(
+                online,
+                profile.last_seen_at,
+                canSeePresence && profile.show_active_status !== false,
+              );
+              return (
+                <UserAvatar
+                  src={profile.avatar_url}
+                  name={displayName}
+                  size="lg"
+                  rankFrame={profileRankReward?.frame ?? null}
+                  isOnline={online}
+                  offlineBadge={presence?.shortBadge ?? null}
+                  className="shadow-lg shadow-indigo-500/20"
+                />
+              );
+            })()}
             <div className="min-w-0 space-y-1.5">
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-xl font-extrabold text-slate-900 sm:text-2xl dark:text-white">
                   {displayName}
                 </h1>
+                {(() => {
+                  const online = isUserOnline(profile.id, profile.show_active_status);
+                  const presence = formatPresenceLabel(
+                    online,
+                    profile.last_seen_at,
+                    canSeePresence && profile.show_active_status !== false,
+                  );
+                  if (!presence) return null;
+                  return (
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                        presence.isOnline
+                          ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'
+                          : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
+                      }`}
+                    >
+                      {presence.isOnline && (
+                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                      )}
+                      {presence.text}
+                    </span>
+                  );
+                })()}
                 <EquippedBadgePill badgeId={profile.equipped_badge_id} />
                 {profileRankReward?.titleBadge && (
                   <span className="inline-flex items-center rounded-full border border-amber-300/80 bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-800 dark:border-amber-700/70 dark:bg-amber-950/60 dark:text-amber-300">

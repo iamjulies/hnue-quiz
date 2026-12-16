@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
+import { usePresence } from '../lib/presence';
 import { getCached, loadSWR } from '../lib/cache';
 import { COURSES_CACHE_KEY, fetchAllCourses, filterVisibleCourses } from '../lib/courses';
 import { getCourseColor } from '../lib/courseColors';
@@ -288,6 +289,7 @@ function buildCreatorLeaderboard(
 
 export const LeaderboardPage: React.FC = () => {
   const { user } = useAuth();
+  const { isUserOnline } = usePresence();
   const initialCoursesCache = getCached<Course[]>(COURSES_CACHE_KEY);
   const initialDataCache = getCached<LeaderboardPayload>(LEADERBOARD_CACHE_KEY);
 
@@ -397,7 +399,9 @@ export const LeaderboardPage: React.FC = () => {
         if (uniqueProfileIds.length > 0) {
           const { data: profilesData } = await supabase
             .from('profiles')
-            .select('id, full_name, student_class, faculty, school, avatar_url, equipped_badge_id')
+            .select(
+              'id, full_name, student_class, faculty, school, avatar_url, equipped_badge_id, last_seen_at, show_active_status',
+            )
             .in('id', uniqueProfileIds);
           if (profilesData) {
             profileMap = new Map((profilesData as Profile[]).map((p) => [p.id, p]));
@@ -744,6 +748,7 @@ export const LeaderboardPage: React.FC = () => {
                       name={champName}
                       size="md"
                       rankFrame="gold"
+                      isOnline={isUserOnline(champ.userId, champ.profile?.show_active_status)}
                     />
                     <div className="min-w-0">
                       <div className="text-[11px] font-bold text-amber-700 dark:text-amber-300 love:text-pink-600">
@@ -1244,6 +1249,7 @@ export const LeaderboardPage: React.FC = () => {
                                 name={name}
                                 size="sm"
                                 rankFrame={reward?.frame ?? null}
+                                isOnline={isUserOnline(row.id, row.profile?.show_active_status)}
                               />
                               <span>{name}</span>
                               {reward?.titleBadge && (
