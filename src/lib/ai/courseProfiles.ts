@@ -1,4 +1,4 @@
-import type { Difficulty, QuizFormat, QuizLanguage } from '../../types/database';
+import type { Difficulty, QuizFormat, QuizLanguage, QuizPurpose } from '../../types/database';
 
 export interface AttachedBinaryFile {
   name?: string;
@@ -120,7 +120,7 @@ export const ENGLISH_FOCUS_OPTIONS: Array<{
 
 export type TrueFalseSubItemOption = 'auto_4_10' | 4 | 5 | 6 | 7 | 8 | 9 | 10;
 
-export type QuizPurpose = 'exam' | 'learn_new';
+export type { QuizPurpose };
 
 export const QUIZ_PURPOSE_OPTIONS: Array<{
   value: QuizPurpose;

@@ -52,7 +52,7 @@ import {
   type UserQuizProgress,
 } from '../lib/userQuizProgress';
 import { normalizeVietnamese } from '../lib/vietnamese';
-import type { Course, Difficulty, QuestionType, Quiz, QuizLanguage } from '../types/database';
+import type { Course, Difficulty, QuestionType, Quiz, QuizLanguage, QuizPurpose } from '../types/database';
 import { CourseCard } from '../components/CourseCard';
 import { GuestNoticeBanner } from '../components/GuestNoticeBanner';
 import { QuizCard, QuizCardSkeleton, type QuizCardItem } from '../components/QuizCard';
@@ -105,6 +105,7 @@ export const CoursesPage: React.FC = () => {
   );
   const [selectedDifficulty, setSelectedDifficulty] = useState<'all' | Difficulty>('all');
   const [languageFilter, setLanguageFilter] = useState<'all' | QuizLanguage>('all');
+  const [purposeFilter, setPurposeFilter] = useState<'all' | QuizPurpose>('all');
   const [completionFilter, setCompletionFilter] = useState<'all' | 'todo' | 'done' | 'improve'>('all');
   const [formatFilter, setFormatFilter] = useState<'all' | 'tf' | 'short' | 'full_3'>('all');
   const [query, setQuery] = useState(searchParams.get('q') || '');
@@ -335,6 +336,9 @@ export const CoursesPage: React.FC = () => {
       if (languageFilter !== 'all' && (quiz.language || 'vi') !== languageFilter) {
         return false;
       }
+      if (purposeFilter !== 'all' && (quiz.purpose || 'exam') !== purposeFilter) {
+        return false;
+      }
       const prog = progressByQuiz[quiz.id];
       const hasDone = Boolean(prog?.userAttempts);
       if (completionFilter === 'done' && !hasDone) return false;
@@ -362,6 +366,7 @@ export const CoursesPage: React.FC = () => {
     selectedCourseId,
     selectedDifficulty,
     languageFilter,
+    purposeFilter,
     completionFilter,
     formatFilter,
     progressByQuiz,
@@ -385,6 +390,7 @@ export const CoursesPage: React.FC = () => {
     (selectedCourseId !== 'all' ? 1 : 0) +
     (selectedDifficulty !== 'all' ? 1 : 0) +
     (languageFilter !== 'all' ? 1 : 0) +
+    (purposeFilter !== 'all' ? 1 : 0) +
     (completionFilter !== 'all' ? 1 : 0) +
     (formatFilter !== 'all' ? 1 : 0) +
     (onlyBookmarked ? 1 : 0) +
@@ -396,6 +402,7 @@ export const CoursesPage: React.FC = () => {
     setSelectedCourseId('all');
     setSelectedDifficulty('all');
     setLanguageFilter('all');
+    setPurposeFilter('all');
     setCompletionFilter('all');
     setFormatFilter('all');
     setOnlyBookmarked(false);
@@ -965,6 +972,36 @@ export const CoursesPage: React.FC = () => {
               );
             })}
           </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+              Mục đích:
+            </span>
+            {(
+              [
+                { value: 'all' as const, label: 'Tất cả' },
+                { value: 'learn_new' as const, label: '🌱 Học bài mới' },
+                { value: 'exam' as const, label: '📝 Kiểm tra' },
+              ] as const
+            ).map((opt) => {
+              const active = purposeFilter === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => setPurposeFilter(opt.value)}
+                  className={`rounded-xl border px-2.5 py-1 text-xs font-bold transition ${
+                    active
+                      ? opt.value === 'learn_new'
+                        ? 'border-emerald-500 bg-emerald-600 text-white shadow-xs'
+                        : 'border-indigo-500 bg-indigo-600 text-white shadow-xs love:border-pink-500 love:bg-pink-500'
+                      : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {showFilters && (
@@ -1139,6 +1176,16 @@ export const CoursesPage: React.FC = () => {
                 className="inline-flex items-center gap-1 rounded-lg bg-sky-50 px-2 py-0.5 font-semibold text-sky-700 hover:bg-sky-100 dark:bg-sky-950/50 dark:text-sky-300"
               >
                 {languageFilter === 'en' ? '🇬🇧 Tiếng Anh' : '🇻🇳 Tiếng Việt'}
+                <X className="h-3 w-3" />
+              </button>
+            )}
+            {purposeFilter !== 'all' && (
+              <button
+                type="button"
+                onClick={() => setPurposeFilter('all')}
+                className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:text-emerald-300"
+              >
+                {purposeFilter === 'learn_new' ? '🌱 Học bài mới' : '📝 Kiểm tra'}
                 <X className="h-3 w-3" />
               </button>
             )}

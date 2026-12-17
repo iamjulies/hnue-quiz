@@ -676,6 +676,7 @@ export const CreateQuizPage: React.FC = () => {
         setIsQuizDifficultyManualOverride(true);
         setIsArchived(Boolean(q.is_archived));
         setQuizLanguage(q.language === 'en' ? 'en' : 'vi');
+        setQuizPurpose(q.purpose === 'learn_new' ? 'learn_new' : 'exam');
         setTimeLimit(q.time_limit_minutes);
         setShuffleQuestions(q.shuffle_questions);
         setShuffleOptions(q.shuffle_options);
@@ -1537,6 +1538,7 @@ export const CreateQuizPage: React.FC = () => {
             visibility: effectiveVisibility,
             difficulty: quizDifficulty,
             language: quizLanguage,
+            purpose: quizPurpose,
             is_archived: isArchived,
             time_limit_minutes: timeLimit,
             shuffle_questions: shuffleQuestions,
@@ -1563,6 +1565,7 @@ export const CreateQuizPage: React.FC = () => {
             visibility: effectiveVisibility,
             difficulty: quizDifficulty,
             language: quizLanguage,
+            purpose: quizPurpose,
             is_archived: isArchived,
             share_code: makeShareCode(),
             time_limit_minutes: timeLimit,
@@ -2116,6 +2119,43 @@ export const CreateQuizPage: React.FC = () => {
                       active
                         ? opt.value === 'en'
                           ? 'border-sky-500 bg-sky-600 text-white shadow-xs'
+                          : 'border-indigo-500 bg-indigo-600 text-white shadow-xs love:border-pink-500 love:bg-pink-500'
+                        : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="mt-3 flex flex-col gap-2 border-t border-slate-100 pt-3 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                Mục đích bộ đề:
+              </span>
+              <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                (Đồng bộ với AI • Học bài mới tự tắt đảo câu &amp; đáp án)
+              </span>
+            </div>
+            <div className="grid w-full grid-cols-2 gap-2 sm:w-auto sm:min-w-[260px]">
+              {(
+                [
+                  { value: 'exam' as const, label: '📝 Kiểm tra' },
+                  { value: 'learn_new' as const, label: '🌱 Học bài mới' },
+                ] as const
+              ).map((opt) => {
+                const active = quizPurpose === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => handleChangeQuizPurpose(opt.value)}
+                    className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                      active
+                        ? opt.value === 'learn_new'
+                          ? 'border-emerald-500 bg-emerald-600 text-white shadow-xs'
                           : 'border-indigo-500 bg-indigo-600 text-white shadow-xs love:border-pink-500 love:bg-pink-500'
                         : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300 dark:hover:bg-slate-800'
                     }`}

@@ -470,6 +470,15 @@ export const DashboardMyQuizzesTab: React.FC<DashboardMyQuizzesTabProps> = ({
                       Mã: {q.share_code}
                     </span>
                     <QuizDifficultyBadge difficulty={q.difficulty} compact />
+                    <span
+                      className={`rounded border px-1.5 py-0.5 text-[10px] font-bold ${
+                        q.purpose === 'learn_new'
+                          ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/60 dark:text-emerald-300'
+                          : 'border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300'
+                      }`}
+                    >
+                      {q.purpose === 'learn_new' ? '🌱 Học bài mới' : '📝 Kiểm tra'}
+                    </span>
                     {q.language === 'en' && (
                       <span
                         title="Bộ đề Tiếng Anh học thuật"
@@ -633,6 +642,15 @@ export const DashboardMyQuizzesTab: React.FC<DashboardMyQuizzesTabProps> = ({
                           {q.share_code}
                         </span>
                         <QuizDifficultyBadge difficulty={q.difficulty} compact />
+                        <span
+                          className={`rounded border px-1.5 py-0.5 text-[10px] font-bold ${
+                            q.purpose === 'learn_new'
+                              ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/60 dark:text-emerald-300'
+                              : 'border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300'
+                          }`}
+                        >
+                          {q.purpose === 'learn_new' ? '🌱 Học bài mới' : '📝 Kiểm tra'}
+                        </span>
                         {q.language === 'en' && (
                           <span
                             title="Bộ đề Tiếng Anh học thuật"
