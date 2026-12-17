@@ -199,7 +199,7 @@ export const QuizIntroView: React.FC<QuizIntroViewProps> = ({
                   title="Bộ đề Tiếng Anh học thuật (hệ K / EMI)"
                   className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-xs font-bold text-sky-700 dark:border-sky-800/70 dark:bg-sky-950/60 dark:text-sky-300"
                 >
-                  🇬🇧 EN • Tiếng Anh
+                  🌐 EN • Tiếng Anh
                 </span>
               )}
               <QuizArchivedBadge isArchived={quiz.is_archived} />

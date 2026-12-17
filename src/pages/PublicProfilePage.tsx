@@ -566,7 +566,7 @@ export const PublicProfilePage: React.FC = () => {
             {displayName} chưa chia sẻ bộ đề công khai nào.
           </div>
         ) : (
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {quizzes.map((quiz) => {
               const isFeatured = Boolean(quiz.is_author_featured && !quiz.is_archived);
               return (

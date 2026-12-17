@@ -800,13 +800,13 @@ export const HomePage: React.FC = () => {
         </div>
 
         {loadingQuizzes && displayedHomeQuizzes.length === 0 ? (
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {[1, 2, 3].map((n) => (
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {[1, 2].map((n) => (
               <QuizCardSkeleton key={n} />
             ))}
           </div>
         ) : (
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {displayedHomeQuizzes.map((quiz) => (
               <QuizCard
                 key={quiz.id}

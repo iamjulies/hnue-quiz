@@ -461,7 +461,7 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                 </span>
                 {language === 'en' && (
                   <span className="rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10px] font-bold text-sky-700 dark:border-sky-800 dark:bg-sky-950/60 dark:text-sky-300">
-                    🇬🇧 Đang soạn bằng Tiếng Anh học thuật
+                    🌐 Đang soạn bằng Tiếng Anh học thuật
                   </span>
                 )}
               </div>

@@ -394,8 +394,8 @@ export const NoteComposer: React.FC<NoteComposerProps> = ({
         >
           {(
             [
-              { value: 'vi' as const, label: '🇻🇳 Tiếng Việt' },
-              { value: 'en' as const, label: '🇬🇧 Tiếng Anh' },
+              { value: 'vi' as const, label: 'Tiếng Việt' },
+              { value: 'en' as const, label: '🌐 Tiếng Anh' },
             ] as const
           ).map((opt) => {
             const active = language === opt.value;

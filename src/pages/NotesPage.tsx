@@ -855,8 +855,8 @@ export const NotesPage: React.FC = () => {
               {(
                 [
                   { value: 'all' as const, label: 'Tất cả' },
-                  { value: 'vi' as const, label: '🇻🇳 Tiếng Việt' },
-                  { value: 'en' as const, label: '🇬🇧 Tiếng Anh' },
+                  { value: 'vi' as const, label: 'Tiếng Việt' },
+                  { value: 'en' as const, label: '🌐 Tiếng Anh' },
                 ] as const
               ).map((opt) => {
                 const active = languageFilter === opt.value;
@@ -913,7 +913,7 @@ export const NotesPage: React.FC = () => {
                           title="Bài viết Tiếng Anh học thuật (hệ K / EMI)"
                           className="rounded border border-sky-200 bg-sky-50 px-1.5 py-0.5 font-bold text-sky-700 dark:border-sky-800/70 dark:bg-sky-950/60 dark:text-sky-300"
                         >
-                          🇬🇧 EN
+                          🌐 EN
                         </span>
                       )}
                       {note.is_official && (
@@ -986,7 +986,7 @@ export const NotesPage: React.FC = () => {
                         title="Bài viết Tiếng Anh học thuật (hệ K / EMI)"
                         className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-bold text-sky-700 dark:border-sky-800/70 dark:bg-sky-950/60 dark:text-sky-300"
                       >
-                        🇬🇧 EN • Tiếng Anh
+                        🌐 EN • Tiếng Anh
                       </span>
                     )}
                     <span className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">

@@ -949,8 +949,8 @@ export const CoursesPage: React.FC = () => {
             {(
               [
                 { value: 'all' as const, label: 'Tất cả' },
-                { value: 'vi' as const, label: '🇻🇳 Tiếng Việt' },
-                { value: 'en' as const, label: '🇬🇧 Tiếng Anh' },
+                { value: 'vi' as const, label: 'Tiếng Việt' },
+                { value: 'en' as const, label: '🌐 Tiếng Anh' },
               ] as const
             ).map((opt) => {
               const active = languageFilter === opt.value;
@@ -1175,7 +1175,7 @@ export const CoursesPage: React.FC = () => {
                 onClick={() => setLanguageFilter('all')}
                 className="inline-flex items-center gap-1 rounded-lg bg-sky-50 px-2 py-0.5 font-semibold text-sky-700 hover:bg-sky-100 dark:bg-sky-950/50 dark:text-sky-300"
               >
-                {languageFilter === 'en' ? '🇬🇧 Tiếng Anh' : '🇻🇳 Tiếng Việt'}
+                {languageFilter === 'en' ? '🌐 Tiếng Anh' : 'Tiếng Việt'}
                 <X className="h-3 w-3" />
               </button>
             )}
@@ -1270,8 +1270,8 @@ export const CoursesPage: React.FC = () => {
 
       {/* Quiz Grid */}
       {loading ? (
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {[1, 2, 3, 4, 5, 6].map((n) => (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {[1, 2, 3, 4].map((n) => (
             <QuizCardSkeleton key={n} />
           ))}
         </div>
@@ -1303,7 +1303,7 @@ export const CoursesPage: React.FC = () => {
           </div>
         </div>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {filteredQuizzes.map((quiz) => (
             <QuizCard
               key={quiz.id}

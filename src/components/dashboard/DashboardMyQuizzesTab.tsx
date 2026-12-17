@@ -484,7 +484,7 @@ export const DashboardMyQuizzesTab: React.FC<DashboardMyQuizzesTabProps> = ({
                         title="Bộ đề Tiếng Anh học thuật"
                         className="rounded border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[10px] font-bold text-sky-700 dark:border-sky-800/70 dark:bg-sky-950/60 dark:text-sky-300"
                       >
-                        🇬🇧 EN
+                        🌐 EN
                       </span>
                     )}
                     <QuizArchivedBadge isArchived={q.is_archived} compact />
@@ -656,7 +656,7 @@ export const DashboardMyQuizzesTab: React.FC<DashboardMyQuizzesTabProps> = ({
                             title="Bộ đề Tiếng Anh học thuật"
                             className="rounded border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[10px] font-bold text-sky-700 dark:border-sky-800/70 dark:bg-sky-950/60 dark:text-sky-300"
                           >
-                            🇬🇧 EN
+                            🌐 EN
                           </span>
                         )}
                         {isHyped && (

@@ -2130,8 +2130,8 @@ export const CreateQuizPage: React.FC = () => {
             <div className="grid w-full grid-cols-2 gap-2 sm:w-auto sm:min-w-[260px]">
               {(
                 [
-                  { value: 'vi' as const, label: '🇻🇳 Tiếng Việt' },
-                  { value: 'en' as const, label: '🇬🇧 Tiếng Anh' },
+                  { value: 'vi' as const, label: 'Tiếng Việt' },
+                  { value: 'en' as const, label: '🌐 Tiếng Anh' },
                 ] as const
               ).map((opt) => {
                 const active = quizLanguage === opt.value;

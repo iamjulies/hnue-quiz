@@ -107,7 +107,7 @@ export const QuizCard: React.FC<QuizCardProps> = ({
                 title="Bộ đề Tiếng Anh học thuật (hệ K / EMI)"
                 className="inline-flex items-center gap-0.5 rounded-lg border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-bold text-sky-700 dark:border-sky-800/70 dark:bg-sky-950/60 dark:text-sky-300"
               >
-                🇬🇧 EN
+                🌐 EN
               </span>
             )}
             <QuizArchivedBadge isArchived={quiz.is_archived} />
