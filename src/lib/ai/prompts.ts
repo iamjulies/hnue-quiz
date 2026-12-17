@@ -149,6 +149,7 @@ function getProfilePromptSection(
   isMatrixCourse = false,
   isStatisticsCourse = false,
   hasHardQuestions = true,
+  language: QuizLanguage = 'vi',
 ): string[] {
   const highCogLine = hasHardQuestions
     ? '- Câu Vận dụng cao bậc Đại học phải kiểm tra tư duy thiết lập mô hình, kết hợp nhiều quy luật/định luật hoặc xử lý dữ kiện mới (tránh chỉ kéo dài phép tính cơ học); phương án nhiễu đại diện cho lỗi sai điều kiện áp dụng hoặc nhầm bước bản chất, không lộ liễu về độ lớn để đoán bừa.'
@@ -166,9 +167,30 @@ function getProfilePromptSection(
         '- Phương án nhiễu dựa trên lỗi sai phổ biến môn Hóa (nhầm hệ số cân bằng/tỉ lệ mol, ngược dấu $\\Delta H/\\Delta G/\\Delta S$, nhầm hiệu ứng chắn Slater, nhầm hình học VSEPR/bậc liên kết MO, chất dư/hết, nhầm danh pháp IUPAC).',
       ];
     case 'math_it':
+      if (isStatisticsCourse) {
+        const decimalSample = language === 'en' ? '0.05' : '0,05';
+        const decimalRule =
+          language === 'en'
+            ? 'dùng dấu chấm thập phân (VD: 0.05, 1.96)'
+            : 'dùng dấu phẩy thập phân (VD: 0,05; 1,96)';
+        return [
+          'ĐẶC THÙ THỐNG KÊ / THỐNG KÊ XÃ HỘI HỌC (MATH137 — BẮT BUỘC):',
+          `- Mọi công thức xác suất-thống kê viết bằng LaTeX chuẩn trong $...$ hoặc $$...$$ (VD: $\\bar{x}$, $\\sigma^2$, $\\chi^2$, $\\Phi(z)$); thống nhất ${decimalRule}.`,
+          highCogLine,
+          '- Tạo phương án nhiễu từ lỗi sai thống kê thường gặp (nhầm $z_{\\alpha/2}$ vs $t_{\\alpha/2}$, nhầm sai lầm loại I/II, sai bước làm tròn hoặc quy đổi %) và giữ cùng định dạng biểu diễn ở cả 4 phương án.',
+          '- BAO PHỦ ĐỦ 5 MẢNG TRỌNG TÂM MATH137:',
+          '  1) Xác suất cơ sở & phân phối (Bernoulli, Nhị thức, Chuẩn $Z$): tính xác suất, kỳ vọng, phương sai, chuẩn hóa $Z$.',
+          '  2) Mẫu ngẫu nhiên & thang đo: phân loại 4 thang đo (định danh, thứ bậc, khoảng, tỉ lệ); phân biệt tổng thể, mẫu, tham số vs thống kê mẫu; tác động của ngoại lai (outlier).',
+          '  3) Khoảng ước lượng: xây dựng/diễn giải khoảng tin cậy, tìm ngược cỡ mẫu $n$ hoặc độ lệch chuẩn khi cho trước độ rộng khoảng.',
+          `  4) Kiểm định giả thuyết ($H_0/H_1$, $p$-value, sai lầm loại I/II): lập giả thuyết 1 phía/2 phía, kết luận với mức ý nghĩa $\\alpha = ${decimalSample}$, phân biệt sai lầm loại I ($\\alpha$) và loại II ($\\beta$).`,
+          '  5) Tương quan & Hồi quy: đọc bảng output, diễn giải hệ số góc $b$ trong $\\hat{y} = a + bx$ và hệ số xác định $R^2$.',
+          '- BẮT BUỘC TRA BẢNG & LÀM TRÒN: Mọi câu tính toán có dùng giá trị tới hạn ($z, t, \\chi^2, \\Phi(z)$) BẮT BUỘC ghi sẵn giá trị tra bảng ngay trong đề bài và nêu rõ quy tắc làm tròn.',
+        ];
+      }
+
       return [
-        'ĐẶC THÙ TOÁN HỌC / THỐNG KÊ / TIN HỌC (BẮT BUỘC):',
-        '- Mọi công thức toán, ma trận, tích phân, xác suất-thống kê viết bằng LaTeX chuẩn trong $...$ hoặc $$...$$ (VD: $\\frac{a}{b}$, $\\int_a^b f(x)\\,dx$, $\\sigma^2$); đoạn mã/cú pháp ngắn đặt trong backticks `...`.',
+        'ĐẶC THÙ TOÁN HỌC / TIN HỌC (BẮT BUỘC):',
+        '- Mọi công thức toán, ma trận, tích phân viết bằng LaTeX chuẩn trong $...$ hoặc $$...$$ (VD: $\\frac{a}{b}$, $\\int_a^b f(x)\\,dx$); đoạn mã/cú pháp ngắn đặt trong backticks `...`.',
         highCogLine,
         '- Tạo phương án nhiễu từ các lỗi sai tính toán hoặc tư duy thuật toán thường gặp (sai dấu, thiếu điều kiện biên, nhầm chỉ số/độ phức tạp, sai công thức biến đổi) và giữ cùng định dạng biểu diễn ở cả 4 phương án.',
         ...(isMatrixCourse
@@ -190,18 +212,6 @@ function getProfilePromptSection(
               '  * Trị riêng, VTR & Chéo hóa: Chọn $\\vec{0}$ làm VTR, xếp lệch thứ tự cột $P$ và $D$, nhầm $D = P^{-1}AP$ với $PAP^{-1}$.',
               '- CẤU TRÚC 4 PHƯƠNG ÁN NHIỄU ĐẶC TRƯNG: Ưu tiên dùng bộ đối xứng 2 cặp cho câu tham số (VD: `m = 1`, `m = -1`, `m ≠ 1`, `m ≠ -1`) hoặc bộ lũy tiến theo bước giải (kết quả trung gian / quên đổi dấu hoặc chuyển vị / đáp án đúng / sai dấu).',
               '- Trong trường "explanation", trình bày ngắn gọn mẹo biến đổi / cách tính tay nhanh (như khai triển theo dòng/cột nhiều số 0, biến đổi sơ cấp, tính chất định thức...).',
-            ]
-          : []),
-        ...(isStatisticsCourse
-          ? [
-              'ĐẶC THÙ THỐNG KÊ / THỐNG KÊ XÃ HỘI HỌC (MATH137 — BẮT BUỘC):',
-              '- ĐA DẠNG ĐỦ 6 NHÓM CÂU HỎI BẬC ĐẠI HỌC:',
-              '  1) Khái niệm, Biến số & Thang đo: Phân loại biến xã hội học vào 4 thang đo (định danh, thứ bậc, khoảng, tỷ lệ); phân biệt tổng thể, mẫu, đơn vị mẫu, tham số vs thống kê mẫu; nhận diện phát biểu sai về phân phối chuẩn, sai số chọn mẫu và mức ý nghĩa $\\alpha$.',
-              '  2) Tính toán nhanh & Suy ngược tham số: Tính trung bình, phương sai/độ lệch chuẩn, xác suất, thống kê kiểm định ($Z, t, \\chi^2$), hệ số tương quan/hồi quy từ bộ số liệu ngắn gọn; hoặc cho sẵn độ rộng khoảng tin cậy/giá trị kiểm định để tìm ngược cỡ mẫu $n$ hoặc độ lệch chuẩn (tạo bẫy nhiễu từ nhầm $z_{\\alpha/2}$ vs $t_{\\alpha/2}$, sai bước làm tròn hoặc quy đổi %).',
-              '  3) Thống kê suy diễn ($H_0 / H_1$, $p$-value & Sai lầm): Lập cặp giả thuyết $H_0, H_1$ (1 phía vs 2 phía) từ phát biểu xã hội học; kết luận dựa trên $p$-value / miền bác bỏ với $\\alpha$; nhận diện sai lầm loại I ($\\alpha$) và sai lầm loại II ($\\beta$) gắn với tình huống thực tế (kết luận oan vs bỏ sót hiện tượng).',
-              '  4) Đọc bảng output & Diễn giải ý nghĩa: Đọc bảng tóm tắt kiểm định/hồi quy (sai số chuẩn, $p$-value, ước lượng điểm); diễn giải đúng ý nghĩa thực tế của khoảng tin cậy, hệ số góc $b$ trong $\\hat{y} = a + bx$ và hệ số xác định $R^2$.',
-              '  5) Điều kiện áp dụng & Vi phạm giả định: Chọn kiểm định/khoảng tin cậy phù hợp theo cỡ mẫu, đã biết/chưa biết $\\sigma$, 1 mẫu/2 mẫu, định tính/định lượng; phát hiện lỗi thiết kế mẫu phi xác suất hoặc xấp xỉ chuẩn khi mẫu quá nhỏ.',
-              '  6) Tình huống nối tiếp ("passage") & Tác động thay đổi: Có thể dùng trường "passage" chứa bối cảnh khảo sát ngắn cho chuỗi câu nối tiếp; hỏi tác động khi tăng $n$ gấp 4 lần, giảm $\\alpha$ ($0{,}05 \\to 0{,}01$), hoặc thêm giá trị ngoại lai (outlier) đối với trung bình, trung vị, độ rộng khoảng tin cậy.',
             ]
           : []),
       ];
@@ -443,9 +453,9 @@ function buildPurposePromptSection(purpose?: QuizPurpose): string[] {
   }
   return [
     'CHẾ ĐỘ BỘ ĐỀ — KIỂM TRA (ĐỀ THI THỰC CHIẾN, BẮT BUỘC TUÂN THỦ):',
-    '- Thứ tự câu hỏi: Các câu hỏi BẮT BUỘC phải độc lập hoàn toàn (không gợi ý hay làm lộ đáp án cho nhau) để hệ thống trộn ngẫu nhiên câu hỏi và đáp án thoải mái.',
-    '- Phong cách câu hỏi: Áp dụng đầy đủ kỹ thuật bẫy thi cử (câu phủ định "không đúng / chưa chính xác", đánh tráo thuật ngữ gần nghĩa, câu đếm số lượng 4–6 nhận định, tình huống vận dụng / biện luận ngược) để phân loại thí sinh.',
-    '- Phong cách "explanation" (Đáp án chấm thi): Ngắn gọn, chuẩn xác (1–2 câu chỉ thẳng căn cứ đúng và điểm sai của bẫy).',
+    '- Thứ tự & Neo quota độ khó: Có thể sinh theo khối thứ tự ("easy" trước -> "medium" -> "hard") để giữ chính xác tuyệt đối số lượng câu từng mức độ; hệ thống sẽ tự trộn khi thi, nên các câu BẮT BUỘC phải độc lập hoàn toàn (không gợi ý hay làm lộ đáp án cho nhau).',
+    '- Phong cách câu hỏi: Áp dụng đầy đủ kỹ thuật bẫy thi cử (đánh tráo thuật ngữ gần nghĩa, câu đếm số lượng 4–6 nhận định, tình huống vận dụng / biện luận ngược); giới hạn câu phủ định tối đa ~15–20% đề và viết hoa rõ từ phủ định (KHÔNG đúng, CHƯA chính xác).',
+    '- Phong cách "explanation" (Đáp án chấm thi): Câu lý thuyết giữ gọn 1–2 câu chỉ thẳng căn cứ đúng/sai; câu tính toán định lượng hoặc câu nhiều nhận định (4–6 ý) viết 2–4 câu nêu ngắn gọn công thức trung gian hoặc kết luận đúng–sai từng ý trước khi chốt "correct_index".',
   ];
 }
 
@@ -627,7 +637,7 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
     hasSourceMaterial
       ? 'BÁM SÁT TÀI LIỆU: Khai thác kiến thức cốt lõi trong tài liệu (không hỏi cỡ mẫu khảo sát vụn vặt; CẤM cụm tự quy chiếu như "theo tài liệu/bảng trên").'
       : 'NGUỒN KIẾN THỨC: Biên soạn chuẩn xác theo giáo trình đại học của học phần và chủ đề trên.',
-    '- RÀO CHẮN TRÍCH DẪN & HÌNH VẼ: Chỉ đặt trong ngoặc kép "..." khi chắc chắn nguyên văn từ tài liệu (nếu diễn giải lại ý thì dùng "Theo quan điểm của..."); CẤM ra câu phụ thuộc hình vẽ/phổ đồ bên ngoài nếu không có bảng số liệu Markdown trong "passage".',
+    '- RÀO CHẮN TRÍCH DẪN, PASSAGE & HÌNH VẼ: Chỉ đặt trong ngoặc kép "..." khi chắc chắn nguyên văn từ tài liệu (nếu diễn giải lại ý thì dùng "Theo quan điểm của..."); nếu dùng chung "passage", mỗi câu vẫn phải độc lập hoàn toàn về đáp án (không phụ thuộc kết quả của câu khác khi trộn); CẤM ra câu phụ thuộc hình vẽ/phổ đồ bên ngoài nếu không có bảng số liệu Markdown trong "passage".',
     '- KHÔNG dùng ví dụ minh họa trong prompt làm câu hỏi thật; luôn viết "explanation" trước khi chốt đáp án khớp 100% (không đưa ghi chú tự kiểm tra vào "explanation").',
     ...getProfilePromptSection(
       profile,
@@ -637,6 +647,7 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
       isMatrixCourse,
       isStatisticsCourse,
       hasHardQuestions,
+      params.language,
     ),
     ...mcqRules,
     'Trả về JSON hợp lệ theo schema được yêu cầu.',
@@ -656,16 +667,16 @@ export function buildCopyPastePrompt(params: GenerateQuizParams): string {
       : '';
 
   const latexEscapeWarning =
-    '- CẢNH BÁO ESCAPE JSON: Mọi lệnh LaTeX bắt đầu bằng \\n, \\f, \\r, \\t, \\b (như \\\\nu, \\\\frac, \\\\rightarrow, \\\\text, \\\\beta) BẮT BUỘC viết hai dấu gạch chéo ngược \\\\ trong chuỗi JSON để không làm vỡ JSON.parse().';
+    '- CHUẨN ESCAPE JSON: Trong chuỗi JSON, MỌI dấu gạch chéo ngược của LaTeX (\\\\frac, \\\\sigma, \\\\alpha, \\\\chi, \\\\,, \\\\{, \\\\}, \\\\text, \\\\rightarrow...) đều BẮT BUỘC escape thành \\\\ để hợp lệ JSON.parse().';
 
   const latexRule =
     profile === 'chemistry'
-      ? `${latexEscapeWarning}\n- Dùng dấu gạch chéo kép \\\\ cho toàn bộ lệnh LaTeX và Hóa học (VD: "$\\\\ce{H2SO4}$", "$$\\\\Delta G^\\\\circ = \\\\Delta H^\\\\circ - T\\\\Delta S^\\\\circ$$", "\\\\frac{a}{b}").`
+      ? `${latexEscapeWarning}\n- VD Hóa học: "$\\\\ce{H2SO4}$", "$$\\\\Delta G^\\\\circ = \\\\Delta H^\\\\circ - T\\\\Delta S^\\\\circ$$", "\\\\frac{a}{b}".`
       : profile === 'math_it'
-        ? `${latexEscapeWarning}\n- Dùng dấu gạch chéo kép \\\\ cho toàn bộ lệnh LaTeX (VD: "\\\\frac{a}{b}", "\\\\int_a^b f(x)\\\\,dx", "\\\\sigma^2").`
+        ? `${latexEscapeWarning}\n- VD Toán/Thống kê: "\\\\frac{a}{b}", "\\\\int_a^b f(x)\\\\,dx", "\\\\sigma^2", "\\\\chi^2".`
         : profile === 'english'
           ? ''
-          : `${latexEscapeWarning}\n- Nếu có công thức dùng LaTeX, BẮT BUỘC dùng dấu gạch chéo kép \\\\ (VD: "\\\\frac{a}{b}", "\\\\sigma^2").`;
+          : latexEscapeWarning;
 
   const isEnglishOutput = params.language === 'en' || profile === 'english';
 
