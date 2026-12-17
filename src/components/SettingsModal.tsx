@@ -38,6 +38,7 @@ import {
   getPersonalGeminiKey,
   isLikelyValidGeminiKey,
   sanitizeApiKey,
+  savePersonalGeminiKeyToCloud,
   setPersonalGeminiKey,
   verifyGeminiApiKey,
 } from '../lib/ai';
@@ -327,6 +328,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
       setPersonalGeminiKey(cleanedKey);
       setApiKey(cleanedKey);
       if (user) {
+        await savePersonalGeminiKeyToCloud(user.id, cleanedKey);
         const { error } = await supabase
           .from('profiles')
           .upsert(
@@ -849,8 +851,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
             </div>
             <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
               Web hỗ trợ cả <strong>API Key chung</strong> (trên Supabase) lẫn{' '}
-              <strong>Key cá nhân</strong> (chỉ lưu trong trình duyệt của bạn). Hệ thống tự động loại
-              bỏ khoảng trắng và dấu ngoặc kép thừa khi dán key.
+              <strong>Key cá nhân</strong> (được đồng bộ riêng tư theo tài khoản của bạn trên mọi thiết bị).
+              Hệ thống tự động loại bỏ khoảng trắng và dấu ngoặc kép thừa khi dán key.
             </p>
             <div className="flex items-center gap-2">
               <input

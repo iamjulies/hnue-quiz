@@ -136,6 +136,47 @@ export function setPersonalGeminiKey(key: string): void {
   }
 }
 
+export async function syncPersonalGeminiKeyFromCloud(userId: string): Promise<string> {
+  if (!userId) return getPersonalGeminiKey();
+  try {
+    const { data, error } = await supabase
+      .from('user_ai_settings')
+      .select('gemini_api_key')
+      .eq('user_id', userId)
+      .maybeSingle();
+
+    if (error) return getPersonalGeminiKey();
+
+    if (data) {
+      const cloudKey = sanitizeApiKey(data.gemini_api_key || '');
+      if (cloudKey) {
+        setPersonalGeminiKey(cloudKey);
+        return cloudKey;
+      }
+      // Cloud row exists with empty string (user explicitly cleared key on another device)
+      setPersonalGeminiKey('');
+      return '';
+    }
+  } catch {
+    // ignore network errors and keep local fallback
+  }
+  return getPersonalGeminiKey();
+}
+
+export async function savePersonalGeminiKeyToCloud(userId: string, rawKey: string): Promise<void> {
+  if (!userId) return;
+  const clean = sanitizeApiKey(rawKey);
+  const { error } = await supabase.from('user_ai_settings').upsert(
+    {
+      user_id: userId,
+      gemini_api_key: clean,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: 'user_id' },
+  );
+  if (error) throw error;
+}
+
 const LATEX_N_COMMANDS =
   /^(?:nu|neq|ne|nabla|newline|neg|notin|nless|ngtr|nleq|ngeq|nleftrightarrow|nRightarrow|nolimits|normalsize|natural|nsim|nmid|nparallel|nsubseteq)(?![a-zA-Z])/;
 

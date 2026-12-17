@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
 import { supabase } from './supabase';
+import { setPersonalGeminiKey, syncPersonalGeminiKeyFromCloud } from './ai/client';
 import { syncGuestAttemptsToSupabase } from './guestStorage';
 import type { Profile } from '../types/database';
 
@@ -116,6 +117,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setUser(data.session?.user ?? null);
       if (data.session?.user) {
         const meta = data.session.user.user_metadata as UserAuthMetadata | undefined;
+        void syncPersonalGeminiKeyFromCloud(data.session.user.id);
         loadProfile(
           data.session.user.id,
           meta?.full_name || meta?.name || data.session.user.email?.split('@')[0],
@@ -135,11 +137,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setIsPasswordRecovery(true);
       } else if (event === 'SIGNED_OUT') {
         setIsPasswordRecovery(false);
+        setPersonalGeminiKey('');
       }
       setSession(nextSession);
       setUser(nextSession?.user ?? null);
       if (nextSession?.user) {
         const meta = nextSession.user.user_metadata as UserAuthMetadata | undefined;
+        void syncPersonalGeminiKeyFromCloud(nextSession.user.id);
         loadProfile(
           nextSession.user.id,
           meta?.full_name || meta?.name || nextSession.user.email?.split('@')[0],
@@ -157,6 +161,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [loadProfile]);
 
   const signOut = async () => {
+    setPersonalGeminiKey('');
     await supabase.auth.signOut();
     setProfile(null);
   };
