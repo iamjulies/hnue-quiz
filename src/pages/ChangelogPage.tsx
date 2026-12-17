@@ -26,6 +26,27 @@ const TAG_STYLE: Record<ChangelogTag, string> = {
 
 const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
+    date: '18/12/2026',
+    entries: [
+      {
+        tag: 'Tính năng mới',
+        text: 'Bộ công cụ làm bài thi nâng cao: bút nhớ Highlight nhiều màu bảo vệ công thức Toán/Hóa, gạch bỏ phương án loại trừ và giấy nháp nhanh.',
+      },
+      {
+        tag: 'Tính năng mới',
+        text: 'Phân loại & lọc đề thi, bài tóm tắt lý thuyết song ngữ Tiếng Việt / Tiếng Anh (VI / EN) cho sinh viên hệ K và học phần Tiếng Anh 1–5.',
+      },
+      {
+        tag: 'Tính năng mới',
+        text: 'Hai chế độ soạn đề tách biệt (Học bài mới tự tắt đảo câu/đáp án & Kiểm tra), kèm badge phân loại và bộ lọc nhanh tại Kho đề.',
+      },
+      {
+        tag: 'Nâng cấp',
+        text: 'Tùy chỉnh tỉ lệ Dễ/TB/Khó kèm tự gắn mác độ khó bộ đề, gợi ý form chuẩn theo môn, chia lượt sinh đề dài (> 25 câu) & tối ưu AI môn Toán/Ma trận (MATH160).',
+      },
+    ],
+  },
+  {
     date: '17/12/2026',
     entries: [
       {
