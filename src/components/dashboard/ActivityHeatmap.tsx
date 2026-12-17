@@ -47,7 +47,7 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({ data }) => {
   const isLove = theme === 'girl_in_love';
   const isDark = theme === 'dark';
 
-  const [range, setRange] = useState<RangeOption>('6m');
+  const [range, setRange] = useState<RangeOption>('3m');
   const [hovered, setHovered] = useState<{
     cell: HeatmapCell;
     left: number;
@@ -64,11 +64,24 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({ data }) => {
   }, [data.weeks, range]);
 
   const monthLabels = useMemo(() => {
-    return visibleWeeks.map((week, wIdx) => {
+    const raw = visibleWeeks.map((week, wIdx) => {
       const firstOfMonth = week.find((c) => c.dayOfMonth === 1);
       if (firstOfMonth) return `Th${firstOfMonth.monthIndex}`;
       if (wIdx === 0 && week[0]) return `Th${week[0].monthIndex}`;
       return '';
+    });
+
+    // Avoid overlapping labels (e.g. Th6Th7) when month-start falls within 2 columns of wIdx=0 or previous label
+    let lastShownIdx = -10;
+    return raw.map((label, idx) => {
+      if (!label) return '';
+      if (idx === 0) {
+        const hasNearbyNext = raw.slice(1, 3).some(Boolean);
+        if (hasNearbyNext) return '';
+      }
+      if (idx - lastShownIdx < 3) return '';
+      lastShownIdx = idx;
+      return label;
     });
   }, [visibleWeeks]);
 
@@ -134,11 +147,11 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({ data }) => {
           </h3>
           <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
             <strong className="text-slate-800 dark:text-slate-200">{rangeSummary.activeDays}</strong>{' '}
-            ngày tích cực •{' '}
+            ngày hoạt động •{' '}
             <strong className="text-slate-800 dark:text-slate-200">
               {rangeSummary.totalQuestions.toLocaleString('vi-VN')}
             </strong>{' '}
-            câu đã luyện ({data.totalActiveDays} ngày tổng)
+            câu đã luyện
           </p>
         </div>
 
@@ -167,15 +180,15 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({ data }) => {
       </div>
 
       {/* Duolingo-style Streak Block */}
-      <div className="mb-4 flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3.5 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:bg-slate-950/60 love:border-pink-200/80 love:bg-pink-50/40">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/50 dark:text-amber-300">
+      <div className="mb-4 flex flex-col gap-3 rounded-2xl bg-slate-50/85 p-3.5 sm:flex-row sm:items-center sm:justify-between dark:bg-slate-950/60 love:bg-pink-50/45">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex items-center gap-1.5 rounded-xl bg-amber-100/75 px-3 py-1.5 text-xs font-bold text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">
             <Flame className="h-4 w-4 fill-amber-500 text-amber-500" />
             <span>
               Chuỗi hiện tại: <strong>{data.currentStreak} ngày</strong>
             </span>
           </div>
-          <div className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-800 dark:border-indigo-800/60 dark:bg-indigo-950/50 dark:text-indigo-300 love:border-pink-200 love:bg-pink-100/70 love:text-pink-800">
+          <div className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-100/75 px-3 py-1.5 text-xs font-bold text-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-300 love:bg-pink-100/70 love:text-pink-800">
             <Trophy className="h-3.5 w-3.5 text-indigo-500 love:text-pink-500" />
             <span>
               Kỷ lục: <strong>{data.bestStreak} ngày</strong>
@@ -183,7 +196,7 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({ data }) => {
           </div>
           <div
             title="Kiếm Khiên khi lọt Top 5 Tuần trước (+1) hoặc đạt chuỗi 7 ngày học liên tiếp (+1). Tối đa 2 Khiên, tự động cứu chuỗi nếu nghỉ đúng 1 ngày."
-            className="inline-flex cursor-help items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-bold text-sky-800 dark:border-sky-800/60 dark:bg-sky-950/50 dark:text-sky-300"
+            className="inline-flex cursor-help items-center gap-1.5 rounded-xl bg-sky-100/75 px-3 py-1.5 text-xs font-bold text-sky-800 dark:bg-sky-950/50 dark:text-sky-300"
           >
             <Shield className="h-3.5 w-3.5 fill-sky-400/30 text-sky-500" />
             <span>

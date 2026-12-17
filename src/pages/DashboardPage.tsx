@@ -1370,8 +1370,11 @@ export const DashboardPage: React.FC = () => {
                   0,
                 );
                 return totalOpen > 0 ? (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-rose-500 px-2 py-0.5 text-[10px] font-extrabold text-white shadow-xs">
-                    <AlertTriangle className="h-3 w-3" /> {totalOpen} báo lỗi
+                  <span
+                    title={`${totalOpen} báo lỗi chưa xử lý`}
+                    className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] leading-none font-extrabold text-white"
+                  >
+                    {totalOpen}
                   </span>
                 ) : null;
               })()}
