@@ -130,6 +130,8 @@ export interface DraftQuestion {
   explanation: string;
   difficulty: Difficulty;
   image_url?: string | null;
+  needs_image?: boolean;
+  image_hint?: string;
 }
 
 export interface Attempt {

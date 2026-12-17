@@ -101,7 +101,7 @@ export const SanitizedSvgBlock: React.FC<{ svg: string }> = ({ svg }) => {
 
   return (
     <div
-      className="my-3 overflow-x-auto rounded-xl border border-slate-200 bg-white p-3 text-slate-900 shadow-xs dark:border-slate-700"
+      className="my-3 overflow-x-auto rounded-xl border border-slate-200 bg-white p-3 text-slate-900 shadow-xs dark:border-slate-700 dark:bg-slate-900/95 dark:text-slate-100"
       dangerouslySetInnerHTML={{ __html: sanitized }}
     />
   );

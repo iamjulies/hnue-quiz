@@ -588,6 +588,20 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
             />
           </div>
 
+          {q.needs_image && !q.image_url && (
+            <button
+              type="button"
+              onClick={() => contentTextareaRef.current?.focus()}
+              className="flex w-full items-center gap-2 rounded-xl border border-amber-300/80 bg-amber-50/90 px-3 py-2 text-left text-xs font-medium text-amber-900 transition hover:bg-amber-100 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200 dark:hover:bg-amber-950/60"
+            >
+              <span>
+                📷 Câu này cần hình minh họa (
+                <span className="font-semibold">{q.image_hint || 'theo tài liệu gốc'}</span>) —
+                Bấm vào đây rồi <kbd className="rounded border border-amber-300 bg-white px-1 py-0.5 font-mono text-[10px] font-bold dark:border-amber-700 dark:bg-slate-900">Ctrl + V</kbd> để dán ảnh
+              </span>
+            </button>
+          )}
+
           <textarea
             ref={contentTextareaRef}
             rows={2}

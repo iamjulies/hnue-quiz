@@ -596,6 +596,11 @@ export function parseQuestionsFromRawJson(raw: string): DraftQuestion[] {
     const difficulty: Difficulty =
       diffRaw === 'easy' || diffRaw === 'hard' || diffRaw === 'medium' ? diffRaw : 'medium';
 
+    const needsImage = Boolean(obj.needs_image ?? obj.needsImage);
+    const rawImageHint = obj.image_hint ?? obj.imageHint;
+    const imageHint =
+      typeof rawImageHint === 'string' && rawImageHint.trim() ? rawImageHint.trim() : undefined;
+
     return {
       tempId: `q-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 7)}`,
       question_type: questionType,
@@ -607,6 +612,8 @@ export function parseQuestionsFromRawJson(raw: string): DraftQuestion[] {
       ...(shortAnswers ? { short_answers: shortAnswers } : {}),
       explanation: sanitizeAiExplanation(String(obj.explanation ?? '')),
       difficulty,
+      ...(needsImage ? { needs_image: true } : {}),
+      ...(imageHint ? { image_hint: imageHint } : {}),
     };
   });
 }
@@ -637,6 +644,8 @@ const GEMINI_RESPONSE_SCHEMA = {
             items: { type: 'STRING' },
           },
           difficulty: { type: 'STRING', enum: ['easy', 'medium', 'hard'] },
+          needs_image: { type: 'BOOLEAN' },
+          image_hint: { type: 'STRING' },
         },
         required: ['question_type', 'content', 'explanation', 'difficulty'],
       },
