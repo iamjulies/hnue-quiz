@@ -519,7 +519,7 @@ function getProfilePromptSection(
     case "politics_law":
       return [
         "ĐẶC THÙ TRIẾT HỌC / LÝ LUẬN CHÍNH TRỊ / PHÁP LUẬT / GDQP BẬC ĐẠI HỌC (BẮT BUỘC):",
-        "- Dùng văn phong tiếng Việt học thuật chuẩn giáo trình; bám sát chính xác khái niệm, phạm trù, quy luật, điều luật hoặc mốc sự kiện lịch sử, phần dẫn cô đọng không dài dòng loãng ý, không lạm dụng LaTeX không cần thiết.",
+        "- Dùng văn phong tiếng Việt học thuật chuẩn giáo trình; bám sát chính xác khái niệm, phạm trù, quy luật (hoặc điều luật / mốc lịch sử nếu thuộc môn Pháp luật/Lịch sử), phần dẫn cô đọng không dài dòng loãng ý, không lạm dụng LaTeX không cần thiết.",
         "- ĐA DẠNG CẤU TRÚC CÂU HỎI: Kết hợp linh hoạt giữa: (1) Hoàn thiện mệnh đề / luận điểm kinh điển; (2) Xác định phát biểu đúng hoặc \"chưa chuẩn xác\" (tuyệt đối KHÔNG dùng phủ định kép); (3) Sắp xếp thứ tự / tiến trình nhận thức hoặc phát triển (VD: trực quan sinh động -> tư duy trừu tượng -> thực tiễn); (4) Phân tích tình huống thực tiễn mới (học tập, công nghệ, quản lý, câu trích dẫn đời sống/báo chí) để xác định quy luật, nguyên lý hoặc cặp phạm trù chi phối (đặc biệt cho câu mức Vận dụng / Khó).",
         "- TRÁNH HỌC VẸT & CHỐNG PHƯƠNG ÁN GỘP: Tránh hỏi học vẹt kiểu \"Theo tác giả X ở trang Y...\", tuyệt đối KHÔNG dùng phương án \"Tất cả đều đúng\", \"Cả A và B\", đảm bảo 4 phương án có ranh giới khái niệm rõ ràng.",
         "- KỸ THUẬT TẠO PHƯƠNG ÁN NHIỄU (DISTRACTORS) SẮC BÉN:",
@@ -869,31 +869,34 @@ Deno.serve(async (req: Request) => {
         : []),
     ];
 
+    const hasCalculationFocus =
+      profile === "chemistry" || profile === "math_it" || profile === "general";
+
     const coreRules =
       profile === "english"
         ? [
             "QUY TẮC CỐT LÕI CHỐNG ĐOÁN MÒ & CHUẨN ĐỀ TIẾNG ANH (BẮT BUỘC):",
             "- Cả 4 options phải có độ dài, từ loại và cấu trúc ngữ pháp tương đương nhau (chênh lệch ≤ 20–30%).",
-            "- CẤM TUYỆT ĐỐI chêm chú thích, định nghĩa, dịch nghĩa hay giải thích trong ngoặc đơn (...) hoặc vế phụ vào riêng đáp án đúng; toàn bộ phần giải thích/dẫn chứng phải đẩy 100% xuống trường explanation.",
-            "- CẤM TUYỆT ĐỐI phương án gộp/phụ thuộc thứ tự (\"All of the above\", \"None of the above\", \"Both A and B\"); không lạm dụng từ tuyệt đối (\"always\", \"never\", \"all\", \"only\") làm dấu hiệu nhận biết phương án nhiễu.",
-            "- KHÔNG copy nguyên văn cụm từ khóa trong câu dẫn/đoạn văn vào riêng đáp án đúng; hãy diễn đạt lại (paraphrase) đúng nghĩa tương đương ở trình độ B1.",
-            "- Phân bố ngẫu nhiên correct_index đều giữa 0, 1, 2, 3; KHÔNG ghi tiền tố A. B. C. D. trong options; giải thích ngắn gọn bằng tiếng Việt trong explanation.",
-            "- QUY TẮC TUYỆT ĐỐI CHO explanation: Mọi bước nháp và tự kiểm tra đáp án phải hoàn tất TRƯỚC KHI xuất JSON. TUYỆT ĐỐI KHÔNG viết suy nghĩ nội tâm, ghi chú tự kiểm tra hay từ ngữ tiếng Anh kỹ thuật (\"Wait\", \"Let me fix\", \"Let's check\", \"correct_index\", \"option index\") vào trường explanation; đảm bảo correct_index khớp 100% với lời giải.",
-            "- TRÌNH BÀY CÂU HỎI NHIỀU Ý (BẮT BUỘC): Nếu câu hỏi có nhiều ý/phát biểu (1)–(4), a)–d) hoặc nhiều dữ kiện/công thức, dùng \\n\\n tách riêng câu dẫn, đặt MỖI ý hoặc công thức trên một dòng riêng (dùng \\n), và tách câu hỏi chốt xuống dòng cuối.",
-            "- KHÔNG chèn thẻ trích dẫn nguồn dạng [cite...], [cite_start], [cite_end] và CẤM dùng cụm tự quy chiếu tài liệu (\"according to the uploaded material\", \"in the textbook survey...\") vào câu hỏi.",
+            "- KHÔNG chêm chú thích, định nghĩa, dịch nghĩa trong ngoặc đơn (...) vào riêng đáp án đúng; đẩy 100% giải thích xuống \"explanation\".",
+            "- CẤM phương án gộp (\"All of the above\", \"None of the above\", \"Both A and B\") và từ tuyệt đối (\"always\", \"never\", \"all\", \"only\").",
+            "- KHÔNG copy nguyên văn cụm từ khóa trong câu dẫn/đoạn văn vào riêng đáp án đúng; diễn đạt lại (paraphrase) tương đương ở trình độ B1.",
+            "- Tránh lặp cùng 1 vị trí \"correct_index\" nhiều câu liên tiếp; trình bày câu nhiều ý bằng \\n\\n tách câu dẫn và \\n cho từng ý.",
           ]
         : [
             ...(resolvedFormat.mcqCount > 0
               ? [
                   "QUY TẮC CỐT LÕI CHO CÂU 4 LỰA CHỌN (\"question_type\": \"mcq\"):",
-                  "- Cả 4 phương án A, B, C, D phải có độ dài, văn phong và mức độ trừu tượng/cụ thể tương đương nhau (chênh lệch ≤ 20–30%).",
-                  "- CẤM TUYỆT ĐỐI BỆNH \"THÈM GIẢI THÍCH\" TRONG ĐÁP ÁN ĐÚNG: TUYỆT ĐỐI KHÔNG chêm cụm từ giải thích, định nghĩa, diễn giải, ví dụ minh họa hay gợi ý trong ngoặc đơn (...) hoặc vế phụ nối thêm vào riêng đáp án đúng (VD SAI: \"Tính lịch sử (quan điểm phát triển)\", \"Kĩ năng đối đầu (đưa phản hồi và đối đầu trực tiếp)\"). Các phương án trả lời chỉ nêu ngắn gọn tên khái niệm, quy luật, đặc điểm, nguyên tắc hoặc kĩ năng ngang tầm trừu tượng với 3 phương án nhiễu; 100% phần diễn giải/liên hệ với tình huống PHẢI đẩy xuống trường explanation.",
-                  "- CẤM TUYỆT ĐỐI phương án gộp/phụ thuộc thứ tự (\"Tất cả đều đúng\", \"Tất cả đều sai\", \"Cả A và B đều đúng\"); không lạm dụng từ tuyệt đối (\"luôn luôn\", \"tất cả\", \"duy nhất\", \"không bao giờ\"); không copy nguyên văn cụm từ khóa ở câu dẫn vào riêng đáp án đúng.",
-                  "- Câu hỏi có ≥ 2 vế/yếu tố ưu tiên thiết kế 4 phương án đối xứng 2x2 (VD: tăng–tăng, tăng–giảm, giảm–tăng, giảm–giảm). Câu tính toán giữ cùng định dạng/đơn vị/số chữ số thập phân ở cả 4 phương án.",
-                  "- CHỐNG CÂU TỔ HỢP ĐỒNG ĐỀU & ĐA DẠNG CÂU NHIỀU NHẬN ĐỊNH (BẮT BUỘC ở mức Trung bình / Khó / Vận dụng): Với câu hỏi nhiều nhận định, có thể mở rộng linh hoạt từ 4 đến 6 phát biểu ((1)–(4), (1)–(5) hoặc (1)–(6)) và khuyến khích kết hợp cả 2 kiểu hỏi chống đoán mò:\n  * Kiểu đếm số lượng (thỉnh thoảng sử dụng): Cho 4–6 phát biểu đánh số (1), (2), (3)... rồi hỏi \"Có bao nhiêu nhận định đúng?\" hoặc \"Có bao nhiêu phát biểu không chính xác / sai?\", với 4 phương án A, B, C, D là các con số (VD: 1, 2, 3, 4 hoặc 2, 3, 4, 5).\n  * Kiểu chọn tổ hợp ý: CẤM ra 4 phương án có cùng số lượng ý kiểu C(4,3) hay C(5,3) (VD: (1),(2),(3) / (1),(2),(4) / (1),(3),(4) / (2),(3),(4)); phải trộn lẫn phương án 1 ý, 2 ý, 3 ý, 4 ý... khác nhau để thí sinh bắt buộc xét đúng từng nhận định.",
-                  "- TRÌNH BÀY CÂU HỎI NHIỀU Ý / NHIỀU CÔNG THỨC (BẮT BUỘC): Với câu hỏi có nhiều phát biểu (1)–(4), (1)–(5), (1)–(6) hoặc nhiều công thức/phương trình, BẮT BUỘC dùng \\n\\n tách riêng câu dẫn, đặt MỖI phát biểu trên một dòng riêng (dùng \\n), và tách câu hỏi chốt xuống dòng cuối.",
-                  "- Phân bố ngẫu nhiên correct_index đều giữa 0, 1, 2, 3; KHÔNG ghi tiền tố A. B. C. D. trong options; giải thích chi tiết trong explanation.",
-                  "- QUY TẮC TUYỆT ĐỐI CHO explanation: Mọi bước nháp và tự kiểm tra đáp án phải hoàn tất TRƯỚC KHI xuất JSON. TUYỆT ĐỐI KHÔNG viết suy nghĩ nội tâm, ghi chú tự kiểm tra hay từ ngữ tiếng Anh kỹ thuật (\"Wait\", \"Let me fix\", \"Let's check\", \"correct_index\", \"option index\", \"tf_answers\") vào trường explanation; đảm bảo đáp án khớp 100% với lời giải.",
+                  "- Cả 4 phương án A, B, C, D tương đương về độ dài, văn phong và mức độ trừu tượng (chênh lệch ≤ 20–30%; ngoại trừ câu đếm số lượng hoặc tổ hợp ý).",
+                  "- KHÔNG chêm giải thích, định nghĩa hay ví dụ trong ngoặc đơn (...) vào riêng đáp án đúng; đẩy 100% diễn giải xuống \"explanation\".",
+                  "- CẤM phương án gộp (\"Tất cả đều đúng\", \"Cả A và B đều đúng\") và từ tuyệt đối (\"luôn luôn\", \"tất cả\", \"duy nhất\"); không copy từ khóa câu dẫn vào riêng đáp án đúng.",
+                  hasCalculationFocus
+                    ? "- Câu hỏi ≥ 2 vế ưu tiên phương án đối xứng 2x2; câu tính toán giữ cùng định dạng/đơn vị/số chữ số thập phân ở cả 4 phương án."
+                    : "- Câu hỏi ≥ 2 vế ưu tiên thiết kế 4 phương án đối xứng 2x2 (VD: tăng–tăng, tăng–giảm, giảm–tăng, giảm–giảm).",
+                  hasHardQuestions || purpose !== "learn_new"
+                    ? "- Câu nhiều nhận định (4–6 phát biểu (1)–(6)): ưu tiên chọn tổ hợp ý trộn lẫn số lượng ý (1, 2, 3, 4 ý — CẤM ra 4 phương án cùng số lượng ý kiểu C(4,3)); giới hạn dạng đếm số lượng (\"Có bao nhiêu nhận định đúng/sai?\") tối đa ~10–15% tổng số câu MCQ và BẮT BUỘC đánh giá rõ từng ý \"(1) Đúng/Sai — ... (2) Đúng/Sai — ...\" rồi cộng tổng trong \"explanation\" trước khi chốt \"correct_index\"."
+                    : "",
+                  "- Với câu nhiều phát biểu (1)–(6) hoặc nhiều công thức, dùng \\n\\n tách câu dẫn, \\n cho mỗi ý và tách câu hỏi chốt xuống cuối.",
+                  "- Tránh lặp cùng 1 vị trí \"correct_index\" nhiều câu liên tiếp.",
                   ...(isEducationPsych
                     ? [
                         "- ĐA DẠNG DẠNG CÂU PHẦN I TLGD HNUE (BẮT BUỘC):",
@@ -910,7 +913,7 @@ Deno.serve(async (req: Request) => {
                           : []),
                       ]
                     : []),
-                ]
+                ].filter(Boolean)
               : []),
             ...(resolvedFormat.trueFalseCount > 0
               ? [
@@ -926,7 +929,6 @@ Deno.serve(async (req: Request) => {
                 ]
               : []),
             ...(resolvedFormat.shortAnswerCount > 0 ? shortAnswerRules : []),
-            "- CẤM dùng cụm tự quy chiếu tài liệu (\"được trình bày trong tài liệu\", \"theo bảng/mục trong tài liệu\", \"theo khảo sát nêu trong sách\"...) và KHÔNG chèn thẻ trích dẫn nguồn dạng [cite...], [cite_start], [cite_end]; mọi câu hỏi phải đứng độc lập, tự nhiên như đề thi thật.",
           ];
 
     const mixedPartDescriptions: string[] = [];

@@ -43,6 +43,7 @@ import {
   isPhilosophyCourseContext,
   parseQuestionsFromRawJson,
   planQuizBatches,
+  rebalanceMcqCorrectIndices,
   repairJsonWithAI,
   type DifficultyRatios,
   type EnglishPartKey,
@@ -1079,9 +1080,10 @@ export const CreateQuizPage: React.FC = () => {
           throw parseErr;
         }
       }
-      setQuestions((prev) => [...prev, ...parsed]);
+      const balancedParsed = rebalanceMcqCorrectIndices(parsed);
+      setQuestions((prev) => [...prev, ...balancedParsed]);
       if (!overrideRaw) setRawJsonInput('');
-      setAiStatus(`Đã nhập thành công ${parsed.length} câu hỏi từ JSON!`);
+      setAiStatus(`Đã nhập thành công ${balancedParsed.length} câu hỏi từ JSON!`);
     } catch (err) {
       if (overrideRaw) setRawJsonInput(overrideRaw);
       setError(err instanceof Error ? err.message : 'JSON không đúng định dạng.');

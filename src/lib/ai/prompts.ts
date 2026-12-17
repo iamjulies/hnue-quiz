@@ -219,7 +219,7 @@ function getProfilePromptSection(
     case 'politics_law':
       return [
         'ĐẶC THÙ TRIẾT HỌC / LÝ LUẬN CHÍNH TRỊ / PHÁP LUẬT / GDQP BẬC ĐẠI HỌC (BẮT BUỘC):',
-        '- Dùng văn phong tiếng Việt học thuật chuẩn giáo trình; bám sát chính xác khái niệm, phạm trù, quy luật, điều luật hoặc mốc sự kiện lịch sử, phần dẫn cô đọng không dài dòng loãng ý, không lạm dụng LaTeX không cần thiết.',
+        '- Dùng văn phong tiếng Việt học thuật chuẩn giáo trình; bám sát chính xác khái niệm, phạm trù, quy luật (hoặc điều luật / mốc lịch sử nếu thuộc môn Pháp luật/Lịch sử), phần dẫn cô đọng không dài dòng loãng ý, không lạm dụng LaTeX không cần thiết.',
         '- ĐA DẠNG CẤU TRÚC CÂU HỎI: Kết hợp linh hoạt giữa: (1) Hoàn thiện mệnh đề / luận điểm kinh điển; (2) Xác định phát biểu đúng hoặc "chưa chuẩn xác" (tuyệt đối KHÔNG dùng phủ định kép); (3) Sắp xếp thứ tự / tiến trình nhận thức hoặc phát triển (VD: trực quan sinh động -> tư duy trừu tượng -> thực tiễn); (4) Phân tích tình huống thực tiễn mới (học tập, công nghệ, quản lý, câu trích dẫn đời sống/báo chí) để xác định quy luật, nguyên lý hoặc cặp phạm trù chi phối (đặc biệt cho câu mức Vận dụng / Khó).',
         '- TRÁNH HỌC VẸT & CHỐNG PHƯƠNG ÁN GỘP: Tránh hỏi học vẹt kiểu "Theo tác giả X ở trang Y...", tuyệt đối KHÔNG dùng phương án "Tất cả đều đúng", "Cả A và B", đảm bảo 4 phương án có ranh giới khái niệm rõ ràng.',
         '- KỸ THUẬT TẠO PHƯƠNG ÁN NHIỄU (DISTRACTORS) SẮC BÉN:',
@@ -534,7 +534,7 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
           '- KHÔNG chêm chú thích, định nghĩa, dịch nghĩa trong ngoặc đơn (...) vào riêng đáp án đúng; đẩy 100% giải thích xuống "explanation".',
           '- CẤM phương án gộp ("All of the above", "None of the above", "Both A and B") và từ tuyệt đối ("always", "never", "all", "only").',
           '- KHÔNG copy nguyên văn cụm từ khóa trong câu dẫn/đoạn văn vào riêng đáp án đúng; diễn đạt lại (paraphrase) tương đương ở trình độ B1.',
-          '- Phân bố đều "correct_index" giữa 0, 1, 2, 3; trình bày câu nhiều ý bằng \\n\\n tách câu dẫn và \\n cho từng ý.',
+          '- Tránh lặp cùng 1 vị trí "correct_index" nhiều câu liên tiếp; trình bày câu nhiều ý bằng \\n\\n tách câu dẫn và \\n cho từng ý.',
         ]
       : [
           ...(resolvedFormat.mcqCount > 0
@@ -547,10 +547,10 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
                   ? '- Câu hỏi ≥ 2 vế ưu tiên phương án đối xứng 2x2; câu tính toán giữ cùng định dạng/đơn vị/số chữ số thập phân ở cả 4 phương án.'
                   : '- Câu hỏi ≥ 2 vế ưu tiên thiết kế 4 phương án đối xứng 2x2 (VD: tăng–tăng, tăng–giảm, giảm–tăng, giảm–giảm).',
                 hasHardQuestions || params.purpose !== 'learn_new'
-                  ? '- Câu nhiều nhận định (4–6 phát biểu (1)–(6)): kết hợp kiểu đếm số lượng ("Có bao nhiêu nhận định đúng/sai?") và kiểu chọn tổ hợp ý trộn lẫn số lượng ý (1, 2, 3, 4 ý — CẤM ra 4 phương án cùng số lượng ý kiểu C(4,3)).'
+                  ? '- Câu nhiều nhận định (4–6 phát biểu (1)–(6)): ưu tiên chọn tổ hợp ý trộn lẫn số lượng ý (1, 2, 3, 4 ý — CẤM ra 4 phương án cùng số lượng ý kiểu C(4,3)); giới hạn dạng đếm số lượng ("Có bao nhiêu nhận định đúng/sai?") tối đa ~10–15% tổng số câu MCQ và BẮT BUỘC đánh giá rõ từng ý "(1) Đúng/Sai — ... (2) Đúng/Sai — ..." rồi cộng tổng trong "explanation" trước khi chốt "correct_index".'
                   : '',
                 '- Với câu nhiều phát biểu (1)–(6) hoặc nhiều công thức, dùng \\n\\n tách câu dẫn, \\n cho mỗi ý và tách câu hỏi chốt xuống cuối.',
-                '- Phân bố đều "correct_index" giữa 0, 1, 2, 3.',
+                '- Tránh lặp cùng 1 vị trí "correct_index" nhiều câu liên tiếp.',
                 ...educationPsychMcqDistributionRule,
               ]
             : []),
@@ -930,21 +930,24 @@ export function planQuizBatches(params: GenerateQuizParams): QuizBatchPlan[] {
   }
 
   const totalBatches = rawSlices.length;
-  return rawSlices.map((slice, idx) => ({
-    ...slice,
-    index: idx,
-    totalBatches,
-    focusInstruction:
-      totalBatches > 1
-        ? `Đây là Lượt ${idx + 1}/${totalBatches} (${slice.label}). Hãy khai thác phần kiến thức tương ứng (${
-            idx === 0
-              ? 'nửa đầu / nền tảng'
-              : idx === totalBatches - 1
-                ? 'phần cuối / vận dụng tổng hợp'
-                : `phần tiếp theo (${idx + 1}/${totalBatches})`
-          }) và TUYỆT ĐỐI KHÔNG trùng lặp câu hỏi với các lượt khác.`
-        : '',
-  }));
+  return rawSlices.map((slice, idx) => {
+    const chapterHint =
+      idx === 0
+        ? 'Chương 1–2 / Phần mở đầu (khái niệm nền tảng & quy luật cơ bản)'
+        : idx === totalBatches - 1
+          ? `Chương cuối / Phần ${idx + 1} (nội dung nâng cao, vận dụng tổng hợp toàn bài)`
+          : `Chương ${idx + 1} / Phần ${idx + 1} (nội dung trọng tâm phần giữa giáo trình)`;
+
+    return {
+      ...slice,
+      index: idx,
+      totalBatches,
+      focusInstruction:
+        totalBatches > 1
+          ? `Đây là Lượt ${idx + 1}/${totalBatches} (${slice.label}). Phạm vi gợi ý: ${chapterHint}. Hãy rải đều kiến thức đúng phần này và TUYỆT ĐỐI KHÔNG trùng lặp câu hỏi với các lượt khác.`
+          : '',
+    };
+  });
 }
 
 export function applyBatchToQuizParams(

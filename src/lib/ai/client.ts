@@ -1004,7 +1004,11 @@ export async function generateQuizWithAI(
   };
 
   if (batches.length <= 1) {
-    return runSingleBatch(params);
+    const res = await runSingleBatch(params);
+    return {
+      ...res,
+      questions: rebalanceMcqCorrectIndices(res.questions),
+    };
   }
 
   const allQuestions: DraftQuestion[] = [];
