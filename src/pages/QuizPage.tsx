@@ -11,7 +11,6 @@ import {
   HelpCircle,
   LogIn,
   PauseCircle,
-  Trash2,
   Trophy,
   X,
 } from 'lucide-react';
@@ -73,6 +72,7 @@ import { MathChemRenderer } from '../components/MathChemRenderer';
 import {
   HighlightableContent,
   mergeHighlightIntervals,
+  type HighlightColor,
   type TextHighlight,
 } from '../components/HighlightableContent';
 
@@ -294,39 +294,17 @@ export const QuizPage: React.FC = () => {
   const printMenuRef = useRef<HTMLDivElement | null>(null);
   const wasHiddenRef = useRef(false);
 
-  // Highlighting state (per session)
+  // Highlighting, strikethrough & scratchpad state (per session)
   const [highlightsByKey, setHighlightsByKey] = useState<Record<string, TextHighlight[]>>({});
-  const [hlMenu, setHlMenu] = useState<{
-    targetKey: string;
-    highlightId: string;
-    x: number;
-    y: number;
-  } | null>(null);
+  const [highlightColor, setHighlightColor] = useState<HighlightColor>('yellow');
+  const [eliminatedByQuestion, setEliminatedByQuestion] = useState<Record<string, number[]>>({});
+  const [scratchpadText, setScratchpadText] = useState('');
+  const [isScratchpadOpen, setIsScratchpadOpen] = useState(false);
 
   // Report modal/inline
   const [reportingId, setReportingId] = useState<string | null>(null);
   const [reportReason, setReportReason] = useState('');
   const [reportSent, setReportSent] = useState<Record<string, boolean>>({});
-
-  useEffect(() => {
-    if (!hlMenu) return;
-    const closeMenu = () => setHlMenu(null);
-    const handleEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setHlMenu(null);
-    };
-    window.addEventListener('mousedown', closeMenu);
-    window.addEventListener('scroll', closeMenu, true);
-    window.addEventListener('keydown', handleEsc);
-    return () => {
-      window.removeEventListener('mousedown', closeMenu);
-      window.removeEventListener('scroll', closeMenu, true);
-      window.removeEventListener('keydown', handleEsc);
-    };
-  }, [hlMenu]);
-
-  useEffect(() => {
-    setHlMenu(null);
-  }, [currentIndex, phase]);
 
   useEffect(() => {
     if (!quizId) return;
@@ -749,7 +727,9 @@ export const QuizPage: React.FC = () => {
     setTabWarning(null);
     setShowSubmitConfirm(false);
     setHighlightsByKey({});
-    setHlMenu(null);
+    setEliminatedByQuestion({});
+    setScratchpadText('');
+    setIsScratchpadOpen(false);
     setPendingDraft(null);
     setPhase('running');
   };
@@ -813,7 +793,9 @@ export const QuizPage: React.FC = () => {
     setTabWarning(null);
     setShowSubmitConfirm(false);
     setHighlightsByKey({});
-    setHlMenu(null);
+    setEliminatedByQuestion({});
+    setScratchpadText('');
+    setIsScratchpadOpen(false);
     setSaveSyncWarning(null);
     setSecondsLeft((quiz.time_limit_minutes || 20) * 60);
     setPhase('running');
@@ -954,25 +936,32 @@ export const QuizPage: React.FC = () => {
   const handleRequestRemoveHighlight = (
     targetKey: string,
     highlightId: string,
-    clientX: number,
-    clientY: number,
   ) => {
-    setHlMenu({
-      targetKey,
-      highlightId,
-      x: Math.min(window.innerWidth - 160, Math.max(8, clientX)),
-      y: Math.min(window.innerHeight - 56, Math.max(8, clientY)),
-    });
-  };
-
-  const handleConfirmRemoveHighlight = () => {
-    if (!hlMenu) return;
-    const { targetKey, highlightId } = hlMenu;
     setHighlightsByKey((prev) => ({
       ...prev,
       [targetKey]: (prev[targetKey] ?? []).filter((h) => h.id !== highlightId),
     }));
-    setHlMenu(null);
+  };
+
+  const handleClearQuestionHighlights = (questionId: string) => {
+    const key = `question:${questionId}`;
+    setHighlightsByKey((prev) => {
+      if (!prev[key]?.length) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  };
+
+  const handleToggleEliminateOption = (questionId: string, origIdx: number) => {
+    setEliminatedByQuestion((prev) => {
+      const current = prev[questionId] ?? [];
+      const exists = current.includes(origIdx);
+      return {
+        ...prev,
+        [questionId]: exists ? current.filter((i) => i !== origIdx) : [...current, origIdx],
+      };
+    });
   };
 
   const isEducationPsychQuiz = isEducationPsychCourseContext({
@@ -2042,8 +2031,17 @@ export const QuizPage: React.FC = () => {
       onChangeReportReason={setReportReason}
       onSubmitReport={handleSubmitReport}
       highlights={highlightsByKey[`question:${activeQ.id}`] ?? []}
+      activeHighlightColor={highlightColor}
+      onChangeHighlightColor={setHighlightColor}
+      onClearQuestionHighlights={handleClearQuestionHighlights}
       onAddHighlight={handleAddHighlight}
       onRequestRemoveHighlight={handleRequestRemoveHighlight}
+      eliminatedOrigIndices={eliminatedByQuestion[activeQ.id] ?? []}
+      onToggleEliminateOption={handleToggleEliminateOption}
+      scratchpadText={scratchpadText}
+      onChangeScratchpad={setScratchpadText}
+      isScratchpadOpen={isScratchpadOpen}
+      onToggleScratchpad={() => setIsScratchpadOpen((v) => !v)}
       onSelectOption={handleSelectOption}
       onSelectTrueFalseSub={handleSelectTrueFalseSub}
       onCheckTrueFalseQuestion={handleCheckTrueFalseQuestion}
@@ -2191,9 +2189,10 @@ export const QuizPage: React.FC = () => {
                   targetKey={`passage:${activePassage}`}
                   content={activePassage}
                   highlights={highlightsByKey[`passage:${activePassage}`] ?? []}
+                  activeColor={highlightColor}
                   onAddHighlight={(hl) => handleAddHighlight(`passage:${activePassage}`, hl)}
-                  onRequestRemove={(hlId, x, y) =>
-                    handleRequestRemoveHighlight(`passage:${activePassage}`, hlId, x, y)
+                  onRequestRemove={(hlId) =>
+                    handleRequestRemoveHighlight(`passage:${activePassage}`, hlId)
                   }
                   clearSelectionAfterHighlight={true}
                 />
@@ -2340,23 +2339,6 @@ export const QuizPage: React.FC = () => {
               </button>
             </div>
           </div>
-        </div>
-      )}
-      {hlMenu && (
-        <div
-          style={{ left: hlMenu.x, top: hlMenu.y }}
-          onMouseDown={(e) => e.stopPropagation()}
-          onContextMenu={(e) => e.preventDefault()}
-          className="fixed z-50 rounded-xl border border-slate-200 bg-white p-1 shadow-xl dark:border-slate-700 dark:bg-slate-900"
-        >
-          <button
-            type="button"
-            onClick={handleConfirmRemoveHighlight}
-            className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold text-rose-600 transition hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/50"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-            Xóa highlight
-          </button>
         </div>
       )}
     </div>

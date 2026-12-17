@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
+  ArrowLeft,
   Bookmark,
   BookOpen,
   CheckCircle2,
@@ -182,13 +183,13 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
                 };
 
   const scrollToReview = (filterWrongOnly = false) => {
-    if (filterWrongOnly && wrongOnes.length > 0) {
-      setOnlyWrong(true);
-    }
-    const el = document.getElementById('result-answer-review');
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
+    setOnlyWrong(filterWrongOnly && wrongOnes.length > 0);
+    requestAnimationFrame(() => {
+      const el = document.getElementById('result-answer-review');
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    });
   };
 
   return (
@@ -387,12 +388,19 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={onBackToLobby}
+          <Link
+            to="/leaderboard"
             className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-slate-100/70 px-3.5 py-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-200/70 sm:text-sm dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:bg-slate-800"
           >
             <Trophy className="h-4 w-4 text-amber-500" /> Bảng xếp hạng
+          </Link>
+
+          <button
+            type="button"
+            onClick={onBackToLobby}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-bold text-slate-600 transition hover:bg-slate-100 sm:text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+          >
+            <ArrowLeft className="h-4 w-4" /> Về giới thiệu đề
           </button>
         </div>
       </div>
