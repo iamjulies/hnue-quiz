@@ -5,6 +5,7 @@ import {
   sanitizeAiExplanation,
   sanitizeEnglishParts,
   type EnglishPartsSelection,
+  type PromptDifficulty,
   type TrueFalseSubItemOption,
 } from '../../lib/ai';
 import {
@@ -42,7 +43,7 @@ export interface CreatePrefs {
   tfQuestionCount: number;
   shortAnswerPartCount: number;
   tfSubItemCount: TrueFalseSubItemOption;
-  difficulty: 'mixed' | Difficulty;
+  difficulty: PromptDifficulty;
   quizDifficulty: Difficulty;
   visibility: Visibility;
   shuffleQuestions: boolean;
@@ -139,7 +140,8 @@ export function loadCreatePrefs(): CreatePrefs {
     raw.difficulty === 'mixed' ||
     raw.difficulty === 'easy' ||
     raw.difficulty === 'medium' ||
-    raw.difficulty === 'hard'
+    raw.difficulty === 'hard' ||
+    raw.difficulty === 'custom'
       ? raw.difficulty
       : DEFAULT_CREATE_PREFS.difficulty;
   const validVisibility =

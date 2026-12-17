@@ -96,17 +96,42 @@ function buildPurposePromptSection(purpose: string): string[] {
   return [];
 }
 
-function buildDifficultyPromptLine(difficulty: string, questionCount: number): string {
-  const spec = DIFFICULTY_SPECS[difficulty] ?? DIFFICULTY_SPECS.mixed;
+function buildDifficultyPromptLine(
+  difficulty: string,
+  questionCount: number,
+  customRatiosRaw?: unknown,
+): string {
   const total = Math.max(1, Math.round(questionCount));
-  const easyCount = spec.ratios.easy === 0 ? 0 : Math.round(total * spec.ratios.easy);
-  let hardCount = spec.ratios.hard === 0 ? 0 : Math.round(total * spec.ratios.hard);
+  let ratios = DIFFICULTY_SPECS.mixed.ratios;
+  let promptLabel = DIFFICULTY_SPECS.mixed.promptLabel;
+
+  if (difficulty === "custom" && customRatiosRaw && typeof customRatiosRaw === "object") {
+    const cr = customRatiosRaw as Record<string, unknown>;
+    const rawEasy = Math.max(0, Math.round(Number(cr.easy ?? 0)));
+    const rawMedium = Math.max(0, Math.round(Number(cr.medium ?? 0)));
+    const rawHard = Math.max(0, Math.round(Number(cr.hard ?? 0)));
+    const sum = rawEasy + rawMedium + rawHard;
+    if (sum > 0) {
+      const easyPct = Math.round((rawEasy / sum) * 100);
+      const hardPct = Math.min(100 - easyPct, Math.round((rawHard / sum) * 100));
+      const mediumPct = Math.max(0, 100 - easyPct - hardPct);
+      ratios = { easy: easyPct / 100, medium: mediumPct / 100, hard: hardPct / 100 };
+      promptLabel = `Tùy chỉnh (${easyPct}% Dễ • ${mediumPct}% Trung bình • ${hardPct}% Khó)`;
+    }
+  } else {
+    const spec = DIFFICULTY_SPECS[difficulty] ?? DIFFICULTY_SPECS.mixed;
+    ratios = spec.ratios;
+    promptLabel = spec.promptLabel;
+  }
+
+  const easyCount = ratios.easy === 0 ? 0 : Math.round(total * ratios.easy);
+  let hardCount = ratios.hard === 0 ? 0 : Math.round(total * ratios.hard);
   if (easyCount + hardCount > total) {
     hardCount = Math.max(0, total - easyCount);
   }
   const mediumCount = Math.max(0, total - easyCount - hardCount);
 
-  return `Mức độ: ${spec.promptLabel}. Phân bố bắt buộc (tổng ${total} câu): ${easyCount} câu "easy", ${mediumCount} câu "medium", ${hardCount} câu "hard" — hãy gán đúng trường "difficulty" ("easy" | "medium" | "hard") tương ứng cho từng câu theo đúng số lượng trên.`;
+  return `Mức độ: ${promptLabel}. Phân bố bắt buộc (tổng ${total} câu): ${easyCount} câu "easy", ${mediumCount} câu "medium", ${hardCount} câu "hard" — hãy gán đúng trường "difficulty" ("easy" | "medium" | "hard") tương ứng cho từng câu theo đúng số lượng trên.`;
 }
 
 type EnglishPartKey = "pet_part1" | "pet_part3" | "pet_part5" | "vocab_grammar";
@@ -899,7 +924,7 @@ Deno.serve(async (req: Request) => {
                     ? `Hãy biên soạn đề thi kết hợp gồm ĐÚNG ${effectiveCount} CÂU theo đúng thứ tự bắt buộc: ${mixedPartDescriptions.join(", ")}.`
                     : `Hãy biên soạn đúng ${effectiveCount} câu hỏi trắc nghiệm khách quan (4 phương án A, B, C, D, chỉ 1 đáp án đúng, "question_type": "mcq") bằng tiếng Việt học thuật chuẩn xác.`,
             topic ? `Chủ đề trọng tâm: ${topic}.` : "",
-            buildDifficultyPromptLine(difficulty, effectiveCount),
+            buildDifficultyPromptLine(difficulty, effectiveCount, body.customDifficultyRatios),
             ...buildPurposePromptSection(purpose),
             hasSource
               ? "BÁM SÁT TÀI LIỆU (BẮT BUỘC): Bám sát nội dung trong tệp đính kèm/văn bản được cung cấp; chỉ khai thác kiến thức cốt lõi, khái niệm, quy luật, nguyên tắc, định lý, phương pháp, kĩ năng và vận dụng tình huống (không bịa kiến thức ngoài luồng). CẤM TUYỆT ĐỐI hỏi các chi tiết thống kê/khảo sát thực nghiệm minh họa vụn vặt trong giáo trình (như cỡ mẫu khảo sát \"615 học sinh tại Hà Nội, Nam Định...\", địa bàn khảo sát hay tỷ lệ % điều tra cục bộ — trừ khi là bài toán/bảng số liệu tính toán thực thụ). CẤM dùng cụm tự quy chiếu tài liệu trong câu hỏi như \"được trình bày trong tài liệu\", \"theo bảng/mục trong tài liệu\", \"theo khảo sát nêu trong sách\"; mọi câu hỏi phải đứng độc lập, tự nhiên như đề thi thật."

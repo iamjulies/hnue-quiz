@@ -148,6 +148,14 @@ export const QUIZ_PURPOSE_OPTIONS: Array<{
   },
 ];
 
+export type PromptDifficulty = 'mixed' | Difficulty | 'custom';
+
+export interface DifficultyRatios {
+  easy: number;
+  medium: number;
+  hard: number;
+}
+
 export interface GenerateQuizParams {
   courseName: string;
   courseCode?: string;
@@ -168,7 +176,8 @@ export interface GenerateQuizParams {
   fileBase64?: string;
   fileMimeType?: string;
   questionCount: number;
-  difficulty: 'mixed' | Difficulty;
+  difficulty: PromptDifficulty;
+  customDifficultyRatios?: DifficultyRatios;
   purpose?: QuizPurpose;
 }
 
@@ -222,17 +231,67 @@ export const DIFFICULTY_OPTIONS: DifficultyConfig[] = [
   },
 ];
 
-export function buildDifficultyPromptLine(difficulty: 'mixed' | Difficulty, questionCount: number): string {
-  const cfg = DIFFICULTY_OPTIONS.find((item) => item.value === difficulty) ?? DIFFICULTY_OPTIONS[0];
+export function normalizeDifficultyRatios(ratios?: DifficultyRatios): DifficultyRatios {
+  const rawEasy = Math.max(0, Math.round(Number(ratios?.easy ?? 30)));
+  const rawMedium = Math.max(0, Math.round(Number(ratios?.medium ?? 50)));
+  const rawHard = Math.max(0, Math.round(Number(ratios?.hard ?? 20)));
+  const sum = rawEasy + rawMedium + rawHard;
+  if (sum <= 0) {
+    return { easy: 30, medium: 50, hard: 20 };
+  }
+  const easy = Math.round((rawEasy / sum) * 100);
+  const hard = Math.min(100 - easy, Math.round((rawHard / sum) * 100));
+  const medium = Math.max(0, 100 - easy - hard);
+  return { easy, medium, hard };
+}
+
+export function resolveDifficultyDistribution(
+  difficulty: PromptDifficulty,
+  questionCount: number,
+  customRatios?: DifficultyRatios,
+): {
+  promptLabel: string;
+  easyCount: number;
+  mediumCount: number;
+  hardCount: number;
+} {
   const total = Math.max(1, Math.round(questionCount));
-  const easyCount = cfg.ratios.easy === 0 ? 0 : Math.round(total * cfg.ratios.easy);
-  let hardCount = cfg.ratios.hard === 0 ? 0 : Math.round(total * cfg.ratios.hard);
+  let ratios = { easy: 0.3, medium: 0.5, hard: 0.2 };
+  let promptLabel = DIFFICULTY_OPTIONS[0].promptLabel;
+
+  if (difficulty === 'custom') {
+    const norm = normalizeDifficultyRatios(customRatios);
+    ratios = { easy: norm.easy / 100, medium: norm.medium / 100, hard: norm.hard / 100 };
+    promptLabel = `Tùy chỉnh (${norm.easy}% Dễ • ${norm.medium}% Trung bình • ${norm.hard}% Khó)`;
+  } else {
+    const cfg = DIFFICULTY_OPTIONS.find((item) => item.value === difficulty) ?? DIFFICULTY_OPTIONS[0];
+    ratios = cfg.ratios;
+    promptLabel = cfg.promptLabel;
+  }
+
+  const easyCount = ratios.easy === 0 ? 0 : Math.round(total * ratios.easy);
+  let hardCount = ratios.hard === 0 ? 0 : Math.round(total * ratios.hard);
   if (easyCount + hardCount > total) {
     hardCount = Math.max(0, total - easyCount);
   }
   const mediumCount = Math.max(0, total - easyCount - hardCount);
 
-  return `Mức độ: ${cfg.promptLabel}. Phân bố bắt buộc (tổng ${total} câu): ${easyCount} câu "easy", ${mediumCount} câu "medium", ${hardCount} câu "hard" — hãy gán đúng trường "difficulty" ("easy" | "medium" | "hard") tương ứng cho từng câu theo đúng số lượng trên.`;
+  return { promptLabel, easyCount, mediumCount, hardCount };
+}
+
+export function buildDifficultyPromptLine(
+  difficulty: PromptDifficulty,
+  questionCount: number,
+  customRatios?: DifficultyRatios,
+): string {
+  const total = Math.max(1, Math.round(questionCount));
+  const { promptLabel, easyCount, mediumCount, hardCount } = resolveDifficultyDistribution(
+    difficulty,
+    total,
+    customRatios,
+  );
+
+  return `Mức độ: ${promptLabel}. Phân bố bắt buộc (tổng ${total} câu): ${easyCount} câu "easy", ${mediumCount} câu "medium", ${hardCount} câu "hard" — hãy gán đúng trường "difficulty" ("easy" | "medium" | "hard") tương ứng cho từng câu theo đúng số lượng trên.`;
 }
 
 export type PromptProfile =

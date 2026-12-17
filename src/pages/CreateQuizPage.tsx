@@ -41,8 +41,10 @@ import {
   isPhilosophyCourseContext,
   parseQuestionsFromRawJson,
   repairJsonWithAI,
+  type DifficultyRatios,
   type EnglishPartKey,
   type EnglishPartsSelection,
+  type PromptDifficulty,
   type QuizPurpose,
   type TrueFalseSubItemOption,
 } from '../lib/ai';
@@ -79,6 +81,8 @@ import type {
 import { MathChemRenderer } from '../components/MathChemRenderer';
 import { ClampedNumberInput } from '../components/ClampedNumberInput';
 import {
+  inferQuizDifficultyFromCounts,
+  inferQuizDifficultyFromPromptMatrix,
   normalizeQuizDifficulty,
   QUIZ_DIFFICULTY_OPTIONS,
 } from '../components/QuizDifficultyBadge';
@@ -262,8 +266,14 @@ export const CreateQuizPage: React.FC = () => {
   const [tfSubItemCount, setTfSubItemCount] = useState<TrueFalseSubItemOption>(
     initialPrefs.tfSubItemCount,
   );
-  const [difficulty, setDifficulty] = useState<'mixed' | Difficulty>(initialPrefs.difficulty);
+  const [difficulty, setDifficulty] = useState<PromptDifficulty>(initialPrefs.difficulty);
+  const [customDifficultyRatios, setCustomDifficultyRatios] = useState<DifficultyRatios>({
+    easy: 30,
+    medium: 50,
+    hard: 20,
+  });
   const [quizDifficulty, setQuizDifficulty] = useState<Difficulty>(initialPrefs.quizDifficulty);
+  const [isQuizDifficultyManualOverride, setIsQuizDifficultyManualOverride] = useState(false);
   const [quizPurpose, setQuizPurpose] = useState<QuizPurpose>('exam');
   const [isArchived, setIsArchived] = useState(false);
   const [sourceText, setSourceText] = useState(initialDraft.sourceText);
@@ -394,6 +404,25 @@ export const CreateQuizPage: React.FC = () => {
     shuffleOptions,
     englishParts,
   ]);
+
+  useEffect(() => {
+    if (isQuizDifficultyManualOverride) return;
+    if (questions.length > 0) {
+      let easy = 0;
+      let medium = 0;
+      let hard = 0;
+      for (const q of questions) {
+        if (q.difficulty === 'easy') easy += 1;
+        else if (q.difficulty === 'hard') hard += 1;
+        else medium += 1;
+      }
+      setQuizDifficulty(inferQuizDifficultyFromCounts({ easy, medium, hard }));
+    } else {
+      setQuizDifficulty(
+        inferQuizDifficultyFromPromptMatrix(difficulty, customDifficultyRatios),
+      );
+    }
+  }, [questions, difficulty, customDifficultyRatios, isQuizDifficultyManualOverride]);
 
   useEffect(() => {
     if (isEditing || justPublishedRef.current) return;
@@ -621,6 +650,7 @@ export const CreateQuizPage: React.FC = () => {
         setCourseId(q.course_id || '');
         setVisibility(q.visibility);
         setQuizDifficulty(normalizeQuizDifficulty(q.difficulty));
+        setIsQuizDifficultyManualOverride(true);
         setIsArchived(Boolean(q.is_archived));
         setTimeLimit(q.time_limit_minutes);
         setShuffleQuestions(q.shuffle_questions);
@@ -871,6 +901,7 @@ export const CreateQuizPage: React.FC = () => {
                 ? shortAnswerPartCount
                 : questionCount,
         difficulty,
+        customDifficultyRatios: difficulty === 'custom' ? customDifficultyRatios : undefined,
         purpose: quizPurpose,
       });
 
@@ -967,6 +998,7 @@ export const CreateQuizPage: React.FC = () => {
     attachedFileNames: binaryFiles.map((f) => f.name),
     questionCount: totalRequestedQuestions,
     difficulty,
+    customDifficultyRatios: difficulty === 'custom' ? customDifficultyRatios : undefined,
     purpose: quizPurpose,
   });
 
@@ -1992,9 +2024,19 @@ export const CreateQuizPage: React.FC = () => {
               <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">
                 Mức độ bộ đề:
               </span>
-              <span className="text-[11px] text-slate-400 dark:text-slate-500">
-                (Tự gợi ý theo ma trận AI/Prompt hoặc chọn thủ công)
-              </span>
+              {isQuizDifficultyManualOverride ? (
+                <button
+                  type="button"
+                  onClick={() => setIsQuizDifficultyManualOverride(false)}
+                  className="rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 transition hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-300"
+                >
+                  Đang chỉnh tay • Bấm để tự động theo ma trận
+                </button>
+              ) : (
+                <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-semibold text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
+                  Tự động theo ma trận
+                </span>
+              )}
             </div>
             <div className="grid w-full grid-cols-3 gap-2 sm:w-auto sm:min-w-[300px]">
               {QUIZ_DIFFICULTY_OPTIONS.map((opt) => {
@@ -2003,7 +2045,10 @@ export const CreateQuizPage: React.FC = () => {
                   <button
                     key={opt.value}
                     type="button"
-                    onClick={() => setQuizDifficulty(opt.value)}
+                    onClick={() => {
+                      setIsQuizDifficultyManualOverride(true);
+                      setQuizDifficulty(opt.value);
+                    }}
                     className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
                       active
                         ? opt.activeCls
@@ -2237,6 +2282,8 @@ export const CreateQuizPage: React.FC = () => {
           setTfSubItemCount={setTfSubItemCount}
           difficulty={difficulty}
           setDifficulty={setDifficulty}
+          customDifficultyRatios={customDifficultyRatios}
+          setCustomDifficultyRatios={setCustomDifficultyRatios}
           setQuizDifficulty={setQuizDifficulty}
           purpose={quizPurpose}
           setPurpose={setQuizPurpose}

@@ -1,4 +1,5 @@
 import React from 'react';
+import { DIFFICULTY_OPTIONS, type DifficultyRatios, type PromptDifficulty } from '../lib/ai/courseProfiles';
 import type { Difficulty } from '../types/database';
 
 export const QUIZ_DIFFICULTY_OPTIONS: ReadonlyArray<{
@@ -52,9 +53,41 @@ export function normalizeQuizDifficulty(raw?: string | null): Difficulty {
   return 'medium';
 }
 
+export function inferQuizDifficultyFromCounts(counts: {
+  easy: number;
+  medium: number;
+  hard: number;
+}): Difficulty {
+  const easy = Math.max(0, counts.easy);
+  const medium = Math.max(0, counts.medium);
+  const hard = Math.max(0, counts.hard);
+  const total = easy + medium + hard;
+  if (total <= 0) return 'medium';
+
+  const avg = (easy * 1 + medium * 2 + hard * 3) / total;
+  const hardRatio = hard / total;
+  const easyRatio = easy / total;
+
+  if (avg >= 2.2 || hardRatio >= 0.4) {
+    return 'hard';
+  }
+  if (avg < 1.65 || (easyRatio >= 0.55 && hardRatio <= 0.1)) {
+    return 'easy';
+  }
+  return 'medium';
+}
+
 export function inferQuizDifficultyFromPromptMatrix(
-  promptDifficulty: 'mixed' | Difficulty,
+  promptDifficulty: PromptDifficulty,
+  customRatios?: DifficultyRatios,
 ): Difficulty {
+  if (promptDifficulty === 'custom' && customRatios) {
+    return inferQuizDifficultyFromCounts(customRatios);
+  }
+  const cfg = DIFFICULTY_OPTIONS.find((item) => item.value === promptDifficulty);
+  if (cfg) {
+    return inferQuizDifficultyFromCounts(cfg.ratios);
+  }
   if (promptDifficulty === 'easy' || promptDifficulty === 'hard') {
     return promptDifficulty;
   }

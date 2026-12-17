@@ -15,14 +15,20 @@ import {
   DIFFICULTY_OPTIONS,
   ENGLISH_PART_CONFIGS,
   QUIZ_PURPOSE_OPTIONS,
+  resolveDifficultyDistribution,
+  type DifficultyRatios,
   type EnglishPartKey,
   type EnglishPartsSelection,
+  type PromptDifficulty,
   type QuizPurpose,
   type TrueFalseSubItemOption,
 } from '../../lib/ai';
 import { getTrueFalseSubLabel } from '../../lib/scoring';
 import { CustomSelect } from '../CustomSelect';
-import { inferQuizDifficultyFromPromptMatrix } from '../QuizDifficultyBadge';
+import {
+  QuizDifficultyBadge,
+  inferQuizDifficultyFromPromptMatrix,
+} from '../QuizDifficultyBadge';
 import type { Difficulty, QuizFormat } from '../../types/database';
 import {
   formatBytes,
@@ -60,8 +66,10 @@ interface AiGeneratorPanelProps {
   setShortAnswerPartCount: (val: number) => void;
   tfSubItemCount: TrueFalseSubItemOption;
   setTfSubItemCount: (val: TrueFalseSubItemOption) => void;
-  difficulty: 'mixed' | Difficulty;
-  setDifficulty: (val: 'mixed' | Difficulty) => void;
+  difficulty: PromptDifficulty;
+  setDifficulty: (val: PromptDifficulty) => void;
+  customDifficultyRatios: DifficultyRatios;
+  setCustomDifficultyRatios: (val: DifficultyRatios) => void;
   setQuizDifficulty: (val: Difficulty) => void;
   purpose: QuizPurpose;
   setPurpose: (val: QuizPurpose) => void;
@@ -119,6 +127,8 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
   setTfSubItemCount,
   difficulty,
   setDifficulty,
+  customDifficultyRatios,
+  setCustomDifficultyRatios,
   setQuizDifficulty,
   purpose,
   setPurpose,
@@ -256,20 +266,168 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
               </div>
             )}
             <div className="min-w-0 self-start">
-              <CustomSelect<'mixed' | Difficulty>
+              <CustomSelect<PromptDifficulty>
                 value={difficulty}
                 onChange={(nextDiff) => {
                   setDifficulty(nextDiff);
-                  setQuizDifficulty(inferQuizDifficultyFromPromptMatrix(nextDiff));
+                  setQuizDifficulty(
+                    inferQuizDifficultyFromPromptMatrix(nextDiff, customDifficultyRatios),
+                  );
                 }}
-                options={DIFFICULTY_OPTIONS.map((opt) => ({
-                  value: opt.value as 'mixed' | Difficulty,
-                  label: opt.selectLabel,
-                }))}
+                options={[
+                  ...DIFFICULTY_OPTIONS.map((opt) => ({
+                    value: opt.value as PromptDifficulty,
+                    label: opt.selectLabel,
+                  })),
+                  {
+                    value: 'custom' as PromptDifficulty,
+                    label: 'Tùy chỉnh tỉ lệ / số câu...',
+                  },
+                ]}
                 triggerClassName="rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950 love:border-pink-200 love:bg-white love:text-rose-950"
               />
             </div>
           </div>
+
+          {difficulty === 'custom' && (() => {
+            const dist = resolveDifficultyDistribution(
+              'custom',
+              totalRequestedQuestions,
+              customDifficultyRatios,
+            );
+            const predictedQuizDiff = inferQuizDifficultyFromPromptMatrix(
+              'custom',
+              customDifficultyRatios,
+            );
+            const updateRatio = (field: keyof DifficultyRatios, rawVal: number) => {
+              const clamped = Math.max(0, Math.min(100, Math.round(rawVal)));
+              const remaining = 100 - clamped;
+              const otherKeys = (['easy', 'medium', 'hard'] as const).filter((k) => k !== field);
+              const [k1, k2] = otherKeys;
+              const prevOtherSum = customDifficultyRatios[k1] + customDifficultyRatios[k2];
+              let nextK1 = 0;
+              let nextK2 = 0;
+              if (prevOtherSum > 0) {
+                nextK1 = Math.round((customDifficultyRatios[k1] / prevOtherSum) * remaining);
+                nextK2 = Math.max(0, remaining - nextK1);
+              } else {
+                nextK1 = remaining;
+                nextK2 = 0;
+              }
+              const nextRatios: DifficultyRatios = {
+                ...customDifficultyRatios,
+                [field]: clamped,
+                [k1]: nextK1,
+                [k2]: nextK2,
+              };
+              setCustomDifficultyRatios(nextRatios);
+              setQuizDifficulty(inferQuizDifficultyFromPromptMatrix('custom', nextRatios));
+            };
+
+            return (
+              <div className="space-y-3 rounded-2xl border border-indigo-200/80 bg-indigo-50/40 p-3.5 dark:border-indigo-900/50 dark:bg-indigo-950/20 love:border-pink-200 love:bg-pink-50/40">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-extrabold text-slate-800 dark:text-slate-200">
+                      Tùy chỉnh tỉ lệ Dễ / Trung bình / Khó
+                    </span>
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                      Dự kiến bộ đề:
+                      <QuizDifficultyBadge difficulty={predictedQuizDiff} compact />
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {[
+                      { label: '80% Dễ • 20% TB', ratios: { easy: 80, medium: 20, hard: 0 } },
+                      { label: '50% TB • 50% Khó', ratios: { easy: 0, medium: 50, hard: 50 } },
+                      { label: '100% Khó', ratios: { easy: 0, medium: 0, hard: 100 } },
+                    ].map((preset) => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() => {
+                          setCustomDifficultyRatios(preset.ratios);
+                          setQuizDifficulty(
+                            inferQuizDifficultyFromPromptMatrix('custom', preset.ratios),
+                          );
+                        }}
+                        className="rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-bold text-slate-600 transition hover:border-indigo-300 hover:text-indigo-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid gap-2.5 sm:grid-cols-3">
+                  {(
+                    [
+                      {
+                        key: 'easy' as const,
+                        label: 'Dễ (Easy)',
+                        count: dist.easyCount,
+                        accentCls: 'accent-emerald-600',
+                        badgeCls: 'text-emerald-700 dark:text-emerald-300',
+                      },
+                      {
+                        key: 'medium' as const,
+                        label: 'Trung bình',
+                        count: dist.mediumCount,
+                        accentCls: 'accent-indigo-600',
+                        badgeCls: 'text-indigo-700 dark:text-indigo-300',
+                      },
+                      {
+                        key: 'hard' as const,
+                        label: 'Khó (Hard)',
+                        count: dist.hardCount,
+                        accentCls: 'accent-rose-600',
+                        badgeCls: 'text-rose-700 dark:text-rose-300',
+                      },
+                    ] as const
+                  ).map((item) => (
+                    <div
+                      key={item.key}
+                      className="rounded-xl border border-slate-200/80 bg-white p-2.5 dark:border-slate-800 dark:bg-slate-900"
+                    >
+                      <div className="mb-1.5 flex items-center justify-between gap-2">
+                        <span className={`text-xs font-extrabold ${item.badgeCls}`}>
+                          {item.label}
+                        </span>
+                        <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                          {item.count} câu
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="range"
+                          min={0}
+                          max={100}
+                          step={5}
+                          value={customDifficultyRatios[item.key]}
+                          onChange={(e) => updateRatio(item.key, Number(e.target.value))}
+                          aria-label={`Tỉ lệ ${item.label}`}
+                          className={`h-1.5 flex-1 cursor-pointer ${item.accentCls}`}
+                        />
+                        <div className="relative w-16 shrink-0">
+                          <ClampedNumberInput
+                            value={customDifficultyRatios[item.key]}
+                            onChangeValue={(v) => updateRatio(item.key, v)}
+                            min={0}
+                            max={100}
+                            aria-label={`Phần trăm ${item.label}`}
+                            className="w-full rounded-lg border border-slate-300 bg-slate-50 py-1 pr-5 pl-2 text-right text-xs font-bold text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                          />
+                          <span className="pointer-events-none absolute top-1/2 right-1.5 -translate-y-1/2 text-[11px] font-bold text-slate-400">
+                            %
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            );
+          })()}
 
           <div className="space-y-2 rounded-2xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-950/50 love:border-pink-200 love:bg-pink-50/40">
             <div className="flex flex-wrap items-center justify-between gap-2">

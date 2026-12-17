@@ -592,7 +592,7 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
       : '',
     leadPromptLine,
     params.topic ? `Chủ đề trọng tâm: ${params.topic}.` : '',
-    buildDifficultyPromptLine(params.difficulty, effectiveCount),
+    buildDifficultyPromptLine(params.difficulty, effectiveCount, params.customDifficultyRatios),
     ...buildPurposePromptSection(params.purpose),
     hasSourceMaterial
       ? 'BÁM SÁT TÀI LIỆU (BẮT BUỘC): Bám sát nội dung trong tệp đính kèm/văn bản được cung cấp; chỉ khai thác kiến thức cốt lõi, khái niệm, quy luật, nguyên tắc, định lý, phương pháp, kĩ năng và vận dụng tình huống (không bịa kiến thức ngoài luồng). CẤM TUYỆT ĐỐI hỏi các chi tiết thống kê/khảo sát thực nghiệm minh họa vụn vặt trong giáo trình (như cỡ mẫu khảo sát "615 học sinh tại Hà Nội, Nam Định...", địa bàn khảo sát hay tỷ lệ % điều tra cục bộ — trừ khi là bài toán/bảng số liệu tính toán thực thụ). CẤM dùng cụm tự quy chiếu tài liệu trong câu hỏi như "được trình bày trong tài liệu", "theo bảng/mục trong tài liệu", "theo khảo sát nêu trong sách"; mọi câu hỏi phải đứng độc lập, tự nhiên như đề thi thật.'
