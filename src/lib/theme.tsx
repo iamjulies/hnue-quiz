@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { useAuth } from './auth';
 
 export type Theme = 'light' | 'dark' | 'girl_in_love';
@@ -30,18 +30,34 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     }
   }, [authLoading, user, theme]);
 
+  const prevEffectiveThemeRef = useRef<Theme | null>(null);
+
   useEffect(() => {
     const root = document.documentElement;
     const effectiveTheme: Theme =
       theme === 'girl_in_love' && !authLoading && !user ? 'light' : theme;
 
-    root.classList.remove('dark', 'theme-love');
+    const prevTheme = prevEffectiveThemeRef.current;
+    prevEffectiveThemeRef.current = effectiveTheme;
+
+    root.classList.remove('dark', 'theme-love', 'theme-love-entering');
+    let washTimer: number | undefined;
+
     if (effectiveTheme === 'dark') {
       root.classList.add('dark');
     } else if (effectiveTheme === 'girl_in_love') {
       root.classList.add('theme-love');
+      if (prevTheme !== null && prevTheme !== 'girl_in_love') {
+        root.classList.add('theme-love-entering');
+        washTimer = window.setTimeout(() => {
+          root.classList.remove('theme-love-entering');
+        }, 950);
+      }
     }
     localStorage.setItem(STORAGE_KEY, effectiveTheme);
+    return () => {
+      if (washTimer) window.clearTimeout(washTimer);
+    };
   }, [theme, user, authLoading]);
 
   const setTheme = (next: Theme): boolean => {

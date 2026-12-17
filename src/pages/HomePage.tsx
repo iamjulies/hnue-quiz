@@ -373,6 +373,9 @@ export const HomePage: React.FC = () => {
                   ôn thi trắc nghiệm{' '}
                   <span className="line-through opacity-55">căng thẳng</span> nhẹ nhàng hơn xíu 🩷
                 </p>
+                <p className="love-diary-note text-xs text-pink-600/90 sm:text-[13px]">
+                  pink moon • hanging upside down on a swing, still memorizing flashcards
+                </p>
                 <h1 className="text-2xl leading-tight font-extrabold tracking-tight text-[#3b1d36] sm:text-3xl lg:text-4xl">
                   Chúc {welcomeName} ôn tập thật chill hôm nay!{' '}
                   <span className="text-pink-600">Chọn học phần hoặc đề mới nhất</span>

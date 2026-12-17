@@ -135,9 +135,10 @@ export const Navbar: React.FC = () => {
                   FREE
                 </span>
                 {theme === 'girl_in_love' && (
-                  <span className="love-tagline hidden items-center gap-1 rounded-full border border-pink-200 bg-pink-50 px-2 py-0.5 text-[10px] font-bold text-pink-600 sm:inline-flex">
+                  <span className="love-tagline love-swing hidden items-center gap-1 rounded-full border border-pink-200 bg-pink-50 px-2 py-0.5 text-[10px] font-bold text-pink-600 sm:inline-flex">
                     <Heart className="h-2.5 w-2.5 fill-pink-500 text-pink-500" />
-                    a girl so in love
+                    <span className="font-serif italic">a girl so in love</span>
+                    <span aria-hidden="true" className="text-[10px] leading-none">🌙</span>
                   </span>
                 )}
               </div>

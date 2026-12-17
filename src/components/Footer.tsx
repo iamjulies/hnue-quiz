@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ExternalLink } from 'lucide-react';
+import { useTheme } from '../lib/theme';
 import { InstallPwaButton } from './InstallPwaButton';
 import { DonateModal } from './DonateModal';
 
@@ -12,6 +13,7 @@ const OTHER_PROJECTS = [
 
 export const Footer: React.FC = () => {
   const [donateOpen, setDonateOpen] = useState(false);
+  const { theme } = useTheme();
 
   return (
     <footer className="border-t border-slate-200/80 bg-white text-slate-600 print:hidden dark:border-slate-800/80 dark:bg-slate-950 dark:text-slate-400">
@@ -179,6 +181,11 @@ export const Footer: React.FC = () => {
         </div>
 
         <div className="mt-8 border-t border-slate-200/80 pt-5 text-center text-xs text-slate-500 dark:border-slate-800/80 dark:text-slate-400">
+          {theme === 'girl_in_love' && (
+            <p className="love-diary-note mb-1.5 text-[13px] text-pink-600/85">
+              pink moon • midnight study session — hanging upside down on a swing
+            </p>
+          )}
           Copyright © 2026 HNUE Quiz • Phát triển bởi @iamjulies. All rights reserved. • build.{__BUILD_NUMBER__}
         </div>
       </div>
