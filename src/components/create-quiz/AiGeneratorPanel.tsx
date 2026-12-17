@@ -14,6 +14,7 @@ import {
 import {
   DIFFICULTY_OPTIONS,
   ENGLISH_PART_CONFIGS,
+  findMatchingCourseExamPreset,
   QUIZ_PURPOSE_OPTIONS,
   resolveDifficultyDistribution,
   type DifficultyRatios,
@@ -46,7 +47,9 @@ interface AiGeneratorPanelProps {
   renderHistoryChips: (items: string[], onPick: (val: string) => void) => React.ReactNode;
   isEnglishCourse: boolean;
   isEducationPsychCourse: boolean;
-  isPhilosophyCourse: boolean;
+  isPhilosophyCourse?: boolean;
+  courseName?: string;
+  courseCode?: string;
   timeLimit: number;
   setTimeLimit: (val: number) => void;
   englishParts: EnglishPartsSelection;
@@ -105,7 +108,8 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
   renderHistoryChips,
   isEnglishCourse,
   isEducationPsychCourse,
-  isPhilosophyCourse,
+  courseName,
+  courseCode,
   timeLimit,
   setTimeLimit,
   englishParts,
@@ -510,28 +514,63 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                 </span>
               </div>
 
-              {isPhilosophyCourse && (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2 dark:border-amber-900/50 dark:bg-amber-950/30">
-                  <span className="text-[11px] font-bold text-amber-900 dark:text-amber-200">
-                    Gợi ý chuẩn môn Triết học:
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setQuizFormat('mcq_only');
-                      setQuestionCount(80);
-                      setTimeLimit(90);
-                    }}
-                    className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
-                      quizFormat === 'mcq_only' && questionCount === 80 && timeLimit === 90
-                        ? 'border-amber-500 bg-amber-500 text-white shadow-xs'
-                        : 'border-amber-300 bg-white text-amber-800 hover:bg-amber-100 dark:border-amber-700 dark:bg-slate-900 dark:text-amber-200 dark:hover:bg-amber-950/60'
-                    }`}
-                  >
-                    Chuẩn Triết học (80 câu ABCD • 90 phút)
-                  </button>
-                </div>
-              )}
+              {(() => {
+                const matchedPreset = findMatchingCourseExamPreset({ courseCode, courseName });
+                if (!matchedPreset) return null;
+
+                const isPresetActive =
+                  timeLimit === matchedPreset.durationMinutes &&
+                  quizFormat === matchedPreset.formatMode &&
+                  (matchedPreset.formatMode === 'mcq_only'
+                    ? questionCount === matchedPreset.mcq
+                    : matchedPreset.formatMode === 'mixed_gdpt_2025'
+                      ? mcqPartCount === matchedPreset.mcq &&
+                        tfQuestionCount === matchedPreset.tf &&
+                        shortAnswerPartCount === matchedPreset.short &&
+                        (matchedPreset.tfSubItemCount === undefined ||
+                          tfSubItemCount === matchedPreset.tfSubItemCount)
+                      : matchedPreset.formatMode === 'true_false_only'
+                        ? tfQuestionCount === matchedPreset.tf
+                        : shortAnswerPartCount === matchedPreset.short);
+
+                const applyPreset = () => {
+                  setQuizFormat(matchedPreset.formatMode);
+                  if (matchedPreset.formatMode === 'mcq_only') {
+                    setQuestionCount(matchedPreset.mcq);
+                  } else if (matchedPreset.formatMode === 'mixed_gdpt_2025') {
+                    setMcqPartCount(matchedPreset.mcq);
+                    setTfQuestionCount(matchedPreset.tf);
+                    setShortAnswerPartCount(matchedPreset.short);
+                    if (matchedPreset.tfSubItemCount !== undefined) {
+                      setTfSubItemCount(matchedPreset.tfSubItemCount);
+                    }
+                  } else if (matchedPreset.formatMode === 'true_false_only') {
+                    setTfQuestionCount(matchedPreset.tf);
+                  } else if (matchedPreset.formatMode === 'short_answer_only') {
+                    setShortAnswerPartCount(matchedPreset.short);
+                  }
+                  setTimeLimit(matchedPreset.durationMinutes);
+                };
+
+                return (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2 dark:border-amber-900/50 dark:bg-amber-950/30">
+                    <span className="text-[11px] font-bold text-amber-900 dark:text-amber-200">
+                      Gợi ý chuẩn môn {matchedPreset.courseLabel}:
+                    </span>
+                    <button
+                      type="button"
+                      onClick={applyPreset}
+                      className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                        isPresetActive
+                          ? 'border-amber-500 bg-amber-500 text-white shadow-xs'
+                          : 'border-amber-300 bg-white text-amber-800 hover:bg-amber-100 dark:border-amber-700 dark:bg-slate-900 dark:text-amber-200 dark:hover:bg-amber-950/60'
+                      }`}
+                    >
+                      {matchedPreset.buttonLabel}
+                    </button>
+                  </div>
+                );
+              })()}
 
               <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                 {(

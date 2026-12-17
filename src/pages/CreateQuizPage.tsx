@@ -2261,6 +2261,8 @@ export const CreateQuizPage: React.FC = () => {
           isEnglishCourse={isEnglishCourse}
           isEducationPsychCourse={isEducationPsychCourse}
           isPhilosophyCourse={isPhilosophyCourse}
+          courseName={selectedCourseName}
+          courseCode={selectedCourse?.code}
           timeLimit={timeLimit}
           setTimeLimit={setTimeLimit}
           englishParts={englishParts}

@@ -352,6 +352,78 @@ export function isStatisticsCourseContext(params: {
 
 const PHILOSOPHY_COURSE_REGEX = /tri[eế]t\s*h[oọ]c|\bphilosophy\b/i;
 
+export interface CourseExamPreset {
+  id: string;
+  courseLabel: string;
+  buttonLabel: string;
+  codes: string[];
+  nameKeywords: string[];
+  formatMode: QuizFormat;
+  mcq: number;
+  tf: number;
+  short: number;
+  tfSubItemCount?: TrueFalseSubItemOption;
+  durationMinutes: number;
+}
+
+export const COURSE_EXAM_PRESETS: CourseExamPreset[] = [
+  {
+    id: 'philosophy',
+    courseLabel: 'Triết học Mác – Lênin',
+    buttonLabel: '80 câu ABCD • 90 phút',
+    codes: ['PHIS105', 'PHIL105'],
+    nameKeywords: ['triết học'],
+    formatMode: 'mcq_only',
+    mcq: 80,
+    tf: 0,
+    short: 0,
+    durationMinutes: 90,
+  },
+  {
+    id: 'education_psych',
+    courseLabel: 'Tâm lí học giáo dục',
+    buttonLabel: '64 câu ABCD + 4 Đúng/Sai 4 ý • 90 phút',
+    codes: ['PSYC101', 'PSY202'],
+    nameKeywords: ['tâm lí học giáo dục', 'tâm lý học giáo dục'],
+    formatMode: 'mixed_gdpt_2025',
+    mcq: 64,
+    tf: 4,
+    short: 0,
+    tfSubItemCount: 4,
+    durationMinutes: 90,
+  },
+  {
+    id: 'social_statistics',
+    courseLabel: 'Thống kê xã hội học',
+    buttonLabel: '40 câu ABCD • 60 phút',
+    codes: ['MATH137'],
+    nameKeywords: ['thống kê xã hội học'],
+    formatMode: 'mcq_only',
+    mcq: 40,
+    tf: 0,
+    short: 0,
+    durationMinutes: 60,
+  },
+];
+
+export function findMatchingCourseExamPreset(params: {
+  courseCode?: string | null;
+  courseName?: string | null;
+}): CourseExamPreset | null {
+  const normCode = (params.courseCode || '').replace(/\s+/g, '').toUpperCase();
+  const normName = (params.courseName || '').trim().toLowerCase();
+
+  for (const preset of COURSE_EXAM_PRESETS) {
+    if (normCode && preset.codes.some((c) => c.toUpperCase() === normCode)) {
+      return preset;
+    }
+    if (normName && preset.nameKeywords.some((kw) => normName.includes(kw.toLowerCase()))) {
+      return preset;
+    }
+  }
+  return null;
+}
+
 export function isPhilosophyCourseContext(params: {
   courseName?: string | null;
   courseCode?: string | null;
