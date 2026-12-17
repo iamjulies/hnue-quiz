@@ -37,6 +37,7 @@ import {
   generateQuizWithAI,
   getEnglishPartsTotal,
   getPersonalGeminiKey,
+  isEnglish1To5CourseContext,
   isEnglishContext,
   isPhilosophyCourseContext,
   parseQuestionsFromRawJson,
@@ -470,6 +471,26 @@ export const CreateQuizPage: React.FC = () => {
         setQuestionCount(80);
         setTimeLimit(90);
       }
+      setQuizLanguage(
+        targetCourse &&
+          isEnglish1To5CourseContext({
+            courseCode: targetCourse.code,
+            courseName: targetCourse.name,
+          })
+          ? 'en'
+          : 'vi',
+      );
+    }
+  };
+
+  const handleChangeQuizPurpose = (nextPurpose: QuizPurpose) => {
+    setQuizPurpose(nextPurpose);
+    if (nextPurpose === 'learn_new') {
+      setShuffleOptions(false);
+      setShuffleQuestions(false);
+    } else if (nextPurpose === 'exam') {
+      setShuffleOptions(true);
+      setShuffleQuestions(true);
     }
   };
 
@@ -2075,7 +2096,7 @@ export const CreateQuizPage: React.FC = () => {
                 Ngôn ngữ bộ đề:
               </span>
               <span className="text-[11px] text-slate-400 dark:text-slate-500">
-                (Hỗ trợ lớp chuyên ngành hệ CLC / Tiếng Anh)
+                (Hỗ trợ lớp chuyên ngành hệ K / Tiếng Anh)
               </span>
             </div>
             <div className="grid w-full grid-cols-2 gap-2 sm:w-auto sm:min-w-[260px]">
@@ -2332,7 +2353,7 @@ export const CreateQuizPage: React.FC = () => {
           setCustomDifficultyRatios={setCustomDifficultyRatios}
           setQuizDifficulty={setQuizDifficulty}
           purpose={quizPurpose}
-          setPurpose={setQuizPurpose}
+          setPurpose={handleChangeQuizPurpose}
           language={quizLanguage}
           uploadedFiles={uploadedFiles}
           totalUploadedSize={totalUploadedSize}

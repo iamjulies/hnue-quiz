@@ -64,6 +64,7 @@ export interface StudyNote {
   content: string;
   author_id: string | null;
   is_official: boolean;
+  language?: QuizLanguage;
   created_at: string;
   updated_at: string;
   course?: Course;

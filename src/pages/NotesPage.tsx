@@ -31,6 +31,7 @@ import {
   buildStudyNoteCopyPrompt,
   generateStudyNoteWithAI,
   getPersonalGeminiKey,
+  isEnglish1To5CourseContext,
   stripCitationTags,
 } from '../lib/ai';
 import {
@@ -49,7 +50,7 @@ import {
   parseUploadedSourceFiles,
   type UploadedSourceFile,
 } from '../lib/fileUpload';
-import type { Course, StudyNote } from '../types/database';
+import type { Course, QuizLanguage, StudyNote } from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
 import { GuestNoticeBanner } from '../components/GuestNoticeBanner';
 import {
@@ -154,6 +155,7 @@ export const NotesPage: React.FC = () => {
   const [allCourses, setAllCourses] = useState<Course[]>(() => initialCoursesCache?.data ?? []);
   const [notes, setNotes] = useState<StudyNote[]>(() => initialNotesCache?.data ?? []);
   const [selectedCourseId, setSelectedCourseId] = useState<string>('all');
+  const [languageFilter, setLanguageFilter] = useState<'all' | QuizLanguage>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [preparingPrint, setPreparingPrint] = useState(false);
   const [activeNote, setActiveNote] = useState<StudyNote | null>(() => {
@@ -201,6 +203,7 @@ export const NotesPage: React.FC = () => {
   const [title, setTitle] = useState('');
   const [summary, setSummary] = useState('');
   const [content, setContent] = useState(DEFAULT_NOTE_TEMPLATE);
+  const [noteLanguage, setNoteLanguage] = useState<QuizLanguage>('vi');
   const [saving, setSaving] = useState(false);
 
   // AI / Prompt source state
@@ -289,12 +292,13 @@ export const NotesPage: React.FC = () => {
     const qNorm = normalizeVietnamese(searchQuery);
     return notes.filter((n) => {
       if (selectedCourseId !== 'all' && n.course_id !== selectedCourseId) return false;
+      if (languageFilter !== 'all' && (n.language || 'vi') !== languageFilter) return false;
       if (!qNorm) return true;
       return normalizeVietnamese(
         `${n.title} ${n.summary} ${n.content} ${n.course?.name || ''} ${n.course?.code || ''}`,
       ).includes(qNorm);
     });
-  }, [notes, selectedCourseId, searchQuery]);
+  }, [notes, selectedCourseId, languageFilter, searchQuery]);
 
   const tocItems = useMemo(
     () => (activeNote?.content ? extractTocHeadings(activeNote.content) : []),
@@ -403,9 +407,23 @@ export const NotesPage: React.FC = () => {
     courseCode: selectedCourse?.code,
     courseCategory: selectedCourse?.category,
     topic: aiTopic.trim() || title.trim() || selectedCourseName,
+    language: noteLanguage,
     textContent: combinedTextContent,
     attachedFileNames: binaryFiles.map((f) => f.name),
   });
+
+  const applyDefaultLanguageForCourse = (targetCourseId?: string) => {
+    const targetCourse = courses.find((c) => c.id === targetCourseId);
+    setNoteLanguage(
+      targetCourse &&
+        isEnglish1To5CourseContext({
+          courseCode: targetCourse.code,
+          courseName: targetCourse.name,
+        })
+        ? 'en'
+        : 'vi',
+    );
+  };
 
   const resetComposerForm = (defaultCourseId?: string) => {
     setEditingNoteId(null);
@@ -420,6 +438,7 @@ export const NotesPage: React.FC = () => {
     setAiStatus('');
     setAiError('');
     if (defaultCourseId) setCourseId(defaultCourseId);
+    applyDefaultLanguageForCourse(defaultCourseId || courseId);
   };
 
   useEffect(() => {
@@ -481,6 +500,7 @@ export const NotesPage: React.FC = () => {
     setTitle(note.title);
     setSummary(note.summary || '');
     setContent(note.content);
+    setNoteLanguage(note.language === 'en' ? 'en' : 'vi');
     setComposerTab('manual');
     setEditorLayout('split');
     setAiStatus('');
@@ -533,6 +553,7 @@ export const NotesPage: React.FC = () => {
         courseCode: selectedCourse?.code,
         courseCategory: selectedCourse?.category,
         topic: aiTopic.trim() || title.trim(),
+        language: noteLanguage,
         textContent: combinedTextContent,
         files: binaryFiles.map((f) => ({
           name: f.name,
@@ -588,6 +609,7 @@ export const NotesPage: React.FC = () => {
           title: cleanTitle,
           summary: cleanSummary,
           content: cleanContent,
+          language: noteLanguage,
           updated_at: new Date().toISOString(),
         })
         .eq('id', editingNoteId)
@@ -615,6 +637,7 @@ export const NotesPage: React.FC = () => {
         title: cleanTitle,
         summary: cleanSummary,
         content: cleanContent,
+        language: noteLanguage,
         author_id: user.id,
         is_official: false,
       })
@@ -724,13 +747,20 @@ export const NotesPage: React.FC = () => {
           }}
           courses={courses}
           courseId={courseId}
-          setCourseId={setCourseId}
+          setCourseId={(nextCid) => {
+            setCourseId(nextCid);
+            if (!editingNoteId) {
+              applyDefaultLanguageForCourse(nextCid);
+            }
+          }}
           title={title}
           setTitle={setTitle}
           summary={summary}
           setSummary={setSummary}
           content={content}
           setContent={setContent}
+          language={noteLanguage}
+          setLanguage={setNoteLanguage}
           composerTab={composerTab}
           setComposerTab={setComposerTab}
           editorLayout={editorLayout}
@@ -821,6 +851,34 @@ export const NotesPage: React.FC = () => {
               )}
             </div>
 
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { value: 'all' as const, label: 'Tất cả' },
+                  { value: 'vi' as const, label: '🇻🇳 Tiếng Việt' },
+                  { value: 'en' as const, label: '🇬🇧 Tiếng Anh' },
+                ] as const
+              ).map((opt) => {
+                const active = languageFilter === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => setLanguageFilter(opt.value)}
+                    className={`rounded-xl border px-2.5 py-1 text-[11px] font-bold transition ${
+                      active
+                        ? opt.value === 'en'
+                          ? 'border-sky-500 bg-sky-600 text-white shadow-xs'
+                          : 'border-indigo-500 bg-indigo-600 text-white shadow-xs love:border-pink-500 love:bg-pink-500'
+                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+
             {loading ? (
               <div className="h-40 animate-pulse rounded-2xl bg-slate-200 dark:bg-slate-800" />
             ) : filteredNotes.length === 0 ? (
@@ -849,11 +907,21 @@ export const NotesPage: React.FC = () => {
                     >
                       {note.course?.name || 'Học phần chung'}
                     </span>
-                    {note.is_official && (
-                      <span className="shrink-0 rounded bg-emerald-100 px-1.5 py-0.5 font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
-                        Chuẩn HNUE
-                      </span>
-                    )}
+                    <div className="flex shrink-0 items-center gap-1">
+                      {note.language === 'en' && (
+                        <span
+                          title="Bài viết Tiếng Anh học thuật (hệ K / EMI)"
+                          className="rounded border border-sky-200 bg-sky-50 px-1.5 py-0.5 font-bold text-sky-700 dark:border-sky-800/70 dark:bg-sky-950/60 dark:text-sky-300"
+                        >
+                          🇬🇧 EN
+                        </span>
+                      )}
+                      {note.is_official && (
+                        <span className="rounded bg-emerald-100 px-1.5 py-0.5 font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
+                          Chuẩn HNUE
+                        </span>
+                      )}
+                    </div>
                   </div>
                   <h3 className="text-sm font-bold text-slate-900 dark:text-white">{note.title}</h3>
                   {note.summary && (
@@ -913,6 +981,14 @@ export const NotesPage: React.FC = () => {
                     >
                       {activeNote.course?.code} • {activeNote.course?.name}
                     </span>
+                    {activeNote.language === 'en' && (
+                      <span
+                        title="Bài viết Tiếng Anh học thuật (hệ K / EMI)"
+                        className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-bold text-sky-700 dark:border-sky-800/70 dark:bg-sky-950/60 dark:text-sky-300"
+                      >
+                        🇬🇧 EN • Tiếng Anh
+                      </span>
+                    )}
                     <span className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                       <Clock className="h-3 w-3" /> ~{readingTimeMinutes} phút đọc
                     </span>

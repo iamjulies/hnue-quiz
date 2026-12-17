@@ -187,6 +187,7 @@ export interface GenerateStudyNoteParams {
   courseCode?: string;
   courseCategory?: string;
   topic: string;
+  language?: QuizLanguage;
   textContent?: string;
   files?: AttachedBinaryFile[];
   attachedFileNames?: string[];
@@ -314,6 +315,16 @@ export function isEnglishQuizContext(params: {
   const code = params.courseCode?.trim() || '';
   const combined = `${params.courseName || ''} ${code} ${params.title || ''}`.trim();
   return Boolean(code && /^ENGL/i.test(code)) || ENGLISH_PROFILE_REGEX.test(combined);
+}
+
+export function isEnglish1To5CourseContext(params: {
+  courseName?: string | null;
+  courseCode?: string | null;
+}): boolean {
+  const code = (params.courseCode || '').replace(/\s+/g, '').toUpperCase();
+  if (/^ENGL10[1-5]E?$/.test(code)) return true;
+  const name = (params.courseName || '').trim().toLowerCase();
+  return /ti[eế]ng\s*anh\s*[1-5]\b|\benglish\s*[1-5]\b/i.test(name);
 }
 
 const PEDAGOGY_PROFILE_REGEX =

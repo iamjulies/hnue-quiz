@@ -77,6 +77,21 @@ const DIFFICULTY_SPECS: Record<
   },
 };
 
+function buildStudyNoteLanguageSection(language: string, profile: PromptProfile, bs: string): string[] {
+  if (language !== "en") return [];
+  if (profile === "english") {
+    return [
+      "NGÔN NGỮ BÀI VIẾT — TIẾNG ANH HỌC THUẬT (BẮT BUỘC):",
+      "- Toàn bộ \"title\", \"summary\" và \"content\" viết bằng Tiếng Anh học thuật rõ ràng, chuẩn xác (phù hợp sinh viên hệ K / lớp giảng dạy bằng Tiếng Anh).",
+    ];
+  }
+  return [
+    "NGÔN NGỮ BÀI VIẾT — TIẾNG ANH HỌC THUẬT (ENGLISH-MEDIUM INSTRUCTION, BẮT BUỘC):",
+    "- Viết TOÀN BỘ \"title\", \"summary\" và \"content\" (lý thuyết, định nghĩa, định lý, bảng so sánh, quy trình, công thức và mục cuối `## Key Exam Focus & Common Pitfalls`) bằng Tiếng Anh học thuật chuẩn chuyên ngành (phù hợp sinh viên hệ K tại HNUE).",
+    `- Dùng đúng thuật ngữ chuyên môn tiếng Anh (VD: danh pháp IUPAC quốc tế cho Hóa học, thuật ngữ Toán/Thống kê/Triết học/Tâm lí học chuẩn giáo trình tiếng Anh); giữ nguyên Markdown \`##\` và công thức LaTeX/KaTeX ($${bs}ce{...}$, $...$, $$...$$).`,
+  ];
+}
+
 function buildLanguagePromptSection(language: string, profile: PromptProfile, bs: string): string[] {
   if (language !== "en") return [];
   if (profile === "english") {
@@ -915,6 +930,7 @@ Deno.serve(async (req: Request) => {
               ? "BÁM SÁT TÀI LIỆU (BẮT BUỘC): Tổng hợp trung thực và đầy đủ từ tệp đính kèm/nội dung được cung cấp; ưu tiên kiến thức cốt lõi, định nghĩa, định lý, công thức, phản ứng, bảng số liệu bài tập và lập luận trong tài liệu (tránh sa đà trích dẫn cỡ mẫu khảo sát minh họa vụn vặt)."
               : "",
             ...getStudyNoteProfileSection(profile, courseName, bs),
+            ...buildStudyNoteLanguageSection(language, profile, bs),
             "YÊU CẦU CẤU TRÚC & ĐỊNH DẠNG (BẮT BUỘC):",
             "- \"title\": Tiêu đề ngắn gọn, rõ chủ đề/chương của học phần.",
             "- \"summary\": 1–2 câu tóm tắt phạm vi kiến thức cốt lõi (hỗ trợ $...$ nếu cần).",

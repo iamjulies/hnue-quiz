@@ -26,7 +26,7 @@ import {
   MAX_UPLOAD_FILES,
   type UploadedSourceFile,
 } from '../../lib/fileUpload';
-import type { Course } from '../../types/database';
+import type { Course, QuizLanguage } from '../../types/database';
 import { MathChemRenderer } from '../MathChemRenderer';
 import { SearchableCombobox, type ComboboxOption } from '../SearchableCombobox';
 
@@ -96,6 +96,8 @@ interface NoteComposerProps {
   setSummary: (val: string) => void;
   content: string;
   setContent: (val: string) => void;
+  language: QuizLanguage;
+  setLanguage: (lang: QuizLanguage) => void;
   composerTab: NoteComposerTab;
   setComposerTab: (tab: NoteComposerTab) => void;
   editorLayout: NoteEditorLayout;
@@ -189,6 +191,8 @@ export const NoteComposer: React.FC<NoteComposerProps> = ({
   setSummary,
   content,
   setContent,
+  language,
+  setLanguage,
   composerTab,
   setComposerTab,
   editorLayout,
@@ -376,12 +380,46 @@ export const NoteComposer: React.FC<NoteComposerProps> = ({
         />
       </div>
 
-      <input
-        value={summary}
-        onChange={(e) => setSummary(e.target.value)}
-        placeholder="Mô tả ngắn 1–2 câu (hỗ trợ $\ce{...}$ và LaTeX)"
-        className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950 love:border-pink-200 love:focus:border-pink-400"
-      />
+      <div className="grid gap-3 sm:grid-cols-3">
+        <input
+          value={summary}
+          onChange={(e) => setSummary(e.target.value)}
+          placeholder="Mô tả ngắn 1–2 câu (hỗ trợ $\ce{...}$ và LaTeX)"
+          className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white sm:col-span-2 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950 love:border-pink-200 love:focus:border-pink-400"
+        />
+        <div
+          className="grid grid-cols-2 gap-1.5 rounded-xl border border-slate-200 bg-slate-50 p-1 dark:border-slate-800 dark:bg-slate-950"
+          role="radiogroup"
+          aria-label="Ngôn ngữ bài viết"
+        >
+          {(
+            [
+              { value: 'vi' as const, label: '🇻🇳 Tiếng Việt' },
+              { value: 'en' as const, label: '🇬🇧 Tiếng Anh' },
+            ] as const
+          ).map((opt) => {
+            const active = language === opt.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() => setLanguage(opt.value)}
+                className={`rounded-lg px-2 py-1.5 text-xs font-bold transition ${
+                  active
+                    ? opt.value === 'en'
+                      ? 'bg-sky-600 text-white shadow-xs'
+                      : 'bg-indigo-600 text-white shadow-xs love:bg-pink-500'
+                    : 'text-slate-600 hover:bg-slate-200/70 dark:text-slate-300 dark:hover:bg-slate-800'
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
 
       {/* 3-tab Mode Switcher */}
       <div className="flex flex-wrap gap-2 border-b border-slate-100 pb-3 dark:border-slate-800 love:border-pink-100">
