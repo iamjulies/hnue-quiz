@@ -270,6 +270,7 @@ export function serializeDraftQuestionForJson(q: DraftQuestion) {
       short_answers: cleanShorts.length > 0 ? cleanShorts : ['0'],
       explanation: q.explanation,
       difficulty: q.difficulty,
+      ...(q.image_url ? { image_url: q.image_url } : {}),
     };
   }
   const tfAnswers = isTf
@@ -287,6 +288,7 @@ export function serializeDraftQuestionForJson(q: DraftQuestion) {
     ...(isTf ? { tf_answers: tfAnswers } : { correct_index: q.correct_index }),
     explanation: q.explanation,
     difficulty: q.difficulty,
+    ...(q.image_url ? { image_url: q.image_url } : {}),
   };
 }
 
@@ -467,10 +469,14 @@ export function parseStrictEditableQuestionsJson(
     }
   }
 
-  return parseQuestionsFromRawJson(JSON.stringify(list)).map((q) => ({
-    ...q,
-    explanation: sanitizeAiExplanation(q.explanation),
-  }));
+  return parseQuestionsFromRawJson(JSON.stringify(list)).map((q, idx) => {
+    const rawImage = (list[idx] as Record<string, unknown> | undefined)?.image_url;
+    return {
+      ...q,
+      explanation: sanitizeAiExplanation(q.explanation),
+      ...(typeof rawImage === 'string' && rawImage.trim() ? { image_url: rawImage.trim() } : {}),
+    };
+  });
 }
 
 export function preserveQuestionTempIdsOnBulkApply(

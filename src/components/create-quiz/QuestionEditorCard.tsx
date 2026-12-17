@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowDown,
@@ -10,10 +10,14 @@ import {
   ClipboardCopy,
   Copy,
   Eye,
+  ImagePlus,
+  Loader2,
   Plus,
   Trash2,
   X,
 } from 'lucide-react';
+import { useAuth } from '../../lib/auth';
+import { uploadQuestionImage } from '../../lib/imageCompression';
 import {
   getNormalizedTrueFalseAnswers,
   getTrueFalseSubLabel,
@@ -27,6 +31,7 @@ import type {
   QuestionType,
 } from '../../types/database';
 import { MathChemRenderer } from '../MathChemRenderer';
+import { QuestionImageViewer } from '../QuestionImageViewer';
 
 interface QuestionEditorCardProps {
   q: DraftQuestion;
@@ -111,8 +116,47 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
   onCopySingleJson,
   onApplySingleJson,
 }) => {
+  const { user } = useAuth();
   const activeFieldRef = useRef<FocusedField | null>(null);
   const contentTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const imageInputRef = useRef<HTMLInputElement | null>(null);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [imageUploadError, setImageUploadError] = useState<string | null>(null);
+
+  const handleImageUpload = async (file: File | Blob) => {
+    if (!user?.id) {
+      setImageUploadError('Vui lòng đăng nhập để tải ảnh minh họa.');
+      return;
+    }
+    setImageUploadError(null);
+    setUploadingImage(true);
+    try {
+      const publicUrl = await uploadQuestionImage(file, user.id);
+      onUpdateQuestion(qIdx, { image_url: publicUrl });
+    } catch (err) {
+      setImageUploadError(
+        err instanceof Error ? err.message : 'Không thể nén và tải ảnh lên.',
+      );
+    } finally {
+      setUploadingImage(false);
+    }
+  };
+
+  const handleContentPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      if (item && item.type.startsWith('image/')) {
+        const file = item.getAsFile();
+        if (file) {
+          e.preventDefault();
+          void handleImageUpload(file);
+          return;
+        }
+      }
+    }
+  };
   const isTf = q.question_type === 'true_false';
   const isShort = q.question_type === 'short_answer';
   const tfAns = getNormalizedTrueFalseAnswers({
@@ -437,6 +481,7 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
           <div className="text-sm font-semibold">
             <MathChemRenderer content={q.content} />
           </div>
+          {q.image_url && <QuestionImageViewer src={q.image_url} />}
           {isShort ? (
             <div className="rounded-xl border border-sky-200 bg-sky-50/60 p-3 text-sm dark:border-sky-800/60 dark:bg-sky-950/30">
               <span className="text-xs font-bold text-sky-700 dark:text-sky-300">
@@ -550,10 +595,73 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
             onFocus={(e) => {
               activeFieldRef.current = { kind: 'content', el: e.currentTarget };
             }}
+            onPaste={handleContentPaste}
             onChange={(e) => onUpdateQuestion(qIdx, { content: e.target.value })}
-            placeholder="Nội dung câu hỏi (VD: Cho $\ce{H2SO4}$ tác dụng với... hoặc Question (1)...)"
+            placeholder="Nội dung câu hỏi (VD: Cho $\ce{H2SO4}$ tác dụng với... hoặc Ctrl+V dán ảnh trực tiếp)"
             className="w-full rounded-xl border border-slate-300 bg-slate-50 p-2.5 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
           />
+
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                ref={imageInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (file) void handleImageUpload(file);
+                }}
+              />
+              <button
+                type="button"
+                disabled={uploadingImage}
+                onClick={() => imageInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-indigo-700 dark:hover:bg-indigo-950/50"
+              >
+                {uploadingImage ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-indigo-500" />
+                    Đang nén &amp; tải ảnh...
+                  </>
+                ) : (
+                  <>
+                    <ImagePlus className="h-3.5 w-3.5 text-indigo-500" />
+                    {q.image_url ? 'Đổi ảnh minh họa' : '+ Thêm ảnh minh họa'}
+                  </>
+                )}
+              </button>
+              <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                Hỗ trợ Ctrl+V dán ảnh trực tiếp vào ô nội dung (tự nén WebP ≤ 1200px)
+              </span>
+            </div>
+
+            {imageUploadError && (
+              <p className="text-xs font-medium text-rose-600 dark:text-rose-400">
+                {imageUploadError}
+              </p>
+            )}
+
+            {q.image_url && (
+              <div className="relative inline-flex max-w-full items-start gap-2 rounded-xl border border-slate-200 bg-white p-2 shadow-xs dark:border-slate-700">
+                <img
+                  src={q.image_url}
+                  alt={`Ảnh minh họa câu ${qIdx + 1}`}
+                  className="max-h-40 w-auto max-w-full rounded-lg object-contain"
+                />
+                <button
+                  type="button"
+                  onClick={() => onUpdateQuestion(qIdx, { image_url: null })}
+                  title="Xóa ảnh minh họa"
+                  className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-semibold text-rose-600 transition hover:bg-rose-100 dark:border-rose-900/50 dark:bg-rose-950/60 dark:text-rose-300"
+                >
+                  <Trash2 className="h-3 w-3" />
+                  Xóa ảnh
+                </button>
+              </div>
+            )}
+          </div>
 
           {isShort ? (
             <div className="space-y-2 rounded-xl border border-sky-200/80 bg-sky-50/40 p-3 dark:border-sky-900/50 dark:bg-sky-950/20">

@@ -6,6 +6,7 @@ import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import 'katex/contrib/mhchem';
 import { stripCitationTags } from '../lib/text';
+import { SanitizedSvgBlock, SmilesDiagramBlock } from './DiagramBlocks';
 
 export { stripCitationTags };
 
@@ -268,13 +269,25 @@ export const MathChemRenderer: React.FC<MathChemRendererProps> = React.memo(
                 },
               ],
             ]}
-            components={
-              inline
-                ? {
-                    p: ({ children }) => <span>{children}</span>,
+            components={{
+              ...(inline ? { p: ({ children }) => <span>{children}</span> } : {}),
+              pre: ({ children }) => {
+                const child = React.Children.toArray(children)[0];
+                if (
+                  React.isValidElement<{ className?: string; children?: React.ReactNode }>(child)
+                ) {
+                  const cls = child.props.className || '';
+                  const rawCode = String(child.props.children ?? '').replace(/\n$/, '');
+                  if (/\blanguage-smiles\b/i.test(cls)) {
+                    return <SmilesDiagramBlock smiles={rawCode} />;
                   }
-                : undefined
-            }
+                  if (/\blanguage-svg\b/i.test(cls)) {
+                    return <SanitizedSvgBlock svg={rawCode} />;
+                  }
+                }
+                return <pre>{children}</pre>;
+              },
+            }}
           >
             {prepared}
           </ReactMarkdown>

@@ -21,6 +21,7 @@ import {
 } from '../../lib/scoring';
 import type { QuizMode, TrueFalseSelectionTuple } from '../../types/database';
 import { MathChemRenderer } from '../MathChemRenderer';
+import { QuestionImageViewer } from '../QuestionImageViewer';
 import {
   HIGHLIGHT_COLOR_OPTIONS,
   HighlightableContent,
@@ -326,6 +327,7 @@ export const QuizQuestionCard: React.FC<QuizQuestionCardProps> = ({
           }
           clearSelectionAfterHighlight={true}
         />
+        {activeQ.image_url && <QuestionImageViewer src={activeQ.image_url} className="mt-4" />}
       </div>
 
       {activeIsShort ? (

@@ -707,6 +707,7 @@ export const CreateQuizPage: React.FC = () => {
                 short_answers: shorts.length > 0 ? shorts : ['0'],
                 explanation: item.explanation || '',
                 difficulty: item.difficulty,
+                image_url: item.image_url || null,
               };
             }
             const minOpts = isTf ? TRUE_FALSE_MIN_SUB_ITEMS : 4;
@@ -728,6 +729,7 @@ export const CreateQuizPage: React.FC = () => {
                 : {}),
               explanation: item.explanation || '',
               difficulty: item.difficulty,
+              image_url: item.image_url || null,
             };
           }),
         );
@@ -1625,6 +1627,7 @@ export const CreateQuizPage: React.FC = () => {
             short_answers: cleanShorts,
             explanation: q.explanation.trim().normalize('NFC'),
             difficulty: q.difficulty,
+            image_url: q.image_url?.trim() || null,
             order_index: idx,
           };
         }
@@ -1647,6 +1650,7 @@ export const CreateQuizPage: React.FC = () => {
           short_answers: null,
           explanation: q.explanation.trim().normalize('NFC'),
           difficulty: q.difficulty,
+          image_url: q.image_url?.trim() || null,
           order_index: idx,
         };
       });

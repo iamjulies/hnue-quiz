@@ -113,6 +113,7 @@ export interface Question {
   short_answers?: string[] | null;
   explanation: string;
   difficulty: Difficulty;
+  image_url?: string | null;
   order_index: number;
   created_at: string;
 }
@@ -128,6 +129,7 @@ export interface DraftQuestion {
   short_answers?: string[];
   explanation: string;
   difficulty: Difficulty;
+  image_url?: string | null;
 }
 
 export interface Attempt {

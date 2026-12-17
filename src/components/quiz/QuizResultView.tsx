@@ -26,6 +26,7 @@ import {
 } from '../../lib/scoring';
 import type { Quiz, QuizMode, QuizRating, TrueFalseSelectionTuple } from '../../types/database';
 import { MathChemRenderer } from '../MathChemRenderer';
+import { QuestionImageViewer } from '../QuestionImageViewer';
 import { QuizRatingSection } from '../QuizRatingSection';
 import { DonateModal } from '../DonateModal';
 import { QuestionReportModal } from './QuestionReportModal';
@@ -622,6 +623,7 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
 
                 <div className="cambridge-question-text mb-3 text-sm font-semibold text-slate-900 dark:text-white">
                   <MathChemRenderer content={q.content} />
+                  {q.image_url && <QuestionImageViewer src={q.image_url} className="mt-3" />}
                 </div>
 
                 {isShort ? (
