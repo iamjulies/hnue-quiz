@@ -29,6 +29,10 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
     date: '17/12/2026',
     entries: [
       {
+        tag: 'Giao diện',
+        text: 'Nâng cấp Bảng Vàng Tri Ân (Podium Top 3, tiến độ Server tháng, Góc Lời Nhắn) & Khối Vinh danh Tuần trước 3 cột.',
+      },
+      {
         tag: 'Tính năng mới',
         text: 'Ra mắt Bảng Vàng Tiếp Sức trên Bảng xếp hạng & xác nhận Mời gói mì tự động qua VietQR / SePay.',
       },

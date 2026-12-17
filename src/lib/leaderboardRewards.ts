@@ -50,7 +50,7 @@ export interface LeaderboardRewardsResult {
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
 const REWARDS_CACHE_KEY = 'leaderboard:rewards:v1';
 
-function getVietnamPeriodBounds(now = new Date()): {
+export function getVietnamPeriodBounds(now = new Date()): {
   prevWeekStartMs: number;
   prevWeekEndMs: number;
   currWeekStartMs: number;

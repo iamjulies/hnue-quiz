@@ -23,17 +23,20 @@ import { COURSES_CACHE_KEY, fetchAllCourses, filterVisibleCourses } from '../lib
 import { getCourseColor } from '../lib/courseColors';
 import { formatProfileAffiliation } from '../lib/profile';
 import { getQuestionMaxWeight } from '../lib/scoring';
-import type { Course, Profile, QuestionType } from '../types/database';
+import type { Course, Donation, Profile, QuestionType } from '../types/database';
 import { UserAvatar } from '../components/UserAvatar';
 import { LeaderboardPodium } from '../components/LeaderboardPodium';
 import { EquippedBadgePill } from '../components/EquippedBadgePill';
 import { RankDeltaBadge } from '../components/RankDeltaBadge';
 import { SearchableCombobox } from '../components/SearchableCombobox';
 import { DonationsLeaderboardTab } from '../components/DonationsLeaderboardTab';
+import { DonateModal } from '../components/DonateModal';
+import { formatNoodlePacks, formatVnd } from '../lib/donations';
 import {
   computeLeaderboardRewards,
   computeRankDeltaMap,
   getDailyComparisonMilestoneMs,
+  getVietnamPeriodBounds,
 } from '../lib/leaderboardRewards';
 
 const LEADERBOARD_CACHE_KEY = 'leaderboard:data:v5';
@@ -216,6 +219,7 @@ function buildCreatorLeaderboard(
   publicQuizzes: RawPublicQuiz[],
   attempts: RawLeaderboardAttempt[],
   courseIdFilter: string | null,
+  range?: { startMs: number; endMs: number },
 ): CreatorLeaderboardEntry[] {
   const quizAuthorMap = new Map<string, string>();
   const perAuthor = new Map<
@@ -249,6 +253,10 @@ function buildCreatorLeaderboard(
   for (const row of attempts) {
     if (!row.quiz || row.quiz.visibility !== 'public') continue;
     if (courseIdFilter && row.quiz.course_id !== courseIdFilter) continue;
+    if (range) {
+      const ts = row.completed_at ? new Date(row.completed_at).getTime() : 0;
+      if (ts < range.startMs || ts >= range.endMs) continue;
+    }
 
     const authorId = quizAuthorMap.get(row.quiz_id) ?? row.quiz.author_id;
     if (!authorId) continue;
@@ -335,6 +343,8 @@ export const LeaderboardPage: React.FC = () => {
   });
   const [creatorCourseId, setCreatorCourseId] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(() => !initialDataCache);
+  const [recentPaidDonations, setRecentPaidDonations] = useState<Donation[]>([]);
+  const [donateModalOpen, setDonateModalOpen] = useState(false);
 
   const rewards = useMemo(
     () => computeLeaderboardRewards(attempts, quizTotalWeights, quizQuestionCounts),
@@ -367,6 +377,20 @@ export const LeaderboardPage: React.FC = () => {
       },
       { isActive },
     );
+
+    void supabase
+      .from('donations')
+      .select(
+        'id, user_id, donor_name, is_anonymous, amount, note, created_at, paid_at, profile:profiles(id, full_name, avatar_url, equipped_badge_id, last_seen_at, show_active_status)',
+      )
+      .eq('status', 'paid')
+      .order('paid_at', { ascending: false })
+      .limit(150)
+      .then(({ data }) => {
+        if (active && Array.isArray(data)) {
+          setRecentPaidDonations(data as unknown as Donation[]);
+        }
+      });
 
     void loadSWR<LeaderboardPayload>(
       LEADERBOARD_CACHE_KEY,
@@ -642,6 +666,65 @@ export const LeaderboardPage: React.FC = () => {
   const selectedCourse = courses.find((c) => c.id === selectedCourseId);
   const selectedCreatorCourse = courses.find((c) => c.id === creatorCourseId);
 
+  const prevWeekBounds = useMemo(() => getVietnamPeriodBounds(), []);
+
+  const prevWeekTopCreator = useMemo(() => {
+    const list = buildCreatorLeaderboard(publicQuizzes, attempts, null, {
+      startMs: prevWeekBounds.prevWeekStartMs,
+      endMs: prevWeekBounds.prevWeekEndMs,
+    });
+    const top = list[0];
+    return top && top.otherAttemptsCount > 0 ? top : null;
+  }, [attempts, prevWeekBounds.prevWeekEndMs, prevWeekBounds.prevWeekStartMs, publicQuizzes]);
+
+  const prevWeekTopDonor = useMemo(() => {
+    const inPrevWeek = recentPaidDonations.filter((d) => {
+      const ts = new Date(d.paid_at || d.created_at).getTime();
+      return ts >= prevWeekBounds.prevWeekStartMs && ts < prevWeekBounds.prevWeekEndMs;
+    });
+    if (inPrevWeek.length === 0) return null;
+
+    const nonAnon = inPrevWeek.filter((d) => !d.is_anonymous);
+    const pool = nonAnon.length > 0 ? nonAnon : inPrevWeek;
+    const isAnonFallback = nonAnon.length === 0;
+
+    const aggMap = new Map<
+      string,
+      {
+        userId: string | null;
+        displayName: string;
+        isAnonymous: boolean;
+        totalAmount: number;
+        profile: Donation['profile'] | null;
+      }
+    >();
+
+    for (const d of pool) {
+      const key = isAnonFallback
+        ? 'anon-top'
+        : d.user_id
+          ? `user:${d.user_id}`
+          : `guest:${d.donor_name.trim().toLowerCase() || d.id}`;
+      const name = isAnonFallback
+        ? 'Nhà hảo tâm ẩn danh'
+        : d.profile?.full_name?.trim() || d.donor_name.trim() || 'Nhà hảo tâm ẩn danh';
+      const existing = aggMap.get(key);
+      if (!existing) {
+        aggMap.set(key, {
+          userId: isAnonFallback ? null : d.user_id,
+          displayName: name,
+          isAnonymous: isAnonFallback,
+          totalAmount: Number(d.amount || 0),
+          profile: isAnonFallback ? null : (d.profile ?? null),
+        });
+      } else {
+        existing.totalAmount += Number(d.amount || 0);
+      }
+    }
+
+    return Array.from(aggMap.values()).sort((a, b) => b.totalAmount - a.totalAmount)[0] ?? null;
+  }, [prevWeekBounds.prevWeekEndMs, prevWeekBounds.prevWeekStartMs, recentPaidDonations]);
+
   const activeTotalCount = tab === 'creators' ? creatorEntries.length : entries.length;
   const podiumSlots = [1, 2, 3].map((rank) => {
     const learnerEntry = entries[rank - 1] ?? null;
@@ -721,114 +804,304 @@ export const LeaderboardPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Hall of Fame: Prev Week & Prev Month Champions */}
-      {(rewards.prevWeekChampion || rewards.prevMonthChampion) && (
-        <section className="rounded-3xl border border-amber-200/80 bg-gradient-to-br from-amber-50/80 via-white to-orange-50/70 p-4 shadow-2xs sm:p-5 dark:border-amber-900/50 dark:from-amber-950/30 dark:via-slate-900 dark:to-orange-950/20 love:border-pink-200 love:from-pink-50/70 love:via-[#fffbfc] love:to-amber-50/60">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      {/* Hall of Fame: Prev Week 3-Column Showcase + Prev Month Champion */}
+      {(rewards.prevWeekChampion ||
+        prevWeekTopCreator ||
+        prevWeekTopDonor ||
+        rewards.prevMonthChampion) && (
+        <section className="space-y-3 rounded-3xl border border-amber-200/80 bg-gradient-to-br from-amber-50/80 via-white to-orange-50/70 p-4 shadow-2xs sm:p-5 dark:border-amber-900/50 dark:from-amber-950/30 dark:via-slate-900 dark:to-orange-950/20 love:border-pink-200 love:from-pink-50/70 love:via-[#fffbfc] love:to-amber-50/60">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="flex items-center gap-2 text-sm font-extrabold text-amber-900 dark:text-amber-200 love:text-pink-900">
               <Crown className="h-4 w-4 text-amber-500" />
-              {rewards.prevWeekChampion && rewards.prevMonthChampion
-                ? `Vinh danh Tuần trước & Tháng ${rewards.prevMonthNumber}`
-                : rewards.prevMonthChampion
-                  ? `Vinh danh Tháng ${rewards.prevMonthNumber}`
-                  : 'Vinh danh Tuần trước'}
+              Vinh danh Tuần trước
             </h2>
             <span className="text-[11px] font-medium text-amber-700/80 dark:text-amber-300/70 love:text-pink-700/80">
               Top 1–3 kỳ trước được trao khung Avatar &amp; danh hiệu toàn trang
             </span>
           </div>
 
-          <div
-            className={`grid gap-3 ${
-              rewards.prevWeekChampion && rewards.prevMonthChampion
-                ? 'md:grid-cols-2'
-                : 'grid-cols-1'
-            }`}
-          >
-            {(
-              [
-                {
-                  key: 'week',
-                  label: '🥇 Quán quân Tuần trước',
-                  champ: rewards.prevWeekChampion,
-                },
-                {
-                  key: 'month',
-                  label: `👑 Quán quân Tháng ${rewards.prevMonthNumber}`,
-                  champ: rewards.prevMonthChampion,
-                },
-              ] as const
-            ).map(({ key, label, champ }) => {
-              if (!champ) return null;
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+            {/* 1. Quán quân Tuần trước */}
+            {rewards.prevWeekChampion ? (
+              (() => {
+                const champ = rewards.prevWeekChampion;
+                const champName = champ.profile?.full_name?.trim() || 'Thành viên';
+                const topCourse = champ.topCourseId
+                  ? courses.find((c) => c.id === champ.topCourseId)
+                  : null;
+                const online = isUserOnline(
+                  champ.userId,
+                  champ.profile?.show_active_status,
+                  champ.profile?.last_seen_at,
+                );
+                const presence = formatPresenceLabel(
+                  online,
+                  champ.profile?.last_seen_at,
+                  canSeePresence && champ.profile?.show_active_status !== false,
+                );
+                return (
+                  <div className="flex flex-col justify-between gap-3 rounded-2xl border border-amber-200/80 bg-white/95 p-3.5 dark:border-amber-800/50 dark:bg-slate-900/85 love:border-pink-200 love:bg-white">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <UserAvatar
+                        src={champ.profile?.avatar_url}
+                        name={champName}
+                        size="md"
+                        rankFrame="gold"
+                        isOnline={online}
+                        offlineBadge={presence?.shortBadge ?? null}
+                      />
+                      <div className="min-w-0">
+                        <div className="text-[11px] font-bold text-amber-700 dark:text-amber-300 love:text-pink-600">
+                          🥇 Quán quân Tuần trước
+                        </div>
+                        <Link
+                          to={`/user/${champ.userId}`}
+                          className="block truncate text-sm font-extrabold text-slate-900 hover:text-indigo-600 hover:underline dark:text-white"
+                        >
+                          {champName}
+                        </Link>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                          <span className="font-bold text-indigo-600 dark:text-indigo-400">
+                            {champ.totalXp.toLocaleString('vi-VN')} XP
+                          </span>
+                          {topCourse && (
+                            <span
+                              className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                                getCourseColor(topCourse.code, topCourse.category).badge
+                              }`}
+                            >
+                              {topCourse.code || topCourse.name}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                    <Link
+                      to={topCourse ? `/courses/${topCourse.id}` : '/courses'}
+                      className="inline-flex w-full items-center justify-center gap-1 rounded-xl bg-amber-500 px-3 py-1.5 text-xs font-bold text-white shadow-2xs transition hover:bg-amber-600 love:bg-pink-500 love:hover:bg-pink-600"
+                    >
+                      {champ.userId === user?.id ? '🔥 Giữ vững ngôi đầu' : '⚡ Vượt mặt ngay'}
+                    </Link>
+                  </div>
+                );
+              })()
+            ) : (
+              <div className="flex flex-col justify-between gap-2 rounded-2xl border border-dashed border-amber-200 bg-white/60 p-3.5 text-xs text-slate-500 dark:border-amber-900/40 dark:bg-slate-900/40 dark:text-slate-400">
+                <div className="font-bold text-amber-700 dark:text-amber-300">
+                  🥇 Quán quân Tuần trước
+                </div>
+                <p>Chưa có dữ liệu XP tuần trước. Hãy làm đề ngay để tranh ngôi đầu!</p>
+                <Link
+                  to="/courses"
+                  className="inline-flex w-full items-center justify-center rounded-xl border border-amber-300 bg-white px-3 py-1.5 font-bold text-amber-700 hover:bg-amber-50 dark:border-amber-800 dark:bg-slate-900 dark:text-amber-300"
+                >
+                  Làm đề ngay →
+                </Link>
+              </div>
+            )}
+
+            {/* 2. Tác giả của Tuần */}
+            {prevWeekTopCreator ? (
+              (() => {
+                const author = prevWeekTopCreator;
+                const authorName = author.profile?.full_name?.trim() || 'Thành viên';
+                const online = isUserOnline(
+                  author.authorId,
+                  author.profile?.show_active_status,
+                  author.profile?.last_seen_at,
+                );
+                const presence = formatPresenceLabel(
+                  online,
+                  author.profile?.last_seen_at,
+                  canSeePresence && author.profile?.show_active_status !== false,
+                );
+                return (
+                  <div className="flex flex-col justify-between gap-3 rounded-2xl border border-indigo-200/80 bg-white/95 p-3.5 dark:border-indigo-800/50 dark:bg-slate-900/85 love:border-sky-200 love:bg-white">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <UserAvatar
+                        src={author.profile?.avatar_url}
+                        name={authorName}
+                        size="md"
+                        rankFrame="silver"
+                        isOnline={online}
+                        offlineBadge={presence?.shortBadge ?? null}
+                      />
+                      <div className="min-w-0">
+                        <div className="text-[11px] font-bold text-indigo-600 dark:text-indigo-300 love:text-sky-600">
+                          ✍️ Tác giả của Tuần
+                        </div>
+                        <Link
+                          to={`/user/${author.authorId}`}
+                          className="block truncate text-sm font-extrabold text-slate-900 hover:text-indigo-600 hover:underline dark:text-white"
+                        >
+                          {authorName}
+                        </Link>
+                        <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                          <strong className="text-emerald-600 dark:text-emerald-400">
+                            {author.otherAttemptsCount.toLocaleString('vi-VN')} lượt làm
+                          </strong>{' '}
+                          • {author.uniqueLearnersCount} người học
+                        </div>
+                      </div>
+                    </div>
+                    <Link
+                      to={`/user/${author.authorId}`}
+                      className="inline-flex w-full items-center justify-center gap-1 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white shadow-2xs transition hover:bg-indigo-700 love:bg-sky-500 love:hover:bg-sky-600"
+                    >
+                      📚 Xem bộ đề tác giả
+                    </Link>
+                  </div>
+                );
+              })()
+            ) : (
+              <div className="flex flex-col justify-between gap-2 rounded-2xl border border-dashed border-indigo-200 bg-white/60 p-3.5 text-xs text-slate-500 dark:border-indigo-900/40 dark:bg-slate-900/40 dark:text-slate-400">
+                <div className="font-bold text-indigo-600 dark:text-indigo-300">
+                  ✍️ Tác giả của Tuần
+                </div>
+                <p>Chưa có lượt làm đề cộng đồng tuần trước. Hãy chia sẻ đề công khai!</p>
+                <Link
+                  to="/create"
+                  className="inline-flex w-full items-center justify-center rounded-xl border border-indigo-200 bg-white px-3 py-1.5 font-bold text-indigo-600 hover:bg-indigo-50 dark:border-indigo-800 dark:bg-slate-900 dark:text-indigo-300"
+                >
+                  Tạo đề ngay →
+                </Link>
+              </div>
+            )}
+
+            {/* 3. Nhà Hảo Tâm của Tuần */}
+            {prevWeekTopDonor ? (
+              (() => {
+                const donor = prevWeekTopDonor;
+                const online =
+                  donor.userId && donor.profile
+                    ? isUserOnline(
+                        donor.userId,
+                        donor.profile.show_active_status,
+                        donor.profile.last_seen_at,
+                      )
+                    : false;
+                const presence =
+                  donor.userId && donor.profile
+                    ? formatPresenceLabel(
+                        online,
+                        donor.profile.last_seen_at,
+                        canSeePresence && donor.profile.show_active_status !== false,
+                      )
+                    : null;
+                return (
+                  <div className="flex flex-col justify-between gap-3 rounded-2xl border border-rose-200/80 bg-white/95 p-3.5 dark:border-rose-800/50 dark:bg-slate-900/85 love:border-pink-200 love:bg-white">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <UserAvatar
+                        src={donor.isAnonymous ? null : donor.profile?.avatar_url}
+                        name={donor.displayName}
+                        size="md"
+                        rankFrame="bronze"
+                        isOnline={online}
+                        offlineBadge={presence?.shortBadge ?? null}
+                      />
+                      <div className="min-w-0">
+                        <div className="text-[11px] font-bold text-rose-600 dark:text-rose-300 love:text-pink-600">
+                          🍜 Nhà Hảo Tâm của Tuần
+                        </div>
+                        {donor.userId && !donor.isAnonymous ? (
+                          <Link
+                            to={`/user/${donor.userId}`}
+                            className="block truncate text-sm font-extrabold text-slate-900 hover:text-indigo-600 hover:underline dark:text-white"
+                          >
+                            {donor.displayName}
+                          </Link>
+                        ) : (
+                          <div className="truncate text-sm font-extrabold text-slate-900 dark:text-white">
+                            {donor.displayName}
+                          </div>
+                        )}
+                        <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                          <strong className="text-amber-600 dark:text-amber-400">
+                            {formatNoodlePacks(donor.totalAmount)}
+                          </strong>{' '}
+                          ({formatVnd(donor.totalAmount)})
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setDonateModalOpen(true)}
+                      className="inline-flex w-full items-center justify-center gap-1 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-3 py-1.5 text-xs font-bold text-white shadow-2xs transition hover:from-amber-600 hover:to-orange-600 love:from-pink-500 love:to-rose-500"
+                    >
+                      🍜 Mời gói mì
+                    </button>
+                  </div>
+                );
+              })()
+            ) : (
+              <div className="flex flex-col justify-between gap-2 rounded-2xl border border-dashed border-rose-200 bg-white/60 p-3.5 text-xs text-slate-500 dark:border-rose-900/40 dark:bg-slate-900/40 dark:text-slate-400 love:border-pink-200">
+                <div className="font-bold text-rose-600 dark:text-rose-300 love:text-pink-600">
+                  🍜 Nhà Hảo Tâm của Tuần
+                </div>
+                <p>Chưa có lượt tiếp sức tuần trước. Mời dev gói mì để lên Bảng Vàng!</p>
+                <button
+                  type="button"
+                  onClick={() => setDonateModalOpen(true)}
+                  className="inline-flex w-full items-center justify-center gap-1 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-3 py-1.5 font-bold text-white shadow-2xs transition hover:from-amber-600 hover:to-orange-600 love:from-pink-500 love:to-rose-500"
+                >
+                  🍜 Mời gói mì
+                </button>
+              </div>
+            )}
+          </div>
+
+          {rewards.prevMonthChampion &&
+            (() => {
+              const champ = rewards.prevMonthChampion;
               const champName = champ.profile?.full_name?.trim() || 'Thành viên';
               const topCourse = champ.topCourseId
                 ? courses.find((c) => c.id === champ.topCourseId)
                 : null;
+              const online = isUserOnline(
+                champ.userId,
+                champ.profile?.show_active_status,
+                champ.profile?.last_seen_at,
+              );
+              const presence = formatPresenceLabel(
+                online,
+                champ.profile?.last_seen_at,
+                canSeePresence && champ.profile?.show_active_status !== false,
+              );
               return (
-                <div
-                  key={key}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200/80 bg-white/90 p-3.5 dark:border-amber-800/50 dark:bg-slate-900/80 love:border-pink-200 love:bg-white"
-                >
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300/80 bg-white/95 px-4 py-3 dark:border-amber-800/50 dark:bg-slate-900/85 love:border-pink-200 love:bg-white">
                   <div className="flex min-w-0 items-center gap-3">
-                    {(() => {
-                      const online = isUserOnline(
-                        champ.userId,
-                        champ.profile?.show_active_status,
-                        champ.profile?.last_seen_at,
-                      );
-                      const presence = formatPresenceLabel(
-                        online,
-                        champ.profile?.last_seen_at,
-                        canSeePresence && champ.profile?.show_active_status !== false,
-                      );
-                      return (
-                        <UserAvatar
-                          src={champ.profile?.avatar_url}
-                          name={champName}
-                          size="md"
-                          rankFrame="gold"
-                          isOnline={online}
-                          offlineBadge={presence?.shortBadge ?? null}
-                        />
-                      );
-                    })()}
-                    <div className="min-w-0">
-                      <div className="text-[11px] font-bold text-amber-700 dark:text-amber-300 love:text-pink-600">
-                        {label}
-                      </div>
+                    <UserAvatar
+                      src={champ.profile?.avatar_url}
+                      name={champName}
+                      size="sm"
+                      rankFrame="gold"
+                      isOnline={online}
+                      offlineBadge={presence?.shortBadge ?? null}
+                    />
+                    <div className="min-w-0 text-xs">
+                      <span className="font-bold text-amber-700 dark:text-amber-300 love:text-pink-600">
+                        👑 Quán quân Tháng {rewards.prevMonthNumber}:{' '}
+                      </span>
                       <Link
                         to={`/user/${champ.userId}`}
-                        className="block truncate text-sm font-extrabold text-slate-900 hover:text-indigo-600 hover:underline dark:text-white"
+                        className="font-extrabold text-slate-900 hover:text-indigo-600 hover:underline dark:text-white"
                       >
                         {champName}
                       </Link>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                        <span className="font-bold text-indigo-600 dark:text-indigo-400">
-                          {champ.totalXp.toLocaleString('vi-VN')} XP
-                        </span>
-                        {topCourse && (
-                          <span
-                            className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
-                              getCourseColor(topCourse.code, topCourse.category).badge
-                            }`}
-                          >
-                            {topCourse.code || topCourse.name}
-                          </span>
-                        )}
-                      </div>
+                      <span className="ml-2 font-bold text-indigo-600 dark:text-indigo-400">
+                        • {champ.totalXp.toLocaleString('vi-VN')} XP
+                      </span>
                     </div>
                   </div>
-
                   <Link
                     to={topCourse ? `/courses/${topCourse.id}` : '/courses'}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-amber-500 px-3 py-1.5 text-xs font-bold text-white shadow-2xs transition hover:bg-amber-600 love:bg-pink-500 love:hover:bg-pink-600"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-amber-500 px-3 py-1 text-xs font-bold text-white transition hover:bg-amber-600 love:bg-pink-500 love:hover:bg-pink-600"
                   >
                     {champ.userId === user?.id ? '🔥 Giữ vững ngôi đầu' : '⚡ Vượt mặt ngay'}
                   </Link>
                 </div>
               );
-            })}
-          </div>
+            })()}
         </section>
       )}
 
@@ -1408,6 +1681,7 @@ export const LeaderboardPage: React.FC = () => {
           </div>
         </>
       )}
+      <DonateModal open={donateModalOpen} onClose={() => setDonateModalOpen(false)} />
     </div>
   );
 };
