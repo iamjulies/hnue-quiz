@@ -15,28 +15,46 @@ const RANGE_OPTIONS: Array<{ value: RangeOption; label: string; weeks: number }>
   { value: '1y', label: '1 năm', weeks: 52 },
 ];
 
-const LIGHT_PALETTE: Record<0 | 1 | 2 | 3 | 4, { bg: string; border: string }> = {
-  0: { bg: '#ebedf0', border: 'rgba(27, 31, 35, 0.06)' },
-  1: { bg: '#9be9a8', border: 'rgba(27, 31, 35, 0.08)' },
-  2: { bg: '#40c463', border: 'rgba(27, 31, 35, 0.08)' },
-  3: { bg: '#30a14e', border: 'rgba(27, 31, 35, 0.1)' },
-  4: { bg: '#216e39', border: 'rgba(27, 31, 35, 0.12)' },
+type RgbTuple = [number, number, number];
+
+function lerpRgb(a: RgbTuple, b: RgbTuple, t: number): string {
+  const clamped = Math.max(0, Math.min(1, t));
+  const r = Math.round(a[0] + (b[0] - a[0]) * clamped);
+  const g = Math.round(a[1] + (b[1] - a[1]) * clamped);
+  const bl = Math.round(a[2] + (b[2] - a[2]) * clamped);
+  return `rgb(${r}, ${g}, ${bl})`;
+}
+
+interface ContinuousThemeScale {
+  zeroBg: string;
+  zeroBorder: string;
+  minRgb: RgbTuple;
+  maxRgb: RgbTuple;
+  activeBorder: string;
+}
+
+const LIGHT_SCALE: ContinuousThemeScale = {
+  zeroBg: '#ebedf0',
+  zeroBorder: 'rgba(27, 31, 35, 0.06)',
+  minRgb: [187, 247, 208],
+  maxRgb: [21, 128, 61],
+  activeBorder: 'rgba(21, 128, 61, 0.16)',
 };
 
-const DARK_PALETTE: Record<0 | 1 | 2 | 3 | 4, { bg: string; border: string }> = {
-  0: { bg: '#161b22', border: '#30363d' },
-  1: { bg: '#0e4429', border: 'rgba(255, 255, 255, 0.06)' },
-  2: { bg: '#006d32', border: 'rgba(255, 255, 255, 0.06)' },
-  3: { bg: '#26a641', border: 'rgba(255, 255, 255, 0.08)' },
-  4: { bg: '#39d353', border: 'rgba(255, 255, 255, 0.1)' },
+const DARK_SCALE: ContinuousThemeScale = {
+  zeroBg: '#161b22',
+  zeroBorder: '#30363d',
+  minRgb: [14, 68, 41],
+  maxRgb: [57, 211, 83],
+  activeBorder: 'rgba(255, 255, 255, 0.08)',
 };
 
-const LOVE_PALETTE: Record<0 | 1 | 2 | 3 | 4, { bg: string; border: string }> = {
-  0: { bg: '#fff5f8', border: '#fbcfe8' },
-  1: { bg: '#fbcfe8', border: '#f9a8d4' },
-  2: { bg: '#f472b6', border: '#ec4899' },
-  3: { bg: '#ec4899', border: '#db2777' },
-  4: { bg: '#be185d', border: '#9d174d' },
+const LOVE_SCALE: ContinuousThemeScale = {
+  zeroBg: '#fff5f8',
+  zeroBorder: '#fbcfe8',
+  minRgb: [251, 207, 232],
+  maxRgb: [190, 24, 93],
+  activeBorder: 'rgba(190, 24, 93, 0.18)',
 };
 
 const ICE_FREEZE_LIGHT = { bg: '#38bdf8', border: '#0284c7' };
@@ -55,13 +73,37 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({ data }) => {
   } | null>(null);
   const cardRef = useRef<HTMLDivElement | null>(null);
 
-  const palette = isLove ? LOVE_PALETTE : isDark ? DARK_PALETTE : LIGHT_PALETTE;
+  const scale = isLove ? LOVE_SCALE : isDark ? DARK_SCALE : LIGHT_SCALE;
   const iceColors = isDark ? ICE_FREEZE_DARK : ICE_FREEZE_LIGHT;
 
   const visibleWeeks = useMemo(() => {
-    const count = RANGE_OPTIONS.find((o) => o.value === range)?.weeks ?? 26;
+    const count = RANGE_OPTIONS.find((o) => o.value === range)?.weeks ?? 13;
     return data.weeks.slice(-count);
   }, [data.weeks, range]);
+
+  const maxQuestions = useMemo(() => {
+    let maxQ = 0;
+    for (const week of visibleWeeks) {
+      for (const cell of week) {
+        const val = cell.questionCount > 0 ? cell.questionCount : cell.count;
+        if (val > maxQ) maxQ = val;
+      }
+    }
+    return Math.max(1, maxQ);
+  }, [visibleWeeks]);
+
+  const getCellColors = (cell: HeatmapCell) => {
+    if (cell.isFrozen) return iceColors;
+    const activeVal = cell.questionCount > 0 ? cell.questionCount : cell.count;
+    if (activeVal <= 0) {
+      return { bg: scale.zeroBg, border: scale.zeroBorder };
+    }
+    const ratio = Math.pow(Math.min(1, activeVal / maxQuestions), 0.65);
+    return {
+      bg: lerpRgb(scale.minRgb, scale.maxRgb, ratio),
+      border: scale.activeBorder,
+    };
+  };
 
   const monthLabels = useMemo(() => {
     const raw = visibleWeeks.map((week, wIdx) => {
@@ -263,75 +305,102 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({ data }) => {
         </div>
       </div>
 
-      {/* GitHub-style Square Contributions Grid */}
-      <div className="overflow-x-auto pb-1">
-        <div className="inline-flex min-w-max items-start gap-2">
-          {/* Left weekday labels */}
-          <div className="grid grid-rows-7 gap-[3px] pt-[18px] text-[10px] font-semibold text-slate-400">
-            <span className="flex h-3 items-center sm:h-3.5">T2</span>
-            <span className="h-3 sm:h-3.5" />
-            <span className="flex h-3 items-center sm:h-3.5">T4</span>
-            <span className="h-3 sm:h-3.5" />
-            <span className="flex h-3 items-center sm:h-3.5">T6</span>
-            <span className="h-3 sm:h-3.5" />
-            <span className="flex h-3 items-center sm:h-3.5">CN</span>
-          </div>
+      {/* Full-width Responsive Contributions Grid */}
+      {(() => {
+        const rowHeightCls =
+          range === '3m'
+            ? 'h-4 sm:h-5'
+            : range === '6m'
+              ? 'h-3.5 sm:h-4'
+              : 'h-3 sm:h-3.5';
+        const minGridWidth = range === '3m' ? 320 : range === '6m' ? 500 : 760;
 
-          {/* Month headers + Fixed square week columns */}
-          <div className="flex flex-col gap-1">
-            <div className="flex gap-[3px]">
-              {visibleWeeks.map((_, wIdx) => (
+        return (
+          <div className="overflow-x-auto pb-1">
+            <div
+              style={{ minWidth: `${minGridWidth}px` }}
+              className="flex w-full items-start gap-2"
+            >
+              {/* Left weekday labels */}
+              <div
+                className={`grid shrink-0 grid-rows-7 gap-[3px] pt-5 text-[10px] font-semibold text-slate-400`}
+              >
+                <span className={`flex items-center ${rowHeightCls}`}>T2</span>
+                <span className={rowHeightCls} />
+                <span className={`flex items-center ${rowHeightCls}`}>T4</span>
+                <span className={rowHeightCls} />
+                <span className={`flex items-center ${rowHeightCls}`}>T6</span>
+                <span className={rowHeightCls} />
+                <span className={`flex items-center ${rowHeightCls}`}>CN</span>
+              </div>
+
+              {/* Month headers + Proportional week columns */}
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <div
-                  key={wIdx}
-                  className="h-3.5 w-3 shrink-0 text-[10px] leading-none font-semibold text-slate-400 sm:w-3.5"
+                  style={{
+                    gridTemplateColumns: `repeat(${visibleWeeks.length}, minmax(0, 1fr))`,
+                  }}
+                  className="grid gap-[3px]"
                 >
-                  {monthLabels[wIdx] ? (
-                    <span className="whitespace-nowrap">{monthLabels[wIdx]}</span>
-                  ) : null}
+                  {visibleWeeks.map((_, wIdx) => (
+                    <div
+                      key={wIdx}
+                      className="h-4 overflow-visible text-[10px] leading-none font-semibold text-slate-400"
+                    >
+                      {monthLabels[wIdx] ? (
+                        <span className="whitespace-nowrap">{monthLabels[wIdx]}</span>
+                      ) : null}
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
 
-            <div className="flex gap-[3px]">
-              {visibleWeeks.map((week, wIdx) => (
-                <div key={wIdx} className="grid grid-rows-7 gap-[3px]">
-                  {week.map((cell) => {
-                    const colors = cell.isFrozen ? iceColors : palette[cell.level];
-                    const isHovered = hovered?.cell.dateKey === cell.dateKey;
-                    return (
-                      <button
-                        key={cell.dateKey}
-                        type="button"
-                        aria-label={`${cell.weekdayLabel}, ${cell.fullDateLabel}: ${
-                          cell.isFrozen
-                            ? 'Ngày được Khiên bảo vệ chuỗi'
-                            : `${cell.count} đề, ${cell.questionCount} câu`
-                        }`}
-                        onMouseEnter={(e) => handleCellEnter(cell, e.currentTarget)}
-                        onFocus={(e) => handleCellEnter(cell, e.currentTarget)}
-                        onClick={(e) => handleCellEnter(cell, e.currentTarget)}
-                        style={{
-                          backgroundColor: colors.bg,
-                          borderColor: colors.border,
-                        }}
-                        className={`h-3 w-3 shrink-0 rounded-[3px] border transition-transform duration-150 focus:outline-none sm:h-3.5 sm:w-3.5 ${
-                          cell.isFuture ? 'opacity-45' : ''
-                        } ${
-                          isHovered
-                            ? 'relative z-10 scale-125 ring-2 ring-indigo-500 ring-offset-1 dark:ring-emerald-400 dark:ring-offset-slate-900 love:ring-pink-500'
-                            : ''
-                        }`}
-                      />
-                    );
-                  })}
+                <div
+                  style={{
+                    gridTemplateColumns: `repeat(${visibleWeeks.length}, minmax(0, 1fr))`,
+                  }}
+                  className="grid gap-[3px]"
+                >
+                  {visibleWeeks.map((week, wIdx) => (
+                    <div key={wIdx} className="grid grid-rows-7 gap-[3px]">
+                      {week.map((cell) => {
+                        const colors = getCellColors(cell);
+                        const isHovered = hovered?.cell.dateKey === cell.dateKey;
+                        return (
+                          <button
+                            key={cell.dateKey}
+                            type="button"
+                            aria-label={`${cell.weekdayLabel}, ${cell.fullDateLabel}: ${
+                              cell.isFrozen
+                                ? 'Ngày được Khiên bảo vệ chuỗi'
+                                : `${cell.count} đề, ${cell.questionCount} câu`
+                            }`}
+                            onMouseEnter={(e) => handleCellEnter(cell, e.currentTarget)}
+                            onFocus={(e) => handleCellEnter(cell, e.currentTarget)}
+                            onClick={(e) => handleCellEnter(cell, e.currentTarget)}
+                            style={{
+                              backgroundColor: colors.bg,
+                              borderColor: colors.border,
+                            }}
+                            className={`w-full ${rowHeightCls} rounded-[3px] border transition-transform duration-150 focus:outline-none ${
+                              cell.isFuture ? 'opacity-45' : ''
+                            } ${
+                              isHovered
+                                ? 'relative z-10 scale-115 ring-2 ring-indigo-500 ring-offset-1 dark:ring-emerald-400 dark:ring-offset-slate-900 love:ring-pink-500'
+                                : ''
+                            }`}
+                          />
+                        );
+                      })}
+                    </div>
+                  ))}
                 </div>
-              ))}
+              </div>
             </div>
           </div>
-        </div>
-      </div>
+        );
+      })()}
 
-      {/* 5-level Legend */}
+      {/* Continuous Gradient Legend */}
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
         <span>Chạm hoặc rê chuột vào từng ô để xem chi tiết</span>
         <div className="flex items-center gap-2.5">
@@ -349,16 +418,14 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({ data }) => {
           )}
           <div className="flex items-center gap-1.5">
             <span>Ít</span>
-            {([0, 1, 2, 3, 4] as const).map((lvl) => (
-              <span
-                key={lvl}
-                style={{
-                  backgroundColor: palette[lvl].bg,
-                  borderColor: palette[lvl].border,
-                }}
-                className="inline-block h-3 w-3 rounded-[3px] border"
-              />
-            ))}
+            <span
+              aria-hidden="true"
+              style={{
+                background: `linear-gradient(to right, ${scale.zeroBg} 0%, ${lerpRgb(scale.minRgb, scale.maxRgb, 0.2)} 25%, ${lerpRgb(scale.minRgb, scale.maxRgb, 0.6)} 62%, ${lerpRgb(scale.minRgb, scale.maxRgb, 1)} 100%)`,
+                borderColor: scale.zeroBorder,
+              }}
+              className="inline-block h-3 w-24 rounded-full border sm:w-28"
+            />
             <span>Nhiều</span>
           </div>
         </div>
