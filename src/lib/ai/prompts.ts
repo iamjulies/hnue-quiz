@@ -241,7 +241,7 @@ function getProfilePromptSection(
         '  * Bẫy 4 phương án đều "có lý": Cả 4 phương án đều nói điều đúng về mặt sư phạm/đạo đức, nhưng chỉ 1 phương án giải quyết đúng trọng tâm câu hỏi đặt ra;',
         '  * Bẫy lệch lứa tuổi / thiếu ý: Dùng đặc điểm đúng ở lứa tuổi khác (VD: đặc điểm THCS gán cho THPT) hoặc chỉ đúng một phần khái niệm làm phương án nhiễu; đảm bảo 4 phương án có ranh giới khái niệm rõ ràng.',
         '- Với câu hỏi xác định khái niệm, quy luật, đặc điểm, nguyên tắc hoặc kĩ năng: 4 phương án chỉ nêu ngắn gọn tên khái niệm/kĩ năng ngang tầm trừu tượng với 3 phương án nhiễu; CẤM TUYỆT ĐỐI chêm chú thích, định nghĩa hay liên hệ trong ngoặc đơn (...) hoặc vế phụ vào riêng đáp án đúng.',
-        '- TUYỆT ĐỐI KHÔNG hỏi số liệu điều tra/khảo sát thực nghiệm minh họa vụn vặt trong giáo trình (VD: số lượng mẫu khảo sát "615 học sinh...", tên địa phương khảo sát hay tỷ lệ % điều tra cục bộ); chỉ khai thác bản chất tâm lí, quy luật, nguyên tắc, kĩ năng và vận dụng sư phạm.',
+        '- TUYỆT ĐỐI KHÔNG hỏi số liệu điều tra/khảo sát thực nghiệm minh họa vụn vặt trong giáo trình (VD: cỡ mẫu khảo sát "615 học sinh...", tên địa phương khảo sát hay tỉ lệ % điều tra cục bộ); chỉ khai thác bản chất tâm lí, quy luật, nguyên tắc, kĩ năng và vận dụng sư phạm.',
       ];
     case 'general':
     default:
@@ -350,53 +350,48 @@ function resolveTrueFalseSubSpec(
 function getTrueFalseGdptRules(opts?: {
   isEducationPsych?: boolean;
   tfSubItemCount?: TrueFalseSubItemOption;
+  tfQuestionCount?: number;
   hasHardQuestions?: boolean;
 }): string[] {
   const isPsych = Boolean(opts?.isEducationPsych);
   const spec = resolveTrueFalseSubSpec(isPsych, opts?.tfSubItemCount);
+  const tfCount = opts?.tfQuestionCount ?? 1;
   const hasHard = opts?.hasHardQuestions ?? true;
 
   if (!isPsych) {
     return [
-      'QUY TẮC RA CÂU HỎI TRẮC NGHIỆM ĐÚNG / SAI 4 Ý (a, b, c, d — CHUẨN GDPT 2025, BẮT BUỘC):',
-      '- Gán "question_type": "true_false" và "correct_index": 0.',
-      '- Trường "content" nêu MỘT ngữ cảnh, giả thiết, số liệu hoặc tình huống chung thống nhất (có thể đặt đoạn văn/bảng dữ kiện dài trong "passage") để cả 4 ý bám cùng một mạch kiến thức.',
-      '- Trường "options" chứa ĐÚNG 4 mệnh đề khẳng định độc lập tương ứng với 4 ý a, b, c, d (TUYỆT ĐỐI KHÔNG viết tiền tố "a) ", "b) ", "c) ", "d) " hay "A. " ở đầu chuỗi trong "options").',
-      `- Sắp xếp 4 ý tăng dần mức độ tư duy: ý 1 (a) Nhận biết -> ý 2 (b) Thông hiểu -> ý 3 (c) Vận dụng -> ý 4 (d) ${hasHard ? 'Vận dụng cao' : 'Vận dụng vừa / Tổng hợp'}.`,
-      '- Mỗi ý là một phát biểu đơn trị (hoàn toàn Đúng hoặc hoàn toàn Sai), độc lập về mặt logic (KHÔNG phụ thuộc kiểu suy ra đáp án từ ý khác, KHÔNG phủ định chéo làm lộ đáp án).',
-      '- Trường "tf_answers" là mảng đúng 4 giá trị boolean [true/false, true/false, true/false, true/false] khớp thứ tự với 4 ý trong "options"; phân bố cân bằng ngẫu nhiên Đúng/Sai (tránh 4 ý cùng Đúng hoặc cùng Sai).',
-      '- Trong "explanation", giải thích rõ từng ý theo 4 dòng bắt đầu bằng "a) Đúng — ...", "b) Sai — ...", "c) ...", "d) ...".',
+      'QUY TẮC CÂU ĐÚNG / SAI 4 Ý (a, b, c, d — CHUẨN GDPT 2025):',
+      '- Gán "question_type": "true_false", "correct_index": 0; "content" nêu 1 ngữ cảnh chung (ngữ liệu dài đặt vào "passage"); "options" gồm đúng 4 mệnh đề khẳng định độc lập.',
+      `- Tăng dần tư duy: a) Nhận biết -> b) Thông hiểu -> c) Vận dụng -> d) ${hasHard ? 'Vận dụng cao' : 'Vận dụng vừa / Tổng hợp'}.`,
+      '- "tf_answers" gồm 4 boolean khớp 1-1; phân bố đa dạng (2Đ-2S, 3Đ-1S, 1Đ-3S, tránh lặp 1 mẫu cố định); "explanation" giải thích đủ 4 dòng a)–d).',
     ];
   }
 
   const countInstruction = spec.fixedCount
-    ? `ĐÚNG ${spec.fixedCount} mệnh đề khẳng định độc lập tương ứng với các ý a–${getTrueFalseSubLabel(
-        spec.fixedCount - 1,
-      )}`
-    : 'từ 4 đến 10 mệnh đề khẳng định độc lập (số lượng K biến thiên trong đoạn [4, 10], ứng với các ý a..j)';
+    ? `${spec.fixedCount} mệnh đề khẳng định độc lập (a–${getTrueFalseSubLabel(spec.fixedCount - 1)})`
+    : '4–10 mệnh đề khẳng định độc lập (biến thiên K trong [4, 10])';
 
-  const tfDiversityRule = spec.fixedCount
-    ? ''
-    : '- PHÂN BỔ ĐA DẠNG SỐ LƯỢNG Ý K (4–10) GIỮA CÁC CÂU (BẮT BUỘC): Nếu đề có nhiều câu Đúng/Sai, KHÔNG ra toàn bộ các câu đều 4 ý giống nhau — hãy phân bổ đa dạng theo độ phong phú của từng tình huống/kiến thức (ví dụ xen kẽ câu 4–5 ý, câu 6–7 ý, câu 8–10 ý).';
+  const tfDiversityRule =
+    !spec.fixedCount && tfCount > 1
+      ? '- Phân bổ đa dạng số lượng ý K (4–10) giữa các câu, KHÔNG ra tất cả các câu cùng số ý.'
+      : '';
 
   const tfAnswersRule = spec.fixedCount
-    ? `- Trường "tf_answers" là mảng boolean (true/false) BẮT BUỘC có độ dài ĐÚNG BẰNG K = ${spec.fixedCount} khớp thứ tự 1-1 với từng ý trong "options"; phân bố cân bằng tự nhiên Đúng/Sai.`
-    : '- Trường "tf_answers" là mảng boolean (true/false) BẮT BUỘC có độ dài ĐÚNG BẰNG K (chính xác bằng số phần tử trong "options", trong khoảng 4 đến 10 phần tử), khớp thứ tự 1-1; phân bố cân bằng tự nhiên Đúng/Sai.';
+    ? `- "tf_answers" có đúng ${spec.fixedCount} boolean khớp 1-1 với "options"; phân bố đa dạng (2Đ-2S, 3Đ-1S, 1Đ-3S...).`
+    : '- "tf_answers" có độ dài đúng bằng số phần tử trong "options" (4–10), khớp 1-1; phân bố đa dạng.';
 
   const tfExplanationRule = spec.fixedCount
-    ? `- Trong "explanation", giải thích rõ từng ý theo đúng ${spec.fixedCount} dòng bắt đầu bằng "a) Đúng — ...", "b) Sai — ...", ... đến hết ý "${getTrueFalseSubLabel(
-        spec.fixedCount - 1,
-      )}) ...".`
-    : '- Trong "explanation", giải thích rõ TỪNG Ý theo đúng số lượng K của câu (mỗi ý 1 dòng bắt đầu bằng "a) Đúng — ...", "b) Sai — ...", ... đến hết K ý trong phạm vi a..j).';
+    ? `- "explanation" giải thích đủ ${spec.fixedCount} dòng a)–${getTrueFalseSubLabel(spec.fixedCount - 1)}).`
+    : '- "explanation" giải thích đủ K dòng từ a) đến hết K ý.';
 
   return [
-    `QUY TẮC RA CÂU HỎI ĐÚNG / SAI (${spec.rangeText} — CHUẨN TÂM LÍ HỌC GIÁO DỤC HNUE, BẮT BUỘC):`,
-    '- Gán "question_type": "true_false" và "correct_index": 0.',
-    '- Trường "content" nêu MỘT bối cảnh chung thống nhất: có thể là câu dẫn lý thuyết ngắn gọn về một khái niệm/quy luật trọng tâm HOẶC một tình huống sư phạm/hiện tượng tâm lí học đường (nếu tình huống dài, đặt ngữ liệu trong "passage") để các mệnh đề cùng khai thác.',
-    '- KẾT HỢP HAI DẠNG BỐI CẢNH ĐÚNG/SAI (KHÔNG RA 100% TÌNH HUỐNG DÀI): Nếu đề có nhiều câu Đúng/Sai, hãy kết hợp cả (1) dạng tình huống sư phạm thực tế và (2) dạng nhận định lý thuyết cốt lõi (câu dẫn ngắn gọn như "Sự phát triển tâm lí của cá nhân là:" kèm các mệnh đề bẫy tinh tế ở cặp từ khóa bản chất như lượng–chất, bẩm sinh–xã hội, chủ thể–khách thể, bên ngoài–bên trong).',
-    `- Trường "options" chứa ${countInstruction} (TUYỆT ĐỐI KHÔNG viết tiền tố "a) ", "b) ", ..., "j) " hay "A. " ở đầu chuỗi trong "options").`,
+    `QUY TẮC CÂU ĐÚNG / SAI (${spec.rangeText} — CHUẨN TÂM LÍ HỌC GIÁO DỤC HNUE):`,
+    '- Gán "question_type": "true_false", "correct_index": 0; "content" nêu 1 bối cảnh chung (ngữ liệu dài đặt vào "passage").',
+    tfCount > 1
+      ? '- Kết hợp cả tình huống sư phạm thực tế và nhận định lý thuyết cốt lõi (bẫy cặp từ khóa bản chất: lượng–chất, bẩm sinh–xã hội, chủ thể–khách thể...).'
+      : '- Có thể dùng tình huống sư phạm thực tế hoặc nhận định lý thuyết cốt lõi (bẫy cặp từ khóa bản chất: lượng–chất, bẩm sinh–xã hội, chủ thể–khách thể...).',
+    `- "options" chứa ${countInstruction}.`,
     tfDiversityRule,
-    '- Các ý đi từ Nhận biết -> Thông hiểu -> Vận dụng -> Xử lí tình huống/phân tích bản chất; mỗi ý đơn trị (hoàn toàn Đúng hoặc hoàn toàn Sai), độc lập logic, KHÔNG phủ định chéo làm lộ đáp án (hệ thống chấm điểm tuyến tính đều theo số ý đúng).',
     tfAnswersRule,
     tfExplanationRule,
   ].filter(Boolean);
@@ -528,30 +523,34 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
         ]
       : [];
 
+  const hasCalculationFocus =
+    profile === 'chemistry' || profile === 'math_it' || profile === 'general';
+
   const mcqRules =
     profile === 'english'
       ? [
           'QUY TẮC CỐT LÕI CHỐNG ĐOÁN MÒ & CHUẨN ĐỀ TIẾNG ANH (BẮT BUỘC):',
           '- Cả 4 options phải có độ dài, từ loại và cấu trúc ngữ pháp tương đương nhau (chênh lệch ≤ 20–30%).',
-          '- CẤM TUYỆT ĐỐI chêm chú thích, định nghĩa, dịch nghĩa hay giải thích trong ngoặc đơn (...) hoặc vế phụ vào riêng đáp án đúng; toàn bộ phần giải thích/dẫn chứng phải đẩy 100% xuống trường "explanation".',
-          '- CẤM TUYỆT ĐỐI phương án gộp/phụ thuộc thứ tự ("All of the above", "None of the above", "Both A and B"); không lạm dụng từ tuyệt đối ("always", "never", "all", "only") làm dấu hiệu nhận biết phương án nhiễu.',
-          '- KHÔNG copy nguyên văn cụm từ khóa trong câu dẫn/đoạn văn vào riêng đáp án đúng; hãy diễn đạt lại (paraphrase) đúng nghĩa tương đương ở trình độ B1.',
-          '- Phân bố ngẫu nhiên "correct_index" đều giữa 0, 1, 2, 3; KHÔNG ghi tiền tố "A. ", "B. ", "C. ", "D. " trong "options"; giải thích ngắn gọn bằng tiếng Việt trong "explanation".',
-          '- TRÌNH BÀY CÂU HỎI NHIỀU Ý (BẮT BUỘC): Nếu câu hỏi có nhiều ý/phát biểu (1)–(4), a)–d) hoặc nhiều dữ kiện/công thức, dùng \\n\\n tách riêng câu dẫn, đặt MỖI ý hoặc công thức trên một dòng riêng (dùng \\n), và tách câu hỏi chốt xuống dòng cuối.',
+          '- KHÔNG chêm chú thích, định nghĩa, dịch nghĩa trong ngoặc đơn (...) vào riêng đáp án đúng; đẩy 100% giải thích xuống "explanation".',
+          '- CẤM phương án gộp ("All of the above", "None of the above", "Both A and B") và từ tuyệt đối ("always", "never", "all", "only").',
+          '- KHÔNG copy nguyên văn cụm từ khóa trong câu dẫn/đoạn văn vào riêng đáp án đúng; diễn đạt lại (paraphrase) tương đương ở trình độ B1.',
+          '- Phân bố đều "correct_index" giữa 0, 1, 2, 3; trình bày câu nhiều ý bằng \\n\\n tách câu dẫn và \\n cho từng ý.',
         ]
       : [
           ...(resolvedFormat.mcqCount > 0
             ? [
                 'QUY TẮC CỐT LÕI CHO CÂU 4 LỰA CHỌN ("question_type": "mcq"):',
-                '- Cả 4 phương án A, B, C, D phải có độ dài, văn phong và mức độ trừu tượng/cụ thể tương đương nhau (chênh lệch ≤ 20–30%).',
-                '- CẤM TUYỆT ĐỐI BỆNH "THÈM GIẢI THÍCH" TRONG ĐÁP ÁN ĐÚNG: Không chêm cụm giải thích, định nghĩa hay ví dụ trong ngoặc đơn (...) hoặc vế phụ vào riêng đáp án đúng; đẩy 100% phần giải thích xuống "explanation".',
-                '- CẤM TUYỆT ĐỐI phương án gộp/phụ thuộc thứ tự ("Tất cả đều đúng", "Tất cả đều sai", "Cả A và B đều đúng"); không lạm dụng từ tuyệt đối ("luôn luôn", "tất cả", "duy nhất", "không bao giờ"); không copy nguyên văn cụm từ khóa ở câu dẫn vào riêng đáp án đúng.',
-                '- Câu hỏi có ≥ 2 vế/yếu tố ưu tiên thiết kế 4 phương án đối xứng 2x2 (VD: tăng–tăng, tăng–giảm, giảm–tăng, giảm–giảm). Câu tính toán giữ cùng định dạng/đơn vị/số chữ số thập phân ở cả 4 phương án.',
+                '- Cả 4 phương án A, B, C, D tương đương về độ dài, văn phong và mức độ trừu tượng (chênh lệch ≤ 20–30%; ngoại trừ câu đếm số lượng hoặc tổ hợp ý).',
+                '- KHÔNG chêm giải thích, định nghĩa hay ví dụ trong ngoặc đơn (...) vào riêng đáp án đúng; đẩy 100% diễn giải xuống "explanation".',
+                '- CẤM phương án gộp ("Tất cả đều đúng", "Cả A và B đều đúng") và từ tuyệt đối ("luôn luôn", "tất cả", "duy nhất"); không copy từ khóa câu dẫn vào riêng đáp án đúng.',
+                hasCalculationFocus
+                  ? '- Câu hỏi ≥ 2 vế ưu tiên phương án đối xứng 2x2; câu tính toán giữ cùng định dạng/đơn vị/số chữ số thập phân ở cả 4 phương án.'
+                  : '- Câu hỏi ≥ 2 vế ưu tiên thiết kế 4 phương án đối xứng 2x2 (VD: tăng–tăng, tăng–giảm, giảm–tăng, giảm–giảm).',
                 hasHardQuestions || params.purpose !== 'learn_new'
-                  ? '- CHỐNG CÂU TỔ HỢP ĐỒNG ĐỀU & ĐA DẠNG CÂU NHIỀU NHẬN ĐỊNH: Với câu hỏi nhiều nhận định (4–6 phát biểu (1)–(6)), kết hợp cả kiểu đếm số lượng ("Có bao nhiêu nhận định đúng/sai?", đáp án là con số) và kiểu chọn tổ hợp ý trộn lẫn số lượng ý (1, 2, 3, 4 ý — CẤM ra 4 phương án cùng số lượng ý kiểu C(4,3)).'
+                  ? '- Câu nhiều nhận định (4–6 phát biểu (1)–(6)): kết hợp kiểu đếm số lượng ("Có bao nhiêu nhận định đúng/sai?") và kiểu chọn tổ hợp ý trộn lẫn số lượng ý (1, 2, 3, 4 ý — CẤM ra 4 phương án cùng số lượng ý kiểu C(4,3)).'
                   : '',
-                '- TRÌNH BÀY CÂU HỎI NHIỀU Ý / NHIỀU CÔNG THỨC: Dùng \\n\\n tách riêng câu dẫn, đặt MỖI ý trên một dòng riêng (\\n), tách câu hỏi chốt xuống dòng cuối.',
-                '- Phân bố ngẫu nhiên "correct_index" đều giữa 0, 1, 2, 3; KHÔNG ghi tiền tố "A. ", "B. ", "C. ", "D. " trong "options".',
+                '- Với câu nhiều phát biểu (1)–(6) hoặc nhiều công thức, dùng \\n\\n tách câu dẫn, \\n cho mỗi ý và tách câu hỏi chốt xuống cuối.',
+                '- Phân bố đều "correct_index" giữa 0, 1, 2, 3.',
                 ...educationPsychMcqDistributionRule,
               ]
             : []),
@@ -560,6 +559,7 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
                 ...getTrueFalseGdptRules({
                   isEducationPsych,
                   tfSubItemCount: params.tfSubItemCount,
+                  tfQuestionCount: resolvedFormat.trueFalseCount,
                   hasHardQuestions,
                 }),
                 ...educationPsychSixtyEightTfNote,
@@ -620,14 +620,15 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
       : '',
     leadPromptLine,
     params.topic ? `Chủ đề trọng tâm: ${params.topic}.` : '',
+    params.batchInstruction ? `PHẠM VI LƯỢT SINH ĐỀ NÀY: ${params.batchInstruction}` : '',
     buildDifficultyPromptLine(params.difficulty, effectiveCount, params.customDifficultyRatios),
     ...buildPurposePromptSection(params.purpose),
     ...buildLanguagePromptSection(params.language, profile),
     hasSourceMaterial
-      ? 'BÁM SÁT TÀI LIỆU (BẮT BUỘC): Bám sát kiến thức cốt lõi trong tài liệu đính kèm (khái niệm, quy luật, định lý, công thức, vận dụng; không hỏi cỡ mẫu khảo sát vụn vặt và CẤM dùng cụm tự quy chiếu như "theo tài liệu/bảng trên").'
+      ? 'BÁM SÁT TÀI LIỆU: Khai thác kiến thức cốt lõi trong tài liệu (không hỏi cỡ mẫu khảo sát vụn vặt; CẤM cụm tự quy chiếu như "theo tài liệu/bảng trên").'
       : 'NGUỒN KIẾN THỨC: Biên soạn chuẩn xác theo giáo trình đại học của học phần và chủ đề trên.',
-    '- CẤM ra câu hỏi phụ thuộc hình vẽ/phổ đồ bên ngoài nếu không có bảng số liệu Markdown đi kèm trong "passage".',
-    '- KHÔNG chèn thẻ [cite...], [cite_start], [cite_end]; KHÔNG đưa suy nghĩ tự kiểm tra ("Wait", "Let me fix", "correct_index") vào "explanation" — hãy giải thích xong xuôi trong "explanation" rồi mới chốt đáp án khớp 100%.',
+    '- RÀO CHẮN TRÍCH DẪN & HÌNH VẼ: Chỉ đặt trong ngoặc kép "..." khi chắc chắn nguyên văn từ tài liệu (nếu diễn giải lại ý thì dùng "Theo quan điểm của..."); CẤM ra câu phụ thuộc hình vẽ/phổ đồ bên ngoài nếu không có bảng số liệu Markdown trong "passage".',
+    '- KHÔNG dùng ví dụ minh họa trong prompt làm câu hỏi thật; luôn viết "explanation" trước khi chốt đáp án khớp 100% (không đưa ghi chú tự kiểm tra vào "explanation").',
     ...getProfilePromptSection(
       profile,
       courseLabel,
@@ -713,8 +714,8 @@ export function buildCopyPastePrompt(params: GenerateQuizParams): string {
   const tfJsonConstraint =
     isEducationPsych && resolvedFormat.trueFalseCount > 0
       ? tfSpec.fixedCount
-        ? `- Với mỗi câu "true_false": mảng "options" và mảng "tf_answers" đều có ĐÚNG K = ${tfSpec.fixedCount} phần tử, khớp thứ tự 1-1; "explanation" giải thích đủ ${tfSpec.fixedCount} ý a)–${getTrueFalseSubLabel(tfSpec.fixedCount - 1)}).`
-        : '- Với mỗi câu "true_false": phân bổ đa dạng số lượng ý K (4 <= K <= 10) giữa các câu (KHÔNG ra toàn bộ 4 ý giống nhau); mảng "options" và mảng "tf_answers" của mỗi câu BẮT BUỘC có độ dài ĐÚNG BẰNG K phần tử khớp thứ tự 1-1, và "explanation" giải thích rõ đủ K ý từ a) đến hết (tối đa j)).'
+        ? `- Với mỗi câu "true_false": mảng "options" và mảng "tf_answers" đều có ĐÚNG ${tfSpec.fixedCount} phần tử khớp 1-1.`
+        : '- Với mỗi câu "true_false": mảng "options" và "tf_answers" có độ dài bằng nhau (4–10 phần tử), phân bổ đa dạng.'
       : '';
 
   const shortJsonConstraint =
@@ -749,11 +750,11 @@ export function buildCopyPastePrompt(params: GenerateQuizParams): string {
   ).join(',\n');
   const sampleTfBoolsJson = Array.from(
     { length: sampleSubCount },
-    (_, i) => i % 2 === 0,
+    (_, i) => i === 0 || i === sampleSubCount - 1,
   ).join(', ');
   const sampleExpLines = Array.from(
     { length: sampleSubCount },
-    (_, i) => `${getTrueFalseSubLabel(i)}) ${i % 2 === 0 ? 'Đúng' : 'Sai'} — ...`,
+    (_, i) => `${getTrueFalseSubLabel(i)}) ${i === 0 || i === sampleSubCount - 1 ? 'Đúng' : 'Sai'} — ...`,
   ).join('\\n');
 
   const tfSampleBlock = `  {
@@ -804,4 +805,160 @@ ${sampleArrayBody}
           ? '\nNỘI DUNG TÀI LIỆU THAM KHẢO:\n(Hãy đọc kỹ toàn bộ nội dung trong các tệp PDF/Ảnh được tải lên kèm theo prompt này để biên soạn câu hỏi.)'
           : ''
     }`;
+}
+
+export interface QuizBatchPlan {
+  index: number;
+  totalBatches: number;
+  label: string;
+  questionCount: number;
+  quizFormat: QuizFormat;
+  mcqCount: number;
+  trueFalseCount: number;
+  shortAnswerCount: number;
+  englishParts?: EnglishPartsSelection;
+  focusInstruction: string;
+}
+
+export const BATCH_TARGET_SIZE = 20;
+
+export function planQuizBatches(params: GenerateQuizParams): QuizBatchPlan[] {
+  const profile = detectPromptProfile(params.courseName, params.topic, params);
+  const sanitizedParts = sanitizeEnglishParts(params.englishParts);
+  const partsTotal = getEnglishPartsTotal(sanitizedParts);
+  const resolved = resolveQuizFormatCounts({
+    quizFormat: params.quizFormat,
+    questionCount: params.questionCount,
+    mcqCount: params.mcqCount,
+    trueFalseCount: params.trueFalseCount,
+    shortAnswerCount: params.shortAnswerCount,
+    isEnglish: profile === 'english',
+  });
+  const effectiveTotal =
+    profile === 'english' && partsTotal > 0 ? partsTotal : resolved.totalCount;
+
+  if (effectiveTotal <= 25) {
+    return [
+      {
+        index: 0,
+        totalBatches: 1,
+        label: `Toàn bộ (${effectiveTotal} câu)`,
+        questionCount: effectiveTotal,
+        quizFormat: resolved.format,
+        mcqCount: resolved.mcqCount,
+        trueFalseCount: resolved.trueFalseCount,
+        shortAnswerCount: resolved.shortAnswerCount,
+        englishParts: profile === 'english' && partsTotal > 0 ? sanitizedParts : undefined,
+        focusInstruction: '',
+      },
+    ];
+  }
+
+  const rawSlices: Array<Omit<QuizBatchPlan, 'index' | 'totalBatches' | 'focusInstruction'>> = [];
+
+  const pushChunked = (
+    count: number,
+    fmt: QuizFormat,
+    typeLabel: string,
+    makeCounts: (c: number) => { mcq: number; tf: number; short: number },
+  ) => {
+    if (count <= 0) return;
+    const chunks = Math.max(1, Math.ceil(count / BATCH_TARGET_SIZE));
+    const base = Math.floor(count / chunks);
+    let rem = count % chunks;
+    for (let i = 0; i < chunks; i++) {
+      const c = base + (rem > 0 ? 1 : 0);
+      if (rem > 0) rem -= 1;
+      const counts = makeCounts(c);
+      rawSlices.push({
+        label: `${c} câu ${typeLabel}`,
+        questionCount: c,
+        quizFormat: fmt,
+        mcqCount: counts.mcq,
+        trueFalseCount: counts.tf,
+        shortAnswerCount: counts.short,
+      });
+    }
+  };
+
+  if (profile === 'english' && partsTotal > 0) {
+    const entries = (Object.entries(sanitizedParts) as Array<[keyof EnglishPartsSelection, number]>).filter(
+      ([, v]) => v > 0,
+    );
+    let currentParts: EnglishPartsSelection = {};
+    let currentSum = 0;
+    for (const [k, v] of entries) {
+      if (currentSum > 0 && currentSum + v > 25) {
+        rawSlices.push({
+          label: `${currentSum} câu Tiếng Anh`,
+          questionCount: currentSum,
+          quizFormat: 'mcq_only',
+          mcqCount: currentSum,
+          trueFalseCount: 0,
+          shortAnswerCount: 0,
+          englishParts: currentParts,
+        });
+        currentParts = {};
+        currentSum = 0;
+      }
+      currentParts[k] = v;
+      currentSum += v;
+    }
+    if (currentSum > 0) {
+      rawSlices.push({
+        label: `${currentSum} câu Tiếng Anh`,
+        questionCount: currentSum,
+        quizFormat: 'mcq_only',
+        mcqCount: currentSum,
+        trueFalseCount: 0,
+        shortAnswerCount: 0,
+        englishParts: currentParts,
+      });
+    }
+  } else {
+    pushChunked(resolved.mcqCount, 'mcq_only', 'MCQ', (c) => ({ mcq: c, tf: 0, short: 0 }));
+    pushChunked(resolved.trueFalseCount, 'true_false_only', 'Đúng/Sai', (c) => ({
+      mcq: 0,
+      tf: c,
+      short: 0,
+    }));
+    pushChunked(resolved.shortAnswerCount, 'short_answer_only', 'Trả lời ngắn', (c) => ({
+      mcq: 0,
+      tf: 0,
+      short: c,
+    }));
+  }
+
+  const totalBatches = rawSlices.length;
+  return rawSlices.map((slice, idx) => ({
+    ...slice,
+    index: idx,
+    totalBatches,
+    focusInstruction:
+      totalBatches > 1
+        ? `Đây là Lượt ${idx + 1}/${totalBatches} (${slice.label}). Hãy khai thác phần kiến thức tương ứng (${
+            idx === 0
+              ? 'nửa đầu / nền tảng'
+              : idx === totalBatches - 1
+                ? 'phần cuối / vận dụng tổng hợp'
+                : `phần tiếp theo (${idx + 1}/${totalBatches})`
+          }) và TUYỆT ĐỐI KHÔNG trùng lặp câu hỏi với các lượt khác.`
+        : '',
+  }));
+}
+
+export function applyBatchToQuizParams(
+  params: GenerateQuizParams,
+  batch: QuizBatchPlan,
+): GenerateQuizParams {
+  return {
+    ...params,
+    quizFormat: batch.quizFormat,
+    questionCount: batch.questionCount,
+    mcqCount: batch.mcqCount,
+    trueFalseCount: batch.trueFalseCount,
+    shortAnswerCount: batch.shortAnswerCount,
+    englishParts: batch.englishParts,
+    batchInstruction: batch.focusInstruction || params.batchInstruction,
+  };
 }

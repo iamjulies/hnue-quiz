@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -21,6 +21,7 @@ import {
   type EnglishPartKey,
   type EnglishPartsSelection,
   type PromptDifficulty,
+  type QuizBatchPlan,
   type QuizPurpose,
   type TrueFalseSubItemOption,
 } from '../../lib/ai';
@@ -89,10 +90,14 @@ interface AiGeneratorPanelProps {
   totalRequestedQuestions: number;
   generating: boolean;
   elapsedSeconds: number;
+  aiBatchProgress?: { current: number; total: number; label: string } | null;
   onGenerateAI: () => void;
   promptText: string;
+  promptBatches?: QuizBatchPlan[];
+  batchPrompts?: string[];
   copiedPrompt: boolean;
   onCopyPrompt: () => void;
+  onCopyBatchPrompt?: (text: string) => void;
   rawJsonInput: string;
   setRawJsonInput: (val: string) => void;
   importingJson: boolean;
@@ -150,16 +155,29 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
   totalRequestedQuestions,
   generating,
   elapsedSeconds,
+  aiBatchProgress = null,
   onGenerateAI,
   promptText,
+  promptBatches = [],
+  batchPrompts = [],
   copiedPrompt,
   onCopyPrompt,
+  onCopyBatchPrompt,
   rawJsonInput,
   setRawJsonInput,
   importingJson,
   onImportJson,
   onJsonFileUpload,
 }) => {
+  const [useBatchedPrompt, setUseBatchedPrompt] = useState(true);
+  const [activeBatchIdx, setActiveBatchIdx] = useState(0);
+  const [copiedBatchIdx, setCopiedBatchIdx] = useState<number | null>(null);
+
+  const hasBatches = promptBatches.length > 1 && batchPrompts.length === promptBatches.length;
+  const safeBatchIdx = hasBatches ? Math.min(activeBatchIdx, promptBatches.length - 1) : 0;
+  const displayedPrompt =
+    hasBatches && useBatchedPrompt ? batchPrompts[safeBatchIdx] : promptText;
+
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
       <div className="mb-5 flex flex-wrap gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
@@ -1051,21 +1069,36 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                     <Wand2 className="h-4 w-4" />
                   )}
                   {generating
-                    ? `Đang phân tích tài liệu & soạn đề... (${elapsedSeconds}s)`
-                    : 'Tạo câu hỏi bằng Gemini AI'}
+                    ? aiBatchProgress
+                      ? `Đang tạo lượt ${aiBatchProgress.current}/${aiBatchProgress.total} (${aiBatchProgress.label})... (${elapsedSeconds}s)`
+                      : `Đang phân tích tài liệu & soạn đề... (${elapsedSeconds}s)`
+                    : totalRequestedQuestions > 25
+                      ? `Tạo ${totalRequestedQuestions} câu (chia ${Math.max(2, promptBatches.length)} lượt)`
+                      : 'Tạo câu hỏi bằng Gemini AI'}
                 </button>
               </div>
 
               {generating && (
                 <div className="flex items-start gap-3 rounded-2xl border border-indigo-200 bg-indigo-50/70 p-4 text-xs text-indigo-900 dark:border-indigo-900/60 dark:bg-indigo-950/30 dark:text-indigo-200">
                   <Loader2 className="mt-0.5 h-5 w-5 shrink-0 animate-spin text-indigo-600 dark:text-indigo-400" />
-                  <div className="space-y-1">
+                  <div className="min-w-0 flex-1 space-y-1.5">
                     <div className="font-bold">
-                      AI đang xử lý tài liệu ({elapsedSeconds}s)...
+                      {aiBatchProgress
+                        ? `Đang tạo lượt ${aiBatchProgress.current}/${aiBatchProgress.total}: ${aiBatchProgress.label} (${elapsedSeconds}s)...`
+                        : `AI đang xử lý tài liệu (${elapsedSeconds}s)...`}
                     </div>
+                    {aiBatchProgress && (
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-indigo-200/80 dark:bg-indigo-900/60">
+                        <div
+                          className="h-full rounded-full bg-indigo-600 transition-all duration-300 dark:bg-indigo-400"
+                          style={{
+                            width: `${Math.round((aiBatchProgress.current / aiBatchProgress.total) * 100)}%`,
+                          }}
+                        />
+                      </div>
+                    )}
                     <p className="text-indigo-700/90 dark:text-indigo-300/90">
-                      Tài liệu PDF hoặc nhiều trang có thể mất 20–60 giây để đọc công thức hóa học
-                      và biên soạn câu hỏi chuẩn danh pháp IUPAC. Vui lòng không đóng tab này.
+                      Tài liệu PDF hoặc nhiều trang có thể mất 20–60 giây mỗi lượt. Vui lòng không đóng tab này.
                     </p>
                   </div>
                 </div>
@@ -1084,21 +1117,82 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                   </span>
                 </div>
               )}
-              <div className="flex items-center justify-between">
+              {hasBatches && (
+                <div className="space-y-2 rounded-xl border border-indigo-200/80 bg-indigo-50/60 p-3 dark:border-indigo-900/60 dark:bg-indigo-950/25">
+                  <label className="flex cursor-pointer items-center justify-between gap-2 text-xs font-bold text-indigo-900 dark:text-indigo-200">
+                    <span>
+                      Chia theo lượt (~20 câu/lượt — khuyên dùng cho đề &gt; 25 câu để tránh bị cắt JSON)
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={useBatchedPrompt}
+                      onChange={(e) => setUseBatchedPrompt(e.target.checked)}
+                      className="h-4 w-4 rounded border-indigo-300 text-indigo-600 focus:ring-indigo-500"
+                    />
+                  </label>
+                  {useBatchedPrompt && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {promptBatches.map((b, idx) => {
+                        const active = idx === safeBatchIdx;
+                        const wasCopied = copiedBatchIdx === idx;
+                        return (
+                          <button
+                            key={b.index}
+                            type="button"
+                            onClick={() => setActiveBatchIdx(idx)}
+                            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                              active
+                                ? 'border-indigo-500 bg-indigo-600 text-white shadow-xs'
+                                : wasCopied
+                                  ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
+                                  : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
+                            }`}
+                          >
+                            {wasCopied && !active && <Check className="h-3 w-3" />}
+                            Lượt {idx + 1}/{promptBatches.length}: {b.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
-                  Bước 1: Copy Prompt này ném vào Gemini / ChatGPT web miễn phí
+                  {hasBatches && useBatchedPrompt
+                    ? `Bước 1: Copy Prompt Lượt ${safeBatchIdx + 1}/${promptBatches.length} (${promptBatches[safeBatchIdx]?.label})`
+                    : 'Bước 1: Copy Prompt này ném vào Gemini / ChatGPT web miễn phí'}
                 </span>
                 <button
                   type="button"
-                  onClick={onCopyPrompt}
+                  onClick={() => {
+                    if (hasBatches && useBatchedPrompt && onCopyBatchPrompt) {
+                      onCopyBatchPrompt(displayedPrompt);
+                      setCopiedBatchIdx(safeBatchIdx);
+                      window.setTimeout(() => setCopiedBatchIdx(null), 2000);
+                    } else {
+                      onCopyPrompt();
+                    }
+                  }}
                   className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white"
                 >
-                  {copiedPrompt ? <Check className="h-3.5 w-3.5" /> : <ClipboardCopy className="h-3.5 w-3.5" />}
-                  {copiedPrompt ? 'Đã copy Prompt' : 'Copy Prompt'}
+                  {(hasBatches && useBatchedPrompt ? copiedBatchIdx === safeBatchIdx : copiedPrompt) ? (
+                    <Check className="h-3.5 w-3.5" />
+                  ) : (
+                    <ClipboardCopy className="h-3.5 w-3.5" />
+                  )}
+                  {hasBatches && useBatchedPrompt
+                    ? copiedBatchIdx === safeBatchIdx
+                      ? `Đã copy Lượt ${safeBatchIdx + 1}`
+                      : `Copy Prompt Lượt ${safeBatchIdx + 1}/${promptBatches.length}`
+                    : copiedPrompt
+                      ? 'Đã copy Prompt'
+                      : 'Copy Prompt'}
                 </button>
               </div>
               <pre className="max-h-32 overflow-auto rounded-xl bg-white p-3 text-[11px] text-slate-600 dark:bg-slate-900 dark:text-slate-300">
-                {promptText}
+                {displayedPrompt}
               </pre>
 
               <div className="space-y-2 pt-2">
@@ -1120,7 +1214,11 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                     className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
                   >
                     {importingJson && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                    {importingJson ? 'Đang xử lý JSON...' : 'Nhập danh sách câu hỏi từ JSON'}
+                    {importingJson
+                      ? 'Đang xử lý JSON...'
+                      : hasBatches && useBatchedPrompt
+                        ? 'Dán & Nối thêm vào đề (không ghi đè)'
+                        : 'Nhập danh sách câu hỏi từ JSON'}
                   </button>
                   <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800">
                     <FileJson className="h-3.5 w-3.5 text-indigo-500" />

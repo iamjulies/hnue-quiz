@@ -32,6 +32,7 @@ import { useAuth } from '../lib/auth';
 import { invalidateCache, loadSWR } from '../lib/cache';
 import { moderateQuizForPublish, type ModerationIssue } from '../lib/quizModeration';
 import {
+  applyBatchToQuizParams,
   buildCopyPastePrompt,
   ENGLISH_PART_CONFIGS,
   generateQuizWithAI,
@@ -41,6 +42,7 @@ import {
   isEnglishContext,
   isPhilosophyCourseContext,
   parseQuestionsFromRawJson,
+  planQuizBatches,
   repairJsonWithAI,
   type DifficultyRatios,
   type EnglishPartKey,
@@ -283,6 +285,11 @@ export const CreateQuizPage: React.FC = () => {
   const [uploadedFiles, setUploadedFiles] = useState<UploadedFileItem[]>([]);
   const [generating, setGenerating] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [aiBatchProgress, setAiBatchProgress] = useState<{
+    current: number;
+    total: number;
+    label: string;
+  } | null>(null);
   const [aiStatus, setAiStatus] = useState('');
   const [error, setError] = useState('');
 
@@ -929,6 +936,8 @@ export const CreateQuizPage: React.FC = () => {
         customDifficultyRatios: difficulty === 'custom' ? customDifficultyRatios : undefined,
         purpose: quizPurpose,
         language: quizLanguage,
+      }, {
+        onBatchProgress: setAiBatchProgress,
       });
 
       setQuestions((prev) => [...prev, ...generated]);
@@ -948,6 +957,7 @@ export const CreateQuizPage: React.FC = () => {
       setError(err instanceof Error ? err.message : 'Lỗi khi gọi AI tạo đề.');
     } finally {
       setGenerating(false);
+      setAiBatchProgress(null);
     }
   };
 
@@ -1008,17 +1018,17 @@ export const CreateQuizPage: React.FC = () => {
           ? shortAnswerPartCount
           : questionCount;
 
-  const promptText = buildCopyPastePrompt({
+  const promptParams = {
     courseName: selectedCourseName,
     courseCode: selectedCourse?.code,
     courseCategory: selectedCourse?.category,
     courseSchool: selectedCourse?.school,
     topic: topic.trim() || title.trim() || selectedCourseName,
-    quizFormat: isEnglishCourse ? 'mcq_only' : quizFormat,
+    quizFormat: isEnglishCourse ? ('mcq_only' as const) : quizFormat,
     mcqCount: isEnglishCourse ? undefined : mcqPartCount,
     trueFalseCount: isEnglishCourse ? undefined : tfQuestionCount,
     shortAnswerCount: isEnglishCourse ? undefined : shortAnswerPartCount,
-    tfSubItemCount: !isEnglishCourse && isEducationPsychCourse ? tfSubItemCount : 4,
+    tfSubItemCount: !isEnglishCourse && isEducationPsychCourse ? tfSubItemCount : (4 as const),
     englishParts: isEnglishCourse ? englishParts : undefined,
     textContent: combinedTextContent,
     attachedFileNames: binaryFiles.map((f) => f.name),
@@ -1027,7 +1037,14 @@ export const CreateQuizPage: React.FC = () => {
     customDifficultyRatios: difficulty === 'custom' ? customDifficultyRatios : undefined,
     purpose: quizPurpose,
     language: quizLanguage,
-  });
+  };
+
+  const promptText = buildCopyPastePrompt(promptParams);
+  const promptBatches = planQuizBatches(promptParams);
+  const batchPrompts =
+    promptBatches.length > 1
+      ? promptBatches.map((b) => buildCopyPastePrompt(applyBatchToQuizParams(promptParams, b)))
+      : [];
 
   const handleCopyPrompt = () => {
     recordRecentCourse(courseId);
@@ -1035,6 +1052,12 @@ export const CreateQuizPage: React.FC = () => {
     navigator.clipboard.writeText(promptText);
     setCopiedPrompt(true);
     setTimeout(() => setCopiedPrompt(false), 2000);
+  };
+
+  const handleCopyBatchPrompt = (text: string) => {
+    recordRecentCourse(courseId);
+    recordHistory({ topic, title, description });
+    navigator.clipboard.writeText(text);
   };
 
   const handleImportJson = async (overrideRaw?: string) => {
@@ -2407,10 +2430,14 @@ export const CreateQuizPage: React.FC = () => {
           totalRequestedQuestions={totalRequestedQuestions}
           generating={generating}
           elapsedSeconds={elapsedSeconds}
+          aiBatchProgress={aiBatchProgress}
           onGenerateAI={handleGenerateAI}
           promptText={promptText}
+          promptBatches={promptBatches}
+          batchPrompts={batchPrompts}
           copiedPrompt={copiedPrompt}
           onCopyPrompt={handleCopyPrompt}
+          onCopyBatchPrompt={handleCopyBatchPrompt}
           rawJsonInput={rawJsonInput}
           setRawJsonInput={setRawJsonInput}
           importingJson={importingJson}

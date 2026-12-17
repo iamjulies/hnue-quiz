@@ -708,6 +708,7 @@ Deno.serve(async (req: Request) => {
     const rawPurpose = String(body.purpose || "exam");
     const purpose = rawPurpose === "learn_new" ? "learn_new" : "exam";
     const language = body.language === "en" ? "en" : "vi";
+    const batchInstruction = body.batchInstruction ? String(body.batchInstruction).trim() : "";
     const rawFocus = String(body.englishFocus || "mixed_pet");
     const englishFocus: EnglishFocus =
       rawFocus === "pet_part1" ||
@@ -982,6 +983,7 @@ Deno.serve(async (req: Request) => {
                     ? `Hãy biên soạn đề thi kết hợp gồm ĐÚNG ${effectiveCount} CÂU theo đúng thứ tự bắt buộc: ${mixedPartDescriptions.join(", ")}.`
                     : `Hãy biên soạn đúng ${effectiveCount} câu hỏi trắc nghiệm khách quan (4 phương án A, B, C, D, chỉ 1 đáp án đúng, "question_type": "mcq") bằng tiếng Việt học thuật chuẩn xác.`,
             topic ? `Chủ đề trọng tâm: ${topic}.` : "",
+            batchInstruction ? `PHẠM VI LƯỢT SINH ĐỀ NÀY: ${batchInstruction}` : "",
             buildDifficultyPromptLine(difficulty, effectiveCount, body.customDifficultyRatios),
             ...buildPurposePromptSection(purpose),
             ...buildLanguagePromptSection(language, profile, bs),

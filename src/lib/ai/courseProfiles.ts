@@ -174,6 +174,7 @@ export interface GenerateQuizParams {
   customDifficultyRatios?: DifficultyRatios;
   purpose?: QuizPurpose;
   language?: QuizLanguage;
+  batchInstruction?: string;
 }
 
 export interface GenerateStudyNoteParams {

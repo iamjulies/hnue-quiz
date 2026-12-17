@@ -20,7 +20,12 @@ import {
   type GenerateQuizParams,
   type GenerateStudyNoteParams,
 } from './courseProfiles';
-import { buildQuizSystemInstruction, resolveQuizFormatCounts } from './prompts';
+import {
+  applyBatchToQuizParams,
+  buildQuizSystemInstruction,
+  planQuizBatches,
+  resolveQuizFormatCounts,
+} from './prompts';
 import { buildStudyNoteInstruction } from './summaryPrompts';
 
 const GEMINI_KEY_STORAGE = 'hnue-gemini-api-key';
@@ -411,7 +416,33 @@ function extractJsonCandidate(raw: string): string {
 }
 
 function stripOptionPrefix(text: string): string {
-  return text.replace(/^[A-Ja-j][.)]\s+/, '').trim();
+  return text.replace(/^[A-Ja-j][.):]\s+/, '').trim();
+}
+
+export function rebalanceMcqCorrectIndices(questions: DraftQuestion[]): DraftQuestion[] {
+  let mcqSeen = 0;
+  return questions.map((q) => {
+    if ((q.question_type ?? 'mcq') !== 'mcq' || q.options.length !== 4) {
+      return q;
+    }
+    const targetIdx = mcqSeen % 4;
+    mcqSeen += 1;
+    const currentIdx = Number.isInteger(q.correct_index) && q.correct_index >= 0 && q.correct_index < 4
+      ? q.correct_index
+      : 0;
+    if (currentIdx === targetIdx) {
+      return q;
+    }
+    const nextOptions = [...q.options];
+    const temp = nextOptions[targetIdx];
+    nextOptions[targetIdx] = nextOptions[currentIdx];
+    nextOptions[currentIdx] = temp;
+    return {
+      ...q,
+      options: nextOptions,
+      correct_index: targetIdx,
+    };
+  });
 }
 
 const AI_MONOLOGUE_SPLIT_REGEX =
@@ -924,38 +955,81 @@ async function invokeGenerateQuizEdge(
 
 export async function generateQuizWithAI(
   params: GenerateQuizParams,
+  options?: {
+    onBatchProgress?: (info: { current: number; total: number; label: string }) => void;
+  },
 ): Promise<{ questions: DraftQuestion[]; source: 'personal-key' | 'shared-edge'; model?: string }> {
   const personalKey = getPersonalGeminiKey();
-  if (personalKey) {
-    const profile = detectPromptProfile(params.courseName || 'Học phần đại học', params.topic, params);
-    const resolvedCounts = resolveQuizFormatCounts({
-      quizFormat: params.quizFormat,
-      questionCount: params.questionCount,
-      mcqCount: params.mcqCount,
-      trueFalseCount: params.trueFalseCount,
-      shortAnswerCount: params.shortAnswerCount,
-      isEnglish: profile === 'english',
-    });
-    const partsTotal = getEnglishPartsTotal(sanitizeEnglishParts(params.englishParts));
-    const effectiveCount =
-      profile === 'english' && partsTotal > 0 ? partsTotal : resolvedCounts.totalCount;
+  const batches = planQuizBatches(params);
 
-    const { text, model } = await runPersonalGeminiJsonRequest({
-      rawApiKey: personalKey,
-      instruction: buildQuizSystemInstruction(params),
-      textContent: params.textContent,
-      files: params.files,
-      legacyBase64: params.fileBase64,
-      legacyMimeType: params.fileMimeType,
-      responseSchema: GEMINI_RESPONSE_SCHEMA,
-      emptyResultError: 'Model {model} không trả về nội dung câu hỏi.',
-      maxOutputTokens: effectiveCount >= 50 ? 65536 : 16384,
-    });
-    return { questions: parseQuestionsFromRawJson(text), source: 'personal-key', model };
+  const runSingleBatch = async (
+    batchParams: GenerateQuizParams,
+  ): Promise<{ questions: DraftQuestion[]; source: 'personal-key' | 'shared-edge'; model?: string }> => {
+    if (personalKey) {
+      const profile = detectPromptProfile(
+        batchParams.courseName || 'Học phần đại học',
+        batchParams.topic,
+        batchParams,
+      );
+      const resolvedCounts = resolveQuizFormatCounts({
+        quizFormat: batchParams.quizFormat,
+        questionCount: batchParams.questionCount,
+        mcqCount: batchParams.mcqCount,
+        trueFalseCount: batchParams.trueFalseCount,
+        shortAnswerCount: batchParams.shortAnswerCount,
+        isEnglish: profile === 'english',
+      });
+      const partsTotal = getEnglishPartsTotal(sanitizeEnglishParts(batchParams.englishParts));
+      const effectiveCount =
+        profile === 'english' && partsTotal > 0 ? partsTotal : resolvedCounts.totalCount;
+
+      const { text, model } = await runPersonalGeminiJsonRequest({
+        rawApiKey: personalKey,
+        instruction: buildQuizSystemInstruction(batchParams),
+        textContent: batchParams.textContent,
+        files: batchParams.files,
+        legacyBase64: batchParams.fileBase64,
+        legacyMimeType: batchParams.fileMimeType,
+        responseSchema: GEMINI_RESPONSE_SCHEMA,
+        emptyResultError: 'Model {model} không trả về nội dung câu hỏi.',
+        maxOutputTokens: effectiveCount >= 50 ? 65536 : 16384,
+      });
+      return { questions: parseQuestionsFromRawJson(text), source: 'personal-key', model };
+    }
+
+    const { rawText, model } = await invokeGenerateQuizEdge(
+      batchParams as unknown as Record<string, unknown>,
+    );
+    return { questions: parseQuestionsFromRawJson(rawText), source: 'shared-edge', model };
+  };
+
+  if (batches.length <= 1) {
+    return runSingleBatch(params);
   }
 
-  const { rawText, model } = await invokeGenerateQuizEdge(params as unknown as Record<string, unknown>);
-  return { questions: parseQuestionsFromRawJson(rawText), source: 'shared-edge', model };
+  const allQuestions: DraftQuestion[] = [];
+  let lastSource: 'personal-key' | 'shared-edge' = personalKey ? 'personal-key' : 'shared-edge';
+  let lastModel: string | undefined;
+
+  for (let i = 0; i < batches.length; i++) {
+    const batch = batches[i];
+    options?.onBatchProgress?.({
+      current: i + 1,
+      total: batches.length,
+      label: batch.label,
+    });
+    const batchParams = applyBatchToQuizParams(params, batch);
+    const res = await runSingleBatch(batchParams);
+    allQuestions.push(...res.questions);
+    lastSource = res.source;
+    if (res.model) lastModel = res.model;
+  }
+
+  return {
+    questions: rebalanceMcqCorrectIndices(allQuestions),
+    source: lastSource,
+    model: lastModel,
+  };
 }
 
 export async function generateStudyNoteWithAI(
