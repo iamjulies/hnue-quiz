@@ -60,7 +60,33 @@ export function formatVnd(amount: number): string {
 }
 
 export function formatNoodlePacks(amount: number): string {
-  const packs = amount / NOODLE_PACK_UNIT_VND;
-  const formatted = Number.isInteger(packs) ? String(packs) : packs.toFixed(1).replace(/\.0$/, '');
-  return `${formatted} gói mì`;
+  const clean = Math.max(0, Math.round(Number(amount) || 0));
+  if (clean < 10000) {
+    return '💝 Gói Tùy Tâm';
+  }
+
+  let rem = clean;
+  const tomyum = Math.floor(rem / 50000);
+  rem %= 50000;
+  const omachi = Math.floor(rem / 20000);
+  rem %= 20000;
+  const treEm = Math.floor(rem / 10000);
+  rem %= 10000;
+
+  const nonZeroTypes = (tomyum > 0 ? 1 : 0) + (omachi > 0 ? 1 : 0) + (treEm > 0 ? 1 : 0);
+  if (nonZeroTypes === 1 && rem === 0) {
+    if (tomyum > 0) return `🔥 ${tomyum} Mì Cay Tomyum`;
+    if (omachi > 0) return `🥢 ${omachi} Mì Omachi`;
+    return `🍜 ${treEm} Mì Trẻ Em`;
+  }
+
+  const parts: string[] = [];
+  if (tomyum > 0) parts.push(`🔥 ${tomyum} Tomyum`);
+  if (omachi > 0) parts.push(`🥢 ${omachi} Omachi`);
+  if (treEm > 0) parts.push(`🍜 ${treEm} Mì Trẻ Em`);
+  if (rem >= 2000 && parts.length < 2) {
+    parts.push('💝 Tùy tâm');
+  }
+
+  return parts.slice(0, 3).join(' + ');
 }

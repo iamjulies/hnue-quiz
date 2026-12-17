@@ -22,10 +22,23 @@ export interface PodiumCreatorEntry {
   otherAttemptsCount: number;
 }
 
+export interface PodiumDonorEntry {
+  donorId: string;
+  userId: string | null;
+  displayName: string;
+  profile: Profile | null;
+  isAnonymous: boolean;
+  totalAmount: number;
+  donationsCount: number;
+  noodleLabel: string;
+  latestNote?: string;
+}
+
 export interface PodiumSlot {
   rank: 1 | 2 | 3;
   learnerEntry: PodiumLearnerEntry | null;
   creatorEntry: PodiumCreatorEntry | null;
+  donorEntry?: PodiumDonorEntry | null;
   rankDelta?: RankDeltaValue | null;
   isOnline?: boolean;
   offlineBadge?: string | null;
@@ -35,8 +48,9 @@ export interface PodiumSlot {
 
 interface LeaderboardPodiumProps {
   slots: PodiumSlot[];
-  mode: 'learner' | 'creators';
-  emptyTargetUrl: string;
+  mode: 'learner' | 'creators' | 'donations';
+  emptyTargetUrl?: string;
+  onEmptyDonateClick?: () => void;
 }
 
 function getInitials(name: string): string {
@@ -49,7 +63,8 @@ function getInitials(name: string): string {
 export const LeaderboardPodium: React.FC<LeaderboardPodiumProps> = ({
   slots,
   mode,
-  emptyTargetUrl,
+  emptyTargetUrl = '/courses',
+  onEmptyDonateClick,
 }) => {
   const { canSeePresence, isUserOnline } = usePresence();
   // Desktop order: 2 - 1 - 3; Mobile CSS order: 1 - 2 - 3
@@ -89,13 +104,19 @@ export const LeaderboardPodium: React.FC<LeaderboardPodiumProps> = ({
             rank,
             learnerEntry,
             creatorEntry,
+            donorEntry = null,
             rankDelta,
             isOnline: slotIsOnline,
             offlineBadge: slotOfflineBadgeProp,
             lastSeenAt: slotLastSeenAtProp,
             showActiveStatus: slotShowStatusProp,
           }) => {
-          const activeEntry = mode === 'creators' ? creatorEntry : learnerEntry;
+          const activeEntry =
+            mode === 'creators'
+              ? creatorEntry
+              : mode === 'donations'
+                ? donorEntry
+                : learnerEntry;
           const rankClass = rank === 1 ? 'rank-1' : rank === 2 ? 'rank-2' : 'rank-3';
           const pedestalTitle =
             rank === 1
@@ -139,12 +160,22 @@ export const LeaderboardPodium: React.FC<LeaderboardPodiumProps> = ({
                   <h3 className="text-base font-extrabold text-slate-700 dark:text-slate-200">
                     Vị trí Top {rank} đang chờ
                   </h3>
-                  <Link
-                    to={emptyTargetUrl}
-                    className="mt-3 inline-block rounded-xl border border-indigo-200 bg-white px-3 py-1.5 text-xs font-bold text-indigo-600 transition hover:bg-indigo-50 dark:border-indigo-800 dark:bg-slate-900 dark:text-indigo-400"
-                  >
-                    {mode === 'creators' ? 'Tạo đề ngay →' : 'Làm đề ghi điểm →'}
-                  </Link>
+                  {mode === 'donations' && onEmptyDonateClick ? (
+                    <button
+                      type="button"
+                      onClick={onEmptyDonateClick}
+                      className="mt-3 inline-block rounded-xl border border-amber-300 bg-white px-3 py-1.5 text-xs font-bold text-amber-700 transition hover:bg-amber-50 dark:border-amber-800 dark:bg-slate-900 dark:text-amber-300 love:border-pink-200 love:text-pink-600"
+                    >
+                      🍜 Mời dev gói mì →
+                    </button>
+                  ) : (
+                    <Link
+                      to={emptyTargetUrl}
+                      className="mt-3 inline-block rounded-xl border border-indigo-200 bg-white px-3 py-1.5 text-xs font-bold text-indigo-600 transition hover:bg-indigo-50 dark:border-indigo-800 dark:bg-slate-900 dark:text-indigo-400"
+                    >
+                      {mode === 'creators' ? 'Tạo đề ngay →' : 'Làm đề ghi điểm →'}
+                    </Link>
+                  )}
                 </div>
 
                 <div className="podium-pedestal">
@@ -166,12 +197,28 @@ export const LeaderboardPodium: React.FC<LeaderboardPodiumProps> = ({
             );
           }
 
-          const entryUserId =
+          const donor = mode === 'donations' ? (activeEntry as PodiumDonorEntry) : null;
+          const entryKey =
             mode === 'creators'
               ? (activeEntry as PodiumCreatorEntry).authorId
-              : (activeEntry as PodiumLearnerEntry).userId;
-          const profile = activeEntry.profile;
-          const name = profile?.full_name?.trim() || 'Thành viên';
+              : mode === 'donations'
+                ? donor!.donorId
+                : (activeEntry as PodiumLearnerEntry).userId;
+          const entryProfileUserId =
+            mode === 'creators'
+              ? (activeEntry as PodiumCreatorEntry).authorId
+              : mode === 'donations'
+                ? donor!.isAnonymous
+                  ? null
+                  : donor!.userId
+                : (activeEntry as PodiumLearnerEntry).userId;
+          const profile = donor?.isAnonymous ? null : activeEntry.profile;
+          const name =
+            mode === 'donations'
+              ? donor!.isAnonymous
+                ? 'Bạn ẩn danh'
+                : donor!.displayName
+              : profile?.full_name?.trim() || 'Thành viên';
           const cohortParts = [profile?.student_class?.trim(), profile?.faculty?.trim()].filter(
             Boolean,
           );
@@ -181,27 +228,33 @@ export const LeaderboardPodium: React.FC<LeaderboardPodiumProps> = ({
           const primaryMetricLabel =
             mode === 'creators'
               ? `${(activeEntry as PodiumCreatorEntry).otherAttemptsCount.toLocaleString('vi-VN')} lượt làm`
-              : `${(activeEntry as PodiumLearnerEntry).totalXp.toLocaleString('vi-VN')} XP`;
+              : mode === 'donations'
+                ? `${donor!.totalAmount.toLocaleString('vi-VN')}đ`
+                : `${(activeEntry as PodiumLearnerEntry).totalXp.toLocaleString('vi-VN')} XP`;
 
           const effectiveShowStatus = slotShowStatusProp ?? profile?.show_active_status;
           const effectiveLastSeen = slotLastSeenAtProp ?? profile?.last_seen_at;
           const online =
-            slotIsOnline ?? isUserOnline(entryUserId, effectiveShowStatus, effectiveLastSeen);
-          const presence = formatPresenceLabel(
-            online,
-            effectiveLastSeen,
-            canSeePresence && effectiveShowStatus !== false,
-          );
-          const offlineBadge = slotOfflineBadgeProp !== undefined ? slotOfflineBadgeProp : (presence?.shortBadge ?? null);
+            entryProfileUserId
+              ? (slotIsOnline ??
+                isUserOnline(entryProfileUserId, effectiveShowStatus, effectiveLastSeen))
+              : false;
+          const presence = entryProfileUserId
+            ? formatPresenceLabel(
+                online,
+                effectiveLastSeen,
+                canSeePresence && effectiveShowStatus !== false,
+              )
+            : null;
+          const offlineBadge =
+            entryProfileUserId
+              ? slotOfflineBadgeProp !== undefined
+                ? slotOfflineBadgeProp
+                : (presence?.shortBadge ?? null)
+              : null;
 
-          return (
-            <Link
-              key={entryUserId}
-              to={`/user/${entryUserId}`}
-              className={`podium-card ${rankClass} no-underline`}
-              onMouseMove={handleMouseMove}
-              onMouseLeave={handleMouseLeave}
-            >
+          const cardInner = (
+            <>
               <div className="card-sheen">
                 <div className="glare" />
               </div>
@@ -359,7 +412,7 @@ export const LeaderboardPodium: React.FC<LeaderboardPodiumProps> = ({
                   <span>{primaryMetricLabel}</span>
                 </div>
 
-                <div className="mx-auto mt-3 mb-5 inline-flex items-center gap-3 rounded-xl border border-slate-200/80 bg-slate-100/80 px-3.5 py-1.5 text-xs text-slate-600 tabular-nums dark:border-slate-700/70 dark:bg-slate-800/75 dark:text-slate-300">
+                <div className="mx-auto mt-3 mb-5 inline-flex max-w-full flex-wrap items-center justify-center gap-2 rounded-xl border border-slate-200/80 bg-slate-100/80 px-3 py-1.5 text-xs text-slate-600 tabular-nums dark:border-slate-700/70 dark:bg-slate-800/75 dark:text-slate-300">
                   {mode === 'creators' ? (
                     <>
                       <span>
@@ -374,6 +427,19 @@ export const LeaderboardPodium: React.FC<LeaderboardPodiumProps> = ({
                           {(activeEntry as PodiumCreatorEntry).uniqueLearnersCount}
                         </strong>{' '}
                         người
+                      </span>
+                    </>
+                  ) : mode === 'donations' ? (
+                    <>
+                      <span className="truncate font-bold text-amber-700 dark:text-amber-300 love:text-pink-600">
+                        {donor!.noodleLabel}
+                      </span>
+                      <span className="h-3 w-px bg-slate-300 dark:bg-slate-600" />
+                      <span>
+                        <strong className="font-extrabold text-slate-900 dark:text-white">
+                          {donor!.donationsCount}
+                        </strong>{' '}
+                        lượt
                       </span>
                     </>
                   ) : (
@@ -419,7 +485,28 @@ export const LeaderboardPodium: React.FC<LeaderboardPodiumProps> = ({
                   </span>
                 </div>
               </div>
+            </>
+          );
+
+          return entryProfileUserId ? (
+            <Link
+              key={entryKey}
+              to={`/user/${entryProfileUserId}`}
+              className={`podium-card ${rankClass} no-underline`}
+              onMouseMove={handleMouseMove}
+              onMouseLeave={handleMouseLeave}
+            >
+              {cardInner}
             </Link>
+          ) : (
+            <article
+              key={entryKey}
+              className={`podium-card ${rankClass}`}
+              onMouseMove={handleMouseMove}
+              onMouseLeave={handleMouseLeave}
+            >
+              {cardInner}
+            </article>
           );
         })}
       </div>
