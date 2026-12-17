@@ -136,15 +136,41 @@ export const Navbar: React.FC = () => {
                   FREE
                 </span>
                 {theme === 'sour' && (
-                  <span className="sour-tagline hidden items-center gap-1 rounded border border-violet-700/60 bg-violet-100 px-2 py-0.5 text-[10px] font-bold text-violet-900 shadow-[2px_2px_0px_rgba(124,58,237,0.3)] sm:inline-flex">
-                    <Sparkles className="h-2.5 w-2.5 text-violet-600" />
-                    <span>SOUR</span>
+                  <span className="sour-sticker hidden items-center gap-0.5 sm:inline-flex" aria-label="SOUR">
+                    <span className="inline-block -rotate-6 rounded-[3px] border border-violet-900 bg-violet-200 px-1 py-0.5 font-mono text-[10px] leading-none font-black text-violet-950 shadow-[1px_1px_0px_#2e1065]">
+                      S
+                    </span>
+                    <span className="inline-block rotate-3 rounded-[3px] border border-violet-900 bg-yellow-200 px-1 py-0.5 font-serif text-[10px] leading-none font-black text-violet-950 shadow-[1px_1px_0px_#2e1065]">
+                      O
+                    </span>
+                    <span className="inline-block -rotate-3 rounded-[3px] border border-violet-900 bg-sky-200 px-1 py-0.5 font-sans text-[10px] leading-none font-black text-violet-950 shadow-[1px_1px_0px_#2e1065]">
+                      U
+                    </span>
+                    <span className="inline-block rotate-6 rounded-[3px] border border-violet-900 bg-fuchsia-200 px-1 py-0.5 font-mono text-[10px] leading-none font-black text-violet-950 shadow-[1px_1px_0px_#2e1065]">
+                      R
+                    </span>
+                    <span aria-hidden="true" className="ml-0.5 text-[11px] leading-none text-amber-400 drop-shadow-[0_1px_0_rgba(46,16,101,0.75)]">
+                      ★
+                    </span>
                   </span>
                 )}
                 {theme === 'guts' && (
-                  <span className="guts-tagline hidden items-center gap-1 rounded-full border border-rose-500/45 bg-purple-950/80 px-2 py-0.5 text-[10px] font-bold text-slate-100 shadow-[0_0_10px_rgba(225,29,72,0.28)] sm:inline-flex">
-                    <Flame className="h-2.5 w-2.5 text-rose-400" />
-                    <span>GUTS • spilled</span>
+                  <span className="guts-tagline hidden items-center gap-1 sm:inline-flex" aria-label="GUTS spilled">
+                    <span className="inline-flex items-center -space-x-0.5">
+                      {(['G', 'U', 'T', 'S'] as const).map((letter, idx) => (
+                        <span
+                          key={letter}
+                          className={`inline-flex h-4 w-4 items-center justify-center rounded-full border border-slate-200/80 bg-gradient-to-b from-slate-100 via-slate-300 to-slate-400 text-[9px] font-black text-[#120721] shadow-[0_1px_3px_rgba(0,0,0,0.65)] ${
+                            idx % 2 === 0 ? '-rotate-3' : 'rotate-3'
+                          }`}
+                        >
+                          {letter}
+                        </span>
+                      ))}
+                    </span>
+                    <span className="-rotate-3 rounded bg-rose-600/90 px-1.5 py-0.5 text-[9px] font-bold tracking-tight text-white shadow-[0_0_8px_rgba(225,29,72,0.45)]">
+                      (spilled)
+                    </span>
                   </span>
                 )}
                 {theme === 'girl_in_love' && (
@@ -237,7 +263,7 @@ export const Navbar: React.FC = () => {
                 <div className="absolute right-0 z-50 mt-2 w-64 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-900">
                   {(
                     [
-                      { key: 'standard' as const, heading: 'Giao diện chuẩn' },
+                      { key: 'standard' as const, heading: 'Cơ bản' },
                       { key: 'olivia' as const, heading: 'Olivia Eras' },
                     ]
                   ).map((section, idx) => (

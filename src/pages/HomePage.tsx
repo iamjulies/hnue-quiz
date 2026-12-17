@@ -66,6 +66,15 @@ export const HomePage: React.FC = () => {
   const isSourTheme = theme === 'sour';
   const isGutsTheme = theme === 'guts';
   const isLightEraHero = isLoveTheme || isSourTheme;
+  const eraQuoteIndex = useMemo(() => Math.floor(Date.now() / 60_000) % 2, []);
+  const sourDiaryQuote =
+    eraQuoteIndex === 0
+      ? 'golden years • do you have the guts to pass this exam?'
+      : 'enjoy your youth • nhưng nhớ ôn đề nhé';
+  const gutsDiaryQuote =
+    eraQuoteIndex === 0
+      ? 'you only come out at night • cú đêm hệ GUTS'
+      : 'bad idea right? — đi ngủ khi chưa làm xong đề!';
   const progressCacheKey = getUserQuizProgressCacheKey(user?.id);
   const initialCoursesCache = getCached<Course[]>(COURSES_CACHE_KEY);
   const initialCountsCache = getCached<CourseMaterialCountsMap>(COURSE_MATERIAL_COUNTS_CACHE_KEY);
@@ -374,9 +383,9 @@ export const HomePage: React.FC = () => {
                   </span>
                 </div>
                 {isSourTheme && (
-                  <span className="sour-tagline inline-flex items-center gap-1 rounded border border-violet-700/60 bg-white/90 px-2.5 py-1 text-[11px] font-bold tracking-wide text-violet-800 shadow-[2px_2px_0px_rgba(124,58,237,0.25)]">
+                  <span className="sour-tagline sour-sticker inline-flex items-center gap-1 rounded border-2 border-violet-900/80 bg-yellow-100/95 px-2.5 py-1 text-[11px] font-bold tracking-wide text-violet-950 shadow-[2px_2px_0px_#2e1065]">
                     <Sparkles className="h-3 w-3 text-violet-600" />
-                    SOUR
+                    SOUR ★
                   </span>
                 )}
                 {isGutsTheme && (
@@ -411,8 +420,8 @@ export const HomePage: React.FC = () => {
               </div>
             ) : isSourTheme ? (
               <div className="space-y-2">
-                <p className="sour-diary-note text-xs text-violet-700/90 sm:text-[13px]">
-                  brutal out here • seventeen &amp; memorizing flashcards before midnight
+                <p className="sour-diary-note text-xs text-violet-800/90 sm:text-[13px]">
+                  {sourDiaryQuote}
                 </p>
                 <h1 className="text-2xl leading-tight font-extrabold tracking-tight text-[#2e1065] sm:text-3xl lg:text-4xl">
                   Chúc {welcomeName} ôn tập thật tập trung hôm nay!{' '}
@@ -422,7 +431,7 @@ export const HomePage: React.FC = () => {
             ) : isGutsTheme ? (
               <div className="space-y-2">
                 <p className="guts-diary-note text-xs text-rose-200/90 sm:text-[13px]">
-                  bad idea right? • spilling ink &amp; caffeine over midnight practice tests
+                  {gutsDiaryQuote}
                 </p>
                 <h1 className="text-2xl leading-tight font-extrabold tracking-tight sm:text-3xl lg:text-4xl">
                   Chúc {welcomeName} bứt phá hết mình hôm nay!{' '}

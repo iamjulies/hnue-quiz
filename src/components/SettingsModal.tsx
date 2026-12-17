@@ -625,7 +625,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
             <div className="space-y-3">
               {(
                 [
-                  { key: 'standard' as const, heading: 'Giao diện chuẩn', cols: 'grid-cols-2' },
+                  { key: 'standard' as const, heading: 'Cơ bản', cols: 'grid-cols-2' },
                   { key: 'olivia' as const, heading: 'Olivia Eras', cols: 'grid-cols-1 sm:grid-cols-3' },
                 ]
               ).map((section) => (
