@@ -595,6 +595,7 @@ const GEMINI_RESPONSE_SCHEMA = {
             type: 'ARRAY',
             items: { type: 'STRING' },
           },
+          explanation: { type: 'STRING' },
           correct_index: { type: 'INTEGER' },
           tf_answers: {
             type: 'ARRAY',
@@ -604,7 +605,6 @@ const GEMINI_RESPONSE_SCHEMA = {
             type: 'ARRAY',
             items: { type: 'STRING' },
           },
-          explanation: { type: 'STRING' },
           difficulty: { type: 'STRING', enum: ['easy', 'medium', 'hard'] },
         },
         required: ['question_type', 'content', 'explanation', 'difficulty'],

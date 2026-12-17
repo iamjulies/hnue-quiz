@@ -24,10 +24,10 @@ const RESPONSE_SCHEMA = {
           passage: { type: "STRING" },
           content: { type: "STRING" },
           options: { type: "ARRAY", items: { type: "STRING" } },
+          explanation: { type: "STRING" },
           correct_index: { type: "INTEGER" },
           tf_answers: { type: "ARRAY", items: { type: "BOOLEAN" } },
           short_answers: { type: "ARRAY", items: { type: "STRING" } },
-          explanation: { type: "STRING" },
           difficulty: { type: "STRING", enum: ["easy", "medium", "hard"] },
         },
         required: ["question_type", "content", "explanation", "difficulty"],
@@ -125,11 +125,11 @@ function buildPurposePromptSection(purpose: string): string[] {
   ];
 }
 
-function buildDifficultyPromptLine(
+function resolveDifficultyDistribution(
   difficulty: string,
   questionCount: number,
   customRatiosRaw?: unknown,
-): string {
+): { promptLabel: string; easyCount: number; mediumCount: number; hardCount: number } {
   const total = Math.max(1, Math.round(questionCount));
   let ratios = DIFFICULTY_SPECS.mixed.ratios;
   let promptLabel = DIFFICULTY_SPECS.mixed.promptLabel;
@@ -159,6 +159,21 @@ function buildDifficultyPromptLine(
     hardCount = Math.max(0, total - easyCount);
   }
   const mediumCount = Math.max(0, total - easyCount - hardCount);
+
+  return { promptLabel, easyCount, mediumCount, hardCount };
+}
+
+function buildDifficultyPromptLine(
+  difficulty: string,
+  questionCount: number,
+  customRatiosRaw?: unknown,
+): string {
+  const total = Math.max(1, Math.round(questionCount));
+  const { promptLabel, easyCount, mediumCount, hardCount } = resolveDifficultyDistribution(
+    difficulty,
+    total,
+    customRatiosRaw,
+  );
 
   return `Mức độ: ${promptLabel}. Phân bố bắt buộc (tổng ${total} câu): ${easyCount} câu "easy", ${mediumCount} câu "medium", ${hardCount} câu "hard" — hãy gán đúng trường "difficulty" ("easy" | "medium" | "hard") tương ứng cho từng câu theo đúng số lượng trên.`;
 }
@@ -433,21 +448,28 @@ function getProfilePromptSection(
   englishParts?: EnglishPartsSelection,
   isMatrixCourse = false,
   isStatisticsCourse = false,
+  hasHardQuestions = true,
 ): string[] {
+  const highCogLine = hasHardQuestions
+    ? "- Câu Vận dụng cao bậc Đại học phải kiểm tra tư duy thiết lập mô hình, kết hợp nhiều quy luật/định luật hoặc xử lý dữ kiện mới (tránh chỉ kéo dài phép tính cơ học); phương án nhiễu đại diện cho lỗi sai điều kiện áp dụng hoặc nhầm bước bản chất, không lộ liễu về độ lớn để đoán bừa."
+    : "- Câu mức Thông hiểu / Vận dụng vừa tập trung kiểm tra hiểu đúng bản chất định luật, điều kiện áp dụng và tính toán gọn sạch (KHÔNG ra bài toán Vận dụng cao đánh đố).";
+
   switch (profile) {
     case "chemistry":
       return [
         "ĐẶC THÙ MÔN HÓA HỌC / KHTN (BẮT BUỘC):",
         "- Danh pháp IUPAC chuẩn quốc tế (CT GDPT 2018 & giáo trình hiện hành: ethanoic acid, propan-2-ol, propanone, potassium permanganate, iron(II) sulfate, sulfuric acid, sodium hydroxide, copper, oxygen, hydrogen, benzene...); tuyệt đối KHÔNG dùng tên phiên âm cũ (axit axetic, axeton, đồng, oxi, hiđro, benzen).",
-        `- Công thức hóa học, ion, phương trình dùng mhchem dạng $${bs}ce{...}$ (hoặc $$$${bs}ce{...}$$ đứng riêng dòng); công thức toán/nhiệt động dùng LaTeX $...$ hoặc $$...$$.`,
-        "- Câu Vận dụng cao bậc Đại học phải kiểm tra tư duy thiết lập mô hình, kết hợp nhiều quy luật/định luật hoặc xử lý dữ kiện mới (tránh chỉ kéo dài phép tính cơ học); phương án nhiễu đại diện cho lỗi sai điều kiện áp dụng hoặc nhầm bước bản chất, không lộ liễu về độ lớn để đoán bừa.",
-        "- Phương án nhiễu dựa trên lỗi sai phổ biến môn Hóa (nhầm hệ số cân bằng/tỉ lệ mol, ngược dấu ΔH/ΔG/ΔS, nhầm cơ chế, chất dư/hết, nhầm danh pháp IUPAC).",
+        `- Công thức hóa học, ion, phương trình dùng mhchem dạng $${bs}ce{...}$ (hoặc $$$${bs}ce{...}$$ đứng riêng dòng); công thức toán/lượng tử/nhiệt động dùng LaTeX $...$ hoặc $$...$$.`,
+        "- BAO PHỦ ĐÚNG PHÂN MÔN: Với Hóa đại cương / Cấu tạo chất & Lượng tử, khai thác chuẩn trọng tâm & bẫy của de Broglie, 4 số lượng tử ($n, l, m_l, m_s$), quy tắc Slater, Lewis/VSEPR/VB/MO, tương tác liên phân tử; với Nhiệt động/Động hóa/Hữu cơ, bám chuẩn dấu $\\Delta H/\\Delta G/\\Delta S$, hằng số cân bằng, cơ chế.",
+        "- KHÓA RÕ QUY ƯỚC (TRÁNH TRANH CÃI): Khi câu hỏi liên quan đến quy ước có thể khác nhau giữa các giáo trình, BẮT BUỘC nêu rõ ngay trong đề bài (VD: thứ tự điền $m_l$ từ $-l \\to +l$, spin $+1/2$ trước, trạng thái $(g)/(l)/(s)/(aq)$, hoặc giản đồ MO có/không xét trộn lẫn $s$-$p$).",
+        highCogLine,
+        "- Phương án nhiễu dựa trên lỗi sai phổ biến môn Hóa (nhầm hệ số cân bằng/tỉ lệ mol, ngược dấu $\\Delta H/\\Delta G/\\Delta S$, nhầm hiệu ứng chắn Slater, nhầm hình học VSEPR/bậc liên kết MO, chất dư/hết, nhầm danh pháp IUPAC).",
       ];
     case "math_it":
       return [
         "ĐẶC THÙ TOÁN HỌC / THỐNG KÊ / TIN HỌC (BẮT BUỘC):",
         `- Mọi công thức toán, ma trận, tích phân, xác suất-thống kê viết bằng LaTeX chuẩn trong $...$ hoặc $$...$$ (VD: $${bs}frac{a}{b}$, $${bs}sigma^2$); đoạn mã/cú pháp ngắn đặt trong backticks.`,
-        "- Câu Vận dụng cao bậc Đại học phải kiểm tra tư duy thiết lập mô hình, kết hợp nhiều định lý/quy luật hoặc xử lý dữ kiện mới (tránh chỉ kéo dài phép tính cơ học); phương án nhiễu đại diện cho lỗi sai điều kiện áp dụng hoặc nhầm bước bản chất, không lộ liễu về độ lớn để đoán bừa.",
+        highCogLine,
         "- Tạo phương án nhiễu từ các lỗi sai tính toán hoặc tư duy thuật toán thường gặp (sai dấu, thiếu điều kiện biên, nhầm chỉ số/độ phức tạp, sai công thức biến đổi) và giữ cùng định dạng biểu diễn ở cả 4 phương án.",
         ...(isMatrixCourse
           ? [
@@ -787,6 +809,12 @@ Deno.serve(async (req: Request) => {
                   totalCount: reqMcqCount + reqTfCount + reqShortCount,
                 };
     const effectiveCount = resolvedFormat.totalCount;
+    const difficultyDist = resolveDifficultyDistribution(
+      difficulty,
+      effectiveCount,
+      body.customDifficultyRatios,
+    );
+    const hasHardQuestions = difficultyDist.hardCount > 0;
     const englishBreakdown =
       profile === "english" && partsTotal > 0 ? buildEnglishPartsSummary(sanitizedParts) : "";
 
@@ -796,7 +824,7 @@ Deno.serve(async (req: Request) => {
           "- Gán \"question_type\": \"true_false\" và \"correct_index\": 0.",
           "- Trường \"content\" nêu MỘT ngữ cảnh, giả thiết, số liệu hoặc tình huống chung thống nhất (có thể đặt đoạn văn/bảng dữ kiện dài trong \"passage\") để cả 4 ý bám cùng một mạch kiến thức.",
           "- Trường \"options\" chứa ĐÚNG 4 mệnh đề khẳng định độc lập tương ứng với 4 ý a, b, c, d (TUYỆT ĐỐI KHÔNG viết tiền tố \"a) \", \"b) \", \"c) \", \"d) \" hay \"A. \" ở đầu chuỗi trong \"options\").",
-          "- Sắp xếp 4 ý tăng dần mức độ tư duy: ý 1 (a) Nhận biết -> ý 2 (b) Thông hiểu -> ý 3 (c) Vận dụng -> ý 4 (d) Vận dụng cao.",
+          "- Sắp xếp 4 ý tăng dần mức độ tư duy: ý 1 (a) Nhận biết -> ý 2 (b) Thông hiểu -> ý 3 (c) Vận dụng -> ý 4 (d) " + (hasHardQuestions ? "Vận dụng cao." : "Vận dụng vừa / Tổng hợp."),
           "- Mỗi ý là một phát biểu đơn trị (hoàn toàn Đúng hoặc hoàn toàn Sai), độc lập về mặt logic (KHÔNG phụ thuộc kiểu suy ra đáp án từ ý khác, KHÔNG phủ định chéo làm lộ đáp án).",
           "- Trường \"tf_answers\" là mảng đúng 4 giá trị boolean [true/false, true/false, true/false, true/false] khớp thứ tự với 4 ý trong \"options\"; phân bố cân bằng ngẫu nhiên Đúng/Sai.",
           "- Trong \"explanation\", giải thích rõ từng ý theo 4 dòng bắt đầu bằng \"a) Đúng — ...\", \"b) Sai — ...\", \"c) ...\", \"d) ...\".",
@@ -826,14 +854,13 @@ Deno.serve(async (req: Request) => {
     const shortAnswerRules = [
       "QUY TẮC RA CÂU HỎI TRẮC NGHIỆM TRẢ LỜI NGẮN (\"question_type\": \"short_answer\" — CHUẨN GDPT 2025–2026, BẮT BUỘC):",
       "- Gán \"question_type\": \"short_answer\", \"options\": [], \"correct_index\": 0.",
-      "- Trường \"short_answers\" là mảng chứa đáp số chuẩn duy nhất ở phần tử đầu tiên (VD: [\"0,5\"], [\"-1,25\"], [\"2025\"]).",
-      "- Đáp số trong \"short_answers\" BẮT BUỘC phải là SỐ NGUYÊN hoặc SỐ THẬP PHÂN HỮU HẠN (chỉ dùng chữ số 0–9, dấu trừ \"-\", dấu phẩy \",\"; viết kiểu Việt Nam dùng dấu \",\" ở phần tử đầu tiên).",
-      "- TUYỆT ĐỐI KHÔNG để đáp án ở dạng phân số (a/b), ký hiệu căn thức (√, \\sqrt), hằng số (π, e), chữ cái hay ký hiệu đơn vị (kg, cm, %, m/s, đồng...) trong \"short_answers\".",
-      "- Nếu kết quả lí thuyết ra phân số vô hạn tuần hoàn, căn thức hoặc số vô tỉ (VD: 1/3, √2, π), đề bài (\"content\") BẮT BUỘC phải yêu cầu quy đổi sang số thập phân và nêu rõ quy cách làm tròn (VD: \"làm tròn kết quả đến hàng phần mười\" hoặc \"hàng phần trăm\") sao cho đáp số cuối gọn tối đa 4 ký tự (VD: \"0,33\", \"1,41\", \"3,14\").",
-      "- Ghi rõ ĐƠN VỊ tính yêu cầu ngay trong câu hỏi \"content\" (VD: \"... theo đơn vị cm\", \"... tính theo %\"), nhưng TUYỆT ĐỐI KHÔNG ghi đơn vị vào \"short_answers\".",
-      "- Ưu tiên thiết kế số liệu sao cho đáp số cuối gọn TỐI ĐA 4 KÝ TỰ (tính cả dấu \"-\" và dấu \",\", VD: \"-2,5\", \"0,75\", \"12,4\", \"105\") để đúng chuẩn đề THPT & sẵn sàng tương thích Phiếu tô OMR.",
-      "- DẠNG ĐẾM MỆNH ĐỀ ĐÚNG (KHUYẾN KHÍCH BÊN CẠNH BÀI TOÁN TÍNH TOÁN): Có thể tạo câu liệt kê 5–6 phát biểu đánh số (1), (2), (3)... (mỗi phát biểu xuống dòng riêng bằng \\n) rồi hỏi \"Có bao nhiêu mệnh đề đúng?\" với đáp án trong \"short_answers\" là một con số nguyên duy nhất (VD: [\"3\"]).",
-      "- Trong \"explanation\", trình bày rõ từng bước giải và lưu ý chỉ thực hiện làm tròn ở bước cuối cùng.",
+      "- Trường \"short_answers\" là mảng chứa đáp số chuẩn duy nhất ở phần tử đầu tiên (VD: [\"0,5\"], [\"-1,5\"], [\"12,4\"], [\"2025\"]).",
+      "- Đáp số trong \"short_answers\" BẮT BUỘC là SỐ NGUYÊN hoặc SỐ THẬP PHÂN HỮU HẠN gọn TỐI ĐA 4 KÝ TỰ (tính cả dấu \"-\" và dấu \",\"; viết kiểu Việt Nam dùng dấu \",\"; TUYỆT ĐỐI KHÔNG ghi phân số a/b, căn thức, π/e, chữ cái hay đơn vị).",
+      "- Nếu kết quả lí thuyết là phân số vô hạn, căn thức hoặc số mũ quá lớn/quá nhỏ (10^{-18}, 10^{-34}...), đề bài (\"content\") BẮT BUỘC ghi rõ hằng số vật lý cần dùng, đơn vị quy đổi hoặc đặt dạng $a \\times 10^{-n}$ (yêu cầu tìm $a$), kèm quy cách làm tròn (VD: \"làm tròn đến hàng phần mười/phần trăm\") sao cho đáp số cuối ≤ 4 ký tự.",
+      resolvedFormat.shortAnswerCount > 1
+        ? "- KHÓA TRẦN DẠNG ĐẾM MỆNH ĐỀ: Tối đa 1–2 câu dạng đếm mệnh đề đúng (4–6 phát biểu (1)–(6), đáp số nguyên); phần lớn còn lại ưu tiên bài toán định lượng tính toán."
+        : "- Có thể dùng bài toán tính toán định lượng hoặc câu đếm số lượng mệnh đề đúng (đáp số nguyên).",
+      "- Trong \"explanation\", trình bày từng bước giải trước khi chốt \"short_answers\" và chỉ làm tròn ở bước cuối cùng.",
       ...(isMatrixCourse
         ? [
             "- ĐẶC BIỆT (MÔN MA TRẬN KHÔNG MÁY TÍNH): mọi phép tính trong câu trả lời ngắn BẮT BUỘC tính được bằng tay gọn nhẹ ra số nguyên hoặc số thập phân đơn giản (như -1,5; 0,5; 2,5; 12).",
@@ -959,8 +986,10 @@ Deno.serve(async (req: Request) => {
             ...buildPurposePromptSection(purpose),
             ...buildLanguagePromptSection(language, profile, bs),
             hasSource
-              ? "BÁM SÁT TÀI LIỆU (BẮT BUỘC): Bám sát nội dung trong tệp đính kèm/văn bản được cung cấp; chỉ khai thác kiến thức cốt lõi, khái niệm, quy luật, nguyên tắc, định lý, phương pháp, kĩ năng và vận dụng tình huống (không bịa kiến thức ngoài luồng). CẤM TUYỆT ĐỐI hỏi các chi tiết thống kê/khảo sát thực nghiệm minh họa vụn vặt trong giáo trình (như cỡ mẫu khảo sát \"615 học sinh tại Hà Nội, Nam Định...\", địa bàn khảo sát hay tỷ lệ % điều tra cục bộ — trừ khi là bài toán/bảng số liệu tính toán thực thụ). CẤM dùng cụm tự quy chiếu tài liệu trong câu hỏi như \"được trình bày trong tài liệu\", \"theo bảng/mục trong tài liệu\", \"theo khảo sát nêu trong sách\"; mọi câu hỏi phải đứng độc lập, tự nhiên như đề thi thật."
-              : "",
+              ? "BÁM SÁT TÀI LIỆU (BẮT BUỘC): Bám sát kiến thức cốt lõi trong tài liệu đính kèm (khái niệm, quy luật, định lý, công thức, vận dụng; không hỏi cỡ mẫu khảo sát vụn vặt và CẤM dùng cụm tự quy chiếu như \"theo tài liệu/bảng trên\")."
+              : "NGUỒN KIẾN THỨC: Biên soạn chuẩn xác theo giáo trình đại học của học phần và chủ đề trên.",
+            "- CẤM ra câu hỏi phụ thuộc hình vẽ/phổ đồ bên ngoài nếu không có bảng số liệu Markdown đi kèm trong \"passage\".",
+            "- KHÔNG chèn thẻ [cite...], [cite_start], [cite_end]; KHÔNG đưa suy nghĩ tự kiểm tra (\"Wait\", \"Let me fix\", \"correct_index\") vào \"explanation\" — hãy viết \"explanation\" trước khi chốt đáp án khớp 100%.",
             ...getProfilePromptSection(
               profile,
               courseName,
@@ -969,6 +998,7 @@ Deno.serve(async (req: Request) => {
               sanitizedParts,
               isMatrixCourse,
               isStatisticsCourse,
+              hasHardQuestions,
             ),
             ...coreRules,
           ]

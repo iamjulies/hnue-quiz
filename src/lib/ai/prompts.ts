@@ -9,6 +9,7 @@ import {
   getEnglishPartsTotal,
   isMatrixCourseContext,
   isStatisticsCourseContext,
+  resolveDifficultyDistribution,
   sanitizeEnglishParts,
   type EnglishFocus,
   type EnglishPartsSelection,
@@ -147,21 +148,28 @@ function getProfilePromptSection(
   englishParts?: EnglishPartsSelection,
   isMatrixCourse = false,
   isStatisticsCourse = false,
+  hasHardQuestions = true,
 ): string[] {
+  const highCogLine = hasHardQuestions
+    ? '- Câu Vận dụng cao bậc Đại học phải kiểm tra tư duy thiết lập mô hình, kết hợp nhiều quy luật/định luật hoặc xử lý dữ kiện mới (tránh chỉ kéo dài phép tính cơ học); phương án nhiễu đại diện cho lỗi sai điều kiện áp dụng hoặc nhầm bước bản chất, không lộ liễu về độ lớn để đoán bừa.'
+    : '- Câu mức Thông hiểu / Vận dụng vừa tập trung kiểm tra hiểu đúng bản chất định luật, điều kiện áp dụng và tính toán gọn sạch (KHÔNG ra bài toán Vận dụng cao đánh đố).';
+
   switch (profile) {
     case 'chemistry':
       return [
         'ĐẶC THÙ MÔN HÓA HỌC / KHTN (BẮT BUỘC):',
         '- Danh pháp IUPAC chuẩn quốc tế (CT GDPT 2018 & giáo trình hiện hành: ethanoic acid, propan-2-ol, propanone, potassium permanganate, iron(II) sulfate, sulfuric acid, sodium hydroxide, copper, oxygen, hydrogen, benzene...); tuyệt đối KHÔNG dùng tên phiên âm cũ (axit axetic, axeton, đồng, oxi, hiđro, benzen).',
-        '- Công thức hóa học, ion, phương trình dùng mhchem dạng $\\ce{...}$ (hoặc $$\\ce{...}$$ đứng riêng dòng); công thức toán/nhiệt động dùng LaTeX $...$ hoặc $$...$$.',
-        '- Câu Vận dụng cao bậc Đại học phải kiểm tra tư duy thiết lập mô hình, kết hợp nhiều quy luật/định luật hoặc xử lý dữ kiện mới (tránh chỉ kéo dài phép tính cơ học); phương án nhiễu đại diện cho lỗi sai điều kiện áp dụng hoặc nhầm bước bản chất, không lộ liễu về độ lớn để đoán bừa.',
-        '- Phương án nhiễu dựa trên lỗi sai phổ biến môn Hóa (nhầm hệ số cân bằng/tỉ lệ mol, ngược dấu ΔH/ΔG/ΔS, nhầm cơ chế, chất dư/hết, nhầm danh pháp IUPAC).',
+        '- Công thức hóa học, ion, phương trình dùng mhchem dạng $\\ce{...}$ (hoặc $$\\ce{...}$$ đứng riêng dòng); công thức toán/lượng tử/nhiệt động dùng LaTeX $...$ hoặc $$...$$.',
+        '- BAO PHỦ ĐÚNG PHÂN MÔN: Với Hóa đại cương / Cấu tạo chất & Lượng tử, khai thác chuẩn trọng tâm & bẫy của de Broglie, 4 số lượng tử ($n, l, m_l, m_s$), quy tắc Slater, Lewis/VSEPR/VB/MO, tương tác liên phân tử; với Nhiệt động/Động hóa/Hữu cơ, bám chuẩn dấu $\\Delta H/\\Delta G/\\Delta S$, hằng số cân bằng, cơ chế.',
+        '- KHÓA RÕ QUY ƯỚC (TRÁNH TRANH CÃI): Khi câu hỏi liên quan đến quy ước có thể khác nhau giữa các giáo trình, BẮT BUỘC nêu rõ ngay trong đề bài (VD: thứ tự điền $m_l$ từ $-l \\to +l$, spin $+1/2$ trước, trạng thái $(g)/(l)/(s)/(aq)$, hoặc giản đồ MO có/không xét trộn lẫn $s$-$p$).',
+        highCogLine,
+        '- Phương án nhiễu dựa trên lỗi sai phổ biến môn Hóa (nhầm hệ số cân bằng/tỉ lệ mol, ngược dấu $\\Delta H/\\Delta G/\\Delta S$, nhầm hiệu ứng chắn Slater, nhầm hình học VSEPR/bậc liên kết MO, chất dư/hết, nhầm danh pháp IUPAC).',
       ];
     case 'math_it':
       return [
         'ĐẶC THÙ TOÁN HỌC / THỐNG KÊ / TIN HỌC (BẮT BUỘC):',
         '- Mọi công thức toán, ma trận, tích phân, xác suất-thống kê viết bằng LaTeX chuẩn trong $...$ hoặc $$...$$ (VD: $\\frac{a}{b}$, $\\int_a^b f(x)\\,dx$, $\\sigma^2$); đoạn mã/cú pháp ngắn đặt trong backticks `...`.',
-        '- Câu Vận dụng cao bậc Đại học phải kiểm tra tư duy thiết lập mô hình, kết hợp nhiều định lý/quy luật hoặc xử lý dữ kiện mới (tránh chỉ kéo dài phép tính cơ học); phương án nhiễu đại diện cho lỗi sai điều kiện áp dụng hoặc nhầm bước bản chất, không lộ liễu về độ lớn để đoán bừa.',
+        highCogLine,
         '- Tạo phương án nhiễu từ các lỗi sai tính toán hoặc tư duy thuật toán thường gặp (sai dấu, thiếu điều kiện biên, nhầm chỉ số/độ phức tạp, sai công thức biến đổi) và giữ cùng định dạng biểu diễn ở cả 4 phương án.',
         ...(isMatrixCourse
           ? [
@@ -342,9 +350,11 @@ function resolveTrueFalseSubSpec(
 function getTrueFalseGdptRules(opts?: {
   isEducationPsych?: boolean;
   tfSubItemCount?: TrueFalseSubItemOption;
+  hasHardQuestions?: boolean;
 }): string[] {
   const isPsych = Boolean(opts?.isEducationPsych);
   const spec = resolveTrueFalseSubSpec(isPsych, opts?.tfSubItemCount);
+  const hasHard = opts?.hasHardQuestions ?? true;
 
   if (!isPsych) {
     return [
@@ -352,7 +362,7 @@ function getTrueFalseGdptRules(opts?: {
       '- Gán "question_type": "true_false" và "correct_index": 0.',
       '- Trường "content" nêu MỘT ngữ cảnh, giả thiết, số liệu hoặc tình huống chung thống nhất (có thể đặt đoạn văn/bảng dữ kiện dài trong "passage") để cả 4 ý bám cùng một mạch kiến thức.',
       '- Trường "options" chứa ĐÚNG 4 mệnh đề khẳng định độc lập tương ứng với 4 ý a, b, c, d (TUYỆT ĐỐI KHÔNG viết tiền tố "a) ", "b) ", "c) ", "d) " hay "A. " ở đầu chuỗi trong "options").',
-      '- Sắp xếp 4 ý tăng dần mức độ tư duy: ý 1 (a) Nhận biết -> ý 2 (b) Thông hiểu -> ý 3 (c) Vận dụng -> ý 4 (d) Vận dụng cao.',
+      `- Sắp xếp 4 ý tăng dần mức độ tư duy: ý 1 (a) Nhận biết -> ý 2 (b) Thông hiểu -> ý 3 (c) Vận dụng -> ý 4 (d) ${hasHard ? 'Vận dụng cao' : 'Vận dụng vừa / Tổng hợp'}.`,
       '- Mỗi ý là một phát biểu đơn trị (hoàn toàn Đúng hoặc hoàn toàn Sai), độc lập về mặt logic (KHÔNG phụ thuộc kiểu suy ra đáp án từ ý khác, KHÔNG phủ định chéo làm lộ đáp án).',
       '- Trường "tf_answers" là mảng đúng 4 giá trị boolean [true/false, true/false, true/false, true/false] khớp thứ tự với 4 ý trong "options"; phân bố cân bằng ngẫu nhiên Đúng/Sai (tránh 4 ý cùng Đúng hoặc cùng Sai).',
       '- Trong "explanation", giải thích rõ từng ý theo 4 dòng bắt đầu bằng "a) Đúng — ...", "b) Sai — ...", "c) ...", "d) ...".',
@@ -392,18 +402,17 @@ function getTrueFalseGdptRules(opts?: {
   ].filter(Boolean);
 }
 
-function getShortAnswerGdptRules(isMatrixCourse: boolean): string[] {
+function getShortAnswerGdptRules(isMatrixCourse: boolean, shortCount = 1): string[] {
   return [
     'QUY TẮC RA CÂU HỎI TRẮC NGHIỆM TRẢ LỜI NGẮN ("question_type": "short_answer" — CHUẨN GDPT 2025–2026, BẮT BUỘC):',
     '- Gán "question_type": "short_answer", "options": [], "correct_index": 0.',
-    '- Trường "short_answers" là mảng chứa đáp số chuẩn duy nhất ở phần tử đầu tiên (VD: ["0,5"], ["-1,25"], ["2025"]).',
-    '- Đáp số trong "short_answers" BẮT BUỘC phải là SỐ NGUYÊN hoặc SỐ THẬP PHÂN HỮU HẠN (chỉ dùng chữ số 0–9, dấu trừ "-", dấu phẩy ","; viết kiểu Việt Nam dùng dấu "," ở phần tử đầu tiên).',
-    '- TUYỆT ĐỐI KHÔNG để đáp án ở dạng phân số (a/b), ký hiệu căn thức (√, \\sqrt), hằng số (π, e), chữ cái hay ký hiệu đơn vị (kg, cm, %, m/s, đồng...) trong "short_answers".',
-    '- Nếu kết quả lí thuyết ra phân số vô hạn tuần hoàn, căn thức hoặc số vô tỉ (VD: 1/3, √2, π), đề bài ("content") BẮT BUỘC phải yêu cầu quy đổi sang số thập phân và nêu rõ quy cách làm tròn (VD: "làm tròn kết quả đến hàng phần mười" hoặc "hàng phần trăm") sao cho đáp số cuối gọn tối đa 4 ký tự (VD: "0,33", "1,41", "3,14").',
-    '- Ghi rõ ĐƠN VỊ tính yêu cầu ngay trong câu hỏi "content" (VD: "... theo đơn vị cm", "... tính theo %"), nhưng TUYỆT ĐỐI KHÔNG ghi đơn vị vào "short_answers".',
-    '- Ưu tiên thiết kế số liệu sao cho đáp số cuối gọn TỐI ĐA 4 KÝ TỰ (tính cả dấu "-" và dấu ",", VD: "-2,5", "0,75", "12,4", "105") để đúng chuẩn đề THPT & sẵn sàng tương thích Phiếu tô OMR.',
-    '- DẠNG ĐẾM MỆNH ĐỀ ĐÚNG (KHUYẾN KHÍCH BÊN CẠNH BÀI TOÁN TÍNH TOÁN): Có thể tạo câu liệt kê 5–6 phát biểu đánh số (1), (2), (3)... (mỗi phát biểu xuống dòng riêng bằng \\n) rồi hỏi "Có bao nhiêu mệnh đề đúng?" với đáp án trong "short_answers" là một con số nguyên duy nhất (VD: ["3"]).',
-    '- Trong "explanation", trình bày rõ từng bước giải và lưu ý chỉ thực hiện làm tròn ở bước cuối cùng.',
+    '- Trường "short_answers" là mảng chứa đáp số chuẩn duy nhất ở phần tử đầu tiên (VD: ["0,5"], ["-1,5"], ["12,4"], ["2025"]).',
+    '- Đáp số trong "short_answers" BẮT BUỘC là SỐ NGUYÊN hoặc SỐ THẬP PHÂN HỮU HẠN gọn TỐI ĐA 4 KÝ TỰ (tính cả dấu "-" và dấu ","; viết kiểu Việt Nam dùng dấu ","; TUYỆT ĐỐI KHÔNG ghi phân số a/b, căn thức, π/e, chữ cái hay đơn vị).',
+    '- Nếu kết quả lí thuyết là phân số vô hạn, căn thức hoặc số mũ quá lớn/quá nhỏ (10^{-18}, 10^{-34}...), đề bài ("content") BẮT BUỘC ghi rõ hằng số vật lý cần dùng, đơn vị quy đổi hoặc đặt dạng $a \\times 10^{-n}$ (yêu cầu tìm $a$), kèm quy cách làm tròn (VD: "làm tròn đến hàng phần mười/phần trăm") sao cho đáp số cuối ≤ 4 ký tự.',
+    shortCount > 1
+      ? '- KHÓA TRẦN DẠNG ĐẾM MỆNH ĐỀ: Tối đa 1–2 câu dạng đếm mệnh đề đúng (4–6 phát biểu (1)–(6), đáp số nguyên); phần lớn còn lại ưu tiên bài toán định lượng tính toán.'
+      : '- Có thể dùng bài toán tính toán định lượng hoặc câu đếm số lượng mệnh đề đúng (đáp số nguyên).',
+    '- Trong "explanation", trình bày từng bước giải trước khi chốt "short_answers" và chỉ làm tròn ở bước cuối cùng.',
     ...(isMatrixCourse
       ? [
           '- ĐẶC BIỆT (MÔN MA TRẬN KHÔNG MÁY TÍNH): mọi phép tính trong câu trả lời ngắn BẮT BUỘC tính được bằng tay gọn nhẹ ra số nguyên hoặc số thập phân đơn giản (như -1,5; 0,5; 2,5; 12).',
@@ -482,6 +491,12 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
   });
   const effectiveCount =
     profile === 'english' && partsTotal > 0 ? partsTotal : resolvedFormat.totalCount;
+  const difficultyDist = resolveDifficultyDistribution(
+    params.difficulty,
+    effectiveCount,
+    params.customDifficultyRatios,
+  );
+  const hasHardQuestions = difficultyDist.hardCount > 0;
   const englishBreakdown =
     profile === 'english' && partsTotal > 0 ? buildEnglishPartsSummary(sanitizedParts) : '';
 
@@ -522,22 +537,21 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
           '- CẤM TUYỆT ĐỐI phương án gộp/phụ thuộc thứ tự ("All of the above", "None of the above", "Both A and B"); không lạm dụng từ tuyệt đối ("always", "never", "all", "only") làm dấu hiệu nhận biết phương án nhiễu.',
           '- KHÔNG copy nguyên văn cụm từ khóa trong câu dẫn/đoạn văn vào riêng đáp án đúng; hãy diễn đạt lại (paraphrase) đúng nghĩa tương đương ở trình độ B1.',
           '- Phân bố ngẫu nhiên "correct_index" đều giữa 0, 1, 2, 3; KHÔNG ghi tiền tố "A. ", "B. ", "C. ", "D. " trong "options"; giải thích ngắn gọn bằng tiếng Việt trong "explanation".',
-          '- QUY TẮC TUYỆT ĐỐI CHO "explanation": Mọi bước nháp và tự kiểm tra đáp án phải hoàn tất TRƯỚC KHI xuất JSON. TUYỆT ĐỐI KHÔNG viết suy nghĩ nội tâm, ghi chú tự kiểm tra hay từ ngữ tiếng Anh kỹ thuật ("Wait", "Let me fix", "Let\'s check", "correct_index", "option index") vào trường "explanation"; đảm bảo "correct_index" khớp 100% với lời giải.',
           '- TRÌNH BÀY CÂU HỎI NHIỀU Ý (BẮT BUỘC): Nếu câu hỏi có nhiều ý/phát biểu (1)–(4), a)–d) hoặc nhiều dữ kiện/công thức, dùng \\n\\n tách riêng câu dẫn, đặt MỖI ý hoặc công thức trên một dòng riêng (dùng \\n), và tách câu hỏi chốt xuống dòng cuối.',
-          '- KHÔNG chèn thẻ trích dẫn nguồn dạng [cite...], [cite_start], [cite_end] và CẤM dùng cụm tự quy chiếu tài liệu ("according to the uploaded material", "in the textbook survey...") vào câu hỏi.',
         ]
       : [
           ...(resolvedFormat.mcqCount > 0
             ? [
                 'QUY TẮC CỐT LÕI CHO CÂU 4 LỰA CHỌN ("question_type": "mcq"):',
                 '- Cả 4 phương án A, B, C, D phải có độ dài, văn phong và mức độ trừu tượng/cụ thể tương đương nhau (chênh lệch ≤ 20–30%).',
-                '- CẤM TUYỆT ĐỐI BỆNH "THÈM GIẢI THÍCH" TRONG ĐÁP ÁN ĐÚNG: TUYỆT ĐỐI KHÔNG chêm cụm từ giải thích, định nghĩa, diễn giải, ví dụ minh họa hay gợi ý trong ngoặc đơn (...) hoặc vế phụ nối thêm vào riêng đáp án đúng (VD SAI: "Tính lịch sử (quan điểm phát triển)", "Kĩ năng đối đầu (đưa phản hồi và đối đầu trực tiếp)"). Các phương án trả lời chỉ nêu ngắn gọn tên khái niệm, quy luật, đặc điểm, nguyên tắc hoặc kĩ năng ngang tầm trừu tượng với 3 phương án nhiễu; 100% phần diễn giải/liên hệ với tình huống PHẢI đẩy xuống trường "explanation".',
+                '- CẤM TUYỆT ĐỐI BỆNH "THÈM GIẢI THÍCH" TRONG ĐÁP ÁN ĐÚNG: Không chêm cụm giải thích, định nghĩa hay ví dụ trong ngoặc đơn (...) hoặc vế phụ vào riêng đáp án đúng; đẩy 100% phần giải thích xuống "explanation".',
                 '- CẤM TUYỆT ĐỐI phương án gộp/phụ thuộc thứ tự ("Tất cả đều đúng", "Tất cả đều sai", "Cả A và B đều đúng"); không lạm dụng từ tuyệt đối ("luôn luôn", "tất cả", "duy nhất", "không bao giờ"); không copy nguyên văn cụm từ khóa ở câu dẫn vào riêng đáp án đúng.',
                 '- Câu hỏi có ≥ 2 vế/yếu tố ưu tiên thiết kế 4 phương án đối xứng 2x2 (VD: tăng–tăng, tăng–giảm, giảm–tăng, giảm–giảm). Câu tính toán giữ cùng định dạng/đơn vị/số chữ số thập phân ở cả 4 phương án.',
-                '- CHỐNG CÂU TỔ HỢP ĐỒNG ĐỀU & ĐA DẠNG CÂU NHIỀU NHẬN ĐỊNH (BẮT BUỘC ở mức Trung bình / Khó / Vận dụng): Với câu hỏi nhiều nhận định, có thể mở rộng linh hoạt từ 4 đến 6 phát biểu ((1)–(4), (1)–(5) hoặc (1)–(6)) và khuyến khích kết hợp cả 2 kiểu hỏi chống đoán mò:\n  * Kiểu đếm số lượng (thỉnh thoảng sử dụng): Cho 4–6 phát biểu đánh số (1), (2), (3)... rồi hỏi "Có bao nhiêu nhận định đúng?" hoặc "Có bao nhiêu phát biểu không chính xác / sai?", với 4 phương án A, B, C, D là các con số (VD: 1, 2, 3, 4 hoặc 2, 3, 4, 5).\n  * Kiểu chọn tổ hợp ý: CẤM ra 4 phương án có cùng số lượng ý kiểu C(4,3) hay C(5,3) (VD: (1),(2),(3) / (1),(2),(4) / (1),(3),(4) / (2),(3),(4)); phải trộn lẫn phương án 1 ý, 2 ý, 3 ý, 4 ý... khác nhau để thí sinh bắt buộc xét đúng từng nhận định.',
-                '- TRÌNH BÀY CÂU HỎI NHIỀU Ý / NHIỀU CÔNG THỨC (BẮT BUỘC): Với câu hỏi có nhiều phát biểu (1)–(4), (1)–(5), (1)–(6) hoặc nhiều công thức/phương trình, dùng \\n\\n tách riêng câu dẫn, đặt MỖI ý trên một dòng riêng (dùng \\n), và tách câu hỏi chốt xuống dòng cuối.',
-                '- Phân bố ngẫu nhiên "correct_index" đều giữa 0, 1, 2, 3; KHÔNG ghi tiền tố "A. ", "B. ", "C. ", "D. " trong "options"; giải thích chi tiết trong "explanation".',
-                '- QUY TẮC TUYỆT ĐỐI CHO "explanation": Mọi bước nháp và tự kiểm tra đáp án phải hoàn tất TRƯỚC KHI xuất JSON. TUYỆT ĐỐI KHÔNG viết suy nghĩ nội tâm, ghi chú tự kiểm tra hay từ ngữ tiếng Anh kỹ thuật ("Wait", "Let me fix", "Let\'s check", "correct_index", "option index", "tf_answers") vào trường "explanation"; đảm bảo đáp án khớp 100% với lời giải.',
+                hasHardQuestions || params.purpose !== 'learn_new'
+                  ? '- CHỐNG CÂU TỔ HỢP ĐỒNG ĐỀU & ĐA DẠNG CÂU NHIỀU NHẬN ĐỊNH: Với câu hỏi nhiều nhận định (4–6 phát biểu (1)–(6)), kết hợp cả kiểu đếm số lượng ("Có bao nhiêu nhận định đúng/sai?", đáp án là con số) và kiểu chọn tổ hợp ý trộn lẫn số lượng ý (1, 2, 3, 4 ý — CẤM ra 4 phương án cùng số lượng ý kiểu C(4,3)).'
+                  : '',
+                '- TRÌNH BÀY CÂU HỎI NHIỀU Ý / NHIỀU CÔNG THỨC: Dùng \\n\\n tách riêng câu dẫn, đặt MỖI ý trên một dòng riêng (\\n), tách câu hỏi chốt xuống dòng cuối.',
+                '- Phân bố ngẫu nhiên "correct_index" đều giữa 0, 1, 2, 3; KHÔNG ghi tiền tố "A. ", "B. ", "C. ", "D. " trong "options".',
                 ...educationPsychMcqDistributionRule,
               ]
             : []),
@@ -546,15 +560,15 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
                 ...getTrueFalseGdptRules({
                   isEducationPsych,
                   tfSubItemCount: params.tfSubItemCount,
+                  hasHardQuestions,
                 }),
                 ...educationPsychSixtyEightTfNote,
               ]
             : []),
           ...(resolvedFormat.shortAnswerCount > 0
-            ? getShortAnswerGdptRules(isMatrixCourse)
+            ? getShortAnswerGdptRules(isMatrixCourse, resolvedFormat.shortAnswerCount)
             : []),
-          '- CẤM dùng cụm tự quy chiếu tài liệu ("được trình bày trong tài liệu", "theo bảng/mục trong tài liệu", "theo khảo sát nêu trong sách"...) và KHÔNG chèn thẻ trích dẫn nguồn dạng [cite...], [cite_start], [cite_end]; mọi câu hỏi phải đứng độc lập, tự nhiên như đề thi thật.',
-        ];
+        ].filter(Boolean);
 
   const mixedPartDescriptions: string[] = [];
   if (resolvedFormat.mcqCount > 0) {
@@ -610,8 +624,10 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
     ...buildPurposePromptSection(params.purpose),
     ...buildLanguagePromptSection(params.language, profile),
     hasSourceMaterial
-      ? 'BÁM SÁT TÀI LIỆU (BẮT BUỘC): Bám sát nội dung trong tệp đính kèm/văn bản được cung cấp; chỉ khai thác kiến thức cốt lõi, khái niệm, quy luật, nguyên tắc, định lý, phương pháp, kĩ năng và vận dụng tình huống (không bịa kiến thức ngoài luồng). CẤM TUYỆT ĐỐI hỏi các chi tiết thống kê/khảo sát thực nghiệm minh họa vụn vặt trong giáo trình (như cỡ mẫu khảo sát "615 học sinh tại Hà Nội, Nam Định...", địa bàn khảo sát hay tỷ lệ % điều tra cục bộ — trừ khi là bài toán/bảng số liệu tính toán thực thụ). CẤM dùng cụm tự quy chiếu tài liệu trong câu hỏi như "được trình bày trong tài liệu", "theo bảng/mục trong tài liệu", "theo khảo sát nêu trong sách"; mọi câu hỏi phải đứng độc lập, tự nhiên như đề thi thật.'
-      : '',
+      ? 'BÁM SÁT TÀI LIỆU (BẮT BUỘC): Bám sát kiến thức cốt lõi trong tài liệu đính kèm (khái niệm, quy luật, định lý, công thức, vận dụng; không hỏi cỡ mẫu khảo sát vụn vặt và CẤM dùng cụm tự quy chiếu như "theo tài liệu/bảng trên").'
+      : 'NGUỒN KIẾN THỨC: Biên soạn chuẩn xác theo giáo trình đại học của học phần và chủ đề trên.',
+    '- CẤM ra câu hỏi phụ thuộc hình vẽ/phổ đồ bên ngoài nếu không có bảng số liệu Markdown đi kèm trong "passage".',
+    '- KHÔNG chèn thẻ [cite...], [cite_start], [cite_end]; KHÔNG đưa suy nghĩ tự kiểm tra ("Wait", "Let me fix", "correct_index") vào "explanation" — hãy giải thích xong xuôi trong "explanation" rồi mới chốt đáp án khớp 100%.',
     ...getProfilePromptSection(
       profile,
       courseLabel,
@@ -619,6 +635,7 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
       sanitizedParts,
       isMatrixCourse,
       isStatisticsCourse,
+      hasHardQuestions,
     ),
     ...mcqRules,
     'Trả về JSON hợp lệ theo schema được yêu cầu.',
@@ -637,14 +654,17 @@ export function buildCopyPastePrompt(params: GenerateQuizParams): string {
           .join('\n')}\n`
       : '';
 
+  const latexEscapeWarning =
+    '- CẢNH BÁO ESCAPE JSON: Mọi lệnh LaTeX bắt đầu bằng \\n, \\f, \\r, \\t, \\b (như \\\\nu, \\\\frac, \\\\rightarrow, \\\\text, \\\\beta) BẮT BUỘC viết hai dấu gạch chéo ngược \\\\ trong chuỗi JSON để không làm vỡ JSON.parse().';
+
   const latexRule =
     profile === 'chemistry'
-      ? '- Trong mọi chuỗi JSON, BẮT BUỘC dùng dấu gạch chéo kép \\\\ cho toàn bộ lệnh LaTeX và Hóa học (VD: "$\\\\ce{H2SO4}$", "$$\\\\Delta G^\\\\circ = \\\\Delta H^\\\\circ - T\\\\Delta S^\\\\circ$$", "\\\\frac{a}{b}") để JSON hợp lệ 100%.'
+      ? `${latexEscapeWarning}\n- Dùng dấu gạch chéo kép \\\\ cho toàn bộ lệnh LaTeX và Hóa học (VD: "$\\\\ce{H2SO4}$", "$$\\\\Delta G^\\\\circ = \\\\Delta H^\\\\circ - T\\\\Delta S^\\\\circ$$", "\\\\frac{a}{b}").`
       : profile === 'math_it'
-        ? '- Trong mọi chuỗi JSON, BẮT BUỘC dùng dấu gạch chéo kép \\\\ cho toàn bộ lệnh LaTeX (VD: "\\\\frac{a}{b}", "\\\\int_a^b f(x)\\\\,dx", "\\\\sigma^2") để JSON hợp lệ 100%.'
+        ? `${latexEscapeWarning}\n- Dùng dấu gạch chéo kép \\\\ cho toàn bộ lệnh LaTeX (VD: "\\\\frac{a}{b}", "\\\\int_a^b f(x)\\\\,dx", "\\\\sigma^2").`
         : profile === 'english'
           ? ''
-          : '- Nếu có công thức dùng LaTeX, BẮT BUỘC dùng dấu gạch chéo kép \\\\ trong chuỗi JSON (VD: "\\\\frac{a}{b}", "\\\\sigma^2") để tránh lỗi escape.';
+          : `${latexEscapeWarning}\n- Nếu có công thức dùng LaTeX, BẮT BUỘC dùng dấu gạch chéo kép \\\\ (VD: "\\\\frac{a}{b}", "\\\\sigma^2").`;
 
   const isEnglishOutput = params.language === 'en' || profile === 'english';
 
@@ -704,7 +724,7 @@ export function buildCopyPastePrompt(params: GenerateQuizParams): string {
 
   const jsonRules = [
     '- Xuất TOÀN BỘ kết quả vào DUY NHẤT 1 khối code block ```json ... ``` (KHÔNG thêm lời chào hay văn bản bên ngoài khối code block).',
-    '- TUYỆT ĐỐI KHÔNG đưa suy nghĩ tự kiểm tra hay tiếng Anh kỹ thuật ("Wait", "Let me fix", "correct_index", "option index") vào trường "explanation"; kiểm tra xong khớp đáp án mới xuất JSON.',
+    '- Luôn viết "explanation" TRƯỚC khi chốt "correct_index" / "tf_answers" / "short_answers" để đảm bảo lời giải và đáp án khớp nhau 100%.',
     tfJsonConstraint,
     shortJsonConstraint,
     latexRule,
@@ -717,8 +737,8 @@ export function buildCopyPastePrompt(params: GenerateQuizParams): string {
     "passage": "",
     "content": "${contentSample}",
     "options": ${optionsSample},
-    "correct_index": 0,
     "explanation": "${explanationSample}",
+    "correct_index": 0,
     "difficulty": "easy"
   }`;
 
@@ -743,9 +763,9 @@ export function buildCopyPastePrompt(params: GenerateQuizParams): string {
     "options": [
 ${sampleOptsJson}
     ],
+    "explanation": "${sampleExpLines}",
     "correct_index": 0,
     "tf_answers": [${sampleTfBoolsJson}],
-    "explanation": "${sampleExpLines}",
     "difficulty": "medium"
   }`;
 
@@ -754,9 +774,9 @@ ${sampleOptsJson}
     "passage": "",
     "content": "Tính giá trị biểu thức ... (làm tròn kết quả đến hàng phần trăm, không ghi đơn vị).",
     "options": [],
+    "explanation": "Lời giải chi tiết từng bước và chỉ làm tròn ở bước cuối cùng -> 0,75.",
     "correct_index": 0,
-    "short_answers": ["1,25"],
-    "explanation": "Lời giải chi tiết từng bước và chỉ làm tròn ở bước cuối cùng -> 1,25.",
+    "short_answers": ["0,75"],
     "difficulty": "medium"
   }`;
 
@@ -777,12 +797,11 @@ Mẫu cấu trúc JSON:
 ${sampleArrayBody}
 ]
 \`\`\`` +
-    `${fileSection}
-NỘI DUNG TÀI LIỆU THAM KHẢO:
-${
-  params.textContent?.trim() ||
-  (fileNames.length > 0
-    ? '(Hãy đọc kỹ toàn bộ nội dung trong các tệp PDF/Ảnh được tải lên kèm theo prompt này để biên soạn câu hỏi.)'
-    : '(Hãy tạo câu hỏi chuẩn giáo trình đại học về chủ đề trên)')
-}`;
+    `${fileSection}${
+      params.textContent?.trim()
+        ? `\nNỘI DUNG TÀI LIỆU THAM KHẢO:\n${params.textContent.trim()}`
+        : fileNames.length > 0
+          ? '\nNỘI DUNG TÀI LIỆU THAM KHẢO:\n(Hãy đọc kỹ toàn bộ nội dung trong các tệp PDF/Ảnh được tải lên kèm theo prompt này để biên soạn câu hỏi.)'
+          : ''
+    }`;
 }
