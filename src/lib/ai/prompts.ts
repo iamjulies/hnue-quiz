@@ -189,15 +189,22 @@ function getProfilePromptSection(
       }
 
       return [
-        'ĐẶC THÙ TOÁN HỌC / TIN HỌC (BẮT BUỘC):',
-        '- Mọi công thức toán, ma trận, tích phân viết bằng LaTeX chuẩn trong $...$ hoặc $$...$$ (VD: $\\frac{a}{b}$, $\\int_a^b f(x)\\,dx$); đoạn mã/cú pháp ngắn đặt trong backticks `...`.',
+        isMatrixCourse
+          ? 'ĐẶC THÙ TOÁN HỌC / ĐẠI SỐ TUYẾN TÍNH (BẮT BUỘC):'
+          : 'ĐẶC THÙ TOÁN HỌC / TIN HỌC (BẮT BUỘC):',
+        isMatrixCourse
+          ? '- Mọi công thức toán, ma trận, định thức, hệ phương trình viết bằng LaTeX chuẩn trong $...$ hoặc $$...$$ (VD: $\\frac{a}{b}$, $\\begin{pmatrix}1 & 0 \\\\ 0 & 1\\end{pmatrix}$).'
+          : '- Mọi công thức toán, tích phân, xác suất viết bằng LaTeX chuẩn trong $...$ hoặc $$...$$ (VD: $\\frac{a}{b}$, $\\int_a^b f(x)\\,dx$); nếu là môn Tin học, đặt đoạn mã/cú pháp ngắn trong backticks `...`.',
         highCogLine,
-        '- Tạo phương án nhiễu từ các lỗi sai tính toán hoặc tư duy thuật toán thường gặp (sai dấu, thiếu điều kiện biên, nhầm chỉ số/độ phức tạp, sai công thức biến đổi) và giữ cùng định dạng biểu diễn ở cả 4 phương án.',
+        isMatrixCourse
+          ? '- Tạo phương án nhiễu từ các lỗi sai biến đổi đại số thường gặp (sai dấu, nhầm thứ tự nhân ma trận, thiếu điều kiện khả nghịch) và giữ cùng định dạng biểu diễn ở cả 4 phương án.'
+          : '- Tạo phương án nhiễu từ các lỗi sai tính toán hoặc tư duy thuật toán thường gặp (sai dấu, thiếu điều kiện biên, nhầm chỉ số/độ phức tạp, sai công thức biến đổi) và giữ cùng định dạng biểu diễn ở cả 4 phương án.',
         ...(isMatrixCourse
           ? [
               'RÀNG BUỘC MÔN MA TRẬN / ĐẠI SỐ TUYẾN TÍNH (MATH160) — KHÔNG ĐƯỢC SỬ DỤNG MÁY TÍNH CẦM TAY (BẮT BUỘC TUÂN THỦ):',
               '- Thi KHÔNG ĐƯỢC SỬ DỤNG MÁY TÍNH CẦM TAY: mọi câu tính toán (định thức, ma trận nghịch đảo, hạng ma trận, nhân/lũy thừa ma trận, hệ phương trình tuyến tính, trị riêng/vectơ riêng, số phức...) BẮT BUỘC phải tính được bằng tay gọn nhẹ trong 1–2 phút.',
-              '- Ưu tiên số nguyên nhỏ (chủ yếu từ -3 đến 3), bố trí nhiều số 0, 1, -1, ma trận tam giác, đối xứng hoặc có quy luật đặc biệt; chọn det(A) đẹp (như ±1, ±2, ±3) để nghịch đảo/nghiệm không ra phân số cồng kềnh; đa thức đặc trưng có nghiệm nguyên đẹp; số phức dùng góc lượng giác chuẩn (π/6, π/4, π/3, π/2...).',
+              '- Ưu tiên số nguyên nhỏ (chủ yếu từ -3 đến 3), bố trí nhiều số 0, 1, -1, ma trận tam giác, đối xứng hoặc có quy luật đặc biệt; chọn det(A) đẹp (như ±1, ±2, ±3) để nghịch đảo/nghiệm không ra phân số cồng kềnh; đa thức đặc trưng ưu tiên ký hiệu $P_A(\\lambda) = \\det(A - \\lambda I)$ có nghiệm nguyên đẹp; với câu acgumen số phức phải ghi rõ khoảng acgumen chính (VD: $(-\\pi, \\pi]$).',
+              '- VECTƠ RIÊNG: Với câu hỏi tìm vectơ riêng, bắt buộc 4 phương án đôi một KHÔNG tỉ lệ với nhau (tuyệt đối tránh tạo phương án nhiễu là bội $t\\vec{v} \\neq \\vec{0}$ của đáp án đúng).',
               '- TUYỆT ĐỐI TRÁNH ra ma trận 3×3, 4×4 toàn số lớn/lẻ lộn xộn hoặc phép tính số học phức tạp phải dùng máy tính cầm tay.',
               '- ĐA DẠNG 5 KỸ THUẬT RA ĐỀ TRẮC NGHIỆM TOÁN CAO CẤP HNUE:',
               '  1) Nhận diện mệnh đề / Đếm số mệnh đề đúng: Kiểm tra bản chất lý thuyết hoặc cho 3–4 mệnh đề rồi hỏi "Có bao nhiêu mệnh đề đúng?" (bẫy bỏ sót điều kiện ma trận vuông, $\\det(A) \\neq 0$, hoặc đánh đồng giao hoán $AB = BA$).',
@@ -552,7 +559,9 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
                 'QUY TẮC CỐT LÕI CHO CÂU 4 LỰA CHỌN ("question_type": "mcq"):',
                 '- Cả 4 phương án A, B, C, D tương đương về độ dài, văn phong và mức độ trừu tượng (chênh lệch ≤ 20–30%; ngoại trừ câu đếm số lượng hoặc tổ hợp ý).',
                 '- KHÔNG chêm giải thích, định nghĩa hay ví dụ trong ngoặc đơn (...) vào riêng đáp án đúng; đẩy 100% diễn giải xuống "explanation".',
-                '- CẤM phương án gộp ("Tất cả đều đúng", "Cả A và B đều đúng") và từ tuyệt đối ("luôn luôn", "tất cả", "duy nhất"); không copy từ khóa câu dẫn vào riêng đáp án đúng.',
+                profile === 'math_it'
+                  ? '- CẤM phương án gộp ("Tất cả đều đúng", "Cả A và B đều đúng"); với từ tuyệt đối ("luôn luôn", "tất cả", "duy nhất"), chỉ dùng khi phát biểu định lý toán học chuẩn xác, KHÔNG lạm dụng làm dấu hiệu lộ đáp án nhiễu; không copy từ khóa câu dẫn vào riêng đáp án đúng.'
+                  : '- CẤM phương án gộp ("Tất cả đều đúng", "Cả A và B đều đúng") và từ tuyệt đối ("luôn luôn", "tất cả", "duy nhất"); không copy từ khóa câu dẫn vào riêng đáp án đúng.',
                 hasCalculationFocus
                   ? '- Câu hỏi ≥ 2 vế ưu tiên phương án đối xứng 2x2; câu tính toán giữ cùng định dạng/đơn vị/số chữ số thập phân ở cả 4 phương án.'
                   : '- Câu hỏi ≥ 2 vế ưu tiên thiết kế 4 phương án đối xứng 2x2 (VD: tăng–tăng, tăng–giảm, giảm–tăng, giảm–giảm).',
@@ -635,9 +644,9 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
     ...buildPurposePromptSection(params.purpose),
     ...buildLanguagePromptSection(params.language, profile),
     hasSourceMaterial
-      ? 'BÁM SÁT TÀI LIỆU: Khai thác kiến thức cốt lõi trong tài liệu (không hỏi cỡ mẫu khảo sát vụn vặt; CẤM cụm tự quy chiếu như "theo tài liệu/bảng trên").'
+      ? 'BÁM SÁT TÀI LIỆU: Tôn trọng phạm vi tài liệu/đề cương đính kèm, KHÔNG tự ý ra thêm các mục đã được tinh giản trong tài liệu; không hỏi cỡ mẫu khảo sát vụn vặt và CẤM cụm tự quy chiếu như "theo tài liệu/bảng trên".'
       : 'NGUỒN KIẾN THỨC: Biên soạn chuẩn xác theo giáo trình đại học của học phần và chủ đề trên.',
-    '- RÀO CHẮN TRÍCH DẪN, PASSAGE & HÌNH VẼ: Chỉ đặt trong ngoặc kép "..." khi chắc chắn nguyên văn từ tài liệu (nếu diễn giải lại ý thì dùng "Theo quan điểm của..."); nếu dùng chung "passage", mỗi câu vẫn phải độc lập hoàn toàn về đáp án (không phụ thuộc kết quả của câu khác khi trộn); CẤM ra câu phụ thuộc hình vẽ/phổ đồ bên ngoài nếu không có bảng số liệu Markdown trong "passage".',
+    `- RÀO CHẮN TRÍCH DẪN, PASSAGE & HÌNH VẼ: Chỉ đặt trong ngoặc kép "..." khi chắc chắn nguyên văn từ tài liệu (nếu diễn giải lại ý thì dùng "Theo quan điểm của..."); nếu dùng chung "passage", mỗi câu vẫn phải độc lập hoàn toàn về đáp án (không phụ thuộc kết quả của câu khác khi trộn); CẤM ra câu phụ thuộc hình vẽ/${profile === 'chemistry' ? 'phổ đồ/' : ''}đồ thị bên ngoài nếu không có bảng số liệu Markdown trong "passage".`,
     '- KHÔNG dùng ví dụ minh họa trong prompt làm câu hỏi thật; luôn viết "explanation" trước khi chốt đáp án khớp 100% (không đưa ghi chú tự kiểm tra vào "explanation").',
     ...getProfilePromptSection(
       profile,
@@ -669,11 +678,16 @@ export function buildCopyPastePrompt(params: GenerateQuizParams): string {
   const latexEscapeWarning =
     '- CHUẨN ESCAPE JSON: Trong chuỗi JSON, MỌI dấu gạch chéo ngược của LaTeX (\\\\frac, \\\\sigma, \\\\alpha, \\\\chi, \\\\,, \\\\{, \\\\}, \\\\text, \\\\rightarrow...) đều BẮT BUỘC escape thành \\\\ để hợp lệ JSON.parse().';
 
+  const matrixJsonRule =
+    profile === 'math_it' || profile === 'chemistry'
+      ? '\n- MA TRẬN & HỆ PHƯƠNG TRÌNH NHIỀU DÒNG: Khi dùng \\\\begin{pmatrix}...\\\\end{pmatrix}, \\\\begin{bmatrix}...\\\\end{bmatrix}, \\\\begin{cases}...\\\\end{cases}, dấu xuống dòng bên trong BẮT BUỘC viết 4 gạch chéo \\\\\\\\ (để sau JSON.parse() còn lại \\\\) và KHÔNG xuống dòng vật lý bên trong chuỗi JSON.'
+      : '';
+
   const latexRule =
     profile === 'chemistry'
-      ? `${latexEscapeWarning}\n- VD Hóa học: "$\\\\ce{H2SO4}$", "$$\\\\Delta G^\\\\circ = \\\\Delta H^\\\\circ - T\\\\Delta S^\\\\circ$$", "\\\\frac{a}{b}".`
+      ? `${latexEscapeWarning}${matrixJsonRule}\n- VD Hóa học: "$\\\\ce{H2SO4}$", "$$\\\\Delta G^\\\\circ = \\\\Delta H^\\\\circ - T\\\\Delta S^\\\\circ$$", "\\\\frac{a}{b}".`
       : profile === 'math_it'
-        ? `${latexEscapeWarning}\n- VD Toán/Thống kê: "\\\\frac{a}{b}", "\\\\int_a^b f(x)\\\\,dx", "\\\\sigma^2", "\\\\chi^2".`
+        ? `${latexEscapeWarning}${matrixJsonRule}\n- VD Toán/Thống kê: "\\\\frac{a}{b}", "\\\\begin{pmatrix}1 & 0 \\\\\\\\ 0 & 1\\\\end{pmatrix}", "\\\\sigma^2", "\\\\chi^2".`
         : profile === 'english'
           ? ''
           : latexEscapeWarning;

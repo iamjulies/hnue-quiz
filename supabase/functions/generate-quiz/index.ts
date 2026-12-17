@@ -489,15 +489,22 @@ function getProfilePromptSection(
       }
 
       return [
-        "ĐẶC THÙ TOÁN HỌC / TIN HỌC (BẮT BUỘC):",
-        `- Mọi công thức toán, ma trận, tích phân viết bằng LaTeX chuẩn trong $...$ hoặc $$...$$ (VD: $${bs}frac{a}{b}$); đoạn mã/cú pháp ngắn đặt trong backticks.`,
+        isMatrixCourse
+          ? "ĐẶC THÙ TOÁN HỌC / ĐẠI SỐ TUYẾN TÍNH (BẮT BUỘC):"
+          : "ĐẶC THÙ TOÁN HỌC / TIN HỌC (BẮT BUỘC):",
+        isMatrixCourse
+          ? `- Mọi công thức toán, ma trận, định thức, hệ phương trình viết bằng LaTeX chuẩn trong $...$ hoặc $$...$$ (VD: $${bs}frac{a}{b}$); khi dùng môi trường nhiều dòng (${bs}begin{pmatrix}, ${bs}begin{cases}...) trong chuỗi JSON, dấu xuống dòng phải là 4 gạch chéo (${bs}${bs}${bs}${bs}) và không xuống dòng vật lý.`
+          : `- Mọi công thức toán, tích phân viết bằng LaTeX chuẩn trong $...$ hoặc $$...$$ (VD: $${bs}frac{a}{b}$); nếu là môn Tin học, đặt đoạn mã/cú pháp ngắn trong backticks.`,
         highCogLine,
-        "- Tạo phương án nhiễu từ các lỗi sai tính toán hoặc tư duy thuật toán thường gặp (sai dấu, thiếu điều kiện biên, nhầm chỉ số/độ phức tạp, sai công thức biến đổi) và giữ cùng định dạng biểu diễn ở cả 4 phương án.",
+        isMatrixCourse
+          ? "- Tạo phương án nhiễu từ các lỗi sai biến đổi đại số thường gặp (sai dấu, nhầm thứ tự nhân ma trận, thiếu điều kiện khả nghịch) và giữ cùng định dạng biểu diễn ở cả 4 phương án."
+          : "- Tạo phương án nhiễu từ các lỗi sai tính toán hoặc tư duy thuật toán thường gặp (sai dấu, thiếu điều kiện biên, nhầm chỉ số/độ phức tạp, sai công thức biến đổi) và giữ cùng định dạng biểu diễn ở cả 4 phương án.",
         ...(isMatrixCourse
           ? [
               "RÀNG BUỘC MÔN MA TRẬN / ĐẠI SỐ TUYẾN TÍNH (MATH160) — KHÔNG ĐƯỢC SỬ DỤNG MÁY TÍNH CẦM TAY (BẮT BUỘC TUÂN THỦ):",
               "- Thi KHÔNG ĐƯỢC SỬ DỤNG MÁY TÍNH CẦM TAY: mọi câu tính toán (định thức, ma trận nghịch đảo, hạng ma trận, nhân/lũy thừa ma trận, hệ phương trình tuyến tính, trị riêng/vectơ riêng, số phức...) BẮT BUỘC phải tính được bằng tay gọn nhẹ trong 1–2 phút.",
-              "- Ưu tiên số nguyên nhỏ (chủ yếu từ -3 đến 3), bố trí nhiều số 0, 1, -1, ma trận tam giác, đối xứng hoặc có quy luật đặc biệt; chọn det(A) đẹp (như ±1, ±2, ±3) để nghịch đảo/nghiệm không ra phân số cồng kềnh; đa thức đặc trưng có nghiệm nguyên đẹp; số phức dùng góc lượng giác chuẩn (π/6, π/4, π/3, π/2...).",
+              `- Ưu tiên số nguyên nhỏ (chủ yếu từ -3 đến 3), bố trí nhiều số 0, 1, -1, ma trận tam giác, đối xứng hoặc có quy luật đặc biệt; chọn det(A) đẹp (như ±1, ±2, ±3) để nghịch đảo/nghiệm không ra phân số cồng kềnh; đa thức đặc trưng ưu tiên ký hiệu $P_A(${bs}lambda) = ${bs}det(A - ${bs}lambda I)$ có nghiệm nguyên đẹp; với câu acgumen số phức phải ghi rõ khoảng acgumen chính (VD: $(-${bs}pi, ${bs}pi]$).`,
+              `- VECTƠ RIÊNG: Với câu hỏi tìm vectơ riêng, bắt buộc 4 phương án đôi một KHÔNG tỉ lệ với nhau (tuyệt đối tránh tạo phương án nhiễu là bội $t${bs}vec{v} ${bs}neq ${bs}vec{0}$ của đáp án đúng).`,
               "- TUYỆT ĐỐI TRÁNH ra ma trận 3×3, 4×4 toàn số lớn/lẻ lộn xộn hoặc phép tính số học phức tạp phải dùng máy tính cầm tay.",
               "- ĐA DẠNG 5 KỸ THUẬT RA ĐỀ TRẮC NGHIỆM TOÁN CAO CẤP HNUE:",
               `  1) Nhận diện mệnh đề / Đếm số mệnh đề đúng: Kiểm tra bản chất lý thuyết hoặc cho 3–4 mệnh đề rồi hỏi "Có bao nhiêu mệnh đề đúng?" (bẫy bỏ sót điều kiện ma trận vuông, $${bs}det(A) ${bs}neq 0$, hoặc đánh đồng giao hoán $AB = BA$).`,
@@ -898,7 +905,9 @@ Deno.serve(async (req: Request) => {
                   "QUY TẮC CỐT LÕI CHO CÂU 4 LỰA CHỌN (\"question_type\": \"mcq\"):",
                   "- Cả 4 phương án A, B, C, D tương đương về độ dài, văn phong và mức độ trừu tượng (chênh lệch ≤ 20–30%; ngoại trừ câu đếm số lượng hoặc tổ hợp ý).",
                   "- KHÔNG chêm giải thích, định nghĩa hay ví dụ trong ngoặc đơn (...) vào riêng đáp án đúng; đẩy 100% diễn giải xuống \"explanation\".",
-                  "- CẤM phương án gộp (\"Tất cả đều đúng\", \"Cả A và B đều đúng\") và từ tuyệt đối (\"luôn luôn\", \"tất cả\", \"duy nhất\"); không copy từ khóa câu dẫn vào riêng đáp án đúng.",
+                  profile === "math_it"
+                    ? "- CẤM phương án gộp (\"Tất cả đều đúng\", \"Cả A và B đều đúng\"); với từ tuyệt đối (\"luôn luôn\", \"tất cả\", \"duy nhất\"), chỉ dùng khi phát biểu định lý toán học chuẩn xác, KHÔNG lạm dụng làm dấu hiệu lộ đáp án nhiễu; không copy từ khóa câu dẫn vào riêng đáp án đúng."
+                    : "- CẤM phương án gộp (\"Tất cả đều đúng\", \"Cả A và B đều đúng\") và từ tuyệt đối (\"luôn luôn\", \"tất cả\", \"duy nhất\"); không copy từ khóa câu dẫn vào riêng đáp án đúng.",
                   hasCalculationFocus
                     ? "- Câu hỏi ≥ 2 vế ưu tiên phương án đối xứng 2x2; câu tính toán giữ cùng định dạng/đơn vị/số chữ số thập phân ở cả 4 phương án."
                     : "- Câu hỏi ≥ 2 vế ưu tiên thiết kế 4 phương án đối xứng 2x2 (VD: tăng–tăng, tăng–giảm, giảm–tăng, giảm–giảm).",
@@ -1000,9 +1009,9 @@ Deno.serve(async (req: Request) => {
             ...buildPurposePromptSection(purpose),
             ...buildLanguagePromptSection(language, profile, bs),
             hasSource
-              ? "BÁM SÁT TÀI LIỆU (BẮT BUỘC): Bám sát kiến thức cốt lõi trong tài liệu đính kèm (khái niệm, quy luật, định lý, công thức, vận dụng; không hỏi cỡ mẫu khảo sát vụn vặt và CẤM dùng cụm tự quy chiếu như \"theo tài liệu/bảng trên\")."
+              ? "BÁM SÁT TÀI LIỆU: Tôn trọng phạm vi tài liệu/đề cương đính kèm, KHÔNG tự ý ra thêm các mục đã được tinh giản trong tài liệu; không hỏi cỡ mẫu khảo sát vụn vặt và CẤM cụm tự quy chiếu như \"theo tài liệu/bảng trên\"."
               : "NGUỒN KIẾN THỨC: Biên soạn chuẩn xác theo giáo trình đại học của học phần và chủ đề trên.",
-            "- RÀO CHẮN TRÍCH DẪN, PASSAGE & HÌNH VẼ: Chỉ đặt trong ngoặc kép \"...\" khi chắc chắn nguyên văn từ tài liệu (nếu diễn giải lại ý thì dùng \"Theo quan điểm của...\"); nếu dùng chung \"passage\", mỗi câu vẫn phải độc lập hoàn toàn về đáp án (không phụ thuộc kết quả của câu khác khi trộn); CẤM ra câu phụ thuộc hình vẽ/phổ đồ bên ngoài nếu không có bảng số liệu Markdown trong \"passage\".",
+            `- RÀO CHẮN TRÍCH DẪN, PASSAGE & HÌNH VẼ: Chỉ đặt trong ngoặc kép "..." khi chắc chắn nguyên văn từ tài liệu (nếu diễn giải lại ý thì dùng "Theo quan điểm của..."); nếu dùng chung "passage", mỗi câu vẫn phải độc lập hoàn toàn về đáp án (không phụ thuộc kết quả của câu khác khi trộn); CẤM ra câu phụ thuộc hình vẽ/${profile === "chemistry" ? "phổ đồ/" : ""}đồ thị bên ngoài nếu không có bảng số liệu Markdown trong "passage".`,
             "- KHÔNG chèn thẻ [cite...], [cite_start], [cite_end]; KHÔNG đưa suy nghĩ tự kiểm tra (\"Wait\", \"Let me fix\", \"correct_index\") vào \"explanation\" — hãy viết \"explanation\" trước khi chốt đáp án khớp 100%.",
             ...getProfilePromptSection(
               profile,
