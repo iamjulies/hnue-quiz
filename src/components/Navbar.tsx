@@ -3,6 +3,7 @@ import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   BookOpen,
   Check,
+  Flame,
   FlaskConical,
   Hash,
   Heart,
@@ -18,7 +19,7 @@ import {
   Sun,
   Trophy,
 } from 'lucide-react';
-import { useTheme, type Theme } from '../lib/theme';
+import { THEME_DEFINITIONS, useTheme } from '../lib/theme';
 import { useAuth } from '../lib/auth';
 import { useQuizSession } from '../lib/quizSession';
 import { getPrefetchHandlers } from '../lib/routePrefetch';
@@ -134,6 +135,18 @@ export const Navbar: React.FC = () => {
                 <span className="hidden rounded-md bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 sm:inline-block dark:bg-emerald-950 dark:text-emerald-300">
                   FREE
                 </span>
+                {theme === 'sour' && (
+                  <span className="sour-tagline hidden items-center gap-1 rounded border border-violet-700/60 bg-violet-100 px-2 py-0.5 text-[10px] font-bold text-violet-900 shadow-[2px_2px_0px_rgba(124,58,237,0.3)] sm:inline-flex">
+                    <Sparkles className="h-2.5 w-2.5 text-violet-600" />
+                    <span>SOUR</span>
+                  </span>
+                )}
+                {theme === 'guts' && (
+                  <span className="guts-tagline hidden items-center gap-1 rounded-full border border-rose-500/45 bg-purple-950/80 px-2 py-0.5 text-[10px] font-bold text-slate-100 shadow-[0_0_10px_rgba(225,29,72,0.28)] sm:inline-flex">
+                    <Flame className="h-2.5 w-2.5 text-rose-400" />
+                    <span>GUTS • spilled</span>
+                  </span>
+                )}
                 {theme === 'girl_in_love' && (
                   <span className="love-tagline love-swing hidden items-center gap-1 rounded-full border border-pink-200 bg-pink-50 px-2 py-0.5 text-[10px] font-bold text-pink-600 sm:inline-flex">
                     <Heart className="h-2.5 w-2.5 fill-pink-500 text-pink-500" />
@@ -203,12 +216,16 @@ export const Navbar: React.FC = () => {
                 type="button"
                 onClick={() => setThemeMenuOpen((v) => !v)}
                 aria-expanded={themeMenuOpen}
-                title="Đổi giao diện (Sáng / Tối / A Girl So In Love)"
+                title="Đổi giao diện (Sáng / Tối / Olivia Eras)"
                 aria-label="Đổi giao diện"
                 className="rounded-xl border border-slate-200 bg-white p-1.5 text-slate-600 transition hover:bg-slate-100 sm:p-2 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
               >
                 {theme === 'dark' ? (
                   <Sun className="h-4 w-4 text-amber-400" />
+                ) : theme === 'sour' ? (
+                  <Sparkles className="h-4 w-4 text-violet-600" />
+                ) : theme === 'guts' ? (
+                  <Flame className="h-4 w-4 text-rose-500" />
                 ) : theme === 'girl_in_love' ? (
                   <Heart className="h-4 w-4 fill-pink-500 text-pink-500" />
                 ) : (
@@ -217,89 +234,98 @@ export const Navbar: React.FC = () => {
               </button>
 
               {themeMenuOpen && (
-                <div className="absolute right-0 z-50 mt-2 w-64 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900">
+                <div className="absolute right-0 z-50 mt-2 w-64 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-900">
                   {(
                     [
-                      {
-                        id: 'light' as Theme,
-                        label: 'Sáng',
-                        Icon: Sun,
-                        iconCls: 'text-amber-500',
-                        dots: ['#ffffff', '#4f46e5'],
-                        membersOnly: false,
-                      },
-                      {
-                        id: 'dark' as Theme,
-                        label: 'Tối',
-                        Icon: Moon,
-                        iconCls: 'text-indigo-400',
-                        dots: ['#0f172a', '#6366f1'],
-                        membersOnly: false,
-                      },
-                      {
-                        id: 'girl_in_love' as Theme,
-                        label: 'a girl so in love',
-                        Icon: Heart,
-                        iconCls: 'fill-pink-500 text-pink-500',
-                        dots: ['#ec4899', '#38bdf8'],
-                        membersOnly: true,
-                      },
+                      { key: 'standard' as const, heading: 'Giao diện chuẩn' },
+                      { key: 'olivia' as const, heading: 'Olivia Eras' },
                     ]
-                  ).map((opt) => {
-                    const active = theme === opt.id;
-                    const locked = opt.membersOnly && !user;
-                    const Icon = opt.Icon;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => {
-                          const ok = setTheme(opt.id);
-                          setThemeMenuOpen(false);
-                          if (!ok) {
-                            setLoveLockToast(true);
-                          }
-                        }}
-                        className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold transition ${
-                          active
-                            ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-200'
-                            : 'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800'
-                        }`}
-                      >
-                        <span className="flex min-w-0 items-center gap-2">
-                          <Icon className={`h-3.5 w-3.5 shrink-0 ${opt.iconCls}`} />
-                          <span className="truncate">{opt.label}</span>
-                          {locked && (
-                            <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-pink-50 px-1.5 py-0.5 text-[9px] font-bold text-pink-600 dark:bg-pink-950/60 dark:text-pink-300">
-                              <Lock className="h-2.5 w-2.5" />
-                              Thành viên
-                            </span>
-                          )}
-                        </span>
-                        <span className="flex shrink-0 items-center gap-1">
-                          <span
-                            className="h-2.5 w-2.5 rounded-full border border-slate-300 dark:border-slate-600"
-                            style={{ backgroundColor: opt.dots[0] }}
-                          />
-                          <span
-                            className="h-2.5 w-2.5 rounded-full border border-slate-300 dark:border-slate-600"
-                            style={{ backgroundColor: opt.dots[1] }}
-                          />
-                          {active && <Check className="ml-0.5 h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />}
-                        </span>
-                      </button>
-                    );
-                  })}
+                  ).map((section, idx) => (
+                    <div
+                      key={section.key}
+                      className={idx > 0 ? 'mt-1.5 border-t border-slate-100 pt-1.5 dark:border-slate-800' : ''}
+                    >
+                      <div className="px-2.5 py-1 text-[10px] font-bold tracking-wider text-slate-400 uppercase dark:text-slate-500">
+                        {section.heading}
+                      </div>
+                      <div className="space-y-0.5">
+                        {THEME_DEFINITIONS.filter((opt) => opt.group === section.key).map((opt) => {
+                          const active = theme === opt.id;
+                          const locked = opt.membersOnly && !user;
+                          const Icon =
+                            opt.id === 'light'
+                              ? Sun
+                              : opt.id === 'dark'
+                                ? Moon
+                                : opt.id === 'sour'
+                                  ? Sparkles
+                                  : opt.id === 'guts'
+                                    ? Flame
+                                    : Heart;
+                          const iconCls =
+                            opt.id === 'light'
+                              ? 'text-amber-500'
+                              : opt.id === 'dark'
+                                ? 'text-indigo-400'
+                                : opt.id === 'sour'
+                                  ? 'text-violet-600 dark:text-violet-400'
+                                  : opt.id === 'guts'
+                                    ? 'text-rose-500'
+                                    : 'fill-pink-500 text-pink-500';
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => {
+                                const ok = setTheme(opt.id);
+                                setThemeMenuOpen(false);
+                                if (!ok) {
+                                  setLoveLockToast(true);
+                                }
+                              }}
+                              className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-semibold transition ${
+                                active
+                                  ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-200'
+                                  : 'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800'
+                              }`}
+                            >
+                              <span className="flex min-w-0 items-center gap-2">
+                                <Icon className={`h-3.5 w-3.5 shrink-0 ${iconCls}`} />
+                                <span className="truncate">{opt.label}</span>
+                                {locked && (
+                                  <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-pink-50 px-1.5 py-0.5 text-[9px] font-bold text-pink-600 dark:bg-pink-950/60 dark:text-pink-300">
+                                    <Lock className="h-2.5 w-2.5" />
+                                    Thành viên
+                                  </span>
+                                )}
+                              </span>
+                              <span className="flex shrink-0 items-center gap-1">
+                                <span
+                                  className="h-2.5 w-2.5 rounded-full border border-slate-300 dark:border-slate-600"
+                                  style={{ backgroundColor: opt.dots[0] }}
+                                />
+                                <span
+                                  className="h-2.5 w-2.5 rounded-full border border-slate-300 dark:border-slate-600"
+                                  style={{ backgroundColor: opt.dots[1] }}
+                                />
+                                {active && <Check className="ml-0.5 h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
                 </div>
               )}
 
               {loveLockToast && !user && (
                 <div className="absolute right-0 z-50 mt-2 w-72 rounded-2xl border border-pink-200 bg-white p-3 text-xs shadow-xl dark:border-pink-900/60 dark:bg-slate-900">
                   <div className="flex items-start gap-2">
-                    <Heart className="mt-0.5 h-4 w-4 shrink-0 fill-pink-500 text-pink-500" />
+                    <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-pink-500" />
                     <div className="min-w-0 flex-1 space-y-2">
                       <p className="font-semibold text-slate-800 dark:text-slate-100">
-                        Đăng nhập để mở khóa giao diện <strong>a girl so in love</strong> 🩷
+                        Đăng nhập để mở khóa bộ sưu tập giao diện <strong>Olivia Eras</strong> ✨
                       </p>
                       <div className="flex items-center gap-2">
                         <button

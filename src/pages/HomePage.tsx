@@ -6,6 +6,7 @@ import {
   BookmarkCheck,
   BookOpen,
   Clock,
+  Flame,
   Heart,
   Moon,
   PlayCircle,
@@ -62,6 +63,9 @@ export const HomePage: React.FC = () => {
   const { user, profile } = useAuth();
   const { theme } = useTheme();
   const isLoveTheme = theme === 'girl_in_love';
+  const isSourTheme = theme === 'sour';
+  const isGutsTheme = theme === 'guts';
+  const isLightEraHero = isLoveTheme || isSourTheme;
   const progressCacheKey = getUserQuizProgressCacheKey(user?.id);
   const initialCoursesCache = getCached<Course[]>(COURSES_CACHE_KEY);
   const initialCountsCache = getCached<CourseMaterialCountsMap>(COURSE_MATERIAL_COUNTS_CACHE_KEY);
@@ -298,7 +302,11 @@ export const HomePage: React.FC = () => {
         className={`relative overflow-hidden rounded-3xl border p-5 shadow-xl sm:p-8 ${
           isLoveTheme
             ? 'border-2 border-pink-300 bg-gradient-to-br from-sky-100 via-pink-100/90 to-rose-50 text-[#3b1d36] shadow-[4px_4px_0px_rgba(244,114,182,0.32)]'
-            : 'border-slate-200/80 bg-gradient-to-br from-indigo-600 via-blue-700 to-emerald-600 text-white dark:border-slate-800'
+            : isSourTheme
+              ? 'border-2 border-violet-700/65 bg-gradient-to-br from-violet-100 via-purple-100 to-fuchsia-100 text-[#2e1065] shadow-[4px_4px_0px_rgba(124,58,237,0.28)]'
+              : isGutsTheme
+                ? 'border border-rose-500/35 bg-gradient-to-br from-[#16072b] via-[#220b3d] to-[#3b0a28] text-white shadow-[0_18px_45px_-12px_rgba(225,29,72,0.34)]'
+                : 'border-slate-200/80 bg-gradient-to-br from-indigo-600 via-blue-700 to-emerald-600 text-white dark:border-slate-800'
         }`}
       >
         {isLoveTheme ? (
@@ -344,12 +352,20 @@ export const HomePage: React.FC = () => {
                   className={`inline-flex max-w-full items-center gap-2 rounded-full px-3.5 py-1 text-xs font-semibold ${
                     isLoveTheme
                       ? 'border border-pink-200 bg-white/85 text-[#3b1d36] shadow-xs'
-                      : 'bg-white/15 text-white backdrop-blur-xs'
+                      : isSourTheme
+                        ? 'border border-violet-300 bg-white/85 text-[#2e1065] shadow-xs'
+                        : 'bg-white/15 text-white backdrop-blur-xs'
                   }`}
                 >
                   <GreetingIcon
                     className={`h-4 w-4 shrink-0 ${
-                      isLoveTheme ? 'text-pink-500' : 'text-amber-200'
+                      isLoveTheme
+                        ? 'text-pink-500'
+                        : isSourTheme
+                          ? 'text-violet-600'
+                          : isGutsTheme
+                            ? 'text-rose-300'
+                            : 'text-amber-200'
                     }`}
                   />
                   <span className="truncate">
@@ -357,6 +373,18 @@ export const HomePage: React.FC = () => {
                     {user ? welcomeName : 'Chào mừng đến với HNUE Quiz'}
                   </span>
                 </div>
+                {isSourTheme && (
+                  <span className="sour-tagline inline-flex items-center gap-1 rounded border border-violet-700/60 bg-white/90 px-2.5 py-1 text-[11px] font-bold tracking-wide text-violet-800 shadow-[2px_2px_0px_rgba(124,58,237,0.25)]">
+                    <Sparkles className="h-3 w-3 text-violet-600" />
+                    SOUR
+                  </span>
+                )}
+                {isGutsTheme && (
+                  <span className="guts-tagline inline-flex items-center gap-1 rounded-full border border-rose-400/45 bg-purple-950/75 px-2.5 py-1 text-[11px] font-bold tracking-wide text-rose-100 shadow-[0_0_12px_rgba(225,29,72,0.3)]">
+                    <Flame className="h-3 w-3 text-rose-400" />
+                    GUTS • spilled
+                  </span>
+                )}
                 {isLoveTheme && (
                   <span className="love-tagline inline-flex items-center gap-1 rounded-full border border-sky-200 bg-sky-50/90 px-2.5 py-1 text-[11px] font-bold tracking-wide text-sky-700">
                     <Heart className="h-3 w-3 fill-pink-500 text-pink-500" />
@@ -381,6 +409,26 @@ export const HomePage: React.FC = () => {
                   <span className="text-pink-600">Chọn học phần hoặc đề mới nhất</span>
                 </h1>
               </div>
+            ) : isSourTheme ? (
+              <div className="space-y-2">
+                <p className="sour-diary-note text-xs text-violet-700/90 sm:text-[13px]">
+                  brutal out here • seventeen &amp; memorizing flashcards before midnight
+                </p>
+                <h1 className="text-2xl leading-tight font-extrabold tracking-tight text-[#2e1065] sm:text-3xl lg:text-4xl">
+                  Chúc {welcomeName} ôn tập thật tập trung hôm nay!{' '}
+                  <span className="text-violet-700">Chọn học phần hoặc đề mới nhất</span>
+                </h1>
+              </div>
+            ) : isGutsTheme ? (
+              <div className="space-y-2">
+                <p className="guts-diary-note text-xs text-rose-200/90 sm:text-[13px]">
+                  bad idea right? • spilling ink &amp; caffeine over midnight practice tests
+                </p>
+                <h1 className="text-2xl leading-tight font-extrabold tracking-tight sm:text-3xl lg:text-4xl">
+                  Chúc {welcomeName} bứt phá hết mình hôm nay!{' '}
+                  <span className="text-rose-300">Chọn học phần hoặc đề mới nhất</span>
+                </h1>
+              </div>
             ) : user ? (
               <h1 className="text-2xl leading-tight font-extrabold tracking-tight sm:text-3xl lg:text-4xl">
                 Chúc bạn ôn tập hiệu quả hôm nay!{' '}
@@ -395,13 +443,23 @@ export const HomePage: React.FC = () => {
 
             <p
               className={`max-w-2xl text-xs leading-relaxed sm:text-sm ${
-                isLoveTheme ? 'text-[#6d4c64]' : 'text-blue-100'
+                isLoveTheme
+                  ? 'text-[#6d4c64]'
+                  : isSourTheme
+                    ? 'text-violet-900/80'
+                    : isGutsTheme
+                      ? 'text-purple-100/90'
+                      : 'text-blue-100'
               }`}
             >
               Tải lên slide, giáo trình PDF/Word để AI tạo đề chuẩn{' '}
               <code
                 className={`rounded px-1.5 py-0.5 text-xs ${
-                  isLoveTheme ? 'bg-pink-200/70 text-[#3b1d36]' : 'bg-white/15 text-white'
+                  isLoveTheme
+                    ? 'bg-pink-200/70 text-[#3b1d36]'
+                    : isSourTheme
+                      ? 'bg-violet-200/80 text-[#2e1065]'
+                      : 'bg-white/15 text-white'
                 }`}
               >
                 \ce&#123;...&#125;
@@ -421,7 +479,9 @@ export const HomePage: React.FC = () => {
                   className={`w-full rounded-2xl bg-white py-2.5 pr-4 pl-10 text-sm text-slate-900 placeholder:text-slate-400 outline-none sm:py-3 ${
                     isLoveTheme
                       ? 'border border-pink-200 shadow-xs focus:ring-2 focus:ring-pink-300'
-                      : 'shadow-lg focus:ring-2 focus:ring-emerald-300'
+                      : isSourTheme
+                        ? 'border border-violet-300 shadow-xs focus:ring-2 focus:ring-violet-400'
+                        : 'shadow-lg focus:ring-2 focus:ring-emerald-300'
                   }`}
                 />
               </div>
@@ -430,7 +490,11 @@ export const HomePage: React.FC = () => {
                 className={`inline-flex shrink-0 items-center justify-center gap-2 rounded-2xl px-5 py-2.5 text-sm font-bold shadow-lg transition sm:py-3 ${
                   isLoveTheme
                     ? 'bg-pink-500 text-white hover:bg-pink-600'
-                    : 'bg-emerald-400 text-slate-950 hover:bg-emerald-300'
+                    : isSourTheme
+                      ? 'bg-violet-600 text-white hover:bg-violet-700'
+                      : isGutsTheme
+                        ? 'bg-rose-600 text-white hover:bg-rose-500'
+                        : 'bg-emerald-400 text-slate-950 hover:bg-emerald-300'
                 }`}
               >
                 Tìm kiếm <ArrowRight className="h-4 w-4" />
@@ -443,7 +507,9 @@ export const HomePage: React.FC = () => {
                 className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold shadow-xs transition sm:text-sm ${
                   isLoveTheme
                     ? 'border border-pink-200 bg-white text-pink-600 hover:bg-pink-50'
-                    : 'bg-white text-indigo-700 hover:bg-blue-50'
+                    : isSourTheme
+                      ? 'border border-violet-300 bg-white text-violet-700 hover:bg-violet-50'
+                      : 'bg-white text-indigo-700 hover:bg-blue-50'
                 }`}
               >
                 Khám phá kho đề
@@ -454,12 +520,20 @@ export const HomePage: React.FC = () => {
                 className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold shadow-xs transition sm:text-sm ${
                   isLoveTheme
                     ? 'border-sky-200 bg-sky-50/90 text-sky-700 hover:bg-sky-100'
-                    : 'border-white/25 bg-white/20 text-white backdrop-blur-xs hover:bg-white/30'
+                    : isSourTheme
+                      ? 'border-violet-300 bg-violet-50/90 text-violet-800 hover:bg-violet-100'
+                      : 'border-white/25 bg-white/20 text-white backdrop-blur-xs hover:bg-white/30'
                 }`}
               >
                 <Wand2
                   className={`h-3.5 w-3.5 shrink-0 ${
-                    isLoveTheme ? 'text-sky-600' : 'text-emerald-200'
+                    isLoveTheme
+                      ? 'text-sky-600'
+                      : isSourTheme
+                        ? 'text-violet-600'
+                        : isGutsTheme
+                          ? 'text-rose-300'
+                          : 'text-emerald-200'
                   }`}
                 />
                 Soạn đề AI
@@ -467,14 +541,14 @@ export const HomePage: React.FC = () => {
               <Link
                 to="/notes"
                 className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition sm:text-sm ${
-                  isLoveTheme
+                  isLightEraHero
                     ? 'border-pink-200 bg-white/80 text-[#3b1d36] hover:bg-white'
                     : 'border-white/20 bg-white/15 text-white backdrop-blur-xs hover:bg-white/25'
                 }`}
               >
                 <BookOpen
                   className={`h-3.5 w-3.5 shrink-0 ${
-                    isLoveTheme ? 'text-pink-500' : 'text-amber-200'
+                    isLoveTheme ? 'text-pink-500' : isSourTheme ? 'text-violet-600' : 'text-amber-200'
                   }`}
                 />
                 Lý thuyết

@@ -6,6 +6,7 @@ import {
   Check,
   CheckCircle2,
   ExternalLink,
+  Flame,
   Heart,
   KeyRound,
   Loader2,
@@ -17,6 +18,7 @@ import {
   RotateCcw,
   RotateCw,
   Save,
+  Sparkles,
   Sun,
   Trash2,
   Upload,
@@ -46,7 +48,7 @@ import { useAuth } from '../lib/auth';
 import { invalidateCache } from '../lib/cache';
 import { validateDisplayName } from '../lib/profile';
 import { supabase } from '../lib/supabase';
-import { useTheme, type Theme } from '../lib/theme';
+import { THEME_DEFINITIONS, useTheme } from '../lib/theme';
 import { FacultySelect } from './FacultySelect';
 import { SchoolSelect } from './SchoolSelect';
 import {
@@ -620,83 +622,89 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
               <Palette className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
               Giao diện hiển thị
             </div>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="space-y-3">
               {(
                 [
-                  {
-                    id: 'light' as Theme,
-                    label: 'Sáng',
-                    Icon: Sun,
-                    iconCls: 'text-amber-500',
-                    dots: ['#ffffff', '#4f46e5'],
-                    membersOnly: false,
-                  },
-                  {
-                    id: 'dark' as Theme,
-                    label: 'Tối',
-                    Icon: Moon,
-                    iconCls: 'text-indigo-400',
-                    dots: ['#0f172a', '#6366f1'],
-                    membersOnly: false,
-                  },
-                  {
-                    id: 'girl_in_love' as Theme,
-                    label: 'a girl so in love',
-                    Icon: Heart,
-                    iconCls: 'fill-pink-500 text-pink-500',
-                    dots: ['#ec4899', '#38bdf8'],
-                    membersOnly: true,
-                  },
+                  { key: 'standard' as const, heading: 'Giao diện chuẩn', cols: 'grid-cols-2' },
+                  { key: 'olivia' as const, heading: 'Olivia Eras', cols: 'grid-cols-1 sm:grid-cols-3' },
                 ]
-              ).map((opt) => {
-                const active = theme === opt.id;
-                const locked = opt.membersOnly && !user;
-                const Icon = opt.Icon;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => {
-                      const ok = setTheme(opt.id);
-                      setLoveLockHint(!ok);
-                    }}
-                    className={`flex flex-col items-start gap-1.5 rounded-xl border p-2.5 text-left transition ${
-                      active
-                        ? 'border-indigo-500 bg-indigo-50/70 ring-1 ring-indigo-500 dark:bg-indigo-950/50'
-                        : 'border-slate-200 bg-white hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:hover:bg-slate-800'
-                    }`}
-                  >
-                    <div className="flex w-full items-center justify-between gap-1">
-                      <Icon className={`h-4 w-4 shrink-0 ${opt.iconCls}`} />
-                      <span className="flex items-center gap-1">
-                        {locked && <Lock className="h-3 w-3 text-pink-500" />}
-                        <span
-                          className="h-2.5 w-2.5 rounded-full border border-slate-300 dark:border-slate-600"
-                          style={{ backgroundColor: opt.dots[0] }}
-                        />
-                        <span
-                          className="h-2.5 w-2.5 rounded-full border border-slate-300 dark:border-slate-600"
-                          style={{ backgroundColor: opt.dots[1] }}
-                        />
-                      </span>
-                    </div>
-                    <div className="flex w-full items-center justify-between gap-1">
-                      <span className="text-[11px] leading-tight font-bold text-slate-800 dark:text-slate-100">
-                        {opt.label}
-                      </span>
-                      {locked && (
-                        <span className="rounded bg-pink-50 px-1 py-0.5 text-[9px] font-bold text-pink-600 dark:bg-pink-950/60 dark:text-pink-300">
-                          Thành viên
-                        </span>
-                      )}
-                    </div>
-                  </button>
-                );
-              })}
+              ).map((section) => (
+                <div key={section.key} className="space-y-1.5">
+                  <div className="text-[11px] font-bold tracking-wider text-slate-500 uppercase dark:text-slate-400">
+                    {section.heading}
+                  </div>
+                  <div className={`grid gap-2 ${section.cols}`}>
+                    {THEME_DEFINITIONS.filter((opt) => opt.group === section.key).map((opt) => {
+                      const active = theme === opt.id;
+                      const locked = opt.membersOnly && !user;
+                      const Icon =
+                        opt.id === 'light'
+                          ? Sun
+                          : opt.id === 'dark'
+                            ? Moon
+                            : opt.id === 'sour'
+                              ? Sparkles
+                              : opt.id === 'guts'
+                                ? Flame
+                                : Heart;
+                      const iconCls =
+                        opt.id === 'light'
+                          ? 'text-amber-500'
+                          : opt.id === 'dark'
+                            ? 'text-indigo-400'
+                            : opt.id === 'sour'
+                              ? 'text-violet-600 dark:text-violet-400'
+                              : opt.id === 'guts'
+                                ? 'text-rose-500'
+                                : 'fill-pink-500 text-pink-500';
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => {
+                            const ok = setTheme(opt.id);
+                            setLoveLockHint(!ok);
+                          }}
+                          className={`flex flex-col items-start gap-1.5 rounded-xl border p-2.5 text-left transition ${
+                            active
+                              ? 'border-indigo-500 bg-indigo-50/70 ring-1 ring-indigo-500 dark:bg-indigo-950/50'
+                              : 'border-slate-200 bg-white hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:hover:bg-slate-800'
+                          }`}
+                        >
+                          <div className="flex w-full items-center justify-between gap-1">
+                            <Icon className={`h-4 w-4 shrink-0 ${iconCls}`} />
+                            <span className="flex items-center gap-1">
+                              {locked && <Lock className="h-3 w-3 text-pink-500" />}
+                              <span
+                                className="h-2.5 w-2.5 rounded-full border border-slate-300 dark:border-slate-600"
+                                style={{ backgroundColor: opt.dots[0] }}
+                              />
+                              <span
+                                className="h-2.5 w-2.5 rounded-full border border-slate-300 dark:border-slate-600"
+                                style={{ backgroundColor: opt.dots[1] }}
+                              />
+                            </span>
+                          </div>
+                          <div className="flex w-full items-center justify-between gap-1">
+                            <span className="text-[11px] leading-tight font-bold text-slate-800 dark:text-slate-100">
+                              {opt.label}
+                            </span>
+                            {locked && (
+                              <span className="rounded bg-pink-50 px-1 py-0.5 text-[9px] font-bold text-pink-600 dark:bg-pink-950/60 dark:text-pink-300">
+                                Thành viên
+                              </span>
+                            )}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
             </div>
             {loveLockHint && !user && (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-pink-200 bg-pink-50/80 px-3 py-2 text-xs text-pink-900 dark:border-pink-900/60 dark:bg-pink-950/40 dark:text-pink-200">
-                <span>Đăng nhập để mở khóa giao diện <strong>a girl so in love</strong> 🩷</span>
+                <span>Đăng nhập để mở khóa bộ sưu tập giao diện <strong>Olivia Eras</strong> ✨</span>
                 <Link
                   to="/login"
                   onClick={onClose}

@@ -181,6 +181,16 @@ export const Footer: React.FC = () => {
         </div>
 
         <div className="mt-8 border-t border-slate-200/80 pt-5 text-center text-xs text-slate-500 dark:border-slate-800/80 dark:text-slate-400">
+          {theme === 'sour' && (
+            <p className="sour-diary-note mb-1.5 text-[13px] text-violet-700/85">
+              sour era • lavender scrapbook &amp; late-night flashcard drills
+            </p>
+          )}
+          {theme === 'guts' && (
+            <p className="guts-diary-note mb-1.5 text-[13px] text-rose-300/90">
+              guts (spilled) • midnight purple, silver stars &amp; exam sprints
+            </p>
+          )}
           {theme === 'girl_in_love' && (
             <p className="love-diary-note mb-1.5 text-[13px] text-pink-600/85">
               pink moon • midnight study session — hanging upside down on a swing
