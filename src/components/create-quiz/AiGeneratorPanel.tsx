@@ -452,7 +452,7 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
               </span>
             </div>
             <div
-              className="grid gap-1.5 sm:grid-cols-3"
+              className="grid gap-1.5 sm:grid-cols-2"
               role="radiogroup"
               aria-label="Mục đích bộ đề"
             >

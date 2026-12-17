@@ -431,20 +431,18 @@ function buildLanguagePromptSection(language?: QuizLanguage, profile?: PromptPro
 function buildPurposePromptSection(purpose?: QuizPurpose): string[] {
   if (purpose === 'learn_new') {
     return [
-      'MỤC ĐÍCH BỘ ĐỀ — HỌC BÀI MỚI (BẮT BUỘC TUÂN THỦ):',
-      '- Sắp xếp thứ tự các câu hỏi theo mạch sư phạm logic: Khái niệm cơ bản / định nghĩa nền tảng -> Đặc điểm, tính chất, quy luật cốt lõi -> Ví dụ áp dụng trực quan.',
-      '- Ưu tiên giúp người mới học nắm vững bản chất khái niệm nền; TRÁNH các bẫy đánh đố tiểu tiết, câu hỏi lắt léo hoặc phủ định xoắn não.',
-      '- Trong trường "explanation": viết chi tiết, mạch lạc như đang giảng bài mới cho sinh viên lần đầu tiếp cận, giải thích rõ bản chất vì sao đáp án đúng là hợp lý và kèm mẹo ghi nhớ nhanh (nếu phù hợp).',
+      'CHẾ ĐỘ BỘ ĐỀ — HỌC BÀI MỚI (DẪN DẮT TIẾP THU KIẾN THỨC, BẮT BUỘC TUÂN THỦ):',
+      '- Thứ tự câu hỏi: BẮT BUỘC sắp xếp tuyến tính theo đúng tiến trình bài học: Khái niệm / Định nghĩa nền -> Bản chất / Đặc điểm / Cơ chế -> Ví dụ minh họa cụ thể -> So sánh phân biệt ý dễ nhầm.',
+      '- Phong cách câu hỏi: Hỏi trực diện vào trọng tâm cốt lõi, giúp người mới đọc tài liệu hiểu bản chất; hạn chế tối đa bẫy chữ nghĩa đánh đố tiểu tiết hay câu đếm số lượng mệnh đề quá lắt léo gây nản.',
+      '- Phong cách "explanation" (Gia sư giảng bài): Viết rõ ràng, dễ hiểu như đang giảng lại bài mới (nêu khái niệm cốt lõi + giải thích vì sao đáp án đúng, vì sao các ý kia dễ nhầm + mẹo nhớ nhanh nếu có).',
     ];
   }
-  if (purpose === 'review') {
-    return [
-      'MỤC ĐÍCH BỘ ĐỀ — ÔN TẬP & CỦNG CỐ (BẮT BUỘC TUÂN THỦ):',
-      '- Tập trung lấp lỗ hổng kiến thức bằng các câu hỏi xoay quanh cặp khái niệm dễ nhầm lẫn, so sánh phân biệt bản chất, điều kiện áp dụng và những lỗi sai sinh viên thường mắc phải.',
-      '- Trong trường "explanation": chỉ rõ VÌ SAO các phương án nhiễu dễ bị chọn nhầm, phân biệt rạch ròi ranh giới đúng–sai và chốt lại quy tắc cốt lõi cần nhớ.',
-    ];
-  }
-  return [];
+  return [
+    'CHẾ ĐỘ BỘ ĐỀ — KIỂM TRA (ĐỀ THI THỰC CHIẾN, BẮT BUỘC TUÂN THỦ):',
+    '- Thứ tự câu hỏi: Các câu hỏi BẮT BUỘC phải độc lập hoàn toàn (không gợi ý hay làm lộ đáp án cho nhau) để hệ thống trộn ngẫu nhiên câu hỏi và đáp án thoải mái.',
+    '- Phong cách câu hỏi: Áp dụng đầy đủ kỹ thuật bẫy thi cử (câu phủ định "không đúng / chưa chính xác", đánh tráo thuật ngữ gần nghĩa, câu đếm số lượng 4–6 nhận định, tình huống vận dụng / biện luận ngược) để phân loại thí sinh.',
+    '- Phong cách "explanation" (Đáp án chấm thi): Ngắn gọn, chuẩn xác (1–2 câu chỉ thẳng căn cứ đúng và điểm sai của bẫy).',
+  ];
 }
 
 export function buildQuizSystemInstruction(params: GenerateQuizParams): string {

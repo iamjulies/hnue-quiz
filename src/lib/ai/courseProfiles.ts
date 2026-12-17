@@ -120,7 +120,7 @@ export const ENGLISH_FOCUS_OPTIONS: Array<{
 
 export type TrueFalseSubItemOption = 'auto_4_10' | 4 | 5 | 6 | 7 | 8 | 9 | 10;
 
-export type QuizPurpose = 'exam' | 'learn_new' | 'review';
+export type QuizPurpose = 'exam' | 'learn_new';
 
 export const QUIZ_PURPOSE_OPTIONS: Array<{
   value: QuizPurpose;
@@ -131,20 +131,14 @@ export const QUIZ_PURPOSE_OPTIONS: Array<{
   {
     value: 'exam',
     icon: '📝',
-    label: 'Thi thử / Kiểm tra',
-    hint: 'Giữ nguyên ma trận thi chuẩn, câu hỏi độc lập, phương án nhiễu gắt.',
+    label: 'Kiểm tra',
+    hint: 'Đề thi thực chiến: câu độc lập, đầy đủ bẫy thi cử, bật trộn câu & đáp án.',
   },
   {
     value: 'learn_new',
     icon: '🌱',
     label: 'Học bài mới',
-    hint: 'Đi từ khái niệm cơ bản → quy luật → ví dụ, giải thích kèm mẹo nhớ.',
-  },
-  {
-    value: 'review',
-    icon: '🔁',
-    label: 'Ôn tập & Củng cố',
-    hint: 'Tập trung cặp khái niệm dễ nhầm, so sánh bản chất & lỗi hay sai.',
+    hint: 'Dẫn dắt tuyến tính từ nền tảng → ví dụ, giải thích kiểu gia sư, tắt trộn đề.',
   },
 ];
 
