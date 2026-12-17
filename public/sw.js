@@ -1,5 +1,5 @@
-const SHELL_CACHE = 'hnue-quiz-shell-v1';
-const ASSETS_CACHE = 'hnue-quiz-assets-v1';
+const SHELL_CACHE = 'hnue-quiz-shell-v2';
+const ASSETS_CACHE = 'hnue-quiz-assets-v2';
 const ACTIVE_CACHES = new Set([SHELL_CACHE, ASSETS_CACHE]);
 
 const SCOPE_PREFIX = (() => {
@@ -16,8 +16,11 @@ const SHELL_PRECACHE_URLS = [
   SCOPE_PREFIX,
   `${SCOPE_PREFIX}index.html`,
   `${SCOPE_PREFIX}manifest.webmanifest`,
-  `${SCOPE_PREFIX}pwa-192x192.png`,
-  `${SCOPE_PREFIX}pwa-512x512.png`,
+  `${SCOPE_PREFIX}pwa-192x192-v2.png`,
+  `${SCOPE_PREFIX}pwa-512x512-v2.png`,
+  `${SCOPE_PREFIX}pwa-maskable-192x192-v2.png`,
+  `${SCOPE_PREFIX}pwa-maskable-512x512-v2.png`,
+  `${SCOPE_PREFIX}apple-touch-icon-v2.png`,
 ];
 
 self.addEventListener('install', (event) => {
