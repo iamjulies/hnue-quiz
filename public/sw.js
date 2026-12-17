@@ -21,6 +21,7 @@ const SHELL_PRECACHE_URLS = [
   `${SCOPE_PREFIX}pwa-maskable-192x192-v2.png`,
   `${SCOPE_PREFIX}pwa-maskable-512x512-v2.png`,
   `${SCOPE_PREFIX}apple-touch-icon-v2.png`,
+  `${SCOPE_PREFIX}favicon-32x32-v2.png`,
 ];
 
 self.addEventListener('install', (event) => {
