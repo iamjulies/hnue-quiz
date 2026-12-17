@@ -150,6 +150,38 @@ export async function deleteCloudQuizDraft(
   }
 }
 
+async function fetchLatestSubmittedAtByQuiz(
+  userId: string,
+  quizIds: string[],
+): Promise<Map<string, number>> {
+  const result = new Map<string, number>();
+  if (!userId || quizIds.length === 0) return result;
+  try {
+    const { data, error } = await supabase
+      .from('attempts')
+      .select('quiz_id, created_at')
+      .eq('user_id', userId)
+      .in('quiz_id', quizIds)
+      .neq('mode', 'mistakes')
+      .order('created_at', { ascending: false });
+
+    if (!error && Array.isArray(data)) {
+      for (const row of data as Array<{ quiz_id?: string; created_at?: string }>) {
+        if (!row.quiz_id || !row.created_at) continue;
+        const ts = new Date(row.created_at).getTime();
+        if (!Number.isFinite(ts)) continue;
+        const prev = result.get(row.quiz_id) ?? -1;
+        if (ts > prev) {
+          result.set(row.quiz_id, ts);
+        }
+      }
+    }
+  } catch {
+    // ignore transient network errors
+  }
+  return result;
+}
+
 export async function resolveLatestQuizDraft(
   quizId: string,
   userId?: string,
@@ -159,7 +191,16 @@ export async function resolveLatestQuizDraft(
 
   const cloud = await fetchCloudQuizDraft(userId, quizId);
   if (!cloud && !local) return null;
-  if (!cloud) return local;
+  if (!cloud) {
+    const localTs = new Date(local!.savedAt || 0).getTime();
+    const submittedByQuiz = await fetchLatestSubmittedAtByQuiz(userId, [quizId]);
+    const latestSubmittedTs = submittedByQuiz.get(quizId) ?? -1;
+    if (latestSubmittedTs > localTs) {
+      clearLocalQuizDraft(quizId);
+      return null;
+    }
+    return local;
+  }
   if (!local) {
     saveLocalQuizDraft(cloud);
     return cloud;
@@ -231,14 +272,28 @@ export async function fetchUserQuizDraftSummaries(
     }
   }
 
+  // Check if any local draft's quiz was already submitted on another device more recently
+  const latestSubmittedByQuiz =
+    userId && localDrafts.length > 0
+      ? await fetchLatestSubmittedAtByQuiz(
+          userId,
+          Array.from(new Set(localDrafts.map((d) => d.quizId))),
+        )
+      : new Map<string, number>();
+
   // Merge local drafts if newer or missing from cloud, and auto-migrate to Cloud
   const missingMetaIds: string[] = [];
   const draftsToSync: QuizDraft[] = [];
   for (const local of localDrafts) {
+    const localTs = new Date(local.savedAt || 0).getTime();
+    const submittedTs = latestSubmittedByQuiz.get(local.quizId) ?? -1;
+    if (userId && submittedTs > localTs) {
+      clearLocalQuizDraft(local.quizId);
+      continue;
+    }
     const answered = countDraftAnswered(local);
     if (answered <= 0) continue;
     const existing = byQuizId.get(local.quizId);
-    const localTs = new Date(local.savedAt || 0).getTime();
     const existingTs = existing ? new Date(existing.updatedAt || 0).getTime() : -1;
     if (!existing || localTs > existingTs) {
       if (!existing) missingMetaIds.push(local.quizId);
