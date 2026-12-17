@@ -14,8 +14,10 @@ import {
 import {
   DIFFICULTY_OPTIONS,
   ENGLISH_PART_CONFIGS,
+  QUIZ_PURPOSE_OPTIONS,
   type EnglishPartKey,
   type EnglishPartsSelection,
+  type QuizPurpose,
   type TrueFalseSubItemOption,
 } from '../../lib/ai';
 import { getTrueFalseSubLabel } from '../../lib/scoring';
@@ -61,6 +63,8 @@ interface AiGeneratorPanelProps {
   difficulty: 'mixed' | Difficulty;
   setDifficulty: (val: 'mixed' | Difficulty) => void;
   setQuizDifficulty: (val: Difficulty) => void;
+  purpose: QuizPurpose;
+  setPurpose: (val: QuizPurpose) => void;
   uploadedFiles: UploadedFileItem[];
   totalUploadedSize: number;
   totalBinarySize: number;
@@ -116,6 +120,8 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
   difficulty,
   setDifficulty,
   setQuizDifficulty,
+  purpose,
+  setPurpose,
   uploadedFiles,
   totalUploadedSize,
   totalBinarySize,
@@ -263,6 +269,72 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                 triggerClassName="rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950 love:border-pink-200 love:bg-white love:text-rose-950"
               />
             </div>
+          </div>
+
+          <div className="space-y-2 rounded-2xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-950/50 love:border-pink-200 love:bg-pink-50/40">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
+                Mục đích bộ đề
+              </span>
+              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                {QUIZ_PURPOSE_OPTIONS.find((opt) => opt.value === purpose)?.hint}
+              </span>
+            </div>
+            <div
+              className="grid gap-1.5 sm:grid-cols-3"
+              role="radiogroup"
+              aria-label="Mục đích bộ đề"
+            >
+              {QUIZ_PURPOSE_OPTIONS.map((opt) => {
+                const isActive = purpose === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={isActive}
+                    onClick={() => setPurpose(opt.value)}
+                    className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                      isActive
+                        ? 'border-indigo-500 bg-indigo-600 text-white shadow-xs love:border-pink-500 love:bg-pink-500'
+                        : 'border-slate-200 bg-white text-slate-700 hover:border-indigo-300 hover:bg-indigo-50/40 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-slate-700'
+                    }`}
+                  >
+                    <span>{opt.icon}</span>
+                    <span>{opt.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {purpose === 'learn_new' && difficulty === 'hard' && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/80 px-3 py-2 text-[11px] text-emerald-900 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-200">
+                <span>
+                  Đang chọn mức <strong>Khó</strong> cho chế độ <strong>Học bài mới</strong> — bạn có muốn chuyển sang phân bổ nhẹ hơn (ưu tiên hiểu khái niệm nền) không?
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDifficulty('easy');
+                      setQuizDifficulty('easy');
+                    }}
+                    className="rounded-lg bg-emerald-600 px-2.5 py-1 font-bold text-white transition hover:bg-emerald-700"
+                  >
+                    Chuyển sang Dễ
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDifficulty('mixed');
+                      setQuizDifficulty('medium');
+                    }}
+                    className="rounded-lg border border-emerald-300 bg-white px-2.5 py-1 font-bold text-emerald-800 transition hover:bg-emerald-100 dark:border-emerald-700 dark:bg-slate-900 dark:text-emerald-200"
+                  >
+                    Ma trận chuẩn
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
           {!isEnglishCourse && (

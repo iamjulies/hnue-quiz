@@ -77,6 +77,25 @@ const DIFFICULTY_SPECS: Record<
   },
 };
 
+function buildPurposePromptSection(purpose: string): string[] {
+  if (purpose === "learn_new") {
+    return [
+      "MỤC ĐÍCH BỘ ĐỀ — HỌC BÀI MỚI (BẮT BUỘC TUÂN THỦ):",
+      "- Sắp xếp thứ tự các câu hỏi theo mạch sư phạm logic: Khái niệm cơ bản / định nghĩa nền tảng -> Đặc điểm, tính chất, quy luật cốt lõi -> Ví dụ áp dụng trực quan.",
+      "- Ưu tiên giúp người mới học nắm vững bản chất khái niệm nền; TRÁNH các bẫy đánh đố tiểu tiết, câu hỏi lắt léo hoặc phủ định xoắn não.",
+      "- Trong trường \"explanation\": viết chi tiết, mạch lạc như đang giảng bài mới cho sinh viên lần đầu tiếp cận, giải thích rõ bản chất vì sao đáp án đó đúng và kèm mẹo ghi nhớ nhanh (nếu phù hợp).",
+    ];
+  }
+  if (purpose === "review") {
+    return [
+      "MỤC ĐÍCH BỘ ĐỀ — ÔN TẬP & CỦNG CỐ (BẮT BUỘC TUÂN THỦ):",
+      "- Tập trung lấp lỗ hổng kiến thức bằng các câu hỏi xoay quanh cặp khái niệm dễ nhầm lẫn, so sánh phân biệt bản chất, điều kiện áp dụng và những lỗi sai sinh viên thường mắc phải.",
+      "- Trong trường \"explanation\": chỉ rõ VÌ SAO các phương án nhiễu dễ bị chọn nhầm, phân biệt rạch ròi ranh giới đúng–sai và chốt lại quy tắc cốt lõi cần nhớ.",
+    ];
+  }
+  return [];
+}
+
 function buildDifficultyPromptLine(difficulty: string, questionCount: number): string {
   const spec = DIFFICULTY_SPECS[difficulty] ?? DIFFICULTY_SPECS.mixed;
   const total = Math.max(1, Math.round(questionCount));
@@ -610,6 +629,8 @@ Deno.serve(async (req: Request) => {
     );
     const rawTfSubItemCount = body.tfSubItemCount;
     const difficulty = String(body.difficulty || "mixed");
+    const rawPurpose = String(body.purpose || "exam");
+    const purpose = rawPurpose === "learn_new" || rawPurpose === "review" ? rawPurpose : "exam";
     const rawFocus = String(body.englishFocus || "mixed_pet");
     const englishFocus: EnglishFocus =
       rawFocus === "pet_part1" ||
@@ -879,6 +900,7 @@ Deno.serve(async (req: Request) => {
                     : `Hãy biên soạn đúng ${effectiveCount} câu hỏi trắc nghiệm khách quan (4 phương án A, B, C, D, chỉ 1 đáp án đúng, "question_type": "mcq") bằng tiếng Việt học thuật chuẩn xác.`,
             topic ? `Chủ đề trọng tâm: ${topic}.` : "",
             buildDifficultyPromptLine(difficulty, effectiveCount),
+            ...buildPurposePromptSection(purpose),
             hasSource
               ? "BÁM SÁT TÀI LIỆU (BẮT BUỘC): Bám sát nội dung trong tệp đính kèm/văn bản được cung cấp; chỉ khai thác kiến thức cốt lõi, khái niệm, quy luật, nguyên tắc, định lý, phương pháp, kĩ năng và vận dụng tình huống (không bịa kiến thức ngoài luồng). CẤM TUYỆT ĐỐI hỏi các chi tiết thống kê/khảo sát thực nghiệm minh họa vụn vặt trong giáo trình (như cỡ mẫu khảo sát \"615 học sinh tại Hà Nội, Nam Định...\", địa bàn khảo sát hay tỷ lệ % điều tra cục bộ — trừ khi là bài toán/bảng số liệu tính toán thực thụ). CẤM dùng cụm tự quy chiếu tài liệu trong câu hỏi như \"được trình bày trong tài liệu\", \"theo bảng/mục trong tài liệu\", \"theo khảo sát nêu trong sách\"; mọi câu hỏi phải đứng độc lập, tự nhiên như đề thi thật."
               : "",

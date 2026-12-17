@@ -120,6 +120,34 @@ export const ENGLISH_FOCUS_OPTIONS: Array<{
 
 export type TrueFalseSubItemOption = 'auto_4_10' | 4 | 5 | 6 | 7 | 8 | 9 | 10;
 
+export type QuizPurpose = 'exam' | 'learn_new' | 'review';
+
+export const QUIZ_PURPOSE_OPTIONS: Array<{
+  value: QuizPurpose;
+  icon: string;
+  label: string;
+  hint: string;
+}> = [
+  {
+    value: 'exam',
+    icon: '📝',
+    label: 'Thi thử / Kiểm tra',
+    hint: 'Giữ nguyên ma trận thi chuẩn, câu hỏi độc lập, phương án nhiễu gắt.',
+  },
+  {
+    value: 'learn_new',
+    icon: '🌱',
+    label: 'Học bài mới',
+    hint: 'Đi từ khái niệm cơ bản → quy luật → ví dụ, giải thích kèm mẹo nhớ.',
+  },
+  {
+    value: 'review',
+    icon: '🔁',
+    label: 'Ôn tập & Củng cố',
+    hint: 'Tập trung cặp khái niệm dễ nhầm, so sánh bản chất & lỗi hay sai.',
+  },
+];
+
 export interface GenerateQuizParams {
   courseName: string;
   courseCode?: string;
@@ -141,6 +169,7 @@ export interface GenerateQuizParams {
   fileMimeType?: string;
   questionCount: number;
   difficulty: 'mixed' | Difficulty;
+  purpose?: QuizPurpose;
 }
 
 export interface GenerateStudyNoteParams {

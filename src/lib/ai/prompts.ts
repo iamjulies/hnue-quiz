@@ -14,6 +14,7 @@ import {
   type EnglishPartsSelection,
   type GenerateQuizParams,
   type PromptProfile,
+  type QuizPurpose,
   type TrueFalseSubItemOption,
 } from './courseProfiles';
 
@@ -411,6 +412,25 @@ function getShortAnswerGdptRules(isMatrixCourse: boolean): string[] {
   ];
 }
 
+function buildPurposePromptSection(purpose?: QuizPurpose): string[] {
+  if (purpose === 'learn_new') {
+    return [
+      'MỤC ĐÍCH BỘ ĐỀ — HỌC BÀI MỚI (BẮT BUỘC TUÂN THỦ):',
+      '- Sắp xếp thứ tự các câu hỏi theo mạch sư phạm logic: Khái niệm cơ bản / định nghĩa nền tảng -> Đặc điểm, tính chất, quy luật cốt lõi -> Ví dụ áp dụng trực quan.',
+      '- Ưu tiên giúp người mới học nắm vững bản chất khái niệm nền; TRÁNH các bẫy đánh đố tiểu tiết, câu hỏi lắt léo hoặc phủ định xoắn não.',
+      '- Trong trường "explanation": viết chi tiết, mạch lạc như đang giảng bài mới cho sinh viên lần đầu tiếp cận, giải thích rõ bản chất vì sao đáp án đúng là hợp lý và kèm mẹo ghi nhớ nhanh (nếu phù hợp).',
+    ];
+  }
+  if (purpose === 'review') {
+    return [
+      'MỤC ĐÍCH BỘ ĐỀ — ÔN TẬP & CỦNG CỐ (BẮT BUỘC TUÂN THỦ):',
+      '- Tập trung lấp lỗ hổng kiến thức bằng các câu hỏi xoay quanh cặp khái niệm dễ nhầm lẫn, so sánh phân biệt bản chất, điều kiện áp dụng và những lỗi sai sinh viên thường mắc phải.',
+      '- Trong trường "explanation": chỉ rõ VÌ SAO các phương án nhiễu dễ bị chọn nhầm, phân biệt rạch ròi ranh giới đúng–sai và chốt lại quy tắc cốt lõi cần nhớ.',
+    ];
+  }
+  return [];
+}
+
 export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
   const hasSourceMaterial =
     Boolean(params.textContent?.trim()) ||
@@ -573,6 +593,7 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
     leadPromptLine,
     params.topic ? `Chủ đề trọng tâm: ${params.topic}.` : '',
     buildDifficultyPromptLine(params.difficulty, effectiveCount),
+    ...buildPurposePromptSection(params.purpose),
     hasSourceMaterial
       ? 'BÁM SÁT TÀI LIỆU (BẮT BUỘC): Bám sát nội dung trong tệp đính kèm/văn bản được cung cấp; chỉ khai thác kiến thức cốt lõi, khái niệm, quy luật, nguyên tắc, định lý, phương pháp, kĩ năng và vận dụng tình huống (không bịa kiến thức ngoài luồng). CẤM TUYỆT ĐỐI hỏi các chi tiết thống kê/khảo sát thực nghiệm minh họa vụn vặt trong giáo trình (như cỡ mẫu khảo sát "615 học sinh tại Hà Nội, Nam Định...", địa bàn khảo sát hay tỷ lệ % điều tra cục bộ — trừ khi là bài toán/bảng số liệu tính toán thực thụ). CẤM dùng cụm tự quy chiếu tài liệu trong câu hỏi như "được trình bày trong tài liệu", "theo bảng/mục trong tài liệu", "theo khảo sát nêu trong sách"; mọi câu hỏi phải đứng độc lập, tự nhiên như đề thi thật.'
       : '',

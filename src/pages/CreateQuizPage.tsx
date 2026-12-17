@@ -43,6 +43,7 @@ import {
   repairJsonWithAI,
   type EnglishPartKey,
   type EnglishPartsSelection,
+  type QuizPurpose,
   type TrueFalseSubItemOption,
 } from '../lib/ai';
 import { getCourseColor } from '../lib/courseColors';
@@ -263,6 +264,7 @@ export const CreateQuizPage: React.FC = () => {
   );
   const [difficulty, setDifficulty] = useState<'mixed' | Difficulty>(initialPrefs.difficulty);
   const [quizDifficulty, setQuizDifficulty] = useState<Difficulty>(initialPrefs.quizDifficulty);
+  const [quizPurpose, setQuizPurpose] = useState<QuizPurpose>('exam');
   const [isArchived, setIsArchived] = useState(false);
   const [sourceText, setSourceText] = useState(initialDraft.sourceText);
   const [uploadedFiles, setUploadedFiles] = useState<UploadedFileItem[]>([]);
@@ -869,6 +871,7 @@ export const CreateQuizPage: React.FC = () => {
                 ? shortAnswerPartCount
                 : questionCount,
         difficulty,
+        purpose: quizPurpose,
       });
 
       setQuestions((prev) => [...prev, ...generated]);
@@ -964,6 +967,7 @@ export const CreateQuizPage: React.FC = () => {
     attachedFileNames: binaryFiles.map((f) => f.name),
     questionCount: totalRequestedQuestions,
     difficulty,
+    purpose: quizPurpose,
   });
 
   const handleCopyPrompt = () => {
@@ -2234,6 +2238,8 @@ export const CreateQuizPage: React.FC = () => {
           difficulty={difficulty}
           setDifficulty={setDifficulty}
           setQuizDifficulty={setQuizDifficulty}
+          purpose={quizPurpose}
+          setPurpose={setQuizPurpose}
           uploadedFiles={uploadedFiles}
           totalUploadedSize={totalUploadedSize}
           totalBinarySize={totalBinarySize}
