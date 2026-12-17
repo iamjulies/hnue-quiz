@@ -77,6 +77,22 @@ const DIFFICULTY_SPECS: Record<
   },
 };
 
+function buildLanguagePromptSection(language: string, profile: PromptProfile, bs: string): string[] {
+  if (language !== "en") return [];
+  if (profile === "english") {
+    return [
+      "NGÔN NGỮ BỘ ĐỀ — TIẾNG ANH HỌC THUẬT (BẮT BUỘC):",
+      "- Toàn bộ \"passage\", \"content\", \"options\" và cả \"explanation\" đều viết 100% bằng Tiếng Anh học thuật rõ ràng, súc tích (không trộn tiếng Việt).",
+    ];
+  }
+  return [
+    "NGÔN NGỮ BỘ ĐỀ — TIẾNG ANH HỌC THUẬT (ENGLISH-MEDIUM INSTRUCTION, BẮT BUỘC):",
+    "- Viết TOÀN BỘ nội dung câu dẫn (\"content\"), các phương án trả lời (\"options\"), đoạn văn/tình huống (\"passage\" nếu có) và các mệnh đề Đúng/Sai bằng Tiếng Anh học thuật chuẩn chuyên ngành của học phần này.",
+    "- Dùng đúng thuật ngữ chuyên môn tiếng Anh (VD: danh pháp IUPAC quốc tế cho Hóa học, thuật ngữ Toán học/Thống kê/Triết học/Tâm lí học chuẩn giáo trình tiếng Anh); TUYỆT ĐỐI KHÔNG dịch word-by-word gượng gạo từ tiếng Việt.",
+    `- Trường "explanation": viết ngắn gọn, rõ ràng, súc tích bằng Tiếng Anh học thuật (vẫn giữ nguyên cấu trúc JSON, quy tắc chống nhiễu và công thức LaTeX/KaTeX như $${bs}ce{...}$ hoặc $...$).`,
+  ];
+}
+
 function buildPurposePromptSection(purpose: string): string[] {
   if (purpose === "learn_new") {
     return [
@@ -656,6 +672,7 @@ Deno.serve(async (req: Request) => {
     const difficulty = String(body.difficulty || "mixed");
     const rawPurpose = String(body.purpose || "exam");
     const purpose = rawPurpose === "learn_new" || rawPurpose === "review" ? rawPurpose : "exam";
+    const language = body.language === "en" ? "en" : "vi";
     const rawFocus = String(body.englishFocus || "mixed_pet");
     const englishFocus: EnglishFocus =
       rawFocus === "pet_part1" ||
@@ -926,6 +943,7 @@ Deno.serve(async (req: Request) => {
             topic ? `Chủ đề trọng tâm: ${topic}.` : "",
             buildDifficultyPromptLine(difficulty, effectiveCount, body.customDifficultyRatios),
             ...buildPurposePromptSection(purpose),
+            ...buildLanguagePromptSection(language, profile, bs),
             hasSource
               ? "BÁM SÁT TÀI LIỆU (BẮT BUỘC): Bám sát nội dung trong tệp đính kèm/văn bản được cung cấp; chỉ khai thác kiến thức cốt lõi, khái niệm, quy luật, nguyên tắc, định lý, phương pháp, kĩ năng và vận dụng tình huống (không bịa kiến thức ngoài luồng). CẤM TUYỆT ĐỐI hỏi các chi tiết thống kê/khảo sát thực nghiệm minh họa vụn vặt trong giáo trình (như cỡ mẫu khảo sát \"615 học sinh tại Hà Nội, Nam Định...\", địa bàn khảo sát hay tỷ lệ % điều tra cục bộ — trừ khi là bài toán/bảng số liệu tính toán thực thụ). CẤM dùng cụm tự quy chiếu tài liệu trong câu hỏi như \"được trình bày trong tài liệu\", \"theo bảng/mục trong tài liệu\", \"theo khảo sát nêu trong sách\"; mọi câu hỏi phải đứng độc lập, tự nhiên như đề thi thật."
               : "",

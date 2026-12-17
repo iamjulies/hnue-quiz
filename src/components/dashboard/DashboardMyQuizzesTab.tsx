@@ -470,6 +470,14 @@ export const DashboardMyQuizzesTab: React.FC<DashboardMyQuizzesTabProps> = ({
                       Mã: {q.share_code}
                     </span>
                     <QuizDifficultyBadge difficulty={q.difficulty} compact />
+                    {q.language === 'en' && (
+                      <span
+                        title="Bộ đề Tiếng Anh học thuật"
+                        className="rounded border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[10px] font-bold text-sky-700 dark:border-sky-800/70 dark:bg-sky-950/60 dark:text-sky-300"
+                      >
+                        🇬🇧 EN
+                      </span>
+                    )}
                     <QuizArchivedBadge isArchived={q.is_archived} compact />
                     {isHyped && (
                       <span className="inline-flex items-center gap-0.5 rounded bg-orange-100 px-1.5 py-0.5 text-[10px] font-bold text-orange-700 dark:bg-orange-950/70 dark:text-orange-300 love:bg-pink-100 love:text-pink-700">
@@ -625,6 +633,14 @@ export const DashboardMyQuizzesTab: React.FC<DashboardMyQuizzesTabProps> = ({
                           {q.share_code}
                         </span>
                         <QuizDifficultyBadge difficulty={q.difficulty} compact />
+                        {q.language === 'en' && (
+                          <span
+                            title="Bộ đề Tiếng Anh học thuật"
+                            className="rounded border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[10px] font-bold text-sky-700 dark:border-sky-800/70 dark:bg-sky-950/60 dark:text-sky-300"
+                          >
+                            🇬🇧 EN
+                          </span>
+                        )}
                         {isHyped && (
                           <span className="rounded bg-orange-100 px-1.5 py-0.5 text-[10px] font-bold text-orange-700 dark:bg-orange-950/70 dark:text-orange-300 love:bg-pink-100 love:text-pink-700">
                             🔥 Tâm đắc

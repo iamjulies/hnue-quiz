@@ -1,4 +1,4 @@
-import type { Difficulty, QuizFormat } from '../../types/database';
+import type { Difficulty, QuizFormat, QuizLanguage } from '../../types/database';
 
 export interface AttachedBinaryFile {
   name?: string;
@@ -179,6 +179,7 @@ export interface GenerateQuizParams {
   difficulty: PromptDifficulty;
   customDifficultyRatios?: DifficultyRatios;
   purpose?: QuizPurpose;
+  language?: QuizLanguage;
 }
 
 export interface GenerateStudyNoteParams {

@@ -2,7 +2,7 @@ import {
   getTrueFalseSubLabel,
   isEducationPsychCourseContext,
 } from '../scoring';
-import type { QuizFormat } from '../../types/database';
+import type { QuizFormat, QuizLanguage } from '../../types/database';
 import {
   buildDifficultyPromptLine,
   detectPromptProfile,
@@ -412,6 +412,22 @@ function getShortAnswerGdptRules(isMatrixCourse: boolean): string[] {
   ];
 }
 
+function buildLanguagePromptSection(language?: QuizLanguage, profile?: PromptProfile): string[] {
+  if (language !== 'en') return [];
+  if (profile === 'english') {
+    return [
+      'NGÔN NGỮ BỘ ĐỀ — TIẾNG ANH HỌC THUẬT (BẮT BUỘC):',
+      '- Toàn bộ "passage", "content", "options" và cả "explanation" đều viết 100% bằng Tiếng Anh học thuật rõ ràng, súc tích (không trộn tiếng Việt).',
+    ];
+  }
+  return [
+    'NGÔN NGỮ BỘ ĐỀ — TIẾNG ANH HỌC THUẬT (ENGLISH-MEDIUM INSTRUCTION, BẮT BUỘC):',
+    '- Viết TOÀN BỘ nội dung câu dẫn ("content"), các phương án trả lời ("options"), đoạn văn/tình huống ("passage" nếu có) và các mệnh đề Đúng/Sai bằng Tiếng Anh học thuật chuẩn chuyên ngành của học phần này.',
+    '- Dùng đúng thuật ngữ chuyên môn tiếng Anh (VD: danh pháp IUPAC quốc tế cho Hóa học, thuật ngữ Toán học/Thống kê/Triết học/Tâm lí học chuẩn giáo trình tiếng Anh); TUYỆT ĐỐI KHÔNG dịch word-by-word gượng gạo từ tiếng Việt.',
+    '- Trường "explanation": viết ngắn gọn, rõ ràng, súc tích bằng Tiếng Anh học thuật (vẫn giữ nguyên cấu trúc JSON, quy tắc chống nhiễu và công thức LaTeX/KaTeX như $\\ce{...}$ hoặc $...$).',
+  ];
+}
+
 function buildPurposePromptSection(purpose?: QuizPurpose): string[] {
   if (purpose === 'learn_new') {
     return [
@@ -594,6 +610,7 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
     params.topic ? `Chủ đề trọng tâm: ${params.topic}.` : '',
     buildDifficultyPromptLine(params.difficulty, effectiveCount, params.customDifficultyRatios),
     ...buildPurposePromptSection(params.purpose),
+    ...buildLanguagePromptSection(params.language, profile),
     hasSourceMaterial
       ? 'BÁM SÁT TÀI LIỆU (BẮT BUỘC): Bám sát nội dung trong tệp đính kèm/văn bản được cung cấp; chỉ khai thác kiến thức cốt lõi, khái niệm, quy luật, nguyên tắc, định lý, phương pháp, kĩ năng và vận dụng tình huống (không bịa kiến thức ngoài luồng). CẤM TUYỆT ĐỐI hỏi các chi tiết thống kê/khảo sát thực nghiệm minh họa vụn vặt trong giáo trình (như cỡ mẫu khảo sát "615 học sinh tại Hà Nội, Nam Định...", địa bàn khảo sát hay tỷ lệ % điều tra cục bộ — trừ khi là bài toán/bảng số liệu tính toán thực thụ). CẤM dùng cụm tự quy chiếu tài liệu trong câu hỏi như "được trình bày trong tài liệu", "theo bảng/mục trong tài liệu", "theo khảo sát nêu trong sách"; mọi câu hỏi phải đứng độc lập, tự nhiên như đề thi thật.'
       : '',
@@ -631,24 +648,34 @@ export function buildCopyPastePrompt(params: GenerateQuizParams): string {
           ? ''
           : '- Nếu có công thức dùng LaTeX, BẮT BUỘC dùng dấu gạch chéo kép \\\\ trong chuỗi JSON (VD: "\\\\frac{a}{b}", "\\\\sigma^2") để tránh lỗi escape.';
 
+  const isEnglishOutput = params.language === 'en' || profile === 'english';
+
   const contentSample =
     profile === 'chemistry'
-      ? 'Nội dung câu hỏi (dùng $\\\\ce{...}$ và LaTeX $...$ với dấu gạch chéo kép)'
+      ? isEnglishOutput
+        ? 'Question stem in academic English (use $\\\\ce{...}$ and LaTeX $...$ with double backslashes)'
+        : 'Nội dung câu hỏi (dùng $\\\\ce{...}$ và LaTeX $...$ với dấu gạch chéo kép)'
       : profile === 'math_it'
-        ? 'Nội dung câu hỏi Toán/Tin (LaTeX dùng dấu gạch chéo kép \\\\)'
+        ? isEnglishOutput
+          ? 'Math/Statistics question stem in academic English (LaTeX with double backslashes \\\\)'
+          : 'Nội dung câu hỏi Toán/Tin (LaTeX dùng dấu gạch chéo kép \\\\)'
         : profile === 'english'
           ? 'What does the writer say about...? (or Question (1): Choose the word that best fits blank (1).)'
-          : 'Nội dung câu hỏi chuẩn học phần';
+          : isEnglishOutput
+            ? 'Question stem in standard academic English for this course'
+            : 'Nội dung câu hỏi chuẩn học phần';
 
   const optionsSample =
-    profile === 'english'
+    isEnglishOutput
       ? '["Option A", "Option B", "Option C", "Option D"]'
       : '["Phương án A", "Phương án B", "Phương án C", "Phương án D"]';
 
   const explanationSample =
-    profile === 'english'
-      ? 'Giải thích ngắn gọn bằng tiếng Việt (cấu trúc ngữ pháp, collocation hoặc dẫn chứng trong đoạn văn)'
-      : 'Giải thích chi tiết đáp án đúng bằng tiếng Việt';
+    params.language === 'en'
+      ? 'Concise, clear academic English explanation for the correct answer'
+      : profile === 'english'
+        ? 'Giải thích ngắn gọn bằng tiếng Việt (cấu trúc ngữ pháp, collocation hoặc dẫn chứng trong đoạn văn)'
+        : 'Giải thích chi tiết đáp án đúng bằng tiếng Việt';
 
   const isEducationPsych = isEducationPsychCourseContext({
     courseName: params.courseName,

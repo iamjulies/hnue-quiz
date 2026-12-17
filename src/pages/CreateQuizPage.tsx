@@ -75,6 +75,7 @@ import type {
   QuestionReport,
   QuestionType,
   QuizFormat,
+  QuizLanguage,
   TrueFalseBooleanTuple,
   Visibility,
 } from '../types/database';
@@ -275,6 +276,7 @@ export const CreateQuizPage: React.FC = () => {
   const [quizDifficulty, setQuizDifficulty] = useState<Difficulty>(initialPrefs.quizDifficulty);
   const [isQuizDifficultyManualOverride, setIsQuizDifficultyManualOverride] = useState(false);
   const [quizPurpose, setQuizPurpose] = useState<QuizPurpose>('exam');
+  const [quizLanguage, setQuizLanguage] = useState<QuizLanguage>('vi');
   const [isArchived, setIsArchived] = useState(false);
   const [sourceText, setSourceText] = useState(initialDraft.sourceText);
   const [uploadedFiles, setUploadedFiles] = useState<UploadedFileItem[]>([]);
@@ -652,6 +654,7 @@ export const CreateQuizPage: React.FC = () => {
         setQuizDifficulty(normalizeQuizDifficulty(q.difficulty));
         setIsQuizDifficultyManualOverride(true);
         setIsArchived(Boolean(q.is_archived));
+        setQuizLanguage(q.language === 'en' ? 'en' : 'vi');
         setTimeLimit(q.time_limit_minutes);
         setShuffleQuestions(q.shuffle_questions);
         setShuffleOptions(q.shuffle_options);
@@ -903,6 +906,7 @@ export const CreateQuizPage: React.FC = () => {
         difficulty,
         customDifficultyRatios: difficulty === 'custom' ? customDifficultyRatios : undefined,
         purpose: quizPurpose,
+        language: quizLanguage,
       });
 
       setQuestions((prev) => [...prev, ...generated]);
@@ -1000,6 +1004,7 @@ export const CreateQuizPage: React.FC = () => {
     difficulty,
     customDifficultyRatios: difficulty === 'custom' ? customDifficultyRatios : undefined,
     purpose: quizPurpose,
+    language: quizLanguage,
   });
 
   const handleCopyPrompt = () => {
@@ -1510,6 +1515,7 @@ export const CreateQuizPage: React.FC = () => {
             description: cleanDescription,
             visibility: effectiveVisibility,
             difficulty: quizDifficulty,
+            language: quizLanguage,
             is_archived: isArchived,
             time_limit_minutes: timeLimit,
             shuffle_questions: shuffleQuestions,
@@ -1535,6 +1541,7 @@ export const CreateQuizPage: React.FC = () => {
             author_id: user.id,
             visibility: effectiveVisibility,
             difficulty: quizDifficulty,
+            language: quizLanguage,
             is_archived: isArchived,
             share_code: makeShareCode(),
             time_limit_minutes: timeLimit,
@@ -2062,6 +2069,43 @@ export const CreateQuizPage: React.FC = () => {
             </div>
           </div>
 
+          <div className="mt-3 flex flex-col gap-2 border-t border-slate-100 pt-3 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                Ngôn ngữ bộ đề:
+              </span>
+              <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                (Hỗ trợ lớp chuyên ngành hệ CLC / Tiếng Anh)
+              </span>
+            </div>
+            <div className="grid w-full grid-cols-2 gap-2 sm:w-auto sm:min-w-[260px]">
+              {(
+                [
+                  { value: 'vi' as const, label: '🇻🇳 Tiếng Việt' },
+                  { value: 'en' as const, label: '🇬🇧 Tiếng Anh' },
+                ] as const
+              ).map((opt) => {
+                const active = quizLanguage === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => setQuizLanguage(opt.value)}
+                    className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                      active
+                        ? opt.value === 'en'
+                          ? 'border-sky-500 bg-sky-600 text-white shadow-xs'
+                          : 'border-indigo-500 bg-indigo-600 text-white shadow-xs love:border-pink-500 love:bg-pink-500'
+                        : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           <div className="mt-3 border-t border-slate-100 pt-3 dark:border-slate-800">
             <button
               type="button"
@@ -2289,6 +2333,7 @@ export const CreateQuizPage: React.FC = () => {
           setQuizDifficulty={setQuizDifficulty}
           purpose={quizPurpose}
           setPurpose={setQuizPurpose}
+          language={quizLanguage}
           uploadedFiles={uploadedFiles}
           totalUploadedSize={totalUploadedSize}
           totalBinarySize={totalBinarySize}

@@ -30,7 +30,7 @@ import {
   QuizDifficultyBadge,
   inferQuizDifficultyFromPromptMatrix,
 } from '../QuizDifficultyBadge';
-import type { Difficulty, QuizFormat } from '../../types/database';
+import type { Difficulty, QuizFormat, QuizLanguage } from '../../types/database';
 import {
   formatBytes,
   MAX_FILES,
@@ -76,6 +76,7 @@ interface AiGeneratorPanelProps {
   setQuizDifficulty: (val: Difficulty) => void;
   purpose: QuizPurpose;
   setPurpose: (val: QuizPurpose) => void;
+  language?: QuizLanguage;
   uploadedFiles: UploadedFileItem[];
   totalUploadedSize: number;
   totalBinarySize: number;
@@ -136,6 +137,7 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
   setQuizDifficulty,
   purpose,
   setPurpose,
+  language = 'vi',
   uploadedFiles,
   totalUploadedSize,
   totalBinarySize,
@@ -435,9 +437,16 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
 
           <div className="space-y-2 rounded-2xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-950/50 love:border-pink-200 love:bg-pink-50/40">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
-                Mục đích bộ đề
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
+                  Mục đích bộ đề
+                </span>
+                {language === 'en' && (
+                  <span className="rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10px] font-bold text-sky-700 dark:border-sky-800 dark:bg-sky-950/60 dark:text-sky-300">
+                    🇬🇧 Đang soạn bằng Tiếng Anh học thuật
+                  </span>
+                )}
+              </div>
               <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
                 {QUIZ_PURPOSE_OPTIONS.find((opt) => opt.value === purpose)?.hint}
               </span>

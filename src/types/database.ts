@@ -1,5 +1,6 @@
 export type Visibility = 'public' | 'unlisted' | 'private';
 export type Difficulty = 'easy' | 'medium' | 'hard';
+export type QuizLanguage = 'vi' | 'en';
 export type QuizMode = 'exam' | 'study' | 'mistakes';
 export type SourceType = 'ai' | 'prompt' | 'manual' | 'official';
 export type QuestionType = 'mcq' | 'true_false' | 'short_answer';
@@ -82,6 +83,7 @@ export interface Quiz {
   shuffle_options: boolean;
   source_type: SourceType;
   difficulty?: Difficulty;
+  language?: QuizLanguage;
   is_official: boolean;
   is_archived?: boolean;
   is_author_featured?: boolean;

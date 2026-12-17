@@ -185,6 +185,14 @@ export const QuizIntroView: React.FC<QuizIntroViewProps> = ({
                 Mã chia sẻ: {quiz.share_code}
               </span>
               <QuizDifficultyBadge difficulty={quiz.difficulty} />
+              {quiz.language === 'en' && (
+                <span
+                  title="Bộ đề Tiếng Anh học thuật (hệ CLC / EMI)"
+                  className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-xs font-bold text-sky-700 dark:border-sky-800/70 dark:bg-sky-950/60 dark:text-sky-300"
+                >
+                  🇬🇧 EN • Tiếng Anh
+                </span>
+              )}
               <QuizArchivedBadge isArchived={quiz.is_archived} />
             </div>
             <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white sm:text-3xl">
