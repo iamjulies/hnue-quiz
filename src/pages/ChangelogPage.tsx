@@ -26,6 +26,19 @@ const TAG_STYLE: Record<ChangelogTag, string> = {
 
 const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
+    date: '17/12/2026',
+    entries: [
+      {
+        tag: 'Tính năng mới',
+        text: 'Ra mắt Bảng Vàng Tiếp Sức trên Bảng xếp hạng & xác nhận Mời gói mì tự động qua VietQR / SePay.',
+      },
+      {
+        tag: 'Nâng cấp',
+        text: 'Đồng bộ Gemini API Key cá nhân xuyên thiết bị theo tài khoản & kiểm tra key trực tiếp trong Cài đặt.',
+      },
+    ],
+  },
+  {
     date: '16/12/2026',
     entries: [
       {

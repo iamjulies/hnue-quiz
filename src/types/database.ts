@@ -216,3 +216,34 @@ export interface NotificationItem {
     'id' | 'full_name' | 'avatar_url' | 'last_seen_at' | 'show_active_status'
   > | null;
 }
+
+export type DonationStatus = 'pending' | 'paid';
+export type DonationSource = 'sepay' | 'manual';
+
+export interface Donation {
+  id: string;
+  user_id: string | null;
+  donor_name: string;
+  is_anonymous: boolean;
+  amount: number;
+  package_code: string;
+  transfer_code: string;
+  sepay_tx_id: string | null;
+  status: DonationStatus;
+  source: DonationSource;
+  note: string;
+  created_at: string;
+  paid_at: string | null;
+  profile?: Pick<
+    Profile,
+    | 'id'
+    | 'full_name'
+    | 'student_class'
+    | 'faculty'
+    | 'school'
+    | 'avatar_url'
+    | 'equipped_badge_id'
+    | 'last_seen_at'
+    | 'show_active_status'
+  > | null;
+}

@@ -1,49 +1,81 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Check, Copy, Heart, Loader2, Sparkles, X } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  AlertCircle,
+  ArrowLeft,
+  Check,
+  CheckCircle2,
+  Copy,
+  Heart,
+  Loader2,
+  QrCode,
+  Sparkles,
+  Trophy,
+  X,
+} from 'lucide-react';
 import { useAuth } from '../lib/auth';
+import { launchCelebrationFireworks } from '../lib/celebration';
+import {
+  buildVietQrUrl,
+  DONATE_BANK_CONFIG,
+  DONATE_PACKAGES,
+  formatNoodlePacks,
+  formatVnd,
+  generateTransferCode,
+  MIN_CUSTOM_DONATE_AMOUNT,
+  type DonatePackageCode,
+} from '../lib/donations';
+import { supabase } from '../lib/supabase';
 
 interface DonateModalProps {
   open: boolean;
   onClose: () => void;
 }
 
-const BANK_CODE = 'MB';
-const BANK_DISPLAY_NAME = 'MB Bank (Ngân hàng Quân đội)';
-const ACCOUNT_NUMBER = '0916541813';
-const ACCOUNT_NAME = 'NONG DUC HAO';
+type ModalStep = 'form' | 'qr' | 'thank_you';
 
-type TierId = '10k' | '20k' | '50k' | 'custom';
-
-const DONATE_TIERS: Array<{
-  id: TierId;
-  amount: number | null;
-  label: string;
-  subtitle: string;
-}> = [
-  { id: '10k', amount: 10000, label: '10.000đ', subtitle: '🍜 Mì trẻ em' },
-  { id: '20k', amount: 20000, label: '20.000đ', subtitle: '🥢 Mì Omachi' },
-  { id: '50k', amount: 50000, label: '50.000đ', subtitle: '🔥 Mì cay Tomyum' },
-  { id: 'custom', amount: null, label: 'Tùy tâm', subtitle: '💝 Tùy ý bạn' },
-];
-
-function removeVietnameseAccents(input: string): string {
-  return input
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/đ/g, 'd')
-    .replace(/Đ/g, 'D')
-    .replace(/[^a-zA-Z0-9\s]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
+interface PendingDonationOrder {
+  id: string;
+  transferCode: string;
+  amount: number;
+  packageCode: DonatePackageCode;
+  donorName: string;
+  isAnonymous: boolean;
+  note: string;
 }
 
 export const DonateModal: React.FC<DonateModalProps> = ({ open, onClose }) => {
   const { user, profile } = useAuth();
-  const [selectedTier, setSelectedTier] = useState<TierId>('20k');
+  const [step, setStep] = useState<ModalStep>('form');
+  const [selectedPkg, setSelectedPkg] = useState<DonatePackageCode>('mi_omachi');
   const [customAmountText, setCustomAmountText] = useState('');
-  const [copiedStk, setCopiedStk] = useState(false);
-  const [qrLoading, setQrLoading] = useState(true);
+  const [donorName, setDonorName] = useState('');
+  const [note, setNote] = useState('');
+  const [isAnonymous, setIsAnonymous] = useState(false);
 
+  const [creating, setCreating] = useState(false);
+  const [formError, setFormError] = useState('');
+  const [pendingOrder, setPendingOrder] = useState<PendingDonationOrder | null>(null);
+  const [paidAmount, setPaidAmount] = useState<number>(0);
+
+  const [copiedField, setCopiedField] = useState<'stk' | 'code' | null>(null);
+  const [qrLoading, setQrLoading] = useState(true);
+  const fireworksFiredRef = useRef(false);
+
+  // Reset modal state cleanly when opened
+  useEffect(() => {
+    if (!open) return;
+    setStep('form');
+    setFormError('');
+    setPendingOrder(null);
+    setPaidAmount(0);
+    setCreating(false);
+    setCopiedField(null);
+    fireworksFiredRef.current = false;
+    setDonorName(profile?.full_name?.trim() || '');
+  }, [open, profile?.full_name]);
+
+  // Body scroll lock & Escape handler
   useEffect(() => {
     if (!open) return;
     const prevOverflow = document.body.style.overflow;
@@ -60,45 +92,171 @@ export const DonateModal: React.FC<DonateModalProps> = ({ open, onClose }) => {
     };
   }, [open, onClose]);
 
-  const addInfo = useMemo(() => {
-    if (user && profile?.full_name?.trim()) {
-      const cleanName = removeVietnameseAccents(profile.full_name);
-      if (cleanName) return `${cleanName} ung ho HNUE Quiz`;
-    }
-    return 'Ai do da ung ho HNUE Quiz';
-  }, [profile?.full_name, user]);
-
   const effectiveAmount = useMemo(() => {
-    if (selectedTier !== 'custom') {
-      return DONATE_TIERS.find((t) => t.id === selectedTier)?.amount ?? 20000;
+    if (selectedPkg !== 'custom') {
+      return DONATE_PACKAGES.find((p) => p.code === selectedPkg)?.amount ?? 20000;
     }
     const parsed = Number(customAmountText.replace(/\D/g, ''));
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
-  }, [customAmountText, selectedTier]);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+  }, [customAmountText, selectedPkg]);
 
   const qrUrl = useMemo(() => {
-    const params = new URLSearchParams();
-    if (effectiveAmount && effectiveAmount > 0) {
-      params.set('amount', String(effectiveAmount));
-    }
-    params.set('addInfo', addInfo);
-    params.set('accountName', ACCOUNT_NAME);
-    return `https://img.vietqr.io/image/${BANK_CODE}-${ACCOUNT_NUMBER}-compact2.png?${params.toString()}`;
-  }, [addInfo, effectiveAmount]);
+    if (!pendingOrder) return '';
+    return buildVietQrUrl(pendingOrder.amount, pendingOrder.transferCode);
+  }, [pendingOrder]);
 
   useEffect(() => {
-    if (open) setQrLoading(true);
-  }, [open, qrUrl]);
+    if (step === 'qr' && qrUrl) {
+      setQrLoading(true);
+    }
+  }, [step, qrUrl]);
+
+  // Realtime + 4.5s polling fallback while waiting on QR step
+  useEffect(() => {
+    if (!open || step !== 'qr' || !pendingOrder) return;
+
+    let active = true;
+    const markPaid = (confirmedAmount?: number) => {
+      if (!active) return;
+      setPaidAmount(confirmedAmount && confirmedAmount > 0 ? confirmedAmount : pendingOrder.amount);
+      setStep('thank_you');
+    };
+
+    const channel = supabase
+      .channel(`donation-watch-${pendingOrder.id}`)
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'donations',
+          filter: `id=eq.${pendingOrder.id}`,
+        },
+        (payload) => {
+          const row = payload.new as { status?: string; amount?: number } | null;
+          if (row?.status === 'paid') {
+            markPaid(row.amount);
+          }
+        },
+      )
+      .subscribe();
+
+    const checkPaidStatus = async () => {
+      try {
+        const { data } = await supabase
+          .from('donations')
+          .select('id, status, amount')
+          .eq('id', pendingOrder.id)
+          .eq('status', 'paid')
+          .maybeSingle();
+        if (data && data.status === 'paid') {
+          markPaid(data.amount);
+        }
+      } catch {
+        // ignore transient network errors
+      }
+    };
+
+    const pollTimer = window.setInterval(() => {
+      void checkPaidStatus();
+    }, 4500);
+
+    return () => {
+      active = false;
+      window.clearInterval(pollTimer);
+      void supabase.removeChannel(channel);
+    };
+  }, [open, pendingOrder, step]);
+
+  // Fire celebration fireworks once on thank_you step
+  useEffect(() => {
+    if (!open || step !== 'thank_you' || fireworksFiredRef.current) return;
+    fireworksFiredRef.current = true;
+    const cleanup = launchCelebrationFireworks();
+    return cleanup;
+  }, [open, step]);
 
   if (!open) return null;
 
-  const handleCopyStk = async () => {
+  const handleCopy = async (text: string, field: 'stk' | 'code') => {
     try {
-      await navigator.clipboard.writeText(ACCOUNT_NUMBER);
-      setCopiedStk(true);
-      window.setTimeout(() => setCopiedStk(false), 2000);
+      await navigator.clipboard.writeText(text);
+      setCopiedField(field);
+      window.setTimeout(() => setCopiedField(null), 2000);
     } catch {
       // ignore clipboard errors
+    }
+  };
+
+  const handleCreateQr = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError('');
+
+    if (selectedPkg === 'custom' && effectiveAmount < MIN_CUSTOM_DONATE_AMOUNT) {
+      setFormError(`Số tiền ủng hộ tùy chọn tối thiểu là ${formatVnd(MIN_CUSTOM_DONATE_AMOUNT)}.`);
+      return;
+    }
+    if (effectiveAmount <= 0) {
+      setFormError('Vui lòng chọn gói mì hoặc nhập số tiền hợp lệ.');
+      return;
+    }
+
+    const cleanName = isAnonymous
+      ? 'Bạn ẩn danh'
+      : donorName.trim() || profile?.full_name?.trim() || 'Bạn ẩn danh';
+    const orderId = crypto.randomUUID();
+
+    setCreating(true);
+    try {
+      let createdCode = generateTransferCode();
+      let inserted = false;
+      let lastErrMsg = '';
+
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const { error } = await supabase.from('donations').insert({
+          id: orderId,
+          user_id: user?.id ?? null,
+          donor_name: cleanName,
+          is_anonymous: isAnonymous,
+          amount: effectiveAmount,
+          package_code: selectedPkg,
+          transfer_code: createdCode,
+          status: 'pending',
+          source: 'sepay',
+          note: note.trim(),
+        });
+
+        if (!error) {
+          inserted = true;
+          break;
+        }
+        lastErrMsg = error.message || '';
+        if (error.code === '23505') {
+          createdCode = generateTransferCode();
+          continue;
+        }
+        break;
+      }
+
+      if (!inserted) {
+        setFormError(lastErrMsg || 'Không thể tạo mã QR lúc này. Vui lòng thử lại.');
+        return;
+      }
+
+      setPendingOrder({
+        id: orderId,
+        transferCode: createdCode,
+        amount: effectiveAmount,
+        packageCode: selectedPkg,
+        donorName: cleanName,
+        isAnonymous,
+        note: note.trim(),
+      });
+      setStep('qr');
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Có lỗi xảy ra khi tạo mã QR.');
+    } finally {
+      setCreating(false);
     }
   };
 
@@ -121,7 +279,7 @@ export const DonateModal: React.FC<DonateModalProps> = ({ open, onClose }) => {
                 Mời dev gói mì tiếp sức
               </h2>
               <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 love:text-[#6d4c64]">
-                Ủng hộ tự nguyện qua VietQR
+                Ủng hộ tự nguyện qua VietQR • Tự động vinh danh
               </p>
             </div>
           </div>
@@ -137,124 +295,297 @@ export const DonateModal: React.FC<DonateModalProps> = ({ open, onClose }) => {
 
         {/* Body */}
         <div className="flex-1 space-y-4 overflow-y-auto overscroll-contain p-5">
-          {/* Tier Selector */}
-          <div>
-            <div className="mb-2 flex items-center justify-between text-xs font-bold text-slate-700 dark:text-slate-200">
-              <span>Chọn mức gói mì</span>
-              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-600 dark:text-amber-400 love:text-pink-600">
-                <Sparkles className="h-3 w-3" /> Tùy tâm hoàn toàn
-              </span>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              {DONATE_TIERS.map((tier) => {
-                const active = selectedTier === tier.id;
-                return (
-                  <button
-                    key={tier.id}
-                    type="button"
-                    onClick={() => setSelectedTier(tier.id)}
-                    className={`rounded-2xl border px-3 py-2 text-left transition ${
-                      active
-                        ? 'border-amber-500 bg-amber-50/90 shadow-xs dark:border-amber-500 dark:bg-amber-950/40 love:border-pink-400 love:bg-pink-50'
-                        : 'border-slate-200 bg-slate-50/70 hover:border-amber-300 dark:border-slate-800 dark:bg-slate-950/60 dark:hover:border-slate-700 love:border-pink-100'
-                    }`}
-                  >
-                    <div className="text-xs font-extrabold text-slate-900 dark:text-white">
-                      {tier.label}
-                    </div>
-                    <div className="mt-0.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                      {tier.subtitle}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+          {step === 'form' && (
+            <form onSubmit={handleCreateQr} className="space-y-4">
+              <div>
+                <div className="mb-2 flex items-center justify-between text-xs font-bold text-slate-700 dark:text-slate-200">
+                  <span>Chọn mức gói mì</span>
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-600 dark:text-amber-400 love:text-pink-600">
+                    <Sparkles className="h-3 w-3" /> Tùy tâm hoàn toàn
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {DONATE_PACKAGES.map((pkg) => {
+                    const active = selectedPkg === pkg.code;
+                    return (
+                      <button
+                        key={pkg.code}
+                        type="button"
+                        onClick={() => {
+                          setSelectedPkg(pkg.code);
+                          if (formError) setFormError('');
+                        }}
+                        className={`rounded-2xl border px-3 py-2 text-left transition ${
+                          active
+                            ? 'border-amber-500 bg-amber-50/90 shadow-xs dark:border-amber-500 dark:bg-amber-950/40 love:border-pink-400 love:bg-pink-50'
+                            : 'border-slate-200 bg-slate-50/70 hover:border-amber-300 dark:border-slate-800 dark:bg-slate-950/60 dark:hover:border-slate-700 love:border-pink-100'
+                        }`}
+                      >
+                        <div className="text-xs font-extrabold text-slate-900 dark:text-white">
+                          {pkg.label}
+                        </div>
+                        <div className="mt-0.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                          {pkg.subtitle}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
 
-            {selectedTier === 'custom' && (
-              <div className="mt-2.5">
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  value={customAmountText}
-                  onChange={(e) => setCustomAmountText(e.target.value.replace(/\D/g, ''))}
-                  placeholder="Nhập số tiền VNĐ (để trống nếu muốn tự nhập trên app ngân hàng)"
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-900 outline-none focus:border-amber-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950 love:border-pink-200 love:focus:border-pink-400"
-                />
+                {selectedPkg === 'custom' && (
+                  <div className="mt-2.5">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={customAmountText}
+                      onChange={(e) => {
+                        setCustomAmountText(e.target.value.replace(/\D/g, ''));
+                        if (formError) setFormError('');
+                      }}
+                      placeholder="Nhập số tiền VNĐ (tối thiểu 2.000đ)"
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-900 outline-none focus:border-amber-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950 love:border-pink-200 love:focus:border-pink-400"
+                    />
+                  </div>
+                )}
               </div>
-            )}
-          </div>
 
-          {/* VietQR Image */}
-          <div className="flex flex-col items-center rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs dark:border-slate-800 dark:bg-slate-950/70 love:border-pink-200">
-            <div className="relative flex h-56 w-56 items-center justify-center overflow-hidden rounded-xl bg-white p-1.5">
-              {qrLoading && (
-                <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-slate-50 text-xs text-slate-400">
-                  <Loader2 className="h-5 w-5 animate-spin text-amber-500" />
-                  <span>Đang tạo mã VietQR...</span>
+              <div className="space-y-2.5">
+                {!isAnonymous && (
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">
+                      Tên hiển thị trên Bảng Vàng
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={60}
+                      value={donorName}
+                      onChange={(e) => setDonorName(e.target.value)}
+                      placeholder={
+                        user ? 'Tên của bạn' : 'VD: Minh Anh K76 (để trống = Bạn ẩn danh)'
+                      }
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-900 outline-none focus:border-amber-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950 love:border-pink-200 love:focus:border-pink-400"
+                    />
+                  </div>
+                )}
+
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">
+                    Lời nhắn ngắn (tùy chọn)
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={140}
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                    placeholder="VD: Chúc web ngày càng xịn, cả lớp qua môn!"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 outline-none focus:border-amber-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950 love:border-pink-200 love:focus:border-pink-400"
+                  />
+                </div>
+
+                <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300">
+                  <input
+                    type="checkbox"
+                    checked={isAnonymous}
+                    onChange={(e) => setIsAnonymous(e.target.checked)}
+                    className="h-4 w-4 rounded border-slate-300 text-amber-500 focus:ring-amber-500"
+                  />
+                  <span>Ủng hộ ẩn danh (hiển thị &ldquo;Bạn ẩn danh&rdquo; trên Bảng Vàng)</span>
+                </label>
+              </div>
+
+              {formError && (
+                <div className="flex items-start gap-2 rounded-xl bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
+                  <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <span>{formError}</span>
                 </div>
               )}
-              <img
-                src={qrUrl}
-                alt="Mã QR ủng hộ HNUE Quiz"
-                onLoad={() => setQrLoading(false)}
-                onError={() => setQrLoading(false)}
-                className="h-full w-full object-contain"
-              />
-            </div>
-            <p className="mt-2 text-center text-[11px] font-medium text-slate-500 dark:text-slate-400">
-              Mở app Ngân hàng hoặc Ví điện tử bất kỳ để quét mã
-            </p>
-          </div>
 
-          {/* Bank Details */}
-          <div className="space-y-2 rounded-2xl border border-slate-200/80 bg-slate-50/80 p-3.5 text-xs dark:border-slate-800 dark:bg-slate-950/60 love:border-pink-100 love:bg-pink-50/40">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-slate-500 dark:text-slate-400">Ngân hàng</span>
-              <span className="font-bold text-slate-900 dark:text-white">{BANK_DISPLAY_NAME}</span>
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-slate-500 dark:text-slate-400">Số tài khoản</span>
-              <div className="flex items-center gap-1.5">
-                <span className="font-mono font-extrabold text-indigo-600 dark:text-indigo-400 love:text-pink-600">
-                  {ACCOUNT_NUMBER}
+              <button
+                type="submit"
+                disabled={creating}
+                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 px-4 py-2.5 text-sm font-extrabold text-white shadow-md shadow-amber-500/20 transition hover:from-amber-600 hover:to-orange-600 disabled:opacity-60 love:from-pink-500 love:to-rose-500 love:shadow-pink-500/20"
+              >
+                {creating ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <span>Đang tạo mã QR...</span>
+                  </>
+                ) : (
+                  <>
+                    <QrCode className="h-4 w-4" />
+                    <span>
+                      Tạo mã QR ({effectiveAmount > 0 ? formatVnd(effectiveAmount) : 'Tùy tâm'})
+                    </span>
+                  </>
+                )}
+              </button>
+
+              <div className="flex items-center justify-between border-t border-slate-100 pt-3 text-[11px] dark:border-slate-800">
+                <span className="inline-flex items-center gap-1 text-slate-500 dark:text-slate-400">
+                  <Heart className="h-3 w-3 text-rose-500" /> Tự nguyện 100%, không khóa tính năng
                 </span>
+                <Link
+                  to="/leaderboard?tab=donations"
+                  onClick={onClose}
+                  className="inline-flex items-center gap-1 font-bold text-amber-600 hover:underline dark:text-amber-400 love:text-pink-600"
+                >
+                  <Trophy className="h-3 w-3" /> Bảng Vàng →
+                </Link>
+              </div>
+            </form>
+          )}
+
+          {step === 'qr' && pendingOrder && (
+            <div className="space-y-3.5">
+              <div className="flex items-center justify-between">
                 <button
                   type="button"
-                  onClick={() => void handleCopyStk()}
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-bold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                  onClick={() => setStep('form')}
+                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
                 >
-                  {copiedStk ? (
-                    <>
-                      <Check className="h-3 w-3 text-emerald-600" /> Đã chép
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="h-3 w-3" /> Sao chép STK
-                    </>
+                  <ArrowLeft className="h-3.5 w-3.5" /> Đổi mức khác
+                </button>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-700 dark:bg-amber-950/50 dark:text-amber-300">
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                  Đang chờ xác nhận tự động
+                </span>
+              </div>
+
+              {/* VietQR Image */}
+              <div className="flex flex-col items-center rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs dark:border-slate-800 dark:bg-slate-950/70 love:border-pink-200">
+                <div className="relative flex h-56 w-56 items-center justify-center overflow-hidden rounded-xl bg-white p-1.5">
+                  {qrLoading && (
+                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-slate-50 text-xs text-slate-400">
+                      <Loader2 className="h-5 w-5 animate-spin text-amber-500" />
+                      <span>Đang tải mã VietQR...</span>
+                    </div>
                   )}
+                  <img
+                    src={qrUrl}
+                    alt="Mã QR ủng hộ HNUE Quiz"
+                    onLoad={() => setQrLoading(false)}
+                    onError={() => setQrLoading(false)}
+                    className="h-full w-full object-contain"
+                  />
+                </div>
+                <p className="mt-2 text-center text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                  Quét mã bằng app Ngân hàng bất kỳ • Giữ nguyên mã nội dung{' '}
+                  <strong className="font-mono text-indigo-600 dark:text-indigo-400">
+                    {pendingOrder.transferCode}
+                  </strong>
+                </p>
+              </div>
+
+              {/* Bank Details */}
+              <div className="space-y-2 rounded-2xl border border-slate-200/80 bg-slate-50/80 p-3.5 text-xs dark:border-slate-800 dark:bg-slate-950/60 love:border-pink-100 love:bg-pink-50/40">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-slate-500 dark:text-slate-400">Ngân hàng</span>
+                  <span className="font-bold text-slate-900 dark:text-white">
+                    {DONATE_BANK_CONFIG.bankDisplayName}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-slate-500 dark:text-slate-400">Số tài khoản</span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-mono font-extrabold text-indigo-600 dark:text-indigo-400 love:text-pink-600">
+                      {DONATE_BANK_CONFIG.accountNumber}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopy(DONATE_BANK_CONFIG.accountNumber, 'stk')}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-bold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                    >
+                      {copiedField === 'stk' ? (
+                        <>
+                          <Check className="h-3 w-3 text-emerald-600" /> Đã chép
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3 w-3" /> Chép STK
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-slate-500 dark:text-slate-400">Số tiền</span>
+                  <span className="font-extrabold text-amber-600 dark:text-amber-400">
+                    {formatVnd(pendingOrder.amount)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2 border-t border-slate-200/70 pt-2 dark:border-slate-800">
+                  <span className="shrink-0 text-slate-500 dark:text-slate-400">Nội dung CK</span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="rounded-md bg-indigo-50 px-2 py-0.5 font-mono text-xs font-extrabold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+                      {pendingOrder.transferCode}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopy(pendingOrder.transferCode, 'code')}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-bold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                    >
+                      {copiedField === 'code' ? (
+                        <>
+                          <Check className="h-3 w-3 text-emerald-600" /> Đã chép
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3 w-3" /> Chép mã
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {step === 'thank_you' && pendingOrder && (
+            <div className="space-y-4 py-3 text-center">
+              <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-3xl shadow-inner dark:bg-emerald-950/60">
+                🎉
+              </div>
+              <div>
+                <div className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-3 py-1 text-xs font-extrabold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+                  <CheckCircle2 className="h-3.5 w-3.5" /> Đã nhận tiếp sức thành công!
+                </div>
+                <h3 className="mt-2.5 text-lg font-black text-slate-900 dark:text-white">
+                  Cảm ơn {pendingOrder.isAnonymous ? 'bạn ẩn danh' : pendingOrder.donorName}!
+                </h3>
+                <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                  Hệ thống đã ghi nhận{' '}
+                  <strong className="text-amber-600 dark:text-amber-400">
+                    {formatVnd(paidAmount || pendingOrder.amount)}
+                  </strong>{' '}
+                  ({formatNoodlePacks(paidAmount || pendingOrder.amount)}) từ bạn vào{' '}
+                  <strong>Bảng Vàng Tiếp Sức</strong>.
+                </p>
+              </div>
+
+              {pendingOrder.note && (
+                <div className="rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs italic text-slate-600 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300">
+                  &ldquo;{pendingOrder.note}&rdquo;
+                </div>
+              )}
+
+              <div className="flex flex-col gap-2 pt-2 sm:flex-row">
+                <Link
+                  to="/leaderboard?tab=donations"
+                  onClick={onClose}
+                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-2xl bg-indigo-600 px-4 py-2.5 text-xs font-extrabold text-white shadow-sm transition hover:bg-indigo-700 love:bg-pink-500 love:hover:bg-pink-600"
+                >
+                  <Trophy className="h-4 w-4" /> Xem Bảng Vàng Tiếp Sức
+                </Link>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="rounded-2xl border border-slate-300 px-4 py-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                >
+                  Đóng
                 </button>
               </div>
             </div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-slate-500 dark:text-slate-400">Chủ tài khoản</span>
-              <span className="font-bold text-slate-900 dark:text-white">{ACCOUNT_NAME}</span>
-            </div>
-            <div className="flex items-start justify-between gap-2 border-t border-slate-200/70 pt-2 dark:border-slate-800">
-              <span className="shrink-0 text-slate-500 dark:text-slate-400">Nội dung CK</span>
-              <span className="text-right font-mono text-[11px] font-bold text-slate-800 dark:text-slate-200">
-                {addInfo}
-              </span>
-            </div>
-          </div>
-
-          {/* Commitment note */}
-          <div className="flex items-start gap-2 rounded-2xl border border-emerald-200/70 bg-emerald-50/70 px-3.5 py-2.5 text-[11px] leading-relaxed text-emerald-900 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-200 love:border-pink-200 love:bg-pink-50/60 love:text-[#3b1d36]">
-            <Heart className="mt-0.5 h-3.5 w-3.5 shrink-0 fill-rose-500 text-rose-500" />
-            <span>
-              100% tính năng ôn thi tại HNUE Quiz luôn miễn phí. Gói mì của bạn giúp duy trì tên
-              miền và tiếp sức cho dev sinh viên HNUE.
-            </span>
-          </div>
+          )}
         </div>
       </div>
     </div>

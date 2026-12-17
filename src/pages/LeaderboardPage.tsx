@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   Award,
   BookOpen,
@@ -29,6 +29,7 @@ import { LeaderboardPodium } from '../components/LeaderboardPodium';
 import { EquippedBadgePill } from '../components/EquippedBadgePill';
 import { RankDeltaBadge } from '../components/RankDeltaBadge';
 import { SearchableCombobox } from '../components/SearchableCombobox';
+import { DonationsLeaderboardTab } from '../components/DonationsLeaderboardTab';
 import {
   computeLeaderboardRewards,
   computeRankDeltaMap,
@@ -294,7 +295,16 @@ export const LeaderboardPage: React.FC = () => {
   const initialCoursesCache = getCached<Course[]>(COURSES_CACHE_KEY);
   const initialDataCache = getCached<LeaderboardPayload>(LEADERBOARD_CACHE_KEY);
 
-  const [tab, setTab] = useState<'global' | 'course' | 'creators'>('global');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [tab, setTab] = useState<'global' | 'course' | 'creators' | 'donations'>(() =>
+    searchParams.get('tab') === 'donations' ? 'donations' : 'global',
+  );
+
+  useEffect(() => {
+    if (searchParams.get('tab') === 'donations') {
+      setTab('donations');
+    }
+  }, [searchParams]);
   const [timeframe, setTimeframe] = useState<'all' | 'week' | 'month'>('all');
   const [friendsOnly, setFriendsOnly] = useState(false);
   const [followingIds, setFollowingIds] = useState<Set<string>>(new Set());
@@ -827,7 +837,10 @@ export const LeaderboardPage: React.FC = () => {
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            onClick={() => setTab('global')}
+            onClick={() => {
+              setTab('global');
+              if (searchParams.get('tab')) setSearchParams({});
+            }}
             className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
               tab === 'global'
                 ? 'bg-indigo-600 text-white shadow-sm'
@@ -838,7 +851,10 @@ export const LeaderboardPage: React.FC = () => {
           </button>
           <button
             type="button"
-            onClick={() => setTab('course')}
+            onClick={() => {
+              setTab('course');
+              if (searchParams.get('tab')) setSearchParams({});
+            }}
             className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
               tab === 'course'
                 ? 'bg-indigo-600 text-white shadow-sm'
@@ -849,7 +865,10 @@ export const LeaderboardPage: React.FC = () => {
           </button>
           <button
             type="button"
-            onClick={() => setTab('creators')}
+            onClick={() => {
+              setTab('creators');
+              if (searchParams.get('tab')) setSearchParams({});
+            }}
             className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
               tab === 'creators'
                 ? 'bg-indigo-600 text-white shadow-sm'
@@ -858,9 +877,24 @@ export const LeaderboardPage: React.FC = () => {
           >
             <PenLine className="h-4 w-4" /> Top Người soạn đề
           </button>
+          <button
+            type="button"
+            onClick={() => {
+              setTab('donations');
+              setSearchParams({ tab: 'donations' });
+            }}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
+              tab === 'donations'
+                ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-sm love:from-pink-500 love:to-rose-500'
+                : 'border border-amber-200/80 bg-amber-50/70 text-amber-800 hover:bg-amber-100/70 dark:border-amber-800/50 dark:bg-amber-950/30 dark:text-amber-300 dark:hover:bg-amber-950/50 love:border-pink-200 love:bg-pink-50/70 love:text-pink-700'
+            }`}
+          >
+            <span>🍜</span> Bảng Vàng Tiếp Sức
+          </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        {tab !== 'donations' && (
+          <div className="flex flex-wrap items-center gap-2">
           {tab !== 'creators' && (
             <div className="inline-flex items-center overflow-hidden rounded-xl border border-slate-200 bg-white p-0.5 text-xs font-bold dark:border-slate-800 dark:bg-slate-900">
               <Calendar className="mr-1 ml-2 h-3.5 w-3.5 text-slate-400" />
@@ -910,6 +944,7 @@ export const LeaderboardPage: React.FC = () => {
               : `${activeTotalCount} thành viên đã tham gia`}
           </span>
         </div>
+        )}
       </div>
 
       {/* Course Selector for Tab 2 */}
@@ -1054,8 +1089,10 @@ export const LeaderboardPage: React.FC = () => {
         </div>
       )}
 
+      {tab === 'donations' && <DonationsLeaderboardTab />}
+
       {/* Self Rank Highlight */}
-      {user && !loading && (
+      {tab !== 'donations' && user && !loading && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200 bg-indigo-50/70 px-5 py-3.5 dark:border-indigo-900/60 dark:bg-indigo-950/30">
           {tab === 'creators' ? (
             myCreatorEntry ? (
@@ -1162,7 +1199,7 @@ export const LeaderboardPage: React.FC = () => {
         </div>
       )}
 
-      {loading ? (
+      {tab === 'donations' ? null : loading ? (
         <div className="space-y-4">
           <div className="grid gap-4 md:grid-cols-3">
             {[1, 2, 3].map((n) => (
