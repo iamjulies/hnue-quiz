@@ -114,6 +114,8 @@ export function moderateQuizForPublish(params: {
     const contentTrimmed = (q.content || '').trim();
     const isTf = q.question_type === 'true_false';
     const isShort = q.question_type === 'short_answer';
+    const isDropdown = q.question_type === 'dropdown_match';
+    const isMulti = q.question_type === 'multi_select';
 
     if (contentTrimmed.length < 8) {
       issues.push({
@@ -125,8 +127,29 @@ export function moderateQuizForPublish(params: {
       });
     }
 
-    if (!isTf && !isShort) {
-      const nonEmptyOpts = (q.options || []).map((o) => o.trim()).filter(Boolean);
+    if (isDropdown) {
+      const matchItems = Array.isArray(q.match_items) ? q.match_items : [];
+      const validItems = matchItems.filter((item) => {
+        const label = (item?.label || '').trim();
+        const choices = Array.isArray(item?.choices)
+          ? item.choices.map((c) => (c || '').trim()).filter(Boolean)
+          : [];
+        const answer = (item?.answer || '').trim();
+        return Boolean(label) && choices.length >= 2 && Boolean(answer) && choices.includes(answer);
+      });
+
+      if (validItems.length < 2 || validItems.length < matchItems.length) {
+        issues.push({
+          scope: 'question',
+          questionNumber,
+          tempId: q.tempId,
+          category: 'structure',
+          message: `Câu ${questionNumber}: câu ghép Dropdown cần ít nhất 2 dòng hợp lệ (có nhãn, tối thiểu 2 lựa chọn và đáp án đúng nằm trong lựa chọn).`,
+        });
+      }
+    } else if (!isTf && !isShort) {
+      const rawOptions = q.options || [];
+      const nonEmptyOpts = rawOptions.map((o) => o.trim()).filter(Boolean);
       if (nonEmptyOpts.length < 2) {
         issues.push({
           scope: 'question',
@@ -147,12 +170,40 @@ export function moderateQuizForPublish(params: {
           });
         }
       }
+
+      if (isMulti) {
+        const validIndices = (q.correct_indices || []).filter(
+          (cIdx) =>
+            Number.isInteger(cIdx) &&
+            cIdx >= 0 &&
+            cIdx < rawOptions.length &&
+            (rawOptions[cIdx] || '').trim().length > 0,
+        );
+        if (validIndices.length < 1) {
+          issues.push({
+            scope: 'question',
+            questionNumber,
+            tempId: q.tempId,
+            category: 'structure',
+            message: `Câu ${questionNumber}: câu Chọn nhiều cần ít nhất 1 đáp án đúng hợp lệ.`,
+          });
+        }
+      }
     }
+
+    const matchTexts = isDropdown && Array.isArray(q.match_items)
+      ? q.match_items.flatMap((item) => [
+          item?.label || '',
+          ...(Array.isArray(item?.choices) ? item.choices : []),
+          item?.answer || '',
+        ])
+      : [];
 
     const allTexts = [
       q.content || '',
       q.passage || '',
       ...(q.options || []),
+      ...matchTexts,
       q.explanation || '',
     ];
 
