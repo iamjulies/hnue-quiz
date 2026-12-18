@@ -413,7 +413,7 @@ export const HomePage: React.FC = () => {
                 <p className="love-diary-note text-xs text-pink-600/90 sm:text-[13px]">
                   pink moon • hanging upside down on a swing, still memorizing flashcards
                 </p>
-                <h1 className="text-2xl leading-tight font-extrabold tracking-tight text-[#3b1d36] sm:text-3xl lg:text-4xl">
+                <h1 className="font-editorial text-2xl leading-tight font-bold tracking-tight text-[#3b1d36] sm:text-3xl lg:text-4xl">
                   Chúc {welcomeName} ôn tập thật chill hôm nay!{' '}
                   <span className="text-pink-600">Chọn học phần hoặc đề mới nhất</span>
                 </h1>
@@ -423,7 +423,7 @@ export const HomePage: React.FC = () => {
                 <p className="sour-diary-note text-xs text-violet-800/90 sm:text-[13px]">
                   {sourDiaryQuote}
                 </p>
-                <h1 className="text-2xl leading-tight font-extrabold tracking-tight text-[#2e1065] sm:text-3xl lg:text-4xl">
+                <h1 className="font-editorial text-2xl leading-tight font-bold tracking-tight text-[#2e1065] sm:text-3xl lg:text-4xl">
                   Chúc {welcomeName} ôn tập thật tập trung hôm nay!{' '}
                   <span className="text-violet-700">Chọn học phần hoặc đề mới nhất</span>
                 </h1>
@@ -433,18 +433,18 @@ export const HomePage: React.FC = () => {
                 <p className="guts-diary-note text-xs text-rose-200/90 sm:text-[13px]">
                   {gutsDiaryQuote}
                 </p>
-                <h1 className="text-2xl leading-tight font-extrabold tracking-tight sm:text-3xl lg:text-4xl">
+                <h1 className="font-editorial text-2xl leading-tight font-bold tracking-tight sm:text-3xl lg:text-4xl">
                   Chúc {welcomeName} bứt phá hết mình hôm nay!{' '}
                   <span className="text-rose-300">Chọn học phần hoặc đề mới nhất</span>
                 </h1>
               </div>
             ) : user ? (
-              <h1 className="text-2xl leading-tight font-extrabold tracking-tight sm:text-3xl lg:text-4xl">
+              <h1 className="font-editorial text-2xl leading-tight font-bold tracking-tight sm:text-3xl lg:text-4xl">
                 Chúc bạn ôn tập hiệu quả hôm nay!{' '}
                 <span className="text-emerald-200">Chọn học phần hoặc đề mới nhất</span>
               </h1>
             ) : (
-              <h1 className="text-2xl leading-tight font-extrabold tracking-tight sm:text-4xl lg:text-5xl">
+              <h1 className="font-editorial text-2xl leading-tight font-bold tracking-tight sm:text-4xl lg:text-5xl">
                 Ôn Thi Trắc Nghiệm ĐHSP Hà Nội{' '}
                 <span className="text-emerald-200">Miễn Phí &amp; Không Giới Hạn</span>
               </h1>

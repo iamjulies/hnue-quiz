@@ -702,8 +702,8 @@ export const NotesPage: React.FC = () => {
     <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 print:hidden sm:px-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-extrabold text-slate-900 dark:text-white">
-            <Sparkles className="h-6 w-6 text-indigo-500" />
+          <h1 className="font-editorial flex items-center gap-2 text-2xl font-bold text-slate-900 sm:text-3xl dark:text-white">
+            <Sparkles className="h-6 w-6 shrink-0 text-indigo-500" />
             Kho Tóm Tắt Lý Thuyết & Công Thức Trọng Tâm
           </h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
@@ -993,7 +993,7 @@ export const NotesPage: React.FC = () => {
                       <Clock className="h-3 w-3" /> ~{readingTimeMinutes} phút đọc
                     </span>
                   </div>
-                  <h2 className="study-note-label mt-2 text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+                  <h2 className="font-editorial mt-2 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-white">
                     {activeNote.title}
                   </h2>
                   <p className="mt-1 text-xs text-slate-400">

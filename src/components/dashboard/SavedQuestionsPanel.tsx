@@ -29,6 +29,7 @@ import { normalizeVietnamese } from '../../lib/vietnamese';
 import { MathChemRenderer } from '../MathChemRenderer';
 import { SearchableCombobox } from '../SearchableCombobox';
 import { WrongBankPractice } from '../WrongBankPractice';
+import { SavedFlashcardModal } from './SavedFlashcardModal';
 
 interface SavedQuestionsPanelProps {
   items: BookmarkedQuestionItem[];
@@ -43,6 +44,7 @@ export const SavedQuestionsPanel: React.FC<SavedQuestionsPanelProps> = ({
   const [search, setSearch] = useState('');
   const [revealedMap, setRevealedMap] = useState<Record<string, boolean>>({});
   const [practicing, setPracticing] = useState(false);
+  const [flashcardOpen, setFlashcardOpen] = useState(false);
   const [printWithAnswers, setPrintWithAnswers] = useState(true);
   const [preparingPrint, setPreparingPrint] = useState(false);
 
@@ -189,6 +191,15 @@ export const SavedQuestionsPanel: React.FC<SavedQuestionsPanelProps> = ({
               className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-indigo-700 disabled:opacity-50"
             >
               <Play className="h-3.5 w-3.5" /> Luyện tập ({filteredItems.length} câu)
+            </button>
+
+            <button
+              type="button"
+              disabled={filteredItems.length === 0}
+              onClick={() => setFlashcardOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-1.5 text-xs font-bold text-amber-800 shadow-xs transition hover:bg-amber-100 disabled:opacity-50 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-200 dark:hover:bg-amber-900/60"
+            >
+              🃏 Học Flashcard ({filteredItems.length})
             </button>
           </div>
 
@@ -510,6 +521,11 @@ export const SavedQuestionsPanel: React.FC<SavedQuestionsPanelProps> = ({
           </div>
         </div>
       )}
+      <SavedFlashcardModal
+        open={flashcardOpen}
+        items={filteredItems}
+        onClose={() => setFlashcardOpen(false)}
+      />
     </div>
   );
 };

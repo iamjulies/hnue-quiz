@@ -49,6 +49,35 @@
   }
 }
 
+/* Editorial typography & 3D Flashcard utilities */
+.font-editorial {
+  font-family: 'Newsreader', 'Noto Serif', Georgia, 'Times New Roman', serif;
+  font-optical-sizing: auto;
+  letter-spacing: -0.015em;
+}
+
+.flashcard-perspective {
+  perspective: 1400px;
+}
+
+.flashcard-inner {
+  transform-style: preserve-3d;
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.flashcard-inner.is-flipped {
+  transform: rotateY(180deg);
+}
+
+.flashcard-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.flashcard-face-back {
+  transform: rotateY(180deg);
+}
+
 /* KaTeX & mhchem chemistry polish */
 .katex-display {
   max-width: 100%;

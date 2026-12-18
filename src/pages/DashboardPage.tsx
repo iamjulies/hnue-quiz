@@ -970,9 +970,9 @@ export const DashboardPage: React.FC = () => {
   ) {
     return (
       <div className="mx-auto max-w-xl px-4 py-16 text-center">
-        <div className="rounded-3xl border border-slate-200 bg-white p-8 dark:border-slate-800 dark:bg-slate-900">
+        <div className="rounded-3xl border border-slate-200/80 bg-white p-8 dark:border-white/10 dark:bg-slate-900">
           <LayoutDashboard className="mx-auto mb-3 h-10 w-10 text-indigo-500" />
-          <h1 className="text-xl font-extrabold">Đăng nhập hoặc làm đề ngay</h1>
+          <h1 className="font-editorial text-2xl font-bold">Đăng nhập hoặc làm đề ngay</h1>
           <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
             Bạn chưa có lượt làm bài nào trên trình duyệt này. Kết quả của khách sẽ được lưu tạm cục
             bộ và tự động đồng bộ lên Cloud khi bạn đăng nhập.
@@ -1027,7 +1027,7 @@ export const DashboardPage: React.FC = () => {
         )}
 
         {/* Profile Header */}
-        <div className="rounded-3xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5 dark:border-slate-800 dark:bg-slate-900">
+        <div className="rounded-3xl border border-slate-200/80 bg-white/95 p-5 shadow-xs sm:p-6 dark:border-white/10 dark:bg-slate-900/95">
           <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
             <div className="flex items-start gap-3.5">
               {isGuestMode ? (
@@ -1061,7 +1061,7 @@ export const DashboardPage: React.FC = () => {
               )}
               <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="text-xl font-extrabold text-slate-900 sm:text-2xl dark:text-white">
+                  <h1 className="font-editorial text-2xl font-bold text-slate-900 sm:text-[26px] dark:text-white">
                     {displayName}
                   </h1>
                   {!isGuestMode && myRankReward?.titleBadge && (

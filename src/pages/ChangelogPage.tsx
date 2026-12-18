@@ -29,6 +29,10 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
     date: '19/12/2026',
     entries: [
       {
+        tag: 'Giao diện',
+        text: 'Nâng cấp tiêu đề Editorial (Newsreader), thêm biểu tượng minh họa theo nhóm môn học trên thẻ Học phần và chế độ học Flashcard 3D cho câu hỏi đã lưu.',
+      },
+      {
         tag: 'Tính năng mới',
         text: 'Mở rộng thêm 2 dạng câu hỏi mới: Chọn nhiều đáp án đúng (Checkbox) và Ghép nối Dropdown (hỗ trợ đầy đủ soạn đề, AI sinh đề, làm bài, lưu nháp, xem lại & in PDF).',
       },
