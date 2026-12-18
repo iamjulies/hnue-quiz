@@ -27,6 +27,7 @@ import { FollowListModal } from '../components/FollowListModal';
 import { UserAvatar } from '../components/UserAvatar';
 import { useLeaderboardRewards } from '../lib/leaderboardRewards';
 import { EquippedBadgePill } from '../components/EquippedBadgePill';
+import { CourseArtwork } from '../components/CourseArtwork';
 import { MathChemRenderer } from '../components/MathChemRenderer';
 import {
   StudyOverviewCards,
@@ -598,14 +599,26 @@ export const PublicProfilePage: React.FC = () => {
                       </span>
                     </div>
                   </div>
-                  <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                    {quiz.title}
-                  </h3>
-                  {quiz.description && (
-                    <div className="mt-1.5 line-clamp-2 text-xs text-slate-500 dark:text-slate-400">
-                      <MathChemRenderer content={quiz.description} />
+                  <div className="flex items-start gap-3">
+                    <CourseArtwork
+                      code={quiz.course?.code}
+                      category={quiz.course?.category}
+                      name={quiz.course?.name}
+                      quizTitle={quiz.title}
+                      size="sm"
+                      className="mt-0.5"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <h3 className="text-base font-bold leading-snug text-slate-900 dark:text-white">
+                        {quiz.title}
+                      </h3>
+                      {quiz.description && (
+                        <div className="mt-1.5 line-clamp-2 text-xs text-slate-500 dark:text-slate-400">
+                          <MathChemRenderer content={quiz.description} />
+                        </div>
+                      )}
                     </div>
-                  )}
+                  </div>
                 </div>
 
                 <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs dark:border-slate-800">

@@ -18,6 +18,7 @@ import { getCourseColor } from '../lib/courseColors';
 import { formatShortSchoolName } from '../lib/courses';
 import type { UserQuizProgress } from '../lib/userQuizProgress';
 import type { Quiz } from '../types/database';
+import { CourseArtwork } from './CourseArtwork';
 import { MathChemRenderer } from './MathChemRenderer';
 import { QuizArchivedBadge } from './QuizArchivedBadge';
 import { QuizAttemptedBadge } from './QuizAttemptedBadge';
@@ -119,12 +120,26 @@ export const QuizCard: React.FC<QuizCardProps> = ({
           </div>
         </div>
 
-        <h3 className="text-base font-bold text-slate-900 dark:text-white">{quiz.title}</h3>
-        {quiz.description && (
-          <div className="mt-1.5 line-clamp-2 text-xs text-slate-500 dark:text-slate-400">
-            <MathChemRenderer content={quiz.description} />
+        <div className="flex items-start gap-3">
+          <CourseArtwork
+            code={quiz.course?.code}
+            category={quiz.course?.category}
+            name={quiz.course?.name}
+            quizTitle={quiz.title}
+            size="sm"
+            className="mt-0.5"
+          />
+          <div className="min-w-0 flex-1">
+            <h3 className="text-base font-bold leading-snug text-slate-900 dark:text-white">
+              {quiz.title}
+            </h3>
+            {quiz.description && (
+              <div className="mt-1.5 line-clamp-2 text-xs text-slate-500 dark:text-slate-400">
+                <MathChemRenderer content={quiz.description} />
+              </div>
+            )}
           </div>
-        )}
+        </div>
 
         {(showOfficialAuthor || (!quiz.is_official && quiz.author_id)) && (
           <p className="mt-3 text-[11px] text-slate-400">
