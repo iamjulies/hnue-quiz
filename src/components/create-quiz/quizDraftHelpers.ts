@@ -480,7 +480,7 @@ export function parseStrictEditableQuestionsJson(
 }
 
 export const GIVEAWAY_ABSOLUTE_WORD_REGEX =
-  /(?<![\p{L}\p{N}])(?:chỉ(?!(?:\s+(?:số|tiêu|đạo|dẫn|định|thị|huy))(?![\p{L}\p{N}]))|không\s+bao\s+giờ|hoàn\s+toàn|duy\s+nhất|luôn\s+luôn|only|never|always)(?![\p{L}\p{N}])/iu;
+  /(?<![\p{L}\p{N}])(?:(?<!(?:tên|kim)\s+)chỉ(?!(?:\s+(?:số|tiêu|đạo|dẫn|định|thị|huy|ra|rõ|trích|bảo|điểm|giáo|cần|mục|danh|lệnh|tay|mặt|nam))(?![\p{L}\p{N}]))|không\s+bao\s+giờ|hoàn\s+toàn|duy\s+nhất|luôn\s+luôn|only|never|always)(?![\p{L}\p{N}])/iu;
 
 export function hasGiveawayAbsoluteWord(text: string | undefined | null): boolean {
   if (!text) return false;
