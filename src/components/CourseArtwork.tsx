@@ -1,4 +1,4 @@
-import React, { useId } from 'react';
+import React, { useId, useState } from 'react';
 import { getCourseColor, type CourseColorKey } from '../lib/courseColors';
 
 export type ArtworkDomain =
@@ -179,6 +179,39 @@ export interface CourseArtworkProps {
   className?: string;
 }
 
+export function resolveCourseIconFile(
+  code?: string | null,
+  category?: string | null,
+  name?: string | null,
+): string | null {
+  const hay = `${code || ''} ${category || ''} ${name || ''}`.toLowerCase();
+  if (/engl|english|tiếng anh|ngoại ngữ|anh văn|ngôn ngữ anh/.test(hay)) {
+    return 'english.webp';
+  }
+  if (/math137|thống kê|xác suất/.test(hay)) {
+    return 'statistics.webp';
+  }
+  if (/math160|ma trận|đại số tuyến tính/.test(hay)) {
+    return 'matrix.webp';
+  }
+  if (/phis105|triết học|mác\s*[-–]\s*lênin|mác\s+lênin/.test(hay)) {
+    return 'philosophy.webp';
+  }
+  if (/law101|pháp luật đại cương/.test(hay)) {
+    return 'law.webp';
+  }
+  if (/psyc|tâm lí học|tâm lý học/.test(hay)) {
+    return 'psychology.webp';
+  }
+  if (/chem254|hóa lý|hoá lý|hóa lí|hoá lí|động hóa|nhiệt động/.test(hay)) {
+    return 'chemistry-physical.webp';
+  }
+  if (/chem251|chem252|nguyên lý hóa học|hóa đại cương|hoá đại cương/.test(hay)) {
+    return 'chemistry-general.webp';
+  }
+  return null;
+}
+
 export const CourseArtwork: React.FC<CourseArtworkProps> = ({
   code,
   category,
@@ -187,10 +220,13 @@ export const CourseArtwork: React.FC<CourseArtworkProps> = ({
   className = '',
 }) => {
   const uid = useId().replace(/:/g, '');
+  const [imgFailed, setImgFailed] = useState(false);
   const domain = resolveArtworkDomain(code, category, name);
   const courseColor = getCourseColor(code ?? undefined, category ?? undefined);
   const style = COLOR_KEY_STYLES[courseColor.key] ?? COLOR_KEY_STYLES.indigo;
   const partNumber = extractCoursePartNumber(name);
+  const iconFile = resolveCourseIconFile(code, category, name);
+  const iconSrc = iconFile && !imgFailed ? `${import.meta.env.BASE_URL}course-icons/${iconFile}` : null;
   const sizeClass = size === 'sm' ? 'h-10 w-10 rounded-xl' : 'h-11 w-11 rounded-xl';
   const iconSizeClass = size === 'sm' ? 'h-6 w-6' : 'h-7 w-7';
 
@@ -199,7 +235,18 @@ export const CourseArtwork: React.FC<CourseArtworkProps> = ({
       aria-hidden="true"
       className={`relative flex shrink-0 items-center justify-center overflow-hidden bg-gradient-to-br ring-1 ring-inset ${style.container} ${sizeClass} ${className}`}
     >
-      {/* Background Texture & Radial Glow Layer */}
+      {iconSrc ? (
+        <img
+          src={iconSrc}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          onError={() => setImgFailed(true)}
+          className="h-full w-full object-cover"
+        />
+      ) : (
+        <>
+          {/* Background Texture & Radial Glow Layer */}
       <svg
         viewBox="0 0 44 44"
         className="pointer-events-none absolute inset-0 h-full w-full"
@@ -338,6 +385,8 @@ export const CourseArtwork: React.FC<CourseArtworkProps> = ({
           </>
         )}
       </svg>
+        </>
+      )}
 
       {/* Course Part Number Corner Badge (strictly from course name) */}
       {partNumber && (
