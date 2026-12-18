@@ -911,7 +911,8 @@ Deno.serve(async (req: Request) => {
             "QUY TẮC CỐT LÕI CHỐNG ĐOÁN MÒ & CHUẨN ĐỀ TIẾNG ANH (BẮT BUỘC):",
             "- Cả 4 options phải có độ dài, từ loại và cấu trúc ngữ pháp tương đương nhau (chênh lệch ≤ 20–30%).",
             "- KHÔNG chêm chú thích, định nghĩa, dịch nghĩa trong ngoặc đơn (...) vào riêng đáp án đúng; đẩy 100% giải thích xuống \"explanation\".",
-            "- CẤM phương án gộp (\"All of the above\", \"None of the above\", \"Both A and B\") và từ tuyệt đối (\"always\", \"never\", \"all\", \"only\").",
+            "- CẤM phương án gộp (\"All of the above\", \"None of the above\", \"Both A and B\").",
+            "- CẤM BẪY \"TỪ TUYỆT ĐỐI\" LÀM LỘ ĐÁP ÁN SAI (BẮT BUỘC): Tránh dùng các từ lộ liễu để tạo phương án sai: only, never, always, every, completely, solely, exclusively, merely (và chỉ, chỉ có, chỉ khi, không bao giờ, luôn luôn, mọi, tất cả, hoàn toàn, duy nhất, tuyệt đối). KHÔNG thêm từ tuyệt đối để biến câu đúng thành sai; cả 4 options phải có giọng điệu trung tính, cân xứng ngang nhau. Tự kiểm tra: nếu người không học bài chỉ cần lọc bỏ phương án chứa only/never/always/chỉ/không bao giờ đã đoán trúng đáp án → phải viết lại ngay phương án nhiễu đó.",
             "- KHÔNG copy nguyên văn cụm từ khóa trong câu dẫn/đoạn văn vào riêng đáp án đúng; diễn đạt lại (paraphrase) tương đương ở trình độ B1.",
             "- Tránh lặp cùng 1 vị trí \"correct_index\" nhiều câu liên tiếp; trình bày câu nhiều ý bằng \\n\\n tách câu dẫn và \\n cho từng ý.",
           ]
@@ -921,9 +922,8 @@ Deno.serve(async (req: Request) => {
                   "QUY TẮC CỐT LÕI CHO CÂU 4 LỰA CHỌN (\"question_type\": \"mcq\"):",
                   "- Cả 4 phương án A, B, C, D tương đương về độ dài, văn phong và mức độ trừu tượng (chênh lệch ≤ 20–30%; ngoại trừ câu đếm số lượng hoặc tổ hợp ý).",
                   "- KHÔNG chêm giải thích, định nghĩa hay ví dụ trong ngoặc đơn (...) vào riêng đáp án đúng; đẩy 100% diễn giải xuống \"explanation\".",
-                  profile === "math_it"
-                    ? "- CẤM phương án gộp (\"Tất cả đều đúng\", \"Cả A và B đều đúng\"); với từ tuyệt đối (\"luôn luôn\", \"tất cả\", \"duy nhất\"), chỉ dùng khi phát biểu định lý toán học chuẩn xác, KHÔNG lạm dụng làm dấu hiệu lộ đáp án nhiễu; không copy từ khóa câu dẫn vào riêng đáp án đúng."
-                    : "- CẤM phương án gộp (\"Tất cả đều đúng\", \"Cả A và B đều đúng\") và từ tuyệt đối (\"luôn luôn\", \"tất cả\", \"duy nhất\"); không copy từ khóa câu dẫn vào riêng đáp án đúng.",
+                  "- CẤM phương án gộp (\"Tất cả đều đúng\", \"Cả A và B đều đúng\"); không copy từ khóa câu dẫn vào riêng đáp án đúng.",
+                  `- CẤM BẪY "TỪ TUYỆT ĐỐI" LÀM LỘ ĐÁP ÁN SAI (BẮT BUỘC): Tránh dùng các từ lộ liễu để tạo phương án sai: chỉ, chỉ có, chỉ khi, không bao giờ, luôn luôn, mọi, tất cả, hoàn toàn, duy nhất, tuyệt đối (và tiếng Anh: only, never, always, every, completely, solely, exclusively, merely). TUYỆT ĐỐI KHÔNG dùng chiêu thêm chữ "chỉ", "luôn luôn", "không bao giờ"... để biến một phát biểu đúng thành phương án sai; cả 4 phương án A, B, C, D phải giữ giọng điệu học thuật trung tính, cân xứng ngang nhau và phương án nhiễu chỉ sai do nhầm cơ chế, ngược chiều nhân–quả, sai điều kiện áp dụng hoặc đánh tráo khái niệm/thuật ngữ.${profile === "math_it" || profile === "chemistry" ? " (Ngoại lệ duy nhất: từ đó thuộc nguyên văn định nghĩa/định lý chuẩn xác của môn Toán/Lý/Hóa)." : ""} Tự kiểm tra: nếu người không học bài chỉ cần lọc bỏ phương án có từ "chỉ / không bao giờ / hoàn toàn / only / never" đã đoán trúng đáp án → phải viết lại ngay phương án nhiễu đó.`,
                   hasCalculationFocus
                     ? "- Câu hỏi ≥ 2 vế ưu tiên phương án đối xứng 2x2; câu tính toán giữ cùng định dạng/đơn vị/số chữ số thập phân ở cả 4 phương án."
                     : "- Câu hỏi ≥ 2 vế ưu tiên thiết kế 4 phương án đối xứng 2x2 (VD: tăng–tăng, tăng–giảm, giảm–tăng, giảm–giảm).",

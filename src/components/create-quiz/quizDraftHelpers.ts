@@ -479,6 +479,14 @@ export function parseStrictEditableQuestionsJson(
   });
 }
 
+export const GIVEAWAY_ABSOLUTE_WORD_REGEX =
+  /(?<![\p{L}\p{N}])(?:chỉ(?!(?:\s+(?:số|tiêu|đạo|dẫn|định|thị|huy))(?![\p{L}\p{N}]))|không\s+bao\s+giờ|hoàn\s+toàn|duy\s+nhất|luôn\s+luôn|only|never|always)(?![\p{L}\p{N}])/iu;
+
+export function hasGiveawayAbsoluteWord(text: string | undefined | null): boolean {
+  if (!text) return false;
+  return GIVEAWAY_ABSOLUTE_WORD_REGEX.test(text);
+}
+
 export function preserveQuestionTempIdsOnBulkApply(
   prevList: DraftQuestion[],
   normalized: DraftQuestion[],

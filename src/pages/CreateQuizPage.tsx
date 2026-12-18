@@ -107,6 +107,7 @@ import {
   EDGE_BINARY_LIMIT_BYTES,
   fileToBase64,
   formatBytes,
+  hasGiveawayAbsoluteWord,
   loadCreateDraft,
   loadCreateHistory,
   loadCreatePrefs,
@@ -131,7 +132,7 @@ import {
 interface QuizLintIssue {
   tempId: string;
   qIndex: number;
-  kind: 'latex' | 'duplicate_option' | 'omr_short';
+  kind: 'latex' | 'duplicate_option' | 'omr_short' | 'absolute_word';
   message: string;
 }
 
@@ -206,6 +207,21 @@ function lintDraftQuestions(questions: DraftQuestion[]): QuizLintIssue[] {
           seen.set(norm, oIdx);
         }
       });
+      const correctOpt = q.options[q.correct_index] ?? '';
+      const correctHasAbsolute = hasGiveawayAbsoluteWord(correctOpt);
+      if (!correctHasAbsolute) {
+        q.options.forEach((opt, oIdx) => {
+          if (oIdx === q.correct_index) return;
+          if (hasGiveawayAbsoluteWord(opt)) {
+            issues.push({
+              tempId: q.tempId,
+              qIndex: idx,
+              kind: 'absolute_word',
+              message: `Câu ${qNum}: Phương án ${String.fromCharCode(65 + oIdx)} có từ tuyệt đối dễ lộ đáp án sai — cân nhắc viết lại tự nhiên hơn.`,
+            });
+          }
+        });
+      }
     }
 
     if (q.question_type === 'short_answer') {
