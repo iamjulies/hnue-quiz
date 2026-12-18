@@ -391,11 +391,19 @@ function extractCompleteQuestionObjects(text: string): unknown[] {
 function extractJsonCandidate(raw: string): string {
   let cleaned = raw.trim();
 
-  const fenceMatch = cleaned.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  if (fenceMatch) {
-    cleaned = fenceMatch[1].trim();
-  } else if (cleaned.startsWith('```')) {
-    cleaned = cleaned.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim();
+  if (!cleaned.startsWith('[') && !cleaned.startsWith('{')) {
+    if (cleaned.startsWith('```')) {
+      cleaned = cleaned.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim();
+    } else {
+      const fenceStart = cleaned.search(/```(?:json)?\s*[\[{]/i);
+      if (fenceStart !== -1) {
+        cleaned = cleaned
+          .slice(fenceStart)
+          .replace(/^```(?:json)?\s*/i, '')
+          .replace(/```\s*$/, '')
+          .trim();
+      }
+    }
   }
 
   const firstBracket = cleaned.indexOf('[');
@@ -478,27 +486,31 @@ export function sanitizeAiExplanation(raw: string): string {
 }
 
 export function parseQuestionsFromRawJson(raw: string): DraftQuestion[] {
-  const cleaned = extractJsonCandidate(raw);
-
+  const trimmed = raw.trim();
   let parsed: unknown;
   let lastParseErr: unknown = null;
 
   try {
-    parsed = JSON.parse(cleaned);
-  } catch (err1) {
-    lastParseErr = err1;
+    parsed = JSON.parse(trimmed);
+  } catch {
+    const cleaned = extractJsonCandidate(raw);
     try {
-      parsed = JSON.parse(repairMalformedJson(cleaned));
-    } catch (err2) {
-      lastParseErr = err2;
-      const recovered = extractCompleteQuestionObjects(cleaned);
-      if (recovered.length > 0) {
-        parsed = recovered;
-      } else {
-        const errMsg = lastParseErr instanceof Error ? lastParseErr.message : 'JSON không hợp lệ';
-        throw new Error(
-          `Không thể đọc dữ liệu JSON (${errMsg}). Hãy kiểm tra dấu ngoặc hoặc chọn "Sửa JSON tự động" nếu có API key.`,
-        );
+      parsed = JSON.parse(cleaned);
+    } catch (err1) {
+      lastParseErr = err1;
+      try {
+        parsed = JSON.parse(repairMalformedJson(cleaned));
+      } catch (err2) {
+        lastParseErr = err2;
+        const recovered = extractCompleteQuestionObjects(cleaned);
+        if (recovered.length > 0) {
+          parsed = recovered;
+        } else {
+          const errMsg = lastParseErr instanceof Error ? lastParseErr.message : 'JSON không hợp lệ';
+          throw new Error(
+            `Không thể đọc dữ liệu JSON (${errMsg}). Hãy kiểm tra dấu ngoặc hoặc chọn "Sửa JSON tự động" nếu có API key.`,
+          );
+        }
       }
     }
   }
@@ -709,41 +721,50 @@ export async function repairJsonWithAI(rawJson: string): Promise<DraftQuestion[]
     throw new Error('Cần nhập Gemini API Key cá nhân trong Cài đặt để dùng tính năng nhờ AI sửa JSON.');
   }
 
-  for (const model of GEMINI_MODELS) {
+  for (const model of GEMINI_MODELS.slice(0, 2)) {
     const urls = getGeminiGenerateContentUrls(apiKey, model);
     for (const url of urls) {
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [
-            {
-              role: 'user',
-              parts: [
-                {
-                  text: `Hãy sửa đoạn JSON câu hỏi trắc nghiệm bị lỗi cú pháp/escape dưới đây thành JSON chuẩn theo schema (giữ nguyên toàn bộ công thức \\ce{...} và LaTeX $...$ nếu có):\n\n${rawJson.slice(
-                    0,
-                    30000,
-                  )}`,
-                },
-              ],
+      const controller = new AbortController();
+      const timerId = window.setTimeout(() => controller.abort(), 20_000);
+      try {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
+          body: JSON.stringify({
+            contents: [
+              {
+                role: 'user',
+                parts: [
+                  {
+                    text: `Hãy sửa đoạn JSON câu hỏi trắc nghiệm bị lỗi cú pháp/escape dưới đây thành JSON chuẩn theo schema (giữ nguyên toàn bộ công thức \\ce{...} và LaTeX $...$ nếu có):\n\n${rawJson.slice(
+                      0,
+                      30000,
+                    )}`,
+                  },
+                ],
+              },
+            ],
+            generationConfig: {
+              temperature: 0,
+              responseMimeType: 'application/json',
+              responseSchema: GEMINI_RESPONSE_SCHEMA,
             },
-          ],
-          generationConfig: {
-            temperature: 0,
-            responseMimeType: 'application/json',
-            responseSchema: GEMINI_RESPONSE_SCHEMA,
-          },
-        }),
-      });
+          }),
+        });
 
-      if (!res.ok) continue;
-      const data = (await res.json()) as {
-        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-      };
-      const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (text) {
-        return parseQuestionsFromRawJson(text);
+        if (!res.ok) continue;
+        const data = (await res.json()) as {
+          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+        };
+        const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (text) {
+          return parseQuestionsFromRawJson(text);
+        }
+      } catch {
+        // Timeout or network error — try next endpoint/model
+      } finally {
+        window.clearTimeout(timerId);
       }
     }
   }

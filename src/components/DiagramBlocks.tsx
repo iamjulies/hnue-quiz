@@ -20,7 +20,9 @@ const ALLOWED_SVG_TAGS = new Set([
 ]);
 
 export function sanitizeSvgMarkup(rawSvg: string): string | null {
-  const trimmed = rawSvg.trim();
+  const trimmed = rawSvg
+    .trim()
+    .replace(/\[([^\]\s]+)\]\((https?:\/\/[^)\s]+)\)/g, '$2');
   if (!trimmed || typeof DOMParser === 'undefined') return null;
 
   try {
