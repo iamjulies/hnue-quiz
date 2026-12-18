@@ -1,24 +1,38 @@
 import type { QuizLanguage } from '../../types/database';
 import {
   detectPromptProfile,
+  isStatisticsCourseContext,
   type GenerateStudyNoteParams,
   type PromptProfile,
 } from './courseProfiles';
 
-function getStudyNoteProfileSection(profile: PromptProfile, courseLabel: string): string[] {
+function getStudyNoteProfileSection(
+  profile: PromptProfile,
+  courseLabel: string,
+  isStatisticsCourse = false,
+): string[] {
   switch (profile) {
     case 'chemistry':
       return [
         'ĐẶC THÙ TÓM TẮT MÔN HÓA HỌC / KHTN (BẮT BUỘC):',
         '- Dùng danh pháp IUPAC chuẩn quốc tế (CT GDPT 2018 & giáo trình hiện hành: ethanoic acid, propan-2-ol, propanone, potassium permanganate, iron(II) sulfate, sulfuric acid, sodium hydroxide, copper, oxygen, hydrogen, benzene...); tuyệt đối KHÔNG dùng tên phiên âm cũ.',
-        '- Toàn bộ công thức hóa học, ion, phương trình phản ứng viết bằng mhchem dạng $\\ce{...}$ hoặc $$\\ce{...}$$; công thức nhiệt động/tính toán dùng LaTeX $...$ hoặc $$...$$.',
-        '- Nên có bảng tổng hợp phản ứng, điều kiện, hiện tượng hoặc cơ chế để dễ so sánh và ôn thi.',
+        '- Toàn bộ công thức hóa học, ion, phương trình phản ứng viết bằng mhchem dạng $\\ce{...}$ hoặc $$\\ce{...}$$; công thức lượng tử/nhiệt động/tính toán dùng LaTeX $...$ hoặc $$...$$.',
+        '- Bao phủ đúng trọng tâm phân môn: Hóa đại cương / Cấu tạo chất & Lượng tử (de Broglie, 4 số lượng tử $n, l, m_l, m_s$, quy tắc Slater, Lewis/VSEPR/VB/MO, tương tác liên phân tử); Nhiệt động/Động hóa/Hữu cơ (dấu $\\Delta H/\\Delta G/\\Delta S$, hằng số cân bằng, cơ chế).',
+        '- Nên có bảng tổng hợp phản ứng, điều kiện, hiện tượng hoặc cấu trúc để dễ so sánh và ôn thi.',
       ];
     case 'math_it':
+      if (isStatisticsCourse) {
+        return [
+          'ĐẶC THÙ TÓM TẮT THỐNG KÊ / THỐNG KÊ XÃ HỘI HỌC (MATH137 — BẮT BUỘC):',
+          '- Mọi công thức xác suất-thống kê viết bằng LaTeX chuẩn trong $...$ hoặc $$...$$ (VD: $\\bar{x}$, $\\sigma^2$, $\\chi^2$, $\\Phi(z)$, $H_0/H_1$, $p$-value).',
+          '- Hệ thống hóa 5 mảng trọng tâm: (1) Xác suất & phân phối (Bernoulli, Nhị thức, Chuẩn $Z$); (2) 4 thang đo (định danh, thứ bậc, khoảng, tỉ lệ) & tham số/thống kê mẫu; (3) Khoảng ước lượng; (4) Kiểm định giả thuyết & sai lầm loại I/II ($\\alpha, \\beta$); (5) Tương quan & Hồi quy.',
+          '- Kèm bảng đối chiếu công thức ước lượng, tiêu chuẩn kiểm định và cách đọc giá trị tới hạn ($z, t, \\chi^2$).',
+        ];
+      }
       return [
-        'ĐẶC THÙ TÓM TẮT TOÁN HỌC / THỐNG KÊ / TIN HỌC (BẮT BUỘC):',
-        '- Mọi công thức, định lý, ma trận, tích phân, xác suất-thống kê viết bằng LaTeX chuẩn trong $...$ hoặc $$...$$ (VD: $\\frac{a}{b}$, $\\sigma^2$); đoạn mã/cú pháp đặt trong backticks.',
-        '- Hệ thống hóa định nghĩa, điều kiện áp dụng, các bước thuật toán, độ phức tạp và bảng đối chiếu các dạng bài.',
+        'ĐẶC THÙ TÓM TẮT TOÁN HỌC / TIN HỌC (BẮT BUỘC):',
+        '- Mọi công thức, định lý, ma trận, tích phân, giới hạn viết bằng LaTeX chuẩn trong $...$ hoặc $$...$$ (VD: $\\frac{a}{b}$, $\\det(A)$); đoạn mã/cú pháp Tin học đặt trong backticks.',
+        '- Hệ thống hóa định nghĩa, điều kiện áp dụng, các bước biến đổi/thuật toán, độ phức tạp (nếu là Tin học) và bảng đối chiếu các dạng bài.',
       ];
     case 'english':
       return [
@@ -73,6 +87,15 @@ export function buildStudyNoteInstruction(params: GenerateStudyNoteParams): stri
     courseCategory: params.courseCategory,
     textContent: params.textContent,
   });
+  const isStatisticsCourse = isStatisticsCourseContext({
+    courseName: courseLabel,
+    courseCode: params.courseCode,
+    topic: params.topic,
+  });
+  const closingSectionHeading =
+    params.language === 'en'
+      ? '## Key Exam Focus & Common Pitfalls'
+      : '## Điểm trọng tâm dễ ra thi';
 
   const lines = [
     `Bạn là giảng viên đại học giàu kinh nghiệm, chuyên sâu về học phần: ${courseLabel}.`,
@@ -81,12 +104,17 @@ export function buildStudyNoteInstruction(params: GenerateStudyNoteParams): stri
     hasSourceMaterial
       ? 'BÁM SÁT TÀI LIỆU (BẮT BUỘC): Tổng hợp trung thực và đầy đủ từ tệp đính kèm/nội dung được cung cấp; ưu tiên kiến thức cốt lõi, định nghĩa, định lý, công thức, phản ứng, bảng số liệu bài tập và lập luận trong tài liệu (tránh sa đà trích dẫn cỡ mẫu khảo sát minh họa vụn vặt).'
       : '',
-    ...getStudyNoteProfileSection(profile, courseLabel),
+    ...getStudyNoteProfileSection(profile, courseLabel, isStatisticsCourse),
     ...buildStudyNoteLanguageSection(params.language, profile),
+    'MINH HỌA TRỰC QUAN BẰNG CODE (KHUYẾN KHÍCH KHI CẦN):',
+    profile === 'chemistry'
+      ? '- Cấu trúc phân tử Hóa học hữu cơ 2D: có thể nhúng block ```smiles (chỉ chứa duy nhất 1 chuỗi SMILES chuẩn, VD: CC(=O)O hoặc c1ccccc1) để hệ thống tự vẽ công thức cấu tạo 2D.'
+      : '',
+    '- Đồ thị, giản đồ năng lượng, trục số, sơ đồ quy trình đơn giản: có thể nhúng block ```svg gọn nhẹ có viewBox="0 0 360 220" (hoặc tỉ lệ cân đối), dùng stroke="currentColor" và fill="currentColor" (kèm màu nhấn rõ như #ef4444, #3b82f6, #10b981) để hiển thị sắc nét trên cả Light lẫn Dark/GUTS mode (tuyệt đối không dùng <script> hay link ngoài).',
     'YÊU CẦU CẤU TRÚC & ĐỊNH DẠNG (BẮT BUỘC):',
     '- "title": Tiêu đề ngắn gọn, rõ chủ đề/chương của học phần.',
     '- "summary": 1–2 câu tóm tắt phạm vi kiến thức cốt lõi (hỗ trợ $...$ nếu cần).',
-    '- "content": Văn bản Markdown chuẩn gồm các tiêu đề `##` (`## 1. ...`, `## 2. ...`), gạch đầu dòng ngắn gọn, bảng Markdown so sánh khi phù hợp, công thức rõ ràng, và cuối bài BẮT BUỘC có mục `## Điểm trọng tâm dễ ra thi` liệt kê các bẫy/lưu ý dễ nhầm khi làm bài.',
+    `- "content": Văn bản Markdown chuẩn gồm các tiêu đề \`##\` (\`## 1. ...\`, \`## 2. ...\`), gạch đầu dòng ngắn gọn, bảng Markdown so sánh khi phù hợp, công thức rõ ràng, và cuối bài BẮT BUỘC có mục \`${closingSectionHeading}\` liệt kê các bẫy/lưu ý dễ nhầm khi làm bài.`,
     '- TUYỆT ĐỐI KHÔNG chèn thẻ trích dẫn nguồn dạng [cite...], [cite_start], [cite_end] vào tiêu đề, mô tả hay nội dung.',
   ];
 
@@ -101,12 +129,17 @@ export function buildStudyNoteCopyPrompt(params: GenerateStudyNoteParams): strin
           .map((n, i) => `${i + 1}. ${n}`)
           .join('\n')}\n`
       : '';
+  const closingSectionHeading =
+    params.language === 'en'
+      ? '## Key Exam Focus & Common Pitfalls'
+      : '## Điểm trọng tâm dễ ra thi';
 
   return `${buildStudyNoteInstruction(params)}
 
 YÊU CẦU ĐẦU RA MARKDOWN ĐỂ COPY-PASTE (BẮT BUỘC TUÂN THỦ):
-- Xuất TOÀN BỘ bài tóm tắt dưới dạng Markdown hoàn chỉnh vào DUY NHẤT 1 khối code block \`\`\`markdown ... \`\`\` (KHÔNG thêm lời chào hay giải thích bên ngoài khối code block).
-- Mở đầu bên trong code block bằng tiêu đề \`# Tên bài tóm tắt\`, tiếp theo là dòng mô tả ngắn, các mục \`## ...\`, bảng biểu/công thức, và kết thúc bằng \`## Điểm trọng tâm dễ ra thi\`.
+- Xuất TOÀN BỘ bài tóm tắt dưới dạng Markdown hoàn chỉnh vào DUY NHẤT 1 khối code block ngoài cùng (KHÔNG thêm lời chào hay giải thích bên ngoài khối code block).
+- QUAN TRỌNG CHỐNG VỠ KHỐI: Nếu bên trong bài viết có chứa block con (\`\`\`svg, \`\`\`smiles hoặc code block), hãy bọc khối ngoài cùng bằng 4 dấu backtick (\`\`\`\`markdown ... \`\`\`\`); nếu không có block con thì dùng \`\`\`markdown ... \`\`\`.
+- Mở đầu bên trong code block bằng tiêu đề \`# Tên bài tóm tắt\`, tiếp theo là dòng mô tả ngắn, các mục \`## ...\`, bảng biểu/công thức, và kết thúc bằng \`${closingSectionHeading}\`.
 ${fileSection}
 NỘI DUNG TÀI LIỆU THAM KHẢO:
 ${

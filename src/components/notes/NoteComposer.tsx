@@ -12,6 +12,7 @@ import {
   Eye,
   FileText,
   FileUp,
+  ImagePlus,
   Loader2,
   Pencil,
   RotateCcw,
@@ -26,6 +27,8 @@ import {
   MAX_UPLOAD_FILES,
   type UploadedSourceFile,
 } from '../../lib/fileUpload';
+import { useAuth } from '../../lib/auth';
+import { uploadQuestionImage } from '../../lib/imageCompression';
 import type { Course, QuizLanguage } from '../../types/database';
 import { MathChemRenderer } from '../MathChemRenderer';
 import { SearchableCombobox, type ComboboxOption } from '../SearchableCombobox';
@@ -222,7 +225,11 @@ export const NoteComposer: React.FC<NoteComposerProps> = ({
   hasLocalDraft,
   onClearDraft,
 }) => {
+  const { user } = useAuth();
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const noteImageInputRef = useRef<HTMLInputElement | null>(null);
+  const [uploadingNoteImage, setUploadingNoteImage] = useState(false);
+  const [noteImageError, setNoteImageError] = useState<string | null>(null);
   const [importingFile, setImportingFile] = useState(false);
 
   const courseOptions = useMemo<ComboboxOption[]>(
@@ -276,6 +283,47 @@ export const NoteComposer: React.FC<NoteComposerProps> = ({
       const cursorEnd = cursorStart + inner.length;
       el.setSelectionRange(cursorStart, cursorEnd);
     });
+  };
+
+  const handleNoteImageUpload = async (file: File | Blob) => {
+    if (!user?.id) {
+      setNoteImageError('Vui lòng đăng nhập để tải ảnh minh họa.');
+      return;
+    }
+    setNoteImageError(null);
+    setUploadingNoteImage(true);
+    try {
+      const url = await uploadQuestionImage(file, user.id);
+      insertSnippet({
+        label: 'img',
+        title: 'Chèn ảnh',
+        before: '\n![Hình minh họa](',
+        placeholder: url,
+        after: ')\n',
+      });
+    } catch (err) {
+      setNoteImageError(
+        err instanceof Error ? err.message : 'Không thể nén và tải ảnh lên.',
+      );
+    } finally {
+      setUploadingNoteImage(false);
+    }
+  };
+
+  const handleEditorPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      if (item && item.type.startsWith('image/')) {
+        const file = item.getAsFile();
+        if (file) {
+          e.preventDefault();
+          void handleNoteImageUpload(file);
+          return;
+        }
+      }
+    }
   };
 
   const handleImportDirectFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -701,6 +749,42 @@ export const NoteComposer: React.FC<NoteComposerProps> = ({
                   {s.label}
                 </button>
               ))}
+              <input
+                ref={noteImageInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (file) void handleNoteImageUpload(file);
+                }}
+              />
+              <button
+                type="button"
+                disabled={uploadingNoteImage}
+                onClick={() => noteImageInputRef.current?.click()}
+                title="Tải ảnh hoặc Ctrl+V dán trực tiếp vào khung soạn thảo"
+                className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-white px-2 py-1 text-[11px] font-bold text-emerald-700 transition hover:bg-emerald-50 disabled:opacity-60 dark:border-emerald-800/70 dark:bg-slate-900 dark:text-emerald-300 dark:hover:bg-emerald-950/50"
+              >
+                {uploadingNoteImage ? (
+                  <>
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                    Đang tải ảnh...
+                  </>
+                ) : (
+                  <>
+                    <ImagePlus className="h-3 w-3" />
+                    Chèn ảnh (Ctrl+V)
+                  </>
+                )}
+              </button>
+            </div>
+          )}
+
+          {noteImageError && (
+            <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300">
+              {noteImageError}
             </div>
           )}
 
@@ -729,6 +813,7 @@ export const NoteComposer: React.FC<NoteComposerProps> = ({
                   required
                   rows={16}
                   value={content}
+                  onPaste={handleEditorPaste}
                   onChange={(e) => setContent(e.target.value)}
                   className="min-h-[340px] w-full flex-1 rounded-xl border border-slate-300 bg-slate-50 p-3.5 font-mono text-xs leading-relaxed text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950 love:border-pink-200 love:focus:border-pink-400 love:focus:bg-white"
                 />
