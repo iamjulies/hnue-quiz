@@ -5,6 +5,24 @@ import type { OmrScanResult } from '../../lib/omrScanner';
 import { createEmptyTrueFalseSelection } from '../../lib/scoring';
 import type { TrueFalseSelectionTuple } from '../../types/database';
 
+function sanitizeOmrShortInput(raw: string): string {
+  const replaced = raw.replace(/\./g, ',');
+  let out = '';
+  let hasComma = false;
+  for (const ch of replaced) {
+    if (ch >= '0' && ch <= '9') {
+      out += ch;
+    } else if (ch === '-' && out.length === 0) {
+      out += ch;
+    } else if (ch === ',' && !hasComma) {
+      hasComma = true;
+      out += ch;
+    }
+    if (out.length >= 4) break;
+  }
+  return out;
+}
+
 interface OmrManualReviewPanelProps {
   scanResult: OmrScanResult;
   answersByQuestionNumber: Record<number, number | null>;
@@ -438,10 +456,13 @@ export const OmrManualReviewPanel: React.FC<OmrManualReviewPanelProps> = ({
                     <input
                       type="text"
                       value={val}
-                      maxLength={12}
+                      maxLength={4}
                       placeholder="Trống"
                       onChange={(e) =>
-                        onManualChangeShortAnswer(saQ.questionNumber, e.target.value)
+                        onManualChangeShortAnswer(
+                          saQ.questionNumber,
+                          sanitizeOmrShortInput(e.target.value),
+                        )
                       }
                       className="h-8 w-24 rounded-lg border border-slate-300 bg-white px-2.5 text-center font-mono text-sm font-bold text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
                     />
@@ -462,21 +483,34 @@ export const OmrManualReviewPanel: React.FC<OmrManualReviewPanelProps> = ({
                 <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
                   <span>Đọc 4 cột:</span>
                   {saQ.columns.map((c) => {
-                    const isColGap = saQ.skippedMiddleCols.includes(c.colIndex);
-                    const isColBad = c.status === 'ambiguous' || isColGap;
+                    const isManuallyEdited =
+                      Boolean(resolvedShort[saQ.questionNumber]) || val !== saQ.value;
+                    const displayChar = isManuallyEdited
+                      ? val[c.colIndex] || null
+                      : c.selectedChar;
+                    const isColGap = !isManuallyEdited && saQ.skippedMiddleCols.includes(c.colIndex);
+                    const isColBad =
+                      (!isManuallyEdited && c.status === 'ambiguous') || isColGap;
+                    const isColFilled = isManuallyEdited
+                      ? displayChar !== null
+                      : c.status === 'filled';
                     return (
                       <span
                         key={c.colIndex}
-                        title={c.reason || (isColGap ? 'Bỏ trống cột giữa' : '')}
+                        title={
+                          isManuallyEdited
+                            ? `Cột ${c.colIndex + 1}: ${displayChar ?? 'Trống'}`
+                            : c.reason || (isColGap ? 'Bỏ trống cột giữa' : '')
+                        }
                         className={`inline-flex h-6 min-w-6 items-center justify-center rounded border px-1 font-mono font-bold ${
                           isColBad
                             ? 'border-amber-400 bg-amber-100 text-amber-800 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-200'
-                            : c.status === 'filled'
+                            : isColFilled
                               ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
                               : 'border-slate-200 bg-white text-slate-400 dark:border-slate-700 dark:bg-slate-900'
                         }`}
                       >
-                        {c.selectedChar ?? '·'}
+                        {displayChar ?? '·'}
                       </span>
                     );
                   })}

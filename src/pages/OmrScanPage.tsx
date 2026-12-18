@@ -1039,10 +1039,10 @@ export const OmrScanPage: React.FC = () => {
           ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
 
           if (isChosen) {
-            ctx.fillStyle = isAmbiguous ? 'rgba(245, 158, 11, 0.35)' : 'rgba(99, 102, 241, 0.32)';
+            ctx.fillStyle = isAmbiguous ? 'rgba(245, 158, 11, 0.35)' : 'rgba(99, 102, 241, 0.36)';
             ctx.fill();
             ctx.strokeStyle = isAmbiguous ? '#d97706' : '#4f46e5';
-            ctx.lineWidth = Math.max(2.2, scanResult.imageWidth * 0.0025);
+            ctx.lineWidth = Math.max(2.4, scanResult.imageWidth * 0.0026);
             ctx.stroke();
           } else if (isAmbiguous && (mQ.scores[optIdx] ?? 0) >= 0.16) {
             ctx.strokeStyle = '#f59e0b';
@@ -1050,6 +1050,10 @@ export const OmrScanPage: React.FC = () => {
             ctx.setLineDash([4, 3]);
             ctx.stroke();
             ctx.setLineDash([]);
+          } else {
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
+            ctx.lineWidth = Math.max(1, scanResult.imageWidth * 0.001);
+            ctx.stroke();
           }
         });
       }
@@ -1085,13 +1089,23 @@ export const OmrScanPage: React.FC = () => {
         });
       }
       for (const saQ of scanResult.shortQuestions || []) {
+        const manualText = shortAnswersByQuestionNumber[saQ.questionNumber];
+        const isManuallyEdited =
+          manualText !== undefined &&
+          (Boolean(resolvedShort[saQ.questionNumber]) || manualText !== saQ.value);
         const isQAmbiguous = saQ.hasAmbiguous && !resolvedShort[saQ.questionNumber];
         saQ.columns.forEach((col) => {
-          const colAmbig = isQAmbiguous && (col.status === 'ambiguous' || saQ.skippedMiddleCols.includes(col.colIndex));
+          const colAmbig =
+            !isManuallyEdited &&
+            isQAmbiguous &&
+            (col.status === 'ambiguous' || saQ.skippedMiddleCols.includes(col.colIndex));
           const r = Math.max(4, col.bubblePixelRadius * 1.05);
+          const targetChar = isManuallyEdited ? manualText[col.colIndex] ?? null : null;
           col.bubbleCenters.forEach((bInfo, idx) => {
             const pt = bInfo.point;
-            const isChosen = col.selectedRowIndex === bInfo.rowIndex && col.status !== 'blank';
+            const isChosen = isManuallyEdited
+              ? targetChar !== null && bInfo.char === targetChar
+              : col.selectedRowIndex === bInfo.rowIndex && col.status !== 'blank';
             const bScore = col.scores[idx]?.score ?? 0;
 
             ctx.beginPath();
@@ -1117,18 +1131,26 @@ export const OmrScanPage: React.FC = () => {
         const chosenIndices = dropdownChoiceIdxByQuestionNumber[ddQ.questionNumber];
         ddQ.subItems.forEach((sub) => {
           const pickedIdx = chosenIndices ? chosenIndices[sub.subIndex] : sub.selectedChoiceIndex;
-          const isAmbig = sub.status === 'ambiguous';
+          const isAmbig =
+            sub.status === 'ambiguous' &&
+            !resolvedDropdownSub[`${ddQ.questionNumber}-${sub.subIndex}`];
           sub.bubbleCenters.forEach((pt, cIdx) => {
             const isChosen = pickedIdx === cIdx;
             const r = Math.max(5, sub.bubblePixelRadius * 1.05);
             ctx.beginPath();
             ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
             if (isChosen) {
-              ctx.fillStyle = isAmbig ? 'rgba(245, 158, 11, 0.35)' : 'rgba(139, 92, 246, 0.32)';
+              ctx.fillStyle = isAmbig ? 'rgba(245, 158, 11, 0.35)' : 'rgba(20, 184, 166, 0.34)';
               ctx.fill();
-              ctx.strokeStyle = isAmbig ? '#d97706' : '#7c3aed';
-              ctx.lineWidth = Math.max(2, scanResult.imageWidth * 0.0022);
+              ctx.strokeStyle = isAmbig ? '#d97706' : '#0d9488';
+              ctx.lineWidth = Math.max(2.2, scanResult.imageWidth * 0.0024);
               ctx.stroke();
+            } else if (isAmbig && (sub.scores[cIdx] ?? 0) >= 0.15) {
+              ctx.strokeStyle = '#f59e0b';
+              ctx.lineWidth = Math.max(1.6, scanResult.imageWidth * 0.0016);
+              ctx.setLineDash([4, 3]);
+              ctx.stroke();
+              ctx.setLineDash([]);
             }
           });
         });
@@ -1158,11 +1180,15 @@ export const OmrScanPage: React.FC = () => {
     stage,
     scanResult,
     answersByQuestionNumber,
+    multiAnswersByQuestionNumber,
     tfAnswersByQuestionNumber,
     shortAnswersByQuestionNumber,
+    dropdownChoiceIdxByQuestionNumber,
     resolvedAmbiguous,
+    resolvedMulti,
     resolvedTfSub,
     resolvedShort,
+    resolvedDropdownSub,
     showOverlayBubbles,
     draggingCorner,
   ]);
