@@ -1273,30 +1273,37 @@ export function computeOmrLayout(input: OmrLayoutInput): OmrLayout {
         const ddShape = dropdownSpecs[ddIdx] ?? { subCount: 3, choiceCount: 5 };
         const subCount = ddShape.subCount;
         const choiceCount = ddShape.choiceCount;
-        const clusterSpanY = bottomMarkerY - topMarkerY;
-        const headerY = topMarkerY + 34;
-        const startRowY = headerY + 46;
-        const availRowSpan = Math.max(120, clusterSpanY - 108);
-        const subStep = Math.min(72, Math.floor(availRowSpan / Math.max(1, subCount)));
-        const ddBubbleR = choiceCount >= 8 ? 13 : choiceCount >= 6 ? 15 : Math.min(18, bubbleRadius);
-        const startBubbleX = cx0 + 92;
-        const endBubbleX = cx0 + cw - 24;
-        const stepX = choiceCount > 1 ? (endBubbleX - startBubbleX) / (choiceCount - 1) : 0;
+        const headerY = topMarkerY + 32;
+        const colHeaderY = headerY + 34;
+        const startBubbleY = colHeaderY + 38;
+        const endBubbleY = bottomMarkerY - 32;
+        const availY = Math.max(200, endBubbleY - startBubbleY);
+        const stepY = choiceCount > 1 ? Math.min(72, availY / (choiceCount - 1)) : 0;
+        const padX = subCount >= 6 ? 40 : subCount === 5 ? 46 : 56;
+        const startColX = cx0 + padX;
+        const endColX = cx0 + cw - padX;
+        const stepX = subCount > 1 ? (endColX - startColX) / (subCount - 1) : 0;
+        const maxVertR = choiceCount > 1 ? Math.floor(stepY * 0.4) : 20;
+        const maxHorizR = subCount > 1 ? Math.floor(stepX * 0.4) : 20;
+        const ddBubbleR = Math.max(15, Math.min(20, bubbleRadius, maxVertR, maxHorizR));
+        const centerSingleColX = cx0 + cw / 2;
 
         const subItems: OmrDropdownSubSpec[] = Array.from({ length: subCount }, (_, subIdx) => {
-          const rowY = startRowY + subIdx * subStep;
+          const colCenterX = Math.round(
+            subCount === 1 ? centerSingleColX : startColX + subIdx * stepX,
+          );
           const bubbles: OmrBubbleSpec[] = Array.from({ length: choiceCount }, (_, cIdx) => ({
             optionIndex: cIdx,
             label: String(cIdx + 1),
-            cx: Math.round(startBubbleX + cIdx * stepX),
-            cy: rowY,
+            cx: colCenterX,
+            cy: Math.round(startBubbleY + cIdx * stepY),
             r: ddBubbleR,
           }));
           return {
             subIndex: subIdx,
             label: OMR_TF_SUB_LABELS[subIdx] || String.fromCharCode(97 + subIdx),
-            labelX: cx0 + 44,
-            rowY,
+            labelX: colCenterX,
+            rowY: colHeaderY,
             bubbles,
           };
         });

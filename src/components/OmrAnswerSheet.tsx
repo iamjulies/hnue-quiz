@@ -658,11 +658,11 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
                   </>
                 ) : cluster.kind === 'dropdown_match' ? (
                   <>
-                    {/* Part IV Dropdown Match Cluster */}
+                    {/* Part V Dropdown Match Cluster (Vertical Columns a, b, c...) */}
                     {cluster.dropdownQuestions.map((ddSpec) => {
-                      const bubbleR = ddSpec.subItems[0]?.bubbles[0]?.r ?? 15;
-                      const bubbleTextFont = Math.max(13, Math.round(bubbleR * 0.92));
-                      const bubbleTextOffset = Math.round(bubbleTextFont * 0.34);
+                      const bubbleR = ddSpec.subItems[0]?.bubbles[0]?.r ?? 18;
+                      const bubbleTextFont = Math.max(15, Math.round(bubbleR * 0.95));
+                      const bubbleTextOffset = Math.round(bubbleTextFont * 0.35);
                       return (
                         <g key={`dd-${ddSpec.questionNumber}`}>
                           <text
@@ -680,11 +680,11 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
                             <g key={`dd-${ddSpec.questionNumber}-sub-${sub.subIndex}`}>
                               <text
                                 x={sub.labelX}
-                                y={sub.rowY + 6}
-                                textAnchor="end"
+                                y={sub.rowY}
+                                textAnchor="middle"
                                 fontSize={18}
                                 fontWeight="bold"
-                                fill="#1e293b"
+                                fill="#0f766e"
                                 style={timesFontStyle}
                               >
                                 {`${sub.label})`}
@@ -699,7 +699,7 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
                                     r={b.r}
                                     fill="#ffffff"
                                     stroke="#94a3b8"
-                                    strokeWidth={2.1}
+                                    strokeWidth={2.2}
                                   />
                                   <text
                                     x={b.cx}
