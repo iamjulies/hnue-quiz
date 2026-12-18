@@ -103,7 +103,7 @@ export const SanitizedSvgBlock: React.FC<{ svg: string }> = ({ svg }) => {
 
   return (
     <div
-      className="my-3 overflow-x-auto rounded-xl border border-slate-200 bg-white p-3 text-slate-900 shadow-xs dark:border-slate-700 dark:bg-slate-900/95 dark:text-slate-100"
+      className="my-3 overflow-x-auto rounded-xl border border-slate-200 bg-white p-3 text-slate-900 shadow-xs dark:border-slate-700 dark:bg-slate-900/95 dark:text-slate-100 print:border-slate-300 print:bg-white print:text-slate-900 print:shadow-none"
       dangerouslySetInnerHTML={{ __html: sanitized }}
     />
   );
@@ -112,10 +112,28 @@ export const SanitizedSvgBlock: React.FC<{ svg: string }> = ({ svg }) => {
 export const SmilesDiagramBlock: React.FC<{ smiles: string }> = ({ smiles }) => {
   const { theme } = useTheme();
   const isDark = theme === 'dark' || theme === 'guts';
+  const [isPrinting, setIsPrinting] = useState(false);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [failed, setFailed] = useState(false);
 
   const cleanSmiles = useMemo(() => smiles.trim().split(/\s+/)[0] || '', [smiles]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mql = window.matchMedia?.('print');
+    const onBeforePrint = () => setIsPrinting(true);
+    const onAfterPrint = () => setIsPrinting(false);
+    const onMediaChange = (e: MediaQueryListEvent) => setIsPrinting(e.matches);
+
+    window.addEventListener('beforeprint', onBeforePrint);
+    window.addEventListener('afterprint', onAfterPrint);
+    mql?.addEventListener?.('change', onMediaChange);
+    return () => {
+      window.removeEventListener('beforeprint', onBeforePrint);
+      window.removeEventListener('afterprint', onAfterPrint);
+      mql?.removeEventListener?.('change', onMediaChange);
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -158,7 +176,7 @@ export const SmilesDiagramBlock: React.FC<{ smiles: string }> = ({ smiles }) => 
         drawer.draw(
           cleanSmiles,
           svgRef.current,
-          isDark ? 'dark' : 'light',
+          isDark && !isPrinting ? 'dark' : 'light',
           () => {
             if (!cancelled) setFailed(false);
           },
@@ -174,18 +192,18 @@ export const SmilesDiagramBlock: React.FC<{ smiles: string }> = ({ smiles }) => 
     return () => {
       cancelled = true;
     };
-  }, [cleanSmiles, isDark]);
+  }, [cleanSmiles, isDark, isPrinting]);
 
   if (failed) {
     return (
-      <div className="my-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
+      <div className="my-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 print:border-slate-300 print:bg-white print:text-slate-900">
         Công thức cấu tạo (SMILES): <code className="font-mono font-semibold">{cleanSmiles || smiles}</code>
       </div>
     );
   }
 
   return (
-    <div className="my-2.5 inline-flex max-w-full items-center justify-center rounded-xl border border-slate-200 bg-white/95 px-3 py-2 shadow-xs dark:border-slate-700 dark:bg-slate-900/95">
+    <div className="smiles-diagram-box my-2.5 inline-flex max-w-full items-center justify-center rounded-xl border border-slate-200 bg-white/95 px-3 py-2 shadow-xs dark:border-slate-700 dark:bg-slate-900/95 print:border-slate-300 print:bg-white print:text-slate-900 print:shadow-none">
       <svg
         ref={svgRef}
         aria-label={`Công thức cấu tạo ${cleanSmiles}`}

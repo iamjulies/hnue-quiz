@@ -371,29 +371,71 @@
   .dark #root,
   .dark #root > div,
   .dark #root > div > main,
-  .bg-slate-950,
   .dark .bg-slate-950,
   .dark .dark\:bg-slate-950,
+  .dark .dark\:bg-slate-950\/95,
+  .dark .dark\:bg-slate-950\/50,
   .dark .dark\:bg-slate-900,
+  .dark .dark\:bg-slate-900\/95,
   .dark .dark\:bg-slate-800,
+  .dark.theme-guts body,
+  .dark.theme-guts .dark\:bg-slate-950,
+  .dark.theme-guts .dark\:bg-slate-900,
+  .dark.theme-guts .dark\:bg-slate-900\/95,
+  .dark.theme-guts .dark\:bg-slate-800,
+  .theme-sour,
+  .theme-sour body,
+  .theme-sour .bg-white,
+  .theme-sour .bg-white\/95,
   .theme-love,
   .theme-love body,
   .theme-love #root,
   .theme-love #root > div,
   .theme-love #root > div > main,
   .theme-love .bg-slate-50,
-  .theme-love .bg-white {
+  .theme-love .bg-white,
+  .study-note-prose {
     background: #ffffff !important;
     background-color: #ffffff !important;
-    color: #000000 !important;
+    color: #0f172a !important;
     color-scheme: light !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
     box-shadow: none !important;
   }
 
-  .theme-love body::before {
+  .theme-love body::before,
+  .theme-love body::after,
+  .theme-sour body::after,
+  .dark.theme-guts body::after {
     display: none !important;
+  }
+
+  .chem-prose svg,
+  .study-note-prose svg {
+    color: #0f172a !important;
+  }
+
+  .smiles-diagram-box {
+    background: #ffffff !important;
+    background-color: #ffffff !important;
+    border-color: #cbd5e1 !important;
+    color: #0f172a !important;
+    box-shadow: none !important;
+  }
+
+  .smiles-diagram-box svg [stroke="#ffffff"],
+  .smiles-diagram-box svg [stroke="#fff"],
+  .smiles-diagram-box svg [stroke="#f8fafc"],
+  .smiles-diagram-box svg [stroke="#e2e8f0"] {
+    stroke: #0f172a !important;
+  }
+
+  .smiles-diagram-box svg [fill="#ffffff"],
+  .smiles-diagram-box svg [fill="#fff"],
+  .smiles-diagram-box svg [fill="#f8fafc"],
+  .smiles-diagram-box svg [fill="#e2e8f0"] {
+    fill: #0f172a !important;
   }
 
   .print-omr-sheet {
