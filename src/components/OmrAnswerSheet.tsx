@@ -15,9 +15,11 @@ export async function generateOmrQrDataUrl(params: {
   shareCode?: string | null;
   totalQuestions: number;
   mcqCount?: number;
+  multiCount?: number;
   tfCount?: number;
   shortCount?: number;
   dropdownCount?: number;
+  multiOptionCounts?: number[];
   tfStatementCounts?: number[];
   multiSelectQuestionNumbers?: number[];
   dropdownSpecs?: OmrDropdownShapeSpec[];
@@ -38,9 +40,11 @@ interface OmrAnswerSheetProps {
   quiz: Quiz;
   totalQuestions: number;
   mcqCount?: number;
+  multiCount?: number;
   tfCount?: number;
   shortCount?: number;
   dropdownCount?: number;
+  multiOptionCounts?: number[];
   tfStatementCounts?: number[];
   multiSelectQuestionNumbers?: number[];
   dropdownSpecs?: OmrDropdownShapeSpec[];
@@ -55,9 +59,11 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
   quiz,
   totalQuestions,
   mcqCount,
+  multiCount,
   tfCount,
   shortCount,
   dropdownCount,
+  multiOptionCounts,
   tfStatementCounts,
   multiSelectQuestionNumbers,
   dropdownSpecs,
@@ -67,6 +73,7 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
   previewMode = false,
 }) => {
   const [internalQrUrl, setInternalQrUrl] = useState('');
+  const multiCountsKey = (multiOptionCounts || []).join(',');
   const tfCountsKey = (tfStatementCounts || []).join(',');
   const msNumsKey = (multiSelectQuestionNumbers || []).join(',');
   const ddSpecsKey = (dropdownSpecs || []).map((s) => `${s.subCount}x${s.choiceCount}`).join(',');
@@ -74,18 +81,22 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
     () =>
       computeOmrLayout(
         mcqCount !== undefined ||
+          multiCount !== undefined ||
           tfCount !== undefined ||
           shortCount !== undefined ||
           dropdownCount !== undefined ||
+          multiCountsKey.length > 0 ||
           tfCountsKey.length > 0 ||
           msNumsKey.length > 0 ||
           ddSpecsKey.length > 0
           ? {
               totalQuestions,
               mcqCount,
+              multiCount,
               tfCount,
               shortCount,
               dropdownCount,
+              multiOptionCounts,
               tfStatementCounts,
               multiSelectQuestionNumbers,
               dropdownSpecs,
@@ -93,7 +104,7 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
           : totalQuestions,
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [totalQuestions, mcqCount, tfCount, shortCount, dropdownCount, tfCountsKey, msNumsKey, ddSpecsKey],
+    [totalQuestions, mcqCount, multiCount, tfCount, shortCount, dropdownCount, multiCountsKey, tfCountsKey, msNumsKey, ddSpecsKey],
   );
   const isEnglish = useMemo(() => isOmrEnglishQuiz(quiz), [quiz]);
   const t = useMemo(() => getOmrSheetStrings(isEnglish), [isEnglish]);
@@ -109,9 +120,11 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
       shareCode: quiz.share_code,
       totalQuestions: effectiveTotal,
       mcqCount: layout.mcqCount,
+      multiCount: layout.multiCount,
       tfCount: layout.tfCount,
       shortCount: layout.shortCount,
       dropdownCount: layout.dropdownCount,
+      multiOptionCounts: layout.multiOptionCounts,
       tfStatementCounts: layout.tfStatementCounts,
       multiSelectQuestionNumbers: layout.multiSelectQuestionNumbers,
       dropdownSpecs: layout.dropdownSpecs,
@@ -131,9 +144,11 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
     quiz?.share_code,
     effectiveTotal,
     layout.mcqCount,
+    layout.multiCount,
     layout.tfCount,
     layout.shortCount,
     layout.dropdownCount,
+    layout.multiOptionCounts,
     layout.tfStatementCounts,
     layout.multiSelectQuestionNumbers,
     layout.dropdownSpecs,
@@ -476,6 +491,91 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
                         ))}
                       </g>
                     ))}
+                  </>
+                ) : cluster.kind === 'multi_select' ? (
+                  <>
+                    {/* Part II Multi-Select Header & Divider */}
+                    <text
+                      x={cluster.x + cluster.width / 2}
+                      y={cluster.markers.tl.y + 18}
+                      textAnchor="middle"
+                      fontSize={14}
+                      fontWeight="bold"
+                      fill="#4338ca"
+                      style={timesFontStyle}
+                    >
+                      {`${t.multiClusterPrefix} (${cluster.startQuestion}–${cluster.endQuestion})`}
+                    </text>
+
+                    {cluster.multiQuestions.length > 5 && (
+                      <line
+                        x1={cluster.x + 14}
+                        y1={
+                          ((cluster.multiQuestions[0]?.numberY ?? cluster.markers.tl.y + 60) +
+                            4 *
+                              ((cluster.multiQuestions[1]?.numberY ?? cluster.markers.tl.y + 128) -
+                                (cluster.multiQuestions[0]?.numberY ?? cluster.markers.tl.y + 60)) +
+                            (cluster.multiQuestions[5]?.numberY ?? cluster.markers.tl.y + 400)) /
+                          2
+                        }
+                        x2={cluster.x + cluster.width - 14}
+                        y2={
+                          ((cluster.multiQuestions[0]?.numberY ?? cluster.markers.tl.y + 60) +
+                            4 *
+                              ((cluster.multiQuestions[1]?.numberY ?? cluster.markers.tl.y + 128) -
+                                (cluster.multiQuestions[0]?.numberY ?? cluster.markers.tl.y + 60)) +
+                            (cluster.multiQuestions[5]?.numberY ?? cluster.markers.tl.y + 400)) /
+                          2
+                        }
+                        stroke="#e2e8f0"
+                        strokeWidth={1.5}
+                        strokeDasharray="6 4"
+                      />
+                    )}
+
+                    {cluster.multiQuestions.map((mSpec) => {
+                      const bubbleR = mSpec.bubbles[0]?.r ?? 20;
+                      const bubbleTextFont = Math.max(15, Math.round(bubbleR * 0.95));
+                      const bubbleTextOffset = Math.round(bubbleTextFont * 0.35);
+                      return (
+                        <g key={`ms-${mSpec.questionNumber}`}>
+                          <text
+                            x={mSpec.numberX}
+                            y={mSpec.numberY + 7}
+                            textAnchor="end"
+                            fontSize={22}
+                            fontWeight="bold"
+                            fill="#1e293b"
+                            style={timesFontStyle}
+                          >
+                            {`${mSpec.questionNumber}.`}
+                          </text>
+                          {mSpec.bubbles.map((b) => (
+                            <g key={`ms-b-${mSpec.questionNumber}-${b.label}`}>
+                              <circle
+                                cx={b.cx}
+                                cy={b.cy}
+                                r={b.r}
+                                fill="#ffffff"
+                                stroke="#818cf8"
+                                strokeWidth={2.4}
+                              />
+                              <text
+                                x={b.cx}
+                                y={b.cy + bubbleTextOffset}
+                                textAnchor="middle"
+                                fontSize={bubbleTextFont}
+                                fontWeight="bold"
+                                fill="#6366f1"
+                                style={timesFontStyle}
+                              >
+                                {b.label}
+                              </text>
+                            </g>
+                          ))}
+                        </g>
+                      );
+                    })}
                   </>
                 ) : cluster.kind === 'true_false' ? (
                   <>

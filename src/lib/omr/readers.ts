@@ -28,6 +28,7 @@ import type {
   OmrBubbleStatus,
   OmrDetectedDropdownQuestion,
   OmrDetectedDropdownSub,
+  OmrDetectedMultiQuestion,
   OmrDetectedQuestion,
   OmrDetectedShortColumn,
   OmrDetectedShortQuestion,
@@ -136,7 +137,7 @@ function classifyQuestionBubbles(
 }
 
 function classifyMultiSelectBubbles(
-  scores: [number, number, number, number],
+  scores: number[],
 ): {
   selectedIndices: number[];
   selectedIndex: number | null;
@@ -438,9 +439,11 @@ export function gradeOrientedOmrCanvas(params: {
   corners: OmrMarkerQuad;
   totalQuestions: number;
   mcqCount?: number;
+  multiCount?: number;
   tfCount?: number;
   shortCount?: number;
   dropdownCount?: number;
+  multiOptionCounts?: number[];
   tfStatementCounts?: number[];
   multiSelectQuestionNumbers?: number[];
   dropdownSpecs?: OmrDropdownShapeSpec[];
@@ -454,9 +457,11 @@ export function gradeOrientedOmrCanvas(params: {
     corners,
     totalQuestions,
     mcqCount,
+    multiCount,
     tfCount,
     shortCount,
     dropdownCount,
+    multiOptionCounts,
     tfStatementCounts,
     multiSelectQuestionNumbers,
     dropdownSpecs,
@@ -476,14 +481,18 @@ export function gradeOrientedOmrCanvas(params: {
   const imgData = ctx.getImageData(0, 0, w, h);
   const gray = buildInkLuma(imgData.data, w, h);
 
+  const resolvedMultiCounts = multiOptionCounts ?? qrPayload?.multiOptionCounts;
+  const resolvedMultiCount = multiCount ?? qrPayload?.multiCount ?? resolvedMultiCounts?.length;
   const resolvedTfCounts = tfStatementCounts ?? qrPayload?.tfStatementCounts;
   const resolvedMsNums = multiSelectQuestionNumbers ?? qrPayload?.multiSelectQuestionNumbers;
   const resolvedDdSpecs = dropdownSpecs ?? qrPayload?.dropdownSpecs;
   const resolvedDdCount = dropdownCount ?? qrPayload?.dropdownCount ?? resolvedDdSpecs?.length;
   const hasExplicitParts =
+    resolvedMultiCount !== undefined ||
     tfCount !== undefined ||
     shortCount !== undefined ||
     resolvedDdCount !== undefined ||
+    (Array.isArray(resolvedMultiCounts) && resolvedMultiCounts.length > 0) ||
     (Array.isArray(resolvedTfCounts) && resolvedTfCounts.length > 0) ||
     (Array.isArray(resolvedMsNums) && resolvedMsNums.length > 0) ||
     (Array.isArray(resolvedDdSpecs) && resolvedDdSpecs.length > 0);
@@ -492,18 +501,22 @@ export function gradeOrientedOmrCanvas(params: {
       ? {
           totalQuestions,
           mcqCount,
+          multiCount: resolvedMultiCount,
           tfCount,
           shortCount,
           dropdownCount: resolvedDdCount,
+          multiOptionCounts: resolvedMultiCounts,
           tfStatementCounts: resolvedTfCounts,
           multiSelectQuestionNumbers: resolvedMsNums,
           dropdownSpecs: resolvedDdSpecs,
         }
       : qrPayload &&
           (qrPayload.mcqCount !== undefined ||
+            qrPayload.multiCount !== undefined ||
             qrPayload.tfCount !== undefined ||
             qrPayload.shortCount !== undefined ||
             qrPayload.dropdownCount !== undefined ||
+            (qrPayload.multiOptionCounts && qrPayload.multiOptionCounts.length > 0) ||
             (qrPayload.tfStatementCounts && qrPayload.tfStatementCounts.length > 0) ||
             (qrPayload.multiSelectQuestionNumbers &&
               qrPayload.multiSelectQuestionNumbers.length > 0) ||
@@ -511,9 +524,11 @@ export function gradeOrientedOmrCanvas(params: {
         ? {
             totalQuestions,
             mcqCount: qrPayload.mcqCount,
+            multiCount: qrPayload.multiCount,
             tfCount: qrPayload.tfCount,
             shortCount: qrPayload.shortCount,
             dropdownCount: qrPayload.dropdownCount,
+            multiOptionCounts: qrPayload.multiOptionCounts,
             tfStatementCounts: qrPayload.tfStatementCounts,
             multiSelectQuestionNumbers: qrPayload.multiSelectQuestionNumbers,
             dropdownSpecs: qrPayload.dropdownSpecs,
@@ -546,6 +561,7 @@ export function gradeOrientedOmrCanvas(params: {
   const avgPxPerUnit = (pxPerTemplateX + pxPerTemplateY) / 2;
 
   const detectedQuestions: OmrDetectedQuestion[] = [];
+  const detectedMultiQuestions: OmrDetectedMultiQuestion[] = [];
   const detectedTfQuestions: OmrDetectedTrueFalseQuestion[] = [];
   const detectedShortQuestions: OmrDetectedShortQuestion[] = [];
   const detectedDropdownQuestions: OmrDetectedDropdownQuestion[] = [];
@@ -586,6 +602,27 @@ export function gradeOrientedOmrCanvas(params: {
           extremeBubblePts.push(
             { x: lastQ.bubbles[0].cx, y: lastQ.bubbles[0].cy },
             { x: lastQ.bubbles[3].cx, y: lastQ.bubbles[3].cy },
+          );
+        }
+      } else if (cluster.kind === 'multi_select') {
+        const firstM = cluster.multiQuestions[0];
+        const lastM = cluster.multiQuestions[cluster.multiQuestions.length - 1];
+        if (firstM && firstM.bubbles.length > 0) {
+          extremeBubblePts.push(
+            { x: firstM.bubbles[0].cx, y: firstM.bubbles[0].cy },
+            {
+              x: firstM.bubbles[firstM.bubbles.length - 1].cx,
+              y: firstM.bubbles[firstM.bubbles.length - 1].cy,
+            },
+          );
+        }
+        if (lastM && lastM.bubbles.length > 0) {
+          extremeBubblePts.push(
+            { x: lastM.bubbles[0].cx, y: lastM.bubbles[0].cy },
+            {
+              x: lastM.bubbles[lastM.bubbles.length - 1].cx,
+              y: lastM.bubbles[lastM.bubbles.length - 1].cy,
+            },
           );
         }
       } else if (cluster.kind === 'true_false') {
@@ -701,15 +738,52 @@ export function gradeOrientedOmrCanvas(params: {
     const contrastSpan = Math.max(48, localPaperWhite - localInkBlack);
 
     const firstMcqRadius = cluster.questions[0]?.bubbles[0]?.r;
+    const firstMultiRadius = cluster.multiQuestions[0]?.bubbles[0]?.r;
     const firstTfRadius = cluster.tfQuestions[0]?.subItems[0]?.bubbles[0]?.r;
     const firstShortRadius = cluster.shortQuestions[0]?.columns[0]?.bubbles[0]?.r;
     const firstDdRadius = cluster.dropdownQuestions[0]?.subItems[0]?.bubbles[0]?.r;
     const bubbleRadiusPx =
-      (firstMcqRadius ?? firstTfRadius ?? firstShortRadius ?? firstDdRadius ?? OMR_BUBBLE_RADIUS) *
-      avgPxPerUnit;
+      (firstMcqRadius ??
+        firstMultiRadius ??
+        firstTfRadius ??
+        firstShortRadius ??
+        firstDdRadius ??
+        OMR_BUBBLE_RADIUS) * avgPxPerUnit;
     const coreRadiusPx = bubbleRadiusPx * 0.6;
 
-    if (cluster.kind === 'mcq') {
+    if (cluster.kind === 'multi_select') {
+      for (const mSpec of cluster.multiQuestions) {
+        const bubbleCenters: OmrPoint[] = [];
+        const bubbleScores: number[] = [];
+
+        for (const bubble of mSpec.bubbles) {
+          const imgCenter = applyHomography(activeHomography, { x: bubble.cx, y: bubble.cy });
+          bubbleCenters.push(imgCenter);
+          const { rawDark, darkFraction } = sampleBubbleCore(
+            gray,
+            w,
+            h,
+            imgCenter,
+            coreRadiusPx,
+            localPaperWhite,
+            contrastSpan,
+          );
+          bubbleScores.push(clamp(0.55 * rawDark + 0.45 * darkFraction, 0, 1));
+        }
+
+        const multiClass = classifyMultiSelectBubbles(bubbleScores);
+        detectedMultiQuestions.push({
+          questionNumber: mSpec.questionNumber,
+          optionCount: mSpec.optionCount,
+          selectedIndices: multiClass.selectedIndices,
+          status: multiClass.status,
+          reason: multiClass.reason,
+          scores: bubbleScores,
+          bubbleCenters,
+          bubblePixelRadius: bubbleRadiusPx,
+        });
+      }
+    } else if (cluster.kind === 'mcq') {
       for (const qSpec of cluster.questions) {
         const bubbleCenters: OmrPoint[] = [];
         const bubbleScores: number[] = [];
@@ -953,11 +1027,13 @@ export function gradeOrientedOmrCanvas(params: {
   }
 
   detectedQuestions.sort((a, b) => a.questionNumber - b.questionNumber);
+  detectedMultiQuestions.sort((a, b) => a.questionNumber - b.questionNumber);
   detectedTfQuestions.sort((a, b) => a.questionNumber - b.questionNumber);
   detectedShortQuestions.sort((a, b) => a.questionNumber - b.questionNumber);
   detectedDropdownQuestions.sort((a, b) => a.questionNumber - b.questionNumber);
 
   const mcqAmbiguousCount = detectedQuestions.filter((q) => q.status === 'ambiguous').length;
+  const multiAmbiguousCount = detectedMultiQuestions.filter((q) => q.status === 'ambiguous').length;
   const tfAmbiguousSubCount = detectedTfQuestions.reduce(
     (sum, q) => sum + q.subItems.filter((s) => s.status === 'ambiguous').length,
     0,
@@ -968,11 +1044,16 @@ export function gradeOrientedOmrCanvas(params: {
     0,
   );
   const ambiguousCount =
-    mcqAmbiguousCount + tfAmbiguousSubCount + shortAmbiguousCount + ddAmbiguousSubCount;
+    mcqAmbiguousCount +
+    multiAmbiguousCount +
+    tfAmbiguousSubCount +
+    shortAmbiguousCount +
+    ddAmbiguousSubCount;
   const answeredCount =
     detectedQuestions.filter((q) =>
       q.isMultiSelect ? (q.selectedIndices?.length ?? 0) > 0 : q.selectedIndex !== null,
     ).length +
+    detectedMultiQuestions.filter((q) => q.selectedIndices.length > 0).length +
     detectedTfQuestions.filter((q) => q.answeredSubCount > 0).length +
     detectedShortQuestions.filter((q) => q.value.trim().length > 0).length +
     detectedDropdownQuestions.filter((q) => q.answeredSubCount > 0).length;
@@ -987,6 +1068,7 @@ export function gradeOrientedOmrCanvas(params: {
     corners,
     detectedLayoutQuestions: layout.effectiveQuestions,
     detectedMcqCount: layout.mcqCount,
+    detectedMultiCount: layout.multiCount,
     detectedTfCount: layout.tfCount,
     detectedShortCount: layout.shortCount,
     detectedDropdownCount: layout.dropdownCount,
@@ -996,6 +1078,7 @@ export function gradeOrientedOmrCanvas(params: {
     localRefinedClusters,
     totalClusters: layout.clusters.length,
     questions: detectedQuestions,
+    multiQuestions: detectedMultiQuestions,
     tfQuestions: detectedTfQuestions,
     shortQuestions: detectedShortQuestions,
     dropdownQuestions: detectedDropdownQuestions,
@@ -1121,6 +1204,21 @@ function inferQuestionCountFromMarkers(
           }
           if (clusterDarkSum > 0.16) activeBubbleClusters++;
         }
+      } else if (cluster.kind === 'multi_select') {
+        const m0 = cluster.multiQuestions[0];
+        const m5 = cluster.multiQuestions[Math.min(4, cluster.multiQuestions.length - 1)];
+        if (m0 && m5 && m0.bubbles.length > 0) {
+          let clusterDarkSum = 0;
+          const rPx = m0.bubbles[0].r * avgPx;
+          for (const mSample of [m0, m5]) {
+            for (const b of mSample.bubbles) {
+              const p = applyHomography(homography, { x: b.cx, y: b.cy });
+              const core = sampleBubbleCore(gray, w, h, p, rPx * 0.6, 235, 160);
+              clusterDarkSum += core.rawDark;
+            }
+          }
+          if (clusterDarkSum > 0.16) activeBubbleClusters++;
+        }
       } else if (cluster.kind === 'true_false') {
         const tf0 = cluster.tfQuestions[0];
         const subA = tf0?.subItems[0];
@@ -1201,9 +1299,11 @@ export function runFullOmrScan(params: {
   fallbackTotalQuestions?: number;
   knownTotalQuestions?: number;
   knownMcqCount?: number;
+  knownMultiCount?: number;
   knownTfCount?: number;
   knownShortCount?: number;
   knownDropdownCount?: number;
+  knownMultiOptionCounts?: number[];
   knownTfStatementCounts?: number[];
   knownMultiSelectQuestionNumbers?: number[];
   knownDropdownSpecs?: OmrDropdownShapeSpec[];
@@ -1214,9 +1314,11 @@ export function runFullOmrScan(params: {
     fallbackTotalQuestions = 40,
     knownTotalQuestions,
     knownMcqCount,
+    knownMultiCount,
     knownTfCount,
     knownShortCount,
     knownDropdownCount,
+    knownMultiOptionCounts,
     knownTfStatementCounts,
     knownMultiSelectQuestionNumbers,
     knownDropdownSpecs,
@@ -1274,18 +1376,22 @@ export function runFullOmrScan(params: {
   const hasQrSpec =
     qrInfo?.payload !== undefined &&
     (qrInfo.payload.mcqCount !== undefined ||
+      qrInfo.payload.multiCount !== undefined ||
       qrInfo.payload.tfCount !== undefined ||
       qrInfo.payload.shortCount !== undefined ||
       qrInfo.payload.dropdownCount !== undefined ||
+      (qrInfo.payload.multiOptionCounts && qrInfo.payload.multiOptionCounts.length > 0) ||
       (qrInfo.payload.tfStatementCounts && qrInfo.payload.tfStatementCounts.length > 0) ||
       (qrInfo.payload.multiSelectQuestionNumbers &&
         qrInfo.payload.multiSelectQuestionNumbers.length > 0) ||
       (qrInfo.payload.dropdownSpecs && qrInfo.payload.dropdownSpecs.length > 0));
   const hasKnownSplit =
     knownMcqCount !== undefined ||
+    knownMultiCount !== undefined ||
     knownTfCount !== undefined ||
     knownShortCount !== undefined ||
     knownDropdownCount !== undefined ||
+    (knownMultiOptionCounts !== undefined && knownMultiOptionCounts.length > 0) ||
     (knownTfStatementCounts !== undefined && knownTfStatementCounts.length > 0) ||
     (knownMultiSelectQuestionNumbers !== undefined && knownMultiSelectQuestionNumbers.length > 0) ||
     (knownDropdownSpecs !== undefined && knownDropdownSpecs.length > 0);
@@ -1299,9 +1405,11 @@ export function runFullOmrScan(params: {
     ? computeOmrLayout({
         totalQuestions: qrInfo?.payload.totalQuestions,
         mcqCount: qrInfo?.payload.mcqCount,
+        multiCount: qrInfo?.payload.multiCount,
         tfCount: qrInfo?.payload.tfCount,
         shortCount: qrInfo?.payload.shortCount,
         dropdownCount: qrInfo?.payload.dropdownCount,
+        multiOptionCounts: qrInfo?.payload.multiOptionCounts ?? knownMultiOptionCounts,
         tfStatementCounts: qrInfo?.payload.tfStatementCounts ?? knownTfStatementCounts,
         multiSelectQuestionNumbers:
           qrInfo?.payload.multiSelectQuestionNumbers ?? knownMultiSelectQuestionNumbers,
@@ -1312,13 +1420,16 @@ export function runFullOmrScan(params: {
           totalQuestions:
             knownTotalQuestions ??
             (knownMcqCount ?? 0) +
+              (knownMultiCount ?? knownMultiOptionCounts?.length ?? 0) +
               (knownTfCount ?? knownTfStatementCounts?.length ?? 0) +
               (knownShortCount ?? 0) +
               (knownDropdownCount ?? knownDropdownSpecs?.length ?? 0),
           mcqCount: knownMcqCount,
+          multiCount: knownMultiCount,
           tfCount: knownTfCount,
           shortCount: knownShortCount,
           dropdownCount: knownDropdownCount,
+          multiOptionCounts: knownMultiOptionCounts,
           tfStatementCounts: knownTfStatementCounts,
           multiSelectQuestionNumbers: knownMultiSelectQuestionNumbers,
           dropdownSpecs: knownDropdownSpecs,
@@ -1369,13 +1480,16 @@ export function runFullOmrScan(params: {
     corners,
     totalQuestions:
       resolvedSpec.mcqCount +
+      (explicitLayout?.multiCount ?? knownMultiCount ?? 0) +
       resolvedSpec.tfCount +
       (resolvedSpec.shortCount ?? 0) +
       (resolvedSpec.dropdownCount ?? 0),
     mcqCount: resolvedSpec.mcqCount,
+    multiCount: explicitLayout?.multiCount ?? knownMultiCount,
     tfCount: resolvedSpec.tfCount,
     shortCount: resolvedSpec.shortCount ?? 0,
     dropdownCount: resolvedSpec.dropdownCount ?? 0,
+    multiOptionCounts: explicitLayout?.multiOptionCounts ?? knownMultiOptionCounts,
     tfStatementCounts: resolvedSpec.tfStatementCounts,
     multiSelectQuestionNumbers: explicitLayout?.multiSelectQuestionNumbers,
     dropdownSpecs: resolvedSpec.dropdownSpecs,

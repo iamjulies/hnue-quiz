@@ -1,6 +1,6 @@
 import React from 'react';
 import { AlertTriangle, Filter } from 'lucide-react';
-import { OMR_OPTION_LABELS } from '../../lib/omrSpec';
+import { OMR_MULTI_OPTION_LABELS, OMR_OPTION_LABELS } from '../../lib/omrSpec';
 import type { OmrScanResult } from '../../lib/omrScanner';
 import { createEmptyTrueFalseSelection } from '../../lib/scoring';
 import type { TrueFalseSelectionTuple } from '../../types/database';
@@ -8,55 +8,99 @@ import type { TrueFalseSelectionTuple } from '../../types/database';
 interface OmrManualReviewPanelProps {
   scanResult: OmrScanResult;
   answersByQuestionNumber: Record<number, number | null>;
+  multiAnswersByQuestionNumber: Record<number, number[]>;
   tfAnswersByQuestionNumber: Record<number, TrueFalseSelectionTuple>;
   shortAnswersByQuestionNumber: Record<number, string>;
+  dropdownChoiceIdxByQuestionNumber: Record<number, (number | null)[]>;
   onlyAmbiguousFilter: boolean;
   onToggleOnlyAmbiguousFilter: () => void;
   unresolvedAmbiguousCount: number;
   resolvedAmbiguous: Record<number, boolean>;
+  resolvedMulti: Record<number, boolean>;
   resolvedTfSub: Record<string, boolean>;
   resolvedShort: Record<number, boolean>;
+  resolvedDropdownSub: Record<string, boolean>;
   isCambridgeExam: boolean;
   onManualSelectAnswer: (questionNumber: number, optIdx: number | null) => void;
+  onManualToggleMultiAnswer: (questionNumber: number, optIdx: number) => void;
   onManualSelectTfAnswer: (
     questionNumber: number,
     subIdx: number,
     val: boolean | null,
   ) => void;
   onManualChangeShortAnswer: (questionNumber: number, value: string) => void;
+  onManualSelectDropdownChoice: (
+    questionNumber: number,
+    subIdx: number,
+    choiceIdx: number | null,
+  ) => void;
 }
 
 export const OmrManualReviewPanel: React.FC<OmrManualReviewPanelProps> = ({
   scanResult,
   answersByQuestionNumber,
+  multiAnswersByQuestionNumber,
   tfAnswersByQuestionNumber,
   shortAnswersByQuestionNumber,
+  dropdownChoiceIdxByQuestionNumber,
   onlyAmbiguousFilter,
   onToggleOnlyAmbiguousFilter,
   unresolvedAmbiguousCount,
   resolvedAmbiguous,
+  resolvedMulti,
   resolvedTfSub,
   resolvedShort,
+  resolvedDropdownSub,
   isCambridgeExam,
   onManualSelectAnswer,
+  onManualToggleMultiAnswer,
   onManualSelectTfAnswer,
   onManualChangeShortAnswer,
+  onManualSelectDropdownChoice,
 }) => {
+  const multiQuestions = scanResult.multiQuestions || [];
+  const tfQuestions = scanResult.tfQuestions || [];
+  const shortQuestions = scanResult.shortQuestions || [];
+  const dropdownQuestions = scanResult.dropdownQuestions || [];
+
+  const isLegacyThreePart = multiQuestions.length === 0 && dropdownQuestions.length === 0;
+  const activePartCount =
+    (scanResult.questions.length > 0 ? 1 : 0) +
+    (multiQuestions.length > 0 ? 1 : 0) +
+    (tfQuestions.length > 0 ? 1 : 0) +
+    (shortQuestions.length > 0 ? 1 : 0) +
+    (dropdownQuestions.length > 0 ? 1 : 0);
+
   const answeredTotal =
-    Object.values(answersByQuestionNumber).filter((v) => v !== null && v !== undefined).length +
-    (scanResult.tfQuestions || []).filter((tfQ) => {
+    scanResult.questions.filter((q) => {
+      if (q.isMultiSelect) {
+        return (multiAnswersByQuestionNumber[q.questionNumber] ?? q.selectedIndices ?? []).length > 0;
+      }
+      const val = answersByQuestionNumber[q.questionNumber];
+      return val !== null && val !== undefined;
+    }).length +
+    multiQuestions.filter(
+      (mQ) => (multiAnswersByQuestionNumber[mQ.questionNumber] ?? mQ.selectedIndices).length > 0,
+    ).length +
+    tfQuestions.filter((tfQ) => {
       const t = tfAnswersByQuestionNumber[tfQ.questionNumber];
       return t ? t.some((v) => v !== null) : tfQ.answeredSubCount > 0;
     }).length +
-    (scanResult.shortQuestions || []).filter(
+    shortQuestions.filter(
       (saQ) =>
         (shortAnswersByQuestionNumber[saQ.questionNumber] ?? saQ.value).trim().length > 0,
-    ).length;
+    ).length +
+    dropdownQuestions.filter((ddQ) => {
+      const picked = dropdownChoiceIdxByQuestionNumber[ddQ.questionNumber];
+      return picked ? picked.some((v) => v !== null && v !== undefined) : ddQ.answeredSubCount > 0;
+    }).length;
 
   const totalCount =
     scanResult.questions.length +
-    (scanResult.tfQuestions?.length ?? 0) +
-    (scanResult.shortQuestions?.length ?? 0);
+    multiQuestions.length +
+    tfQuestions.length +
+    shortQuestions.length +
+    dropdownQuestions.length;
 
   return (
     <div className="rounded-3xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5 dark:border-slate-800 dark:bg-slate-900">
@@ -84,9 +128,7 @@ export const OmrManualReviewPanel: React.FC<OmrManualReviewPanelProps> = ({
       </div>
 
       <div className="max-h-[560px] space-y-2 overflow-y-auto pr-1">
-        {scanResult.questions.length > 0 &&
-          ((scanResult.tfQuestions?.length ?? 0) > 0 ||
-            (scanResult.shortQuestions?.length ?? 0) > 0) && (
+        {scanResult.questions.length > 0 && activePartCount > 1 && (
             <div className="px-1 pt-1 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               Phần I — Trắc nghiệm 4 lựa chọn ({scanResult.questions.length} câu)
             </div>
@@ -158,10 +200,76 @@ export const OmrManualReviewPanel: React.FC<OmrManualReviewPanelProps> = ({
             );
           })}
 
-        {(scanResult.tfQuestions?.length ?? 0) > 0 && (
+        {multiQuestions.length > 0 && (
+          <div className="px-1 pt-2 text-[11px] font-extrabold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+            {activePartCount > 1 ? 'Phần II — ' : ''}
+            Chọn nhiều đáp án ({multiQuestions.length} câu)
+          </div>
+        )}
+        {multiQuestions
+          .filter((mQ) => {
+            if (!onlyAmbiguousFilter) return true;
+            return mQ.status === 'ambiguous' && !resolvedMulti[mQ.questionNumber];
+          })
+          .map((mQ) => {
+            const chosenIndices =
+              multiAnswersByQuestionNumber[mQ.questionNumber] ?? mQ.selectedIndices ?? [];
+            const isFlagged = mQ.status === 'ambiguous' && !resolvedMulti[mQ.questionNumber];
+            const labels = OMR_MULTI_OPTION_LABELS.slice(0, mQ.optionCount);
+
+            return (
+              <div
+                key={`ms-${mQ.questionNumber}`}
+                className={`rounded-2xl border p-3 transition ${
+                  isFlagged
+                    ? 'border-amber-400 bg-amber-50/80 dark:border-amber-700/80 dark:bg-amber-950/30'
+                    : 'border-slate-200 bg-slate-50/50 dark:border-slate-800 dark:bg-slate-950/40'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="inline-flex h-7 min-w-9 items-center justify-center rounded-lg bg-white px-2 text-xs font-extrabold text-slate-800 ring-1 ring-slate-200 dark:bg-slate-900 dark:text-slate-100 dark:ring-slate-700">
+                      Câu {mQ.questionNumber}
+                    </span>
+                    <span className="rounded-md bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+                      Chọn nhiều ({labels[0]}–{labels[labels.length - 1]})
+                    </span>
+                    {isFlagged && (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 dark:text-amber-300">
+                        <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                        {mQ.reason || 'Cần xác nhận'}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {labels.map((lbl, optIdx) => {
+                      const active = chosenIndices.includes(optIdx);
+                      return (
+                        <button
+                          key={lbl}
+                          type="button"
+                          onClick={() => onManualToggleMultiAnswer(mQ.questionNumber, optIdx)}
+                          className={`h-8 w-8 rounded-lg text-xs font-extrabold transition ${
+                            active
+                              ? 'bg-indigo-600 text-white shadow-xs'
+                              : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+                          }`}
+                        >
+                          {lbl}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+
+        {tfQuestions.length > 0 && (
           <div className="px-1 pt-2 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            {scanResult.questions.length > 0 ? 'Phần II — ' : ''}
-            Trắc nghiệm Đúng / Sai ({scanResult.tfQuestions.length} câu)
+            {activePartCount > 1 ? (isLegacyThreePart ? 'Phần II — ' : 'Phần III — ') : ''}
+            Trắc nghiệm Đúng / Sai ({tfQuestions.length} câu)
           </div>
         )}
         {(scanResult.tfQuestions || [])
@@ -288,11 +396,7 @@ export const OmrManualReviewPanel: React.FC<OmrManualReviewPanelProps> = ({
 
         {(scanResult.shortQuestions?.length ?? 0) > 0 && (
           <div className="px-1 pt-2 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            {scanResult.questions.length > 0 || (scanResult.tfQuestions?.length ?? 0) > 0
-              ? (scanResult.tfQuestions?.length ?? 0) > 0
-                ? 'Phần III — '
-                : 'Phần II — '
-              : ''}
+            {activePartCount > 1 ? (isLegacyThreePart ? 'Phần III — ' : 'Phần IV — ') : ''}
             Trắc nghiệm trả lời ngắn ({scanResult.shortQuestions.length} câu)
           </div>
         )}
@@ -374,6 +478,112 @@ export const OmrManualReviewPanel: React.FC<OmrManualReviewPanelProps> = ({
                       >
                         {c.selectedChar ?? '·'}
                       </span>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+
+        {dropdownQuestions.length > 0 && (
+          <div className="px-1 pt-2 text-[11px] font-extrabold uppercase tracking-wider text-teal-700 dark:text-teal-300">
+            {activePartCount > 1 ? 'Phần V — ' : ''}
+            Ghép nối / Dropdown ({dropdownQuestions.length} câu)
+          </div>
+        )}
+        {dropdownQuestions
+          .filter((ddQ) => {
+            if (!onlyAmbiguousFilter) return true;
+            return ddQ.subItems.some(
+              (sub) =>
+                sub.status === 'ambiguous' &&
+                !resolvedDropdownSub[`${ddQ.questionNumber}-${sub.subIndex}`],
+            );
+          })
+          .map((ddQ) => {
+            const pickedArr =
+              dropdownChoiceIdxByQuestionNumber[ddQ.questionNumber] ??
+              ddQ.subItems.map((s) => s.selectedChoiceIndex);
+            const answeredInQ = pickedArr.filter((v) => v !== null && v !== undefined).length;
+            const anyUnresolved = ddQ.subItems.some(
+              (sub) =>
+                sub.status === 'ambiguous' &&
+                !resolvedDropdownSub[`${ddQ.questionNumber}-${sub.subIndex}`],
+            );
+
+            return (
+              <div
+                key={`dd-${ddQ.questionNumber}`}
+                className={`space-y-2 rounded-2xl border p-3 transition ${
+                  anyUnresolved
+                    ? 'border-amber-400 bg-amber-50/80 dark:border-amber-700/80 dark:bg-amber-950/30'
+                    : 'border-slate-200 bg-slate-50/50 dark:border-slate-800 dark:bg-slate-950/40'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex h-7 items-center rounded-lg bg-white px-2.5 text-xs font-extrabold text-slate-800 ring-1 ring-slate-200 dark:bg-slate-900 dark:text-slate-100 dark:ring-slate-700">
+                    Câu {ddQ.questionNumber} (Ghép {ddQ.subItems.length} ý)
+                  </span>
+                  <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                    Đã tô {answeredInQ}/{ddQ.subItems.length} ý
+                  </span>
+                </div>
+
+                <div className="space-y-1.5">
+                  {ddQ.subItems.map((sub) => {
+                    const chosenIdx = pickedArr[sub.subIndex] ?? null;
+                    const isSubFlagged =
+                      sub.status === 'ambiguous' &&
+                      !resolvedDropdownSub[`${ddQ.questionNumber}-${sub.subIndex}`];
+                    const numChoices = sub.scores.length || 5;
+
+                    return (
+                      <div
+                        key={`dd-${ddQ.questionNumber}-${sub.subIndex}`}
+                        className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5 ${
+                          isSubFlagged
+                            ? 'border-amber-300 bg-amber-100/70 dark:border-amber-700 dark:bg-amber-950/50'
+                            : 'border-slate-200/80 bg-white/80 dark:border-slate-800 dark:bg-slate-900/60'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                            Ý {sub.label})
+                          </span>
+                          {isSubFlagged && (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                              <AlertTriangle className="h-3 w-3 shrink-0" />
+                              {sub.reason || 'Nghi ngờ'}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1">
+                          {Array.from({ length: numChoices }, (_, cIdx) => {
+                            const active = chosenIdx === cIdx;
+                            return (
+                              <button
+                                key={cIdx}
+                                type="button"
+                                onClick={() =>
+                                  onManualSelectDropdownChoice(
+                                    ddQ.questionNumber,
+                                    sub.subIndex,
+                                    active ? null : cIdx,
+                                  )
+                                }
+                                className={`h-7 w-7 rounded-lg text-[11px] font-extrabold transition ${
+                                  active
+                                    ? 'bg-teal-600 text-white shadow-xs'
+                                    : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+                                }`}
+                              >
+                                {cIdx + 1}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
                     );
                   })}
                 </div>

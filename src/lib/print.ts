@@ -129,3 +129,48 @@ export function buildDropdownPrintBank(items: DropdownMatchItem[]): {
 
   return { bank, answerSummary };
 }
+
+export type PrintPartKey =
+  | 'mcq'
+  | 'multi_select'
+  | 'true_false'
+  | 'short_answer'
+  | 'dropdown_match';
+
+export function getPrintPartHeaderLabel(
+  part: PrintPartKey,
+  options: {
+    isMixed: boolean;
+    isLegacyThreePart: boolean;
+    pointsFormatted: string;
+    tfHeaderHint?: string;
+  },
+): string {
+  const { isMixed, isLegacyThreePart, pointsFormatted, tfHeaderHint = 'mỗi ý a, b, c, d chọn Đúng hoặc Sai' } =
+    options;
+
+  if (isLegacyThreePart) {
+    if (part === 'mcq') {
+      return `PHẦN I. Câu trắc nghiệm nhiều phương án lựa chọn (${pointsFormatted} điểm)`;
+    }
+    if (part === 'true_false') {
+      return `${isMixed ? 'PHẦN II. ' : ''}Câu trắc nghiệm đúng sai (${pointsFormatted} điểm — ${tfHeaderHint})`;
+    }
+    if (part === 'short_answer') {
+      return `${isMixed ? 'PHẦN III. ' : ''}Câu trắc nghiệm trả lời ngắn (${pointsFormatted} điểm — điền số nguyên hoặc số thập phân, không ghi đơn vị)`;
+    }
+  }
+
+  switch (part) {
+    case 'mcq':
+      return `${isMixed ? 'PHẦN I. ' : ''}Trắc nghiệm 4 lựa chọn (${pointsFormatted} điểm)`;
+    case 'multi_select':
+      return `${isMixed ? 'PHẦN II. ' : ''}Chọn nhiều đáp án (${pointsFormatted} điểm — tô tất cả phương án đúng)`;
+    case 'true_false':
+      return `${isMixed ? 'PHẦN III. ' : ''}Câu trắc nghiệm đúng sai (${pointsFormatted} điểm — ${tfHeaderHint})`;
+    case 'short_answer':
+      return `${isMixed ? 'PHẦN IV. ' : ''}Câu trắc nghiệm trả lời ngắn (${pointsFormatted} điểm — điền số nguyên hoặc số thập phân, không ghi đơn vị)`;
+    case 'dropdown_match':
+      return `${isMixed ? 'PHẦN V. ' : ''}Ghép nối / Chọn đáp án từ ngân hàng (${pointsFormatted} điểm — tô số tương ứng theo từng mục)`;
+  }
+}

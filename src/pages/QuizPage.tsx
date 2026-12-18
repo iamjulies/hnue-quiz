@@ -42,12 +42,13 @@ import { launchCelebrationFireworks } from '../lib/celebration';
 import { isEnglishQuizContext, isMatrixCourseContext } from '../lib/ai';
 import {
   buildDropdownPrintBank,
+  getPrintPartHeaderLabel,
   printWithKatexReady,
   sanitizeFileTitle,
 } from '../lib/print';
 import {
+  computeFivePartScalePointsFromQuestions,
   computePartScalePoints,
-  computePartScalePointsFromQuestions,
   createEmptyTrueFalseSelection,
   evaluateQuestionResult,
   formatPoints,
@@ -1105,8 +1106,16 @@ export const QuizPage: React.FC = () => {
     () => rawQuestions.some((q) => isMcqQuestion(q)),
     [rawQuestions],
   );
+  const hasMultiSelectQuestions = useMemo(
+    () => rawQuestions.some((q) => isMultiSelectQuestion(q)),
+    [rawQuestions],
+  );
   const hasShortAnswerQuestions = useMemo(
     () => rawQuestions.some((q) => isShortAnswerQuestion(q)),
+    [rawQuestions],
+  );
+  const hasDropdownQuestions = useMemo(
+    () => rawQuestions.some((q) => isDropdownMatchQuestion(q)),
     [rawQuestions],
   );
   const usesLinearPrintTrueFalse = useMemo(
@@ -1136,7 +1145,11 @@ export const QuizPage: React.FC = () => {
       : baseHint;
   }, [rawQuestions, usesLinearPrintTrueFalse]);
   const rawMcqCount = useMemo(
-    () => rawQuestions.filter((q) => isMcqQuestion(q) || isMultiSelectQuestion(q)).length,
+    () => rawQuestions.filter((q) => isMcqQuestion(q)).length,
+    [rawQuestions],
+  );
+  const rawMultiCount = useMemo(
+    () => rawQuestions.filter((q) => isMultiSelectQuestion(q)).length,
     [rawQuestions],
   );
   const rawTfCount = useMemo(
@@ -1152,7 +1165,7 @@ export const QuizPage: React.FC = () => {
     [rawQuestions],
   );
   const printPartPoints = useMemo(
-    () => computePartScalePointsFromQuestions(rawQuestions),
+    () => computeFivePartScalePointsFromQuestions(rawQuestions),
     [rawQuestions],
   );
   const printOrderedQuestions = useMemo(
@@ -1160,19 +1173,18 @@ export const QuizPage: React.FC = () => {
     [rawQuestions, isCambridgeExam],
   );
   const omrMcqCount = Math.min(rawMcqCount, OMR_MAX_QUESTIONS);
+  const omrMultiCount = Math.min(rawMultiCount, Math.max(0, OMR_MAX_QUESTIONS - omrMcqCount));
   const omrTfCount = Math.min(rawTfCount, OMR_MAX_TF_QUESTIONS);
   const omrShortCount = Math.min(rawShortCount, OMR_MAX_SHORT_QUESTIONS);
   const omrDropdownCount = Math.min(rawDropdownCount, OMR_MAX_DROPDOWN_QUESTIONS);
-  const omrMultiSelectNumbers = useMemo(() => {
-    const part1 = printOrderedQuestions
-      .filter((q) => isMcqQuestion(q) || isMultiSelectQuestion(q))
-      .slice(0, OMR_MAX_QUESTIONS);
-    const nums: number[] = [];
-    part1.forEach((q, idx) => {
-      if (isMultiSelectQuestion(q)) nums.push(idx + 1);
-    });
-    return nums;
-  }, [printOrderedQuestions]);
+  const omrMultiOptionCounts = useMemo(
+    () =>
+      printOrderedQuestions
+        .filter((q) => isMultiSelectQuestion(q))
+        .slice(0, omrMultiCount)
+        .map((q) => Math.max(4, Math.min(6, q.options?.length || 4))),
+    [printOrderedQuestions, omrMultiCount],
+  );
   const omrDropdownSpecs = useMemo(
     () =>
       printOrderedQuestions
@@ -1202,9 +1214,12 @@ export const QuizPage: React.FC = () => {
   );
   const activePrintPartsCount =
     (hasMcqQuestions ? 1 : 0) +
+    (hasMultiSelectQuestions ? 1 : 0) +
     (hasTrueFalseQuestions ? 1 : 0) +
-    (hasShortAnswerQuestions ? 1 : 0);
+    (hasShortAnswerQuestions ? 1 : 0) +
+    (hasDropdownQuestions ? 1 : 0);
   const isMixedPrintFormat = activePrintPartsCount >= 2;
+  const isLegacyThreePartPrint = !hasMultiSelectQuestions && !hasDropdownQuestions;
 
   useEffect(() => {
     if (phase !== 'result') {
@@ -1455,13 +1470,14 @@ export const QuizPage: React.FC = () => {
         const omrUrl = await generateOmrQrDataUrl({
           quizId: quiz.id,
           shareCode: quiz.share_code,
-          totalQuestions: omrMcqCount + omrTfCount + omrShortCount + omrDropdownCount,
+          totalQuestions: omrMcqCount + omrMultiCount + omrTfCount + omrShortCount + omrDropdownCount,
           mcqCount: omrMcqCount,
+          multiCount: omrMultiCount,
           tfCount: omrTfCount,
           shortCount: omrShortCount,
           dropdownCount: omrDropdownCount,
+          multiOptionCounts: omrMultiOptionCounts,
           tfStatementCounts: omrTfStatementCounts,
-          multiSelectQuestionNumbers: omrMultiSelectNumbers,
           dropdownSpecs: omrDropdownSpecs,
         });
         setOmrQrDataUrl(omrUrl);
@@ -1633,12 +1649,16 @@ export const QuizPage: React.FC = () => {
             const isMulti = isMultiSelectQuestion(q);
             const isDropdown = isDropdownMatchQuestion(q);
             const prevQ = idx > 0 ? printOrderedQuestions[idx - 1] : null;
+            const prevIsMcq = prevQ ? isMcqQuestion(prevQ) : false;
+            const prevIsMulti = prevQ ? isMultiSelectQuestion(prevQ) : false;
             const prevIsTf = prevQ ? isTrueFalseQuestion(prevQ) : false;
-            const prevIsShort = prevQ ? isShortAnswerQuestion(prevQ) || isDropdownMatchQuestion(prevQ) : false;
-            const showPart1Header = isMixedPrintFormat && idx === 0 && !isTf && !isShort && !isDropdown;
-            const showPart2Header = hasTrueFalseQuestions && isTf && (idx === 0 || !prevIsTf);
-            const showPart3Header =
-              hasShortAnswerQuestions && (isShort || isDropdown) && (idx === 0 || !prevIsShort);
+            const prevIsShort = prevQ ? isShortAnswerQuestion(prevQ) : false;
+            const prevIsDropdown = prevQ ? isDropdownMatchQuestion(prevQ) : false;
+            const showPart1Header = isMixedPrintFormat && !isMulti && !isTf && !isShort && !isDropdown && (idx === 0 || !prevIsMcq);
+            const showPart2MultiHeader = hasMultiSelectQuestions && isMulti && (idx === 0 || !prevIsMulti);
+            const showPart3TfHeader = hasTrueFalseQuestions && isTf && (idx === 0 || !prevIsTf);
+            const showPart4ShortHeader = hasShortAnswerQuestions && isShort && (idx === 0 || !prevIsShort);
+            const showPart5DropdownHeader = hasDropdownQuestions && isDropdown && (idx === 0 || !prevIsDropdown);
 
             const trimmedPassage = q.passage?.trim() || '';
             const prevPassage =
@@ -1655,7 +1675,12 @@ export const QuizPage: React.FC = () => {
             );
             const isLongPassage =
               showPassageHeader && !isShortOrMediumPassage(trimmedPassage);
-            const hasPartHeader = showPart1Header || showPart2Header || showPart3Header;
+            const hasPartHeader =
+              showPart1Header ||
+              showPart2MultiHeader ||
+              showPart3TfHeader ||
+              showPart4ShortHeader ||
+              showPart5DropdownHeader;
             const { showNumberLabel, cleanContent } = formatPrintQuestionContent(q.content);
             const primaryShortPrintAns = isShort ? getNormalizedShortAnswers(q)[0] || '' : '';
 
@@ -1663,17 +1688,48 @@ export const QuizPage: React.FC = () => {
               <>
                 {showPart1Header && (
                   <div className="cambridge-title border-b border-black/40 pb-1 text-[11.5pt] font-bold uppercase print:break-after-avoid">
-                    PHẦN I. Câu trắc nghiệm nhiều phương án lựa chọn ({formatPoints(printPartPoints.part1Points)} điểm)
+                    {getPrintPartHeaderLabel('mcq', {
+                      isMixed: isMixedPrintFormat,
+                      isLegacyThreePart: isLegacyThreePartPrint,
+                      pointsFormatted: formatPoints(printPartPoints.part1Points),
+                    })}
                   </div>
                 )}
-                {showPart2Header && (
+                {showPart2MultiHeader && (
                   <div className="cambridge-title mt-3 border-b border-black/40 pb-1 text-[11.5pt] font-bold uppercase print:break-after-avoid">
-                    {isMixedPrintFormat ? 'PHẦN II. ' : ''}Câu trắc nghiệm đúng sai ({formatPoints(printPartPoints.part2Points)} điểm — {tfHeaderHint})
+                    {getPrintPartHeaderLabel('multi_select', {
+                      isMixed: isMixedPrintFormat,
+                      isLegacyThreePart: isLegacyThreePartPrint,
+                      pointsFormatted: formatPoints(printPartPoints.part2Points),
+                    })}
                   </div>
                 )}
-                {showPart3Header && (
+                {showPart3TfHeader && (
                   <div className="cambridge-title mt-3 border-b border-black/40 pb-1 text-[11.5pt] font-bold uppercase print:break-after-avoid">
-                    {isMixedPrintFormat ? 'PHẦN III. ' : ''}Câu trắc nghiệm trả lời ngắn ({formatPoints(printPartPoints.part3Points)} điểm — điền số nguyên hoặc số thập phân, không ghi đơn vị)
+                    {getPrintPartHeaderLabel('true_false', {
+                      isMixed: isMixedPrintFormat,
+                      isLegacyThreePart: isLegacyThreePartPrint,
+                      pointsFormatted: formatPoints(printPartPoints.part3Points),
+                      tfHeaderHint,
+                    })}
+                  </div>
+                )}
+                {showPart4ShortHeader && (
+                  <div className="cambridge-title mt-3 border-b border-black/40 pb-1 text-[11.5pt] font-bold uppercase print:break-after-avoid">
+                    {getPrintPartHeaderLabel('short_answer', {
+                      isMixed: isMixedPrintFormat,
+                      isLegacyThreePart: isLegacyThreePartPrint,
+                      pointsFormatted: formatPoints(printPartPoints.part4Points),
+                    })}
+                  </div>
+                )}
+                {showPart5DropdownHeader && (
+                  <div className="cambridge-title mt-3 border-b border-black/40 pb-1 text-[11.5pt] font-bold uppercase print:break-after-avoid">
+                    {getPrintPartHeaderLabel('dropdown_match', {
+                      isMixed: isMixedPrintFormat,
+                      isLegacyThreePart: isLegacyThreePartPrint,
+                      pointsFormatted: formatPoints(printPartPoints.part5Points),
+                    })}
                   </div>
                 )}
               </>
@@ -2004,13 +2060,14 @@ export const QuizPage: React.FC = () => {
         >
           <OmrAnswerSheet
             quiz={quiz}
-            totalQuestions={omrMcqCount + omrTfCount + omrShortCount + omrDropdownCount}
+            totalQuestions={omrMcqCount + omrMultiCount + omrTfCount + omrShortCount + omrDropdownCount}
             mcqCount={omrMcqCount}
+            multiCount={omrMultiCount}
             tfCount={omrTfCount}
             shortCount={omrShortCount}
             dropdownCount={omrDropdownCount}
+            multiOptionCounts={omrMultiOptionCounts}
             tfStatementCounts={omrTfStatementCounts}
-            multiSelectQuestionNumbers={omrMultiSelectNumbers}
             dropdownSpecs={omrDropdownSpecs}
             qrDataUrl={omrQrDataUrl}
             schoolLabel={printSchoolLabel}

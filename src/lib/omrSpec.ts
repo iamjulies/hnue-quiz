@@ -3,9 +3,13 @@ import { getNormalizedShortAnswers, getQuestionType } from './scoring';
 import type { Question, Quiz } from '../types/database';
 
 export const OMR_MAX_QUESTIONS = 100;
+export const OMR_MAX_MULTI_QUESTIONS = 40;
 export const OMR_MAX_TF_QUESTIONS = 20;
 export const OMR_MAX_SHORT_QUESTIONS = 16;
 export const OMR_MAX_DROPDOWN_QUESTIONS = 16;
+export const OMR_MULTI_MIN_OPTIONS = 4;
+export const OMR_MULTI_MAX_OPTIONS = 6;
+export const OMR_MULTI_OPTION_LABELS = ['A', 'B', 'C', 'D', 'E', 'F'] as const;
 export const OMR_DROPDOWN_MIN_SUB_ITEMS = 2;
 export const OMR_DROPDOWN_MAX_SUB_ITEMS = 6;
 export const OMR_DROPDOWN_MAX_CHOICES = 9;
@@ -55,6 +59,16 @@ export interface OmrQuestionSpec {
   numberY: number;
   isMultiSelect?: boolean;
   bubbles: [OmrBubbleSpec, OmrBubbleSpec, OmrBubbleSpec, OmrBubbleSpec];
+}
+
+export interface OmrMultiQuestionSpec {
+  questionNumber: number; // 1-based matching printOrderedQuestions
+  clusterIndex: number;
+  rowInCluster: number; // 0..9
+  numberX: number;
+  numberY: number;
+  optionCount: number; // 4..6 (A..D, A..E, A..F)
+  bubbles: OmrBubbleSpec[];
 }
 
 export interface OmrDropdownSubSpec {
@@ -126,7 +140,7 @@ export interface OmrShortQuestionSpec {
 
 export interface OmrClusterSpec {
   clusterIndex: number;
-  kind: 'mcq' | 'true_false' | 'short_answer' | 'dropdown_match';
+  kind: 'mcq' | 'multi_select' | 'true_false' | 'short_answer' | 'dropdown_match';
   tierIndex: number;
   colIndex: number;
   startQuestion: number;
@@ -138,6 +152,7 @@ export interface OmrClusterSpec {
   markers: OmrMarkerQuad;
   markerSize: number;
   questions: OmrQuestionSpec[];
+  multiQuestions: OmrMultiQuestionSpec[];
   tfQuestions: OmrTrueFalseQuestionSpec[];
   shortQuestions: OmrShortQuestionSpec[];
   dropdownQuestions: OmrDropdownQuestionSpec[];
@@ -153,9 +168,11 @@ export type OmrLayoutInput =
   | {
       totalQuestions?: number;
       mcqCount?: number;
+      multiCount?: number;
       tfCount?: number;
       shortCount?: number;
       dropdownCount?: number;
+      multiOptionCounts?: number[];
       tfStatementCounts?: number[];
       multiSelectQuestionNumbers?: number[];
       dropdownSpecs?: OmrDropdownShapeSpec[];
@@ -165,9 +182,11 @@ export interface OmrLayout {
   width: number;
   height: number;
   mcqCount: number;
+  multiCount: number;
   tfCount: number;
   shortCount: number;
   dropdownCount: number;
+  multiOptionCounts: number[];
   tfStatementCounts: number[];
   multiSelectQuestionNumbers: number[];
   dropdownSpecs: OmrDropdownShapeSpec[];
@@ -178,6 +197,7 @@ export interface OmrLayout {
   outerMarkers: OmrMarkerQuad;
   clusters: OmrClusterSpec[];
   questions: OmrQuestionSpec[];
+  multiQuestions: OmrMultiQuestionSpec[];
   tfQuestions: OmrTrueFalseQuestionSpec[];
   shortQuestions: OmrShortQuestionSpec[];
   dropdownQuestions: OmrDropdownQuestionSpec[];
@@ -188,9 +208,11 @@ export interface OmrQrPayload {
   shareCode?: string;
   totalQuestions?: number;
   mcqCount?: number;
+  multiCount?: number;
   tfCount?: number;
   shortCount?: number;
   dropdownCount?: number;
+  multiOptionCounts?: number[];
   tfStatementCounts?: number[];
   multiSelectQuestionNumbers?: number[];
   dropdownSpecs?: OmrDropdownShapeSpec[];
@@ -203,6 +225,24 @@ function getPublicOriginBase(): string {
       ? `${window.location.origin}${import.meta.env.BASE_URL}`
       : 'https://hnue-quiz.pages.dev/';
   return originBase.endsWith('/') ? originBase : `${originBase}/`;
+}
+
+export function sanitizeMultiOptionCounts(
+  rawCounts?: readonly (number | string)[] | null,
+  expectedMultiCount?: number,
+): number[] {
+  const cleaned = Array.isArray(rawCounts)
+    ? rawCounts
+        .map((v) => Number(v))
+        .filter((n) => Number.isFinite(n) && n >= 1)
+        .map((n) => Math.max(OMR_MULTI_MIN_OPTIONS, Math.min(OMR_MULTI_MAX_OPTIONS, Math.round(n))))
+    : [];
+
+  if (expectedMultiCount === undefined) {
+    return cleaned.slice(0, OMR_MAX_MULTI_QUESTIONS);
+  }
+  const target = Math.max(0, Math.min(OMR_MAX_MULTI_QUESTIONS, Math.floor(expectedMultiCount)));
+  return Array.from({ length: target }, (_, idx) => cleaned[idx] ?? 4);
 }
 
 export function sanitizeTfStatementCounts(
@@ -290,13 +330,20 @@ export function buildOmrQrPayload(params: {
   shareCode?: string | null;
   totalQuestions: number;
   mcqCount?: number;
+  multiCount?: number;
   tfCount?: number;
   shortCount?: number;
   dropdownCount?: number;
+  multiOptionCounts?: number[];
   tfStatementCounts?: number[];
   multiSelectQuestionNumbers?: number[];
   dropdownSpecs?: OmrDropdownShapeSpec[];
 }): string {
+  const explicitMultiCounts = sanitizeMultiOptionCounts(params.multiOptionCounts, params.multiCount);
+  const msq =
+    params.multiCount !== undefined
+      ? Math.max(0, Math.min(OMR_MAX_MULTI_QUESTIONS, Math.floor(params.multiCount)))
+      : explicitMultiCounts.length;
   const explicitCounts = sanitizeTfStatementCounts(params.tfStatementCounts, params.tfCount);
   const tf =
     params.tfCount !== undefined
@@ -314,16 +361,19 @@ export function buildOmrQrPayload(params: {
   const mcq =
     params.mcqCount !== undefined
       ? Math.max(0, Math.min(OMR_MAX_QUESTIONS, Math.floor(params.mcqCount)))
-      : Math.max(0, total - tf - sa - dd);
+      : Math.max(0, total - msq - tf - sa - dd);
   const msNums = sanitizeMultiSelectQuestionNumbers(params.multiSelectQuestionNumbers, mcq);
   const ddSpecs = dd > 0 ? sanitizeDropdownSpecs(params.dropdownSpecs, dd) : [];
   const code = params.shareCode?.trim() || '';
   const query = new URLSearchParams({
     omr: '1',
-    n: String(mcq + tf + sa + dd),
+    n: String(mcq + msq + tf + sa + dd),
   });
-  if (tf > 0 || sa > 0 || dd > 0) {
+  if (msq > 0 || tf > 0 || sa > 0 || dd > 0) {
     query.set('m', String(mcq));
+  }
+  if (msq > 0) {
+    query.set('msq', String(msq));
   }
   if (tf > 0) {
     query.set('tf', String(tf));
@@ -337,6 +387,9 @@ export function buildOmrQrPayload(params: {
   if (code) query.set('c', code);
 
   let queryStr = query.toString();
+  if (msq > 0 && explicitMultiCounts.length === msq && explicitMultiCounts.some((c) => c !== 4)) {
+    queryStr += `&mso=${explicitMultiCounts.join(',')}`;
+  }
   if (tf > 0 && explicitCounts.length === tf && explicitCounts.some((count) => count !== 4)) {
     queryStr += `&tfc=${explicitCounts.join(',')}`;
   }
@@ -443,16 +496,23 @@ export function parseOmrQrPayload(rawText: string): OmrQrPayload | null {
     const nRaw = params.get('n');
     const tfRaw = params.get('tf');
     const mRaw = params.get('m');
+    const msqRaw = params.get('msq');
     const saRaw = params.get('sa');
     const ddRaw = params.get('dd');
     const nParsed = nRaw ? Number(nRaw) : NaN;
     const tfParsed = tfRaw ? Number(tfRaw) : NaN;
     const mParsed = mRaw ? Number(mRaw) : NaN;
+    const msqParsed = msqRaw ? Number(msqRaw) : NaN;
     const saParsed = saRaw ? Number(saRaw) : NaN;
     const ddParsed = ddRaw ? Number(ddRaw) : NaN;
+    const resolvedMsq = Number.isFinite(msqParsed) && msqParsed >= 0 ? msqParsed : undefined;
     const resolvedTf = Number.isFinite(tfParsed) && tfParsed >= 0 ? tfParsed : undefined;
     const resolvedSa = Number.isFinite(saParsed) && saParsed >= 0 ? saParsed : undefined;
     const resolvedDd = Number.isFinite(ddParsed) && ddParsed >= 0 ? ddParsed : undefined;
+    const msoRaw = params.get('mso');
+    const multiOptionCounts = msoRaw
+      ? sanitizeMultiOptionCounts(msoRaw.split(/[,\-\s]+/).filter(Boolean), resolvedMsq)
+      : undefined;
     const tfStatementCounts = parseTfStatementCountsToken(params.get('tfc'), resolvedTf);
     const msNums = params.get('ms')
       ? sanitizeMultiSelectQuestionNumbers(params.get('ms')!.split(','))
@@ -463,9 +523,11 @@ export function parseOmrQrPayload(rawText: string): OmrQrPayload | null {
       shareCode: params.get('c') || undefined,
       totalQuestions: Number.isFinite(nParsed) && nParsed > 0 ? nParsed : undefined,
       mcqCount: Number.isFinite(mParsed) && mParsed >= 0 ? mParsed : undefined,
+      multiCount: resolvedMsq ?? multiOptionCounts?.length,
       tfCount: resolvedTf ?? tfStatementCounts?.length,
       shortCount: resolvedSa,
       dropdownCount: resolvedDd ?? ddSpecs?.length,
+      multiOptionCounts: multiOptionCounts && multiOptionCounts.length > 0 ? multiOptionCounts : undefined,
       tfStatementCounts,
       multiSelectQuestionNumbers: msNums && msNums.length > 0 ? msNums : undefined,
       dropdownSpecs: ddSpecs,
@@ -486,9 +548,11 @@ export function parseOmrQrPayload(rawText: string): OmrQrPayload | null {
 
 function resolveLayoutCounts(input: OmrLayoutInput): {
   mcqCount: number;
+  multiCount: number;
   tfCount: number;
   shortCount: number;
   dropdownCount: number;
+  multiOptionCounts: number[];
   tfStatementCounts: number[];
   multiSelectQuestionNumbers: number[];
   dropdownSpecs: OmrDropdownShapeSpec[];
@@ -497,15 +561,25 @@ function resolveLayoutCounts(input: OmrLayoutInput): {
   if (typeof input === 'number') {
     return {
       mcqCount: Math.max(1, Math.min(OMR_MAX_QUESTIONS, Math.floor(input || 10))),
+      multiCount: 0,
       tfCount: 0,
       shortCount: 0,
       dropdownCount: 0,
+      multiOptionCounts: [],
       tfStatementCounts: [],
       multiSelectQuestionNumbers: [],
       dropdownSpecs: [],
       tfSingleColumnMode: false,
     };
   }
+  const hasExplicitMultiOptionCounts =
+    Array.isArray(input.multiOptionCounts) && input.multiOptionCounts.length > 0;
+  const rawMulti =
+    input.multiCount !== undefined
+      ? Math.max(0, Math.min(OMR_MAX_MULTI_QUESTIONS, Math.floor(input.multiCount)))
+      : hasExplicitMultiOptionCounts
+        ? Math.min(OMR_MAX_MULTI_QUESTIONS, input.multiOptionCounts!.length)
+        : 0;
   const hasExplicitStatementCounts =
     Array.isArray(input.tfStatementCounts) && input.tfStatementCounts.length > 0;
   const rawTf =
@@ -524,6 +598,8 @@ function resolveLayoutCounts(input: OmrLayoutInput): {
       : Array.isArray(input.dropdownSpecs)
         ? Math.min(OMR_MAX_DROPDOWN_QUESTIONS, input.dropdownSpecs.length)
         : 0;
+  const multiOptionCounts =
+    rawMulti > 0 ? sanitizeMultiOptionCounts(input.multiOptionCounts, rawMulti) : [];
   const tfStatementCounts =
     rawTf > 0 ? sanitizeTfStatementCounts(input.tfStatementCounts, rawTf) : [];
   const dropdownSpecs =
@@ -533,14 +609,16 @@ function resolveLayoutCounts(input: OmrLayoutInput): {
   if (input.mcqCount !== undefined) {
     const rawMcq = Math.max(
       0,
-      Math.min(OMR_MAX_QUESTIONS - rawTf - rawShort - rawDropdown, Math.floor(input.mcqCount)),
+      Math.min(OMR_MAX_QUESTIONS - rawMulti - rawTf - rawShort - rawDropdown, Math.floor(input.mcqCount)),
     );
-    if (rawMcq === 0 && rawTf === 0 && rawShort === 0 && rawDropdown === 0) {
+    if (rawMcq === 0 && rawMulti === 0 && rawTf === 0 && rawShort === 0 && rawDropdown === 0) {
       return {
         mcqCount: 10,
+        multiCount: 0,
         tfCount: 0,
         shortCount: 0,
         dropdownCount: 0,
+        multiOptionCounts: [],
         tfStatementCounts: [],
         multiSelectQuestionNumbers: [],
         dropdownSpecs: [],
@@ -549,9 +627,11 @@ function resolveLayoutCounts(input: OmrLayoutInput): {
     }
     return {
       mcqCount: rawMcq,
+      multiCount: rawMulti,
       tfCount: rawTf,
       shortCount: rawShort,
       dropdownCount: rawDropdown,
+      multiOptionCounts,
       tfStatementCounts,
       multiSelectQuestionNumbers: sanitizeMultiSelectQuestionNumbers(
         input.multiSelectQuestionNumbers,
@@ -562,12 +642,14 @@ function resolveLayoutCounts(input: OmrLayoutInput): {
     };
   }
   const total = Math.max(1, Math.min(OMR_MAX_QUESTIONS, Math.floor(input.totalQuestions || 10)));
-  const mcqCount = Math.max(0, total - rawTf - rawShort - rawDropdown);
+  const mcqCount = Math.max(0, total - rawMulti - rawTf - rawShort - rawDropdown);
   return {
     mcqCount,
+    multiCount: rawMulti,
     tfCount: rawTf,
     shortCount: rawShort,
     dropdownCount: rawDropdown,
+    multiOptionCounts,
     tfStatementCounts,
     multiSelectQuestionNumbers: sanitizeMultiSelectQuestionNumbers(
       input.multiSelectQuestionNumbers,
@@ -588,18 +670,21 @@ function resolveLayoutCounts(input: OmrLayoutInput): {
 export function computeOmrLayout(input: OmrLayoutInput): OmrLayout {
   const {
     mcqCount,
+    multiCount,
     tfCount,
     shortCount,
     dropdownCount,
+    multiOptionCounts,
     tfStatementCounts,
     multiSelectQuestionNumbers,
     dropdownSpecs,
     tfSingleColumnMode,
   } = resolveLayoutCounts(input);
   const multiSelectSet = new Set(multiSelectQuestionNumbers);
-  const effectiveQuestions = mcqCount + tfCount + shortCount + dropdownCount;
+  const effectiveQuestions = mcqCount + multiCount + tfCount + shortCount + dropdownCount;
 
   const mcqClusterCount = mcqCount > 0 ? Math.ceil(mcqCount / 10) : 0;
+  const multiClusterCount = multiCount > 0 ? Math.ceil(multiCount / 10) : 0;
   const tfClusterCount = tfCount > 0 ? (tfSingleColumnMode ? tfCount : Math.ceil(tfCount / 2)) : 0;
   const shortClusterCount = shortCount > 0 ? shortCount : 0; // 1 wide cluster per TLN question
   const dropdownClusterCount = dropdownCount > 0 ? dropdownCount : 0;
@@ -620,6 +705,7 @@ export function computeOmrLayout(input: OmrLayoutInput): OmrLayout {
 
   type QueuedItem =
     | { kind: 'mcq'; localIdx: number; width: number }
+    | { kind: 'multi_select'; localIdx: number; width: number }
     | { kind: 'true_false'; localIdx: number; width: number }
     | { kind: 'short_answer'; localIdx: number; width: number }
     | { kind: 'dropdown_match'; localIdx: number; width: number };
@@ -627,6 +713,9 @@ export function computeOmrLayout(input: OmrLayoutInput): OmrLayout {
   const nonShortItems: Array<Exclude<QueuedItem, { kind: 'short_answer' }>> = [];
   for (let i = 0; i < mcqClusterCount; i++) {
     nonShortItems.push({ kind: 'mcq', localIdx: i, width: OMR_CLUSTER_WIDTH });
+  }
+  for (let i = 0; i < multiClusterCount; i++) {
+    nonShortItems.push({ kind: 'multi_select', localIdx: i, width: OMR_CLUSTER_WIDTH });
   }
   for (let i = 0; i < tfClusterCount; i++) {
     nonShortItems.push({ kind: 'true_false', localIdx: i, width: OMR_CLUSTER_WIDTH });
@@ -902,6 +991,7 @@ export function computeOmrLayout(input: OmrLayoutInput): OmrLayout {
 
   const clusters: OmrClusterSpec[] = [];
   const allMcqQuestions: OmrQuestionSpec[] = [];
+  const allMultiQuestions: OmrMultiQuestionSpec[] = [];
   const allTfQuestions: OmrTrueFalseQuestionSpec[] = [];
   const allShortQuestions: OmrShortQuestionSpec[] = [];
   const allDropdownQuestions: OmrDropdownQuestionSpec[] = [];
@@ -986,6 +1076,67 @@ export function computeOmrLayout(input: OmrLayoutInput): OmrLayout {
           markers,
           markerSize: OMR_LOCAL_MARKER_SIZE,
           questions: clusterQuestions,
+          multiQuestions: [],
+          tfQuestions: [],
+          shortQuestions: [],
+          dropdownQuestions: [],
+        });
+      } else if (item.kind === 'multi_select') {
+        const multiClusterLocalIdx = item.localIdx;
+        const startLocal = multiClusterLocalIdx * 10;
+        const startQuestion = mcqCount + startLocal + 1;
+        const endQuestion = mcqCount + Math.min(multiCount, startLocal + 10);
+
+        const clusterMultiQuestions: OmrMultiQuestionSpec[] = [];
+        for (let row = 0; row < 10; row++) {
+          const multiLocalIdx = startLocal + row;
+          if (multiLocalIdx >= multiCount) break;
+          const qNum = mcqCount + multiLocalIdx + 1;
+          const optCount = Math.max(
+            OMR_MULTI_MIN_OPTIONS,
+            Math.min(OMR_MULTI_MAX_OPTIONS, multiOptionCounts[multiLocalIdx] ?? 4),
+          );
+          const rowY = firstRowY + row * tSpec.rowPitch;
+          const startBubbleX = cx0 + 96;
+          const endBubbleX = optCount <= 4 ? cx0 + 298 : cx0 + cw - 30;
+          const stepX = optCount > 1 ? (endBubbleX - startBubbleX) / (optCount - 1) : 0;
+          const multiBubbleR = optCount >= 6 ? Math.min(17, bubbleRadius) : optCount === 5 ? Math.min(19, bubbleRadius) : bubbleRadius;
+          const bubbles: OmrBubbleSpec[] = Array.from({ length: optCount }, (_, optIdx) => ({
+            optionIndex: optIdx,
+            label: OMR_MULTI_OPTION_LABELS[optIdx] || String.fromCharCode(65 + optIdx),
+            cx: Math.round(startBubbleX + optIdx * stepX),
+            cy: rowY,
+            r: multiBubbleR,
+          }));
+
+          const mSpec: OmrMultiQuestionSpec = {
+            questionNumber: qNum,
+            clusterIndex: globalClusterIdx,
+            rowInCluster: row,
+            numberX: cx0 + 50,
+            numberY: rowY,
+            optionCount: optCount,
+            bubbles,
+          };
+          clusterMultiQuestions.push(mSpec);
+          allMultiQuestions.push(mSpec);
+        }
+
+        clusters.push({
+          clusterIndex: globalClusterIdx,
+          kind: 'multi_select',
+          tierIndex: tierIdx,
+          colIndex: col,
+          startQuestion,
+          endQuestion,
+          x: cx0,
+          y: topMarkerY - localHalf,
+          width: cw,
+          height: bottomMarkerY - topMarkerY + OMR_LOCAL_MARKER_SIZE,
+          markers,
+          markerSize: OMR_LOCAL_MARKER_SIZE,
+          questions: [],
+          multiQuestions: clusterMultiQuestions,
           tfQuestions: [],
           shortQuestions: [],
           dropdownQuestions: [],
@@ -998,7 +1149,7 @@ export function computeOmrLayout(input: OmrLayoutInput): OmrLayout {
 
         if (tfSingleColumnMode) {
           const tfIdx = tfClusterLocalIdx;
-          const qNum = mcqCount + tfIdx + 1;
+          const qNum = mcqCount + multiCount + tfIdx + 1;
           startQuestion = qNum;
           endQuestion = qNum;
 
@@ -1044,13 +1195,13 @@ export function computeOmrLayout(input: OmrLayoutInput): OmrLayout {
           allTfQuestions.push(tfSpec);
         } else {
           const tfStartLocal = tfClusterLocalIdx * 2;
-          startQuestion = mcqCount + tfStartLocal + 1;
-          endQuestion = mcqCount + Math.min(tfCount, tfStartLocal + 2);
+          startQuestion = mcqCount + multiCount + tfStartLocal + 1;
+          endQuestion = mcqCount + multiCount + Math.min(tfCount, tfStartLocal + 2);
 
           for (let slot = 0; slot < 2; slot++) {
             const tfIdx = tfStartLocal + slot;
             if (tfIdx >= tfCount) break;
-            const qNum = mcqCount + tfIdx + 1;
+            const qNum = mcqCount + multiCount + tfIdx + 1;
             const subCount = Math.max(
               OMR_TF_MIN_SUB_ITEMS,
               Math.min(4, tfStatementCounts[tfIdx] ?? 4),
@@ -1111,13 +1262,14 @@ export function computeOmrLayout(input: OmrLayoutInput): OmrLayout {
           markers,
           markerSize: OMR_LOCAL_MARKER_SIZE,
           questions: [],
+          multiQuestions: [],
           tfQuestions: clusterTfQuestions,
           shortQuestions: [],
           dropdownQuestions: [],
         });
       } else if (item.kind === 'dropdown_match') {
         const ddIdx = item.localIdx;
-        const qNum = mcqCount + tfCount + shortCount + ddIdx + 1;
+        const qNum = mcqCount + multiCount + tfCount + shortCount + ddIdx + 1;
         const ddShape = dropdownSpecs[ddIdx] ?? { subCount: 3, choiceCount: 5 };
         const subCount = ddShape.subCount;
         const choiceCount = ddShape.choiceCount;
@@ -1173,6 +1325,7 @@ export function computeOmrLayout(input: OmrLayoutInput): OmrLayout {
           markers,
           markerSize: OMR_LOCAL_MARKER_SIZE,
           questions: [],
+          multiQuestions: [],
           tfQuestions: [],
           shortQuestions: [],
           dropdownQuestions: [ddSpec],
@@ -1180,7 +1333,7 @@ export function computeOmrLayout(input: OmrLayoutInput): OmrLayout {
       } else {
         // 1 wide single-question TLN cluster with 4 independent corner markers
         const shortIdx = item.localIdx;
-        const qNum = mcqCount + tfCount + shortIdx + 1;
+        const qNum = mcqCount + multiCount + tfCount + shortIdx + 1;
         const colPitch = cw >= 285 ? 58 : cw >= 250 ? 52 : 48;
         const startColLocalX = (cw - 3 * colPitch) / 2;
         const boxWidth = Math.min(44, colPitch - 8);
@@ -1278,6 +1431,7 @@ export function computeOmrLayout(input: OmrLayoutInput): OmrLayout {
           markers,
           markerSize: OMR_LOCAL_MARKER_SIZE,
           questions: [],
+          multiQuestions: [],
           tfQuestions: [],
           shortQuestions: [shortSpec],
           dropdownQuestions: [],
@@ -1292,9 +1446,11 @@ export function computeOmrLayout(input: OmrLayoutInput): OmrLayout {
     width: OMR_WIDTH,
     height,
     mcqCount,
+    multiCount,
     tfCount,
     shortCount,
     dropdownCount,
+    multiOptionCounts,
     tfStatementCounts,
     multiSelectQuestionNumbers,
     dropdownSpecs,
@@ -1305,6 +1461,7 @@ export function computeOmrLayout(input: OmrLayoutInput): OmrLayout {
     outerMarkers,
     clusters,
     questions: allMcqQuestions,
+    multiQuestions: allMultiQuestions,
     tfQuestions: allTfQuestions,
     shortQuestions: allShortQuestions,
     dropdownQuestions: allDropdownQuestions,
@@ -1376,6 +1533,7 @@ export interface OmrSheetStrings {
   sampleWrong: string;
   scanToGrade: string;
   clusterPrefix: string;
+  multiClusterPrefix: string;
   tfClusterPrefix: string;
   shortClusterPrefix: string;
   dropdownClusterPrefix: string;
@@ -1414,6 +1572,7 @@ export function getOmrSheetStrings(isEnglish: boolean): OmrSheetStrings {
       sampleWrong: 'Avoid',
       scanToGrade: 'SCAN TO GRADE',
       clusterPrefix: 'Q',
+      multiClusterPrefix: 'Multi',
       tfClusterPrefix: 'T/F',
       shortClusterPrefix: 'SA',
       dropdownClusterPrefix: 'Match',
@@ -1443,6 +1602,7 @@ export function getOmrSheetStrings(isEnglish: boolean): OmrSheetStrings {
     sampleWrong: 'Tô sai',
     scanToGrade: 'QUÉT ĐỂ CHẤM ĐIỂM',
     clusterPrefix: 'Câu',
+    multiClusterPrefix: 'Nhiều ĐA',
     tfClusterPrefix: 'Đ/S',
     shortClusterPrefix: 'TLN',
     dropdownClusterPrefix: 'Ghép',

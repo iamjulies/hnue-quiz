@@ -17,6 +17,17 @@ export interface OmrDetectedQuestion {
   bubblePixelRadius: number;
 }
 
+export interface OmrDetectedMultiQuestion {
+  questionNumber: number; // 1-based matching printOrderedQuestions
+  optionCount: number; // 4..6 (A..D, A..E, A..F)
+  selectedIndices: number[];
+  status: OmrBubbleStatus;
+  reason?: string;
+  scores: number[];
+  bubbleCenters: OmrPoint[];
+  bubblePixelRadius: number;
+}
+
 export interface OmrDetectedTrueFalseSub {
   subIndex: number; // 0..9
   label: string; // 'a'..'j'
@@ -94,6 +105,7 @@ export interface OmrScanResult {
   corners: OmrMarkerQuad;
   detectedLayoutQuestions: number;
   detectedMcqCount: number;
+  detectedMultiCount: number;
   detectedTfCount: number;
   detectedShortCount: number;
   detectedDropdownCount: number;
@@ -103,6 +115,7 @@ export interface OmrScanResult {
   localRefinedClusters: number;
   totalClusters: number;
   questions: OmrDetectedQuestion[];
+  multiQuestions: OmrDetectedMultiQuestion[];
   tfQuestions: OmrDetectedTrueFalseQuestion[];
   shortQuestions: OmrDetectedShortQuestion[];
   dropdownQuestions: OmrDetectedDropdownQuestion[];

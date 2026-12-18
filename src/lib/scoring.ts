@@ -624,6 +624,54 @@ export function computePartScalePoints(
   return { part1Points, part2Points, part3Points };
 }
 
+export function computeFivePartScalePointsFromQuestions(
+  questions: Array<
+    Pick<Question, 'question_type'> & {
+      options?: string[] | null;
+      tf_answers?: boolean[] | null;
+      match_items?: Array<{ label: string; choices: string[]; answer: string }> | null;
+    }
+  >,
+): {
+  part1Points: number;
+  part2Points: number;
+  part3Points: number;
+  part4Points: number;
+  part5Points: number;
+} {
+  let w1 = 0;
+  let w2 = 0;
+  let w3 = 0;
+  let w4 = 0;
+  let w5 = 0;
+  for (const q of questions) {
+    const w = getQuestionMaxWeight(q);
+    if (isMultiSelectQuestion(q)) w2 += w;
+    else if (isTrueFalseQuestion(q)) w3 += w;
+    else if (isShortAnswerQuestion(q)) w4 += w;
+    else if (isDropdownMatchQuestion(q)) w5 += w;
+    else w1 += w;
+  }
+  const total = w1 + w2 + w3 + w4 + w5;
+  if (total <= 0) {
+    return { part1Points: 0, part2Points: 0, part3Points: 0, part4Points: 0, part5Points: 0 };
+  }
+  const weights = [w1, w2, w3, w4, w5];
+  const pts = weights.map((w) => (w > 0 ? Number(((w / total) * 10).toFixed(2)) : 0));
+  const lastActiveIdx = weights.reduce((last, w, i) => (w > 0 ? i : last), -1);
+  if (lastActiveIdx >= 0) {
+    const sumOthers = pts.reduce((acc, p, i) => (i === lastActiveIdx ? acc : acc + p), 0);
+    pts[lastActiveIdx] = Number((10 - sumOthers).toFixed(2));
+  }
+  return {
+    part1Points: pts[0],
+    part2Points: pts[1],
+    part3Points: pts[2],
+    part4Points: pts[3],
+    part5Points: pts[4],
+  };
+}
+
 export function computePartScalePointsFromQuestions(
   questions: Array<
     Pick<Question, 'question_type'> & {
@@ -811,9 +859,11 @@ export function orderQuestionsByPartAndShuffle<
 ): T[] {
   const isEnglish = Boolean(options?.isEnglish);
   const referencePool = options?.referencePool ?? pool;
-  const mcqPool = pool.filter((q) => isMcqQuestion(q) || isMultiSelectQuestion(q));
+  const mcqPool = pool.filter((q) => isMcqQuestion(q));
+  const multiPool = pool.filter((q) => isMultiSelectQuestion(q));
   const tfPool = pool.filter((q) => isTrueFalseQuestion(q));
-  const shortPool = pool.filter((q) => isShortAnswerQuestion(q) || isDropdownMatchQuestion(q));
+  const shortPool = pool.filter((q) => isShortAnswerQuestion(q));
+  const dropdownPool = pool.filter((q) => isDropdownMatchQuestion(q));
 
   const orderPart = (subPool: T[], allowEnglishSort: boolean): T[] => {
     if (subPool.length === 0) return [];
@@ -825,7 +875,9 @@ export function orderQuestionsByPartAndShuffle<
 
   return [
     ...orderPart(mcqPool, true),
+    ...orderPart(multiPool, true),
     ...orderPart(tfPool, true),
     ...orderPart(shortPool, false),
+    ...orderPart(dropdownPool, false),
   ];
 }
