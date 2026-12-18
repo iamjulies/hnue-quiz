@@ -189,7 +189,7 @@ export const SmilesDiagramBlock: React.FC<{ smiles: string }> = ({ smiles }) => 
       <svg
         ref={svgRef}
         aria-label={`Công thức cấu tạo ${cleanSmiles}`}
-        className="mx-auto max-h-44 w-auto max-w-full"
+        className="mx-auto h-40 w-[280px] max-w-full shrink-0"
       />
     </div>
   );
