@@ -1,4 +1,5 @@
 import React, { useId } from 'react';
+import { getCourseColor, type CourseColorKey } from '../lib/courseColors';
 
 export type ArtworkDomain =
   | 'english'
@@ -42,102 +43,131 @@ export function resolveArtworkDomain(
   return 'general';
 }
 
-export function extractCoursePartNumber(
-  courseName?: string | null,
-  quizTitle?: string | null,
-): string | null {
-  if (quizTitle) {
-    const qMatch = quizTitle.match(
-      /(?:đề(?:\s*số)?|chapter|chương|unit|test|part|bài|phần)\s*(\d{1,2})\b/i,
-    );
-    if (qMatch?.[1]) return qMatch[1];
-  }
-  if (courseName) {
-    const cMatch = courseName.trim().match(/(?:^|\s)(\d{1,2})$/);
-    if (cMatch?.[1]) return cMatch[1];
-  }
-  return null;
+/**
+ * Extracts trailing course sequence number (1..9) strictly from course.name
+ * (e.g. "Nguyên lý Hóa học 1" -> "1", "Tiếng Anh 2" -> "2").
+ */
+export function extractCoursePartNumber(courseName?: string | null): string | null {
+  if (!courseName) return null;
+  const match = courseName.trim().match(/(?:^|\s)([1-9])(?:\s*\(.*\))?$/);
+  return match?.[1] ?? null;
 }
 
-const DOMAIN_STYLE: Record<
-  ArtworkDomain,
+const COLOR_KEY_STYLES: Record<
+  CourseColorKey,
   {
     container: string;
     glow: string;
     badge: string;
   }
 > = {
-  english: {
+  indigo: {
     container:
-      'from-sky-500/20 via-blue-500/10 to-indigo-500/20 text-sky-700 ring-sky-500/25 dark:from-sky-400/25 dark:via-blue-500/15 dark:to-indigo-500/25 dark:text-sky-300 dark:ring-sky-400/30',
-    glow: '#38bdf8',
-    badge: 'bg-sky-600 text-white dark:bg-sky-400 dark:text-slate-950',
-  },
-  organic_chem: {
-    container:
-      'from-violet-500/20 via-fuchsia-500/10 to-emerald-500/20 text-violet-700 ring-violet-500/25 dark:from-violet-400/25 dark:via-fuchsia-500/15 dark:to-emerald-400/20 dark:text-violet-300 dark:ring-violet-400/30',
-    glow: '#a855f7',
-    badge: 'bg-violet-600 text-white dark:bg-violet-400 dark:text-slate-950',
-  },
-  physical_chem: {
-    container:
-      'from-amber-500/20 via-orange-500/10 to-rose-500/20 text-amber-700 ring-amber-500/25 dark:from-amber-400/25 dark:via-orange-500/15 dark:to-rose-400/20 dark:text-amber-300 dark:ring-amber-400/30',
-    glow: '#f59e0b',
-    badge: 'bg-amber-600 text-white dark:bg-amber-400 dark:text-slate-950',
-  },
-  analytical_chem: {
-    container:
-      'from-teal-500/20 via-cyan-500/10 to-emerald-500/20 text-teal-700 ring-teal-500/25 dark:from-teal-400/25 dark:via-cyan-500/15 dark:to-emerald-400/20 dark:text-teal-300 dark:ring-teal-400/30',
-    glow: '#14b8a6',
-    badge: 'bg-teal-600 text-white dark:bg-teal-400 dark:text-slate-950',
-  },
-  general_chem: {
-    container:
-      'from-emerald-500/20 via-teal-500/10 to-sky-500/20 text-emerald-700 ring-emerald-500/25 dark:from-emerald-400/25 dark:via-teal-500/15 dark:to-sky-400/20 dark:text-emerald-300 dark:ring-emerald-400/30',
-    glow: '#10b981',
-    badge: 'bg-emerald-600 text-white dark:bg-emerald-400 dark:text-slate-950',
-  },
-  statistics: {
-    container:
-      'from-cyan-500/20 via-sky-500/10 to-indigo-500/20 text-cyan-700 ring-cyan-500/25 dark:from-cyan-400/25 dark:via-sky-500/15 dark:to-indigo-400/20 dark:text-cyan-300 dark:ring-cyan-400/30',
-    glow: '#06b6d4',
-    badge: 'bg-cyan-600 text-white dark:bg-cyan-400 dark:text-slate-950',
-  },
-  math: {
-    container:
-      'from-indigo-500/20 via-violet-500/10 to-blue-500/20 text-indigo-700 ring-indigo-500/25 dark:from-indigo-400/25 dark:via-violet-500/15 dark:to-blue-400/20 dark:text-indigo-300 dark:ring-indigo-400/30',
+      'from-indigo-500/20 via-indigo-500/10 to-indigo-600/20 text-indigo-700 ring-indigo-300/80 dark:from-indigo-500/25 dark:via-indigo-500/15 dark:to-indigo-400/20 dark:text-indigo-300 dark:ring-indigo-700/70',
     glow: '#6366f1',
     badge: 'bg-indigo-600 text-white dark:bg-indigo-400 dark:text-slate-950',
   },
-  law: {
+  amber: {
     container:
-      'from-amber-600/20 via-stone-500/10 to-orange-500/20 text-amber-800 ring-amber-500/25 dark:from-amber-400/25 dark:via-stone-400/15 dark:to-orange-400/20 dark:text-amber-300 dark:ring-amber-400/30',
-    glow: '#d97706',
-    badge: 'bg-amber-700 text-white dark:bg-amber-400 dark:text-slate-950',
+      'from-amber-500/20 via-amber-500/10 to-amber-600/20 text-amber-800 ring-amber-300/80 dark:from-amber-500/25 dark:via-amber-500/15 dark:to-amber-400/20 dark:text-amber-300 dark:ring-amber-700/70',
+    glow: '#f59e0b',
+    badge: 'bg-amber-600 text-white dark:bg-amber-400 dark:text-slate-950',
   },
-  philosophy: {
+  emerald: {
     container:
-      'from-rose-500/20 via-amber-500/10 to-orange-500/20 text-rose-700 ring-rose-500/25 dark:from-rose-400/25 dark:via-amber-500/15 dark:to-orange-400/20 dark:text-rose-300 dark:ring-rose-400/30',
+      'from-emerald-500/20 via-emerald-500/10 to-emerald-600/20 text-emerald-700 ring-emerald-300/80 dark:from-emerald-500/25 dark:via-emerald-500/15 dark:to-emerald-400/20 dark:text-emerald-300 dark:ring-emerald-700/70',
+    glow: '#10b981',
+    badge: 'bg-emerald-600 text-white dark:bg-emerald-400 dark:text-slate-950',
+  },
+  rose: {
+    container:
+      'from-rose-500/20 via-rose-500/10 to-rose-600/20 text-rose-700 ring-rose-300/80 dark:from-rose-500/25 dark:via-rose-500/15 dark:to-rose-400/20 dark:text-rose-300 dark:ring-rose-700/70',
     glow: '#f43f5e',
     badge: 'bg-rose-600 text-white dark:bg-rose-400 dark:text-slate-950',
   },
-  pedagogy: {
+  sky: {
     container:
-      'from-fuchsia-500/20 via-pink-500/10 to-rose-500/20 text-fuchsia-700 ring-fuchsia-500/25 dark:from-fuchsia-400/25 dark:via-pink-500/15 dark:to-rose-400/20 dark:text-fuchsia-300 dark:ring-fuchsia-400/30',
+      'from-sky-500/20 via-sky-500/10 to-sky-600/20 text-sky-700 ring-sky-300/80 dark:from-sky-500/25 dark:via-sky-500/15 dark:to-sky-400/20 dark:text-sky-300 dark:ring-sky-700/70',
+    glow: '#0ea5e9',
+    badge: 'bg-sky-600 text-white dark:bg-sky-400 dark:text-slate-950',
+  },
+  orange: {
+    container:
+      'from-orange-500/20 via-orange-500/10 to-orange-600/20 text-orange-700 ring-orange-300/80 dark:from-orange-500/25 dark:via-orange-500/15 dark:to-orange-400/20 dark:text-orange-300 dark:ring-orange-700/70',
+    glow: '#f97316',
+    badge: 'bg-orange-600 text-white dark:bg-orange-400 dark:text-slate-950',
+  },
+  purple: {
+    container:
+      'from-purple-500/20 via-purple-500/10 to-purple-600/20 text-purple-700 ring-purple-300/80 dark:from-purple-500/25 dark:via-purple-500/15 dark:to-purple-400/20 dark:text-purple-300 dark:ring-purple-700/70',
+    glow: '#a855f7',
+    badge: 'bg-purple-600 text-white dark:bg-purple-400 dark:text-slate-950',
+  },
+  lime: {
+    container:
+      'from-lime-500/20 via-lime-500/10 to-lime-600/20 text-lime-800 ring-lime-400/80 dark:from-lime-500/25 dark:via-lime-500/15 dark:to-lime-400/20 dark:text-lime-300 dark:ring-lime-700/70',
+    glow: '#84cc16',
+    badge: 'bg-lime-600 text-white dark:bg-lime-400 dark:text-slate-950',
+  },
+  pink: {
+    container:
+      'from-pink-500/20 via-pink-500/10 to-pink-600/20 text-pink-700 ring-pink-300/80 dark:from-pink-500/25 dark:via-pink-500/15 dark:to-pink-400/20 dark:text-pink-300 dark:ring-pink-700/70',
+    glow: '#ec4899',
+    badge: 'bg-pink-600 text-white dark:bg-pink-400 dark:text-slate-950',
+  },
+  teal: {
+    container:
+      'from-teal-500/20 via-teal-500/10 to-teal-600/20 text-teal-700 ring-teal-300/80 dark:from-teal-500/25 dark:via-teal-500/15 dark:to-teal-400/20 dark:text-teal-300 dark:ring-teal-700/70',
+    glow: '#14b8a6',
+    badge: 'bg-teal-600 text-white dark:bg-teal-400 dark:text-slate-950',
+  },
+  red: {
+    container:
+      'from-red-500/20 via-red-500/10 to-red-600/20 text-red-700 ring-red-300/80 dark:from-red-500/25 dark:via-red-500/15 dark:to-red-400/20 dark:text-red-300 dark:ring-red-700/70',
+    glow: '#ef4444',
+    badge: 'bg-red-600 text-white dark:bg-red-400 dark:text-slate-950',
+  },
+  blue: {
+    container:
+      'from-blue-500/20 via-blue-500/10 to-blue-600/20 text-blue-700 ring-blue-300/80 dark:from-blue-500/25 dark:via-blue-500/15 dark:to-blue-400/20 dark:text-blue-300 dark:ring-blue-700/70',
+    glow: '#3b82f6',
+    badge: 'bg-blue-600 text-white dark:bg-blue-400 dark:text-slate-950',
+  },
+  yellow: {
+    container:
+      'from-yellow-500/20 via-yellow-500/10 to-yellow-600/20 text-yellow-800 ring-yellow-400/80 dark:from-yellow-500/25 dark:via-yellow-500/15 dark:to-yellow-400/20 dark:text-yellow-300 dark:ring-yellow-700/70',
+    glow: '#eab308',
+    badge: 'bg-yellow-600 text-white dark:bg-yellow-400 dark:text-slate-950',
+  },
+  violet: {
+    container:
+      'from-violet-500/20 via-violet-500/10 to-violet-600/20 text-violet-700 ring-violet-300/80 dark:from-violet-500/25 dark:via-violet-500/15 dark:to-violet-400/20 dark:text-violet-300 dark:ring-violet-700/70',
+    glow: '#8b5cf6',
+    badge: 'bg-violet-600 text-white dark:bg-violet-400 dark:text-slate-950',
+  },
+  green: {
+    container:
+      'from-green-500/20 via-green-500/10 to-green-600/20 text-green-700 ring-green-300/80 dark:from-green-500/25 dark:via-green-500/15 dark:to-green-400/20 dark:text-green-300 dark:ring-green-700/70',
+    glow: '#22c55e',
+    badge: 'bg-green-600 text-white dark:bg-green-400 dark:text-slate-950',
+  },
+  fuchsia: {
+    container:
+      'from-fuchsia-500/20 via-fuchsia-500/10 to-fuchsia-600/20 text-fuchsia-700 ring-fuchsia-300/80 dark:from-fuchsia-500/25 dark:via-fuchsia-500/15 dark:to-fuchsia-400/20 dark:text-fuchsia-300 dark:ring-fuchsia-700/70',
     glow: '#d946ef',
     badge: 'bg-fuchsia-600 text-white dark:bg-fuchsia-400 dark:text-slate-950',
   },
-  defense: {
+  cyan: {
     container:
-      'from-lime-500/20 via-emerald-500/10 to-teal-500/20 text-emerald-700 ring-emerald-500/25 dark:from-lime-400/20 dark:via-emerald-500/15 dark:to-teal-400/20 dark:text-emerald-300 dark:ring-emerald-400/30',
-    glow: '#22c55e',
-    badge: 'bg-emerald-600 text-white dark:bg-emerald-400 dark:text-slate-950',
+      'from-cyan-500/20 via-cyan-500/10 to-cyan-600/20 text-cyan-700 ring-cyan-300/80 dark:from-cyan-500/25 dark:via-cyan-500/15 dark:to-cyan-400/20 dark:text-cyan-300 dark:ring-cyan-700/70',
+    glow: '#06b6d4',
+    badge: 'bg-cyan-600 text-white dark:bg-cyan-400 dark:text-slate-950',
   },
-  general: {
+  slate: {
     container:
-      'from-slate-500/15 via-indigo-500/10 to-violet-500/15 text-slate-700 ring-slate-400/25 dark:from-slate-400/20 dark:via-indigo-400/15 dark:to-violet-400/20 dark:text-slate-200 dark:ring-white/15',
+      'from-slate-500/15 via-slate-400/10 to-slate-500/20 text-slate-700 ring-slate-300/80 dark:from-slate-500/25 dark:via-slate-500/15 dark:to-slate-400/20 dark:text-slate-300 dark:ring-slate-700/70',
     glow: '#64748b',
-    badge: 'bg-slate-700 text-white dark:bg-slate-300 dark:text-slate-950',
+    badge: 'bg-slate-600 text-white dark:bg-slate-300 dark:text-slate-950',
   },
 };
 
@@ -145,7 +175,6 @@ export interface CourseArtworkProps {
   code?: string | null;
   category?: string | null;
   name?: string | null;
-  quizTitle?: string | null;
   size?: 'sm' | 'md';
   className?: string;
 }
@@ -154,14 +183,14 @@ export const CourseArtwork: React.FC<CourseArtworkProps> = ({
   code,
   category,
   name,
-  quizTitle,
   size = 'md',
   className = '',
 }) => {
   const uid = useId().replace(/:/g, '');
   const domain = resolveArtworkDomain(code, category, name);
-  const style = DOMAIN_STYLE[domain];
-  const partNumber = extractCoursePartNumber(name, quizTitle);
+  const courseColor = getCourseColor(code ?? undefined, category ?? undefined);
+  const style = COLOR_KEY_STYLES[courseColor.key] ?? COLOR_KEY_STYLES.indigo;
+  const partNumber = extractCoursePartNumber(name);
   const sizeClass = size === 'sm' ? 'h-10 w-10 rounded-xl' : 'h-11 w-11 rounded-xl';
   const iconSizeClass = size === 'sm' ? 'h-6 w-6' : 'h-7 w-7';
 
@@ -310,7 +339,7 @@ export const CourseArtwork: React.FC<CourseArtworkProps> = ({
         )}
       </svg>
 
-      {/* Course / Part Number Corner Badge */}
+      {/* Course Part Number Corner Badge (strictly from course name) */}
       {partNumber && (
         <span
           className={`absolute right-0.5 bottom-0.5 z-20 flex h-4 min-w-4 items-center justify-center rounded-md px-1 text-[9.5px] leading-none font-black shadow-xs ${style.badge}`}

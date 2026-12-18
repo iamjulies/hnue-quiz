@@ -8,8 +8,10 @@ import {
   Copy,
   Edit3,
   FlaskConical,
+  Printer,
   QrCode,
   RotateCcw,
+  ScanLine,
   Star,
   Trash2,
   Users,
@@ -125,7 +127,6 @@ export const QuizCard: React.FC<QuizCardProps> = ({
             code={quiz.course?.code}
             category={quiz.course?.category}
             name={quiz.course?.name}
-            quizTitle={quiz.title}
             size="sm"
             className="mt-0.5"
           />
@@ -233,6 +234,22 @@ export const QuizCard: React.FC<QuizCardProps> = ({
                 <QrCode className="h-3.5 w-3.5" />
               </button>
             )}
+            <Link
+              to={`/quiz/${quiz.id}?print=1`}
+              title="In / Xuất PDF đề"
+              aria-label="In / Xuất PDF đề"
+              className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-100 dark:border-slate-800 dark:hover:bg-slate-800"
+            >
+              <Printer className="h-3.5 w-3.5" />
+            </Link>
+            <Link
+              to={`/omr?quizId=${quiz.id}`}
+              title="Chấm / Tạo phiếu OMR"
+              aria-label="Chấm / Tạo phiếu OMR"
+              className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-100 dark:border-slate-800 dark:hover:bg-slate-800"
+            >
+              <ScanLine className="h-3.5 w-3.5" />
+            </Link>
             {isAuthor && (
               <>
                 <Link

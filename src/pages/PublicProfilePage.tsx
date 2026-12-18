@@ -604,7 +604,6 @@ export const PublicProfilePage: React.FC = () => {
                       code={quiz.course?.code}
                       category={quiz.course?.category}
                       name={quiz.course?.name}
-                      quizTitle={quiz.title}
                       size="sm"
                       className="mt-0.5"
                     />

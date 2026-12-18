@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -422,6 +422,8 @@ function formatPassageScope(startNum: number, endNum: number, isEnglish: boolean
 
 export const OmrScanPage: React.FC = () => {
   const { quizId: paramQuizId } = useParams();
+  const [searchParams] = useSearchParams();
+  const preloadQuizId = paramQuizId || searchParams.get('quizId');
   const { user } = useAuth();
 
   // Quiz directory + active target quiz
@@ -578,11 +580,11 @@ export const OmrScanPage: React.FC = () => {
     [],
   );
 
-  // Preload quiz if navigated from QuizPage (`/omr/:quizId`)
+  // Preload quiz if navigated from QuizPage (`/omr/:quizId`) or QuizCard (`/omr?quizId=...`)
   useEffect(() => {
-    if (!paramQuizId) return;
-    void fetchQuizAndQuestions(paramQuizId);
-  }, [paramQuizId, fetchQuizAndQuestions]);
+    if (!preloadQuizId) return;
+    void fetchQuizAndQuestions(preloadQuizId);
+  }, [preloadQuizId, fetchQuizAndQuestions]);
 
   // Stop camera cleanly on unmount or mode switch
   const stopCamera = useCallback(() => {

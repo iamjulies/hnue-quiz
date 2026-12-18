@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   BookOpen,
@@ -222,7 +222,9 @@ function dismissGuestAuthPromptForSession(): void {
 
 export const QuizPage: React.FC = () => {
   const { quizId } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
+  const autoPrintedRef = useRef(false);
   const location = useLocation();
   const { user } = useAuth();
   const { setSession, clearSession } = useQuizSession();
@@ -1501,6 +1503,24 @@ export const QuizPage: React.FC = () => {
       },
     });
   };
+
+  useEffect(() => {
+    if (
+      autoPrintedRef.current ||
+      loading ||
+      !quiz ||
+      rawQuestions.length === 0 ||
+      searchParams.get('print') !== '1'
+    ) {
+      return;
+    }
+    autoPrintedRef.current = true;
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete('print');
+    setSearchParams(nextParams, { replace: true });
+    void handlePrintExam(false, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, quiz, rawQuestions.length, searchParams]);
 
   const handleSubmitReport = async (questionId: string) => {
     if (!user || !reportReason.trim()) return;
