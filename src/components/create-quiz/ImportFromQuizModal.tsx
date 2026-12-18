@@ -19,8 +19,8 @@ import { MathChemRenderer } from '../MathChemRenderer';
 interface SourceQuizOption {
   id: string;
   title: string;
-  code: string;
-  creator_id: string;
+  share_code: string;
+  author_id: string;
   course?: { name: string; code: string } | null;
 }
 
@@ -48,11 +48,13 @@ export const ImportFromQuizModal: React.FC<ImportFromQuizModalProps> = ({
 }) => {
   const [quizzes, setQuizzes] = useState<SourceQuizOption[]>([]);
   const [loadingQuizzes, setLoadingQuizzes] = useState(false);
+  const [quizzesError, setQuizzesError] = useState<string | null>(null);
   const [scope, setScope] = useState<'mine' | 'all'>('mine');
   const [search, setSearch] = useState('');
   const [selectedQuizId, setSelectedQuizId] = useState<string>('');
   const [sourceQuestions, setSourceQuestions] = useState<Question[]>([]);
   const [loadingQuestions, setLoadingQuestions] = useState(false);
+  const [questionsError, setQuestionsError] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [randomCount, setRandomCount] = useState(5);
 
@@ -61,26 +63,37 @@ export const ImportFromQuizModal: React.FC<ImportFromQuizModalProps> = ({
     let active = true;
     const loadQuizzes = async () => {
       setLoadingQuizzes(true);
+      setQuizzesError(null);
       try {
         let query = supabase
           .from('quizzes')
-          .select('id, title, code, creator_id, course:courses(name, code)')
+          .select('id, title, share_code, author_id, course:courses(name, code)')
           .order('created_at', { ascending: false })
           .limit(60);
 
         if (userId && scope === 'mine') {
-          query = query.eq('creator_id', userId);
+          query = query.eq('author_id', userId);
         } else {
           query = query.eq('visibility', 'public');
         }
 
         const { data, error } = await query;
         if (!active) return;
-        if (!error && data) {
+        if (error) {
+          setQuizzes([]);
+          setQuizzesError(error.message || 'Không thể tải danh sách bộ đề.');
+        } else if (data) {
           const filtered = (data as unknown as SourceQuizOption[]).filter(
             (q) => q.id !== currentQuizId,
           );
           setQuizzes(filtered);
+        }
+      } catch (err) {
+        if (active) {
+          setQuizzes([]);
+          setQuizzesError(
+            err instanceof Error ? err.message : 'Không thể tải danh sách bộ đề.',
+          );
         }
       } finally {
         if (active) setLoadingQuizzes(false);
@@ -95,12 +108,14 @@ export const ImportFromQuizModal: React.FC<ImportFromQuizModalProps> = ({
   useEffect(() => {
     if (!open || !selectedQuizId) {
       setSourceQuestions([]);
+      setQuestionsError(null);
       setSelectedIds(new Set());
       return;
     }
     let active = true;
     const loadQuestions = async () => {
       setLoadingQuestions(true);
+      setQuestionsError(null);
       try {
         const { data, error } = await supabase
           .from('questions')
@@ -108,9 +123,19 @@ export const ImportFromQuizModal: React.FC<ImportFromQuizModalProps> = ({
           .eq('quiz_id', selectedQuizId)
           .order('order_index', { ascending: true });
         if (!active) return;
-        if (!error && data) {
+        if (error) {
+          setSourceQuestions([]);
+          setQuestionsError(error.message || 'Không thể tải danh sách câu hỏi.');
+        } else if (data) {
           setSourceQuestions(data as Question[]);
           setSelectedIds(new Set());
+        }
+      } catch (err) {
+        if (active) {
+          setSourceQuestions([]);
+          setQuestionsError(
+            err instanceof Error ? err.message : 'Không thể tải danh sách câu hỏi.',
+          );
         }
       } finally {
         if (active) setLoadingQuestions(false);
@@ -128,7 +153,7 @@ export const ImportFromQuizModal: React.FC<ImportFromQuizModalProps> = ({
     return quizzes.filter(
       (item) =>
         item.title.toLowerCase().includes(q) ||
-        item.code.toLowerCase().includes(q) ||
+        (item.share_code || '').toLowerCase().includes(q) ||
         (item.course?.name || '').toLowerCase().includes(q),
     );
   }, [quizzes, search]);
@@ -177,6 +202,7 @@ export const ImportFromQuizModal: React.FC<ImportFromQuizModalProps> = ({
         short_answers: getNormalizedShortAnswers(q),
         explanation: q.explanation || '',
         difficulty: q.difficulty || 'medium',
+        image_url: q.image_url ?? null,
       }));
 
     if (picked.length === 0) return;
@@ -256,6 +282,10 @@ export const ImportFromQuizModal: React.FC<ImportFromQuizModalProps> = ({
                 <div className="flex items-center justify-center py-8 text-xs text-slate-500">
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Đang tải bộ đề...
                 </div>
+              ) : quizzesError ? (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-3 text-xs text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300">
+                  {quizzesError}
+                </div>
               ) : filteredQuizzes.length === 0 ? (
                 <p className="py-8 text-center text-xs text-slate-400">
                   Không tìm thấy bộ đề phù hợp.
@@ -279,7 +309,7 @@ export const ImportFromQuizModal: React.FC<ImportFromQuizModalProps> = ({
                           {qz.title}
                         </span>
                         <span className="shrink-0 font-mono text-[10px] font-bold text-slate-400">
-                          #{qz.code}
+                          #{qz.share_code}
                         </span>
                       </div>
                       {qz.course?.name && (
@@ -303,6 +333,12 @@ export const ImportFromQuizModal: React.FC<ImportFromQuizModalProps> = ({
             ) : loadingQuestions ? (
               <div className="flex flex-1 items-center justify-center text-xs text-slate-500">
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Đang tải câu hỏi...
+              </div>
+            ) : questionsError ? (
+              <div className="flex flex-1 items-center justify-center p-4">
+                <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-xs text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300">
+                  {questionsError}
+                </div>
               </div>
             ) : (
               <>
