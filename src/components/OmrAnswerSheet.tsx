@@ -497,7 +497,7 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
                     {/* Part II Multi-Select Header & Divider */}
                     <text
                       x={cluster.x + cluster.width / 2}
-                      y={cluster.markers.tl.y + 18}
+                      y={cluster.markers.tl.y + 34}
                       textAnchor="middle"
                       fontSize={14}
                       fontWeight="bold"
@@ -831,7 +831,7 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
       {/* Minimal footer */}
       <div
         style={timesFontStyle}
-        className="mt-1 text-center text-[8pt] italic text-slate-600"
+        className="mt-2.5 pt-0.5 text-center text-[8pt] italic text-slate-600"
       >
         {t.footerNote}
       </div>

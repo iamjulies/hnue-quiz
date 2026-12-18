@@ -978,7 +978,7 @@ export function computeOmrLayout(input: OmrLayoutInput): OmrLayout {
         });
         cursorY += hT + tierGapY;
       }
-      height = Math.max(2520, cursorY - tierGapY + 100);
+      height = Math.max(2560, cursorY - tierGapY + 120);
     }
   }
 
@@ -1088,6 +1088,8 @@ export function computeOmrLayout(input: OmrLayoutInput): OmrLayout {
         const endQuestion = mcqCount + Math.min(multiCount, startLocal + 10);
 
         const clusterMultiQuestions: OmrMultiQuestionSpec[] = [];
+        const multiHeaderOffset = 14;
+        const multiStepY = tSpec.rowPitch > 50 ? tSpec.rowPitch - 1.5 : tSpec.rowPitch - 1;
         for (let row = 0; row < 10; row++) {
           const multiLocalIdx = startLocal + row;
           if (multiLocalIdx >= multiCount) break;
@@ -1096,7 +1098,7 @@ export function computeOmrLayout(input: OmrLayoutInput): OmrLayout {
             OMR_MULTI_MIN_OPTIONS,
             Math.min(OMR_MULTI_MAX_OPTIONS, multiOptionCounts[multiLocalIdx] ?? 4),
           );
-          const rowY = firstRowY + row * tSpec.rowPitch;
+          const rowY = Math.round(firstRowY + multiHeaderOffset + row * multiStepY);
           const startBubbleX = cx0 + 96;
           const endBubbleX = optCount <= 4 ? cx0 + 298 : cx0 + cw - 30;
           const stepX = optCount > 1 ? (endBubbleX - startBubbleX) / (optCount - 1) : 0;
@@ -1273,11 +1275,11 @@ export function computeOmrLayout(input: OmrLayoutInput): OmrLayout {
         const ddShape = dropdownSpecs[ddIdx] ?? { subCount: 3, choiceCount: 5 };
         const subCount = ddShape.subCount;
         const choiceCount = ddShape.choiceCount;
-        const headerY = topMarkerY + 32;
+        const headerY = topMarkerY + 34;
         const colHeaderY = headerY + 34;
-        const startBubbleY = colHeaderY + 38;
-        const endBubbleY = bottomMarkerY - 32;
-        const availY = Math.max(200, endBubbleY - startBubbleY);
+        const startBubbleY = colHeaderY + 36;
+        const endBubbleY = bottomMarkerY - 58;
+        const availY = Math.max(180, endBubbleY - startBubbleY);
         const stepY = choiceCount > 1 ? Math.min(72, availY / (choiceCount - 1)) : 0;
         const padX = subCount >= 6 ? 40 : subCount === 5 ? 46 : 56;
         const startColX = cx0 + padX;
