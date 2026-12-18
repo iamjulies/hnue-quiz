@@ -8,6 +8,7 @@ import {
 import type {
   Difficulty,
   DraftQuestion,
+  DropdownMatchItem,
   QuestionType,
   TrueFalseBooleanTuple,
 } from '../../types/database';
@@ -546,21 +547,79 @@ export function parseQuestionsFromRawJson(raw: string): DraftQuestion[] {
           : typeof obj.correct_answer === 'string' || typeof obj.correct_answer === 'number'
             ? [String(obj.correct_answer)]
             : null;
+    const rawCorrectIndices = Array.isArray(obj.correct_indices)
+      ? obj.correct_indices
+      : Array.isArray(obj.correctIndices)
+        ? obj.correctIndices
+        : null;
+    const rawMatchItems = Array.isArray(obj.match_items)
+      ? obj.match_items
+      : Array.isArray(obj.matchItems)
+        ? obj.matchItems
+        : null;
+
     const rawType = String(obj.question_type ?? obj.questionType ?? '').toLowerCase();
     const questionType: QuestionType =
-      rawType === 'short_answer' ||
-      rawType === 'short' ||
-      rawType === 'sa' ||
-      (rawShortRaw !== null && rawTf === null)
-        ? 'short_answer'
-        : rawType === 'true_false' || rawType === 'tf' || rawTf !== null
-          ? 'true_false'
-          : 'mcq';
+      rawType === 'dropdown_match' ||
+      rawType === 'dropdown' ||
+      rawType === 'match' ||
+      (rawMatchItems !== null && rawTf === null && rawShortRaw === null)
+        ? 'dropdown_match'
+        : rawType === 'multi_select' ||
+            rawType === 'multiselect' ||
+            rawType === 'multi' ||
+            (rawCorrectIndices !== null && rawTf === null && rawShortRaw === null)
+          ? 'multi_select'
+          : rawType === 'short_answer' ||
+              rawType === 'short' ||
+              rawType === 'sa' ||
+              (rawShortRaw !== null && rawTf === null)
+            ? 'short_answer'
+            : rawType === 'true_false' || rawType === 'tf' || rawTf !== null
+              ? 'true_false'
+              : 'mcq';
 
     let options: string[];
     let tfAnswers: TrueFalseBooleanTuple | undefined;
     let shortAnswers: string[] | undefined;
-    if (questionType === 'short_answer') {
+    let correctIndices: number[] | undefined;
+    let matchItems: DropdownMatchItem[] | undefined;
+
+    if (questionType === 'dropdown_match') {
+      options = [];
+      const cleanedItems: DropdownMatchItem[] = (rawMatchItems ?? []).map((entry, mIdx) => {
+        const mObj = (entry && typeof entry === 'object' ? entry : {}) as Record<string, unknown>;
+        const label = stripCitationTags(String(mObj.label ?? `Mục ${mIdx + 1}`)).trim();
+        const choices = Array.isArray(mObj.choices)
+          ? mObj.choices.map((c) => stripCitationTags(String(c)).trim()).filter(Boolean)
+          : [];
+        const rawAnswer = stripCitationTags(String(mObj.answer ?? '')).trim();
+        const answer = rawAnswer || choices[0] || '';
+        return { label, choices, answer };
+      });
+      while (cleanedItems.length < 2) {
+        cleanedItems.push({
+          label: `Mục ${cleanedItems.length + 1}`,
+          choices: ['Lựa chọn 1', 'Lựa chọn 2'],
+          answer: 'Lựa chọn 1',
+        });
+      }
+      matchItems = cleanedItems;
+    } else if (questionType === 'multi_select') {
+      const cleanedMulti = rawOptions.slice(0, 6).map(stripOptionPrefix);
+      while (cleanedMulti.length < 2) {
+        cleanedMulti.push(`Phương án ${cleanedMulti.length + 1}`);
+      }
+      options = cleanedMulti;
+      const idxSet = new Set<number>();
+      for (const rawIdx of rawCorrectIndices ?? []) {
+        const n = Number(rawIdx);
+        if (Number.isInteger(n) && n >= 0 && n < options.length) {
+          idxSet.add(n);
+        }
+      }
+      correctIndices = idxSet.size > 0 ? Array.from(idxSet).sort((a, b) => a - b) : [0];
+    } else if (questionType === 'short_answer') {
       options = [];
       const cleanedShort = (rawShortRaw ?? [])
         .map((s) => stripCitationTags(String(s)).normalize('NFC').trim())
@@ -619,9 +678,11 @@ export function parseQuestionsFromRawJson(raw: string): DraftQuestion[] {
       passage: typeof obj.passage === 'string' ? stripCitationTags(obj.passage).trim() : '',
       content: content || `Câu hỏi ${idx + 1}`,
       options,
-      correct_index: correctIdx,
+      correct_index: questionType === 'multi_select' ? (correctIndices?.[0] ?? 0) : correctIdx,
+      ...(correctIndices ? { correct_indices: correctIndices } : {}),
       ...(tfAnswers ? { tf_answers: tfAnswers } : {}),
       ...(shortAnswers ? { short_answers: shortAnswers } : {}),
+      ...(matchItems ? { match_items: matchItems } : {}),
       explanation: sanitizeAiExplanation(String(obj.explanation ?? '')),
       difficulty,
       ...(needsImage ? { needs_image: true } : {}),
@@ -638,7 +699,10 @@ const GEMINI_RESPONSE_SCHEMA = {
       items: {
         type: 'OBJECT',
         properties: {
-          question_type: { type: 'STRING', enum: ['mcq', 'true_false', 'short_answer'] },
+          question_type: {
+            type: 'STRING',
+            enum: ['mcq', 'true_false', 'short_answer', 'multi_select', 'dropdown_match'],
+          },
           passage: { type: 'STRING' },
           content: { type: 'STRING' },
           options: {
@@ -647,6 +711,10 @@ const GEMINI_RESPONSE_SCHEMA = {
           },
           explanation: { type: 'STRING' },
           correct_index: { type: 'INTEGER' },
+          correct_indices: {
+            type: 'ARRAY',
+            items: { type: 'INTEGER' },
+          },
           tf_answers: {
             type: 'ARRAY',
             items: { type: 'BOOLEAN' },
@@ -654,6 +722,17 @@ const GEMINI_RESPONSE_SCHEMA = {
           short_answers: {
             type: 'ARRAY',
             items: { type: 'STRING' },
+          },
+          match_items: {
+            type: 'ARRAY',
+            items: {
+              type: 'OBJECT',
+              properties: {
+                label: { type: 'STRING' },
+                choices: { type: 'ARRAY', items: { type: 'STRING' } },
+                answer: { type: 'STRING' },
+              },
+            },
           },
           difficulty: { type: 'STRING', enum: ['easy', 'medium', 'hard'] },
           needs_image: { type: 'BOOLEAN' },

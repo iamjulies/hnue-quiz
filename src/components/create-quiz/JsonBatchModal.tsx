@@ -78,7 +78,7 @@ export const JsonBatchModal: React.FC<JsonBatchModalProps> = ({
           if (bulkJsonError) clearBulkJsonError();
         }}
         spellCheck={false}
-        placeholder='{"questions": [{"question_type": "mcq", "passage": "", "content": "...", "options": ["A", "B", "C", "D"], "correct_index": 0, "explanation": "...", "difficulty": "medium"}]}'
+        placeholder='{"questions": [{"question_type": "mcq", "passage": "", "content": "...", "options": ["A", "B", "C", "D"], "correct_index": 0, "explanation": "...", "difficulty": "medium"}]} // Hỗ trợ: mcq, true_false, short_answer, multi_select (correct_indices), dropdown_match (match_items)'
         className="w-full min-w-0 rounded-xl border border-slate-300 bg-slate-50 p-3 font-mono text-xs leading-relaxed text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
       />
 

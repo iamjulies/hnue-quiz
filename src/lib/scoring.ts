@@ -1,4 +1,5 @@
 import type {
+  DropdownMatchItem,
   Question,
   QuestionType,
   TrueFalseBooleanTuple,
@@ -8,6 +9,8 @@ import type {
 export const MCQ_QUESTION_WEIGHT = 1;
 export const TRUE_FALSE_QUESTION_WEIGHT = 4;
 export const SHORT_ANSWER_QUESTION_WEIGHT = 1;
+export const MULTI_SELECT_QUESTION_WEIGHT = 1;
+export const DROPDOWN_MATCH_QUESTION_WEIGHT = 1;
 export const TRUE_FALSE_MIN_SUB_ITEMS = 2;
 export const TRUE_FALSE_MAX_SUB_ITEMS = 10;
 export const TRUE_FALSE_SUB_LABELS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'] as const;
@@ -40,6 +43,8 @@ export function getTrueFalseSubLabel(index: number): string {
 export function getQuestionType(question: Pick<Question, 'question_type'>): QuestionType {
   if (question.question_type === 'true_false') return 'true_false';
   if (question.question_type === 'short_answer') return 'short_answer';
+  if (question.question_type === 'multi_select') return 'multi_select';
+  if (question.question_type === 'dropdown_match') return 'dropdown_match';
   return 'mcq';
 }
 
@@ -55,6 +60,14 @@ export function isShortAnswerQuestion(question: Pick<Question, 'question_type'>)
   return getQuestionType(question) === 'short_answer';
 }
 
+export function isMultiSelectQuestion(question: Pick<Question, 'question_type'>): boolean {
+  return getQuestionType(question) === 'multi_select';
+}
+
+export function isDropdownMatchQuestion(question: Pick<Question, 'question_type'>): boolean {
+  return getQuestionType(question) === 'dropdown_match';
+}
+
 export function getQuestionMaxWeight(
   question: Pick<Question, 'question_type'> & {
     options?: string[] | null;
@@ -67,7 +80,45 @@ export function getQuestionMaxWeight(
   if (isShortAnswerQuestion(question)) {
     return SHORT_ANSWER_QUESTION_WEIGHT;
   }
+  if (isMultiSelectQuestion(question)) {
+    return MULTI_SELECT_QUESTION_WEIGHT;
+  }
+  if (isDropdownMatchQuestion(question)) {
+    return DROPDOWN_MATCH_QUESTION_WEIGHT;
+  }
   return MCQ_QUESTION_WEIGHT;
+}
+
+export function getNormalizedCorrectIndices(question: {
+  correct_indices?: number[] | null;
+  options?: string[] | null;
+}): number[] {
+  if (!Array.isArray(question.correct_indices)) return [];
+  const optLen = Array.isArray(question.options) ? question.options.length : Number.POSITIVE_INFINITY;
+  const unique = new Set<number>();
+  for (const idx of question.correct_indices) {
+    const n = Number(idx);
+    if (Number.isInteger(n) && n >= 0 && n < optLen) {
+      unique.add(n);
+    }
+  }
+  return Array.from(unique).sort((a, b) => a - b);
+}
+
+export function getNormalizedMatchItems(question: {
+  match_items?: DropdownMatchItem[] | null;
+}): DropdownMatchItem[] {
+  if (!Array.isArray(question.match_items)) return [];
+  return question.match_items
+    .map((item) => {
+      const label = String(item?.label ?? '').trim();
+      const choices = Array.isArray(item?.choices)
+        ? item.choices.map((c) => String(c ?? '').trim()).filter(Boolean)
+        : [];
+      const answer = String(item?.answer ?? '').trim();
+      return { label, choices, answer };
+    })
+    .filter((item) => item.label.length > 0 || item.choices.length > 0 || item.answer.length > 0);
 }
 
 export function getNormalizedShortAnswers(question: {
@@ -213,6 +264,13 @@ export interface ScoringEvaluationOptions {
   isEducationPsych?: boolean;
   /** Optional map of short-answer responses keyed by question id when calling `summarizeSessionResults`. */
   shortAnswers?: Record<string, string | undefined>;
+  /** Optional map of multi-select responses keyed by question id. */
+  multiSelectAnswers?: Record<string, number[] | undefined>;
+  /** Optional map of dropdown-match responses keyed by question id. */
+  dropdownMatchAnswers?: Record<
+    string,
+    (string | null)[] | Record<string, string | null | undefined> | undefined
+  >;
 }
 
 export interface QuestionEvaluationResult {
@@ -232,11 +290,15 @@ export function evaluateQuestionResult(
   question: Pick<Question, 'question_type' | 'correct_index' | 'tf_answers'> & {
     options?: string[] | null;
     short_answers?: string[] | null;
+    correct_indices?: number[] | null;
+    match_items?: DropdownMatchItem[] | null;
   },
   response: {
     selectedIndex?: number | null;
+    selectedIndices?: number[] | null;
     tfSelected?: (boolean | null)[] | null;
     shortAnswerText?: string | null;
+    matchAnswers?: (string | null)[] | Record<string, string | null | undefined> | null;
   },
   options?: ScoringEvaluationOptions,
 ): QuestionEvaluationResult {
@@ -300,6 +362,74 @@ export function evaluateQuestionResult(
     };
   }
 
+  if (isMultiSelectQuestion(question)) {
+    const expected = getNormalizedCorrectIndices(question);
+    const rawPicked = Array.isArray(response.selectedIndices) ? response.selectedIndices : [];
+    const pickedSet = new Set<number>();
+    const optLen = Array.isArray(question.options) ? question.options.length : Number.POSITIVE_INFINITY;
+    for (const idx of rawPicked) {
+      const n = Number(idx);
+      if (Number.isInteger(n) && n >= 0 && n < optLen) {
+        pickedSet.add(n);
+      }
+    }
+    const hasPicked = pickedSet.size > 0;
+    const isRight =
+      expected.length > 0 &&
+      pickedSet.size === expected.length &&
+      expected.every((idx) => pickedSet.has(idx));
+
+    return {
+      questionType: 'multi_select',
+      maxWeight: MULTI_SELECT_QUESTION_WEIGHT,
+      matchedSubCount: isRight ? 1 : 0,
+      totalSubCount: 1,
+      earnedRatio: isRight ? 1 : 0,
+      earnedWeight: isRight ? MULTI_SELECT_QUESTION_WEIGHT : 0,
+      isFullyCorrect: isRight,
+      isAnsweredAny: hasPicked,
+      isAnsweredComplete: hasPicked,
+    };
+  }
+
+  if (isDropdownMatchQuestion(question)) {
+    const expectedItems = getNormalizedMatchItems(question);
+    const totalSubCount = expectedItems.length;
+    const rawMap = response.matchAnswers;
+    let answered = 0;
+    let matched = 0;
+
+    for (let i = 0; i < totalSubCount; i++) {
+      const item = expectedItems[i];
+      const pickedRaw = Array.isArray(rawMap)
+        ? rawMap[i]
+        : rawMap && typeof rawMap === 'object'
+          ? rawMap[String(i)] ?? rawMap[item.label]
+          : null;
+      const picked = String(pickedRaw ?? '').trim();
+      if (picked.length > 0) {
+        answered += 1;
+        if (picked === item.answer) {
+          matched += 1;
+        }
+      }
+    }
+
+    const isRight = totalSubCount > 0 && matched === totalSubCount && answered === totalSubCount;
+
+    return {
+      questionType: 'dropdown_match',
+      maxWeight: DROPDOWN_MATCH_QUESTION_WEIGHT,
+      matchedSubCount: matched,
+      totalSubCount: Math.max(1, totalSubCount),
+      earnedRatio: isRight ? 1 : 0,
+      earnedWeight: isRight ? DROPDOWN_MATCH_QUESTION_WEIGHT : 0,
+      isFullyCorrect: isRight,
+      isAnsweredAny: answered > 0,
+      isAnsweredComplete: totalSubCount > 0 && answered === totalSubCount,
+    };
+  }
+
   const hasPicked =
     response.selectedIndex !== null &&
     response.selectedIndex !== undefined &&
@@ -332,8 +462,14 @@ export interface SessionScoreSummary {
   tfTotalSubCount: number;
   shortAnswerCount: number;
   shortAnswerCorrectCount: number;
+  multiSelectCount: number;
+  multiSelectCorrectCount: number;
+  dropdownMatchCount: number;
+  dropdownMatchCorrectCount: number;
   hasTrueFalse: boolean;
   hasShortAnswer: boolean;
+  hasMultiSelect: boolean;
+  hasDropdownMatch: boolean;
   usesLinearTrueFalse: boolean;
 }
 
@@ -342,6 +478,8 @@ export function summarizeSessionResults(
     Pick<Question, 'id' | 'question_type' | 'correct_index' | 'tf_answers'> & {
       options?: string[] | null;
       short_answers?: string[] | null;
+      correct_indices?: number[] | null;
+      match_items?: DropdownMatchItem[] | null;
     }
   >,
   mcqAnswers: Record<string, number | undefined>,
@@ -359,16 +497,24 @@ export function summarizeSessionResults(
   let tfTotalSubCount = 0;
   let shortAnswerCount = 0;
   let shortAnswerCorrectCount = 0;
+  let multiSelectCount = 0;
+  let multiSelectCorrectCount = 0;
+  let dropdownMatchCount = 0;
+  let dropdownMatchCorrectCount = 0;
   let usesLinearTrueFalse = Boolean(options?.linearTrueFalse || options?.isEducationPsych);
   const shortAnswersMap = options?.shortAnswers ?? {};
+  const multiSelectAnswersMap = options?.multiSelectAnswers ?? {};
+  const dropdownMatchAnswersMap = options?.dropdownMatchAnswers ?? {};
 
   for (const q of questions) {
     const res = evaluateQuestionResult(
       q,
       {
         selectedIndex: mcqAnswers[q.id] ?? null,
+        selectedIndices: multiSelectAnswersMap[q.id] ?? null,
         tfSelected: tfAnswers[q.id] ?? null,
         shortAnswerText: shortAnswersMap[q.id] ?? null,
+        matchAnswers: dropdownMatchAnswersMap[q.id] ?? null,
       },
       options,
     );
@@ -387,6 +533,12 @@ export function summarizeSessionResults(
     } else if (res.questionType === 'short_answer') {
       shortAnswerCount += 1;
       if (res.isFullyCorrect) shortAnswerCorrectCount += 1;
+    } else if (res.questionType === 'multi_select') {
+      multiSelectCount += 1;
+      if (res.isFullyCorrect) multiSelectCorrectCount += 1;
+    } else if (res.questionType === 'dropdown_match') {
+      dropdownMatchCount += 1;
+      if (res.isFullyCorrect) dropdownMatchCorrectCount += 1;
     } else {
       mcqCount += 1;
       if (res.isFullyCorrect) mcqCorrectCount += 1;
@@ -409,8 +561,14 @@ export function summarizeSessionResults(
     tfTotalSubCount,
     shortAnswerCount,
     shortAnswerCorrectCount,
+    multiSelectCount,
+    multiSelectCorrectCount,
+    dropdownMatchCount,
+    dropdownMatchCorrectCount,
     hasTrueFalse: tfCount > 0,
     hasShortAnswer: shortAnswerCount > 0,
+    hasMultiSelect: multiSelectCount > 0,
+    hasDropdownMatch: dropdownMatchCount > 0,
     usesLinearTrueFalse,
   };
 }
@@ -653,9 +811,9 @@ export function orderQuestionsByPartAndShuffle<
 ): T[] {
   const isEnglish = Boolean(options?.isEnglish);
   const referencePool = options?.referencePool ?? pool;
-  const mcqPool = pool.filter((q) => isMcqQuestion(q));
+  const mcqPool = pool.filter((q) => isMcqQuestion(q) || isMultiSelectQuestion(q));
   const tfPool = pool.filter((q) => isTrueFalseQuestion(q));
-  const shortPool = pool.filter((q) => isShortAnswerQuestion(q));
+  const shortPool = pool.filter((q) => isShortAnswerQuestion(q) || isDropdownMatchQuestion(q));
 
   const orderPart = (subPool: T[], allowEnglishSort: boolean): T[] => {
     if (subPool.length === 0) return [];

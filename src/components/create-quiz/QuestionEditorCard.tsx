@@ -19,6 +19,7 @@ import {
 import { useAuth } from '../../lib/auth';
 import { uploadQuestionImage } from '../../lib/imageCompression';
 import {
+  getNormalizedCorrectIndices,
   getNormalizedTrueFalseAnswers,
   getTrueFalseSubLabel,
   TRUE_FALSE_MAX_SUB_ITEMS,
@@ -28,6 +29,7 @@ import { CustomSelect } from '../CustomSelect';
 import type {
   Difficulty,
   DraftQuestion,
+  DropdownMatchItem,
   QuestionType,
 } from '../../types/database';
 import { MathChemRenderer } from '../MathChemRenderer';
@@ -122,6 +124,7 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
   const imageInputRef = useRef<HTMLInputElement | null>(null);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [imageUploadError, setImageUploadError] = useState<string | null>(null);
+  const [sharedChoicesInput, setSharedChoicesInput] = useState('');
 
   const handleImageUpload = async (file: File | Blob) => {
     if (!user?.id) {
@@ -159,12 +162,35 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
   };
   const isTf = q.question_type === 'true_false';
   const isShort = q.question_type === 'short_answer';
+  const isMulti = q.question_type === 'multi_select';
+  const isDropdown = q.question_type === 'dropdown_match';
   const tfAns = getNormalizedTrueFalseAnswers({
     tf_answers: q.tf_answers,
     options: q.options,
   });
   const shortAnsList =
     Array.isArray(q.short_answers) && q.short_answers.length > 0 ? q.short_answers : [''];
+  const multiCorrectSet = new Set(
+    getNormalizedCorrectIndices({
+      correct_indices: q.correct_indices,
+      options: q.options,
+    }),
+  );
+  const matchItemsList: DropdownMatchItem[] =
+    Array.isArray(q.match_items) && q.match_items.length > 0
+      ? q.match_items
+      : [
+          { label: 'Mục 1', choices: ['Lựa chọn 1', 'Lựa chọn 2'], answer: 'Lựa chọn 1' },
+          { label: 'Mục 2', choices: ['Lựa chọn 1', 'Lựa chọn 2'], answer: 'Lựa chọn 1' },
+        ];
+
+  const parseChoicesText = (raw: string): string[] => {
+    const sep = raw.includes('|') ? '|' : ',';
+    return raw
+      .split(sep)
+      .map((s) => s.trim())
+      .filter(Boolean);
+  };
 
   const difficultyLabel =
     q.difficulty === 'easy' ? 'Dễ' : q.difficulty === 'hard' ? 'Khó' : 'TB';
@@ -172,7 +198,11 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
     ? `Đúng/Sai ${q.options.length} ý`
     : isShort
       ? 'Trả lời ngắn'
-      : 'MCQ';
+      : isMulti
+        ? `Chọn nhiều (${q.options.length})`
+        : isDropdown
+          ? `Dropdown (${matchItemsList.length} mục)`
+          : 'MCQ';
 
   const handleInsertSnippet = (insert: string, cursorOffset?: number) => {
     const target =
@@ -292,17 +322,28 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
           <span className="rounded-lg bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
             Câu {qIdx + 1}
           </span>
-          <div className="inline-flex overflow-hidden rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-bold dark:border-slate-700 dark:bg-slate-950">
+          <div className="inline-flex flex-wrap overflow-hidden rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-bold dark:border-slate-700 dark:bg-slate-950">
             <button
               type="button"
               onClick={() => onSwitchType(qIdx, 'mcq')}
               className={`px-2 py-1 transition ${
-                !isTf && !isShort
+                !isTf && !isShort && !isMulti && !isDropdown
                   ? 'bg-indigo-600 text-white'
                   : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
               }`}
             >
               4 lựa chọn (1×)
+            </button>
+            <button
+              type="button"
+              onClick={() => onSwitchType(qIdx, 'multi_select')}
+              className={`px-2 py-1 transition ${
+                isMulti
+                  ? 'bg-amber-600 text-white'
+                  : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+              }`}
+            >
+              Chọn nhiều (1×)
             </button>
             <button
               type="button"
@@ -325,6 +366,17 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
               }`}
             >
               Trả lời ngắn (1×)
+            </button>
+            <button
+              type="button"
+              onClick={() => onSwitchType(qIdx, 'dropdown_match')}
+              className={`px-2 py-1 transition ${
+                isDropdown
+                  ? 'bg-violet-600 text-white'
+                  : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+              }`}
+            >
+              Dropdown (1×)
             </button>
           </div>
         </div>
@@ -482,7 +534,53 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
             <MathChemRenderer content={q.content} />
           </div>
           {q.image_url && <QuestionImageViewer src={q.image_url} />}
-          {isShort ? (
+          {isDropdown ? (
+            <div className="space-y-2 rounded-xl border border-violet-200 bg-violet-50/40 p-3 dark:border-violet-800/60 dark:bg-violet-950/20">
+              <div className="text-xs font-bold text-violet-700 dark:text-violet-300">
+                Chọn đáp án từ Dropdown ({matchItemsList.length} mục):
+              </div>
+              {matchItemsList.map((item, mIdx) => (
+                <div
+                  key={mIdx}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-800 dark:bg-slate-900"
+                >
+                  <div className="min-w-0 flex-1 font-medium">
+                    <MathChemRenderer content={item.label || `Mục ${mIdx + 1}`} inline />
+                  </div>
+                  <span className="shrink-0 rounded-lg bg-emerald-100 px-2.5 py-0.5 text-xs font-extrabold text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+                    ✓ {item.answer || 'Chưa chọn'}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : isMulti ? (
+            <div className="grid gap-2 sm:grid-cols-2">
+              {q.options.map((opt, oIdx) => (
+                <div
+                  key={oIdx}
+                  className={`flex items-start gap-2 rounded-xl border p-3 text-sm leading-relaxed ${
+                    multiCorrectSet.has(oIdx)
+                      ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/30'
+                      : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900'
+                  }`}
+                >
+                  <span
+                    className={`mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded border text-[10px] font-extrabold ${
+                      multiCorrectSet.has(oIdx)
+                        ? 'border-emerald-600 bg-emerald-600 text-white'
+                        : 'border-slate-300 text-transparent dark:border-slate-600'
+                    }`}
+                  >
+                    ✓
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <strong className="mr-1.5">{String.fromCharCode(65 + oIdx)}.</strong>
+                    <MathChemRenderer content={opt} inline />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : isShort ? (
             <div className="rounded-xl border border-sky-200 bg-sky-50/60 p-3 text-sm dark:border-sky-800/60 dark:bg-sky-950/30">
               <span className="text-xs font-bold text-sky-700 dark:text-sky-300">
                 Đáp án chuẩn (Trả lời ngắn):{' '}
@@ -677,7 +775,215 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
             )}
           </div>
 
-          {isShort ? (
+          {isDropdown ? (
+            <div className="space-y-3 rounded-xl border border-violet-200/80 bg-violet-50/40 p-3 dark:border-violet-900/50 dark:bg-violet-950/20">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold text-violet-900 dark:text-violet-200">
+                  Các dòng Dropdown (phải đúng 100% tất cả dòng mới được điểm):
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateQuestion(qIdx, {
+                      match_items: [
+                        ...matchItemsList,
+                        {
+                          label: `Mục ${matchItemsList.length + 1}`,
+                          choices:
+                            matchItemsList[0]?.choices?.length >= 2
+                              ? [...matchItemsList[0].choices]
+                              : ['Lựa chọn 1', 'Lựa chọn 2'],
+                          answer: matchItemsList[0]?.choices?.[0] ?? 'Lựa chọn 1',
+                        },
+                      ],
+                    })
+                  }
+                  className="inline-flex items-center gap-1 rounded-lg border border-violet-300 bg-white px-2.5 py-1 text-[11px] font-bold text-violet-700 hover:bg-violet-50 dark:border-violet-700 dark:bg-slate-900 dark:text-violet-300"
+                >
+                  <Plus className="h-3 w-3" /> Thêm dòng
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 rounded-xl border border-violet-200/70 bg-white/80 p-2 dark:border-violet-800/50 dark:bg-slate-900/70">
+                <input
+                  type="text"
+                  value={sharedChoicesInput}
+                  onChange={(e) => setSharedChoicesInput(e.target.value)}
+                  placeholder="Dùng chung choices (VD: Lựa chọn 1, Lựa chọn 2, Lựa chọn 3 — hoặc ngăn cách bằng |)"
+                  className="min-w-[200px] flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs outline-none focus:border-violet-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:focus:bg-slate-950"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const parsed = parseChoicesText(sharedChoicesInput);
+                    if (parsed.length < 2) return;
+                    onUpdateQuestion(qIdx, {
+                      match_items: matchItemsList.map((item) => ({
+                        ...item,
+                        choices: [...parsed],
+                        answer: parsed.includes(item.answer) ? item.answer : parsed[0],
+                      })),
+                    });
+                  }}
+                  className="shrink-0 rounded-lg bg-violet-600 px-2.5 py-1.5 text-[11px] font-bold text-white transition hover:bg-violet-700"
+                >
+                  Áp dụng cho tất cả dòng
+                </button>
+              </div>
+
+              <div className="space-y-2">
+                {matchItemsList.map((item, mIdx) => {
+                  const rowChoices = item.choices.length > 0 ? item.choices : ['Lựa chọn 1', 'Lựa chọn 2'];
+                  return (
+                    <div
+                      key={mIdx}
+                      className="grid gap-2 rounded-xl border border-slate-200 bg-white p-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_180px_auto] sm:items-center dark:border-slate-800 dark:bg-slate-900"
+                    >
+                      <input
+                        type="text"
+                        value={item.label}
+                        onChange={(e) => {
+                          const next = [...matchItemsList];
+                          next[mIdx] = { ...item, label: e.target.value };
+                          onUpdateQuestion(qIdx, { match_items: next });
+                        }}
+                        placeholder={`Nhãn dòng ${mIdx + 1} (VD: a =)`}
+                        className="min-w-0 rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold outline-none focus:border-violet-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:focus:bg-slate-950"
+                      />
+                      <input
+                        type="text"
+                        defaultValue={item.choices.join(item.choices.some((c) => c.includes(',')) ? ' | ' : ', ')}
+                        key={`${q.tempId}-${mIdx}-${item.choices.join('|')}`}
+                        onBlur={(e) => {
+                          const parsed = parseChoicesText(e.target.value);
+                          const finalChoices = parsed.length >= 2 ? parsed : rowChoices;
+                          const next = [...matchItemsList];
+                          next[mIdx] = {
+                            ...item,
+                            choices: finalChoices,
+                            answer: finalChoices.includes(item.answer) ? item.answer : finalChoices[0],
+                          };
+                          onUpdateQuestion(qIdx, { match_items: next });
+                        }}
+                        placeholder="Các lựa chọn (cách nhau bởi , hoặc |)"
+                        className="min-w-0 rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs outline-none focus:border-violet-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:focus:bg-slate-950"
+                      />
+                      <CustomSelect<string>
+                        value={rowChoices.includes(item.answer) ? item.answer : rowChoices[0]}
+                        onChange={(val) => {
+                          const next = [...matchItemsList];
+                          next[mIdx] = { ...item, answer: val };
+                          onUpdateQuestion(qIdx, { match_items: next });
+                        }}
+                        size="sm"
+                        ariaLabel={`Đáp án đúng dòng ${mIdx + 1}`}
+                        options={rowChoices.map((c) => ({ value: c, label: `✓ ${c}` }))}
+                        triggerClassName="rounded-lg border border-emerald-300 bg-emerald-50/60 px-2.5 py-1.5 text-xs font-bold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
+                      />
+                      {matchItemsList.length > 2 ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onUpdateQuestion(qIdx, {
+                              match_items: matchItemsList.filter((_, idx) => idx !== mIdx),
+                            });
+                          }}
+                          title="Xóa dòng"
+                          className="rounded-lg border border-slate-200 p-1.5 text-slate-400 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 dark:border-slate-700"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      ) : (
+                        <span className="hidden sm:block sm:w-7" />
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ) : isMulti ? (
+            <div className="space-y-2.5 rounded-xl border border-amber-200/80 bg-amber-50/30 p-3 dark:border-amber-900/50 dark:bg-amber-950/15">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold text-amber-900 dark:text-amber-200">
+                  Tích chọn TẤT CẢ các đáp án đúng (2–6 phương án, đúng khít 100% mới có điểm):
+                </span>
+                {q.options.length < 6 && (
+                  <button
+                    type="button"
+                    onClick={() => onUpdateQuestion(qIdx, { options: [...q.options, ''] })}
+                    className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-bold text-amber-700 hover:bg-amber-50 dark:border-amber-700 dark:bg-slate-900 dark:text-amber-300"
+                  >
+                    <Plus className="h-3 w-3" /> Thêm phương án ({String.fromCharCode(65 + q.options.length)})
+                  </button>
+                )}
+              </div>
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                {q.options.map((opt, oIdx) => {
+                  const isChecked = multiCorrectSet.has(oIdx);
+                  return (
+                    <div key={oIdx} className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={isChecked}
+                        onChange={() => {
+                          const next = new Set(multiCorrectSet);
+                          if (next.has(oIdx)) {
+                            next.delete(oIdx);
+                          } else {
+                            next.add(oIdx);
+                          }
+                          const sorted = Array.from(next).sort((a, b) => a - b);
+                          onUpdateQuestion(qIdx, {
+                            correct_indices: sorted,
+                            correct_index: sorted[0] ?? 0,
+                          });
+                        }}
+                        title="Đánh dấu là một đáp án đúng"
+                        className="h-4 w-4 rounded text-amber-600"
+                      />
+                      <span className="text-xs font-bold text-slate-500">
+                        {String.fromCharCode(65 + oIdx)}.
+                      </span>
+                      <input
+                        type="text"
+                        value={opt}
+                        onFocus={(e) => {
+                          activeFieldRef.current = { kind: 'option', index: oIdx, el: e.currentTarget };
+                        }}
+                        onChange={(e) => onUpdateOption(qIdx, oIdx, e.target.value)}
+                        placeholder={`Phương án ${String.fromCharCode(65 + oIdx)}`}
+                        className={`min-w-0 flex-1 rounded-xl border px-3 py-1.5 text-xs outline-none ${
+                          isChecked
+                            ? 'border-emerald-400 bg-emerald-50/40 dark:border-emerald-700 dark:bg-emerald-950/20'
+                            : 'border-slate-300 bg-slate-50 dark:border-slate-700 dark:bg-slate-950'
+                        }`}
+                      />
+                      {q.options.length > 2 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const nextOpts = q.options.filter((_, idx) => idx !== oIdx);
+                            const nextIndices = Array.from(multiCorrectSet)
+                              .filter((idx) => idx !== oIdx)
+                              .map((idx) => (idx > oIdx ? idx - 1 : idx));
+                            onUpdateQuestion(qIdx, {
+                              options: nextOpts,
+                              correct_indices: nextIndices.length > 0 ? nextIndices : [0],
+                              correct_index: nextIndices[0] ?? 0,
+                            });
+                          }}
+                          title="Xóa phương án"
+                          className="rounded-lg border border-slate-200 p-1 text-slate-400 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 dark:border-slate-700"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ) : isShort ? (
             <div className="space-y-2 rounded-xl border border-sky-200/80 bg-sky-50/40 p-3 dark:border-sky-900/50 dark:bg-sky-950/20">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-bold text-sky-900 dark:text-sky-200">

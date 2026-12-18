@@ -10,6 +10,8 @@ import {
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import {
+  getNormalizedCorrectIndices,
+  getNormalizedMatchItems,
   getNormalizedShortAnswers,
   getNormalizedTrueFalseAnswers,
 } from '../../lib/scoring';
@@ -198,6 +200,12 @@ export const ImportFromQuizModal: React.FC<ImportFromQuizModalProps> = ({
         content: q.content,
         options: Array.isArray(q.options) ? [...q.options] : [],
         correct_index: q.correct_index ?? 0,
+        ...(q.question_type === 'multi_select'
+          ? { correct_indices: getNormalizedCorrectIndices(q) }
+          : {}),
+        ...(q.question_type === 'dropdown_match'
+          ? { match_items: getNormalizedMatchItems(q).map((m) => ({ ...m, choices: [...m.choices] })) }
+          : {}),
         tf_answers: getNormalizedTrueFalseAnswers(q),
         short_answers: getNormalizedShortAnswers(q),
         explanation: q.explanation || '',
@@ -387,7 +395,11 @@ export const ImportFromQuizModal: React.FC<ImportFromQuizModalProps> = ({
                         ? `Đ/S (${Array.isArray(q.options) ? q.options.length : 4} ý)`
                         : q.question_type === 'short_answer'
                           ? 'TLN'
-                          : 'MCQ';
+                          : q.question_type === 'multi_select'
+                            ? 'Chọn nhiều'
+                            : q.question_type === 'dropdown_match'
+                              ? `Dropdown (${Array.isArray(q.match_items) ? q.match_items.length : 0} mục)`
+                              : 'MCQ';
                     return (
                       <button
                         key={q.id}

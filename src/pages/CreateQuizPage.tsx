@@ -64,6 +64,8 @@ import {
   validateNewCourse,
 } from '../lib/courses';
 import {
+  getNormalizedCorrectIndices,
+  getNormalizedMatchItems,
   getNormalizedShortAnswers,
   getNormalizedTrueFalseAnswers,
   getQuestionMaxWeight,
@@ -190,7 +192,7 @@ function lintDraftQuestions(questions: DraftQuestion[]): QuizLintIssue[] {
       });
     }
 
-    if (!q.question_type || q.question_type === 'mcq') {
+    if (!q.question_type || q.question_type === 'mcq' || q.question_type === 'multi_select') {
       const seen = new Map<string, number>();
       q.options.forEach((opt, oIdx) => {
         const norm = opt.trim().replace(/\s+/g, ' ').toLowerCase();
@@ -207,21 +209,78 @@ function lintDraftQuestions(questions: DraftQuestion[]): QuizLintIssue[] {
           seen.set(norm, oIdx);
         }
       });
-      const correctOpt = q.options[q.correct_index] ?? '';
-      const correctHasAbsolute = hasGiveawayAbsoluteWord(correctOpt);
-      if (!correctHasAbsolute) {
-        q.options.forEach((opt, oIdx) => {
-          if (oIdx === q.correct_index) return;
-          if (hasGiveawayAbsoluteWord(opt)) {
-            issues.push({
-              tempId: q.tempId,
-              qIndex: idx,
-              kind: 'absolute_word',
-              message: `Câu ${qNum}: Phương án ${String.fromCharCode(65 + oIdx)} có từ tuyệt đối dễ lộ đáp án sai — cân nhắc viết lại tự nhiên hơn.`,
-            });
-          }
+      if (q.question_type === 'multi_select') {
+        const nonEmptyCount = q.options.filter((o) => o.trim().length > 0).length;
+        if (nonEmptyCount < 2) {
+          issues.push({
+            tempId: q.tempId,
+            qIndex: idx,
+            kind: 'duplicate_option',
+            message: `Câu ${qNum} (Chọn nhiều): Cần ít nhất 2 phương án có nội dung.`,
+          });
+        }
+        const validCorrect = getNormalizedCorrectIndices({
+          correct_indices: q.correct_indices,
+          options: q.options,
+        });
+        if (validCorrect.length === 0) {
+          issues.push({
+            tempId: q.tempId,
+            qIndex: idx,
+            kind: 'duplicate_option',
+            message: `Câu ${qNum} (Chọn nhiều): Chưa tích chọn đáp án đúng nào.`,
+          });
+        }
+      } else {
+        const correctOpt = q.options[q.correct_index] ?? '';
+        const correctHasAbsolute = hasGiveawayAbsoluteWord(correctOpt);
+        if (!correctHasAbsolute) {
+          q.options.forEach((opt, oIdx) => {
+            if (oIdx === q.correct_index) return;
+            if (hasGiveawayAbsoluteWord(opt)) {
+              issues.push({
+                tempId: q.tempId,
+                qIndex: idx,
+                kind: 'absolute_word',
+                message: `Câu ${qNum}: Phương án ${String.fromCharCode(65 + oIdx)} có từ tuyệt đối dễ lộ đáp án sai — cân nhắc viết lại tự nhiên hơn.`,
+              });
+            }
+          });
+        }
+      }
+    }
+
+    if (q.question_type === 'dropdown_match') {
+      const items = q.match_items ?? [];
+      if (items.length < 2) {
+        issues.push({
+          tempId: q.tempId,
+          qIndex: idx,
+          kind: 'duplicate_option',
+          message: `Câu ${qNum} (Dropdown): Cần ít nhất 2 dòng trong danh sách ghép.`,
         });
       }
+      items.forEach((m, mIdx) => {
+        if (hasOddLatexDollars(m.label)) {
+          issues.push({
+            tempId: q.tempId,
+            qIndex: idx,
+            kind: 'latex',
+            message: `Câu ${qNum} (Dropdown dòng ${mIdx + 1}): Lẻ dấu $ LaTeX.`,
+          });
+        }
+        const cleanChoices = Array.isArray(m.choices)
+          ? m.choices.map((c) => c.trim()).filter(Boolean)
+          : [];
+        if (!m.label.trim() || cleanChoices.length < 2 || !cleanChoices.includes(m.answer.trim())) {
+          issues.push({
+            tempId: q.tempId,
+            qIndex: idx,
+            kind: 'duplicate_option',
+            message: `Câu ${qNum} (Dropdown dòng ${mIdx + 1}): Thiếu nhãn, có ít hơn 2 lựa chọn hoặc đáp án đúng không nằm trong choices.`,
+          });
+        }
+      });
     }
 
     if (q.question_type === 'short_answer') {
@@ -711,6 +770,8 @@ export const CreateQuizPage: React.FC = () => {
             const opts = Array.isArray(item.options) ? [...item.options] : [];
             const isTf = item.question_type === 'true_false';
             const isShort = item.question_type === 'short_answer';
+            const isMulti = item.question_type === 'multi_select';
+            const isDropdown = item.question_type === 'dropdown_match';
             if (isShort) {
               const shorts = getNormalizedShortAnswers({ short_answers: item.short_answers });
               return {
@@ -721,6 +782,47 @@ export const CreateQuizPage: React.FC = () => {
                 options: [],
                 correct_index: 0,
                 short_answers: shorts.length > 0 ? shorts : ['0'],
+                explanation: item.explanation || '',
+                difficulty: item.difficulty,
+                image_url: item.image_url || null,
+              };
+            }
+            if (isDropdown) {
+              const matchItems = getNormalizedMatchItems({ match_items: item.match_items });
+              return {
+                tempId: item.id,
+                question_type: 'dropdown_match',
+                passage: item.passage || '',
+                content: item.content,
+                options: [],
+                correct_index: 0,
+                match_items:
+                  matchItems.length >= 2
+                    ? matchItems
+                    : [
+                        { label: 'Mục 1', choices: ['Lựa chọn 1', 'Lựa chọn 2'], answer: 'Lựa chọn 1' },
+                        { label: 'Mục 2', choices: ['Lựa chọn 1', 'Lựa chọn 2'], answer: 'Lựa chọn 1' },
+                      ],
+                explanation: item.explanation || '',
+                difficulty: item.difficulty,
+                image_url: item.image_url || null,
+              };
+            }
+            if (isMulti) {
+              while (opts.length < 2) opts.push('');
+              const cappedMulti = opts.slice(0, 6);
+              const correctIndices = getNormalizedCorrectIndices({
+                correct_indices: item.correct_indices,
+                options: cappedMulti,
+              });
+              return {
+                tempId: item.id,
+                question_type: 'multi_select',
+                passage: item.passage || '',
+                content: item.content,
+                options: cappedMulti,
+                correct_index: correctIndices[0] ?? 0,
+                correct_indices: correctIndices.length > 0 ? correctIndices : [0],
                 explanation: item.explanation || '',
                 difficulty: item.difficulty,
                 image_url: item.image_url || null,
@@ -1232,8 +1334,12 @@ export const CreateQuizPage: React.FC = () => {
       ...src,
       tempId: newTempId,
       options: [...src.options],
+      correct_indices: src.correct_indices ? [...src.correct_indices] : undefined,
       tf_answers: src.tf_answers ? [...src.tf_answers] : undefined,
       short_answers: src.short_answers ? [...src.short_answers] : undefined,
+      match_items: src.match_items
+        ? src.match_items.map((m) => ({ ...m, choices: [...m.choices] }))
+        : undefined,
     };
     setQuestions((prev) => {
       const next = [...prev];
@@ -1371,10 +1477,20 @@ export const CreateQuizPage: React.FC = () => {
         question_type: type,
         passage: '',
         content: '',
-        options: type === 'short_answer' ? [] : ['', '', '', ''],
+        options:
+          type === 'short_answer' || type === 'dropdown_match' ? [] : ['', '', '', ''],
         correct_index: 0,
+        ...(type === 'multi_select' ? { correct_indices: [0] } : {}),
         ...(type === 'true_false' ? { tf_answers: [true, false, true, false] } : {}),
         ...(type === 'short_answer' ? { short_answers: [''] } : {}),
+        ...(type === 'dropdown_match'
+          ? {
+              match_items: [
+                { label: 'Mục 1', choices: ['Lựa chọn 1', 'Lựa chọn 2'], answer: 'Lựa chọn 1' },
+                { label: 'Mục 2', choices: ['Lựa chọn 1', 'Lựa chọn 2'], answer: 'Lựa chọn 1' },
+              ],
+            }
+          : {}),
         explanation: '',
         difficulty: 'medium',
       },
@@ -1434,6 +1550,40 @@ export const CreateQuizPage: React.FC = () => {
     setQuestions((prev) =>
       prev.map((q, i) => {
         if (i !== qIdx) return q;
+        if (nextType === 'dropdown_match') {
+          const existingItems =
+            Array.isArray(q.match_items) && q.match_items.length >= 2
+              ? q.match_items
+              : [
+                  { label: 'Mục 1', choices: ['Lựa chọn 1', 'Lựa chọn 2'], answer: 'Lựa chọn 1' },
+                  { label: 'Mục 2', choices: ['Lựa chọn 1', 'Lựa chọn 2'], answer: 'Lựa chọn 1' },
+                ];
+          return {
+            ...q,
+            question_type: 'dropdown_match',
+            options: [],
+            correct_index: 0,
+            match_items: existingItems,
+          };
+        }
+        if (nextType === 'multi_select') {
+          const multiOpts = [...q.options];
+          while (multiOpts.length < 4) multiOpts.push('');
+          const capped = multiOpts.slice(0, 6);
+          const existingIndices = getNormalizedCorrectIndices({
+            correct_indices: q.correct_indices,
+            options: capped,
+          });
+          const fallbackIdx = Math.max(0, Math.min(capped.length - 1, q.correct_index || 0));
+          const finalIndices = existingIndices.length > 0 ? existingIndices : [fallbackIdx];
+          return {
+            ...q,
+            question_type: 'multi_select',
+            options: capped,
+            correct_index: finalIndices[0] ?? 0,
+            correct_indices: finalIndices,
+          };
+        }
         if (nextType === 'short_answer') {
           const existingShorts = Array.isArray(q.short_answers) && q.short_answers.length > 0
             ? [...q.short_answers]
@@ -1627,6 +1777,8 @@ export const CreateQuizPage: React.FC = () => {
       const rows = questions.map((q, idx) => {
         const isTf = q.question_type === 'true_false';
         const isShort = q.question_type === 'short_answer';
+        const isMulti = q.question_type === 'multi_select';
+        const isDropdown = q.question_type === 'dropdown_match';
         if (isShort) {
           const cleanShorts = getNormalizedShortAnswers({ short_answers: q.short_answers });
           if (cleanShorts.length === 0) {
@@ -1639,8 +1791,41 @@ export const CreateQuizPage: React.FC = () => {
             content: (q.content.trim() || `Câu hỏi ${idx + 1}`).normalize('NFC'),
             options: [],
             correct_index: 0,
+            correct_indices: null,
             tf_answers: null,
             short_answers: cleanShorts,
+            match_items: null,
+            explanation: q.explanation.trim().normalize('NFC'),
+            difficulty: q.difficulty,
+            image_url: q.image_url?.trim() || null,
+            order_index: idx,
+          };
+        }
+        if (isDropdown) {
+          const cleanItems = getNormalizedMatchItems({ match_items: q.match_items }).map((m) => ({
+            label: m.label.normalize('NFC'),
+            choices: m.choices.map((c) => c.normalize('NFC')),
+            answer: m.answer.normalize('NFC'),
+          }));
+          if (
+            cleanItems.length < 2 ||
+            cleanItems.some((m) => !m.label || m.choices.length < 2 || !m.choices.includes(m.answer))
+          ) {
+            throw new Error(
+              `Câu ${idx + 1} (Dropdown): cần ít nhất 2 dòng hợp lệ, mỗi dòng có nhãn, ≥ 2 lựa chọn và đáp án nằm trong lựa chọn.`,
+            );
+          }
+          return {
+            quiz_id: savedQuizId!,
+            question_type: 'dropdown_match',
+            passage: (q.passage?.trim() || '').normalize('NFC'),
+            content: (q.content.trim() || `Câu hỏi ${idx + 1}`).normalize('NFC'),
+            options: [],
+            correct_index: 0,
+            correct_indices: null,
+            tf_answers: null,
+            short_answers: null,
+            match_items: cleanItems,
             explanation: q.explanation.trim().normalize('NFC'),
             difficulty: q.difficulty,
             image_url: q.image_url?.trim() || null,
@@ -1653,17 +1838,28 @@ export const CreateQuizPage: React.FC = () => {
             (isTf ? `Nhận định ${getTrueFalseSubLabel(oi)})` : `Phương án ${oi + 1}`)
           ).normalize('NFC'),
         );
+        const cleanCorrectIndices = isMulti
+          ? getNormalizedCorrectIndices({
+              correct_indices: q.correct_indices,
+              options: cleanOpts,
+            })
+          : null;
+        if (isMulti && (!cleanCorrectIndices || cleanCorrectIndices.length === 0)) {
+          throw new Error(`Câu ${idx + 1} (Chọn nhiều): vui lòng chọn ít nhất 1 đáp án đúng.`);
+        }
         return {
           quiz_id: savedQuizId!,
-          question_type: isTf ? 'true_false' : 'mcq',
+          question_type: isTf ? 'true_false' : isMulti ? 'multi_select' : 'mcq',
           passage: (q.passage?.trim() || '').normalize('NFC'),
           content: (q.content.trim() || `Câu hỏi ${idx + 1}`).normalize('NFC'),
           options: cleanOpts,
-          correct_index: isTf ? 0 : q.correct_index,
+          correct_index: isTf ? 0 : isMulti ? (cleanCorrectIndices?.[0] ?? 0) : q.correct_index,
+          correct_indices: isMulti ? cleanCorrectIndices : null,
           tf_answers: isTf
             ? getNormalizedTrueFalseAnswers({ tf_answers: q.tf_answers, options: cleanOpts })
             : null,
           short_answers: null,
+          match_items: null,
           explanation: q.explanation.trim().normalize('NFC'),
           difficulty: q.difficulty,
           image_url: q.image_url?.trim() || null,
@@ -2573,6 +2769,20 @@ export const CreateQuizPage: React.FC = () => {
               className="inline-flex items-center gap-1 rounded-xl border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-bold text-sky-700 hover:bg-sky-100 dark:border-sky-800 dark:bg-sky-950/50 dark:text-sky-300"
             >
               <Plus className="h-3.5 w-3.5" /> Câu Trả lời ngắn
+            </button>
+            <button
+              type="button"
+              onClick={() => addBlankQuestion('multi_select')}
+              className="inline-flex items-center gap-1 rounded-xl border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-700 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-300"
+            >
+              <Plus className="h-3.5 w-3.5" /> Câu Chọn nhiều
+            </button>
+            <button
+              type="button"
+              onClick={() => addBlankQuestion('dropdown_match')}
+              className="inline-flex items-center gap-1 rounded-xl border border-violet-200 bg-violet-50 px-2.5 py-1 text-[11px] font-bold text-violet-700 hover:bg-violet-100 dark:border-violet-800 dark:bg-violet-950/50 dark:text-violet-300"
+            >
+              <Plus className="h-3.5 w-3.5" /> Câu Dropdown
             </button>
             <button
               type="button"

@@ -9,6 +9,8 @@ import {
   type TrueFalseSubItemOption,
 } from '../../lib/ai';
 import {
+  getNormalizedCorrectIndices,
+  getNormalizedMatchItems,
   getNormalizedShortAnswers,
   getNormalizedTrueFalseAnswers,
   TRUE_FALSE_MAX_SUB_ITEMS,
@@ -241,6 +243,12 @@ export function loadCreateDraft(): CreateDraft {
         if (q.question_type === 'short_answer') {
           return Array.isArray(q.short_answers) && q.short_answers.length >= 1;
         }
+        if (q.question_type === 'dropdown_match') {
+          return Array.isArray(q.match_items) && q.match_items.length >= 2;
+        }
+        if (q.question_type === 'multi_select') {
+          return Array.isArray(q.options) && q.options.length >= 2;
+        }
         if (q.question_type === 'true_false') {
           return Array.isArray(q.options) && q.options.length >= TRUE_FALSE_MIN_SUB_ITEMS;
         }
@@ -259,6 +267,8 @@ export function loadCreateDraft(): CreateDraft {
 export function serializeDraftQuestionForJson(q: DraftQuestion) {
   const isTf = q.question_type === 'true_false';
   const isShort = q.question_type === 'short_answer';
+  const isMulti = q.question_type === 'multi_select';
+  const isDropdown = q.question_type === 'dropdown_match';
   if (isShort) {
     const cleanShorts = getNormalizedShortAnswers({ short_answers: q.short_answers });
     return {
@@ -268,6 +278,35 @@ export function serializeDraftQuestionForJson(q: DraftQuestion) {
       options: [],
       correct_index: 0,
       short_answers: cleanShorts.length > 0 ? cleanShorts : ['0'],
+      explanation: q.explanation,
+      difficulty: q.difficulty,
+      ...(q.image_url ? { image_url: q.image_url } : {}),
+    };
+  }
+  if (isDropdown) {
+    const cleanItems = getNormalizedMatchItems({ match_items: q.match_items });
+    return {
+      question_type: 'dropdown_match' as const,
+      passage: q.passage?.trim() || '',
+      content: q.content,
+      options: [],
+      match_items: cleanItems,
+      explanation: q.explanation,
+      difficulty: q.difficulty,
+      ...(q.image_url ? { image_url: q.image_url } : {}),
+    };
+  }
+  if (isMulti) {
+    const cleanIndices = getNormalizedCorrectIndices({
+      correct_indices: q.correct_indices,
+      options: q.options,
+    });
+    return {
+      question_type: 'multi_select' as const,
+      passage: q.passage?.trim() || '',
+      content: q.content,
+      options: q.options,
+      correct_indices: cleanIndices.length > 0 ? cleanIndices : [0],
       explanation: q.explanation,
       difficulty: q.difficulty,
       ...(q.image_url ? { image_url: q.image_url } : {}),
@@ -379,14 +418,23 @@ export function parseStrictEditableQuestionsJson(
       rawType !== 'tf' &&
       rawType !== 'short_answer' &&
       rawType !== 'short' &&
-      rawType !== 'sa'
+      rawType !== 'sa' &&
+      rawType !== 'multi_select' &&
+      rawType !== 'multiselect' &&
+      rawType !== 'multi' &&
+      rawType !== 'dropdown_match' &&
+      rawType !== 'dropdown' &&
+      rawType !== 'match'
     ) {
       throw new Error(
-        `${label}: "question_type" không hợp lệ ("${rawType}"), chỉ hỗ trợ "mcq", "true_false" hoặc "short_answer".`,
+        `${label}: "question_type" không hợp lệ ("${rawType}"), chỉ hỗ trợ "mcq", "true_false", "short_answer", "multi_select" hoặc "dropdown_match".`,
       );
     }
 
     const hasTfAnswersField = Array.isArray(obj.tf_answers) || Array.isArray(obj.tfAnswers);
+    const hasMatchItemsField = Array.isArray(obj.match_items) || Array.isArray(obj.matchItems);
+    const hasCorrectIndicesField =
+      Array.isArray(obj.correct_indices) || Array.isArray(obj.correctIndices);
     const rawShortCandidates = Array.isArray(obj.short_answers)
       ? obj.short_answers
       : Array.isArray(obj.shortAnswers)
@@ -396,14 +444,62 @@ export function parseStrictEditableQuestionsJson(
           : typeof obj.correct_answer === 'string' || typeof obj.correct_answer === 'number'
             ? [String(obj.correct_answer)]
             : null;
+    const isDropdown =
+      rawType === 'dropdown_match' ||
+      rawType === 'dropdown' ||
+      rawType === 'match' ||
+      (!rawType && hasMatchItemsField && !hasTfAnswersField);
+    const isMulti =
+      rawType === 'multi_select' ||
+      rawType === 'multiselect' ||
+      rawType === 'multi' ||
+      (!rawType && hasCorrectIndicesField && !hasTfAnswersField && !hasMatchItemsField);
     const isShort =
       rawType === 'short_answer' ||
       rawType === 'short' ||
       rawType === 'sa' ||
-      (!rawType && rawShortCandidates !== null && !hasTfAnswersField);
+      (!rawType && rawShortCandidates !== null && !hasTfAnswersField && !hasMatchItemsField);
     const isTf = rawType === 'true_false' || rawType === 'tf' || (!rawType && hasTfAnswersField);
 
-    if (isShort) {
+    if (isDropdown) {
+      const rawItems = (Array.isArray(obj.match_items)
+        ? obj.match_items
+        : Array.isArray(obj.matchItems)
+          ? obj.matchItems
+          : []) as unknown[];
+      if (rawItems.length < 2) {
+        throw new Error(
+          `${label}: câu Dropdown ("dropdown_match") phải có ít nhất 2 mục trong "match_items".`,
+        );
+      }
+      for (let mIdx = 0; mIdx < rawItems.length; mIdx++) {
+        const entry = rawItems[mIdx];
+        if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+          throw new Error(`${label}: match_items[${mIdx}] phải là một đối tượng {...}.`);
+        }
+        const mObj = entry as Record<string, unknown>;
+        if (typeof mObj.label !== 'string' || !mObj.label.trim()) {
+          throw new Error(`${label}: mục #${mIdx + 1} trong "match_items" thiếu "label".`);
+        }
+        if (!Array.isArray(mObj.choices) || mObj.choices.length < 2) {
+          throw new Error(
+            `${label}: mục #${mIdx + 1} ("${mObj.label.trim()}") phải có ít nhất 2 lựa chọn trong "choices".`,
+          );
+        }
+        const cleanChoices = mObj.choices.map((c) => String(c ?? '').trim()).filter(Boolean);
+        if (cleanChoices.length < 2) {
+          throw new Error(
+            `${label}: mục #${mIdx + 1} ("${mObj.label.trim()}") cần ít nhất 2 lựa chọn hợp lệ trong "choices".`,
+          );
+        }
+        const ans = String(mObj.answer ?? '').trim();
+        if (!ans || !cleanChoices.includes(ans)) {
+          throw new Error(
+            `${label}: đáp án "answer" của mục #${mIdx + 1} ("${mObj.label.trim()}") phải nằm trong "choices".`,
+          );
+        }
+      }
+    } else if (isShort) {
       const cleanedShorts = (rawShortCandidates ?? [])
         .map((v) => String(v ?? '').trim())
         .filter(Boolean);
@@ -423,7 +519,30 @@ export function parseStrictEditableQuestionsJson(
         throw new Error(`${label}: mọi phần tử trong "options" phải là chuỗi văn bản.`);
       }
 
-      if (isTf) {
+      if (isMulti) {
+        if (obj.options.length < 2 || obj.options.length > 6) {
+          throw new Error(
+            `${label}: câu Chọn nhiều ("multi_select") phải có từ 2 đến 6 phương án trong "options" (hiện có ${obj.options.length}).`,
+          );
+        }
+        const rawMulti = Array.isArray(obj.correct_indices)
+          ? obj.correct_indices
+          : Array.isArray(obj.correctIndices)
+            ? obj.correctIndices
+            : null;
+        if (!rawMulti || rawMulti.length === 0) {
+          throw new Error(
+            `${label}: câu Chọn nhiều ("multi_select") phải có ít nhất 1 chỉ số đúng trong "correct_indices".`,
+          );
+        }
+        for (const v of rawMulti) {
+          if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v >= obj.options.length) {
+            throw new Error(
+              `${label}: mọi phần tử trong "correct_indices" phải là số nguyên từ 0 đến ${obj.options.length - 1}.`,
+            );
+          }
+        }
+      } else if (isTf) {
         if (
           obj.options.length < TRUE_FALSE_MIN_SUB_ITEMS ||
           obj.options.length > TRUE_FALSE_MAX_SUB_ITEMS

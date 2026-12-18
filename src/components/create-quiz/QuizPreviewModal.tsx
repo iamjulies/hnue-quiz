@@ -3,6 +3,8 @@ import { Clock, Eye, EyeOff, FileCheck2, X } from 'lucide-react';
 import {
   computePartScalePointsFromQuestions,
   formatPoints,
+  getNormalizedCorrectIndices,
+  getNormalizedMatchItems,
   getNormalizedShortAnswers,
   getNormalizedTrueFalseAnswers,
   getTrueFalseSubLabel,
@@ -44,7 +46,13 @@ export const QuizPreviewModal: React.FC<QuizPreviewModalProps> = ({
   );
 
   const mcqQuestions = useMemo(
-    () => orderedQuestions.filter((q) => q.question_type !== 'true_false' && q.question_type !== 'short_answer'),
+    () =>
+      orderedQuestions.filter(
+        (q) =>
+          q.question_type !== 'true_false' &&
+          q.question_type !== 'short_answer' &&
+          q.question_type !== 'dropdown_match',
+      ),
     [orderedQuestions],
   );
   const tfQuestions = useMemo(
@@ -52,7 +60,10 @@ export const QuizPreviewModal: React.FC<QuizPreviewModalProps> = ({
     [orderedQuestions],
   );
   const shortQuestions = useMemo(
-    () => orderedQuestions.filter((q) => q.question_type === 'short_answer'),
+    () =>
+      orderedQuestions.filter(
+        (q) => q.question_type === 'short_answer' || q.question_type === 'dropdown_match',
+      ),
     [orderedQuestions],
   );
 
@@ -63,12 +74,23 @@ export const QuizPreviewModal: React.FC<QuizPreviewModalProps> = ({
       const qNum = startNumber + idx;
       const isTf = q.question_type === 'true_false';
       const isShort = q.question_type === 'short_answer';
+      const isMulti = q.question_type === 'multi_select';
+      const isDropdown = q.question_type === 'dropdown_match';
       const tfAns = getNormalizedTrueFalseAnswers({
         tf_answers: q.tf_answers,
         options: q.options,
       });
       const shortAns = getNormalizedShortAnswers({
         short_answers: q.short_answers,
+      });
+      const multiAns = new Set(
+        getNormalizedCorrectIndices({
+          correct_indices: q.correct_indices,
+          options: q.options,
+        }),
+      );
+      const matchItems = getNormalizedMatchItems({
+        match_items: q.match_items,
       });
 
       return (
@@ -97,7 +119,69 @@ export const QuizPreviewModal: React.FC<QuizPreviewModalProps> = ({
             />
           )}
 
-          {isShort ? (
+          {isDropdown ? (
+            <div className="space-y-2 rounded-xl border border-violet-200/80 bg-violet-50/40 p-3 dark:border-violet-900/50 dark:bg-violet-950/20">
+              <div className="text-[11px] font-bold text-violet-700 dark:text-violet-300">
+                Chọn từ danh sách (đúng 100% tất cả mục mới được điểm):
+              </div>
+              <div className="space-y-2">
+                {matchItems.map((item, mIdx) => (
+                  <div
+                    key={mIdx}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-800 dark:bg-slate-900"
+                  >
+                    <div className="min-w-0 flex-1 font-semibold text-slate-800 dark:text-slate-100">
+                      <MathChemRenderer content={item.label || `Mục ${mIdx + 1}`} inline />
+                    </div>
+                    <div className="shrink-0 rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1 font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200">
+                      {showAnswers ? (
+                        <span className="text-emerald-700 dark:text-emerald-300">
+                          ✓ {item.answer || '(chưa chọn)'}
+                        </span>
+                      ) : (
+                        <span className="text-slate-400">▾ Chọn đáp án ({item.choices.length})</span>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : isMulti ? (
+            <div className="space-y-2">
+              <div className="text-[11px] font-bold text-amber-700 dark:text-amber-300">
+                Chọn tất cả các đáp án đúng:
+              </div>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {q.options.map((opt, oIdx) => {
+                  const isCorrect = showAnswers && multiAns.has(oIdx);
+                  return (
+                    <div
+                      key={oIdx}
+                      className={`flex items-start gap-2 rounded-xl border px-3 py-2 text-xs leading-relaxed ${
+                        isCorrect
+                          ? 'border-emerald-500 bg-emerald-50/70 font-semibold text-emerald-950 dark:border-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-100'
+                          : 'border-slate-200 bg-slate-50/50 text-slate-700 dark:border-slate-800 dark:bg-slate-950/50 dark:text-slate-200'
+                      }`}
+                    >
+                      <span
+                        className={`mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded border text-[10px] font-extrabold ${
+                          isCorrect
+                            ? 'border-emerald-600 bg-emerald-600 text-white'
+                            : 'border-slate-300 bg-white text-transparent dark:border-slate-600 dark:bg-slate-900'
+                        }`}
+                      >
+                        ✓
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <strong className="mr-1.5">{String.fromCharCode(65 + oIdx)}.</strong>
+                        <MathChemRenderer content={opt} inline />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ) : isShort ? (
             <div className="rounded-xl border border-sky-200 bg-sky-50/60 px-3.5 py-2.5 text-xs dark:border-sky-800/60 dark:bg-sky-950/30">
               <span className="font-semibold text-slate-600 dark:text-slate-300">
                 Ô điền đáp án:{' '}

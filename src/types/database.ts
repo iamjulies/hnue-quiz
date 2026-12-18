@@ -4,7 +4,12 @@ export type QuizLanguage = 'vi' | 'en';
 export type QuizPurpose = 'learn_new' | 'exam';
 export type QuizMode = 'exam' | 'study' | 'mistakes';
 export type SourceType = 'ai' | 'prompt' | 'manual' | 'official';
-export type QuestionType = 'mcq' | 'true_false' | 'short_answer';
+export type QuestionType = 'mcq' | 'true_false' | 'short_answer' | 'multi_select' | 'dropdown_match';
+export interface DropdownMatchItem {
+  label: string;
+  choices: string[];
+  answer: string;
+}
 export type QuizFormat =
   | 'mcq_only'
   | 'true_false_only'
@@ -109,8 +114,10 @@ export interface Question {
   content: string;
   options: string[];
   correct_index: number;
+  correct_indices?: number[] | null;
   tf_answers?: TrueFalseBooleanTuple | boolean[] | null;
   short_answers?: string[] | null;
+  match_items?: DropdownMatchItem[] | null;
   explanation: string;
   difficulty: Difficulty;
   image_url?: string | null;
@@ -125,8 +132,10 @@ export interface DraftQuestion {
   content: string;
   options: string[];
   correct_index: number;
+  correct_indices?: number[];
   tf_answers?: TrueFalseBooleanTuple;
   short_answers?: string[];
+  match_items?: DropdownMatchItem[];
   explanation: string;
   difficulty: Difficulty;
   image_url?: string | null;
@@ -155,8 +164,10 @@ export interface AttemptAnswer {
   attempt_id: string;
   question_id: string;
   selected_index: number | null;
+  selected_indices?: number[] | null;
   tf_selected?: (boolean | null)[] | null;
   short_answer_text?: string | null;
+  match_answers?: Record<string, string> | null;
   earned_ratio?: number;
   is_correct: boolean;
   created_at: string;
