@@ -160,6 +160,8 @@ export interface GenerateQuizParams {
   mcqCount?: number;
   trueFalseCount?: number;
   shortAnswerCount?: number;
+  multiSelectCount?: number;
+  dropdownMatchCount?: number;
   tfSubItemCount?: TrueFalseSubItemOption;
   englishParts?: EnglishPartsSelection;
   englishFocus?: EnglishFocus;

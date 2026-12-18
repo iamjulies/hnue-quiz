@@ -39,7 +39,11 @@ import {
 } from '../lib/wrongBank';
 import { launchCelebrationFireworks } from '../lib/celebration';
 import { isEnglishQuizContext, isMatrixCourseContext } from '../lib/ai';
-import { printWithKatexReady, sanitizeFileTitle } from '../lib/print';
+import {
+  buildDropdownPrintBank,
+  printWithKatexReady,
+  sanitizeFileTitle,
+} from '../lib/print';
 import {
   computePartScalePoints,
   computePartScalePointsFromQuestions,
@@ -48,11 +52,15 @@ import {
   formatPoints,
   formatShortAnswerKey,
   formatTrueFalseKeySummary,
+  getNormalizedCorrectIndices,
+  getNormalizedMatchItems,
   getNormalizedShortAnswers,
   getNormalizedTrueFalseAnswers,
   getTrueFalseSubLabel,
+  isDropdownMatchQuestion,
   isEducationPsychCourseContext,
   isMcqQuestion,
+  isMultiSelectQuestion,
   isShortAnswerQuestion,
   isTrueFalseQuestion,
   normalizeTrueFalseSelection,
@@ -243,6 +251,10 @@ export const QuizPage: React.FC = () => {
   const [checkedTfMap, setCheckedTfMap] = useState<Record<string, boolean>>({});
   const [shortAnswers, setShortAnswers] = useState<Record<string, string>>({});
   const [checkedShortMap, setCheckedShortMap] = useState<Record<string, boolean>>({});
+  const [multiSelectAnswers, setMultiSelectAnswers] = useState<Record<string, number[]>>({});
+  const [checkedMultiMap, setCheckedMultiMap] = useState<Record<string, boolean>>({});
+  const [dropdownMatchAnswers, setDropdownMatchAnswers] = useState<Record<string, Record<string, string>>>({});
+  const [checkedDropdownMap, setCheckedDropdownMap] = useState<Record<string, boolean>>({});
   const [flagged, setFlagged] = useState<Record<string, boolean>>({});
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
@@ -522,6 +534,10 @@ export const QuizPage: React.FC = () => {
       checkedTfIds: Object.keys(checkedTfMap).filter((id) => checkedTfMap[id]),
       shortAnswers,
       checkedShortIds: Object.keys(checkedShortMap).filter((id) => checkedShortMap[id]),
+      multiSelectAnswers,
+      checkedMultiIds: Object.keys(checkedMultiMap).filter((id) => checkedMultiMap[id]),
+      dropdownMatchAnswers,
+      checkedDropdownIds: Object.keys(checkedDropdownMap).filter((id) => checkedDropdownMap[id]),
       flagged,
       secondsLeft,
       elapsedSeconds,
@@ -545,6 +561,10 @@ export const QuizPage: React.FC = () => {
     checkedTfMap,
     shortAnswers,
     checkedShortMap,
+    multiSelectAnswers,
+    checkedMultiMap,
+    dropdownMatchAnswers,
+    checkedDropdownMap,
     flagged,
     secondsLeft,
     elapsedSeconds,
@@ -584,6 +604,10 @@ export const QuizPage: React.FC = () => {
     checkedTfMap,
     shortAnswers,
     checkedShortMap,
+    multiSelectAnswers,
+    checkedMultiMap,
+    dropdownMatchAnswers,
+    checkedDropdownMap,
     flagged,
   ]);
 
@@ -655,6 +679,10 @@ export const QuizPage: React.FC = () => {
       checkedTfIds: Object.keys(checkedTfMap).filter((id) => checkedTfMap[id]),
       shortAnswers,
       checkedShortIds: Object.keys(checkedShortMap).filter((id) => checkedShortMap[id]),
+      multiSelectAnswers,
+      checkedMultiIds: Object.keys(checkedMultiMap).filter((id) => checkedMultiMap[id]),
+      dropdownMatchAnswers,
+      checkedDropdownIds: Object.keys(checkedDropdownMap).filter((id) => checkedDropdownMap[id]),
       flagged,
       secondsLeft,
       elapsedSeconds,
@@ -720,6 +748,18 @@ export const QuizPage: React.FC = () => {
       restoredShortChecked[qid] = true;
     }
     setCheckedShortMap(restoredShortChecked);
+    setMultiSelectAnswers(pendingDraft.multiSelectAnswers || {});
+    const restoredMultiChecked: Record<string, boolean> = {};
+    for (const qid of pendingDraft.checkedMultiIds || []) {
+      restoredMultiChecked[qid] = true;
+    }
+    setCheckedMultiMap(restoredMultiChecked);
+    setDropdownMatchAnswers(pendingDraft.dropdownMatchAnswers || {});
+    const restoredDropdownChecked: Record<string, boolean> = {};
+    for (const qid of pendingDraft.checkedDropdownIds || []) {
+      restoredDropdownChecked[qid] = true;
+    }
+    setCheckedDropdownMap(restoredDropdownChecked);
     setFlagged(pendingDraft.flagged || {});
     setSecondsLeft(pendingDraft.secondsLeft ?? (quiz?.time_limit_minutes || 20) * 60);
     setElapsedSeconds(pendingDraft.elapsedSeconds || 0);
@@ -787,6 +827,10 @@ export const QuizPage: React.FC = () => {
     setCheckedTfMap({});
     setShortAnswers({});
     setCheckedShortMap({});
+    setMultiSelectAnswers({});
+    setCheckedMultiMap({});
+    setDropdownMatchAnswers({});
+    setCheckedDropdownMap({});
     setFlagged({});
     setElapsedSeconds(0);
     setTabSwitchCount(0);
@@ -848,6 +892,43 @@ export const QuizPage: React.FC = () => {
   const handleCheckShortAnswerQuestion = (questionId: string) => {
     if (phase !== 'running') return;
     setCheckedShortMap((prev) => ({ ...prev, [questionId]: true }));
+  };
+
+  const handleToggleMultiSelectOption = (questionId: string, originalIndex: number) => {
+    if (phase !== 'running') return;
+    if (mode === 'study' && checkedMultiMap[questionId]) return;
+    setMultiSelectAnswers((prev) => {
+      const curr = new Set(prev[questionId] ?? []);
+      if (curr.has(originalIndex)) curr.delete(originalIndex);
+      else curr.add(originalIndex);
+      return { ...prev, [questionId]: Array.from(curr).sort((a, b) => a - b) };
+    });
+  };
+
+  const handleCheckMultiSelectQuestion = (questionId: string) => {
+    if (phase !== 'running') return;
+    setCheckedMultiMap((prev) => ({ ...prev, [questionId]: true }));
+  };
+
+  const handleSelectDropdownMatchItem = (
+    questionId: string,
+    itemIdx: number,
+    value: string,
+  ) => {
+    if (phase !== 'running') return;
+    if (mode === 'study' && checkedDropdownMap[questionId]) return;
+    setDropdownMatchAnswers((prev) => ({
+      ...prev,
+      [questionId]: {
+        ...(prev[questionId] ?? {}),
+        [String(itemIdx)]: value,
+      },
+    }));
+  };
+
+  const handleCheckDropdownMatchQuestion = (questionId: string) => {
+    if (phase !== 'running') return;
+    setCheckedDropdownMap((prev) => ({ ...prev, [questionId]: true }));
   };
 
   // Keyboard shortcuts during quiz session: 1-4 / A-D select option, ArrowLeft/ArrowRight navigate
@@ -975,22 +1056,34 @@ export const QuizPage: React.FC = () => {
       summarizeSessionResults(sessionQuestions, answers, tfAnswers, {
         isEducationPsych: isEducationPsychQuiz,
         shortAnswers,
+        multiSelectAnswers,
+        dropdownMatchAnswers,
       }),
-    [sessionQuestions, answers, tfAnswers, shortAnswers, isEducationPsychQuiz],
+    [
+      sessionQuestions,
+      answers,
+      tfAnswers,
+      shortAnswers,
+      multiSelectAnswers,
+      dropdownMatchAnswers,
+      isEducationPsychQuiz,
+    ],
   );
   const sessionPartPoints = useMemo(
     () =>
       computePartScalePoints(
-        scoreSummary.mcqCount,
+        scoreSummary.mcqCount + scoreSummary.multiSelectCount,
         scoreSummary.tfCount,
         scoreSummary.tfTotalSubCount,
-        scoreSummary.shortAnswerCount,
+        scoreSummary.shortAnswerCount + scoreSummary.dropdownMatchCount,
       ),
     [
       scoreSummary.mcqCount,
+      scoreSummary.multiSelectCount,
       scoreSummary.tfCount,
       scoreSummary.tfTotalSubCount,
       scoreSummary.shortAnswerCount,
+      scoreSummary.dropdownMatchCount,
     ],
   );
 
@@ -1126,8 +1219,10 @@ export const QuizPage: React.FC = () => {
         q,
         {
           selectedIndex: answers[q.id] ?? null,
+          selectedIndices: multiSelectAnswers[q.id] ?? null,
           tfSelected: tfAnswers[q.id] ?? null,
           shortAnswerText: shortAnswers[q.id] ?? null,
+          matchAnswers: dropdownMatchAnswers[q.id] ?? null,
         },
         { isEducationPsych: isEducationPsychQuiz },
       ),
@@ -1181,14 +1276,18 @@ export const QuizPage: React.FC = () => {
           const answerRows = evaluatedList.map(({ q, evalRes }) => {
             const isTf = isTrueFalseQuestion(q);
             const isShort = isShortAnswerQuestion(q);
+            const isMulti = isMultiSelectQuestion(q);
+            const isDropdown = isDropdownMatchQuestion(q);
             return {
               attempt_id: attemptRow.id,
               question_id: q.id,
-              selected_index: isTf || isShort ? null : (answers[q.id] ?? null),
+              selected_index: isTf || isShort || isMulti || isDropdown ? null : (answers[q.id] ?? null),
+              selected_indices: isMulti ? (multiSelectAnswers[q.id] ?? []) : null,
               tf_selected: isTf
                 ? normalizeTrueFalseSelection(tfAnswers[q.id], q.options.length)
                 : null,
               short_answer_text: isShort ? (shortAnswers[q.id]?.trim() || null) : null,
+              match_answers: isDropdown ? (dropdownMatchAnswers[q.id] ?? {}) : null,
               earned_ratio: evalRes.earnedRatio,
               is_correct: evalRes.isFullyCorrect,
             };
@@ -1497,13 +1596,15 @@ export const QuizPage: React.FC = () => {
           {printOrderedQuestions.map((q, idx) => {
             const isTf = isTrueFalseQuestion(q);
             const isShort = isShortAnswerQuestion(q);
+            const isMulti = isMultiSelectQuestion(q);
+            const isDropdown = isDropdownMatchQuestion(q);
             const prevQ = idx > 0 ? printOrderedQuestions[idx - 1] : null;
             const prevIsTf = prevQ ? isTrueFalseQuestion(prevQ) : false;
-            const prevIsShort = prevQ ? isShortAnswerQuestion(prevQ) : false;
-            const showPart1Header = isMixedPrintFormat && idx === 0 && !isTf && !isShort;
+            const prevIsShort = prevQ ? isShortAnswerQuestion(prevQ) || isDropdownMatchQuestion(prevQ) : false;
+            const showPart1Header = isMixedPrintFormat && idx === 0 && !isTf && !isShort && !isDropdown;
             const showPart2Header = hasTrueFalseQuestions && isTf && (idx === 0 || !prevIsTf);
             const showPart3Header =
-              hasShortAnswerQuestions && isShort && (idx === 0 || !prevIsShort);
+              hasShortAnswerQuestions && (isShort || isDropdown) && (idx === 0 || !prevIsShort);
 
             const trimmedPassage = q.passage?.trim() || '';
             const prevPassage =
@@ -1653,10 +1754,55 @@ export const QuizPage: React.FC = () => {
               );
             }
 
+            const dropdownBank = isDropdown
+              ? buildDropdownPrintBank(getNormalizedMatchItems(q))
+              : null;
+
             const questionNode = (
               <div className="print:break-inside-avoid">
                 {stemNode}
-                {isShort ? (
+                {isDropdown && dropdownBank ? (
+                  <div className="mt-1.5 space-y-2 pl-4 text-[10.5pt]">
+                    <div className="space-y-1">
+                      {getNormalizedMatchItems(q).map((mItem, mIdx) => (
+                        <div key={mIdx} className="flex items-baseline gap-2">
+                          <MathChemRenderer content={mItem.label} inline />
+                          <span className="inline-block min-w-[110px] border-b border-black/70" />
+                        </div>
+                      ))}
+                    </div>
+                    {dropdownBank.bank.length > 0 && (
+                      <div className="rounded border border-black/50 px-2.5 py-1.5 text-[9.5pt]">
+                        <span className="font-bold">Ngân hàng lựa chọn: </span>
+                        {dropdownBank.bank.map((choice, cIdx) => (
+                          <span key={cIdx} className="mr-3 inline-block">
+                            <strong>({cIdx + 1})</strong> <MathChemRenderer content={choice} inline />
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ) : isMulti ? (
+                  <div className="mt-1 space-y-1.5 pl-4">
+                    <div className="text-[9.5pt] italic">(Chọn tất cả các đáp án đúng)</div>
+                    <div className="grid grid-cols-2 gap-x-6 gap-y-1">
+                      {q.options.map((opt, optIdx) => (
+                        <div
+                          key={optIdx}
+                          className={`cambridge-option flex gap-1.5 ${
+                            shouldCenterPrintOption(opt) ? 'items-center' : 'items-start'
+                          }`}
+                        >
+                          <span className="shrink-0">☐</span>
+                          <strong className="shrink-0">{String.fromCharCode(65 + optIdx)}.</strong>
+                          <div className="min-w-0 flex-1">
+                            <MathChemRenderer content={opt} inline />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ) : isShort ? (
                   <div className="mt-2 flex flex-wrap items-center gap-2 pl-4 text-[10.5pt]">
                     <span className="cambridge-label font-bold">Đáp án:</span>
                     <div className="inline-flex items-center gap-1" aria-hidden="true">
@@ -1757,7 +1903,13 @@ export const QuizPage: React.FC = () => {
                     ? formatTrueFalseKeySummary(q, true)
                     : isShortAnswerQuestion(q)
                       ? formatShortAnswerKey(q, false)
-                      : String.fromCharCode(65 + q.correct_index)}
+                      : isMultiSelectQuestion(q)
+                        ? getNormalizedCorrectIndices(q)
+                            .map((i) => String.fromCharCode(65 + i))
+                            .join(', ')
+                        : isDropdownMatchQuestion(q)
+                          ? buildDropdownPrintBank(getNormalizedMatchItems(q)).answerSummary
+                          : String.fromCharCode(65 + q.correct_index)}
                 </div>
               ))}
             </div>
@@ -1766,6 +1918,8 @@ export const QuizPage: React.FC = () => {
               {printOrderedQuestions.map((q, idx) => {
                 const isTf = isTrueFalseQuestion(q);
                 const isShort = isShortAnswerQuestion(q);
+                const isMulti = isMultiSelectQuestion(q);
+                const isDropdown = isDropdownMatchQuestion(q);
                 return (
                   <div key={`exp-${q.id}`} className="print:break-inside-avoid">
                     <div>
@@ -1775,9 +1929,15 @@ export const QuizPage: React.FC = () => {
                           ? formatTrueFalseKeySummary(q, false)
                           : isShort
                             ? formatShortAnswerKey(q, true)
-                            : `${String.fromCharCode(65 + q.correct_index)}.`}
+                            : isMulti
+                              ? getNormalizedCorrectIndices(q)
+                                  .map((i) => String.fromCharCode(65 + i))
+                                  .join(', ')
+                              : isDropdown
+                                ? buildDropdownPrintBank(getNormalizedMatchItems(q)).answerSummary
+                                : `${String.fromCharCode(65 + q.correct_index)}.`}
                       </strong>{' '}
-                      {!isTf && !isShort && (
+                      {!isTf && !isShort && !isMulti && !isDropdown && (
                         <MathChemRenderer
                           content={q.options[q.correct_index] || ''}
                           inline
@@ -1936,6 +2096,8 @@ export const QuizPage: React.FC = () => {
         answers={answers}
         tfAnswers={tfAnswers}
         shortAnswers={shortAnswers}
+        multiSelectAnswers={multiSelectAnswers}
+        dropdownMatchAnswers={dropdownMatchAnswers}
         reportingId={reportingId}
         reportReason={reportReason}
         reportSent={reportSent}
@@ -1955,16 +2117,24 @@ export const QuizPage: React.FC = () => {
   const activeQ = sessionQuestions[currentIndex];
   const activeIsTf = isTrueFalseQuestion(activeQ);
   const activeIsShort = isShortAnswerQuestion(activeQ);
+  const activeIsMulti = isMultiSelectQuestion(activeQ);
+  const activeIsDropdown = isDropdownMatchQuestion(activeQ);
   const selectedOrig = answers[activeQ.id];
   const activeTfPicked = normalizeTrueFalseSelection(tfAnswers[activeQ.id], activeQ.options.length);
   const activeTfExpected = getNormalizedTrueFalseAnswers(activeQ);
   const activeShortText = shortAnswers[activeQ.id] ?? '';
+  const activeMultiPicked = multiSelectAnswers[activeQ.id] ?? [];
+  const activeMultiExpected = getNormalizedCorrectIndices(activeQ);
+  const activeDropdownPicked = dropdownMatchAnswers[activeQ.id] ?? {};
+  const activeDropdownItems = getNormalizedMatchItems(activeQ);
   const activeEval = evaluateQuestionResult(
     activeQ,
     {
       selectedIndex: selectedOrig ?? null,
+      selectedIndices: activeMultiPicked,
       tfSelected: activeTfPicked,
       shortAnswerText: activeShortText,
+      matchAnswers: activeDropdownPicked,
     },
     { isEducationPsych: isEducationPsychQuiz },
   );
@@ -1972,7 +2142,11 @@ export const QuizPage: React.FC = () => {
     ? mode === 'study' && Boolean(checkedTfMap[activeQ.id])
     : activeIsShort
       ? mode === 'study' && Boolean(checkedShortMap[activeQ.id])
-      : mode === 'study' && selectedOrig !== undefined;
+      : activeIsMulti
+        ? mode === 'study' && Boolean(checkedMultiMap[activeQ.id])
+        : activeIsDropdown
+          ? mode === 'study' && Boolean(checkedDropdownMap[activeQ.id])
+          : mode === 'study' && selectedOrig !== undefined;
 
   const isQuestionComplete = (q: PreparedQuestion) => {
     if (isTrueFalseQuestion(q)) {
@@ -1980,6 +2154,14 @@ export const QuizPage: React.FC = () => {
     }
     if (isShortAnswerQuestion(q)) {
       return Boolean((shortAnswers[q.id] ?? '').trim());
+    }
+    if (isMultiSelectQuestion(q)) {
+      return (multiSelectAnswers[q.id]?.length ?? 0) > 0;
+    }
+    if (isDropdownMatchQuestion(q)) {
+      const items = getNormalizedMatchItems(q);
+      const map = dropdownMatchAnswers[q.id] ?? {};
+      return items.length > 0 && items.every((_, mIdx) => Boolean((map[String(mIdx)] ?? '').trim()));
     }
     return answers[q.id] !== undefined;
   };
@@ -2011,10 +2193,16 @@ export const QuizPage: React.FC = () => {
       mode={mode}
       activeIsTf={activeIsTf}
       activeIsShort={activeIsShort}
+      activeIsMulti={activeIsMulti}
+      activeIsDropdown={activeIsDropdown}
       selectedOrig={selectedOrig}
       activeTfPicked={activeTfPicked}
       activeTfExpected={activeTfExpected}
       activeShortText={activeShortText}
+      activeMultiPicked={activeMultiPicked}
+      activeMultiExpected={activeMultiExpected}
+      activeDropdownPicked={activeDropdownPicked}
+      activeDropdownItems={activeDropdownItems}
       activeEval={activeEval}
       showInstantFeedback={showInstantFeedback}
       scoreSummary={scoreSummary}
@@ -2047,6 +2235,10 @@ export const QuizPage: React.FC = () => {
       onCheckTrueFalseQuestion={handleCheckTrueFalseQuestion}
       onChangeShortAnswer={handleChangeShortAnswer}
       onCheckShortAnswerQuestion={handleCheckShortAnswerQuestion}
+      onToggleMultiSelectOption={handleToggleMultiSelectOption}
+      onCheckMultiSelectQuestion={handleCheckMultiSelectQuestion}
+      onSelectDropdownMatchItem={handleSelectDropdownMatchItem}
+      onCheckDropdownMatchQuestion={handleCheckDropdownMatchQuestion}
       onPrev={() => setCurrentIndex((i) => Math.max(0, i - 1))}
       onNext={() => setCurrentIndex((i) => Math.min(sessionQuestions.length - 1, i + 1))}
       onRequestSubmit={() => setShowSubmitConfirm(true)}
@@ -2065,6 +2257,10 @@ export const QuizPage: React.FC = () => {
       checkedTfMap={checkedTfMap}
       shortAnswers={shortAnswers}
       checkedShortMap={checkedShortMap}
+      multiSelectAnswers={multiSelectAnswers}
+      checkedMultiMap={checkedMultiMap}
+      dropdownMatchAnswers={dropdownMatchAnswers}
+      checkedDropdownMap={checkedDropdownMap}
       flagged={flagged}
       isEducationPsychQuiz={isEducationPsychQuiz}
       isQuestionComplete={isQuestionComplete}

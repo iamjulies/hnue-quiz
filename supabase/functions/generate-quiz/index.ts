@@ -20,14 +20,29 @@ const RESPONSE_SCHEMA = {
       items: {
         type: "OBJECT",
         properties: {
-          question_type: { type: "STRING", enum: ["mcq", "true_false", "short_answer"] },
+          question_type: {
+            type: "STRING",
+            enum: ["mcq", "true_false", "short_answer", "multi_select", "dropdown_match"],
+          },
           passage: { type: "STRING" },
           content: { type: "STRING" },
           options: { type: "ARRAY", items: { type: "STRING" } },
           explanation: { type: "STRING" },
           correct_index: { type: "INTEGER" },
+          correct_indices: { type: "ARRAY", items: { type: "INTEGER" } },
           tf_answers: { type: "ARRAY", items: { type: "BOOLEAN" } },
           short_answers: { type: "ARRAY", items: { type: "STRING" } },
+          match_items: {
+            type: "ARRAY",
+            items: {
+              type: "OBJECT",
+              properties: {
+                label: { type: "STRING" },
+                choices: { type: "ARRAY", items: { type: "STRING" } },
+                answer: { type: "STRING" },
+              },
+            },
+          },
           difficulty: { type: "STRING", enum: ["easy", "medium", "hard"] },
           needs_image: { type: "BOOLEAN" },
           image_hint: { type: "STRING" },
@@ -730,11 +745,21 @@ Deno.serve(async (req: Request) => {
     const parsedReqMcq = Math.round(Number(body.mcqCount ?? 12));
     const parsedReqTf = Math.round(Number(body.trueFalseCount ?? 2));
     const parsedReqShort = Math.round(Number(body.shortAnswerCount ?? 0));
+    const parsedReqMulti = Math.round(Number(body.multiSelectCount ?? 0));
+    const parsedReqDropdown = Math.round(Number(body.dropdownMatchCount ?? 0));
     const reqMcqCount = Math.min(80, Math.max(0, Number.isFinite(parsedReqMcq) ? parsedReqMcq : 12));
     const reqTfCount = Math.min(20, Math.max(0, Number.isFinite(parsedReqTf) ? parsedReqTf : 2));
     const reqShortCount = Math.min(
       20,
       Math.max(0, Number.isFinite(parsedReqShort) ? parsedReqShort : 0),
+    );
+    const reqMultiCount = Math.min(
+      20,
+      Math.max(0, Number.isFinite(parsedReqMulti) ? parsedReqMulti : 0),
+    );
+    const reqDropdownCount = Math.min(
+      20,
+      Math.max(0, Number.isFinite(parsedReqDropdown) ? parsedReqDropdown : 0),
     );
     const rawTfSubItemCount = body.tfSubItemCount;
     const difficulty = String(body.difficulty || "mixed");
@@ -809,6 +834,8 @@ Deno.serve(async (req: Request) => {
             mcqCount: profile === "english" && partsTotal > 0 ? Math.min(90, partsTotal) : count,
             trueFalseCount: 0,
             shortAnswerCount: 0,
+            multiSelectCount: 0,
+            dropdownMatchCount: 0,
             totalCount: profile === "english" && partsTotal > 0 ? Math.min(90, partsTotal) : count,
           }
         : quizFormat === "true_false_only"
@@ -817,6 +844,8 @@ Deno.serve(async (req: Request) => {
               mcqCount: 0,
               trueFalseCount: Math.min(25, Math.max(1, Number(body.trueFalseCount || count))),
               shortAnswerCount: 0,
+              multiSelectCount: 0,
+              dropdownMatchCount: 0,
               totalCount: Math.min(25, Math.max(1, Number(body.trueFalseCount || count))),
             }
           : quizFormat === "short_answer_only"
@@ -825,14 +854,18 @@ Deno.serve(async (req: Request) => {
                 mcqCount: 0,
                 trueFalseCount: 0,
                 shortAnswerCount: Math.min(25, Math.max(1, Number(body.shortAnswerCount || count))),
+                multiSelectCount: 0,
+                dropdownMatchCount: 0,
                 totalCount: Math.min(25, Math.max(1, Number(body.shortAnswerCount || count))),
               }
-            : reqMcqCount + reqTfCount + reqShortCount <= 0
+            : reqMcqCount + reqTfCount + reqShortCount + reqMultiCount + reqDropdownCount <= 0
               ? {
                   format: "mixed_gdpt_2025" as const,
                   mcqCount: 12,
                   trueFalseCount: 2,
                   shortAnswerCount: 0,
+                  multiSelectCount: 0,
+                  dropdownMatchCount: 0,
                   totalCount: 14,
                 }
               : {
@@ -840,7 +873,10 @@ Deno.serve(async (req: Request) => {
                   mcqCount: reqMcqCount,
                   trueFalseCount: reqTfCount,
                   shortAnswerCount: reqShortCount,
-                  totalCount: reqMcqCount + reqTfCount + reqShortCount,
+                  multiSelectCount: reqMultiCount,
+                  dropdownMatchCount: reqDropdownCount,
+                  totalCount:
+                    reqMcqCount + reqTfCount + reqShortCount + reqMultiCount + reqDropdownCount,
                 };
     const effectiveCount = resolvedFormat.totalCount;
     const difficultyDist = resolveDifficultyDistribution(
@@ -964,12 +1000,27 @@ Deno.serve(async (req: Request) => {
                 ]
               : []),
             ...(resolvedFormat.shortAnswerCount > 0 ? shortAnswerRules : []),
+            ...(resolvedFormat.multiSelectCount > 0
+              ? [
+                  `- QUY TẮC CÂU CHỌN NHIỀU ĐÁP ÁN ĐÚNG ("question_type": "multi_select", ${resolvedFormat.multiSelectCount} câu): Mỗi câu có 4–6 phương án trong "options" và mảng "correct_indices" (gồm 2–4 chỉ số đúng từ 0). Các phương án cùng loại/cấp độ, tránh trùng lặp ý; viết "explanation" trước khi chốt "correct_indices".`,
+                ]
+              : []),
+            ...(resolvedFormat.dropdownMatchCount > 0
+              ? [
+                  `- QUY TẮC CÂU GHÉP DROPDOWN ("question_type": "dropdown_match", ${resolvedFormat.dropdownMatchCount} câu): Đặt "options": [] và dùng mảng "match_items" gồm 2–5 mục { "label": "...", "choices": ["...", "..."], "answer": "..." } ("answer" khớp chính xác 1 phần tử trong "choices", mỗi "choices" 3–5 lựa chọn hợp lý). Phù hợp cho cân bằng hệ số phương trình (a =, b =), phần tử ma trận, hoặc điền khái niệm.`,
+                ]
+              : []),
           ];
 
     const mixedPartDescriptions: string[] = [];
     if (resolvedFormat.mcqCount > 0) {
       mixedPartDescriptions.push(
         `Phần I gồm ${resolvedFormat.mcqCount} câu 4 lựa chọn A, B, C, D ("question_type": "mcq")`,
+      );
+    }
+    if (resolvedFormat.multiSelectCount > 0) {
+      mixedPartDescriptions.push(
+        `${resolvedFormat.multiSelectCount} câu Chọn nhiều đáp án đúng ("question_type": "multi_select")`,
       );
     }
     if (resolvedFormat.trueFalseCount > 0) {
@@ -980,6 +1031,11 @@ Deno.serve(async (req: Request) => {
     if (resolvedFormat.shortAnswerCount > 0) {
       mixedPartDescriptions.push(
         `Phần III gồm ${resolvedFormat.shortAnswerCount} câu Trả lời ngắn chuẩn số nguyên/thập phân THPT ("question_type": "short_answer")`,
+      );
+    }
+    if (resolvedFormat.dropdownMatchCount > 0) {
+      mixedPartDescriptions.push(
+        `${resolvedFormat.dropdownMatchCount} câu Ghép nối Dropdown ("question_type": "dropdown_match")`,
       );
     }
 

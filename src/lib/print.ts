@@ -1,3 +1,5 @@
+import type { DropdownMatchItem } from '../types/database';
+
 export interface PrintWithKatexReadyOptions {
   /** Tên file PDF gợi ý (trình duyệt lấy từ document.title). */
   fileTitle: string;
@@ -97,4 +99,33 @@ export async function printWithKatexReady(options: PrintWithKatexReadyOptions): 
     // afterprint là lớp dự phòng cho các trình duyệt in bất đồng bộ.
     cleanup();
   }
+}
+
+/**
+ * Builds a numbered choice bank (1, 2, 3...) for printing `dropdown_match` questions on paper.
+ */
+export function buildDropdownPrintBank(items: DropdownMatchItem[]): {
+  bank: string[];
+  answerSummary: string;
+} {
+  const bank: string[] = [];
+  const seen = new Set<string>();
+  for (const item of items) {
+    for (const c of item.choices ?? []) {
+      const val = String(c ?? '').trim();
+      if (val && !seen.has(val)) {
+        seen.add(val);
+        bank.push(val);
+      }
+    }
+  }
+  const answerSummary = items
+    .map((item) => {
+      const numIdx = bank.indexOf(item.answer);
+      const ansDisplay = numIdx >= 0 ? `${numIdx + 1} (${item.answer})` : item.answer;
+      return `${item.label} ${ansDisplay}`;
+    })
+    .join(' • ');
+
+  return { bank, answerSummary };
 }

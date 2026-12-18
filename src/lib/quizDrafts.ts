@@ -32,7 +32,20 @@ export function countDraftAnswered(draft: QuizDraft): number {
         (v) => typeof v === 'string' && v.trim().length > 0,
       ).length
     : 0;
-  return mcqCount + tfCount + shortCount;
+  const multiCount = draft.multiSelectAnswers
+    ? Object.values(draft.multiSelectAnswers).filter(
+        (arr) => Array.isArray(arr) && arr.length > 0,
+      ).length
+    : 0;
+  const dropdownCount = draft.dropdownMatchAnswers
+    ? Object.values(draft.dropdownMatchAnswers).filter(
+        (map) =>
+          map &&
+          typeof map === 'object' &&
+          Object.values(map).some((val) => typeof val === 'string' && val.trim().length > 0),
+      ).length
+    : 0;
+  return mcqCount + tfCount + shortCount + multiCount + dropdownCount;
 }
 
 export function loadLocalQuizDraft(quizId: string): QuizDraft | null {

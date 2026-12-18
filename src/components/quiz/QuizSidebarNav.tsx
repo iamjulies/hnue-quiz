@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import {
   evaluateQuestionResult,
+  isDropdownMatchQuestion,
+  isMultiSelectQuestion,
   isShortAnswerQuestion,
   isTrueFalseQuestion,
   normalizeTrueFalseSelection,
@@ -19,6 +21,10 @@ interface QuizSidebarNavProps {
   checkedTfMap: Record<string, boolean>;
   shortAnswers: Record<string, string>;
   checkedShortMap: Record<string, boolean>;
+  multiSelectAnswers?: Record<string, number[]>;
+  checkedMultiMap?: Record<string, boolean>;
+  dropdownMatchAnswers?: Record<string, Record<string, string>>;
+  checkedDropdownMap?: Record<string, boolean>;
   flagged: Record<string, boolean>;
   isEducationPsychQuiz: boolean;
   isQuestionComplete: (q: PreparedQuestion) => boolean;
@@ -35,6 +41,10 @@ export const QuizSidebarNav: React.FC<QuizSidebarNavProps> = ({
   checkedTfMap,
   shortAnswers,
   checkedShortMap,
+  multiSelectAnswers = {},
+  checkedMultiMap = {},
+  dropdownMatchAnswers = {},
+  checkedDropdownMap = {},
   flagged,
   isEducationPsychQuiz,
   isQuestionComplete,
@@ -116,6 +126,8 @@ export const QuizSidebarNav: React.FC<QuizSidebarNavProps> = ({
           const isCurr = idx === currentIndex;
           const isTf = isTrueFalseQuestion(q);
           const isShort = isShortAnswerQuestion(q);
+          const isMulti = isMultiSelectQuestion(q);
+          const isDropdown = isDropdownMatchQuestion(q);
           const isDone = isQuestionComplete(q);
           const isPartialTf =
             isTf &&
@@ -127,14 +139,20 @@ export const QuizSidebarNav: React.FC<QuizSidebarNavProps> = ({
               ? Boolean(checkedTfMap[q.id])
               : isShort
                 ? Boolean(checkedShortMap[q.id])
-                : isDone);
+                : isMulti
+                  ? Boolean(checkedMultiMap[q.id])
+                  : isDropdown
+                    ? Boolean(checkedDropdownMap[q.id])
+                    : isDone);
           const evalRes = isStudyChecked
             ? evaluateQuestionResult(
                 q,
                 {
                   selectedIndex: answers[q.id] ?? null,
+                  selectedIndices: multiSelectAnswers[q.id] ?? null,
                   tfSelected: tfAnswers[q.id] ?? null,
                   shortAnswerText: shortAnswers[q.id] ?? null,
+                  matchAnswers: dropdownMatchAnswers[q.id] ?? null,
                 },
                 { isEducationPsych: isEducationPsychQuiz },
               )

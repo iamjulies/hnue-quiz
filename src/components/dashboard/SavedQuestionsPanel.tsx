@@ -15,9 +15,13 @@ import { printWithKatexReady } from '../../lib/print';
 import type { BookmarkedQuestionItem } from '../../lib/questionBookmarks';
 import {
   formatShortAnswerKey,
+  getNormalizedCorrectIndices,
+  getNormalizedMatchItems,
   getNormalizedShortAnswers,
   getNormalizedTrueFalseAnswers,
   getTrueFalseSubLabel,
+  isDropdownMatchQuestion,
+  isMultiSelectQuestion,
   isShortAnswerQuestion,
   isTrueFalseQuestion,
 } from '../../lib/scoring';
@@ -228,8 +232,12 @@ export const SavedQuestionsPanel: React.FC<SavedQuestionsPanelProps> = ({
             const isRevealed = Boolean(revealedMap[q.id]);
             const isTf = isTrueFalseQuestion(q);
             const isShort = isShortAnswerQuestion(q);
+            const isMulti = isMultiSelectQuestion(q);
+            const isDropdown = isDropdownMatchQuestion(q);
             const tfAns = isTf ? getNormalizedTrueFalseAnswers(q) : [];
             const shortAns = isShort ? getNormalizedShortAnswers(q) : [];
+            const multiAns = isMulti ? new Set(getNormalizedCorrectIndices(q)) : new Set<number>();
+            const matchItems = isDropdown ? getNormalizedMatchItems(q) : [];
 
             return (
               <div
@@ -289,7 +297,45 @@ export const SavedQuestionsPanel: React.FC<SavedQuestionsPanelProps> = ({
                   <MathChemRenderer content={q.content} />
                 </div>
 
-                {isShort ? (
+                {isDropdown ? (
+                  <div className="mt-3 space-y-1.5">
+                    {matchItems.map((item, mIdx) => (
+                      <div
+                        key={mIdx}
+                        className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs dark:border-slate-800 dark:bg-slate-950/60"
+                      >
+                        <div className="min-w-0 flex-1 font-medium">
+                          <MathChemRenderer content={item.label} inline />
+                        </div>
+                        <span className="shrink-0 rounded-lg bg-emerald-100 px-2 py-0.5 text-[11px] font-extrabold text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+                          {isRevealed ? `✓ ${item.answer}` : `▾ ${item.choices.length} lựa chọn`}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                ) : isMulti ? (
+                  <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                    {q.options.map((opt, oIdx) => {
+                      const isCorrect = isRevealed && multiAns.has(oIdx);
+                      return (
+                        <div
+                          key={oIdx}
+                          className={`flex items-start gap-2 rounded-xl border px-3 py-2 text-xs leading-relaxed ${
+                            isCorrect
+                              ? 'border-emerald-500 bg-emerald-50/70 font-semibold text-emerald-950 dark:border-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-100'
+                              : 'border-slate-200 bg-slate-50/60 text-slate-700 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-200'
+                          }`}
+                        >
+                          <span className="mt-0.5 font-mono text-xs">{isCorrect ? '☑' : '☐'}</span>
+                          <div className="min-w-0 flex-1">
+                            <strong className="mr-1.5">{String.fromCharCode(65 + oIdx)}.</strong>
+                            <MathChemRenderer content={opt} inline />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : isShort ? (
                   isRevealed && (
                     <div className="mt-3 rounded-xl border border-emerald-400 bg-emerald-50/70 p-3 text-sm dark:border-emerald-700 dark:bg-emerald-950/30">
                       <span className="text-xs font-bold text-emerald-700 dark:text-emerald-300">
@@ -385,14 +431,39 @@ export const SavedQuestionsPanel: React.FC<SavedQuestionsPanelProps> = ({
               const q = item.question;
               const isTf = isTrueFalseQuestion(q);
               const isShort = isShortAnswerQuestion(q);
+              const isMulti = isMultiSelectQuestion(q);
+              const isDropdown = isDropdownMatchQuestion(q);
               const tfAns = isTf ? getNormalizedTrueFalseAnswers(q) : [];
               const shortAns = isShort ? getNormalizedShortAnswers(q) : [];
+              const multiAns = isMulti ? new Set(getNormalizedCorrectIndices(q)) : new Set<number>();
+              const matchItems = isDropdown ? getNormalizedMatchItems(q) : [];
               return (
                 <div key={q.id} className="border-b border-slate-300 pb-3 print:break-inside-avoid">
                   <div className="font-bold">
                     Câu {idx + 1}: <MathChemRenderer content={q.content} inline />
                   </div>
-                  {isShort ? (
+                  {isDropdown ? (
+                    <div className="mt-1 space-y-0.5 pl-3 text-sm">
+                      {matchItems.map((item, mIdx) => (
+                        <div key={mIdx}>
+                          <MathChemRenderer content={item.label} inline /> ={' '}
+                          <strong>{printWithAnswers ? item.answer : '______'}</strong>
+                        </div>
+                      ))}
+                    </div>
+                  ) : isMulti ? (
+                    <div className="mt-1 grid grid-cols-2 gap-1 pl-3 text-sm">
+                      {q.options.map((opt, oIdx) => (
+                        <div key={oIdx}>
+                          ☐ <strong>{String.fromCharCode(65 + oIdx)}.</strong>{' '}
+                          <MathChemRenderer content={opt} inline />
+                          {printWithAnswers && multiAns.has(oIdx) && (
+                            <span className="ml-1 font-bold">✓</span>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  ) : isShort ? (
                     <div className="mt-1 text-sm">
                       Đáp số:{' '}
                       <strong>

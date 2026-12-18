@@ -26,6 +26,15 @@ const TAG_STYLE: Record<ChangelogTag, string> = {
 
 const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
+    date: '19/12/2026',
+    entries: [
+      {
+        tag: 'Tính năng mới',
+        text: 'Mở rộng thêm 2 dạng câu hỏi mới: Chọn nhiều đáp án đúng (Checkbox) và Ghép nối Dropdown (hỗ trợ đầy đủ soạn đề, AI sinh đề, làm bài, lưu nháp, xem lại & in PDF).',
+      },
+    ],
+  },
+  {
     date: '18/12/2026',
     entries: [
       {

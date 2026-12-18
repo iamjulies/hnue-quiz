@@ -25,6 +25,8 @@ import {
   evaluateQuestionResult,
   formatPoints,
   formatShortAnswerKey,
+  getNormalizedCorrectIndices,
+  getNormalizedMatchItems,
   getNormalizedShortAnswers,
   getNormalizedTrueFalseAnswers,
   getTrueFalseSubLabel,
@@ -42,8 +44,10 @@ type ReviewFilter = 'all' | 'wrong' | 'correct';
 interface StoredReviewAnswer {
   question_id: string;
   selected_index: number | null;
+  selected_indices?: number[] | null;
   tf_selected?: (boolean | null)[] | null;
   short_answer_text?: string | null;
+  match_answers?: Record<string, string> | null;
   is_correct: boolean;
 }
 
@@ -51,8 +55,10 @@ interface ReviewQuestionItem {
   question: Question;
   questionNumber: number;
   selectedIndex: number | null;
+  selectedIndices: number[] | null;
   tfSelected: (boolean | null)[] | null;
   shortAnswerText: string | null;
+  matchAnswers: Record<string, string> | null;
   hasStoredAnswer: boolean;
   evaluation: QuestionEvaluationResult;
 }
@@ -175,7 +181,9 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
           !isGuestMode
             ? supabase
                 .from('attempt_answers')
-                .select('question_id, selected_index, tf_selected, short_answer_text, is_correct')
+                .select(
+                  'question_id, selected_index, selected_indices, tf_selected, short_answer_text, match_answers, is_correct',
+                )
                 .eq('attempt_id', attempt.id)
             : Promise.resolve({ data: null, error: null }),
           !attempt.quiz?.title || !attempt.quiz?.course?.name
@@ -212,7 +220,13 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
         const rawAnswerRows: Array<
           | Pick<
               AttemptAnswer,
-              'question_id' | 'selected_index' | 'tf_selected' | 'short_answer_text' | 'is_correct'
+              | 'question_id'
+              | 'selected_index'
+              | 'selected_indices'
+              | 'tf_selected'
+              | 'short_answer_text'
+              | 'match_answers'
+              | 'is_correct'
             >
           | GuestAnswerEntry
         > = isGuestMode
@@ -220,18 +234,32 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
           : ((answersRes.data as Array<
               Pick<
                 AttemptAnswer,
-                'question_id' | 'selected_index' | 'tf_selected' | 'short_answer_text' | 'is_correct'
+                | 'question_id'
+                | 'selected_index'
+                | 'selected_indices'
+                | 'tf_selected'
+                | 'short_answer_text'
+                | 'match_answers'
+                | 'is_correct'
               >
             >) ?? []);
 
         for (const row of rawAnswerRows) {
           if (!row?.question_id) continue;
+          const typedRow = row as Partial<AttemptAnswer>;
           nextAnswerMap.set(row.question_id, {
             question_id: row.question_id,
             selected_index: typeof row.selected_index === 'number' ? row.selected_index : null,
+            selected_indices: Array.isArray(typedRow.selected_indices)
+              ? typedRow.selected_indices
+              : null,
             tf_selected: Array.isArray(row.tf_selected) ? row.tf_selected : null,
             short_answer_text:
               typeof row.short_answer_text === 'string' ? row.short_answer_text : null,
+            match_answers:
+              typedRow.match_answers && typeof typedRow.match_answers === 'object'
+                ? typedRow.match_answers
+                : null,
             is_correct: Boolean(row.is_correct),
           });
         }
@@ -298,14 +326,18 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
     return orderedQuestions.map((question, idx) => {
       const stored = answerMap.get(question.id);
       const selectedIndex = stored ? stored.selected_index : null;
+      const selectedIndices = stored?.selected_indices ?? null;
       const tfSelected = stored?.tf_selected ?? null;
       const shortAnswerText = stored?.short_answer_text ?? null;
+      const matchAnswers = stored?.match_answers ?? null;
       const evaluation = evaluateQuestionResult(
         question,
         {
           selectedIndex,
+          selectedIndices,
           tfSelected,
           shortAnswerText,
+          matchAnswers,
         },
         { isEducationPsych },
       );
@@ -314,8 +346,10 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
         question,
         questionNumber: idx + 1,
         selectedIndex,
+        selectedIndices,
         tfSelected,
         shortAnswerText,
+        matchAnswers,
         hasStoredAnswer: Boolean(stored),
         evaluation,
       };
@@ -477,17 +511,25 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
                     question,
                     questionNumber,
                     selectedIndex,
+                    selectedIndices,
                     tfSelected,
                     shortAnswerText,
+                    matchAnswers,
                     evaluation,
                   } = item;
                   const isTf = evaluation.questionType === 'true_false';
                   const isShort = evaluation.questionType === 'short_answer';
+                  const isMulti = evaluation.questionType === 'multi_select';
+                  const isDropdown = evaluation.questionType === 'dropdown_match';
                   const isCorrect = evaluation.isFullyCorrect;
                   const tfPicked = normalizeTrueFalseSelection(tfSelected, question.options.length);
                   const tfExpected = getNormalizedTrueFalseAnswers(question);
                   const shortAccepted = getNormalizedShortAnswers(question);
                   const trimmedShortUser = shortAnswerText?.trim() || '';
+                  const multiPicked = selectedIndices ?? [];
+                  const multiExpected = getNormalizedCorrectIndices(question);
+                  const dropdownItems = getNormalizedMatchItems(question);
+                  const dropdownPicked = matchAnswers ?? {};
 
                   const trimmedPassage = question.passage?.trim() || '';
                   const prevPassage =
@@ -537,6 +579,16 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
                             {isShort && (
                               <span className="rounded-lg bg-sky-50 px-2 py-0.5 text-[11px] font-bold text-sky-700 dark:bg-sky-950/50 dark:text-sky-300">
                                 Trả lời ngắn
+                              </span>
+                            )}
+                            {isMulti && (
+                              <span className="rounded-lg bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-700 dark:bg-amber-950/50 dark:text-amber-300">
+                                Chọn nhiều
+                              </span>
+                            )}
+                            {isDropdown && (
+                              <span className="rounded-lg bg-violet-50 px-2 py-0.5 text-[11px] font-bold text-violet-700 dark:bg-violet-950/50 dark:text-violet-300">
+                                Dropdown ({dropdownItems.length} mục)
                               </span>
                             )}
                             <QuizDifficultyBadge difficulty={question.difficulty} compact />
@@ -592,7 +644,79 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
                           <MathChemRenderer content={question.content} />
                         </div>
 
-                        {isShort ? (
+                        {isDropdown ? (
+                          <div className="space-y-2">
+                            {dropdownItems.map((mItem, mIdx) => {
+                              const userChoice = (dropdownPicked[String(mIdx)] ?? '').trim();
+                              const itemRight = userChoice === mItem.answer;
+                              return (
+                                <div
+                                  key={mIdx}
+                                  className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3 text-sm ${
+                                    itemRight
+                                      ? 'border-emerald-300 bg-emerald-50/70 dark:border-emerald-800/70 dark:bg-emerald-950/30'
+                                      : 'border-rose-300 bg-rose-50/60 dark:border-rose-800/70 dark:bg-rose-950/30'
+                                  }`}
+                                >
+                                  <div className="min-w-0 flex-1 font-medium text-slate-800 dark:text-slate-100">
+                                    <MathChemRenderer content={mItem.label} inline />
+                                  </div>
+                                  <div className="flex shrink-0 flex-wrap items-center gap-1.5 text-xs font-bold">
+                                    <span
+                                      className={`rounded-lg px-2 py-0.5 ${
+                                        itemRight
+                                          ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-200'
+                                          : 'bg-rose-100 text-rose-800 dark:bg-rose-900/60 dark:text-rose-200'
+                                      }`}
+                                    >
+                                      Bạn chọn: {userChoice || 'Bỏ trống'}
+                                    </span>
+                                    {!itemRight && (
+                                      <span className="rounded-lg bg-emerald-600 px-2 py-0.5 text-white">
+                                        Đáp án: {mItem.answer}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        ) : isMulti ? (
+                          <div className="grid gap-2 sm:grid-cols-2">
+                            {question.options.map((opt, optIdx) => {
+                              const isRightOpt = multiExpected.includes(optIdx);
+                              const isPicked = multiPicked.includes(optIdx);
+                              let cardCls =
+                                'border-slate-200 bg-slate-50/60 text-slate-700 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-300';
+                              if (isRightOpt && isPicked) {
+                                cardCls =
+                                  'border-emerald-500 bg-emerald-50 text-emerald-950 dark:bg-emerald-950/40 dark:text-emerald-100';
+                              } else if (isRightOpt && !isPicked) {
+                                cardCls =
+                                  'border-emerald-400 border-dashed bg-emerald-50/40 text-emerald-900 dark:bg-emerald-950/20 dark:text-emerald-200';
+                              } else if (isPicked) {
+                                cardCls =
+                                  'border-rose-500 bg-rose-50 text-rose-950 dark:bg-rose-950/40 dark:text-rose-100';
+                              }
+                              return (
+                                <div
+                                  key={optIdx}
+                                  className={`flex items-start gap-2 rounded-xl border p-3.5 text-sm leading-relaxed ${cardCls}`}
+                                >
+                                  <span className="mt-0.5 font-mono text-xs font-extrabold">
+                                    {isPicked ? '☑' : '☐'}
+                                  </span>
+                                  <div className="min-w-0 flex-1">
+                                    <strong className="mr-1.5">
+                                      {String.fromCharCode(65 + optIdx)}.
+                                    </strong>
+                                    <MathChemRenderer content={opt} inline />
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        ) : isShort ? (
                           <div className="grid gap-2 sm:grid-cols-2">
                             <div
                               className={`rounded-xl border p-3.5 text-sm ${

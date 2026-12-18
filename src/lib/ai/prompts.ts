@@ -276,12 +276,16 @@ export function resolveQuizFormatCounts(params: {
   mcqCount?: number;
   trueFalseCount?: number;
   shortAnswerCount?: number;
+  multiSelectCount?: number;
+  dropdownMatchCount?: number;
   isEnglish?: boolean;
 }): {
   format: QuizFormat;
   mcqCount: number;
   trueFalseCount: number;
   shortAnswerCount: number;
+  multiSelectCount: number;
+  dropdownMatchCount: number;
   totalCount: number;
 } {
   const totalFallback = Math.max(1, Math.round(Number(params.questionCount) || 10));
@@ -291,6 +295,8 @@ export function resolveQuizFormatCounts(params: {
       mcqCount: totalFallback,
       trueFalseCount: 0,
       shortAnswerCount: 0,
+      multiSelectCount: 0,
+      dropdownMatchCount: 0,
       totalCount: totalFallback,
     };
   }
@@ -301,6 +307,8 @@ export function resolveQuizFormatCounts(params: {
       mcqCount: 0,
       trueFalseCount: tf,
       shortAnswerCount: 0,
+      multiSelectCount: 0,
+      dropdownMatchCount: 0,
       totalCount: tf,
     };
   }
@@ -311,21 +319,29 @@ export function resolveQuizFormatCounts(params: {
       mcqCount: 0,
       trueFalseCount: 0,
       shortAnswerCount: sa,
+      multiSelectCount: 0,
+      dropdownMatchCount: 0,
       totalCount: sa,
     };
   }
   let mcq = Math.max(0, Math.round(Number(params.mcqCount ?? 12)));
   let tf = Math.max(0, Math.round(Number(params.trueFalseCount ?? 2)));
   const sa = Math.max(0, Math.round(Number(params.shortAnswerCount ?? 0)));
+  const ms = Math.max(0, Math.round(Number(params.multiSelectCount ?? 0)));
+  const dm = Math.max(0, Math.round(Number(params.dropdownMatchCount ?? 0)));
   if (!Number.isFinite(mcq)) mcq = 0;
   if (!Number.isFinite(tf)) tf = 0;
   const safeSa = Number.isFinite(sa) ? sa : 0;
-  if (mcq + tf + safeSa <= 0) {
+  const safeMs = Number.isFinite(ms) ? ms : 0;
+  const safeDm = Number.isFinite(dm) ? dm : 0;
+  if (mcq + tf + safeSa + safeMs + safeDm <= 0) {
     return {
       format: 'mixed_gdpt_2025',
       mcqCount: 12,
       trueFalseCount: 2,
       shortAnswerCount: 0,
+      multiSelectCount: 0,
+      dropdownMatchCount: 0,
       totalCount: 14,
     };
   }
@@ -334,7 +350,9 @@ export function resolveQuizFormatCounts(params: {
     mcqCount: mcq,
     trueFalseCount: tf,
     shortAnswerCount: safeSa,
-    totalCount: mcq + tf + safeSa,
+    multiSelectCount: safeMs,
+    dropdownMatchCount: safeDm,
+    totalCount: mcq + tf + safeSa + safeMs + safeDm,
   };
 }
 
@@ -499,6 +517,8 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
     mcqCount: params.mcqCount,
     trueFalseCount: params.trueFalseCount,
     shortAnswerCount: params.shortAnswerCount,
+    multiSelectCount: params.multiSelectCount,
+    dropdownMatchCount: params.dropdownMatchCount,
     isEnglish: profile === 'english',
   });
   const effectiveCount =
@@ -587,12 +607,27 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
           ...(resolvedFormat.shortAnswerCount > 0
             ? getShortAnswerGdptRules(isMatrixCourse, resolvedFormat.shortAnswerCount)
             : []),
+          ...(resolvedFormat.multiSelectCount > 0
+            ? [
+                `- QUY TẮC CÂU CHỌN NHIỀU ĐÁP ÁN ĐÚNG ("question_type": "multi_select", ${resolvedFormat.multiSelectCount} câu): Mỗi câu có 4–6 phương án trong "options" và mảng "correct_indices" (gồm 2–4 chỉ số đúng, đánh số từ 0). Các phương án phải cùng loại/cấp độ và tránh trùng lặp ý; chấm đúng khít 100% mới đạt điểm. Phù hợp để hỏi tập hợp tính chất đúng, nhiều nhận định đồng thời đúng, hoặc nhiều nghiệm/giá trị thỏa mãn.`,
+              ]
+            : []),
+          ...(resolvedFormat.dropdownMatchCount > 0
+            ? [
+                `- QUY TẮC CÂU GHÉP DROPDOWN ("question_type": "dropdown_match", ${resolvedFormat.dropdownMatchCount} câu): Đặt "options": [] và dùng mảng "match_items" gồm 2–5 mục { "label": "...", "choices": ["...", "..."], "answer": "..." } ("answer" phải khớp chính xác 1 phần tử trong "choices", mỗi "choices" có 3–5 lựa chọn hợp lý, không trùng lặp). Rất phù hợp cho: cân bằng hệ số phương trình hóa học (a =, b =, c =), tìm phần tử ma trận ($a_{11} =$, $a_{12} =$...), điền khuyết thuật ngữ/khái niệm, hoặc ghép định nghĩa với khái niệm.`,
+              ]
+            : []),
         ].filter(Boolean);
 
   const mixedPartDescriptions: string[] = [];
   if (resolvedFormat.mcqCount > 0) {
     mixedPartDescriptions.push(
       `Phần I gồm ${resolvedFormat.mcqCount} câu 4 lựa chọn A, B, C, D ("question_type": "mcq")`,
+    );
+  }
+  if (resolvedFormat.multiSelectCount > 0) {
+    mixedPartDescriptions.push(
+      `${resolvedFormat.multiSelectCount} câu Chọn nhiều đáp án đúng ("question_type": "multi_select")`,
     );
   }
   if (resolvedFormat.trueFalseCount > 0) {
@@ -603,6 +638,11 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
   if (resolvedFormat.shortAnswerCount > 0) {
     mixedPartDescriptions.push(
       `Phần III gồm ${resolvedFormat.shortAnswerCount} câu Trả lời ngắn chuẩn số nguyên/thập phân THPT ("question_type": "short_answer")`,
+    );
+  }
+  if (resolvedFormat.dropdownMatchCount > 0) {
+    mixedPartDescriptions.push(
+      `${resolvedFormat.dropdownMatchCount} câu Ghép nối Dropdown ("question_type": "dropdown_match")`,
     );
   }
 
@@ -737,6 +777,8 @@ export function buildCopyPastePrompt(params: GenerateQuizParams): string {
     mcqCount: params.mcqCount,
     trueFalseCount: params.trueFalseCount,
     shortAnswerCount: params.shortAnswerCount,
+    multiSelectCount: params.multiSelectCount,
+    dropdownMatchCount: params.dropdownMatchCount,
     isEnglish: profile === 'english',
   });
 
@@ -752,11 +794,23 @@ export function buildCopyPastePrompt(params: GenerateQuizParams): string {
       ? '- Với mỗi câu "short_answer": đặt "options": [], "correct_index": 0 và "short_answers": ["<số nguyên hoặc số thập phân gọn <= 4 ký tự, không đơn vị, không phân số>"].'
       : '';
 
+  const multiSelectJsonConstraint =
+    resolvedFormat.multiSelectCount > 0
+      ? '- Với mỗi câu "multi_select": đặt "options" gồm 4–6 phương án và "correct_indices": [<danh sách các chỉ số đúng từ 0, VD: [0, 2]>].'
+      : '';
+
+  const dropdownMatchJsonConstraint =
+    resolvedFormat.dropdownMatchCount > 0
+      ? '- Với mỗi câu "dropdown_match": đặt "options": [] và "match_items": [{ "label": "...", "choices": ["...", "..."], "answer": "..." }] (tối thiểu 2 mục, "answer" nằm trong "choices").'
+      : '';
+
   const jsonRules = [
     '- Xuất TOÀN BỘ kết quả vào DUY NHẤT 1 khối code block ```json ... ``` (KHÔNG thêm lời chào hay văn bản bên ngoài khối code block).',
-    '- Luôn viết "explanation" TRƯỚC khi chốt "correct_index" / "tf_answers" / "short_answers" để đảm bảo lời giải và đáp án khớp nhau 100%.',
+    '- Luôn viết "explanation" TRƯỚC khi chốt "correct_index" / "correct_indices" / "tf_answers" / "short_answers" / "match_items" để đảm bảo lời giải và đáp án khớp nhau 100%.',
     tfJsonConstraint,
     shortJsonConstraint,
+    multiSelectJsonConstraint,
+    dropdownMatchJsonConstraint,
     latexRule,
   ]
     .filter(Boolean)
@@ -810,10 +864,35 @@ ${sampleOptsJson}
     "difficulty": "medium"
   }`;
 
+  const multiSelectSampleBlock = `  {
+    "question_type": "multi_select",
+    "passage": "",
+    "content": "Chọn TẤT CẢ các phát biểu đúng về ...",
+    "options": ["Phương án A", "Phương án B", "Phương án C", "Phương án D"],
+    "explanation": "Phương án A và C đúng vì ...; B và D sai vì ...",
+    "correct_indices": [0, 2],
+    "difficulty": "medium"
+  }`;
+
+  const dropdownMatchSampleBlock = `  {
+    "question_type": "dropdown_match",
+    "passage": "",
+    "content": "Chọn giá trị thích hợp cho từng mục sau (VD: cân bằng hệ số phản ứng / phần tử ma trận / khái niệm):",
+    "options": [],
+    "explanation": "Giải thích cách xác định từng mục a, b...",
+    "match_items": [
+      { "label": "a =", "choices": ["1", "2", "3", "4"], "answer": "2" },
+      { "label": "b =", "choices": ["1", "2", "3", "4"], "answer": "3" }
+    ],
+    "difficulty": "medium"
+  }`;
+
   const sampleBlocks: string[] = [];
   if (resolvedFormat.mcqCount > 0) sampleBlocks.push(mcqSampleBlock);
+  if (resolvedFormat.multiSelectCount > 0) sampleBlocks.push(multiSelectSampleBlock);
   if (resolvedFormat.trueFalseCount > 0) sampleBlocks.push(tfSampleBlock);
   if (resolvedFormat.shortAnswerCount > 0) sampleBlocks.push(shortSampleBlock);
+  if (resolvedFormat.dropdownMatchCount > 0) sampleBlocks.push(dropdownMatchSampleBlock);
   const sampleArrayBody = sampleBlocks.length > 0 ? sampleBlocks.join(',\n') : mcqSampleBlock;
 
   return `${buildQuizSystemInstruction(params)}
@@ -845,6 +924,8 @@ export interface QuizBatchPlan {
   mcqCount: number;
   trueFalseCount: number;
   shortAnswerCount: number;
+  multiSelectCount: number;
+  dropdownMatchCount: number;
   englishParts?: EnglishPartsSelection;
   focusInstruction: string;
 }
@@ -861,6 +942,8 @@ export function planQuizBatches(params: GenerateQuizParams): QuizBatchPlan[] {
     mcqCount: params.mcqCount,
     trueFalseCount: params.trueFalseCount,
     shortAnswerCount: params.shortAnswerCount,
+    multiSelectCount: params.multiSelectCount,
+    dropdownMatchCount: params.dropdownMatchCount,
     isEnglish: profile === 'english',
   });
   const effectiveTotal =
@@ -877,6 +960,8 @@ export function planQuizBatches(params: GenerateQuizParams): QuizBatchPlan[] {
         mcqCount: resolved.mcqCount,
         trueFalseCount: resolved.trueFalseCount,
         shortAnswerCount: resolved.shortAnswerCount,
+        multiSelectCount: resolved.multiSelectCount,
+        dropdownMatchCount: resolved.dropdownMatchCount,
         englishParts: profile === 'english' && partsTotal > 0 ? sanitizedParts : undefined,
         focusInstruction: '',
       },
@@ -889,7 +974,13 @@ export function planQuizBatches(params: GenerateQuizParams): QuizBatchPlan[] {
     count: number,
     fmt: QuizFormat,
     typeLabel: string,
-    makeCounts: (c: number) => { mcq: number; tf: number; short: number },
+    makeCounts: (c: number) => {
+      mcq: number;
+      tf: number;
+      short: number;
+      multi?: number;
+      dropdown?: number;
+    },
   ) => {
     if (count <= 0) return;
     const chunks = Math.max(1, Math.ceil(count / BATCH_TARGET_SIZE));
@@ -906,6 +997,8 @@ export function planQuizBatches(params: GenerateQuizParams): QuizBatchPlan[] {
         mcqCount: counts.mcq,
         trueFalseCount: counts.tf,
         shortAnswerCount: counts.short,
+        multiSelectCount: counts.multi ?? 0,
+        dropdownMatchCount: counts.dropdown ?? 0,
       });
     }
   };
@@ -925,6 +1018,8 @@ export function planQuizBatches(params: GenerateQuizParams): QuizBatchPlan[] {
           mcqCount: currentSum,
           trueFalseCount: 0,
           shortAnswerCount: 0,
+          multiSelectCount: 0,
+          dropdownMatchCount: 0,
           englishParts: currentParts,
         });
         currentParts = {};
@@ -941,6 +1036,8 @@ export function planQuizBatches(params: GenerateQuizParams): QuizBatchPlan[] {
         mcqCount: currentSum,
         trueFalseCount: 0,
         shortAnswerCount: 0,
+        multiSelectCount: 0,
+        dropdownMatchCount: 0,
         englishParts: currentParts,
       });
     }
@@ -955,6 +1052,18 @@ export function planQuizBatches(params: GenerateQuizParams): QuizBatchPlan[] {
       mcq: 0,
       tf: 0,
       short: c,
+    }));
+    pushChunked(resolved.multiSelectCount, 'mixed_gdpt_2025', 'Chọn nhiều', (c) => ({
+      mcq: 0,
+      tf: 0,
+      short: 0,
+      multi: c,
+    }));
+    pushChunked(resolved.dropdownMatchCount, 'mixed_gdpt_2025', 'Dropdown', (c) => ({
+      mcq: 0,
+      tf: 0,
+      short: 0,
+      dropdown: c,
     }));
   }
 
@@ -990,6 +1099,8 @@ export function applyBatchToQuizParams(
     mcqCount: batch.mcqCount,
     trueFalseCount: batch.trueFalseCount,
     shortAnswerCount: batch.shortAnswerCount,
+    multiSelectCount: batch.multiSelectCount,
+    dropdownMatchCount: batch.dropdownMatchCount,
     englishParts: batch.englishParts,
     batchInstruction: batch.focusInstruction || params.batchInstruction,
   };

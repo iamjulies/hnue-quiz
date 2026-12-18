@@ -5,13 +5,18 @@ import {
   createEmptyTrueFalseSelection,
   evaluateQuestionResult,
   formatShortAnswerKey,
+  getNormalizedCorrectIndices,
+  getNormalizedMatchItems,
   getNormalizedTrueFalseAnswers,
   getTrueFalseSubLabel,
+  isDropdownMatchQuestion,
   isEducationPsychCourseContext,
+  isMultiSelectQuestion,
   isShortAnswerQuestion,
   isTrueFalseQuestion,
   normalizeTrueFalseSelection,
 } from '../lib/scoring';
+import { CustomSelect } from './CustomSelect';
 import { MathChemRenderer } from './MathChemRenderer';
 
 export interface WrongBankPracticeItem {
@@ -50,7 +55,9 @@ export const WrongBankPractice: React.FC<WrongBankPracticeProps> = ({
     return shuffleArr(items).map((entry) => {
       const indices = entry.question.options.map((_, idx) => idx);
       const keepOrder =
-        isTrueFalseQuestion(entry.question) || isShortAnswerQuestion(entry.question);
+        isTrueFalseQuestion(entry.question) ||
+        isShortAnswerQuestion(entry.question) ||
+        isDropdownMatchQuestion(entry.question);
       return {
         ...entry,
         optionOrder: keepOrder ? indices : shuffleArr(indices),
@@ -64,6 +71,10 @@ export const WrongBankPractice: React.FC<WrongBankPracticeProps> = ({
   const [checkedTfIds, setCheckedTfIds] = useState<Record<string, boolean>>({});
   const [shortAnswers, setShortAnswers] = useState<Record<string, string>>({});
   const [checkedShortIds, setCheckedShortIds] = useState<Record<string, boolean>>({});
+  const [multiAnswers, setMultiAnswers] = useState<Record<string, number[]>>({});
+  const [checkedMultiIds, setCheckedMultiIds] = useState<Record<string, boolean>>({});
+  const [dropdownAnswers, setDropdownAnswers] = useState<Record<string, Record<string, string>>>({});
+  const [checkedDropdownIds, setCheckedDropdownIds] = useState<Record<string, boolean>>({});
   const [masteredIds, setMasteredIds] = useState<Set<string>>(() => new Set());
   const [completed, setCompleted] = useState(false);
 
@@ -76,10 +87,16 @@ export const WrongBankPractice: React.FC<WrongBankPracticeProps> = ({
   const activeQ = activeItem.question;
   const activeIsTf = isTrueFalseQuestion(activeQ);
   const activeIsShort = isShortAnswerQuestion(activeQ);
+  const activeIsMulti = isMultiSelectQuestion(activeQ);
+  const activeIsDropdown = isDropdownMatchQuestion(activeQ);
   const pickedOrig = answers[activeQ.id];
   const activeTfPicked = normalizeTrueFalseSelection(tfAnswers[activeQ.id], activeQ.options.length);
   const activeTfExpected = getNormalizedTrueFalseAnswers(activeQ);
   const activeShortText = shortAnswers[activeQ.id] ?? '';
+  const activeMultiPicked = multiAnswers[activeQ.id] ?? [];
+  const activeMultiExpected = getNormalizedCorrectIndices(activeQ);
+  const activeDropdownPicked = dropdownAnswers[activeQ.id] ?? {};
+  const activeDropdownItems = getNormalizedMatchItems(activeQ);
   const activeIsEdPsych = isEducationPsychCourseContext({
     courseCode: activeItem.courseCode,
     courseName: activeItem.courseName,
@@ -89,8 +106,10 @@ export const WrongBankPractice: React.FC<WrongBankPracticeProps> = ({
     activeQ,
     {
       selectedIndex: pickedOrig ?? null,
+      selectedIndices: activeMultiPicked,
       tfSelected: activeTfPicked,
       shortAnswerText: activeShortText,
+      matchAnswers: activeDropdownPicked,
     },
     { isEducationPsych: activeIsEdPsych },
   );
@@ -98,12 +117,18 @@ export const WrongBankPractice: React.FC<WrongBankPracticeProps> = ({
     ? Boolean(checkedTfIds[activeQ.id])
     : activeIsShort
       ? Boolean(checkedShortIds[activeQ.id])
-      : pickedOrig !== undefined;
+      : activeIsMulti
+        ? Boolean(checkedMultiIds[activeQ.id])
+        : activeIsDropdown
+          ? Boolean(checkedDropdownIds[activeQ.id])
+          : pickedOrig !== undefined;
   const isRight = isAnswered && activeEval.isFullyCorrect;
 
   const answeredCount = sessionItems.filter((item) => {
     if (isTrueFalseQuestion(item.question)) return Boolean(checkedTfIds[item.question.id]);
     if (isShortAnswerQuestion(item.question)) return Boolean(checkedShortIds[item.question.id]);
+    if (isMultiSelectQuestion(item.question)) return Boolean(checkedMultiIds[item.question.id]);
+    if (isDropdownMatchQuestion(item.question)) return Boolean(checkedDropdownIds[item.question.id]);
     return answers[item.question.id] !== undefined;
   }).length;
   const masteredCount = masteredIds.size;
@@ -285,6 +310,133 @@ export const WrongBankPractice: React.FC<WrongBankPracticeProps> = ({
                 <span className="font-mono text-sm">
                   {formatShortAnswerKey(activeQ, true)}
                 </span>
+              </div>
+            )}
+          </div>
+        ) : activeIsDropdown ? (
+          <div className="space-y-2.5">
+            {activeDropdownItems.map((item, mIdx) => {
+              const pickedVal = activeDropdownPicked[String(mIdx)] ?? '';
+              const subRight = isAnswered && pickedVal === item.answer;
+              return (
+                <div
+                  key={mIdx}
+                  className={`flex flex-wrap items-center justify-between gap-2.5 rounded-xl border p-3 text-sm ${
+                    isAnswered
+                      ? subRight
+                        ? 'border-emerald-400 bg-emerald-50/70 dark:border-emerald-700 dark:bg-emerald-950/30'
+                        : 'border-rose-400 bg-rose-50/60 dark:border-rose-700 dark:bg-rose-950/30'
+                      : 'border-slate-200 bg-slate-50/60 dark:border-slate-800 dark:bg-slate-950/60'
+                  }`}
+                >
+                  <div className="min-w-0 flex-1 font-medium">
+                    <MathChemRenderer content={item.label} inline />
+                    {isAnswered && !subRight && (
+                      <span className="ml-2 inline-block rounded bg-emerald-600 px-1.5 py-0.5 text-[11px] font-bold text-white">
+                        Đáp án: {item.answer}
+                      </span>
+                    )}
+                  </div>
+                  <div className="w-full sm:w-56">
+                    <CustomSelect<string>
+                      value={pickedVal}
+                      disabled={isAnswered}
+                      onChange={(val) =>
+                        setDropdownAnswers((prev) => ({
+                          ...prev,
+                          [activeQ.id]: { ...(prev[activeQ.id] ?? {}), [String(mIdx)]: val },
+                        }))
+                      }
+                      placeholder="-- Chọn đáp án --"
+                      options={item.choices.map((c) => ({ value: c, label: c }))}
+                      size="sm"
+                    />
+                  </div>
+                </div>
+              );
+            })}
+            {!isAnswered && (
+              <div className="flex justify-end pt-1">
+                <button
+                  type="button"
+                  disabled={!activeEval.isAnsweredComplete}
+                  onClick={() => {
+                    setCheckedDropdownIds((prev) => ({ ...prev, [activeQ.id]: true }));
+                    if (activeEval.isFullyCorrect && !masteredIds.has(activeQ.id)) {
+                      setMasteredIds((prev) => new Set(prev).add(activeQ.id));
+                      void onMastered(activeQ.id);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" /> Kiểm tra
+                </button>
+              </div>
+            )}
+          </div>
+        ) : activeIsMulti ? (
+          <div className="space-y-2.5">
+            <div className="text-xs font-bold text-amber-700 dark:text-amber-300">
+              Chọn tất cả các đáp án đúng:
+            </div>
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              {activeItem.optionOrder.map((origIdx, dispIdx) => {
+                const isSelected = activeMultiPicked.includes(origIdx);
+                const isCorrectOpt = activeMultiExpected.includes(origIdx);
+                let cls =
+                  'border-slate-200 bg-slate-50/70 hover:border-amber-300 dark:border-slate-800 dark:bg-slate-950/60';
+                if (isAnswered) {
+                  if (isCorrectOpt) {
+                    cls = 'border-emerald-500 bg-emerald-50/80 dark:border-emerald-700 dark:bg-emerald-950/35';
+                  } else if (isSelected) {
+                    cls = 'border-rose-500 bg-rose-50/80 dark:border-rose-700 dark:bg-rose-950/35';
+                  }
+                } else if (isSelected) {
+                  cls = 'border-amber-500 bg-amber-50/70 dark:border-amber-700 dark:bg-amber-950/30';
+                }
+                return (
+                  <button
+                    key={origIdx}
+                    type="button"
+                    disabled={isAnswered}
+                    onClick={() => {
+                      if (isAnswered) return;
+                      setMultiAnswers((prev) => {
+                        const curr = new Set(prev[activeQ.id] ?? []);
+                        if (curr.has(origIdx)) curr.delete(origIdx);
+                        else curr.add(origIdx);
+                        return { ...prev, [activeQ.id]: Array.from(curr).sort((a, b) => a - b) };
+                      });
+                    }}
+                    className={`flex items-start gap-2.5 rounded-xl border p-3 text-left text-sm transition ${cls}`}
+                  >
+                    <span className="mt-0.5 font-mono text-sm">
+                      {isSelected ? '☑' : '☐'}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <strong className="mr-1.5">{String.fromCharCode(65 + dispIdx)}.</strong>
+                      <MathChemRenderer content={activeQ.options[origIdx] ?? ''} inline />
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+            {!isAnswered && (
+              <div className="flex justify-end pt-1">
+                <button
+                  type="button"
+                  disabled={activeMultiPicked.length === 0}
+                  onClick={() => {
+                    setCheckedMultiIds((prev) => ({ ...prev, [activeQ.id]: true }));
+                    if (activeEval.isFullyCorrect && !masteredIds.has(activeQ.id)) {
+                      setMasteredIds((prev) => new Set(prev).add(activeQ.id));
+                      void onMastered(activeQ.id);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" /> Kiểm tra
+                </button>
               </div>
             )}
           </div>

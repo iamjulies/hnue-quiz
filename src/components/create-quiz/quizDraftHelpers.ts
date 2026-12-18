@@ -44,6 +44,8 @@ export interface CreatePrefs {
   mcqPartCount: number;
   tfQuestionCount: number;
   shortAnswerPartCount: number;
+  multiSelectPartCount: number;
+  dropdownMatchPartCount: number;
   tfSubItemCount: TrueFalseSubItemOption;
   difficulty: PromptDifficulty;
   quizDifficulty: Difficulty;
@@ -86,6 +88,8 @@ export const DEFAULT_CREATE_PREFS: CreatePrefs = {
   mcqPartCount: 24,
   tfQuestionCount: 4,
   shortAnswerPartCount: 6,
+  multiSelectPartCount: 0,
+  dropdownMatchPartCount: 0,
   tfSubItemCount: 4,
   difficulty: 'mixed',
   quizDifficulty: 'medium',
@@ -166,6 +170,8 @@ export function loadCreatePrefs(): CreatePrefs {
   const parsedMcqPart = Number(raw.mcqPartCount);
   const parsedTfCount = Number(raw.tfQuestionCount);
   const parsedShortPart = Number((raw as Partial<CreatePrefs>).shortAnswerPartCount);
+  const parsedMultiPart = Number((raw as Partial<CreatePrefs>).multiSelectPartCount);
+  const parsedDropdownPart = Number((raw as Partial<CreatePrefs>).dropdownMatchPartCount);
   const rawSubCount = raw.tfSubItemCount;
   const validTfSubItemCount: TrueFalseSubItemOption =
     rawSubCount === 'auto_4_10'
@@ -186,6 +192,14 @@ export function loadCreatePrefs(): CreatePrefs {
     Number.isFinite(parsedShortPart) && parsedShortPart >= 0 && parsedShortPart <= 25
       ? Math.round(parsedShortPart)
       : DEFAULT_CREATE_PREFS.shortAnswerPartCount;
+  const normalizedMultiPart =
+    Number.isFinite(parsedMultiPart) && parsedMultiPart >= 0 && parsedMultiPart <= 20
+      ? Math.round(parsedMultiPart)
+      : DEFAULT_CREATE_PREFS.multiSelectPartCount;
+  const normalizedDropdownPart =
+    Number.isFinite(parsedDropdownPart) && parsedDropdownPart >= 0 && parsedDropdownPart <= 20
+      ? Math.round(parsedDropdownPart)
+      : DEFAULT_CREATE_PREFS.dropdownMatchPartCount;
 
   return {
     courseId: typeof raw.courseId === 'string' ? raw.courseId : '',
@@ -197,17 +211,25 @@ export function loadCreatePrefs(): CreatePrefs {
         : DEFAULT_CREATE_PREFS.questionCount,
     quizFormat: validFormat,
     mcqPartCount:
-      normalizedMcqPart + normalizedTfPart + normalizedShortPart > 0
+      normalizedMcqPart + normalizedTfPart + normalizedShortPart + normalizedMultiPart + normalizedDropdownPart > 0
         ? normalizedMcqPart
         : DEFAULT_CREATE_PREFS.mcqPartCount,
     tfQuestionCount:
-      normalizedMcqPart + normalizedTfPart + normalizedShortPart > 0
+      normalizedMcqPart + normalizedTfPart + normalizedShortPart + normalizedMultiPart + normalizedDropdownPart > 0
         ? normalizedTfPart
         : DEFAULT_CREATE_PREFS.tfQuestionCount,
     shortAnswerPartCount:
-      normalizedMcqPart + normalizedTfPart + normalizedShortPart > 0
+      normalizedMcqPart + normalizedTfPart + normalizedShortPart + normalizedMultiPart + normalizedDropdownPart > 0
         ? normalizedShortPart
         : DEFAULT_CREATE_PREFS.shortAnswerPartCount,
+    multiSelectPartCount:
+      normalizedMcqPart + normalizedTfPart + normalizedShortPart + normalizedMultiPart + normalizedDropdownPart > 0
+        ? normalizedMultiPart
+        : DEFAULT_CREATE_PREFS.multiSelectPartCount,
+    dropdownMatchPartCount:
+      normalizedMcqPart + normalizedTfPart + normalizedShortPart + normalizedMultiPart + normalizedDropdownPart > 0
+        ? normalizedDropdownPart
+        : DEFAULT_CREATE_PREFS.dropdownMatchPartCount,
     tfSubItemCount: validTfSubItemCount,
     difficulty: validDiff,
     quizDifficulty: raw.quizDifficulty

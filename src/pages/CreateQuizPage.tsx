@@ -343,6 +343,12 @@ export const CreateQuizPage: React.FC = () => {
   const [shortAnswerPartCount, setShortAnswerPartCount] = useState(
     initialPrefs.shortAnswerPartCount,
   );
+  const [multiSelectPartCount, setMultiSelectPartCount] = useState(
+    initialPrefs.multiSelectPartCount,
+  );
+  const [dropdownMatchPartCount, setDropdownMatchPartCount] = useState(
+    initialPrefs.dropdownMatchPartCount,
+  );
   const [tfSubItemCount, setTfSubItemCount] = useState<TrueFalseSubItemOption>(
     initialPrefs.tfSubItemCount,
   );
@@ -439,6 +445,8 @@ export const CreateQuizPage: React.FC = () => {
       setMcqPartCount(prefs.mcqPartCount);
       setTfQuestionCount(prefs.tfQuestionCount);
       setShortAnswerPartCount(prefs.shortAnswerPartCount);
+      setMultiSelectPartCount(prefs.multiSelectPartCount);
+      setDropdownMatchPartCount(prefs.dropdownMatchPartCount);
       setTfSubItemCount(prefs.tfSubItemCount);
       setDifficulty(prefs.difficulty);
       setQuizDifficulty(prefs.quizDifficulty);
@@ -464,6 +472,8 @@ export const CreateQuizPage: React.FC = () => {
       mcqPartCount,
       tfQuestionCount,
       shortAnswerPartCount,
+      multiSelectPartCount,
+      dropdownMatchPartCount,
       tfSubItemCount,
       difficulty,
       quizDifficulty,
@@ -482,6 +492,8 @@ export const CreateQuizPage: React.FC = () => {
     mcqPartCount,
     tfQuestionCount,
     shortAnswerPartCount,
+    multiSelectPartCount,
+    dropdownMatchPartCount,
     tfSubItemCount,
     difficulty,
     quizDifficulty,
@@ -1036,6 +1048,8 @@ export const CreateQuizPage: React.FC = () => {
         mcqCount: isEnglishCourse ? undefined : mcqPartCount,
         trueFalseCount: isEnglishCourse ? undefined : tfQuestionCount,
         shortAnswerCount: isEnglishCourse ? undefined : shortAnswerPartCount,
+        multiSelectCount: isEnglishCourse ? undefined : multiSelectPartCount,
+        dropdownMatchCount: isEnglishCourse ? undefined : dropdownMatchPartCount,
         tfSubItemCount: !isEnglishCourse && isEducationPsychCourse ? tfSubItemCount : 4,
         englishParts: isEnglishCourse ? englishParts : undefined,
         textContent: combinedTextContent,
@@ -1047,7 +1061,14 @@ export const CreateQuizPage: React.FC = () => {
         questionCount: isEnglishCourse
           ? englishTotalQuestions
           : quizFormat === 'mixed_gdpt_2025'
-            ? Math.max(1, mcqPartCount + tfQuestionCount + shortAnswerPartCount)
+            ? Math.max(
+                1,
+                mcqPartCount +
+                  tfQuestionCount +
+                  shortAnswerPartCount +
+                  multiSelectPartCount +
+                  dropdownMatchPartCount,
+              )
             : quizFormat === 'true_false_only'
               ? tfQuestionCount
               : quizFormat === 'short_answer_only'
@@ -1132,7 +1153,14 @@ export const CreateQuizPage: React.FC = () => {
   const totalRequestedQuestions = isEnglishCourse
     ? englishTotalQuestions
     : quizFormat === 'mixed_gdpt_2025'
-      ? Math.max(1, mcqPartCount + tfQuestionCount + shortAnswerPartCount)
+      ? Math.max(
+          1,
+          mcqPartCount +
+            tfQuestionCount +
+            shortAnswerPartCount +
+            multiSelectPartCount +
+            dropdownMatchPartCount,
+        )
       : quizFormat === 'true_false_only'
         ? tfQuestionCount
         : quizFormat === 'short_answer_only'
@@ -1149,6 +1177,8 @@ export const CreateQuizPage: React.FC = () => {
     mcqCount: isEnglishCourse ? undefined : mcqPartCount,
     trueFalseCount: isEnglishCourse ? undefined : tfQuestionCount,
     shortAnswerCount: isEnglishCourse ? undefined : shortAnswerPartCount,
+    multiSelectCount: isEnglishCourse ? undefined : multiSelectPartCount,
+    dropdownMatchCount: isEnglishCourse ? undefined : dropdownMatchPartCount,
     tfSubItemCount: !isEnglishCourse && isEducationPsychCourse ? tfSubItemCount : (4 as const),
     englishParts: isEnglishCourse ? englishParts : undefined,
     textContent: combinedTextContent,
@@ -2626,6 +2656,10 @@ export const CreateQuizPage: React.FC = () => {
           setTfQuestionCount={setTfQuestionCount}
           shortAnswerPartCount={shortAnswerPartCount}
           setShortAnswerPartCount={setShortAnswerPartCount}
+          multiSelectPartCount={multiSelectPartCount}
+          setMultiSelectPartCount={setMultiSelectPartCount}
+          dropdownMatchPartCount={dropdownMatchPartCount}
+          setDropdownMatchPartCount={setDropdownMatchPartCount}
           tfSubItemCount={tfSubItemCount}
           setTfSubItemCount={setTfSubItemCount}
           difficulty={difficulty}

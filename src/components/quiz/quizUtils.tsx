@@ -16,6 +16,10 @@ export interface QuizDraft {
   checkedTfIds?: string[];
   shortAnswers?: Record<string, string>;
   checkedShortIds?: string[];
+  multiSelectAnswers?: Record<string, number[]>;
+  checkedMultiIds?: string[];
+  dropdownMatchAnswers?: Record<string, Record<string, string>>;
+  checkedDropdownIds?: string[];
   flagged: Record<string, boolean>;
   secondsLeft: number;
   elapsedSeconds: number;

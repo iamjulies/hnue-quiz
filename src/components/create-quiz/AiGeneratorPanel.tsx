@@ -68,6 +68,10 @@ interface AiGeneratorPanelProps {
   setTfQuestionCount: (val: number) => void;
   shortAnswerPartCount: number;
   setShortAnswerPartCount: (val: number) => void;
+  multiSelectPartCount: number;
+  setMultiSelectPartCount: (val: number) => void;
+  dropdownMatchPartCount: number;
+  setDropdownMatchPartCount: (val: number) => void;
   tfSubItemCount: TrueFalseSubItemOption;
   setTfSubItemCount: (val: TrueFalseSubItemOption) => void;
   difficulty: PromptDifficulty;
@@ -133,6 +137,10 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
   setTfQuestionCount,
   shortAnswerPartCount,
   setShortAnswerPartCount,
+  multiSelectPartCount,
+  setMultiSelectPartCount,
+  dropdownMatchPartCount,
+  setDropdownMatchPartCount,
   tfSubItemCount,
   setTfSubItemCount,
   difficulty,
@@ -281,12 +289,16 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                 />
               </div>
             ) : (
-              <div className="inline-flex min-w-0 items-center justify-center self-start rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-extrabold text-indigo-800 dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-200">
-                {mcqPartCount > 0 ? `${mcqPartCount} MCQ` : ''}
-                {mcqPartCount > 0 && tfQuestionCount > 0 ? ' + ' : ''}
-                {tfQuestionCount > 0 ? `${tfQuestionCount} Đ/S` : ''}
-                {(mcqPartCount > 0 || tfQuestionCount > 0) && shortAnswerPartCount > 0 ? ' + ' : ''}
-                {shortAnswerPartCount > 0 ? `${shortAnswerPartCount} TLN` : ''}
+              <div className="inline-flex min-w-0 flex-wrap items-center justify-center gap-1 self-start rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-extrabold text-indigo-800 dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-200">
+                {[
+                  mcqPartCount > 0 ? `${mcqPartCount} MCQ` : '',
+                  multiSelectPartCount > 0 ? `${multiSelectPartCount} Chọn nhiều` : '',
+                  tfQuestionCount > 0 ? `${tfQuestionCount} Đ/S` : '',
+                  shortAnswerPartCount > 0 ? `${shortAnswerPartCount} TLN` : '',
+                  dropdownMatchPartCount > 0 ? `${dropdownMatchPartCount} Dropdown` : '',
+                ]
+                  .filter(Boolean)
+                  .join(' + ')}
               </div>
             )}
             <div className="min-w-0 self-start">
@@ -693,7 +705,13 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                         max={80}
                         value={mcqPartCount}
                         onChangeValue={(clamped) => {
-                          if (clamped === 0 && tfQuestionCount === 0 && shortAnswerPartCount === 0) {
+                          if (
+                            clamped === 0 &&
+                            tfQuestionCount === 0 &&
+                            shortAnswerPartCount === 0 &&
+                            multiSelectPartCount === 0 &&
+                            dropdownMatchPartCount === 0
+                          ) {
                             setMcqPartCount(1);
                             return;
                           }
@@ -731,7 +749,13 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                         max={20}
                         value={tfQuestionCount}
                         onChangeValue={(clamped) => {
-                          if (clamped === 0 && mcqPartCount === 0 && shortAnswerPartCount === 0) {
+                          if (
+                            clamped === 0 &&
+                            mcqPartCount === 0 &&
+                            shortAnswerPartCount === 0 &&
+                            multiSelectPartCount === 0 &&
+                            dropdownMatchPartCount === 0
+                          ) {
                             setTfQuestionCount(1);
                             return;
                           }
@@ -749,13 +773,70 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                         max={20}
                         value={shortAnswerPartCount}
                         onChangeValue={(clamped) => {
-                          if (clamped === 0 && mcqPartCount === 0 && tfQuestionCount === 0) {
+                          if (
+                            clamped === 0 &&
+                            mcqPartCount === 0 &&
+                            tfQuestionCount === 0 &&
+                            multiSelectPartCount === 0 &&
+                            dropdownMatchPartCount === 0
+                          ) {
                             setShortAnswerPartCount(1);
                             return;
                           }
                           setShortAnswerPartCount(clamped);
                         }}
                         className="w-full rounded-lg border border-sky-300 bg-sky-50/40 px-3 py-1.5 text-sm font-bold text-sky-900 outline-none focus:border-sky-500 focus:bg-white dark:border-sky-800 dark:bg-sky-950/30 dark:text-sky-200 dark:focus:bg-sky-950/40"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-[11px] font-bold text-amber-800 dark:text-amber-300">
+                        Chọn nhiều đáp án đúng (0–20 câu • 1×)
+                      </label>
+                      <ClampedNumberInput
+                        min={0}
+                        max={20}
+                        value={multiSelectPartCount}
+                        onChangeValue={(clamped) => {
+                          if (
+                            clamped === 0 &&
+                            mcqPartCount === 0 &&
+                            tfQuestionCount === 0 &&
+                            shortAnswerPartCount === 0 &&
+                            dropdownMatchPartCount === 0
+                          ) {
+                            setMultiSelectPartCount(1);
+                            return;
+                          }
+                          setMultiSelectPartCount(clamped);
+                        }}
+                        className="w-full rounded-lg border border-amber-300 bg-amber-50/40 px-3 py-1.5 text-sm font-bold text-amber-900 outline-none focus:border-amber-500 focus:bg-white dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200 dark:focus:bg-amber-950/40"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] font-bold text-violet-800 dark:text-violet-300">
+                        Ghép nối Dropdown (0–20 câu • 1×)
+                      </label>
+                      <ClampedNumberInput
+                        min={0}
+                        max={20}
+                        value={dropdownMatchPartCount}
+                        onChangeValue={(clamped) => {
+                          if (
+                            clamped === 0 &&
+                            mcqPartCount === 0 &&
+                            tfQuestionCount === 0 &&
+                            shortAnswerPartCount === 0 &&
+                            multiSelectPartCount === 0
+                          ) {
+                            setDropdownMatchPartCount(1);
+                            return;
+                          }
+                          setDropdownMatchPartCount(clamped);
+                        }}
+                        className="w-full rounded-lg border border-violet-300 bg-violet-50/40 px-3 py-1.5 text-sm font-bold text-violet-900 outline-none focus:border-violet-500 focus:bg-white dark:border-violet-800 dark:bg-violet-950/30 dark:text-violet-200 dark:focus:bg-violet-950/40"
                       />
                     </div>
                   </div>
@@ -836,12 +917,20 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                       ))}
                     </div>
                     <span className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
-                      Tổng: {mcqPartCount + tfQuestionCount + shortAnswerPartCount} câu •{' '}
+                      Tổng:{' '}
+                      {mcqPartCount +
+                        tfQuestionCount +
+                        shortAnswerPartCount +
+                        multiSelectPartCount +
+                        dropdownMatchPartCount}{' '}
+                      câu •{' '}
                       {isEducationPsychCourse && tfQuestionCount > 0 && tfSubItemCount === 'auto_4_10'
-                        ? `${mcqPartCount + shortAnswerPartCount + tfQuestionCount * 4}–${mcqPartCount + shortAnswerPartCount + tfQuestionCount * 10} trọng số`
+                        ? `${mcqPartCount + shortAnswerPartCount + multiSelectPartCount + dropdownMatchPartCount + tfQuestionCount * 4}–${mcqPartCount + shortAnswerPartCount + multiSelectPartCount + dropdownMatchPartCount + tfQuestionCount * 10} trọng số`
                         : `${
                             mcqPartCount +
                             shortAnswerPartCount +
+                            multiSelectPartCount +
+                            dropdownMatchPartCount +
                             tfQuestionCount *
                               (isEducationPsychCourse && typeof tfSubItemCount === 'number'
                                 ? tfSubItemCount

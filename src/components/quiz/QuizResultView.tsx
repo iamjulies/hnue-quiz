@@ -17,8 +17,12 @@ import {
   evaluateQuestionResult,
   formatPoints,
   formatShortAnswerKey,
+  getNormalizedCorrectIndices,
+  getNormalizedMatchItems,
   getNormalizedTrueFalseAnswers,
   getTrueFalseSubLabel,
+  isDropdownMatchQuestion,
+  isMultiSelectQuestion,
   isShortAnswerQuestion,
   isTrueFalseQuestion,
   normalizeTrueFalseSelection,
@@ -63,6 +67,8 @@ interface QuizResultViewProps {
   answers: Record<string, number>;
   tfAnswers: Record<string, TrueFalseSelectionTuple>;
   shortAnswers: Record<string, string>;
+  multiSelectAnswers?: Record<string, number[]>;
+  dropdownMatchAnswers?: Record<string, Record<string, string>>;
   reportingId: string | null;
   reportReason: string;
   reportSent: Record<string, boolean>;
@@ -97,6 +103,8 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
   answers,
   tfAnswers,
   shortAnswers,
+  multiSelectAnswers = {},
+  dropdownMatchAnswers = {},
   reportingId,
   reportReason,
   reportSent,
@@ -120,8 +128,10 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
             q,
             {
               selectedIndex: answers[q.id] ?? null,
+              selectedIndices: multiSelectAnswers[q.id] ?? null,
               tfSelected: tfAnswers[q.id] ?? null,
               shortAnswerText: shortAnswers[q.id] ?? null,
+              matchAnswers: dropdownMatchAnswers[q.id] ?? null,
             },
             { isEducationPsych: isEducationPsychQuiz },
           ).isFullyCorrect,
@@ -485,16 +495,24 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
         {displayedReviewItems.map(({ q, idx }, dispIdx) => {
           const isTf = isTrueFalseQuestion(q);
           const isShort = isShortAnswerQuestion(q);
+          const isMulti = isMultiSelectQuestion(q);
+          const isDropdown = isDropdownMatchQuestion(q);
           const selectedOrig = answers[q.id];
           const tfPicked = normalizeTrueFalseSelection(tfAnswers[q.id], q.options.length);
           const tfExpected = getNormalizedTrueFalseAnswers(q);
           const shortEntered = shortAnswers[q.id] ?? '';
+          const multiPicked = multiSelectAnswers[q.id] ?? [];
+          const multiExpected = getNormalizedCorrectIndices(q);
+          const dropdownPicked = dropdownMatchAnswers[q.id] ?? {};
+          const dropdownItems = getNormalizedMatchItems(q);
           const evalRes = evaluateQuestionResult(
             q,
             {
               selectedIndex: selectedOrig ?? null,
+              selectedIndices: multiPicked,
               tfSelected: tfPicked,
               shortAnswerText: shortEntered,
+              matchAnswers: dropdownPicked,
             },
             { isEducationPsych: isEducationPsychQuiz },
           );
@@ -558,6 +576,16 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
                         Trả lời ngắn
                       </span>
                     )}
+                    {isMulti && (
+                      <span className="rounded-lg bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-700 dark:bg-amber-950/50 dark:text-amber-300">
+                        Chọn nhiều
+                      </span>
+                    )}
+                    {isDropdown && (
+                      <span className="rounded-lg bg-violet-50 px-2 py-0.5 text-[11px] font-bold text-violet-700 dark:bg-violet-950/50 dark:text-violet-300">
+                        Dropdown ({dropdownItems.length} mục)
+                      </span>
+                    )}
                     <DifficultyBadge difficulty={q.difficulty} compact />
                   </div>
                   <div className="flex items-center gap-2">
@@ -578,9 +606,17 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
                             ? shortEntered.trim()
                               ? 'Chưa đúng'
                               : 'Bỏ trống'
-                            : selectedOrig === undefined
-                              ? 'Bỏ trống'
-                              : 'Chưa đúng'}
+                            : isMulti
+                              ? multiPicked.length > 0
+                                ? 'Chưa đúng'
+                                : 'Bỏ trống'
+                              : isDropdown
+                                ? evalRes.isAnsweredAny
+                                  ? `Đúng ${evalRes.matchedSubCount}/${evalRes.totalSubCount} mục`
+                                  : 'Bỏ trống'
+                                : selectedOrig === undefined
+                                  ? 'Bỏ trống'
+                                  : 'Chưa đúng'}
                     </span>
                     {onToggleBookmarkQuestion && (() => {
                       const savedQ = Boolean(bookmarkedQuestionIds?.has(q.id));
@@ -626,7 +662,79 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
                   {q.image_url && <QuestionImageViewer src={q.image_url} className="mt-3" />}
                 </div>
 
-                {isShort ? (
+                {isDropdown ? (
+                  <div className="space-y-2">
+                    {dropdownItems.map((item, mIdx) => {
+                      const userChoice = (dropdownPicked[String(mIdx)] ?? '').trim();
+                      const itemRight = userChoice === item.answer;
+                      return (
+                        <div
+                          key={mIdx}
+                          className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3 text-sm ${
+                            itemRight
+                              ? 'border-emerald-300 bg-emerald-50/70 dark:border-emerald-800/70 dark:bg-emerald-950/30'
+                              : 'border-rose-300 bg-rose-50/60 dark:border-rose-800/70 dark:bg-rose-950/30'
+                          }`}
+                        >
+                          <div className="min-w-0 flex-1 font-medium text-slate-800 dark:text-slate-100">
+                            <MathChemRenderer content={item.label} inline />
+                          </div>
+                          <div className="flex shrink-0 flex-wrap items-center gap-1.5 text-xs font-bold">
+                            <span
+                              className={`rounded-lg px-2 py-0.5 ${
+                                itemRight
+                                  ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-200'
+                                  : 'bg-rose-100 text-rose-800 dark:bg-rose-900/60 dark:text-rose-200'
+                              }`}
+                            >
+                              Bạn chọn: {userChoice || 'Bỏ trống'}
+                            </span>
+                            {!itemRight && (
+                              <span className="rounded-lg bg-emerald-600 px-2 py-0.5 text-white">
+                                Đáp án: {item.answer}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : isMulti ? (
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {q.optionOrder.map((origIdx, dispIdx) => {
+                      const isRightOpt = multiExpected.includes(origIdx);
+                      const isPicked = multiPicked.includes(origIdx);
+                      let optCls =
+                        'border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-400';
+                      if (isRightOpt && isPicked) {
+                        optCls =
+                          'border-emerald-500 bg-emerald-50 font-semibold text-emerald-950 dark:bg-emerald-950/40 dark:text-emerald-100';
+                      } else if (isRightOpt && !isPicked) {
+                        optCls =
+                          'border-emerald-400 border-dashed bg-emerald-50/40 font-semibold text-emerald-900 dark:bg-emerald-950/20 dark:text-emerald-200';
+                      } else if (isPicked) {
+                        optCls =
+                          'border-rose-500 bg-rose-50 font-semibold text-rose-950 dark:bg-rose-950/40 dark:text-rose-100';
+                      }
+                      return (
+                        <div key={dispIdx} className={`flex items-start gap-2 rounded-xl border p-3 text-sm ${optCls}`}>
+                          <span className="mt-0.5 font-mono text-xs font-extrabold">
+                            {isPicked ? '☑' : '☐'}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <strong className="mr-1.5">{String.fromCharCode(65 + dispIdx)}.</strong>
+                            <MathChemRenderer content={q.options[origIdx]} inline />
+                            {isRightOpt && !isPicked && (
+                              <span className="ml-2 inline-block rounded bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                                Thiếu đáp án này
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : isShort ? (
                   <div className="grid gap-2 sm:grid-cols-2">
                     <div
                       className={`rounded-xl border p-3.5 text-sm ${
