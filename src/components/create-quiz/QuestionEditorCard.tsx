@@ -658,17 +658,17 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
             )}
 
             {q.image_url && (
-              <div className="relative inline-flex max-w-full items-start gap-2 rounded-xl border border-slate-200 bg-white p-2 shadow-xs dark:border-slate-700">
-                <img
+              <div className="inline-flex max-w-full flex-wrap items-start gap-2 rounded-xl border border-slate-200 bg-white p-2 shadow-xs dark:border-slate-700">
+                <QuestionImageViewer
                   src={q.image_url}
                   alt={`Ảnh minh họa câu ${qIdx + 1}`}
-                  className="max-h-40 w-auto max-w-full rounded-lg object-contain"
+                  className="mt-0"
                 />
                 <button
                   type="button"
                   onClick={() => onUpdateQuestion(qIdx, { image_url: null })}
                   title="Xóa ảnh minh họa"
-                  className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-semibold text-rose-600 transition hover:bg-rose-100 dark:border-rose-900/50 dark:bg-rose-950/60 dark:text-rose-300"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-semibold text-rose-600 transition hover:bg-rose-100 dark:border-rose-900/50 dark:bg-rose-950/60 dark:text-rose-300"
                 >
                   <Trash2 className="h-3 w-3" />
                   Xóa ảnh

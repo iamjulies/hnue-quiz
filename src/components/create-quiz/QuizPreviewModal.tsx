@@ -10,6 +10,7 @@ import {
 } from '../../lib/scoring';
 import type { DraftQuestion } from '../../types/database';
 import { MathChemRenderer } from '../MathChemRenderer';
+import { QuestionImageViewer } from '../QuestionImageViewer';
 
 interface QuizPreviewModalProps {
   open: boolean;
@@ -87,6 +88,14 @@ export const QuizPreviewModal: React.FC<QuizPreviewModalProps> = ({
             </span>
             <MathChemRenderer content={q.content || '(Chưa nhập nội dung)'} inline />
           </div>
+
+          {q.image_url && (
+            <QuestionImageViewer
+              src={q.image_url}
+              alt={`Ảnh minh họa câu ${qNum}`}
+              className="mt-2"
+            />
+          )}
 
           {isShort ? (
             <div className="rounded-xl border border-sky-200 bg-sky-50/60 px-3.5 py-2.5 text-xs dark:border-sky-800/60 dark:bg-sky-950/30">
