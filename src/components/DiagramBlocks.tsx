@@ -144,12 +144,15 @@ export const SmilesDiagramBlock: React.FC<{ smiles: string }> = ({ smiles }) => 
         };
 
         const drawer = new SmilesNs.SmiDrawer({
-          width: 360,
-          height: 220,
-          bondThickness: 1.4,
-          fontSizeLarge: 12,
-          fontSizeSmall: 8,
-          padding: 16,
+          width: 280,
+          height: 160,
+          bondLength: 22,
+          bondThickness: 1.5,
+          fontSizeLarge: 11,
+          fontSizeSmall: 7,
+          padding: 14,
+          compactDrawing: false,
+          terminalCarbons: true,
         });
 
         drawer.draw(
@@ -182,11 +185,11 @@ export const SmilesDiagramBlock: React.FC<{ smiles: string }> = ({ smiles }) => 
   }
 
   return (
-    <div className="my-3 flex flex-col items-center justify-center rounded-xl border border-slate-200 bg-white/95 p-3 shadow-xs dark:border-slate-700 dark:bg-slate-900/95">
+    <div className="my-2.5 inline-flex max-w-full items-center justify-center rounded-xl border border-slate-200 bg-white/95 px-3 py-2 shadow-xs dark:border-slate-700 dark:bg-slate-900/95">
       <svg
         ref={svgRef}
         aria-label={`Công thức cấu tạo ${cleanSmiles}`}
-        className="mx-auto max-h-56 w-auto max-w-full"
+        className="mx-auto max-h-44 w-auto max-w-full"
       />
     </div>
   );
