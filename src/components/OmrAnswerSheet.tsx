@@ -6,6 +6,7 @@ import {
   getOmrSheetStrings,
   isOmrEnglishQuiz,
   OMR_MAX_QUESTIONS,
+  type OmrDropdownShapeSpec,
 } from '../lib/omrSpec';
 import type { Quiz } from '../types/database';
 
@@ -16,7 +17,10 @@ export async function generateOmrQrDataUrl(params: {
   mcqCount?: number;
   tfCount?: number;
   shortCount?: number;
+  dropdownCount?: number;
   tfStatementCounts?: number[];
+  multiSelectQuestionNumbers?: number[];
+  dropdownSpecs?: OmrDropdownShapeSpec[];
 }): Promise<string> {
   const payload = buildOmrQrPayload(params);
   return QRCode.toDataURL(payload, {
@@ -36,7 +40,10 @@ interface OmrAnswerSheetProps {
   mcqCount?: number;
   tfCount?: number;
   shortCount?: number;
+  dropdownCount?: number;
   tfStatementCounts?: number[];
+  multiSelectQuestionNumbers?: number[];
+  dropdownSpecs?: OmrDropdownShapeSpec[];
   qrDataUrl?: string;
   schoolLabel?: string;
   breakBeforePage?: boolean;
@@ -50,7 +57,10 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
   mcqCount,
   tfCount,
   shortCount,
+  dropdownCount,
   tfStatementCounts,
+  multiSelectQuestionNumbers,
+  dropdownSpecs,
   qrDataUrl: externalQrDataUrl,
   schoolLabel,
   breakBeforePage = false,
@@ -58,18 +68,32 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
 }) => {
   const [internalQrUrl, setInternalQrUrl] = useState('');
   const tfCountsKey = (tfStatementCounts || []).join(',');
+  const msNumsKey = (multiSelectQuestionNumbers || []).join(',');
+  const ddSpecsKey = (dropdownSpecs || []).map((s) => `${s.subCount}x${s.choiceCount}`).join(',');
   const layout = useMemo(
     () =>
       computeOmrLayout(
         mcqCount !== undefined ||
           tfCount !== undefined ||
           shortCount !== undefined ||
-          tfCountsKey.length > 0
-          ? { totalQuestions, mcqCount, tfCount, shortCount, tfStatementCounts }
+          dropdownCount !== undefined ||
+          tfCountsKey.length > 0 ||
+          msNumsKey.length > 0 ||
+          ddSpecsKey.length > 0
+          ? {
+              totalQuestions,
+              mcqCount,
+              tfCount,
+              shortCount,
+              dropdownCount,
+              tfStatementCounts,
+              multiSelectQuestionNumbers,
+              dropdownSpecs,
+            }
           : totalQuestions,
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [totalQuestions, mcqCount, tfCount, shortCount, tfCountsKey],
+    [totalQuestions, mcqCount, tfCount, shortCount, dropdownCount, tfCountsKey, msNumsKey, ddSpecsKey],
   );
   const isEnglish = useMemo(() => isOmrEnglishQuiz(quiz), [quiz]);
   const t = useMemo(() => getOmrSheetStrings(isEnglish), [isEnglish]);
@@ -87,7 +111,10 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
       mcqCount: layout.mcqCount,
       tfCount: layout.tfCount,
       shortCount: layout.shortCount,
+      dropdownCount: layout.dropdownCount,
       tfStatementCounts: layout.tfStatementCounts,
+      multiSelectQuestionNumbers: layout.multiSelectQuestionNumbers,
+      dropdownSpecs: layout.dropdownSpecs,
     })
       .then((url) => {
         if (active) setInternalQrUrl(url);
@@ -106,7 +133,10 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
     layout.mcqCount,
     layout.tfCount,
     layout.shortCount,
+    layout.dropdownCount,
     layout.tfStatementCounts,
+    layout.multiSelectQuestionNumbers,
+    layout.dropdownSpecs,
   ]);
 
   const courseDisplay = quiz.course
@@ -398,7 +428,7 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
                       <g key={`q-${qSpec.questionNumber}`}>
                         <text
                           x={qSpec.numberX}
-                          y={qSpec.numberY + 8}
+                          y={qSpec.numberY + (qSpec.isMultiSelect ? 3 : 8)}
                           textAnchor="end"
                           fontSize={24}
                           fontWeight="bold"
@@ -407,6 +437,19 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
                         >
                           {`${qSpec.questionNumber}.`}
                         </text>
+                        {qSpec.isMultiSelect && (
+                          <text
+                            x={qSpec.numberX}
+                            y={qSpec.numberY + 17}
+                            textAnchor="end"
+                            fontSize={10.5}
+                            fontStyle="italic"
+                            fill="#92400e"
+                            style={timesFontStyle}
+                          >
+                            {t.multiSelectTag}
+                          </text>
+                        )}
 
                         {qSpec.bubbles.map((b) => (
                           <g key={`b-${qSpec.questionNumber}-${b.label}`}>
@@ -509,6 +552,70 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
                               strokeDasharray="6 4"
                             />
                           )}
+                        </g>
+                      );
+                    })}
+                  </>
+                ) : cluster.kind === 'dropdown_match' ? (
+                  <>
+                    {/* Part IV Dropdown Match Cluster */}
+                    {cluster.dropdownQuestions.map((ddSpec) => {
+                      const bubbleR = ddSpec.subItems[0]?.bubbles[0]?.r ?? 15;
+                      const bubbleTextFont = Math.max(13, Math.round(bubbleR * 0.92));
+                      const bubbleTextOffset = Math.round(bubbleTextFont * 0.34);
+                      return (
+                        <g key={`dd-${ddSpec.questionNumber}`}>
+                          <text
+                            x={ddSpec.headerX}
+                            y={ddSpec.headerY}
+                            textAnchor="middle"
+                            fontSize={18}
+                            fontWeight="bold"
+                            fill="#0f172a"
+                            style={timesFontStyle}
+                          >
+                            {`${t.dropdownClusterPrefix} • ${isEnglish ? 'Q' : 'Câu'} ${ddSpec.questionNumber}`}
+                          </text>
+                          {ddSpec.subItems.map((sub) => (
+                            <g key={`dd-${ddSpec.questionNumber}-sub-${sub.subIndex}`}>
+                              <text
+                                x={sub.labelX}
+                                y={sub.rowY + 6}
+                                textAnchor="end"
+                                fontSize={18}
+                                fontWeight="bold"
+                                fill="#1e293b"
+                                style={timesFontStyle}
+                              >
+                                {`${sub.label})`}
+                              </text>
+                              {sub.bubbles.map((b) => (
+                                <g
+                                  key={`dd-${ddSpec.questionNumber}-sub-${sub.subIndex}-b-${b.optionIndex}`}
+                                >
+                                  <circle
+                                    cx={b.cx}
+                                    cy={b.cy}
+                                    r={b.r}
+                                    fill="#ffffff"
+                                    stroke="#94a3b8"
+                                    strokeWidth={2.1}
+                                  />
+                                  <text
+                                    x={b.cx}
+                                    y={b.cy + bubbleTextOffset}
+                                    textAnchor="middle"
+                                    fontSize={bubbleTextFont}
+                                    fontWeight="bold"
+                                    fill="#94a3b8"
+                                    style={timesFontStyle}
+                                  >
+                                    {b.label}
+                                  </text>
+                                </g>
+                              ))}
+                            </g>
+                          ))}
                         </g>
                       );
                     })}

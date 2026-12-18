@@ -21,6 +21,7 @@ import {
   getOmrShortAnswerWarnings,
   OMR_MAX_QUESTIONS,
   OMR_MAX_SHORT_QUESTIONS,
+  OMR_MAX_DROPDOWN_QUESTIONS,
   OMR_MAX_TF_QUESTIONS,
 } from '../lib/omrSpec';
 import { invalidateCache, loadSWR } from '../lib/cache';
@@ -1135,7 +1136,7 @@ export const QuizPage: React.FC = () => {
       : baseHint;
   }, [rawQuestions, usesLinearPrintTrueFalse]);
   const rawMcqCount = useMemo(
-    () => rawQuestions.filter((q) => isMcqQuestion(q)).length,
+    () => rawQuestions.filter((q) => isMcqQuestion(q) || isMultiSelectQuestion(q)).length,
     [rawQuestions],
   );
   const rawTfCount = useMemo(
@@ -1144,6 +1145,10 @@ export const QuizPage: React.FC = () => {
   );
   const rawShortCount = useMemo(
     () => rawQuestions.filter((q) => isShortAnswerQuestion(q)).length,
+    [rawQuestions],
+  );
+  const rawDropdownCount = useMemo(
+    () => rawQuestions.filter((q) => isDropdownMatchQuestion(q)).length,
     [rawQuestions],
   );
   const printPartPoints = useMemo(
@@ -1157,6 +1162,32 @@ export const QuizPage: React.FC = () => {
   const omrMcqCount = Math.min(rawMcqCount, OMR_MAX_QUESTIONS);
   const omrTfCount = Math.min(rawTfCount, OMR_MAX_TF_QUESTIONS);
   const omrShortCount = Math.min(rawShortCount, OMR_MAX_SHORT_QUESTIONS);
+  const omrDropdownCount = Math.min(rawDropdownCount, OMR_MAX_DROPDOWN_QUESTIONS);
+  const omrMultiSelectNumbers = useMemo(() => {
+    const part1 = printOrderedQuestions
+      .filter((q) => isMcqQuestion(q) || isMultiSelectQuestion(q))
+      .slice(0, OMR_MAX_QUESTIONS);
+    const nums: number[] = [];
+    part1.forEach((q, idx) => {
+      if (isMultiSelectQuestion(q)) nums.push(idx + 1);
+    });
+    return nums;
+  }, [printOrderedQuestions]);
+  const omrDropdownSpecs = useMemo(
+    () =>
+      printOrderedQuestions
+        .filter((q) => isDropdownMatchQuestion(q))
+        .slice(0, OMR_MAX_DROPDOWN_QUESTIONS)
+        .map((q) => {
+          const items = getNormalizedMatchItems(q);
+          const { bank } = buildDropdownPrintBank(items);
+          return {
+            subCount: Math.max(2, Math.min(6, items.length || 2)),
+            choiceCount: Math.max(2, Math.min(9, bank.length || 2)),
+          };
+        }),
+    [printOrderedQuestions],
+  );
   const omrTfStatementCounts = useMemo(
     () =>
       printOrderedQuestions
@@ -1424,11 +1455,14 @@ export const QuizPage: React.FC = () => {
         const omrUrl = await generateOmrQrDataUrl({
           quizId: quiz.id,
           shareCode: quiz.share_code,
-          totalQuestions: omrMcqCount + omrTfCount + omrShortCount,
+          totalQuestions: omrMcqCount + omrTfCount + omrShortCount + omrDropdownCount,
           mcqCount: omrMcqCount,
           tfCount: omrTfCount,
           shortCount: omrShortCount,
+          dropdownCount: omrDropdownCount,
           tfStatementCounts: omrTfStatementCounts,
+          multiSelectQuestionNumbers: omrMultiSelectNumbers,
+          dropdownSpecs: omrDropdownSpecs,
         });
         setOmrQrDataUrl(omrUrl);
       } catch {
@@ -1970,11 +2004,14 @@ export const QuizPage: React.FC = () => {
         >
           <OmrAnswerSheet
             quiz={quiz}
-            totalQuestions={omrMcqCount + omrTfCount + omrShortCount}
+            totalQuestions={omrMcqCount + omrTfCount + omrShortCount + omrDropdownCount}
             mcqCount={omrMcqCount}
             tfCount={omrTfCount}
             shortCount={omrShortCount}
+            dropdownCount={omrDropdownCount}
             tfStatementCounts={omrTfStatementCounts}
+            multiSelectQuestionNumbers={omrMultiSelectNumbers}
+            dropdownSpecs={omrDropdownSpecs}
             qrDataUrl={omrQrDataUrl}
             schoolLabel={printSchoolLabel}
             breakBeforePage={!printOmrOnly}

@@ -37,9 +37,11 @@ import { printWithKatexReady, sanitizeFileTitle } from '../lib/print';
 import { normalizeVietnamese } from '../lib/vietnamese';
 import {
   getOmrShortAnswerWarnings,
+  OMR_MAX_DROPDOWN_QUESTIONS,
   OMR_MAX_QUESTIONS,
   OMR_MAX_SHORT_QUESTIONS,
   OMR_MAX_TF_QUESTIONS,
+  type OmrDropdownShapeSpec,
   type OmrMarkerQuad,
   type OmrPoint,
 } from '../lib/omrSpec';
@@ -56,17 +58,22 @@ import {
   createEmptyTrueFalseSelection,
   evaluateQuestionResult,
   formatShortAnswerKey,
+  getNormalizedCorrectIndices,
+  getNormalizedMatchItems,
   getNormalizedShortAnswers,
   getNormalizedTrueFalseAnswers,
   getTrueFalseSubLabel,
+  isDropdownMatchQuestion,
   isEducationPsychCourseContext,
   isMcqQuestion,
+  isMultiSelectQuestion,
   isShortAnswerQuestion,
   isTrueFalseQuestion,
   normalizeTrueFalseSelection,
   orderQuestionsByPartAndShuffle,
   summarizeSessionResults,
 } from '../lib/scoring';
+import { buildDropdownPrintBank } from '../lib/print';
 import type { Question, Quiz, TrueFalseSelectionTuple } from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
 import { GuestNoticeBanner } from '../components/GuestNoticeBanner';
@@ -190,7 +197,10 @@ function splitQuestionsForOmr(
   mcqCount: number;
   tfCount: number;
   shortCount: number;
+  dropdownCount: number;
   tfStatementCounts: number[];
+  multiSelectQuestionNumbers: number[];
+  dropdownSpecs: OmrDropdownShapeSpec[];
 } {
   const isEnglish = quizContext
     ? isEnglishQuizContext({
@@ -201,7 +211,7 @@ function splitQuestionsForOmr(
     : false;
   const ordered = orderQuestionsByPartAndShuffle(rawQuestions, false, { isEnglish });
   const mcq = ordered
-    .filter((q) => isMcqQuestion(q))
+    .filter((q) => isMcqQuestion(q) || isMultiSelectQuestion(q))
     .slice(0, OMR_MAX_QUESTIONS);
   const tf = ordered
     .filter((q) => isTrueFalseQuestion(q))
@@ -209,13 +219,31 @@ function splitQuestionsForOmr(
   const short = ordered
     .filter((q) => isShortAnswerQuestion(q))
     .slice(0, OMR_MAX_SHORT_QUESTIONS);
+  const dropdown = ordered
+    .filter((q) => isDropdownMatchQuestion(q))
+    .slice(0, OMR_MAX_DROPDOWN_QUESTIONS);
   const tfStatementCounts = tf.map((q) => Math.max(2, Math.min(10, q.options.length)));
+  const multiSelectQuestionNumbers: number[] = [];
+  mcq.forEach((q, idx) => {
+    if (isMultiSelectQuestion(q)) multiSelectQuestionNumbers.push(idx + 1);
+  });
+  const dropdownSpecs: OmrDropdownShapeSpec[] = dropdown.map((q) => {
+    const items = getNormalizedMatchItems(q);
+    const { bank } = buildDropdownPrintBank(items);
+    return {
+      subCount: Math.max(2, Math.min(6, items.length || 2)),
+      choiceCount: Math.max(2, Math.min(9, bank.length || 2)),
+    };
+  });
   return {
-    orderedQuestions: [...mcq, ...tf, ...short],
+    orderedQuestions: [...mcq, ...tf, ...short, ...dropdown],
     mcqCount: mcq.length,
     tfCount: tf.length,
     shortCount: short.length,
+    dropdownCount: dropdown.length,
     tfStatementCounts,
+    multiSelectQuestionNumbers,
+    dropdownSpecs,
   };
 }
 
@@ -427,6 +455,12 @@ export const OmrScanPage: React.FC = () => {
   const [shortAnswersByQuestionNumber, setShortAnswersByQuestionNumber] = useState<
     Record<number, string>
   >({});
+  const [multiAnswersByQuestionNumber, setMultiAnswersByQuestionNumber] = useState<
+    Record<number, number[]>
+  >({});
+  const [dropdownChoiceIdxByQuestionNumber, setDropdownChoiceIdxByQuestionNumber] = useState<
+    Record<number, (number | null)[]>
+  >({});
   const [resolvedAmbiguous, setResolvedAmbiguous] = useState<Record<number, boolean>>({});
   const [resolvedTfSub, setResolvedTfSub] = useState<Record<string, boolean>>({});
   const [resolvedShort, setResolvedShort] = useState<Record<number, boolean>>({});
@@ -633,9 +667,21 @@ export const OmrScanPage: React.FC = () => {
     for (const saQ of result.shortQuestions || []) {
       initialShortAnswers[saQ.questionNumber] = saQ.value;
     }
+    const initialMultiAnswers: Record<number, number[]> = {};
+    for (const q of result.questions) {
+      if (q.isMultiSelect) {
+        initialMultiAnswers[q.questionNumber] = q.selectedIndices ?? [];
+      }
+    }
+    const initialDropdownChoices: Record<number, (number | null)[]> = {};
+    for (const ddQ of result.dropdownQuestions || []) {
+      initialDropdownChoices[ddQ.questionNumber] = ddQ.subItems.map((s) => s.selectedChoiceIndex);
+    }
     setAnswersByQuestionNumber(initialAnswers);
     setTfAnswersByQuestionNumber(initialTfAnswers);
     setShortAnswersByQuestionNumber(initialShortAnswers);
+    setMultiAnswersByQuestionNumber(initialMultiAnswers);
+    setDropdownChoiceIdxByQuestionNumber(initialDropdownChoices);
     setResolvedAmbiguous({});
     setResolvedTfSub({});
     setResolvedShort({});
@@ -669,7 +715,12 @@ export const OmrScanPage: React.FC = () => {
         knownMcqCount: currentSplit ? currentSplit.mcqCount : undefined,
         knownTfCount: currentSplit ? currentSplit.tfCount : undefined,
         knownShortCount: currentSplit ? currentSplit.shortCount : undefined,
+        knownDropdownCount: currentSplit ? currentSplit.dropdownCount : undefined,
         knownTfStatementCounts: currentSplit ? currentSplit.tfStatementCounts : undefined,
+        knownMultiSelectQuestionNumbers: currentSplit
+          ? currentSplit.multiSelectQuestionNumbers
+          : undefined,
+        knownDropdownSpecs: currentSplit ? currentSplit.dropdownSpecs : undefined,
         enableLocalRefinement,
       });
 
@@ -699,10 +750,13 @@ export const OmrScanPage: React.FC = () => {
         const exactShort = exactSplit
           ? exactSplit.shortCount
           : initialScan.qrPayload.shortCount ?? initialScan.detectedShortCount;
+        const exactDropdown = exactSplit
+          ? exactSplit.dropdownCount
+          : initialScan.qrPayload.dropdownCount ?? initialScan.detectedDropdownCount;
         const exactTfCounts = exactSplit
           ? exactSplit.tfStatementCounts
           : initialScan.qrPayload.tfStatementCounts ?? initialScan.detectedTfStatementCounts;
-        const exactTotal = exactMcq + exactTf + exactShort;
+        const exactTotal = exactMcq + exactTf + exactShort + exactDropdown;
 
         const sameTfCounts =
           exactTfCounts.length === initialScan.detectedTfStatementCounts.length &&
@@ -712,6 +766,7 @@ export const OmrScanPage: React.FC = () => {
           exactMcq !== initialScan.detectedMcqCount ||
           exactTf !== initialScan.detectedTfCount ||
           exactShort !== initialScan.detectedShortCount ||
+          exactDropdown !== initialScan.detectedDropdownCount ||
           !sameTfCounts
         ) {
           const regraded = gradeOrientedOmrCanvas({
@@ -721,7 +776,10 @@ export const OmrScanPage: React.FC = () => {
             mcqCount: exactMcq,
             tfCount: exactTf,
             shortCount: exactShort,
+            dropdownCount: exactDropdown,
             tfStatementCounts: exactTfCounts,
+            multiSelectQuestionNumbers: exactSplit?.multiSelectQuestionNumbers,
+            dropdownSpecs: exactSplit?.dropdownSpecs,
             qrPayload: initialScan.qrPayload,
             rotationAppliedDeg: initialScan.rotationAppliedDeg,
             autoDetectedCorners: initialScan.autoDetectedCorners,
@@ -791,8 +849,12 @@ export const OmrScanPage: React.FC = () => {
       mcqCount: split.orderedQuestions.length > 0 ? split.mcqCount : 40,
       tfCount: split.orderedQuestions.length > 0 ? split.tfCount : 0,
       shortCount: split.orderedQuestions.length > 0 ? split.shortCount : 0,
+      dropdownCount: split.orderedQuestions.length > 0 ? split.dropdownCount : 0,
       tfStatementCounts:
         split.orderedQuestions.length > 0 ? split.tfStatementCounts : undefined,
+      multiSelectQuestionNumbers:
+        split.orderedQuestions.length > 0 ? split.multiSelectQuestionNumbers : undefined,
+      dropdownSpecs: split.orderedQuestions.length > 0 ? split.dropdownSpecs : undefined,
       qrPayload: scanResult.qrPayload,
       rotationAppliedDeg: scanResult.rotationAppliedDeg,
       autoDetectedCorners: scanResult.autoDetectedCorners,
@@ -815,12 +877,15 @@ export const OmrScanPage: React.FC = () => {
       const targetShort = split
         ? split.shortCount
         : scanResult.qrPayload?.shortCount ?? scanResult.detectedShortCount;
+      const targetDropdown = split
+        ? split.dropdownCount
+        : scanResult.qrPayload?.dropdownCount ?? scanResult.detectedDropdownCount;
       const targetTfCounts = split
         ? split.tfStatementCounts
         : scanResult.qrPayload?.tfStatementCounts ?? scanResult.detectedTfStatementCounts;
-      const hasKnownTotals = targetMcq + targetTf + targetShort > 0;
+      const hasKnownTotals = targetMcq + targetTf + targetShort + targetDropdown > 0;
       const totalCount = hasKnownTotals
-        ? targetMcq + targetTf + targetShort
+        ? targetMcq + targetTf + targetShort + targetDropdown
         : scanResult.qrPayload?.totalQuestions || scanResult.detectedLayoutQuestions || 40;
       const useLocal =
         overrideLocalRefinement !== undefined ? overrideLocalRefinement : enableLocalRefinement;
@@ -832,7 +897,10 @@ export const OmrScanPage: React.FC = () => {
           mcqCount: hasKnownTotals ? targetMcq : undefined,
           tfCount: hasKnownTotals ? targetTf : undefined,
           shortCount: hasKnownTotals ? targetShort : undefined,
+          dropdownCount: hasKnownTotals ? targetDropdown : undefined,
           tfStatementCounts: targetTf > 0 ? targetTfCounts : undefined,
+          multiSelectQuestionNumbers: split?.multiSelectQuestionNumbers,
+          dropdownSpecs: split?.dropdownSpecs,
           qrPayload: scanResult.qrPayload,
           rotationAppliedDeg: scanResult.rotationAppliedDeg,
           autoDetectedCorners:
@@ -897,10 +965,13 @@ export const OmrScanPage: React.FC = () => {
     if (showOverlayBubbles) {
       for (const q of scanResult.questions) {
         const effectiveSelected = answersByQuestionNumber[q.questionNumber];
+        const effectiveMulti = multiAnswersByQuestionNumber[q.questionNumber] ?? q.selectedIndices ?? [];
         const isAmbiguous = q.status === 'ambiguous' && !resolvedAmbiguous[q.questionNumber];
 
         q.bubbleCenters.forEach((pt, optIdx) => {
-          const isChosen = effectiveSelected === optIdx;
+          const isChosen = q.isMultiSelect
+            ? effectiveMulti.includes(optIdx)
+            : effectiveSelected === optIdx;
           const r = Math.max(6, q.bubblePixelRadius * 1.05);
 
           ctx.beginPath();
@@ -977,6 +1048,26 @@ export const OmrScanPage: React.FC = () => {
               ctx.setLineDash([4, 3]);
               ctx.stroke();
               ctx.setLineDash([]);
+            }
+          });
+        });
+      }
+      for (const ddQ of scanResult.dropdownQuestions || []) {
+        const chosenIndices = dropdownChoiceIdxByQuestionNumber[ddQ.questionNumber];
+        ddQ.subItems.forEach((sub) => {
+          const pickedIdx = chosenIndices ? chosenIndices[sub.subIndex] : sub.selectedChoiceIndex;
+          const isAmbig = sub.status === 'ambiguous';
+          sub.bubbleCenters.forEach((pt, cIdx) => {
+            const isChosen = pickedIdx === cIdx;
+            const r = Math.max(5, sub.bubblePixelRadius * 1.05);
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
+            if (isChosen) {
+              ctx.fillStyle = isAmbig ? 'rgba(245, 158, 11, 0.35)' : 'rgba(139, 92, 246, 0.32)';
+              ctx.fill();
+              ctx.strokeStyle = isAmbig ? '#d97706' : '#7c3aed';
+              ctx.lineWidth = Math.max(2, scanResult.imageWidth * 0.0022);
+              ctx.stroke();
             }
           });
         });
@@ -1148,10 +1239,29 @@ export const OmrScanPage: React.FC = () => {
     [selectedQuiz],
   );
 
+  const resolveDropdownAnswersMap = useCallback(
+    (q: Question, qNum: number): Record<string, string> => {
+      const items = getNormalizedMatchItems(q);
+      const { bank } = buildDropdownPrintBank(items);
+      const pickedIndices = dropdownChoiceIdxByQuestionNumber[qNum] ?? [];
+      const map: Record<string, string> = {};
+      items.forEach((_, idx) => {
+        const choiceIdx = pickedIndices[idx];
+        if (typeof choiceIdx === 'number' && choiceIdx >= 0 && choiceIdx < bank.length) {
+          map[String(idx)] = bank[choiceIdx];
+        }
+      });
+      return map;
+    },
+    [dropdownChoiceIdxByQuestionNumber],
+  );
+
   const gradingSummary = useMemo(() => {
     const mcqById: Record<string, number | undefined> = {};
     const tfById: Record<string, TrueFalseSelectionTuple | undefined> = {};
     const shortById: Record<string, string | undefined> = {};
+    const multiById: Record<string, number[] | undefined> = {};
+    const dropdownById: Record<string, Record<string, string> | undefined> = {};
     let wrong = 0;
     let blank = 0;
 
@@ -1177,6 +1287,18 @@ export const OmrScanPage: React.FC = () => {
         );
         if (!ev.isAnsweredAny) blank++;
         else if (!ev.isFullyCorrect) wrong++;
+      } else if (isMultiSelectQuestion(q)) {
+        const pickedIndices = multiAnswersByQuestionNumber[qNum] ?? [];
+        if (pickedIndices.length > 0) multiById[q.id] = pickedIndices;
+        const ev = evaluateQuestionResult(q, { selectedIndices: pickedIndices });
+        if (!ev.isAnsweredAny) blank++;
+        else if (!ev.isFullyCorrect) wrong++;
+      } else if (isDropdownMatchQuestion(q)) {
+        const matchMap = resolveDropdownAnswersMap(q, qNum);
+        if (Object.keys(matchMap).length > 0) dropdownById[q.id] = matchMap;
+        const ev = evaluateQuestionResult(q, { matchAnswers: matchMap });
+        if (!ev.isAnsweredAny) blank++;
+        else if (!ev.isFullyCorrect) wrong++;
       } else {
         const picked = answersByQuestionNumber[qNum] ?? null;
         if (picked !== null && picked !== undefined) mcqById[q.id] = picked;
@@ -1189,6 +1311,8 @@ export const OmrScanPage: React.FC = () => {
     const session = summarizeSessionResults(gradedQuestions, mcqById, tfById, {
       isEducationPsych: isEducationPsychQuiz,
       shortAnswers: shortById,
+      multiSelectAnswers: multiById,
+      dropdownMatchAnswers: dropdownById,
     });
     return {
       ...session,
@@ -1203,6 +1327,8 @@ export const OmrScanPage: React.FC = () => {
     answersByQuestionNumber,
     tfAnswersByQuestionNumber,
     shortAnswersByQuestionNumber,
+    multiAnswersByQuestionNumber,
+    resolveDropdownAnswersMap,
     isEducationPsychQuiz,
   ]);
 
@@ -1369,8 +1495,10 @@ export const OmrScanPage: React.FC = () => {
               attempt_id: attemptId!,
               question_id: q.id,
               selected_index: null,
+              selected_indices: null,
               tf_selected: tfSelected,
               short_answer_text: null,
+              match_answers: null,
               earned_ratio: evalRes.earnedRatio,
               is_correct: evalRes.isFullyCorrect,
             };
@@ -1386,8 +1514,40 @@ export const OmrScanPage: React.FC = () => {
               attempt_id: attemptId!,
               question_id: q.id,
               selected_index: null,
+              selected_indices: null,
               tf_selected: null,
               short_answer_text: rawText || null,
+              match_answers: null,
+              earned_ratio: evalRes.earnedRatio,
+              is_correct: evalRes.isFullyCorrect,
+            };
+          }
+          if (isMultiSelectQuestion(q)) {
+            const pickedIndices = multiAnswersByQuestionNumber[qNum] ?? [];
+            const evalRes = evaluateQuestionResult(q, { selectedIndices: pickedIndices });
+            return {
+              attempt_id: attemptId!,
+              question_id: q.id,
+              selected_index: null,
+              selected_indices: pickedIndices,
+              tf_selected: null,
+              short_answer_text: null,
+              match_answers: null,
+              earned_ratio: evalRes.earnedRatio,
+              is_correct: evalRes.isFullyCorrect,
+            };
+          }
+          if (isDropdownMatchQuestion(q)) {
+            const matchMap = resolveDropdownAnswersMap(q, qNum);
+            const evalRes = evaluateQuestionResult(q, { matchAnswers: matchMap });
+            return {
+              attempt_id: attemptId!,
+              question_id: q.id,
+              selected_index: null,
+              selected_indices: null,
+              tf_selected: null,
+              short_answer_text: null,
+              match_answers: matchMap,
               earned_ratio: evalRes.earnedRatio,
               is_correct: evalRes.isFullyCorrect,
             };
@@ -1398,8 +1558,10 @@ export const OmrScanPage: React.FC = () => {
             attempt_id: attemptId!,
             question_id: q.id,
             selected_index: selected,
+            selected_indices: null,
             tf_selected: null,
             short_answer_text: null,
+            match_answers: null,
             earned_ratio: evalRes.earnedRatio,
             is_correct: evalRes.isFullyCorrect,
           };
@@ -2813,12 +2975,18 @@ export const OmrScanPage: React.FC = () => {
                 const qNum = idx + 1;
                 const isTf = isTrueFalseQuestion(q);
                 const isShort = isShortAnswerQuestion(q);
+                const isMulti = isMultiSelectQuestion(q);
+                const isDropdown = isDropdownMatchQuestion(q);
                 const picked = answersByQuestionNumber[qNum] ?? null;
                 const tfPicked = normalizeTrueFalseSelection(
                   tfAnswersByQuestionNumber[qNum],
                   q.options.length,
                 );
                 const saPicked = (shortAnswersByQuestionNumber[qNum] ?? '').trim();
+                const multiPicked = multiAnswersByQuestionNumber[qNum] ?? [];
+                const multiExpected = isMulti ? getNormalizedCorrectIndices(q) : [];
+                const dropdownPickedMap = isDropdown ? resolveDropdownAnswersMap(q, qNum) : {};
+                const dropdownItems = isDropdown ? getNormalizedMatchItems(q) : [];
                 const evalResult = isTf
                   ? evaluateQuestionResult(
                       q,
@@ -2831,7 +2999,11 @@ export const OmrScanPage: React.FC = () => {
                         { shortAnswerText: saPicked || null },
                         { isEducationPsych: isEducationPsychQuiz },
                       )
-                    : evaluateQuestionResult(q, { selectedIndex: picked });
+                    : isMulti
+                      ? evaluateQuestionResult(q, { selectedIndices: multiPicked })
+                      : isDropdown
+                        ? evaluateQuestionResult(q, { matchAnswers: dropdownPickedMap })
+                        : evaluateQuestionResult(q, { selectedIndex: picked });
                 const isCorrect = evalResult.isFullyCorrect;
                 const isPartialTf =
                   isTf && !isCorrect && evalResult.matchedSubCount > 0;
@@ -2959,7 +3131,74 @@ export const OmrScanPage: React.FC = () => {
                         <MathChemRenderer content={q.content} />
                       </div>
 
-                      {isTf && tfExpected ? (
+                      {isDropdown ? (
+                        <div className="space-y-2">
+                          {dropdownItems.map((mItem, mIdx) => {
+                            const userChoice = (dropdownPickedMap[String(mIdx)] ?? '').trim();
+                            const itemRight = userChoice === mItem.answer;
+                            return (
+                              <div
+                                key={mIdx}
+                                className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3 text-sm ${
+                                  itemRight
+                                    ? 'border-emerald-300 bg-emerald-50/70 dark:border-emerald-800/70 dark:bg-emerald-950/30'
+                                    : 'border-rose-300 bg-rose-50/70 dark:border-rose-800/70 dark:bg-rose-950/30'
+                                }`}
+                              >
+                                <div className="min-w-0 flex-1 font-medium text-slate-800 dark:text-slate-200">
+                                  <MathChemRenderer content={mItem.label} inline />
+                                </div>
+                                <div className="flex shrink-0 items-center gap-1.5 text-xs font-bold">
+                                  <span
+                                    className={`rounded-md px-2 py-0.5 ${
+                                      itemRight
+                                        ? 'bg-emerald-600 text-white'
+                                        : 'bg-rose-600 text-white'
+                                    }`}
+                                  >
+                                    {userChoice ? `Tô: ${userChoice}` : 'Bỏ trống'}
+                                  </span>
+                                  {!itemRight && (
+                                    <span className="rounded-md bg-emerald-100 px-2 py-0.5 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-200">
+                                      Đáp án: {mItem.answer}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : isMulti ? (
+                        <div className="grid gap-2 sm:grid-cols-2">
+                          {q.options.map((opt, optIdx) => {
+                            const isRightOpt = multiExpected.includes(optIdx);
+                            const isPicked = multiPicked.includes(optIdx);
+                            let optCls =
+                              'border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-400';
+                            if (isRightOpt && isPicked) {
+                              optCls =
+                                'border-emerald-500 bg-emerald-50 font-semibold text-emerald-950 dark:bg-emerald-950/40 dark:text-emerald-100';
+                            } else if (isRightOpt && !isPicked) {
+                              optCls =
+                                'border-emerald-400 border-dashed bg-emerald-50/40 font-semibold text-emerald-900 dark:bg-emerald-950/20 dark:text-emerald-200';
+                            } else if (isPicked) {
+                              optCls =
+                                'border-rose-500 bg-rose-50 font-semibold text-rose-950 dark:bg-rose-950/40 dark:text-rose-100';
+                            }
+                            return (
+                              <div key={optIdx} className={`flex items-start gap-2 rounded-xl border p-3 text-sm ${optCls}`}>
+                                <span className="mt-0.5 font-mono text-xs font-extrabold">
+                                  {isPicked ? '☑' : '☐'}
+                                </span>
+                                <div className="min-w-0 flex-1">
+                                  <strong className="mr-1.5">{String.fromCharCode(65 + optIdx)}.</strong>
+                                  <MathChemRenderer content={opt} inline />
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : isTf && tfExpected ? (
                         <div className="space-y-2">
                           {q.options.map((opt, subIdx) => {
                             const userChoice = tfPicked[subIdx] ?? null;
@@ -3093,7 +3332,10 @@ export const OmrScanPage: React.FC = () => {
             mcqCount={omrSplit.mcqCount}
             tfCount={omrSplit.tfCount}
             shortCount={omrSplit.shortCount}
+            dropdownCount={omrSplit.dropdownCount}
             tfStatementCounts={omrSplit.tfStatementCounts}
+            multiSelectQuestionNumbers={omrSplit.multiSelectQuestionNumbers}
+            dropdownSpecs={omrSplit.dropdownSpecs}
             qrDataUrl={printQrUrl}
           />
         </div>

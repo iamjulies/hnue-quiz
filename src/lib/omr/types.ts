@@ -1,10 +1,12 @@
-import type { OmrMarkerQuad, OmrPoint, OmrQrPayload } from '../omrSpec';
+import type { OmrDropdownShapeSpec, OmrMarkerQuad, OmrPoint, OmrQrPayload } from '../omrSpec';
 
 export type OmrBubbleStatus = 'filled' | 'blank' | 'ambiguous';
 
 export interface OmrDetectedQuestion {
   questionNumber: number; // 1-based
   selectedIndex: number | null; // 0..3 or null
+  selectedIndices?: number[]; // populated when isMultiSelect is true
+  isMultiSelect?: boolean;
   status: OmrBubbleStatus;
   reason?: string;
   /** Normalized fill scores in [0, 1] for [A, B, C, D] */
@@ -62,6 +64,25 @@ export interface OmrDetectedShortQuestion {
   ];
 }
 
+export interface OmrDetectedDropdownSub {
+  subIndex: number; // 0..5
+  label: string; // 'a'..'f'
+  /** 0-based selected choice index (corresponds to 1..N on printed sheet), or null */
+  selectedChoiceIndex: number | null;
+  status: OmrBubbleStatus;
+  reason?: string;
+  scores: number[];
+  bubbleCenters: OmrPoint[];
+  bubblePixelRadius: number;
+}
+
+export interface OmrDetectedDropdownQuestion {
+  questionNumber: number; // 1-based matching printOrderedQuestions
+  subItems: OmrDetectedDropdownSub[];
+  hasAmbiguous: boolean;
+  answeredSubCount: number;
+}
+
 export interface OmrScanResult {
   imageWidth: number;
   imageHeight: number;
@@ -75,6 +96,7 @@ export interface OmrScanResult {
   detectedMcqCount: number;
   detectedTfCount: number;
   detectedShortCount: number;
+  detectedDropdownCount: number;
   detectedTfStatementCounts: number[];
   detectedClusterCount: number;
   localRefinementEnabled: boolean;
@@ -83,6 +105,7 @@ export interface OmrScanResult {
   questions: OmrDetectedQuestion[];
   tfQuestions: OmrDetectedTrueFalseQuestion[];
   shortQuestions: OmrDetectedShortQuestion[];
+  dropdownQuestions: OmrDetectedDropdownQuestion[];
   ambiguousCount: number;
   answeredCount: number;
 }
@@ -121,5 +144,7 @@ export interface CandidateLayoutSpec {
   mcqCount: number;
   tfCount: number;
   shortCount?: number;
+  dropdownCount?: number;
+  dropdownSpecs?: OmrDropdownShapeSpec[];
   tfStatementCounts?: number[];
 }
