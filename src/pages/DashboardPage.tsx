@@ -76,7 +76,8 @@ import {
   fetchUserQuizDraftSummaries,
   type QuizDraftSummary,
 } from '../lib/quizDrafts';
-import type { Attempt, Quiz } from '../types/database';
+import { moderateQuizForPublish } from '../lib/quizModeration';
+import type { Attempt, DraftQuestion, Quiz, Visibility } from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
 import { QuizDifficultyBadge } from '../components/QuizDifficultyBadge';
 import { QuizArchivedBadge } from '../components/QuizArchivedBadge';
@@ -208,6 +209,12 @@ export const DashboardPage: React.FC = () => {
   const [omrPreviewAttempt, setOmrPreviewAttempt] = useState<Attempt | null>(null);
   const [omrPreviewUrl, setOmrPreviewUrl] = useState('');
   const [loadingOmrPreview, setLoadingOmrPreview] = useState(false);
+  const [changingVisibilityQuizId, setChangingVisibilityQuizId] = useState<string | null>(null);
+  const [visibilityNotice, setVisibilityNotice] = useState<{
+    quizId: string;
+    message: string;
+    isError?: boolean;
+  } | null>(null);
   const [omrPreviewError, setOmrPreviewError] = useState('');
   const [reviewAttempt, setReviewAttempt] = useState<Attempt | null>(null);
   const [confirmDeleteAttemptId, setConfirmDeleteAttemptId] = useState<string | null>(null);
@@ -498,6 +505,119 @@ export const DashboardPage: React.FC = () => {
       );
     } finally {
       setTogglingArchiveQuizId(null);
+    }
+  };
+
+  const handleChangeQuizVisibility = async (quiz: Quiz, nextVisibility: Visibility) => {
+    if (changingVisibilityQuizId || quiz.visibility === nextVisibility) return;
+    setChangingVisibilityQuizId(quiz.id);
+    setVisibilityNotice(null);
+
+    try {
+      if (nextVisibility === 'public') {
+        const { data: qRows, error: qErr } = await supabase
+          .from('questions')
+          .select('*')
+          .eq('quiz_id', quiz.id)
+          .order('order_index', { ascending: true });
+        if (qErr) throw qErr;
+
+        const draftQuestions: DraftQuestion[] = (qRows || []).map((row) => ({
+          tempId: row.id,
+          question_type: row.question_type || 'mcq',
+          content: row.content || '',
+          passage: row.passage || '',
+          options: Array.isArray(row.options) ? row.options : [],
+          correct_index: row.correct_index ?? 0,
+          correct_indices: Array.isArray(row.correct_indices) ? row.correct_indices : undefined,
+          tf_answers: Array.isArray(row.tf_answers) ? row.tf_answers : undefined,
+          short_answers: Array.isArray(row.short_answers) ? row.short_answers : undefined,
+          match_items: Array.isArray(row.match_items) ? row.match_items : undefined,
+          explanation: row.explanation || '',
+          difficulty: row.difficulty || 'medium',
+          image_url: row.image_url ?? null,
+        }));
+
+        const modResult = moderateQuizForPublish({
+          title: quiz.title,
+          description: quiz.description || '',
+          questions: draftQuestions,
+          visibility: 'public',
+        });
+
+        if (!modResult.passed) {
+          if (quiz.visibility !== 'private') {
+            await supabase
+              .from('quizzes')
+              .update({
+                visibility: 'private',
+                is_author_featured: false,
+                updated_at: new Date().toISOString(),
+              })
+              .eq('id', quiz.id);
+            setMyQuizzes((prev) =>
+              prev.map((item) =>
+                item.id === quiz.id
+                  ? { ...item, visibility: 'private', is_author_featured: false }
+                  : item,
+              ),
+            );
+            invalidateCache('dashboard:');
+            invalidateCache('quizzes:');
+            invalidateCache('courses:');
+          }
+          const topReasons = modResult.issues
+            .slice(0, 2)
+            .map((i) => i.message)
+            .join(' • ');
+          setVisibilityNotice({
+            quizId: quiz.id,
+            isError: true,
+            message: `Chưa đủ điều kiện Công khai (giữ ở Riêng tư): ${topReasons}`,
+          });
+          return;
+        }
+      }
+
+      const nextFeatured = nextVisibility !== 'public' ? false : quiz.is_author_featured;
+      setMyQuizzes((prev) =>
+        prev.map((item) =>
+          item.id === quiz.id
+            ? { ...item, visibility: nextVisibility, is_author_featured: nextFeatured }
+            : item,
+        ),
+      );
+      const { error } = await supabase
+        .from('quizzes')
+        .update({
+          visibility: nextVisibility,
+          ...(nextVisibility !== 'public' ? { is_author_featured: false } : {}),
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', quiz.id);
+      if (error) throw error;
+      invalidateCache('dashboard:');
+      invalidateCache('quizzes:');
+      invalidateCache('courses:');
+    } catch {
+      setMyQuizzes((prev) =>
+        prev.map((item) =>
+          item.id === quiz.id
+            ? {
+                ...item,
+                visibility: quiz.visibility,
+                is_author_featured: quiz.is_author_featured,
+              }
+            : item,
+        ),
+      );
+      setVisibilityNotice({
+        quizId: quiz.id,
+        isError: true,
+        message: 'Không thể cập nhật chế độ hiển thị. Vui lòng thử lại.',
+      });
+    } finally {
+      setChangingVisibilityQuizId(null);
     }
   };
 
@@ -1694,6 +1814,10 @@ export const DashboardPage: React.FC = () => {
             onToggleArchiveQuiz={(q) => void handleToggleArchiveQuiz(q)}
             togglingFeaturedQuizId={togglingFeaturedQuizId}
             onToggleFeaturedQuiz={(q) => void handleToggleFeaturedQuiz(q)}
+            changingVisibilityQuizId={changingVisibilityQuizId}
+            onChangeQuizVisibility={(q, v) => void handleChangeQuizVisibility(q, v)}
+            visibilityNotice={visibilityNotice}
+            onDismissVisibilityNotice={() => setVisibilityNotice(null)}
           />
         )}
       </div>
