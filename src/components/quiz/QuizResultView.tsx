@@ -687,11 +687,16 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
                                   : 'bg-rose-100 text-rose-800 dark:bg-rose-900/60 dark:text-rose-200'
                               }`}
                             >
-                              Bạn chọn: {userChoice || 'Bỏ trống'}
+                              Bạn chọn:{' '}
+                              {userChoice ? (
+                                <MathChemRenderer content={userChoice} inline />
+                              ) : (
+                                'Bỏ trống'
+                              )}
                             </span>
                             {!itemRight && (
                               <span className="rounded-lg bg-emerald-600 px-2 py-0.5 text-white">
-                                Đáp án: {item.answer}
+                                Đáp án: <MathChemRenderer content={item.answer} inline />
                               </span>
                             )}
                           </div>

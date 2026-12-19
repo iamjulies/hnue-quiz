@@ -1007,7 +1007,7 @@ Deno.serve(async (req: Request) => {
               : []),
             ...(resolvedFormat.dropdownMatchCount > 0
               ? [
-                  `- QUY TẮC CÂU GHÉP DROPDOWN ("question_type": "dropdown_match", ${resolvedFormat.dropdownMatchCount} câu): Đặt "options": [] và dùng mảng "match_items" gồm 2–5 mục { "label": "...", "choices": ["...", "..."], "answer": "..." } ("answer" khớp chính xác 1 phần tử trong "choices", mỗi "choices" 3–5 lựa chọn hợp lý). Phù hợp cho cân bằng hệ số phương trình (a =, b =), phần tử ma trận, hoặc điền khái niệm.`,
+                  `- QUY TẮC CÂU GHÉP DROPDOWN ("question_type": "dropdown_match", ${resolvedFormat.dropdownMatchCount} câu): Đặt "options": [] và dùng mảng "match_items" gồm 2–5 mục { "label": "...", "choices": ["...", "..."], "answer": "..." } ("answer" khớp chính xác 1 phần tử trong "choices", mỗi "choices" 3–5 lựa chọn hợp lý). ĐƯỢC PHÉP và KHUYẾN KHÍCH viết công thức Toán ($...$) và Hóa học ($\\ce{...}$, VD: $\\ce{^{35}_{17}Cl^-}$, $e/m_e$, $a_{11}$) chuẩn LaTeX ngay trong "label", "choices" và "answer" (không viết ký tự thô kiểu 35_17Cl- hay e_0). Phù hợp cho cân bằng hệ số phương trình (a =, b =), phần tử ma trận, hoặc điền khái niệm/công thức.`,
                 ]
               : []),
           ];

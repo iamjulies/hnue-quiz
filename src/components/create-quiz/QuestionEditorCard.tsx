@@ -548,7 +548,12 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
                     <MathChemRenderer content={item.label || `Mục ${mIdx + 1}`} inline />
                   </div>
                   <span className="shrink-0 rounded-lg bg-emerald-100 px-2.5 py-0.5 text-xs font-extrabold text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
-                    ✓ {item.answer || 'Chưa chọn'}
+                    ✓{' '}
+                    {item.answer ? (
+                      <MathChemRenderer content={item.answer} inline />
+                    ) : (
+                      'Chưa chọn'
+                    )}
                   </span>
                 </div>
               ))}
@@ -876,6 +881,7 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
                           onUpdateQuestion(qIdx, { match_items: next });
                         }}
                         size="sm"
+                        renderMath
                         ariaLabel={`Đáp án đúng dòng ${mIdx + 1}`}
                         options={rowChoices.map((c) => ({ value: c, label: `✓ ${c}` }))}
                         triggerClassName="rounded-lg border border-emerald-300 bg-emerald-50/60 px-2.5 py-1.5 text-xs font-bold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"

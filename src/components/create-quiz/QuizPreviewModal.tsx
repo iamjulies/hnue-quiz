@@ -136,7 +136,12 @@ export const QuizPreviewModal: React.FC<QuizPreviewModalProps> = ({
                     <div className="shrink-0 rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1 font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200">
                       {showAnswers ? (
                         <span className="text-emerald-700 dark:text-emerald-300">
-                          ✓ {item.answer || '(chưa chọn)'}
+                          ✓{' '}
+                          {item.answer ? (
+                            <MathChemRenderer content={item.answer} inline />
+                          ) : (
+                            '(chưa chọn)'
+                          )}
                         </span>
                       ) : (
                         <span className="text-slate-400">▾ Chọn đáp án ({item.choices.length})</span>

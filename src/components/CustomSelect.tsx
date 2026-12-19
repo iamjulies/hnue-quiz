@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
+import { MathChemRenderer } from './MathChemRenderer';
 
 export interface CustomSelectOption<T extends string = string> {
   value: T;
@@ -20,6 +21,8 @@ export interface CustomSelectProps<T extends string = string> {
   disabled?: boolean;
   ariaLabel?: string;
   size?: 'sm' | 'md';
+  renderMath?: boolean;
+  renderLabel?: (opt: CustomSelectOption<T>) => React.ReactNode;
 }
 
 export function CustomSelect<T extends string = string>({
@@ -34,6 +37,8 @@ export function CustomSelect<T extends string = string>({
   disabled = false,
   ariaLabel,
   size = 'md',
+  renderMath = false,
+  renderLabel,
 }: CustomSelectProps<T>) {
   const [open, setOpen] = useState(false);
   const [openUpward, setOpenUpward] = useState(false);
@@ -159,13 +164,21 @@ export function CustomSelect<T extends string = string>({
           }
         >
           <span
-            className={`min-w-0 flex-1 truncate ${
+            className={`min-w-0 flex-1 ${
+              renderMath || renderLabel ? 'leading-snug' : 'truncate'
+            } ${
               selectedOption
                 ? ''
                 : 'text-slate-400 dark:text-slate-500 love:text-rose-400'
             }`}
           >
-            {selectedOption ? selectedOption.label : placeholder}
+            {selectedOption
+              ? renderLabel
+                ? renderLabel(selectedOption)
+                : renderMath
+                  ? <MathChemRenderer content={selectedOption.label} inline />
+                  : selectedOption.label
+              : placeholder}
           </span>
         </button>
         <ChevronDown
@@ -216,7 +229,13 @@ export function CustomSelect<T extends string = string>({
                   }`}
                 >
                   <div className="min-w-0 flex-1">
-                    <div className="truncate">{opt.label}</div>
+                    <div className={renderMath || renderLabel ? 'leading-snug break-words' : 'truncate'}>
+                      {renderLabel
+                        ? renderLabel(opt)
+                        : renderMath
+                          ? <MathChemRenderer content={opt.label} inline />
+                          : opt.label}
+                    </div>
                     {opt.description && (
                       <div className="mt-0.5 truncate text-[10px] font-normal text-slate-400 dark:text-slate-500">
                         {opt.description}

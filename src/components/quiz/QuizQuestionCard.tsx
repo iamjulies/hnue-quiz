@@ -565,7 +565,7 @@ export const QuizQuestionCard: React.FC<QuizQuestionCardProps> = ({
                     <MathChemRenderer content={item.label} inline />
                     {showInstantFeedback && !subRight && (
                       <span className="ml-2 inline-block rounded-md bg-emerald-600 px-2 py-0.5 text-[11px] font-bold text-white">
-                        Đáp án: {item.answer}
+                        Đáp án: <MathChemRenderer content={item.answer} inline />
                       </span>
                     )}
                   </div>
@@ -578,6 +578,7 @@ export const QuizQuestionCard: React.FC<QuizQuestionCardProps> = ({
                       ariaLabel={`Chọn đáp án cho ${item.label}`}
                       options={item.choices.map((c) => ({ value: c, label: c }))}
                       size="sm"
+                      renderMath
                     />
                   </div>
                 </div>
