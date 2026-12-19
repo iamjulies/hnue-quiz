@@ -25,6 +25,7 @@ import { formatProfileAffiliation } from '../lib/profile';
 import type { Profile, Quiz, StudyNote } from '../types/database';
 import { FollowListModal } from '../components/FollowListModal';
 import { UserAvatar } from '../components/UserAvatar';
+import { SocialLinksBar } from '../components/SocialLinksBar';
 import { useLeaderboardRewards } from '../lib/leaderboardRewards';
 import { EquippedBadgePill } from '../components/EquippedBadgePill';
 import { CourseArtwork } from '../components/CourseArtwork';
@@ -384,6 +385,8 @@ export const PublicProfilePage: React.FC = () => {
                   {profile.bio}
                 </p>
               )}
+
+              <SocialLinksBar links={profile.social_links} className="pt-1" />
 
               <div className="flex flex-wrap items-center gap-3 pt-1 text-xs">
                 <button

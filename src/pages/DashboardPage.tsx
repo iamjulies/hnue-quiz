@@ -91,6 +91,7 @@ import { FollowListModal } from '../components/FollowListModal';
 import { SettingsModal } from '../components/SettingsModal';
 import { StudyOverviewCards, StudyTrendAndCourses } from '../components/StudyStatsSection';
 import { UserAvatar } from '../components/UserAvatar';
+import { SocialLinksBar } from '../components/SocialLinksBar';
 import { useLeaderboardRewards } from '../lib/leaderboardRewards';
 import { DashboardHistoryTab } from '../components/dashboard/DashboardHistoryTab';
 import { DashboardMistakesTab } from '../components/dashboard/DashboardMistakesTab';
@@ -1248,6 +1249,8 @@ export const DashboardPage: React.FC = () => {
                     {profile.bio}
                   </p>
                 )}
+
+                {!isGuestMode && <SocialLinksBar links={profile?.social_links} className="pt-1" />}
 
                 {!isGuestMode && user && (
                   <div className="flex flex-wrap items-center gap-2 pt-0.5 text-xs">

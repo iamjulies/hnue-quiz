@@ -5,6 +5,7 @@ import {
   BellRing,
   BookOpen,
   CheckCheck,
+  CheckCircle2,
   Send,
   Sparkles,
   Trophy,
@@ -74,6 +75,8 @@ function renderNotificationTypeBadge(type: NotificationItem['type']) {
         <UserPlus className="h-2.5 w-2.5" />
       ) : type === 'friend_ping' ? (
         <Send className="h-2.5 w-2.5" />
+      ) : type === 'report_resolved' ? (
+        <CheckCircle2 className="h-2.5 w-2.5" />
       ) : (
         <BookOpen className="h-2.5 w-2.5" />
       )}
@@ -116,6 +119,22 @@ function renderNotificationMessage(
             </strong>
           </>
         )}
+      </>
+    );
+  }
+
+  if (item.type === 'report_resolved') {
+    const qOrder =
+      typeof item.metadata?.question_order === 'number'
+        ? ` (Câu ${item.metadata.question_order + 1})`
+        : '';
+    return (
+      <>
+        <strong className="font-bold text-slate-900 dark:text-white">{actorName}</strong> đã kiểm
+        tra và cập nhật câu hỏi{qOrder} theo góp ý của bạn trong{' '}
+        <strong className="font-semibold text-emerald-700 dark:text-emerald-300">
+          {quizTitle}
+        </strong>
       </>
     );
   }
@@ -295,6 +314,8 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
                 : 'vừa bắt đầu theo dõi bạn';
             } else if (enriched.type === 'mutual_attempt') {
               body = `vừa hoàn thành đề ${quizTitle}`;
+            } else if (enriched.type === 'report_resolved') {
+              body = `đã kiểm tra và cập nhật câu hỏi theo góp ý của bạn trong ${quizTitle}`;
             }
             showBrowserNotification({
               title: `${actorName} • HNUE Quiz`,

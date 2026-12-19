@@ -1132,7 +1132,7 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-1">
                           <span
-                            className={`truncate text-xs ${
+                            className={`truncate text-[13px] sm:text-sm ${
                               unread > 0
                                 ? 'font-black text-slate-900 dark:text-white'
                                 : 'font-bold text-slate-800 dark:text-slate-100'
@@ -1150,14 +1150,14 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                               </span>
                             )}
                             {lastMsg && (
-                              <span className="text-[10px] text-slate-400">
+                              <span className="text-[11px] sm:text-xs text-slate-400">
                                 {formatShortTime(lastMsg.created_at)}
                               </span>
                             )}
                           </div>
                         </div>
                         <p
-                          className={`truncate text-[11px] ${
+                          className={`truncate text-[11px] sm:text-xs ${
                             unread > 0
                               ? 'font-semibold text-slate-800 dark:text-slate-200'
                               : 'text-slate-500 dark:text-slate-400'
@@ -1215,11 +1215,11 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                             <Link
                               to={`/user/${activeConversation.friend.id}`}
                               onClick={() => setOpen(false)}
-                              className="block truncate text-xs font-extrabold text-slate-900 hover:text-indigo-600 hover:underline dark:text-white love:hover:text-pink-600"
+                              className="block truncate text-[13px] sm:text-sm font-extrabold text-slate-900 hover:text-indigo-600 hover:underline dark:text-white love:hover:text-pink-600"
                             >
                               {activeConversation.friend.full_name}
                             </Link>
-                            <div className="flex items-center gap-1.5 text-[10px] text-slate-400">
+                            <div className="flex items-center gap-1.5 text-[11px] sm:text-xs text-slate-400">
                               {presence ? (
                                 <span
                                   className={
@@ -1313,7 +1313,7 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                                   );
                                 }
                               }}
-                              className={`relative rounded-2xl px-3 py-2 text-xs leading-relaxed shadow-2xs ${
+                              className={`relative rounded-2xl px-3.5 py-2 text-[13px] sm:text-sm leading-relaxed shadow-2xs ${
                                 isMine
                                   ? 'rounded-br-sm bg-indigo-600 text-white love:bg-pink-500'
                                   : 'cursor-pointer rounded-bl-sm bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-100 love:bg-pink-50 love:text-rose-950'
@@ -1412,7 +1412,7 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                             )}
 
                             <div
-                              className={`flex items-center gap-1 px-1 text-[9px] text-slate-400 ${
+                              className={`flex items-center gap-1 px-1 text-[11px] sm:text-xs text-slate-400 ${
                                 isMine ? 'justify-end' : 'justify-start'
                               }`}
                             >
@@ -1660,7 +1660,7 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                           }
                         }}
                         placeholder="Nhắn tin ôn thi... (Enter gửi)"
-                        className="block max-h-28 w-full resize-none rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs leading-relaxed text-slate-900 placeholder:text-slate-400 focus:border-indigo-400 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:border-indigo-500 dark:focus:bg-slate-950 love:border-pink-200 love:bg-white love:text-rose-950 love:focus:border-pink-400 love:focus:bg-white sour:border-violet-300 sour:focus:border-violet-500 sour:focus:bg-white guts:border-purple-800/80 guts:bg-slate-950 guts:focus:bg-slate-950"
+                        className="block max-h-28 w-full resize-none rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[13px] sm:text-sm leading-relaxed text-slate-900 placeholder:text-slate-400 focus:border-indigo-400 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:border-indigo-500 dark:focus:bg-slate-950 love:border-pink-200 love:bg-white love:text-rose-950 love:focus:border-pink-400 love:focus:bg-white sour:border-violet-300 sour:focus:border-violet-500 sour:focus:bg-white guts:border-purple-800/80 guts:bg-slate-950 guts:focus:bg-slate-950"
                       />
                       {messageText.length > 280 && (
                         <span className="pointer-events-none absolute right-2 bottom-1 text-[9px] font-semibold text-slate-400">

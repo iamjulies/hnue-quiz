@@ -48,6 +48,11 @@ import { useAuth } from '../lib/auth';
 import { invalidateCache } from '../lib/cache';
 import { validateDisplayName } from '../lib/profile';
 import { supabase } from '../lib/supabase';
+import {
+  SOCIAL_PLATFORMS,
+  normalizeSocialLinksMap,
+  type SocialPlatform,
+} from '../lib/socialLinks';
 import { THEME_DEFINITIONS, useTheme } from '../lib/theme';
 import { FacultySelect } from './FacultySelect';
 import { SchoolSelect } from './SchoolSelect';
@@ -90,6 +95,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
   const [faculty, setFaculty] = useState('');
   const [studentClass, setStudentClass] = useState('');
   const [bio, setBio] = useState('');
+  const [socialInputs, setSocialInputs] = useState<Partial<Record<SocialPlatform, string>>>({});
+  const [socialLinksError, setSocialLinksError] = useState<string | null>(null);
   const [avatarUrl, setAvatarUrl] = useState('');
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [avatarError, setAvatarError] = useState<string | null>(null);
@@ -137,6 +144,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
       setFaculty(profile?.faculty || '');
       setStudentClass(profile?.student_class || '');
       setBio(profile?.bio || '');
+      setSocialInputs({
+        facebook: profile?.social_links?.facebook || '',
+        instagram: profile?.social_links?.instagram || '',
+        tiktok: profile?.social_links?.tiktok || '',
+        threads: profile?.social_links?.threads || '',
+        github: profile?.social_links?.github || '',
+        website: profile?.social_links?.website || '',
+      });
+      setSocialLinksError(null);
       setAvatarUrl(profile?.avatar_url || '');
       setAvatarError(null);
       setMessage(null);
@@ -298,9 +314,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
     setMessage(null);
     setSaveError(null);
     setFullNameError(null);
+    setSocialLinksError(null);
     setKeyVerifyError(null);
     setKeyVerifySuccess(null);
 
+    let normalizedSocialLinks: Record<string, string> = {};
     if (user) {
       const nameErr = validateDisplayName(fullName);
       if (nameErr) {
@@ -310,6 +328,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
         fullNameInputRef.current?.focus();
         return;
       }
+
+      const socialResult = normalizeSocialLinksMap(socialInputs);
+      if (socialResult.error) {
+        setSocialLinksError(socialResult.error);
+        setSaveError(socialResult.error);
+        return;
+      }
+      normalizedSocialLinks = socialResult.links as Record<string, string>;
     }
 
     setSaving(true);
@@ -343,6 +369,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
               bio: bio.trim(),
               avatar_url: avatarUrl.trim(),
               show_active_status: showActiveStatus,
+              social_links: normalizedSocialLinks,
             },
             { onConflict: 'id' },
           );
@@ -613,6 +640,41 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
                   placeholder="Mục tiêu ôn thi hoặc sở thích học tập..."
                   className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                 />
+              </div>
+
+              <div className="space-y-2 border-t border-slate-200/80 pt-3 dark:border-slate-800">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Liên kết mạng xã hội (Tùy chọn)
+                  </span>
+                  <span className="text-[11px] text-slate-400">
+                    Hỗ trợ @username hoặc https://...
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {SOCIAL_PLATFORMS.map((item) => (
+                    <div key={item.key}>
+                      <label className="mb-0.5 block text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                        {item.label}
+                      </label>
+                      <input
+                        type="text"
+                        value={socialInputs[item.key] ?? ''}
+                        onChange={(e) => {
+                          setSocialInputs((prev) => ({ ...prev, [item.key]: e.target.value }));
+                          if (socialLinksError) setSocialLinksError(null);
+                        }}
+                        placeholder={item.placeholder}
+                        className="w-full min-w-0 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                      />
+                    </div>
+                  ))}
+                </div>
+                {socialLinksError && (
+                  <p className="text-xs font-medium text-rose-600 dark:text-rose-400">
+                    {socialLinksError}
+                  </p>
+                )}
               </div>
             </div>
           )}

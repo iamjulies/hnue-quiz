@@ -18,6 +18,15 @@ export type QuizFormat =
 export type TrueFalseBooleanTuple = boolean[];
 export type TrueFalseSelectionTuple = (boolean | null)[];
 
+export interface SocialLinks {
+  facebook?: string;
+  instagram?: string;
+  tiktok?: string;
+  threads?: string;
+  github?: string;
+  website?: string;
+}
+
 export interface Profile {
   id: string;
   full_name: string;
@@ -32,6 +41,7 @@ export interface Profile {
   study_note_code?: number | null;
   last_seen_at?: string | null;
   show_active_status?: boolean;
+  social_links?: SocialLinks | null;
   created_at: string;
 }
 
@@ -210,7 +220,12 @@ export interface QuestionReport {
   reporter?: Pick<Profile, 'id' | 'full_name' | 'student_class'> | null;
 }
 
-export type NotificationType = 'mutual_attempt' | 'new_quiz' | 'new_follower' | 'friend_ping';
+export type NotificationType =
+  | 'mutual_attempt'
+  | 'new_quiz'
+  | 'new_follower'
+  | 'friend_ping'
+  | 'report_resolved';
 
 export interface NotificationMetadata {
   quiz_title?: string;
@@ -222,6 +237,7 @@ export interface NotificationMetadata {
   is_mutual?: boolean;
   msg_code?: number;
   custom_text?: string;
+  question_order?: number;
 }
 
 export interface NotificationItem {
