@@ -184,8 +184,8 @@ export const Navbar: React.FC = () => {
                   </span>
                 )}
                 {theme === 'z' && (
-                  <span className="hidden items-center gap-1 rounded-full border border-[#4d6b3c]/30 bg-[#edf1e7] px-2 py-0.5 text-[10px] font-bold text-[#3f5831] sm:inline-flex">
-                    <Leaf className="h-2.5 w-2.5 text-[#4d6b3c]" />
+                  <span className="hidden items-center gap-1 rounded-full border border-[#9d4e63]/30 bg-[#f3eaec] px-2 py-0.5 text-[10px] font-bold text-[#7a2e43] sm:inline-flex">
+                    <Leaf className="h-2.5 w-2.5 text-[#9d4e63]" />
                     <span className="font-serif italic">Z · &apos;14</span>
                   </span>
                 )}
@@ -276,7 +276,7 @@ export const Navbar: React.FC = () => {
                 ) : theme === 'girl_in_love' ? (
                   <Heart className="h-4 w-4 fill-pink-500 text-pink-500" />
                 ) : theme === 'z' ? (
-                  <Leaf className="h-4 w-4 text-[#4d6b3c]" />
+                  <Leaf className="h-4 w-4 text-[#9d4e63]" />
                 ) : theme === 'ctrl' ? (
                   <Keyboard className="h-4 w-4 text-[#16a34a]" />
                 ) : theme === 'sos' ? (
@@ -334,7 +334,7 @@ export const Navbar: React.FC = () => {
                                     : opt.id === 'girl_in_love'
                                       ? 'fill-pink-500 text-pink-500'
                                       : opt.id === 'z'
-                                        ? 'text-[#4d6b3c]'
+                                        ? 'text-[#9d4e63]'
                                         : opt.id === 'ctrl'
                                           ? 'text-[#16a34a]'
                                           : 'text-sky-400';

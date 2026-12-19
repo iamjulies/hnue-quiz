@@ -201,7 +201,7 @@ export const Footer: React.FC = () => {
             </p>
           )}
           {theme === 'z' && (
-            <p className="mb-1.5 font-serif text-[13px] italic text-[#4d6b3c]">
+            <p className="mb-1.5 font-serif text-[13px] italic text-[#9d4e63]">
               Z · &apos;14 — sweet november • cứ thong thả ôn từng chương nhé
             </p>
           )}

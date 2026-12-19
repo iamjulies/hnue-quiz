@@ -59,7 +59,7 @@ export const THEME_DEFINITIONS: ThemeDefinition[] = [
     id: 'z',
     label: 'Z',
     group: 'sza',
-    dots: ['#e9ece4', '#4d6b3c'],
+    dots: ['#ebdadd', '#9d4e63'],
     membersOnly: true,
   },
   {

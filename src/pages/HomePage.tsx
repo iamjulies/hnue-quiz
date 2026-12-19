@@ -334,7 +334,7 @@ export const HomePage: React.FC = () => {
               : isGutsTheme
                 ? 'border border-rose-500/35 bg-gradient-to-br from-[#16072b] via-[#220b3d] to-[#3b0a28] text-white shadow-[0_18px_45px_-12px_rgba(225,29,72,0.34)]'
                 : isZTheme
-                  ? 'border border-[#4d6b3c]/30 bg-gradient-to-br from-[#f3f6ef] via-[#e9ece4] to-[#dde4d5] text-[#1f2a1c] shadow-[0_14px_34px_-12px_rgba(77,107,60,0.24)]'
+                  ? 'border border-[#d8bec4] bg-gradient-to-br from-[#faf5f6] via-[#f2e6e8] to-[#ebdadd] text-[#2b1d22] shadow-[0_14px_34px_-12px_rgba(122,46,67,0.22)]'
                   : isCtrlTheme
                     ? 'border border-[#16a34a]/35 bg-gradient-to-br from-[#fbfaf4] via-[#f3f1e7] to-[#e6e9da] text-[#1c2419] shadow-[0_4px_0px_rgba(21,128,61,0.2)]'
                     : isSosTheme
@@ -388,7 +388,7 @@ export const HomePage: React.FC = () => {
                       : isSourTheme
                         ? 'border border-violet-300 bg-white/85 text-[#2e1065] shadow-xs'
                         : isZTheme
-                          ? 'border border-[#4d6b3c]/30 bg-[#f7f9f4]/90 text-[#1f2a1c] shadow-xs'
+                          ? 'border border-[#d8bec4] bg-[#faf5f6]/90 text-[#2b1d22] shadow-xs'
                           : isCtrlTheme
                             ? 'border border-[#16a34a]/35 bg-[#fbfaf4] text-[#1c2419] shadow-xs'
                             : 'bg-white/15 text-white backdrop-blur-xs'
@@ -403,7 +403,7 @@ export const HomePage: React.FC = () => {
                           : isGutsTheme
                             ? 'text-rose-300'
                             : isZTheme
-                              ? 'text-[#4d6b3c]'
+                              ? 'text-[#9d4e63]'
                               : isCtrlTheme
                                 ? 'text-[#16a34a]'
                                 : isSosTheme
@@ -435,8 +435,8 @@ export const HomePage: React.FC = () => {
                   </span>
                 )}
                 {isZTheme && (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-[#4d6b3c]/35 bg-[#f7f9f4]/90 px-2.5 py-1 font-serif text-[11px] font-bold italic text-[#3f5831]">
-                    <Leaf className="h-3 w-3 text-[#4d6b3c]" />
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[#9d4e63]/35 bg-[#faf5f6]/90 px-2.5 py-1 font-serif text-[11px] font-bold italic text-[#7a2e43]">
+                    <Leaf className="h-3 w-3 text-[#9d4e63]" />
                     Z · &apos;14
                   </span>
                 )}
@@ -492,12 +492,12 @@ export const HomePage: React.FC = () => {
               </div>
             ) : isZTheme ? (
               <div className="space-y-2">
-                <p className="font-serif text-xs italic text-[#4d6b3c] sm:text-[13px]">
+                <p className="font-serif text-xs italic text-[#9d4e63] sm:text-[13px]">
                   {zDiaryQuote}
                 </p>
-                <h1 className="font-editorial text-2xl leading-tight font-bold tracking-tight text-[#1f2a1c] sm:text-3xl lg:text-4xl">
+                <h1 className="font-editorial text-2xl leading-tight font-bold tracking-tight text-[#2b1d22] sm:text-3xl lg:text-4xl">
                   Chúc {welcomeName} giữ nhịp ôn tập thật êm hôm nay!{' '}
-                  <span className="text-[#4d6b3c]">Chọn học phần hoặc đề mới nhất</span>
+                  <span className="text-[#9d4e63]">Chọn học phần hoặc đề mới nhất</span>
                 </h1>
               </div>
             ) : isCtrlTheme ? (
@@ -541,7 +541,7 @@ export const HomePage: React.FC = () => {
                     : isGutsTheme
                       ? 'text-purple-100/90'
                       : isZTheme
-                        ? 'text-[#33412d]'
+                        ? 'text-[#443037]'
                         : isCtrlTheme
                           ? 'text-[#33402e]'
                           : isSosTheme
@@ -557,7 +557,7 @@ export const HomePage: React.FC = () => {
                     : isSourTheme
                       ? 'bg-violet-200/80 text-[#2e1065]'
                       : isZTheme
-                        ? 'bg-[#4d6b3c]/15 text-[#1f2a1c]'
+                        ? 'bg-[#9d4e63]/14 text-[#7a2e43]'
                         : isCtrlTheme
                           ? 'bg-[#16a34a]/15 text-[#1c2419]'
                           : 'bg-white/15 text-white'
@@ -583,7 +583,7 @@ export const HomePage: React.FC = () => {
                       : isSourTheme
                         ? 'border border-violet-300 shadow-xs focus:ring-2 focus:ring-violet-400'
                         : isZTheme
-                          ? 'border border-[#4d6b3c]/30 shadow-xs focus:ring-2 focus:ring-[#4d6b3c]/40'
+                          ? 'border border-[#d8bec4] shadow-xs focus:ring-2 focus:ring-[#9d4e63]/35'
                           : isCtrlTheme
                             ? 'border border-[#16a34a]/35 shadow-xs focus:ring-2 focus:ring-[#16a34a]/40'
                             : 'shadow-lg focus:ring-2 focus:ring-emerald-300'
@@ -600,7 +600,7 @@ export const HomePage: React.FC = () => {
                       : isGutsTheme
                         ? 'bg-rose-600 text-white hover:bg-rose-500'
                         : isZTheme
-                          ? 'bg-[#4d6b3c] text-white hover:bg-[#3f5831]'
+                          ? 'bg-[#9d4e63] text-white hover:bg-[#7a2e43]'
                           : isCtrlTheme
                             ? 'bg-[#16a34a] text-white hover:bg-[#15803d]'
                             : isSosTheme

@@ -731,7 +731,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
                                 : opt.id === 'girl_in_love'
                                   ? 'fill-pink-500 text-pink-500'
                                   : opt.id === 'z'
-                                    ? 'text-[#4d6b3c]'
+                                    ? 'text-[#9d4e63]'
                                     : opt.id === 'ctrl'
                                       ? 'text-[#16a34a]'
                                       : 'text-sky-400';

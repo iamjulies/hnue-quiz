@@ -1261,9 +1261,9 @@
   }
 
   .theme-z body {
-    background-color: #e9ece4;
-    background-image: linear-gradient(155deg, #eef1ea 0%, #e9ece4 50%, #e0e6da 100%);
-    color: #1f2a1c;
+    background-color: #ebdadd;
+    background-image: linear-gradient(155deg, #f2e6e8 0%, #ebdadd 52%, #e4ced3 100%);
+    color: #2b1d22;
   }
 
   .theme-z body::after {
@@ -1273,51 +1273,51 @@
     pointer-events: none;
     z-index: 0;
     background-image:
-      radial-gradient(circle at 16% 18%, rgba(77, 107, 60, 0.14), transparent 44%),
-      radial-gradient(circle at 86% 80%, rgba(124, 92, 62, 0.12), transparent 46%),
-      repeating-radial-gradient(circle at 50% 50%, rgba(31, 42, 28, 0.018) 0 1px, transparent 1px 4px);
+      radial-gradient(circle at 16% 18%, rgba(157, 78, 99, 0.14), transparent 44%),
+      radial-gradient(circle at 86% 80%, rgba(122, 46, 67, 0.11), transparent 46%),
+      repeating-radial-gradient(circle at 50% 50%, rgba(43, 29, 34, 0.02) 0 1px, transparent 1px 4px);
     animation: sza-mist-drift 22s ease-in-out infinite alternate;
   }
 
   .theme-z header,
   .theme-z footer {
-    background-color: rgba(247, 249, 244, 0.90);
-    border-color: rgba(77, 107, 60, 0.22);
+    background-color: rgba(250, 245, 246, 0.90);
+    border-color: #d8bec4;
   }
 
   .theme-z .bg-white,
   .theme-z .bg-white\/80,
   .theme-z .bg-white\/90,
   .theme-z .bg-white\/95 {
-    background-color: #f7f9f4;
+    background-color: #faf5f6;
   }
 
   .theme-z .bg-slate-50,
   .theme-z .bg-slate-50\/60,
   .theme-z .bg-slate-50\/70,
   .theme-z .bg-slate-50\/80 {
-    background-color: #edf1e7;
+    background-color: #f3eaec;
   }
 
   .theme-z .bg-slate-100 {
-    background-color: #e2e8da;
+    background-color: #eadcdf;
   }
 
   .theme-z .text-slate-900,
   .theme-z .text-slate-800 {
-    color: #1f2a1c;
+    color: #2b1d22;
   }
 
   .theme-z .text-slate-700 {
-    color: #33412d;
+    color: #443037;
   }
 
   .theme-z .text-slate-600 {
-    color: #4a5943;
+    color: #6b535b;
   }
 
   .theme-z .text-slate-500 {
-    color: #63735b;
+    color: #826971;
   }
 
   .theme-z .border-slate-200,
@@ -1325,35 +1325,35 @@
   .theme-z .border-slate-200\/80,
   .theme-z .border-slate-200\/90,
   .theme-z .border-slate-300 {
-    border-color: rgba(77, 107, 60, 0.24);
+    border-color: #d8bec4;
   }
 
   .theme-z .rounded-2xl.border,
   .theme-z .rounded-3xl.border {
-    box-shadow: 0 4px 16px -6px rgba(77, 107, 60, 0.14);
+    box-shadow: 0 4px 16px -6px rgba(122, 46, 67, 0.14);
     transition: transform 0.18s ease, box-shadow 0.2s ease, border-color 0.2s ease;
   }
 
   .theme-z .rounded-2xl.border:hover,
   .theme-z .rounded-3xl.border:hover {
-    border-color: rgba(77, 107, 60, 0.42);
-    box-shadow: 0 10px 24px -8px rgba(77, 107, 60, 0.2);
+    border-color: rgba(157, 78, 99, 0.45);
+    box-shadow: 0 10px 24px -8px rgba(122, 46, 67, 0.22);
   }
 
   .theme-z .bg-indigo-600 {
-    background-color: #4d6b3c;
-    border-color: #3f5831;
-    box-shadow: 0 4px 14px -4px rgba(77, 107, 60, 0.4);
+    background-color: #9d4e63;
+    border-color: #7a2e43;
+    box-shadow: 0 4px 14px -4px rgba(122, 46, 67, 0.38);
   }
 
   .theme-z .bg-indigo-600:hover,
   .theme-z .hover\:bg-indigo-700:hover {
-    background-color: #3f5831;
+    background-color: #7a2e43;
   }
 
   .theme-z .text-indigo-600,
   .theme-z .text-indigo-700 {
-    color: #4d6b3c;
+    color: #9d4e63;
   }
 
   .theme-z .bg-indigo-50,
@@ -1361,27 +1361,27 @@
   .theme-z .bg-indigo-50\/50,
   .theme-z .bg-indigo-50\/60,
   .theme-z .bg-indigo-50\/70 {
-    background-color: rgba(77, 107, 60, 0.12);
+    background-color: rgba(157, 78, 99, 0.11);
   }
 
   .theme-z .bg-indigo-100 {
-    background-color: rgba(77, 107, 60, 0.18);
+    background-color: rgba(157, 78, 99, 0.18);
   }
 
   .theme-z .border-indigo-500,
   .theme-z .border-indigo-600,
   .theme-z .focus\:border-indigo-500:focus {
-    border-color: #4d6b3c;
+    border-color: #9d4e63;
   }
 
   .theme-z .ring-indigo-500,
   .theme-z .ring-indigo-600 {
-    --tw-ring-color: #4d6b3c;
+    --tw-ring-color: #9d4e63;
   }
 
   .theme-z .hover\:bg-slate-100:hover,
   .theme-z .hover\:bg-slate-50:hover {
-    background-color: rgba(77, 107, 60, 0.1);
+    background-color: rgba(157, 78, 99, 0.09);
   }
 
   /* ==================== SZA ERAS: CTRL (2017) ==================== */
