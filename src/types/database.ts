@@ -41,7 +41,8 @@ export interface FriendMessage {
   id: string;
   sender_id: string;
   recipient_id: string;
-  msg_code: number;
+  msg_code: number | null;
+  custom_text?: string | null;
   quiz_id: string | null;
   reaction: FriendMessageReaction | null;
   is_read: boolean;
@@ -220,6 +221,7 @@ export interface NotificationMetadata {
   share_code?: string;
   is_mutual?: boolean;
   msg_code?: number;
+  custom_text?: string;
 }
 
 export interface NotificationItem {

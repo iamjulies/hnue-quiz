@@ -92,15 +92,27 @@ export function getPresetMessageLabel(
   return found ? found.label : `vừa gửi lời nhắn (#${code})!`;
 }
 
+export function getFriendMessageText(
+  msg: { custom_text?: string | null; msg_code?: number | null },
+  messages: PresetMessageItem[] = DEFAULT_PRESET_MESSAGES,
+): string {
+  const custom = msg.custom_text?.trim();
+  if (custom) return custom;
+  return getPresetMessageLabel(msg.msg_code, messages);
+}
+
 export async function sendFriendPing(params: {
   targetUserId: string;
-  msgCode: number;
+  msgCode?: number | null;
   quizId?: string | null;
+  customText?: string | null;
 }): Promise<void> {
+  const cleanedText = params.customText?.trim() || null;
   const { error } = await supabase.rpc('send_friend_ping', {
     p_target_user_id: params.targetUserId,
-    p_msg_code: params.msgCode,
+    p_msg_code: cleanedText ? null : (params.msgCode ?? null),
     p_quiz_id: params.quizId ?? null,
+    p_custom_text: cleanedText,
   });
   if (error) throw error;
 }

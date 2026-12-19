@@ -21,7 +21,7 @@ import {
   showBrowserNotification,
 } from '../lib/notifyAlert';
 import {
-  getPresetMessageLabel,
+  getFriendMessageText,
   usePresetMessages,
   type PresetMessageItem,
 } from '../lib/presetMessages';
@@ -99,7 +99,10 @@ function renderNotificationMessage(
   }
 
   if (item.type === 'friend_ping') {
-    const pingText = getPresetMessageLabel(item.metadata?.msg_code, presetMessages);
+    const pingText = getFriendMessageText(
+      { custom_text: item.metadata?.custom_text, msg_code: item.metadata?.msg_code },
+      presetMessages,
+    );
     return (
       <>
         <strong className="font-bold text-slate-900 dark:text-white">{actorName}</strong>:{' '}

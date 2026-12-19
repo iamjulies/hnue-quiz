@@ -22,7 +22,11 @@ import { fetchBookmarkIds } from '../lib/bookmarks';
 import { COURSES_CACHE_KEY, fetchAllCourses, filterVisibleCourses } from '../lib/courses';
 import { getCourseColor } from '../lib/courseColors';
 import { getCached, loadSWR } from '../lib/cache';
-import { getPresetMessageLabel, sendFriendPing, usePresetMessages } from '../lib/presetMessages';
+import {
+  getFriendMessageText,
+  sendFriendPing,
+  usePresetMessages,
+} from '../lib/presetMessages';
 import {
   NOTIFICATIONS_SYNCED_EVENT,
   playNotificationChime,
@@ -36,7 +40,6 @@ import type {
   Profile,
 } from '../types/database';
 import { UserAvatar } from './UserAvatar';
-import { CustomSelect } from './CustomSelect';
 import { SearchableCombobox } from './SearchableCombobox';
 
 interface FloatingFriendChatProps {
@@ -164,9 +167,11 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
   const [attachedQuizId, setAttachedQuizId] = useState<string | null>(null);
 
   // Message composer states
-  const [selectedMsgCode, setSelectedMsgCode] = useState<number>(6);
+  const [messageText, setMessageText] = useState('');
+  const [showQuickChips, setShowQuickChips] = useState(true);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState('');
+  const composerTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   // IG Notes picker state
   const [showNotePicker, setShowNotePicker] = useState(false);
@@ -260,13 +265,11 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
   }, [attachedQuizId, presetMessages]);
 
   useEffect(() => {
-    if (
-      composerPresetMessages.length > 0 &&
-      !composerPresetMessages.some((m) => m.code === selectedMsgCode)
-    ) {
-      setSelectedMsgCode(composerPresetMessages[0].code);
-    }
-  }, [composerPresetMessages, selectedMsgCode]);
+    const el = composerTextareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 112)}px`;
+  }, [messageText, open, selectedFriendId]);
 
   const fetchQuizMetaByIds = useCallback(async (ids: string[]) => {
     const unique = Array.from(new Set(ids.filter(Boolean)));
@@ -368,7 +371,7 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
 
               if (!isViewingThisThread) {
                 playNotificationChime();
-                const msgText = getPresetMessageLabel(row.msg_code, presetMessagesRef.current);
+                const msgText = getFriendMessageText(row, presetMessagesRef.current);
 
                 void (async () => {
                   let sender = friendsRef.current.find((f) => f.id === row.sender_id);
@@ -732,17 +735,31 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
     setActiveReactionMsgId(null);
   };
 
-  const handleSend = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitMessage = async () => {
+    const trimmed = messageText.trim();
     if (!selectedFriendId || sending) return;
+    if (!trimmed && !attachedQuizId) return;
+    if (trimmed.length > 400) {
+      setSendError('Tin nhắn tối đa 400 ký tự.');
+      return;
+    }
     setSendError('');
     setSending(true);
     try {
+      const matchedPreset = trimmed
+        ? presetMessages.find((m) => m.label === trimmed)
+        : undefined;
       await sendFriendPing({
         targetUserId: selectedFriendId,
-        msgCode: selectedMsgCode,
+        msgCode: matchedPreset
+          ? matchedPreset.code
+          : !trimmed && attachedQuizId
+            ? (composerPresetMessages[0]?.code ?? 2)
+            : null,
+        customText: matchedPreset ? null : trimmed || null,
         quizId: attachedQuizId,
       });
+      setMessageText('');
       setAttachedQuizId(null);
       setShowQuizPicker(false);
       // Fallback refresh in case Realtime lags
@@ -752,6 +769,11 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
     } finally {
       setSending(false);
     }
+  };
+
+  const handleSend = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await submitMessage();
   };
 
   const handleReact = async (msg: FriendMessage, emoji: FriendMessageReaction) => {
@@ -1069,8 +1091,8 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                 filteredConversations.map(({ friend, lastMsg, unread, streak }) => {
                   const isActive = friend.id === selectedFriendId;
                   const lastText = lastMsg
-                    ? `${lastMsg.sender_id === user.id ? 'Bạn: ' : ''}${getPresetMessageLabel(
-                        lastMsg.msg_code,
+                    ? `${lastMsg.sender_id === user.id ? 'Bạn: ' : ''}${getFriendMessageText(
+                        lastMsg,
                         presetMessages,
                       )}`
                     : 'Chưa có tin nhắn • Bắt đầu ngay';
@@ -1244,13 +1266,13 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                         Bắt đầu cuộc trò chuyện với {activeConversation.friend.full_name}
                       </p>
                       <p className="mt-1 text-[11px] text-slate-400">
-                        Chọn mẫu câu bên dưới hoặc đính kèm bộ đề để rủ bạn cùng ôn thi!
+                        Nhập tin nhắn, chọn gợi ý nhanh hoặc đính kèm bộ đề để rủ bạn cùng ôn thi!
                       </p>
                     </div>
                   ) : (
                     activeConversation.thread.map((msg) => {
                       const isMine = msg.sender_id === user.id;
-                      const msgText = getPresetMessageLabel(msg.msg_code, presetMessages);
+                      const msgText = getFriendMessageText(msg, presetMessages);
                       const quizMeta = msg.quiz_id ? quizMetaMap[msg.quiz_id] : null;
                       const course = quizMeta?.course_id
                         ? courseById.get(quizMeta.course_id) ?? null
@@ -1295,7 +1317,7 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                                   : 'cursor-pointer rounded-bl-sm bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-100 love:bg-pink-50 love:text-rose-950'
                               }`}
                             >
-                              <p>{msgText}</p>
+                              <p className="whitespace-pre-wrap break-words">{msgText}</p>
 
                               {/* Mini Quiz Card */}
                               {msg.quiz_id && (
@@ -1568,14 +1590,39 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                     </p>
                   )}
 
-                  <form onSubmit={handleSend} className="flex items-center gap-1.5">
+                  {showQuickChips && composerPresetMessages.length > 0 && (
+                    <div className="mb-2 flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                      {composerPresetMessages.map((m) => {
+                        const active = messageText.trim() === m.label;
+                        return (
+                          <button
+                            key={m.code}
+                            type="button"
+                            onClick={() => {
+                              setMessageText(m.label);
+                              composerTextareaRef.current?.focus();
+                            }}
+                            className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
+                              active
+                                ? 'border-indigo-500 bg-indigo-50 font-bold text-indigo-800 dark:border-indigo-500 dark:bg-indigo-950/60 dark:text-indigo-200 love:border-pink-400 love:bg-pink-50 love:text-pink-800 sour:border-violet-500 sour:bg-violet-50 sour:text-violet-800'
+                                : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-700/80 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 love:border-pink-200/80 love:bg-pink-50/50 love:text-rose-900'
+                            }`}
+                          >
+                            {m.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  <form onSubmit={handleSend} className="flex items-end gap-1.5">
                     <button
                       type="button"
                       onClick={() => setShowQuizPicker((v) => !v)}
                       title="Đính kèm bộ đề"
                       className={`inline-flex h-9 shrink-0 items-center gap-1 rounded-xl border px-2.5 text-[11px] font-bold transition ${
                         attachedQuizId || showQuizPicker
-                          ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:border-indigo-400 dark:bg-indigo-950/60 dark:text-indigo-200 love:border-pink-400 love:bg-pink-50 love:text-pink-700'
+                          ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:border-indigo-400 dark:bg-indigo-950/60 dark:text-indigo-200 love:border-pink-400 love:bg-pink-50 love:text-pink-700 sour:border-violet-500 sour:bg-violet-50 sour:text-violet-700'
                           : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
                       }`}
                     >
@@ -1583,25 +1630,48 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                       <span className="hidden sm:inline">Đề</span>
                     </button>
 
-                    <div className="min-w-0 flex-1">
-                      <CustomSelect
-                        value={String(selectedMsgCode)}
-                        onChange={(val) => setSelectedMsgCode(Number(val))}
-                        size="sm"
-                        ariaLabel="Chọn câu nhắn nhanh"
-                        options={composerPresetMessages.map((m) => ({
-                          value: String(m.code),
-                          label: m.label,
-                        }))}
-                        triggerClassName="rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-medium text-slate-800 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 love:border-pink-200 love:bg-white love:text-rose-950"
+                    <button
+                      type="button"
+                      onClick={() => setShowQuickChips((v) => !v)}
+                      title={showQuickChips ? 'Ẩn gợi ý nhanh' : 'Hiện gợi ý nhanh'}
+                      className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition ${
+                        showQuickChips
+                          ? 'border-indigo-400 bg-indigo-50 text-indigo-600 dark:border-indigo-500 dark:bg-indigo-950/60 dark:text-indigo-300 love:border-pink-400 love:bg-pink-50 love:text-pink-600 sour:border-violet-500 sour:bg-violet-50 sour:text-violet-700'
+                          : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400'
+                      }`}
+                      aria-label="Gợi ý nhanh"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" />
+                    </button>
+
+                    <div className="relative min-w-0 flex-1">
+                      <textarea
+                        ref={composerTextareaRef}
+                        rows={1}
+                        maxLength={400}
+                        value={messageText}
+                        onChange={(e) => setMessageText(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && !e.shiftKey) {
+                            e.preventDefault();
+                            void submitMessage();
+                          }
+                        }}
+                        placeholder="Nhắn tin ôn thi... (Enter gửi)"
+                        className="block max-h-28 w-full resize-none rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs leading-relaxed text-slate-900 placeholder:text-slate-400 focus:border-indigo-400 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:border-indigo-500 dark:focus:bg-slate-950 love:border-pink-200 love:bg-white love:text-rose-950 love:focus:border-pink-400 love:focus:bg-white sour:border-violet-300 sour:focus:border-violet-500 sour:focus:bg-white guts:border-purple-800/80 guts:bg-slate-950 guts:focus:bg-slate-950"
                       />
+                      {messageText.length > 280 && (
+                        <span className="pointer-events-none absolute right-2 bottom-1 text-[9px] font-semibold text-slate-400">
+                          {messageText.length}/400
+                        </span>
+                      )}
                     </div>
 
                     <button
                       type="submit"
-                      disabled={sending}
+                      disabled={sending || (!messageText.trim() && !attachedQuizId)}
                       aria-label="Gửi"
-                      className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-xs transition hover:bg-indigo-700 disabled:opacity-50 love:bg-pink-500 love:hover:bg-pink-600"
+                      className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-xs transition hover:bg-indigo-700 disabled:opacity-50 love:bg-pink-500 love:hover:bg-pink-600 sour:bg-violet-600 sour:hover:bg-violet-700"
                     >
                       {sending ? (
                         <Loader2 className="h-4 w-4 animate-spin" />
