@@ -484,6 +484,32 @@
     box-shadow: none !important;
   }
 
+  .mermaid-diagram-box {
+    background: #ffffff !important;
+    background-color: #ffffff !important;
+    border-color: #cbd5e1 !important;
+    color: #0f172a !important;
+    box-shadow: none !important;
+  }
+
+  .mermaid-diagram-box svg {
+    --_mb: #f8fafc !important;
+    --_nb: #475569 !important;
+    --_pb: #475569 !important;
+    --_nt: #0f172a !important;
+    --_l: #334155 !important;
+    --_ah: #334155 !important;
+    --_ds: none !important;
+    color: #0f172a !important;
+  }
+
+  .mermaid-diagram-box svg foreignObject,
+  .mermaid-diagram-box svg foreignObject *,
+  .mermaid-diagram-box svg text,
+  .mermaid-diagram-box svg tspan {
+    color: #0f172a !important;
+  }
+
   .smiles-diagram-box svg [stroke="#ffffff"],
   .smiles-diagram-box svg [stroke="#fff"],
   .smiles-diagram-box svg [stroke="#f8fafc"],

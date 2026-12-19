@@ -325,7 +325,7 @@ export const MermaidDiagramBlock: React.FC<{ code: string }> = ({ code }) => {
   }
 
   return (
-    <div className="my-3 overflow-x-auto rounded-xl border border-slate-200 bg-white p-3 text-slate-900 shadow-xs dark:border-slate-700 dark:bg-slate-900/95 dark:text-slate-100 print:border-slate-300 print:bg-white print:text-slate-900 print:shadow-none">
+    <div className="mermaid-diagram-box my-3 overflow-x-auto rounded-xl border border-slate-200 bg-white p-3 text-slate-900 shadow-xs dark:border-slate-700 dark:bg-slate-900/95 dark:text-slate-100 print:border-slate-300 print:bg-white print:text-slate-900 print:shadow-none">
       {svgMarkup ? (
         <div dangerouslySetInnerHTML={{ __html: svgMarkup }} />
       ) : (
