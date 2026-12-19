@@ -94,6 +94,10 @@ export function isOliviaEraTheme(theme: Theme): boolean {
   return OLIVIA_ERA_THEMES.has(theme);
 }
 
+export function isDarkTheme(theme: Theme): boolean {
+  return theme === 'dark' || theme === 'guts' || theme === 'sos';
+}
+
 function isValidTheme(value: string | null): value is Theme {
   return Boolean(value && THEME_DEFINITIONS.some((item) => item.id === value));
 }

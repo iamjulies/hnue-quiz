@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { useTheme } from '../lib/theme';
+import { isDarkTheme, useTheme } from '../lib/theme';
 
 const ALLOWED_SVG_TAGS = new Set([
   'svg',
@@ -66,6 +66,19 @@ export function sanitizeSvgMarkup(rawSvg: string): string | null {
 
         if (name === 'style' && /expression\s*\(/i.test(val)) {
           el.removeAttribute(attr.name);
+          continue;
+        }
+
+        if (name === 'stroke' || name === 'fill') {
+          const normalizedColor = val.toLowerCase().replace(/\s+/g, '');
+          if (
+            normalizedColor === '#000' ||
+            normalizedColor === '#000000' ||
+            normalizedColor === 'black' ||
+            normalizedColor === 'rgb(0,0,0)'
+          ) {
+            el.setAttribute(attr.name, 'currentColor');
+          }
         }
       }
     };
@@ -111,7 +124,7 @@ export const SanitizedSvgBlock: React.FC<{ svg: string }> = ({ svg }) => {
 
 export const SmilesDiagramBlock: React.FC<{ smiles: string }> = ({ smiles }) => {
   const { theme } = useTheme();
-  const isDark = theme === 'dark' || theme === 'guts';
+  const isDark = isDarkTheme(theme);
   const [isPrinting, setIsPrinting] = useState(false);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [failed, setFailed] = useState(false);
@@ -219,7 +232,7 @@ let mermaidRenderSeq = 0;
 
 export const MermaidDiagramBlock: React.FC<{ code: string }> = ({ code }) => {
   const { theme } = useTheme();
-  const isDark = theme === 'dark' || theme === 'guts';
+  const isDark = isDarkTheme(theme);
   const [isPrinting, setIsPrinting] = useState(false);
   const [svgMarkup, setSvgMarkup] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
@@ -253,10 +266,22 @@ export const MermaidDiagramBlock: React.FC<{ code: string }> = ({ code }) => {
       .then(async (mod) => {
         if (cancelled) return;
         const mermaid = mod.default;
+        const useDarkMermaid = isDark && !isPrinting;
         mermaid.initialize({
           startOnLoad: false,
           securityLevel: 'strict',
-          theme: isDark && !isPrinting ? 'dark' : 'default',
+          theme: useDarkMermaid ? 'dark' : 'default',
+          ...(useDarkMermaid
+            ? {
+                themeVariables: {
+                  primaryColor: '#1e293b',
+                  primaryTextColor: '#f8fafc',
+                  primaryBorderColor: '#60a5fa',
+                  lineColor: '#94a3b8',
+                  textColor: '#f8fafc',
+                },
+              }
+            : {}),
         });
         mermaidRenderSeq += 1;
         const renderId = `hnue_mmd_${uid}_${mermaidRenderSeq}`;
