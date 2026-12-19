@@ -200,6 +200,21 @@ export const Footer: React.FC = () => {
               pink moon • midnight study session — hanging upside down on a swing
             </p>
           )}
+          {theme === 'z' && (
+            <p className="mb-1.5 font-serif text-[13px] italic text-[#4d6b3c]">
+              Z · &apos;14 — sweet november • cứ thong thả ôn từng chương nhé
+            </p>
+          )}
+          {theme === 'ctrl' && (
+            <p className="mb-1.5 font-mono text-[12px] text-[#15803d]">
+              Ctrl — 20 something • take control of your finals
+            </p>
+          )}
+          {theme === 'sos' && (
+            <p className="mb-1.5 font-mono text-[12px] text-sky-300/90">
+              ... --- ... • vượt sóng đề thi cùng HNUE Quiz
+            </p>
+          )}
           Copyright © 2026 HNUE Quiz • Phát triển bởi @iamjulies. All rights reserved. • build.{__BUILD_NUMBER__}
         </div>
       </div>

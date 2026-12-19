@@ -8,7 +8,9 @@ import {
   ExternalLink,
   Flame,
   Heart,
+  Keyboard,
   KeyRound,
+  Leaf,
   Loader2,
   Lock,
   LogOut,
@@ -24,6 +26,7 @@ import {
   Upload,
   User,
   Volume2,
+  Waves,
   X,
   ZoomIn,
 } from 'lucide-react';
@@ -689,6 +692,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
                 [
                   { key: 'standard' as const, heading: 'Cơ bản', cols: 'grid-cols-2' },
                   { key: 'olivia' as const, heading: 'Olivia Eras', cols: 'grid-cols-1 sm:grid-cols-3' },
+                  { key: 'sza' as const, heading: 'SZA Eras', cols: 'grid-cols-1 sm:grid-cols-3' },
                 ]
               ).map((section) => (
                 <div key={section.key} className="space-y-1.5">
@@ -708,7 +712,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
                               ? Sparkles
                               : opt.id === 'guts'
                                 ? Flame
-                                : Heart;
+                                : opt.id === 'girl_in_love'
+                                  ? Heart
+                                  : opt.id === 'z'
+                                    ? Leaf
+                                    : opt.id === 'ctrl'
+                                      ? Keyboard
+                                      : Waves;
                       const iconCls =
                         opt.id === 'light'
                           ? 'text-amber-500'
@@ -718,7 +728,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
                               ? 'text-violet-600 dark:text-violet-400'
                               : opt.id === 'guts'
                                 ? 'text-rose-500'
-                                : 'fill-pink-500 text-pink-500';
+                                : opt.id === 'girl_in_love'
+                                  ? 'fill-pink-500 text-pink-500'
+                                  : opt.id === 'z'
+                                    ? 'text-[#4d6b3c]'
+                                    : opt.id === 'ctrl'
+                                      ? 'text-[#16a34a]'
+                                      : 'text-sky-400';
                       return (
                         <button
                           key={opt.id}
@@ -766,7 +782,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
             </div>
             {loveLockHint && !user && (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-pink-200 bg-pink-50/80 px-3 py-2 text-xs text-pink-900 dark:border-pink-900/60 dark:bg-pink-950/40 dark:text-pink-200">
-                <span>Đăng nhập để mở khóa bộ sưu tập giao diện <strong>Olivia Eras</strong> ✨</span>
+                <span>Đăng nhập để mở khóa bộ sưu tập giao diện <strong>Olivia &amp; SZA Eras</strong> ✨</span>
                 <Link
                   to="/login"
                   onClick={onClose}

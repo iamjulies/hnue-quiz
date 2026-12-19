@@ -1,22 +1,20 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { useAuth } from './auth';
 
-export type Theme = 'light' | 'dark' | 'sour' | 'guts' | 'girl_in_love';
-
-export const OLIVIA_ERA_THEMES: ReadonlySet<Theme> = new Set<Theme>([
-  'sour',
-  'guts',
-  'girl_in_love',
-]);
-
-export function isOliviaEraTheme(theme: Theme): boolean {
-  return OLIVIA_ERA_THEMES.has(theme);
-}
+export type Theme =
+  | 'light'
+  | 'dark'
+  | 'sour'
+  | 'guts'
+  | 'girl_in_love'
+  | 'z'
+  | 'ctrl'
+  | 'sos';
 
 export interface ThemeDefinition {
   id: Theme;
   label: string;
-  group: 'standard' | 'olivia';
+  group: 'standard' | 'olivia' | 'sza';
   dots: [string, string];
   membersOnly: boolean;
 }
@@ -57,7 +55,48 @@ export const THEME_DEFINITIONS: ThemeDefinition[] = [
     dots: ['#ec4899', '#38bdf8'],
     membersOnly: true,
   },
+  {
+    id: 'z',
+    label: 'Z',
+    group: 'sza',
+    dots: ['#e9ece4', '#4d6b3c'],
+    membersOnly: true,
+  },
+  {
+    id: 'ctrl',
+    label: 'Ctrl',
+    group: 'sza',
+    dots: ['#f3f1e7', '#16a34a'],
+    membersOnly: true,
+  },
+  {
+    id: 'sos',
+    label: 'SOS',
+    group: 'sza',
+    dots: ['#061121', '#38bdf8'],
+    membersOnly: true,
+  },
 ];
+
+const MEMBERS_ONLY_THEMES: ReadonlySet<Theme> = new Set<Theme>(
+  THEME_DEFINITIONS.filter((item) => item.membersOnly).map((item) => item.id),
+);
+
+export const OLIVIA_ERA_THEMES: ReadonlySet<Theme> = new Set<Theme>(
+  THEME_DEFINITIONS.filter((item) => item.group === 'olivia').map((item) => item.id),
+);
+
+export function isMembersOnlyTheme(theme: Theme): boolean {
+  return MEMBERS_ONLY_THEMES.has(theme);
+}
+
+export function isOliviaEraTheme(theme: Theme): boolean {
+  return OLIVIA_ERA_THEMES.has(theme);
+}
+
+function isValidTheme(value: string | null): value is Theme {
+  return Boolean(value && THEME_DEFINITIONS.some((item) => item.id === value));
+}
 
 interface ThemeContextValue {
   theme: Theme;
@@ -75,21 +114,15 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setThemeState] = useState<Theme>(() => {
     if (typeof window === 'undefined') return 'light';
     const saved = localStorage.getItem(STORAGE_KEY);
-    if (
-      saved === 'dark' ||
-      saved === 'light' ||
-      saved === 'sour' ||
-      saved === 'guts' ||
-      saved === 'girl_in_love'
-    ) {
+    if (isValidTheme(saved)) {
       return saved;
     }
     return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   });
 
-  // Lock Olivia Eras exclusively to signed-in users once auth settles
+  // Lock member-only Era themes exclusively to signed-in users once auth settles
   useEffect(() => {
-    if (!authLoading && !user && isOliviaEraTheme(theme)) {
+    if (!authLoading && !user && isMembersOnlyTheme(theme)) {
       setThemeState('light');
     }
   }, [authLoading, user, theme]);
@@ -99,20 +132,35 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const root = document.documentElement;
     const effectiveTheme: Theme =
-      isOliviaEraTheme(theme) && !authLoading && !user ? 'light' : theme;
+      isMembersOnlyTheme(theme) && !authLoading && !user ? 'light' : theme;
 
     const prevTheme = prevEffectiveThemeRef.current;
     prevEffectiveThemeRef.current = effectiveTheme;
 
-    root.classList.remove('dark', 'theme-love', 'theme-love-entering', 'theme-sour', 'theme-guts');
+    root.classList.remove(
+      'dark',
+      'theme-love',
+      'theme-love-entering',
+      'theme-sour',
+      'theme-guts',
+      'theme-z',
+      'theme-ctrl',
+      'theme-sos',
+    );
     let washTimer: number | undefined;
 
     if (effectiveTheme === 'dark') {
       root.classList.add('dark');
     } else if (effectiveTheme === 'guts') {
       root.classList.add('dark', 'theme-guts');
+    } else if (effectiveTheme === 'sos') {
+      root.classList.add('dark', 'theme-sos');
     } else if (effectiveTheme === 'sour') {
       root.classList.add('theme-sour');
+    } else if (effectiveTheme === 'z') {
+      root.classList.add('theme-z');
+    } else if (effectiveTheme === 'ctrl') {
+      root.classList.add('theme-ctrl');
     } else if (effectiveTheme === 'girl_in_love') {
       root.classList.add('theme-love');
       if (prevTheme !== null && prevTheme !== 'girl_in_love') {
@@ -129,7 +177,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   }, [theme, user, authLoading]);
 
   const setTheme = (next: Theme): boolean => {
-    if (isOliviaEraTheme(next) && !user) {
+    if (isMembersOnlyTheme(next) && !user) {
       return false;
     }
     setThemeState(next);
@@ -141,11 +189,18 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       if (!user) {
         return prev === 'dark' ? 'light' : 'dark';
       }
-      if (prev === 'light') return 'dark';
-      if (prev === 'dark') return 'sour';
-      if (prev === 'sour') return 'guts';
-      if (prev === 'guts') return 'girl_in_love';
-      return 'light';
+      const order: Theme[] = [
+        'light',
+        'dark',
+        'sour',
+        'guts',
+        'girl_in_love',
+        'z',
+        'ctrl',
+        'sos',
+      ];
+      const idx = order.indexOf(prev);
+      return order[(idx + 1) % order.length];
     });
 
   return (

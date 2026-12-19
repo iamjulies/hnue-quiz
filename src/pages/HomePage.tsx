@@ -8,6 +8,8 @@ import {
   Clock,
   Flame,
   Heart,
+  Keyboard,
+  Leaf,
   Moon,
   PlayCircle,
   Printer,
@@ -19,6 +21,7 @@ import {
   Sunrise,
   Trophy,
   Wand2,
+  Waves,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
@@ -65,7 +68,10 @@ export const HomePage: React.FC = () => {
   const isLoveTheme = theme === 'girl_in_love';
   const isSourTheme = theme === 'sour';
   const isGutsTheme = theme === 'guts';
-  const isLightEraHero = isLoveTheme || isSourTheme;
+  const isZTheme = theme === 'z';
+  const isCtrlTheme = theme === 'ctrl';
+  const isSosTheme = theme === 'sos';
+  const isLightEraHero = isLoveTheme || isSourTheme || isZTheme || isCtrlTheme;
   const eraQuoteIndex = useMemo(() => Math.floor(Date.now() / 60_000) % 2, []);
   const sourDiaryQuote =
     eraQuoteIndex === 0
@@ -75,6 +81,18 @@ export const HomePage: React.FC = () => {
     eraQuoteIndex === 0
       ? 'you only come out at night • cú đêm hệ GUTS'
       : 'bad idea right? — đi ngủ khi chưa làm xong đề!';
+  const zDiaryQuote =
+    eraQuoteIndex === 0
+      ? 'sweet november • cứ thong thả ôn từng chương'
+      : 'babylon mist • tập trung và giữ nhịp riêng';
+  const ctrlDiaryQuote =
+    eraQuoteIndex === 0
+      ? '20 something • take control of your finals'
+      : 'ctrl + s kiến thức • giữ vững phong độ nhé';
+  const sosDiaryQuote =
+    eraQuoteIndex === 0
+      ? '... --- ... • vượt sóng đề thi cùng HNUE Quiz'
+      : 'kill bill mode • chinh phục mọi câu hỏi khó';
   const progressCacheKey = getUserQuizProgressCacheKey(user?.id);
   const initialCoursesCache = getCached<Course[]>(COURSES_CACHE_KEY);
   const initialCountsCache = getCached<CourseMaterialCountsMap>(COURSE_MATERIAL_COUNTS_CACHE_KEY);
@@ -315,7 +333,13 @@ export const HomePage: React.FC = () => {
               ? 'border-2 border-violet-700/65 bg-gradient-to-br from-violet-100 via-purple-100 to-fuchsia-100 text-[#2e1065] shadow-[4px_4px_0px_rgba(124,58,237,0.28)]'
               : isGutsTheme
                 ? 'border border-rose-500/35 bg-gradient-to-br from-[#16072b] via-[#220b3d] to-[#3b0a28] text-white shadow-[0_18px_45px_-12px_rgba(225,29,72,0.34)]'
-                : 'border-slate-200/80 bg-gradient-to-br from-indigo-600 via-blue-700 to-emerald-600 text-white dark:border-slate-800'
+                : isZTheme
+                  ? 'border border-[#4d6b3c]/30 bg-gradient-to-br from-[#f3f6ef] via-[#e9ece4] to-[#dde4d5] text-[#1f2a1c] shadow-[0_14px_34px_-12px_rgba(77,107,60,0.24)]'
+                  : isCtrlTheme
+                    ? 'border border-[#16a34a]/35 bg-gradient-to-br from-[#fbfaf4] via-[#f3f1e7] to-[#e6e9da] text-[#1c2419] shadow-[0_4px_0px_rgba(21,128,61,0.2)]'
+                    : isSosTheme
+                      ? 'border border-sky-400/30 bg-gradient-to-br from-[#061121] via-[#0b1f3b] to-[#0e2d52] text-[#e2f1ff] shadow-[0_18px_45px_-12px_rgba(56,189,248,0.28)]'
+                      : 'border-slate-200/80 bg-gradient-to-br from-indigo-600 via-blue-700 to-emerald-600 text-white dark:border-slate-800'
         }`}
       >
         {isLoveTheme ? (
@@ -363,7 +387,11 @@ export const HomePage: React.FC = () => {
                       ? 'border border-pink-200 bg-white/85 text-[#3b1d36] shadow-xs'
                       : isSourTheme
                         ? 'border border-violet-300 bg-white/85 text-[#2e1065] shadow-xs'
-                        : 'bg-white/15 text-white backdrop-blur-xs'
+                        : isZTheme
+                          ? 'border border-[#4d6b3c]/30 bg-[#f7f9f4]/90 text-[#1f2a1c] shadow-xs'
+                          : isCtrlTheme
+                            ? 'border border-[#16a34a]/35 bg-[#fbfaf4] text-[#1c2419] shadow-xs'
+                            : 'bg-white/15 text-white backdrop-blur-xs'
                   }`}
                 >
                   <GreetingIcon
@@ -374,7 +402,13 @@ export const HomePage: React.FC = () => {
                           ? 'text-violet-600'
                           : isGutsTheme
                             ? 'text-rose-300'
-                            : 'text-amber-200'
+                            : isZTheme
+                              ? 'text-[#4d6b3c]'
+                              : isCtrlTheme
+                                ? 'text-[#16a34a]'
+                                : isSosTheme
+                                  ? 'text-sky-300'
+                                  : 'text-amber-200'
                     }`}
                   />
                   <span className="truncate">
@@ -398,6 +432,24 @@ export const HomePage: React.FC = () => {
                   <span className="love-tagline inline-flex items-center gap-1 rounded-full border border-sky-200 bg-sky-50/90 px-2.5 py-1 text-[11px] font-bold tracking-wide text-sky-700">
                     <Heart className="h-3 w-3 fill-pink-500 text-pink-500" />
                     a girl so in love
+                  </span>
+                )}
+                {isZTheme && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[#4d6b3c]/35 bg-[#f7f9f4]/90 px-2.5 py-1 font-serif text-[11px] font-bold italic text-[#3f5831]">
+                    <Leaf className="h-3 w-3 text-[#4d6b3c]" />
+                    Z · &apos;14
+                  </span>
+                )}
+                {isCtrlTheme && (
+                  <span className="ctrl-keycap inline-flex items-center gap-1 rounded-md bg-[#fbfaf4] px-2.5 py-1 text-[11px] font-extrabold text-[#15803d]">
+                    <Keyboard className="h-3 w-3" />
+                    Ctrl
+                  </span>
+                )}
+                {isSosTheme && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-sky-400/40 bg-sky-950/75 px-2.5 py-1 font-mono text-[11px] font-bold tracking-wider text-sky-300">
+                    <Waves className="h-3 w-3 text-sky-400" />
+                    ... --- ...
                   </span>
                 )}
               </div>
@@ -438,6 +490,36 @@ export const HomePage: React.FC = () => {
                   <span className="text-rose-300">Chọn học phần hoặc đề mới nhất</span>
                 </h1>
               </div>
+            ) : isZTheme ? (
+              <div className="space-y-2">
+                <p className="font-serif text-xs italic text-[#4d6b3c] sm:text-[13px]">
+                  {zDiaryQuote}
+                </p>
+                <h1 className="font-editorial text-2xl leading-tight font-bold tracking-tight text-[#1f2a1c] sm:text-3xl lg:text-4xl">
+                  Chúc {welcomeName} giữ nhịp ôn tập thật êm hôm nay!{' '}
+                  <span className="text-[#4d6b3c]">Chọn học phần hoặc đề mới nhất</span>
+                </h1>
+              </div>
+            ) : isCtrlTheme ? (
+              <div className="space-y-2">
+                <p className="font-mono text-xs text-[#15803d] sm:text-[13px]">
+                  {ctrlDiaryQuote}
+                </p>
+                <h1 className="font-editorial text-2xl leading-tight font-bold tracking-tight text-[#1c2419] sm:text-3xl lg:text-4xl">
+                  Làm chủ kỳ thi cùng {welcomeName} hôm nay!{' '}
+                  <span className="text-[#16a34a]">Chọn học phần hoặc đề mới nhất</span>
+                </h1>
+              </div>
+            ) : isSosTheme ? (
+              <div className="space-y-2">
+                <p className="font-mono text-xs text-sky-300/90 sm:text-[13px]">
+                  {sosDiaryQuote}
+                </p>
+                <h1 className="font-editorial text-2xl leading-tight font-bold tracking-tight sm:text-3xl lg:text-4xl">
+                  Chúc {welcomeName} vượt mọi con sóng đề thi!{' '}
+                  <span className="text-sky-300">Chọn học phần hoặc đề mới nhất</span>
+                </h1>
+              </div>
             ) : user ? (
               <h1 className="font-editorial text-2xl leading-tight font-bold tracking-tight sm:text-3xl lg:text-4xl">
                 Chúc bạn ôn tập hiệu quả hôm nay!{' '}
@@ -458,7 +540,13 @@ export const HomePage: React.FC = () => {
                     ? 'text-violet-900/80'
                     : isGutsTheme
                       ? 'text-purple-100/90'
-                      : 'text-blue-100'
+                      : isZTheme
+                        ? 'text-[#33412d]'
+                        : isCtrlTheme
+                          ? 'text-[#33402e]'
+                          : isSosTheme
+                            ? 'text-sky-100/90'
+                            : 'text-blue-100'
               }`}
             >
               Tải lên slide, giáo trình PDF/Word để AI tạo đề chuẩn{' '}
@@ -468,7 +556,11 @@ export const HomePage: React.FC = () => {
                     ? 'bg-pink-200/70 text-[#3b1d36]'
                     : isSourTheme
                       ? 'bg-violet-200/80 text-[#2e1065]'
-                      : 'bg-white/15 text-white'
+                      : isZTheme
+                        ? 'bg-[#4d6b3c]/15 text-[#1f2a1c]'
+                        : isCtrlTheme
+                          ? 'bg-[#16a34a]/15 text-[#1c2419]'
+                          : 'bg-white/15 text-white'
                 }`}
               >
                 \ce&#123;...&#125;
@@ -490,7 +582,11 @@ export const HomePage: React.FC = () => {
                       ? 'border border-pink-200 shadow-xs focus:ring-2 focus:ring-pink-300'
                       : isSourTheme
                         ? 'border border-violet-300 shadow-xs focus:ring-2 focus:ring-violet-400'
-                        : 'shadow-lg focus:ring-2 focus:ring-emerald-300'
+                        : isZTheme
+                          ? 'border border-[#4d6b3c]/30 shadow-xs focus:ring-2 focus:ring-[#4d6b3c]/40'
+                          : isCtrlTheme
+                            ? 'border border-[#16a34a]/35 shadow-xs focus:ring-2 focus:ring-[#16a34a]/40'
+                            : 'shadow-lg focus:ring-2 focus:ring-emerald-300'
                   }`}
                 />
               </div>
@@ -503,7 +599,13 @@ export const HomePage: React.FC = () => {
                       ? 'bg-violet-600 text-white hover:bg-violet-700'
                       : isGutsTheme
                         ? 'bg-rose-600 text-white hover:bg-rose-500'
-                        : 'bg-emerald-400 text-slate-950 hover:bg-emerald-300'
+                        : isZTheme
+                          ? 'bg-[#4d6b3c] text-white hover:bg-[#3f5831]'
+                          : isCtrlTheme
+                            ? 'bg-[#16a34a] text-white hover:bg-[#15803d]'
+                            : isSosTheme
+                              ? 'bg-rose-600 text-white hover:bg-rose-500'
+                              : 'bg-emerald-400 text-slate-950 hover:bg-emerald-300'
                 }`}
               >
                 Tìm kiếm <ArrowRight className="h-4 w-4" />

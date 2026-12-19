@@ -7,6 +7,8 @@ import {
   FlaskConical,
   Hash,
   Heart,
+  Keyboard,
+  Leaf,
   Lock,
   LogIn,
   LogOut,
@@ -18,6 +20,7 @@ import {
   Sparkles,
   Sun,
   Trophy,
+  Waves,
 } from 'lucide-react';
 import { THEME_DEFINITIONS, useTheme } from '../lib/theme';
 import { useAuth } from '../lib/auth';
@@ -180,6 +183,24 @@ export const Navbar: React.FC = () => {
                     <span aria-hidden="true" className="text-[10px] leading-none">🌙</span>
                   </span>
                 )}
+                {theme === 'z' && (
+                  <span className="hidden items-center gap-1 rounded-full border border-[#4d6b3c]/30 bg-[#edf1e7] px-2 py-0.5 text-[10px] font-bold text-[#3f5831] sm:inline-flex">
+                    <Leaf className="h-2.5 w-2.5 text-[#4d6b3c]" />
+                    <span className="font-serif italic">Z · &apos;14</span>
+                  </span>
+                )}
+                {theme === 'ctrl' && (
+                  <span className="ctrl-keycap hidden items-center gap-1 rounded-md bg-[#fbfaf4] px-2 py-0.5 text-[10px] font-extrabold text-[#15803d] sm:inline-flex">
+                    <Keyboard className="h-2.5 w-2.5" />
+                    <span>Ctrl</span>
+                  </span>
+                )}
+                {theme === 'sos' && (
+                  <span className="hidden items-center gap-1 rounded-full border border-sky-400/35 bg-[#0f2342] px-2 py-0.5 font-mono text-[10px] font-bold tracking-wider text-sky-300 sm:inline-flex">
+                    <Waves className="h-2.5 w-2.5 text-sky-400" />
+                    <span>... --- ...</span>
+                  </span>
+                )}
               </div>
               <p className="hidden text-[11px] font-medium text-slate-500 sm:block dark:text-slate-400">
                 Ôn thi trắc nghiệm • ĐHSP Hà Nội
@@ -242,7 +263,7 @@ export const Navbar: React.FC = () => {
                 type="button"
                 onClick={() => setThemeMenuOpen((v) => !v)}
                 aria-expanded={themeMenuOpen}
-                title="Đổi giao diện (Sáng / Tối / Olivia Eras)"
+                title="Đổi giao diện (Sáng / Tối / Olivia & SZA Eras)"
                 aria-label="Đổi giao diện"
                 className="rounded-xl border border-slate-200 bg-white p-1.5 text-slate-600 transition hover:bg-slate-100 sm:p-2 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
               >
@@ -254,6 +275,12 @@ export const Navbar: React.FC = () => {
                   <Flame className="h-4 w-4 text-rose-500" />
                 ) : theme === 'girl_in_love' ? (
                   <Heart className="h-4 w-4 fill-pink-500 text-pink-500" />
+                ) : theme === 'z' ? (
+                  <Leaf className="h-4 w-4 text-[#4d6b3c]" />
+                ) : theme === 'ctrl' ? (
+                  <Keyboard className="h-4 w-4 text-[#16a34a]" />
+                ) : theme === 'sos' ? (
+                  <Waves className="h-4 w-4 text-sky-400" />
                 ) : (
                   <Moon className="h-4 w-4" />
                 )}
@@ -265,6 +292,7 @@ export const Navbar: React.FC = () => {
                     [
                       { key: 'standard' as const, heading: 'Cơ bản' },
                       { key: 'olivia' as const, heading: 'Olivia Eras' },
+                      { key: 'sza' as const, heading: 'SZA Eras' },
                     ]
                   ).map((section, idx) => (
                     <div
@@ -287,7 +315,13 @@ export const Navbar: React.FC = () => {
                                   ? Sparkles
                                   : opt.id === 'guts'
                                     ? Flame
-                                    : Heart;
+                                    : opt.id === 'girl_in_love'
+                                      ? Heart
+                                      : opt.id === 'z'
+                                        ? Leaf
+                                        : opt.id === 'ctrl'
+                                          ? Keyboard
+                                          : Waves;
                           const iconCls =
                             opt.id === 'light'
                               ? 'text-amber-500'
@@ -297,7 +331,13 @@ export const Navbar: React.FC = () => {
                                   ? 'text-violet-600 dark:text-violet-400'
                                   : opt.id === 'guts'
                                     ? 'text-rose-500'
-                                    : 'fill-pink-500 text-pink-500';
+                                    : opt.id === 'girl_in_love'
+                                      ? 'fill-pink-500 text-pink-500'
+                                      : opt.id === 'z'
+                                        ? 'text-[#4d6b3c]'
+                                        : opt.id === 'ctrl'
+                                          ? 'text-[#16a34a]'
+                                          : 'text-sky-400';
                           return (
                             <button
                               key={opt.id}
@@ -351,7 +391,7 @@ export const Navbar: React.FC = () => {
                     <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-pink-500" />
                     <div className="min-w-0 flex-1 space-y-2">
                       <p className="font-semibold text-slate-800 dark:text-slate-100">
-                        Đăng nhập để mở khóa bộ sưu tập giao diện <strong>Olivia Eras</strong> ✨
+                        Đăng nhập để mở khóa bộ sưu tập giao diện <strong>Olivia &amp; SZA Eras</strong> ✨
                       </p>
                       <div className="flex items-center gap-2">
                         <button

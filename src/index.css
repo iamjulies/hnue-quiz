@@ -5,6 +5,9 @@
 @custom-variant love (&:where(.theme-love, .theme-love *));
 @custom-variant sour (&:where(.theme-sour, .theme-sour *));
 @custom-variant guts (&:where(.theme-guts, .theme-guts *));
+@custom-variant z (&:where(.theme-z, .theme-z *));
+@custom-variant ctrl (&:where(.theme-ctrl, .theme-ctrl *));
+@custom-variant sos (&:where(.theme-sos, .theme-sos *));
 
 @layer base {
   :root {
@@ -24,6 +27,18 @@
   }
 
   .theme-guts {
+    color-scheme: dark;
+  }
+
+  .theme-z {
+    color-scheme: light;
+  }
+
+  .theme-ctrl {
+    color-scheme: light;
+  }
+
+  .theme-sos {
     color-scheme: dark;
   }
 
@@ -412,10 +427,23 @@
   .dark.theme-guts .dark\:bg-slate-900,
   .dark.theme-guts .dark\:bg-slate-900\/95,
   .dark.theme-guts .dark\:bg-slate-800,
+  .dark.theme-sos body,
+  .dark.theme-sos .dark\:bg-slate-950,
+  .dark.theme-sos .dark\:bg-slate-900,
+  .dark.theme-sos .dark\:bg-slate-900\/95,
+  .dark.theme-sos .dark\:bg-slate-800,
   .theme-sour,
   .theme-sour body,
   .theme-sour .bg-white,
   .theme-sour .bg-white\/95,
+  .theme-z,
+  .theme-z body,
+  .theme-z .bg-white,
+  .theme-z .bg-white\/95,
+  .theme-ctrl,
+  .theme-ctrl body,
+  .theme-ctrl .bg-white,
+  .theme-ctrl .bg-white\/95,
   .theme-love,
   .theme-love body,
   .theme-love #root,
@@ -436,7 +464,10 @@
   .theme-love body::before,
   .theme-love body::after,
   .theme-sour body::after,
-  .dark.theme-guts body::after {
+  .dark.theme-guts body::after,
+  .theme-z body::after,
+  .theme-ctrl body::after,
+  .dark.theme-sos body::after {
     display: none !important;
   }
 
@@ -1219,13 +1250,402 @@
     text-transform: lowercase;
   }
 
+  /* ==================== SZA ERAS: Z (2014) ==================== */
+  @keyframes sza-mist-drift {
+    0% {
+      transform: translate3d(0, 0, 0) scale(1);
+    }
+    100% {
+      transform: translate3d(-16px, 12px, 0) scale(1.04);
+    }
+  }
+
+  .theme-z body {
+    background-color: #e9ece4;
+    background-image: linear-gradient(155deg, #eef1ea 0%, #e9ece4 50%, #e0e6da 100%);
+    color: #1f2a1c;
+  }
+
+  .theme-z body::after {
+    content: '';
+    position: fixed;
+    inset: -12px;
+    pointer-events: none;
+    z-index: 0;
+    background-image:
+      radial-gradient(circle at 16% 18%, rgba(77, 107, 60, 0.14), transparent 44%),
+      radial-gradient(circle at 86% 80%, rgba(124, 92, 62, 0.12), transparent 46%),
+      repeating-radial-gradient(circle at 50% 50%, rgba(31, 42, 28, 0.018) 0 1px, transparent 1px 4px);
+    animation: sza-mist-drift 22s ease-in-out infinite alternate;
+  }
+
+  .theme-z header,
+  .theme-z footer {
+    background-color: rgba(247, 249, 244, 0.90);
+    border-color: rgba(77, 107, 60, 0.22);
+  }
+
+  .theme-z .bg-white,
+  .theme-z .bg-white\/80,
+  .theme-z .bg-white\/90,
+  .theme-z .bg-white\/95 {
+    background-color: #f7f9f4;
+  }
+
+  .theme-z .bg-slate-50,
+  .theme-z .bg-slate-50\/60,
+  .theme-z .bg-slate-50\/70,
+  .theme-z .bg-slate-50\/80 {
+    background-color: #edf1e7;
+  }
+
+  .theme-z .bg-slate-100 {
+    background-color: #e2e8da;
+  }
+
+  .theme-z .text-slate-900,
+  .theme-z .text-slate-800 {
+    color: #1f2a1c;
+  }
+
+  .theme-z .text-slate-700 {
+    color: #33412d;
+  }
+
+  .theme-z .text-slate-600 {
+    color: #4a5943;
+  }
+
+  .theme-z .text-slate-500 {
+    color: #63735b;
+  }
+
+  .theme-z .border-slate-200,
+  .theme-z .border-slate-200\/70,
+  .theme-z .border-slate-200\/80,
+  .theme-z .border-slate-200\/90,
+  .theme-z .border-slate-300 {
+    border-color: rgba(77, 107, 60, 0.24);
+  }
+
+  .theme-z .rounded-2xl.border,
+  .theme-z .rounded-3xl.border {
+    box-shadow: 0 4px 16px -6px rgba(77, 107, 60, 0.14);
+    transition: transform 0.18s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  }
+
+  .theme-z .rounded-2xl.border:hover,
+  .theme-z .rounded-3xl.border:hover {
+    border-color: rgba(77, 107, 60, 0.42);
+    box-shadow: 0 10px 24px -8px rgba(77, 107, 60, 0.2);
+  }
+
+  .theme-z .bg-indigo-600 {
+    background-color: #4d6b3c;
+    border-color: #3f5831;
+    box-shadow: 0 4px 14px -4px rgba(77, 107, 60, 0.4);
+  }
+
+  .theme-z .bg-indigo-600:hover,
+  .theme-z .hover\:bg-indigo-700:hover {
+    background-color: #3f5831;
+  }
+
+  .theme-z .text-indigo-600,
+  .theme-z .text-indigo-700 {
+    color: #4d6b3c;
+  }
+
+  .theme-z .bg-indigo-50,
+  .theme-z .bg-indigo-50\/40,
+  .theme-z .bg-indigo-50\/50,
+  .theme-z .bg-indigo-50\/60,
+  .theme-z .bg-indigo-50\/70 {
+    background-color: rgba(77, 107, 60, 0.12);
+  }
+
+  .theme-z .bg-indigo-100 {
+    background-color: rgba(77, 107, 60, 0.18);
+  }
+
+  .theme-z .border-indigo-500,
+  .theme-z .border-indigo-600,
+  .theme-z .focus\:border-indigo-500:focus {
+    border-color: #4d6b3c;
+  }
+
+  .theme-z .ring-indigo-500,
+  .theme-z .ring-indigo-600 {
+    --tw-ring-color: #4d6b3c;
+  }
+
+  .theme-z .hover\:bg-slate-100:hover,
+  .theme-z .hover\:bg-slate-50:hover {
+    background-color: rgba(77, 107, 60, 0.1);
+  }
+
+  /* ==================== SZA ERAS: CTRL (2017) ==================== */
+  .theme-ctrl body {
+    background-color: #f3f1e7;
+    background-image: linear-gradient(160deg, #f7f5ec 0%, #f3f1e7 55%, #eae7d8 100%);
+    color: #1c2419;
+  }
+
+  .theme-ctrl body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 1;
+    background-image:
+      repeating-linear-gradient(
+        to bottom,
+        rgba(28, 36, 25, 0.03) 0px,
+        rgba(28, 36, 25, 0.03) 1px,
+        transparent 1px,
+        transparent 4px
+      ),
+      radial-gradient(circle at 84% 16%, rgba(22, 163, 74, 0.08), transparent 42%);
+  }
+
+  .theme-ctrl header,
+  .theme-ctrl footer {
+    background-color: rgba(251, 250, 244, 0.92);
+    border-color: rgba(22, 163, 74, 0.24);
+  }
+
+  .theme-ctrl .bg-white,
+  .theme-ctrl .bg-white\/80,
+  .theme-ctrl .bg-white\/90,
+  .theme-ctrl .bg-white\/95 {
+    background-color: #fbfaf4;
+  }
+
+  .theme-ctrl .bg-slate-50,
+  .theme-ctrl .bg-slate-50\/60,
+  .theme-ctrl .bg-slate-50\/70,
+  .theme-ctrl .bg-slate-50\/80 {
+    background-color: #f1efe3;
+  }
+
+  .theme-ctrl .bg-slate-100 {
+    background-color: #e7e4d4;
+  }
+
+  .theme-ctrl .text-slate-900,
+  .theme-ctrl .text-slate-800 {
+    color: #1c2419;
+  }
+
+  .theme-ctrl .text-slate-700 {
+    color: #33402e;
+  }
+
+  .theme-ctrl .text-slate-600 {
+    color: #4b5945;
+  }
+
+  .theme-ctrl .text-slate-500 {
+    color: #667460;
+  }
+
+  .theme-ctrl .border-slate-200,
+  .theme-ctrl .border-slate-200\/70,
+  .theme-ctrl .border-slate-200\/80,
+  .theme-ctrl .border-slate-200\/90,
+  .theme-ctrl .border-slate-300 {
+    border-color: rgba(22, 163, 74, 0.24);
+  }
+
+  .theme-ctrl .rounded-2xl.border,
+  .theme-ctrl .rounded-3xl.border {
+    box-shadow: 0 3px 0 rgba(21, 128, 61, 0.14);
+    transition: transform 0.16s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+  }
+
+  .theme-ctrl .rounded-2xl.border:hover,
+  .theme-ctrl .rounded-3xl.border:hover {
+    border-color: rgba(22, 163, 74, 0.45);
+    box-shadow: 0 4px 0 rgba(21, 128, 61, 0.22);
+  }
+
+  .theme-ctrl .bg-indigo-600 {
+    background-color: #16a34a;
+    border: 1px solid #15803d;
+    box-shadow: 0 2px 0 #14532d;
+  }
+
+  .theme-ctrl .bg-indigo-600:hover,
+  .theme-ctrl .hover\:bg-indigo-700:hover {
+    background-color: #15803d;
+  }
+
+  .theme-ctrl .ctrl-keycap {
+    border: 1px solid rgba(22, 163, 74, 0.45);
+    box-shadow: 0 2px 0 rgba(21, 128, 61, 0.35);
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+
+  .theme-ctrl .text-indigo-600,
+  .theme-ctrl .text-indigo-700 {
+    color: #15803d;
+  }
+
+  .theme-ctrl .bg-indigo-50,
+  .theme-ctrl .bg-indigo-50\/40,
+  .theme-ctrl .bg-indigo-50\/50,
+  .theme-ctrl .bg-indigo-50\/60,
+  .theme-ctrl .bg-indigo-50\/70 {
+    background-color: rgba(22, 163, 74, 0.11);
+  }
+
+  .theme-ctrl .bg-indigo-100 {
+    background-color: rgba(22, 163, 74, 0.18);
+  }
+
+  .theme-ctrl .border-indigo-500,
+  .theme-ctrl .border-indigo-600,
+  .theme-ctrl .focus\:border-indigo-500:focus {
+    border-color: #16a34a;
+  }
+
+  .theme-ctrl .ring-indigo-500,
+  .theme-ctrl .ring-indigo-600 {
+    --tw-ring-color: #16a34a;
+  }
+
+  .theme-ctrl .hover\:bg-slate-100:hover,
+  .theme-ctrl .hover\:bg-slate-50:hover {
+    background-color: rgba(22, 163, 74, 0.1);
+  }
+
+  /* ==================== SZA ERAS: SOS (2022) ==================== */
+  @keyframes sos-ocean-ripple {
+    0% {
+      transform: translate3d(0, 0, 0) scale(1);
+      opacity: 0.72;
+    }
+    100% {
+      transform: translate3d(14px, -10px, 0) scale(1.04);
+      opacity: 0.92;
+    }
+  }
+
+  .dark.theme-sos body {
+    background-color: #061121;
+    background-image:
+      radial-gradient(ellipse 80% 55% at 50% 0%, rgba(14, 52, 92, 0.72), transparent 70%),
+      linear-gradient(180deg, #061121 0%, #0a192f 55%, #071426 100%);
+    color: #e2f1ff;
+  }
+
+  .dark.theme-sos body::after {
+    content: '';
+    position: fixed;
+    inset: -12px;
+    pointer-events: none;
+    z-index: 0;
+    background-image:
+      radial-gradient(circle at 22% 24%, rgba(56, 189, 248, 0.14), transparent 46%),
+      radial-gradient(circle at 82% 76%, rgba(14, 165, 233, 0.12), transparent 48%);
+    animation: sos-ocean-ripple 18s ease-in-out infinite alternate;
+  }
+
+  .dark.theme-sos header,
+  .dark.theme-sos footer {
+    background-color: rgba(6, 17, 33, 0.88);
+    border-color: rgba(56, 189, 248, 0.22);
+  }
+
+  .dark.theme-sos .dark\:bg-slate-950,
+  .dark.theme-sos .dark\:bg-slate-950\/90,
+  .dark.theme-sos .dark\:bg-slate-950\/95 {
+    background-color: #061121;
+  }
+
+  .dark.theme-sos .dark\:bg-slate-900,
+  .dark.theme-sos .dark\:bg-slate-900\/80,
+  .dark.theme-sos .dark\:bg-slate-900\/90,
+  .dark.theme-sos .dark\:bg-slate-900\/95 {
+    background-color: rgba(15, 35, 66, 0.85);
+  }
+
+  .dark.theme-sos .dark\:bg-slate-800,
+  .dark.theme-sos .dark\:bg-slate-800\/70,
+  .dark.theme-sos .dark\:bg-slate-800\/80 {
+    background-color: rgba(21, 48, 88, 0.85);
+  }
+
+  .dark.theme-sos .dark\:border-slate-800,
+  .dark.theme-sos .dark\:border-slate-800\/80,
+  .dark.theme-sos .dark\:border-slate-700,
+  .dark.theme-sos .dark\:border-slate-700\/80 {
+    border-color: rgba(56, 189, 248, 0.25);
+  }
+
+  .dark.theme-sos .rounded-2xl.border,
+  .dark.theme-sos .rounded-3xl.border {
+    border-color: rgba(56, 189, 248, 0.25);
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  .dark.theme-sos .rounded-2xl.border:hover,
+  .dark.theme-sos .rounded-3xl.border:hover {
+    border-color: rgba(56, 189, 248, 0.48);
+    box-shadow: 0 12px 28px -12px rgba(56, 189, 248, 0.28);
+  }
+
+  .dark.theme-sos .bg-indigo-600 {
+    background-color: #e11d48;
+    box-shadow: 0 4px 18px -4px rgba(225, 29, 72, 0.45);
+  }
+
+  .dark.theme-sos .bg-indigo-600:hover,
+  .dark.theme-sos .hover\:bg-indigo-700:hover {
+    background-color: #be123c;
+  }
+
+  .dark.theme-sos .dark\:text-indigo-400,
+  .dark.theme-sos .dark\:text-indigo-300 {
+    color: #38bdf8;
+  }
+
+  .dark.theme-sos .dark\:bg-indigo-950\/40,
+  .dark.theme-sos .dark\:bg-indigo-950\/50,
+  .dark.theme-sos .dark\:bg-indigo-950\/60 {
+    background-color: rgba(56, 189, 248, 0.14);
+  }
+
+  .dark.theme-sos .border-indigo-500,
+  .dark.theme-sos .border-indigo-600,
+  .dark.theme-sos .focus\:border-indigo-500:focus {
+    border-color: #38bdf8;
+  }
+
+  .dark.theme-sos .ring-indigo-500,
+  .dark.theme-sos .ring-indigo-600 {
+    --tw-ring-color: #38bdf8;
+  }
+
+  .dark.theme-sos .dark\:hover\:bg-slate-800:hover {
+    background-color: rgba(21, 48, 88, 0.92);
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .theme-sour .rounded-2xl.border,
     .theme-sour .rounded-3xl.border,
     .theme-sour .sour-sticker,
     .dark.theme-guts body::after,
     .dark.theme-guts .rounded-2xl.border,
-    .dark.theme-guts .rounded-3xl.border {
+    .dark.theme-guts .rounded-3xl.border,
+    .theme-z body::after,
+    .theme-z .rounded-2xl.border,
+    .theme-z .rounded-3xl.border,
+    .theme-ctrl .rounded-2xl.border,
+    .theme-ctrl .rounded-3xl.border,
+    .dark.theme-sos body::after,
+    .dark.theme-sos .rounded-2xl.border,
+    .dark.theme-sos .rounded-3xl.border {
       animation: none !important;
       transition: none !important;
     }
