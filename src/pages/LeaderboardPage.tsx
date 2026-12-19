@@ -26,6 +26,7 @@ import { getQuestionMaxWeight } from '../lib/scoring';
 import type { Course, Donation, Profile, QuestionType } from '../types/database';
 import { UserAvatar } from '../components/UserAvatar';
 import { LeaderboardPodium } from '../components/LeaderboardPodium';
+import { RaceSummaryBanner } from '../components/RaceSummaryBanner';
 import { EquippedBadgePill } from '../components/EquippedBadgePill';
 import { RankDeltaBadge } from '../components/RankDeltaBadge';
 import { SearchableCombobox } from '../components/SearchableCombobox';
@@ -1511,7 +1512,36 @@ export const LeaderboardPage: React.FC = () => {
         </div>
       ) : (
         <>
-          {/* 3D Top 3 Podium (Mobile: 1 -> 2 -> 3, Desktop: 2 - 1 - 3) */}
+          <RaceSummaryBanner
+            metricLabel={
+              tab === 'creators'
+                ? 'Tổng lượt luyện bộ đề'
+                : timeframe === 'week'
+                  ? 'Tổng XP đua top Tuần này'
+                  : timeframe === 'month'
+                    ? 'Tổng XP đua top Tháng này'
+                    : 'Tổng XP tích lũy toàn kỳ'
+            }
+            metricValue={
+              tab === 'creators'
+                ? `${creatorEntries
+                    .reduce((sum, e) => sum + e.otherAttemptsCount, 0)
+                    .toLocaleString('vi-VN')} lượt`
+                : `${entries.reduce((sum, e) => sum + e.totalXp, 0).toLocaleString('vi-VN')} XP`
+            }
+            metricSubtitle={
+              tab === 'creators'
+                ? `${creatorEntries.length} tác giả chia sẻ`
+                : `${entries.length} thành viên • ${entries
+                    .reduce((sum, e) => sum + e.quizzesCompleted, 0)
+                    .toLocaleString('vi-VN')} lượt`
+            }
+            icon={
+              tab === 'creators' ? <PenLine className="h-5 w-5" /> : <Trophy className="h-5 w-5" />
+            }
+          />
+
+          {/* 3D Cylindrical Top 3 Podium (Mobile: 1 -> 2 -> 3, Desktop: 2 - 1 - 3) */}
           <LeaderboardPodium
             slots={podiumSlots}
             mode={tab === 'creators' ? 'creators' : 'learner'}
@@ -1522,10 +1552,20 @@ export const LeaderboardPage: React.FC = () => {
                   ? `/courses/${selectedCourseId}`
                   : '/courses'
             }
+            transitionTitle={
+              tab === 'creators'
+                ? 'ĐÓNG GÓP TRI THỨC • LAN TỎA ĐỀ HAY'
+                : 'CHINH PHỤC BẢNG XẾP HẠNG • ĐUA TOP NHẬN DANH HIỆU'
+            }
+            transitionSubtitle={
+              tab === 'creators'
+                ? 'Mỗi lượt sinh viên khác vào luyện đề công khai của bạn sẽ được ghi nhận trên bảng vinh danh tác giả.'
+                : 'Theo dõi thứ hạng trực tiếp • Cập nhật biến động hạng mỗi ngày vào 00:00.'
+            }
           />
 
-          {/* Detail Table (Rank #4+) */}
-          <div className="rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900">
+          {/* Detail List (Rank #4+) */}
+          <div className="rounded-3xl border border-slate-200/90 bg-white/95 p-4 shadow-xs sm:p-6 dark:border-slate-800 dark:bg-slate-900/95">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
                 <Medal className="h-5 w-5 text-indigo-500" />
@@ -1555,94 +1595,92 @@ export const LeaderboardPage: React.FC = () => {
                 sẽ hiển thị tại đây.
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead>
-                    <tr className="border-b border-slate-200 text-xs text-slate-500 dark:border-slate-800">
-                      <th className="py-2.5 pr-3">Hạng</th>
-                      <th className="py-2.5 pr-3">
-                        {tab === 'creators' ? 'Người soạn đề' : 'Thành viên'}
-                      </th>
-                      <th className="py-2.5 pr-3">Lớp / Khoa / Trường</th>
-                      {tab === 'creators' ? (
-                        <>
-                          <th className="py-2.5 pr-3">Số đề công khai</th>
-                          <th className="py-2.5 pr-3">Người đã luyện</th>
-                          <th className="py-2.5 text-right">Tổng lượt làm</th>
-                        </>
-                      ) : (
-                        <>
-                          <th className="py-2.5 pr-3">Số đề đã làm</th>
-                          <th className="py-2.5 pr-3">Điểm TB</th>
-                          <th className="py-2.5 text-right">Tổng XP</th>
-                        </>
-                      )}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                    {(tab === 'creators'
-                      ? restCreatorEntries.map((entry) => ({
-                          id: entry.authorId,
-                          profile: entry.profile,
-                          rankDelta: creatorRankDeltas[entry.authorId],
-                          col1: String(entry.publicQuizzesCount),
-                          col2: String(entry.uniqueLearnersCount),
-                          col3: `${entry.otherAttemptsCount.toLocaleString('vi-VN')} lượt`,
-                        }))
-                      : restEntries.map((entry) => ({
-                          id: entry.userId,
-                          profile: entry.profile,
-                          rankDelta: learnerRankDeltas[entry.userId],
-                          col1: String(entry.quizzesCompleted),
-                          col2: entry.avgScore.toFixed(2),
-                          col3: `${entry.totalXp.toLocaleString('vi-VN')} XP`,
-                        }))
-                    ).map((row, idx) => {
-                      const rank = idx + 4;
-                      const isMe = user?.id === row.id;
-                      const name = row.profile?.full_name?.trim() || 'Thành viên';
-                      const reward = rewards.rewardsByUser[row.id];
-                      return (
-                        <tr
-                          key={row.id}
-                          className={`text-xs sm:text-sm ${
-                            isMe ? 'bg-indigo-50/70 dark:bg-indigo-950/30' : ''
-                          }`}
+              <div className="space-y-2">
+                {/* Column Header */}
+                <div className="hidden grid-cols-12 items-center gap-3 px-4 py-1.5 text-[11px] font-bold tracking-wider text-slate-400 uppercase md:grid dark:text-slate-500">
+                  <div className="col-span-1">#</div>
+                  <div className="col-span-5">
+                    {tab === 'creators' ? 'Người soạn đề' : 'Thành viên'}
+                  </div>
+                  <div className="col-span-2">
+                    {tab === 'creators' ? 'Số đề' : 'Số đề'}
+                  </div>
+                  <div className="col-span-2">
+                    {tab === 'creators' ? 'Người luyện' : 'Điểm TB'}
+                  </div>
+                  <div className="col-span-2 text-right">
+                    {tab === 'creators' ? 'Tổng lượt làm' : 'Tổng XP'}
+                  </div>
+                </div>
+
+                {(tab === 'creators'
+                  ? restCreatorEntries.map((entry) => ({
+                      id: entry.authorId,
+                      profile: entry.profile,
+                      rankDelta: creatorRankDeltas[entry.authorId],
+                      col1: `${entry.publicQuizzesCount} đề`,
+                      col2: `${entry.uniqueLearnersCount} người`,
+                      col3: `${entry.otherAttemptsCount.toLocaleString('vi-VN')} lượt`,
+                    }))
+                  : restEntries.map((entry) => ({
+                      id: entry.userId,
+                      profile: entry.profile,
+                      rankDelta: learnerRankDeltas[entry.userId],
+                      col1: `${entry.quizzesCompleted} đề`,
+                      col2: `TB ${entry.avgScore.toFixed(2)}`,
+                      col3: `${entry.totalXp.toLocaleString('vi-VN')} XP`,
+                    }))
+                ).map((row, idx) => {
+                  const rank = idx + 4;
+                  const isMe = user?.id === row.id;
+                  const name = row.profile?.full_name?.trim() || 'Thành viên';
+                  const affiliation = formatProfileAffiliation(row.profile);
+                  const reward = rewards.rewardsByUser[row.id];
+                  const online = isUserOnline(
+                    row.id,
+                    row.profile?.show_active_status,
+                    row.profile?.last_seen_at,
+                  );
+                  const presence = formatPresenceLabel(
+                    online,
+                    row.profile?.last_seen_at,
+                    canSeePresence && row.profile?.show_active_status !== false,
+                  );
+
+                  return (
+                    <div
+                      key={row.id}
+                      className={`grid grid-cols-12 items-center gap-2 rounded-2xl border px-3.5 py-3 transition sm:gap-3 sm:px-4 ${
+                        isMe
+                          ? 'border-indigo-300 bg-indigo-50/75 dark:border-indigo-700/60 dark:bg-indigo-950/35'
+                          : 'border-slate-200/80 bg-slate-50/60 hover:border-slate-300 hover:bg-white dark:border-slate-800/90 dark:bg-slate-950/45 dark:hover:border-slate-700 dark:hover:bg-slate-800/60'
+                      }`}
+                    >
+                      <div className="col-span-2 flex items-center gap-1.5 md:col-span-1">
+                        <span className="inline-flex h-7 min-w-[28px] items-center justify-center rounded-lg bg-slate-200/70 px-1.5 text-xs font-extrabold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                          {rank}
+                        </span>
+                        <RankDeltaBadge delta={row.rankDelta} compact />
+                      </div>
+
+                      <div className="col-span-7 min-w-0 md:col-span-5">
+                        <Link
+                          to={`/user/${row.id}`}
+                          className="group flex items-center gap-2.5"
                         >
-                          <td className="py-3 pr-3 font-extrabold text-slate-600 dark:text-slate-300">
-                            <div className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                              <span>#{rank}</span>
-                              <RankDeltaBadge delta={row.rankDelta} compact />
-                            </div>
-                          </td>
-                          <td className="py-3 pr-3">
-                            <Link
-                              to={`/user/${row.id}`}
-                              className="inline-flex flex-wrap items-center gap-2 font-semibold text-slate-900 hover:text-indigo-600 hover:underline dark:text-white dark:hover:text-indigo-400"
-                            >
-                              {(() => {
-                                const online = isUserOnline(
-                                  row.id,
-                                  row.profile?.show_active_status,
-                                  row.profile?.last_seen_at,
-                                );
-                                const presence = formatPresenceLabel(
-                                  online,
-                                  row.profile?.last_seen_at,
-                                  canSeePresence && row.profile?.show_active_status !== false,
-                                );
-                                return (
-                                  <UserAvatar
-                                    src={row.profile?.avatar_url}
-                                    name={name}
-                                    size="sm"
-                                    rankFrame={reward?.frame ?? null}
-                                    isOnline={online}
-                                    offlineBadge={presence?.shortBadge ?? null}
-                                  />
-                                );
-                              })()}
-                              <span>{name}</span>
+                          <UserAvatar
+                            src={row.profile?.avatar_url}
+                            name={name}
+                            size="sm"
+                            rankFrame={reward?.frame ?? null}
+                            isOnline={online}
+                            offlineBadge={presence?.shortBadge ?? null}
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="truncate text-xs font-bold text-slate-900 group-hover:text-indigo-600 group-hover:underline sm:text-sm dark:text-white dark:group-hover:text-indigo-400">
+                                {name}
+                              </span>
                               {reward?.titleBadge && (
                                 <span className="rounded-full border border-amber-300/80 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:border-amber-700/60 dark:bg-amber-950/50 dark:text-amber-300">
                                   {reward.titleBadge}
@@ -1657,25 +1695,35 @@ export const LeaderboardPage: React.FC = () => {
                                   Bạn
                                 </span>
                               )}
-                            </Link>
-                          </td>
-                          <td className="py-3 pr-3 text-slate-500 dark:text-slate-400">
-                            {formatProfileAffiliation(row.profile) || '—'}
-                          </td>
-                          <td className="py-3 pr-3 font-medium text-slate-700 dark:text-slate-300">
-                            {row.col1}
-                          </td>
-                          <td className="py-3 pr-3 font-bold text-emerald-600 dark:text-emerald-400">
-                            {row.col2}
-                          </td>
-                          <td className="py-3 text-right font-black text-indigo-600 dark:text-indigo-400">
-                            {row.col3}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                            </div>
+                            {affiliation && (
+                              <div className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                                {affiliation}
+                              </div>
+                            )}
+                          </div>
+                        </Link>
+                      </div>
+
+                      <div className="hidden text-xs font-semibold text-slate-600 md:col-span-2 md:block dark:text-slate-300">
+                        {row.col1}
+                      </div>
+
+                      <div className="hidden text-xs font-bold text-emerald-600 md:col-span-2 md:block dark:text-emerald-400">
+                        {row.col2}
+                      </div>
+
+                      <div className="col-span-3 text-right md:col-span-2">
+                        <div className="text-xs font-black text-indigo-600 sm:text-sm dark:text-teal-400">
+                          {row.col3}
+                        </div>
+                        <div className="text-[10px] font-semibold text-slate-400 md:hidden">
+                          {row.col1} • {row.col2}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>

@@ -30,6 +30,7 @@ import { CustomSelect } from './CustomSelect';
 import { DonateModal } from './DonateModal';
 import { EquippedBadgePill } from './EquippedBadgePill';
 import { LeaderboardPodium, type PodiumSlot } from './LeaderboardPodium';
+import { RaceSummaryBanner } from './RaceSummaryBanner';
 import { SearchableCombobox, type ComboboxOption } from './SearchableCombobox';
 import { UserAvatar } from './UserAvatar';
 
@@ -485,12 +486,27 @@ export const DonationsLeaderboardTab: React.FC = () => {
         </div>
       </div>
 
+      {/* Race Summary + Countdown */}
+      <RaceSummaryBanner
+        metricLabel="Tổng tiếp sức cộng đồng"
+        metricValue={
+          totals.totalCount > 0
+            ? `${formatNoodlePacks(totals.totalAmount)} • ${formatVnd(totals.totalAmount)}`
+            : 'Chưa có lượt ủng hộ'
+        }
+        metricSubtitle={`Từ ${totals.supportersCount} nhà hảo tâm`}
+        countdownLabel="CHỐT TUẦN TIẾP SỨC SAU:"
+        icon={<span className="text-lg leading-none">🍜</span>}
+      />
+
       {/* 3D Top 3 Donators Podium */}
       {!loading && supporters.length > 0 && (
         <LeaderboardPodium
           slots={donorPodiumSlots}
           mode="donations"
           onEmptyDonateClick={() => setDonateOpen(true)}
+          transitionTitle="BẢNG VÀNG TRI ÂN • TIẾP SỨC HNUE QUIZ"
+          transitionSubtitle="Mọi gói mì tiếp sức đều giúp duy trì server, tên miền và các tính năng AI miễn phí cho sinh viên."
         />
       )}
 
@@ -846,86 +862,94 @@ export const DonationsLeaderboardTab: React.FC = () => {
           Chưa có lượt tiếp sức nào được ghi nhận. Hãy là người đầu tiên mở bát gói mì nhé! 🍜
         </div>
       ) : restSupporters.length > 0 ? (
-        <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6 dark:border-slate-800 dark:bg-slate-900 love:border-pink-200 love:bg-[#fffbfc]">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[600px] text-left text-sm">
-              <thead>
-                <tr className="border-b border-slate-200 text-xs font-bold tracking-wider text-slate-500 uppercase dark:border-slate-800 dark:text-slate-400">
-                  <th className="py-3 pr-3">Hạng</th>
-                  <th className="py-3 pr-3">Thành viên</th>
-                  <th className="py-3 pr-3">Gói mì quy đổi</th>
-                  <th className="py-3 pr-3">Số lượt tiếp sức</th>
-                  <th className="py-3 text-right">Tổng ủng hộ</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800 love:divide-pink-100">
-                {restSupporters.map((item, idx) => {
-                  const rank = idx + 4;
-                  const online =
-                    item.userId && !item.isAnonymous && item.profile
-                      ? isUserOnline(
-                          item.userId,
-                          item.profile.show_active_status,
-                          item.profile.last_seen_at,
-                        )
-                      : false;
-                  const presence =
-                    item.userId && !item.isAnonymous && item.profile
-                      ? formatPresenceLabel(
-                          online,
-                          item.profile.last_seen_at,
-                          canSeePresence && item.profile.show_active_status !== false,
-                        )
-                      : null;
+        <div className="rounded-3xl border border-slate-200/90 bg-white/95 p-4 shadow-xs sm:p-6 dark:border-slate-800 dark:bg-slate-900/95 love:border-pink-200 love:bg-[#fffbfc]">
+          <div className="space-y-2">
+            <div className="hidden grid-cols-12 items-center gap-3 px-4 py-1.5 text-[11px] font-bold tracking-wider text-slate-400 uppercase md:grid dark:text-slate-500">
+              <div className="col-span-1">#</div>
+              <div className="col-span-4">Thành viên</div>
+              <div className="col-span-3">Gói mì quy đổi</div>
+              <div className="col-span-2">Số lượt</div>
+              <div className="col-span-2 text-right">Tổng ủng hộ</div>
+            </div>
 
-                  return (
-                    <tr
-                      key={item.key}
-                      className="text-xs sm:text-sm hover:bg-slate-50/70 dark:hover:bg-slate-800/40 love:hover:bg-pink-50/40"
-                    >
-                      <td className="py-3 pr-3 font-bold text-slate-500 dark:text-slate-400">
-                        #{rank}
-                      </td>
-                      <td className="py-3 pr-3">
-                        <div className="inline-flex flex-wrap items-center gap-2 font-semibold text-slate-900 dark:text-white">
-                          <UserAvatar
-                            src={item.isAnonymous ? null : item.profile?.avatar_url}
-                            name={item.displayName}
-                            size="sm"
-                            isOnline={online}
-                            offlineBadge={presence?.shortBadge ?? null}
-                          />
-                          {item.userId && !item.isAnonymous ? (
-                            <Link
-                              to={`/user/${item.userId}`}
-                              className="hover:text-indigo-600 hover:underline dark:hover:text-indigo-400"
-                            >
-                              {item.displayName}
-                            </Link>
-                          ) : (
-                            <span>{item.displayName}</span>
-                          )}
-                          {!item.isAnonymous && item.profile?.equipped_badge_id && (
-                            <EquippedBadgePill badgeId={item.profile.equipped_badge_id} compact />
-                          )}
-                        </div>
-                      </td>
-                      <td className="py-3 pr-3">
-                        <span className="inline-flex items-center rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-bold text-amber-800 dark:bg-amber-950/50 dark:text-amber-300 love:bg-pink-50 love:text-pink-700">
-                          {formatNoodlePacks(item.totalAmount)}
+            {restSupporters.map((item, idx) => {
+              const rank = idx + 4;
+              const online =
+                item.userId && !item.isAnonymous && item.profile
+                  ? isUserOnline(
+                      item.userId,
+                      item.profile.show_active_status,
+                      item.profile.last_seen_at,
+                    )
+                  : false;
+              const presence =
+                item.userId && !item.isAnonymous && item.profile
+                  ? formatPresenceLabel(
+                      online,
+                      item.profile.last_seen_at,
+                      canSeePresence && item.profile.show_active_status !== false,
+                    )
+                  : null;
+
+              return (
+                <div
+                  key={item.key}
+                  className="grid grid-cols-12 items-center gap-2 rounded-2xl border border-slate-200/80 bg-slate-50/60 px-3.5 py-3 transition hover:border-slate-300 hover:bg-white sm:gap-3 sm:px-4 dark:border-slate-800/90 dark:bg-slate-950/45 dark:hover:border-slate-700 dark:hover:bg-slate-800/60 love:border-pink-100 love:hover:bg-pink-50/40"
+                >
+                  <div className="col-span-2 md:col-span-1">
+                    <span className="inline-flex h-7 min-w-[28px] items-center justify-center rounded-lg bg-slate-200/70 px-1.5 text-xs font-extrabold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                      {rank}
+                    </span>
+                  </div>
+
+                  <div className="col-span-7 min-w-0 md:col-span-4">
+                    <div className="flex flex-wrap items-center gap-2 font-semibold text-slate-900 dark:text-white">
+                      <UserAvatar
+                        src={item.isAnonymous ? null : item.profile?.avatar_url}
+                        name={item.displayName}
+                        size="sm"
+                        isOnline={online}
+                        offlineBadge={presence?.shortBadge ?? null}
+                      />
+                      {item.userId && !item.isAnonymous ? (
+                        <Link
+                          to={`/user/${item.userId}`}
+                          className="truncate text-xs font-bold hover:text-indigo-600 hover:underline sm:text-sm dark:hover:text-indigo-400"
+                        >
+                          {item.displayName}
+                        </Link>
+                      ) : (
+                        <span className="truncate text-xs font-bold sm:text-sm">
+                          {item.displayName}
                         </span>
-                      </td>
-                      <td className="py-3 pr-3 font-medium text-slate-600 dark:text-slate-300">
-                        {item.donationCount} lượt
-                      </td>
-                      <td className="py-3 text-right font-black text-indigo-600 dark:text-indigo-400 love:text-pink-600">
-                        {formatVnd(item.totalAmount)}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                      )}
+                      {!item.isAnonymous && item.profile?.equipped_badge_id && (
+                        <EquippedBadgePill badgeId={item.profile.equipped_badge_id} compact />
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="hidden md:col-span-3 md:block">
+                    <span className="inline-flex items-center rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-bold text-amber-800 dark:bg-amber-950/50 dark:text-amber-300 love:bg-pink-50 love:text-pink-700">
+                      {formatNoodlePacks(item.totalAmount)}
+                    </span>
+                  </div>
+
+                  <div className="hidden text-xs font-medium text-slate-600 md:col-span-2 md:block dark:text-slate-300">
+                    {item.donationCount} lượt
+                  </div>
+
+                  <div className="col-span-3 text-right md:col-span-2">
+                    <div className="text-xs font-black text-indigo-600 sm:text-sm dark:text-teal-400 love:text-pink-600">
+                      {formatVnd(item.totalAmount)}
+                    </div>
+                    <div className="text-[10px] font-semibold text-slate-400 md:hidden">
+                      {item.donationCount} lượt
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
       ) : null}
