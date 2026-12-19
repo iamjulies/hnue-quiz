@@ -287,12 +287,17 @@ export const MermaidDiagramBlock: React.FC<{ code: string }> = ({ code }) => {
         const renderId = `hnue_mmd_${uid}_${mermaidRenderSeq}`;
         const { svg } = await mermaid.render(renderId, cleanCode);
         if (cancelled) return;
-        // Ensure responsive sizing inside cards and print sheets
-        const normalizedSvg = svg.replace(
-          /<svg\b([^>]*)>/i,
-          (_m, attrs: string) =>
-            `<svg${attrs.replace(/\sstyle="[^"]*"/i, '')} style="max-width:100%;height:auto;display:block;margin:0 auto;">`,
-        );
+        // Preserve Mermaid v13 CSS variables in inline style while enforcing responsive sizing
+        const normalizedSvg = svg.replace(/<svg\b([^>]*)>/i, (_m, attrs: string) => {
+          const layoutStyle = 'max-width:100%;height:auto;display:block;margin:0 auto;';
+          const styleMatch = attrs.match(/\sstyle="([^"]*)"/i);
+          if (styleMatch) {
+            const existingStyle = styleMatch[1].trim().replace(/;+$/, '');
+            const mergedStyle = existingStyle ? `${existingStyle};${layoutStyle}` : layoutStyle;
+            return `<svg${attrs.replace(/\sstyle="[^"]*"/i, ` style="${mergedStyle}"`)}>`;
+          }
+          return `<svg${attrs} style="${layoutStyle}">`;
+        });
         setSvgMarkup(normalizedSvg);
         setFailed(false);
       })
