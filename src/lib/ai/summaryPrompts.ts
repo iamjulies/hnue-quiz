@@ -110,7 +110,9 @@ export function buildStudyNoteInstruction(params: GenerateStudyNoteParams): stri
     profile === 'chemistry'
       ? '- Cấu trúc phân tử Hóa học hữu cơ 2D: có thể nhúng block ```smiles (chỉ chứa duy nhất 1 chuỗi SMILES chuẩn, VD: CC(=O)O hoặc c1ccccc1) để hệ thống tự vẽ công thức cấu tạo 2D.'
       : '',
-    '- Đồ thị, giản đồ năng lượng, trục số, sơ đồ quy trình đơn giản: có thể nhúng block ```svg gọn nhẹ có viewBox="0 0 360 220" (hoặc tỉ lệ cân đối), dùng stroke="currentColor" và fill="currentColor" (kèm màu nhấn rõ như #ef4444, #3b82f6, #10b981) để hiển thị sắc nét trên cả Light lẫn Dark/GUTS mode (tuyệt đối không dùng <script> hay link ngoài).',
+    '- Sơ đồ tư duy (mindmap), Lưu đồ quy trình (flowchart TD/LR), Dòng thời gian (timeline) cho Triết học, Tâm lí học, Giáo dục học, Pháp luật, Tin học: ưu tiên dùng block ```mermaid (BẮT BUỘC bọc nhãn tiếng Việt có dấu/ngoặc trong dấu ngoặc kép, VD: A["Nhãn tiếng Việt"] để tránh lỗi parser).',
+    '- Biểu đồ số liệu (Thống kê, Hóa lý) & Đồ thị hàm số (Toán học): dùng block ```chart chứa JSON chuẩn (type: "bar" | "line" | "pie" với labels/series; hoặc type: "function" với xDomain/yDomain/functions: [{ expr, label }]).',
+    '- Hình học phẳng, mạch điện, sơ đồ thí nghiệm, giản đồ năng lượng: có thể nhúng block ```svg gọn nhẹ có viewBox="0 0 360 220" (hoặc tỉ lệ cân đối), dùng stroke="currentColor" và fill="currentColor" (kèm màu nhấn rõ như #ef4444, #3b82f6, #10b981) để hiển thị sắc nét trên cả Light lẫn Dark/GUTS mode (tuyệt đối không dùng <script> hay link ngoài).',
     'YÊU CẦU CẤU TRÚC & ĐỊNH DẠNG (BẮT BUỘC):',
     '- "title": Tiêu đề ngắn gọn, rõ chủ đề/chương của học phần.',
     '- "summary": 1–2 câu tóm tắt phạm vi kiến thức cốt lõi (hỗ trợ $...$ nếu cần).',
@@ -138,7 +140,7 @@ export function buildStudyNoteCopyPrompt(params: GenerateStudyNoteParams): strin
 
 YÊU CẦU ĐẦU RA MARKDOWN ĐỂ COPY-PASTE (BẮT BUỘC TUÂN THỦ):
 - Xuất TOÀN BỘ bài tóm tắt dưới dạng Markdown hoàn chỉnh vào DUY NHẤT 1 khối code block ngoài cùng (KHÔNG thêm lời chào hay giải thích bên ngoài khối code block).
-- QUAN TRỌNG CHỐNG VỠ KHỐI: Nếu bên trong bài viết có chứa block con (\`\`\`svg, \`\`\`smiles hoặc code block), hãy bọc khối ngoài cùng bằng 4 dấu backtick (\`\`\`\`markdown ... \`\`\`\`); nếu không có block con thì dùng \`\`\`markdown ... \`\`\`.
+- QUAN TRỌNG CHỐNG VỠ KHỐI: Nếu bên trong bài viết có chứa block con (\`\`\`mermaid, \`\`\`chart, \`\`\`svg, \`\`\`smiles hoặc code block), hãy bọc khối ngoài cùng bằng 4 dấu backtick (\`\`\`\`markdown ... \`\`\`\`); nếu không có block con thì dùng \`\`\`markdown ... \`\`\`.
 - Mở đầu bên trong code block bằng tiêu đề \`# Tên bài tóm tắt\`, tiếp theo là dòng mô tả ngắn, các mục \`## ...\`, bảng biểu/công thức, và kết thúc bằng \`${closingSectionHeading}\`.
 ${fileSection}
 NỘI DUNG TÀI LIỆU THAM KHẢO:

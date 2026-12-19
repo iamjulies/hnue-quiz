@@ -756,17 +756,20 @@ const STUDY_NOTE_RESPONSE_SCHEMA = {
 };
 
 export function parseStudyNoteFromRawJson(raw: string): GeneratedStudyNote {
-  const cleaned = extractJsonCandidate(raw);
-
   let parsed: unknown;
   try {
-    parsed = JSON.parse(cleaned);
+    parsed = JSON.parse(raw.trim());
   } catch {
+    const cleaned = extractJsonCandidate(raw);
     try {
-      parsed = JSON.parse(repairMalformedJson(cleaned));
-    } catch (err2) {
-      const msg = err2 instanceof Error ? err2.message : 'JSON không hợp lệ';
-      throw new Error(`Không thể đọc kết quả tóm tắt từ AI (${msg}).`);
+      parsed = JSON.parse(cleaned);
+    } catch {
+      try {
+        parsed = JSON.parse(repairMalformedJson(cleaned));
+      } catch (err2) {
+        const msg = err2 instanceof Error ? err2.message : 'JSON không hợp lệ';
+        throw new Error(`Không thể đọc kết quả tóm tắt từ AI (${msg}).`);
+      }
     }
   }
 

@@ -6,7 +6,12 @@ import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import 'katex/contrib/mhchem';
 import { stripCitationTags } from '../lib/text';
-import { SanitizedSvgBlock, SmilesDiagramBlock } from './DiagramBlocks';
+import {
+  ChartDiagramBlock,
+  MermaidDiagramBlock,
+  SanitizedSvgBlock,
+  SmilesDiagramBlock,
+} from './DiagramBlocks';
 
 export { stripCitationTags };
 
@@ -283,6 +288,12 @@ export const MathChemRenderer: React.FC<MathChemRendererProps> = React.memo(
                   }
                   if (/\blanguage-svg\b/i.test(cls)) {
                     return <SanitizedSvgBlock svg={rawCode} />;
+                  }
+                  if (/\blanguage-mermaid\b/i.test(cls)) {
+                    return <MermaidDiagramBlock code={rawCode} />;
+                  }
+                  if (/\blanguage-chart\b/i.test(cls)) {
+                    return <ChartDiagramBlock spec={rawCode} />;
                   }
                 }
                 return <pre>{children}</pre>;
