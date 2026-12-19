@@ -312,7 +312,9 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
     try {
       const { data, error } = await supabase
         .from('friend_messages')
-        .select('id, sender_id, recipient_id, msg_code, quiz_id, reaction, is_read, created_at')
+        .select(
+          'id, sender_id, recipient_id, msg_code, custom_text, quiz_id, reaction, is_read, created_at',
+        )
         .or(`sender_id.eq.${user.id},recipient_id.eq.${user.id}`)
         .order('created_at', { ascending: false })
         .limit(300);
