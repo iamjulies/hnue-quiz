@@ -685,9 +685,9 @@ export const NotesPage: React.FC = () => {
   };
 
   const printSchoolLabel = (
-    activeNote?.is_official
-      ? 'HNUE QUIZ • ÔN THI CỘNG ĐỒNG'
-      : activeNote?.author?.school?.trim() || 'HNUE QUIZ • ÔN THI CỘNG ĐỒNG'
+    activeNote?.language === 'en'
+      ? 'HNUE QUIZ • COMMUNITY NOTES'
+      : 'HNUE QUIZ • ÔN THI CỘNG ĐỒNG'
   ).normalize('NFC');
   const printUpdatedAt = activeNote
     ? new Date(activeNote.updated_at || activeNote.created_at).toLocaleDateString('vi-VN', {
