@@ -62,12 +62,16 @@ import {
 } from '../lib/wrongBank';
 import { formatProfileAffiliation } from '../lib/profile';
 import { isEnglishQuizContext } from '../lib/ai';
-import { printWithKatexReady, sanitizeFileTitle } from '../lib/print';
+import { buildDropdownPrintBank, printWithKatexReady, sanitizeFileTitle } from '../lib/print';
 import {
   formatShortAnswerKey,
   formatTrueFalseKeySummary,
+  getNormalizedCorrectIndices,
+  getNormalizedMatchItems,
   getNormalizedShortAnswers,
   getTrueFalseSubLabel,
+  isDropdownMatchQuestion,
+  isMultiSelectQuestion,
   isShortAnswerQuestion,
   isTrueFalseQuestion,
 } from '../lib/scoring';
@@ -1954,6 +1958,58 @@ export const DashboardPage: React.FC = () => {
                           </div>
                         ))}
                       </div>
+                    ) : isDropdownMatchQuestion(q) ? (
+                      (() => {
+                        const matchItems = getNormalizedMatchItems(q);
+                        const { bank } = buildDropdownPrintBank(matchItems);
+                        return (
+                          <div className="mt-1.5 space-y-2 pl-4 text-[10.5pt]">
+                            <div className="space-y-1">
+                              {matchItems.map((mItem, mIdx) => (
+                                <div key={mIdx} className="flex items-start gap-2">
+                                  <strong className="shrink-0">
+                                    {String.fromCharCode(97 + mIdx)})
+                                  </strong>
+                                  <div className="min-w-0 flex-1">
+                                    <MathChemRenderer content={mItem.label} inline />
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                            {bank.length > 0 && (
+                              <div className="rounded border border-black/40 px-2.5 py-1.5 text-[10pt]">
+                                <strong>Ngân hàng lựa chọn:</strong>{' '}
+                                {bank.map((choiceText, bIdx) => (
+                                  <span key={bIdx} className="mr-3 inline-block">
+                                    <strong>{bIdx + 1}.</strong>{' '}
+                                    <MathChemRenderer content={choiceText} inline />
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()
+                    ) : isMultiSelectQuestion(q) ? (
+                      <div className="grid grid-cols-2 gap-x-6 gap-y-1 pl-4">
+                        {q.options.map((opt, optIdx) => (
+                          <div
+                            key={optIdx}
+                            className={`cambridge-option flex gap-1.5 ${
+                              shouldCenterPrintOption(opt) ? 'items-center' : 'items-start'
+                            }`}
+                          >
+                            <span
+                              aria-hidden="true"
+                              className="mt-[3px] inline-block h-3.5 w-3.5 shrink-0 border border-black"
+                            />
+                            <strong className="shrink-0">{String.fromCharCode(65 + optIdx)}.</strong>
+                            <div className="min-w-0 flex-1">
+                              <MathChemRenderer content={opt} inline />
+                            </div>
+                          </div>
+                        ))}
+                      </div>
                     ) : (
                       <div className="grid grid-cols-2 gap-x-6 gap-y-1 pl-4">
                         {q.options.map((opt, optIdx) => (
@@ -2002,7 +2058,14 @@ export const DashboardPage: React.FC = () => {
                       ? formatTrueFalseKeySummary(item.question, true)
                       : isShortAnswerQuestion(item.question)
                         ? formatShortAnswerKey(item.question, false)
-                        : String.fromCharCode(65 + item.question.correct_index)}
+                        : isMultiSelectQuestion(item.question)
+                          ? getNormalizedCorrectIndices(item.question)
+                              .map((i) => String.fromCharCode(65 + i))
+                              .join(', ')
+                          : isDropdownMatchQuestion(item.question)
+                            ? buildDropdownPrintBank(getNormalizedMatchItems(item.question))
+                                .compactSummary
+                            : String.fromCharCode(65 + item.question.correct_index)}
                   </div>
                 ))}
               </div>
@@ -2012,6 +2075,8 @@ export const DashboardPage: React.FC = () => {
                   const q = item.question;
                   const isTf = isTrueFalseQuestion(q);
                   const isShort = isShortAnswerQuestion(q);
+                  const isMulti = isMultiSelectQuestion(q);
+                  const isDropdown = isDropdownMatchQuestion(q);
                   return (
                     <div key={`exp-wrong-${q.id}`} className="print:break-inside-avoid">
                       <div>
@@ -2021,14 +2086,30 @@ export const DashboardPage: React.FC = () => {
                             ? formatTrueFalseKeySummary(q, false)
                             : isShort
                               ? formatShortAnswerKey(q, true)
-                              : `${String.fromCharCode(65 + q.correct_index)}.`}
+                              : isMulti
+                                ? getNormalizedCorrectIndices(q)
+                                    .map((i) => String.fromCharCode(65 + i))
+                                    .join(', ')
+                                : isDropdown
+                                  ? ''
+                                  : `${String.fromCharCode(65 + q.correct_index)}.`}
                         </strong>{' '}
-                        {!isTf && !isShort && (
+                        {isDropdown ? (
                           <MathChemRenderer
-                            content={q.options[q.correct_index] || ''}
+                            content={buildDropdownPrintBank(getNormalizedMatchItems(q)).answerSummary}
                             inline
                             className="cambridge-option"
                           />
+                        ) : (
+                          !isTf &&
+                          !isShort &&
+                          !isMulti && (
+                            <MathChemRenderer
+                              content={q.options[q.correct_index] || ''}
+                              inline
+                              className="cambridge-option"
+                            />
+                          )
                         )}
                       </div>
                       {q.explanation?.trim() && (

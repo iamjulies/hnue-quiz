@@ -2018,7 +2018,7 @@ export const QuizPage: React.FC = () => {
                             .map((i) => String.fromCharCode(65 + i))
                             .join(', ')
                         : isDropdownMatchQuestion(q)
-                          ? buildDropdownPrintBank(getNormalizedMatchItems(q)).answerSummary
+                          ? buildDropdownPrintBank(getNormalizedMatchItems(q)).compactSummary
                           : String.fromCharCode(65 + q.correct_index)}
                 </div>
               ))}
@@ -2044,15 +2044,25 @@ export const QuizPage: React.FC = () => {
                                   .map((i) => String.fromCharCode(65 + i))
                                   .join(', ')
                               : isDropdown
-                                ? buildDropdownPrintBank(getNormalizedMatchItems(q)).answerSummary
+                                ? ''
                                 : `${String.fromCharCode(65 + q.correct_index)}.`}
                       </strong>{' '}
-                      {!isTf && !isShort && !isMulti && !isDropdown && (
+                      {isDropdown ? (
                         <MathChemRenderer
-                          content={q.options[q.correct_index] || ''}
+                          content={buildDropdownPrintBank(getNormalizedMatchItems(q)).answerSummary}
                           inline
                           className="cambridge-option"
                         />
+                      ) : (
+                        !isTf &&
+                        !isShort &&
+                        !isMulti && (
+                          <MathChemRenderer
+                            content={q.options[q.correct_index] || ''}
+                            inline
+                            className="cambridge-option"
+                          />
+                        )
                       )}
                     </div>
                     {q.explanation?.trim() && (

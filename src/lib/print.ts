@@ -107,6 +107,7 @@ export async function printWithKatexReady(options: PrintWithKatexReadyOptions): 
 export function buildDropdownPrintBank(items: DropdownMatchItem[]): {
   bank: string[];
   answerSummary: string;
+  compactSummary: string;
 } {
   const bank: string[] = [];
   const seen = new Set<string>();
@@ -127,7 +128,15 @@ export function buildDropdownPrintBank(items: DropdownMatchItem[]): {
     })
     .join(' • ');
 
-  return { bank, answerSummary };
+  const compactSummary = items
+    .map((item, idx) => {
+      const subLbl = String.fromCharCode(97 + idx);
+      const numIdx = bank.indexOf(item.answer);
+      return `${subLbl})${numIdx >= 0 ? numIdx + 1 : '?'}`;
+    })
+    .join(' ');
+
+  return { bank, answerSummary, compactSummary };
 }
 
 export type PrintPartKey =
