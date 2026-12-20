@@ -21,6 +21,7 @@ import { CustomSelect } from '../components/CustomSelect';
 import { SearchableCombobox } from '../components/SearchableCombobox';
 import { useAuth } from '../lib/auth';
 import { getCached, invalidateCache, loadSWR } from '../lib/cache';
+import { applyQuizHypeState, canQuizBeHyped, toggleQuizAuthorHype } from '../lib/quizHype';
 import {
   BOOKMARKS_CHANGED_EVENT,
   fetchBookmarkIds,
@@ -299,6 +300,25 @@ export const CoursesPage: React.FC = () => {
       window.removeEventListener(GUEST_SYNCED_EVENT, loadProgress);
     };
   }, [progressCacheKey, user?.id]);
+
+  const [togglingHypeQuizId, setTogglingHypeQuizId] = useState<string | null>(null);
+
+  const handleToggleHype = async (quiz: Quiz) => {
+    if (togglingHypeQuizId || !user || quiz.author_id !== user.id) return;
+    const nextFeatured = !Boolean(quiz.is_author_featured);
+    if (nextFeatured && !canQuizBeHyped(quiz)) return;
+
+    const previousQuizzes = quizzes;
+    setTogglingHypeQuizId(quiz.id);
+    setQuizzes((prev) => applyQuizHypeState(prev, quiz, nextFeatured));
+    try {
+      await toggleQuizAuthorHype(quiz, user.id);
+    } catch {
+      setQuizzes(previousQuizzes);
+    } finally {
+      setTogglingHypeQuizId(null);
+    }
+  };
 
   const handleToggleBookmark = async (quizId: string) => {
     const currently = bookmarkedIds.has(quizId);
@@ -1331,6 +1351,8 @@ export const CoursesPage: React.FC = () => {
               onCopyShareLink={handleCopyShareLink}
               onOpenQr={setQrQuiz}
               onDelete={handleDeleteQuiz}
+              onToggleHype={handleToggleHype}
+              togglingHype={togglingHypeQuizId === quiz.id}
             />
           ))}
         </div>

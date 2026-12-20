@@ -53,18 +53,24 @@ begin
       case
         when aa.is_correct then null
         when q.question_type = 'short_answer' then nullif(trim(coalesce(aa.short_answer_text, '')), '')
-        when q.question_type = 'multi_select' and aa.selected_indices is not null and array_length(aa.selected_indices, 1) > 0 then (
-          select string_agg(chr(65 + idx), ', ' order by idx)
-          from unnest(aa.selected_indices) as idx
-          where idx >= 0 and idx < 26
+        when q.question_type = 'multi_select'
+          and aa.selected_indices is not null
+          and jsonb_typeof(to_jsonb(aa.selected_indices)) = 'array'
+          and jsonb_array_length(to_jsonb(aa.selected_indices)) > 0 then (
+          select string_agg(chr(65 + elem::int), ', ' order by elem::int)
+          from jsonb_array_elements_text(to_jsonb(aa.selected_indices)) as elem
+          where elem ~ '^\d+$' and elem::int >= 0 and elem::int < 26
         )
-        when q.question_type = 'true_false' and aa.tf_selected is not null then (
+        when q.question_type = 'true_false'
+          and aa.tf_selected is not null
+          and jsonb_typeof(to_jsonb(aa.tf_selected)) = 'array'
+          and jsonb_array_length(to_jsonb(aa.tf_selected)) > 0 then (
           select string_agg(
-            chr(97 + (ord - 1)::int) || ':' || case when val is true then 'Đ' when val is false then 'S' else '?' end,
+            chr(97 + (ord - 1)::int) || ':' || case when val = 'true' then 'Đ' when val = 'false' then 'S' else '?' end,
             ' '
             order by ord
           )
-          from unnest(aa.tf_selected) with ordinality as t(val, ord)
+          from jsonb_array_elements_text(to_jsonb(aa.tf_selected)) with ordinality as t(val, ord)
         )
         when q.question_type = 'dropdown_match' and aa.match_answers is not null then (
           select string_agg(

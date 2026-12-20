@@ -8,7 +8,9 @@ import {
   Clock,
   Copy,
   Edit3,
+  Flame,
   FlaskConical,
+  Loader2,
   Printer,
   QrCode,
   RotateCcw,
@@ -22,6 +24,7 @@ import { getCourseColor } from '../lib/courseColors';
 import { isAdminEmail } from '../lib/admin';
 import { useAuth } from '../lib/auth';
 import { formatShortSchoolName } from '../lib/courses';
+import { canQuizBeHyped } from '../lib/quizHype';
 import type { UserQuizProgress } from '../lib/userQuizProgress';
 import type { Quiz } from '../types/database';
 import { CourseArtwork } from './CourseArtwork';
@@ -44,6 +47,8 @@ interface QuizCardProps {
   onCopyShareLink?: (quiz: Quiz) => void;
   onOpenQr?: (quiz: Quiz) => void;
   onDelete?: (quizId: string) => void;
+  onToggleHype?: (quiz: Quiz) => void;
+  togglingHype?: boolean;
   showOfficialAuthor?: boolean;
 }
 
@@ -57,6 +62,8 @@ export const QuizCard: React.FC<QuizCardProps> = ({
   onCopyShareLink,
   onOpenQr,
   onDelete,
+  onToggleHype,
+  togglingHype = false,
   showOfficialAuthor = true,
 }) => {
   const { user } = useAuth();
@@ -66,6 +73,7 @@ export const QuizCard: React.FC<QuizCardProps> = ({
   const hasDoneQuiz = Boolean(progress?.userAttempts);
   const shortSchool = formatShortSchoolName(quiz.course?.school);
   const isFeatured = Boolean(quiz.is_author_featured && !quiz.is_archived);
+  const canHype = canQuizBeHyped(quiz);
 
   return (
     <div
@@ -271,6 +279,32 @@ export const QuizCard: React.FC<QuizCardProps> = ({
             >
               <ScanLine className="h-3.5 w-3.5" />
             </Link>
+            {isOwnQuiz && onToggleHype && (
+              <button
+                type="button"
+                onClick={() => onToggleHype(quiz)}
+                disabled={togglingHype || (!isFeatured && !canHype)}
+                title={
+                  isFeatured
+                    ? 'Đang Hype bộ đề này trong học phần — bấm để bỏ Hype'
+                    : canHype
+                      ? 'Hype bộ đề lên vị trí nổi bật trong học phần (tối đa 1 đề / môn)'
+                      : 'Chỉ có thể Hype đề Công khai, chưa lưu trữ và có từ 10 câu trở lên'
+                }
+                className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-bold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                  isFeatured
+                    ? 'border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-950/40 dark:text-amber-300'
+                    : 'border-slate-200 text-slate-600 hover:border-amber-300 hover:bg-amber-50/70 hover:text-amber-700 dark:border-slate-700 dark:text-slate-300 dark:hover:border-amber-500/40 dark:hover:bg-amber-950/30 dark:hover:text-amber-300'
+                }`}
+              >
+                {togglingHype ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  <Flame className="h-3 w-3" />
+                )}
+                <span>{isFeatured ? 'Đang Hype ✓' : 'Hype'}</span>
+              </button>
+            )}
             {isAuthor && (
               <>
                 <Link

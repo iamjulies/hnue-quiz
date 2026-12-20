@@ -27,6 +27,7 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 import { useTheme } from '../lib/theme';
 import { getCached, loadSWR } from '../lib/cache';
+import { applyQuizHypeState, canQuizBeHyped, toggleQuizAuthorHype } from '../lib/quizHype';
 import {
   BOOKMARKS_CHANGED_EVENT,
   fetchBookmarkIds,
@@ -155,6 +156,25 @@ export const HomePage: React.FC = () => {
       window.removeEventListener(GUEST_SYNCED_EVENT, loadProgress);
     };
   }, [progressCacheKey, user?.id]);
+
+  const [togglingHypeQuizId, setTogglingHypeQuizId] = useState<string | null>(null);
+
+  const handleToggleHype = async (quiz: Quiz) => {
+    if (togglingHypeQuizId || !user || quiz.author_id !== user.id) return;
+    const nextFeatured = !Boolean(quiz.is_author_featured);
+    if (nextFeatured && !canQuizBeHyped(quiz)) return;
+
+    const previousQuizzes = quizzes;
+    setTogglingHypeQuizId(quiz.id);
+    setQuizzes((prev) => applyQuizHypeState(prev, quiz, nextFeatured));
+    try {
+      await toggleQuizAuthorHype(quiz, user.id);
+    } catch {
+      setQuizzes(previousQuizzes);
+    } finally {
+      setTogglingHypeQuizId(null);
+    }
+  };
 
   const handleToggleBookmark = async (quizId: string) => {
     const currently = bookmarkedIds.has(quizId);
@@ -1002,6 +1022,8 @@ export const HomePage: React.FC = () => {
                 progress={progressByQuiz[quiz.id]}
                 isBookmarked={bookmarkedIds.has(quiz.id)}
                 onToggleBookmark={handleToggleBookmark}
+                onToggleHype={handleToggleHype}
+                togglingHype={togglingHypeQuizId === quiz.id}
                 showOfficialAuthor={false}
               />
             ))}

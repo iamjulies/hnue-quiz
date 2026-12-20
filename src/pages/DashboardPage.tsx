@@ -32,6 +32,7 @@ import {
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 import { getCached, invalidateCache, loadSWR } from '../lib/cache';
+import { applyQuizHypeState, canQuizBeHyped, toggleQuizAuthorHype } from '../lib/quizHype';
 import {
   BOOKMARKS_CHANGED_EVENT,
   fetchBookmarkedQuizzes,
@@ -630,48 +631,16 @@ export const DashboardPage: React.FC = () => {
   const handleToggleFeaturedQuiz = async (quiz: Quiz) => {
     if (togglingFeaturedQuizId || !user) return;
     const nextFeatured = !Boolean(quiz.is_author_featured);
-    if (
-      nextFeatured &&
-      (quiz.visibility !== 'public' || quiz.is_archived || (quiz.question_count ?? 0) < 10)
-    ) {
+    if (nextFeatured && !canQuizBeHyped(quiz)) {
       return;
     }
 
     const previousQuizzes = myQuizzes;
     setTogglingFeaturedQuizId(quiz.id);
-    setMyQuizzes((prev) =>
-      prev.map((item) => {
-        if (item.id === quiz.id) {
-          return { ...item, is_author_featured: nextFeatured };
-        }
-        if (nextFeatured && quiz.course_id && item.course_id === quiz.course_id) {
-          return { ...item, is_author_featured: false };
-        }
-        return item;
-      }),
-    );
+    setMyQuizzes((prev) => applyQuizHypeState(prev, quiz, nextFeatured));
 
     try {
-      if (nextFeatured && quiz.course_id) {
-        const { error: clearErr } = await supabase
-          .from('quizzes')
-          .update({ is_author_featured: false })
-          .eq('author_id', user.id)
-          .eq('course_id', quiz.course_id)
-          .eq('is_author_featured', true)
-          .neq('id', quiz.id);
-        if (clearErr) throw clearErr;
-      }
-
-      const { error } = await supabase
-        .from('quizzes')
-        .update({ is_author_featured: nextFeatured, updated_at: new Date().toISOString() })
-        .eq('id', quiz.id);
-      if (error) throw error;
-
-      invalidateCache('dashboard:');
-      invalidateCache('quizzes:');
-      invalidateCache('courses:');
+      await toggleQuizAuthorHype(quiz, user.id);
     } catch {
       setMyQuizzes(previousQuizzes);
     } finally {
