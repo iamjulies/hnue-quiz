@@ -61,7 +61,8 @@ export const QuizCard: React.FC<QuizCardProps> = ({
 }) => {
   const { user } = useAuth();
   const isAdmin = isAdminEmail(user?.email);
-  const canAdminEdit = isAdmin && !isAuthor;
+  const isOwnQuiz = isAuthor || (Boolean(user?.id) && quiz.author_id === user?.id);
+  const canAdminEdit = isAdmin && !isOwnQuiz;
   const hasDoneQuiz = Boolean(progress?.userAttempts);
   const shortSchool = formatShortSchoolName(quiz.course?.school);
   const isFeatured = Boolean(quiz.is_author_featured && !quiz.is_archived);
