@@ -32,6 +32,7 @@ import {
   toggleQuizBookmark,
 } from '../lib/bookmarks';
 import { useQuizSession } from '../lib/quizSession';
+import { usePresence } from '../lib/presence';
 import { getGuestWrongQuestionIds, saveGuestAttempt } from '../lib/guestStorage';
 import {
   fetchQuizWrongQuestionIds,
@@ -229,6 +230,7 @@ export const QuizPage: React.FC = () => {
   const location = useLocation();
   const { user } = useAuth();
   const { setSession, clearSession } = useQuizSession();
+  const { setActiveQuizActivity } = usePresence();
 
   const [quiz, setQuiz] = useState<Quiz | null>(null);
   usePageMeta(
@@ -657,20 +659,30 @@ export const QuizPage: React.FC = () => {
     return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
   }, [phase, mode]);
 
-  // Share running session status with Navbar for exam focus guard
+  // Share running session status with Navbar for exam focus guard & Discord-style live presence
   useEffect(() => {
     setSession({
       active: phase === 'running',
       mode,
       quizTitle: quiz?.title,
     });
-  }, [phase, mode, quiz?.title, setSession]);
+    if (phase === 'running' && quiz && quiz.visibility === 'public') {
+      setActiveQuizActivity({
+        id: quiz.id,
+        title: quiz.title,
+        courseCode: quiz.course?.code ?? null,
+      });
+    } else {
+      setActiveQuizActivity(null);
+    }
+  }, [phase, mode, quiz, setSession, setActiveQuizActivity]);
 
   useEffect(() => {
     return () => {
       clearSession();
+      setActiveQuizActivity(null);
     };
-  }, [clearSession]);
+  }, [clearSession, setActiveQuizActivity]);
 
   const handlePauseAndExit = () => {
     if (phase !== 'running' || !quizId || sessionQuestions.length === 0) return;

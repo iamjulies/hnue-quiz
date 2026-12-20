@@ -17,6 +17,12 @@ export interface PresenceLabelResult {
   text: string;
 }
 
+export interface ActiveQuizActivity {
+  id: string;
+  title: string;
+  courseCode?: string | null;
+}
+
 export function formatPresenceLabel(
   isOnline: boolean,
   lastSeenAt?: string | null,
@@ -69,18 +75,27 @@ export function formatPresenceLabel(
 
 interface PresenceContextValue {
   onlineUserIds: Set<string>;
+  activeQuizByUser: Record<string, ActiveQuizActivity>;
   canSeePresence: boolean;
   isUserOnline: (
     userId?: string | null,
     targetShowStatus?: boolean | null,
     targetLastSeenAt?: string | null,
   ) => boolean;
+  setActiveQuizActivity: (quiz: ActiveQuizActivity | null) => void;
+  getUserActiveQuiz: (
+    userId?: string | null,
+    targetShowStatus?: boolean | null,
+  ) => ActiveQuizActivity | null;
 }
 
 const PresenceContext = createContext<PresenceContextValue>({
   onlineUserIds: new Set<string>(),
+  activeQuizByUser: {},
   canSeePresence: true,
   isUserOnline: () => false,
+  setActiveQuizActivity: () => {},
+  getUserActiveQuiz: () => null,
 });
 
 const PRESENCE_CHANNEL_NAME = 'hnue-server-presence';
@@ -90,9 +105,11 @@ const ONLINE_FALLBACK_WINDOW_MS = 90_000;
 export const PresenceProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, profile } = useAuth();
   const [onlineUserIds, setOnlineUserIds] = useState<Set<string>>(new Set());
+  const [activeQuizByUser, setActiveQuizByUser] = useState<Record<string, ActiveQuizActivity>>({});
   const channelRef = useRef<RealtimeChannel | null>(null);
   const subscribedRef = useRef(false);
   const lastTouchRef = useRef<number>(0);
+  const selfActiveQuizRef = useRef<ActiveQuizActivity | null>(null);
 
   const canSeePresence = !user || profile?.show_active_status !== false;
   const shouldTrackSelf = Boolean(user?.id && profile?.show_active_status !== false);
@@ -108,10 +125,27 @@ export const PresenceProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         .track({
           user_id: uid,
           online_at: new Date().toISOString(),
+          active_quiz: selfActiveQuizRef.current,
         })
         .catch(() => {});
     },
     [user?.id],
+  );
+
+  const setActiveQuizActivity = useCallback(
+    (quiz: ActiveQuizActivity | null) => {
+      selfActiveQuizRef.current = quiz;
+      if (user?.id && shouldTrackRef.current) {
+        setActiveQuizByUser((prev) => {
+          const next = { ...prev };
+          if (quiz) next[user.id] = quiz;
+          else delete next[user.id];
+          return next;
+        });
+      }
+      trackSelf(user?.id);
+    },
+    [trackSelf, user?.id],
   );
 
   const touchLastSeen = useCallback(
@@ -143,17 +177,29 @@ export const PresenceProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     const syncOnlineUsers = () => {
       if (!active) return;
-      const state = channel.presenceState<{ user_id?: string }>();
+      const state = channel.presenceState<{
+        user_id?: string;
+        active_quiz?: ActiveQuizActivity | null;
+      }>();
       const next = new Set<string>();
+      const nextQuizzes: Record<string, ActiveQuizActivity> = {};
       for (const key of Object.keys(state)) {
         const metas = state[key] ?? [];
         for (const meta of metas) {
           if (meta?.user_id) {
             next.add(meta.user_id);
+            if (meta.active_quiz && meta.active_quiz.id && meta.active_quiz.title) {
+              nextQuizzes[meta.user_id] = {
+                id: meta.active_quiz.id,
+                title: meta.active_quiz.title,
+                courseCode: meta.active_quiz.courseCode ?? null,
+              };
+            }
           }
         }
       }
       setOnlineUserIds(next);
+      setActiveQuizByUser(nextQuizzes);
     };
 
     channel
@@ -169,6 +215,7 @@ export const PresenceProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               .track({
                 user_id: user.id,
                 online_at: new Date().toISOString(),
+                active_quiz: selfActiveQuizRef.current,
               })
               .catch(() => {});
           }
@@ -264,13 +311,33 @@ export const PresenceProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [canSeePresence, onlineUserIds],
   );
 
+  const getUserActiveQuiz = useCallback(
+    (targetUserId?: string | null, targetShowStatus?: boolean | null): ActiveQuizActivity | null => {
+      if (!canSeePresence) return null;
+      if (!targetUserId) return null;
+      if (targetShowStatus === false) return null;
+      return activeQuizByUser[targetUserId] ?? null;
+    },
+    [activeQuizByUser, canSeePresence],
+  );
+
   const value = useMemo<PresenceContextValue>(
     () => ({
       onlineUserIds,
+      activeQuizByUser,
       canSeePresence,
       isUserOnline,
+      setActiveQuizActivity,
+      getUserActiveQuiz,
     }),
-    [onlineUserIds, canSeePresence, isUserOnline],
+    [
+      onlineUserIds,
+      activeQuizByUser,
+      canSeePresence,
+      isUserOnline,
+      setActiveQuizActivity,
+      getUserActiveQuiz,
+    ],
   );
 
   return <PresenceContext.Provider value={value}>{children}</PresenceContext.Provider>;

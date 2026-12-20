@@ -137,7 +137,7 @@ function formatShortTime(iso: string): string {
 
 export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFocus }) => {
   const { user, profile, refreshProfile } = useAuth();
-  const { canSeePresence, isUserOnline } = usePresence();
+  const { canSeePresence, isUserOnline, getUserActiveQuiz } = usePresence();
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const presetMessages = usePresetMessages();
@@ -1107,6 +1107,7 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                     friend.last_seen_at,
                     canSeePresence && friend.show_active_status !== false,
                   );
+                  const friendActiveQuiz = getUserActiveQuiz(friend.id, friend.show_active_status);
 
                   return (
                     <button
@@ -1185,6 +1186,23 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                             </span>
                           )}
                         </div>
+                        {friendActiveQuiz && (
+                          <Link
+                            to={`/quiz/${friendActiveQuiz.id}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setOpen(false);
+                            }}
+                            title={`Vào làm cùng: ${friendActiveQuiz.title}`}
+                            className="mt-0.5 inline-flex max-w-full items-center gap-1 rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 transition hover:bg-emerald-100 dark:bg-emerald-950/60 dark:text-emerald-300 love:bg-pink-50 love:text-pink-700"
+                          >
+                            <span className="truncate">
+                              ⚡ Đang làm:{' '}
+                              {friendActiveQuiz.courseCode ? `[${friendActiveQuiz.courseCode}] ` : ''}
+                              {friendActiveQuiz.title}
+                            </span>
+                          </Link>
+                        )}
                       </div>
                     </button>
                   );
@@ -1221,6 +1239,10 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                         online,
                         activeConversation.friend.last_seen_at,
                         canSeePresence && activeConversation.friend.show_active_status !== false,
+                      );
+                      const activeFriendQuiz = getUserActiveQuiz(
+                        activeConversation.friend.id,
+                        activeConversation.friend.show_active_status,
                       );
                       return (
                         <>
@@ -1259,6 +1281,21 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                                 </span>
                               )}
                             </div>
+                            {activeFriendQuiz && (
+                              <Link
+                                to={`/quiz/${activeFriendQuiz.id}`}
+                                onClick={() => setOpen(false)}
+                                className="mt-1 inline-flex max-w-full items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 transition hover:bg-emerald-100 dark:border-emerald-800/70 dark:bg-emerald-950/60 dark:text-emerald-300 love:border-pink-200 love:bg-pink-50 love:text-pink-700"
+                              >
+                                <span className="truncate">
+                                  ⚡ Đang làm:{' '}
+                                  {activeFriendQuiz.courseCode
+                                    ? `[${activeFriendQuiz.courseCode}] `
+                                    : ''}
+                                  {activeFriendQuiz.title}
+                                </span>
+                              </Link>
+                            )}
                           </div>
                         </>
                       );

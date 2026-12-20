@@ -1610,20 +1610,20 @@ export const LeaderboardPage: React.FC = () => {
                   return (
                     <div
                       key={row.id}
-                      className={`grid grid-cols-12 items-center gap-2 rounded-2xl border px-3.5 py-3 transition sm:gap-3 sm:px-4 ${
+                      className={`flex items-center justify-between gap-2.5 rounded-2xl border px-3 py-2.5 transition md:grid md:grid-cols-12 md:gap-3 md:px-4 md:py-3 ${
                         isMe
                           ? 'border-indigo-300 bg-indigo-50/75 dark:border-indigo-700/60 dark:bg-indigo-950/35'
                           : 'border-slate-200/80 bg-slate-50/60 hover:border-slate-300 hover:bg-white dark:border-slate-800/90 dark:bg-slate-950/45 dark:hover:border-slate-700 dark:hover:bg-slate-800/60'
                       }`}
                     >
-                      <div className="col-span-2 flex items-center gap-1.5 md:col-span-1">
-                        <span className="inline-flex h-7 min-w-[28px] items-center justify-center rounded-lg bg-slate-200/70 px-1.5 text-xs font-extrabold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                      <div className="flex w-10 shrink-0 flex-col items-center justify-center gap-0.5 md:col-span-1 md:w-auto md:flex-row md:justify-start md:gap-1.5">
+                        <span className="inline-flex h-6 min-w-[26px] items-center justify-center rounded-lg bg-slate-200/70 px-1.5 text-xs font-extrabold text-slate-700 md:h-7 md:min-w-[28px] dark:bg-slate-800 dark:text-slate-300">
                           {rank}
                         </span>
                         <RankDeltaBadge delta={row.rankDelta} compact />
                       </div>
 
-                      <div className="col-span-7 min-w-0 md:col-span-5">
+                      <div className="min-w-0 flex-1 md:col-span-5">
                         <Link
                           to={`/user/${row.id}`}
                           className="group flex items-center gap-2.5"
@@ -1673,7 +1673,7 @@ export const LeaderboardPage: React.FC = () => {
                         {row.col2}
                       </div>
 
-                      <div className="col-span-3 text-right md:col-span-2">
+                      <div className="shrink-0 text-right md:col-span-2">
                         <div className="text-xs font-black text-indigo-600 sm:text-sm dark:text-teal-400">
                           {row.col3}
                         </div>
