@@ -27,7 +27,6 @@
         } catch (e) {}
       })();
     </script>
-    <link rel="canonical" href="https://hnue-quiz.pages.dev/" />
     <link rel="manifest" href="%BASE_URL%manifest.webmanifest" />
     <link rel="icon" type="image/png" sizes="32x32" href="%BASE_URL%favicon-32x32-v2.png" />
     <link rel="icon" type="image/png" sizes="192x192" href="%BASE_URL%pwa-192x192-v2.png" />
@@ -68,6 +67,15 @@
       content="Nền tảng ôn thi trắc nghiệm online miễn phí dành cho sinh viên ĐHSP Hà Nội. Tạo đề AI từ tài liệu, hiển thị công thức Toán/Hóa LaTeX, xuất đề PDF chuẩn A4 và đua top Bảng xếp hạng."
     />
     <meta name="twitter:image" content="https://hnue-quiz.pages.dev/og-cover.jpg" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebSite",
+        "name": "HNUE Quiz",
+        "alternateName": ["HNUE Quiz", "Ôn thi trắc nghiệm ĐHSP Hà Nội"],
+        "url": "https://hnue-quiz.pages.dev/"
+      }
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -129,6 +137,24 @@
   </head>
   <body class="bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100">
     <div id="root"></div>
+    <noscript>
+      <main>
+        <h1>HNUE Quiz — Nền tảng ôn thi trắc nghiệm trực tuyến (ĐHSP Hà Nội)</h1>
+        <p>
+          HNUE Quiz là nền tảng học tập cộng đồng miễn phí hỗ trợ ôn thi trắc nghiệm, tạo bộ đề bằng AI,
+          tóm tắt lý thuyết chuẩn công thức Toán LaTeX và Hóa học, xuất đề PDF và chấm phiếu OMR trực tiếp.
+        </p>
+        <nav aria-label="Điều hướng chính">
+          <ul>
+            <li><a href="/courses">Kho học phần &amp; Đề thi</a></li>
+            <li><a href="/notes">Tóm tắt Lý thuyết LaTeX / Hóa học</a></li>
+            <li><a href="/omr">Quét &amp; Chấm phiếu OMR</a></li>
+            <li><a href="/leaderboard">Bảng xếp hạng học tập</a></li>
+            <li><a href="/about">Giới thiệu HNUE Quiz</a></li>
+          </ul>
+        </nav>
+      </main>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

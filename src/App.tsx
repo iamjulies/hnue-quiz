@@ -249,9 +249,9 @@ function AppShell() {
     ];
     const matched = ROUTE_META.find(([prefix]) => pathname.startsWith(prefix));
     if (matched) {
-      setPageMeta(matched[1], matched[2]);
+      setPageMeta(matched[1], matched[2], { pathname });
     } else {
-      setPageMeta();
+      setPageMeta(undefined, undefined, { pathname });
     }
   }, [pathname]);
 

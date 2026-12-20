@@ -1,6 +1,7 @@
 User-agent: *
 Allow: /
 Disallow: /login
+Disallow: /reset-password
 Disallow: /user/profile
 Disallow: /dashboard
 Disallow: /create
