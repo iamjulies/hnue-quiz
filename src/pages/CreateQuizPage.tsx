@@ -34,6 +34,7 @@ import { invalidateCache, loadSWR } from '../lib/cache';
 import { moderateQuizForPublish, type ModerationIssue } from '../lib/quizModeration';
 import {
   applyBatchToQuizParams,
+  buildConvertRawQuizPrompt,
   buildCopyPastePrompt,
   ENGLISH_PART_CONFIGS,
   generateQuizWithAI,
@@ -404,6 +405,9 @@ export const CreateQuizPage: React.FC = () => {
   const [previewIdx, setPreviewIdx] = useState<Record<string, boolean>>({});
   const [collapsedIds, setCollapsedIds] = useState<Record<string, boolean>>({});
   const [showSmartPaste, setShowSmartPaste] = useState(false);
+  const [promptMode, setPromptMode] = useState<'generate' | 'convert'>('generate');
+  const [convertHasAnswers, setConvertHasAnswers] = useState(true);
+  const [convertExplanationMode, setConvertExplanationMode] = useState<'generate' | 'keep_existing'>('generate');
   const [showImportFromQuiz, setShowImportFromQuiz] = useState(false);
   const [showQuizPreview, setShowQuizPreview] = useState(false);
   const [showBulkJsonEditor, setShowBulkJsonEditor] = useState(false);
@@ -1215,6 +1219,14 @@ export const CreateQuizPage: React.FC = () => {
   };
 
   const promptText = buildCopyPastePrompt(promptParams);
+  const convertPromptText = buildConvertRawQuizPrompt({
+    courseName: selectedCourse?.name,
+    courseCode: selectedCourse?.code,
+    courseCategory: selectedCourse?.category,
+    language: quizLanguage,
+    hasAnswers: convertHasAnswers,
+    explanationMode: convertExplanationMode,
+  });
   const promptBatches = planQuizBatches(promptParams);
   const batchPrompts =
     promptBatches.length > 1
@@ -1224,7 +1236,9 @@ export const CreateQuizPage: React.FC = () => {
   const handleCopyPrompt = () => {
     recordRecentCourse(courseId);
     recordHistory({ topic, title, description });
-    navigator.clipboard.writeText(promptText);
+    const textToCopy =
+      activeTab === 'prompt' && promptMode === 'convert' ? convertPromptText : promptText;
+    navigator.clipboard.writeText(textToCopy);
     setCopiedPrompt(true);
     setTimeout(() => setCopiedPrompt(false), 2000);
   };
@@ -2771,6 +2785,13 @@ export const CreateQuizPage: React.FC = () => {
           importingJson={importingJson}
           onImportJson={() => handleImportJson()}
           onJsonFileUpload={handleJsonFileUpload}
+          promptMode={promptMode}
+          setPromptMode={setPromptMode}
+          convertHasAnswers={convertHasAnswers}
+          setConvertHasAnswers={setConvertHasAnswers}
+          convertExplanationMode={convertExplanationMode}
+          setConvertExplanationMode={setConvertExplanationMode}
+          convertPromptText={convertPromptText}
         />
       )}
 
@@ -3115,6 +3136,14 @@ export const CreateQuizPage: React.FC = () => {
         existingCount={questions.length}
         onClose={() => setShowSmartPaste(false)}
         onImport={handleSmartPasteImport}
+        onOpenConvertPrompt={() => {
+          setActiveTab('prompt');
+          setPromptMode('convert');
+          navigator.clipboard.writeText(convertPromptText);
+          setCopiedPrompt(true);
+          setTimeout(() => setCopiedPrompt(false), 2500);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
       />
 
       <ImportFromQuizModal

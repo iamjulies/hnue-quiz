@@ -107,6 +107,13 @@ interface AiGeneratorPanelProps {
   importingJson: boolean;
   onImportJson: () => void;
   onJsonFileUpload: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  promptMode?: 'generate' | 'convert';
+  setPromptMode?: (val: 'generate' | 'convert') => void;
+  convertHasAnswers?: boolean;
+  setConvertHasAnswers?: (val: boolean) => void;
+  convertExplanationMode?: 'generate' | 'keep_existing';
+  setConvertExplanationMode?: (val: 'generate' | 'keep_existing') => void;
+  convertPromptText?: string;
 }
 
 export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
@@ -176,15 +183,27 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
   importingJson,
   onImportJson,
   onJsonFileUpload,
+  promptMode = 'generate',
+  setPromptMode,
+  convertHasAnswers = true,
+  setConvertHasAnswers,
+  convertExplanationMode = 'generate',
+  setConvertExplanationMode,
+  convertPromptText = '',
 }) => {
   const [useBatchedPrompt, setUseBatchedPrompt] = useState(true);
   const [activeBatchIdx, setActiveBatchIdx] = useState(0);
   const [copiedBatchIdx, setCopiedBatchIdx] = useState<number | null>(null);
 
-  const hasBatches = promptBatches.length > 1 && batchPrompts.length === promptBatches.length;
+  const isConvertMode = activeTab === 'prompt' && promptMode === 'convert';
+  const hasBatches =
+    !isConvertMode && promptBatches.length > 1 && batchPrompts.length === promptBatches.length;
   const safeBatchIdx = hasBatches ? Math.min(activeBatchIdx, promptBatches.length - 1) : 0;
-  const displayedPrompt =
-    hasBatches && useBatchedPrompt ? batchPrompts[safeBatchIdx] : promptText;
+  const displayedPrompt = isConvertMode
+    ? convertPromptText
+    : hasBatches && useBatchedPrompt
+      ? batchPrompts[safeBatchIdx]
+      : promptText;
 
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
@@ -226,6 +245,126 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
 
       {(activeTab === 'ai' || activeTab === 'prompt') && (
         <div className="space-y-4">
+          {activeTab === 'prompt' && setPromptMode && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-slate-50/90 p-2.5 dark:border-slate-800 dark:bg-slate-950/70">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setPromptMode('generate')}
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+                    promptMode === 'generate'
+                      ? 'bg-indigo-600 text-white shadow-xs love:bg-pink-500'
+                      : 'bg-white text-slate-700 hover:bg-slate-100 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  ✨ Tạo đề mới từ tài liệu
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPromptMode('convert')}
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+                    promptMode === 'convert'
+                      ? 'bg-indigo-600 text-white shadow-xs love:bg-pink-500'
+                      : 'bg-white text-slate-700 hover:bg-slate-100 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  🔄 Chuyển đề có sẵn → JSON
+                </button>
+              </div>
+              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                {isConvertMode
+                  ? 'Giữ nguyên 100% câu hỏi từ đề gốc & chuẩn hóa công thức'
+                  : 'Tạo câu hỏi mới theo ma trận & độ khó đã chọn'}
+              </span>
+            </div>
+          )}
+
+          {isConvertMode ? (
+            <div className="space-y-4 rounded-2xl border border-indigo-200/80 bg-indigo-50/40 p-4 dark:border-indigo-900/60 dark:bg-indigo-950/20">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-xs font-extrabold text-slate-900 sm:text-sm dark:text-white">
+                    Chuyển đổi đề thô có sẵn sang JSON chuẩn HNUE Quiz
+                  </h3>
+                  <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                    AI sẽ tự phân loại đủ 5 dạng (Trắc nghiệm, Nhiều Đ/A, Đúng/Sai, Trả lời ngắn, Dropdown) và giữ đủ 100% số câu.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+                  <span className="rounded-lg bg-white px-2.5 py-1 text-indigo-700 shadow-2xs dark:bg-slate-900 dark:text-indigo-300">
+                    {courseCode ? `${courseCode} — ` : ''}
+                    {courseName || 'Học phần đại học'}
+                  </span>
+                  <span className="rounded-lg bg-white px-2.5 py-1 text-slate-700 shadow-2xs dark:bg-slate-900 dark:text-slate-200">
+                    {language === 'en' ? '🌐 EN' : '🇻🇳 VI'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                <div className="space-y-1.5 rounded-xl border border-slate-200/90 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
+                  <div className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                    1. Trạng thái đề gốc
+                  </div>
+                  <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                    <button
+                      type="button"
+                      onClick={() => setConvertHasAnswers?.(true)}
+                      className={`rounded-xl border px-3 py-2 text-left text-xs font-bold transition ${
+                        convertHasAnswers
+                          ? 'border-indigo-500 bg-indigo-600 text-white shadow-xs love:border-pink-500 love:bg-pink-500'
+                          : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300'
+                      }`}
+                    >
+                      ✅ Đã có sẵn đáp án
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConvertHasAnswers?.(false)}
+                      className={`rounded-xl border px-3 py-2 text-left text-xs font-bold transition ${
+                        !convertHasAnswers
+                          ? 'border-indigo-500 bg-indigo-600 text-white shadow-xs love:border-pink-500 love:bg-pink-500'
+                          : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300'
+                      }`}
+                    >
+                      🧠 Chưa có đáp án (AI tự giải)
+                    </button>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5 rounded-xl border border-slate-200/90 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
+                  <div className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                    2. Giải thích (explanation)
+                  </div>
+                  <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                    <button
+                      type="button"
+                      onClick={() => setConvertExplanationMode?.('generate')}
+                      className={`rounded-xl border px-3 py-2 text-left text-xs font-bold transition ${
+                        convertExplanationMode === 'generate'
+                          ? 'border-indigo-500 bg-indigo-600 text-white shadow-xs love:border-pink-500 love:bg-pink-500'
+                          : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300'
+                      }`}
+                    >
+                      ✍️ Tự viết giải thích ngắn gọn
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConvertExplanationMode?.('keep_existing')}
+                      className={`rounded-xl border px-3 py-2 text-left text-xs font-bold transition ${
+                        convertExplanationMode === 'keep_existing'
+                          ? 'border-indigo-500 bg-indigo-600 text-white shadow-xs love:border-pink-500 love:bg-pink-500'
+                          : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300'
+                      }`}
+                    >
+                      📌 Chỉ giữ giải thích có sẵn
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <>
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
             {/* LEFT COLUMN: Topic, Difficulty, Purpose */}
             <div className="min-w-0 space-y-4 lg:col-span-5">
@@ -1071,21 +1210,23 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
               )}
             </div>
 
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold text-slate-600 dark:text-slate-400">
-                Hoặc dán nội dung giáo trình / đề cương vào đây
-              </label>
-              <textarea
-                rows={5}
-                value={sourceText}
-                onChange={(e) => setSourceText(e.target.value)}
-                placeholder="Dán đoạn lý thuyết, phương trình phản ứng hoặc nội dung bài giảng..."
-                className="w-full rounded-2xl border border-slate-300 bg-slate-50 p-3 text-xs outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
-              />
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-slate-600 dark:text-slate-400">
+                  Hoặc dán nội dung giáo trình / đề cương vào đây
+                </label>
+                <textarea
+                  rows={5}
+                  value={sourceText}
+                  onChange={(e) => setSourceText(e.target.value)}
+                  placeholder="Dán đoạn lý thuyết, phương trình phản ứng hoặc nội dung bài giảng..."
+                  className="w-full rounded-2xl border border-slate-300 bg-slate-50 p-3 text-xs outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
+                />
+              </div>
             </div>
-          </div>
+            </>
+          )}
 
-          {totalRequestedQuestions >= 50 && (
+          {!isConvertMode && totalRequestedQuestions >= 50 && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300/70 bg-amber-50/90 px-3.5 py-2.5 text-xs text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-200">
               <div className="flex items-start gap-2">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />

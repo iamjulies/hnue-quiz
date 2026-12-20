@@ -730,6 +730,82 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
   return lines.filter(Boolean).join('\n');
 }
 
+export interface ConvertRawQuizPromptParams {
+  courseName?: string;
+  courseCode?: string;
+  courseCategory?: string;
+  language?: QuizLanguage;
+  hasAnswers: boolean;
+  explanationMode: 'generate' | 'keep_existing';
+}
+
+export function buildConvertRawQuizPrompt(params: ConvertRawQuizPromptParams): string {
+  const courseLabel = params.courseName?.trim() || 'Học phần đại học';
+  const language: QuizLanguage = params.language === 'en' ? 'en' : 'vi';
+  const profile = detectPromptProfile(courseLabel, '', {
+    courseCode: params.courseCode,
+    courseCategory: params.courseCategory,
+  });
+  const isMatrixCourse = isMatrixCourseContext({
+    courseName: params.courseName,
+    courseCode: params.courseCode,
+  });
+  const isStatisticsCourse = isStatisticsCourseContext({
+    courseName: params.courseName,
+    courseCode: params.courseCode,
+  });
+
+  const subjectHints: string[] = [];
+  if (profile === 'chemistry') {
+    subjectHints.push(
+      '- MÔN HÓA HỌC: Chuyển toàn bộ công thức hóa học, ion, đồng vị, phương trình phản ứng sang cú pháp mhchem $\\ce{...}$ (hoặc $$\\ce{...}$$ nếu đứng riêng dòng); công thức tính toán/lượng tử viết trong $...$.',
+    );
+  } else if (profile === 'math_it' || isMatrixCourse || isStatisticsCourse) {
+    subjectHints.push(
+      '- MÔN TOÁN / THỐNG KÊ / TIN HỌC: Chuyển toàn bộ công thức, phân số, tích phân, ký hiệu xác suất sang LaTeX chuẩn trong $...$ hoặc $$...$$; khi dùng môi trường nhiều dòng (\\begin{pmatrix}, \\begin{bmatrix}, \\begin{cases}...) trong chuỗi JSON, dấu xuống dòng bên trong BẮT BUỘC viết 4 gạch chéo \\\\\\\\ (để sau JSON.parse() còn lại \\\\).',
+    );
+  } else {
+    subjectHints.push(
+      '- CÔNG THỨC: Nếu đề gốc có công thức Toán viết bằng $...$, nếu có công thức Hóa học viết bằng $\\ce{...}$.',
+    );
+  }
+
+  const lines = [
+    `VAI TRÒ: Bạn là Chuyên gia số hóa đề thi cho hệ thống HNUE Quiz (Học phần: ${courseLabel}${params.courseCode ? ` — ${params.courseCode}` : ''}, Ngôn ngữ: ${language === 'en' ? 'Tiếng Anh học thuật (EN)' : 'Tiếng Việt (VI)'}).`,
+    'NHIỆM VỤ: Chuyển đổi TOÀN BỘ 100% câu hỏi từ đề gốc tôi dán ở cuối thành MỘT mảng JSON hợp lệ duy nhất ([ ... ]).',
+    '',
+    'NGUYÊN TẮC BẮT BUỘC:',
+    '- TUYỆT ĐỐI KHÔNG chào hỏi, KHÔNG bình luận, KHÔNG giải thích ngoài JSON; chỉ trả về duy nhất 1 JSON array hợp lệ (có thể bọc trong ```json ... ```).',
+    '- KHÔNG cắt bớt câu, KHÔNG gộp câu, KHÔNG tự bịa thêm câu hỏi mới ngoài đề gốc.',
+    '- BẢO TOÀN NỘI DUNG GỐC: Giữ nguyên ý nghĩa, dữ kiện, số liệu, hình vẽ/bảng biểu (nếu có đoạn văn/ngữ liệu dùng chung nhiều câu, đưa vào trường "passage" giống hệt nhau cho các câu trong nhóm) và đúng thứ tự các câu từ đề gốc.',
+    '- LÀM SẠCH TIỀN TỐ THỪA: Tự động lược bỏ các tiền tố đánh số ở đầu khi đưa vào JSON như "Câu 1.", "Câu 1:", "Bài 1:", "Question 1.", và lược bỏ "A.", "B.", "C.", "D.", "a)", "b)", "c)", "d)" ở đầu các phần tử trong "options".',
+    params.hasAnswers
+      ? '- TRẠNG THÁI ĐÁP ÁN (ĐÃ CÓ SẴN): Đối chiếu chính xác đáp án đã đánh dấu trong đề gốc (*, in đậm, gạch chân, hoặc bảng đáp án cuối đề) để điền đúng "correct_index" / "correct_indices" / "tf_answers" / "short_answers" / "match_items[].answer". KHÔNG tự ý sửa đáp án gốc.'
+      : '- TRẠNG THÁI ĐÁP ÁN (CHƯA CÓ ĐÁP ÁN): Đề gốc chưa kèm đáp án. Hãy tự giải cẩn thận từng câu và chốt chính xác tuyệt đối "correct_index" / "correct_indices" / "tf_answers" / "short_answers" / "match_items[].answer".',
+    params.explanationMode === 'generate'
+      ? `- GIẢI THÍCH ("explanation"): Tự viết giải thích ngắn gọn, rõ ý bằng ${language === 'en' ? 'Tiếng Anh học thuật' : 'Tiếng Việt'} (viết "explanation" trước khi chốt đáp án để đảm bảo khớp 100%; nếu đề gốc đã có lời giải thì giữ và tinh gọn lại).`
+      : '- GIẢI THÍCH ("explanation"): CHỈ giữ lại lời giải thích đã có sẵn trong đề gốc; nếu câu nào không có lời giải thì để "explanation": "".',
+    ...subjectHints,
+    '- CHUẨN ESCAPE JSON: Trong chuỗi JSON, MỌI dấu gạch chéo ngược của LaTeX (\\\\frac, \\\\ce, \\\\text, \\\\nu, \\\\rightarrow, \\\\beta, \\\\alpha, \\\\sigma, \\\\{, \\\\}...) đều BẮT BUỘC escape thành \\\\ (2 gạch chéo) và xuống dòng trong chuỗi dùng \\n (KHÔNG xuống dòng vật lý bên trong chuỗi JSON) để JSON.parse() chạy sạch không lỗi.',
+    '',
+    'TỰ ĐỘNG PHÂN LOẠI ĐỦ 5 DẠNG CÂU HỎI CHUẨN (SCHEMA MẪU):',
+    '1) Trắc nghiệm 4 lựa chọn ("question_type": "mcq"):',
+    '   {"question_type":"mcq","passage":"","content":"...","options":["...","...","...","..."],"explanation":"...","correct_index":0,"difficulty":"medium"}',
+    '2) Chọn nhiều đáp án đúng ("question_type": "multi_select" — khi đề yêu cầu chọn nhiều đáp án / từ 2 đáp án đúng trở lên trong 4–6 phương án):',
+    '   {"question_type":"multi_select","passage":"","content":"...","options":["...","...","...","..."],"explanation":"...","correct_indices":[0,2],"difficulty":"medium"}',
+    '3) Đúng / Sai nhiều ý ("question_type": "true_false" — 4 đến 10 mệnh đề a, b, c...):',
+    '   {"question_type":"true_false","passage":"","content":"...","options":["Mệnh đề 1","Mệnh đề 2","Mệnh đề 3","Mệnh đề 4"],"explanation":"...","tf_answers":[true,false,true,false],"correct_index":0,"difficulty":"medium"}',
+    `4) Trả lời ngắn / Điền số ("question_type": "short_answer" — đáp số gọn tối đa 4 ký tự, ${language === 'en' ? 'dùng dấu chấm thập phân VD "1.5"' : 'dùng dấu phẩy thập phân VD "1,5"'}):`,
+    `   {"question_type":"short_answer","passage":"","content":"...","options":[],"explanation":"...","short_answers":["${language === 'en' ? '1.5' : '1,5'}"],"correct_index":0,"difficulty":"medium"}`,
+    '5) Ghép nối / Dropdown ("question_type": "dropdown_match" — các ý con trong cùng 1 câu BẮT BUỘC dùng CHUNG MỘT ngân hàng "choices" giống hệt nhau):',
+    '   {"question_type":"dropdown_match","passage":"","content":"...","options":[],"explanation":"...","match_items":[{"label":"Ý a","choices":["Lựa chọn 1","Lựa chọn 2","Lựa chọn 3"],"answer":"Lựa chọn 1"},{"label":"Ý b","choices":["Lựa chọn 1","Lựa chọn 2","Lựa chọn 3"],"answer":"Lựa chọn 2"}],"correct_index":0,"difficulty":"medium"}',
+    '',
+    '=== DÁN TOÀN BỘ NỘI DUNG ĐỀ CÓ SẴN VÀO ĐÂY ===',
+  ];
+
+  return lines.join('\n');
+}
+
 export function buildCopyPastePrompt(params: GenerateQuizParams): string {
   const fileNames = params.attachedFileNames?.filter(Boolean) || [];
   const profile = detectPromptProfile(params.courseName, params.topic, params);

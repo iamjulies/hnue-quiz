@@ -8,6 +8,7 @@ interface SmartPasteModalProps {
   existingCount: number;
   onClose: () => void;
   onImport: (parsedQuestions: DraftQuestion[], mode: 'append' | 'replace') => void;
+  onOpenConvertPrompt?: () => void;
 }
 
 const SAMPLE_RAW_TEXT = `Câu 1: Chất nào sau đây là chất điện li mạnh?
@@ -32,6 +33,7 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({
   existingCount,
   onClose,
   onImport,
+  onOpenConvertPrompt,
 }) => {
   const [rawText, setRawText] = useState('');
   const [importMode, setImportMode] = useState<'append' | 'replace'>('append');
@@ -89,13 +91,27 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({
             <span className="min-w-0">
               Mẹo: Đặt dấu <code className="font-mono font-bold">*</code> trước đáp án đúng (VD: <code className="font-mono font-bold">*B.</code>) hoặc ghi <code className="font-mono font-bold">Đáp án: B</code> / dán mục <code className="font-mono font-bold">ĐÁP ÁN: 1A 2C...</code> ở cuối.
             </span>
-            <button
-              type="button"
-              onClick={() => setRawText(SAMPLE_RAW_TEXT)}
-              className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-[11px] font-bold text-indigo-700 shadow-xs hover:bg-indigo-100 dark:bg-slate-900 dark:text-indigo-300"
-            >
-              <Sparkles className="h-3 w-3" /> Chèn ví dụ mẫu
-            </button>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {onOpenConvertPrompt && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenConvertPrompt();
+                  }}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-bold text-white shadow-xs transition hover:bg-indigo-700"
+                >
+                  <Sparkles className="h-3 w-3" /> Copy Prompt chuyển đổi bằng AI
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setRawText(SAMPLE_RAW_TEXT)}
+                className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-[11px] font-bold text-indigo-700 shadow-xs hover:bg-indigo-100 dark:bg-slate-900 dark:text-indigo-300"
+              >
+                <Sparkles className="h-3 w-3" /> Chèn ví dụ mẫu
+              </button>
+            </div>
           </div>
 
           <textarea
