@@ -128,3 +128,70 @@ self.addEventListener('fetch', (event) => {
       .catch(() => caches.match(request)),
   );
 });
+
+self.addEventListener('push', (event) => {
+  if (!event.data) return;
+
+  let payload = {};
+  try {
+    payload = event.data.json();
+  } catch {
+    try {
+      payload = { body: event.data.text() };
+    } catch {
+      payload = {};
+    }
+  }
+
+  const title = payload.title || 'HNUE Quiz';
+  const body = payload.body || 'Bạn có thông báo mới trên HNUE Quiz.';
+  const url = payload.url || '/';
+  const tag = payload.tag || 'hnue-quiz-push';
+  const icon = payload.icon || `${SCOPE_PREFIX}pwa-192x192-v2.png`;
+  const badge = payload.badge || `${SCOPE_PREFIX}favicon-32x32-v2.png`;
+
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body,
+      icon,
+      badge,
+      tag,
+      renotify: Boolean(tag),
+      data: { url },
+    }),
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const rawUrl = (event.notification.data && event.notification.data.url) || '/';
+  let targetUrl;
+  try {
+    targetUrl = new URL(rawUrl, self.location.origin).href;
+  } catch {
+    targetUrl = self.location.origin + '/';
+  }
+
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (clientList) => {
+      for (const client of clientList) {
+        try {
+          const clientUrl = new URL(client.url);
+          if (clientUrl.origin === self.location.origin && 'focus' in client) {
+            await client.focus();
+            if ('navigate' in client) {
+              await client.navigate(targetUrl);
+            }
+            return;
+          }
+        } catch {
+          // ignore
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(targetUrl);
+      }
+      return undefined;
+    }),
+  );
+});

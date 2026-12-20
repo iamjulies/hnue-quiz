@@ -16,12 +16,16 @@ import {
 import { supabase } from '../lib/supabase';
 import { useQuizSession } from '../lib/quizSession';
 import {
-  getBrowserNotificationPermission,
   NOTIFICATIONS_SYNCED_EVENT,
   playNotificationChime,
-  requestBrowserNotificationPermission,
   showBrowserNotification,
 } from '../lib/notifyAlert';
+import {
+  disableWebPush,
+  enableWebPush,
+  getWebPushStatus,
+  type WebPushStatus,
+} from '../lib/webPush';
 import {
   getFriendMessageText,
   usePresetMessages,
@@ -187,9 +191,9 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(false);
   const [toastItem, setToastItem] = useState<NotificationItem | null>(null);
-  const [notifPermission, setNotifPermission] = useState<NotificationPermission | 'unsupported'>(() =>
-    getBrowserNotificationPermission(),
-  );
+  const [pushStatus, setPushStatus] = useState<WebPushStatus>('disabled');
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushError, setPushError] = useState('');
   const containerRef = useRef<HTMLDivElement | null>(null);
   const isExamFocusRef = useRef(isExamFocus);
   const wasOpenRef = useRef(false);
@@ -380,6 +384,11 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
 
   useEffect(() => {
     if (!open) return;
+    void getWebPushStatus().then(setPushStatus);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
 
     const handlePointerDown = (e: MouseEvent) => {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
@@ -516,24 +525,65 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
             )}
           </div>
 
-          {notifPermission === 'default' && (
-            <button
-              type="button"
-              onClick={async () => {
-                const res = await requestBrowserNotificationPermission();
-                setNotifPermission(res);
-              }}
-              className="flex w-full items-center justify-between gap-2 border-b border-indigo-100 bg-indigo-50/80 px-4 py-2 text-left text-[11px] font-semibold text-indigo-800 transition hover:bg-indigo-100/80 dark:border-indigo-900/50 dark:bg-indigo-950/40 dark:text-indigo-200 dark:hover:bg-indigo-950/70"
-            >
-              <span className="inline-flex items-center gap-1.5">
-                <BellRing className="h-3.5 w-3.5 shrink-0 text-indigo-600 dark:text-indigo-400" />
-                Bật thông báo đẩy để không bỏ lỡ tin nhắn từ bạn bè
-              </span>
-              <span className="shrink-0 rounded-md bg-indigo-600 px-2 py-0.5 text-[10px] font-bold text-white">
-                Bật
-              </span>
-            </button>
-          )}
+          {/* Web Push toggle banner */}
+          <div className="border-b border-slate-100 bg-slate-50/80 px-4 py-2.5 dark:border-slate-800 dark:bg-slate-950/60">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-800 dark:text-slate-100">
+                  <BellRing className="h-3.5 w-3.5 shrink-0 text-indigo-600 dark:text-indigo-400" />
+                  <span className="truncate">Thông báo đẩy trên thiết bị này</span>
+                </div>
+                <p className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">
+                  {pushStatus === 'enabled'
+                    ? 'Đã bật — nhận thông báo ngay cả khi đóng app.'
+                    : pushStatus === 'denied'
+                      ? 'Đã chặn quyền trên trình duyệt — hãy mở lại trong cài đặt.'
+                      : pushStatus === 'ios_install_required'
+                        ? 'Trên iPhone, bấm Chia sẻ → Thêm vào Màn hình chính rồi mở app để bật thông báo.'
+                        : pushStatus === 'unsupported' || pushStatus === 'missing_vapid'
+                          ? 'Trình duyệt hiện tại chưa hỗ trợ Web Push.'
+                          : 'Chưa bật — bật để nhận tin nhắn & đề mới tức thì.'}
+                </p>
+              </div>
+              {pushStatus !== 'ios_install_required' &&
+                pushStatus !== 'unsupported' &&
+                pushStatus !== 'missing_vapid' && (
+                  <button
+                    type="button"
+                    disabled={pushBusy || pushStatus === 'denied'}
+                    onClick={async () => {
+                      setPushBusy(true);
+                      setPushError('');
+                      try {
+                        const next =
+                          pushStatus === 'enabled'
+                            ? await disableWebPush(userId)
+                            : await enableWebPush(userId);
+                        setPushStatus(next);
+                      } catch (err) {
+                        setPushError(
+                          err instanceof Error ? err.message : 'Không thể cập nhật thông báo đẩy.',
+                        );
+                      } finally {
+                        setPushBusy(false);
+                      }
+                    }}
+                    className={`shrink-0 rounded-lg px-2.5 py-1 text-[10px] font-bold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                      pushStatus === 'enabled'
+                        ? 'border border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300'
+                        : 'bg-indigo-600 text-white hover:bg-indigo-700'
+                    }`}
+                  >
+                    {pushBusy ? '...' : pushStatus === 'enabled' ? 'Đã bật (Tắt)' : 'Bật ngay'}
+                  </button>
+                )}
+            </div>
+            {pushError && (
+              <p className="mt-1 text-[10px] font-medium text-rose-600 dark:text-rose-400">
+                {pushError}
+              </p>
+            )}
+          </div>
 
           <div className="max-h-96 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
             {loading && items.length === 0 ? (

@@ -29,6 +29,10 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
     date: '21/12/2026',
     entries: [
       {
+        tag: 'Tính năng mới',
+        text: 'Hỗ trợ Thông báo đẩy (Web Push API) trên điện thoại và máy tính — nhận tin nhắn Direct & thông báo học tập ngay cả khi đã đóng trình duyệt.',
+      },
+      {
         tag: 'Giao diện',
         text: 'Ra mắt giao diện Giáng Sinh "Noel \'26" với nền đêm Bắc Âu, dây đèn nhấp nháy và hiệu ứng tuyết rơi mượt mà.',
       },

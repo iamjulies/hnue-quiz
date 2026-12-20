@@ -32,14 +32,16 @@ import {
   ZoomIn,
 } from 'lucide-react';
 import {
-  getBrowserNotificationPermission,
-  isBrowserPushEnabled,
   isNotifySoundEnabled,
   playNotificationChime,
-  requestBrowserNotificationPermission,
-  setBrowserPushEnabled,
   setNotifySoundEnabled,
 } from '../lib/notifyAlert';
+import {
+  disableWebPush,
+  enableWebPush,
+  getWebPushStatus,
+  type WebPushStatus,
+} from '../lib/webPush';
 import {
   getPersonalGeminiKey,
   isLikelyValidGeminiKey,
@@ -109,12 +111,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
   const [message, setMessage] = useState<string | null>(null);
   const [loveLockHint, setLoveLockHint] = useState(false);
   const [notifySound, setNotifySound] = useState<boolean>(() => isNotifySoundEnabled());
-  const [pushEnabled, setPushEnabled] = useState<boolean>(
-    () => isBrowserPushEnabled() && getBrowserNotificationPermission() === 'granted',
-  );
-  const [pushPermission, setPushPermission] = useState<NotificationPermission | 'unsupported'>(() =>
-    getBrowserNotificationPermission(),
-  );
+  const [webPushStatus, setWebPushStatus] = useState<WebPushStatus>('disabled');
+  const [webPushBusy, setWebPushBusy] = useState(false);
+  const [webPushError, setWebPushError] = useState('');
   const [showActiveStatus, setShowActiveStatus] = useState<boolean>(
     () => profile?.show_active_status !== false,
   );
@@ -160,10 +159,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
       setAvatarUrl(profile?.avatar_url || '');
       setAvatarError(null);
       setMessage(null);
-      const perm = getBrowserNotificationPermission();
-      setPushPermission(perm);
       setNotifySound(isNotifySoundEnabled());
-      setPushEnabled(isBrowserPushEnabled() && perm === 'granted');
+      setWebPushError('');
+      void getWebPushStatus().then(setWebPushStatus);
       setShowActiveStatus(profile?.show_active_status !== false);
     } else {
       closeCropper();
@@ -837,49 +835,69 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
               <div className="min-w-0">
                 <div className="flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300">
                   <Bell className="h-4 w-4 text-slate-400" />
-                  <span>Thông báo đẩy trên thiết bị</span>
+                  <span>Thông báo đẩy trên thiết bị này</span>
                 </div>
-                {pushPermission === 'denied' && (
+                {webPushStatus === 'enabled' && (
+                  <p className="mt-0.5 text-[11px] text-emerald-600 dark:text-emerald-400">
+                    Đã bật — nhận thông báo ngay cả khi đã đóng trình duyệt.
+                  </p>
+                )}
+                {webPushStatus === 'denied' && (
                   <p className="mt-0.5 text-[11px] text-rose-500">
                     Trình duyệt đang chặn quyền thông báo. Hãy bật lại trong cài đặt trang web.
                   </p>
                 )}
-                {pushPermission === 'unsupported' && (
-                  <p className="mt-0.5 text-[11px] text-slate-400">
-                    Trình duyệt hiện tại không hỗ trợ Web Notification.
+                {webPushStatus === 'ios_install_required' && (
+                  <p className="mt-0.5 text-[11px] text-amber-600 dark:text-amber-400">
+                    Trên iPhone, bấm Chia sẻ → Thêm vào Màn hình chính rồi mở app để bật thông báo.
                   </p>
+                )}
+                {(webPushStatus === 'unsupported' || webPushStatus === 'missing_vapid') && (
+                  <p className="mt-0.5 text-[11px] text-slate-400">
+                    Trình duyệt hiện tại không hỗ trợ Web Push.
+                  </p>
+                )}
+                {webPushError && (
+                  <p className="mt-0.5 text-[11px] text-rose-500">{webPushError}</p>
                 )}
               </div>
               <button
                 type="button"
                 role="switch"
-                aria-checked={pushEnabled}
-                disabled={pushPermission === 'denied' || pushPermission === 'unsupported'}
+                aria-checked={webPushStatus === 'enabled'}
+                disabled={
+                  !user ||
+                  webPushBusy ||
+                  webPushStatus === 'denied' ||
+                  webPushStatus === 'ios_install_required' ||
+                  webPushStatus === 'unsupported' ||
+                  webPushStatus === 'missing_vapid'
+                }
                 onClick={async () => {
-                  if (pushEnabled) {
-                    setPushEnabled(false);
-                    setBrowserPushEnabled(false);
-                    return;
-                  }
-                  const perm =
-                    pushPermission === 'granted'
-                      ? 'granted'
-                      : await requestBrowserNotificationPermission();
-                  setPushPermission(perm);
-                  if (perm === 'granted') {
-                    setPushEnabled(true);
-                    setBrowserPushEnabled(true);
-                  } else {
-                    setPushEnabled(false);
+                  if (!user?.id) return;
+                  setWebPushBusy(true);
+                  setWebPushError('');
+                  try {
+                    const next =
+                      webPushStatus === 'enabled'
+                        ? await disableWebPush(user.id)
+                        : await enableWebPush(user.id);
+                    setWebPushStatus(next);
+                  } catch (err) {
+                    setWebPushError(
+                      err instanceof Error ? err.message : 'Không thể bật thông báo đẩy.',
+                    );
+                  } finally {
+                    setWebPushBusy(false);
                   }
                 }}
                 className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-                  pushEnabled ? 'bg-indigo-600' : 'bg-slate-300 dark:bg-slate-700'
+                  webPushStatus === 'enabled' ? 'bg-indigo-600' : 'bg-slate-300 dark:bg-slate-700'
                 }`}
               >
                 <span
                   className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${
-                    pushEnabled ? 'translate-x-6' : 'translate-x-1'
+                    webPushStatus === 'enabled' ? 'translate-x-6' : 'translate-x-1'
                   }`}
                 />
               </button>

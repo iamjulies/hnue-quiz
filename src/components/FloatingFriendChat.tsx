@@ -153,7 +153,7 @@ export function openDirectChatWithUser(targetUser: OpenDirectChatTarget): void {
 export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFocus }) => {
   const { user, profile, refreshProfile } = useAuth();
   const { canSeePresence, isUserOnline, getUserActiveQuiz } = usePresence();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const navigate = useNavigate();
   const presetMessages = usePresetMessages();
 
@@ -705,6 +705,31 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
     window.addEventListener(OPEN_DIRECT_CHAT_EVENT, handler);
     return () => window.removeEventListener(OPEN_DIRECT_CHAT_EVENT, handler);
   }, [user?.id]);
+
+  // Open direct chat when launched from a push notification URL (?openChatWith=<sender_id>)
+  useEffect(() => {
+    if (!user?.id) return;
+    const params = new URLSearchParams(search);
+    const targetId = params.get('openChatWith');
+    if (!targetId || targetId === user.id) return;
+
+    supabase
+      .from('profiles')
+      .select('id, full_name, avatar_url')
+      .eq('id', targetId)
+      .maybeSingle()
+      .then(({ data }) => {
+        openDirectChatWithUser({
+          id: targetId,
+          full_name: (data as { full_name?: string | null } | null)?.full_name ?? null,
+          avatar_url: (data as { avatar_url?: string | null } | null)?.avatar_url ?? null,
+        });
+      });
+
+    params.delete('openChatWith');
+    const nextSearch = params.toString();
+    navigate(`${pathname}${nextSearch ? `?${nextSearch}` : ''}`, { replace: true });
+  }, [user?.id, search, pathname, navigate]);
 
   const activeConversation = useMemo(
     () => conversations.find((c) => c.friend.id === selectedFriendId) ?? null,
