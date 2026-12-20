@@ -49,10 +49,15 @@ export const QuizPreviewModal: React.FC<QuizPreviewModalProps> = ({
     () =>
       orderedQuestions.filter(
         (q) =>
+          q.question_type !== 'multi_select' &&
           q.question_type !== 'true_false' &&
           q.question_type !== 'short_answer' &&
           q.question_type !== 'dropdown_match',
       ),
+    [orderedQuestions],
+  );
+  const multiSelectQuestions = useMemo(
+    () => orderedQuestions.filter((q) => q.question_type === 'multi_select'),
     [orderedQuestions],
   );
   const tfQuestions = useMemo(
@@ -60,10 +65,11 @@ export const QuizPreviewModal: React.FC<QuizPreviewModalProps> = ({
     [orderedQuestions],
   );
   const shortQuestions = useMemo(
-    () =>
-      orderedQuestions.filter(
-        (q) => q.question_type === 'short_answer' || q.question_type === 'dropdown_match',
-      ),
+    () => orderedQuestions.filter((q) => q.question_type === 'short_answer'),
+    [orderedQuestions],
+  );
+  const dropdownQuestions = useMemo(
+    () => orderedQuestions.filter((q) => q.question_type === 'dropdown_match'),
     [orderedQuestions],
   );
 
@@ -305,10 +311,23 @@ export const QuizPreviewModal: React.FC<QuizPreviewModalProps> = ({
               {mcqQuestions.length > 0 && (
                 <section className="space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-indigo-50 px-3.5 py-2 text-xs font-extrabold text-indigo-900 dark:bg-indigo-950/50 dark:text-indigo-200">
-                    <span>PHẦN I. Câu trắc nghiệm nhiều phương án lựa chọn ({mcqQuestions.length} câu)</span>
+                    <span>PHẦN I. Câu trắc nghiệm 4 phương án ({mcqQuestions.length} câu)</span>
                     <span>{formatPoints(partPoints.part1Points)} điểm</span>
                   </div>
                   <div className="space-y-3">{renderQuestionList(mcqQuestions, 1)}</div>
+                </section>
+              )}
+
+              {multiSelectQuestions.length > 0 && (
+                <section className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-50 px-3.5 py-2 text-xs font-extrabold text-amber-900 dark:bg-amber-950/50 dark:text-amber-200">
+                    <span>
+                      PHẦN II. Câu trắc nghiệm chọn nhiều đáp án đúng ({multiSelectQuestions.length} câu)
+                    </span>
+                  </div>
+                  <div className="space-y-3">
+                    {renderQuestionList(multiSelectQuestions, mcqQuestions.length + 1)}
+                  </div>
                 </section>
               )}
 
@@ -316,13 +335,16 @@ export const QuizPreviewModal: React.FC<QuizPreviewModalProps> = ({
                 <section className="space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-emerald-50 px-3.5 py-2 text-xs font-extrabold text-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200">
                     <span>
-                      PHẦN II. Câu trắc nghiệm đúng sai ({tfQuestions.length} câu
+                      PHẦN III. Câu trắc nghiệm Đúng/Sai ({tfQuestions.length} câu
                       {isEducationPsychCourse ? ' • chấm tuyến tính theo từng ý' : ''})
                     </span>
                     <span>{formatPoints(partPoints.part2Points)} điểm</span>
                   </div>
                   <div className="space-y-3">
-                    {renderQuestionList(tfQuestions, mcqQuestions.length + 1)}
+                    {renderQuestionList(
+                      tfQuestions,
+                      mcqQuestions.length + multiSelectQuestions.length + 1,
+                    )}
                   </div>
                 </section>
               )}
@@ -330,13 +352,31 @@ export const QuizPreviewModal: React.FC<QuizPreviewModalProps> = ({
               {shortQuestions.length > 0 && (
                 <section className="space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-sky-50 px-3.5 py-2 text-xs font-extrabold text-sky-900 dark:bg-sky-950/50 dark:text-sky-200">
-                    <span>PHẦN III. Câu trắc nghiệm trả lời ngắn ({shortQuestions.length} câu)</span>
+                    <span>PHẦN IV. Câu trả lời ngắn ({shortQuestions.length} câu)</span>
                     <span>{formatPoints(partPoints.part3Points)} điểm</span>
                   </div>
                   <div className="space-y-3">
                     {renderQuestionList(
                       shortQuestions,
-                      mcqQuestions.length + tfQuestions.length + 1,
+                      mcqQuestions.length + multiSelectQuestions.length + tfQuestions.length + 1,
+                    )}
+                  </div>
+                </section>
+              )}
+
+              {dropdownQuestions.length > 0 && (
+                <section className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-violet-50 px-3.5 py-2 text-xs font-extrabold text-violet-900 dark:bg-violet-950/50 dark:text-violet-200">
+                    <span>PHẦN V. Câu ghép nối Dropdown ({dropdownQuestions.length} câu)</span>
+                  </div>
+                  <div className="space-y-3">
+                    {renderQuestionList(
+                      dropdownQuestions,
+                      mcqQuestions.length +
+                        multiSelectQuestions.length +
+                        tfQuestions.length +
+                        shortQuestions.length +
+                        1,
                     )}
                   </div>
                 </section>

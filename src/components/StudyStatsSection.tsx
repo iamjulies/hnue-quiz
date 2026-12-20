@@ -78,7 +78,9 @@ export const StudyOverviewCards: React.FC<StudyOverviewCardsProps> = ({
             <History className="h-4 w-4 shrink-0" /> Tổng lượt làm bài
           </span>
           {onAttemptsClick && (
-            <span className="text-[10px] font-bold opacity-80">Xem lịch sử →</span>
+            <span className="rounded-full bg-indigo-600 px-2 py-0.5 text-[10px] font-bold text-white shadow-xs dark:bg-indigo-500">
+              Xem lịch sử →
+            </span>
           )}
         </div>
         <div className="mt-1.5 text-2xl font-black text-slate-900 dark:text-white">

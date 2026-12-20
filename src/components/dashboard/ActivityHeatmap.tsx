@@ -1,6 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { CalendarDays, Check, Clock, Flame, Shield, Sparkles, Trophy } from 'lucide-react';
-import { useTheme } from '../../lib/theme';
+import { isDarkTheme, useTheme } from '../../lib/theme';
 import type { HeatmapCell, StreakHeatmapResult } from './streakAndBadges';
 
 interface ActivityHeatmapProps {
@@ -63,7 +63,7 @@ const ICE_FREEZE_DARK = { bg: '#0ea5e9', border: '#7dd3fc' };
 export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({ data }) => {
   const { theme } = useTheme();
   const isLove = theme === 'girl_in_love';
-  const isDark = theme === 'dark';
+  const isDark = isDarkTheme(theme);
 
   const [range, setRange] = useState<RangeOption>('3m');
   const [hovered, setHovered] = useState<{

@@ -87,7 +87,7 @@ function getHighlightSegments(root: HTMLElement): {
     if (node.nodeType !== Node.ELEMENT_NODE) return;
     const el = node as HTMLElement;
 
-    if (el.matches('script, style, .katex-mathml')) return;
+    if (el.matches('script, style, .katex-mathml, svg, foreignObject, .smiles-diagram-box, .mermaid-diagram-box')) return;
 
     // Treat each .katex formula as an atomic block so we never split inside .katex-html
     if (el.classList.contains('katex')) {
@@ -294,6 +294,22 @@ export const HighlightableContent: React.FC<HighlightableContentProps> = ({
 
     const range = selection.getRangeAt(0);
     if (!range.intersectsNode(root)) {
+      return;
+    }
+
+    const isInsideProtectedDiagram = (node: Node | null): boolean => {
+      const el =
+        node?.nodeType === Node.ELEMENT_NODE
+          ? (node as Element)
+          : node?.parentElement ?? null;
+      return Boolean(
+        el?.closest('svg, foreignObject, .smiles-diagram-box, .mermaid-diagram-box'),
+      );
+    };
+    if (
+      isInsideProtectedDiagram(range.startContainer) ||
+      isInsideProtectedDiagram(range.endContainer)
+    ) {
       return;
     }
 

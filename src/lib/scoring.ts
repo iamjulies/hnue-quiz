@@ -198,6 +198,52 @@ export function isShortAnswerMatch(
   return false;
 }
 
+export function sanitizeShortAnswerInput(raw: string): string {
+  let cleaned = raw.replace(/[^0-9\-,.]/g, '');
+  const hasLeadingMinus = cleaned.startsWith('-');
+  cleaned = cleaned.replace(/-/g, '');
+  if (hasLeadingMinus) {
+    cleaned = `-${cleaned}`;
+  }
+  return cleaned.slice(0, 4);
+}
+
+export function buildSharedDropdownChoices(
+  items: DropdownMatchItem[],
+  deterministicShuffleKey?: string,
+): string[] {
+  const bank: string[] = [];
+  const seen = new Set<string>();
+  for (const item of items) {
+    for (const rawChoice of [...(item.choices ?? []), item.answer]) {
+      const val = String(rawChoice ?? '').trim();
+      if (val && !seen.has(val)) {
+        seen.add(val);
+        bank.push(val);
+      }
+    }
+  }
+  if (!deterministicShuffleKey || bank.length <= 1) {
+    return bank;
+  }
+  let seed = 2166136261;
+  for (let i = 0; i < deterministicShuffleKey.length; i++) {
+    seed ^= deterministicShuffleKey.charCodeAt(i);
+    seed = Math.imul(seed, 16777619);
+  }
+  const copy = [...bank];
+  for (let i = copy.length - 1; i > 0; i--) {
+    seed ^= seed << 13;
+    seed ^= seed >>> 17;
+    seed ^= seed << 5;
+    const j = (seed >>> 0) % (i + 1);
+    const tmp = copy[i];
+    copy[i] = copy[j];
+    copy[j] = tmp;
+  }
+  return copy;
+}
+
 export function formatShortAnswerKey(
   question: { short_answers?: string[] | null },
   includeVariants = false,

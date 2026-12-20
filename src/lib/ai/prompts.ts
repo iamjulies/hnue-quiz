@@ -614,7 +614,7 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
             : []),
           ...(resolvedFormat.dropdownMatchCount > 0
             ? [
-                `- QUY TẮC CÂU GHÉP DROPDOWN ("question_type": "dropdown_match", ${resolvedFormat.dropdownMatchCount} câu): Đặt "options": [] và dùng mảng "match_items" gồm 2–5 mục { "label": "...", "choices": ["...", "..."], "answer": "..." } ("answer" phải khớp chính xác 1 phần tử trong "choices", mỗi "choices" có 3–5 lựa chọn hợp lý, không trùng lặp). ĐƯỢC PHÉP và KHUYẾN KHÍCH viết công thức Toán ($...$) và Hóa học ($\\ce{...}$, VD: $\\ce{^{35}_{17}Cl^-}$, $e/m_e$, $a_{11}$) chuẩn LaTeX ngay trong "label", "choices" và "answer" (không viết ký tự thô kiểu 35_17Cl- hay e_0). Rất phù hợp cho: cân bằng hệ số phương trình hóa học (a =, b =, c =), tìm phần tử ma trận ($a_{11} =$, $a_{12} =$...), điền khuyết thuật ngữ/công thức, hoặc ghép định nghĩa với khái niệm.`,
+                `- QUY TẮC CÂU GHÉP DROPDOWN ("question_type": "dropdown_match", ${resolvedFormat.dropdownMatchCount} câu): Đặt "options": [] và dùng mảng "match_items" gồm 2–5 mục { "label": "...", "choices": ["...", "..."], "answer": "..." } ("answer" phải khớp chính xác 1 phần tử trong "choices"). QUAN TRỌNG: tất cả các mục trong cùng 1 câu "dropdown_match" BẮT BUỘC dùng CHUNG MỘT ngân hàng "choices" giống hệt nhau (4–6 lựa chọn hợp lý, không trùng lặp, gồm đủ đáp án đúng của các mục và phương án nhiễu) để người làm không đoán loại trừ theo từng dòng. ĐƯỢC PHÉP và KHUYẾN KHÍCH viết công thức Toán ($...$) và Hóa học ($\\ce{...}$, VD: $\\ce{^{35}_{17}Cl^-}$, $e/m_e$, $a_{11}$) chuẩn LaTeX ngay trong "label", "choices" và "answer" (không viết ký tự thô kiểu 35_17Cl- hay e_0). Rất phù hợp cho: cân bằng hệ số phương trình hóa học (a =, b =, c =), tìm phần tử ma trận ($a_{11} =$, $a_{12} =$...), điền khuyết thuật ngữ/công thức, hoặc ghép định nghĩa với khái niệm.`,
               ]
             : []),
         ].filter(Boolean);
@@ -803,7 +803,7 @@ export function buildCopyPastePrompt(params: GenerateQuizParams): string {
 
   const dropdownMatchJsonConstraint =
     resolvedFormat.dropdownMatchCount > 0
-      ? '- Với mỗi câu "dropdown_match": đặt "options": [] và "match_items": [{ "label": "...", "choices": ["...", "..."], "answer": "..." }] (tối thiểu 2 mục, "answer" nằm trong "choices").'
+      ? '- Với mỗi câu "dropdown_match": đặt "options": [] và "match_items": [{ "label": "...", "choices": ["...", "..."], "answer": "..." }] (tối thiểu 2 mục, tất cả mục dùng CHUNG MỘT mảng "choices" giống hệt nhau gồm 4–6 lựa chọn, "answer" nằm trong "choices").'
       : '';
 
   const jsonRules = [

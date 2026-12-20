@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { ArrowLeft, ArrowRight, CheckCircle2, RotateCcw, Sparkles, XCircle } from 'lucide-react';
 import type { Question, TrueFalseSelectionTuple } from '../types/database';
 import {
+  buildSharedDropdownChoices,
   createEmptyTrueFalseSelection,
   evaluateQuestionResult,
   formatShortAnswerKey,
@@ -15,6 +16,7 @@ import {
   isShortAnswerQuestion,
   isTrueFalseQuestion,
   normalizeTrueFalseSelection,
+  sanitizeShortAnswerInput,
 } from '../lib/scoring';
 import { CustomSelect } from './CustomSelect';
 import { MathChemRenderer } from './MathChemRenderer';
@@ -275,11 +277,24 @@ export const WrongBankPractice: React.FC<WrongBankPracticeProps> = ({
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
               <input
                 type="text"
+                inputMode="decimal"
+                maxLength={4}
                 disabled={isAnswered}
                 value={activeShortText}
                 onChange={(e) =>
-                  setShortAnswers((prev) => ({ ...prev, [activeQ.id]: e.target.value }))
+                  setShortAnswers((prev) => ({
+                    ...prev,
+                    [activeQ.id]: sanitizeShortAnswerInput(e.target.value),
+                  }))
                 }
+                onPaste={(e) => {
+                  e.preventDefault();
+                  const pasted = e.clipboardData.getData('text');
+                  setShortAnswers((prev) => ({
+                    ...prev,
+                    [activeQ.id]: sanitizeShortAnswerInput(pasted),
+                  }));
+                }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !isAnswered && activeShortText.trim()) {
                     e.preventDefault();
@@ -314,10 +329,14 @@ export const WrongBankPractice: React.FC<WrongBankPracticeProps> = ({
             )}
           </div>
         ) : activeIsDropdown ? (
+          (() => {
+            const sharedChoices = buildSharedDropdownChoices(activeDropdownItems, activeQ.id);
+            return (
           <div className="space-y-2.5">
             {activeDropdownItems.map((item, mIdx) => {
               const pickedVal = activeDropdownPicked[String(mIdx)] ?? '';
               const subRight = isAnswered && pickedVal === item.answer;
+              const rowChoices = sharedChoices.length > 0 ? sharedChoices : item.choices;
               return (
                 <div
                   key={mIdx}
@@ -348,8 +367,9 @@ export const WrongBankPractice: React.FC<WrongBankPracticeProps> = ({
                         }))
                       }
                       placeholder="-- Chọn đáp án --"
-                      options={item.choices.map((c) => ({ value: c, label: c }))}
+                      options={rowChoices.map((c) => ({ value: c, label: c }))}
                       size="sm"
+                      renderMath
                     />
                   </div>
                 </div>
@@ -374,6 +394,8 @@ export const WrongBankPractice: React.FC<WrongBankPracticeProps> = ({
               </div>
             )}
           </div>
+            );
+          })()
         ) : activeIsMulti ? (
           <div className="space-y-2.5">
             <div className="text-xs font-bold text-amber-700 dark:text-amber-300">

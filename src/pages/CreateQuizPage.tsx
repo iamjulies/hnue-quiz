@@ -1286,19 +1286,23 @@ export const CreateQuizPage: React.FC = () => {
 
   const questionSummary = useMemo(() => {
     let mcq = 0;
+    let multiSelect = 0;
     let tf = 0;
     let short = 0;
+    let dropdown = 0;
     let totalWeight = 0;
     for (const q of questions) {
       if (q.question_type === 'true_false') tf += 1;
       else if (q.question_type === 'short_answer') short += 1;
+      else if (q.question_type === 'multi_select') multiSelect += 1;
+      else if (q.question_type === 'dropdown_match') dropdown += 1;
       else mcq += 1;
       totalWeight += getQuestionMaxWeight({
         question_type: q.question_type,
         options: q.options,
       });
     }
-    return { total: questions.length, mcq, tf, short, totalWeight };
+    return { total: questions.length, mcq, multiSelect, tf, short, dropdown, totalWeight };
   }, [questions]);
 
   const allCollapsed = useMemo(
@@ -2719,7 +2723,9 @@ export const CreateQuizPage: React.FC = () => {
                 Danh sách câu hỏi ({questionSummary.total} câu)
               </h2>
               <p className="mt-0.5 text-xs font-medium text-slate-500 dark:text-slate-400">
-                {questionSummary.mcq} MCQ • {questionSummary.tf} Đ/S • {questionSummary.short} TLN • Tổng trọng số:{' '}
+                {questionSummary.mcq} MCQ • {questionSummary.multiSelect} Chọn nhiều •{' '}
+                {questionSummary.tf} Đ/S • {questionSummary.short} TLN • {questionSummary.dropdown}{' '}
+                Dropdown • Tổng trọng số:{' '}
                 <strong className="text-indigo-600 dark:text-indigo-400">
                   {questionSummary.totalWeight}
                 </strong>
@@ -2787,6 +2793,13 @@ export const CreateQuizPage: React.FC = () => {
             </button>
             <button
               type="button"
+              onClick={() => addBlankQuestion('multi_select')}
+              className="inline-flex items-center gap-1 rounded-xl border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-700 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-300"
+            >
+              <Plus className="h-3.5 w-3.5" /> Câu Chọn nhiều
+            </button>
+            <button
+              type="button"
               onClick={() => addBlankQuestion('true_false')}
               className="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300"
             >
@@ -2798,13 +2811,6 @@ export const CreateQuizPage: React.FC = () => {
               className="inline-flex items-center gap-1 rounded-xl border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-bold text-sky-700 hover:bg-sky-100 dark:border-sky-800 dark:bg-sky-950/50 dark:text-sky-300"
             >
               <Plus className="h-3.5 w-3.5" /> Câu Trả lời ngắn
-            </button>
-            <button
-              type="button"
-              onClick={() => addBlankQuestion('multi_select')}
-              className="inline-flex items-center gap-1 rounded-xl border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-700 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-300"
-            >
-              <Plus className="h-3.5 w-3.5" /> Câu Chọn nhiều
             </button>
             <button
               type="button"

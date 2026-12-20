@@ -187,7 +187,7 @@ export const DashboardHistoryTab: React.FC<DashboardHistoryTabProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenReview(a)}
-                  className="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300 dark:hover:bg-emerald-900/50"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-600"
                 >
                   <FileSearch className="h-3.5 w-3.5" />
                   Xem lại bài

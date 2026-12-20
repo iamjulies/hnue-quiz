@@ -1210,78 +1210,82 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                 </div>
               )}
 
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
-                  {hasBatches && useBatchedPrompt
-                    ? `Bước 1: Copy Prompt Lượt ${safeBatchIdx + 1}/${promptBatches.length} (${promptBatches[safeBatchIdx]?.label})`
-                    : 'Bước 1: Copy Prompt này ném vào Gemini / ChatGPT web miễn phí'}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (hasBatches && useBatchedPrompt && onCopyBatchPrompt) {
-                      onCopyBatchPrompt(displayedPrompt);
-                      setCopiedBatchIdx(safeBatchIdx);
-                      window.setTimeout(() => setCopiedBatchIdx(null), 2000);
-                    } else {
-                      onCopyPrompt();
-                    }
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white"
-                >
-                  {(hasBatches && useBatchedPrompt ? copiedBatchIdx === safeBatchIdx : copiedPrompt) ? (
-                    <Check className="h-3.5 w-3.5" />
-                  ) : (
-                    <ClipboardCopy className="h-3.5 w-3.5" />
-                  )}
-                  {hasBatches && useBatchedPrompt
-                    ? copiedBatchIdx === safeBatchIdx
-                      ? `Đã copy Lượt ${safeBatchIdx + 1}`
-                      : `Copy Prompt Lượt ${safeBatchIdx + 1}/${promptBatches.length}`
-                    : copiedPrompt
-                      ? 'Đã copy Prompt'
-                      : 'Copy Prompt'}
-                </button>
-              </div>
-              <pre className="max-h-32 overflow-auto rounded-xl bg-white p-3 text-[11px] text-slate-600 dark:bg-slate-900 dark:text-slate-300">
-                {displayedPrompt}
-              </pre>
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                <div className="flex min-w-0 flex-col space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                      {hasBatches && useBatchedPrompt
+                        ? `Bước 1: Copy Prompt Lượt ${safeBatchIdx + 1}/${promptBatches.length} (${promptBatches[safeBatchIdx]?.label})`
+                        : 'Bước 1: Copy Prompt này ném vào Gemini / ChatGPT web'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (hasBatches && useBatchedPrompt && onCopyBatchPrompt) {
+                          onCopyBatchPrompt(displayedPrompt);
+                          setCopiedBatchIdx(safeBatchIdx);
+                          window.setTimeout(() => setCopiedBatchIdx(null), 2000);
+                        } else {
+                          onCopyPrompt();
+                        }
+                      }}
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+                    >
+                      {(hasBatches && useBatchedPrompt ? copiedBatchIdx === safeBatchIdx : copiedPrompt) ? (
+                        <Check className="h-3.5 w-3.5" />
+                      ) : (
+                        <ClipboardCopy className="h-3.5 w-3.5" />
+                      )}
+                      {hasBatches && useBatchedPrompt
+                        ? copiedBatchIdx === safeBatchIdx
+                          ? `Đã copy Lượt ${safeBatchIdx + 1}`
+                          : `Copy Prompt Lượt ${safeBatchIdx + 1}/${promptBatches.length}`
+                        : copiedPrompt
+                          ? 'Đã copy Prompt'
+                          : 'Copy Prompt'}
+                    </button>
+                  </div>
+                  <pre className="h-48 flex-1 overflow-auto rounded-xl border border-slate-200 bg-white p-3 text-[11px] text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
+                    {displayedPrompt}
+                  </pre>
+                </div>
 
-              <div className="space-y-2 pt-2">
-                <span className="block text-xs font-bold text-slate-700 dark:text-slate-200">
-                  Bước 2: Dán đoạn JSON kết quả AI trả về hoặc chọn tệp .json từ máy
-                </span>
-                <textarea
-                  rows={4}
-                  value={rawJsonInput}
-                  onChange={(e) => setRawJsonInput(e.target.value)}
-                  placeholder='[{"content": "...", "options": ["...", "...", "...", "..."], "correct_index": 0, "explanation": "..."}]'
-                  className="w-full rounded-xl border border-slate-300 bg-white p-3 font-mono text-xs dark:border-slate-700 dark:bg-slate-900"
-                />
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={importingJson}
-                    onClick={onImportJson}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
-                  >
-                    {importingJson && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                    {importingJson
-                      ? 'Đang xử lý JSON...'
-                      : hasBatches && useBatchedPrompt
-                        ? 'Dán & Nối thêm vào đề (không ghi đè)'
-                        : 'Nhập danh sách câu hỏi từ JSON'}
-                  </button>
-                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800">
-                    <FileJson className="h-3.5 w-3.5 text-indigo-500" />
-                    Chọn file .json
-                    <input
-                      type="file"
-                      accept=".json,application/json"
-                      onChange={onJsonFileUpload}
-                      className="hidden"
-                    />
-                  </label>
+                <div className="flex min-w-0 flex-col space-y-2">
+                  <span className="flex min-h-[28px] items-center text-xs font-bold text-slate-700 dark:text-slate-200">
+                    Bước 2: Dán đoạn JSON kết quả AI trả về hoặc chọn tệp .json
+                  </span>
+                  <textarea
+                    rows={7}
+                    value={rawJsonInput}
+                    onChange={(e) => setRawJsonInput(e.target.value)}
+                    placeholder='[{"content": "...", "options": ["...", "...", "...", "..."], "correct_index": 0, "explanation": "..."}]'
+                    className="h-48 w-full flex-1 rounded-xl border border-slate-300 bg-white p-3 font-mono text-xs text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={importingJson}
+                      onClick={onImportJson}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
+                    >
+                      {importingJson && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                      {importingJson
+                        ? 'Đang xử lý JSON...'
+                        : hasBatches && useBatchedPrompt
+                          ? 'Dán & Nối thêm vào đề (không ghi đè)'
+                          : 'Nhập danh sách câu hỏi từ JSON'}
+                    </button>
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800">
+                      <FileJson className="h-3.5 w-3.5 text-indigo-500" />
+                      Chọn file .json
+                      <input
+                        type="file"
+                        accept=".json,application/json"
+                        onChange={onJsonFileUpload}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
                 </div>
               </div>
             </div>

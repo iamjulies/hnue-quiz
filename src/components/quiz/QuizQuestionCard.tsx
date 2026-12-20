@@ -13,9 +13,11 @@ import {
   X,
 } from 'lucide-react';
 import {
+  buildSharedDropdownChoices,
   formatPoints,
   formatShortAnswerKey,
   getTrueFalseSubLabel,
+  sanitizeShortAnswerInput,
   type QuestionEvaluationResult,
   type SessionScoreSummary,
 } from '../../lib/scoring';
@@ -382,10 +384,17 @@ export const QuizQuestionCard: React.FC<QuizQuestionCardProps> = ({
                   id={`short-input-${activeQ.id}`}
                   type="text"
                   inputMode="decimal"
-                  maxLength={64}
+                  maxLength={4}
                   disabled={showInstantFeedback}
                   value={activeShortText}
-                  onChange={(e) => onChangeShortAnswer(activeQ.id, e.target.value)}
+                  onChange={(e) =>
+                    onChangeShortAnswer(activeQ.id, sanitizeShortAnswerInput(e.target.value))
+                  }
+                  onPaste={(e) => {
+                    e.preventDefault();
+                    const pasted = e.clipboardData.getData('text');
+                    onChangeShortAnswer(activeQ.id, sanitizeShortAnswerInput(pasted));
+                  }}
                   onKeyDown={(e) => {
                     if (
                       mode === 'study' &&
@@ -545,45 +554,52 @@ export const QuizQuestionCard: React.FC<QuizQuestionCardProps> = ({
             Chọn giá trị đúng cho từng mục bên dưới (đúng 100% tất cả các mục mới được điểm).
           </div>
           <div className="space-y-2.5">
-            {activeDropdownItems.map((item, mIdx) => {
-              const pickedVal = activeDropdownPicked[String(mIdx)] ?? '';
-              const subRight = showInstantFeedback && pickedVal === item.answer;
-              return (
-                <div
-                  key={mIdx}
-                  className={`flex flex-col gap-2 rounded-2xl border p-3.5 text-sm transition sm:flex-row sm:items-center sm:justify-between sm:gap-3 ${
-                    showInstantFeedback
-                      ? subRight
-                        ? 'border-emerald-400 bg-emerald-50/70 dark:border-emerald-700 dark:bg-emerald-950/30'
-                        : 'border-rose-400 bg-rose-50/60 dark:border-rose-700 dark:bg-rose-950/30'
-                      : pickedVal
-                        ? 'border-violet-300 bg-violet-50/40 dark:border-violet-700 dark:bg-violet-950/25'
-                        : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950'
-                  }`}
-                >
-                  <div className="min-w-0 flex-1 leading-relaxed font-medium text-slate-900 dark:text-slate-100">
-                    <MathChemRenderer content={item.label} inline />
-                    {showInstantFeedback && !subRight && (
-                      <span className="ml-2 inline-block rounded-md bg-emerald-600 px-2 py-0.5 text-[11px] font-bold text-white">
-                        Đáp án: <MathChemRenderer content={item.answer} inline />
-                      </span>
-                    )}
-                  </div>
-                  <div className="w-full shrink-0 sm:w-64">
-                    <CustomSelect<string>
-                      value={pickedVal}
-                      disabled={showInstantFeedback}
-                      onChange={(val) => onSelectDropdownMatchItem?.(activeQ.id, mIdx, val)}
-                      placeholder="-- Chọn đáp án --"
-                      ariaLabel={`Chọn đáp án cho ${item.label}`}
-                      options={item.choices.map((c) => ({ value: c, label: c }))}
-                      size="sm"
-                      renderMath
-                    />
-                  </div>
-                </div>
+            {(() => {
+              const sharedChoices = buildSharedDropdownChoices(
+                activeDropdownItems,
+                activeQ.optionOrder ? activeQ.id : undefined,
               );
-            })}
+              const sharedOptions = sharedChoices.map((c) => ({ value: c, label: c }));
+              return activeDropdownItems.map((item, mIdx) => {
+                const pickedVal = activeDropdownPicked[String(mIdx)] ?? '';
+                const subRight = showInstantFeedback && pickedVal === item.answer;
+                return (
+                  <div
+                    key={mIdx}
+                    className={`flex flex-col gap-2 rounded-2xl border p-3.5 text-sm transition sm:flex-row sm:items-center sm:justify-between sm:gap-3 ${
+                      showInstantFeedback
+                        ? subRight
+                          ? 'border-emerald-400 bg-emerald-50/70 dark:border-emerald-700 dark:bg-emerald-950/30'
+                          : 'border-rose-400 bg-rose-50/60 dark:border-rose-700 dark:bg-rose-950/30'
+                        : pickedVal
+                          ? 'border-violet-300 bg-violet-50/40 dark:border-violet-700 dark:bg-violet-950/25'
+                          : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950'
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1 leading-relaxed font-medium text-slate-900 dark:text-slate-100">
+                      <MathChemRenderer content={item.label} inline />
+                      {showInstantFeedback && !subRight && (
+                        <span className="ml-2 inline-block rounded-md bg-emerald-600 px-2 py-0.5 text-[11px] font-bold text-white">
+                          Đáp án: <MathChemRenderer content={item.answer} inline />
+                        </span>
+                      )}
+                    </div>
+                    <div className="w-full shrink-0 sm:w-64">
+                      <CustomSelect<string>
+                        value={pickedVal}
+                        disabled={showInstantFeedback}
+                        onChange={(val) => onSelectDropdownMatchItem?.(activeQ.id, mIdx, val)}
+                        placeholder="-- Chọn đáp án --"
+                        ariaLabel={`Chọn đáp án cho ${item.label}`}
+                        options={sharedOptions}
+                        size="sm"
+                        renderMath
+                      />
+                    </div>
+                  </div>
+                );
+              });
+            })()}
           </div>
           {mode === 'study' && !showInstantFeedback && (
             <div className="flex justify-end pt-1">

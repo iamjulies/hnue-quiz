@@ -384,7 +384,7 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
           <button
             type="button"
             onClick={() => scrollToReview(false)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-slate-100/70 px-3.5 py-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-200/70 sm:text-sm dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:bg-slate-800"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-300 bg-indigo-50 px-3.5 py-2.5 text-xs font-bold text-indigo-700 shadow-2xs transition hover:bg-indigo-100 sm:text-sm dark:border-indigo-700/70 dark:bg-indigo-950/60 dark:text-indigo-200 dark:hover:bg-indigo-900/60"
           >
             <Eye className="h-4 w-4" /> Xem chi tiết bài làm
           </button>
