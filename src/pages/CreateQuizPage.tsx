@@ -1789,64 +1789,9 @@ export const CreateQuizPage: React.FC = () => {
     }
 
     try {
-      let savedQuizId = quizId;
-
-      let existingQuestionIdSet = new Set<string>();
-
-      if (isEditing && quizId) {
-        const { error: uErr } = await supabase
-          .from('quizzes')
-          .update({
-            course_id: courseId || null,
-            title: cleanTitle,
-            description: cleanDescription,
-            visibility: effectiveVisibility,
-            difficulty: quizDifficulty,
-            language: quizLanguage,
-            purpose: quizPurpose,
-            is_archived: isArchived,
-            time_limit_minutes: timeLimit,
-            shuffle_questions: shuffleQuestions,
-            shuffle_options: shuffleOptions,
-            updated_at: new Date().toISOString(),
-          })
-          .eq('id', quizId);
-        if (uErr) throw uErr;
-
-        const { data: existingRows, error: exErr } = await supabase
-          .from('questions')
-          .select('id')
-          .eq('quiz_id', quizId);
-        if (exErr) throw exErr;
-        existingQuestionIdSet = new Set((existingRows ?? []).map((r) => r.id));
-      } else {
-        const { data: created, error: cErr } = await supabase
-          .from('quizzes')
-          .insert({
-            course_id: courseId || null,
-            title: cleanTitle,
-            description: cleanDescription,
-            author_id: user.id,
-            visibility: effectiveVisibility,
-            difficulty: quizDifficulty,
-            language: quizLanguage,
-            purpose: quizPurpose,
-            is_archived: isArchived,
-            share_code: makeShareCode(),
-            time_limit_minutes: timeLimit,
-            shuffle_questions: shuffleQuestions,
-            shuffle_options: shuffleOptions,
-            source_type: activeTab === 'ai' ? 'ai' : activeTab === 'prompt' ? 'prompt' : 'manual',
-            is_official: false,
-          })
-          .select('id')
-          .single();
-
-        if (cErr || !created) throw cErr || new Error('Không thể tạo bộ đề.');
-        savedQuizId = created.id;
-      }
-
-      const rows = questions.map((q, idx) => {
+      // Validate and prepare all question rows BEFORE inserting/updating quizzes
+      // so validation errors never leave an orphan 0-question quiz behind.
+      const preparedQuestionRows = questions.map((q, idx) => {
         const isTf = q.question_type === 'true_false';
         const isShort = q.question_type === 'short_answer';
         const isMulti = q.question_type === 'multi_select';
@@ -1857,7 +1802,6 @@ export const CreateQuizPage: React.FC = () => {
             throw new Error(`Câu ${idx + 1} (Trả lời ngắn): vui lòng nhập ít nhất 1 đáp án chuẩn.`);
           }
           return {
-            quiz_id: savedQuizId!,
             question_type: 'short_answer',
             passage: (q.passage?.trim() || '').normalize('NFC'),
             content: (q.content.trim() || `Câu hỏi ${idx + 1}`).normalize('NFC'),
@@ -1888,7 +1832,6 @@ export const CreateQuizPage: React.FC = () => {
             );
           }
           return {
-            quiz_id: savedQuizId!,
             question_type: 'dropdown_match',
             passage: (q.passage?.trim() || '').normalize('NFC'),
             content: (q.content.trim() || `Câu hỏi ${idx + 1}`).normalize('NFC'),
@@ -1920,7 +1863,6 @@ export const CreateQuizPage: React.FC = () => {
           throw new Error(`Câu ${idx + 1} (Chọn nhiều): vui lòng chọn ít nhất 1 đáp án đúng.`);
         }
         return {
-          quiz_id: savedQuizId!,
           question_type: isTf ? 'true_false' : isMulti ? 'multi_select' : 'mcq',
           passage: (q.passage?.trim() || '').normalize('NFC'),
           content: (q.content.trim() || `Câu hỏi ${idx + 1}`).normalize('NFC'),
@@ -1939,43 +1881,117 @@ export const CreateQuizPage: React.FC = () => {
         };
       });
 
-      const retainedIds = new Set<string>();
-      const rowsToUpdate: Array<Record<string, unknown>> = [];
-      const rowsToInsert: Array<Record<string, unknown>> = [];
+      let savedQuizId = quizId;
+      let newlyCreatedQuizId: string | null = null;
+      let existingQuestionIdSet = new Set<string>();
 
-      rows.forEach((row, idx) => {
-        const candidateId = questions[idx]?.tempId;
-        if (isEditing && candidateId && existingQuestionIdSet.has(candidateId) && !retainedIds.has(candidateId)) {
-          retainedIds.add(candidateId);
-          rowsToUpdate.push({ id: candidateId, ...row });
+      try {
+        if (isEditing && quizId) {
+          const { error: uErr } = await supabase
+            .from('quizzes')
+            .update({
+              course_id: courseId || null,
+              title: cleanTitle,
+              description: cleanDescription,
+              visibility: effectiveVisibility,
+              difficulty: quizDifficulty,
+              language: quizLanguage,
+              purpose: quizPurpose,
+              is_archived: isArchived,
+              time_limit_minutes: timeLimit,
+              shuffle_questions: shuffleQuestions,
+              shuffle_options: shuffleOptions,
+              updated_at: new Date().toISOString(),
+            })
+            .eq('id', quizId);
+          if (uErr) throw uErr;
+
+          const { data: existingRows, error: exErr } = await supabase
+            .from('questions')
+            .select('id')
+            .eq('quiz_id', quizId);
+          if (exErr) throw exErr;
+          existingQuestionIdSet = new Set((existingRows ?? []).map((r) => r.id));
         } else {
-          rowsToInsert.push(row);
-        }
-      });
+          const { data: created, error: cErr } = await supabase
+            .from('quizzes')
+            .insert({
+              course_id: courseId || null,
+              title: cleanTitle,
+              description: cleanDescription,
+              author_id: user.id,
+              visibility: effectiveVisibility,
+              difficulty: quizDifficulty,
+              language: quizLanguage,
+              purpose: quizPurpose,
+              is_archived: isArchived,
+              share_code: makeShareCode(),
+              time_limit_minutes: timeLimit,
+              shuffle_questions: shuffleQuestions,
+              shuffle_options: shuffleOptions,
+              source_type: activeTab === 'ai' ? 'ai' : activeTab === 'prompt' ? 'prompt' : 'manual',
+              is_official: false,
+            })
+            .select('id')
+            .single();
 
-      if (isEditing && quizId) {
-        const idsToDelete = Array.from(existingQuestionIdSet).filter((id) => !retainedIds.has(id));
-        if (idsToDelete.length > 0) {
-          const { error: delErr } = await supabase
-            .from('questions')
-            .delete()
-            .eq('quiz_id', quizId)
-            .in('id', idsToDelete);
-          if (delErr) throw delErr;
+          if (cErr || !created) throw cErr || new Error('Không thể tạo bộ đề.');
+          savedQuizId = created.id;
+          newlyCreatedQuizId = created.id;
         }
-        if (rowsToUpdate.length > 0) {
-          const { error: upErr } = await supabase
-            .from('questions')
-            .upsert(rowsToUpdate, { onConflict: 'id' });
-          if (upErr) throw upErr;
+
+        const rows = preparedQuestionRows.map((row) => ({
+          quiz_id: savedQuizId!,
+          ...row,
+        }));
+
+        const retainedIds = new Set<string>();
+        const rowsToUpdate: Array<Record<string, unknown>> = [];
+        const rowsToInsert: Array<Record<string, unknown>> = [];
+
+        rows.forEach((row, idx) => {
+          const candidateId = questions[idx]?.tempId;
+          if (isEditing && candidateId && existingQuestionIdSet.has(candidateId) && !retainedIds.has(candidateId)) {
+            retainedIds.add(candidateId);
+            rowsToUpdate.push({ id: candidateId, ...row });
+          } else {
+            rowsToInsert.push(row);
+          }
+        });
+
+        if (isEditing && quizId) {
+          const idsToDelete = Array.from(existingQuestionIdSet).filter((id) => !retainedIds.has(id));
+          if (idsToDelete.length > 0) {
+            const { error: delErr } = await supabase
+              .from('questions')
+              .delete()
+              .eq('quiz_id', quizId)
+              .in('id', idsToDelete);
+            if (delErr) throw delErr;
+          }
+          if (rowsToUpdate.length > 0) {
+            const { error: upErr } = await supabase
+              .from('questions')
+              .upsert(rowsToUpdate, { onConflict: 'id' });
+            if (upErr) throw upErr;
+          }
+          if (rowsToInsert.length > 0) {
+            const { error: insErr } = await supabase.from('questions').insert(rowsToInsert);
+            if (insErr) throw insErr;
+          }
+        } else if (rowsToInsert.length > 0) {
+          const { error: qErr } = await supabase.from('questions').insert(rowsToInsert);
+          if (qErr) throw qErr;
         }
-        if (rowsToInsert.length > 0) {
-          const { error: insErr } = await supabase.from('questions').insert(rowsToInsert);
-          if (insErr) throw insErr;
+      } catch (persistErr) {
+        if (newlyCreatedQuizId) {
+          try {
+            await supabase.from('quizzes').delete().eq('id', newlyCreatedQuizId);
+          } catch {
+            // ignore rollback cleanup failure so original error is surfaced
+          }
         }
-      } else if (rowsToInsert.length > 0) {
-        const { error: qErr } = await supabase.from('questions').insert(rowsToInsert);
-        if (qErr) throw qErr;
+        throw persistErr;
       }
 
       if (!isEditing) {

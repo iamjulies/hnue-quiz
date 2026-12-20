@@ -292,14 +292,26 @@ export const QuizCard: React.FC<QuizCardProps> = ({
               </>
             )}
             {canAdminEdit && (
-              <Link
-                to={`/edit/${quiz.id}`}
-                title="Sửa bộ đề với quyền Admin"
-                className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2 py-1 text-[11px] font-bold text-amber-800 transition hover:bg-amber-100 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-200"
-              >
-                <ShieldCheck className="h-3 w-3" />
-                Sửa (Admin)
-              </Link>
+              <>
+                <Link
+                  to={`/edit/${quiz.id}`}
+                  title="Sửa bộ đề với quyền Admin"
+                  className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2 py-1 text-[11px] font-bold text-amber-800 transition hover:bg-amber-100 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-200"
+                >
+                  <ShieldCheck className="h-3 w-3" />
+                  Sửa (Admin)
+                </Link>
+                {onDelete && (
+                  <button
+                    type="button"
+                    onClick={() => onDelete(quiz.id)}
+                    title="Xóa bộ đề (Admin)"
+                    className="rounded-lg border border-slate-200 p-1.5 text-rose-500 hover:bg-rose-50 dark:border-slate-800 dark:hover:bg-rose-950/40"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </>
             )}
           </div>
 
