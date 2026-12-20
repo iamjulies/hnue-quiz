@@ -2001,7 +2001,21 @@ export const CreateQuizPage: React.FC = () => {
 
       navigate(`/quiz/${savedQuizId}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Có lỗi khi lưu bộ đề vào Supabase.');
+      let msg = 'Có lỗi khi lưu bộ đề vào Supabase.';
+      if (err instanceof Error && err.message) {
+        msg = err.message;
+      } else if (err && typeof err === 'object') {
+        const pgErr = err as { message?: unknown; details?: unknown; hint?: unknown };
+        const parts = [
+          typeof pgErr.message === 'string' ? pgErr.message.trim() : '',
+          typeof pgErr.details === 'string' ? pgErr.details.trim() : '',
+          typeof pgErr.hint === 'string' ? pgErr.hint.trim() : '',
+        ].filter(Boolean);
+        if (parts.length > 0) {
+          msg = parts.join(' — ');
+        }
+      }
+      setError(msg);
     } finally {
       setSaving(false);
     }
