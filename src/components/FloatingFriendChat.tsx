@@ -4,6 +4,8 @@ import {
   ArrowLeft,
   ArrowRight,
   BookOpen,
+  Check,
+  CheckCheck,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -434,7 +436,7 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
           } else if (payload.eventType === 'UPDATE') {
             const row = payload.new as FriendMessage;
             if (!row?.id) return;
-            setMessages((prev) => prev.map((m) => (m.id === row.id ? row : m)));
+            setMessages((prev) => prev.map((m) => (m.id === row.id ? { ...m, ...row } : m)));
           }
         },
       )
@@ -1156,15 +1158,33 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                             )}
                           </div>
                         </div>
-                        <p
-                          className={`truncate text-[11px] sm:text-xs ${
-                            unread > 0
-                              ? 'font-semibold text-slate-800 dark:text-slate-200'
-                              : 'text-slate-500 dark:text-slate-400'
-                          }`}
-                        >
-                          {lastText}
-                        </p>
+                        <div className="flex items-center justify-between gap-1.5">
+                          <p
+                            className={`min-w-0 flex-1 truncate text-[11px] sm:text-xs ${
+                              unread > 0
+                                ? 'font-semibold text-slate-800 dark:text-slate-200'
+                                : 'text-slate-500 dark:text-slate-400'
+                            }`}
+                          >
+                            {lastText}
+                          </p>
+                          {lastMsg && lastMsg.sender_id === user.id && (
+                            <span
+                              title={lastMsg.is_read ? 'Đã xem' : 'Đã gửi'}
+                              className={`shrink-0 ${
+                                lastMsg.is_read
+                                  ? 'text-indigo-500 dark:text-indigo-400 love:text-pink-500'
+                                  : 'text-slate-400'
+                              }`}
+                            >
+                              {lastMsg.is_read ? (
+                                <CheckCheck className="h-3 w-3" />
+                              ) : (
+                                <Check className="h-3 w-3" />
+                              )}
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </button>
                   );
@@ -1272,8 +1292,17 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                       </p>
                     </div>
                   ) : (
-                    activeConversation.thread.map((msg) => {
+                    (() => {
+                      let lastMineMsgId: string | null = null;
+                      for (let i = activeConversation.thread.length - 1; i >= 0; i -= 1) {
+                        if (activeConversation.thread[i].sender_id === user.id) {
+                          lastMineMsgId = activeConversation.thread[i].id;
+                          break;
+                        }
+                      }
+                      return activeConversation.thread.map((msg) => {
                       const isMine = msg.sender_id === user.id;
+                      const isLastMine = isMine && msg.id === lastMineMsgId;
                       const msgText = getFriendMessageText(msg, presetMessages);
                       const quizMeta = msg.quiz_id ? quizMetaMap[msg.quiz_id] : null;
                       const course = quizMeta?.course_id
@@ -1412,11 +1441,30 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                             )}
 
                             <div
-                              className={`flex items-center gap-1 px-1 text-[11px] sm:text-xs text-slate-400 ${
+                              className={`flex items-center gap-1.5 px-1 text-[11px] sm:text-xs text-slate-400 ${
                                 isMine ? 'justify-end' : 'justify-start'
                               }`}
                             >
                               <span>{formatShortTime(msg.created_at)}</span>
+                              {isLastMine && (
+                                <span
+                                  className={`inline-flex items-center gap-0.5 font-semibold ${
+                                    msg.is_read
+                                      ? 'text-indigo-500 dark:text-indigo-400 love:text-pink-500'
+                                      : 'text-slate-400'
+                                  }`}
+                                >
+                                  {msg.is_read ? (
+                                    <>
+                                      <CheckCheck className="h-3 w-3" /> Đã xem
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Check className="h-3 w-3" /> Đã gửi
+                                    </>
+                                  )}
+                                </span>
+                              )}
                               {!isMine && !msg.reaction && (
                                 <button
                                   type="button"
@@ -1434,7 +1482,8 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                           </div>
                         </div>
                       );
-                    })
+                    });
+                    })()
                   )}
                   <div ref={chatEndRef} />
                 </div>

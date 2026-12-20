@@ -1,5 +1,3 @@
-import mammoth from 'mammoth';
-
 export const MAX_UPLOAD_FILES = 5;
 export const MAX_UPLOAD_FILE_SIZE_BYTES = 8 * 1024 * 1024; // 8MB / tệp
 export const MAX_UPLOAD_TOTAL_SIZE_BYTES = 15 * 1024 * 1024; // 15MB tổng dung lượng
@@ -77,6 +75,7 @@ export async function parseUploadedSourceFiles(
         });
       } else if (lower.endsWith('.docx')) {
         const arrayBuf = await file.arrayBuffer();
+        const mammoth = (await import('mammoth')).default;
         const res = await mammoth.extractRawText({ arrayBuffer: arrayBuf });
         added.push({
           id,

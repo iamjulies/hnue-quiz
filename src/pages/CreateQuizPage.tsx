@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import mammoth from 'mammoth';
 import {
   AlertCircle,
   AlertTriangle,
@@ -1036,6 +1035,7 @@ export const CreateQuizPage: React.FC = () => {
           });
         } else if (lower.endsWith('.docx')) {
           const arrayBuf = await file.arrayBuffer();
+          const mammoth = (await import('mammoth')).default;
           const res = await mammoth.extractRawText({ arrayBuffer: arrayBuf });
           nextItems.push({
             id,

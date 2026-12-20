@@ -1,5 +1,4 @@
 import React, { useMemo, useRef, useState } from 'react';
-import mammoth from 'mammoth';
 import {
   AlertCircle,
   AlertTriangle,
@@ -338,6 +337,7 @@ export const NoteComposer: React.FC<NoteComposerProps> = ({
       let extracted = '';
       if (lower.endsWith('.docx')) {
         const buf = await file.arrayBuffer();
+        const mammoth = (await import('mammoth')).default;
         const res = await mammoth.extractRawText({ arrayBuffer: buf });
         extracted = (res.value || '').trim();
       } else if (lower.endsWith('.md') || lower.endsWith('.txt')) {
