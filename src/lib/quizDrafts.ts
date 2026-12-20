@@ -172,16 +172,16 @@ async function fetchLatestSubmittedAtByQuiz(
   try {
     const { data, error } = await supabase
       .from('attempts')
-      .select('quiz_id, created_at')
+      .select('quiz_id, completed_at')
       .eq('user_id', userId)
       .in('quiz_id', quizIds)
       .neq('mode', 'mistakes')
-      .order('created_at', { ascending: false });
+      .order('completed_at', { ascending: false });
 
     if (!error && Array.isArray(data)) {
-      for (const row of data as Array<{ quiz_id?: string; created_at?: string }>) {
-        if (!row.quiz_id || !row.created_at) continue;
-        const ts = new Date(row.created_at).getTime();
+      for (const row of data as Array<{ quiz_id?: string; completed_at?: string }>) {
+        if (!row.quiz_id || !row.completed_at) continue;
+        const ts = new Date(row.completed_at).getTime();
         if (!Number.isFinite(ts)) continue;
         const prev = result.get(row.quiz_id) ?? -1;
         if (ts > prev) {
