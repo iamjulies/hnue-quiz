@@ -41,8 +41,9 @@ export const RaceSummaryBanner: React.FC<RaceSummaryBannerProps> = ({
     return () => window.clearInterval(timer);
   }, []);
 
-  const { currWeekEndMs } = getVietnamPeriodBounds(new Date(nowMs));
-  const remaining = getRemainingParts(currWeekEndMs, nowMs);
+  const { currWeekStartMs } = getVietnamPeriodBounds(new Date(nowMs));
+  const weekCloseMs = currWeekStartMs + 7 * 24 * 60 * 60 * 1000;
+  const remaining = getRemainingParts(weekCloseMs, nowMs);
 
   const countdownUnits = [
     { value: remaining.days, label: 'Ngày' },

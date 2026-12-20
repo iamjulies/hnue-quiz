@@ -181,7 +181,7 @@ export const LeaderboardPodium: React.FC<LeaderboardPodiumProps> = ({
                 ? `${(activeEntry as PodiumCreatorEntry).publicQuizzesCount} đề • ${(activeEntry as PodiumCreatorEntry).uniqueLearnersCount} người`
                 : mode === 'donations'
                   ? donor!.noodleLabel
-                  : `${(activeEntry as PodiumLearnerEntry).quizzesCompleted} đề • TB ${(activeEntry as PodiumLearnerEntry).avgScore.toFixed(2)}`;
+                  : `${(activeEntry as PodiumLearnerEntry).quizzesCompleted} đề • ${(activeEntry as PodiumLearnerEntry).avgScore.toFixed(2)}`;
 
             const effectiveShowStatus = slotShowStatusProp ?? profile?.show_active_status;
             const effectiveLastSeen = slotLastSeenAtProp ?? profile?.last_seen_at;
@@ -228,7 +228,13 @@ export const LeaderboardPodium: React.FC<LeaderboardPodiumProps> = ({
                   />
                 )}
                 {!online && offlineBadge && (
-                  <span className="absolute right-0 bottom-0 rounded-full border border-slate-200 bg-white px-1.5 py-0.2 text-[9px] font-bold text-slate-600 shadow-xs dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
+                  <span
+                    className={`absolute right-0 bottom-0 rounded-full border border-slate-200 px-1.5 py-0.2 text-[9px] font-bold shadow-xs dark:border-slate-700 ${
+                      offlineBadge.endsWith('g')
+                        ? 'bg-slate-100 text-slate-500 dark:bg-slate-800/90 dark:text-slate-400'
+                        : 'bg-emerald-50 text-emerald-700 dark:bg-slate-900 dark:text-emerald-400'
+                    }`}
+                  >
                     {offlineBadge}
                   </span>
                 )}
@@ -268,7 +274,9 @@ export const LeaderboardPodium: React.FC<LeaderboardPodiumProps> = ({
                     className={`text-base font-black tracking-tight sm:text-lg ${
                       rank === 1
                         ? 'text-amber-600 dark:text-amber-400'
-                        : 'text-teal-700 dark:text-teal-300'
+                        : rank === 2
+                          ? 'text-slate-600 dark:text-slate-300'
+                          : 'text-amber-700 dark:text-orange-300'
                     }`}
                   >
                     {primaryMetricLabel}

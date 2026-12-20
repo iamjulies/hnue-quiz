@@ -2048,11 +2048,23 @@ export const QuizPage: React.FC = () => {
                                 : `${String.fromCharCode(65 + q.correct_index)}.`}
                       </strong>{' '}
                       {isDropdown ? (
-                        <MathChemRenderer
-                          content={buildDropdownPrintBank(getNormalizedMatchItems(q)).answerSummary}
-                          inline
-                          className="cambridge-option"
-                        />
+                        <div className="mt-1 space-y-0.5 pl-4">
+                          {getNormalizedMatchItems(q).map((item, itemIdx) => (
+                            <div
+                              key={itemIdx}
+                              className="cambridge-option flex flex-wrap items-baseline gap-1"
+                            >
+                              <span className="font-semibold">
+                                • {String.fromCharCode(97 + itemIdx)})
+                              </span>
+                              <MathChemRenderer content={item.label} inline />
+                              <span>→</span>
+                              <span className="font-semibold">
+                                <MathChemRenderer content={item.answer} inline />
+                              </span>
+                            </div>
+                          ))}
+                        </div>
                       ) : (
                         !isTf &&
                         !isShort &&
@@ -2066,7 +2078,7 @@ export const QuizPage: React.FC = () => {
                       )}
                     </div>
                     {q.explanation?.trim() && (
-                      <div className="cambridge-explanation pl-4">
+                      <div className="cambridge-explanation mt-1 pl-4">
                         <span className="cambridge-label italic underline">Giải thích:</span>{' '}
                         <MathChemRenderer content={q.explanation} inline />
                       </div>

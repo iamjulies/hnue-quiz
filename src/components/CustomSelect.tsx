@@ -139,7 +139,7 @@ export function CustomSelect<T extends string = string>({
         } pr-8 text-left text-sm text-slate-900 outline-none transition hover:border-slate-400 focus:border-indigo-500 focus:bg-white disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:hover:border-slate-600 dark:focus:bg-slate-950 love:border-pink-200 love:bg-white love:text-rose-950 love:focus:border-pink-400`;
 
   return (
-    <div ref={containerRef} className="relative min-w-0 w-full">
+    <div ref={containerRef} className={`relative min-w-0 w-full ${open ? 'z-40' : ''}`}>
       <div className="relative min-w-0 w-full">
         {leadingIcon && (
           <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-slate-400">
@@ -192,15 +192,15 @@ export function CustomSelect<T extends string = string>({
         <div
           role="listbox"
           aria-label={ariaLabel}
-          className={`absolute z-50 ${
+          className={`custom-select-menu absolute z-[80] ${
             align === 'right' ? 'right-0' : 'left-0'
           } ${
             openUpward ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
-          } min-w-full w-max max-w-[min(22rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900 love:border-pink-200 love:bg-[#fffbfc] ${
+          } min-w-full w-max max-w-[min(22rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-slate-200 bg-white p-1.5 shadow-2xl dark:border-slate-700 dark:bg-slate-900 love:border-pink-200 love:bg-[#fffbfc] ${
             menuClassName || ''
           }`}
         >
-          <div className="max-h-64 space-y-0.5 overflow-y-auto overscroll-contain">
+          <div className="max-h-64 divide-y divide-slate-100 overflow-y-auto overscroll-contain dark:divide-slate-800/80 love:divide-pink-100/70">
             {options.map((opt, idx) => {
               const isSelected = opt.value === value;
               const isHighlighted = idx === highlightedIndex;
@@ -218,7 +218,7 @@ export function CustomSelect<T extends string = string>({
                     setOpen(false);
                     triggerRef.current?.focus();
                   }}
-                  className={`flex w-full items-center justify-between gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs transition ${
+                  className={`flex w-full items-center justify-between gap-2.5 rounded-lg px-3 py-2.5 text-left text-xs transition ${
                     opt.disabled
                       ? 'cursor-not-allowed opacity-45'
                       : isSelected

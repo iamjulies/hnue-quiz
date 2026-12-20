@@ -7,7 +7,6 @@ import {
   Clock,
   Crown,
   Flame,
-  Info,
   Medal,
   PenLine,
   Sparkles,
@@ -314,7 +313,7 @@ export const LeaderboardPage: React.FC = () => {
       setTab('donations');
     }
   }, [searchParams]);
-  const [timeframe, setTimeframe] = useState<'all' | 'week' | 'month'>('all');
+  const [timeframe, setTimeframe] = useState<'all' | 'week'>('week');
   const [friendsOnly, setFriendsOnly] = useState(false);
   const [followingIds, setFollowingIds] = useState<Set<string>>(new Set());
   const [courses, setCourses] = useState<Course[]>(() =>
@@ -515,22 +514,10 @@ export const LeaderboardPage: React.FC = () => {
 
   const filteredAttemptsByTimeframe = useMemo(() => {
     if (timeframe === 'all') return attempts;
-    const now = new Date();
-    let cutoffMs = 0;
-    if (timeframe === 'week') {
-      const startOfWeek = new Date(now);
-      const day = startOfWeek.getDay();
-      const diffToMonday = day === 0 ? 6 : day - 1;
-      startOfWeek.setDate(startOfWeek.getDate() - diffToMonday);
-      startOfWeek.setHours(0, 0, 0, 0);
-      cutoffMs = startOfWeek.getTime();
-    } else {
-      const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
-      cutoffMs = startOfMonth.getTime();
-    }
+    const { currWeekStartMs } = getVietnamPeriodBounds();
     return attempts.filter((row) => {
       if (!row.completed_at) return false;
-      return new Date(row.completed_at).getTime() >= cutoffMs;
+      return new Date(row.completed_at).getTime() >= currWeekStartMs;
     });
   }, [attempts, timeframe]);
 
@@ -767,41 +754,17 @@ export const LeaderboardPage: React.FC = () => {
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
       {/* Header */}
-      <div className="rounded-3xl border border-slate-200 bg-gradient-to-br from-indigo-600 via-blue-700 to-emerald-600 p-6 text-white shadow-lg sm:p-8 dark:border-slate-800">
-        <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
-          <div className="space-y-2">
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold backdrop-blur-xs">
-              <Trophy className="h-3.5 w-3.5 text-amber-300" /> Bảng Vinh Danh Học Tập
-            </div>
-            <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
-              Bảng Xếp Hạng HNUE Quiz
-            </h1>
-            <p className="max-w-2xl text-xs leading-relaxed text-blue-100 sm:text-sm">
-              Vinh danh những thành viên tích cực ôn luyện trên toàn hệ thống và theo từng học phần.
-            </p>
+      <div className="rounded-3xl border border-slate-200 bg-gradient-to-br from-indigo-600 via-blue-700 to-emerald-600 p-5 text-white shadow-lg sm:p-6 dark:border-slate-800">
+        <div className="space-y-1.5">
+          <div className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold backdrop-blur-xs">
+            <Trophy className="h-3.5 w-3.5 text-amber-300" /> Bảng Vinh Danh Học Tập
           </div>
-
-          <div className="rounded-2xl border border-white/20 bg-white/10 p-3.5 text-xs backdrop-blur-xs md:max-w-xs">
-            <div className="mb-1 flex items-center gap-1.5 font-bold text-amber-200">
-              <Info className="h-3.5 w-3.5 shrink-0" />{' '}
-              {tab === 'creators' ? 'Cơ chế xếp hạng soạn đề' : 'Cơ chế tính XP công bằng'}
-            </div>
-            {tab === 'creators' ? (
-              <p className="leading-relaxed text-blue-50/90">
-                Chỉ thống kê các bộ đề <strong>công khai (public)</strong>. Chỉ tính lượt Thi thử/Ôn
-                tập của người khác trên đề công khai (không tính lượt tự làm và ôn câu sai), xếp hạng
-                theo <strong>lượt người khác làm</strong>, sau đó đến số người luyện và số đề công khai.
-              </p>
-            ) : (
-              <p className="leading-relaxed text-blue-50/90">
-                Mỗi đề công khai (≥ 10 câu) chỉ lấy <strong>1 kết quả cao nhất</strong>.{' '}
-                <code className="inline-block rounded bg-white/15 px-1.5 py-0.5 whitespace-nowrap">
-                  XP = round(Điểm × Đúng quy đổi × 10)
-                </code>{' '}
-                (Thi thử 100% • Ôn tập 75%).
-              </p>
-            )}
-          </div>
+          <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
+            Bảng Xếp Hạng HNUE Quiz
+          </h1>
+          <p className="max-w-2xl text-xs leading-relaxed text-blue-100 sm:text-sm">
+            Vinh danh những thành viên tích cực ôn luyện trên toàn hệ thống và theo từng học phần.
+          </p>
         </div>
       </div>
 
@@ -1175,8 +1138,7 @@ export const LeaderboardPage: React.FC = () => {
               {(
                 [
                   { id: 'week', label: 'Tuần này' },
-                  { id: 'month', label: 'Tháng này' },
-                  { id: 'all', label: 'Tất cả' },
+                  { id: 'all', label: 'Toàn thời gian' },
                 ] as const
               ).map((tf) => (
                 <button
@@ -1318,10 +1280,10 @@ export const LeaderboardPage: React.FC = () => {
                     abbr: c.code,
                   };
                 })}
-                placeholder="Toàn trường (Tất cả học phần)"
+                placeholder="Tất cả học phần"
                 searchPlaceholder="Tìm mã hoặc tên học phần..."
                 hideAnonymous
-                allOptionLabel="Toàn trường (Tất cả học phần)"
+                allOptionLabel="Tất cả học phần"
                 triggerClassName="flex w-full min-w-0 items-center justify-between gap-2 rounded-xl border border-slate-300 bg-slate-50 py-2 pl-3 pr-8 text-left text-sm text-slate-900 outline-none transition focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950 love:border-pink-200 love:bg-white love:text-rose-950"
               />
             </div>
@@ -1337,7 +1299,7 @@ export const LeaderboardPage: React.FC = () => {
                   : 'border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300 dark:hover:bg-slate-800'
               }`}
             >
-              Toàn trường
+              Toàn hệ thống
             </button>
             {courses
               .filter((c) => (courseCreatorCounts.get(c.id)?.size ?? 0) > 0)
@@ -1388,7 +1350,7 @@ export const LeaderboardPage: React.FC = () => {
                           {selectedCreatorCourse.code} — {selectedCreatorCourse.name}
                         </span>
                       ) : (
-                        <span>(Toàn trường)</span>
+                        <span>(Toàn hệ thống)</span>
                       )}
                       <RankDeltaBadge
                         delta={creatorRankDeltas[myCreatorEntry.authorId]}
@@ -1446,7 +1408,7 @@ export const LeaderboardPage: React.FC = () => {
                     />
                   </div>
                   <div className="text-xs text-indigo-700 dark:text-indigo-300">
-                    Đã hoàn thành <strong>{myEntry.quizzesCompleted}</strong> bộ đề • Điểm TB:{' '}
+                    Đã hoàn thành <strong>{myEntry.quizzesCompleted}</strong> bộ đề • Điểm:{' '}
                     <strong>{myEntry.avgScore.toFixed(2)}/10</strong>
                   </div>
                 </div>
@@ -1518,9 +1480,7 @@ export const LeaderboardPage: React.FC = () => {
                 ? 'Tổng lượt luyện bộ đề'
                 : timeframe === 'week'
                   ? 'Tổng XP đua top Tuần này'
-                  : timeframe === 'month'
-                    ? 'Tổng XP đua top Tháng này'
-                    : 'Tổng XP tích lũy toàn kỳ'
+                  : 'Tổng XP tích lũy toàn thời gian'
             }
             metricValue={
               tab === 'creators'
@@ -1572,7 +1532,7 @@ export const LeaderboardPage: React.FC = () => {
                 {tab === 'creators'
                   ? selectedCreatorCourse
                     ? `Top Người soạn đề: ${selectedCreatorCourse.name} (từ hạng #4)`
-                    : 'Top Người soạn đề Toàn trường (từ hạng #4)'
+                    : 'Top Người soạn đề Toàn hệ thống (từ hạng #4)'
                   : tab === 'global'
                     ? 'Bảng xếp hạng chi tiết (từ hạng #4)'
                     : `Bảng xếp hạng: ${selectedCourse?.name || 'Học phần'} (từ hạng #4)`}
@@ -1606,7 +1566,7 @@ export const LeaderboardPage: React.FC = () => {
                     {tab === 'creators' ? 'Số đề' : 'Số đề'}
                   </div>
                   <div className="col-span-2">
-                    {tab === 'creators' ? 'Người luyện' : 'Điểm TB'}
+                    {tab === 'creators' ? 'Người luyện' : 'Điểm'}
                   </div>
                   <div className="col-span-2 text-right">
                     {tab === 'creators' ? 'Tổng lượt làm' : 'Tổng XP'}
@@ -1627,7 +1587,7 @@ export const LeaderboardPage: React.FC = () => {
                       profile: entry.profile,
                       rankDelta: learnerRankDeltas[entry.userId],
                       col1: `${entry.quizzesCompleted} đề`,
-                      col2: `TB ${entry.avgScore.toFixed(2)}`,
+                      col2: entry.avgScore.toFixed(2),
                       col3: `${entry.totalXp.toLocaleString('vi-VN')} XP`,
                     }))
                 ).map((row, idx) => {

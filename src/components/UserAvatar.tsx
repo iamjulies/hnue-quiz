@@ -236,10 +236,14 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
           className={`pointer-events-none absolute right-0 bottom-0 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-slate-900 ${onlineDotSize}`}
         />
       )}
-      {showOfflineBadge && (
+      {showOfflineBadge && offlineBadge && (
         <span
           title={`Hoạt động ${offlineBadge} trước`}
-          className="pointer-events-none absolute -right-1 -bottom-0.5 rounded-full bg-emerald-50 px-1 py-0 text-[8px] leading-tight font-extrabold text-emerald-700 ring-1 ring-white dark:bg-slate-800 dark:text-emerald-400 dark:ring-slate-900"
+          className={`pointer-events-none absolute -right-1 -bottom-0.5 rounded-full px-1 py-0 text-[8px] leading-tight font-extrabold ring-1 ring-white dark:ring-slate-900 ${
+            offlineBadge.endsWith('g')
+              ? 'bg-slate-100 text-slate-500 dark:bg-slate-800/90 dark:text-slate-400'
+              : 'bg-emerald-50 text-emerald-700 dark:bg-slate-800 dark:text-emerald-400'
+          }`}
         >
           {offlineBadge}
         </span>

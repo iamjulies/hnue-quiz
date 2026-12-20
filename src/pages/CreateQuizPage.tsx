@@ -21,7 +21,6 @@ import {
   Save,
   ShieldAlert,
   Shuffle,
-  SlidersHorizontal,
   Wand2,
   X,
 } from 'lucide-react';
@@ -393,7 +392,6 @@ export const CreateQuizPage: React.FC = () => {
   const [questions, setQuestions] = useState<DraftQuestion[]>(initialDraft.questions);
   const [previewIdx, setPreviewIdx] = useState<Record<string, boolean>>({});
   const [collapsedIds, setCollapsedIds] = useState<Record<string, boolean>>({});
-  const [showAdvancedOptions, setShowAdvancedOptions] = useState(false);
   const [showSmartPaste, setShowSmartPaste] = useState(false);
   const [showImportFromQuiz, setShowImportFromQuiz] = useState(false);
   const [showQuizPreview, setShowQuizPreview] = useState(false);
@@ -2143,204 +2141,233 @@ export const CreateQuizPage: React.FC = () => {
           </div>
         )}
 
-        <div className="min-w-0 sm:col-span-6">
-          <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">
-            Tên bộ đề *
-          </label>
-          <input
-            type="text"
-            list={!isEditing ? 'hnue-title-history' : undefined}
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="VD: Ôn tập Chương 3 - Cân bằng axit bazơ (Hóa phân tích)"
-            className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
-          />
-          {renderHistoryChips(history.titles, setTitle)}
-        </div>
+        {/* LEFT COLUMN: Thông tin & Học phần */}
+        <div className="min-w-0 space-y-4 sm:col-span-6">
+          <div className="text-xs font-extrabold tracking-wide text-slate-800 dark:text-slate-200">
+            Thông tin &amp; Học phần
+          </div>
 
-        <div className="min-w-0 sm:col-span-4">
-          <div className="mb-1 flex items-center justify-between gap-2">
-            <label className="text-xs font-semibold text-slate-600 dark:text-slate-400">
-              Học phần
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">
+              Tên bộ đề *
             </label>
-            <button
-              type="button"
-              onClick={() => {
-                setQuickCourseError('');
-                setShowQuickCourse((v) => !v);
-              }}
-              className="inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-bold text-indigo-600 transition hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950/60"
-            >
-              <Plus className="h-3 w-3" /> Thêm môn khác
-            </button>
+            <input
+              type="text"
+              list={!isEditing ? 'hnue-title-history' : undefined}
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="VD: Ôn tập Chương 3 - Cân bằng axit bazơ (Hóa phân tích)"
+              className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
+            />
+            {renderHistoryChips(history.titles, setTitle)}
           </div>
-          <SearchableCombobox
-            value={(() => {
-              const selected = courses.find((c) => c.id === courseId);
-              return selected ? (selected.code ? `${selected.code} — ${selected.name}` : selected.name) : '';
-            })()}
-            onChange={(label) => {
-              const found = courses.find(
-                (c) => (c.code ? `${c.code} — ${c.name}` : c.name) === label,
-              );
-              if (found) handleSelectCourse(found.id);
-            }}
-            options={groupCoursesByCategory(courses)
-              .flatMap((g) => g.items)
-              .map((c) => ({
-                name: c.code ? `${c.code} — ${c.name}` : c.name,
-                abbr: c.code,
-              }))}
-            placeholder="Chọn học phần..."
-            searchPlaceholder="Tìm mã hoặc tên học phần..."
-            hideAnonymous
-            allowClear={false}
-            triggerClassName="flex w-full min-w-0 items-center justify-between gap-2 rounded-xl border border-slate-300 bg-slate-50 py-2 pl-3 pr-8 text-left text-sm text-slate-900 outline-none transition focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950 love:border-pink-200 love:bg-white love:text-rose-950"
-          />
-        </div>
 
-        <div className="min-w-0 sm:col-span-2">
-          <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">
-            Thời gian (phút)
-          </label>
-          <ClampedNumberInput
-            min={5}
-            max={240}
-            value={timeLimit}
-            fallbackValue={20}
-            onChangeValue={setTimeLimit}
-            className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
-          />
-        </div>
-
-        {!isEditing && recentCourses.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5 sm:col-span-12">
-            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-              <History className="h-3.5 w-3.5" /> Học phần gần đây:
-            </span>
-            {recentCourses.map((c) => {
-              const active = c.id === courseId;
-              const color = getCourseColor(c.code, c.category);
-              return (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => handleSelectCourse(c.id)}
-                  title={`${c.code} — ${c.name}`}
-                  className={`inline-flex max-w-[220px] items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
-                    active ? color.pillActive : `${color.badge} hover:opacity-85`
-                  }`}
-                >
-                  <span className="shrink-0 font-bold">{c.code}</span>
-                  <span className="truncate opacity-90">{c.name}</span>
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        {showQuickCourse && (
-          <div className="space-y-3 rounded-2xl border border-indigo-200 bg-indigo-50/50 p-4 sm:col-span-12 dark:border-indigo-900/60 dark:bg-indigo-950/25">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="font-bold text-indigo-800 dark:text-indigo-200">
-                Thêm nhanh học phần (Tự chọn / Ngành & Trường khác)
-              </span>
-              <div className="flex items-center gap-2">
-                <span
-                  className={`rounded-full px-2.5 py-0.5 font-bold ${
-                    customCoursesCount >= 5
-                      ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
-                      : 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
-                  }`}
-                >
-                  Đã tạo {customCoursesCount}/5 môn tự thêm
-                </span>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
+            <div className="min-w-0 sm:col-span-8">
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                  Học phần
+                </label>
                 <button
                   type="button"
-                  onClick={() => setShowQuickCourse(false)}
-                  className="rounded-lg p-1 text-slate-500 hover:bg-white/70 dark:hover:bg-slate-800"
-                  title="Đóng"
+                  onClick={() => {
+                    setQuickCourseError('');
+                    setShowQuickCourse((v) => !v);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-bold text-indigo-600 transition hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950/60"
                 >
-                  <X className="h-3.5 w-3.5" />
+                  <Plus className="h-3 w-3" /> Thêm môn khác
                 </button>
               </div>
+              <SearchableCombobox
+                value={(() => {
+                  const selected = courses.find((c) => c.id === courseId);
+                  return selected ? (selected.code ? `${selected.code} — ${selected.name}` : selected.name) : '';
+                })()}
+                onChange={(label) => {
+                  const found = courses.find(
+                    (c) => (c.code ? `${c.code} — ${c.name}` : c.name) === label,
+                  );
+                  if (found) handleSelectCourse(found.id);
+                }}
+                options={groupCoursesByCategory(courses)
+                  .flatMap((g) => g.items)
+                  .map((c) => ({
+                    name: c.code ? `${c.code} — ${c.name}` : c.name,
+                    abbr: c.code,
+                  }))}
+                placeholder="Chọn học phần..."
+                searchPlaceholder="Tìm mã hoặc tên học phần..."
+                hideAnonymous
+                allowClear={false}
+                triggerClassName="flex w-full min-w-0 items-center justify-between gap-2 rounded-xl border border-slate-300 bg-slate-50 py-2 pl-3 pr-8 text-left text-sm text-slate-900 outline-none transition focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950 love:border-pink-200 love:bg-white love:text-rose-950"
+              />
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-12">
-              <input
-                type="text"
-                maxLength={15}
-                value={quickCourseCode}
-                onChange={(e) => setQuickCourseCode(e.target.value)}
-                placeholder="Mã môn * (VD: BIO101)"
-                className="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 uppercase outline-none focus:border-indigo-500 sm:col-span-2 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
+            <div className="min-w-0 sm:col-span-4">
+              <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">
+                Thời gian (phút)
+              </label>
+              <ClampedNumberInput
+                min={5}
+                max={240}
+                value={timeLimit}
+                fallbackValue={20}
+                onChangeValue={setTimeLimit}
+                className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
               />
-              <input
-                type="text"
-                maxLength={80}
-                value={quickCourseName}
-                onChange={(e) => setQuickCourseName(e.target.value)}
-                placeholder="Tên học phần * (VD: Sinh học phân tử)"
-                className="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 outline-none focus:border-indigo-500 sm:col-span-4 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
-              />
-              <div className="min-w-0 sm:col-span-3">
-                <CustomSelect
-                  value={quickCourseCat}
-                  onChange={setQuickCourseCat}
-                  options={COURSE_CATEGORIES.map((cat) => ({ value: cat, label: cat }))}
-                  size="sm"
-                  ariaLabel="Nhóm học phần"
-                  triggerClassName="rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-900 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 love:border-pink-200 love:bg-white love:text-rose-950"
-                />
+            </div>
+          </div>
+
+          {!isEditing && recentCourses.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                <History className="h-3.5 w-3.5" /> Học phần gần đây:
+              </span>
+              {recentCourses.map((c) => {
+                const active = c.id === courseId;
+                const color = getCourseColor(c.code, c.category);
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => handleSelectCourse(c.id)}
+                    title={`${c.code} — ${c.name}`}
+                    className={`inline-flex max-w-[220px] items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+                      active ? color.pillActive : `${color.badge} hover:opacity-85`
+                    }`}
+                  >
+                    <span className="shrink-0 font-bold">{c.code}</span>
+                    <span className="truncate opacity-90">{c.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {showQuickCourse && (
+            <div className="space-y-3 rounded-2xl border border-indigo-200 bg-indigo-50/50 p-4 dark:border-indigo-900/60 dark:bg-indigo-950/25">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-bold text-indigo-800 dark:text-indigo-200">
+                  Thêm nhanh học phần (Tự chọn / Ngành & Trường khác)
+                </span>
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 font-bold ${
+                      customCoursesCount >= 5
+                        ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
+                        : 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
+                    }`}
+                  >
+                    Đã tạo {customCoursesCount}/5 môn tự thêm
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowQuickCourse(false)}
+                    className="rounded-lg p-1 text-slate-500 hover:bg-white/70 dark:hover:bg-slate-800"
+                    title="Đóng"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               </div>
-              <div className="flex min-w-0 gap-2 sm:col-span-3">
+
+              <div className="grid gap-3 sm:grid-cols-12">
                 <input
                   type="text"
-                  value={quickCourseDesc}
-                  onChange={(e) => setQuickCourseDesc(e.target.value)}
-                  placeholder="Mô tả ngắn (tuỳ chọn)"
-                  className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
+                  maxLength={15}
+                  value={quickCourseCode}
+                  onChange={(e) => setQuickCourseCode(e.target.value)}
+                  placeholder="Mã môn * (VD: BIO101)"
+                  className="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 uppercase outline-none focus:border-indigo-500 sm:col-span-4 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
                 />
-                <button
-                  type="button"
-                  onClick={handleQuickCreateCourse}
-                  disabled={creatingQuickCourse || customCoursesCount >= 5}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-indigo-600 px-3 py-2 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
-                >
-                  {creatingQuickCourse ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Lưu'}
-                </button>
+                <input
+                  type="text"
+                  maxLength={80}
+                  value={quickCourseName}
+                  onChange={(e) => setQuickCourseName(e.target.value)}
+                  placeholder="Tên học phần * (VD: Sinh học phân tử)"
+                  className="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 outline-none focus:border-indigo-500 sm:col-span-8 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
+                />
+                <div className="min-w-0 sm:col-span-5">
+                  <CustomSelect
+                    value={quickCourseCat}
+                    onChange={setQuickCourseCat}
+                    options={COURSE_CATEGORIES.map((cat) => ({ value: cat, label: cat }))}
+                    size="sm"
+                    ariaLabel="Nhóm học phần"
+                    triggerClassName="rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-900 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 love:border-pink-200 love:bg-white love:text-rose-950"
+                  />
+                </div>
+                <div className="flex min-w-0 gap-2 sm:col-span-7">
+                  <input
+                    type="text"
+                    value={quickCourseDesc}
+                    onChange={(e) => setQuickCourseDesc(e.target.value)}
+                    placeholder="Mô tả ngắn (tuỳ chọn)"
+                    className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleQuickCreateCourse}
+                    disabled={creatingQuickCourse || customCoursesCount >= 5}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-indigo-600 px-3 py-2 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
+                  >
+                    {creatingQuickCourse ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Lưu'}
+                  </button>
+                </div>
               </div>
+
+              {quickCourseError && (
+                <p className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
+                  {quickCourseError}
+                </p>
+              )}
             </div>
+          )}
 
-            {quickCourseError && (
-              <p className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
-                {quickCourseError}
-              </p>
-            )}
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">
+              Mô tả ngắn (hỗ trợ LaTeX / \ce&#123;&#125;)
+            </label>
+            <input
+              type="text"
+              list={!isEditing ? 'hnue-description-history' : undefined}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="VD: Bám sát đề cương giữa kỳ K73..."
+              className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
+            />
+            {renderHistoryChips(history.descriptions, setDescription)}
           </div>
-        )}
+        </div>
 
-        <div className="min-w-0 border-t border-slate-100 pt-3 sm:col-span-12 dark:border-slate-800">
+        {/* RIGHT COLUMN: Cấu hình bộ đề & Tùy chọn */}
+        <div className="min-w-0 space-y-3.5 border-t border-slate-100 pt-4 sm:col-span-6 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-5 dark:border-slate-800">
+          <div className="text-xs font-extrabold tracking-wide text-slate-800 dark:text-slate-200">
+            Cấu hình bộ đề &amp; Tùy chọn
+          </div>
+
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">
-                Mức độ bộ đề:
+            <div className="space-y-0.5">
+              <span className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                Mức độ bộ đề
               </span>
               {isQuizDifficultyManualOverride ? (
                 <button
                   type="button"
                   onClick={() => setIsQuizDifficultyManualOverride(false)}
-                  className="rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 transition hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-300"
+                  className="text-[11px] font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
                 >
-                  Đang chỉnh tay • Bấm để tự động theo ma trận
+                  Đang chỉnh tay • Tự động theo ma trận
                 </button>
               ) : (
-                <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-semibold text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
+                <span className="block text-[11px] text-slate-400 dark:text-slate-500">
                   Tự động theo ma trận
                 </span>
               )}
             </div>
-            <div className="grid w-full grid-cols-3 gap-2 sm:w-auto sm:min-w-[300px]">
+            <div className="grid grid-cols-3 gap-1.5 sm:min-w-[260px]">
               {QUIZ_DIFFICULTY_OPTIONS.map((opt) => {
                 const active = quizDifficulty === opt.value;
                 return (
@@ -2351,7 +2378,7 @@ export const CreateQuizPage: React.FC = () => {
                       setIsQuizDifficultyManualOverride(true);
                       setQuizDifficulty(opt.value);
                     }}
-                    className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                    className={`rounded-xl border px-2.5 py-1.5 text-xs font-bold transition ${
                       active
                         ? opt.activeCls
                         : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300 dark:hover:bg-slate-800'
@@ -2364,16 +2391,16 @@ export const CreateQuizPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="mt-3 flex flex-col gap-2 border-t border-slate-100 pt-3 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">
-                Ngôn ngữ bộ đề:
+          <div className="flex flex-col gap-2 border-t border-slate-100 pt-3 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800">
+            <div className="space-y-0.5">
+              <span className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                Ngôn ngữ bộ đề
               </span>
-              <span className="text-[11px] text-slate-400 dark:text-slate-500">
-                (Hỗ trợ lớp chuyên ngành hệ K / Tiếng Anh)
+              <span className="block text-[11px] text-slate-400 dark:text-slate-500">
+                Hỗ trợ lớp chuyên ngành hệ K / Tiếng Anh
               </span>
             </div>
-            <div className="grid w-full grid-cols-2 gap-2 sm:w-auto sm:min-w-[260px]">
+            <div className="grid grid-cols-2 gap-1.5 sm:min-w-[230px]">
               {(
                 [
                   { value: 'vi' as const, label: 'Tiếng Việt' },
@@ -2401,16 +2428,16 @@ export const CreateQuizPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="mt-3 flex flex-col gap-2 border-t border-slate-100 pt-3 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">
-                Mục đích bộ đề:
+          <div className="flex flex-col gap-2 border-t border-slate-100 pt-3 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800">
+            <div className="space-y-0.5">
+              <span className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                Mục đích bộ đề
               </span>
-              <span className="text-[11px] text-slate-400 dark:text-slate-500">
-                (Đồng bộ với AI • Học bài mới tự tắt đảo câu &amp; đáp án)
+              <span className="block text-[11px] text-slate-400 dark:text-slate-500">
+                Đồng bộ với AI • Học bài mới tự tắt đảo câu &amp; đáp án
               </span>
             </div>
-            <div className="grid w-full grid-cols-2 gap-2 sm:w-auto sm:min-w-[260px]">
+            <div className="grid grid-cols-2 gap-1.5 sm:min-w-[230px]">
               {(
                 [
                   { value: 'exam' as const, label: '📝 Kiểm tra' },
@@ -2438,102 +2465,70 @@ export const CreateQuizPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="mt-3 border-t border-slate-100 pt-3 dark:border-slate-800">
+          <div className="border-t border-slate-100 pt-3 dark:border-slate-800">
+            <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+              Quyền chia sẻ
+            </label>
+            <CustomSelect<Visibility>
+              value={visibility}
+              onChange={setVisibility}
+              ariaLabel="Quyền chia sẻ"
+              options={[
+                { value: 'public', label: 'Công khai (Cả lớp thấy)' },
+                { value: 'unlisted', label: 'Chỉ ai có link / mã đề' },
+                { value: 'private', label: 'Riêng tư (Chỉ mình tôi)' },
+              ]}
+              triggerClassName="rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 love:border-pink-200 love:bg-white love:text-rose-950"
+            />
+          </div>
+
+          <div className="space-y-1.5 border-t border-slate-100 pt-3 dark:border-slate-800">
+            <div className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+              Tùy chọn trộn đề
+            </div>
+            <div className="flex flex-wrap gap-x-5 gap-y-1.5">
+              <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+                <input
+                  type="checkbox"
+                  checked={shuffleQuestions}
+                  onChange={(e) => setShuffleQuestions(e.target.checked)}
+                  className="rounded text-indigo-600"
+                />
+                Trộn thứ tự câu hỏi khi thi
+              </label>
+              <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+                <input
+                  type="checkbox"
+                  checked={shuffleOptions}
+                  onChange={(e) => setShuffleOptions(e.target.checked)}
+                  className="rounded text-indigo-600"
+                />
+                Đảo đáp án A/B/C/D khi thi
+              </label>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-2 border-t border-slate-100 pt-3 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800">
+            <div className="space-y-0.5">
+              <span className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                Trạng thái form đề
+              </span>
+              <span className="block text-[11px] text-slate-400 dark:text-slate-500">
+                Đề lưu trữ sẽ ẩn khỏi danh sách mặc định để tránh nhầm với form mới nhất.
+              </span>
+            </div>
             <button
               type="button"
-              onClick={() => setShowAdvancedOptions((v) => !v)}
-              className="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-slate-50/80 px-3.5 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-200 dark:hover:bg-slate-800"
+              onClick={() => setIsArchived((v) => !v)}
+              className={`inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                isArchived
+                  ? 'border-amber-500 bg-amber-50 text-amber-800 shadow-xs dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-200'
+                  : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+              }`}
             >
-              <span className="inline-flex items-center gap-2">
-                <SlidersHorizontal className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
-                Tùy chọn nâng cao (Mô tả, Quyền chia sẻ, Trộn đề, Lưu trữ)
-              </span>
-              {showAdvancedOptions ? (
-                <ChevronUp className="h-4 w-4 text-slate-400" />
-              ) : (
-                <ChevronDown className="h-4 w-4 text-slate-400" />
-              )}
+              <Archive className="h-3.5 w-3.5" />
+              {isArchived ? 'Đang gắn mác: Form cũ / Lưu trữ' : 'Đề form cũ / Lưu trữ (Tắt)'}
             </button>
-
-            {showAdvancedOptions && (
-              <div className="mt-3 grid gap-4 rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4 sm:grid-cols-12 dark:border-slate-800 dark:bg-slate-950/40">
-                <div className="min-w-0 sm:col-span-6">
-                  <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">
-                    Mô tả ngắn (hỗ trợ LaTeX / \ce&#123;&#125;)
-                  </label>
-                  <input
-                    type="text"
-                    list={!isEditing ? 'hnue-description-history' : undefined}
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                    placeholder="VD: Bám sát đề cương giữa kỳ K73..."
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-                  />
-                  {renderHistoryChips(history.descriptions, setDescription)}
-                </div>
-
-                <div className="min-w-0 sm:col-span-3">
-                  <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">
-                    Quyền chia sẻ
-                  </label>
-                  <CustomSelect<Visibility>
-                    value={visibility}
-                    onChange={setVisibility}
-                    ariaLabel="Quyền chia sẻ"
-                    options={[
-                      { value: 'public', label: 'Công khai (Cả lớp thấy)' },
-                      { value: 'unlisted', label: 'Chỉ ai có link / mã đề' },
-                      { value: 'private', label: 'Riêng tư (Chỉ mình tôi)' },
-                    ]}
-                    triggerClassName="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 love:border-pink-200 love:bg-white love:text-rose-950"
-                  />
-                </div>
-
-                <div className="flex flex-col justify-end gap-1.5 sm:col-span-3">
-                  <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
-                    <input
-                      type="checkbox"
-                      checked={shuffleQuestions}
-                      onChange={(e) => setShuffleQuestions(e.target.checked)}
-                      className="rounded text-indigo-600"
-                    />
-                    Trộn thứ tự câu hỏi khi thi
-                  </label>
-                  <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
-                    <input
-                      type="checkbox"
-                      checked={shuffleOptions}
-                      onChange={(e) => setShuffleOptions(e.target.checked)}
-                      className="rounded text-indigo-600"
-                    />
-                    Đảo đáp án A/B/C/D khi thi
-                  </label>
-                </div>
-
-                <div className="flex flex-col gap-2 border-t border-slate-200/80 pt-3 sm:col-span-12 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800">
-                  <div className="space-y-0.5">
-                    <span className="block text-xs font-semibold text-slate-600 dark:text-slate-400">
-                      Trạng thái form đề:
-                    </span>
-                    <span className="block text-[11px] text-slate-400 dark:text-slate-500">
-                      Đề lưu trữ sẽ ẩn khỏi danh sách mặc định để tránh nhầm với form mới nhất (vẫn giữ nguyên lịch sử &amp; cho phép làm bài).
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setIsArchived((v) => !v)}
-                    className={`inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-bold transition ${
-                      isArchived
-                        ? 'border-amber-500 bg-amber-50 text-amber-800 shadow-xs dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-200'
-                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
-                    }`}
-                  >
-                    <Archive className="h-3.5 w-3.5" />
-                    {isArchived ? 'Đang gắn mác: Đề form cũ / Lưu trữ' : 'Đề form cũ / Lưu trữ (Tắt)'}
-                  </button>
-                </div>
-              </div>
-            )}
           </div>
         </div>
       </div>

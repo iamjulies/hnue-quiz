@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import {
   Atom,
   Bookmark,
+  Calendar,
   Check,
   Clock,
   Copy,
@@ -187,6 +188,19 @@ export const QuizCard: React.FC<QuizCardProps> = ({
             <span className="inline-flex items-center gap-1 font-semibold whitespace-nowrap text-amber-600 dark:text-amber-400">
               <Star className="h-3.5 w-3.5 shrink-0 fill-amber-400 text-amber-400" />
               {Number(quiz.rating_avg).toFixed(1)} ({quiz.rating_count})
+            </span>
+          )}
+          {quiz.created_at && (
+            <span
+              title={`Ngày tạo: ${new Date(quiz.created_at).toLocaleString('vi-VN')}`}
+              className="inline-flex items-center gap-1 whitespace-nowrap text-slate-400 dark:text-slate-500"
+            >
+              <Calendar className="h-3.5 w-3.5 shrink-0" />
+              {new Date(quiz.created_at).toLocaleDateString('vi-VN', {
+                day: '2-digit',
+                month: '2-digit',
+                year: 'numeric',
+              })}
             </span>
           )}
         </div>
