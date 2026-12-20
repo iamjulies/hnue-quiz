@@ -8,6 +8,7 @@ import {
   detectPromptProfile,
   getEnglishPartsTotal,
   isMatrixCourseContext,
+  isPhilosophyCourseContext,
   isStatisticsCourseContext,
   resolveDifficultyDistribution,
   sanitizeEnglishParts,
@@ -150,6 +151,7 @@ function getProfilePromptSection(
   isStatisticsCourse = false,
   hasHardQuestions = true,
   language: QuizLanguage = 'vi',
+  isPhilosophyCourse = false,
 ): string[] {
   const highCogLine = hasHardQuestions
     ? '- Câu Vận dụng cao bậc Đại học phải kiểm tra tư duy thiết lập mô hình, kết hợp nhiều quy luật/định luật hoặc xử lý dữ kiện mới (tránh chỉ kéo dài phép tính cơ học); phương án nhiễu đại diện cho lỗi sai điều kiện áp dụng hoặc nhầm bước bản chất, không lộ liễu về độ lớn để đoán bừa.'
@@ -235,9 +237,20 @@ function getProfilePromptSection(
     }
     case 'politics_law':
       return [
-        'ĐẶC THÙ TRIẾT HỌC / LÝ LUẬN CHÍNH TRỊ / PHÁP LUẬT / GDQP BẬC ĐẠI HỌC (BẮT BUỘC):',
+        isPhilosophyCourse
+          ? 'ĐẶC THÙ TRIẾT HỌC MÁC – LÊNIN (PHIS105 — CHUẨN ĐỀ THI HNUE, BẮT BUỘC):'
+          : 'ĐẶC THÙ TRIẾT HỌC / LÝ LUẬN CHÍNH TRỊ / PHÁP LUẬT / GDQP BẬC ĐẠI HỌC (BẮT BUỘC):',
         '- Dùng văn phong tiếng Việt học thuật chuẩn giáo trình; bám sát chính xác khái niệm, phạm trù, quy luật (hoặc điều luật / mốc lịch sử nếu thuộc môn Pháp luật/Lịch sử), phần dẫn cô đọng không dài dòng loãng ý, không lạm dụng LaTeX không cần thiết.',
-        '- ĐA DẠNG CẤU TRÚC CÂU HỎI: Kết hợp linh hoạt giữa: (1) Hoàn thiện mệnh đề / luận điểm kinh điển; (2) Xác định phát biểu đúng hoặc "chưa chuẩn xác" (tuyệt đối KHÔNG dùng phủ định kép); (3) Sắp xếp thứ tự / tiến trình nhận thức hoặc phát triển (VD: trực quan sinh động -> tư duy trừu tượng -> thực tiễn); (4) Phân tích tình huống thực tiễn mới (học tập, công nghệ, quản lý, câu trích dẫn đời sống/báo chí) để xác định quy luật, nguyên lý hoặc cặp phạm trù chi phối (đặc biệt cho câu mức Vận dụng / Khó).',
+        '- ĐA DẠNG CẤU TRÚC CÂU HỎI: Kết hợp linh hoạt giữa: (1) Hoàn thiện mệnh đề / luận điểm kinh điển; (2) Xác định phát biểu đúng hoặc "chưa chuẩn xác" (tuyệt đối KHÔNG dùng phủ định kép); (3) Sắp xếp thứ tự / tiến trình nhận thức hoặc phát triển (VD: trực quan sinh động -> tư duy trừu tượng -> thực tiễn); (4) Phân tích tình huống & giải mã ngữ liệu vận dụng Triết học (đặc biệt cho câu mức "medium" và "hard").',
+        ...(isPhilosophyCourse
+          ? [
+              '- BẮT BUỘC ĐA DẠNG 3 DẠNG NGỮ LIỆU VẬN DỤNG CHUẨN ĐỀ THI TRIẾT HỌC HNUE (cho câu mức medium / hard):',
+              '  1) Ngữ liệu tư tưởng / học thuyết cổ điển: Trích dẫn ngắn gọn luận điểm/học thuyết (VD: học thuyết Âm dương, Ngũ hành, tư tưởng triết học cổ phương Đông/phương Tây) để người học xác định nội dung, nguyên lý hoặc quy luật tương ứng của phép biện chứng duy vật.',
+              '  2) Ngữ liệu thơ ca / ca dao / tục ngữ / hình tượng văn học: Đưa 1 đoạn thơ ngắn (kèm dịch nghĩa rõ ràng nếu là thơ Hán-Việt) hoặc câu tục ngữ/hình tượng tự nhiên giàu ẩn dụ để nhận diện nguyên lý, quy luật, cặp phạm trù hoặc lập trường phương pháp luận (Biện chứng khách quan / Siêu hình / Duy tâm...). Chỉ trích nguyên văn câu quen thuộc chắc chắn đúng, hoặc diễn đạt tình huống văn học rõ nghĩa, TUYỆT ĐỐI KHÔNG tự bịa sai tác phẩm kinh điển.',
+              '  3) Tình huống thực tiễn sư phạm / chuyển đổi số / sản xuất đời sống: Mô tả tình huống cụ thể (VD: giáo viên ứng dụng AI vào dạy học, nông dân làm vụ mùa theo quy luật tự nhiên, chuyển đổi công nghệ...) và hỏi bài học triết học / nguyên tắc phương pháp luận thể hiện qua tình huống đó (Nguyên tắc toàn diện, Nguyên tắc phát triển, Nguyên tắc lịch sử – cụ thể, Biện chứng khách quan...).',
+              '  * RÀNG BUỘC ĐÁP ÁN CÂU NGỮ LIỆU: 4 phương án trả lời phải cùng cấp độ khái niệm triết học (ngắn gọn, ngang tầm trừu tượng, không lộ đáp án); phần "explanation" phải phân tích rõ vì sao chi tiết trong ngữ liệu ánh xạ đúng vào nguyên lý/quy luật đó.',
+            ]
+          : []),
         '- TRÁNH HỌC VẸT & CHỐNG PHƯƠNG ÁN GỘP: Tránh hỏi học vẹt kiểu "Theo tác giả X ở trang Y...", tuyệt đối KHÔNG dùng phương án "Tất cả đều đúng", "Cả A và B", đảm bảo 4 phương án có ranh giới khái niệm rõ ràng.',
         '- KỸ THUẬT TẠO PHƯƠNG ÁN NHIỄU (DISTRACTORS) SẮC BÉN:',
         '  * Đánh tráo thuật ngữ gần nghĩa/dễ nhầm (thế giới quan ↔ phương pháp luận, tồn tại xã hội ↔ ý thức xã hội, điều kiện ↔ nguyên nhân, cái chung ↔ cái tất nhiên);',
@@ -508,6 +521,11 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
     courseCode: params.courseCode,
     topic: params.topic,
   });
+  const isPhilosophyCourse = isPhilosophyCourseContext({
+    courseName: params.courseName,
+    courseCode: params.courseCode,
+    topic: params.topic,
+  });
   const tfSubSpec = resolveTrueFalseSubSpec(isEducationPsych, params.tfSubItemCount);
   const sanitizedParts = sanitizeEnglishParts(params.englishParts);
   const partsTotal = getEnglishPartsTotal(sanitizedParts);
@@ -703,6 +721,7 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
       isStatisticsCourse,
       hasHardQuestions,
       params.language,
+      isPhilosophyCourse,
     ),
     ...mcqRules,
     'Trả về JSON hợp lệ theo schema được yêu cầu.',

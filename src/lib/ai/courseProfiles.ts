@@ -439,7 +439,7 @@ export function isPhilosophyCourseContext(params: {
   topic?: string | null;
 }): boolean {
   const code = params.courseCode?.trim() || '';
-  if (/^PHIL\s*105$/i.test(code)) return true;
+  if (/^(?:PHIL|PHIS)\s*105$/i.test(code)) return true;
   const combined = `${code} ${params.courseName || ''} ${params.topic || ''}`.trim();
   return PHILOSOPHY_COURSE_REGEX.test(combined);
 }
