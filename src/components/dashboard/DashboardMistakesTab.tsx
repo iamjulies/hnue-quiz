@@ -6,6 +6,7 @@ import {
   Layers,
   Loader2,
   Play,
+  Plus,
   Printer,
   RotateCcw,
 } from 'lucide-react';
@@ -42,6 +43,7 @@ interface DashboardMistakesTabProps {
   onStartPracticingWrong: (pool: WrongQuestionItem[]) => void;
   onClosePracticingWrong: () => void;
   onMasteredWrongQuestion: (questionId: string) => Promise<void> | void;
+  onCreateQuizFromWrongBank?: () => void;
   wrongPrintMenuRef: React.RefObject<HTMLDivElement | null>;
   showWrongPrintMenu: boolean;
   onToggleWrongPrintMenu: () => void;
@@ -68,6 +70,7 @@ export const DashboardMistakesTab: React.FC<DashboardMistakesTabProps> = ({
   onStartPracticingWrong,
   onClosePracticingWrong,
   onMasteredWrongQuestion,
+  onCreateQuizFromWrongBank,
   wrongPrintMenuRef,
   showWrongPrintMenu,
   onToggleWrongPrintMenu,
@@ -210,6 +213,18 @@ export const DashboardMistakesTab: React.FC<DashboardMistakesTabProps> = ({
                   </div>
                 )}
               </div>
+
+              {onCreateQuizFromWrongBank && (
+                <button
+                  type="button"
+                  disabled={wrongPracticePool.length === 0}
+                  onClick={onCreateQuizFromWrongBank}
+                  className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2.5 text-xs font-bold text-emerald-700 shadow-xs transition hover:bg-emerald-100 disabled:opacity-50 dark:border-emerald-800/70 dark:bg-emerald-950/40 dark:text-emerald-300 dark:hover:bg-emerald-900/50"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Tạo bộ đề từ câu sai
+                </button>
+              )}
 
               <button
                 type="button"

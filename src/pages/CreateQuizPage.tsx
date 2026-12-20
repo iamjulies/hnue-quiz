@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import mammoth from 'mammoth';
 import {
   AlertCircle,
@@ -306,6 +306,7 @@ function lintDraftQuestions(questions: DraftQuestion[]): QuizLintIssue[] {
 
 export const CreateQuizPage: React.FC = () => {
   const { quizId } = useParams();
+  const location = useLocation();
   const [searchParams] = useSearchParams();
   const targetQuestionId = searchParams.get('questionId');
   const isEditing = Boolean(quizId);
@@ -319,6 +320,19 @@ export const CreateQuizPage: React.FC = () => {
   );
   const scrolledQuestionRef = useRef<string | null>(null);
 
+  const rawLocationState = (location.state ?? null) as {
+    prefillTitle?: string;
+    prefillCourseId?: string;
+    prefillVisibility?: Visibility;
+    prefillQuestions?: DraftQuestion[];
+  } | null;
+  const incomingPrefill =
+    !isEditing &&
+    rawLocationState?.prefillQuestions &&
+    rawLocationState.prefillQuestions.length > 0
+      ? rawLocationState
+      : null;
+
   const [initialPrefs] = useState<CreatePrefs>(() =>
     isEditing ? DEFAULT_CREATE_PREFS : loadCreatePrefs(),
   );
@@ -327,17 +341,36 @@ export const CreateQuizPage: React.FC = () => {
       ? { title: '', description: '', topic: '', sourceText: '', questions: [] }
       : loadCreateDraft(),
   );
+  const hasExistingLocalDraft = Boolean(
+    !isEditing && (initialDraft.title.trim() || initialDraft.questions.length > 0),
+  );
+  const applyIncomingImmediately = Boolean(incomingPrefill && !hasExistingLocalDraft);
+  const [pendingPrefill, setPendingPrefill] = useState<typeof incomingPrefill>(() =>
+    incomingPrefill && hasExistingLocalDraft ? incomingPrefill : null,
+  );
 
   const [allCourses, setAllCourses] = useState<Course[]>([]);
   const [activeTab, setActiveTab] = useState<'ai' | 'prompt' | 'manual'>(
-    isEditing ? 'manual' : initialPrefs.activeTab,
+    isEditing || applyIncomingImmediately ? 'manual' : initialPrefs.activeTab,
   );
 
   // Quiz metadata
-  const [title, setTitle] = useState(initialDraft.title);
+  const [title, setTitle] = useState(
+    applyIncomingImmediately && incomingPrefill?.prefillTitle
+      ? incomingPrefill.prefillTitle
+      : initialDraft.title,
+  );
   const [description, setDescription] = useState(initialDraft.description);
-  const [courseId, setCourseId] = useState(initialPrefs.courseId);
-  const [visibility, setVisibility] = useState<Visibility>(initialPrefs.visibility);
+  const [courseId, setCourseId] = useState(
+    applyIncomingImmediately && incomingPrefill?.prefillCourseId
+      ? incomingPrefill.prefillCourseId
+      : initialPrefs.courseId,
+  );
+  const [visibility, setVisibility] = useState<Visibility>(
+    applyIncomingImmediately && incomingPrefill?.prefillVisibility
+      ? incomingPrefill.prefillVisibility
+      : initialPrefs.visibility,
+  );
   const [timeLimit, setTimeLimit] = useState(initialPrefs.timeLimit);
   const [shuffleQuestions, setShuffleQuestions] = useState(initialPrefs.shuffleQuestions);
   const [shuffleOptions, setShuffleOptions] = useState(initialPrefs.shuffleOptions);
@@ -401,7 +434,11 @@ export const CreateQuizPage: React.FC = () => {
   const [quickCourseError, setQuickCourseError] = useState('');
 
   // Draft questions editor
-  const [questions, setQuestions] = useState<DraftQuestion[]>(initialDraft.questions);
+  const [questions, setQuestions] = useState<DraftQuestion[]>(
+    applyIncomingImmediately && incomingPrefill?.prefillQuestions
+      ? incomingPrefill.prefillQuestions
+      : initialDraft.questions,
+  );
   const [previewIdx, setPreviewIdx] = useState<Record<string, boolean>>({});
   const [collapsedIds, setCollapsedIds] = useState<Record<string, boolean>>({});
   const [showSmartPaste, setShowSmartPaste] = useState(false);
@@ -2095,6 +2132,54 @@ export const CreateQuizPage: React.FC = () => {
           </span>
         </div>
       </div>
+
+      {/* Conflict-safe banner when coming from Wrong Bank while local draft exists */}
+      {pendingPrefill && pendingPrefill.prefillQuestions && (
+        <div className="flex flex-col justify-between gap-3 rounded-2xl border border-indigo-300 bg-indigo-50/90 p-4 text-xs text-indigo-950 sm:flex-row sm:items-center dark:border-indigo-800/70 dark:bg-indigo-950/35 dark:text-indigo-100">
+          <div className="space-y-0.5">
+            <div className="font-extrabold">
+              Phát hiện bản nháp cũ đang soạn dở ({questions.length} câu)
+            </div>
+            <p className="text-indigo-800/90 dark:text-indigo-200/90">
+              Bạn vừa chọn tạo bộ đề từ Ngân hàng câu sai ({pendingPrefill.prefillQuestions.length} câu). Chọn cách xử lý để không làm mất nháp cũ:
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                if (pendingPrefill.prefillTitle) setTitle(pendingPrefill.prefillTitle);
+                if (pendingPrefill.prefillCourseId) setCourseId(pendingPrefill.prefillCourseId);
+                if (pendingPrefill.prefillVisibility) setVisibility(pendingPrefill.prefillVisibility);
+                setQuestions(pendingPrefill.prefillQuestions || []);
+                setActiveTab('manual');
+                setPendingPrefill(null);
+              }}
+              className="rounded-xl bg-indigo-600 px-3 py-1.5 font-bold text-white transition hover:bg-indigo-700"
+            >
+              Thay thế nháp ({pendingPrefill.prefillQuestions.length} câu)
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setQuestions((prev) => [...prev, ...(pendingPrefill.prefillQuestions || [])]);
+                setActiveTab('manual');
+                setPendingPrefill(null);
+              }}
+              className="rounded-xl border border-indigo-300 bg-white px-3 py-1.5 font-bold text-indigo-700 transition hover:bg-indigo-100 dark:border-indigo-700 dark:bg-slate-900 dark:text-indigo-200"
+            >
+              Nối thêm vào nháp
+            </button>
+            <button
+              type="button"
+              onClick={() => setPendingPrefill(null)}
+              className="rounded-xl px-2.5 py-1.5 font-semibold text-slate-500 hover:bg-slate-200/60 dark:text-slate-400"
+            >
+              Bỏ qua
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Admin Editing Banner */}
       {isAdminEditingOther && (

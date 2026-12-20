@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -140,6 +140,7 @@ interface DashboardCachePayload {
 
 export const DashboardPage: React.FC = () => {
   const { user, profile, refreshProfile } = useAuth();
+  const navigate = useNavigate();
   const rewards = useLeaderboardRewards(Boolean(user));
   const myRankReward = user ? rewards?.rewardsByUser[user.id] ?? null : null;
   const dashboardCacheKey = user ? `dashboard:${user.id}` : null;
@@ -691,6 +692,110 @@ export const DashboardPage: React.FC = () => {
     } else {
       markGuestQuestionMastered(questionId);
     }
+  };
+
+  const handleCreateQuizFromWrongBank = () => {
+    if (wrongPracticePool.length === 0) return;
+    const prefillQuestions: DraftQuestion[] = wrongPracticePool.map((item) => {
+      const q = item.question;
+      const qType = q.question_type || 'mcq';
+      const baseTempId =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `wb-${q.id}-${Math.random().toString(36).slice(2, 8)}`;
+
+      if (qType === 'short_answer') {
+        return {
+          tempId: baseTempId,
+          question_type: 'short_answer',
+          passage: q.passage || '',
+          content: q.content,
+          options: [],
+          correct_index: 0,
+          short_answers: Array.isArray(q.short_answers) && q.short_answers.length > 0 ? [...q.short_answers] : ['0'],
+          explanation: q.explanation || '',
+          difficulty: q.difficulty || 'medium',
+          image_url: q.image_url ?? null,
+        };
+      }
+      if (qType === 'dropdown_match') {
+        return {
+          tempId: baseTempId,
+          question_type: 'dropdown_match',
+          passage: q.passage || '',
+          content: q.content,
+          options: [],
+          correct_index: 0,
+          match_items: Array.isArray(q.match_items)
+            ? q.match_items.map((m) => ({
+                label: m.label,
+                choices: [...m.choices],
+                answer: m.answer,
+              }))
+            : [],
+          explanation: q.explanation || '',
+          difficulty: q.difficulty || 'medium',
+          image_url: q.image_url ?? null,
+        };
+      }
+      if (qType === 'true_false') {
+        return {
+          tempId: baseTempId,
+          question_type: 'true_false',
+          passage: q.passage || '',
+          content: q.content,
+          options: Array.isArray(q.options) ? [...q.options] : [],
+          correct_index: 0,
+          tf_answers: Array.isArray(q.tf_answers) ? [...q.tf_answers] : [],
+          explanation: q.explanation || '',
+          difficulty: q.difficulty || 'medium',
+          image_url: q.image_url ?? null,
+        };
+      }
+      if (qType === 'multi_select') {
+        return {
+          tempId: baseTempId,
+          question_type: 'multi_select',
+          passage: q.passage || '',
+          content: q.content,
+          options: Array.isArray(q.options) ? [...q.options] : [],
+          correct_index: q.correct_index ?? 0,
+          correct_indices: Array.isArray(q.correct_indices) ? [...q.correct_indices] : [0],
+          explanation: q.explanation || '',
+          difficulty: q.difficulty || 'medium',
+          image_url: q.image_url ?? null,
+        };
+      }
+      return {
+        tempId: baseTempId,
+        question_type: 'mcq',
+        passage: q.passage || '',
+        content: q.content,
+        options: Array.isArray(q.options) ? [...q.options] : [],
+        correct_index: q.correct_index ?? 0,
+        explanation: q.explanation || '',
+        difficulty: q.difficulty || 'medium',
+        image_url: q.image_url ?? null,
+      };
+    });
+
+    const prefillTitle = selectedWrongCourseOption
+      ? `Ôn tập câu hay sai — ${selectedWrongCourseOption.label}`
+      : 'Tổng hợp câu hay sai';
+    const prefillCourseId =
+      wrongCourseFilter !== 'all' &&
+      wrongPracticePool.some((item) => item.courseId === wrongCourseFilter)
+        ? wrongCourseFilter
+        : wrongPracticePool.find((item) => item.courseId)?.courseId || '';
+
+    navigate('/create', {
+      state: {
+        prefillTitle,
+        prefillCourseId,
+        prefillVisibility: 'private' as Visibility,
+        prefillQuestions,
+      },
+    });
   };
 
   const wrongCourseOptions = useMemo(() => {
@@ -1677,6 +1782,7 @@ export const DashboardPage: React.FC = () => {
             onStartPracticingWrong={setPracticingWrongItems}
             onClosePracticingWrong={() => setPracticingWrongItems(null)}
             onMasteredWrongQuestion={handleMasteredWrongQuestion}
+            onCreateQuizFromWrongBank={handleCreateQuizFromWrongBank}
             wrongPrintMenuRef={wrongPrintMenuRef}
             showWrongPrintMenu={showWrongPrintMenu}
             onToggleWrongPrintMenu={() => setShowWrongPrintMenu((v) => !v)}
@@ -1861,10 +1967,7 @@ export const DashboardPage: React.FC = () => {
 
             <div className="text-center">
               <div className="cambridge-title font-bold uppercase leading-snug">
-                {(
-                  (!isGuestMode && profile?.school?.trim()) ||
-                  'HNUE QUIZ • ÔN THI CỘNG ĐỒNG'
-                ).normalize('NFC')}
+                {'HNUE QUIZ • ÔN THI CỘNG ĐỒNG'.normalize('NFC')}
               </div>
               <div className="cambridge-label mt-0.5 text-[11pt]">
                 Người ôn:{' '}
