@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
 import { useTheme } from '../lib/theme';
 
@@ -7,18 +8,41 @@ interface Snowflake {
   y: number;
   radius: number;
   speedY: number;
-  speedX: number;
+  baseSpeedX: number;
+  swayPhase: number;
+  swayAmp: number;
+  swayFreq: number;
   opacity: number;
+  layer: 'far' | 'mid' | 'bokeh';
 }
 
-const LIGHT_COUNT = 16;
+const BULB_POSITIONS = [
+  { x: 45, y: 12, color: '#fbbf24', delay: '0s' },
+  { x: 115, y: 13, color: '#fb7185', delay: '0.5s' },
+  { x: 195, y: 12, color: '#34d399', delay: '1.0s' },
+  { x: 265, y: 13, color: '#7dd3fc', delay: '1.5s' },
+  { x: 345, y: 12, color: '#fbbf24', delay: '0.3s' },
+  { x: 415, y: 13, color: '#fb7185', delay: '0.8s' },
+  { x: 495, y: 12, color: '#34d399', delay: '1.3s' },
+  { x: 565, y: 13, color: '#7dd3fc', delay: '1.8s' },
+  { x: 645, y: 12, color: '#fbbf24', delay: '0.2s' },
+  { x: 715, y: 13, color: '#fb7185', delay: '0.7s' },
+  { x: 795, y: 12, color: '#34d399', delay: '1.2s' },
+  { x: 865, y: 13, color: '#7dd3fc', delay: '1.7s' },
+  { x: 945, y: 12, color: '#fbbf24', delay: '0.4s' },
+  { x: 1015, y: 13, color: '#fb7185', delay: '0.9s' },
+  { x: 1095, y: 12, color: '#34d399', delay: '1.4s' },
+  { x: 1160, y: 11, color: '#7dd3fc', delay: '1.9s' },
+];
 
 export const ChristmasOverlay: React.FC = () => {
   const { theme } = useTheme();
   const { user, loading } = useAuth();
+  const { pathname } = useLocation();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const isActive = theme === 'christmas' && (Boolean(user) || loading);
+  const isQuizTaking = pathname.startsWith('/quiz/');
 
   useEffect(() => {
     if (!isActive) return;
@@ -41,37 +65,87 @@ export const ChristmasOverlay: React.FC = () => {
     };
     window.addEventListener('resize', handleResize);
 
-    const flakeCount = width >= 768 ? 75 : 35;
-    const flakes: Snowflake[] = Array.from({ length: flakeCount }, () => ({
-      x: Math.random() * width,
-      y: Math.random() * height,
-      radius: Math.random() * 2.5 + 1,
-      speedY: Math.random() * 1.15 + 0.45,
-      speedX: Math.random() * 0.5 - 0.25,
-      opacity: Math.random() * 0.55 + 0.35,
-    }));
+    const isDesktop = width >= 768;
+    const farCount = isDesktop ? 42 : 20;
+    const midCount = isDesktop ? 28 : 14;
+    const bokehCount = isDesktop ? 7 : 4;
+
+    const flakes: Snowflake[] = [
+      ...Array.from({ length: farCount }, () => ({
+        x: Math.random() * width,
+        y: Math.random() * height,
+        radius: Math.random() * 0.9 + 0.9,
+        speedY: Math.random() * 0.35 + 0.32,
+        baseSpeedX: Math.random() * 0.16 - 0.08,
+        swayPhase: Math.random() * Math.PI * 2,
+        swayAmp: Math.random() * 0.25 + 0.1,
+        swayFreq: Math.random() * 0.012 + 0.008,
+        opacity: Math.random() * 0.22 + 0.22,
+        layer: 'far' as const,
+      })),
+      ...Array.from({ length: midCount }, () => ({
+        x: Math.random() * width,
+        y: Math.random() * height,
+        radius: Math.random() * 1.3 + 1.9,
+        speedY: Math.random() * 0.5 + 0.72,
+        baseSpeedX: Math.random() * 0.24 - 0.12,
+        swayPhase: Math.random() * Math.PI * 2,
+        swayAmp: Math.random() * 0.45 + 0.2,
+        swayFreq: Math.random() * 0.018 + 0.01,
+        opacity: Math.random() * 0.3 + 0.48,
+        layer: 'mid' as const,
+      })),
+      ...Array.from({ length: bokehCount }, () => ({
+        x: Math.random() * width,
+        y: Math.random() * height,
+        radius: Math.random() * 12 + 12,
+        speedY: Math.random() * 0.45 + 0.55,
+        baseSpeedX: Math.random() * 0.2 - 0.1,
+        swayPhase: Math.random() * Math.PI * 2,
+        swayAmp: Math.random() * 0.35 + 0.15,
+        swayFreq: Math.random() * 0.01 + 0.006,
+        opacity: Math.random() * 0.09 + 0.09,
+        layer: 'bokeh' as const,
+      })),
+    ];
 
     let rafId = 0;
+    let tick = 0;
 
     const draw = () => {
       ctx.clearRect(0, 0, width, height);
+      tick += 1;
+
       for (const f of flakes) {
-        ctx.beginPath();
-        ctx.arc(f.x, f.y, f.radius, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(255, 255, 255, ${f.opacity})`;
-        ctx.fill();
+        if (f.layer === 'bokeh') {
+          const grad = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.radius);
+          grad.addColorStop(0, `rgba(240, 249, 255, ${f.opacity})`);
+          grad.addColorStop(0.55, `rgba(224, 242, 254, ${f.opacity * 0.45})`);
+          grad.addColorStop(1, 'rgba(224, 242, 254, 0)');
+          ctx.beginPath();
+          ctx.arc(f.x, f.y, f.radius, 0, Math.PI * 2);
+          ctx.fillStyle = grad;
+          ctx.fill();
+        } else {
+          ctx.beginPath();
+          ctx.arc(f.x, f.y, f.radius, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(248, 250, 252, ${f.opacity})`;
+          ctx.fill();
+        }
 
         if (!prefersReducedMotion) {
           f.y += f.speedY;
-          f.x += f.speedX;
-          if (f.y > height) {
+          f.x += f.baseSpeedX + Math.sin(tick * f.swayFreq + f.swayPhase) * f.swayAmp;
+
+          if (f.y > height + f.radius) {
             f.y = -f.radius;
             f.x = Math.random() * width;
           }
-          if (f.x > width) f.x = 0;
-          if (f.x < 0) f.x = width;
+          if (f.x > width + f.radius) f.x = -f.radius;
+          if (f.x < -f.radius) f.x = width + f.radius;
         }
       }
+
       if (!prefersReducedMotion) {
         rafId = window.requestAnimationFrame(draw);
       }
@@ -89,13 +163,58 @@ export const ChristmasOverlay: React.FC = () => {
 
   return (
     <div className="christmas-overlay pointer-events-none fixed inset-0 z-40 overflow-hidden print:hidden">
-      {/* Top twinkling string lights */}
-      <ul className="christmas-lights" aria-hidden="true">
-        {Array.from({ length: LIGHT_COUNT }).map((_, i) => (
-          <li key={i} />
+      {/* Catenary SVG String Lights */}
+      <svg
+        className="fixed top-0 left-0 h-9 w-full pointer-events-none print:hidden"
+        viewBox="0 0 1200 36"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+      >
+        <defs>
+          <filter id="xmas-warm-glow" x="-80%" y="-80%" width="260%" height="260%">
+            <feGaussianBlur stdDeviation="3.2" result="blur" />
+            <feMerge>
+              <feMergeNode in="blur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+        </defs>
+        <path
+          d="M0,1 Q75,20 150,2 T300,2 T450,2 T600,2 T750,2 T900,2 T1050,2 T1200,1"
+          fill="none"
+          stroke="rgba(15, 23, 42, 0.82)"
+          strokeWidth="1.6"
+        />
+        {BULB_POSITIONS.map((b, idx) => (
+          <g
+            key={idx}
+            className="christmas-svg-bulb"
+            style={{ animationDelay: b.delay }}
+          >
+            {/* Socket */}
+            <rect
+              x={b.x - 2.2}
+              y={b.y - 3}
+              width="4.4"
+              height="4.2"
+              rx="1"
+              fill="#1e293b"
+            />
+            {/* Teardrop bulb */}
+            <path
+              d={`M${b.x},${b.y + 1} C${b.x + 4.4},${b.y + 3.8} ${b.x + 3.8},${b.y + 10.5} ${b.x},${b.y + 11.8} C${b.x - 3.8},${b.y + 10.5} ${b.x - 4.4},${b.y + 3.8} ${b.x},${b.y + 1} Z`}
+              fill={b.color}
+              filter="url(#xmas-warm-glow)"
+            />
+          </g>
         ))}
-      </ul>
-      <canvas ref={canvasRef} className="block h-full w-full" />
+      </svg>
+
+      <canvas
+        ref={canvasRef}
+        className="block h-full w-full transition-opacity duration-300"
+        style={{ opacity: isQuizTaking ? 0.45 : 1 }}
+      />
     </div>
   );
 };

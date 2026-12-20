@@ -215,6 +215,11 @@ export const Footer: React.FC = () => {
               ... --- ... • vượt sóng đề thi cùng HNUE Quiz
             </p>
           )}
+          {theme === 'christmas' && (
+            <p className="mb-1.5 text-[12px] font-medium text-amber-200/95">
+              ❄️ Giáng Sinh an lành • Chúc bạn ôn thi thật ấm áp và bứt phá mọi KTHP thật rực rỡ!
+            </p>
+          )}
           Copyright © 2026 HNUE Quiz • Phát triển bởi @iamjulies. All rights reserved. • build.{__BUILD_NUMBER__}
         </div>
       </div>

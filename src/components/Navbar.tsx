@@ -124,12 +124,26 @@ export const Navbar: React.FC = () => {
             onClick={handleGuardedLinkClick}
             className="flex min-w-0 items-center gap-2 sm:shrink-0 sm:gap-2.5"
           >
-            <div className="h-8 w-8 shrink-0 overflow-hidden rounded-xl shadow-md shadow-indigo-500/20 ring-1 ring-slate-200/70 sm:h-10 sm:w-10 dark:ring-slate-800">
-              <img
-                src={`${import.meta.env.BASE_URL}logo.jpg`}
-                alt="HNUE Quiz"
-                className="h-full w-full object-cover"
-              />
+            <div className="relative h-8 w-8 shrink-0 sm:h-10 sm:w-10">
+              <div className="h-full w-full overflow-hidden rounded-xl shadow-md shadow-indigo-500/20 ring-1 ring-slate-200/70 dark:ring-slate-800">
+                <img
+                  src={`${import.meta.env.BASE_URL}logo.jpg`}
+                  alt="HNUE Quiz"
+                  className="h-full w-full object-cover"
+                />
+              </div>
+              {theme === 'christmas' && (
+                <svg
+                  viewBox="0 0 28 24"
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -top-2.5 -right-2 h-5 w-5 rotate-12 drop-shadow-sm sm:h-6 sm:w-6"
+                >
+                  <path d="M4,18 L14,3 L24,18 Z" fill="#e11d48" />
+                  <path d="M14,3 C17,2 21,5 22,9" fill="none" stroke="#be123c" strokeWidth="1.5" />
+                  <rect x="2.5" y="16.5" width="23" height="4.5" rx="2.2" fill="#f8fafc" />
+                  <circle cx="22.5" cy="9" r="2.6" fill="#f8fafc" />
+                </svg>
+              )}
             </div>
             <div className="min-w-0 leading-tight">
               <div className="flex items-center gap-1.5">
@@ -182,6 +196,12 @@ export const Navbar: React.FC = () => {
                     <Heart className="h-2.5 w-2.5 fill-pink-500 text-pink-500" />
                     <span className="font-serif italic">a girl so in love</span>
                     <span aria-hidden="true" className="text-[10px] leading-none">🌙</span>
+                  </span>
+                )}
+                {theme === 'christmas' && (
+                  <span className="hidden items-center gap-1 rounded-full border border-amber-300/40 bg-emerald-950/80 px-2 py-0.5 text-[10px] font-bold text-amber-200 shadow-xs sm:inline-flex">
+                    <span aria-hidden="true" className="text-[10px] leading-none">❄️</span>
+                    <span>Noel &apos;26</span>
                   </span>
                 )}
                 {theme === 'z' && (
@@ -282,6 +302,8 @@ export const Navbar: React.FC = () => {
                   <Keyboard className="h-4 w-4 text-[#16a34a]" />
                 ) : theme === 'sos' ? (
                   <Waves className="h-4 w-4 text-sky-400" />
+                ) : theme === 'christmas' ? (
+                  <Snowflake className="h-4 w-4 text-emerald-400" />
                 ) : (
                   <Moon className="h-4 w-4" />
                 )}
