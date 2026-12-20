@@ -8,6 +8,7 @@
 @custom-variant z (&:where(.theme-z, .theme-z *));
 @custom-variant ctrl (&:where(.theme-ctrl, .theme-ctrl *));
 @custom-variant sos (&:where(.theme-sos, .theme-sos *));
+@custom-variant christmas (&:where(.theme-christmas, .theme-christmas *));
 
 @layer base {
   :root {
@@ -39,6 +40,10 @@
   }
 
   .theme-sos {
+    color-scheme: dark;
+  }
+
+  .theme-christmas {
     color-scheme: dark;
   }
 
@@ -432,6 +437,11 @@
   .dark.theme-sos .dark\:bg-slate-900,
   .dark.theme-sos .dark\:bg-slate-900\/95,
   .dark.theme-sos .dark\:bg-slate-800,
+  .dark.theme-christmas body,
+  .dark.theme-christmas .dark\:bg-slate-950,
+  .dark.theme-christmas .dark\:bg-slate-900,
+  .dark.theme-christmas .dark\:bg-slate-900\/95,
+  .dark.theme-christmas .dark\:bg-slate-800,
   .theme-sour,
   .theme-sour body,
   .theme-sour .bg-white,
@@ -467,7 +477,9 @@
   .dark.theme-guts body::after,
   .theme-z body::after,
   .theme-ctrl body::after,
-  .dark.theme-sos body::after {
+  .dark.theme-sos body::after,
+  .dark.theme-christmas body::after,
+  .christmas-overlay {
     display: none !important;
   }
 
@@ -1597,6 +1609,11 @@
   }
 
   .dark.theme-sos .dark\:bg-slate-800,
+  .dark.theme-christmas body,
+  .dark.theme-christmas .dark\:bg-slate-950,
+  .dark.theme-christmas .dark\:bg-slate-900,
+  .dark.theme-christmas .dark\:bg-slate-900\/95,
+  .dark.theme-christmas .dark\:bg-slate-800,
   .dark.theme-sos .dark\:bg-slate-800\/70,
   .dark.theme-sos .dark\:bg-slate-800\/80 {
     background-color: rgba(21, 48, 88, 0.85);
@@ -1655,6 +1672,159 @@
 
   .dark.theme-sos .dark\:hover\:bg-slate-800:hover {
     background-color: rgba(21, 48, 88, 0.92);
+  }
+
+  /* =========================================================
+     Theme Noel '26 (Nordic Pine Night, Crimson & Gold)
+     ========================================================= */
+  .dark.theme-christmas body {
+    background-color: #0b1d26;
+    background-image:
+      radial-gradient(ellipse 80% 50% at 50% 0%, rgba(16, 185, 129, 0.16), transparent 68%),
+      radial-gradient(circle at 85% 20%, rgba(251, 191, 36, 0.1), transparent 45%),
+      linear-gradient(180deg, #0b1d26 0%, #132a36 52%, #1c3b4a 100%);
+    color: #eef8f6;
+  }
+
+  .dark.theme-christmas header,
+  .dark.theme-christmas footer {
+    background-color: rgba(11, 29, 38, 0.88);
+    border-color: rgba(251, 191, 36, 0.22);
+  }
+
+  .dark.theme-christmas .dark\:bg-slate-950,
+  .dark.theme-christmas .dark\:bg-slate-950\/90,
+  .dark.theme-christmas .dark\:bg-slate-950\/95 {
+    background-color: #0b1d26;
+  }
+
+  .dark.theme-christmas .dark\:bg-slate-900,
+  .dark.theme-christmas .dark\:bg-slate-900\/80,
+  .dark.theme-christmas .dark\:bg-slate-900\/90,
+  .dark.theme-christmas .dark\:bg-slate-900\/95 {
+    background-color: rgba(19, 42, 54, 0.84);
+  }
+
+  .dark.theme-christmas .dark\:bg-slate-800,
+  .dark.theme-christmas .dark\:bg-slate-800\/70,
+  .dark.theme-christmas .dark\:bg-slate-800\/80 {
+    background-color: rgba(28, 59, 74, 0.85);
+  }
+
+  .dark.theme-christmas .dark\:border-slate-800,
+  .dark.theme-christmas .dark\:border-slate-800\/80,
+  .dark.theme-christmas .dark\:border-slate-700,
+  .dark.theme-christmas .dark\:border-slate-700\/80 {
+    border-color: rgba(186, 230, 253, 0.2);
+  }
+
+  .dark.theme-christmas .rounded-2xl.border,
+  .dark.theme-christmas .rounded-3xl.border {
+    border-color: rgba(251, 191, 36, 0.22);
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  .dark.theme-christmas .rounded-2xl.border:hover,
+  .dark.theme-christmas .rounded-3xl.border:hover {
+    border-color: rgba(251, 191, 36, 0.45);
+    box-shadow: 0 12px 28px -12px rgba(16, 185, 129, 0.28);
+  }
+
+  .dark.theme-christmas .bg-indigo-600 {
+    background-color: #e11d48;
+    box-shadow: 0 4px 18px -4px rgba(225, 29, 72, 0.48);
+  }
+
+  .dark.theme-christmas .bg-indigo-600:hover,
+  .dark.theme-christmas .hover\:bg-indigo-700:hover {
+    background-color: #be123c;
+  }
+
+  .dark.theme-christmas .dark\:text-indigo-400,
+  .dark.theme-christmas .dark\:text-indigo-300 {
+    color: #10b981;
+  }
+
+  .dark.theme-christmas .dark\:bg-indigo-950\/40,
+  .dark.theme-christmas .dark\:bg-indigo-950\/50,
+  .dark.theme-christmas .dark\:bg-indigo-950\/60 {
+    background-color: rgba(16, 185, 129, 0.14);
+  }
+
+  .dark.theme-christmas .border-indigo-500,
+  .dark.theme-christmas .border-indigo-600,
+  .dark.theme-christmas .focus\:border-indigo-500:focus {
+    border-color: #fbbf24;
+  }
+
+  .dark.theme-christmas .ring-indigo-500,
+  .dark.theme-christmas .ring-indigo-600 {
+    --tw-ring-color: #fbbf24;
+  }
+
+  .dark.theme-christmas .dark\:hover\:bg-slate-800:hover {
+    background-color: rgba(28, 59, 74, 0.92);
+  }
+
+  .christmas-lights {
+    position: fixed;
+    top: -6px;
+    left: 0;
+    width: 100%;
+    display: flex;
+    justify-content: space-around;
+    list-style: none;
+    margin: 0;
+    padding: 0 12px;
+    pointer-events: none;
+  }
+
+  .christmas-lights li {
+    width: 10px;
+    height: 15px;
+    border-radius: 50%;
+    animation: christmas-bulb-flash 1.6s ease-in-out infinite alternate;
+  }
+
+  .christmas-lights li:nth-child(4n + 1) {
+    background: #e11d48;
+    box-shadow: 0 0 12px rgba(225, 29, 72, 0.75);
+  }
+
+  .christmas-lights li:nth-child(4n + 2) {
+    background: #fbbf24;
+    box-shadow: 0 0 12px rgba(251, 191, 36, 0.75);
+    animation-delay: 0.4s;
+  }
+
+  .christmas-lights li:nth-child(4n + 3) {
+    background: #10b981;
+    box-shadow: 0 0 12px rgba(16, 185, 129, 0.75);
+    animation-delay: 0.8s;
+  }
+
+  .christmas-lights li:nth-child(4n + 4) {
+    background: #38bdf8;
+    box-shadow: 0 0 12px rgba(56, 189, 248, 0.7);
+    animation-delay: 1.2s;
+  }
+
+  @keyframes christmas-bulb-flash {
+    from {
+      opacity: 0.35;
+      transform: scale(0.9);
+    }
+    to {
+      opacity: 0.95;
+      transform: scale(1.08);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .christmas-lights li {
+      animation: none;
+      opacity: 0.75;
+    }
   }
 
   @media (prefers-reduced-motion: reduce) {

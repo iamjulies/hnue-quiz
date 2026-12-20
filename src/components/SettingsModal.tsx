@@ -20,6 +20,7 @@ import {
   RotateCcw,
   RotateCw,
   Save,
+  Snowflake,
   Sparkles,
   Sun,
   Trash2,
@@ -693,6 +694,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
                   { key: 'standard' as const, heading: 'Cơ bản', cols: 'grid-cols-2' },
                   { key: 'olivia' as const, heading: 'Olivia Eras', cols: 'grid-cols-1 sm:grid-cols-3' },
                   { key: 'sza' as const, heading: 'SZA Eras', cols: 'grid-cols-1 sm:grid-cols-3' },
+                  { key: 'festive' as const, heading: 'Lễ hội / Đặc biệt', cols: 'grid-cols-1 sm:grid-cols-2' },
                 ]
               ).map((section) => (
                 <div key={section.key} className="space-y-1.5">
@@ -718,7 +720,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
                                     ? Leaf
                                     : opt.id === 'ctrl'
                                       ? Keyboard
-                                      : Waves;
+                                      : opt.id === 'christmas'
+                                        ? Snowflake
+                                        : Waves;
                       const iconCls =
                         opt.id === 'light'
                           ? 'text-amber-500'
@@ -734,7 +738,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
                                     ? 'text-[#9d4e63]'
                                     : opt.id === 'ctrl'
                                       ? 'text-[#16a34a]'
-                                      : 'text-sky-400';
+                                      : opt.id === 'christmas'
+                                        ? 'text-emerald-400'
+                                        : 'text-sky-400';
                       return (
                         <button
                           key={opt.id}

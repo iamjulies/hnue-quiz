@@ -9,12 +9,13 @@ export type Theme =
   | 'girl_in_love'
   | 'z'
   | 'ctrl'
-  | 'sos';
+  | 'sos'
+  | 'christmas';
 
 export interface ThemeDefinition {
   id: Theme;
   label: string;
-  group: 'standard' | 'olivia' | 'sza';
+  group: 'standard' | 'olivia' | 'sza' | 'festive';
   dots: [string, string];
   membersOnly: boolean;
 }
@@ -76,6 +77,13 @@ export const THEME_DEFINITIONS: ThemeDefinition[] = [
     dots: ['#061121', '#38bdf8'],
     membersOnly: true,
   },
+  {
+    id: 'christmas',
+    label: "Noel '26",
+    group: 'festive',
+    dots: ['#0b1d26', '#e11d48'],
+    membersOnly: true,
+  },
 ];
 
 const MEMBERS_ONLY_THEMES: ReadonlySet<Theme> = new Set<Theme>(
@@ -95,7 +103,7 @@ export function isOliviaEraTheme(theme: Theme): boolean {
 }
 
 export function isDarkTheme(theme: Theme): boolean {
-  return theme === 'dark' || theme === 'guts' || theme === 'sos';
+  return theme === 'dark' || theme === 'guts' || theme === 'sos' || theme === 'christmas';
 }
 
 function isValidTheme(value: string | null): value is Theme {
@@ -150,6 +158,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       'theme-z',
       'theme-ctrl',
       'theme-sos',
+      'theme-christmas',
     );
     let washTimer: number | undefined;
 
@@ -159,6 +168,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       root.classList.add('dark', 'theme-guts');
     } else if (effectiveTheme === 'sos') {
       root.classList.add('dark', 'theme-sos');
+    } else if (effectiveTheme === 'christmas') {
+      root.classList.add('dark', 'theme-christmas');
     } else if (effectiveTheme === 'sour') {
       root.classList.add('theme-sour');
     } else if (effectiveTheme === 'z') {
@@ -202,6 +213,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         'z',
         'ctrl',
         'sos',
+        'christmas',
       ];
       const idx = order.indexOf(prev);
       return order[(idx + 1) % order.length];

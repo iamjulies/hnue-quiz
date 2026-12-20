@@ -215,15 +215,24 @@ export const HomePage: React.FC = () => {
     };
   }, [user?.id]);
 
+  const [homeQuizSort, setHomeQuizSort] = useState<'popular' | 'newest'>('popular');
+
   const displayedHomeQuizzes = useMemo(() => {
     const activeQuizzes = quizzes.filter((q) => !q.is_archived);
-    if (!normalizedSearch) return activeQuizzes;
-    return activeQuizzes.filter((q) =>
+    const sorted = [...activeQuizzes].sort((a, b) => {
+      if (homeQuizSort === 'popular') {
+        const diff = (b.attempt_count ?? 0) - (a.attempt_count ?? 0);
+        if (diff !== 0) return diff;
+      }
+      return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+    });
+    if (!normalizedSearch) return sorted.slice(0, 6);
+    return sorted.filter((q) =>
       normalizeVietnamese(
         `${q.title} ${q.description} ${q.share_code} ${q.course?.name || ''} ${q.course?.code || ''}`,
       ).includes(normalizedSearch),
     );
-  }, [quizzes, normalizedSearch]);
+  }, [quizzes, normalizedSearch, homeQuizSort]);
 
   useEffect(() => {
     let active = true;
@@ -258,7 +267,7 @@ export const HomePage: React.FC = () => {
           .eq('is_archived', false)
           .order('is_official', { ascending: false })
           .order('created_at', { ascending: false })
-          .limit(6);
+          .limit(40);
 
         if (error) throw error;
         const rawQuizzes =
@@ -990,21 +999,47 @@ export const HomePage: React.FC = () => {
 
       {/* Featured Quizzes */}
       <section className="space-y-4">
-        <div className="flex items-end justify-between">
+        <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="text-xl font-extrabold text-slate-900 dark:text-white sm:text-2xl">
-              Đề thi thử mới nhất
+              {homeQuizSort === 'popular' ? 'Đề thi phổ biến nhất' : 'Đề thi mới nhất'}
             </h2>
             <p className="text-sm text-slate-500 dark:text-slate-400">
-              Vào làm ngay các bộ đề mẫu Hóa Đại cương, Hữu cơ hoặc đề do bạn cùng lớp chia sẻ
+              Khám phá các bộ đề ôn thi KTHP được sinh viên HNUE làm nhiều nhất — từ Đại cương, Lý luận đến Chuyên ngành.
             </p>
           </div>
-          <Link
-            to="/create"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
-          >
-            <Beaker className="h-3.5 w-3.5" /> Đóng góp đề mới
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-xl border border-slate-200 bg-white p-0.5 text-xs font-bold dark:border-slate-800 dark:bg-slate-900">
+              <button
+                type="button"
+                onClick={() => setHomeQuizSort('popular')}
+                className={`rounded-lg px-2.5 py-1.5 transition ${
+                  homeQuizSort === 'popular'
+                    ? 'bg-indigo-600 text-white'
+                    : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+                }`}
+              >
+                Phổ biến nhất
+              </button>
+              <button
+                type="button"
+                onClick={() => setHomeQuizSort('newest')}
+                className={`rounded-lg px-2.5 py-1.5 transition ${
+                  homeQuizSort === 'newest'
+                    ? 'bg-indigo-600 text-white'
+                    : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+                }`}
+              >
+                Mới nhất
+              </button>
+            </div>
+            <Link
+              to="/create"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+            >
+              <Beaker className="h-3.5 w-3.5" /> Đóng góp đề mới
+            </Link>
+          </div>
         </div>
 
         {loadingQuizzes && displayedHomeQuizzes.length === 0 ? (

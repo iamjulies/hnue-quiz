@@ -549,10 +549,11 @@ export const LeaderboardPage: React.FC = () => {
       quizTotalWeights,
       quizQuestionCounts,
     );
-    if (friendsOnly && user?.id) {
-      return list.filter((e) => e.userId === user.id || followingIds.has(e.userId));
-    }
-    return list;
+    const scoped =
+      friendsOnly && user?.id
+        ? list.filter((e) => e.userId === user.id || followingIds.has(e.userId))
+        : list;
+    return timeframe === 'all' ? scoped.slice(0, 100) : scoped;
   }, [
     filteredAttemptsByTimeframe,
     tab,
@@ -562,6 +563,7 @@ export const LeaderboardPage: React.FC = () => {
     friendsOnly,
     user?.id,
     followingIds,
+    timeframe,
   ]);
 
   const creatorEntries = useMemo(() => {

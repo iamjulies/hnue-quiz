@@ -166,6 +166,7 @@ export const NotesPage: React.FC = () => {
     const matched = targetNoteId ? cached.find((item) => item.id === targetNoteId) : undefined;
     return matched || cached[0];
   });
+  const [mobileListOpen, setMobileListOpen] = useState<boolean>(() => !targetNoteId);
   usePageMeta(
     activeNote ? `${activeNote.title} | Lý thuyết - HNUE Quiz` : undefined,
     activeNote
@@ -347,11 +348,14 @@ export const NotesPage: React.FC = () => {
     setActiveNote(note);
     navigate(`/notes/${note.id}`, { replace: true });
     if (scrollOnMobile && typeof window !== 'undefined' && window.innerWidth < 1024) {
+      setMobileListOpen(false);
       requestAnimationFrame(() => {
-        document.getElementById('note-reader-panel')?.scrollIntoView({
-          behavior: 'smooth',
-          block: 'start',
-        });
+        setTimeout(() => {
+          document.getElementById('note-reader-panel')?.scrollIntoView({
+            behavior: 'smooth',
+            block: 'start',
+          });
+        }, 40);
       });
     }
   };
@@ -879,6 +883,34 @@ export const NotesPage: React.FC = () => {
       <div className="grid gap-6 lg:grid-cols-12">
         {!focusReadingMode && (
           <div className="min-w-0 space-y-3 lg:sticky lg:top-20 lg:col-span-4 lg:max-h-[calc(100vh-140px)] lg:self-start lg:overflow-y-auto lg:pr-1">
+            {activeNote && !mobileListOpen && (
+              <button
+                type="button"
+                onClick={() => setMobileListOpen(true)}
+                className="flex w-full items-center justify-between gap-2 rounded-2xl border border-indigo-200/80 bg-indigo-50/70 px-3.5 py-2.5 text-left text-xs font-bold text-indigo-700 shadow-2xs transition hover:bg-indigo-100/70 lg:hidden dark:border-indigo-800/60 dark:bg-indigo-950/40 dark:text-indigo-200"
+              >
+                <span className="truncate">
+                  📚 Đổi bài khác ({filteredNotes.length} bài) • {activeNote.title}
+                </span>
+                <ChevronDown className="h-4 w-4 shrink-0" />
+              </button>
+            )}
+
+            <div className={`${activeNote && !mobileListOpen ? 'hidden lg:block' : 'block'} space-y-3`}>
+              {activeNote && mobileListOpen && (
+                <div className="flex items-center justify-between lg:hidden">
+                  <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
+                    Chọn bài lý thuyết ({filteredNotes.length})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setMobileListOpen(false)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                  >
+                    Thu gọn <X className="h-3 w-3" />
+                  </button>
+                </div>
+              )}
             <div className="relative">
               <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
@@ -937,7 +969,8 @@ export const NotesPage: React.FC = () => {
                   : 'Chưa có tài liệu tóm tắt nào cho mục này.'}
               </div>
             ) : (
-              filteredNotes.map((note) => (
+              <div className="max-h-[42vh] space-y-2.5 overflow-y-auto pr-1 lg:max-h-none lg:overflow-visible lg:pr-0">
+              {filteredNotes.map((note) => (
                 <button
                   key={note.id}
                   type="button"
@@ -979,8 +1012,10 @@ export const NotesPage: React.FC = () => {
                     </div>
                   )}
                 </button>
-              ))
+              ))}
+              </div>
             )}
+            </div>
           </div>
         )}
 

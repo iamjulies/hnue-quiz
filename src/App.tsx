@@ -10,6 +10,7 @@ import { routeLoaders, scheduleBackgroundPrefetch } from './lib/routePrefetch';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { FloatingFriendChat } from './components/FloatingFriendChat';
+import { ChristmasOverlay } from './components/ChristmasOverlay';
 import { HomePage } from './pages/HomePage';
 import { CoursesPage } from './pages/CoursesPage';
 import { AuthPage } from './pages/AuthPage';
@@ -297,6 +298,7 @@ function AppShell() {
         </main>
         <Footer />
         <FloatingFriendChat isExamFocus={isExamFocus} />
+        <ChristmasOverlay />
         <BackToTopButton isExamFocus={isExamFocus} />
       </div>
     </>

@@ -146,6 +146,9 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
   const [mobileView, setMobileView] = useState<'list' | 'chat'>('list');
 
   const [friends, setFriends] = useState<FriendProfileSummary[]>([]);
+  const [followingIdsSet, setFollowingIdsSet] = useState<Set<string>>(() => new Set());
+  const [followerIdsSet, setFollowerIdsSet] = useState<Set<string>>(() => new Set());
+  const [chatListTab, setChatListTab] = useState<'friends' | 'strangers'>('friends');
   const [loadingFriends, setLoadingFriends] = useState(false);
   const [friendSearch, setFriendSearch] = useState('');
   const [selectedFriendId, setSelectedFriendId] = useState('');
@@ -472,11 +475,19 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
         const followingSet = new Set(
           ((followingRes.data as Array<{ following_id: string }>) ?? []).map((r) => r.following_id),
         );
-        const mutualIds = ((followersRes.data as Array<{ follower_id: string }>) ?? [])
-          .map((r) => r.follower_id)
-          .filter((id) => followingSet.has(id));
+        const followerSet = new Set(
+          ((followersRes.data as Array<{ follower_id: string }>) ?? []).map((r) => r.follower_id),
+        );
+        setFollowingIdsSet(followingSet);
+        setFollowerIdsSet(followerSet);
 
-        if (mutualIds.length === 0) {
+        const contactIds = new Set<string>(followingSet);
+        for (const m of messages) {
+          const otherId = m.sender_id === user.id ? m.recipient_id : m.sender_id;
+          if (otherId && otherId !== user.id) contactIds.add(otherId);
+        }
+
+        if (contactIds.size === 0) {
           setFriends([]);
           setLoadingFriends(false);
           return;
@@ -485,7 +496,7 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
         const { data: profs } = await supabase
           .from('profiles')
           .select('id, full_name, avatar_url, study_note_code, last_seen_at, show_active_status')
-          .in('id', mutualIds);
+          .in('id', Array.from(contactIds));
         if (!active) return;
         const list = ((profs as Profile[]) ?? []).map((p) => ({
           id: p.id,
@@ -566,7 +577,7 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
     };
   }, [open, user?.id]);
 
-  // Build sorted conversations with preview, unread count, and streak
+  // Build sorted conversations with preview, unread count, streak, and stranger status
   const conversations = useMemo(() => {
     if (!user?.id) return [];
     const byFriend = new Map<string, FriendMessage[]>();
@@ -577,18 +588,35 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
       byFriend.set(otherId, arr);
     }
 
+    const nowMs = Date.now();
     return friends
       .map((f) => {
         const thread = byFriend.get(f.id) ?? [];
         const lastMsg = thread.length > 0 ? thread[thread.length - 1] : null;
         const unread = thread.filter((m) => m.recipient_id === user.id && !m.is_read).length;
         const streak = computePairStreak(thread);
+        const isMutual = followingIdsSet.has(f.id) && followerIdsSet.has(f.id);
+        const iSent = thread.some((m) => m.sender_id === user.id);
+        const theySent = thread.some((m) => m.sender_id === f.id);
+        const isIncomingStranger = !isMutual && theySent && !iSent;
+        const isPendingOutgoing = !isMutual && !theySent;
+        const sentLast24h =
+          isPendingOutgoing &&
+          thread.some(
+            (m) =>
+              m.sender_id === user.id &&
+              nowMs - new Date(m.created_at).getTime() < 24 * 60 * 60 * 1000,
+          );
         return {
           friend: f,
           thread,
           lastMsg,
           unread,
           streak,
+          isMutual,
+          isIncomingStranger,
+          isPendingOutgoing,
+          sentLast24h,
         };
       })
       .sort((a, b) => {
@@ -601,7 +629,20 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
         if (!a.lastMsg && b.lastMsg) return 1;
         return a.friend.full_name.localeCompare(b.friend.full_name, 'vi');
       });
-  }, [friends, messages, user?.id]);
+  }, [friends, messages, user?.id, followingIdsSet, followerIdsSet]);
+
+  const friendConversations = useMemo(
+    () => conversations.filter((c) => !c.isIncomingStranger),
+    [conversations],
+  );
+  const strangerConversations = useMemo(
+    () => conversations.filter((c) => c.isIncomingStranger),
+    [conversations],
+  );
+  const strangerPendingCount = useMemo(
+    () => strangerConversations.reduce((sum, c) => sum + Math.max(c.unread, 0), 0),
+    [strangerConversations],
+  );
 
   // Auto-select first conversation on desktop when opening
   useEffect(() => {
@@ -708,10 +749,11 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
   }, [open]);
 
   const filteredConversations = useMemo(() => {
+    const source = chatListTab === 'strangers' ? strangerConversations : friendConversations;
     const q = friendSearch.trim().toLowerCase();
-    if (!q) return conversations;
-    return conversations.filter((c) => c.friend.full_name.toLowerCase().includes(q));
-  }, [conversations, friendSearch]);
+    if (!q) return source;
+    return source.filter((c) => c.friend.full_name.toLowerCase().includes(q));
+  }, [chatListTab, strangerConversations, friendConversations, friendSearch]);
 
   const filteredPickerQuizzes = useMemo(() => {
     const q = quizSearch.trim().toLowerCase();
@@ -1069,15 +1111,58 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
               )}
             </div>
 
+            {/* Friends / Strangers Tabs */}
+            <div className="flex items-center gap-1 border-b border-slate-100 px-2.5 py-1.5 dark:border-slate-800/80">
+              <button
+                type="button"
+                onClick={() => setChatListTab('friends')}
+                className={`flex-1 rounded-xl px-2.5 py-1 text-[11px] font-bold transition ${
+                  chatListTab === 'friends'
+                    ? 'bg-indigo-600 text-white shadow-xs love:bg-pink-500'
+                    : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800/70'
+                }`}
+              >
+                Bạn bè ({friendConversations.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setChatListTab('strangers')}
+                className={`inline-flex flex-1 items-center justify-center gap-1 rounded-xl px-2.5 py-1 text-[11px] font-bold transition ${
+                  chatListTab === 'strangers'
+                    ? 'bg-amber-500 text-white shadow-xs'
+                    : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800/70'
+                }`}
+              >
+                <span>Người lạ</span>
+                {strangerConversations.length > 0 && (
+                  <span
+                    className={`rounded-full px-1.5 py-0.2 text-[10px] font-extrabold ${
+                      chatListTab === 'strangers'
+                        ? 'bg-white/25 text-white'
+                        : strangerPendingCount > 0
+                          ? 'bg-rose-500 text-white'
+                          : 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200'
+                    }`}
+                  >
+                    {strangerPendingCount > 0 ? strangerPendingCount : strangerConversations.length}
+                  </span>
+                )}
+              </button>
+            </div>
+
             {/* Conversation List */}
             <div className="flex-1 overflow-y-auto overscroll-contain p-1.5">
               {loadingFriends ? (
                 <div className="flex items-center justify-center gap-2 py-8 text-xs text-slate-400">
-                  <Loader2 className="h-4 w-4 animate-spin" /> Đang tải bạn bè...
+                  <Loader2 className="h-4 w-4 animate-spin" /> Đang tải...
+                </div>
+              ) : chatListTab === 'strangers' && strangerConversations.length === 0 ? (
+                <div className="m-2 rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-4 text-center text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-400">
+                  Chưa có tin nhắn chờ từ người lạ.
                 </div>
               ) : friends.length === 0 ? (
                 <div className="m-2 rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-4 text-center text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-400">
-                  Chưa có bạn bè theo dõi chéo. Hãy kết bạn trên{' '}
+                  Hãy theo dõi bạn bè trên{' '}
                   <Link
                     to="/leaderboard"
                     onClick={() => setOpen(false)}
@@ -1085,14 +1170,14 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                   >
                     Bảng xếp hạng
                   </Link>{' '}
-                  để mở khóa chat!
+                  để nhắn tin ôn thi!
                 </div>
               ) : filteredConversations.length === 0 ? (
                 <p className="py-6 text-center text-xs text-slate-400">
-                  Không tìm thấy bạn bè phù hợp.
+                  Không tìm thấy cuộc trò chuyện phù hợp.
                 </p>
               ) : (
-                filteredConversations.map(({ friend, lastMsg, unread, streak }) => {
+                filteredConversations.map(({ friend, lastMsg, unread, streak, isPendingOutgoing }) => {
                   const isActive = friend.id === selectedFriendId;
                   const lastText = lastMsg
                     ? `${lastMsg.sender_id === user.id ? 'Bạn: ' : ''}${getFriendMessageText(
@@ -1144,6 +1229,11 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                             {friend.full_name}
                           </span>
                           <div className="flex shrink-0 items-center gap-1">
+                            {isPendingOutgoing && (
+                              <span className="rounded-full bg-sky-100 px-1.5 py-0.2 text-[9px] font-bold text-sky-700 dark:bg-sky-950/60 dark:text-sky-300">
+                                Tin chờ
+                              </span>
+                            )}
                             {streak >= 2 && (
                               <span
                                 className="rounded-full bg-amber-50 px-1.5 py-0.2 text-[9px] font-black text-amber-600 dark:bg-amber-950/60 dark:text-amber-300"
@@ -1672,6 +1762,26 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                     </div>
                   )}
 
+                  {activeConversation.isPendingOutgoing && (
+                    <div
+                      className={`mb-2 rounded-xl border px-2.5 py-1.5 text-[11px] font-medium ${
+                        activeConversation.sentLast24h
+                          ? 'border-amber-300/80 bg-amber-50 text-amber-800 dark:border-amber-700/50 dark:bg-amber-950/40 dark:text-amber-200'
+                          : 'border-sky-200 bg-sky-50/80 text-sky-800 dark:border-sky-800/60 dark:bg-sky-950/40 dark:text-sky-200'
+                      }`}
+                    >
+                      {activeConversation.sentLast24h
+                        ? 'Bạn đã gửi 1 tin nhắn chờ trong 24 giờ qua. Hãy đợi đối phương trả lời hoặc follow lại nhé.'
+                        : 'Người này chưa follow lại bạn — chỉ gửi được tối đa 1 tin nhắn chờ / 24 giờ cho đến khi họ phản hồi.'}
+                    </div>
+                  )}
+
+                  {activeConversation.isIncomingStranger && (
+                    <div className="mb-2 rounded-xl border border-amber-200 bg-amber-50/80 px-2.5 py-1.5 text-[11px] font-medium text-amber-800 dark:border-amber-700/50 dark:bg-amber-950/40 dark:text-amber-200">
+                      Tin nhắn chờ từ người lạ • Trả lời lại để chuyển cuộc trò chuyện sang mục Bạn bè.
+                    </div>
+                  )}
+
                   {sendError && (
                     <p className="mb-1.5 rounded-lg bg-rose-50 px-2.5 py-1 text-[11px] font-medium text-rose-600 dark:bg-rose-950/50 dark:text-rose-300">
                       {sendError}
@@ -1745,8 +1855,13 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                             void submitMessage();
                           }
                         }}
-                        placeholder="Nhắn tin ôn thi... (Enter gửi)"
-                        className="block max-h-28 w-full resize-none rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[13px] sm:text-sm leading-relaxed text-slate-900 placeholder:text-slate-400 focus:border-indigo-400 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:border-indigo-500 dark:focus:bg-slate-950 love:border-pink-200 love:bg-white love:text-rose-950 love:focus:border-pink-400 love:focus:bg-white sour:border-violet-300 sour:focus:border-violet-500 sour:focus:bg-white guts:border-purple-800/80 guts:bg-slate-950 guts:focus:bg-slate-950"
+                        disabled={activeConversation.sentLast24h}
+                        placeholder={
+                          activeConversation.sentLast24h
+                            ? 'Đã gửi tin chờ hôm nay — đợi phản hồi...'
+                            : 'Nhắn tin ôn thi... (Enter gửi)'
+                        }
+                        className="block max-h-28 w-full resize-none rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[13px] sm:text-sm leading-relaxed text-slate-900 placeholder:text-slate-400 focus:border-indigo-400 focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:border-indigo-500 dark:focus:bg-slate-950 love:border-pink-200 love:bg-white love:text-rose-950 love:focus:border-pink-400 love:focus:bg-white sour:border-violet-300 sour:focus:border-violet-500 sour:focus:bg-white guts:border-purple-800/80 guts:bg-slate-950 guts:focus:bg-slate-950"
                       />
                       {messageText.length > 280 && (
                         <span className="pointer-events-none absolute right-2 bottom-1 text-[9px] font-semibold text-slate-400">
@@ -1757,7 +1872,11 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
 
                     <button
                       type="submit"
-                      disabled={sending || (!messageText.trim() && !attachedQuizId)}
+                      disabled={
+                        sending ||
+                        activeConversation.sentLast24h ||
+                        (!messageText.trim() && !attachedQuizId)
+                      }
                       aria-label="Gửi"
                       className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-xs transition hover:bg-indigo-700 disabled:opacity-50 love:bg-pink-500 love:hover:bg-pink-600 sour:bg-violet-600 sour:hover:bg-violet-700"
                     >

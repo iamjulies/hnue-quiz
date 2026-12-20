@@ -19,6 +19,7 @@ import {
   Loader2,
   LogIn,
   Mail,
+  MessageSquareHeart,
   PlayCircle,
   Plus,
   Sparkles,
@@ -33,6 +34,7 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 import { getCached, invalidateCache, loadSWR } from '../lib/cache';
 import { applyQuizHypeState, canQuizBeHyped, toggleQuizAuthorHype } from '../lib/quizHype';
+import { AppReviewsModal } from '../components/AppReviewsModal';
 import {
   BOOKMARKS_CHANGED_EVENT,
   fetchBookmarkedQuizzes,
@@ -200,6 +202,7 @@ export const DashboardPage: React.FC = () => {
     () => initialDashboardCache?.data.followingCount ?? 0,
   );
   const [followModalTab, setFollowModalTab] = useState<'followers' | 'following' | null>(null);
+  const [appReviewsOpen, setAppReviewsOpen] = useState(false);
   const [loading, setLoading] = useState<boolean>(() =>
     user ? !initialDashboardCache : true,
   );
@@ -1383,14 +1386,25 @@ export const DashboardPage: React.FC = () => {
                     <UserCog className="h-3.5 w-3.5" /> Chỉnh sửa hồ sơ
                   </button>
                   {user && (
-                    <Link
-                      to={`/user/${user.id}`}
-                      title="Xem trang công khai"
-                      className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300 dark:hover:bg-slate-800"
-                    >
-                      <ExternalLink className="h-3.5 w-3.5" />
-                      <span className="hidden sm:inline">Trang công khai</span>
-                    </Link>
+                    <div className="flex flex-col gap-1.5">
+                      <Link
+                        to={`/user/${user.id}`}
+                        title="Xem trang công khai"
+                        className="inline-flex items-center justify-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300 dark:hover:bg-slate-800"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        <span className="hidden sm:inline">Trang công khai</span>
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => setAppReviewsOpen(true)}
+                        title="Đánh giá & Góp ý HNUE Quiz"
+                        className="inline-flex items-center justify-center gap-1 rounded-xl border border-amber-200/90 bg-amber-50/80 px-3 py-1.5 text-xs font-bold text-amber-700 transition hover:bg-amber-100 dark:border-amber-700/50 dark:bg-amber-950/40 dark:text-amber-300 dark:hover:bg-amber-950/70"
+                      >
+                        <MessageSquareHeart className="h-3.5 w-3.5" />
+                        <span>Gửi Feedback</span>
+                      </button>
+                    </div>
                   )}
                 </>
               )}
@@ -2282,6 +2296,10 @@ export const DashboardPage: React.FC = () => {
           </div>
         </div>
       )}
+      <AppReviewsModal
+        open={appReviewsOpen}
+        onClose={() => setAppReviewsOpen(false)}
+      />
       <QuizWrappedModal
         open={wrappedOpen}
         onClose={() => setWrappedOpen(false)}

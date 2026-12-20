@@ -17,6 +17,7 @@ import {
   ScanLine,
   Settings,
   ShieldCheck,
+  Snowflake,
   Sparkles,
   Sun,
   Trophy,
@@ -293,6 +294,7 @@ export const Navbar: React.FC = () => {
                       { key: 'standard' as const, heading: 'Cơ bản' },
                       { key: 'olivia' as const, heading: 'Olivia Eras' },
                       { key: 'sza' as const, heading: 'SZA Eras' },
+                      { key: 'festive' as const, heading: 'Lễ hội / Đặc biệt' },
                     ]
                   ).map((section, idx) => (
                     <div
@@ -321,7 +323,9 @@ export const Navbar: React.FC = () => {
                                         ? Leaf
                                         : opt.id === 'ctrl'
                                           ? Keyboard
-                                          : Waves;
+                                          : opt.id === 'christmas'
+                                            ? Snowflake
+                                            : Waves;
                           const iconCls =
                             opt.id === 'light'
                               ? 'text-amber-500'
@@ -337,7 +341,9 @@ export const Navbar: React.FC = () => {
                                         ? 'text-[#9d4e63]'
                                         : opt.id === 'ctrl'
                                           ? 'text-[#16a34a]'
-                                          : 'text-sky-400';
+                                          : opt.id === 'christmas'
+                                            ? 'text-emerald-400'
+                                            : 'text-sky-400';
                           return (
                             <button
                               key={opt.id}

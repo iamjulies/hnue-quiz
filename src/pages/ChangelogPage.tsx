@@ -26,6 +26,23 @@ const TAG_STYLE: Record<ChangelogTag, string> = {
 
 const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
+    date: '21/12/2026',
+    entries: [
+      {
+        tag: 'Giao diện',
+        text: 'Ra mắt giao diện Giáng Sinh "Noel \'26" với nền đêm Bắc Âu, dây đèn nhấp nháy và hiệu ứng tuyết rơi mượt mà.',
+      },
+      {
+        tag: 'Tính năng mới',
+        text: 'Thêm mục "Người lạ / Tin nhắn chờ" trong Direct Ôn Thi (nhắn tin cho người đang Follow tối đa 1 tin/24h cho tới khi phản hồi) và nút Đánh giá / Gửi Feedback kiểu CH Play trên Hồ sơ.',
+      },
+      {
+        tag: 'Nâng cấp',
+        text: 'Trang chủ ưu tiên "Đề thi phổ biến nhất", hỗ trợ nhảy tới câu chỉ định khi soạn đề dài và tối ưu thu gọn danh sách Lý thuyết trên điện thoại.',
+      },
+    ],
+  },
+  {
     date: '20/12/2026',
     entries: [
       {

@@ -441,6 +441,8 @@ export const CreateQuizPage: React.FC = () => {
   );
   const [previewIdx, setPreviewIdx] = useState<Record<string, boolean>>({});
   const [collapsedIds, setCollapsedIds] = useState<Record<string, boolean>>({});
+  const [jumpToInput, setJumpToInput] = useState('');
+  const [showJumpGrid, setShowJumpGrid] = useState(false);
   const [showSmartPaste, setShowSmartPaste] = useState(false);
   const [promptMode, setPromptMode] = useState<'generate' | 'convert'>('generate');
   const [convertHasAnswers, setConvertHasAnswers] = useState(true);
@@ -2941,6 +2943,73 @@ export const CreateQuizPage: React.FC = () => {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              {questions.length > 0 && (
+                <div className="flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1 dark:border-slate-700 dark:bg-slate-950">
+                  <input
+                    type="number"
+                    min={1}
+                    max={questions.length}
+                    value={jumpToInput}
+                    onChange={(e) => setJumpToInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        const num = Math.trunc(Number(jumpToInput));
+                        if (!Number.isFinite(num) || num < 1 || num > questions.length) return;
+                        const target = questions[num - 1];
+                        if (!target) return;
+                        setCollapsedIds((prev) => ({ ...prev, [target.tempId]: false }));
+                        setShowJumpGrid(false);
+                        setTimeout(() => {
+                          document.getElementById(`draft-q-${target.tempId}`)?.scrollIntoView({
+                            behavior: 'smooth',
+                            block: 'center',
+                          });
+                        }, 60);
+                      }
+                    }}
+                    placeholder={`Câu 1–${questions.length}`}
+                    title="Nhập số thứ tự câu và nhấn Enter để nhảy tới"
+                    className="w-20 rounded-lg bg-white px-2 py-1 text-xs font-bold text-slate-800 outline-none focus:ring-1 focus:ring-indigo-500 dark:bg-slate-900 dark:text-slate-100"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const num = Math.trunc(Number(jumpToInput));
+                      if (!Number.isFinite(num) || num < 1 || num > questions.length) {
+                        setShowJumpGrid((v) => !v);
+                        return;
+                      }
+                      const target = questions[num - 1];
+                      if (!target) return;
+                      setCollapsedIds((prev) => ({ ...prev, [target.tempId]: false }));
+                      setShowJumpGrid(false);
+                      setTimeout(() => {
+                        document.getElementById(`draft-q-${target.tempId}`)?.scrollIntoView({
+                          behavior: 'smooth',
+                          block: 'center',
+                        });
+                      }, 60);
+                    }}
+                    className="rounded-lg bg-indigo-600 px-2 py-1 text-[11px] font-bold text-white hover:bg-indigo-700"
+                    title="Nhảy tới câu chỉ định"
+                  >
+                    Tới
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowJumpGrid((v) => !v)}
+                    className={`rounded-lg px-2 py-1 text-[11px] font-bold transition ${
+                      showJumpGrid
+                        ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300'
+                        : 'text-slate-600 hover:bg-slate-200/70 dark:text-slate-300 dark:hover:bg-slate-800'
+                    }`}
+                    title="Mở bảng số câu 1..N"
+                  >
+                    #{questions.length}
+                  </button>
+                </div>
+              )}
               <button
                 type="button"
                 disabled={questions.length === 0}
@@ -2990,6 +3059,43 @@ export const CreateQuizPage: React.FC = () => {
               </button>
             </div>
           </div>
+
+          {showJumpGrid && questions.length > 0 && (
+            <div className="max-h-40 overflow-y-auto rounded-xl border border-indigo-200/80 bg-indigo-50/50 p-2.5 dark:border-indigo-900/60 dark:bg-indigo-950/30">
+              <div className="mb-1.5 flex items-center justify-between text-[11px] font-bold text-indigo-800 dark:text-indigo-200">
+                <span>Chọn nhanh câu hỏi (1–{questions.length})</span>
+                <button
+                  type="button"
+                  onClick={() => setShowJumpGrid(false)}
+                  className="rounded px-1.5 py-0.5 text-slate-500 hover:bg-white/70 dark:hover:bg-slate-900"
+                >
+                  Đóng
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {questions.map((qItem, idx) => (
+                  <button
+                    key={qItem.tempId}
+                    type="button"
+                    onClick={() => {
+                      setCollapsedIds((prev) => ({ ...prev, [qItem.tempId]: false }));
+                      setJumpToInput(String(idx + 1));
+                      setShowJumpGrid(false);
+                      setTimeout(() => {
+                        document.getElementById(`draft-q-${qItem.tempId}`)?.scrollIntoView({
+                          behavior: 'smooth',
+                          block: 'center',
+                        });
+                      }, 60);
+                    }}
+                    className="min-w-[2rem] rounded-lg border border-indigo-200 bg-white px-2 py-1 text-center text-[11px] font-bold text-slate-700 transition hover:border-indigo-500 hover:bg-indigo-600 hover:text-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                  >
+                    {idx + 1}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2 dark:border-slate-800">
             <button
