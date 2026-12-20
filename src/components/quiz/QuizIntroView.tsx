@@ -16,6 +16,7 @@ import {
   QrCode,
   RotateCcw,
   ScanLine,
+  ShieldCheck,
   Sparkles,
   Star,
   Trophy,
@@ -35,6 +36,8 @@ import { UserAvatar } from '../UserAvatar';
 import { EquippedBadgePill } from '../EquippedBadgePill';
 import { useLeaderboardRewards } from '../../lib/leaderboardRewards';
 import { formatPresenceLabel, usePresence } from '../../lib/presence';
+import { isAdminEmail } from '../../lib/admin';
+import { useAuth } from '../../lib/auth';
 import { GuestNoticeBanner } from '../GuestNoticeBanner';
 import { QuizRatingSection } from '../QuizRatingSection';
 import { formatDuration, type QuizDraft } from './quizUtils';
@@ -115,6 +118,9 @@ export const QuizIntroView: React.FC<QuizIntroViewProps> = ({
   onRatingsChange,
   leaderboard,
 }) => {
+  const { user } = useAuth();
+  const isAdmin = isAdminEmail(user?.email);
+  const canAdminEdit = isAdmin && userId !== quiz.author_id;
   const rewards = useLeaderboardRewards(leaderboard.length > 0);
   const { canSeePresence, isUserOnline } = usePresence();
   const draftAnswered = pendingDraft
@@ -398,13 +404,22 @@ export const QuizIntroView: React.FC<QuizIntroViewProps> = ({
               <QrCode className="h-4 w-4" />
               QR Code
             </button>
-            {userId === quiz.author_id && (
+            {(userId === quiz.author_id || canAdminEdit) && (
               <Link
                 to={`/edit/${quiz.id}`}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-semibold text-indigo-700 dark:border-indigo-900 dark:bg-indigo-950/50 dark:text-indigo-300"
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold ${
+                  canAdminEdit
+                    ? 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-200'
+                    : 'border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-900 dark:bg-indigo-950/50 dark:text-indigo-300'
+                }`}
               >
-                <Edit3 className="h-4 w-4" />
-                Sửa đề {openReportsCount > 0 ? `(${openReportsCount} góp ý)` : ''}
+                {canAdminEdit ? (
+                  <ShieldCheck className="h-4 w-4" />
+                ) : (
+                  <Edit3 className="h-4 w-4" />
+                )}
+                {canAdminEdit ? 'Sửa (Admin)' : 'Sửa đề'}{' '}
+                {openReportsCount > 0 ? `(${openReportsCount} góp ý)` : ''}
               </Link>
             )}
           </div>

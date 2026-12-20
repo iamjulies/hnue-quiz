@@ -5,16 +5,11 @@ export const DONATE_BANK_CONFIG = {
   accountName: 'NONG DUC HAO',
 } as const;
 
-export const DONATE_ADMIN_EMAILS = [
-  'duwchao@gmail.com',
-  'stu765211004@hnue.edu.vn',
-] as const;
+import { APP_ADMIN_EMAILS, isAdminEmail } from './admin';
 
-export function isDonateAdminEmail(email?: string | null): boolean {
-  if (!email) return false;
-  const normalized = email.trim().toLowerCase();
-  return DONATE_ADMIN_EMAILS.some((adminEmail) => adminEmail === normalized);
-}
+export const DONATE_ADMIN_EMAILS = APP_ADMIN_EMAILS;
+
+export const isDonateAdminEmail = isAdminEmail;
 
 export type DonatePackageCode = 'mi_tre_em' | 'mi_omachi' | 'mi_tomyum' | 'custom';
 

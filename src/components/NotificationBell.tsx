@@ -7,6 +7,7 @@ import {
   CheckCheck,
   CheckCircle2,
   Send,
+  ShieldCheck,
   Sparkles,
   Trophy,
   UserPlus,
@@ -63,7 +64,9 @@ function renderNotificationTypeBadge(type: NotificationItem['type']) {
         ? 'bg-sky-500 text-white'
         : type === 'friend_ping'
           ? 'bg-pink-500 text-white'
-          : 'bg-emerald-500 text-white';
+          : type === 'admin_edited'
+            ? 'bg-amber-500 text-white'
+            : 'bg-emerald-500 text-white';
 
   return (
     <span
@@ -77,6 +80,8 @@ function renderNotificationTypeBadge(type: NotificationItem['type']) {
         <Send className="h-2.5 w-2.5" />
       ) : type === 'report_resolved' ? (
         <CheckCircle2 className="h-2.5 w-2.5" />
+      ) : type === 'admin_edited' ? (
+        <ShieldCheck className="h-2.5 w-2.5" />
       ) : (
         <BookOpen className="h-2.5 w-2.5" />
       )}
@@ -135,6 +140,29 @@ function renderNotificationMessage(
         <strong className="font-semibold text-emerald-700 dark:text-emerald-300">
           {quizTitle}
         </strong>
+      </>
+    );
+  }
+
+  if (item.type === 'admin_edited') {
+    const targetType = item.metadata?.target_type;
+    const targetTypeLabel =
+      targetType === 'study_note'
+        ? 'Bài lý thuyết'
+        : targetType === 'course'
+          ? 'Học phần'
+          : 'Bộ đề';
+    const targetTitle =
+      item.metadata?.target_title?.trim() || item.metadata?.quiz_title?.trim() || targetTypeLabel;
+    const editNote = item.metadata?.edit_note?.trim();
+    return (
+      <>
+        <strong className="font-bold text-slate-900 dark:text-white">{actorName}</strong>{' '}
+        (Admin) vừa cập nhật {targetTypeLabel}{' '}
+        <strong className="font-semibold text-amber-700 dark:text-amber-300">
+          {targetTitle}
+        </strong>
+        {editNote ? `: “${editNote}”` : ''}
       </>
     );
   }
@@ -409,6 +437,21 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
     }
     setOpen(false);
     void supabase.from('notifications').delete().eq('id', item.id).eq('user_id', userId);
+
+    if (item.type === 'admin_edited') {
+      if (item.metadata?.target_type === 'study_note' && item.metadata?.target_id) {
+        navigate(`/notes/${item.metadata.target_id}`);
+        return;
+      }
+      if (item.metadata?.target_type === 'course' && item.metadata?.target_id) {
+        navigate(`/courses/${item.metadata.target_id}`);
+        return;
+      }
+      if (item.quiz_id || item.metadata?.target_id) {
+        navigate(`/quiz/${item.quiz_id || item.metadata?.target_id}`);
+        return;
+      }
+    }
 
     if (item.type === 'new_follower' && item.actor_id) {
       navigate(`/user/${item.actor_id}`);

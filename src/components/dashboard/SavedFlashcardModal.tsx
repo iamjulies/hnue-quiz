@@ -11,7 +11,7 @@ import {
   Trophy,
   X,
 } from 'lucide-react';
-import type { BookmarkedQuestionItem } from '../../lib/questionBookmarks';
+import type { Question } from '../../types/database';
 import {
   formatShortAnswerKey,
   getNormalizedCorrectIndices,
@@ -26,25 +26,45 @@ import {
 import { MathChemRenderer } from '../MathChemRenderer';
 import { QuestionImageViewer } from '../QuestionImageViewer';
 
-interface SavedFlashcardModalProps {
-  open: boolean;
-  items: BookmarkedQuestionItem[];
-  onClose: () => void;
+export interface QuestionFlashcardItem {
+  question: Question;
+  courseCode?: string;
+  courseName?: string;
+  quizTitle?: string;
+  wrongCount?: number;
 }
 
-export const SavedFlashcardModal: React.FC<SavedFlashcardModalProps> = ({
+interface QuestionFlashcardModalProps {
+  open: boolean;
+  items: QuestionFlashcardItem[];
+  onClose: () => void;
+  title?: string;
+  emptyCourseLabel?: string;
+  rememberedButtonLabel?: string;
+  notYetButtonLabel?: string;
+  onMarkRemembered?: (questionId: string) => Promise<void> | void;
+}
+
+export const QuestionFlashcardModal: React.FC<QuestionFlashcardModalProps> = ({
   open,
   items,
   onClose,
+  title = 'Học Flashcard',
+  emptyCourseLabel = 'Câu đã lưu',
+  rememberedButtonLabel = 'Đã nhớ ✓',
+  notYetButtonLabel = 'Chưa thuộc (Đẩy xuống cuối)',
+  onMarkRemembered,
 }) => {
-  const [queue, setQueue] = useState<BookmarkedQuestionItem[]>([]);
+  const [queue, setQueue] = useState<QuestionFlashcardItem[]>([]);
   const [rememberedIds, setRememberedIds] = useState<Set<string>>(new Set());
   const [currentIndex, setCurrentIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [showMcqHints, setShowMcqHints] = useState(false);
+  const [sessionTotal, setSessionTotal] = useState(0);
 
   const resetSession = useCallback(() => {
     setQueue(items);
+    setSessionTotal(items.length);
     setRememberedIds(new Set());
     setCurrentIndex(0);
     setFlipped(false);
@@ -55,7 +75,8 @@ export const SavedFlashcardModal: React.FC<SavedFlashcardModalProps> = ({
     if (open) {
       resetSession();
     }
-  }, [open, resetSession]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -67,7 +88,7 @@ export const SavedFlashcardModal: React.FC<SavedFlashcardModalProps> = ({
   }, [open]);
 
   const activeCard = queue[currentIndex] ?? null;
-  const totalCount = items.length;
+  const totalCount = sessionTotal || items.length;
   const rememberedCount = rememberedIds.size;
   const isCompleted = open && totalCount > 0 && queue.length === 0;
 
@@ -114,7 +135,10 @@ export const SavedFlashcardModal: React.FC<SavedFlashcardModalProps> = ({
       return nextQueue;
     });
     setCurrentIndex((prev) => (prev >= queue.length - 1 ? 0 : prev));
-  }, [activeCard, currentIndex, queue.length]);
+    if (onMarkRemembered) {
+      void onMarkRemembered(qId);
+    }
+  }, [activeCard, currentIndex, onMarkRemembered, queue.length]);
 
   useEffect(() => {
     if (!open) return;
@@ -186,7 +210,7 @@ export const SavedFlashcardModal: React.FC<SavedFlashcardModalProps> = ({
             </span>
             <div className="min-w-0">
               <h2 className="font-editorial truncate text-lg font-bold text-slate-900 dark:text-white">
-                Học Flashcard
+                {title}
               </h2>
               <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
                 Space để lật thẻ • ← / → để chuyển thẻ • Esc để đóng
@@ -270,11 +294,16 @@ export const SavedFlashcardModal: React.FC<SavedFlashcardModalProps> = ({
                       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className="rounded-lg bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 love:bg-pink-100 love:text-pink-700">
-                            {activeCard.courseCode || activeCard.courseName || 'Câu đã lưu'}
+                            {activeCard.courseCode || activeCard.courseName || emptyCourseLabel}
                           </span>
                           <span className="rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
                             {questionTypeBadge}
                           </span>
+                          {typeof activeCard.wrongCount === 'number' && activeCard.wrongCount > 0 && (
+                            <span className="rounded-lg bg-rose-100 px-2 py-0.5 text-[11px] font-bold text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
+                              Sai {activeCard.wrongCount} lần
+                            </span>
+                          )}
                         </div>
                         <span className="text-xs font-bold text-slate-400">
                           Thẻ {currentIndex + 1} / {queue.length}
@@ -475,14 +504,14 @@ export const SavedFlashcardModal: React.FC<SavedFlashcardModalProps> = ({
                     onClick={handleNotYet}
                     className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-bold text-amber-800 transition hover:bg-amber-100 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-200"
                   >
-                    <RotateCcw className="h-3.5 w-3.5" /> Chưa thuộc (Đẩy xuống cuối)
+                    <RotateCcw className="h-3.5 w-3.5" /> {notYetButtonLabel}
                   </button>
                   <button
                     type="button"
                     onClick={handleRemembered}
                     className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-700"
                   >
-                    <CheckCircle2 className="h-3.5 w-3.5" /> Đã nhớ ✓
+                    <CheckCircle2 className="h-3.5 w-3.5" /> {rememberedButtonLabel}
                   </button>
                 </div>
 
@@ -502,3 +531,13 @@ export const SavedFlashcardModal: React.FC<SavedFlashcardModalProps> = ({
     </div>
   );
 };
+
+interface SavedFlashcardModalProps {
+  open: boolean;
+  items: QuestionFlashcardItem[];
+  onClose: () => void;
+}
+
+export const SavedFlashcardModal: React.FC<SavedFlashcardModalProps> = (props) => (
+  <QuestionFlashcardModal {...props} />
+);

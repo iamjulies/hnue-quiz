@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   CheckCircle2,
   ChevronDown,
+  Layers,
   Loader2,
   Play,
   Printer,
@@ -20,6 +21,7 @@ import { MathChemRenderer } from '../MathChemRenderer';
 import { WrongBankPractice } from '../WrongBankPractice';
 import { CustomSelect } from '../CustomSelect';
 import { SearchableCombobox } from '../SearchableCombobox';
+import { QuestionFlashcardModal } from './SavedFlashcardModal';
 
 export interface WrongCourseOption {
   id: string;
@@ -78,6 +80,18 @@ export const DashboardMistakesTab: React.FC<DashboardMistakesTabProps> = ({
   revealedShortIds,
   onRevealShort,
 }) => {
+  const [flashcardOpen, setFlashcardOpen] = useState(false);
+
+  const flashcardWrongPool = useMemo(() => {
+    return [...wrongPracticePool].sort((a, b) => {
+      const countDiff = (b.wrongCount ?? 1) - (a.wrongCount ?? 1);
+      if (countDiff !== 0) return countDiff;
+      const aTime = a.lastWrongAt ? new Date(a.lastWrongAt).getTime() : 0;
+      const bTime = b.lastWrongAt ? new Date(b.lastWrongAt).getTime() : 0;
+      return aTime - bTime;
+    });
+  }, [wrongPracticePool]);
+
   return (
     <div className="space-y-4">
       {practicingWrongItems ? (
@@ -196,6 +210,16 @@ export const DashboardMistakesTab: React.FC<DashboardMistakesTabProps> = ({
                   </div>
                 )}
               </div>
+
+              <button
+                type="button"
+                disabled={flashcardWrongPool.length === 0}
+                onClick={() => setFlashcardOpen(true)}
+                className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-violet-300 bg-violet-50 px-3.5 py-2.5 text-xs font-bold text-violet-700 shadow-xs transition hover:bg-violet-100 disabled:opacity-50 dark:border-violet-800/70 dark:bg-violet-950/40 dark:text-violet-200 dark:hover:bg-violet-900/50 love:border-pink-300 love:bg-pink-50 love:text-pink-700"
+              >
+                <Layers className="h-3.5 w-3.5" />
+                Ôn nhanh Flashcard 3D ({flashcardWrongPool.length})
+              </button>
 
               <button
                 type="button"
@@ -364,6 +388,17 @@ export const DashboardMistakesTab: React.FC<DashboardMistakesTabProps> = ({
           })}
         </>
       )}
+
+      <QuestionFlashcardModal
+        open={flashcardOpen}
+        items={flashcardWrongPool}
+        onClose={() => setFlashcardOpen(false)}
+        title="Ôn nhanh Flashcard 3D — Câu hay sai"
+        emptyCourseLabel="Ngân hàng câu sai"
+        rememberedButtonLabel="Đã nhớ / Bỏ khỏi hàng đợi ôn"
+        notYetButtonLabel="Vẫn chưa chắc"
+        onMarkRemembered={onMasteredWrongQuestion}
+      />
     </div>
   );
 };

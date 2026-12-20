@@ -26,6 +26,19 @@ const TAG_STYLE: Record<ChangelogTag, string> = {
 
 const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
+    date: '20/12/2026',
+    entries: [
+      {
+        tag: 'Tính năng mới',
+        text: 'Ôn nhanh Flashcard 3D từ Ngân hàng câu sai (ưu tiên câu sai nhiều lần, hỗ trợ đủ 5 dạng câu hỏi & phím tắt).',
+      },
+      {
+        tag: 'Tính năng mới',
+        text: 'Thống kê "Câu hỏi hay sai nhất" cho tác giả bộ đề: xem tỉ lệ sai, đáp án sai hay bị chọn và nhảy nhanh tới câu cần sửa.',
+      },
+    ],
+  },
+  {
     date: '19/12/2026',
     entries: [
       {

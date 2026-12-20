@@ -13,11 +13,14 @@ import {
   QrCode,
   RotateCcw,
   ScanLine,
+  ShieldCheck,
   Star,
   Trash2,
   Users,
 } from 'lucide-react';
 import { getCourseColor } from '../lib/courseColors';
+import { isAdminEmail } from '../lib/admin';
+import { useAuth } from '../lib/auth';
 import { formatShortSchoolName } from '../lib/courses';
 import type { UserQuizProgress } from '../lib/userQuizProgress';
 import type { Quiz } from '../types/database';
@@ -56,6 +59,9 @@ export const QuizCard: React.FC<QuizCardProps> = ({
   onDelete,
   showOfficialAuthor = true,
 }) => {
+  const { user } = useAuth();
+  const isAdmin = isAdminEmail(user?.email);
+  const canAdminEdit = isAdmin && !isAuthor;
   const hasDoneQuiz = Boolean(progress?.userAttempts);
   const shortSchool = formatShortSchoolName(quiz.course?.school);
   const isFeatured = Boolean(quiz.is_author_featured && !quiz.is_archived);
@@ -284,6 +290,16 @@ export const QuizCard: React.FC<QuizCardProps> = ({
                   </button>
                 )}
               </>
+            )}
+            {canAdminEdit && (
+              <Link
+                to={`/edit/${quiz.id}`}
+                title="Sửa bộ đề với quyền Admin"
+                className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2 py-1 text-[11px] font-bold text-amber-800 transition hover:bg-amber-100 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-200"
+              >
+                <ShieldCheck className="h-3 w-3" />
+                Sửa (Admin)
+              </Link>
             )}
           </div>
 

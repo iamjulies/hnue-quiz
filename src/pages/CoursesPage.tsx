@@ -12,9 +12,11 @@ import {
   Plus,
   ScanLine,
   Search,
+  ShieldCheck,
   X,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { DEFAULT_ADMIN_EDIT_NOTE, isAdminEmail, sendAdminEditNotification } from '../lib/admin';
 import { CustomSelect } from '../components/CustomSelect';
 import { SearchableCombobox } from '../components/SearchableCombobox';
 import { useAuth } from '../lib/auth';
@@ -151,6 +153,8 @@ export const CoursesPage: React.FC = () => {
   const [editCourseSchool, setEditCourseSchool] = useState('');
   const [editCourseError, setEditCourseError] = useState('');
   const [savingEditCourse, setSavingEditCourse] = useState(false);
+  const [adminCourseEditNote, setAdminCourseEditNote] = useState('');
+  const isAdmin = isAdminEmail(user?.email);
 
   const [deletingCourse, setDeletingCourse] = useState<Course | null>(null);
   const [deletingCourseBusy, setDeletingCourseBusy] = useState(false);
@@ -569,6 +573,7 @@ export const CoursesPage: React.FC = () => {
     setEditCourseDesc(course.description || '');
     setEditCourseSchool(course.school || SHARED_OTHER_SCHOOL_NAME);
     setEditCourseError('');
+    setAdminCourseEditNote('');
   };
 
   const handleSaveEditCourse = async (e: React.FormEvent) => {
@@ -606,6 +611,16 @@ export const CoursesPage: React.FC = () => {
 
     if (!error && data) {
       const updated = data as Course;
+      if (isAdmin && editingCourse.created_by && editingCourse.created_by !== user.id) {
+        await sendAdminEditNotification({
+          ownerId: editingCourse.created_by,
+          adminUserId: user.id,
+          targetType: 'course',
+          targetId: updated.id,
+          targetTitle: `${updated.code} — ${updated.name}`,
+          editNote: adminCourseEditNote,
+        });
+      }
       setAllCourses((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
       setQuizzes((prev) =>
         prev.map((q) => (q.course_id === updated.id ? { ...q, course: updated } : q)),
@@ -1349,7 +1364,10 @@ export const CoursesPage: React.FC = () => {
                   course={course}
                   counts={getCourseMaterialCount(materialCounts, course.id)}
                   actionLabel="Xem kho đề"
-                  canManage={!course.is_official && Boolean(user?.id) && course.created_by === user?.id}
+                  canManage={
+                    isAdmin ||
+                    (!course.is_official && Boolean(user?.id) && course.created_by === user?.id)
+                  }
                   onEdit={handleStartEditCourse}
                   onDelete={(c) => {
                     setDeleteCourseError('');
@@ -1465,6 +1483,25 @@ export const CoursesPage: React.FC = () => {
                 </button>
               </div>
             </div>
+
+            {isAdmin && editingCourse.created_by !== user?.id && (
+              <div className="space-y-1.5 rounded-xl border border-amber-300 bg-amber-50/90 p-3 text-xs text-amber-950 dark:border-amber-800/70 dark:bg-amber-950/35 dark:text-amber-100">
+                <div className="flex items-center gap-1.5 font-extrabold">
+                  <ShieldCheck className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                  <span>Đang chỉnh sửa học phần với quyền Admin</span>
+                </div>
+                {editingCourse.created_by && (
+                  <input
+                    type="text"
+                    value={adminCourseEditNote}
+                    onChange={(e) => setAdminCourseEditNote(e.target.value)}
+                    placeholder={`Ghi chú gửi người tạo (${DEFAULT_ADMIN_EDIT_NOTE})`}
+                    maxLength={240}
+                    className="w-full rounded-lg border border-amber-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-amber-500 dark:border-amber-800 dark:bg-slate-900 dark:text-slate-100"
+                  />
+                )}
+              </div>
+            )}
 
             {editCourseError && (
               <p className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">

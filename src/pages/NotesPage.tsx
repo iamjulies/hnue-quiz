@@ -19,11 +19,13 @@ import {
   Plus,
   Printer,
   Search,
+  ShieldCheck,
   Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { DEFAULT_ADMIN_EDIT_NOTE, isAdminEmail, sendAdminEditNotification } from '../lib/admin';
 import { SearchableCombobox } from '../components/SearchableCombobox';
 import { useAuth } from '../lib/auth';
 import { getCached, invalidateCache, loadSWR } from '../lib/cache';
@@ -192,6 +194,12 @@ export const NotesPage: React.FC = () => {
   // Composer / Editor state
   const [composing, setComposing] = useState(false);
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
+  const [editingNoteAuthorId, setEditingNoteAuthorId] = useState<string | null>(null);
+  const [adminEditNote, setAdminEditNote] = useState('');
+  const isAdmin = isAdminEmail(user?.email);
+  const isAdminEditingOtherNote = Boolean(
+    editingNoteId && isAdmin && editingNoteAuthorId && editingNoteAuthorId !== user?.id,
+  );
   const [composerTab, setComposerTab] = useState<NoteComposerTab>('ai');
   const [editorLayout, setEditorLayout] = useState<NoteEditorLayout>('split');
   const [hasLocalDraft, setHasLocalDraft] = useState(() => Boolean(loadNoteComposerDraft()));
@@ -496,6 +504,8 @@ export const NotesPage: React.FC = () => {
 
   const handleStartEditNote = (note: StudyNote) => {
     setEditingNoteId(note.id);
+    setEditingNoteAuthorId(note.author_id ?? null);
+    setAdminEditNote('');
     setCourseId(note.course_id || courses[0]?.id || '');
     setTitle(note.title);
     setSummary(note.summary || '');
@@ -619,10 +629,22 @@ export const NotesPage: React.FC = () => {
       setSaving(false);
       if (!error && data) {
         const updated = data as StudyNote;
+        if (isAdminEditingOtherNote && user?.id) {
+          await sendAdminEditNotification({
+            ownerId: editingNoteAuthorId,
+            adminUserId: user.id,
+            targetType: 'study_note',
+            targetId: updated.id,
+            targetTitle: cleanTitle,
+            editNote: adminEditNote,
+          });
+        }
         setNotes((prev) => prev.map((n) => (n.id === updated.id ? updated : n)));
         setActiveNote(updated);
         invalidateCache('notes:');
         setComposing(false);
+        setEditingNoteAuthorId(null);
+        setAdminEditNote('');
         resetComposerForm();
       } else if (error) {
         setAiError(error.message);
@@ -739,10 +761,36 @@ export const NotesPage: React.FC = () => {
       )}
 
       {composing && user && (
-        <NoteComposer
+        <div className="space-y-4">
+          {isAdminEditingOtherNote && (
+            <div className="space-y-2 rounded-2xl border border-amber-300 bg-amber-50/90 p-4 text-xs text-amber-950 dark:border-amber-800/70 dark:bg-amber-950/35 dark:text-amber-100">
+              <div className="flex items-center gap-2 font-extrabold">
+                <ShieldCheck className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                <span>
+                  Đang chỉnh sửa bài lý thuyết với quyền Admin — Tác giả gốc sẽ nhận thông báo sau khi lưu.
+                </span>
+              </div>
+              <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
+                <label className="shrink-0 font-bold text-amber-900 dark:text-amber-200">
+                  Lý do / Ghi chú gửi tác giả:
+                </label>
+                <input
+                  type="text"
+                  value={adminEditNote}
+                  onChange={(e) => setAdminEditNote(e.target.value)}
+                  placeholder={DEFAULT_ADMIN_EDIT_NOTE}
+                  maxLength={240}
+                  className="w-full rounded-xl border border-amber-300 bg-white px-3 py-1.5 text-xs text-slate-900 outline-none focus:border-amber-500 dark:border-amber-800 dark:bg-slate-900 dark:text-slate-100"
+                />
+              </div>
+            </div>
+          )}
+          <NoteComposer
           editingNoteId={editingNoteId}
           onCancelEdit={() => {
             setComposing(false);
+            setEditingNoteAuthorId(null);
+            setAdminEditNote('');
             resetComposerForm();
           }}
           courses={courses}
@@ -790,6 +838,7 @@ export const NotesPage: React.FC = () => {
           hasLocalDraft={hasLocalDraft}
           onClearDraft={handleClearDraft}
         />
+        </div>
       )}
 
       {/* Course Filter Pills */}
@@ -1124,6 +1173,17 @@ export const NotesPage: React.FC = () => {
                         <Trash2 className="h-4 w-4" />
                       </button>
                     </>
+                  )}
+                  {isAdmin && activeNote.author_id !== user?.id && (
+                    <button
+                      type="button"
+                      onClick={() => handleStartEditNote(activeNote)}
+                      className="inline-flex items-center gap-1 rounded-xl border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs font-bold text-amber-800 transition hover:bg-amber-100 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-200"
+                      title="Sửa bài lý thuyết với quyền Admin"
+                    >
+                      <ShieldCheck className="h-3.5 w-3.5" />
+                      Sửa (Admin)
+                    </button>
                   )}
                 </div>
               </div>

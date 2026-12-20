@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
   Archive,
+  BarChart2,
   BookOpen,
   Check,
   Copy,
@@ -23,6 +24,7 @@ import { QuizDifficultyBadge } from '../QuizDifficultyBadge';
 import { QuizArchivedBadge } from '../QuizArchivedBadge';
 import { CustomSelect } from '../CustomSelect';
 import { SearchableCombobox } from '../SearchableCombobox';
+import { QuizQuestionErrorStatsModal } from './QuizQuestionErrorStatsModal';
 
 interface DashboardMyQuizzesTabProps {
   myQuizzes: Quiz[];
@@ -74,6 +76,7 @@ export const DashboardMyQuizzesTab: React.FC<DashboardMyQuizzesTabProps> = ({
   const [sortBy, setSortBy] = useState<SortOption>('priority');
   const [viewMode, setViewMode] = useState<ViewMode>(loadInitialViewMode);
   const [copiedQuizId, setCopiedQuizId] = useState<string | null>(null);
+  const [statsQuiz, setStatsQuiz] = useState<Quiz | null>(null);
 
   const handleChangeViewMode = (mode: ViewMode) => {
     setViewMode(mode);
@@ -638,6 +641,16 @@ export const DashboardMyQuizzesTab: React.FC<DashboardMyQuizzesTabProps> = ({
                       </span>
                     </button>
 
+                    <button
+                      type="button"
+                      onClick={() => setStatsQuiz(q)}
+                      className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50/70 px-2 py-1.5 text-xs font-bold text-rose-700 transition hover:bg-rose-100 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300"
+                      title="Thống kê câu hay sai"
+                    >
+                      <BarChart2 className="h-3.5 w-3.5" />
+                      <span className="hidden sm:inline">Thống kê</span>
+                    </button>
+
                     <Link
                       to={`/edit/${q.id}`}
                       className="rounded-xl border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
@@ -852,6 +865,14 @@ export const DashboardMyQuizzesTab: React.FC<DashboardMyQuizzesTabProps> = ({
                             <Archive className="h-3.5 w-3.5" />
                           )}
                         </button>
+                        <button
+                          type="button"
+                          onClick={() => setStatsQuiz(q)}
+                          title="Thống kê câu hay sai"
+                          className="rounded-lg border border-rose-200 bg-rose-50/70 p-1.5 text-rose-700 hover:bg-rose-100 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300"
+                        >
+                          <BarChart2 className="h-3.5 w-3.5" />
+                        </button>
                         <Link
                           to={`/edit/${q.id}`}
                           title="Chỉnh sửa"
@@ -875,6 +896,8 @@ export const DashboardMyQuizzesTab: React.FC<DashboardMyQuizzesTabProps> = ({
           </div>
         </div>
       )}
+
+      <QuizQuestionErrorStatsModal quiz={statsQuiz} onClose={() => setStatsQuiz(null)} />
     </div>
   );
 };

@@ -225,7 +225,8 @@ export type NotificationType =
   | 'new_quiz'
   | 'new_follower'
   | 'friend_ping'
-  | 'report_resolved';
+  | 'report_resolved'
+  | 'admin_edited';
 
 export interface NotificationMetadata {
   quiz_title?: string;
@@ -238,6 +239,10 @@ export interface NotificationMetadata {
   msg_code?: number;
   custom_text?: string;
   question_order?: number;
+  target_type?: 'quiz' | 'study_note' | 'course';
+  target_id?: string;
+  target_title?: string;
+  edit_note?: string;
 }
 
 export interface NotificationItem {

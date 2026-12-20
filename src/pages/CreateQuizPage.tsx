@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import mammoth from 'mammoth';
 import {
   AlertCircle,
@@ -20,6 +20,7 @@ import {
   RotateCcw,
   Save,
   ShieldAlert,
+  ShieldCheck,
   Shuffle,
   Wand2,
   X,
@@ -27,6 +28,7 @@ import {
 import { CustomSelect } from '../components/CustomSelect';
 import { SearchableCombobox } from '../components/SearchableCombobox';
 import { supabase } from '../lib/supabase';
+import { DEFAULT_ADMIN_EDIT_NOTE, isAdminEmail, sendAdminEditNotification } from '../lib/admin';
 import { useAuth } from '../lib/auth';
 import { invalidateCache, loadSWR } from '../lib/cache';
 import { moderateQuizForPublish, type ModerationIssue } from '../lib/quizModeration';
@@ -303,9 +305,18 @@ function lintDraftQuestions(questions: DraftQuestion[]): QuizLintIssue[] {
 
 export const CreateQuizPage: React.FC = () => {
   const { quizId } = useParams();
+  const [searchParams] = useSearchParams();
+  const targetQuestionId = searchParams.get('questionId');
   const isEditing = Boolean(quizId);
   const { user, profile } = useAuth();
+  const isAdmin = isAdminEmail(user?.email);
   const navigate = useNavigate();
+  const [originalAuthorId, setOriginalAuthorId] = useState<string | null>(null);
+  const [adminEditNote, setAdminEditNote] = useState('');
+  const isAdminEditingOther = Boolean(
+    isEditing && isAdmin && originalAuthorId && originalAuthorId !== user?.id,
+  );
+  const scrolledQuestionRef = useRef<string | null>(null);
 
   const [initialPrefs] = useState<CreatePrefs>(() =>
     isEditing ? DEFAULT_CREATE_PREFS : loadCreatePrefs(),
@@ -761,6 +772,7 @@ export const CreateQuizPage: React.FC = () => {
       if (!active) return;
       if (qRes.data) {
         const q = qRes.data;
+        setOriginalAuthorId(q.author_id ?? null);
         setTitle(q.title);
         setDescription(q.description);
         setCourseId(q.course_id || '');
@@ -894,6 +906,20 @@ export const CreateQuizPage: React.FC = () => {
       );
     }
   };
+
+  useEffect(() => {
+    if (!targetQuestionId || questions.length === 0) return;
+    if (scrolledQuestionRef.current === targetQuestionId) return;
+    const exists = questions.some((q) => q.tempId === targetQuestionId);
+    if (!exists) return;
+    scrolledQuestionRef.current = targetQuestionId;
+    const timer = window.setTimeout(() => {
+      document
+        .getElementById(`question-editor-${targetQuestionId}`)
+        ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [targetQuestionId, questions]);
 
   const selectedCourse = courses.find((c) => c.id === courseId);
   const selectedCourseName = selectedCourse?.name || 'Học phần đại học';
@@ -1953,6 +1979,18 @@ export const CreateQuizPage: React.FC = () => {
       invalidateCache('leaderboard:');
       invalidateCache('dashboard:');
 
+      if (isAdminEditingOther && savedQuizId) {
+        await sendAdminEditNotification({
+          ownerId: originalAuthorId,
+          adminUserId: user?.id,
+          targetType: 'quiz',
+          targetId: savedQuizId,
+          targetTitle: cleanTitle,
+          editNote: adminEditNote,
+          quizId: savedQuizId,
+        });
+      }
+
       if (downgradedModeration) {
         setModerationBanner({
           ...downgradedModeration,
@@ -2013,6 +2051,31 @@ export const CreateQuizPage: React.FC = () => {
           </span>
         </div>
       </div>
+
+      {/* Admin Editing Banner */}
+      {isAdminEditingOther && (
+        <div className="space-y-2.5 rounded-2xl border border-amber-300 bg-amber-50/90 p-4 text-xs text-amber-950 dark:border-amber-800/70 dark:bg-amber-950/35 dark:text-amber-100">
+          <div className="flex items-center gap-2 font-extrabold">
+            <ShieldCheck className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+            <span>
+              Đang chỉnh sửa với quyền Admin — Chủ sở hữu gốc vẫn được giữ nguyên và sẽ nhận thông báo khi bạn lưu.
+            </span>
+          </div>
+          <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
+            <label className="shrink-0 font-bold text-amber-900 dark:text-amber-200">
+              Lý do / Ghi chú gửi tác giả:
+            </label>
+            <input
+              type="text"
+              value={adminEditNote}
+              onChange={(e) => setAdminEditNote(e.target.value)}
+              placeholder={DEFAULT_ADMIN_EDIT_NOTE}
+              maxLength={240}
+              className="w-full rounded-xl border border-amber-300 bg-white px-3 py-1.5 text-xs text-slate-900 outline-none focus:border-amber-500 dark:border-amber-800 dark:bg-slate-900 dark:text-slate-100"
+            />
+          </div>
+        </div>
+      )}
 
       {/* Author Reports Inbox (when editing) */}
       {isEditing && quizReports.length > 0 && (() => {
@@ -2975,8 +3038,16 @@ export const CreateQuizPage: React.FC = () => {
         )}
 
         {questions.map((q, qIdx) => (
-          <QuestionEditorCard
+          <div
             key={q.tempId}
+            id={`question-editor-${q.tempId}`}
+            className={
+              targetQuestionId === q.tempId
+                ? 'rounded-2xl ring-2 ring-rose-400 ring-offset-2 dark:ring-rose-500 dark:ring-offset-slate-950'
+                : undefined
+            }
+          >
+          <QuestionEditorCard
             q={q}
             qIdx={qIdx}
             prevPassage={qIdx > 0 ? questions[qIdx - 1]?.passage : undefined}
@@ -3021,6 +3092,7 @@ export const CreateQuizPage: React.FC = () => {
             onCopySingleJson={handleCopySingleQuestionJson}
             onApplySingleJson={handleApplySingleQuestionJson}
           />
+          </div>
         ))}
       </div>
 
