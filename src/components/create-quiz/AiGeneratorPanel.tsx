@@ -1386,7 +1386,7 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                           : 'Copy Prompt'}
                     </button>
                   </div>
-                  <pre className="h-48 flex-1 overflow-auto rounded-xl border border-slate-200 bg-white p-3 text-[11px] text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
+                  <pre className="h-72 max-h-72 overflow-auto rounded-xl border border-slate-200 bg-white p-3 text-[11px] whitespace-pre-wrap break-words text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
                     {displayedPrompt}
                   </pre>
                 </div>
@@ -1400,7 +1400,7 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                     value={rawJsonInput}
                     onChange={(e) => setRawJsonInput(e.target.value)}
                     placeholder='[{"content": "...", "options": ["...", "...", "...", "..."], "correct_index": 0, "explanation": "..."}]'
-                    className="h-48 w-full flex-1 rounded-xl border border-slate-300 bg-white p-3 font-mono text-xs text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                    className="h-72 max-h-72 w-full resize-y overflow-y-auto rounded-xl border border-slate-300 bg-white p-3 font-mono text-xs text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                   />
                   <div className="flex flex-wrap items-center gap-2">
                     <button
