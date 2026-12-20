@@ -10,6 +10,7 @@ import {
   GraduationCap,
   Handshake,
   Lock,
+  MessageCircle,
   Sparkles,
   UserCheck,
   UserCog,
@@ -25,6 +26,7 @@ import { formatProfileAffiliation } from '../lib/profile';
 import type { Profile, Quiz, StudyNote } from '../types/database';
 import { FollowListModal } from '../components/FollowListModal';
 import { UserAvatar } from '../components/UserAvatar';
+import { openDirectChatWithUser } from '../components/FloatingFriendChat';
 import { SocialLinksBar } from '../components/SocialLinksBar';
 import { useLeaderboardRewards } from '../lib/leaderboardRewards';
 import { EquippedBadgePill } from '../components/EquippedBadgePill';
@@ -422,26 +424,43 @@ export const PublicProfilePage: React.FC = () => {
                 <UserCog className="h-4 w-4" /> Chỉnh sửa hồ sơ của tôi
               </Link>
             ) : user ? (
-              <button
-                type="button"
-                disabled={followBusy}
-                onClick={handleToggleFollow}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-5 py-2.5 text-xs font-bold transition disabled:opacity-60 ${
-                  isFollowing
-                    ? 'border border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300'
-                    : 'bg-indigo-600 text-white shadow-sm hover:bg-indigo-700'
-                }`}
-              >
-                {isFollowing ? (
-                  <>
-                    <UserCheck className="h-4 w-4" /> Đang theo dõi
-                  </>
-                ) : (
-                  <>
-                    <UserPlus className="h-4 w-4" /> Theo dõi
-                  </>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={followBusy}
+                  onClick={handleToggleFollow}
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-5 py-2.5 text-xs font-bold transition disabled:opacity-60 ${
+                    isFollowing
+                      ? 'border border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300'
+                      : 'bg-indigo-600 text-white shadow-sm hover:bg-indigo-700'
+                  }`}
+                >
+                  {isFollowing ? (
+                    <>
+                      <UserCheck className="h-4 w-4" /> Đang theo dõi
+                    </>
+                  ) : (
+                    <>
+                      <UserPlus className="h-4 w-4" /> Theo dõi
+                    </>
+                  )}
+                </button>
+                {isFollowing && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      openDirectChatWithUser({
+                        id: profile.id,
+                        full_name: profile.full_name,
+                        avatar_url: profile.avatar_url,
+                      })
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-xs font-bold text-indigo-700 transition hover:bg-indigo-100 dark:border-indigo-800/70 dark:bg-indigo-950/50 dark:text-indigo-300 dark:hover:bg-indigo-950/80"
+                  >
+                    <MessageCircle className="h-4 w-4" /> Nhắn tin
+                  </button>
                 )}
-              </button>
+              </div>
             ) : (
               <Link
                 to="/login"

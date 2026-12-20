@@ -135,6 +135,21 @@ function formatShortTime(iso: string): string {
   return new Date(iso).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
 }
 
+export const OPEN_DIRECT_CHAT_EVENT = 'hnue-open-direct-chat';
+
+export interface OpenDirectChatTarget {
+  id: string;
+  full_name?: string | null;
+  avatar_url?: string | null;
+}
+
+export function openDirectChatWithUser(targetUser: OpenDirectChatTarget): void {
+  if (typeof window === 'undefined' || !targetUser?.id) return;
+  window.dispatchEvent(
+    new CustomEvent<OpenDirectChatTarget>(OPEN_DIRECT_CHAT_EVENT, { detail: targetUser }),
+  );
+}
+
 export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFocus }) => {
   const { user, profile, refreshProfile } = useAuth();
   const { canSeePresence, isUserOnline, getUserActiveQuiz } = usePresence();
@@ -651,6 +666,45 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
       setSelectedFriendId(conversations[0].friend.id);
     }
   }, [conversations, open, selectedFriendId]);
+
+  // Listen for external openDirectChatWithUser() triggers (e.g. from PublicProfilePage)
+  useEffect(() => {
+    const handler = (ev: Event) => {
+      const target = (ev as CustomEvent<OpenDirectChatTarget>).detail;
+      if (!target?.id || target.id === user?.id) return;
+
+      setFollowingIdsSet((prev) => {
+        if (prev.has(target.id)) return prev;
+        const next = new Set(prev);
+        next.add(target.id);
+        return next;
+      });
+
+      setFriends((prev) => {
+        if (prev.some((f) => f.id === target.id)) return prev;
+        return [
+          {
+            id: target.id,
+            full_name: target.full_name || 'Thành viên',
+            avatar_url: target.avatar_url || '',
+            study_note_code: null,
+            last_seen_at: null,
+            show_active_status: true,
+          },
+          ...prev,
+        ];
+      });
+
+      setChatListTab('friends');
+      setSelectedFriendId(target.id);
+      setMobileView('chat');
+      setSendError('');
+      setOpen(true);
+    };
+
+    window.addEventListener(OPEN_DIRECT_CHAT_EVENT, handler);
+    return () => window.removeEventListener(OPEN_DIRECT_CHAT_EVENT, handler);
+  }, [user?.id]);
 
   const activeConversation = useMemo(
     () => conversations.find((c) => c.friend.id === selectedFriendId) ?? null,
