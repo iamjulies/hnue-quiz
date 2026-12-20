@@ -73,6 +73,7 @@ import {
   getQuestionMaxWeight,
   getTrueFalseSubLabel,
   isEducationPsychCourseContext,
+  isMatrixTheoryCourseContext,
   TRUE_FALSE_MAX_SUB_ITEMS,
   TRUE_FALSE_MIN_SUB_ITEMS,
 } from '../lib/scoring';
@@ -1374,13 +1375,21 @@ export const CreateQuizPage: React.FC = () => {
       else if (q.question_type === 'multi_select') multiSelect += 1;
       else if (q.question_type === 'dropdown_match') dropdown += 1;
       else mcq += 1;
-      totalWeight += getQuestionMaxWeight({
-        question_type: q.question_type,
-        options: q.options,
+      const isMatrixTheoryCourse = isMatrixTheoryCourseContext({
+        courseCode: selectedCourse?.code,
+        courseName: selectedCourseName,
+        title,
       });
+      totalWeight +=
+        q.question_type === 'short_answer' && isMatrixTheoryCourse
+          ? 2
+          : getQuestionMaxWeight({
+              question_type: q.question_type,
+              options: q.options,
+            });
     }
     return { total: questions.length, mcq, multiSelect, tf, short, dropdown, totalWeight };
-  }, [questions]);
+  }, [questions, selectedCourse?.code, selectedCourseName, title]);
 
   const allCollapsed = useMemo(
     () => questions.length > 0 && questions.every((q) => Boolean(collapsedIds[q.tempId])),

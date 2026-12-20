@@ -18,6 +18,9 @@ export const TRUE_FALSE_SUB_LABELS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i
 export const EDUCATION_PSYCH_REGEX =
   /\bpsyc\s*101\b|\bpsy\s*202\b|t[aâ]m\s*l[iíý]\s*h[oọ]c\s*gi[aá]o\s*d[uụ]c/i;
 
+export const MATRIX_THEORY_REGEX =
+  /\bmath\s*160\b|nh[aậ]p\s*m[oô]n\s*l[yý]\s*thuy[eế]t\s*ma\s*tr[aậ]n|l[yý]\s*thuy[eế]t\s*ma\s*tr[aậ]n/i;
+
 export function isEducationPsychCourseContext(params: {
   courseCode?: string | null;
   courseName?: string | null;
@@ -28,6 +31,18 @@ export function isEducationPsychCourseContext(params: {
   if (/^PSYC\s*101$/i.test(code)) return true;
   const combined = `${code} ${params.courseName || ''} ${params.topic || ''} ${params.title || ''}`.trim();
   return EDUCATION_PSYCH_REGEX.test(combined);
+}
+
+export function isMatrixTheoryCourseContext(params: {
+  courseCode?: string | null;
+  courseName?: string | null;
+  topic?: string | null;
+  title?: string | null;
+}): boolean {
+  const code = params.courseCode?.trim() || '';
+  if (/^MATH\s*160$/i.test(code)) return true;
+  const combined = `${code} ${params.courseName || ''} ${params.topic || ''} ${params.title || ''}`.trim();
+  return MATRIX_THEORY_REGEX.test(combined);
 }
 
 /**
@@ -308,6 +323,10 @@ export interface ScoringEvaluationOptions {
   linearTrueFalse?: boolean;
   /** Education Psychology (PSYC101) always scores True/False statements linearly (no THPT curve). */
   isEducationPsych?: boolean;
+  /** Matrix Theory (MATH160) scores Short Answer with weight 2 (0.5pt vs 0.25pt MCQ in 24+8 KTHP). */
+  isMatrixTheory?: boolean;
+  /** Optional explicit weight per short-answer question (defaults to 2 when `isMatrixTheory`, else 1). */
+  shortAnswerWeight?: number;
   /** Optional map of short-answer responses keyed by question id when calling `summarizeSessionResults`. */
   shortAnswers?: Record<string, string | undefined>;
   /** Optional map of multi-select responses keyed by question id. */
@@ -394,14 +413,20 @@ export function evaluateQuestionResult(
     const normalizedInput = normalizeShortAnswer(response.shortAnswerText);
     const hasEntered = normalizedInput.length > 0;
     const isRight = hasEntered && isShortAnswerMatch(response.shortAnswerText, accepted);
+    const resolvedShortWeight =
+      options?.shortAnswerWeight && options.shortAnswerWeight > 0
+        ? options.shortAnswerWeight
+        : options?.isMatrixTheory
+          ? 2
+          : SHORT_ANSWER_QUESTION_WEIGHT;
 
     return {
       questionType: 'short_answer',
-      maxWeight: SHORT_ANSWER_QUESTION_WEIGHT,
+      maxWeight: resolvedShortWeight,
       matchedSubCount: isRight ? 1 : 0,
       totalSubCount: 1,
       earnedRatio: isRight ? 1 : 0,
-      earnedWeight: isRight ? SHORT_ANSWER_QUESTION_WEIGHT : 0,
+      earnedWeight: isRight ? resolvedShortWeight : 0,
       isFullyCorrect: isRight,
       isAnsweredAny: hasEntered,
       isAnsweredComplete: hasEntered,

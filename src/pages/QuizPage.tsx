@@ -61,6 +61,7 @@ import {
   getTrueFalseSubLabel,
   isDropdownMatchQuestion,
   isEducationPsychCourseContext,
+  isMatrixTheoryCourseContext,
   isMcqQuestion,
   isMultiSelectQuestion,
   isShortAnswerQuestion,
@@ -1054,11 +1055,17 @@ export const QuizPage: React.FC = () => {
     courseName: quiz?.course?.name,
     title: quiz?.title,
   });
+  const isMatrixTheoryQuiz = isMatrixTheoryCourseContext({
+    courseCode: quiz?.course?.code,
+    courseName: quiz?.course?.name,
+    title: quiz?.title,
+  });
 
   const scoreSummary = useMemo(
     () =>
       summarizeSessionResults(sessionQuestions, answers, tfAnswers, {
         isEducationPsych: isEducationPsychQuiz,
+        isMatrixTheory: isMatrixTheoryQuiz,
         shortAnswers,
         multiSelectAnswers,
         dropdownMatchAnswers,
@@ -1071,6 +1078,7 @@ export const QuizPage: React.FC = () => {
       multiSelectAnswers,
       dropdownMatchAnswers,
       isEducationPsychQuiz,
+      isMatrixTheoryQuiz,
     ],
   );
   const sessionPartPoints = useMemo(
@@ -1272,7 +1280,7 @@ export const QuizPage: React.FC = () => {
           shortAnswerText: shortAnswers[q.id] ?? null,
           matchAnswers: dropdownMatchAnswers[q.id] ?? null,
         },
-        { isEducationPsych: isEducationPsychQuiz },
+        { isEducationPsych: isEducationPsychQuiz, isMatrixTheory: isMatrixTheoryQuiz },
       ),
     }));
 
@@ -2272,7 +2280,7 @@ export const QuizPage: React.FC = () => {
       shortAnswerText: activeShortText,
       matchAnswers: activeDropdownPicked,
     },
-    { isEducationPsych: isEducationPsychQuiz },
+    { isEducationPsych: isEducationPsychQuiz, isMatrixTheory: isMatrixTheoryQuiz },
   );
   const showInstantFeedback = activeIsTf
     ? mode === 'study' && Boolean(checkedTfMap[activeQ.id])

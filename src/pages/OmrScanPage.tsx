@@ -65,6 +65,7 @@ import {
   getTrueFalseSubLabel,
   isDropdownMatchQuestion,
   isEducationPsychCourseContext,
+  isMatrixTheoryCourseContext,
   isMcqQuestion,
   isMultiSelectQuestion,
   isShortAnswerQuestion,
@@ -1364,6 +1365,15 @@ export const OmrScanPage: React.FC = () => {
       }),
     [selectedQuiz],
   );
+  const isMatrixTheoryQuiz = useMemo(
+    () =>
+      isMatrixTheoryCourseContext({
+        courseCode: selectedQuiz?.course?.code,
+        courseName: selectedQuiz?.course?.name,
+        title: selectedQuiz?.title,
+      }),
+    [selectedQuiz],
+  );
 
   const resolveDropdownAnswersMap = useCallback(
     (q: Question, qNum: number): Record<string, string> => {
@@ -1409,7 +1419,7 @@ export const OmrScanPage: React.FC = () => {
         const ev = evaluateQuestionResult(
           q,
           { shortAnswerText: rawText || null },
-          { isEducationPsych: isEducationPsychQuiz },
+          { isEducationPsych: isEducationPsychQuiz, isMatrixTheory: isMatrixTheoryQuiz },
         );
         if (!ev.isAnsweredAny) blank++;
         else if (!ev.isFullyCorrect) wrong++;
@@ -1436,6 +1446,7 @@ export const OmrScanPage: React.FC = () => {
 
     const session = summarizeSessionResults(gradedQuestions, mcqById, tfById, {
       isEducationPsych: isEducationPsychQuiz,
+      isMatrixTheory: isMatrixTheoryQuiz,
       shortAnswers: shortById,
       multiSelectAnswers: multiById,
       dropdownMatchAnswers: dropdownById,

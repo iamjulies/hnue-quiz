@@ -413,6 +413,18 @@ export const COURSE_EXAM_PRESETS: CourseExamPreset[] = [
     short: 0,
     durationMinutes: 60,
   },
+  {
+    id: 'matrix_theory',
+    courseLabel: 'Nhập môn lý thuyết ma trận',
+    buttonLabel: '24 MCQ + 8 TLN • 60 phút',
+    codes: ['MATH160'],
+    nameKeywords: ['lý thuyết ma trận', 'nhập môn lý thuyết ma trận'],
+    formatMode: 'mixed_gdpt_2025',
+    mcq: 24,
+    tf: 0,
+    short: 8,
+    durationMinutes: 60,
+  },
 ];
 
 export function findMatchingCourseExamPreset(params: {

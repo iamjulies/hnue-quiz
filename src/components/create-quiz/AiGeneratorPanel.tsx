@@ -25,7 +25,7 @@ import {
   type QuizPurpose,
   type TrueFalseSubItemOption,
 } from '../../lib/ai';
-import { getTrueFalseSubLabel } from '../../lib/scoring';
+import { getTrueFalseSubLabel, isMatrixTheoryCourseContext } from '../../lib/scoring';
 import { CustomSelect } from '../CustomSelect';
 import {
   QuizDifficultyBadge,
@@ -195,6 +195,7 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
   const [activeBatchIdx, setActiveBatchIdx] = useState(0);
   const [copiedBatchIdx, setCopiedBatchIdx] = useState<number | null>(null);
 
+  const isMatrixTheoryCourse = isMatrixTheoryCourseContext({ courseCode, courseName });
   const isConvertMode = activeTab === 'prompt' && promptMode === 'convert';
   const hasBatches =
     !isConvertMode && promptBatches.length > 1 && batchPrompts.length === promptBatches.length;
@@ -816,7 +817,9 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                         {
                           key: 'short',
                           title: 'Phần IV — Trả lời ngắn',
-                          sub: '(0–20 câu • 1×)',
+                          sub: isMatrixTheoryCourse
+                            ? '(0–20 câu • 2× • 0,5đ)'
+                            : '(0–20 câu • 1×)',
                           min: 0,
                           max: 20,
                           value: shortAnswerPartCount,
@@ -962,6 +965,7 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                         </>
                       )}
                       {[
+                        { mcq: 24, tf: 0, short: 8, duration: 60, label: '24 MCQ + 8 TLN (MATH160)' },
                         { mcq: 12, tf: 4, short: 6, label: 'Chuẩn THPT 2025 (12 ABCD + 4 Đ/S + 6 TLN)' },
                         { mcq: 24, tf: 4, short: 0, label: '24 MCQ + 4 Đ/S (0.25đ / 1.0đ)' },
                         { mcq: 16, tf: 6, short: 0, label: '16 MCQ + 6 Đ/S' },
@@ -977,6 +981,9 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                             setShortAnswerPartCount(preset.short);
                             setMultiSelectPartCount(0);
                             setDropdownMatchPartCount(0);
+                            if (preset.duration) {
+                              setTimeLimit(preset.duration);
+                            }
                           }}
                           className={`rounded-lg border px-2 py-1 text-[11px] font-bold transition ${
                             mcqPartCount === preset.mcq &&
@@ -1026,10 +1033,10 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                           dropdownMatchPartCount}{' '}
                         câu •{' '}
                         {isEducationPsychCourse && tfQuestionCount > 0 && tfSubItemCount === 'auto_4_10'
-                          ? `${mcqPartCount + shortAnswerPartCount + multiSelectPartCount + dropdownMatchPartCount + tfQuestionCount * 4}–${mcqPartCount + shortAnswerPartCount + multiSelectPartCount + dropdownMatchPartCount + tfQuestionCount * 10} trọng số`
+                          ? `${mcqPartCount + shortAnswerPartCount * (isMatrixTheoryCourse ? 2 : 1) + multiSelectPartCount + dropdownMatchPartCount + tfQuestionCount * 4}–${mcqPartCount + shortAnswerPartCount * (isMatrixTheoryCourse ? 2 : 1) + multiSelectPartCount + dropdownMatchPartCount + tfQuestionCount * 10} trọng số`
                           : `${
                               mcqPartCount +
-                              shortAnswerPartCount +
+                              shortAnswerPartCount * (isMatrixTheoryCourse ? 2 : 1) +
                               multiSelectPartCount +
                               dropdownMatchPartCount +
                               tfQuestionCount *
