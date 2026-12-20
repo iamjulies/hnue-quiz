@@ -7,6 +7,89 @@ as $$
   select lower(coalesce(auth.jwt() ->> 'email', '')) in ('duwchao@gmail.com', 'stu765211004@hnue.edu.vn');
 $$;
 
+-- 1b. Safe helper to format wrong answer label without ever raising 22P02 or type errors
+create or replace function public.format_wrong_answer_label(
+  p_is_correct boolean,
+  p_question_type text,
+  p_short_answer_text text,
+  p_selected_indices jsonb,
+  p_tf_selected jsonb,
+  p_match_answers jsonb,
+  p_selected_index integer,
+  p_options jsonb
+)
+returns text
+language plpgsql
+immutable
+as $$
+declare
+  v_label text := null;
+  v_opt_text text := null;
+begin
+  if coalesce(p_is_correct, false) then
+    return null;
+  end if;
+
+  if p_question_type = 'short_answer' then
+    return nullif(trim(coalesce(p_short_answer_text, '')), '');
+  end if;
+
+  if p_question_type = 'multi_select'
+     and p_selected_indices is not null
+     and jsonb_typeof(p_selected_indices) = 'array'
+     and jsonb_array_length(p_selected_indices) > 0 then
+    select string_agg(chr(65 + elem::int), ', ' order by elem::int)
+    into v_label
+    from jsonb_array_elements_text(p_selected_indices) as elem
+    where elem ~ '^\d+$' and elem::int >= 0 and elem::int < 26;
+    return v_label;
+  end if;
+
+  if p_question_type = 'true_false'
+     and p_tf_selected is not null
+     and jsonb_typeof(p_tf_selected) = 'array'
+     and jsonb_array_length(p_tf_selected) > 0 then
+    select string_agg(
+      chr(97 + (ord - 1)::int) || ':' || case when val = 'true' then 'Đ' when val = 'false' then 'S' else '?' end,
+      ' '
+      order by ord
+    )
+    into v_label
+    from jsonb_array_elements_text(p_tf_selected) with ordinality as t(val, ord);
+    return v_label;
+  end if;
+
+  if p_question_type = 'dropdown_match'
+     and p_match_answers is not null
+     and jsonb_typeof(p_match_answers) = 'object' then
+    select string_agg(
+      chr(97 + coalesce(nullif(regexp_replace(k, '[^0-9]', '', 'g'), '')::int, 0)) || '→' || v,
+      ', '
+      order by k
+    )
+    into v_label
+    from jsonb_each_text(p_match_answers) as kv(k, v);
+    return v_label;
+  end if;
+
+  if p_selected_index is not null and p_selected_index >= 0 and p_selected_index < 26 then
+    if p_options is not null and jsonb_typeof(p_options) = 'array' then
+      v_opt_text := p_options ->> p_selected_index;
+    end if;
+    return chr(65 + p_selected_index) ||
+      case
+        when coalesce(v_opt_text, '') <> '' then '. ' || left(v_opt_text, 60)
+        else ''
+      end;
+  end if;
+
+  return null;
+exception
+  when others then
+    return null;
+end;
+$$;
+
 -- 2. RPC: get_quiz_question_error_stats(p_quiz_id uuid)
 -- Returns aggregated per-question error statistics for quiz author or Admin without exposing learner identities.
 create or replace function public.get_quiz_question_error_stats(p_quiz_id uuid)
@@ -50,45 +133,16 @@ begin
     select
       aa.question_id,
       aa.is_correct,
-      case
-        when aa.is_correct then null
-        when q.question_type = 'short_answer' then nullif(trim(coalesce(aa.short_answer_text, '')), '')
-        when q.question_type = 'multi_select'
-          and aa.selected_indices is not null
-          and jsonb_typeof(to_jsonb(aa.selected_indices)) = 'array'
-          and jsonb_array_length(to_jsonb(aa.selected_indices)) > 0 then (
-          select string_agg(chr(65 + elem::int), ', ' order by elem::int)
-          from jsonb_array_elements_text(to_jsonb(aa.selected_indices)) as elem
-          where elem ~ '^\d+$' and elem::int >= 0 and elem::int < 26
-        )
-        when q.question_type = 'true_false'
-          and aa.tf_selected is not null
-          and jsonb_typeof(to_jsonb(aa.tf_selected)) = 'array'
-          and jsonb_array_length(to_jsonb(aa.tf_selected)) > 0 then (
-          select string_agg(
-            chr(97 + (ord - 1)::int) || ':' || case when val = 'true' then 'Đ' when val = 'false' then 'S' else '?' end,
-            ' '
-            order by ord
-          )
-          from jsonb_array_elements_text(to_jsonb(aa.tf_selected)) with ordinality as t(val, ord)
-        )
-        when q.question_type = 'dropdown_match' and aa.match_answers is not null then (
-          select string_agg(
-            chr(97 + coalesce(nullif(regexp_replace(k, '[^0-9]', '', 'g'), '')::int, 0)) || '→' || v,
-            ', '
-            order by k
-          )
-          from jsonb_each_text(aa.match_answers) as kv(k, v)
-        )
-        when aa.selected_index is not null and aa.selected_index >= 0 and aa.selected_index < 26 then
-          chr(65 + aa.selected_index) ||
-          case
-            when coalesce(q.options[aa.selected_index + 1], '') <> ''
-              then '. ' || left(q.options[aa.selected_index + 1], 60)
-            else ''
-          end
-        else null
-      end as wrong_label
+      public.format_wrong_answer_label(
+        aa.is_correct,
+        q.question_type,
+        aa.short_answer_text,
+        to_jsonb(aa.selected_indices),
+        to_jsonb(aa.tf_selected),
+        to_jsonb(aa.match_answers),
+        aa.selected_index,
+        to_jsonb(q.options)
+      ) as wrong_label
     from public.attempt_answers aa
     join public.attempts a on a.id = aa.attempt_id
     join public.questions q on q.id = aa.question_id
