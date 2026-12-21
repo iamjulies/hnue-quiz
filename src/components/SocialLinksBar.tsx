@@ -1,5 +1,5 @@
 import React from 'react';
-import { ExternalLink, Globe } from 'lucide-react';
+import { Globe } from 'lucide-react';
 import { getSafeSocialEntries, type SocialPlatform } from '../lib/socialLinks';
 import type { SocialLinks } from '../types/database';
 
@@ -63,11 +63,10 @@ export const SocialLinksBar: React.FC<SocialLinksBarProps> = ({ links, className
           target="_blank"
           rel="noopener noreferrer"
           title={`${item.label}: ${item.url}`}
-          className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/90 bg-slate-50/90 px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50/80 hover:text-indigo-700 dark:border-white/10 dark:bg-slate-800/70 dark:text-slate-200 dark:hover:border-indigo-500/50 dark:hover:bg-indigo-950/60 dark:hover:text-indigo-300 sour:border-violet-300/80 sour:bg-violet-50/80 sour:text-violet-900 sour:hover:bg-violet-100 guts:border-purple-800/80 guts:bg-purple-950/60 guts:text-purple-100 guts:hover:border-rose-500/50 love:border-pink-200 love:bg-pink-50/80 love:text-rose-900 love:hover:border-pink-300 love:hover:bg-pink-100/80"
+          className="inline-flex items-center gap-1 rounded-full border border-slate-200/90 bg-slate-50/90 px-2 py-0.5 text-[11px] font-semibold text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50/80 hover:text-indigo-700 dark:border-white/10 dark:bg-slate-800/70 dark:text-slate-200 dark:hover:border-indigo-500/50 dark:hover:bg-indigo-950/60 dark:hover:text-indigo-300 sour:border-violet-300/80 sour:bg-violet-50/80 sour:text-violet-900 sour:hover:bg-violet-100 guts:border-purple-800/80 guts:bg-purple-950/60 guts:text-purple-100 guts:hover:border-rose-500/50 love:border-pink-200 love:bg-pink-50/80 love:text-rose-900 love:hover:border-pink-300 love:hover:bg-pink-100/80"
         >
           <SocialIcon platform={item.key} />
-          <span className="max-w-[140px] truncate">{item.displayText}</span>
-          <ExternalLink className="h-2.5 w-2.5 shrink-0 opacity-50" />
+          <span className="max-w-[130px] truncate">{item.displayText}</span>
         </a>
       ))}
     </div>

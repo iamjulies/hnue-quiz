@@ -112,9 +112,6 @@ export const StudyOverviewCards: React.FC<StudyOverviewCardsProps> = ({
         </div>
         <div className="mt-1.5 text-2xl font-black text-slate-900 dark:text-white">
           {stats.accuracyPct}%
-          <span className="ml-1.5 text-xs font-normal text-slate-500">
-            ({stats.totalCorrect}/{stats.totalQuestions} câu)
-          </span>
         </div>
         <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
           {stats.totalCorrect}/{stats.totalQuestions} câu trả lời đúng
