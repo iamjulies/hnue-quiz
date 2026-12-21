@@ -540,9 +540,11 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
                       ? 'Đã chặn quyền trên trình duyệt — hãy mở lại trong cài đặt.'
                       : pushStatus === 'ios_install_required'
                         ? 'Trên iPhone, bấm Chia sẻ → Thêm vào Màn hình chính rồi mở app để bật thông báo.'
-                        : pushStatus === 'unsupported' || pushStatus === 'missing_vapid'
-                          ? 'Trình duyệt hiện tại chưa hỗ trợ Web Push.'
-                          : 'Chưa bật — bật để nhận tin nhắn & đề mới tức thì.'}
+                        : pushStatus === 'missing_vapid'
+                          ? 'Chưa cấu hình VITE_VAPID_PUBLIC_KEY trên bản build này.'
+                          : pushStatus === 'unsupported'
+                            ? 'Trình duyệt hiện tại chưa hỗ trợ Web Push.'
+                            : 'Chưa bật — bật để nhận tin nhắn & đề mới tức thì.'}
                 </p>
               </div>
               {pushStatus !== 'ios_install_required' &&

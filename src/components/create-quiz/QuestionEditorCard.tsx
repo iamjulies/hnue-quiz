@@ -47,6 +47,8 @@ interface QuestionEditorCardProps {
   singleJsonDraft: string;
   singleJsonError?: string;
   isCopiedSingleJson: boolean;
+  isLintFlagged?: boolean;
+  lintOptionWarnings?: Record<number, string>;
   onSwitchType: (qIdx: number, nextType: QuestionType) => void;
   onUpdateQuestion: (qIdx: number, patch: Partial<DraftQuestion>) => void;
   onUpdateOption: (qIdx: number, oIdx: number, val: string) => void;
@@ -98,6 +100,8 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
   singleJsonDraft,
   singleJsonError,
   isCopiedSingleJson,
+  isLintFlagged = false,
+  lintOptionWarnings,
   onSwitchType,
   onUpdateQuestion,
   onUpdateOption,
@@ -237,11 +241,15 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
     });
   };
 
+  const lintCardClass = isLintFlagged
+    ? 'border-indigo-500 ring-2 ring-indigo-500/45 shadow-[0_0_24px_-6px_rgba(99,102,241,0.45)] dark:border-indigo-400 dark:ring-indigo-400/35 love:border-pink-500 love:ring-pink-400/45 sour:border-violet-600 sour:ring-violet-500/45 guts:border-rose-500 guts:ring-rose-500/45 christmas:border-amber-400 christmas:ring-amber-400/45'
+    : 'border-slate-200 dark:border-slate-800';
+
   if (isCollapsed && !isEditingSingleJson) {
     return (
       <div
         id={`draft-q-${q.tempId}`}
-        className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-3 transition hover:border-indigo-300 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-indigo-800"
+        className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border bg-white px-4 py-3 transition hover:border-indigo-300 dark:bg-slate-900 dark:hover:border-indigo-800 ${lintCardClass}`}
       >
         <button
           type="button"
@@ -315,7 +323,7 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
   return (
     <div
       id={`draft-q-${q.tempId}`}
-      className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"
+      className={`space-y-3 rounded-2xl border bg-white p-5 dark:bg-slate-900 ${lintCardClass}`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
@@ -950,20 +958,29 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
                       <span className="text-xs font-bold text-slate-500">
                         {String.fromCharCode(65 + oIdx)}.
                       </span>
-                      <input
-                        type="text"
-                        value={opt}
-                        onFocus={(e) => {
-                          activeFieldRef.current = { kind: 'option', index: oIdx, el: e.currentTarget };
-                        }}
-                        onChange={(e) => onUpdateOption(qIdx, oIdx, e.target.value)}
-                        placeholder={`Phương án ${String.fromCharCode(65 + oIdx)}`}
-                        className={`min-w-0 flex-1 rounded-xl border px-3 py-1.5 text-xs outline-none ${
-                          isChecked
-                            ? 'border-emerald-400 bg-emerald-50/40 dark:border-emerald-700 dark:bg-emerald-950/20'
-                            : 'border-slate-300 bg-slate-50 dark:border-slate-700 dark:bg-slate-950'
-                        }`}
-                      />
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <input
+                          type="text"
+                          value={opt}
+                          onFocus={(e) => {
+                            activeFieldRef.current = { kind: 'option', index: oIdx, el: e.currentTarget };
+                          }}
+                          onChange={(e) => onUpdateOption(qIdx, oIdx, e.target.value)}
+                          placeholder={`Phương án ${String.fromCharCode(65 + oIdx)}`}
+                          className={`w-full min-w-0 rounded-xl border px-3 py-1.5 text-xs outline-none ${
+                            lintOptionWarnings?.[oIdx]
+                              ? 'border-amber-500 bg-amber-50/70 ring-2 ring-amber-400/50 dark:border-amber-400 dark:bg-amber-950/30 dark:ring-amber-400/40'
+                              : isChecked
+                                ? 'border-emerald-400 bg-emerald-50/40 dark:border-emerald-700 dark:bg-emerald-950/20'
+                                : 'border-slate-300 bg-slate-50 dark:border-slate-700 dark:bg-slate-950'
+                          }`}
+                        />
+                        {lintOptionWarnings?.[oIdx] && (
+                          <p className="text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                            ⚠️ {lintOptionWarnings[oIdx]}
+                          </p>
+                        )}
+                      </div>
                       {q.options.length > 2 && (
                         <button
                           type="button"
@@ -1049,16 +1066,27 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
                     <span className="w-6 text-xs font-extrabold text-slate-600 dark:text-slate-300">
                       {subLbl})
                     </span>
-                    <input
-                      type="text"
-                      value={opt}
-                      onFocus={(e) => {
-                        activeFieldRef.current = { kind: 'option', index: oIdx, el: e.currentTarget };
-                      }}
-                      onChange={(e) => onUpdateOption(qIdx, oIdx, e.target.value)}
-                      placeholder={`Mệnh đề ${subLbl})...`}
-                      className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:focus:bg-slate-950"
-                    />
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <input
+                        type="text"
+                        value={opt}
+                        onFocus={(e) => {
+                          activeFieldRef.current = { kind: 'option', index: oIdx, el: e.currentTarget };
+                        }}
+                        onChange={(e) => onUpdateOption(qIdx, oIdx, e.target.value)}
+                        placeholder={`Mệnh đề ${subLbl})...`}
+                        className={`w-full min-w-0 rounded-xl border px-3 py-1.5 text-xs outline-none focus:bg-white dark:focus:bg-slate-950 ${
+                          lintOptionWarnings?.[oIdx]
+                            ? 'border-amber-500 bg-amber-50/70 ring-2 ring-amber-400/50 dark:border-amber-400 dark:bg-amber-950/30 dark:ring-amber-400/40'
+                            : 'border-slate-300 bg-slate-50 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950'
+                        }`}
+                      />
+                      {lintOptionWarnings?.[oIdx] && (
+                        <p className="text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                          ⚠️ {lintOptionWarnings[oIdx]}
+                        </p>
+                      )}
+                    </div>
                     <div className="inline-flex shrink-0 overflow-hidden rounded-xl border border-slate-200 text-xs font-bold dark:border-slate-700">
                       <button
                         type="button"
@@ -1114,32 +1142,41 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
           ) : (
             <div className="grid gap-2.5 sm:grid-cols-2">
               {q.options.map((opt, oIdx) => (
-                <div key={oIdx} className="flex items-center gap-2">
-                  <input
-                    type="radio"
-                    name={`correct-${q.tempId}`}
-                    checked={q.correct_index === oIdx}
-                    onChange={() => onUpdateQuestion(qIdx, { correct_index: oIdx })}
-                    title="Đánh dấu là đáp án đúng"
-                    className="h-4 w-4 text-emerald-600"
-                  />
-                  <span className="text-xs font-bold text-slate-500">
-                    {String.fromCharCode(65 + oIdx)}.
-                  </span>
-                  <input
-                    type="text"
-                    value={opt}
-                    onFocus={(e) => {
-                      activeFieldRef.current = { kind: 'option', index: oIdx, el: e.currentTarget };
-                    }}
-                    onChange={(e) => onUpdateOption(qIdx, oIdx, e.target.value)}
-                    placeholder={`Phương án ${String.fromCharCode(65 + oIdx)}`}
-                    className={`min-w-0 flex-1 rounded-xl border px-3 py-1.5 text-xs outline-none ${
-                      q.correct_index === oIdx
-                        ? 'border-emerald-400 bg-emerald-50/40 dark:border-emerald-700 dark:bg-emerald-950/20'
-                        : 'border-slate-300 bg-slate-50 dark:border-slate-700 dark:bg-slate-950'
-                    }`}
-                  />
+                <div key={oIdx} className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="radio"
+                      name={`correct-${q.tempId}`}
+                      checked={q.correct_index === oIdx}
+                      onChange={() => onUpdateQuestion(qIdx, { correct_index: oIdx })}
+                      title="Đánh dấu là đáp án đúng"
+                      className="h-4 w-4 text-emerald-600"
+                    />
+                    <span className="text-xs font-bold text-slate-500">
+                      {String.fromCharCode(65 + oIdx)}.
+                    </span>
+                    <input
+                      type="text"
+                      value={opt}
+                      onFocus={(e) => {
+                        activeFieldRef.current = { kind: 'option', index: oIdx, el: e.currentTarget };
+                      }}
+                      onChange={(e) => onUpdateOption(qIdx, oIdx, e.target.value)}
+                      placeholder={`Phương án ${String.fromCharCode(65 + oIdx)}`}
+                      className={`min-w-0 flex-1 rounded-xl border px-3 py-1.5 text-xs outline-none ${
+                        lintOptionWarnings?.[oIdx]
+                          ? 'border-amber-500 bg-amber-50/70 ring-2 ring-amber-400/50 dark:border-amber-400 dark:bg-amber-950/30 dark:ring-amber-400/40'
+                          : q.correct_index === oIdx
+                            ? 'border-emerald-400 bg-emerald-50/40 dark:border-emerald-700 dark:bg-emerald-950/20'
+                            : 'border-slate-300 bg-slate-50 dark:border-slate-700 dark:bg-slate-950'
+                      }`}
+                    />
+                  </div>
+                  {lintOptionWarnings?.[oIdx] && (
+                    <p className="pl-6 text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                      ⚠️ {lintOptionWarnings[oIdx]}
+                    </p>
+                  )}
                 </div>
               ))}
             </div>

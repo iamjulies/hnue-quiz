@@ -852,7 +852,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
                     Trên iPhone, bấm Chia sẻ → Thêm vào Màn hình chính rồi mở app để bật thông báo.
                   </p>
                 )}
-                {(webPushStatus === 'unsupported' || webPushStatus === 'missing_vapid') && (
+                {webPushStatus === 'missing_vapid' && (
+                  <p className="mt-0.5 text-[11px] text-amber-600 dark:text-amber-400">
+                    Chưa cấu hình VITE_VAPID_PUBLIC_KEY trên bản build này.
+                  </p>
+                )}
+                {webPushStatus === 'unsupported' && (
                   <p className="mt-0.5 text-[11px] text-slate-400">
                     Trình duyệt hiện tại không hỗ trợ Web Push.
                   </p>

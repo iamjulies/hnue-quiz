@@ -457,6 +457,7 @@ export const CreateQuizPage: React.FC = () => {
   const [questionJsonErrors, setQuestionJsonErrors] = useState<Record<string, string>>({});
   const [copiedQuestionJsonId, setCopiedQuestionJsonId] = useState<string | null>(null);
   const [lintIssues, setLintIssues] = useState<QuizLintIssue[] | null>(null);
+  const [inspectIssuesMode, setInspectIssuesMode] = useState(false);
   const [moderationBanner, setModerationBanner] = useState<{
     reason: string;
     issues: ModerationIssue[];
@@ -1363,6 +1364,35 @@ export const CreateQuizPage: React.FC = () => {
     }
     setLintIssues(merged);
   };
+
+  const lintHighlightsByTempId = useMemo(() => {
+    const map = new Map<string, { hasIssue: boolean; optionWarnings: Record<number, string> }>();
+    if (!inspectIssuesMode || !lintIssues || lintIssues.length === 0) return map;
+
+    for (const issue of lintIssues) {
+      if (!issue.tempId || issue.tempId === 'quiz') continue;
+      const entry = map.get(issue.tempId) ?? { hasIssue: true, optionWarnings: {} };
+      entry.hasIssue = true;
+
+      const cleanMsg = issue.message.replace(/^Câu\s+\d+\s*:\s*/i, '');
+      const optMatches = [...issue.message.matchAll(/Phương\s+án\s+([A-F])\b/gi)];
+      for (const m of optMatches) {
+        const idx = m[1].toUpperCase().charCodeAt(0) - 65;
+        if (idx >= 0 && idx < 6 && !entry.optionWarnings[idx]) {
+          entry.optionWarnings[idx] = cleanMsg;
+        }
+      }
+      const tfMatches = [...issue.message.matchAll(/(?:Ý|Mệnh\s+đề)\s+([a-f])\)?/gi)];
+      for (const m of tfMatches) {
+        const idx = m[1].toLowerCase().charCodeAt(0) - 97;
+        if (idx >= 0 && idx < 6 && !entry.optionWarnings[idx]) {
+          entry.optionWarnings[idx] = cleanMsg;
+        }
+      }
+      map.set(issue.tempId, entry);
+    }
+    return map;
+  }, [inspectIssuesMode, lintIssues]);
 
   const questionSummary = useMemo(() => {
     let mcq = 0;
@@ -3221,7 +3251,7 @@ export const CreateQuizPage: React.FC = () => {
                 : 'border-amber-300 bg-amber-50/90 text-amber-950 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200'
             }`}
           >
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 font-extrabold">
                 {lintIssues.length === 0 ? (
                   <>
@@ -3235,14 +3265,45 @@ export const CreateQuizPage: React.FC = () => {
                   </>
                 )}
               </div>
-              <button
-                type="button"
-                onClick={() => setLintIssues(null)}
-                className="rounded-lg p-1 hover:bg-black/5 dark:hover:bg-white/10"
-                aria-label="Đóng kết quả kiểm tra"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
+              <div className="flex items-center gap-1.5">
+                {lintIssues.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = !inspectIssuesMode;
+                      setInspectIssuesMode(next);
+                      if (next) {
+                        setCollapsedIds((prev) => {
+                          const updated = { ...prev };
+                          for (const issue of lintIssues) {
+                            if (issue.tempId) updated[issue.tempId] = false;
+                          }
+                          return updated;
+                        });
+                      }
+                    }}
+                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                      inspectIssuesMode
+                        ? 'border-indigo-500 bg-indigo-600 text-white shadow-xs'
+                        : 'border-amber-300 bg-white/80 text-amber-900 hover:bg-white dark:border-amber-700 dark:bg-slate-900 dark:text-amber-200'
+                    }`}
+                  >
+                    <Eye className="h-3.5 w-3.5" />
+                    {inspectIssuesMode ? 'Đang bật Mode soi lỗi' : 'Mode soi lỗi'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLintIssues(null);
+                    setInspectIssuesMode(false);
+                  }}
+                  className="rounded-lg p-1 hover:bg-black/5 dark:hover:bg-white/10"
+                  aria-label="Đóng kết quả kiểm tra"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
             </div>
             {lintIssues.length > 0 && (
               <ul className="mt-2.5 max-h-48 space-y-1.5 overflow-y-auto">
@@ -3251,10 +3312,14 @@ export const CreateQuizPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => {
-                        document.getElementById(`draft-q-${issue.tempId}`)?.scrollIntoView({
-                          behavior: 'smooth',
-                          block: 'center',
-                        });
+                        setInspectIssuesMode(true);
+                        setCollapsedIds((prev) => ({ ...prev, [issue.tempId]: false }));
+                        setTimeout(() => {
+                          document.getElementById(`draft-q-${issue.tempId}`)?.scrollIntoView({
+                            behavior: 'smooth',
+                            block: 'center',
+                          });
+                        }, 60);
                       }}
                       className="w-full rounded-xl border border-amber-200/80 bg-white/80 px-3 py-1.5 text-left font-medium text-amber-900 transition hover:bg-white dark:border-amber-800/60 dark:bg-slate-900/80 dark:text-amber-200 dark:hover:bg-slate-900"
                     >
@@ -3310,6 +3375,8 @@ export const CreateQuizPage: React.FC = () => {
             singleJsonDraft={questionJsonDrafts[q.tempId] ?? ''}
             singleJsonError={questionJsonErrors[q.tempId]}
             isCopiedSingleJson={copiedQuestionJsonId === q.tempId}
+            isLintFlagged={Boolean(lintHighlightsByTempId.get(q.tempId)?.hasIssue)}
+            lintOptionWarnings={lintHighlightsByTempId.get(q.tempId)?.optionWarnings}
             onSwitchType={switchQuestionType}
             onUpdateQuestion={updateQuestion}
             onUpdateOption={updateOption}
