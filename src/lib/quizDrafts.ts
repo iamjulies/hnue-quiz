@@ -129,9 +129,9 @@ export async function upsertCloudQuizDraft(
   draft: QuizDraft,
 ): Promise<void> {
   const answeredCount = countDraftAnswered(draft);
-  if (answeredCount <= 0) return;
+  if (answeredCount <= 0 || !userId || !draft.quizId) return;
   try {
-    await supabase.from('quiz_drafts').upsert(
+    const { error } = await supabase.from('quiz_drafts').upsert(
       {
         user_id: userId,
         quiz_id: draft.quizId,
@@ -143,6 +143,13 @@ export async function upsertCloudQuizDraft(
       },
       { onConflict: 'user_id,quiz_id' },
     );
+    if (error?.code === '23503') {
+      const fkHint = `${error.message ?? ''} ${error.details ?? ''}`;
+      if (!fkHint.trim() || fkHint.includes('quiz_id')) {
+        // Stale draft referencing a deleted quiz or an ID from an old database
+        clearLocalQuizDraft(draft.quizId);
+      }
+    }
   } catch {
     // ignore transient network errors
   }
@@ -327,22 +334,24 @@ export async function fetchUserQuizDraftSummaries(
     }
   }
 
-  if (userId && draftsToSync.length > 0) {
-    await Promise.allSettled(draftsToSync.map((d) => upsertCloudQuizDraft(userId, d)));
-  }
+  const missingMetaSet = new Set(missingMetaIds);
+  const verifiedExistingIds = new Set<string>();
+  let metaLookupSucceeded = missingMetaIds.length === 0;
 
   if (missingMetaIds.length > 0) {
     try {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from('quizzes')
         .select('id, title, course:courses(name, code)')
         .in('id', missingMetaIds);
-      if (Array.isArray(data)) {
+      if (!error && Array.isArray(data)) {
+        metaLookupSucceeded = true;
         for (const q of data as Array<{
           id: string;
           title: string;
           course?: { name?: string; code?: string } | null;
         }>) {
+          verifiedExistingIds.add(q.id);
           const item = byQuizId.get(q.id);
           if (item) {
             item.title = q.title;
@@ -350,9 +359,27 @@ export async function fetchUserQuizDraftSummaries(
             item.courseCode = q.course?.code || '';
           }
         }
+        // Purge orphan local drafts (deleted quizzes or IDs from previous Supabase project)
+        for (const missingId of missingMetaIds) {
+          if (!verifiedExistingIds.has(missingId)) {
+            clearLocalQuizDraft(missingId);
+            byQuizId.delete(missingId);
+          }
+        }
       }
     } catch {
-      // ignore
+      // ignore transient metadata lookup failure
+    }
+  }
+
+  if (userId && draftsToSync.length > 0) {
+    const validDraftsToSync = draftsToSync.filter((d) => {
+      if (!byQuizId.has(d.quizId)) return false;
+      if (!missingMetaSet.has(d.quizId)) return true;
+      return metaLookupSucceeded && verifiedExistingIds.has(d.quizId);
+    });
+    if (validDraftsToSync.length > 0) {
+      await Promise.allSettled(validDraftsToSync.map((d) => upsertCloudQuizDraft(userId, d)));
     }
   }
 

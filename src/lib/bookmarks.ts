@@ -42,7 +42,24 @@ function isMissingBookmarksTableError(error: { code?: string; message?: string }
 async function syncGuestBookmarksToCloud(userId: string): Promise<void> {
   const guestIds = getGuestBookmarkIds();
   if (guestIds.length === 0) return;
-  const rows = guestIds.map((quizId) => ({
+
+  const { data: existingQuizzes, error: qErr } = await supabase
+    .from('quizzes')
+    .select('id')
+    .in('id', guestIds);
+  if (qErr || !Array.isArray(existingQuizzes)) return;
+
+  const validIds = existingQuizzes.map((q: { id: string }) => q.id);
+  if (validIds.length === 0) {
+    try {
+      localStorage.removeItem(GUEST_BOOKMARKS_KEY);
+    } catch {
+      // ignore storage errors
+    }
+    return;
+  }
+
+  const rows = validIds.map((quizId) => ({
     user_id: userId,
     quiz_id: quizId,
   }));
