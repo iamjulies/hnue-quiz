@@ -25,7 +25,7 @@ import {
 } from '../lib/donations';
 import { getVietnamPeriodBounds } from '../lib/leaderboardRewards';
 import { formatPresenceLabel, usePresence } from '../lib/presence';
-import { supabase } from '../lib/supabase';
+import { queryPublicWithFallback, supabase } from '../lib/supabase';
 import type { Donation, Profile } from '../types/database';
 import { CustomSelect } from './CustomSelect';
 import { DonateModal } from './DonateModal';
@@ -81,14 +81,16 @@ export const DonationsLeaderboardTab: React.FC = () => {
   const loadDonations = useCallback(async () => {
     setLoading(true);
     try {
-      const paidPromise = supabase
-        .from('donations')
-        .select(
-          'id, user_id, donor_name, is_anonymous, amount, package_code, transfer_code, sepay_tx_id, status, source, note, created_at, paid_at, profile:profiles(id, full_name, student_class, faculty, school, avatar_url, equipped_badge_id, last_seen_at, show_active_status)',
-        )
-        .eq('status', 'paid')
-        .order('paid_at', { ascending: false })
-        .limit(150);
+      const paidPromise = queryPublicWithFallback((client) =>
+        client
+          .from('donations')
+          .select(
+            'id, user_id, donor_name, is_anonymous, amount, package_code, transfer_code, sepay_tx_id, status, source, note, created_at, paid_at, profile:profiles(id, full_name, student_class, faculty, school, avatar_url, equipped_badge_id, last_seen_at, show_active_status)',
+          )
+          .eq('status', 'paid')
+          .order('paid_at', { ascending: false })
+          .limit(150),
+      );
 
       const adminTxPromise = isAdmin
         ? supabase

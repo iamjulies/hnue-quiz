@@ -1,4 +1,4 @@
-import { supabase } from './supabase';
+import { queryPublicWithFallback } from './supabase';
 import type { Course } from '../types/database';
 
 export const COURSES_CACHE_KEY = 'courses:all';
@@ -39,11 +39,13 @@ export type CourseMaterialCountsMap = Record<string, CourseMaterialCount>;
 
 /** Fetch all courses ordered by official flag then code. */
 export async function fetchAllCourses(): Promise<Course[]> {
-  const { data, error } = await supabase
-    .from('courses')
-    .select('*')
-    .order('is_official', { ascending: false })
-    .order('code');
+  const { data, error } = await queryPublicWithFallback((client) =>
+    client
+      .from('courses')
+      .select('*')
+      .order('is_official', { ascending: false })
+      .order('code'),
+  );
   if (error) throw error;
   return (data as Course[]) ?? [];
 }
@@ -51,17 +53,21 @@ export async function fetchAllCourses(): Promise<Course[]> {
 /** Counts public quizzes and study notes per course_id. */
 export async function fetchCourseMaterialCounts(): Promise<CourseMaterialCountsMap> {
   const [quizzesRes, notesRes] = await Promise.all([
-    supabase
-      .from('quizzes')
-      .select('course_id')
-      .eq('visibility', 'public')
-      .not('course_id', 'is', null)
-      .limit(1000),
-    supabase
-      .from('study_notes')
-      .select('course_id')
-      .not('course_id', 'is', null)
-      .limit(1000),
+    queryPublicWithFallback((client) =>
+      client
+        .from('quizzes')
+        .select('course_id')
+        .eq('visibility', 'public')
+        .not('course_id', 'is', null)
+        .limit(1000),
+    ),
+    queryPublicWithFallback((client) =>
+      client
+        .from('study_notes')
+        .select('course_id')
+        .not('course_id', 'is', null)
+        .limit(1000),
+    ),
   ]);
 
   if (quizzesRes.error) throw quizzesRes.error;

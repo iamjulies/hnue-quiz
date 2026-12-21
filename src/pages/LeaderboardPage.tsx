@@ -14,7 +14,7 @@ import {
   UserCheck,
   Users,
 } from 'lucide-react';
-import { supabase } from '../lib/supabase';
+import { queryPublicWithFallback, supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 import { formatPresenceLabel, usePresence } from '../lib/presence';
 import { getCached, loadSWR } from '../lib/cache';
@@ -378,39 +378,44 @@ export const LeaderboardPage: React.FC = () => {
       { isActive },
     );
 
-    void supabase
-      .from('donations')
-      .select(
-        'id, user_id, donor_name, is_anonymous, amount, note, created_at, paid_at, profile:profiles(id, full_name, avatar_url, equipped_badge_id, last_seen_at, show_active_status)',
-      )
-      .eq('status', 'paid')
-      .order('paid_at', { ascending: false })
-      .limit(150)
-      .then(({ data }) => {
-        if (active && Array.isArray(data)) {
-          setRecentPaidDonations(data as unknown as Donation[]);
-        }
-      });
+    void queryPublicWithFallback((client) =>
+      client
+        .from('donations')
+        .select(
+          'id, user_id, donor_name, is_anonymous, amount, note, created_at, paid_at, profile:profiles(id, full_name, avatar_url, equipped_badge_id, last_seen_at, show_active_status)',
+        )
+        .eq('status', 'paid')
+        .order('paid_at', { ascending: false })
+        .limit(150),
+    ).then(({ data }) => {
+      if (active && Array.isArray(data)) {
+        setRecentPaidDonations(data as unknown as Donation[]);
+      }
+    });
 
     void loadSWR<LeaderboardPayload>(
       LEADERBOARD_CACHE_KEY,
       async () => {
         const [attemptsRes, quizzesRes] = await Promise.all([
-          supabase
-            .from('attempts')
-            .select(
-              'id, quiz_id, user_id, mode, score, correct_count, total_questions, duration_seconds, completed_at, quiz:quizzes!inner(id, course_id, visibility, author_id)',
-            )
-            .eq('quiz.visibility', 'public')
-            .in('mode', ['exam', 'study'])
-            .limit(2500),
-          supabase
-            .from('quizzes')
-            .select(
-              'id, course_id, author_id, visibility, created_at, questions(question_type)',
-            )
-            .eq('visibility', 'public')
-            .limit(1000),
+          queryPublicWithFallback((client) =>
+            client
+              .from('attempts')
+              .select(
+                'id, quiz_id, user_id, mode, score, correct_count, total_questions, duration_seconds, completed_at, quiz:quizzes!inner(id, course_id, visibility, author_id)',
+              )
+              .eq('quiz.visibility', 'public')
+              .in('mode', ['exam', 'study'])
+              .limit(2500),
+          ),
+          queryPublicWithFallback((client) =>
+            client
+              .from('quizzes')
+              .select(
+                'id, course_id, author_id, visibility, created_at, questions(question_type)',
+              )
+              .eq('visibility', 'public')
+              .limit(1000),
+          ),
         ]);
 
         if (attemptsRes.error) throw attemptsRes.error;
@@ -432,12 +437,14 @@ export const LeaderboardPage: React.FC = () => {
 
         let profileMap = new Map<string, Profile>();
         if (uniqueProfileIds.length > 0) {
-          const { data: profilesData } = await supabase
-            .from('profiles')
-            .select(
-              'id, full_name, student_class, faculty, school, avatar_url, equipped_badge_id, last_seen_at, show_active_status',
-            )
-            .in('id', uniqueProfileIds);
+          const { data: profilesData } = await queryPublicWithFallback((client) =>
+            client
+              .from('profiles')
+              .select(
+                'id, full_name, student_class, faculty, school, avatar_url, equipped_badge_id, last_seen_at, show_active_status',
+              )
+              .in('id', uniqueProfileIds),
+          );
           if (profilesData) {
             profileMap = new Map((profilesData as Profile[]).map((p) => [p.id, p]));
           }

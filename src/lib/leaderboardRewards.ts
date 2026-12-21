@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getCached, loadSWR } from './cache';
 import { getQuestionMaxWeight } from './scoring';
-import { supabase } from './supabase';
+import { queryPublicWithFallback } from './supabase';
 import type { Profile, QuestionType } from '../types/database';
 
 export type RankFrameKind = 'gold' | 'silver' | 'bronze';
@@ -364,20 +364,24 @@ export async function fetchLeaderboardRewardsSnapshot(
       const earliestIso = new Date(Math.min(prevWeekStartMs, prevMonthStartMs)).toISOString();
 
       const [attemptsRes, quizzesRes] = await Promise.all([
-        supabase
-          .from('attempts')
-          .select(
-            'quiz_id, user_id, mode, score, correct_count, total_questions, duration_seconds, completed_at, quiz:quizzes!inner(id, course_id, visibility)',
-          )
-          .eq('quiz.visibility', 'public')
-          .in('mode', ['exam', 'study'])
-          .gte('completed_at', earliestIso)
-          .limit(3000),
-        supabase
-          .from('quizzes')
-          .select('id, questions(question_type)')
-          .eq('visibility', 'public')
-          .limit(1000),
+        queryPublicWithFallback((client) =>
+          client
+            .from('attempts')
+            .select(
+              'quiz_id, user_id, mode, score, correct_count, total_questions, duration_seconds, completed_at, quiz:quizzes!inner(id, course_id, visibility)',
+            )
+            .eq('quiz.visibility', 'public')
+            .in('mode', ['exam', 'study'])
+            .gte('completed_at', earliestIso)
+            .limit(3000),
+        ),
+        queryPublicWithFallback((client) =>
+          client
+            .from('quizzes')
+            .select('id, questions(question_type)')
+            .eq('visibility', 'public')
+            .limit(1000),
+        ),
       ]);
 
       if (attemptsRes.error) throw attemptsRes.error;

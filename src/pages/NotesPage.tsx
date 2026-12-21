@@ -29,7 +29,7 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import { supabase } from '../lib/supabase';
+import { queryPublicWithFallback, supabase } from '../lib/supabase';
 import { DEFAULT_ADMIN_EDIT_NOTE, isAdminEmail, sendAdminEditNotification } from '../lib/admin';
 import { SearchableCombobox } from '../components/SearchableCombobox';
 import { useAuth } from '../lib/auth';
@@ -282,13 +282,15 @@ export const NotesPage: React.FC = () => {
     void loadSWR<StudyNote[]>(
       NOTES_CACHE_KEY,
       async () => {
-        const { data, error } = await supabase
-          .from('study_notes')
-          .select(
-            'id, title, summary, course_id, language, is_official, author_id, created_at, updated_at, course:courses(*), author:profiles(id, full_name, student_class, school)',
-          )
-          .order('is_official', { ascending: false })
-          .order('created_at', { ascending: false });
+        const { data, error } = await queryPublicWithFallback((client) =>
+          client
+            .from('study_notes')
+            .select(
+              'id, title, summary, course_id, language, is_official, author_id, created_at, updated_at, course:courses(*), author:profiles(id, full_name, student_class, school)',
+            )
+            .order('is_official', { ascending: false })
+            .order('created_at', { ascending: false }),
+        );
         if (error) throw error;
         return ((data as unknown as Array<Omit<StudyNote, 'content'>>) ?? []).map((row) => ({
           ...row,
@@ -331,30 +333,55 @@ export const NotesPage: React.FC = () => {
     };
   }, [targetNoteId]);
 
-  const ensureNoteContent = async (note: StudyNote): Promise<StudyNote> => {
-    if (note.content) {
-      noteContentCacheRef.current.set(note.id, note.content);
-      return note;
+  const ensureNoteContent = async (
+    note: StudyNote,
+    options?: { forceDirect?: boolean },
+  ): Promise<StudyNote> => {
+    if (!options?.forceDirect) {
+      if (note.content) {
+        noteContentCacheRef.current.set(note.id, note.content);
+        return note;
+      }
+      const cached = noteContentCacheRef.current.get(note.id);
+      if (cached) {
+        return { ...note, content: cached };
+      }
     }
-    const cached = noteContentCacheRef.current.get(note.id);
-    if (cached) {
-      return { ...note, content: cached };
-    }
-    const { data, error } = await supabase
-      .from('study_notes')
-      .select('id, content')
-      .eq('id', note.id)
-      .maybeSingle();
+    const { data, error } = options?.forceDirect
+      ? await supabase
+          .from('study_notes')
+          .select('id, title, summary, content, course_id, language, author_id')
+          .eq('id', note.id)
+          .maybeSingle()
+      : await queryPublicWithFallback((client) =>
+          client
+            .from('study_notes')
+            .select('id, content')
+            .eq('id', note.id)
+            .maybeSingle(),
+        );
     if (error || !data) return note;
-    const loadedContent = (data as { id: string; content?: string | null }).content || '';
+    const row = data as Partial<StudyNote>;
+    const loadedContent = row.content || '';
     noteContentCacheRef.current.set(note.id, loadedContent);
+    const hydratedNote: StudyNote = options?.forceDirect
+      ? {
+          ...note,
+          title: row.title ?? note.title,
+          summary: row.summary ?? note.summary,
+          content: loadedContent,
+          course_id: row.course_id ?? note.course_id,
+          language: row.language ?? note.language,
+          author_id: row.author_id !== undefined ? row.author_id : note.author_id,
+        }
+      : { ...note, content: loadedContent };
     setNotes((prev) =>
-      prev.map((n) => (n.id === note.id ? { ...n, content: loadedContent } : n)),
+      prev.map((n) => (n.id === note.id ? hydratedNote : n)),
     );
     setActiveNote((prev) =>
-      prev?.id === note.id ? { ...prev, content: loadedContent } : prev,
+      prev?.id === note.id ? hydratedNote : prev,
     );
-    return { ...note, content: loadedContent };
+    return hydratedNote;
   };
 
   useEffect(() => {
@@ -374,24 +401,25 @@ export const NotesPage: React.FC = () => {
 
     let active = true;
     setLoadingNoteContent(true);
-    void supabase
-      .from('study_notes')
-      .select('id, content')
-      .eq('id', activeNote.id)
-      .maybeSingle()
-      .then(({ data, error }) => {
-        if (!active) return;
-        setLoadingNoteContent(false);
-        if (error || !data) return;
-        const loadedContent = (data as { id: string; content?: string | null }).content || '';
-        noteContentCacheRef.current.set(activeNote.id, loadedContent);
-        setNotes((prev) =>
-          prev.map((n) => (n.id === activeNote.id ? { ...n, content: loadedContent } : n)),
-        );
-        setActiveNote((prev) =>
-          prev?.id === activeNote.id ? { ...prev, content: loadedContent } : prev,
-        );
-      });
+    void queryPublicWithFallback((client) =>
+      client
+        .from('study_notes')
+        .select('id, content')
+        .eq('id', activeNote.id)
+        .maybeSingle(),
+    ).then(({ data, error }) => {
+      if (!active) return;
+      setLoadingNoteContent(false);
+      if (error || !data) return;
+      const loadedContent = (data as { id: string; content?: string | null }).content || '';
+      noteContentCacheRef.current.set(activeNote.id, loadedContent);
+      setNotes((prev) =>
+        prev.map((n) => (n.id === activeNote.id ? { ...n, content: loadedContent } : n)),
+      );
+      setActiveNote((prev) =>
+        prev?.id === activeNote.id ? { ...prev, content: loadedContent } : prev,
+      );
+    });
 
     return () => {
       active = false;
@@ -997,7 +1025,7 @@ export const NotesPage: React.FC = () => {
   };
 
   const handleStartEditNote = async (note: StudyNote) => {
-    const hydrated = await ensureNoteContent(note);
+    const hydrated = await ensureNoteContent(note, { forceDirect: true });
     setEditingNoteId(hydrated.id);
     setEditingNoteAuthorId(hydrated.author_id ?? null);
     setAdminEditNote('');
@@ -1134,6 +1162,7 @@ export const NotesPage: React.FC = () => {
             editNote: adminEditNote,
           });
         }
+        noteContentCacheRef.current.set(updated.id, updated.content);
         setNotes((prev) => prev.map((n) => (n.id === updated.id ? updated : n)));
         setActiveNote(updated);
         invalidateCache('notes:');
@@ -1164,6 +1193,7 @@ export const NotesPage: React.FC = () => {
     setSaving(false);
     if (!error && data) {
       const created = data as StudyNote;
+      noteContentCacheRef.current.set(created.id, created.content);
       setNotes((prev) => [created, ...prev]);
       setActiveNote(created);
       invalidateCache('notes:');

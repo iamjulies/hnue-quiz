@@ -23,7 +23,7 @@ import {
   Wand2,
   Waves,
 } from 'lucide-react';
-import { supabase } from '../lib/supabase';
+import { queryPublicWithFallback } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 import { useTheme } from '../lib/theme';
 import { getCached, loadSWR } from '../lib/cache';
@@ -264,16 +264,18 @@ export const HomePage: React.FC = () => {
     void loadSWR<QuizCardItem[]>(
       HOME_QUIZZES_CACHE_KEY,
       async () => {
-        const { data, error } = await supabase
-          .from('quizzes')
-          .select(
-            '*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class), questions(question_type), attempts(count)',
-          )
-          .eq('visibility', 'public')
-          .eq('is_archived', false)
-          .order('is_official', { ascending: false })
-          .order('created_at', { ascending: false })
-          .limit(40);
+        const { data, error } = await queryPublicWithFallback((client) =>
+          client
+            .from('quizzes')
+            .select(
+              '*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class), questions(question_type), attempts(count)',
+            )
+            .eq('visibility', 'public')
+            .eq('is_archived', false)
+            .order('is_official', { ascending: false })
+            .order('created_at', { ascending: false })
+            .limit(40),
+        );
 
         if (error) throw error;
         const rawQuizzes =
@@ -286,10 +288,12 @@ export const HomePage: React.FC = () => {
         const quizIds = rawQuizzes.map((q) => q.id);
         let ratingMap = new Map<string, { avg: number; count: number }>();
         if (quizIds.length > 0) {
-          const { data: rData } = await supabase
-            .from('quiz_ratings')
-            .select('quiz_id, rating')
-            .in('quiz_id', quizIds);
+          const { data: rData } = await queryPublicWithFallback((client) =>
+            client
+              .from('quiz_ratings')
+              .select('quiz_id, rating')
+              .in('quiz_id', quizIds),
+          );
           if (rData) {
             ratingMap = aggregateRatingsByQuiz(
               rData as Array<{ quiz_id: string; rating: number }>,

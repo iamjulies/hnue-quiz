@@ -15,7 +15,7 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-react';
-import { supabase } from '../lib/supabase';
+import { queryPublicWithFallback, supabase } from '../lib/supabase';
 import { DEFAULT_ADMIN_EDIT_NOTE, isAdminEmail, sendAdminEditNotification } from '../lib/admin';
 import { CustomSelect } from '../components/CustomSelect';
 import { SearchableCombobox } from '../components/SearchableCombobox';
@@ -195,30 +195,58 @@ export const CoursesPage: React.FC = () => {
     void loadSWR<CoursesQuizzesCachePayload>(
       quizzesCacheKey,
       async () => {
-        const [qRes, rRes, fRes] = await Promise.all([
-          supabase
-            .from('quizzes')
-            .select(
-              '*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class), questions(question_type), attempts(count)',
-            )
-            .order('is_official', { ascending: false })
-            .order('created_at', { ascending: false })
-            .limit(300),
-          supabase.from('quiz_ratings').select('quiz_id, rating').limit(2000),
+        const [publicRes, myRes, rRes, fRes] = await Promise.all([
+          queryPublicWithFallback((client) =>
+            client
+              .from('quizzes')
+              .select(
+                '*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class), questions(question_type), attempts(count)',
+              )
+              .eq('visibility', 'public')
+              .order('is_official', { ascending: false })
+              .order('created_at', { ascending: false })
+              .limit(300),
+          ),
+          user
+            ? supabase
+                .from('quizzes')
+                .select(
+                  '*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class), questions(question_type), attempts(count)',
+                )
+                .eq('author_id', user.id)
+                .order('created_at', { ascending: false })
+                .limit(100)
+            : Promise.resolve({ data: null, error: null }),
+          queryPublicWithFallback((client) =>
+            client.from('quiz_ratings').select('quiz_id, rating').limit(2000),
+          ),
           user
             ? supabase.from('user_follows').select('following_id').eq('follower_id', user.id)
             : Promise.resolve({ data: null }),
         ]);
 
-        if (qRes.error) throw qRes.error;
+        if (publicRes.error) throw publicRes.error;
         const ratingMap = rRes.data
           ? aggregateRatingsByQuiz(rRes.data as Array<{ quiz_id: string; rating: number }>)
           : new Map();
-        const mapped: CourseQuizItem[] = (
-          (qRes.data as Array<
-            Quiz & { questions?: RawQuizQuestionMeta[]; attempts?: Array<{ count: number }> }
-          >) ?? []
-        ).map((q) => {
+        type RawCoursesQuizRow = Quiz & {
+          questions?: RawQuizQuestionMeta[];
+          attempts?: Array<{ count: number }>;
+        };
+        const mergedMap = new Map<string, RawCoursesQuizRow>();
+        for (const row of (publicRes.data as RawCoursesQuizRow[]) ?? []) {
+          mergedMap.set(row.id, row);
+        }
+        for (const row of (myRes.data as RawCoursesQuizRow[] | null) ?? []) {
+          mergedMap.set(row.id, row);
+        }
+        const mergedRows = Array.from(mergedMap.values()).sort((a, b) => {
+          if (Boolean(a.is_official) !== Boolean(b.is_official)) {
+            return a.is_official ? -1 : 1;
+          }
+          return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+        });
+        const mapped: CourseQuizItem[] = mergedRows.map((q) => {
           const r = ratingMap.get(q.id);
           const qRows = Array.isArray(q.questions) ? q.questions : [];
           let totalWeight = 0;

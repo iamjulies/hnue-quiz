@@ -14,7 +14,8 @@ import {
   Trophy,
   X,
 } from 'lucide-react';
-import { supabase } from '../lib/supabase';
+import { queryPublicWithFallback, supabase } from '../lib/supabase';
+import { isAdminEmail } from '../lib/admin';
 import { useAuth } from '../lib/auth';
 import { usePageMeta } from '../lib/pageMeta';
 import {
@@ -138,24 +139,35 @@ function pickTopUniqueLeaderboard(
     .slice(0, limit);
 }
 
-async function fetchQuizLeaderboardRaw(quizId: string): Promise<Attempt[]> {
-  const { data } = await supabase
-    .from('attempts')
-    .select('id, quiz_id, user_id, mode, score, correct_count, total_questions, duration_seconds, completed_at, profile:profiles(id, full_name, student_class, faculty, school, avatar_url, equipped_badge_id, last_seen_at, show_active_status)')
-    .eq('quiz_id', quizId)
-    .in('mode', ['exam', 'study'])
-    .order('score', { ascending: false })
-    .order('duration_seconds', { ascending: true })
-    .order('completed_at', { ascending: false })
-    .limit(100);
+async function fetchQuizLeaderboardRaw(
+  quizId: string,
+  usePublicCache = false,
+): Promise<Attempt[]> {
+  const run = (client: typeof supabase) =>
+    client
+      .from('attempts')
+      .select(
+        'id, quiz_id, user_id, mode, score, correct_count, total_questions, duration_seconds, completed_at, profile:profiles(id, full_name, student_class, faculty, school, avatar_url, equipped_badge_id, last_seen_at, show_active_status)',
+      )
+      .eq('quiz_id', quizId)
+      .in('mode', ['exam', 'study'])
+      .order('score', { ascending: false })
+      .order('duration_seconds', { ascending: true })
+      .order('completed_at', { ascending: false })
+      .limit(100);
+
+  const { data } = usePublicCache
+    ? await queryPublicWithFallback(run)
+    : await run(supabase);
   return (data as unknown as Attempt[]) || [];
 }
 
 async function fetchQuizLeaderboard(
   quizId: string,
   minTotalQuestions = 0,
+  usePublicCache = false,
 ): Promise<Attempt[]> {
-  const rows = await fetchQuizLeaderboardRaw(quizId);
+  const rows = await fetchQuizLeaderboardRaw(quizId, usePublicCache);
   return pickTopUniqueLeaderboard(rows, 15, minTotalQuestions);
 }
 
@@ -414,19 +426,51 @@ export const QuizPage: React.FC = () => {
 
     async function load() {
       setLoading(true);
-      const [qRes, qsRes, lbRawRows, ratingsRes, myAttRes] = await Promise.all([
-        supabase
-          .from('quizzes')
-          .select('*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class, faculty, school, avatar_url, last_seen_at, show_active_status)')
-          .eq('id', currentQuizId)
-          .maybeSingle(),
-        supabase.from('questions').select('*').eq('quiz_id', currentQuizId).order('order_index'),
-        fetchQuizLeaderboardRaw(currentQuizId),
-        supabase
+      // Always read quiz metadata directly so private/unlisted/recently-edited checks stay accurate
+      const qRes = await supabase
+        .from('quizzes')
+        .select('*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class, faculty, school, avatar_url, last_seen_at, show_active_status)')
+        .eq('id', currentQuizId)
+        .maybeSingle();
+
+      if (!active) return;
+      const loadedQuiz = (qRes.data as Quiz) || null;
+      setQuiz(loadedQuiz);
+
+      if (!loadedQuiz) {
+        setRawQuestions([]);
+        setLeaderboard([]);
+        setRatings([]);
+        setHasUserAttempted(false);
+        setLoading(false);
+        return;
+      }
+
+      const isRecentlyUpdated =
+        Boolean(loadedQuiz.updated_at) &&
+        Date.now() - new Date(loadedQuiz.updated_at).getTime() < 5 * 60 * 1000;
+      const usePublicCache =
+        loadedQuiz.visibility === 'public' &&
+        (!user || (user.id !== loadedQuiz.author_id && !isAdminEmail(user.email))) &&
+        !isRecentlyUpdated;
+
+      const runQuestions = (client: typeof supabase) =>
+        client
+          .from('questions')
+          .select('*')
+          .eq('quiz_id', currentQuizId)
+          .order('order_index');
+      const runRatings = (client: typeof supabase) =>
+        client
           .from('quiz_ratings')
           .select('*, profile:profiles(id, full_name, student_class, avatar_url, last_seen_at, show_active_status)')
-          .eq('quiz_id', quizId)
-          .order('updated_at', { ascending: false }),
+          .eq('quiz_id', currentQuizId)
+          .order('updated_at', { ascending: false });
+
+      const [qsRes, lbRawRows, ratingsRes, myAttRes] = await Promise.all([
+        usePublicCache ? queryPublicWithFallback(runQuestions) : runQuestions(supabase),
+        fetchQuizLeaderboardRaw(currentQuizId, usePublicCache),
+        usePublicCache ? queryPublicWithFallback(runRatings) : runRatings(supabase),
         user
           ? supabase
               .from('attempts')
@@ -437,7 +481,6 @@ export const QuizPage: React.FC = () => {
       ]);
 
       if (!active) return;
-      setQuiz((qRes.data as Quiz) || null);
       const qs = (qsRes.data as Question[]) || [];
       setRawQuestions(qs);
       setLeaderboard(pickTopUniqueLeaderboard(lbRawRows, 15, qs.length));
@@ -458,16 +501,16 @@ export const QuizPage: React.FC = () => {
         }
       }
 
-      if (user && qs.length > 0 && qRes.data?.id) {
+      if (user && qs.length > 0 && loadedQuiz.id) {
         const qIds = qs.map((q) => q.id);
         try {
-          const wrongSet = await fetchQuizWrongQuestionIds(user.id, qRes.data.id);
+          const wrongSet = await fetchQuizWrongQuestionIds(user.id, loadedQuiz.id);
           if (active) setWrongQuestionIds(wrongSet);
         } catch {
           if (active) setWrongQuestionIds(new Set());
         }
 
-        if (qRes.data?.author_id === user.id) {
+        if (loadedQuiz.author_id === user.id) {
           const { count } = await supabase
             .from('question_reports')
             .select('*', { count: 'exact', head: true })
@@ -475,8 +518,8 @@ export const QuizPage: React.FC = () => {
             .eq('status', 'open');
           if (active) setOpenReportsCount(count || 0);
         }
-      } else if (!user && qRes.data?.id && qs.length > 0) {
-        if (active) setWrongQuestionIds(getGuestWrongQuestionIds(qRes.data.id));
+      } else if (!user && loadedQuiz.id && qs.length > 0) {
+        if (active) setWrongQuestionIds(getGuestWrongQuestionIds(loadedQuiz.id));
       }
 
       setLoading(false);
