@@ -15,13 +15,17 @@ import {
   Loader2,
   PanelLeftClose,
   PanelLeftOpen,
+  Pause,
   Pencil,
+  Play,
   Plus,
   Printer,
   Search,
   ShieldCheck,
   Sparkles,
+  Square,
   Trash2,
+  Volume2,
   X,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
@@ -42,6 +46,12 @@ import {
   filterVisibleCourses,
 } from '../lib/courses';
 import { getCourseColor } from '../lib/courseColors';
+import {
+  isSpeechSynthesisSupported,
+  markdownToSpeakableText,
+  pickBestVoice,
+  splitSpeechChunks,
+} from '../lib/speech';
 import { normalizeVietnamese } from '../lib/vietnamese';
 import { printWithKatexReady, sanitizeFileTitle } from '../lib/print';
 import { usePageMeta } from '../lib/pageMeta';
@@ -328,6 +338,103 @@ export const NotesPage: React.FC = () => {
     if (!activeNote) return -1;
     return filteredNotes.findIndex((n) => n.id === activeNote.id);
   }, [filteredNotes, activeNote]);
+
+  // Web Speech API (Text-to-Speech) state for reading notes aloud
+  const speechSupported = useMemo(() => isSpeechSynthesisSupported(), []);
+  const [speechStatus, setSpeechStatus] = useState<'idle' | 'playing' | 'paused'>('idle');
+  const [speechRate, setSpeechRate] = useState<number>(1.0);
+  const [speechChunkIndex, setSpeechChunkIndex] = useState<number>(0);
+  const speechSessionRef = useRef<number>(0);
+
+  const speechChunks = useMemo(() => {
+    if (!activeNote?.content) return [];
+    const lang = activeNote.language === 'en' ? 'en' : 'vi';
+    const bodyText = markdownToSpeakableText(activeNote.content, lang);
+    const fullText = activeNote.title ? `${activeNote.title}. ${bodyText}` : bodyText;
+    return splitSpeechChunks(fullText, 220);
+  }, [activeNote?.content, activeNote?.language, activeNote?.title]);
+
+  const stopSpeechPlayback = () => {
+    speechSessionRef.current += 1;
+    if (isSpeechSynthesisSupported()) {
+      window.speechSynthesis.cancel();
+    }
+    setSpeechStatus('idle');
+    setSpeechChunkIndex(0);
+  };
+
+  useEffect(() => {
+    stopSpeechPlayback();
+    return () => {
+      speechSessionRef.current += 1;
+      if (isSpeechSynthesisSupported()) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, [activeNote?.id]);
+
+  const speakChunkAt = (index: number, rateOverride?: number) => {
+    if (!isSpeechSynthesisSupported()) return;
+    window.speechSynthesis.cancel();
+    const sessionId = ++speechSessionRef.current;
+
+    if (index < 0 || index >= speechChunks.length) {
+      setSpeechStatus('idle');
+      setSpeechChunkIndex(0);
+      return;
+    }
+
+    const langCode = activeNote?.language === 'en' ? 'en' : 'vi';
+    const utter = new SpeechSynthesisUtterance(speechChunks[index]);
+    utter.lang = langCode === 'en' ? 'en-US' : 'vi-VN';
+    utter.rate = rateOverride ?? speechRate;
+    const voices = window.speechSynthesis.getVoices();
+    const bestVoice = pickBestVoice(voices, langCode);
+    if (bestVoice) utter.voice = bestVoice;
+
+    utter.onend = () => {
+      if (speechSessionRef.current !== sessionId) return;
+      const nextIdx = index + 1;
+      if (nextIdx < speechChunks.length) {
+        speakChunkAt(nextIdx, rateOverride);
+      } else {
+        setSpeechStatus('idle');
+        setSpeechChunkIndex(0);
+      }
+    };
+
+    utter.onerror = () => {
+      if (speechSessionRef.current !== sessionId) return;
+      setSpeechStatus('idle');
+    };
+
+    setSpeechChunkIndex(index);
+    setSpeechStatus('playing');
+    window.speechSynthesis.speak(utter);
+  };
+
+  const handleToggleSpeechPlay = () => {
+    if (!speechSupported || speechChunks.length === 0) return;
+    if (speechStatus === 'idle') {
+      speakChunkAt(0);
+    } else if (speechStatus === 'playing') {
+      window.speechSynthesis.pause();
+      setSpeechStatus('paused');
+    } else {
+      window.speechSynthesis.resume();
+      setSpeechStatus('playing');
+    }
+  };
+
+  const handleCycleSpeechRate = () => {
+    const rates = [0.8, 1.0, 1.25, 1.5];
+    const currentIdx = rates.indexOf(speechRate);
+    const nextRate = rates[(currentIdx + 1) % rates.length];
+    setSpeechRate(nextRate);
+    if (speechStatus === 'playing') {
+      speakChunkAt(speechChunkIndex, nextRate);
+    }
+  };
 
   const prevNote = activeNoteIndex > 0 ? filteredNotes[activeNoteIndex - 1] : null;
   const nextNote =
@@ -1166,6 +1273,63 @@ export const NotesPage: React.FC = () => {
                     )}
                     {copiedMarkdown ? 'Đã chép MD' : 'Chép MD'}
                   </button>
+
+                  {speechSupported && speechChunks.length > 0 && (
+                    <div className="inline-flex items-center overflow-hidden rounded-xl border border-indigo-200 bg-indigo-50/80 dark:border-indigo-800/70 dark:bg-indigo-950/50">
+                      <button
+                        type="button"
+                        onClick={handleToggleSpeechPlay}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-indigo-700 transition hover:bg-indigo-100 dark:text-indigo-200 dark:hover:bg-indigo-900/60"
+                        title={
+                          speechStatus === 'playing'
+                            ? 'Tạm dừng đọc'
+                            : speechStatus === 'paused'
+                              ? 'Tiếp tục đọc'
+                              : 'Đọc thành tiếng bài lý thuyết'
+                        }
+                      >
+                        {speechStatus === 'playing' ? (
+                          <>
+                            <Pause className="h-3.5 w-3.5" /> Tạm dừng
+                          </>
+                        ) : speechStatus === 'paused' ? (
+                          <>
+                            <Play className="h-3.5 w-3.5" /> Tiếp tục
+                          </>
+                        ) : (
+                          <>
+                            <Volume2 className="h-3.5 w-3.5" /> Nghe bài
+                          </>
+                        )}
+                      </button>
+
+                      {speechStatus !== 'idle' && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={stopSpeechPlayback}
+                            className="border-l border-indigo-200 px-2.5 py-2 text-xs font-bold text-rose-600 transition hover:bg-rose-50 dark:border-indigo-800/70 dark:text-rose-300 dark:hover:bg-rose-950/50"
+                            title="Dừng đọc"
+                            aria-label="Dừng đọc"
+                          >
+                            <Square className="h-3.5 w-3.5 fill-current" />
+                          </button>
+                          <span className="border-l border-indigo-200 px-2.5 py-2 text-[11px] font-semibold text-indigo-700 dark:border-indigo-800/70 dark:text-indigo-300">
+                            Đoạn {speechChunkIndex + 1}/{speechChunks.length}
+                          </span>
+                        </>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={handleCycleSpeechRate}
+                        className="border-l border-indigo-200 px-2.5 py-2 text-[11px] font-extrabold text-indigo-700 transition hover:bg-indigo-100 dark:border-indigo-800/70 dark:text-indigo-200 dark:hover:bg-indigo-900/60"
+                        title="Đổi tốc độ đọc"
+                      >
+                        {speechRate === 1 ? '1.0×' : `${speechRate}×`}
+                      </button>
+                    </div>
+                  )}
 
                   <button
                     type="button"
