@@ -20,6 +20,7 @@ import {
   Play,
   Plus,
   Printer,
+  RotateCcw,
   Search,
   ShieldCheck,
   Sparkles,
@@ -47,6 +48,7 @@ import {
 } from '../lib/courses';
 import { getCourseColor } from '../lib/courseColors';
 import {
+  clearNoteAudioProgress,
   extractGeminiVoiceName,
   fetchGeminiTtsAudioUrl,
   formatVoiceDisplayName,
@@ -55,8 +57,10 @@ import {
   isGeminiVoiceId,
   isHighQualityBrowserVoice,
   isSpeechSynthesisSupported,
+  loadNoteAudioProgress,
   markdownToSpeakableText,
   pickBestVoice,
+  saveNoteAudioProgress,
   splitSpeechChunks,
 } from '../lib/speech';
 import { normalizeVietnamese } from '../lib/vietnamese';
@@ -443,7 +447,7 @@ export const NotesPage: React.FC = () => {
     return splitSpeechChunks(fullText, usingGeminiTts ? 500 : 220);
   }, [activeNote?.content, activeNote?.language, activeNote?.title, usingGeminiTts]);
 
-  const stopSpeechPlayback = () => {
+  const stopSpeechPlayback = (resetIndex = false) => {
     speechSessionRef.current += 1;
     geminiAbortRef.current?.abort();
     geminiAbortRef.current = null;
@@ -461,12 +465,19 @@ export const NotesPage: React.FC = () => {
     }
     setSpeechLoading(false);
     setSpeechStatus('idle');
-    setSpeechChunkIndex(0);
+    if (resetIndex) {
+      setSpeechChunkIndex(0);
+    }
   };
 
   useEffect(() => {
-    stopSpeechPlayback();
+    stopSpeechPlayback(false);
     setSpeechError('');
+    if (activeNote?.id && speechChunks.length > 1) {
+      setSpeechChunkIndex(loadNoteAudioProgress(activeNote.id, speechChunks.length));
+    } else {
+      setSpeechChunkIndex(0);
+    }
     for (const blobUrl of geminiCacheRef.current.values()) {
       URL.revokeObjectURL(blobUrl);
     }
@@ -549,7 +560,12 @@ export const NotesPage: React.FC = () => {
       setSpeechLoading(false);
       setSpeechStatus('idle');
       setSpeechChunkIndex(0);
+      if (activeNote?.id) clearNoteAudioProgress(activeNote.id);
       return;
+    }
+
+    if (activeNote?.id && speechChunks.length > 1) {
+      saveNoteAudioProgress(activeNote.id, index, speechChunks.length);
     }
 
     if (useGemini) {
@@ -585,6 +601,7 @@ export const NotesPage: React.FC = () => {
             } else {
               setSpeechStatus('idle');
               setSpeechChunkIndex(0);
+              if (activeNote?.id) clearNoteAudioProgress(activeNote.id);
             }
           };
 
@@ -641,6 +658,7 @@ export const NotesPage: React.FC = () => {
       } else {
         setSpeechStatus('idle');
         setSpeechChunkIndex(0);
+        if (activeNote?.id) clearNoteAudioProgress(activeNote.id);
       }
     };
 
@@ -669,7 +687,11 @@ export const NotesPage: React.FC = () => {
   const handleToggleSpeechPlay = () => {
     if ((!speechSupported && !personalKeyPresent) || speechChunks.length === 0) return;
     if (speechStatus === 'idle') {
-      if (!speechLoading) speakChunkAt(0);
+      if (!speechLoading) {
+        const startIdx =
+          speechChunkIndex > 0 && speechChunkIndex < speechChunks.length ? speechChunkIndex : 0;
+        speakChunkAt(startIdx);
+      }
     } else if (speechStatus === 'playing') {
       if (usingGeminiTts && geminiAudioRef.current) {
         geminiAudioRef.current.pause();
@@ -685,6 +707,12 @@ export const NotesPage: React.FC = () => {
       }
       setSpeechStatus('playing');
     }
+  };
+
+  const handleRestartSpeech = () => {
+    if ((!speechSupported && !personalKeyPresent) || speechChunks.length === 0) return;
+    if (activeNote?.id) clearNoteAudioProgress(activeNote.id);
+    speakChunkAt(0);
   };
 
   const handleCycleSpeechRate = () => {
@@ -1567,6 +1595,11 @@ export const NotesPage: React.FC = () => {
                             <>
                               <Play className="h-3.5 w-3.5" /> Tiếp tục
                             </>
+                          ) : speechChunkIndex > 0 && speechChunkIndex < speechChunks.length ? (
+                            <>
+                              <Play className="h-3.5 w-3.5" /> Nghe tiếp (Đoạn {speechChunkIndex + 1}/
+                              {speechChunks.length})
+                            </>
                           ) : (
                             <>
                               <Volume2 className="h-3.5 w-3.5" /> Nghe bài
@@ -1574,11 +1607,23 @@ export const NotesPage: React.FC = () => {
                           )}
                         </button>
 
+                        {speechChunkIndex > 0 && (
+                          <button
+                            type="button"
+                            onClick={handleRestartSpeech}
+                            className="inline-flex items-center gap-1 border-l border-indigo-200 px-2.5 py-2 text-[11px] font-bold text-indigo-700 transition hover:bg-indigo-100 dark:border-indigo-800/70 dark:text-indigo-200 dark:hover:bg-indigo-900/60"
+                            title="Nghe lại từ đoạn 1"
+                          >
+                            <RotateCcw className="h-3 w-3" />
+                            <span>Từ đầu</span>
+                          </button>
+                        )}
+
                         {(speechStatus !== 'idle' || speechLoading) && (
                           <>
                             <button
                               type="button"
-                              onClick={stopSpeechPlayback}
+                              onClick={() => stopSpeechPlayback(false)}
                               className="border-l border-indigo-200 px-2.5 py-2 text-xs font-bold text-rose-600 transition hover:bg-rose-50 dark:border-indigo-800/70 dark:text-rose-300 dark:hover:bg-rose-950/50"
                               title="Dừng đọc"
                               aria-label="Dừng đọc"

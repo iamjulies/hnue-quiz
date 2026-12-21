@@ -374,3 +374,72 @@ export async function fetchGeminiTtsAudioUrl(params: {
   const sampleRate = rateMatch ? Number(rateMatch[1]) || 24000 : 24000;
   return pcmToWavBlobUrl(bytes, sampleRate, 1);
 }
+
+const NOTE_AUDIO_PROGRESS_KEY = 'hnue-note-audio-progress';
+const MAX_SAVED_AUDIO_PROGRESS = 50;
+
+export interface NoteAudioProgress {
+  chunkIndex: number;
+  totalChunks: number;
+  updatedAt: number;
+}
+
+function readAudioProgressMap(): Record<string, NoteAudioProgress> {
+  try {
+    const raw = localStorage.getItem(NOTE_AUDIO_PROGRESS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, NoteAudioProgress>;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeAudioProgressMap(map: Record<string, NoteAudioProgress>): void {
+  try {
+    const entries = Object.entries(map)
+      .sort((a, b) => (b[1]?.updatedAt ?? 0) - (a[1]?.updatedAt ?? 0))
+      .slice(0, MAX_SAVED_AUDIO_PROGRESS);
+    localStorage.setItem(NOTE_AUDIO_PROGRESS_KEY, JSON.stringify(Object.fromEntries(entries)));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function loadNoteAudioProgress(noteId: string, totalChunks: number): number {
+  if (!noteId || totalChunks <= 1) return 0;
+  const entry = readAudioProgressMap()[noteId];
+  if (!entry || typeof entry.chunkIndex !== 'number') return 0;
+  if (entry.chunkIndex > 0 && entry.chunkIndex < totalChunks - 1) {
+    return entry.chunkIndex;
+  }
+  return 0;
+}
+
+export function saveNoteAudioProgress(
+  noteId: string,
+  chunkIndex: number,
+  totalChunks: number,
+): void {
+  if (!noteId || totalChunks <= 1) return;
+  const map = readAudioProgressMap();
+  if (chunkIndex <= 0 || chunkIndex >= totalChunks) {
+    delete map[noteId];
+  } else {
+    map[noteId] = {
+      chunkIndex,
+      totalChunks,
+      updatedAt: Date.now(),
+    };
+  }
+  writeAudioProgressMap(map);
+}
+
+export function clearNoteAudioProgress(noteId: string): void {
+  if (!noteId) return;
+  const map = readAudioProgressMap();
+  if (noteId in map) {
+    delete map[noteId];
+    writeAudioProgressMap(map);
+  }
+}
