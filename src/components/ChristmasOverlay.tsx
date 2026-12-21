@@ -17,22 +17,22 @@ interface Snowflake {
 }
 
 const BULB_POSITIONS = [
-  { x: 45, y: 12, color: '#fbbf24', delay: '0s' },
-  { x: 115, y: 13, color: '#fb7185', delay: '0.5s' },
-  { x: 195, y: 12, color: '#34d399', delay: '1.0s' },
-  { x: 265, y: 13, color: '#7dd3fc', delay: '1.5s' },
-  { x: 345, y: 12, color: '#fbbf24', delay: '0.3s' },
-  { x: 415, y: 13, color: '#fb7185', delay: '0.8s' },
-  { x: 495, y: 12, color: '#34d399', delay: '1.3s' },
-  { x: 565, y: 13, color: '#7dd3fc', delay: '1.8s' },
-  { x: 645, y: 12, color: '#fbbf24', delay: '0.2s' },
-  { x: 715, y: 13, color: '#fb7185', delay: '0.7s' },
-  { x: 795, y: 12, color: '#34d399', delay: '1.2s' },
-  { x: 865, y: 13, color: '#7dd3fc', delay: '1.7s' },
-  { x: 945, y: 12, color: '#fbbf24', delay: '0.4s' },
-  { x: 1015, y: 13, color: '#fb7185', delay: '0.9s' },
-  { x: 1095, y: 12, color: '#34d399', delay: '1.4s' },
-  { x: 1160, y: 11, color: '#7dd3fc', delay: '1.9s' },
+  { x: 45, y: 7, color: '#fbbf24', delay: '0s' },
+  { x: 115, y: 8, color: '#fb7185', delay: '0.5s' },
+  { x: 195, y: 7, color: '#34d399', delay: '1.0s' },
+  { x: 265, y: 8, color: '#7dd3fc', delay: '1.5s' },
+  { x: 345, y: 7, color: '#fbbf24', delay: '0.3s' },
+  { x: 415, y: 8, color: '#fb7185', delay: '0.8s' },
+  { x: 495, y: 7, color: '#34d399', delay: '1.3s' },
+  { x: 565, y: 8, color: '#7dd3fc', delay: '1.8s' },
+  { x: 645, y: 7, color: '#fbbf24', delay: '0.2s' },
+  { x: 715, y: 8, color: '#fb7185', delay: '0.7s' },
+  { x: 795, y: 7, color: '#34d399', delay: '1.2s' },
+  { x: 865, y: 8, color: '#7dd3fc', delay: '1.7s' },
+  { x: 945, y: 7, color: '#fbbf24', delay: '0.4s' },
+  { x: 1015, y: 8, color: '#fb7185', delay: '0.9s' },
+  { x: 1095, y: 7, color: '#34d399', delay: '1.4s' },
+  { x: 1160, y: 7, color: '#7dd3fc', delay: '1.9s' },
 ];
 
 export const ChristmasOverlay: React.FC = () => {
@@ -165,14 +165,14 @@ export const ChristmasOverlay: React.FC = () => {
     <div className="christmas-overlay pointer-events-none fixed inset-0 z-40 overflow-hidden print:hidden">
       {/* Catenary SVG String Lights */}
       <svg
-        className="fixed top-0 left-0 h-9 w-full pointer-events-none print:hidden"
-        viewBox="0 0 1200 36"
+        className="fixed top-0 left-0 h-7 w-full pointer-events-none print:hidden"
+        viewBox="0 0 1200 26"
         preserveAspectRatio="none"
         aria-hidden="true"
       >
         <defs>
           <filter id="xmas-warm-glow" x="-80%" y="-80%" width="260%" height="260%">
-            <feGaussianBlur stdDeviation="3.2" result="blur" />
+            <feGaussianBlur stdDeviation="2.1" result="blur" />
             <feMerge>
               <feMergeNode in="blur" />
               <feMergeNode in="SourceGraphic" />
@@ -180,10 +180,10 @@ export const ChristmasOverlay: React.FC = () => {
           </filter>
         </defs>
         <path
-          d="M0,1 Q75,20 150,2 T300,2 T450,2 T600,2 T750,2 T900,2 T1050,2 T1200,1"
+          d="M0,1 Q75,13 150,1.5 T300,1.5 T450,1.5 T600,1.5 T750,1.5 T900,1.5 T1050,1.5 T1200,1"
           fill="none"
-          stroke="rgba(15, 23, 42, 0.82)"
-          strokeWidth="1.6"
+          stroke="rgba(15, 23, 42, 0.72)"
+          strokeWidth="1.2"
         />
         {BULB_POSITIONS.map((b, idx) => (
           <g
@@ -193,16 +193,16 @@ export const ChristmasOverlay: React.FC = () => {
           >
             {/* Socket */}
             <rect
-              x={b.x - 2.2}
-              y={b.y - 3}
-              width="4.4"
-              height="4.2"
-              rx="1"
+              x={b.x - 1.6}
+              y={b.y - 2}
+              width="3.2"
+              height="3"
+              rx="0.8"
               fill="#1e293b"
             />
-            {/* Teardrop bulb */}
+            {/* Compact teardrop bulb (~7.5px) */}
             <path
-              d={`M${b.x},${b.y + 1} C${b.x + 4.4},${b.y + 3.8} ${b.x + 3.8},${b.y + 10.5} ${b.x},${b.y + 11.8} C${b.x - 3.8},${b.y + 10.5} ${b.x - 4.4},${b.y + 3.8} ${b.x},${b.y + 1} Z`}
+              d={`M${b.x},${b.y + 0.8} C${b.x + 3.1},${b.y + 2.6} ${b.x + 2.7},${b.y + 7.2} ${b.x},${b.y + 8.2} C${b.x - 2.7},${b.y + 7.2} ${b.x - 3.1},${b.y + 2.6} ${b.x},${b.y + 0.8} Z`}
               fill={b.color}
               filter="url(#xmas-warm-glow)"
             />

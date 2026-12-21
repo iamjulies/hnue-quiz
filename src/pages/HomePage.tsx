@@ -72,6 +72,7 @@ export const HomePage: React.FC = () => {
   const isZTheme = theme === 'z';
   const isCtrlTheme = theme === 'ctrl';
   const isSosTheme = theme === 'sos';
+  const isChristmasTheme = theme === 'christmas';
   const isLightEraHero = isLoveTheme || isSourTheme || isZTheme || isCtrlTheme;
   const eraQuoteIndex = useMemo(() => Math.floor(Date.now() / 60_000) % 2, []);
   const sourDiaryQuote =
@@ -94,6 +95,10 @@ export const HomePage: React.FC = () => {
     eraQuoteIndex === 0
       ? '... --- ... • vượt sóng đề thi cùng HNUE Quiz'
       : 'kill bill mode • chinh phục mọi câu hỏi khó';
+  const christmasDiaryQuote =
+    eraQuoteIndex === 0
+      ? 'cozy winter nights • chúc bạn mùa thi thật ấm áp & rực rỡ'
+      : 'noel ’26 • ôn thật chắc tay để đón Giáng Sinh trọn vẹn';
   const progressCacheKey = getUserQuizProgressCacheKey(user?.id);
   const initialCoursesCache = getCached<Course[]>(COURSES_CACHE_KEY);
   const initialCountsCache = getCached<CourseMaterialCountsMap>(COURSE_MATERIAL_COUNTS_CACHE_KEY);
@@ -368,7 +373,9 @@ export const HomePage: React.FC = () => {
                     ? 'border border-[#16a34a]/35 bg-gradient-to-br from-[#fbfaf4] via-[#f3f1e7] to-[#e6e9da] text-[#1c2419] shadow-[0_4px_0px_rgba(21,128,61,0.2)]'
                     : isSosTheme
                       ? 'border border-sky-400/30 bg-gradient-to-br from-[#061121] via-[#0b1f3b] to-[#0e2d52] text-[#e2f1ff] shadow-[0_18px_45px_-12px_rgba(56,189,248,0.28)]'
-                      : 'border-slate-200/80 bg-gradient-to-br from-indigo-600 via-blue-700 to-emerald-600 text-white dark:border-slate-800'
+                      : isChristmasTheme
+                        ? 'border border-amber-300/25 bg-gradient-to-br from-[#0e2a24] via-[#10232b] to-[#3b1220] text-white shadow-[0_18px_50px_-18px_rgba(225,29,72,0.35)]'
+                        : 'border-slate-200/80 bg-gradient-to-br from-indigo-600 via-blue-700 to-emerald-600 text-white dark:border-slate-800'
         }`}
       >
         {isLoveTheme ? (
@@ -398,6 +405,11 @@ export const HomePage: React.FC = () => {
             >
               <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z" />
             </svg>
+          </>
+        ) : isChristmasTheme ? (
+          <>
+            <div className="pointer-events-none absolute -top-20 -right-16 h-72 w-72 rounded-full bg-amber-200/12 blur-3xl" />
+            <div className="pointer-events-none absolute -bottom-24 left-1/3 h-64 w-64 rounded-full bg-rose-500/15 blur-3xl" />
           </>
         ) : (
           <>
@@ -437,7 +449,9 @@ export const HomePage: React.FC = () => {
                                 ? 'text-[#16a34a]'
                                 : isSosTheme
                                   ? 'text-sky-300'
-                                  : 'text-amber-200'
+                                  : isChristmasTheme
+                                    ? 'text-amber-300'
+                                    : 'text-amber-200'
                     }`}
                   />
                   <span className="truncate">
@@ -479,6 +493,12 @@ export const HomePage: React.FC = () => {
                   <span className="inline-flex items-center gap-1 rounded-full border border-sky-400/40 bg-sky-950/75 px-2.5 py-1 font-mono text-[11px] font-bold tracking-wider text-sky-300">
                     <Waves className="h-3 w-3 text-sky-400" />
                     ... --- ...
+                  </span>
+                )}
+                {isChristmasTheme && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-300/35 bg-emerald-950/75 px-2.5 py-1 text-[11px] font-bold tracking-wide text-amber-200 shadow-xs">
+                    <span aria-hidden="true">❄️</span>
+                    Noel &apos;26
                   </span>
                 )}
               </div>
@@ -549,12 +569,27 @@ export const HomePage: React.FC = () => {
                   <span className="text-sky-300">Chọn học phần hoặc đề mới nhất</span>
                 </h1>
               </div>
+            ) : isChristmasTheme ? (
+              <div className="space-y-2">
+                <p className="font-serif text-xs italic text-amber-200/90 sm:text-[13px]">
+                  {christmasDiaryQuote}
+                </p>
+                <h1 className="font-editorial text-2xl leading-tight font-bold tracking-tight sm:text-3xl lg:text-4xl">
+                  Chúc {welcomeName} mùa thi thật ấm áp &amp; rực rỡ!{' '}
+                  <span className="text-amber-300">Chọn học phần hoặc đề mới nhất</span>
+                </h1>
+              </div>
             ) : user ? (
               <h1 className="font-editorial text-2xl leading-tight font-bold tracking-tight sm:text-3xl lg:text-4xl">
                 Chúc bạn ôn tập hiệu quả hôm nay!{' '}
                 <span className="text-emerald-200">Chọn học phần hoặc đề mới nhất</span>
               </h1>
-            ) : (
+            ) : isChristmasTheme ? (
+          <>
+            <div className="pointer-events-none absolute -top-20 -right-16 h-72 w-72 rounded-full bg-amber-200/12 blur-3xl" />
+            <div className="pointer-events-none absolute -bottom-24 left-1/3 h-64 w-64 rounded-full bg-rose-500/15 blur-3xl" />
+          </>
+        ) : (
               <h1 className="font-editorial text-2xl leading-tight font-bold tracking-tight sm:text-4xl lg:text-5xl">
                 Ôn Thi Trắc Nghiệm ĐHSP Hà Nội{' '}
                 <span className="text-emerald-200">Miễn Phí &amp; Không Giới Hạn</span>
@@ -575,7 +610,9 @@ export const HomePage: React.FC = () => {
                           ? 'text-[#33402e]'
                           : isSosTheme
                             ? 'text-sky-100/90'
-                            : 'text-blue-100'
+                            : isChristmasTheme
+                              ? 'text-amber-50/85'
+                              : 'text-blue-100'
               }`}
             >
               Tải lên slide, giáo trình PDF/Word để AI tạo đề chuẩn{' '}
@@ -634,7 +671,9 @@ export const HomePage: React.FC = () => {
                             ? 'bg-[#16a34a] text-white hover:bg-[#15803d]'
                             : isSosTheme
                               ? 'bg-rose-600 text-white hover:bg-rose-500'
-                              : 'bg-emerald-400 text-slate-950 hover:bg-emerald-300'
+                              : isChristmasTheme
+                                ? 'bg-rose-600 text-white hover:bg-rose-500'
+                                : 'bg-emerald-400 text-slate-950 hover:bg-emerald-300'
                 }`}
               >
                 Tìm kiếm <ArrowRight className="h-4 w-4" />
@@ -698,34 +737,66 @@ export const HomePage: React.FC = () => {
 
           {/* Live Chemistry LaTeX Preview Card (Polaroid frame in girl_in_love theme) */}
           <div className="hidden min-w-0 sm:block lg:col-span-5">
-            <div
-              className={`rounded-2xl p-4 text-slate-900 sm:p-5 dark:bg-slate-900/95 dark:text-slate-100 ${
-                isLoveTheme
-                  ? 'border-2 border-pink-200 bg-white pb-6 shadow-[4px_4px_0px_rgba(56,189,248,0.28)] sm:rotate-1'
-                  : 'border border-white/20 bg-white/95 shadow-2xl'
-              }`}
-            >
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-indigo-600 dark:text-indigo-400">
-                <span className="inline-flex items-center gap-1.5">
-                  <Sparkles className="h-4 w-4 shrink-0" /> Hiển thị chuẩn Hóa học &amp; LaTeX
-                </span>
-                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
-                  KaTeX + mhchem
-                </span>
-              </div>
-              <div className="space-y-3 text-xs sm:text-sm">
-                <div className="max-w-full overflow-x-auto rounded-xl bg-slate-50 p-3 text-xs sm:text-sm dark:bg-slate-950">
-                  <MathChemRenderer content="Cân bằng: $\ce{2KMnO4 + 16HCl -> 2KCl + 2MnCl2 + 5Cl2 ^ + 8H2O}$" />
+              <div
+                className={`rounded-2xl p-4 sm:p-5 ${
+                  isLoveTheme
+                    ? 'border-2 border-pink-200 bg-white pb-6 text-slate-900 shadow-[4px_4px_0px_rgba(56,189,248,0.28)] sm:rotate-1'
+                    : isChristmasTheme
+                      ? 'border border-amber-200/20 bg-[#09171c]/80 text-slate-100 shadow-2xl backdrop-blur-xs'
+                      : 'border border-white/20 bg-white/95 text-slate-900 shadow-2xl dark:bg-slate-900/95 dark:text-slate-100'
+                }`}
+              >
+                <div
+                  className={`mb-3 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold ${
+                    isChristmasTheme
+                      ? 'text-amber-300'
+                      : 'text-indigo-600 dark:text-indigo-400'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <Sparkles className="h-4 w-4 shrink-0" /> Hiển thị chuẩn Hóa học &amp; LaTeX
+                  </span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[11px] ${
+                      isChristmasTheme
+                        ? 'border border-amber-300/25 bg-rose-500/20 text-amber-200'
+                        : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
+                    }`}
+                  >
+                    KaTeX + mhchem
+                  </span>
                 </div>
-                <div className="max-w-full overflow-x-auto rounded-xl bg-slate-50 p-3 text-xs sm:text-sm dark:bg-slate-950">
-                  <MathChemRenderer content="Nhiệt động học: $$\Delta G^\circ = \Delta H^\circ - T\Delta S^\circ = -RT\ln K$$" />
+                <div className="space-y-3 text-xs sm:text-sm">
+                  <div
+                    className={`max-w-full overflow-x-auto rounded-xl p-3 text-xs sm:text-sm ${
+                      isChristmasTheme
+                        ? 'border border-amber-200/10 bg-[#0e2229]/85 text-slate-100'
+                        : 'bg-slate-50 dark:bg-slate-950'
+                    }`}
+                  >
+                    <MathChemRenderer content="Cân bằng: $\ce{2KMnO4 + 16HCl -> 2KCl + 2MnCl2 + 5Cl2 ^ + 8H2O}$" />
+                  </div>
+                  <div
+                    className={`max-w-full overflow-x-auto rounded-xl p-3 text-xs sm:text-sm ${
+                      isChristmasTheme
+                        ? 'border border-amber-200/10 bg-[#0e2229]/85 text-slate-100'
+                        : 'bg-slate-50 dark:bg-slate-950'
+                    }`}
+                  >
+                    <MathChemRenderer content="Nhiệt động học: $$\Delta G^\circ = \Delta H^\circ - T\Delta S^\circ = -RT\ln K$$" />
+                  </div>
+                  <p
+                    className={`text-xs ${
+                      isChristmasTheme
+                        ? 'text-amber-100/75'
+                        : 'text-slate-500 dark:text-slate-400'
+                    }`}
+                  >
+                    Hỗ trợ đầy đủ phương trình phản ứng, mũi tên thuận nghịch, đồng vị, cơ chế hữu cơ và
+                    công thức Toán - Lý - Hóa.
+                  </p>
                 </div>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Hỗ trợ đầy đủ phương trình phản ứng, mũi tên thuận nghịch, đồng vị, cơ chế hữu cơ và
-                  công thức Toán - Lý - Hóa.
-                </p>
               </div>
-            </div>
           </div>
         </div>
       </section>
@@ -947,6 +1018,11 @@ export const HomePage: React.FC = () => {
               />
             ))}
           </div>
+        ) : isChristmasTheme ? (
+          <>
+            <div className="pointer-events-none absolute -top-20 -right-16 h-72 w-72 rounded-full bg-amber-200/12 blur-3xl" />
+            <div className="pointer-events-none absolute -bottom-24 left-1/3 h-64 w-64 rounded-full bg-rose-500/15 blur-3xl" />
+          </>
         ) : (() => {
           const sortedCourses = sortCoursesByMaterials(courses, materialCounts);
           const matching = sortedCourses.filter((c) => {
@@ -968,7 +1044,12 @@ export const HomePage: React.FC = () => {
                 Vào Kho đề để thêm môn học mới →
               </Link>
             </div>
-          ) : (
+          ) : isChristmasTheme ? (
+          <>
+            <div className="pointer-events-none absolute -top-20 -right-16 h-72 w-72 rounded-full bg-amber-200/12 blur-3xl" />
+            <div className="pointer-events-none absolute -bottom-24 left-1/3 h-64 w-64 rounded-full bg-rose-500/15 blur-3xl" />
+          </>
+        ) : (
             <div className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {displayed.map((course) => (
@@ -1048,6 +1129,11 @@ export const HomePage: React.FC = () => {
               <QuizCardSkeleton key={n} />
             ))}
           </div>
+        ) : isChristmasTheme ? (
+          <>
+            <div className="pointer-events-none absolute -top-20 -right-16 h-72 w-72 rounded-full bg-amber-200/12 blur-3xl" />
+            <div className="pointer-events-none absolute -bottom-24 left-1/3 h-64 w-64 rounded-full bg-rose-500/15 blur-3xl" />
+          </>
         ) : (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {displayedHomeQuizzes.map((quiz) => (
