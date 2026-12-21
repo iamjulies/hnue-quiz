@@ -372,12 +372,12 @@ export async function fetchLeaderboardRewardsSnapshot(
           .eq('quiz.visibility', 'public')
           .in('mode', ['exam', 'study'])
           .gte('completed_at', earliestIso)
-          .limit(5000),
+          .limit(3000),
         supabase
           .from('quizzes')
-          .select('id, questions(question_type, options)')
+          .select('id, questions(question_type)')
           .eq('visibility', 'public')
-          .limit(5000),
+          .limit(1000),
       ]);
 
       if (attemptsRes.error) throw attemptsRes.error;
@@ -387,7 +387,7 @@ export async function fetchLeaderboardRewardsSnapshot(
       const quizQuestionCounts: Record<string, number> = {};
       for (const q of (quizzesRes.data as Array<{
         id: string;
-        questions?: Array<{ question_type?: QuestionType | null; options?: string[] | null }>;
+        questions?: Array<{ question_type?: QuestionType | null }>;
       }>) ?? []) {
         const qs = q.questions ?? [];
         quizQuestionCounts[q.id] = qs.length;
@@ -396,7 +396,6 @@ export async function fetchLeaderboardRewardsSnapshot(
             sum +
             getQuestionMaxWeight({
               question_type: item.question_type ?? undefined,
-              options: item.options,
             }),
           0,
         );

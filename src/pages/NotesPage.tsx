@@ -181,6 +181,8 @@ export const NotesPage: React.FC = () => {
   const [languageFilter, setLanguageFilter] = useState<'all' | QuizLanguage>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [preparingPrint, setPreparingPrint] = useState(false);
+  const [loadingNoteContent, setLoadingNoteContent] = useState(false);
+  const noteContentCacheRef = useRef<Map<string, string>>(new Map());
   const [activeNote, setActiveNote] = useState<StudyNote | null>(() => {
     const cached = initialNotesCache?.data;
     if (!cached?.length) return null;
@@ -282,17 +284,39 @@ export const NotesPage: React.FC = () => {
       async () => {
         const { data, error } = await supabase
           .from('study_notes')
-          .select('*, course:courses(*), author:profiles(id, full_name, student_class, school)')
+          .select(
+            'id, title, summary, course_id, language, is_official, author_id, created_at, updated_at, course:courses(*), author:profiles(id, full_name, student_class, school)',
+          )
           .order('is_official', { ascending: false })
           .order('created_at', { ascending: false });
         if (error) throw error;
-        return (data as StudyNote[]) ?? [];
+        return ((data as unknown as Array<Omit<StudyNote, 'content'>>) ?? []).map((row) => ({
+          ...row,
+          content: noteContentCacheRef.current.get(row.id) ?? '',
+        }));
       },
       (list) => {
-        setNotes(list);
-        if (list.length) {
-          const matched = targetNoteId ? list.find((item) => item.id === targetNoteId) : undefined;
-          setActiveNote((prev) => matched || prev || list[0]);
+        const hydrated = list.map((item) => {
+          if (item.content) {
+            noteContentCacheRef.current.set(item.id, item.content);
+            return item;
+          }
+          const cachedContent = noteContentCacheRef.current.get(item.id);
+          return cachedContent ? { ...item, content: cachedContent } : item;
+        });
+        setNotes(hydrated);
+        if (hydrated.length) {
+          const matched = targetNoteId
+            ? hydrated.find((item) => item.id === targetNoteId)
+            : undefined;
+          setActiveNote((prev) => {
+            if (matched) return matched;
+            if (prev) {
+              const latest = hydrated.find((item) => item.id === prev.id);
+              return latest ?? prev;
+            }
+            return hydrated[0];
+          });
         }
       },
       {
@@ -305,6 +329,73 @@ export const NotesPage: React.FC = () => {
       active = false;
     };
   }, [targetNoteId]);
+
+  const ensureNoteContent = async (note: StudyNote): Promise<StudyNote> => {
+    if (note.content) {
+      noteContentCacheRef.current.set(note.id, note.content);
+      return note;
+    }
+    const cached = noteContentCacheRef.current.get(note.id);
+    if (cached) {
+      return { ...note, content: cached };
+    }
+    const { data, error } = await supabase
+      .from('study_notes')
+      .select('id, content')
+      .eq('id', note.id)
+      .maybeSingle();
+    if (error || !data) return note;
+    const loadedContent = (data as { id: string; content?: string | null }).content || '';
+    noteContentCacheRef.current.set(note.id, loadedContent);
+    setNotes((prev) =>
+      prev.map((n) => (n.id === note.id ? { ...n, content: loadedContent } : n)),
+    );
+    setActiveNote((prev) =>
+      prev?.id === note.id ? { ...prev, content: loadedContent } : prev,
+    );
+    return { ...note, content: loadedContent };
+  };
+
+  useEffect(() => {
+    if (!activeNote?.id || activeNote.content) {
+      setLoadingNoteContent(false);
+      return;
+    }
+    const cached = noteContentCacheRef.current.get(activeNote.id);
+    if (cached) {
+      setActiveNote((prev) => (prev?.id === activeNote.id ? { ...prev, content: cached } : prev));
+      setNotes((prev) =>
+        prev.map((n) => (n.id === activeNote.id ? { ...n, content: cached } : n)),
+      );
+      setLoadingNoteContent(false);
+      return;
+    }
+
+    let active = true;
+    setLoadingNoteContent(true);
+    void supabase
+      .from('study_notes')
+      .select('id, content')
+      .eq('id', activeNote.id)
+      .maybeSingle()
+      .then(({ data, error }) => {
+        if (!active) return;
+        setLoadingNoteContent(false);
+        if (error || !data) return;
+        const loadedContent = (data as { id: string; content?: string | null }).content || '';
+        noteContentCacheRef.current.set(activeNote.id, loadedContent);
+        setNotes((prev) =>
+          prev.map((n) => (n.id === activeNote.id ? { ...n, content: loadedContent } : n)),
+        );
+        setActiveNote((prev) =>
+          prev?.id === activeNote.id ? { ...prev, content: loadedContent } : prev,
+        );
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [activeNote?.content, activeNote?.id]);
 
   const courses = useMemo(
     () =>
@@ -904,15 +995,16 @@ export const NotesPage: React.FC = () => {
     setComposing(true);
   };
 
-  const handleStartEditNote = (note: StudyNote) => {
-    setEditingNoteId(note.id);
-    setEditingNoteAuthorId(note.author_id ?? null);
+  const handleStartEditNote = async (note: StudyNote) => {
+    const hydrated = await ensureNoteContent(note);
+    setEditingNoteId(hydrated.id);
+    setEditingNoteAuthorId(hydrated.author_id ?? null);
     setAdminEditNote('');
-    setCourseId(note.course_id || courses[0]?.id || '');
-    setTitle(note.title);
-    setSummary(note.summary || '');
-    setContent(note.content);
-    setNoteLanguage(note.language === 'en' ? 'en' : 'vi');
+    setCourseId(hydrated.course_id || courses[0]?.id || '');
+    setTitle(hydrated.title);
+    setSummary(hydrated.summary || '');
+    setContent(hydrated.content);
+    setNoteLanguage(hydrated.language === 'en' ? 'en' : 'vi');
     setComposerTab('manual');
     setEditorLayout('split');
     setAiStatus('');
@@ -1797,7 +1889,16 @@ export const NotesPage: React.FC = () => {
                 ref={readerProseRef}
                 className={`study-note-prose min-w-0 overflow-x-auto text-slate-800 dark:text-slate-200 ${fontSizeClass}`}
               >
-                <MathChemRenderer content={activeNote.content} />
+                {loadingNoteContent && !activeNote.content ? (
+                  <div className="space-y-3 py-4">
+                    <div className="h-4 w-3/4 animate-pulse rounded bg-slate-200 dark:bg-slate-800" />
+                    <div className="h-4 w-full animate-pulse rounded bg-slate-200 dark:bg-slate-800" />
+                    <div className="h-4 w-5/6 animate-pulse rounded bg-slate-200 dark:bg-slate-800" />
+                    <div className="h-4 w-2/3 animate-pulse rounded bg-slate-200 dark:bg-slate-800" />
+                  </div>
+                ) : (
+                  <MathChemRenderer content={activeNote.content} />
+                )}
               </div>
 
               {(prevNote || nextNote) && (

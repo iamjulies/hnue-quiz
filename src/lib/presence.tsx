@@ -105,7 +105,7 @@ const ONLINE_FALLBACK_WINDOW_MS = 90_000;
 
 export const PresenceProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, profile } = useAuth();
-  const isRealtimeSuspended = useRealtimeIdleSuspend(60_000);
+  const isRealtimeSuspended = useRealtimeIdleSuspend(45_000);
   const [onlineUserIds, setOnlineUserIds] = useState<Set<string>>(new Set());
   const [activeQuizByUser, setActiveQuizByUser] = useState<Record<string, ActiveQuizActivity>>({});
   const channelRef = useRef<RealtimeChannel | null>(null);

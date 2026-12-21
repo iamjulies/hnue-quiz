@@ -266,7 +266,7 @@ export const HomePage: React.FC = () => {
         const { data, error } = await supabase
           .from('quizzes')
           .select(
-            '*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class), questions(question_type, options), attempts(count)',
+            '*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class), questions(question_type), attempts(count)',
           )
           .eq('visibility', 'public')
           .eq('is_archived', false)
@@ -278,7 +278,7 @@ export const HomePage: React.FC = () => {
         const rawQuizzes =
           (data as Array<
             Quiz & {
-              questions?: Array<{ question_type?: QuestionType | null; options?: string[] | null }>;
+              questions?: Array<{ question_type?: QuestionType | null }>;
               attempts?: Array<{ count: number }>;
             }
           >) ?? [];
@@ -303,7 +303,6 @@ export const HomePage: React.FC = () => {
               sum +
               getQuestionMaxWeight({
                 question_type: item.question_type ?? undefined,
-                options: item.options,
               }),
             0,
           );

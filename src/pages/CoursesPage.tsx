@@ -199,7 +199,7 @@ export const CoursesPage: React.FC = () => {
           supabase
             .from('quizzes')
             .select(
-              '*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class), questions(question_type, options), attempts(count)',
+              '*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class), questions(question_type), attempts(count)',
             )
             .order('is_official', { ascending: false })
             .order('created_at', { ascending: false }),
@@ -227,7 +227,6 @@ export const CoursesPage: React.FC = () => {
           for (const item of qRows) {
             totalWeight += getQuestionMaxWeight({
               question_type: item.question_type ?? undefined,
-              options: item.options,
             });
             if (item.question_type === 'true_false') hasTf = true;
             else if (item.question_type === 'short_answer') hasShort = true;
