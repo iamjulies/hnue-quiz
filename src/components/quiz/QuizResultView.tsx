@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -14,6 +14,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import {
+  analyzeSessionDiagnostics,
   evaluateQuestionResult,
   formatPoints,
   formatShortAnswerKey,
@@ -33,6 +34,7 @@ import { MathChemRenderer } from '../MathChemRenderer';
 import { QuestionImageViewer } from '../QuestionImageViewer';
 import { QuizRatingSection } from '../QuizRatingSection';
 import { DonateModal } from '../DonateModal';
+import { QuizDiagnosticCard } from './QuizDiagnosticCard';
 import { QuestionReportModal } from './QuestionReportModal';
 import {
   DifficultyBadge,
@@ -117,8 +119,31 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
   bookmarkedQuestionIds,
   onToggleBookmarkQuestion,
 }) => {
-  const [onlyWrong, setOnlyWrong] = useState(false);
+  const [reviewFilter, setReviewFilter] = useState<'all' | 'wrong' | 'unanswered'>('all');
   const [donateOpen, setDonateOpen] = useState(false);
+
+  const diagnostics = useMemo(
+    () =>
+      analyzeSessionDiagnostics(sessionQuestions, answers, tfAnswers, {
+        isEducationPsych: isEducationPsychQuiz,
+        shortAnswers,
+        multiSelectAnswers,
+        dropdownMatchAnswers,
+      }),
+    [
+      sessionQuestions,
+      answers,
+      tfAnswers,
+      isEducationPsychQuiz,
+      shortAnswers,
+      multiSelectAnswers,
+      dropdownMatchAnswers,
+    ],
+  );
+  const unansweredIdSet = useMemo(
+    () => new Set(diagnostics.unansweredQuestionIds),
+    [diagnostics.unansweredQuestionIds],
+  );
 
   const wrongIdSet = new Set(
     sessionQuestions
@@ -141,7 +166,11 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
   const wrongOnes = sessionQuestions.filter((q) => wrongIdSet.has(q.id));
   const displayedReviewItems = sessionQuestions
     .map((q, idx) => ({ q, idx }))
-    .filter(({ q }) => (!onlyWrong ? true : wrongIdSet.has(q.id)));
+    .filter(({ q }) => {
+      if (reviewFilter === 'wrong') return wrongIdSet.has(q.id);
+      if (reviewFilter === 'unanswered') return unansweredIdSet.has(q.id);
+      return true;
+    });
   const isHighScore = scoreOutOf10 >= 8.5;
   const avgSecPerQ =
     sessionQuestions.length > 0 ? Math.round(elapsedSeconds / sessionQuestions.length) : 0;
@@ -193,8 +222,18 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
                   stroke: 'stroke-rose-500',
                 };
 
-  const scrollToReview = (filterWrongOnly = false) => {
-    setOnlyWrong(filterWrongOnly && wrongOnes.length > 0);
+  const scrollToReview = (filter: boolean | 'all' | 'wrong' | 'unanswered' = false) => {
+    const resolved: 'all' | 'wrong' | 'unanswered' =
+      filter === true || filter === 'wrong'
+        ? wrongOnes.length > 0
+          ? 'wrong'
+          : 'all'
+        : filter === 'unanswered'
+          ? diagnostics.totalUnanswered > 0
+            ? 'unanswered'
+            : 'all'
+          : 'all';
+    setReviewFilter(resolved);
     requestAnimationFrame(() => {
       const el = document.getElementById('result-answer-review');
       if (el) {
@@ -416,6 +455,15 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
         </div>
       </div>
 
+      {/* Diagnostic Card */}
+      <QuizDiagnosticCard
+        diagnostics={diagnostics}
+        onFilterWrong={wrongOnes.length > 0 ? () => scrollToReview('wrong') : undefined}
+        onFilterUnanswered={
+          diagnostics.totalUnanswered > 0 ? () => scrollToReview('unanswered') : undefined
+        }
+      />
+
       {/* 12-Col Grid: Rating (7) + Donate (5) */}
       <div className="grid grid-cols-1 items-stretch gap-4 md:grid-cols-12">
         <div className="md:col-span-7">
@@ -476,21 +524,40 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
           <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">
             Chi tiết đáp án &amp; giải thích
           </h2>
-          {wrongOnes.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setOnlyWrong((v) => !v)}
-              aria-pressed={onlyWrong}
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
-                onlyWrong
-                  ? 'border-rose-500 bg-rose-600 text-white shadow-xs'
-                  : 'border-rose-200 bg-rose-50/70 text-rose-700 hover:bg-rose-100 dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-300'
-              }`}
-            >
-              <XCircle className="h-3.5 w-3.5 shrink-0" />
-              Chỉ xem câu sai / chưa đúng ({wrongOnes.length})
-            </button>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {diagnostics.totalUnanswered > 0 && (
+              <button
+                type="button"
+                onClick={() =>
+                  setReviewFilter((v) => (v === 'unanswered' ? 'all' : 'unanswered'))
+                }
+                aria-pressed={reviewFilter === 'unanswered'}
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                  reviewFilter === 'unanswered'
+                    ? 'border-amber-500 bg-amber-500 text-white shadow-xs'
+                    : 'border-amber-200 bg-amber-50/70 text-amber-800 hover:bg-amber-100 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300'
+                }`}
+              >
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                Câu bỏ trống ({diagnostics.totalUnanswered})
+              </button>
+            )}
+            {wrongOnes.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setReviewFilter((v) => (v === 'wrong' ? 'all' : 'wrong'))}
+                aria-pressed={reviewFilter === 'wrong'}
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                  reviewFilter === 'wrong'
+                    ? 'border-rose-500 bg-rose-600 text-white shadow-xs'
+                    : 'border-rose-200 bg-rose-50/70 text-rose-700 hover:bg-rose-100 dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-300'
+                }`}
+              >
+                <XCircle className="h-3.5 w-3.5 shrink-0" />
+                Chỉ xem câu sai / chưa đúng ({wrongOnes.length})
+              </button>
+            )}
+          </div>
         </div>
         {displayedReviewItems.map(({ q, idx }, dispIdx) => {
           const isTf = isTrueFalseQuestion(q);

@@ -952,3 +952,225 @@ export function orderQuestionsByPartAndShuffle<
     ...orderPart(dropdownPool, false),
   ];
 }
+
+export interface TypeDiagnosticItem {
+  type: QuestionType;
+  label: string;
+  questionCount: number;
+  earnedWeight: number;
+  maxWeight: number;
+  lostWeight: number;
+  accuracyPct: number;
+  unansweredCount: number;
+  tfWeakSubLabels: string[];
+}
+
+export interface DifficultyDiagnosticItem {
+  difficulty: 'easy' | 'medium' | 'hard';
+  label: string;
+  questionCount: number;
+  earnedWeight: number;
+  maxWeight: number;
+  accuracyPct: number;
+}
+
+export interface SessionDiagnosticResult {
+  byType: TypeDiagnosticItem[];
+  weakestType: TypeDiagnosticItem | null;
+  byDifficulty: DifficultyDiagnosticItem[];
+  difficultyTip: string | null;
+  unansweredByType: Array<{ type: QuestionType; label: string; count: number }>;
+  unansweredQuestionIds: string[];
+  totalUnanswered: number;
+}
+
+const QUESTION_TYPE_LABELS: Record<QuestionType, string> = {
+  mcq: 'Trắc nghiệm 4 lựa chọn',
+  multi_select: 'Chọn nhiều đáp án',
+  true_false: 'Đúng / Sai 4 ý',
+  short_answer: 'Trả lời ngắn',
+  dropdown_match: 'Ghép nối Dropdown',
+};
+
+const DIFFICULTY_LABELS: Record<'easy' | 'medium' | 'hard', string> = {
+  easy: 'Dễ',
+  medium: 'Trung bình',
+  hard: 'Khó',
+};
+
+export function analyzeSessionDiagnostics(
+  questions: Array<
+    Pick<Question, 'id' | 'question_type' | 'correct_index' | 'tf_answers'> & {
+      difficulty?: string | null;
+      options?: string[] | null;
+      short_answers?: string[] | null;
+      correct_indices?: number[] | null;
+      match_items?: DropdownMatchItem[] | null;
+    }
+  >,
+  mcqAnswers: Record<string, number | undefined>,
+  tfAnswers: Record<string, (boolean | null)[] | undefined>,
+  options?: ScoringEvaluationOptions,
+): SessionDiagnosticResult {
+  const typeAgg = new Map<
+    QuestionType,
+    {
+      questionCount: number;
+      earnedWeight: number;
+      maxWeight: number;
+      unansweredCount: number;
+      tfSubWrong: Map<number, number>;
+    }
+  >();
+
+  const diffAgg = new Map<
+    'easy' | 'medium' | 'hard',
+    { questionCount: number; earnedWeight: number; maxWeight: number }
+  >();
+
+  const unansweredQuestionIds: string[] = [];
+
+  for (const q of questions) {
+    const qType = getQuestionType(q);
+    const shortText = options?.shortAnswers?.[q.id] ?? null;
+    const multiPicked = options?.multiSelectAnswers?.[q.id] ?? null;
+    const matchPicked = options?.dropdownMatchAnswers?.[q.id] ?? null;
+    const mcqPicked = mcqAnswers[q.id];
+    const tfPicked = tfAnswers[q.id];
+
+    const evalRes = evaluateQuestionResult(
+      q,
+      {
+        selectedIndex: mcqPicked ?? null,
+        selectedIndices: multiPicked,
+        tfSelected: tfPicked ?? null,
+        shortAnswerText: shortText,
+        matchAnswers: matchPicked,
+      },
+      options,
+    );
+
+    let isAnswered = false;
+    if (qType === 'mcq') {
+      isAnswered = mcqPicked !== undefined && mcqPicked !== null;
+    } else if (qType === 'true_false') {
+      isAnswered = Array.isArray(tfPicked) && tfPicked.some((v) => v === true || v === false);
+    } else if (qType === 'short_answer') {
+      isAnswered = Boolean(shortText && shortText.trim().length > 0);
+    } else if (qType === 'multi_select') {
+      isAnswered = Array.isArray(multiPicked) && multiPicked.length > 0;
+    } else if (qType === 'dropdown_match') {
+      isAnswered = Boolean(
+        matchPicked && Object.values(matchPicked).some((v) => typeof v === 'string' && v.trim().length > 0),
+      );
+    }
+
+    if (!isAnswered) {
+      unansweredQuestionIds.push(q.id);
+    }
+
+    const tEntry = typeAgg.get(qType) ?? {
+      questionCount: 0,
+      earnedWeight: 0,
+      maxWeight: 0,
+      unansweredCount: 0,
+      tfSubWrong: new Map<number, number>(),
+    };
+    tEntry.questionCount += 1;
+    tEntry.earnedWeight += evalRes.earnedWeight;
+    tEntry.maxWeight += evalRes.maxWeight;
+    if (!isAnswered) tEntry.unansweredCount += 1;
+
+    if (qType === 'true_false') {
+      const expected = getNormalizedTrueFalseAnswers(q);
+      const picked = normalizeTrueFalseSelection(tfPicked, expected.length);
+      for (let i = 0; i < expected.length; i += 1) {
+        if (picked[i] !== expected[i]) {
+          tEntry.tfSubWrong.set(i, (tEntry.tfSubWrong.get(i) ?? 0) + 1);
+        }
+      }
+    }
+    typeAgg.set(qType, tEntry);
+
+    const rawDiff = (q.difficulty || 'medium').toLowerCase();
+    const diffKey: 'easy' | 'medium' | 'hard' =
+      rawDiff === 'easy' || rawDiff === 'hard' ? rawDiff : 'medium';
+    const dEntry = diffAgg.get(diffKey) ?? { questionCount: 0, earnedWeight: 0, maxWeight: 0 };
+    dEntry.questionCount += 1;
+    dEntry.earnedWeight += evalRes.earnedWeight;
+    dEntry.maxWeight += evalRes.maxWeight;
+    diffAgg.set(diffKey, dEntry);
+  }
+
+  const byType: TypeDiagnosticItem[] = Array.from(typeAgg.entries()).map(([type, item]) => {
+    const accuracyPct =
+      item.maxWeight > 0 ? Math.round((item.earnedWeight / item.maxWeight) * 100) : 100;
+    const lostWeight = Math.max(0, Number((item.maxWeight - item.earnedWeight).toFixed(2)));
+    const tfWeakSubLabels =
+      type === 'true_false'
+        ? Array.from(item.tfSubWrong.entries())
+            .filter(([, cnt]) => cnt > 0)
+            .sort((a, b) => b[1] - a[1] || a[0] - b[0])
+            .slice(0, 2)
+            .map(([idx]) => getTrueFalseSubLabel(idx))
+        : [];
+    return {
+      type,
+      label: QUESTION_TYPE_LABELS[type],
+      questionCount: item.questionCount,
+      earnedWeight: Number(item.earnedWeight.toFixed(2)),
+      maxWeight: Number(item.maxWeight.toFixed(2)),
+      lostWeight,
+      accuracyPct,
+      unansweredCount: item.unansweredCount,
+      tfWeakSubLabels,
+    };
+  });
+
+  const weakestType =
+    byType
+      .filter((item) => item.lostWeight > 0)
+      .sort((a, b) => b.lostWeight - a.lostWeight || a.accuracyPct - b.accuracyPct)[0] ?? null;
+
+  const diffOrder: Array<'easy' | 'medium' | 'hard'> = ['easy', 'medium', 'hard'];
+  const byDifficulty: DifficultyDiagnosticItem[] = diffOrder
+    .filter((d) => diffAgg.has(d))
+    .map((d) => {
+      const item = diffAgg.get(d)!;
+      return {
+        difficulty: d,
+        label: DIFFICULTY_LABELS[d],
+        questionCount: item.questionCount,
+        earnedWeight: Number(item.earnedWeight.toFixed(2)),
+        maxWeight: Number(item.maxWeight.toFixed(2)),
+        accuracyPct:
+          item.maxWeight > 0 ? Math.round((item.earnedWeight / item.maxWeight) * 100) : 100,
+      };
+    });
+
+  let difficultyTip: string | null = null;
+  const easyStat = byDifficulty.find((d) => d.difficulty === 'easy');
+  const medStat = byDifficulty.find((d) => d.difficulty === 'medium');
+  const hardStat = byDifficulty.find((d) => d.difficulty === 'hard');
+  if (easyStat && easyStat.accuracyPct < 80) {
+    difficultyTip = 'Cần đọc kỹ đề để tránh mất điểm đáng tiếc ở câu mức Dễ.';
+  } else if (medStat && medStat.accuracyPct < 75) {
+    difficultyTip = 'Cần củng cố thêm kiến thức nền ở nhóm câu mức Trung bình.';
+  } else if (hardStat && hardStat.accuracyPct < 60) {
+    difficultyTip = 'Nhóm câu Khó đang phân loại mạnh — xem kỹ giải thích để nâng điểm.';
+  }
+
+  const unansweredByType = byType
+    .filter((t) => t.unansweredCount > 0)
+    .map((t) => ({ type: t.type, label: t.label, count: t.unansweredCount }));
+
+  return {
+    byType,
+    weakestType,
+    byDifficulty,
+    difficultyTip,
+    unansweredByType,
+    unansweredQuestionIds,
+    totalUnanswered: unansweredQuestionIds.length,
+  };
+}

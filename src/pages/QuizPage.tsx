@@ -2459,7 +2459,7 @@ export const QuizPage: React.FC = () => {
           <div className="rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
             Đã làm: {answeredCount}/{sessionQuestions.length}
           </div>
-          {mode === 'exam' && (
+          {mode === 'exam' ? (
             <>
               <div
                 className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 font-mono text-xs font-bold ${
@@ -2480,6 +2480,15 @@ export const QuizPage: React.FC = () => {
                 </div>
               )}
             </>
+          ) : (
+            <div
+              title="Không giới hạn thời gian — bạn có thể làm bài thoải mái"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 px-3 py-1.5 font-mono text-xs font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+            >
+              <span>∞ Không giới hạn</span>
+              <span className="opacity-60">•</span>
+              <span>{formatDuration(elapsedSeconds)}</span>
+            </div>
           )}
           <button
             type="button"

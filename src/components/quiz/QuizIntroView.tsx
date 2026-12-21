@@ -475,7 +475,7 @@ export const QuizIntroView: React.FC<QuizIntroViewProps> = ({
                 Ôn luyện (Study Mode)
               </h2>
               <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                Chọn đáp án xong hiện ngay đúng/sai kèm giải thích bản chất phản ứng và công thức.
+                Không giới hạn thời gian • Xem đáp án &amp; giải thích tức thì sau mỗi câu.
               </p>
             </div>
             <span className="mt-4 inline-flex items-center gap-1 text-xs font-bold text-emerald-600 dark:text-emerald-400">
