@@ -620,15 +620,23 @@ export function parseStrictEditableQuestionsJson(
   });
 }
 
+const WHITELISTED_ACADEMIC_PHRASE_REGEX =
+  /(?<![\p{L}\p{N}])(?:quên\s+hoàn\s+toàn|chú\s+ý\s+có\s+chủ\s+định|chú\s+ý\s+không\s+chủ\s+định|điện\s+li\s+hoàn\s+toàn|phản\s+ứng\s+hoàn\s+toàn|cháy\s+hoàn\s+toàn|oxi\s+hóa\s+hoàn\s+toàn|thủy\s+phân\s+hoàn\s+toàn|hòa\s+tan\s+hoàn\s+toàn|tan\s+hoàn\s+toàn|kết\s+tủa\s+hoàn\s+toàn|trung\s+hòa\s+hoàn\s+toàn|nghiệm\s+duy\s+nhất|tồn\s+tại\s+duy\s+nhất|xác\s+định\s+duy\s+nhất|véc-tơ\s+chỉ\s+phương|vectơ\s+chỉ\s+phương|chỉ\s+số|chỉ\s+tiêu|chỉ\s+phương|chỉ\s+ra|chỉ\s+rõ|chỉ\s+dẫn|chỉ\s+định|chỉ\s+thị)(?![\p{L}\p{N}])/giu;
+
+function stripWhitelistedAcademicPhrases(text: string): string {
+  return text.replace(WHITELISTED_ACADEMIC_PHRASE_REGEX, ' ');
+}
+
 export const GIVEAWAY_ABSOLUTE_WORD_REGEX =
   /(?<![\p{L}\p{N}])(?:(?<!(?:tên|kim)\s+)chỉ(?!(?:\s+(?:số|tiêu|đạo|dẫn|định|thị|huy|ra|rõ|trích|bảo|điểm|giáo|cần|mục|danh|lệnh|tay|mặt|nam))(?![\p{L}\p{N}]))|không\s+bao\s+giờ|hoàn\s+toàn|duy\s+nhất|luôn\s+luôn|only|never|always)(?![\p{L}\p{N}])/iu;
 
 export function findGiveawayAbsoluteWords(text: string | undefined | null): string[] {
   if (!text) return [];
+  const sanitized = stripWhitelistedAcademicPhrases(text);
   const globalRegex = new RegExp(GIVEAWAY_ABSOLUTE_WORD_REGEX.source, 'giu');
   const seen = new Set<string>();
   const results: string[] = [];
-  for (const match of text.matchAll(globalRegex)) {
+  for (const match of sanitized.matchAll(globalRegex)) {
     const raw = (match[0] || '').trim();
     const normalized = raw.toLowerCase();
     if (raw && !seen.has(normalized)) {
@@ -641,7 +649,7 @@ export function findGiveawayAbsoluteWords(text: string | undefined | null): stri
 
 export function hasGiveawayAbsoluteWord(text: string | undefined | null): boolean {
   if (!text) return false;
-  return GIVEAWAY_ABSOLUTE_WORD_REGEX.test(text);
+  return GIVEAWAY_ABSOLUTE_WORD_REGEX.test(stripWhitelistedAcademicPhrases(text));
 }
 
 export function preserveQuestionTempIdsOnBulkApply(
