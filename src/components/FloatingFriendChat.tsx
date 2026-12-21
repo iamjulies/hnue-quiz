@@ -193,6 +193,17 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
   const [sendError, setSendError] = useState('');
   const composerTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
+  // Realtime typing indicator states (zero DB writes)
+  const [typingByFriend, setTypingByFriend] = useState<Record<string, boolean>>({});
+  const typingTimersRef = useRef<Record<string, number>>({});
+  const lastTypingEmitRef = useRef<{ targetId: string; ts: number; isTyping: boolean }>({
+    targetId: '',
+    ts: 0,
+    isTyping: false,
+  });
+  const typingSendChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
+  const typingSendTargetRef = useRef<string | null>(null);
+
   // IG Notes picker state
   const [showNotePicker, setShowNotePicker] = useState(false);
   const [savingNote, setSavingNote] = useState(false);
@@ -352,6 +363,152 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
     }
   }, [fetchQuizMetaByIds, user?.id]);
 
+  const clearFriendTyping = useCallback((friendId: string) => {
+    if (typingTimersRef.current[friendId]) {
+      window.clearTimeout(typingTimersRef.current[friendId]);
+      delete typingTimersRef.current[friendId];
+    }
+    setTypingByFriend((prev) => {
+      if (!prev[friendId]) return prev;
+      const next = { ...prev };
+      delete next[friendId];
+      return next;
+    });
+  }, []);
+
+  // Inbox Broadcast listener for incoming typing indicators
+  useEffect(() => {
+    if (!user?.id || shouldHide) return;
+    const channel = supabase
+      .channel(`direct-typing:${user.id}`)
+      .on('broadcast', { event: 'typing' }, ({ payload }) => {
+        const data = payload as {
+          fromUserId?: string;
+          toUserId?: string;
+          isTyping?: boolean;
+        } | null;
+        if (!data || data.toUserId !== user.id || !data.fromUserId) return;
+        const fromId = data.fromUserId;
+        if (data.isTyping) {
+          if (typingTimersRef.current[fromId]) {
+            window.clearTimeout(typingTimersRef.current[fromId]);
+          }
+          setTypingByFriend((prev) => (prev[fromId] ? prev : { ...prev, [fromId]: true }));
+          typingTimersRef.current[fromId] = window.setTimeout(() => {
+            delete typingTimersRef.current[fromId];
+            setTypingByFriend((prev) => {
+              if (!prev[fromId]) return prev;
+              const next = { ...prev };
+              delete next[fromId];
+              return next;
+            });
+          }, 2800);
+        } else {
+          clearFriendTyping(fromId);
+        }
+      })
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(channel);
+      for (const key of Object.keys(typingTimersRef.current)) {
+        window.clearTimeout(typingTimersRef.current[key]);
+      }
+      typingTimersRef.current = {};
+      setTypingByFriend({});
+    };
+  }, [clearFriendTyping, shouldHide, user?.id]);
+
+  // Outbound Broadcast channel for active conversation
+  useEffect(() => {
+    if (!open || !selectedFriendId || !user?.id || shouldHide) {
+      if (typingSendChannelRef.current) {
+        void supabase.removeChannel(typingSendChannelRef.current);
+        typingSendChannelRef.current = null;
+        typingSendTargetRef.current = null;
+      }
+      return;
+    }
+
+    const channel = supabase.channel(`direct-typing:${selectedFriendId}`).subscribe();
+    typingSendChannelRef.current = channel;
+    typingSendTargetRef.current = selectedFriendId;
+
+    return () => {
+      if (
+        lastTypingEmitRef.current.isTyping &&
+        lastTypingEmitRef.current.targetId === selectedFriendId &&
+        profile?.show_active_status !== false
+      ) {
+        void channel.send({
+          type: 'broadcast',
+          event: 'typing',
+          payload: {
+            fromUserId: user.id,
+            toUserId: selectedFriendId,
+            isTyping: false,
+          },
+        });
+        lastTypingEmitRef.current = {
+          targetId: selectedFriendId,
+          ts: Date.now(),
+          isTyping: false,
+        };
+      }
+      void supabase.removeChannel(channel);
+      if (typingSendChannelRef.current === channel) {
+        typingSendChannelRef.current = null;
+        typingSendTargetRef.current = null;
+      }
+    };
+  }, [open, profile?.show_active_status, selectedFriendId, shouldHide, user?.id]);
+
+  const emitTyping = useCallback(
+    (isTyping: boolean) => {
+      if (!user?.id || !selectedFriendId) return;
+      if (profile?.show_active_status === false) return;
+      const ch = typingSendChannelRef.current;
+      if (!ch || typingSendTargetRef.current !== selectedFriendId) return;
+
+      const now = Date.now();
+      if (isTyping) {
+        if (
+          lastTypingEmitRef.current.isTyping &&
+          lastTypingEmitRef.current.targetId === selectedFriendId &&
+          now - lastTypingEmitRef.current.ts < 1500
+        ) {
+          return;
+        }
+      } else if (
+        !lastTypingEmitRef.current.isTyping &&
+        lastTypingEmitRef.current.targetId === selectedFriendId
+      ) {
+        return;
+      }
+
+      lastTypingEmitRef.current = { targetId: selectedFriendId, ts: now, isTyping };
+      void ch.send({
+        type: 'broadcast',
+        event: 'typing',
+        payload: {
+          fromUserId: user.id,
+          toUserId: selectedFriendId,
+          isTyping,
+        },
+      });
+    },
+    [profile?.show_active_status, selectedFriendId, user?.id],
+  );
+
+  useEffect(() => {
+    if (!open || !selectedFriendId) return;
+    const handleVisibility = () => {
+      if (document.hidden) emitTyping(false);
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => document.removeEventListener('visibilitychange', handleVisibility);
+  }, [emitTyping, open, selectedFriendId]);
+
   useEffect(() => {
     if (!user?.id || shouldHide) return;
     void fetchAllMessages();
@@ -382,6 +539,10 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
             });
             if (row.quiz_id) {
               void fetchQuizMetaByIds([row.quiz_id]);
+            }
+
+            if (row.sender_id !== user.id && row.recipient_id === user.id) {
+              clearFriendTyping(row.sender_id);
             }
 
             if (row.sender_id !== user.id && row.recipient_id === user.id && !shouldHideRef.current) {
@@ -870,6 +1031,7 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
     }
     setSendError('');
     setSending(true);
+    emitTyping(false);
     try {
       const matchedPreset = trimmed
         ? presetMessages.find((m) => m.label === trimmed)
@@ -1413,6 +1575,7 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                         activeConversation.friend.id,
                         activeConversation.friend.show_active_status,
                       );
+                      const isFriendTyping = Boolean(typingByFriend[activeConversation.friend.id]);
                       return (
                         <>
                           <UserAvatar
@@ -1431,7 +1594,11 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                               {activeConversation.friend.full_name}
                             </Link>
                             <div className="flex items-center gap-1.5 text-[11px] sm:text-xs text-slate-400">
-                              {presence ? (
+                              {isFriendTyping ? (
+                                <span className="font-bold text-emerald-600 dark:text-emerald-400 animate-pulse">
+                                  Đang soạn tin...
+                                </span>
+                              ) : presence ? (
                                 <span
                                   className={
                                     presence.isOnline
@@ -1691,6 +1858,32 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                     });
                     })()
                   )}
+                  {typingByFriend[activeConversation.friend.id] && (
+                    <div className="flex items-end gap-2 pt-1">
+                      <UserAvatar
+                        src={activeConversation.friend.avatar_url}
+                        name={activeConversation.friend.full_name}
+                        size="xs"
+                      />
+                      <div
+                        className="inline-flex items-center gap-1 rounded-2xl rounded-bl-sm border border-slate-200/80 bg-white px-3 py-2 shadow-2xs dark:border-slate-700/80 dark:bg-slate-800/90 love:border-pink-200 love:bg-white sour:border-violet-200 guts:border-purple-800/70 guts:bg-slate-900/90"
+                        aria-label="Đang soạn tin"
+                      >
+                        <span
+                          className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-bounce"
+                          style={{ animationDelay: '0ms' }}
+                        />
+                        <span
+                          className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-bounce"
+                          style={{ animationDelay: '150ms' }}
+                        />
+                        <span
+                          className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-bounce"
+                          style={{ animationDelay: '300ms' }}
+                        />
+                      </div>
+                    </div>
+                  )}
                   <div ref={chatEndRef} />
                 </div>
 
@@ -1927,7 +2120,16 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                         rows={1}
                         maxLength={400}
                         value={messageText}
-                        onChange={(e) => setMessageText(e.target.value)}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setMessageText(val);
+                          if (val.trim().length > 0) {
+                            emitTyping(true);
+                          } else {
+                            emitTyping(false);
+                          }
+                        }}
+                        onBlur={() => emitTyping(false)}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter' && !e.shiftKey) {
                             e.preventDefault();
