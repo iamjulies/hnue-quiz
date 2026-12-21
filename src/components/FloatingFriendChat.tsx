@@ -13,9 +13,13 @@ import {
   Loader2,
   MessageCircle,
   Paperclip,
+  Plus,
+  Reply,
   Search,
   Send,
+  Smile,
   Sparkles,
+  Sticker,
   X,
 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
@@ -25,7 +29,9 @@ import { COURSES_CACHE_KEY, fetchAllCourses, filterVisibleCourses } from '../lib
 import { getCourseColor } from '../lib/courseColors';
 import { getCached, loadSWR } from '../lib/cache';
 import {
+  CHAT_STICKER_LABELS,
   getFriendMessageText,
+  parseStickerId,
   sendFriendPing,
   usePresetMessages,
 } from '../lib/presetMessages';
@@ -69,7 +75,50 @@ interface QuizMiniMeta {
   isRecentAttempt?: boolean;
 }
 
-const REACTIONS: FriendMessageReaction[] = ['❤️', '🔥', '😭', '👏'];
+const REACTIONS: FriendMessageReaction[] = ['❤️', '😂', '😮', '😢', '🔥', '👏'];
+
+const CHAT_EMOJI_GROUPS: Array<{ label: string; emojis: string[] }> = [
+  {
+    label: 'Cảm xúc',
+    emojis: [
+      '😀', '😄', '😂', '🤣', '🥹', '😊', '😍', '🥰',
+      '😘', '😎', '🤩', '🥳', '😭', '😢', '😱', '🤯',
+      '😴', '🤤', '🤔', '🫡', '🫠', '🫣', '😬', '🙏',
+    ],
+  },
+  {
+    label: 'Học tập',
+    emojis: [
+      '📚', '📖', '📝', '✏️', '🖊️', '📐', '🧪', '🧬',
+      '🧮', '💻', '🧠', '🎓', '🏫', '⏰', '📅', '📌',
+      '🔍', '💡', '📊', '📈', '🗒️', '💯',
+    ],
+  },
+  {
+    label: 'Cổ vũ',
+    emojis: [
+      '🔥', '⚡', '✨', '🌟', '🏆', '🥇', '🎯', '💪',
+      '👍', '👏', '🙌', '🤝', '🫶', '❤️', '🧡', '💛',
+      '💚', '💙', '💜', '🩷', '🎉', '🎊',
+    ],
+  },
+  {
+    label: 'Ký hiệu',
+    emojis: [
+      '✅', '❌', '⚠️', '❓', '❗', '💬', '👀', '☕',
+      '🧋', '🍜', '💤', '🍀', '🌈', '🎵', '🚀', '⭐',
+      '🔔', '🏳️', '🔄', '➕',
+    ],
+  },
+];
+
+const CHAT_STICKERS: Array<{ id: string; label: string; src: string }> = Object.entries(
+  CHAT_STICKER_LABELS,
+).map(([id, label]) => ({
+  id,
+  label,
+  src: `/stickers/${id}.webp`,
+}));
 
 const STUDY_NOTES: Array<{ code: number; short: string; full: string }> = [
   { code: 1, short: '📚 Cày đề', full: '📚 Đang cày đề' },
@@ -208,8 +257,14 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
   const [showNotePicker, setShowNotePicker] = useState(false);
   const [savingNote, setSavingNote] = useState(false);
 
-  // Reaction menu open on a friend's message id
+  // Reaction menu & Reply & Emoji/Sticker picker states
   const [activeReactionMsgId, setActiveReactionMsgId] = useState<string | null>(null);
+  const [reactionEmojiPickerMsgId, setReactionEmojiPickerMsgId] = useState<string | null>(null);
+  const [replyingToMsg, setReplyingToMsg] = useState<FriendMessage | null>(null);
+  const [highlightedMsgId, setHighlightedMsgId] = useState<string | null>(null);
+  const [showComposerEmoji, setShowComposerEmoji] = useState(false);
+  const [showStickerPicker, setShowStickerPicker] = useState(false);
+  const messageRefsMap = useRef<Record<string, HTMLDivElement | null>>({});
   const [chatToast, setChatToast] = useState<{
     id: string;
     senderId: string;
@@ -344,7 +399,7 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
       const { data, error } = await supabase
         .from('friend_messages')
         .select(
-          'id, sender_id, recipient_id, msg_code, custom_text, quiz_id, reaction, is_read, created_at',
+          'id, sender_id, recipient_id, msg_code, custom_text, quiz_id, reply_to_id, reaction, is_read, created_at',
         )
         .or(`sender_id.eq.${user.id},recipient_id.eq.${user.id}`)
         .order('created_at', { ascending: false })
@@ -1045,10 +1100,14 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
             : null,
         customText: matchedPreset ? null : trimmed || null,
         quizId: attachedQuizId,
+        replyToId: replyingToMsg?.id ?? null,
       });
       setMessageText('');
       setAttachedQuizId(null);
+      setReplyingToMsg(null);
       setShowQuizPicker(false);
+      setShowComposerEmoji(false);
+      setShowStickerPicker(false);
       // Fallback refresh in case Realtime lags
       void fetchAllMessages();
     } catch (err) {
@@ -1063,10 +1122,63 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
     await submitMessage();
   };
 
+  const handleSendSticker = async (stickerId: string) => {
+    if (!selectedFriendId || sending) return;
+    setSendError('');
+    setSending(true);
+    emitTyping(false);
+    try {
+      await sendFriendPing({
+        targetUserId: selectedFriendId,
+        customText: `[sticker:${stickerId}]`,
+        quizId: attachedQuizId,
+        replyToId: replyingToMsg?.id ?? null,
+      });
+      setAttachedQuizId(null);
+      setReplyingToMsg(null);
+      setShowStickerPicker(false);
+      setShowComposerEmoji(false);
+      void fetchAllMessages();
+    } catch (err) {
+      setSendError(err instanceof Error ? err.message : 'Không thể gửi sticker lúc này.');
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const insertEmojiAtCursor = (emoji: string) => {
+    const el = composerTextareaRef.current;
+    if (!el) {
+      setMessageText((prev) => (prev + emoji).slice(0, 400));
+      return;
+    }
+    const start = el.selectionStart ?? messageText.length;
+    const end = el.selectionEnd ?? messageText.length;
+    const next = (messageText.slice(0, start) + emoji + messageText.slice(end)).slice(0, 400);
+    setMessageText(next);
+    if (next.trim().length > 0) emitTyping(true);
+    requestAnimationFrame(() => {
+      el.focus();
+      const caret = Math.min(start + emoji.length, next.length);
+      el.setSelectionRange(caret, caret);
+    });
+  };
+
+  const scrollToOriginalMessage = (msgId: string) => {
+    const target = messageRefsMap.current[msgId];
+    if (!target) return;
+    target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setHighlightedMsgId(msgId);
+    window.setTimeout(() => {
+      setHighlightedMsgId((prev) => (prev === msgId ? null : prev));
+    }, 1800);
+  };
+
   const handleReact = async (msg: FriendMessage, emoji: FriendMessageReaction) => {
     if (msg.recipient_id !== user.id) return;
     const nextReaction = msg.reaction === emoji ? null : emoji;
     setActiveReactionMsgId(null);
+    setReactionEmojiPickerMsgId(null);
     setMessages((prev) =>
       prev.map((m) => (m.id === msg.id ? { ...m, reaction: nextReaction } : m)),
     );
@@ -1186,10 +1298,10 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
           }}
           className="fixed inset-0 z-50 flex items-end justify-center p-3 pb-24 sm:p-4 md:items-center md:bg-slate-950/60 md:backdrop-blur-sm"
         >
-          <div className="flex h-[min(78vh,560px)] w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-3xl border border-slate-300 bg-white shadow-[0_24px_70px_-12px_rgba(15,23,42,0.45)] ring-1 ring-slate-900/10 md:h-[min(86vh,680px)] md:w-[min(calc(100vw-3rem),920px)] md:flex-row dark:border-indigo-400/30 dark:bg-slate-900 dark:ring-white/15 dark:shadow-[0_24px_80px_-12px_rgba(0,0,0,0.85)] love:border-pink-300 love:bg-[#fffbfc] love:ring-pink-400/20">
+          <div className="flex h-[min(82vh,620px)] w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-3xl border border-slate-300 bg-white shadow-[0_24px_70px_-12px_rgba(15,23,42,0.45)] ring-1 ring-slate-900/10 md:h-[88vh] md:w-[95vw] md:max-w-6xl md:flex-row dark:border-indigo-400/30 dark:bg-slate-900 dark:ring-white/15 dark:shadow-[0_24px_80px_-12px_rgba(0,0,0,0.85)] love:border-pink-300 love:bg-[#fffbfc] love:ring-pink-400/20">
             {/* LEFT COLUMN: Conversation List + IG Notes */}
             <aside
-              className={`flex h-full flex-col border-slate-200 bg-slate-50/90 md:w-[330px] md:shrink-0 md:border-r dark:border-slate-800 dark:bg-slate-950/75 love:border-pink-200/80 love:bg-pink-50/50 ${
+              className={`flex h-full flex-col border-slate-200 bg-slate-50/90 md:w-[330px] lg:w-[360px] md:shrink-0 md:border-r dark:border-slate-800 dark:bg-slate-950/75 love:border-pink-200/80 love:bg-pink-50/50 ${
                 mobileView === 'chat' ? 'hidden md:flex' : 'flex w-full'
               }`}
             >
@@ -1649,7 +1761,7 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                 </div>
 
                 {/* Chat Messages */}
-                <div className="flex-1 space-y-2.5 overflow-y-auto overscroll-contain px-3 py-3">
+                <div className="flex-1 overflow-y-auto overscroll-contain px-3 sm:px-4 py-3">
                   {loadingMessages && activeConversation.thread.length === 0 ? (
                     <div className="flex items-center justify-center gap-2 py-10 text-xs text-slate-400">
                       <Loader2 className="h-4 w-4 animate-spin" /> Đang tải hội thoại...
@@ -1667,16 +1779,47 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                   ) : (
                     (() => {
                       let lastMineMsgId: string | null = null;
+                      const msgById = new Map<string, FriendMessage>();
                       for (let i = activeConversation.thread.length - 1; i >= 0; i -= 1) {
-                        if (activeConversation.thread[i].sender_id === user.id) {
-                          lastMineMsgId = activeConversation.thread[i].id;
-                          break;
+                        const m = activeConversation.thread[i];
+                        msgById.set(m.id, m);
+                        if (!lastMineMsgId && m.sender_id === user.id) {
+                          lastMineMsgId = m.id;
                         }
                       }
-                      return activeConversation.thread.map((msg) => {
+                      const GROUP_WINDOW_MS = 2 * 60 * 1000;
+                      return activeConversation.thread.map((msg, idx) => {
+                      const prevMsg = idx > 0 ? activeConversation.thread[idx - 1] : null;
+                      const nextMsg =
+                        idx < activeConversation.thread.length - 1
+                          ? activeConversation.thread[idx + 1]
+                          : null;
+                      const isGroupedWithPrev = Boolean(
+                        prevMsg &&
+                          prevMsg.sender_id === msg.sender_id &&
+                          new Date(msg.created_at).getTime() -
+                            new Date(prevMsg.created_at).getTime() <=
+                            GROUP_WINDOW_MS,
+                      );
+                      const isGroupedWithNext = Boolean(
+                        nextMsg &&
+                          nextMsg.sender_id === msg.sender_id &&
+                          new Date(nextMsg.created_at).getTime() -
+                            new Date(msg.created_at).getTime() <=
+                            GROUP_WINDOW_MS,
+                      );
                       const isMine = msg.sender_id === user.id;
                       const isLastMine = isMine && msg.id === lastMineMsgId;
+                      const stickerId = !msg.quiz_id ? parseStickerId(msg.custom_text) : null;
                       const msgText = getFriendMessageText(msg, presetMessages);
+                      const repliedMsg = msg.reply_to_id
+                        ? (msgById.get(msg.reply_to_id) ?? null)
+                        : null;
+                      const repliedText = repliedMsg
+                        ? getFriendMessageText(repliedMsg, presetMessages)
+                        : msg.reply_to_id
+                          ? 'Tin nhắn gốc đã bị xóa'
+                          : '';
                       const quizMeta = msg.quiz_id ? quizMetaMap[msg.quiz_id] : null;
                       const course = quizMeta?.course_id
                         ? courseById.get(quizMeta.course_id) ?? null
@@ -1685,117 +1828,254 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                         ? getCourseColor(course.code, course.category)
                         : null;
                       const reactionMenuOpen = activeReactionMsgId === msg.id;
+                      const reactionFullPickerOpen = reactionEmojiPickerMsgId === msg.id;
+                      const showFooter = !isGroupedWithNext || isLastMine;
+                      const bubbleRounding = isMine
+                        ? !isGroupedWithPrev && isGroupedWithNext
+                          ? 'rounded-2xl rounded-br-md'
+                          : isGroupedWithPrev && isGroupedWithNext
+                            ? 'rounded-2xl rounded-r-md'
+                            : isGroupedWithPrev && !isGroupedWithNext
+                              ? 'rounded-2xl rounded-tr-md rounded-br-sm'
+                              : 'rounded-2xl rounded-br-sm'
+                        : !isGroupedWithPrev && isGroupedWithNext
+                          ? 'rounded-2xl rounded-bl-md'
+                          : isGroupedWithPrev && isGroupedWithNext
+                            ? 'rounded-2xl rounded-l-md'
+                            : isGroupedWithPrev && !isGroupedWithNext
+                              ? 'rounded-2xl rounded-tl-md rounded-bl-sm'
+                              : 'rounded-2xl rounded-bl-sm';
 
                       return (
                         <div
                           key={msg.id}
-                          className={`flex items-end gap-1.5 ${
-                            isMine ? 'justify-end' : 'justify-start'
+                          ref={(el) => {
+                            messageRefsMap.current[msg.id] = el;
+                          }}
+                          className={`flex items-end gap-1.5 transition-colors duration-500 ${
+                            idx === 0 ? 'mt-0' : isGroupedWithPrev ? 'mt-0.5' : 'mt-3'
+                          } ${isMine ? 'justify-end' : 'justify-start'} ${
+                            highlightedMsgId === msg.id
+                              ? 'rounded-2xl bg-indigo-50/90 p-1 -mx-1 ring-2 ring-indigo-400/60 dark:bg-indigo-950/50 love:bg-pink-50/90 love:ring-pink-400/60'
+                              : ''
                           }`}
                         >
-                          {!isMine && (
-                            <UserAvatar
-                              src={activeConversation.friend.avatar_url}
-                              name={activeConversation.friend.full_name}
-                              size="xs"
-                              className="mb-4 shrink-0"
-                            />
-                          )}
+                          {!isMine &&
+                            (!isGroupedWithNext ? (
+                              <UserAvatar
+                                src={activeConversation.friend.avatar_url}
+                                name={activeConversation.friend.full_name}
+                                size="xs"
+                                className="mb-4 shrink-0"
+                              />
+                            ) : (
+                              <span className="w-6 shrink-0" aria-hidden="true" />
+                            ))}
 
                           <div
-                            className={`group relative max-w-[82%] space-y-1 ${
+                            className={`group relative flex max-w-[82%] flex-col ${
                               isMine ? 'items-end' : 'items-start'
                             }`}
                           >
+                            {/* Reply Quote Preview above bubble */}
+                            {msg.reply_to_id && (
+                              <button
+                                type="button"
+                                onClick={() => repliedMsg && scrollToOriginalMessage(repliedMsg.id)}
+                                disabled={!repliedMsg}
+                                className={`mb-1 flex max-w-full items-center gap-1.5 rounded-xl border px-2.5 py-1 text-left text-[11px] transition ${
+                                  repliedMsg ? 'cursor-pointer hover:opacity-90' : 'cursor-default opacity-70'
+                                } ${
+                                  isMine
+                                    ? 'border-indigo-200/80 bg-indigo-50/70 text-indigo-900 dark:border-indigo-800/60 dark:bg-indigo-950/40 dark:text-indigo-200 love:border-pink-200 love:bg-pink-50/80 love:text-rose-900'
+                                    : 'border-slate-200/90 bg-slate-50 text-slate-600 dark:border-slate-700/80 dark:bg-slate-800/60 dark:text-slate-300 love:border-pink-200/80 love:bg-pink-50/60'
+                                }`}
+                              >
+                                <Reply className="h-3 w-3 shrink-0 opacity-70" />
+                                <span className="truncate font-semibold">
+                                  {repliedMsg
+                                    ? repliedMsg.sender_id === user.id
+                                      ? 'Bạn: '
+                                      : `${activeConversation.friend.full_name}: `
+                                    : ''}
+                                  <span className="font-normal opacity-85">{repliedText}</span>
+                                </span>
+                              </button>
+                            )}
+
                             <div
-                              onClick={() => {
-                                if (!isMine) {
-                                  setActiveReactionMsgId((prev) =>
-                                    prev === msg.id ? null : msg.id,
-                                  );
-                                }
-                              }}
-                              className={`relative rounded-2xl px-3.5 py-2 text-[13px] sm:text-sm leading-relaxed shadow-2xs ${
-                                isMine
-                                  ? 'rounded-br-sm bg-indigo-600 text-white love:bg-pink-500'
-                                  : 'cursor-pointer rounded-bl-sm bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-100 love:bg-pink-50 love:text-rose-950'
+                              className={`flex items-center gap-1.5 ${
+                                isMine ? 'flex-row-reverse' : 'flex-row'
                               }`}
                             >
-                              <p className="whitespace-pre-wrap break-words">{msgText}</p>
-
-                              {/* Mini Quiz Card */}
-                              {msg.quiz_id && (
+                              {stickerId ? (
                                 <div
-                                  className={`mt-2 rounded-xl border p-2.5 ${
+                                  onClick={() => {
+                                    if (!isMine) {
+                                      setActiveReactionMsgId((prev) =>
+                                        prev === msg.id ? null : msg.id,
+                                      );
+                                      setReactionEmojiPickerMsgId(null);
+                                    }
+                                  }}
+                                  className={`relative select-none ${
+                                    !isMine ? 'cursor-pointer' : ''
+                                  } ${msg.reaction ? 'mb-1.5' : ''}`}
+                                  title={CHAT_STICKER_LABELS[stickerId]}
+                                >
+                                  <img
+                                    src={`/stickers/${stickerId}.webp`}
+                                    alt={CHAT_STICKER_LABELS[stickerId]}
+                                    className="h-28 w-28 sm:h-32 sm:w-32 object-contain drop-shadow-sm transition-transform hover:scale-105"
+                                    loading="lazy"
+                                  />
+                                  {msg.reaction && (
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        if (!isMine) void handleReact(msg, msg.reaction!);
+                                      }}
+                                      className={`absolute -bottom-1 ${
+                                        isMine ? 'left-1' : 'right-1'
+                                      } rounded-full border border-slate-200 bg-white px-1.5 py-0.2 text-[12px] leading-tight shadow-xs dark:border-slate-700 dark:bg-slate-900`}
+                                    >
+                                      {msg.reaction}
+                                    </button>
+                                  )}
+                                </div>
+                              ) : (
+                                <div
+                                  onClick={() => {
+                                    if (!isMine) {
+                                      setActiveReactionMsgId((prev) =>
+                                        prev === msg.id ? null : msg.id,
+                                      );
+                                      setReactionEmojiPickerMsgId(null);
+                                    }
+                                  }}
+                                  className={`relative ${bubbleRounding} px-3.5 py-2 text-[13px] sm:text-sm leading-relaxed shadow-2xs ${
+                                    msg.reaction ? 'mb-1.5' : ''
+                                  } ${
                                     isMine
-                                      ? 'border-white/20 bg-white/15 text-white'
-                                      : 'border-slate-200 bg-white text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 love:border-pink-200'
+                                      ? 'bg-indigo-600 text-white love:bg-pink-500'
+                                      : 'cursor-pointer bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-100 love:bg-pink-50 love:text-rose-950'
                                   }`}
                                 >
-                                  <div className="mb-1 flex flex-wrap items-center gap-1">
-                                    {course && courseColor && (
-                                      <span
-                                        className={`rounded px-1.5 py-0.2 text-[9px] font-extrabold ${
+                                  <p className="whitespace-pre-wrap break-words">{msgText}</p>
+
+                                  {/* Mini Quiz Card */}
+                                  {msg.quiz_id && (
+                                    <div
+                                      className={`mt-2 rounded-xl border p-2.5 ${
+                                        isMine
+                                          ? 'border-white/20 bg-white/15 text-white'
+                                          : 'border-slate-200 bg-white text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 love:border-pink-200'
+                                      }`}
+                                    >
+                                      <div className="mb-1 flex flex-wrap items-center gap-1">
+                                        {course && courseColor && (
+                                          <span
+                                            className={`rounded px-1.5 py-0.2 text-[9px] font-extrabold ${
+                                              isMine
+                                                ? 'bg-white/25 text-white'
+                                                : courseColor.badge
+                                            }`}
+                                          >
+                                            {course.code}
+                                          </span>
+                                        )}
+                                        {quizMeta?.share_code && (
+                                          <span className="text-[9px] font-bold opacity-80">
+                                            #{quizMeta.share_code}
+                                          </span>
+                                        )}
+                                      </div>
+                                      <div className="line-clamp-2 text-[11px] font-extrabold">
+                                        {quizMeta?.title || 'Bộ đề ôn tập'}
+                                      </div>
+                                      {quizMeta && (
+                                        <div className="mt-1 flex items-center gap-2 text-[10px] opacity-85">
+                                          <span>{quizMeta.question_count} câu</span>
+                                          <span>•</span>
+                                          <span className="inline-flex items-center gap-0.5">
+                                            <Clock className="h-2.5 w-2.5" />
+                                            {quizMeta.time_limit_minutes}p
+                                          </span>
+                                        </div>
+                                      )}
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          setOpen(false);
+                                          navigate(`/quiz/${msg.quiz_id}`);
+                                        }}
+                                        className={`mt-2 inline-flex w-full items-center justify-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-extrabold transition ${
                                           isMine
-                                            ? 'bg-white/25 text-white'
-                                            : courseColor.badge
+                                            ? 'bg-white text-indigo-700 hover:bg-indigo-50 love:text-pink-600'
+                                            : 'bg-indigo-600 text-white hover:bg-indigo-700 love:bg-pink-500 love:hover:bg-pink-600'
                                         }`}
                                       >
-                                        {course.code}
-                                      </span>
-                                    )}
-                                    {quizMeta?.share_code && (
-                                      <span className="text-[9px] font-bold opacity-80">
-                                        #{quizMeta.share_code}
-                                      </span>
-                                    )}
-                                  </div>
-                                  <div className="line-clamp-2 text-[11px] font-extrabold">
-                                    {quizMeta?.title || 'Bộ đề ôn tập'}
-                                  </div>
-                                  {quizMeta && (
-                                    <div className="mt-1 flex items-center gap-2 text-[10px] opacity-85">
-                                      <span>{quizMeta.question_count} câu</span>
-                                      <span>•</span>
-                                      <span className="inline-flex items-center gap-0.5">
-                                        <Clock className="h-2.5 w-2.5" />
-                                        {quizMeta.time_limit_minutes}p
-                                      </span>
+                                        Làm bài ngay <ArrowRight className="h-3 w-3" />
+                                      </button>
                                     </div>
                                   )}
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setOpen(false);
-                                      navigate(`/quiz/${msg.quiz_id}`);
-                                    }}
-                                    className={`mt-2 inline-flex w-full items-center justify-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-extrabold transition ${
-                                      isMine
-                                        ? 'bg-white text-indigo-700 hover:bg-indigo-50 love:text-pink-600'
-                                        : 'bg-indigo-600 text-white hover:bg-indigo-700 love:bg-pink-500 love:hover:bg-pink-600'
-                                    }`}
-                                  >
-                                    Làm bài ngay <ArrowRight className="h-3 w-3" />
-                                  </button>
+
+                                  {/* Reaction Badge */}
+                                  {msg.reaction && (
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        if (!isMine) void handleReact(msg, msg.reaction!);
+                                      }}
+                                      className={`absolute -bottom-2 ${
+                                        isMine ? 'left-2' : 'right-2'
+                                      } rounded-full border border-slate-200 bg-white px-1.5 py-0.2 text-[11px] leading-tight shadow-xs dark:border-slate-700 dark:bg-slate-900`}
+                                    >
+                                      {msg.reaction}
+                                    </button>
+                                  )}
                                 </div>
                               )}
 
-                              {/* Reaction Badge */}
-                              {msg.reaction && (
-                                <span
-                                  className={`absolute -bottom-2 ${
-                                    isMine ? 'left-2' : 'right-2'
-                                  } rounded-full border border-slate-200 bg-white px-1.5 py-0.2 text-[11px] leading-tight shadow-xs dark:border-slate-700 dark:bg-slate-900`}
+                              {/* Hover Actions: Reply + React */}
+                              <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setReplyingToMsg(msg);
+                                    composerTextareaRef.current?.focus();
+                                  }}
+                                  title="Trả lời tin nhắn này"
+                                  aria-label="Trả lời"
+                                  className="inline-flex h-6 w-6 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-indigo-600 dark:hover:bg-slate-800 dark:hover:text-indigo-400 love:hover:text-pink-600"
                                 >
-                                  {msg.reaction}
-                                </span>
-                              )}
+                                  <Reply className="h-3.5 w-3.5" />
+                                </button>
+                                {!isMine && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setActiveReactionMsgId((prev) =>
+                                        prev === msg.id ? null : msg.id,
+                                      );
+                                      setReactionEmojiPickerMsgId(null);
+                                    }}
+                                    title="Thả cảm xúc"
+                                    aria-label="Thả cảm xúc"
+                                    className="inline-flex h-6 w-6 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-amber-500 dark:hover:bg-slate-800"
+                                  >
+                                    <Smile className="h-3.5 w-3.5" />
+                                  </button>
+                                )}
+                              </div>
                             </div>
 
                             {/* Quick Reaction Picker on Friend's Message */}
                             {!isMine && reactionMenuOpen && (
-                              <div className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-1 shadow-md dark:border-slate-700 dark:bg-slate-900">
+                              <div className="relative mt-1 inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-1 shadow-md dark:border-slate-700 dark:bg-slate-900">
                                 {REACTIONS.map((emoji) => (
                                   <button
                                     key={emoji}
@@ -1810,48 +2090,74 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                                     {emoji}
                                   </button>
                                 ))}
-                              </div>
-                            )}
-
-                            <div
-                              className={`flex items-center gap-1.5 px-1 text-[11px] sm:text-xs text-slate-400 ${
-                                isMine ? 'justify-end' : 'justify-start'
-                              }`}
-                            >
-                              <span>{formatShortTime(msg.created_at)}</span>
-                              {isLastMine && (
-                                <span
-                                  className={`inline-flex items-center gap-0.5 font-semibold ${
-                                    msg.is_read
-                                      ? 'text-indigo-500 dark:text-indigo-400 love:text-pink-500'
-                                      : 'text-slate-400'
-                                  }`}
-                                >
-                                  {msg.is_read ? (
-                                    <>
-                                      <CheckCheck className="h-3 w-3" /> Đã xem
-                                    </>
-                                  ) : (
-                                    <>
-                                      <Check className="h-3 w-3" /> Đã gửi
-                                    </>
-                                  )}
-                                </span>
-                              )}
-                              {!isMine && !msg.reaction && (
                                 <button
                                   type="button"
                                   onClick={() =>
-                                    setActiveReactionMsgId((prev) =>
+                                    setReactionEmojiPickerMsgId((prev) =>
                                       prev === msg.id ? null : msg.id,
                                     )
                                   }
-                                  className="opacity-0 transition group-hover:opacity-100 hover:text-indigo-500"
+                                  title="Chọn emoji khác"
+                                  aria-label="Chọn emoji khác"
+                                  className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-slate-100 text-slate-600 transition hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
                                 >
-                                  • Thả cảm xúc
+                                  <Plus className="h-3.5 w-3.5" />
                                 </button>
-                              )}
-                            </div>
+
+                                {reactionFullPickerOpen && (
+                                  <div className="absolute bottom-full left-0 z-30 mb-1.5 w-64 max-h-56 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-900">
+                                    {CHAT_EMOJI_GROUPS.map((grp) => (
+                                      <div key={grp.label} className="mb-1.5 last:mb-0">
+                                        <p className="mb-1 px-1 text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                                          {grp.label}
+                                        </p>
+                                        <div className="grid grid-cols-8 gap-0.5">
+                                          {grp.emojis.map((em) => (
+                                            <button
+                                              key={em}
+                                              type="button"
+                                              onClick={() => void handleReact(msg, em)}
+                                              className="flex h-7 w-7 items-center justify-center rounded-lg text-base hover:bg-slate-100 dark:hover:bg-slate-800"
+                                            >
+                                              {em}
+                                            </button>
+                                          ))}
+                                        </div>
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                            )}
+
+                            {showFooter && (
+                              <div
+                                className={`mt-1 flex items-center gap-1.5 px-1 text-[11px] sm:text-xs text-slate-400 ${
+                                  isMine ? 'justify-end' : 'justify-start'
+                                }`}
+                              >
+                                <span>{formatShortTime(msg.created_at)}</span>
+                                {isLastMine && (
+                                  <span
+                                    className={`inline-flex items-center gap-0.5 font-semibold ${
+                                      msg.is_read
+                                        ? 'text-indigo-500 dark:text-indigo-400 love:text-pink-500'
+                                        : 'text-slate-400'
+                                    }`}
+                                  >
+                                    {msg.is_read ? (
+                                      <>
+                                        <CheckCheck className="h-3 w-3" /> Đã xem
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Check className="h-3 w-3" /> Đã gửi
+                                      </>
+                                    )}
+                                  </span>
+                                )}
+                              </div>
+                            )}
                           </div>
                         </div>
                       );
@@ -2012,6 +2318,111 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                     </div>
                   )}
 
+                  {/* Reply Preview Bar */}
+                  {replyingToMsg && (
+                    <div className="mb-2 flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] shadow-2xs dark:border-slate-700 dark:bg-slate-900 love:border-pink-200">
+                      <div className="flex min-w-0 flex-1 items-center gap-2">
+                        <Reply className="h-3.5 w-3.5 shrink-0 text-indigo-500 love:text-pink-500" />
+                        <div className="min-w-0 flex-1">
+                          <p className="font-bold text-slate-700 dark:text-slate-200">
+                            Đang trả lời{' '}
+                            {replyingToMsg.sender_id === user.id
+                              ? 'chính mình'
+                              : activeConversation.friend.full_name}
+                          </p>
+                          <p className="truncate text-slate-500 dark:text-slate-400">
+                            {getFriendMessageText(replyingToMsg, presetMessages)}
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setReplyingToMsg(null)}
+                        className="rounded p-0.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                        aria-label="Hủy trả lời"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Composer Emoji Popover */}
+                  {showComposerEmoji && (
+                    <div className="mb-2 max-h-56 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-2.5 shadow-lg dark:border-slate-700 dark:bg-slate-900 love:border-pink-200">
+                      <div className="mb-1.5 flex items-center justify-between">
+                        <span className="text-[11px] font-extrabold text-slate-700 dark:text-slate-200">
+                          Chọn Emoji
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setShowComposerEmoji(false)}
+                          className="rounded p-0.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                      {CHAT_EMOJI_GROUPS.map((grp) => (
+                        <div key={grp.label} className="mb-2 last:mb-0">
+                          <p className="mb-1 text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                            {grp.label}
+                          </p>
+                          <div className="grid grid-cols-8 sm:grid-cols-12 gap-1">
+                            {grp.emojis.map((em) => (
+                              <button
+                                key={em}
+                                type="button"
+                                onClick={() => insertEmojiAtCursor(em)}
+                                className="flex h-8 w-8 items-center justify-center rounded-lg text-lg transition hover:scale-110 hover:bg-slate-100 dark:hover:bg-slate-800"
+                              >
+                                {em}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Composer Sticker Drawer */}
+                  {showStickerPicker && (
+                    <div className="mb-2 max-h-64 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-2.5 shadow-lg dark:border-slate-700 dark:bg-slate-900 love:border-pink-200">
+                      <div className="mb-2 flex items-center justify-between">
+                        <span className="flex items-center gap-1.5 text-[11px] font-extrabold text-slate-700 dark:text-slate-200">
+                          <Sticker className="h-3.5 w-3.5 text-indigo-500 love:text-pink-500" />
+                          Sticker Ôn Thi HNUE
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setShowStickerPicker(false)}
+                          className="rounded p-0.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+                        {CHAT_STICKERS.map((st) => (
+                          <button
+                            key={st.id}
+                            type="button"
+                            disabled={sending || activeConversation.sentLast24h}
+                            onClick={() => void handleSendSticker(st.id)}
+                            className="group flex flex-col items-center gap-1 rounded-xl border border-transparent p-1.5 transition hover:border-indigo-200 hover:bg-indigo-50/60 disabled:opacity-50 dark:hover:border-indigo-800 dark:hover:bg-indigo-950/40 love:hover:border-pink-200 love:hover:bg-pink-50/70"
+                          >
+                            <img
+                              src={st.src}
+                              alt={st.label}
+                              className="h-16 w-16 sm:h-20 sm:w-20 object-contain transition-transform group-hover:scale-105"
+                              loading="lazy"
+                            />
+                            <span className="line-clamp-1 text-[10px] font-bold text-slate-600 dark:text-slate-300">
+                              {st.label}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
                   {/* Attached Quiz Preview */}
                   {attachedQuiz && (
                     <div className="mb-2 flex items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50/80 px-2.5 py-1.5 text-[11px] dark:border-indigo-800/60 dark:bg-indigo-950/40 love:border-pink-200 love:bg-pink-50">
@@ -2112,6 +2523,40 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                       aria-label="Gợi ý nhanh"
                     >
                       <Sparkles className="h-3.5 w-3.5" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowComposerEmoji((v) => !v);
+                        setShowStickerPicker(false);
+                      }}
+                      title="Chèn Emoji"
+                      aria-label="Chèn Emoji"
+                      className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition ${
+                        showComposerEmoji
+                          ? 'border-amber-400 bg-amber-50 text-amber-600 dark:border-amber-500 dark:bg-amber-950/60 dark:text-amber-300'
+                          : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400'
+                      }`}
+                    >
+                      <Smile className="h-4 w-4" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowStickerPicker((v) => !v);
+                        setShowComposerEmoji(false);
+                      }}
+                      title="Gửi Sticker ôn thi"
+                      aria-label="Sticker"
+                      className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition ${
+                        showStickerPicker
+                          ? 'border-indigo-400 bg-indigo-50 text-indigo-600 dark:border-indigo-500 dark:bg-indigo-950/60 dark:text-indigo-300 love:border-pink-400 love:bg-pink-50 love:text-pink-600'
+                          : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400'
+                      }`}
+                    >
+                      <Sticker className="h-4 w-4" />
                     </button>
 
                     <div className="relative min-w-0 flex-1">

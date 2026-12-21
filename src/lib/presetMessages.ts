@@ -92,12 +92,39 @@ export function getPresetMessageLabel(
   return found ? found.label : `vừa gửi lời nhắn (#${code})!`;
 }
 
+export const CHAT_STICKER_LABELS: Record<string, string> = {
+  'qua-mon': 'Qua môn!',
+  '10-diem': '10 điểm!',
+  'cuu-tui': 'Cứu tui!',
+  'hoc-di': 'Học đi bạn ơi!',
+  'chay-qua': 'Cháy quá!',
+  'ngu-thoi': 'Ngủ thôi!',
+  'doi-qua': 'Đói quá!',
+  'thi-tot-nha': 'Thi tốt nha!',
+  'hoc-lai-mat-thoi': 'Chắc tui học lại mất thôi!!',
+  'hoc-cai-thien': 'Quyết tâm học cải!',
+};
+
+export function parseStickerId(text?: string | null): string | null {
+  if (!text) return null;
+  const match = text.trim().match(/^\[sticker:([a-z0-9-]+)\]$/i);
+  if (!match) return null;
+  const id = match[1].toLowerCase();
+  return id in CHAT_STICKER_LABELS ? id : null;
+}
+
 export function getFriendMessageText(
   msg: { custom_text?: string | null; msg_code?: number | null },
   messages: PresetMessageItem[] = DEFAULT_PRESET_MESSAGES,
 ): string {
   const custom = msg.custom_text?.trim();
-  if (custom) return custom;
+  if (custom) {
+    const stickerId = parseStickerId(custom);
+    if (stickerId) {
+      return `[Sticker] ${CHAT_STICKER_LABELS[stickerId]}`;
+    }
+    return custom;
+  }
   return getPresetMessageLabel(msg.msg_code, messages);
 }
 
@@ -106,6 +133,7 @@ export async function sendFriendPing(params: {
   msgCode?: number | null;
   quizId?: string | null;
   customText?: string | null;
+  replyToId?: string | null;
 }): Promise<void> {
   const cleanedText = params.customText?.trim() || null;
   const { error } = await supabase.rpc('send_friend_ping', {
@@ -113,6 +141,7 @@ export async function sendFriendPing(params: {
     p_msg_code: cleanedText ? null : (params.msgCode ?? null),
     p_quiz_id: params.quizId ?? null,
     p_custom_text: cleanedText,
+    p_reply_to_id: params.replyToId ?? null,
   });
   if (error) throw error;
 }

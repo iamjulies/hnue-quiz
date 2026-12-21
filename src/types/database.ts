@@ -45,7 +45,7 @@ export interface Profile {
   created_at: string;
 }
 
-export type FriendMessageReaction = '❤️' | '🔥' | '😭' | '👏';
+export type FriendMessageReaction = string;
 
 export interface FriendMessage {
   id: string;
@@ -54,6 +54,7 @@ export interface FriendMessage {
   msg_code: number | null;
   custom_text?: string | null;
   quiz_id: string | null;
+  reply_to_id?: string | null;
   reaction: FriendMessageReaction | null;
   is_read: boolean;
   created_at: string;
