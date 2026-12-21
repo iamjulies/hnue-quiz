@@ -623,6 +623,22 @@ export function parseStrictEditableQuestionsJson(
 export const GIVEAWAY_ABSOLUTE_WORD_REGEX =
   /(?<![\p{L}\p{N}])(?:(?<!(?:tên|kim)\s+)chỉ(?!(?:\s+(?:số|tiêu|đạo|dẫn|định|thị|huy|ra|rõ|trích|bảo|điểm|giáo|cần|mục|danh|lệnh|tay|mặt|nam))(?![\p{L}\p{N}]))|không\s+bao\s+giờ|hoàn\s+toàn|duy\s+nhất|luôn\s+luôn|only|never|always)(?![\p{L}\p{N}])/iu;
 
+export function findGiveawayAbsoluteWords(text: string | undefined | null): string[] {
+  if (!text) return [];
+  const globalRegex = new RegExp(GIVEAWAY_ABSOLUTE_WORD_REGEX.source, 'giu');
+  const seen = new Set<string>();
+  const results: string[] = [];
+  for (const match of text.matchAll(globalRegex)) {
+    const raw = (match[0] || '').trim();
+    const normalized = raw.toLowerCase();
+    if (raw && !seen.has(normalized)) {
+      seen.add(normalized);
+      results.push(raw);
+    }
+  }
+  return results;
+}
+
 export function hasGiveawayAbsoluteWord(text: string | undefined | null): boolean {
   if (!text) return false;
   return GIVEAWAY_ABSOLUTE_WORD_REGEX.test(text);

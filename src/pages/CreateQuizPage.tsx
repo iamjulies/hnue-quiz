@@ -110,6 +110,7 @@ import {
   DEFAULT_CREATE_PREFS,
   EDGE_BINARY_LIMIT_BYTES,
   fileToBase64,
+  findGiveawayAbsoluteWords,
   formatBytes,
   hasGiveawayAbsoluteWord,
   loadCreateDraft,
@@ -239,12 +240,13 @@ function lintDraftQuestions(questions: DraftQuestion[]): QuizLintIssue[] {
         if (!correctHasAbsolute) {
           q.options.forEach((opt, oIdx) => {
             if (oIdx === q.correct_index) return;
-            if (hasGiveawayAbsoluteWord(opt)) {
+            const matchedWords = findGiveawayAbsoluteWords(opt);
+            if (matchedWords.length > 0) {
               issues.push({
                 tempId: q.tempId,
                 qIndex: idx,
                 kind: 'absolute_word',
-                message: `Câu ${qNum}: Phương án ${String.fromCharCode(65 + oIdx)} có từ tuyệt đối dễ lộ đáp án sai — cân nhắc viết lại tự nhiên hơn.`,
+                message: `Câu ${qNum}: Phương án ${String.fromCharCode(65 + oIdx)} có từ tuyệt đối ("${matchedWords.join('", "')}") dễ lộ đáp án sai — cân nhắc viết lại tự nhiên hơn.`,
               });
             }
           });
