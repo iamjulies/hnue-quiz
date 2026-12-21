@@ -30,6 +30,10 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
     entries: [
       {
         tag: 'Tính năng mới',
+        text: 'Thêm công cụ Tính điểm Học phần (0.1×CC + 0.3×GK + 0.6×CK) & GPA hệ 4 chuẩn HNUE (/gpa), kèm Goal Seek và chẩn đoán mất điểm sau khi nộp bài.',
+      },
+      {
+        tag: 'Tính năng mới',
         text: 'Hỗ trợ Thông báo đẩy (Web Push API) trên điện thoại và máy tính — nhận tin nhắn Direct & thông báo học tập ngay cả khi đã đóng trình duyệt.',
       },
       {

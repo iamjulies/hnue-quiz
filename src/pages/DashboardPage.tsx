@@ -1462,6 +1462,13 @@ export const DashboardPage: React.FC = () => {
                   +
                 </button>
               </div>
+
+              <Link
+                to="/gpa"
+                className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50/80 px-2.5 py-1 text-[11px] font-bold text-indigo-700 transition hover:bg-indigo-100 dark:border-indigo-800/60 dark:bg-indigo-950/50 dark:text-indigo-300 dark:hover:bg-indigo-950/80"
+              >
+                🧮 Tính điểm Học phần / GPA
+              </Link>
           </div>
 
           {/* 4 Interactive KPI Cards */}

@@ -86,6 +86,11 @@ export const Footer: React.FC = () => {
                 </Link>
               </li>
               <li>
+                <Link to="/gpa" className="hover:text-indigo-600 dark:hover:text-indigo-400">
+                  Tính điểm GPA (HNUE)
+                </Link>
+              </li>
+              <li>
                 <Link to="/about" className="hover:text-indigo-600 dark:hover:text-indigo-400">
                   Giới thiệu nền tảng
                 </Link>

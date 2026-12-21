@@ -6,6 +6,7 @@ export const routeLoaders = {
   dashboard: () => import('../pages/DashboardPage'),
   publicProfile: () => import('../pages/PublicProfilePage'),
   leaderboard: () => import('../pages/LeaderboardPage'),
+  gpa: () => import('../pages/GpaCalculatorPage'),
   disclaimer: () => import('../pages/DisclaimerPage'),
   about: () => import('../pages/AboutPage'),
   privacy: () => import('../pages/PrivacyPage'),
@@ -35,6 +36,8 @@ export function prefetchRoute(path: string): void {
     prefetchByKey('omr');
   } else if (clean.startsWith('/leaderboard')) {
     prefetchByKey('leaderboard');
+  } else if (clean.startsWith('/gpa')) {
+    prefetchByKey('gpa');
   } else if (clean === '/dashboard' || clean === '/user/profile') {
     prefetchByKey('dashboard');
   } else if (clean.startsWith('/user/')) {

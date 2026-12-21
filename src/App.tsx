@@ -157,6 +157,7 @@ const OmrScanPage = lazyPage(routeLoaders.omr, 'OmrScanPage');
 const DashboardPage = lazyPage(routeLoaders.dashboard, 'DashboardPage');
 const PublicProfilePage = lazyPage(routeLoaders.publicProfile, 'PublicProfilePage');
 const LeaderboardPage = lazyPage(routeLoaders.leaderboard, 'LeaderboardPage');
+const GpaCalculatorPage = lazyPage(routeLoaders.gpa, 'GpaCalculatorPage');
 const DisclaimerPage = lazyPage(routeLoaders.disclaimer, 'DisclaimerPage');
 const AboutPage = lazyPage(routeLoaders.about, 'AboutPage');
 const PrivacyPage = lazyPage(routeLoaders.privacy, 'PrivacyPage');
@@ -284,6 +285,7 @@ function AppShell() {
                 <Route path="/user/profile" element={<DashboardPage />} />
                 <Route path="/user/:userId" element={<PublicProfilePage />} />
                 <Route path="/leaderboard" element={<LeaderboardPage />} />
+                <Route path="/gpa" element={<GpaCalculatorPage />} />
                 <Route path="/login" element={<AuthPage />} />
                 <Route path="/reset-password" element={<AuthPage initialMode="reset" />} />
                 <Route path="/about" element={<AboutPage />} />
