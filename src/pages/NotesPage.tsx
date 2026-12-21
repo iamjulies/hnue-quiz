@@ -47,8 +47,13 @@ import {
 } from '../lib/courses';
 import { getCourseColor } from '../lib/courseColors';
 import {
+  extractGeminiVoiceName,
+  fetchGeminiTtsAudioUrl,
   formatVoiceDisplayName,
+  GEMINI_TTS_VOICES,
   getVoicesForLanguage,
+  isGeminiVoiceId,
+  isHighQualityBrowserVoice,
   isSpeechSynthesisSupported,
   markdownToSpeakableText,
   pickBestVoice,
@@ -341,9 +346,11 @@ export const NotesPage: React.FC = () => {
     return filteredNotes.findIndex((n) => n.id === activeNote.id);
   }, [filteredNotes, activeNote]);
 
-  // Web Speech API (Text-to-Speech) state for reading notes aloud
+  // Web Speech API + Gemini AI TTS state for reading notes aloud
   const speechSupported = useMemo(() => isSpeechSynthesisSupported(), []);
   const [speechStatus, setSpeechStatus] = useState<'idle' | 'playing' | 'paused'>('idle');
+  const [speechLoading, setSpeechLoading] = useState(false);
+  const [speechError, setSpeechError] = useState('');
   const [speechRate, setSpeechRate] = useState<number>(1.0);
   const [speechChunkIndex, setSpeechChunkIndex] = useState<number>(0);
   const [speechVoices, setSpeechVoices] = useState<SpeechSynthesisVoice[]>(() =>
@@ -358,6 +365,11 @@ export const NotesPage: React.FC = () => {
     }
   });
   const speechSessionRef = useRef<number>(0);
+  const geminiAudioRef = useRef<HTMLAudioElement | null>(null);
+  const geminiAbortRef = useRef<AbortController | null>(null);
+  const geminiPrefetchAbortRef = useRef<AbortController | null>(null);
+  const geminiCacheRef = useRef<Map<string, string>>(new Map());
+  const geminiPendingRef = useRef<Map<string, Promise<string>>>(new Map());
 
   useEffect(() => {
     if (!speechSupported) return;
@@ -391,59 +403,233 @@ export const NotesPage: React.FC = () => {
     [activeSpeechLang, speechVoices],
   );
 
-  const effectiveVoice = useMemo(
-    () => pickBestVoice(speechVoices, activeSpeechLang, selectedVoiceUri),
+  const effectiveBrowserVoice = useMemo(
+    () =>
+      pickBestVoice(
+        speechVoices,
+        activeSpeechLang,
+        isGeminiVoiceId(selectedVoiceUri) ? null : selectedVoiceUri,
+      ),
     [activeSpeechLang, selectedVoiceUri, speechVoices],
   );
+
+  const effectiveSelectedVoiceId = useMemo(() => {
+    if (personalKeyPresent) {
+      if (
+        isGeminiVoiceId(selectedVoiceUri) &&
+        GEMINI_TTS_VOICES.some((v) => v.id === selectedVoiceUri)
+      ) {
+        return selectedVoiceUri;
+      }
+      if (
+        selectedVoiceUri &&
+        !isGeminiVoiceId(selectedVoiceUri) &&
+        availableSpeechVoices.some((v) => v.voiceURI === selectedVoiceUri)
+      ) {
+        return selectedVoiceUri;
+      }
+      return GEMINI_TTS_VOICES[0].id;
+    }
+    return effectiveBrowserVoice?.voiceURI ?? '';
+  }, [availableSpeechVoices, effectiveBrowserVoice?.voiceURI, personalKeyPresent, selectedVoiceUri]);
+
+  const usingGeminiTts = personalKeyPresent && isGeminiVoiceId(effectiveSelectedVoiceId);
 
   const speechChunks = useMemo(() => {
     if (!activeNote?.content) return [];
     const lang = activeNote.language === 'en' ? 'en' : 'vi';
     const bodyText = markdownToSpeakableText(activeNote.content, lang);
     const fullText = activeNote.title ? `${activeNote.title}. ${bodyText}` : bodyText;
-    return splitSpeechChunks(fullText, 220);
-  }, [activeNote?.content, activeNote?.language, activeNote?.title]);
+    return splitSpeechChunks(fullText, usingGeminiTts ? 500 : 220);
+  }, [activeNote?.content, activeNote?.language, activeNote?.title, usingGeminiTts]);
 
   const stopSpeechPlayback = () => {
     speechSessionRef.current += 1;
+    geminiAbortRef.current?.abort();
+    geminiAbortRef.current = null;
+    geminiPrefetchAbortRef.current?.abort();
+    geminiPrefetchAbortRef.current = null;
+    if (geminiAudioRef.current) {
+      geminiAudioRef.current.onended = null;
+      geminiAudioRef.current.onerror = null;
+      geminiAudioRef.current.pause();
+      geminiAudioRef.current.src = '';
+      geminiAudioRef.current = null;
+    }
     if (isSpeechSynthesisSupported()) {
       window.speechSynthesis.cancel();
     }
+    setSpeechLoading(false);
     setSpeechStatus('idle');
     setSpeechChunkIndex(0);
   };
 
   useEffect(() => {
     stopSpeechPlayback();
+    setSpeechError('');
+    for (const blobUrl of geminiCacheRef.current.values()) {
+      URL.revokeObjectURL(blobUrl);
+    }
+    geminiCacheRef.current.clear();
+    geminiPendingRef.current.clear();
+
     return () => {
       speechSessionRef.current += 1;
+      geminiAbortRef.current?.abort();
+      geminiPrefetchAbortRef.current?.abort();
+      if (geminiAudioRef.current) {
+        geminiAudioRef.current.pause();
+        geminiAudioRef.current.src = '';
+        geminiAudioRef.current = null;
+      }
       if (isSpeechSynthesisSupported()) {
         window.speechSynthesis.cancel();
       }
+      for (const blobUrl of geminiCacheRef.current.values()) {
+        URL.revokeObjectURL(blobUrl);
+      }
+      geminiCacheRef.current.clear();
+      geminiPendingRef.current.clear();
     };
   }, [activeNote?.id]);
 
+  const getOrFetchGeminiAudio = (
+    index: number,
+    voiceName: string,
+    apiKey: string,
+    signal: AbortSignal,
+  ): Promise<string> => {
+    const cacheKey = `${activeNote?.id || 'note'}:${voiceName}:${index}`;
+    const cached = geminiCacheRef.current.get(cacheKey);
+    if (cached) return Promise.resolve(cached);
+
+    const existingPromise = geminiPendingRef.current.get(cacheKey);
+    if (existingPromise) return existingPromise;
+
+    const promise = fetchGeminiTtsAudioUrl({
+      apiKey,
+      text: speechChunks[index],
+      voiceName,
+      signal,
+    })
+      .then((blobUrl) => {
+        geminiCacheRef.current.set(cacheKey, blobUrl);
+        return blobUrl;
+      })
+      .finally(() => {
+        geminiPendingRef.current.delete(cacheKey);
+      });
+
+    geminiPendingRef.current.set(cacheKey, promise);
+    return promise;
+  };
+
   const speakChunkAt = (index: number, rateOverride?: number, voiceUriOverride?: string) => {
-    if (!isSpeechSynthesisSupported()) return;
-    window.speechSynthesis.cancel();
+    const targetVoiceId = voiceUriOverride ?? effectiveSelectedVoiceId;
+    const useGemini = Boolean(getPersonalGeminiKey()) && isGeminiVoiceId(targetVoiceId);
+    const activeRate = rateOverride ?? speechRate;
+
+    geminiAbortRef.current?.abort();
+    geminiPrefetchAbortRef.current?.abort();
+    if (geminiAudioRef.current) {
+      geminiAudioRef.current.onended = null;
+      geminiAudioRef.current.onerror = null;
+      geminiAudioRef.current.pause();
+      geminiAudioRef.current.src = '';
+      geminiAudioRef.current = null;
+    }
+    if (isSpeechSynthesisSupported()) {
+      window.speechSynthesis.cancel();
+    }
+
     const sessionId = ++speechSessionRef.current;
+    setSpeechError('');
 
     if (index < 0 || index >= speechChunks.length) {
+      setSpeechLoading(false);
       setSpeechStatus('idle');
       setSpeechChunkIndex(0);
       return;
     }
 
+    if (useGemini) {
+      const apiKey = getPersonalGeminiKey();
+      if (!apiKey) {
+        setSpeechStatus('idle');
+        return;
+      }
+      const voiceName = extractGeminiVoiceName(targetVoiceId);
+      const ctrl = new AbortController();
+      geminiAbortRef.current = ctrl;
+
+      const cacheKey = `${activeNote?.id || 'note'}:${voiceName}:${index}`;
+      if (!geminiCacheRef.current.has(cacheKey)) {
+        setSpeechLoading(true);
+      }
+      setSpeechChunkIndex(index);
+
+      void getOrFetchGeminiAudio(index, voiceName, apiKey, ctrl.signal)
+        .then((blobUrl) => {
+          if (speechSessionRef.current !== sessionId || ctrl.signal.aborted) return;
+          setSpeechLoading(false);
+
+          const audio = new Audio(blobUrl);
+          audio.playbackRate = activeRate;
+          geminiAudioRef.current = audio;
+
+          audio.onended = () => {
+            if (speechSessionRef.current !== sessionId) return;
+            const nextIdx = index + 1;
+            if (nextIdx < speechChunks.length) {
+              speakChunkAt(nextIdx, activeRate, targetVoiceId);
+            } else {
+              setSpeechStatus('idle');
+              setSpeechChunkIndex(0);
+            }
+          };
+
+          audio.onerror = () => {
+            if (speechSessionRef.current !== sessionId) return;
+            setSpeechStatus('idle');
+            setSpeechError('Không thể phát đoạn audio này.');
+          };
+
+          setSpeechStatus('playing');
+          void audio.play().catch(() => {
+            if (speechSessionRef.current === sessionId) {
+              setSpeechStatus('idle');
+            }
+          });
+
+          const nextIdx = index + 1;
+          if (nextIdx < speechChunks.length) {
+            const prefetchCtrl = new AbortController();
+            geminiPrefetchAbortRef.current = prefetchCtrl;
+            void getOrFetchGeminiAudio(nextIdx, voiceName, apiKey, prefetchCtrl.signal).catch(
+              () => {},
+            );
+          }
+        })
+        .catch((err) => {
+          if (ctrl.signal.aborted || speechSessionRef.current !== sessionId) return;
+          setSpeechLoading(false);
+          setSpeechStatus('idle');
+          setSpeechError(err instanceof Error ? err.message : 'Lỗi Gemini TTS.');
+        });
+      return;
+    }
+
+    if (!isSpeechSynthesisSupported()) return;
     const langCode = activeNote?.language === 'en' ? 'en' : 'vi';
     const utter = new SpeechSynthesisUtterance(speechChunks[index]);
     utter.lang = langCode === 'en' ? 'en-US' : 'vi-VN';
-    utter.rate = rateOverride ?? speechRate;
+    utter.rate = activeRate;
     utter.pitch = 1.0;
     const voices = window.speechSynthesis.getVoices();
     const bestVoice = pickBestVoice(
       voices.length > 0 ? voices : speechVoices,
       langCode,
-      voiceUriOverride ?? selectedVoiceUri,
+      targetVoiceId,
     );
     if (bestVoice) utter.voice = bestVoice;
 
@@ -451,7 +637,7 @@ export const NotesPage: React.FC = () => {
       if (speechSessionRef.current !== sessionId) return;
       const nextIdx = index + 1;
       if (nextIdx < speechChunks.length) {
-        speakChunkAt(nextIdx, rateOverride, voiceUriOverride);
+        speakChunkAt(nextIdx, activeRate, targetVoiceId);
       } else {
         setSpeechStatus('idle');
         setSpeechChunkIndex(0);
@@ -475,20 +661,28 @@ export const NotesPage: React.FC = () => {
     } catch {
       // ignore
     }
-    if (speechStatus === 'playing') {
+    if (speechStatus !== 'idle' || speechLoading) {
       speakChunkAt(speechChunkIndex, undefined, nextUri);
     }
   };
 
   const handleToggleSpeechPlay = () => {
-    if (!speechSupported || speechChunks.length === 0) return;
+    if ((!speechSupported && !personalKeyPresent) || speechChunks.length === 0) return;
     if (speechStatus === 'idle') {
-      speakChunkAt(0);
+      if (!speechLoading) speakChunkAt(0);
     } else if (speechStatus === 'playing') {
-      window.speechSynthesis.pause();
+      if (usingGeminiTts && geminiAudioRef.current) {
+        geminiAudioRef.current.pause();
+      } else if (speechSupported) {
+        window.speechSynthesis.pause();
+      }
       setSpeechStatus('paused');
     } else {
-      window.speechSynthesis.resume();
+      if (usingGeminiTts && geminiAudioRef.current) {
+        void geminiAudioRef.current.play();
+      } else if (speechSupported) {
+        window.speechSynthesis.resume();
+      }
       setSpeechStatus('playing');
     }
   };
@@ -498,7 +692,9 @@ export const NotesPage: React.FC = () => {
     const currentIdx = rates.indexOf(speechRate);
     const nextRate = rates[(currentIdx + 1) % rates.length];
     setSpeechRate(nextRate);
-    if (speechStatus === 'playing') {
+    if (usingGeminiTts && geminiAudioRef.current) {
+      geminiAudioRef.current.playbackRate = nextRate;
+    } else if (speechStatus === 'playing') {
       speakChunkAt(speechChunkIndex, nextRate);
     }
   };
@@ -1341,75 +1537,117 @@ export const NotesPage: React.FC = () => {
                     {copiedMarkdown ? 'Đã chép MD' : 'Chép MD'}
                   </button>
 
-                  {speechSupported && speechChunks.length > 0 && (
-                    <div className="inline-flex items-center overflow-hidden rounded-xl border border-indigo-200 bg-indigo-50/80 dark:border-indigo-800/70 dark:bg-indigo-950/50">
-                      <button
-                        type="button"
-                        onClick={handleToggleSpeechPlay}
-                        className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-indigo-700 transition hover:bg-indigo-100 dark:text-indigo-200 dark:hover:bg-indigo-900/60"
-                        title={
-                          speechStatus === 'playing'
-                            ? 'Tạm dừng đọc'
-                            : speechStatus === 'paused'
-                              ? 'Tiếp tục đọc'
-                              : 'Đọc thành tiếng bài lý thuyết'
-                        }
-                      >
-                        {speechStatus === 'playing' ? (
+                  {(speechSupported || personalKeyPresent) && speechChunks.length > 0 && (
+                    <div className="inline-flex flex-wrap items-center gap-1.5">
+                      <div className="inline-flex items-center overflow-hidden rounded-xl border border-indigo-200 bg-indigo-50/80 dark:border-indigo-800/70 dark:bg-indigo-950/50">
+                        <button
+                          type="button"
+                          onClick={handleToggleSpeechPlay}
+                          disabled={speechLoading}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-indigo-700 transition hover:bg-indigo-100 disabled:opacity-70 dark:text-indigo-200 dark:hover:bg-indigo-900/60"
+                          title={
+                            speechLoading
+                              ? 'Đang tạo giọng AI...'
+                              : speechStatus === 'playing'
+                                ? 'Tạm dừng đọc'
+                                : speechStatus === 'paused'
+                                  ? 'Tiếp tục đọc'
+                                  : 'Đọc thành tiếng bài lý thuyết'
+                          }
+                        >
+                          {speechLoading ? (
+                            <>
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" /> Đang tạo giọng AI...
+                            </>
+                          ) : speechStatus === 'playing' ? (
+                            <>
+                              <Pause className="h-3.5 w-3.5" /> Tạm dừng
+                            </>
+                          ) : speechStatus === 'paused' ? (
+                            <>
+                              <Play className="h-3.5 w-3.5" /> Tiếp tục
+                            </>
+                          ) : (
+                            <>
+                              <Volume2 className="h-3.5 w-3.5" /> Nghe bài
+                            </>
+                          )}
+                        </button>
+
+                        {(speechStatus !== 'idle' || speechLoading) && (
                           <>
-                            <Pause className="h-3.5 w-3.5" /> Tạm dừng
-                          </>
-                        ) : speechStatus === 'paused' ? (
-                          <>
-                            <Play className="h-3.5 w-3.5" /> Tiếp tục
-                          </>
-                        ) : (
-                          <>
-                            <Volume2 className="h-3.5 w-3.5" /> Nghe bài
+                            <button
+                              type="button"
+                              onClick={stopSpeechPlayback}
+                              className="border-l border-indigo-200 px-2.5 py-2 text-xs font-bold text-rose-600 transition hover:bg-rose-50 dark:border-indigo-800/70 dark:text-rose-300 dark:hover:bg-rose-950/50"
+                              title="Dừng đọc"
+                              aria-label="Dừng đọc"
+                            >
+                              <Square className="h-3.5 w-3.5 fill-current" />
+                            </button>
+                            <span className="border-l border-indigo-200 px-2.5 py-2 text-[11px] font-semibold text-indigo-700 dark:border-indigo-800/70 dark:text-indigo-300">
+                              Đoạn {speechChunkIndex + 1}/{speechChunks.length}
+                            </span>
                           </>
                         )}
-                      </button>
 
-                      {speechStatus !== 'idle' && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={stopSpeechPlayback}
-                            className="border-l border-indigo-200 px-2.5 py-2 text-xs font-bold text-rose-600 transition hover:bg-rose-50 dark:border-indigo-800/70 dark:text-rose-300 dark:hover:bg-rose-950/50"
-                            title="Dừng đọc"
-                            aria-label="Dừng đọc"
+                        <button
+                          type="button"
+                          onClick={handleCycleSpeechRate}
+                          className="border-l border-indigo-200 px-2.5 py-2 text-[11px] font-extrabold text-indigo-700 transition hover:bg-indigo-100 dark:border-indigo-800/70 dark:text-indigo-200 dark:hover:bg-indigo-900/60"
+                          title="Đổi tốc độ đọc"
+                        >
+                          {speechRate === 1 ? '1.0×' : `${speechRate}×`}
+                        </button>
+
+                        {(personalKeyPresent || availableSpeechVoices.length > 0) && (
+                          <select
+                            aria-label="Chọn giọng đọc"
+                            title={
+                              !personalKeyPresent && !isHighQualityBrowserVoice(effectiveBrowserVoice)
+                                ? 'Nhập Gemini Key cá nhân để nghe giọng AI tự nhiên như Podcast'
+                                : 'Chọn giọng đọc'
+                            }
+                            value={effectiveSelectedVoiceId}
+                            onChange={(e) => handleChangeSpeechVoice(e.target.value)}
+                            className="max-w-[165px] truncate border-l border-indigo-200 bg-transparent px-2 py-2 text-[11px] font-semibold text-indigo-700 outline-none hover:bg-indigo-100/70 dark:border-indigo-800/70 dark:text-indigo-200 dark:hover:bg-indigo-900/60 [&>option]:bg-white [&>option]:text-slate-900 [&>optgroup]:bg-white [&>optgroup]:text-slate-500 dark:[&>option]:bg-slate-900 dark:[&>option]:text-slate-100 dark:[&>optgroup]:bg-slate-900"
                           >
-                            <Square className="h-3.5 w-3.5 fill-current" />
-                          </button>
-                          <span className="border-l border-indigo-200 px-2.5 py-2 text-[11px] font-semibold text-indigo-700 dark:border-indigo-800/70 dark:text-indigo-300">
-                            Đoạn {speechChunkIndex + 1}/{speechChunks.length}
-                          </span>
-                        </>
+                            {personalKeyPresent && (
+                              <optgroup label="✨ Giọng AI (Gemini TTS)">
+                                {GEMINI_TTS_VOICES.map((gv) => (
+                                  <option key={gv.id} value={gv.id}>
+                                    {gv.label}
+                                  </option>
+                                ))}
+                              </optgroup>
+                            )}
+                            {availableSpeechVoices.length > 0 && (
+                              <optgroup label="Giọng trình duyệt">
+                                {availableSpeechVoices.map((v) => (
+                                  <option key={v.voiceURI} value={v.voiceURI}>
+                                    {formatVoiceDisplayName(v)}
+                                  </option>
+                                ))}
+                              </optgroup>
+                            )}
+                          </select>
+                        )}
+                      </div>
+
+                      {!personalKeyPresent && !isHighQualityBrowserVoice(effectiveBrowserVoice) && (
+                        <span
+                          title="Nhập Gemini Key cá nhân ở mục Soạn đề / Tạo AI để mở khóa giọng đọc Gemini Podcast"
+                          className="inline-flex items-center gap-1 rounded-lg border border-amber-200/80 bg-amber-50/90 px-2 py-1 text-[10px] font-medium text-amber-700 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-300"
+                        >
+                          <Sparkles className="h-3 w-3 shrink-0" />
+                          Nhập Gemini Key cá nhân để nghe giọng AI tự nhiên như Podcast
+                        </span>
                       )}
 
-                      <button
-                        type="button"
-                        onClick={handleCycleSpeechRate}
-                        className="border-l border-indigo-200 px-2.5 py-2 text-[11px] font-extrabold text-indigo-700 transition hover:bg-indigo-100 dark:border-indigo-800/70 dark:text-indigo-200 dark:hover:bg-indigo-900/60"
-                        title="Đổi tốc độ đọc"
-                      >
-                        {speechRate === 1 ? '1.0×' : `${speechRate}×`}
-                      </button>
-
-                      {availableSpeechVoices.length > 0 && (
-                        <select
-                          aria-label="Chọn giọng đọc"
-                          title="Chọn giọng đọc"
-                          value={effectiveVoice?.voiceURI ?? ''}
-                          onChange={(e) => handleChangeSpeechVoice(e.target.value)}
-                          className="max-w-[145px] truncate border-l border-indigo-200 bg-transparent px-2 py-2 text-[11px] font-semibold text-indigo-700 outline-none hover:bg-indigo-100/70 dark:border-indigo-800/70 dark:text-indigo-200 dark:hover:bg-indigo-900/60 [&>option]:bg-white [&>option]:text-slate-900 dark:[&>option]:bg-slate-900 dark:[&>option]:text-slate-100"
-                        >
-                          {availableSpeechVoices.map((v) => (
-                            <option key={v.voiceURI} value={v.voiceURI}>
-                              {formatVoiceDisplayName(v)}
-                            </option>
-                          ))}
-                        </select>
+                      {speechError && (
+                        <span className="text-[11px] font-medium text-rose-600 dark:text-rose-400">
+                          {speechError}
+                        </span>
                       )}
                     </div>
                   )}

@@ -230,3 +230,147 @@ export function formatVoiceDisplayName(voice: SpeechSynthesisVoice): string {
     .replace(/\s+Online\s*\(Natural\)/i, ' (Natural)')
     .trim();
 }
+
+export function isHighQualityBrowserVoice(voice: SpeechSynthesisVoice | null): boolean {
+  if (!voice) return false;
+  return /(natural|hoaimy|namminh|online|neural|google|linh|siri|samantha|ava|allison)/i.test(
+    voice.name,
+  );
+}
+
+export const GEMINI_TTS_MODEL = 'gemini-2.5-flash-preview-tts';
+
+export interface GeminiTtsVoiceOption {
+  id: string;
+  voiceName: string;
+  label: string;
+}
+
+export const GEMINI_TTS_VOICES: GeminiTtsVoiceOption[] = [
+  { id: 'gemini:Kore', voiceName: 'Kore', label: '✨ AI Gemini (Nữ - Kore)' },
+  { id: 'gemini:Aoede', voiceName: 'Aoede', label: '✨ AI Gemini (Nữ - Aoede)' },
+  { id: 'gemini:Puck', voiceName: 'Puck', label: '✨ AI Gemini (Nam - Puck)' },
+  { id: 'gemini:Charon', voiceName: 'Charon', label: '✨ AI Gemini (Nam - Charon)' },
+];
+
+export function isGeminiVoiceId(id?: string | null): boolean {
+  return Boolean(id && id.startsWith('gemini:'));
+}
+
+export function extractGeminiVoiceName(id?: string | null): string {
+  if (!id || !id.startsWith('gemini:')) return 'Kore';
+  return id.slice('gemini:'.length) || 'Kore';
+}
+
+function base64ToUint8Array(base64: string): Uint8Array {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+function writeAscii(view: DataView, offset: number, str: string) {
+  for (let i = 0; i < str.length; i += 1) {
+    view.setUint8(offset + i, str.charCodeAt(i));
+  }
+}
+
+function pcmToWavBlobUrl(pcmBytes: Uint8Array, sampleRate = 24000, numChannels = 1): string {
+  const bitsPerSample = 16;
+  const byteRate = (sampleRate * numChannels * bitsPerSample) / 8;
+  const blockAlign = (numChannels * bitsPerSample) / 8;
+  const dataSize = pcmBytes.byteLength;
+  const buffer = new ArrayBuffer(44 + dataSize);
+  const view = new DataView(buffer);
+
+  writeAscii(view, 0, 'RIFF');
+  view.setUint32(4, 36 + dataSize, true);
+  writeAscii(view, 8, 'WAVE');
+  writeAscii(view, 12, 'fmt ');
+  view.setUint32(16, 16, true); // PCM subchunk size
+  view.setUint16(20, 1, true); // AudioFormat = PCM
+  view.setUint16(22, numChannels, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, byteRate, true);
+  view.setUint16(32, blockAlign, true);
+  view.setUint16(34, bitsPerSample, true);
+  writeAscii(view, 36, 'data');
+  view.setUint32(40, dataSize, true);
+
+  new Uint8Array(buffer, 44).set(pcmBytes);
+  const blob = new Blob([buffer], { type: 'audio/wav' });
+  return URL.createObjectURL(blob);
+}
+
+/**
+ * Generates spoken audio via Gemini 2.5 Flash Preview TTS and returns an Object URL
+ * ready for HTMLAudioElement playback (supports playbackRate, pause, resume).
+ */
+export async function fetchGeminiTtsAudioUrl(params: {
+  apiKey: string;
+  text: string;
+  voiceName: string;
+  signal?: AbortSignal;
+}): Promise<string> {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_TTS_MODEL}:generateContent?key=${encodeURIComponent(params.apiKey)}`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    signal: params.signal,
+    body: JSON.stringify({
+      contents: [{ parts: [{ text: params.text }] }],
+      generationConfig: {
+        responseModalities: ['AUDIO'],
+        speechConfig: {
+          voiceConfig: {
+            prebuiltVoiceConfig: {
+              voiceName: params.voiceName,
+            },
+          },
+        },
+      },
+    }),
+  });
+
+  if (!res.ok) {
+    let errMsg = `Gemini TTS lỗi (${res.status})`;
+    try {
+      const errJson = (await res.json()) as { error?: { message?: string } };
+      if (errJson?.error?.message) {
+        errMsg = errJson.error.message;
+      }
+    } catch {
+      // ignore parse error
+    }
+    throw new Error(errMsg);
+  }
+
+  const data = (await res.json()) as {
+    candidates?: Array<{
+      content?: {
+        parts?: Array<{
+          inlineData?: { data?: string; mimeType?: string };
+        }>;
+      };
+    }>;
+  };
+
+  const inline = data?.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data)?.inlineData;
+  if (!inline?.data) {
+    throw new Error('Gemini TTS không trả về dữ liệu âm thanh.');
+  }
+
+  const bytes = base64ToUint8Array(inline.data);
+  const mime = (inline.mimeType || '').toLowerCase();
+
+  if (mime.includes('wav') || mime.includes('mpeg') || mime.includes('mp3') || mime.includes('ogg')) {
+    const blob = new Blob([bytes.buffer as ArrayBuffer], { type: inline.mimeType });
+    return URL.createObjectURL(blob);
+  }
+
+  const rateMatch = mime.match(/rate=(\d+)/i);
+  const sampleRate = rateMatch ? Number(rateMatch[1]) || 24000 : 24000;
+  return pcmToWavBlobUrl(bytes, sampleRate, 1);
+}
