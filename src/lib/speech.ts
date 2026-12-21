@@ -171,22 +171,62 @@ export function splitSpeechChunks(text: string, maxLen = 220): string[] {
   return chunks;
 }
 
+function scoreVoice(voice: SpeechSynthesisVoice, language: 'vi' | 'en'): number {
+  const name = voice.name.toLowerCase();
+  const lang = voice.lang.toLowerCase();
+  let score = 0;
+
+  // Priority 1: Natural / Neural / Online / Edge Vietnamese voices
+  if (/(natural|hoaimy|namminh|online|neural)/.test(name)) {
+    score += 1000;
+  }
+  // Priority 2: Google / Apple high-quality voices
+  if (/(google|linh|siri|samantha|ava|allison|daniel|karen)/.test(name)) {
+    score += 500;
+  }
+
+  // Locale precision
+  if (language === 'vi') {
+    if (lang === 'vi-vn') score += 50;
+    else if (lang.startsWith('vi')) score += 20;
+  } else {
+    if (lang === 'en-us') score += 50;
+    else if (lang === 'en-gb') score += 40;
+    else if (lang.startsWith('en')) score += 20;
+  }
+
+  return score;
+}
+
+export function getVoicesForLanguage(
+  voices: SpeechSynthesisVoice[],
+  language: 'vi' | 'en' = 'vi',
+): SpeechSynthesisVoice[] {
+  if (!voices || voices.length === 0) return [];
+  const prefix = language === 'en' ? 'en' : 'vi';
+  return voices
+    .filter((v) => v.lang.toLowerCase().startsWith(prefix))
+    .slice()
+    .sort((a, b) => scoreVoice(b, language) - scoreVoice(a, language));
+}
+
 export function pickBestVoice(
   voices: SpeechSynthesisVoice[],
   language: 'vi' | 'en' = 'vi',
+  preferredVoiceUri?: string | null,
 ): SpeechSynthesisVoice | null {
-  if (!voices || voices.length === 0) return null;
-  if (language === 'en') {
-    return (
-      voices.find((v) => v.lang.toLowerCase() === 'en-us') ??
-      voices.find((v) => v.lang.toLowerCase().startsWith('en-')) ??
-      voices.find((v) => v.lang.toLowerCase().startsWith('en')) ??
-      null
-    );
+  const langVoices = getVoicesForLanguage(voices, language);
+  if (preferredVoiceUri) {
+    const matched = langVoices.find((v) => v.voiceURI === preferredVoiceUri);
+    if (matched) return matched;
   }
-  return (
-    voices.find((v) => v.lang.toLowerCase() === 'vi-vn') ??
-    voices.find((v) => v.lang.toLowerCase().startsWith('vi')) ??
-    null
-  );
+  return langVoices[0] ?? null;
+}
+
+export function formatVoiceDisplayName(voice: SpeechSynthesisVoice): string {
+  return voice.name
+    .replace(/^Microsoft\s+/i, '')
+    .replace(/\s*-\s*(Vietnamese|English).*$/i, '')
+    .replace(/\s+Online\s*\(Natural\)/i, ' (Natural)')
+    .trim();
 }

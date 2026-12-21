@@ -47,6 +47,8 @@ import {
 } from '../lib/courses';
 import { getCourseColor } from '../lib/courseColors';
 import {
+  formatVoiceDisplayName,
+  getVoicesForLanguage,
   isSpeechSynthesisSupported,
   markdownToSpeakableText,
   pickBestVoice,
@@ -344,7 +346,55 @@ export const NotesPage: React.FC = () => {
   const [speechStatus, setSpeechStatus] = useState<'idle' | 'playing' | 'paused'>('idle');
   const [speechRate, setSpeechRate] = useState<number>(1.0);
   const [speechChunkIndex, setSpeechChunkIndex] = useState<number>(0);
+  const [speechVoices, setSpeechVoices] = useState<SpeechSynthesisVoice[]>(() =>
+    isSpeechSynthesisSupported() ? window.speechSynthesis.getVoices() : [],
+  );
+  const activeSpeechLang: 'vi' | 'en' = activeNote?.language === 'en' ? 'en' : 'vi';
+  const [selectedVoiceUri, setSelectedVoiceUri] = useState<string>(() => {
+    try {
+      return localStorage.getItem(`hnue_quiz_speech_voice:${activeSpeechLang}`) || '';
+    } catch {
+      return '';
+    }
+  });
   const speechSessionRef = useRef<number>(0);
+
+  useEffect(() => {
+    if (!speechSupported) return;
+    const syncVoices = () => {
+      setSpeechVoices(window.speechSynthesis.getVoices());
+    };
+    syncVoices();
+    window.speechSynthesis.addEventListener?.('voiceschanged', syncVoices);
+    // Fallback for browsers that only support onvoiceschanged property
+    const prevHandler = window.speechSynthesis.onvoiceschanged;
+    window.speechSynthesis.onvoiceschanged = syncVoices;
+    return () => {
+      window.speechSynthesis.removeEventListener?.('voiceschanged', syncVoices);
+      if (window.speechSynthesis.onvoiceschanged === syncVoices) {
+        window.speechSynthesis.onvoiceschanged = prevHandler ?? null;
+      }
+    };
+  }, [speechSupported]);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(`hnue_quiz_speech_voice:${activeSpeechLang}`) || '';
+      setSelectedVoiceUri(saved);
+    } catch {
+      setSelectedVoiceUri('');
+    }
+  }, [activeSpeechLang]);
+
+  const availableSpeechVoices = useMemo(
+    () => getVoicesForLanguage(speechVoices, activeSpeechLang),
+    [activeSpeechLang, speechVoices],
+  );
+
+  const effectiveVoice = useMemo(
+    () => pickBestVoice(speechVoices, activeSpeechLang, selectedVoiceUri),
+    [activeSpeechLang, selectedVoiceUri, speechVoices],
+  );
 
   const speechChunks = useMemo(() => {
     if (!activeNote?.content) return [];
@@ -373,7 +423,7 @@ export const NotesPage: React.FC = () => {
     };
   }, [activeNote?.id]);
 
-  const speakChunkAt = (index: number, rateOverride?: number) => {
+  const speakChunkAt = (index: number, rateOverride?: number, voiceUriOverride?: string) => {
     if (!isSpeechSynthesisSupported()) return;
     window.speechSynthesis.cancel();
     const sessionId = ++speechSessionRef.current;
@@ -388,15 +438,20 @@ export const NotesPage: React.FC = () => {
     const utter = new SpeechSynthesisUtterance(speechChunks[index]);
     utter.lang = langCode === 'en' ? 'en-US' : 'vi-VN';
     utter.rate = rateOverride ?? speechRate;
+    utter.pitch = 1.0;
     const voices = window.speechSynthesis.getVoices();
-    const bestVoice = pickBestVoice(voices, langCode);
+    const bestVoice = pickBestVoice(
+      voices.length > 0 ? voices : speechVoices,
+      langCode,
+      voiceUriOverride ?? selectedVoiceUri,
+    );
     if (bestVoice) utter.voice = bestVoice;
 
     utter.onend = () => {
       if (speechSessionRef.current !== sessionId) return;
       const nextIdx = index + 1;
       if (nextIdx < speechChunks.length) {
-        speakChunkAt(nextIdx, rateOverride);
+        speakChunkAt(nextIdx, rateOverride, voiceUriOverride);
       } else {
         setSpeechStatus('idle');
         setSpeechChunkIndex(0);
@@ -411,6 +466,18 @@ export const NotesPage: React.FC = () => {
     setSpeechChunkIndex(index);
     setSpeechStatus('playing');
     window.speechSynthesis.speak(utter);
+  };
+
+  const handleChangeSpeechVoice = (nextUri: string) => {
+    setSelectedVoiceUri(nextUri);
+    try {
+      localStorage.setItem(`hnue_quiz_speech_voice:${activeSpeechLang}`, nextUri);
+    } catch {
+      // ignore
+    }
+    if (speechStatus === 'playing') {
+      speakChunkAt(speechChunkIndex, undefined, nextUri);
+    }
   };
 
   const handleToggleSpeechPlay = () => {
@@ -1328,6 +1395,22 @@ export const NotesPage: React.FC = () => {
                       >
                         {speechRate === 1 ? '1.0×' : `${speechRate}×`}
                       </button>
+
+                      {availableSpeechVoices.length > 0 && (
+                        <select
+                          aria-label="Chọn giọng đọc"
+                          title="Chọn giọng đọc"
+                          value={effectiveVoice?.voiceURI ?? ''}
+                          onChange={(e) => handleChangeSpeechVoice(e.target.value)}
+                          className="max-w-[145px] truncate border-l border-indigo-200 bg-transparent px-2 py-2 text-[11px] font-semibold text-indigo-700 outline-none hover:bg-indigo-100/70 dark:border-indigo-800/70 dark:text-indigo-200 dark:hover:bg-indigo-900/60 [&>option]:bg-white [&>option]:text-slate-900 dark:[&>option]:bg-slate-900 dark:[&>option]:text-slate-100"
+                        >
+                          {availableSpeechVoices.map((v) => (
+                            <option key={v.voiceURI} value={v.voiceURI}>
+                              {formatVoiceDisplayName(v)}
+                            </option>
+                          ))}
+                        </select>
+                      )}
                     </div>
                   )}
 
