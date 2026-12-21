@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { useRealtimeIdleSuspend } from '../lib/realtimeIdle';
 import { useQuizSession } from '../lib/quizSession';
 import {
   NOTIFICATIONS_SYNCED_EVENT,
@@ -259,8 +260,20 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
     };
   }, [fetchNotifications]);
 
+  const isRealtimeSuspended = useRealtimeIdleSuspend(60_000);
+  const wasSuspendedRef = useRef(false);
+
   // Realtime subscription for incoming / updated / deleted notifications
   useEffect(() => {
+    if (isRealtimeSuspended) {
+      wasSuspendedRef.current = true;
+      return;
+    }
+    if (wasSuspendedRef.current) {
+      wasSuspendedRef.current = false;
+      void fetchNotifications();
+    }
+
     let active = true;
 
     const channel = supabase
@@ -372,7 +385,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
       active = false;
       void supabase.removeChannel(channel);
     };
-  }, [userId]);
+  }, [fetchNotifications, isRealtimeSuspended, userId]);
 
   useEffect(() => {
     if (!toastItem) return;

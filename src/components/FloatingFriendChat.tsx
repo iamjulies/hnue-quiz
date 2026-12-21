@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { formatPresenceLabel, usePresence } from '../lib/presence';
+import { useRealtimeIdleSuspend } from '../lib/realtimeIdle';
 import { fetchBookmarkIds } from '../lib/bookmarks';
 import { COURSES_CACHE_KEY, fetchAllCourses, filterVisibleCourses } from '../lib/courses';
 import { getCourseColor } from '../lib/courseColors';
@@ -201,6 +202,8 @@ export function openDirectChatWithUser(targetUser: OpenDirectChatTarget): void {
 
 export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFocus }) => {
   const { user, profile, refreshProfile } = useAuth();
+  const isRealtimeSuspended = useRealtimeIdleSuspend(60_000);
+  const wasRealtimeSuspendedRef = useRef(false);
   const { canSeePresence, isUserOnline, getUserActiveQuiz } = usePresence();
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
@@ -446,7 +449,7 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
 
   // Inbox Broadcast listener for incoming typing indicators
   useEffect(() => {
-    if (!user?.id || shouldHide) return;
+    if (!user?.id || shouldHide || isRealtimeSuspended) return;
     const channel = supabase
       .channel(`direct-typing:${user.id}`)
       .on('broadcast', { event: 'typing' }, ({ payload }) => {
@@ -485,11 +488,11 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
       typingTimersRef.current = {};
       setTypingByFriend({});
     };
-  }, [clearFriendTyping, shouldHide, user?.id]);
+  }, [clearFriendTyping, isRealtimeSuspended, shouldHide, user?.id]);
 
   // Outbound Broadcast channel for active conversation
   useEffect(() => {
-    if (!open || !selectedFriendId || !user?.id || shouldHide) {
+    if (!open || !selectedFriendId || !user?.id || shouldHide || isRealtimeSuspended) {
       if (typingSendChannelRef.current) {
         void supabase.removeChannel(typingSendChannelRef.current);
         typingSendChannelRef.current = null;
@@ -529,7 +532,7 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
         typingSendTargetRef.current = null;
       }
     };
-  }, [open, profile?.show_active_status, selectedFriendId, shouldHide, user?.id]);
+  }, [isRealtimeSuspended, open, profile?.show_active_status, selectedFriendId, shouldHide, user?.id]);
 
   const emitTyping = useCallback(
     (isTyping: boolean) => {
@@ -582,9 +585,17 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
     void fetchAllMessages();
   }, [fetchAllMessages, shouldHide, user?.id]);
 
-  // Realtime subscription for 2-way friend_messages
+  // Realtime subscription for 2-way friend_messages (auto-suspends after 60s hidden)
   useEffect(() => {
     if (!user?.id) return;
+    if (isRealtimeSuspended) {
+      wasRealtimeSuspendedRef.current = true;
+      return;
+    }
+    if (wasRealtimeSuspendedRef.current) {
+      wasRealtimeSuspendedRef.current = false;
+      void fetchAllMessages({ silent: true });
+    }
     let active = true;
     const channel = supabase
       .channel(`friend-messages-rt:${user.id}`)
@@ -693,7 +704,7 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
       active = false;
       void supabase.removeChannel(channel);
     };
-  }, [fetchQuizMetaByIds, user?.id]);
+  }, [fetchAllMessages, fetchQuizMetaByIds, isRealtimeSuspended, user?.id]);
 
   // Load mutual friends, courses, and smart quiz picker items when popup opens
   useEffect(() => {

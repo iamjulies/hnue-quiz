@@ -9,6 +9,7 @@ import React, {
 } from 'react';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { useAuth } from './auth';
+import { useRealtimeIdleSuspend } from './realtimeIdle';
 import { supabase } from './supabase';
 
 export interface PresenceLabelResult {
@@ -104,6 +105,7 @@ const ONLINE_FALLBACK_WINDOW_MS = 90_000;
 
 export const PresenceProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, profile } = useAuth();
+  const isRealtimeSuspended = useRealtimeIdleSuspend(60_000);
   const [onlineUserIds, setOnlineUserIds] = useState<Set<string>>(new Set());
   const [activeQuizByUser, setActiveQuizByUser] = useState<Record<string, ActiveQuizActivity>>({});
   const channelRef = useRef<RealtimeChannel | null>(null);
@@ -162,8 +164,14 @@ export const PresenceProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [profile?.show_active_status, user?.id],
   );
 
-  // Subscribe to global server presence channel
+  // Subscribe to global server presence channel (auto-suspends after 60s hidden to save Realtime slots)
   useEffect(() => {
+    if (isRealtimeSuspended) {
+      subscribedRef.current = false;
+      channelRef.current = null;
+      return;
+    }
+
     let active = true;
     subscribedRef.current = false;
     const channel = supabase.channel(PRESENCE_CHANNEL_NAME, {
@@ -231,7 +239,7 @@ export const PresenceProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       void channel.untrack().catch(() => {});
       void supabase.removeChannel(channel);
     };
-  }, [user?.id]);
+  }, [isRealtimeSuspended, user?.id]);
 
   // React to user toggling show_active_status on/off or profile loading after SUBSCRIBED
   useEffect(() => {
