@@ -1,6 +1,9 @@
 import { setBrowserPushEnabled } from './notifyAlert';
 import { supabase } from './supabase';
 
+const DEFAULT_VAPID_PUBLIC_KEY =
+  'BHLZTolgqgokO0Tbev13SBsnVLVLCzUZ3gKuTFDLU5KIjLi-Q_A-gHyhgrMvzZOBSbyUzvFWF2yKt5co2gKgLt4';
+
 export type WebPushStatus =
   | 'enabled'
   | 'disabled'
@@ -48,7 +51,7 @@ export async function getWebPushStatus(): Promise<WebPushStatus> {
   ) {
     return 'unsupported';
   }
-  const vapidKey = (import.meta.env.VITE_VAPID_PUBLIC_KEY || '').trim();
+  const vapidKey = (import.meta.env.VITE_VAPID_PUBLIC_KEY || DEFAULT_VAPID_PUBLIC_KEY).trim();
   if (!vapidKey) return 'missing_vapid';
   if (Notification.permission === 'denied') return 'denied';
 
@@ -75,7 +78,7 @@ export async function enableWebPush(userId: string): Promise<WebPushStatus> {
     return 'unsupported';
   }
 
-  const vapidKey = (import.meta.env.VITE_VAPID_PUBLIC_KEY || '').trim();
+  const vapidKey = (import.meta.env.VITE_VAPID_PUBLIC_KEY || DEFAULT_VAPID_PUBLIC_KEY).trim();
   if (!vapidKey) return 'missing_vapid';
   if (Notification.permission === 'denied') return 'denied';
 
