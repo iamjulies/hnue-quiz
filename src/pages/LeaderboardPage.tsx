@@ -542,18 +542,16 @@ export const LeaderboardPage: React.FC = () => {
     return map;
   }, [publicQuizzes]);
 
-  const entries = useMemo(() => {
+  const allEntries = useMemo(() => {
     const list = buildLeaderboard(
       filteredAttemptsByTimeframe,
       tab === 'course' ? selectedCourseId || null : null,
       quizTotalWeights,
       quizQuestionCounts,
     );
-    const scoped =
-      friendsOnly && user?.id
-        ? list.filter((e) => e.userId === user.id || followingIds.has(e.userId))
-        : list;
-    return timeframe === 'all' ? scoped.slice(0, 100) : scoped;
+    return friendsOnly && user?.id
+      ? list.filter((e) => e.userId === user.id || followingIds.has(e.userId))
+      : list;
   }, [
     filteredAttemptsByTimeframe,
     tab,
@@ -563,8 +561,12 @@ export const LeaderboardPage: React.FC = () => {
     friendsOnly,
     user?.id,
     followingIds,
-    timeframe,
   ]);
+
+  const entries = useMemo(
+    () => (timeframe === 'all' ? allEntries.slice(0, 100) : allEntries),
+    [allEntries, timeframe],
+  );
 
   const creatorEntries = useMemo(() => {
     const list = buildCreatorLeaderboard(publicQuizzes, attempts, creatorCourseId || null);
@@ -715,7 +717,7 @@ export const LeaderboardPage: React.FC = () => {
     return Array.from(aggMap.values()).sort((a, b) => b.totalAmount - a.totalAmount)[0] ?? null;
   }, [prevWeekBounds.prevWeekEndMs, prevWeekBounds.prevWeekStartMs, recentPaidDonations]);
 
-  const activeTotalCount = tab === 'creators' ? creatorEntries.length : entries.length;
+  const activeTotalCount = tab === 'creators' ? creatorEntries.length : allEntries.length;
   const podiumSlots = [1, 2, 3].map((rank) => {
     const learnerEntry = entries[rank - 1] ?? null;
     const creatorEntry = creatorEntries[rank - 1] ?? null;
@@ -1179,7 +1181,9 @@ export const LeaderboardPage: React.FC = () => {
             <Users className="h-4 w-4" />{' '}
             {tab === 'creators'
               ? `${activeTotalCount} tác giả đã chia sẻ đề`
-              : `${activeTotalCount} thành viên đã tham gia`}
+              : timeframe === 'all' && activeTotalCount > 100
+                ? `Top 100 / ${activeTotalCount} thành viên`
+                : `${activeTotalCount} thành viên đã tham gia`}
           </span>
         </div>
         )}
@@ -1489,14 +1493,18 @@ export const LeaderboardPage: React.FC = () => {
                 ? `${creatorEntries
                     .reduce((sum, e) => sum + e.otherAttemptsCount, 0)
                     .toLocaleString('vi-VN')} lượt`
-                : `${entries.reduce((sum, e) => sum + e.totalXp, 0).toLocaleString('vi-VN')} XP`
+                : `${allEntries.reduce((sum, e) => sum + e.totalXp, 0).toLocaleString('vi-VN')} XP`
             }
             metricSubtitle={
               tab === 'creators'
                 ? `${creatorEntries.length} tác giả chia sẻ`
-                : `${entries.length} thành viên • ${entries
-                    .reduce((sum, e) => sum + e.quizzesCompleted, 0)
-                    .toLocaleString('vi-VN')} lượt`
+                : timeframe === 'all' && allEntries.length > 100
+                  ? `Top 100 / ${allEntries.length} thành viên • ${allEntries
+                      .reduce((sum, e) => sum + e.quizzesCompleted, 0)
+                      .toLocaleString('vi-VN')} lượt`
+                  : `${allEntries.length} thành viên • ${allEntries
+                      .reduce((sum, e) => sum + e.quizzesCompleted, 0)
+                      .toLocaleString('vi-VN')} lượt`
             }
             icon={
               tab === 'creators' ? <PenLine className="h-5 w-5" /> : <Trophy className="h-5 w-5" />
