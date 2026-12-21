@@ -403,14 +403,14 @@ export const LeaderboardPage: React.FC = () => {
             )
             .eq('quiz.visibility', 'public')
             .in('mode', ['exam', 'study'])
-            .limit(5000),
+            .limit(2500),
           supabase
             .from('quizzes')
             .select(
-              'id, course_id, author_id, visibility, created_at, questions(question_type, options)',
+              'id, course_id, author_id, visibility, created_at, questions(question_type)',
             )
             .eq('visibility', 'public')
-            .limit(5000),
+            .limit(1000),
         ]);
 
         if (attemptsRes.error) throw attemptsRes.error;
@@ -453,7 +453,6 @@ export const LeaderboardPage: React.FC = () => {
                 sum +
                 getQuestionMaxWeight({
                   question_type: item.question_type ?? undefined,
-                  options: item.options,
                 }),
               0,
             );
@@ -483,6 +482,7 @@ export const LeaderboardPage: React.FC = () => {
       },
       {
         isActive,
+        ttlMs: 3 * 60 * 1000,
         onLoading: (val) => setLoading(val),
       },
     );

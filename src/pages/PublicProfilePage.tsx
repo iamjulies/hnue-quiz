@@ -115,7 +115,7 @@ export const PublicProfilePage: React.FC = () => {
           .order('created_at', { ascending: false }),
         supabase
           .from('study_notes')
-          .select('*, course:courses(*)')
+          .select('id, title, summary, course_id, language, is_official, author_id, created_at, updated_at, course:courses(*)')
           .eq('author_id', userId)
           .order('created_at', { ascending: false }),
         supabase
@@ -161,7 +161,14 @@ export const PublicProfilePage: React.FC = () => {
         });
         setQuizzes(mappedQuizzes);
       }
-      if (noteRes.data) setNotes(noteRes.data as StudyNote[]);
+      if (noteRes.data) {
+        setNotes(
+          (noteRes.data as unknown as Array<Omit<StudyNote, 'content'>>).map((n) => ({
+            ...n,
+            content: '',
+          })),
+        );
+      }
       setFollowerCount(followersRes.count || 0);
       setFollowingCount(followingRes.count || 0);
       setIsFollowing(Boolean(myFollowRes.data));

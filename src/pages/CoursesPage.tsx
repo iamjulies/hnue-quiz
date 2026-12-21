@@ -202,8 +202,9 @@ export const CoursesPage: React.FC = () => {
               '*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class), questions(question_type), attempts(count)',
             )
             .order('is_official', { ascending: false })
-            .order('created_at', { ascending: false }),
-          supabase.from('quiz_ratings').select('quiz_id, rating'),
+            .order('created_at', { ascending: false })
+            .limit(300),
+          supabase.from('quiz_ratings').select('quiz_id, rating').limit(2000),
           user
             ? supabase.from('user_follows').select('following_id').eq('follower_id', user.id)
             : Promise.resolve({ data: null }),
@@ -255,6 +256,7 @@ export const CoursesPage: React.FC = () => {
       },
       {
         isActive,
+        ttlMs: 3 * 60 * 1000,
         onLoading: (val) => setLoading(val),
       },
     );

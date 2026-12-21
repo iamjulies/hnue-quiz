@@ -100,8 +100,8 @@ const PresenceContext = createContext<PresenceContextValue>({
 });
 
 const PRESENCE_CHANNEL_NAME = 'hnue-server-presence';
-const HEARTBEAT_INTERVAL_MS = 45_000;
-const ONLINE_FALLBACK_WINDOW_MS = 90_000;
+const HEARTBEAT_INTERVAL_MS = 90_000;
+const ONLINE_FALLBACK_WINDOW_MS = 150_000;
 
 export const PresenceProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, profile } = useAuth();
@@ -154,7 +154,7 @@ export const PresenceProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     async (force = false) => {
       if (!user?.id || profile?.show_active_status === false) return;
       const now = Date.now();
-      if (!force && now - lastTouchRef.current < 25_000) return;
+      if (!force && now - lastTouchRef.current < 90_000) return;
       lastTouchRef.current = now;
       await supabase
         .from('profiles')

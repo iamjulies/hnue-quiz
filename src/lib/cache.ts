@@ -1,4 +1,4 @@
-const DEFAULT_TTL_MS = 45_000;
+const DEFAULT_TTL_MS = 120_000;
 
 interface CacheEntry<T> {
   data: T;
