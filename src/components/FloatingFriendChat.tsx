@@ -280,6 +280,14 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
   const containerRef = useRef<HTMLDivElement | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const notesStripRef = useRef<HTMLDivElement | null>(null);
+  const messagesCountRef = useRef(0);
+  messagesCountRef.current = messages.length;
+  const prevScrollCtxRef = useRef<{
+    open: boolean;
+    friendId: string | null;
+    mobileView: 'list' | 'chat';
+    count: number;
+  }>({ open: false, friendId: null, mobileView: 'list', count: 0 });
 
   const updateNotesScrollState = useCallback(() => {
     const el = notesStripRef.current;
@@ -392,9 +400,12 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
     });
   }, []);
 
-  const fetchAllMessages = useCallback(async () => {
+  const fetchAllMessages = useCallback(async (options?: { silent?: boolean }) => {
     if (!user?.id) return;
-    setLoadingMessages(true);
+    const shouldShowLoader = !options?.silent && messagesCountRef.current === 0;
+    if (shouldShowLoader) {
+      setLoadingMessages(true);
+    }
     try {
       const { data, error } = await supabase
         .from('friend_messages')
@@ -414,7 +425,9 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
         }
       }
     } finally {
-      setLoadingMessages(false);
+      if (shouldShowLoader) {
+        setLoadingMessages(false);
+      }
     }
   }, [fetchQuizMetaByIds, user?.id]);
 
@@ -989,11 +1002,41 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
     });
   }, [messages, mobileView, open, selectedFriendId, user?.id]);
 
-  // Scroll to bottom of chat when thread updates
+  // Scroll to bottom of chat: instant on open/switch, smooth only for new messages in same thread
   useEffect(() => {
-    if (!open || !activeConversation) return;
-    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [activeConversation?.thread.length, open, selectedFriendId, mobileView]);
+    if (!open || !activeConversation) {
+      prevScrollCtxRef.current = {
+        open,
+        friendId: selectedFriendId,
+        mobileView,
+        count: activeConversation?.thread.length ?? 0,
+      };
+      return;
+    }
+    const count = activeConversation.thread.length;
+    const prev = prevScrollCtxRef.current;
+    const isContextSwitch =
+      !prev.open ||
+      prev.friendId !== activeConversation.friend.id ||
+      prev.mobileView !== mobileView;
+    prevScrollCtxRef.current = {
+      open,
+      friendId: activeConversation.friend.id,
+      mobileView,
+      count,
+    };
+
+    if (isContextSwitch) {
+      const raf = window.requestAnimationFrame(() => {
+        chatEndRef.current?.scrollIntoView({ behavior: 'auto' });
+      });
+      return () => window.cancelAnimationFrame(raf);
+    }
+
+    if (count > prev.count) {
+      chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [activeConversation, mobileView, open, selectedFriendId]);
 
   // Lock background page scroll when chat modal is open
   useEffect(() => {
@@ -1108,8 +1151,8 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
       setShowQuizPicker(false);
       setShowComposerEmoji(false);
       setShowStickerPicker(false);
-      // Fallback refresh in case Realtime lags
-      void fetchAllMessages();
+      // Silent fallback refresh in case Realtime lags
+      void fetchAllMessages({ silent: true });
     } catch (err) {
       setSendError(err instanceof Error ? err.message : 'Không thể gửi tin nhắn lúc này.');
     } finally {
@@ -1138,7 +1181,7 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
       setReplyingToMsg(null);
       setShowStickerPicker(false);
       setShowComposerEmoji(false);
-      void fetchAllMessages();
+      void fetchAllMessages({ silent: true });
     } catch (err) {
       setSendError(err instanceof Error ? err.message : 'Không thể gửi sticker lúc này.');
     } finally {
