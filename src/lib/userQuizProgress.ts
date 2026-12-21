@@ -64,7 +64,7 @@ export async function fetchUserQuizProgress(
     .eq('user_id', userId)
     .in('mode', ['exam', 'study'])
     .order('completed_at', { ascending: false })
-    .limit(2000);
+    .limit(400);
 
   if (error || !data) {
     return {};

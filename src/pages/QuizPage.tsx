@@ -141,14 +141,14 @@ function pickTopUniqueLeaderboard(
 async function fetchQuizLeaderboardRaw(quizId: string): Promise<Attempt[]> {
   const { data } = await supabase
     .from('attempts')
-    .select('*, profile:profiles(id, full_name, student_class, faculty, school, avatar_url, equipped_badge_id, last_seen_at, show_active_status)')
+    .select('id, quiz_id, user_id, mode, score, correct_count, total_questions, duration_seconds, completed_at, profile:profiles(id, full_name, student_class, faculty, school, avatar_url, equipped_badge_id, last_seen_at, show_active_status)')
     .eq('quiz_id', quizId)
     .in('mode', ['exam', 'study'])
     .order('score', { ascending: false })
     .order('duration_seconds', { ascending: true })
     .order('completed_at', { ascending: false })
-    .limit(200);
-  return (data as Attempt[]) || [];
+    .limit(100);
+  return (data as unknown as Attempt[]) || [];
 }
 
 async function fetchQuizLeaderboard(

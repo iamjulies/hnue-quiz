@@ -56,12 +56,12 @@ export async function fetchCourseMaterialCounts(): Promise<CourseMaterialCountsM
       .select('course_id')
       .eq('visibility', 'public')
       .not('course_id', 'is', null)
-      .limit(5000),
+      .limit(1000),
     supabase
       .from('study_notes')
       .select('course_id')
       .not('course_id', 'is', null)
-      .limit(5000),
+      .limit(1000),
   ]);
 
   if (quizzesRes.error) throw quizzesRes.error;

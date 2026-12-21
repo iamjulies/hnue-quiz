@@ -321,6 +321,7 @@ export const NotesPage: React.FC = () => {
       },
       {
         isActive,
+        ttlMs: 5 * 60 * 1000,
         onLoading: (val) => setLoading(val),
       },
     );

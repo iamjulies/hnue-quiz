@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import {
   Bell,
   BellRing,
@@ -200,7 +200,6 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
   const wasOpenRef = useRef(false);
   const knownNotificationIdsRef = useRef<Set<string>>(new Set());
   const navigate = useNavigate();
-  const location = useLocation();
 
   useEffect(() => {
     isExamFocusRef.current = isExamFocus;
@@ -209,7 +208,10 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
     }
   }, [isExamFocus]);
 
+  const lastFetchAtRef = useRef(0);
+
   const fetchNotifications = useCallback(async () => {
+    lastFetchAtRef.current = Date.now();
     setLoading(true);
     try {
       const [listRes, countRes] = await Promise.all([
@@ -243,10 +245,11 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
 
   useEffect(() => {
     void fetchNotifications();
-  }, [fetchNotifications, location.pathname]);
+  }, [fetchNotifications]);
 
   useEffect(() => {
     const onFocus = () => {
+      if (Date.now() - lastFetchAtRef.current < 120_000) return;
       void fetchNotifications();
     };
     const onSynced = () => {
@@ -260,7 +263,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
     };
   }, [fetchNotifications]);
 
-  const isRealtimeSuspended = useRealtimeIdleSuspend(60_000);
+  const isRealtimeSuspended = useRealtimeIdleSuspend(45_000);
   const wasSuspendedRef = useRef(false);
 
   // Realtime subscription for incoming / updated / deleted notifications

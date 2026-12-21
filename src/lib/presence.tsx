@@ -164,9 +164,9 @@ export const PresenceProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [profile?.show_active_status, user?.id],
   );
 
-  // Subscribe to global server presence channel (auto-suspends after 60s hidden to save Realtime slots)
+  // Subscribe to global server presence channel (logged-in users only; auto-suspends after 45s hidden)
   useEffect(() => {
-    if (isRealtimeSuspended) {
+    if (!user?.id || isRealtimeSuspended) {
       subscribedRef.current = false;
       channelRef.current = null;
       return;
@@ -177,7 +177,7 @@ export const PresenceProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const channel = supabase.channel(PRESENCE_CHANNEL_NAME, {
       config: {
         presence: {
-          key: user?.id || `guest-${Math.random().toString(36).slice(2, 9)}`,
+          key: user.id,
         },
       },
     });

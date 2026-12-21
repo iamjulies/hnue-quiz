@@ -202,8 +202,9 @@ export function openDirectChatWithUser(targetUser: OpenDirectChatTarget): void {
 
 export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFocus }) => {
   const { user, profile, refreshProfile } = useAuth();
-  const isRealtimeSuspended = useRealtimeIdleSuspend(60_000);
+  const isRealtimeSuspended = useRealtimeIdleSuspend(45_000);
   const wasRealtimeSuspendedRef = useRef(false);
+  const lastPopupLoadAtRef = useRef(0);
   const { canSeePresence, isUserOnline, getUserActiveQuiz } = usePresence();
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
@@ -417,7 +418,7 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
         )
         .or(`sender_id.eq.${user.id},recipient_id.eq.${user.id}`)
         .order('created_at', { ascending: false })
-        .limit(300);
+        .limit(120);
 
       if (!error && data) {
         const rows = (data as FriendMessage[]).slice().reverse();
@@ -597,6 +598,101 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
       void fetchAllMessages({ silent: true });
     }
     let active = true;
+    const handleMessageEvent = (payload: {
+      eventType: string;
+      new: Record<string, unknown>;
+    }) => {
+      if (!active) return;
+      if (payload.eventType === 'INSERT') {
+        const row = payload.new as unknown as FriendMessage;
+        if (!row?.id) return;
+        if (row.sender_id !== user.id && row.recipient_id !== user.id) return;
+        setMessages((prev) => {
+          if (prev.some((m) => m.id === row.id)) return prev;
+          return [...prev, row];
+        });
+        if (row.quiz_id) {
+          void fetchQuizMetaByIds([row.quiz_id]);
+        }
+
+        if (row.sender_id !== user.id && row.recipient_id === user.id) {
+          clearFriendTyping(row.sender_id);
+        }
+
+        if (row.sender_id !== user.id && row.recipient_id === user.id && !shouldHideRef.current) {
+          const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 768;
+          const isViewingThisThread =
+            openRef.current &&
+            selectedFriendIdRef.current === row.sender_id &&
+            (isDesktop || mobileViewRef.current === 'chat');
+
+          if (!isViewingThisThread) {
+            playNotificationChime();
+            const msgText = getFriendMessageText(row, presetMessagesRef.current);
+
+            void (async () => {
+              let sender = friendsRef.current.find((f) => f.id === row.sender_id);
+              if (!sender) {
+                const { data: prof } = await supabase
+                  .from('profiles')
+                  .select('id, full_name, avatar_url')
+                  .eq('id', row.sender_id)
+                  .maybeSingle();
+                if (prof && active) {
+                  sender = {
+                    id: prof.id,
+                    full_name: prof.full_name || 'Bạn bè',
+                    avatar_url: prof.avatar_url || '',
+                  };
+                }
+              }
+
+              let quizTitle: string | null = row.quiz_id
+                ? quizMetaMapRef.current[row.quiz_id]?.title ?? null
+                : null;
+              if (row.quiz_id && !quizTitle) {
+                const { data: qData } = await supabase
+                  .from('quizzes')
+                  .select('title')
+                  .eq('id', row.quiz_id)
+                  .maybeSingle();
+                if (qData?.title) quizTitle = qData.title;
+              }
+
+              if (!active || shouldHideRef.current) return;
+              const senderName = sender?.full_name || 'Một người bạn';
+              const senderAvatar = sender?.avatar_url || '';
+
+              showBrowserNotification({
+                title: `${senderName} • Direct Ôn Thi`,
+                body: quizTitle ? `${msgText} — 📝 ${quizTitle}` : msgText,
+                tag: `dm-${row.sender_id}`,
+                onClick: () => {
+                  setChatToast(null);
+                  setOpen(true);
+                  setSelectedFriendId(row.sender_id);
+                  setMobileView('chat');
+                },
+              });
+
+              setChatToast({
+                id: row.id,
+                senderId: row.sender_id,
+                senderName,
+                senderAvatar,
+                msgText,
+                quizTitle,
+              });
+            })();
+          }
+        }
+      } else if (payload.eventType === 'UPDATE') {
+        const row = payload.new as unknown as FriendMessage;
+        if (!row?.id) return;
+        setMessages((prev) => prev.map((m) => (m.id === row.id ? { ...m, ...row } : m)));
+      }
+    };
+
     const channel = supabase
       .channel(`friend-messages-rt:${user.id}`)
       .on(
@@ -605,98 +701,19 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
           event: '*',
           schema: 'public',
           table: 'friend_messages',
+          filter: `recipient_id=eq.${user.id}`,
         },
-        (payload) => {
-          if (!active) return;
-          if (payload.eventType === 'INSERT') {
-            const row = payload.new as FriendMessage;
-            if (!row?.id) return;
-            if (row.sender_id !== user.id && row.recipient_id !== user.id) return;
-            setMessages((prev) => {
-              if (prev.some((m) => m.id === row.id)) return prev;
-              return [...prev, row];
-            });
-            if (row.quiz_id) {
-              void fetchQuizMetaByIds([row.quiz_id]);
-            }
-
-            if (row.sender_id !== user.id && row.recipient_id === user.id) {
-              clearFriendTyping(row.sender_id);
-            }
-
-            if (row.sender_id !== user.id && row.recipient_id === user.id && !shouldHideRef.current) {
-              const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 768;
-              const isViewingThisThread =
-                openRef.current &&
-                selectedFriendIdRef.current === row.sender_id &&
-                (isDesktop || mobileViewRef.current === 'chat');
-
-              if (!isViewingThisThread) {
-                playNotificationChime();
-                const msgText = getFriendMessageText(row, presetMessagesRef.current);
-
-                void (async () => {
-                  let sender = friendsRef.current.find((f) => f.id === row.sender_id);
-                  if (!sender) {
-                    const { data: prof } = await supabase
-                      .from('profiles')
-                      .select('id, full_name, avatar_url')
-                      .eq('id', row.sender_id)
-                      .maybeSingle();
-                    if (prof && active) {
-                      sender = {
-                        id: prof.id,
-                        full_name: prof.full_name || 'Bạn bè',
-                        avatar_url: prof.avatar_url || '',
-                      };
-                    }
-                  }
-
-                  let quizTitle: string | null = row.quiz_id
-                    ? quizMetaMapRef.current[row.quiz_id]?.title ?? null
-                    : null;
-                  if (row.quiz_id && !quizTitle) {
-                    const { data: qData } = await supabase
-                      .from('quizzes')
-                      .select('title')
-                      .eq('id', row.quiz_id)
-                      .maybeSingle();
-                    if (qData?.title) quizTitle = qData.title;
-                  }
-
-                  if (!active || shouldHideRef.current) return;
-                  const senderName = sender?.full_name || 'Một người bạn';
-                  const senderAvatar = sender?.avatar_url || '';
-
-                  showBrowserNotification({
-                    title: `${senderName} • Direct Ôn Thi`,
-                    body: quizTitle ? `${msgText} — 📝 ${quizTitle}` : msgText,
-                    tag: `dm-${row.sender_id}`,
-                    onClick: () => {
-                      setChatToast(null);
-                      setOpen(true);
-                      setSelectedFriendId(row.sender_id);
-                      setMobileView('chat');
-                    },
-                  });
-
-                  setChatToast({
-                    id: row.id,
-                    senderId: row.sender_id,
-                    senderName,
-                    senderAvatar,
-                    msgText,
-                    quizTitle,
-                  });
-                })();
-              }
-            }
-          } else if (payload.eventType === 'UPDATE') {
-            const row = payload.new as FriendMessage;
-            if (!row?.id) return;
-            setMessages((prev) => prev.map((m) => (m.id === row.id ? { ...m, ...row } : m)));
-          }
+        handleMessageEvent,
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'friend_messages',
+          filter: `sender_id=eq.${user.id}`,
         },
+        handleMessageEvent,
       )
       .subscribe();
 
@@ -706,9 +723,13 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
     };
   }, [fetchAllMessages, fetchQuizMetaByIds, isRealtimeSuspended, user?.id]);
 
-  // Load mutual friends, courses, and smart quiz picker items when popup opens
+  // Load mutual friends, courses, and smart quiz picker items when popup opens (cached 3 min)
   useEffect(() => {
     if (!open || !user?.id) return;
+    if (Date.now() - lastPopupLoadAtRef.current < 3 * 60 * 1000 && friendsRef.current.length > 0) {
+      return;
+    }
+    lastPopupLoadAtRef.current = Date.now();
     let active = true;
 
     void loadSWR<Course[]>(

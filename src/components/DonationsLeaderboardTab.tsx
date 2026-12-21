@@ -14,6 +14,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
+import { useRealtimeIdleSuspend } from '../lib/realtimeIdle';
 import {
   DONATE_PACKAGES,
   formatNoodlePacks,
@@ -87,7 +88,7 @@ export const DonationsLeaderboardTab: React.FC = () => {
         )
         .eq('status', 'paid')
         .order('paid_at', { ascending: false })
-        .limit(300);
+        .limit(150);
 
       const adminTxPromise = isAdmin
         ? supabase
@@ -132,23 +133,32 @@ export const DonationsLeaderboardTab: React.FC = () => {
     void loadDonations();
   }, [loadDonations]);
 
-  // Realtime auto-refresh
+  const isRealtimeSuspended = useRealtimeIdleSuspend(45_000);
+
+  // Realtime auto-refresh (suspends after 45s hidden, throttled to avoid burst reloads)
   useEffect(() => {
+    if (isRealtimeSuspended) return;
+    let reloadTimer: number | null = null;
     const channel = supabase
       .channel('donations-hall-of-fame')
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'donations' },
         () => {
-          void loadDonations();
+          if (reloadTimer !== null) return;
+          reloadTimer = window.setTimeout(() => {
+            reloadTimer = null;
+            void loadDonations();
+          }, 3000);
         },
       )
       .subscribe();
 
     return () => {
+      if (reloadTimer !== null) window.clearTimeout(reloadTimer);
       void supabase.removeChannel(channel);
     };
-  }, [loadDonations]);
+  }, [isRealtimeSuspended, loadDonations]);
 
   const memberComboOptions = useMemo<ComboboxOption[]>(() => {
     return adminProfiles.map((p) => {
