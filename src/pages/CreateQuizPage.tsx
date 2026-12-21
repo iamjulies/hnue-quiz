@@ -1893,7 +1893,13 @@ export const CreateQuizPage: React.FC = () => {
             match_items: null,
             explanation: q.explanation.trim().normalize('NFC'),
             difficulty: q.difficulty,
-            image_url: q.image_url?.trim() || null,
+            image_url: (() => {
+              const trimmed = q.image_url?.trim() || null;
+              if (trimmed && /^data:image\//i.test(trimmed)) {
+                throw new Error(`Câu ${idx + 1}: không hỗ trợ lưu ảnh dạng base64 trực tiếp; vui lòng dán link URL ảnh ngoài để tránh nặng dữ liệu.`);
+              }
+              return trimmed;
+            })(),
             order_index: idx,
           };
         }
@@ -1923,7 +1929,13 @@ export const CreateQuizPage: React.FC = () => {
             match_items: cleanItems,
             explanation: q.explanation.trim().normalize('NFC'),
             difficulty: q.difficulty,
-            image_url: q.image_url?.trim() || null,
+            image_url: (() => {
+              const trimmed = q.image_url?.trim() || null;
+              if (trimmed && /^data:image\//i.test(trimmed)) {
+                throw new Error(`Câu ${idx + 1}: không hỗ trợ lưu ảnh dạng base64 trực tiếp; vui lòng dán link URL ảnh ngoài để tránh nặng dữ liệu.`);
+              }
+              return trimmed;
+            })(),
             order_index: idx,
           };
         }
@@ -1956,7 +1968,13 @@ export const CreateQuizPage: React.FC = () => {
           match_items: null,
           explanation: q.explanation.trim().normalize('NFC'),
           difficulty: q.difficulty,
-          image_url: q.image_url?.trim() || null,
+          image_url: (() => {
+            const trimmed = q.image_url?.trim() || null;
+            if (trimmed && /^data:image\//i.test(trimmed)) {
+              throw new Error(`Câu ${idx + 1}: không hỗ trợ lưu ảnh dạng base64 trực tiếp; vui lòng dán link URL ảnh ngoài để tránh nặng dữ liệu.`);
+            }
+            return trimmed;
+          })(),
           order_index: idx,
         };
       });

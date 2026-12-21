@@ -249,7 +249,8 @@ export const HomePage: React.FC = () => {
       (list) => setCourses(filterVisibleCourses(list)),
       {
         isActive,
-        ttlMs: 10 * 60 * 1000,
+        ttlMs: 30 * 60 * 1000,
+        persist: true,
         onLoading: (val) => setLoading(val),
       },
     );
@@ -258,7 +259,7 @@ export const HomePage: React.FC = () => {
       COURSE_MATERIAL_COUNTS_CACHE_KEY,
       fetchCourseMaterialCounts,
       (map) => setMaterialCounts(map),
-      { isActive, ttlMs: 10 * 60 * 1000 },
+      { isActive, ttlMs: 10 * 60 * 1000, persist: true },
     );
 
     void loadSWR<QuizCardItem[]>(
@@ -325,6 +326,7 @@ export const HomePage: React.FC = () => {
       {
         isActive,
         ttlMs: 5 * 60 * 1000,
+        persist: true,
         onLoading: (val) => setLoadingQuizzes(val),
       },
     );

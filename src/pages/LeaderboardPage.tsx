@@ -375,7 +375,7 @@ export const LeaderboardPage: React.FC = () => {
         setCourses(latestCourses);
         syncDefaultCourse(latestCourses, latestAttempts);
       },
-      { isActive },
+      { isActive, ttlMs: 30 * 60 * 1000, persist: true },
     );
 
     void queryPublicWithFallback((client) =>
@@ -490,6 +490,7 @@ export const LeaderboardPage: React.FC = () => {
       {
         isActive,
         ttlMs: 3 * 60 * 1000,
+        persist: true,
         onLoading: (val) => setLoading(val),
       },
     );

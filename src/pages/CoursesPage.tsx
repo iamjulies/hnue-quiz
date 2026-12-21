@@ -182,14 +182,14 @@ export const CoursesPage: React.FC = () => {
       COURSES_CACHE_KEY,
       fetchAllCourses,
       (list) => setAllCourses(list),
-      { isActive },
+      { isActive, ttlMs: 30 * 60 * 1000, persist: true },
     );
 
     void loadSWR<CourseMaterialCountsMap>(
       COURSE_MATERIAL_COUNTS_CACHE_KEY,
       fetchCourseMaterialCounts,
       (map) => setMaterialCounts(map),
-      { isActive },
+      { isActive, ttlMs: 10 * 60 * 1000, persist: true },
     );
 
     void loadSWR<CoursesQuizzesCachePayload>(
@@ -284,7 +284,8 @@ export const CoursesPage: React.FC = () => {
       },
       {
         isActive,
-        ttlMs: 3 * 60 * 1000,
+        ttlMs: 5 * 60 * 1000,
+        persist: true,
         onLoading: (val) => setLoading(val),
       },
     );

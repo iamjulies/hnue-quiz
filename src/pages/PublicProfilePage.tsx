@@ -106,25 +106,29 @@ export const PublicProfilePage: React.FC = () => {
         myFollowRes,
         targetFollowRes,
       ] = await Promise.all([
-        supabase.from('profiles').select('*').eq('id', userId).maybeSingle(),
+        supabase
+          .from('profiles')
+          .select('id, full_name, student_class, faculty, school, bio, avatar_url, equipped_badge_id, last_seen_at, show_active_status, social_links, created_at')
+          .eq('id', userId)
+          .maybeSingle(),
         supabase
           .from('quizzes')
-          .select('*, course:courses(*), questions(count)')
+          .select('id, course_id, title, description, author_id, visibility, share_code, time_limit_minutes, shuffle_questions, shuffle_options, source_type, difficulty, language, purpose, is_official, is_archived, created_at, updated_at, course:courses(id, code, name, icon, color, is_official, school), questions(count)')
           .eq('author_id', userId)
           .eq('visibility', 'public')
           .order('created_at', { ascending: false }),
         supabase
           .from('study_notes')
-          .select('id, title, summary, course_id, language, is_official, author_id, created_at, updated_at, course:courses(*)')
+          .select('id, title, summary, course_id, language, is_official, author_id, created_at, updated_at, course:courses(id, code, name, icon, color, is_official, school)')
           .eq('author_id', userId)
           .order('created_at', { ascending: false }),
         supabase
           .from('user_follows')
-          .select('*', { count: 'exact', head: true })
+          .select('follower_id', { count: 'exact', head: true })
           .eq('following_id', userId),
         supabase
           .from('user_follows')
-          .select('*', { count: 'exact', head: true })
+          .select('following_id', { count: 'exact', head: true })
           .eq('follower_id', userId),
         user && user.id !== userId
           ? supabase
@@ -148,7 +152,7 @@ export const PublicProfilePage: React.FC = () => {
       setProfile((profRes.data as Profile) || null);
       if (quizRes.data) {
         const mappedQuizzes = (
-          quizRes.data as Array<Quiz & { questions?: Array<{ count: number }> }>
+          quizRes.data as unknown as Array<Quiz & { questions?: Array<{ count: number }> }>
         ).map((q) => ({
           ...q,
           question_count: q.questions?.[0]?.count ?? 0,

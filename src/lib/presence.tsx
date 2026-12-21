@@ -100,8 +100,8 @@ const PresenceContext = createContext<PresenceContextValue>({
 });
 
 const PRESENCE_CHANNEL_NAME = 'hnue-server-presence';
-const HEARTBEAT_INTERVAL_MS = 90_000;
-const ONLINE_FALLBACK_WINDOW_MS = 150_000;
+const HEARTBEAT_INTERVAL_MS = 180_000;
+const ONLINE_FALLBACK_WINDOW_MS = 240_000;
 
 export const PresenceProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, profile } = useAuth();
@@ -123,11 +123,17 @@ export const PresenceProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const uid = targetUserId ?? user?.id;
       const channel = channelRef.current;
       if (!channel || !subscribedRef.current || !shouldTrackRef.current || !uid) return;
+      const compactQuiz = selfActiveQuizRef.current
+        ? {
+            id: selfActiveQuizRef.current.id,
+            title: selfActiveQuizRef.current.title.slice(0, 60),
+            courseCode: selfActiveQuizRef.current.courseCode ?? null,
+          }
+        : null;
       void channel
         .track({
           user_id: uid,
-          online_at: new Date().toISOString(),
-          active_quiz: selfActiveQuizRef.current,
+          active_quiz: compactQuiz,
         })
         .catch(() => {});
     },
@@ -164,9 +170,9 @@ export const PresenceProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [profile?.show_active_status, user?.id],
   );
 
-  // Subscribe to global server presence channel (logged-in users only; auto-suspends after 45s hidden)
+  // Subscribe to global server presence channel (logged-in users with active status enabled; auto-suspends after 45s hidden)
   useEffect(() => {
-    if (!user?.id || isRealtimeSuspended) {
+    if (!user?.id || !canSeePresence || isRealtimeSuspended) {
       subscribedRef.current = false;
       channelRef.current = null;
       return;
@@ -219,13 +225,7 @@ export const PresenceProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         if (status === 'SUBSCRIBED') {
           subscribedRef.current = true;
           if (shouldTrackRef.current && user?.id) {
-            void channel
-              .track({
-                user_id: user.id,
-                online_at: new Date().toISOString(),
-                active_quiz: selfActiveQuizRef.current,
-              })
-              .catch(() => {});
+            trackSelf(user.id);
           }
         } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
           subscribedRef.current = false;
@@ -239,7 +239,7 @@ export const PresenceProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       void channel.untrack().catch(() => {});
       void supabase.removeChannel(channel);
     };
-  }, [isRealtimeSuspended, user?.id]);
+  }, [canSeePresence, isRealtimeSuspended, trackSelf, user?.id]);
 
   // React to user toggling show_active_status on/off or profile loading after SUBSCRIBED
   useEffect(() => {

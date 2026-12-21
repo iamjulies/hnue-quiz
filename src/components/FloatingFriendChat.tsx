@@ -448,9 +448,9 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
     });
   }, []);
 
-  // Inbox Broadcast listener for incoming typing indicators
+  // Inbox Broadcast listener for incoming typing indicators (only active while chat drawer is open)
   useEffect(() => {
-    if (!user?.id || shouldHide || isRealtimeSuspended) return;
+    if (!open || !user?.id || shouldHide || isRealtimeSuspended) return;
     const channel = supabase
       .channel(`direct-typing:${user.id}`)
       .on('broadcast', { event: 'typing' }, ({ payload }) => {
@@ -489,7 +489,7 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
       typingTimersRef.current = {};
       setTypingByFriend({});
     };
-  }, [clearFriendTyping, isRealtimeSuspended, shouldHide, user?.id]);
+  }, [clearFriendTyping, isRealtimeSuspended, open, shouldHide, user?.id]);
 
   // Outbound Broadcast channel for active conversation
   useEffect(() => {

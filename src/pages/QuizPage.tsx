@@ -25,7 +25,7 @@ import {
   OMR_MAX_DROPDOWN_QUESTIONS,
   OMR_MAX_TF_QUESTIONS,
 } from '../lib/omrSpec';
-import { invalidateCache, loadSWR } from '../lib/cache';
+import { fetchWithCache, invalidateCache, loadSWR } from '../lib/cache';
 import {
   BOOKMARKS_CHANGED_EVENT,
   fetchBookmarkIds,
@@ -147,14 +147,14 @@ async function fetchQuizLeaderboardRaw(
     client
       .from('attempts')
       .select(
-        'id, quiz_id, user_id, mode, score, correct_count, total_questions, duration_seconds, completed_at, profile:profiles(id, full_name, student_class, faculty, school, avatar_url, equipped_badge_id, last_seen_at, show_active_status)',
+        'id, quiz_id, user_id, mode, score, correct_count, total_questions, duration_seconds, completed_at, profile:profiles(id, full_name, student_class, avatar_url, equipped_badge_id)',
       )
       .eq('quiz_id', quizId)
       .in('mode', ['exam', 'study'])
       .order('score', { ascending: false })
       .order('duration_seconds', { ascending: true })
       .order('completed_at', { ascending: false })
-      .limit(100);
+      .limit(45);
 
   const { data } = usePublicCache
     ? await queryPublicWithFallback(run)
@@ -426,15 +426,21 @@ export const QuizPage: React.FC = () => {
 
     async function load() {
       setLoading(true);
-      // Always read quiz metadata directly so private/unlisted/recently-edited checks stay accurate
-      const qRes = await supabase
-        .from('quizzes')
-        .select('*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class, faculty, school, avatar_url, last_seen_at, show_active_status)')
-        .eq('id', currentQuizId)
-        .maybeSingle();
+      // Try public Cloudflare edge cache first; fall back to direct Supabase for private/unlisted quizzes when logged in
+      const runQuizMeta = (client: typeof supabase) =>
+        client
+          .from('quizzes')
+          .select('id, course_id, title, description, author_id, visibility, share_code, time_limit_minutes, shuffle_questions, shuffle_options, source_type, difficulty, language, purpose, is_official, is_archived, is_author_featured, created_at, updated_at, course:courses(id, code, name, category, icon, color, is_official, school), author:profiles!quizzes_author_id_fkey(id, full_name, student_class, faculty, school, avatar_url)')
+          .eq('id', currentQuizId)
+          .maybeSingle();
+
+      let qRes = await queryPublicWithFallback(runQuizMeta);
+      if (!qRes.data && user) {
+        qRes = await runQuizMeta(supabase);
+      }
 
       if (!active) return;
-      const loadedQuiz = (qRes.data as Quiz) || null;
+      const loadedQuiz = (qRes.data as unknown as Quiz) || null;
       setQuiz(loadedQuiz);
 
       if (!loadedQuiz) {
@@ -454,21 +460,37 @@ export const QuizPage: React.FC = () => {
         (!user || (user.id !== loadedQuiz.author_id && !isAdminEmail(user.email))) &&
         !isRecentlyUpdated;
 
+      const QUESTION_COLS =
+        'id, quiz_id, question_type, passage, content, options, correct_index, correct_indices, tf_answers, short_answers, match_items, explanation, difficulty, image_url, order_index, created_at';
+
       const runQuestions = (client: typeof supabase) =>
         client
           .from('questions')
-          .select('*')
+          .select(QUESTION_COLS)
           .eq('quiz_id', currentQuizId)
           .order('order_index');
       const runRatings = (client: typeof supabase) =>
         client
           .from('quiz_ratings')
-          .select('*, profile:profiles(id, full_name, student_class, avatar_url, last_seen_at, show_active_status)')
+          .select('id, quiz_id, user_id, rating, comment, created_at, updated_at, profile:profiles(id, full_name, student_class, avatar_url)')
           .eq('quiz_id', currentQuizId)
-          .order('updated_at', { ascending: false });
+          .order('updated_at', { ascending: false })
+          .limit(50);
 
-      const [qsRes, lbRawRows, ratingsRes, myAttRes] = await Promise.all([
-        usePublicCache ? queryPublicWithFallback(runQuestions) : runQuestions(supabase),
+      const loadQuestionsPromise = usePublicCache
+        ? fetchWithCache<Question[]>(
+            `quiz:questions:${currentQuizId}:${loadedQuiz.updated_at || 'v0'}`,
+            async () => {
+              const res = await queryPublicWithFallback(runQuestions);
+              if (res.error) throw res.error;
+              return (res.data as Question[]) || [];
+            },
+            { ttlMs: 30 * 60 * 1000, persist: true },
+          )
+        : runQuestions(supabase).then((res) => (res.data as Question[]) || []);
+
+      const [qs, lbRawRows, ratingsRes, myAttRes] = await Promise.all([
+        loadQuestionsPromise,
         fetchQuizLeaderboardRaw(currentQuizId, usePublicCache),
         usePublicCache ? queryPublicWithFallback(runRatings) : runRatings(supabase),
         user
@@ -481,10 +503,9 @@ export const QuizPage: React.FC = () => {
       ]);
 
       if (!active) return;
-      const qs = (qsRes.data as Question[]) || [];
       setRawQuestions(qs);
       setLeaderboard(pickTopUniqueLeaderboard(lbRawRows, 15, qs.length));
-      setRatings((ratingsRes.data as QuizRating[]) || []);
+      setRatings((ratingsRes.data as unknown as QuizRating[]) || []);
       setHasUserAttempted((myAttRes.count ?? 0) > 0);
 
       if (quizId && qs.length > 0) {

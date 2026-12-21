@@ -42,7 +42,7 @@ export async function fetchAllCourses(): Promise<Course[]> {
   const { data, error } = await queryPublicWithFallback((client) =>
     client
       .from('courses')
-      .select('*')
+      .select('id, code, name, category, description, icon, color, is_official, school, created_by, created_at')
       .order('is_official', { ascending: false })
       .order('code'),
   );

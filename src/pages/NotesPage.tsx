@@ -276,7 +276,7 @@ export const NotesPage: React.FC = () => {
           setCourseId((prev) => prev || visible[0].id);
         }
       },
-      { isActive },
+      { isActive, ttlMs: 30 * 60 * 1000, persist: true },
     );
 
     void loadSWR<StudyNote[]>(
@@ -324,6 +324,7 @@ export const NotesPage: React.FC = () => {
       {
         isActive,
         ttlMs: 5 * 60 * 1000,
+        persist: true,
         onLoading: (val) => setLoading(val),
       },
     );
