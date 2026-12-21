@@ -1018,11 +1018,6 @@ export const HomePage: React.FC = () => {
               />
             ))}
           </div>
-        ) : isChristmasTheme ? (
-          <>
-            <div className="pointer-events-none absolute -top-20 -right-16 h-72 w-72 rounded-full bg-amber-200/12 blur-3xl" />
-            <div className="pointer-events-none absolute -bottom-24 left-1/3 h-64 w-64 rounded-full bg-rose-500/15 blur-3xl" />
-          </>
         ) : (() => {
           const sortedCourses = sortCoursesByMaterials(courses, materialCounts);
           const matching = sortedCourses.filter((c) => {
@@ -1044,12 +1039,7 @@ export const HomePage: React.FC = () => {
                 Vào Kho đề để thêm môn học mới →
               </Link>
             </div>
-          ) : isChristmasTheme ? (
-          <>
-            <div className="pointer-events-none absolute -top-20 -right-16 h-72 w-72 rounded-full bg-amber-200/12 blur-3xl" />
-            <div className="pointer-events-none absolute -bottom-24 left-1/3 h-64 w-64 rounded-full bg-rose-500/15 blur-3xl" />
-          </>
-        ) : (
+          ) : (
             <div className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {displayed.map((course) => (
@@ -1129,11 +1119,6 @@ export const HomePage: React.FC = () => {
               <QuizCardSkeleton key={n} />
             ))}
           </div>
-        ) : isChristmasTheme ? (
-          <>
-            <div className="pointer-events-none absolute -top-20 -right-16 h-72 w-72 rounded-full bg-amber-200/12 blur-3xl" />
-            <div className="pointer-events-none absolute -bottom-24 left-1/3 h-64 w-64 rounded-full bg-rose-500/15 blur-3xl" />
-          </>
         ) : (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {displayedHomeQuizzes.map((quiz) => (
