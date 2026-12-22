@@ -11,13 +11,186 @@ const OTHER_PROJECTS = [
   { name: 'GuitarGuider', url: 'https://iamjulies.github.io/GuitarGuider/' },
 ] as const;
 
+const CHRISTMAS_LED_COLORS = ['#fbbf24', '#fb7185', '#34d399', '#7dd3fc'] as const;
+
+const CHRISTMAS_LED_POINTS = Array.from({ length: 24 }, (_, idx) => {
+  const x = 25 + idx * 50;
+  const phase = (idx % 6) / 6;
+  const y = Math.round(10 + Math.sin(phase * Math.PI) * 16);
+  return {
+    x,
+    y,
+    color: CHRISTMAS_LED_COLORS[idx % CHRISTMAS_LED_COLORS.length],
+    delay: `${((idx * 0.27) % 2.1).toFixed(2)}s`,
+  };
+});
+
 export const Footer: React.FC = () => {
   const [donateOpen, setDonateOpen] = useState(false);
   const { theme } = useTheme();
+  const isChristmas = theme === 'christmas';
 
   return (
-    <footer className="border-t border-slate-200/80 bg-white text-slate-600 print:hidden dark:border-slate-800/80 dark:bg-slate-950 dark:text-slate-400">
-      <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
+    <footer
+      className={
+        isChristmas
+          ? 'relative overflow-hidden border-t border-amber-300/25 text-slate-200 print:hidden'
+          : 'border-t border-slate-200/80 bg-white text-slate-600 print:hidden dark:border-slate-800/80 dark:bg-slate-950 dark:text-slate-400'
+      }
+      style={
+        isChristmas
+          ? {
+              background:
+                'linear-gradient(180deg, #091a24 0%, #0b202d 56%, #0f2938 100%)',
+            }
+          : undefined
+      }
+    >
+      {isChristmas && (
+        <>
+          {/* Dải lá thông viền trên */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 h-16 select-none bg-repeat-x bg-top opacity-90 sm:h-20 md:h-24"
+            style={{
+              backgroundImage: `url(${import.meta.env.BASE_URL}christmas/footer-garland-top.webp)`,
+              backgroundSize: 'auto 100%',
+              WebkitMaskImage:
+                'linear-gradient(to bottom, rgba(0,0,0,0.95) 0%, rgba(0,0,0,0.6) 65%, transparent 100%)',
+              maskImage:
+                'linear-gradient(to bottom, rgba(0,0,0,0.95) 0%, rgba(0,0,0,0.6) 65%, transparent 100%)',
+              mixBlendMode: 'lighten',
+            }}
+          />
+
+          {/* Dây đèn LED nhấp nháy lệch pha dọc viền trên */}
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 1200 44"
+            preserveAspectRatio="none"
+            className="pointer-events-none absolute inset-x-0 top-0 h-10 w-full select-none sm:h-11"
+          >
+            <path
+              d="M0,10 Q150,32 300,10 T600,10 T900,10 T1200,10"
+              fill="none"
+              stroke="rgba(15, 23, 42, 0.75)"
+              strokeWidth="1.8"
+            />
+            {CHRISTMAS_LED_POINTS.map((bulb, i) => (
+              <g key={i}>
+                <circle
+                  cx={bulb.x}
+                  cy={bulb.y}
+                  r="6.5"
+                  fill={bulb.color}
+                  opacity="0.22"
+                  className="christmas-svg-bulb"
+                  style={{ animationDelay: bulb.delay }}
+                />
+                <circle
+                  cx={bulb.x}
+                  cy={bulb.y}
+                  r="2.8"
+                  fill={bulb.color}
+                  className="christmas-svg-bulb"
+                  style={{ animationDelay: bulb.delay }}
+                />
+              </g>
+            ))}
+          </svg>
+
+          {/* Bóng xe tuần lộc mờ ở giữa bầu trời */}
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 360 80"
+            className="pointer-events-none absolute left-1/2 top-14 hidden h-20 w-80 -translate-x-1/2 select-none text-sky-200/20 md:block"
+          >
+            <path
+              d="M12,60 Q110,48 210,36"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.2"
+              strokeDasharray="3 5"
+              opacity="0.5"
+            />
+            {/* Xe trượt tuyết */}
+            <path
+              d="M42,56 L78,56 C84,56 88,52 90,47 L84,47 C82,50 79,52 75,52 L48,52 C44,52 42,48 42,44 L36,44 L36,52 C36,54 38,56 42,56 Z M46,44 L72,44 L76,34 L66,34 L63,40 L52,40 L49,33 L42,33 Z"
+              fill="currentColor"
+            />
+            {/* Dây cương */}
+            <path
+              d="M84,44 L235,28"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="0.9"
+              opacity="0.7"
+            />
+            {/* 3 chú tuần lộc */}
+            {[118, 172, 226].map((rx, idx) => (
+              <g
+                key={rx}
+                transform={`translate(${rx}, ${32 - idx * 4}) scale(0.85)`}
+              >
+                <path
+                  d="M4,18 L18,16 L22,8 L27,6 L29,9 L24,12 L25,20 L21,26 L18,26 L19,19 L10,20 L7,27 L4,27 L6,20 L2,22 Z"
+                  fill="currentColor"
+                />
+                <path
+                  d="M25,6 L24,1 M25,6 L29,2 M27,6 L31,4"
+                  stroke="currentColor"
+                  strokeWidth="1.3"
+                  strokeLinecap="round"
+                />
+              </g>
+            ))}
+          </svg>
+
+          {/* Cụm minh họa góc trái */}
+          <img
+            src={`${import.meta.env.BASE_URL}christmas/footer-left.webp`}
+            alt=""
+            aria-hidden="true"
+            loading="lazy"
+            className="pointer-events-none absolute bottom-0 left-0 w-44 select-none opacity-40 sm:w-64 sm:opacity-75 md:w-72 lg:w-[340px] lg:opacity-95"
+            style={{
+              WebkitMaskImage:
+                'radial-gradient(ellipse at 18% 88%, black 46%, rgba(0,0,0,0.72) 68%, transparent 94%)',
+              maskImage:
+                'radial-gradient(ellipse at 18% 88%, black 46%, rgba(0,0,0,0.72) 68%, transparent 94%)',
+              mixBlendMode: 'lighten',
+            }}
+          />
+
+          {/* Cụm minh họa góc phải */}
+          <img
+            src={`${import.meta.env.BASE_URL}christmas/footer-right.webp`}
+            alt=""
+            aria-hidden="true"
+            loading="lazy"
+            className="pointer-events-none absolute bottom-0 right-0 w-44 select-none opacity-40 sm:w-64 sm:opacity-75 md:w-72 lg:w-[360px] lg:opacity-95"
+            style={{
+              WebkitMaskImage:
+                'radial-gradient(ellipse at 82% 88%, black 46%, rgba(0,0,0,0.72) 68%, transparent 94%)',
+              maskImage:
+                'radial-gradient(ellipse at 82% 88%, black 46%, rgba(0,0,0,0.72) 68%, transparent 94%)',
+              mixBlendMode: 'lighten',
+            }}
+          />
+
+          {/* Lớp tuyết phủ mềm chân footer */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-sky-100/20 via-sky-100/5 to-transparent"
+          />
+        </>
+      )}
+
+      <div
+        className={`relative z-10 mx-auto max-w-7xl px-4 sm:px-6 ${
+          isChristmas ? 'pb-12 pt-14 sm:pb-10 sm:pt-16' : 'py-10'
+        }`}
+      >
         <div className="grid gap-8 md:grid-cols-3">
           {/* Cột 1 — Giới thiệu */}
           <div className="space-y-3">
@@ -36,7 +209,11 @@ export const Footer: React.FC = () => {
             <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">
               HNUE Quiz - Nền tảng ôn thi trắc nghiệm online miễn phí
             </p>
-            <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+            <p
+              className={`text-xs leading-relaxed ${
+                isChristmas ? 'text-slate-200/90' : 'text-slate-500 dark:text-slate-400'
+              }`}
+            >
               Công cụ hỗ trợ sinh viên tự ôn luyện, tải tài liệu để AI biên soạn đề thi thử, hiển
               thị chuẩn công thức Toán học (LaTeX) &amp; Hóa học (phương trình, công thức hóa học).
               Các bộ đề và giải thích trên hệ thống chỉ mang tính chất tham khảo phục vụ học tập.
@@ -177,7 +354,11 @@ export const Footer: React.FC = () => {
                 </div>
               </div>
 
-              <p className="text-slate-500 dark:text-slate-400">
+              <p
+                className={
+                  isChristmas ? 'text-slate-200/90' : 'text-slate-500 dark:text-slate-400'
+                }
+              >
                 Hỗ trợ khách làm bài thi thử và ôn tập miễn phí ngay mà không cần đăng nhập. Đăng
                 nhập tài khoản để lưu lịch sử điểm số, ngân hàng câu sai và ghi danh bảng xếp hạng.
               </p>
@@ -185,7 +366,13 @@ export const Footer: React.FC = () => {
           </div>
         </div>
 
-        <div className="mt-8 border-t border-slate-200/80 pt-5 text-center text-xs text-slate-500 dark:border-slate-800/80 dark:text-slate-400">
+        <div
+          className={`mt-8 border-t pt-5 text-center text-xs ${
+            isChristmas
+              ? 'border-amber-200/20 text-slate-200/90'
+              : 'border-slate-200/80 text-slate-500 dark:border-slate-800/80 dark:text-slate-400'
+          }`}
+        >
           {theme === 'sour' && (
             <p className="sour-diary-note mb-1.5 text-[13px] text-violet-700/85">
               {new Date().getMinutes() % 2 === 0

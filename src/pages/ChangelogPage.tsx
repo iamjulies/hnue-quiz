@@ -29,6 +29,10 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
     date: '23/12/2026',
     entries: [
       {
+        tag: 'Giao diện',
+        text: 'Nâng cấp Footer chế độ Noel \'26 với dải lá thông & dây đèn LED nhấp nháy, minh họa 3D Giáng Sinh hai góc, bóng xe tuần lộc trên bầu trời đêm và lớp tuyết phủ chân trang.',
+      },
+      {
         tag: 'Nâng cấp',
         text: 'Tinh giản và chuẩn hóa bộ sinh AI Prompt theo đúng ngữ cảnh học phần (lọc quy tắc thừa chéo môn, bỏ lặp trùng và đồng bộ giải thích Tiếng Anh), giúp Prompt gọn nhẹ và tập trung hơn.',
       },
