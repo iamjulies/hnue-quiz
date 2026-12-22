@@ -195,6 +195,27 @@ function buildDifficultyPromptLine(
   return `Mức độ: ${promptLabel}. Phân bố bắt buộc (tổng ${total} câu): ${easyCount} câu "easy", ${mediumCount} câu "medium", ${hardCount} câu "hard" — hãy gán đúng trường "difficulty" ("easy" | "medium" | "hard") tương ứng cho từng câu theo đúng số lượng trên.`;
 }
 
+function buildTopicDirectiveSection(topic: string, task: "quiz" | "study_note"): string[] {
+  const clean = topic.trim();
+  if (!clean) return [];
+
+  if (task === "study_note") {
+    return [
+      `CHỈ THỊ TRỌNG TÂM CỦA TÁC GIẢ (ƯU TIÊN SỐ 1 — TÔN TRỌNG TUYỆT ĐỐI): "${clean}".`,
+      "- Toàn bộ bản tóm tắt phải xoay quanh trực tiếp chủ đề/phạm vi trên (chiếm 90%–99% dung lượng), phản ánh đúng tinh thần và yêu cầu riêng của tác giả thay vì dàn trải chung chung.",
+      "- Nếu tác giả chỉ định rõ chỉ tập trung lý thuyết/khái niệm hoặc chỉ tập trung công thức/bài tập/dạng toán, hãy bám sát 99% theo đúng định hướng đó.",
+    ];
+  }
+
+  return [
+    `CHỈ THỊ TRỌNG TÂM CỦA TÁC GIẢ CHO TOÀN BỘ ĐỀ (ƯU TIÊN SỐ 1 — GHI ĐÈ MỌI TỶ LỆ MẶC ĐỊNH NẾU XUNG ĐỘT): "${clean}".`,
+    "- Hãy xem dòng chỉ thị trên là kim chỉ nam thể hiện ý đồ riêng của người ra đề và tôn trọng tính chủ thể đặc sắc đó một cách linh hoạt, không rập khuôn cứng nhắc theo khuôn mẫu chung:",
+    "  1) Về phạm vi kiến thức/chương/mục: Nếu tác giả nêu rõ chương, phần, hoặc mảng kiến thức cụ thể, tối thiểu 90%–95% số câu hỏi trong đề PHẢI tập trung xoáy sâu vào đúng phạm vi đó (chỉ mượn kiến thức nền ngoài phạm vi khi thật sự cần làm cầu nối logic).",
+    "  2) Về thiên hướng Lý thuyết vs. Bài tập/Tính toán: Nếu chỉ thị nhấn mạnh chỉ tập trung lý thuyết/bản chất/khái niệm -> ~99% số câu phải là lý thuyết, phân tích bản chất (không tự ý chèn bài tập tính toán dài dòng; nếu có con số thì chỉ dùng để minh họa khái niệm lý thuyết). Ngược lại, nếu chỉ thị nhấn mạnh chỉ tập trung bài tập/tính toán/áp dụng thực tế -> ~99% số câu phải là bài tập vận dụng, tính toán, xử lý tình huống (rất ít hoặc gần như không có câu hỏi định nghĩa suông).",
+    "  3) Về sắc thái/yêu cầu đặc thù khác (ví dụ: bẫy hay nhầm, so sánh đối chiếu, gắn thực tiễn sư phạm/nghề nghiệp...): Bám sát tinh thần đó xuyên suốt toàn đề để tạo ra bộ đề đúng 'chất' mà tác giả mong muốn.",
+  ];
+}
+
 type EnglishPartKey = "pet_part1" | "pet_part3" | "pet_part5" | "vocab_grammar";
 type EnglishPartsSelection = Partial<Record<EnglishPartKey, number>>;
 
@@ -1073,7 +1094,7 @@ Deno.serve(async (req: Request) => {
         ? [
             `Bạn là giảng viên đại học giàu kinh nghiệm, chuyên sâu về học phần: ${courseName}.`,
             "Hãy biên soạn bản TÓM TẮT LÝ THUYẾT & CÔNG THỨC TRỌNG TÂM cô đọng, chuẩn sư phạm đại học, tối ưu để sinh viên ôn thi trắc nghiệm nhanh và chính xác.",
-            topic ? `Chủ đề / Chương trọng tâm: ${topic}.` : "",
+            ...buildTopicDirectiveSection(topic, "study_note"),
             hasSource
               ? "BÁM SÁT TÀI LIỆU (BẮT BUỘC): Tổng hợp trung thực và đầy đủ từ tệp đính kèm/nội dung được cung cấp; ưu tiên kiến thức cốt lõi, định nghĩa, định lý, công thức, phản ứng, bảng số liệu bài tập và lập luận trong tài liệu (tránh sa đà trích dẫn cỡ mẫu khảo sát minh họa vụn vặt)."
               : "",
@@ -1111,7 +1132,7 @@ Deno.serve(async (req: Request) => {
                   : resolvedFormat.format === "mixed_gdpt_2025"
                     ? `Hãy biên soạn đề thi kết hợp gồm ĐÚNG ${effectiveCount} CÂU theo đúng thứ tự bắt buộc: ${mixedPartDescriptions.join(", ")}.`
                     : `Hãy biên soạn đúng ${effectiveCount} câu hỏi trắc nghiệm khách quan (4 phương án A, B, C, D, chỉ 1 đáp án đúng, "question_type": "mcq") bằng tiếng Việt học thuật chuẩn xác.`,
-            topic ? `Chủ đề trọng tâm: ${topic}.` : "",
+            ...buildTopicDirectiveSection(topic, "quiz"),
             batchInstruction ? `PHẠM VI LƯỢT SINH ĐỀ NÀY: ${batchInstruction}` : "",
             buildDifficultyPromptLine(difficulty, effectiveCount, body.customDifficultyRatios),
             ...buildPurposePromptSection(purpose),
