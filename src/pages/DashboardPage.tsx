@@ -132,8 +132,16 @@ function getWrongPassageRange(
   return { startNum: startIdx + 1, endNum: endIdx + 1 };
 }
 
+const DASHBOARD_CACHE_TTL_MS = 4 * 60 * 1000;
+const DASHBOARD_ATTEMPTS_PAGE_SIZE = 30;
+const DASHBOARD_ATTEMPT_SELECT_COLS =
+  'id, quiz_id, user_id, mode, score, correct_count, total_questions, duration_seconds, tab_switch_count, omr_image_path, completed_at, quiz:quizzes(id, title, share_code, time_limit_minutes, course:courses(id, code, name, category))';
+const DASHBOARD_MY_QUIZ_SELECT_COLS =
+  'id, course_id, title, description, author_id, visibility, share_code, time_limit_minutes, shuffle_questions, shuffle_options, source_type, difficulty, language, purpose, is_official, is_archived, is_author_featured, created_at, updated_at, course:courses(id, code, name, category, school), questions(count), attempts(count)';
+
 interface DashboardCachePayload {
   attempts: Attempt[];
+  hasMoreAttempts?: boolean;
   myQuizzes: Quiz[];
   wrongItems: WrongQuestionItem[];
   bookmarkedQuizzes: Quiz[];
@@ -148,7 +156,9 @@ export const DashboardPage: React.FC = () => {
   const myRankReward = user ? rewards?.rewardsByUser[user.id] ?? null : null;
   const dashboardCacheKey = user ? `dashboard:${user.id}` : null;
   const initialDashboardCache = dashboardCacheKey
-    ? getCached<DashboardCachePayload>(dashboardCacheKey)
+    ? getCached<DashboardCachePayload>(dashboardCacheKey, DASHBOARD_CACHE_TTL_MS, {
+        persist: true,
+      })
     : null;
 
   const [tab, setTab] = useState<
@@ -186,6 +196,10 @@ export const DashboardPage: React.FC = () => {
   const [attempts, setAttempts] = useState<Attempt[]>(
     () => initialDashboardCache?.data.attempts ?? [],
   );
+  const [hasMoreAttempts, setHasMoreAttempts] = useState<boolean>(
+    () => Boolean(initialDashboardCache?.data.hasMoreAttempts),
+  );
+  const [loadingMoreAttempts, setLoadingMoreAttempts] = useState(false);
   const [wrongItems, setWrongItems] = useState<WrongQuestionItem[]>(
     () => initialDashboardCache?.data.wrongItems ?? [],
   );
@@ -355,32 +369,33 @@ export const DashboardPage: React.FC = () => {
         await Promise.all([
           supabase
             .from('attempts')
-            .select('*, quiz:quizzes(id, title, share_code, time_limit_minutes, course:courses(id, code, name, category))')
+            .select(DASHBOARD_ATTEMPT_SELECT_COLS)
             .eq('user_id', userId)
             .order('completed_at', { ascending: false })
-            .limit(100),
+            .limit(DASHBOARD_ATTEMPTS_PAGE_SIZE),
           supabase
             .from('quizzes')
-            .select('*, course:courses(*), questions(count), attempts(count)')
+            .select(DASHBOARD_MY_QUIZ_SELECT_COLS)
             .eq('author_id', userId)
             .order('created_at', { ascending: false }),
           fetchUserWrongBankItems(userId).catch(() => [] as WrongQuestionItem[]),
           supabase
             .from('user_follows')
-            .select('*', { count: 'exact', head: true })
+            .select('follower_id', { count: 'exact', head: true })
             .eq('following_id', userId),
           supabase
             .from('user_follows')
-            .select('*', { count: 'exact', head: true })
+            .select('following_id', { count: 'exact', head: true })
             .eq('follower_id', userId),
           fetchBookmarkedQuizzes(userId).catch(() => [] as Quiz[]),
         ]);
 
-      const nextAttempts = (attRes.data as Attempt[]) ?? [];
+      const nextAttempts = (attRes.data as unknown as Attempt[]) ?? [];
+      const nextHasMoreAttempts = nextAttempts.length >= DASHBOARD_ATTEMPTS_PAGE_SIZE;
       let nextMyQuizzes: Quiz[] = [];
 
       if (myQRes.data) {
-        const rawMine = myQRes.data as Array<
+        const rawMine = myQRes.data as unknown as Array<
           Quiz & { questions?: Array<{ count: number }>; attempts?: Array<{ count: number }> }
         >;
         const myQuizIds = new Set(rawMine.map((q) => q.id));
@@ -414,6 +429,7 @@ export const DashboardPage: React.FC = () => {
 
       return {
         attempts: nextAttempts,
+        hasMoreAttempts: nextHasMoreAttempts,
         myQuizzes: nextMyQuizzes,
         wrongItems: nextWrongItems,
         bookmarkedQuizzes: savedQuizzes,
@@ -428,6 +444,7 @@ export const DashboardPage: React.FC = () => {
         fetchDashboardPayload,
         (payload) => {
           setAttempts(payload.attempts);
+          setHasMoreAttempts(Boolean(payload.hasMoreAttempts));
           setMyQuizzes(payload.myQuizzes);
           setWrongItems(payload.wrongItems);
           setBookmarkedQuizzes(payload.bookmarkedQuizzes);
@@ -435,6 +452,8 @@ export const DashboardPage: React.FC = () => {
           setFollowingCount(payload.followingCount);
         },
         {
+          ttlMs: DASHBOARD_CACHE_TTL_MS,
+          persist: true,
           isActive: () => active,
           onLoading: (val) => setLoading(val),
         },
@@ -466,6 +485,31 @@ export const DashboardPage: React.FC = () => {
       window.removeEventListener(BOOKMARKS_CHANGED_EVENT, handleBookmarksChanged);
     };
   }, [user?.id]);
+
+  const handleLoadMoreAttempts = async () => {
+    if (!user?.id || loadingMoreAttempts || !hasMoreAttempts) return;
+    setLoadingMoreAttempts(true);
+    try {
+      const from = attempts.length;
+      const to = from + DASHBOARD_ATTEMPTS_PAGE_SIZE - 1;
+      const { data, error } = await supabase
+        .from('attempts')
+        .select(DASHBOARD_ATTEMPT_SELECT_COLS)
+        .eq('user_id', user.id)
+        .order('completed_at', { ascending: false })
+        .range(from, to);
+      if (!error && Array.isArray(data)) {
+        const extra = data as unknown as Attempt[];
+        setAttempts((prev) => {
+          const seen = new Set(prev.map((item) => item.id));
+          return [...prev, ...extra.filter((item) => !seen.has(item.id))];
+        });
+        setHasMoreAttempts(extra.length >= DASHBOARD_ATTEMPTS_PAGE_SIZE);
+      }
+    } finally {
+      setLoadingMoreAttempts(false);
+    }
+  };
 
   const handleRemoveBookmark = async (quizId: string) => {
     setBookmarkedQuizzes((prev) => prev.filter((q) => q.id !== quizId));
@@ -1738,6 +1782,9 @@ export const DashboardPage: React.FC = () => {
             </div>
             <DashboardHistoryTab
               attempts={attempts}
+              hasMoreAttempts={hasMoreAttempts}
+              loadingMoreAttempts={loadingMoreAttempts}
+              onLoadMoreAttempts={() => void handleLoadMoreAttempts()}
               historyActionError={historyActionError}
               onDismissError={() => setHistoryActionError('')}
               confirmClearAllHistory={confirmClearAllHistory}

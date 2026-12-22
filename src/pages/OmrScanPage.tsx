@@ -25,9 +25,10 @@ import {
   UserPlus,
   XCircle,
 } from 'lucide-react';
-import { supabase } from '../lib/supabase';
+import { queryPublicWithFallback, supabase } from '../lib/supabase';
+import { isAdminEmail } from '../lib/admin';
 import { useAuth } from '../lib/auth';
-import { invalidateCache } from '../lib/cache';
+import { getCached, invalidateCache, loadSWR, setCached } from '../lib/cache';
 import { launchCelebrationFireworks } from '../lib/celebration';
 import { getCourseColor } from '../lib/courseColors';
 import { isEnglishQuizContext } from '../lib/ai';
@@ -527,21 +528,34 @@ export const OmrScanPage: React.FC = () => {
   // Load quiz directory for manual picker fallback
   useEffect(() => {
     let active = true;
-    async function loadDirectory() {
-      const { data } = await supabase
-        .from('quizzes')
-        .select('*, course:courses(*), questions(count)')
-        .order('is_official', { ascending: false })
-        .order('created_at', { ascending: false })
-        .limit(120);
-      if (!active || !data) return;
-      const mapped = (data as Array<Quiz & { questions?: Array<{ count: number }> }>).map((q) => ({
-        ...q,
-        question_count: q.questions?.[0]?.count ?? 0,
-      }));
-      setQuizList(mapped);
-    }
-    void loadDirectory();
+    void loadSWR<Quiz[]>(
+      'omr:directory:v1',
+      async () => {
+        const { data, error } = await queryPublicWithFallback((client) =>
+          client
+            .from('quizzes')
+            .select(
+              'id, title, share_code, course_id, visibility, is_official, created_at, updated_at, course:courses(id, code, name, category), questions(count)',
+            )
+            .eq('visibility', 'public')
+            .order('is_official', { ascending: false })
+            .order('created_at', { ascending: false })
+            .limit(120),
+        );
+        if (error) throw error;
+        return (
+          (data as unknown as Array<Quiz & { questions?: Array<{ count: number }> }>) ?? []
+        ).map((q) => ({
+            ...q,
+            question_count: q.questions?.[0]?.count ?? 0,
+          }),
+        );
+      },
+      (list) => {
+        if (active) setQuizList(list);
+      },
+      { ttlMs: 5 * 60 * 1000, persist: true, isActive: () => active },
+    );
     return () => {
       active = false;
     };
@@ -552,21 +566,56 @@ export const OmrScanPage: React.FC = () => {
       setLoadingQuiz(true);
       setQuizLoadError('');
       try {
-        const [qRes, qsRes] = await Promise.all([
-          supabase
-            .from('quizzes')
-            .select('*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class, faculty, school)')
-            .eq('id', targetQuizId)
-            .maybeSingle(),
-          supabase.from('questions').select('*').eq('quiz_id', targetQuizId).order('order_index'),
-        ]);
+        const qRes = await supabase
+          .from('quizzes')
+          .select(
+            'id, course_id, title, description, author_id, visibility, share_code, time_limit_minutes, shuffle_questions, shuffle_options, source_type, difficulty, language, purpose, is_official, is_archived, is_author_featured, created_at, updated_at, course:courses(id, code, name, category, school), author:profiles!quizzes_author_id_fkey(id, full_name, student_class, faculty, school)',
+          )
+          .eq('id', targetQuizId)
+          .maybeSingle();
 
         if (qRes.error || !qRes.data) {
           setQuizLoadError('Không tìm thấy bộ đề tương ứng với mã QR hoặc lựa chọn này.');
           return null;
         }
-        const loadedQuiz = qRes.data as Quiz;
-        const loadedQuestions = (qsRes.data as Question[]) ?? [];
+        const loadedQuiz = qRes.data as unknown as Quiz;
+        const isRecentlyUpdated =
+          Boolean(loadedQuiz.updated_at) &&
+          Date.now() - new Date(loadedQuiz.updated_at).getTime() < 5 * 60 * 1000;
+        const canUsePublicCache =
+          loadedQuiz.visibility === 'public' &&
+          (!user || (user.id !== loadedQuiz.author_id && !isAdminEmail(user.email))) &&
+          !isRecentlyUpdated;
+
+        const omrQuestionsCacheKey = `omr:questions:${targetQuizId}:${loadedQuiz.updated_at || ''}`;
+        let loadedQuestions: Question[] | null = null;
+        if (canUsePublicCache) {
+          const cached = getCached<Question[]>(omrQuestionsCacheKey, 10 * 60 * 1000, {
+            persist: true,
+          });
+          if (cached && !cached.isStale) {
+            loadedQuestions = cached.data;
+          }
+        }
+
+        if (!loadedQuestions) {
+          const questionCols =
+            'id, quiz_id, question_type, passage, content, options, correct_index, correct_indices, tf_answers, short_answers, match_items, explanation, difficulty, image_url, order_index';
+          const runQuestions = (client: typeof supabase) =>
+            client
+              .from('questions')
+              .select(questionCols)
+              .eq('quiz_id', targetQuizId)
+              .order('order_index');
+          const qsRes = canUsePublicCache
+            ? await queryPublicWithFallback(runQuestions)
+            : await runQuestions(supabase);
+          loadedQuestions = (qsRes.data as Question[]) ?? [];
+          if (canUsePublicCache && loadedQuestions.length > 0) {
+            setCached(omrQuestionsCacheKey, loadedQuestions, { persist: true });
+          }
+        }
+
         setSelectedQuiz(loadedQuiz);
         setQuestions(loadedQuestions);
         setPrintQrUrl('');
@@ -578,7 +627,7 @@ export const OmrScanPage: React.FC = () => {
         setLoadingQuiz(false);
       }
     },
-    [],
+    [user],
   );
 
   // Preload quiz if navigated from QuizPage (`/omr/:quizId`) or QuizCard (`/omr?quizId=...`)

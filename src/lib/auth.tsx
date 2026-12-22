@@ -1,9 +1,14 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
 import { supabase } from './supabase';
+import { getCached, invalidateCache, setCached } from './cache';
 import { setPersonalGeminiKey, syncPersonalGeminiKeyFromCloud } from './ai/client';
 import { syncGuestAttemptsToSupabase } from './guestStorage';
 import type { Profile } from '../types/database';
+
+const PROFILE_CACHE_TTL_MS = 5 * 60 * 1000;
+const PROFILE_SELECT_COLS =
+  'id, full_name, student_class, faculty, school, bio, avatar_url, equipped_badge_id, weekly_goal, streak_freeze_dates, study_note_code, last_seen_at, show_active_status, social_links, created_at';
 
 type UserAuthMetadata = {
   full_name?: string;
@@ -44,14 +49,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       uid: string,
       fallbackName?: string,
       metadata?: UserAuthMetadata,
+      options?: { force?: boolean },
     ) => {
+      const cacheKey = `profile:${uid}`;
+      const cached = getCached<Profile>(cacheKey, PROFILE_CACHE_TTL_MS, { persist: true });
+      if (cached) {
+        setProfile(cached.data);
+        if (!cached.isStale && !options?.force) {
+          return;
+        }
+      }
+
       void syncGuestAttemptsToSupabase(uid);
       const googleAvatar = metadata?.avatar_url?.trim() || metadata?.picture?.trim() || '';
       const googleName = metadata?.full_name?.trim() || metadata?.name?.trim() || '';
 
       const { data, error } = await supabase
         .from('profiles')
-        .select('*')
+        .select(PROFILE_SELECT_COLS)
         .eq('id', uid)
         .maybeSingle();
 
@@ -62,11 +77,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             .from('profiles')
             .update({ avatar_url: googleAvatar })
             .eq('id', uid)
-            .select('*')
+            .select(PROFILE_SELECT_COLS)
             .maybeSingle();
-          setProfile((updated as Profile | null) ?? { ...existingProfile, avatar_url: googleAvatar });
+          const finalProfile =
+            (updated as Profile | null) ?? { ...existingProfile, avatar_url: googleAvatar };
+          setCached(cacheKey, finalProfile, { persist: true });
+          setProfile(finalProfile);
           return;
         }
+        setCached(cacheKey, existingProfile, { persist: true });
         setProfile(existingProfile);
         return;
       }
@@ -87,9 +106,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             },
             { onConflict: 'id' },
           )
-          .select('*')
+          .select(PROFILE_SELECT_COLS)
           .maybeSingle();
         if (created) {
+          setCached(cacheKey, created as Profile, { persist: true });
           setProfile(created as Profile);
         }
       }
@@ -104,6 +124,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         user.id,
         meta?.full_name || meta?.name || user.email?.split('@')[0],
         meta,
+        { force: true },
       );
     }
   }, [user, loadProfile]);
@@ -138,6 +159,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       } else if (event === 'SIGNED_OUT') {
         setIsPasswordRecovery(false);
         setPersonalGeminiKey('');
+        invalidateCache('profile:');
       }
       setSession(nextSession);
       setUser(nextSession?.user ?? null);

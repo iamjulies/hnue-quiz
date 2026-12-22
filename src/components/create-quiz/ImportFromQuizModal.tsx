@@ -8,7 +8,7 @@ import {
   Square,
   X,
 } from 'lucide-react';
-import { supabase } from '../../lib/supabase';
+import { queryPublicWithFallback, supabase } from '../../lib/supabase';
 import {
   getNormalizedCorrectIndices,
   getNormalizedMatchItems,
@@ -23,6 +23,7 @@ interface SourceQuizOption {
   title: string;
   share_code: string;
   author_id: string;
+  visibility?: string;
   course?: { name: string; code: string } | null;
 }
 
@@ -67,19 +68,24 @@ export const ImportFromQuizModal: React.FC<ImportFromQuizModalProps> = ({
       setLoadingQuizzes(true);
       setQuizzesError(null);
       try {
-        let query = supabase
-          .from('quizzes')
-          .select('id, title, share_code, author_id, course:courses(name, code)')
-          .order('created_at', { ascending: false })
-          .limit(60);
-
-        if (userId && scope === 'mine') {
-          query = query.eq('author_id', userId);
-        } else {
-          query = query.eq('visibility', 'public');
-        }
-
-        const { data, error } = await query;
+        const selectCols =
+          'id, title, share_code, author_id, visibility, course:courses(name, code)';
+        const { data, error } =
+          userId && scope === 'mine'
+            ? await supabase
+                .from('quizzes')
+                .select(selectCols)
+                .eq('author_id', userId)
+                .order('created_at', { ascending: false })
+                .limit(60)
+            : await queryPublicWithFallback((client) =>
+                client
+                  .from('quizzes')
+                  .select(selectCols)
+                  .eq('visibility', 'public')
+                  .order('created_at', { ascending: false })
+                  .limit(60),
+              );
         if (!active) return;
         if (error) {
           setQuizzes([]);
@@ -119,11 +125,21 @@ export const ImportFromQuizModal: React.FC<ImportFromQuizModalProps> = ({
       setLoadingQuestions(true);
       setQuestionsError(null);
       try {
-        const { data, error } = await supabase
-          .from('questions')
-          .select('*')
-          .eq('quiz_id', selectedQuizId)
-          .order('order_index', { ascending: true });
+        const selectedMeta = quizzes.find((q) => q.id === selectedQuizId);
+        const canUsePublicCache =
+          selectedMeta?.visibility === 'public' &&
+          (!userId || selectedMeta.author_id !== userId);
+        const questionCols =
+          'id, quiz_id, question_type, passage, content, options, correct_index, correct_indices, tf_answers, short_answers, match_items, explanation, difficulty, image_url, order_index';
+        const runQuestions = (client: typeof supabase) =>
+          client
+            .from('questions')
+            .select(questionCols)
+            .eq('quiz_id', selectedQuizId)
+            .order('order_index', { ascending: true });
+        const { data, error } = canUsePublicCache
+          ? await queryPublicWithFallback(runQuestions)
+          : await runQuestions(supabase);
         if (!active) return;
         if (error) {
           setSourceQuestions([]);

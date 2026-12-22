@@ -79,7 +79,7 @@ export const QuizRatingSection: React.FC<QuizRatingSectionProps> = ({
     const { data, error } = await supabase
       .from('quiz_ratings')
       .upsert(payload, { onConflict: 'quiz_id,user_id' })
-      .select('*, profile:profiles(id, full_name, student_class, avatar_url, last_seen_at, show_active_status)')
+      .select('id, quiz_id, user_id, rating, comment, created_at, updated_at, profile:profiles(id, full_name, student_class, avatar_url, last_seen_at, show_active_status)')
       .single();
 
     setSaving(false);
@@ -90,7 +90,7 @@ export const QuizRatingSection: React.FC<QuizRatingSectionProps> = ({
     }
 
     if (data) {
-      const updated = data as QuizRating;
+      const updated = data as unknown as QuizRating;
       const others = ratings.filter((r) => r.user_id !== userId);
       onRatingsChange([updated, ...others]);
       invalidateCache('quizzes:');

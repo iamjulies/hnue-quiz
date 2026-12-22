@@ -20,6 +20,9 @@ function formatDuration(sec: number): string {
 
 interface DashboardHistoryTabProps {
   attempts: Attempt[];
+  hasMoreAttempts?: boolean;
+  loadingMoreAttempts?: boolean;
+  onLoadMoreAttempts?: () => void;
   historyActionError: string;
   onDismissError: () => void;
   confirmClearAllHistory: boolean;
@@ -36,6 +39,9 @@ interface DashboardHistoryTabProps {
 
 export const DashboardHistoryTab: React.FC<DashboardHistoryTabProps> = ({
   attempts,
+  hasMoreAttempts = false,
+  loadingMoreAttempts = false,
+  onLoadMoreAttempts,
   historyActionError,
   onDismissError,
   confirmClearAllHistory,
@@ -241,6 +247,20 @@ export const DashboardHistoryTab: React.FC<DashboardHistoryTabProps> = ({
             </div>
           );
         })
+      )}
+
+      {hasMoreAttempts && onLoadMoreAttempts && (
+        <div className="flex justify-center pt-2">
+          <button
+            type="button"
+            disabled={loadingMoreAttempts}
+            onClick={onLoadMoreAttempts}
+            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-100 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            {loadingMoreAttempts && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+            {loadingMoreAttempts ? 'Đang tải thêm...' : 'Xem thêm lịch sử'}
+          </button>
+        </div>
       )}
     </div>
   );

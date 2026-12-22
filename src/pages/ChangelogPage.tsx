@@ -34,6 +34,10 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
       },
       {
         tag: 'Nâng cấp',
+        text: 'Tối ưu tốc độ tải & bộ nhớ đệm thông minh trên Trang cá nhân, Chấm OMR và Hồ sơ người dùng.',
+      },
+      {
+        tag: 'Nâng cấp',
         text: 'Nâng cấp trình nghe Lý thuyết với giọng AI Microsoft Edge Neural miễn phí không giới hạn, tối ưu Gemini TTS (3.500 ký tự/đoạn) và tự chuyển giọng mượt mà khi hết quota.',
       },
     ],

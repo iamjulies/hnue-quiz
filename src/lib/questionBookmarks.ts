@@ -1,6 +1,6 @@
 import type { Question } from '../types/database';
 import { invalidateCache, setCached } from './cache';
-import { supabase } from './supabase';
+import { queryPublicWithFallback, supabase } from './supabase';
 
 export const GUEST_QUESTION_BOOKMARKS_KEY = 'hnue-guest-question-bookmarks';
 export const QUESTION_BOOKMARKS_CHANGED_EVENT = 'hnue:question-bookmarks-changed';
@@ -177,7 +177,7 @@ export async function fetchBookmarkedQuestionItems(
     const { data, error } = await supabase
       .from('question_bookmarks')
       .select(
-        'question_id, quiz_id, created_at, question:questions(*), quiz:quizzes(id, title, course:courses(id, code, name, category))',
+        'question_id, quiz_id, created_at, question:questions(id, quiz_id, question_type, passage, content, options, correct_index, correct_indices, tf_answers, short_answers, match_items, explanation, difficulty, image_url, order_index), quiz:quizzes(id, title, course:courses(id, code, name, category))',
       )
       .eq('user_id', userId)
       .order('created_at', { ascending: false });
@@ -221,15 +221,28 @@ export async function fetchBookmarkedQuestionItems(
   const quizIds = Array.from(new Set(entries.map((e) => e.quizId)));
 
   const [qRes, quizRes] = await Promise.all([
-    supabase.from('questions').select('*').in('id', qIds),
-    supabase
-      .from('quizzes')
-      .select('id, title, course:courses(id, code, name, category)')
-      .in('id', quizIds),
+    queryPublicWithFallback((client) =>
+      client
+        .from('questions')
+        .select(
+          'id, quiz_id, question_type, passage, content, options, correct_index, correct_indices, tf_answers, short_answers, match_items, difficulty, image_url, order_index',
+        )
+        .in('id', qIds),
+    ),
+    queryPublicWithFallback((client) =>
+      client
+        .from('quizzes')
+        .select('id, title, course:courses(id, code, name, category)')
+        .eq('visibility', 'public')
+        .in('id', quizIds),
+    ),
   ]);
 
   const qMap = new Map<string, Question>(
-    ((qRes.data as Question[]) ?? []).map((q) => [q.id, q]),
+    (((qRes.data as Array<Omit<Question, 'explanation' | 'created_at'>>) ?? []).map((q) => [
+      q.id,
+      { ...q, explanation: '', created_at: '' } as Question,
+    ])),
   );
   const quizMap = new Map<
     string,
