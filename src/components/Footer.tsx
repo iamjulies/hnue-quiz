@@ -203,20 +203,36 @@ export const Footer: React.FC = () => {
             className="absolute inset-x-0 top-0 z-10 h-5 w-full sm:h-7"
           />
 
-          {/* Vết sơn tím-đỏ nhỏ giọt 2 bên góc trên */}
+          {/* Vết sơn tím-đỏ nhỏ giọt 2 bên góc trên (mask mượt, không vệt cạnh sắc) */}
           <img
             src={`${import.meta.env.BASE_URL}themes/guts/guts-paint-drips.webp`}
             alt=""
             aria-hidden="true"
             loading="lazy"
-            className="pointer-events-none absolute top-2 left-0 z-0 w-44 select-none opacity-90 sm:w-64 lg:w-80"
+            className="pointer-events-none absolute top-2 left-0 z-0 w-44 select-none opacity-85 sm:w-64 lg:w-80"
+            style={{
+              WebkitMaskImage:
+                'linear-gradient(to bottom, rgba(0,0,0,0.95) 58%, transparent 100%), linear-gradient(to right, black 72%, transparent 100%)',
+              WebkitMaskComposite: 'source-in',
+              maskImage:
+                'linear-gradient(to bottom, rgba(0,0,0,0.95) 58%, transparent 100%), linear-gradient(to right, black 72%, transparent 100%)',
+              maskComposite: 'intersect',
+            }}
           />
           <img
             src={`${import.meta.env.BASE_URL}themes/guts/guts-paint-drips.webp`}
             alt=""
             aria-hidden="true"
             loading="lazy"
-            className="pointer-events-none absolute top-2 right-0 z-0 w-44 -scale-x-100 select-none opacity-90 sm:w-64 lg:w-80"
+            className="pointer-events-none absolute top-2 right-0 z-0 w-44 -scale-x-100 select-none opacity-85 sm:w-64 lg:w-80"
+            style={{
+              WebkitMaskImage:
+                'linear-gradient(to bottom, rgba(0,0,0,0.95) 58%, transparent 100%), linear-gradient(to right, black 72%, transparent 100%)',
+              WebkitMaskComposite: 'source-in',
+              maskImage:
+                'linear-gradient(to bottom, rgba(0,0,0,0.95) 58%, transparent 100%), linear-gradient(to right, black 72%, transparent 100%)',
+              maskComposite: 'intersect',
+            }}
           />
 
           {/* Băng dính & kim băng dán trên mép xé */}

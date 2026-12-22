@@ -377,33 +377,6 @@ export const HomePage: React.FC = () => {
 
   return (
     <div className="relative mx-auto max-w-7xl space-y-8 overflow-x-clip px-4 py-6 sm:space-y-10 sm:px-6 sm:py-8">
-      {/* Vết sơn tím-đỏ chảy ngay dưới thanh Thông báo (bên trong nền Hero, không đè Banner/Navbar) */}
-      {isGutsTheme && (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute top-0 left-1/2 z-0 flex w-screen -translate-x-1/2 justify-between overflow-hidden select-none"
-        >
-          <img
-            src={`${import.meta.env.BASE_URL}themes/guts/guts-paint-drips.webp`}
-            alt=""
-            className="h-14 w-auto max-w-[44%] object-cover object-left-top opacity-80 sm:h-20 sm:max-w-[34%] lg:h-24"
-          />
-          <img
-            src={`${import.meta.env.BASE_URL}themes/guts/guts-paint-drips.webp`}
-            alt=""
-            className="h-14 w-auto max-w-[44%] -scale-x-100 object-cover object-left-top opacity-80 sm:h-20 sm:max-w-[34%] lg:h-24"
-          />
-        </div>
-      )}
-
-      {/* Dây xích bạc vắt chéo góc trên-phải & góc dưới-trái của khu vực Hero */}
-      {isGutsTheme && (
-        <>
-          <GutsSilverChain className="pointer-events-none absolute top-6 -right-12 z-0 hidden w-64 rotate-[28deg] opacity-80 md:block lg:-right-10 lg:w-72" />
-          <GutsSilverChain className="pointer-events-none absolute bottom-10 -left-16 z-0 hidden w-60 -rotate-[26deg] opacity-65 md:block lg:-left-12 lg:w-64" />
-        </>
-      )}
-
       {/* Unified Greeting + Hero Banner */}
       <div className="relative">
         {isGutsTheme && (
@@ -415,14 +388,6 @@ export const HomePage: React.FC = () => {
               className="absolute -bottom-2 left-3 z-20 hidden h-5 w-16 rotate-6 sm:block sm:w-20"
             />
             <GutsWashiTape className="absolute -bottom-2.5 right-6 z-20 hidden h-5 w-16 -rotate-6 sm:block sm:w-20" />
-
-            {/* Dây chuyền bạc G U T S thu gọn (~65%) treo gọn phía trên thẻ LaTeX */}
-            <img
-              src={`${import.meta.env.BASE_URL}themes/guts/guts-chain-charm.webp`}
-              alt=""
-              aria-hidden="true"
-              className="guts-chain-sway pointer-events-none absolute -top-7 right-12 z-20 hidden w-32 select-none drop-shadow-[0_6px_14px_rgba(0,0,0,0.7)] lg:block xl:right-16 xl:w-36"
-            />
           </>
         )}
 
@@ -494,12 +459,23 @@ export const HomePage: React.FC = () => {
               <GutsDoodleScribble className="absolute bottom-12 left-[4%] h-4 w-20 text-purple-200/35" />
             </div>
 
-            {/* Cụm guitar + cassette + giấy bướm nép phía sau/dưới thẻ LaTeX (z-0), hòa vào nền tím */}
+            {/* Dây xích bạc gọn trong góc trên-phải phạm vi Hero */}
+            <GutsSilverChain className="pointer-events-none absolute top-2 -right-8 z-0 hidden w-48 rotate-[26deg] opacity-60 lg:block" />
+
+            {/* Dây chuyền bạc G U T S nằm gọn bên trong Hero phía trên thẻ LaTeX */}
+            <img
+              src={`${import.meta.env.BASE_URL}themes/guts/guts-chain-charm.webp`}
+              alt=""
+              aria-hidden="true"
+              className="guts-chain-sway pointer-events-none absolute top-2 right-6 z-10 hidden w-28 select-none drop-shadow-[0_6px_14px_rgba(0,0,0,0.7)] lg:block xl:right-10 xl:w-32"
+            />
+
+            {/* Cụm guitar + cassette + giấy bướm đặt thoáng góc dưới-phải sau/dưới thẻ LaTeX */}
             <img
               src={`${import.meta.env.BASE_URL}themes/guts/guts-hero-collage.webp`}
               alt=""
               aria-hidden="true"
-              className="pointer-events-none absolute right-2 bottom-2 z-0 hidden w-44 select-none opacity-85 sm:block md:w-52 lg:right-4 lg:bottom-3 lg:w-64"
+              className="pointer-events-none absolute right-4 bottom-5 z-0 hidden w-36 select-none opacity-85 sm:block md:w-44 lg:right-6 lg:bottom-6 lg:w-48"
             />
 
             {/* Đường giấy xé rách tự nhiên viền dưới Hero */}
@@ -903,12 +879,13 @@ export const HomePage: React.FC = () => {
           </div>
 
           {/* Live Chemistry LaTeX Preview Card (Polaroid frame in girl_in_love theme) */}
-          <div className="relative z-10 hidden min-w-0 sm:block lg:col-span-5">
-            {isGutsTheme && (
-              <GutsPaperclip className="absolute -top-4 right-8 z-20 h-9 w-5 rotate-6" />
-            )}
+          <div
+            className={`relative z-10 hidden min-w-0 sm:block lg:col-span-5 ${
+              isGutsTheme ? 'lg:pt-12 lg:pb-24' : ''
+            }`}
+          >
               <div
-                className={`rounded-2xl p-4 sm:p-5 ${
+                className={`relative rounded-2xl p-4 sm:p-5 ${
                   isLoveTheme
                     ? 'border-2 border-pink-200 bg-white pb-6 text-slate-900 shadow-[4px_4px_0px_rgba(56,189,248,0.28)] sm:rotate-1'
                     : isGutsTheme
@@ -920,6 +897,9 @@ export const HomePage: React.FC = () => {
                           : 'border border-white/20 bg-white/95 text-slate-900 shadow-2xl dark:bg-slate-900/95 dark:text-slate-100'
                 }`}
               >
+                {isGutsTheme && (
+                  <GutsPaperclip className="absolute -top-4 right-8 z-20 h-9 w-5 rotate-6" />
+                )}
                 <div
                   className={`mb-3 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold ${
                     isGutsTheme
