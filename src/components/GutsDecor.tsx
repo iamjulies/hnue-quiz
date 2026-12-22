@@ -1,5 +1,55 @@
 import React from 'react';
 
+export const GutsPaintDripsSvg: React.FC<{ className?: string }> = ({ className = '' }) => (
+  <svg
+    aria-hidden="true"
+    viewBox="0 0 1440 110"
+    preserveAspectRatio="none"
+    className={`pointer-events-none select-none ${className}`}
+  >
+    <defs>
+      <linearGradient id="guts-drip-grad" x1="0" y1="0" x2="1440" y2="0" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#9f1239" />
+        <stop offset="16%" stopColor="#6d28d9" />
+        <stop offset="34%" stopColor="#a21caf" />
+        <stop offset="52%" stopColor="#be123c" />
+        <stop offset="70%" stopColor="#7e22ce" />
+        <stop offset="86%" stopColor="#e11d48" />
+        <stop offset="100%" stopColor="#6d28d9" />
+      </linearGradient>
+      <linearGradient id="guts-drip-shine" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stopColor="#ffffff" stopOpacity="0.48" />
+        <stop offset="45%" stopColor="#f5d0fe" stopOpacity="0.16" />
+        <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+      </linearGradient>
+      <filter id="guts-drip-shadow" x="-5%" y="-10%" width="110%" height="140%">
+        <feDropShadow dx="0" dy="4" stdDeviation="4" floodColor="#090312" floodOpacity="0.65" />
+      </filter>
+    </defs>
+    <g filter="url(#guts-drip-shadow)">
+      <path
+        d="M0,0 L1440,0 L1440,26 C1422,26 1416,58 1404,58 C1392,58 1390,22 1370,22 C1352,22 1350,82 1338,82 C1325,82 1323,28 1300,26 C1272,24 1266,46 1252,46 C1238,46 1235,18 1210,18 C1185,18 1184,72 1170,72 C1156,72 1152,22 1126,20 C1094,18 1086,40 1072,40 C1058,40 1054,14 1024,14 C994,14 990,56 978,56 C966,56 962,16 930,15 C892,14 888,36 874,36 C860,36 856,12 818,12 C780,12 778,50 764,50 C750,50 746,12 712,12 C678,12 674,38 660,38 C646,38 642,14 606,14 C570,14 566,64 552,64 C538,64 534,18 498,18 C462,18 456,42 442,42 C428,42 424,16 388,16 C352,16 346,74 332,74 C318,74 314,22 280,22 C246,22 240,48 226,48 C212,48 206,20 174,20 C142,20 136,88 122,88 C108,88 102,26 70,26 C42,26 36,60 22,60 C10,60 8,28 0,28 Z"
+        fill="url(#guts-drip-grad)"
+      />
+      <path
+        d="M0,0 L1440,0 L1440,12 C1418,14 1398,10 1372,12 C1346,14 1320,8 1296,12 C1268,14 1236,8 1208,10 C1176,12 1148,8 1118,10 C1084,12 1052,8 1020,8 C986,8 956,12 924,8 C890,6 854,10 818,8 C780,6 746,10 712,8 C674,6 640,10 606,8 C568,8 532,12 496,10 C458,8 422,12 388,10 C350,8 314,14 280,12 C244,10 206,12 172,12 C136,12 102,16 68,14 C38,12 18,16 0,14 Z"
+        fill="url(#guts-drip-shine)"
+      />
+      {/* Wet specular highlights on long drips */}
+      <ellipse cx="122" cy="70" rx="2.8" ry="8" fill="#fce7f3" fillOpacity="0.65" />
+      <ellipse cx="332" cy="58" rx="2.6" ry="7" fill="#f5d0fe" fillOpacity="0.62" />
+      <ellipse cx="552" cy="50" rx="2.4" ry="6" fill="#fecdd3" fillOpacity="0.6" />
+      <ellipse cx="1170" cy="56" rx="2.6" ry="7" fill="#f5d0fe" fillOpacity="0.6" />
+      <ellipse cx="1338" cy="64" rx="2.8" ry="8" fill="#fecdd3" fillOpacity="0.65" />
+      {/* Detached falling droplets */}
+      <circle cx="122" cy="99" r="3.6" fill="#9333ea" />
+      <circle cx="332" cy="86" r="3" fill="#be123c" />
+      <circle cx="1170" cy="84" r="3.2" fill="#e11d48" />
+      <circle cx="1338" cy="95" r="3.8" fill="#a21caf" />
+    </g>
+  </svg>
+);
+
 export const GutsTornPaperEdge: React.FC<{
   className?: string;
   flip?: boolean;
@@ -172,16 +222,15 @@ export const GutsSparkleStar: React.FC<{
 export const GutsDoodleScribble: React.FC<{ className?: string }> = ({ className = '' }) => (
   <svg
     aria-hidden="true"
-    viewBox="0 0 88 20"
+    viewBox="0 0 92 20"
     fill="none"
     className={`pointer-events-none select-none ${className}`}
   >
     <path
-      d="M2,14 Q10,2 14,14 T28,12 T42,15 T58,6 T70,14 T86,8"
+      d="M2,11 C8,3 14,3 20,11 C26,18 32,18 38,10 C44,3 50,3 56,11 C62,18 68,18 74,10 C80,3 86,5 90,11"
       stroke="currentColor"
-      strokeWidth="1.8"
+      strokeWidth="2"
       strokeLinecap="round"
-      strokeLinejoin="round"
     />
   </svg>
 );

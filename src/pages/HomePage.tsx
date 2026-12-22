@@ -63,6 +63,7 @@ import {
   GutsDoodleScribble,
   GutsLightningDoodle,
   GutsPadlockDoodle,
+  GutsPaintDripsSvg,
   GutsPaperclip,
   GutsSafetyPin,
   GutsSilverChain,
@@ -376,13 +377,23 @@ export const HomePage: React.FC = () => {
   const welcomeName = profile?.full_name?.trim() || user?.email?.split('@')[0] || 'bạn';
 
   return (
-    <div className="relative mx-auto max-w-7xl space-y-8 overflow-x-clip px-4 py-6 sm:space-y-10 sm:px-6 sm:py-8">
+    <div
+      className={`relative mx-auto max-w-7xl space-y-8 overflow-x-clip px-4 sm:space-y-10 sm:px-6 ${
+        isGutsTheme ? 'pt-12 pb-6 sm:pt-16 sm:pb-8' : 'py-6 sm:py-8'
+      }`}
+    >
+      {/* Dải sáp/sơn chảy SVG thuần nền trong suốt 100%, full-bleed sát dưới SiteNoticeBanner */}
+      {isGutsTheme && (
+        <GutsPaintDripsSvg className="absolute top-0 left-1/2 z-10 h-14 w-screen -translate-x-1/2 sm:h-20" />
+      )}
+
       {/* Unified Greeting + Hero Banner */}
       <div className="relative">
         {isGutsTheme && (
           <>
-            {/* Băng dính tím chéo các góc Hero */}
+            {/* Băng dính tím chéo & kẹp giấy đặt ở mép ngoài thoáng, không đè pill "Chào buổi tối" */}
             <GutsWashiTape className="absolute -top-2.5 left-4 z-20 h-5 w-16 -rotate-12 sm:left-6 sm:h-6 sm:w-20" />
+            <GutsPaperclip className="absolute top-1/2 -left-2.5 z-20 hidden h-8 w-4 -translate-y-1/2 -rotate-12 sm:block" />
             <GutsWashiTape
               variant="checker"
               className="absolute -bottom-2 left-3 z-20 hidden h-5 w-16 rotate-6 sm:block sm:w-20"
@@ -445,38 +456,20 @@ export const HomePage: React.FC = () => {
             <div className="pointer-events-none absolute -bottom-24 left-1/4 h-64 w-64 rounded-full bg-rose-600/20 blur-3xl" />
 
             <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden select-none">
-              <GutsSparkleStar className="guts-star-glint absolute top-8 left-[38%] h-4 w-4 text-purple-200/75" />
+              <GutsSparkleStar className="guts-star-glint absolute top-8 left-[40%] h-4 w-4 text-purple-200/75" />
               <GutsSparkleStar
                 className="guts-star-glint absolute top-16 left-[52%] h-5 w-5 text-white/80"
                 style={{ animationDelay: '0.9s' }}
               />
-              <GutsSparkleStar className="guts-star-glint absolute bottom-14 left-[18%] h-3.5 w-3.5 text-rose-200/65" />
+              <GutsSparkleStar className="guts-star-glint absolute bottom-14 left-[20%] h-3.5 w-3.5 text-rose-200/65" />
               <GutsSparkleStar className="guts-star-glint absolute bottom-20 left-[46%] h-4 w-4 text-purple-200/60" />
 
-              {/* Doodle trắng pop-punk quanh góc phải trên */}
-              <GutsLightningDoodle className="absolute top-6 right-[36%] hidden h-9 w-7 -rotate-12 text-purple-200/45 lg:block" />
-              <GutsPadlockDoodle className="absolute top-5 right-[4%] hidden h-10 w-8 rotate-12 text-purple-200/40 md:block" />
-              <GutsDoodleScribble className="absolute bottom-12 left-[4%] h-4 w-20 text-purple-200/35" />
+              {/* Doodle trắng pop-punk đặt gọn trong biên an toàn (không bị cắt bởi overflow-hidden) */}
+              <GutsLightningDoodle className="absolute top-6 right-[42%] hidden h-8 w-6 -rotate-12 text-purple-200/45 lg:block" />
+              <GutsPadlockDoodle className="absolute top-5 right-5 hidden h-9 w-7 rotate-12 text-purple-200/40 md:block" />
+              <GutsDoodleScribble className="absolute bottom-11 left-6 h-4 w-20 text-purple-200/35" />
+              <GutsSilverChain className="absolute top-4 right-14 hidden w-36 rotate-[16deg] opacity-55 xl:block" />
             </div>
-
-            {/* Dây xích bạc gọn trong góc trên-phải phạm vi Hero */}
-            <GutsSilverChain className="pointer-events-none absolute top-2 -right-8 z-0 hidden w-48 rotate-[26deg] opacity-60 lg:block" />
-
-            {/* Dây chuyền bạc G U T S nằm gọn bên trong Hero phía trên thẻ LaTeX */}
-            <img
-              src={`${import.meta.env.BASE_URL}themes/guts/guts-chain-charm.webp`}
-              alt=""
-              aria-hidden="true"
-              className="guts-chain-sway pointer-events-none absolute top-2 right-6 z-10 hidden w-28 select-none drop-shadow-[0_6px_14px_rgba(0,0,0,0.7)] lg:block xl:right-10 xl:w-32"
-            />
-
-            {/* Cụm guitar + cassette + giấy bướm đặt thoáng góc dưới-phải sau/dưới thẻ LaTeX */}
-            <img
-              src={`${import.meta.env.BASE_URL}themes/guts/guts-hero-collage.webp`}
-              alt=""
-              aria-hidden="true"
-              className="pointer-events-none absolute right-4 bottom-5 z-0 hidden w-36 select-none opacity-85 sm:block md:w-44 lg:right-6 lg:bottom-6 lg:w-48"
-            />
 
             {/* Đường giấy xé rách tự nhiên viền dưới Hero */}
             <GutsTornPaperEdge className="absolute inset-x-0 bottom-0 z-10 h-6 w-full sm:h-8" />
@@ -580,9 +573,6 @@ export const HomePage: React.FC = () => {
                             : 'bg-white/15 text-white backdrop-blur-xs'
                   }`}
                 >
-                  {isGutsTheme && (
-                    <GutsPaperclip className="absolute -top-3.5 -left-2.5 h-6 w-3.5 -rotate-12" />
-                  )}
                   <GreetingIcon
                     className={`h-4 w-4 shrink-0 ${
                       isLoveTheme
@@ -879,17 +869,22 @@ export const HomePage: React.FC = () => {
           </div>
 
           {/* Live Chemistry LaTeX Preview Card (Polaroid frame in girl_in_love theme) */}
-          <div
-            className={`relative z-10 hidden min-w-0 sm:block lg:col-span-5 ${
-              isGutsTheme ? 'lg:pt-12 lg:pb-24' : ''
-            }`}
-          >
+          <div className="relative z-10 hidden min-w-0 sm:block lg:col-span-5">
+            {/* Dây chuyền bạc G U T S xếp theo luồng tự nhiên phía trên thẻ LaTeX (không đè viền) */}
+            {isGutsTheme && (
+              <img
+                src={`${import.meta.env.BASE_URL}themes/guts/guts-chain-charm.webp`}
+                alt=""
+                aria-hidden="true"
+                className="guts-chain-sway pointer-events-none mx-auto -mb-1 hidden w-32 select-none drop-shadow-[0_6px_14px_rgba(0,0,0,0.72)] lg:block xl:w-36"
+              />
+            )}
               <div
                 className={`relative rounded-2xl p-4 sm:p-5 ${
                   isLoveTheme
                     ? 'border-2 border-pink-200 bg-white pb-6 text-slate-900 shadow-[4px_4px_0px_rgba(56,189,248,0.28)] sm:rotate-1'
                     : isGutsTheme
-                      ? 'border border-purple-300/30 bg-[#1a0930]/85 text-slate-100 shadow-2xl backdrop-blur-md'
+                      ? 'border border-purple-300/30 bg-[#1a0930]/88 text-slate-100 shadow-2xl backdrop-blur-md'
                       : isSosTheme
                         ? 'border border-sky-300/20 bg-[#06182c]/78 text-slate-100 shadow-2xl backdrop-blur-md'
                         : isChristmasTheme
@@ -898,7 +893,7 @@ export const HomePage: React.FC = () => {
                 }`}
               >
                 {isGutsTheme && (
-                  <GutsPaperclip className="absolute -top-4 right-8 z-20 h-9 w-5 rotate-6" />
+                  <GutsPaperclip className="absolute -top-4 right-7 z-20 h-8 w-4 rotate-6" />
                 )}
                 <div
                   className={`mb-3 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold ${
@@ -928,9 +923,9 @@ export const HomePage: React.FC = () => {
                     KaTeX + mhchem
                   </span>
                 </div>
-                <div className="space-y-3 text-xs sm:text-sm">
+                <div className="space-y-2.5 text-xs sm:text-sm">
                   <div
-                    className={`max-w-full overflow-x-auto rounded-xl p-3 text-xs sm:text-sm ${
+                    className={`max-w-full overflow-x-auto rounded-xl px-2.5 py-2.5 text-[11px] [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden sm:px-3 sm:text-[13px] ${
                       isGutsTheme
                         ? 'border border-purple-300/20 bg-[#120622]/90 text-slate-100'
                         : isSosTheme
@@ -943,7 +938,7 @@ export const HomePage: React.FC = () => {
                     <MathChemRenderer content="Cân bằng: $\ce{2KMnO4 + 16HCl -> 2KCl + 2MnCl2 + 5Cl2 ^ + 8H2O}$" />
                   </div>
                   <div
-                    className={`max-w-full overflow-x-auto rounded-xl p-3 text-xs sm:text-sm ${
+                    className={`max-w-full overflow-x-auto rounded-xl px-2.5 py-2.5 text-[11px] [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden sm:px-3 sm:text-[13px] ${
                       isGutsTheme
                         ? 'border border-purple-300/20 bg-[#120622]/90 text-slate-100'
                         : isSosTheme
@@ -971,6 +966,15 @@ export const HomePage: React.FC = () => {
                   </p>
                 </div>
               </div>
+            {/* Cụm guitar + cassette + giấy bướm tươi sắc (opacity-100), nằm thoáng dưới thẻ LaTeX */}
+            {isGutsTheme && (
+              <img
+                src={`${import.meta.env.BASE_URL}themes/guts/guts-hero-collage.webp`}
+                alt=""
+                aria-hidden="true"
+                className="pointer-events-none ml-auto mt-3 hidden w-44 select-none opacity-100 drop-shadow-[0_8px_18px_rgba(0,0,0,0.65)] lg:block xl:w-48"
+              />
+          )}
           </div>
         </div>
       </section>
@@ -1050,13 +1054,10 @@ export const HomePage: React.FC = () => {
               className="group relative flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 transition hover:-translate-y-0.5 hover:border-rose-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
             >
               {isGutsTheme && (
-                <>
-                  <GutsWashiTape
-                    variant="checker"
-                    className="absolute -top-2 right-3 h-3.5 w-12 rotate-6 sm:w-14"
-                  />
-                  <GutsWashiTape className="absolute -bottom-2 left-3 h-3.5 w-12 -rotate-3" />
-                </>
+                <GutsWashiTape
+                  variant="checker"
+                  className="absolute -top-2 right-3 h-3.5 w-12 rotate-6 sm:w-14"
+                />
               )}
               <div className="relative z-10">
                 <div className="mb-2.5 inline-flex rounded-xl bg-rose-50 p-2.5 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400">
