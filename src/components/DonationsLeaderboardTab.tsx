@@ -78,19 +78,23 @@ export const DonationsLeaderboardTab: React.FC = () => {
   const [adminFilter, setAdminFilter] = useState<'all' | 'pending' | 'paid'>('all');
   const [adminMsg, setAdminMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
-  const loadDonations = useCallback(async () => {
-    setLoading(true);
-    try {
-      const paidPromise = queryPublicWithFallback((client) =>
-        client
-          .from('donations')
-          .select(
-            'id, user_id, donor_name, is_anonymous, amount, package_code, transfer_code, sepay_tx_id, status, source, note, created_at, paid_at, profile:profiles(id, full_name, student_class, faculty, school, avatar_url, equipped_badge_id, last_seen_at, show_active_status)',
-          )
-          .eq('status', 'paid')
-          .order('paid_at', { ascending: false })
-          .limit(150),
-      );
+  const loadDonations = useCallback(
+    async (bypassCache = false) => {
+      setLoading(true);
+      try {
+        const runPaidQuery = (client: typeof supabase) =>
+          client
+            .from('donations')
+            .select(
+              'id, user_id, donor_name, is_anonymous, amount, package_code, transfer_code, sepay_tx_id, status, source, note, created_at, paid_at, profile:profiles(id, full_name, student_class, faculty, school, avatar_url, equipped_badge_id, last_seen_at, show_active_status)',
+            )
+            .eq('status', 'paid')
+            .order('paid_at', { ascending: false })
+            .limit(150);
+
+        const paidPromise = bypassCache
+          ? runPaidQuery(supabase)
+          : queryPublicWithFallback(runPaidQuery);
 
       const adminTxPromise = isAdmin
         ? supabase
@@ -126,10 +130,12 @@ export const DonationsLeaderboardTab: React.FC = () => {
       if (!profRes.error && Array.isArray(profRes.data)) {
         setAdminProfiles(profRes.data as AdminMemberOption[]);
       }
-    } finally {
-      setLoading(false);
-    }
-  }, [adminProfiles.length, isAdmin]);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [adminProfiles.length, isAdmin],
+  );
 
   useEffect(() => {
     void loadDonations();
@@ -150,7 +156,7 @@ export const DonationsLeaderboardTab: React.FC = () => {
           if (reloadTimer !== null) return;
           reloadTimer = window.setTimeout(() => {
             reloadTimer = null;
-            void loadDonations();
+            void loadDonations(true);
           }, 3000);
         },
       )
@@ -341,7 +347,7 @@ export const DonationsLeaderboardTab: React.FC = () => {
         type: 'ok',
         text: `Đã duyệt đơn ${item.transfer_code} (${formatVnd(item.amount)}) vào Bảng Vàng!`,
       });
-      await loadDonations();
+      await loadDonations(true);
     } catch (err) {
       setAdminMsg({
         type: 'err',
@@ -366,6 +372,7 @@ export const DonationsLeaderboardTab: React.FC = () => {
         type: 'ok',
         text: `Đã xóa giao dịch ${item.transfer_code} (${formatVnd(item.amount)}).`,
       });
+      await loadDonations(true);
     } catch (err) {
       setAdminMsg({
         type: 'err',
@@ -432,7 +439,7 @@ export const DonationsLeaderboardTab: React.FC = () => {
         type: 'ok',
         text: `Đã ghi nhận thủ công ${formatVnd(amount)} từ ${cleanName}!`,
       });
-      await loadDonations();
+      await loadDonations(true);
     } catch (err) {
       setAdminMsg({
         type: 'err',
