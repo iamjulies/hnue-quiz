@@ -1,6 +1,6 @@
 import { Component, Suspense, lazy, useEffect, useState, type ComponentType, type ErrorInfo, type ReactNode } from 'react';
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { AlertTriangle, ArrowUp, Home, Loader2, RotateCcw } from 'lucide-react';
+import { AlertTriangle, ArrowUp, Home, Loader2, Megaphone, RotateCcw, X } from 'lucide-react';
 import { ThemeProvider } from './lib/theme';
 import { AuthProvider, useAuth } from './lib/auth';
 import { PresenceProvider } from './lib/presence';
@@ -216,6 +216,50 @@ function BackToTopButton({ isExamFocus }: { isExamFocus: boolean }) {
   );
 }
 
+const SITE_NOTICE_KEY = 'hnue-notice-dismissed:2026-12-22';
+
+function SiteNoticeBanner() {
+  const [dismissed, setDismissed] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(SITE_NOTICE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  if (dismissed) return null;
+
+  const handleDismiss = () => {
+    setDismissed(true);
+    try {
+      window.localStorage.setItem(SITE_NOTICE_KEY, '1');
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  return (
+    <div className="border-b border-emerald-200/80 bg-emerald-50/90 px-3 py-2 text-xs text-emerald-950 dark:border-emerald-800/60 dark:bg-emerald-950/50 dark:text-emerald-100 sm:px-4 print:hidden">
+      <div className="mx-auto flex max-w-6xl items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-2">
+          <Megaphone className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+          <p className="leading-relaxed">
+            <span className="font-semibold">Thông báo:</span> Web vừa chuyển sang máy chủ mới sau sự cố quá tải hôm qua — hiện mọi người vào học &amp; làm đề lại bình thường rồi nha!
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={handleDismiss}
+          aria-label="Đóng thông báo"
+          className="shrink-0 rounded-md p-1 text-emerald-700 transition hover:bg-emerald-200/60 dark:text-emerald-300 dark:hover:bg-emerald-900/60"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function AppShell() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
@@ -266,6 +310,7 @@ function AppShell() {
         }`}
       >
         <Navbar />
+        {!isExamFocus && <SiteNoticeBanner />}
         <main className="flex-1">
           <RouteErrorBoundary resetKey={pathname}>
             <Suspense fallback={<PageFallback />}>
