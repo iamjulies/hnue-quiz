@@ -126,6 +126,7 @@ function pickTopUniqueLeaderboard(
   const bestByUser = new Map<string, Attempt>();
   for (const row of rows) {
     if (row.mode === 'mistakes') continue;
+    if (!Number.isFinite(Number(row.score)) || Number(row.score) < 4) continue;
     if (minTotalQuestions > 0 && (row.total_questions ?? 0) < minTotalQuestions) continue;
     const existing = bestByUser.get(row.user_id);
     if (!existing || isBetterLeaderboardAttempt(row, existing)) {
@@ -151,6 +152,7 @@ async function fetchQuizLeaderboardRaw(
       )
       .eq('quiz_id', quizId)
       .in('mode', ['exam', 'study'])
+      .gte('score', 4)
       .order('score', { ascending: false })
       .order('duration_seconds', { ascending: true })
       .order('completed_at', { ascending: false })

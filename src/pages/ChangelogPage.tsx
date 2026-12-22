@@ -26,6 +26,15 @@ const TAG_STYLE: Record<ChangelogTag, string> = {
 
 const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
+    date: '23/12/2026',
+    entries: [
+      {
+        tag: 'Nâng cấp',
+        text: 'Bảng xếp hạng theo bộ đề chỉ vinh danh các lượt làm đạt từ 4.00 điểm trở lên (lịch sử cá nhân vẫn lưu đầy đủ mọi lượt thi).',
+      },
+    ],
+  },
+  {
     date: '22/12/2026',
     entries: [
       {

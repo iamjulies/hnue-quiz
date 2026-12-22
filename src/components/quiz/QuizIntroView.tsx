@@ -524,16 +524,18 @@ export const QuizIntroView: React.FC<QuizIntroViewProps> = ({
 
       {/* Leaderboard */}
       <div className="rounded-3xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
-        <div className="mb-4 flex items-center justify-between">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <h2 className="flex items-center gap-2 text-lg font-extrabold text-slate-900 dark:text-white">
             <Trophy className="h-5 w-5 text-amber-500" /> Bảng Xếp Hạng Lớp Học
           </h2>
-          <span className="text-xs text-slate-400">Top 15 thành viên điểm cao nhất</span>
+          <span className="text-xs text-slate-400">
+            Top 15 • Chỉ vinh danh lượt làm đạt từ 4.00 điểm trở lên
+          </span>
         </div>
 
         {leaderboard.length === 0 ? (
           <p className="py-6 text-center text-sm text-slate-500">
-            Chưa có lượt làm bài nào. Hãy là người đầu tiên ghi danh lên bảng vàng!
+            Chưa có lượt làm bài nào đạt từ 4.00 điểm trở lên. Hãy thử sức để ghi danh lên bảng vàng!
           </p>
         ) : (
           <div className="overflow-x-auto">
