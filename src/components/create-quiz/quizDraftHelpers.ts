@@ -81,7 +81,7 @@ export interface UploadedFileItem {
 
 export const DEFAULT_CREATE_PREFS: CreatePrefs = {
   courseId: '',
-  activeTab: 'ai',
+  activeTab: 'prompt',
   timeLimit: 25,
   questionCount: 10,
   quizFormat: 'mcq_only',

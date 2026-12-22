@@ -367,7 +367,7 @@ export const CreateQuizPage: React.FC = () => {
 
   const [allCourses, setAllCourses] = useState<Course[]>([]);
   const [activeTab, setActiveTab] = useState<'ai' | 'prompt' | 'manual'>(
-    isEditing || applyIncomingImmediately ? 'manual' : initialPrefs.activeTab,
+    isEditing || applyIncomingImmediately ? 'manual' : 'prompt',
   );
 
   // Quiz metadata
@@ -2856,24 +2856,11 @@ export const CreateQuizPage: React.FC = () => {
         </>
       )}
 
-      {/* Khối 2 — Nạp câu hỏi nhanh */}
-      <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
+      {/* Công cụ nạp nhanh bổ sung */}
+      <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 dark:border-slate-800 dark:bg-slate-900">
         <span className="mr-1 text-xs font-extrabold text-slate-500 dark:text-slate-400">
-          Nạp câu hỏi nhanh:
+          Công cụ khác:
         </span>
-        {!isEditing && (
-          <button
-            type="button"
-            onClick={() => setActiveTab('ai')}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
-              activeTab === 'ai'
-                ? 'bg-indigo-600 text-white shadow-xs'
-                : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200'
-            }`}
-          >
-            <Wand2 className="h-3.5 w-3.5" /> AI từ tài liệu
-          </button>
-        )}
         <button
           type="button"
           onClick={() => setShowSmartPaste(true)}
@@ -2881,45 +2868,12 @@ export const CreateQuizPage: React.FC = () => {
         >
           <ClipboardPaste className="h-3.5 w-3.5" /> Dán đề thô
         </button>
-        {!isEditing && (
-          <button
-            type="button"
-            onClick={() => setActiveTab('prompt')}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
-              activeTab === 'prompt'
-                ? 'bg-indigo-600 text-white shadow-xs'
-                : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200'
-            }`}
-          >
-            Prompt / JSON
-          </button>
-        )}
         <button
           type="button"
           onClick={() => setShowImportFromQuiz(true)}
           className="inline-flex items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-bold text-sky-700 transition hover:bg-sky-100 dark:border-sky-800/70 dark:bg-sky-950/40 dark:text-sky-300"
         >
           <FolderInput className="h-3.5 w-3.5" /> Lấy từ đề cũ
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            if (!isEditing) setActiveTab('manual');
-            if (questions.length === 0) addBlankQuestion('mcq');
-            requestAnimationFrame(() => {
-              document.getElementById('quiz-question-toolbar')?.scrollIntoView({
-                behavior: 'smooth',
-                block: 'start',
-              });
-            });
-          }}
-          className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
-            !isEditing && activeTab === 'manual'
-              ? 'bg-indigo-600 text-white shadow-xs'
-              : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200'
-          }`}
-        >
-          <Plus className="h-3.5 w-3.5" /> Soạn tay
         </button>
       </div>
 
