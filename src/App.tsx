@@ -3,6 +3,7 @@ import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate 
 import { AlertTriangle, ArrowUp, Home, Loader2, Megaphone, RotateCcw, X } from 'lucide-react';
 import { ThemeProvider } from './lib/theme';
 import { AuthProvider, useAuth } from './lib/auth';
+import { PUBLIC_CACHE_URL } from './lib/supabase';
 import { PresenceProvider } from './lib/presence';
 import { QuizSessionProvider, useQuizSession } from './lib/quizSession';
 import { setPageMeta } from './lib/pageMeta';
@@ -216,42 +217,134 @@ function BackToTopButton({ isExamFocus }: { isExamFocus: boolean }) {
   );
 }
 
-const SITE_NOTICE_KEY = 'hnue-notice-dismissed:2026-12-22';
+type SiteNoticeTone = 'emerald' | 'amber' | 'rose' | 'indigo';
+
+interface SiteNoticePayload {
+  message: string;
+  tone?: SiteNoticeTone;
+  id?: string;
+}
+
+const DEFAULT_FALLBACK_NOTICE: SiteNoticePayload = {
+  id: '2026-12-22',
+  tone: 'emerald',
+  message:
+    'Web vừa chuyển sang máy chủ mới sau sự cố quá tải hôm qua — hiện mọi người vào học & làm đề lại bình thường rồi nha!',
+};
+
+const SITE_NOTICE_TONE_CLS: Record<
+  SiteNoticeTone,
+  { wrap: string; icon: string; close: string }
+> = {
+  emerald: {
+    wrap: 'border-emerald-200/80 bg-emerald-50/90 text-emerald-950 dark:border-emerald-800/60 dark:bg-emerald-950/50 dark:text-emerald-100',
+    icon: 'text-emerald-600 dark:text-emerald-400',
+    close: 'text-emerald-700 hover:bg-emerald-200/60 dark:text-emerald-300 dark:hover:bg-emerald-900/60',
+  },
+  amber: {
+    wrap: 'border-amber-200/80 bg-amber-50/90 text-amber-950 dark:border-amber-800/60 dark:bg-amber-950/50 dark:text-amber-100',
+    icon: 'text-amber-600 dark:text-amber-400',
+    close: 'text-amber-700 hover:bg-amber-200/60 dark:text-amber-300 dark:hover:bg-amber-900/60',
+  },
+  rose: {
+    wrap: 'border-rose-200/80 bg-rose-50/90 text-rose-950 dark:border-rose-800/60 dark:bg-rose-950/50 dark:text-rose-100',
+    icon: 'text-rose-600 dark:text-rose-400',
+    close: 'text-rose-700 hover:bg-rose-200/60 dark:text-rose-300 dark:hover:bg-rose-900/60',
+  },
+  indigo: {
+    wrap: 'border-indigo-200/80 bg-indigo-50/90 text-indigo-950 dark:border-indigo-800/60 dark:bg-indigo-950/50 dark:text-indigo-100',
+    icon: 'text-indigo-600 dark:text-indigo-400',
+    close: 'text-indigo-700 hover:bg-indigo-200/60 dark:text-indigo-300 dark:hover:bg-indigo-900/60',
+  },
+};
+
+function getNoticeStorageKey(notice: SiteNoticePayload): string {
+  const raw = notice.id?.trim() || notice.message.trim();
+  let hash = 0;
+  for (let i = 0; i < raw.length; i++) {
+    hash = (hash * 31 + raw.charCodeAt(i)) >>> 0;
+  }
+  return `hnue-notice-dismissed:${hash.toString(36)}`;
+}
 
 function SiteNoticeBanner() {
-  const [dismissed, setDismissed] = useState<boolean>(() => {
-    try {
-      return window.localStorage.getItem(SITE_NOTICE_KEY) === '1';
-    } catch {
-      return false;
-    }
-  });
+  const [notice, setNotice] = useState<SiteNoticePayload | null>(null);
+  const [dismissed, setDismissed] = useState(false);
 
-  if (dismissed) return null;
+  useEffect(() => {
+    let active = true;
+    const baseUrl = PUBLIC_CACHE_URL.replace(/\/+$/, '');
+    fetch(`${baseUrl}/site-notice`, { method: 'GET' })
+      .then(async (res) => {
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+        return (await res.json()) as SiteNoticePayload;
+      })
+      .then((payload) => {
+        if (!active) return;
+        const msg = payload?.message?.trim() || '';
+        if (!msg) {
+          setNotice(null);
+          return;
+        }
+        const normalized: SiteNoticePayload = {
+          message: msg,
+          tone: payload.tone && payload.tone in SITE_NOTICE_TONE_CLS ? payload.tone : 'emerald',
+          id: payload.id,
+        };
+        try {
+          if (window.localStorage.getItem(getNoticeStorageKey(normalized)) === '1') {
+            setDismissed(true);
+          }
+        } catch {
+          // ignore storage errors
+        }
+        setNotice(normalized);
+      })
+      .catch(() => {
+        if (!active) return;
+        try {
+          if (window.localStorage.getItem(getNoticeStorageKey(DEFAULT_FALLBACK_NOTICE)) === '1') {
+            setDismissed(true);
+          }
+        } catch {
+          // ignore storage errors
+        }
+        setNotice(DEFAULT_FALLBACK_NOTICE);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  if (!notice || dismissed) return null;
+
+  const toneCls = SITE_NOTICE_TONE_CLS[notice.tone ?? 'emerald'];
 
   const handleDismiss = () => {
     setDismissed(true);
     try {
-      window.localStorage.setItem(SITE_NOTICE_KEY, '1');
+      window.localStorage.setItem(getNoticeStorageKey(notice), '1');
     } catch {
       // ignore storage errors
     }
   };
 
   return (
-    <div className="border-b border-emerald-200/80 bg-emerald-50/90 px-3 py-2 text-xs text-emerald-950 dark:border-emerald-800/60 dark:bg-emerald-950/50 dark:text-emerald-100 sm:px-4 print:hidden">
+    <div className={`border-b px-3 py-2 text-xs sm:px-4 print:hidden ${toneCls.wrap}`}>
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2">
-          <Megaphone className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+          <Megaphone className={`h-3.5 w-3.5 shrink-0 ${toneCls.icon}`} />
           <p className="leading-relaxed">
-            <span className="font-semibold">Thông báo:</span> Web vừa chuyển sang máy chủ mới sau sự cố quá tải hôm qua — hiện mọi người vào học &amp; làm đề lại bình thường rồi nha!
+            <span className="font-semibold">Thông báo:</span> {notice.message}
           </p>
         </div>
         <button
           type="button"
           onClick={handleDismiss}
           aria-label="Đóng thông báo"
-          className="shrink-0 rounded-md p-1 text-emerald-700 transition hover:bg-emerald-200/60 dark:text-emerald-300 dark:hover:bg-emerald-900/60"
+          className={`shrink-0 rounded-md p-1 transition ${toneCls.close}`}
         >
           <X className="h-3.5 w-3.5" />
         </button>
