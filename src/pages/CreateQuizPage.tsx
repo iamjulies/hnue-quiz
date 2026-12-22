@@ -139,9 +139,12 @@ import {
 interface QuizLintIssue {
   tempId: string;
   qIndex: number;
-  kind: 'latex' | 'duplicate_option' | 'omr_short' | 'absolute_word';
+  kind: 'latex' | 'duplicate_option' | 'omr_short' | 'absolute_word' | 'ai_self_edit';
   message: string;
 }
+
+const AI_SELF_EDIT_EXPLANATION_RE =
+  /ồ khoan|khoan đã|sửa đề|đổi dữ kiện|thay đổi dữ kiện|chọn lại đề|viết lại đề/i;
 
 function hasOddLatexDollars(text: string | undefined | null): boolean {
   if (!text) return false;
@@ -194,6 +197,15 @@ function lintDraftQuestions(questions: DraftQuestion[]): QuizLintIssue[] {
         qIndex: idx,
         kind: 'latex',
         message: `Câu ${qNum} (Giải thích): Lẻ dấu $ LaTeX (chưa đóng cặp $...$ hoặc $$...$$).`,
+      });
+    }
+    const aiSelfEditMatch = q.explanation?.match(AI_SELF_EDIT_EXPLANATION_RE);
+    if (aiSelfEditMatch) {
+      issues.push({
+        tempId: q.tempId,
+        qIndex: idx,
+        kind: 'ai_self_edit',
+        message: `Câu ${qNum} (Giải thích): Phát hiện dấu hiệu AI tự sửa đề ("${aiSelfEditMatch[0]}") — hãy kiểm tra lại đề bài và viết lại lời giải sạch sẽ.`,
       });
     }
 
@@ -1315,7 +1327,15 @@ export const CreateQuizPage: React.FC = () => {
         }
       }
       const balancedParsed = rebalanceMcqCorrectIndices(parsed);
-      setQuestions((prev) => [...prev, ...balancedParsed]);
+      const nextQuestions = [...questions, ...balancedParsed];
+      setQuestions(nextQuestions);
+      const detectedIssues = lintDraftQuestions(nextQuestions);
+      if (detectedIssues.length > 0) {
+        setLintIssues(detectedIssues);
+        setInspectIssuesMode(true);
+      } else {
+        setLintIssues(null);
+      }
       if (!overrideRaw) setRawJsonInput('');
       setAiStatus(`Đã nhập thành công ${balancedParsed.length} câu hỏi từ JSON!`);
     } catch (err) {
