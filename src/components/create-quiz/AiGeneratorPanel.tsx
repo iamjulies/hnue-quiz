@@ -7,6 +7,7 @@ import {
   FileText,
   FileUp,
   Loader2,
+  PlayCircle,
   Sparkles,
   Wand2,
   X,
@@ -114,6 +115,7 @@ interface AiGeneratorPanelProps {
   convertExplanationMode?: 'generate' | 'keep_existing';
   setConvertExplanationMode?: (val: 'generate' | 'keep_existing') => void;
   convertPromptText?: string;
+  onOpenVideoGuide?: () => void;
 }
 
 export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
@@ -190,6 +192,7 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
   convertExplanationMode = 'generate',
   setConvertExplanationMode,
   convertPromptText = '',
+  onOpenVideoGuide,
 }) => {
   const [useBatchedPrompt, setUseBatchedPrompt] = useState(true);
   const [activeBatchIdx, setActiveBatchIdx] = useState(0);
@@ -1366,32 +1369,45 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                         ? `Bước 1: Copy Prompt Lượt ${safeBatchIdx + 1}/${promptBatches.length} (${promptBatches[safeBatchIdx]?.label})`
                         : 'Bước 1: Copy Prompt này ném vào Gemini / ChatGPT web'}
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (hasBatches && useBatchedPrompt && onCopyBatchPrompt) {
-                          onCopyBatchPrompt(displayedPrompt);
-                          setCopiedBatchIdx(safeBatchIdx);
-                          window.setTimeout(() => setCopiedBatchIdx(null), 2000);
-                        } else {
-                          onCopyPrompt();
-                        }
-                      }}
-                      className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
-                    >
-                      {(hasBatches && useBatchedPrompt ? copiedBatchIdx === safeBatchIdx : copiedPrompt) ? (
-                        <Check className="h-3.5 w-3.5" />
-                      ) : (
-                        <ClipboardCopy className="h-3.5 w-3.5" />
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {onOpenVideoGuide && (
+                        <button
+                          type="button"
+                          onClick={onOpenVideoGuide}
+                          className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-semibold text-rose-700 transition hover:bg-rose-100 dark:border-rose-800/70 dark:bg-rose-950/40 dark:text-rose-300 dark:hover:bg-rose-900/50"
+                          title="Xem video hướng dẫn Copy Prompt & nhập JSON"
+                        >
+                          <PlayCircle className="h-3.5 w-3.5" />
+                          Video hướng dẫn
+                        </button>
                       )}
-                      {hasBatches && useBatchedPrompt
-                        ? copiedBatchIdx === safeBatchIdx
-                          ? `Đã copy Lượt ${safeBatchIdx + 1}`
-                          : `Copy Prompt Lượt ${safeBatchIdx + 1}/${promptBatches.length}`
-                        : copiedPrompt
-                          ? 'Đã copy Prompt'
-                          : 'Copy Prompt'}
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (hasBatches && useBatchedPrompt && onCopyBatchPrompt) {
+                            onCopyBatchPrompt(displayedPrompt);
+                            setCopiedBatchIdx(safeBatchIdx);
+                            window.setTimeout(() => setCopiedBatchIdx(null), 2000);
+                          } else {
+                            onCopyPrompt();
+                          }
+                        }}
+                        className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+                      >
+                        {(hasBatches && useBatchedPrompt ? copiedBatchIdx === safeBatchIdx : copiedPrompt) ? (
+                          <Check className="h-3.5 w-3.5" />
+                        ) : (
+                          <ClipboardCopy className="h-3.5 w-3.5" />
+                        )}
+                        {hasBatches && useBatchedPrompt
+                          ? copiedBatchIdx === safeBatchIdx
+                            ? `Đã copy Lượt ${safeBatchIdx + 1}`
+                            : `Copy Prompt Lượt ${safeBatchIdx + 1}/${promptBatches.length}`
+                          : copiedPrompt
+                            ? 'Đã copy Prompt'
+                            : 'Copy Prompt'}
+                      </button>
+                    </div>
                   </div>
                   <pre className="h-72 max-h-72 overflow-auto rounded-xl border border-slate-200 bg-white p-3 text-[11px] whitespace-pre-wrap break-words text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
                     {displayedPrompt}

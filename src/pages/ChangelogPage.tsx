@@ -29,6 +29,10 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
     date: '22/12/2026',
     entries: [
       {
+        tag: 'Tính năng mới',
+        text: 'Gắn video hướng dẫn tạo đề trực quan ngay tại trang Soạn đề & Copy Prompt (mở dạng modal nhẹ chỉ tải khi bấm xem).',
+      },
+      {
         tag: 'Nâng cấp',
         text: 'Nâng cấp trình nghe Lý thuyết với giọng AI Microsoft Edge Neural miễn phí không giới hạn, tối ưu Gemini TTS (3.500 ký tự/đoạn) và tự chuyển giọng mượt mà khi hết quota.',
       },
