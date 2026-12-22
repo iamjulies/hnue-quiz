@@ -1163,6 +1163,7 @@ Deno.serve(async (req: Request) => {
               isPhilosophyCourse,
             ),
             ...coreRules,
+            "KIỂM TRA CUỐI TRƯỚC KHI XUẤT JSON: rà lại mọi phương án sai của câu MCQ — nếu có từ tuyệt đối lộ liễu (chỉ, hoàn toàn, duy nhất, luôn luôn, không bao giờ, mọi, tất cả) không thuộc nguyên văn định nghĩa, BẮT BUỘC viết lại phương án sai đó ngay bằng lỗi sai cơ chế/khái niệm tự nhiên.",
           ]
             .filter(Boolean)
             .join("\n");

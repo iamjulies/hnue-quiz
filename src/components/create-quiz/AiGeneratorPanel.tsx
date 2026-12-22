@@ -1324,7 +1324,7 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                 <div className="space-y-2 rounded-xl border border-indigo-200/80 bg-indigo-50/60 p-3 dark:border-indigo-900/60 dark:bg-indigo-950/25">
                   <label className="flex cursor-pointer items-center justify-between gap-2 text-xs font-bold text-indigo-900 dark:text-indigo-200">
                     <span>
-                      Chia theo lượt (~20 câu/lượt — khuyên dùng cho đề &gt; 25 câu để tránh bị cắt JSON)
+                      Chia theo lượt (~40 câu/lượt — khuyên dùng cho đề &gt; 40 câu để tránh bị cắt JSON)
                     </span>
                     <input
                       type="checkbox"

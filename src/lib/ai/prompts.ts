@@ -1034,6 +1034,8 @@ ${sampleOptsJson}
 YÊU CẦU ĐỊNH DẠNG ĐẦU RA JSON (BẮT BUỘC TUÂN THỦ):
 ${jsonRules}
 
+KIỂM TRA CUỐI TRƯỚC KHI XUẤT JSON: rà lại mọi phương án sai của câu MCQ — nếu có từ tuyệt đối lộ liễu (chỉ, hoàn toàn, duy nhất, luôn luôn, không bao giờ, mọi, tất cả) không thuộc nguyên văn định nghĩa, BẮT BUỘC viết lại phương án sai đó ngay bằng lỗi sai cơ chế/khái niệm tự nhiên.
+
 Mẫu cấu trúc JSON:
 \`\`\`json
 [
@@ -1064,7 +1066,7 @@ export interface QuizBatchPlan {
   focusInstruction: string;
 }
 
-export const BATCH_TARGET_SIZE = 20;
+export const BATCH_TARGET_SIZE = 40;
 
 export function planQuizBatches(params: GenerateQuizParams): QuizBatchPlan[] {
   const profile = detectPromptProfile(params.courseName, params.topic, params);
@@ -1083,7 +1085,7 @@ export function planQuizBatches(params: GenerateQuizParams): QuizBatchPlan[] {
   const effectiveTotal =
     profile === 'english' && partsTotal > 0 ? partsTotal : resolved.totalCount;
 
-  if (effectiveTotal <= 25) {
+  if (effectiveTotal <= 40) {
     return [
       {
         index: 0,
@@ -1144,7 +1146,7 @@ export function planQuizBatches(params: GenerateQuizParams): QuizBatchPlan[] {
     let currentParts: EnglishPartsSelection = {};
     let currentSum = 0;
     for (const [k, v] of entries) {
-      if (currentSum > 0 && currentSum + v > 25) {
+      if (currentSum > 0 && currentSum + v > 40) {
         rawSlices.push({
           label: `${currentSum} câu Tiếng Anh`,
           questionCount: currentSum,
@@ -1202,24 +1204,15 @@ export function planQuizBatches(params: GenerateQuizParams): QuizBatchPlan[] {
   }
 
   const totalBatches = rawSlices.length;
-  return rawSlices.map((slice, idx) => {
-    const chapterHint =
-      idx === 0
-        ? 'Chương 1–2 / Phần mở đầu (khái niệm nền tảng & quy luật cơ bản)'
-        : idx === totalBatches - 1
-          ? `Chương cuối / Phần ${idx + 1} (nội dung nâng cao, vận dụng tổng hợp toàn bài)`
-          : `Chương ${idx + 1} / Phần ${idx + 1} (nội dung trọng tâm phần giữa giáo trình)`;
-
-    return {
-      ...slice,
-      index: idx,
-      totalBatches,
-      focusInstruction:
-        totalBatches > 1
-          ? `Đây là Lượt ${idx + 1}/${totalBatches} (${slice.label}). Phạm vi gợi ý: ${chapterHint}. Hãy rải đều kiến thức đúng phần này và TUYỆT ĐỐI KHÔNG trùng lặp câu hỏi với các lượt khác.`
-          : '',
-    };
-  });
+  return rawSlices.map((slice, idx) => ({
+    ...slice,
+    index: idx,
+    totalBatches,
+    focusInstruction:
+      totalBatches > 1
+        ? `Đây là Lượt ${idx + 1}/${totalBatches} (${slice.label}). Giữ NGUYÊN CÙNG PHẠM VI & CHỦ ĐỀ TRỌNG TÂM của tác giả cho toàn đề; hãy khai thác các góc độ/tình huống mới và TUYỆT ĐỐI KHÔNG trùng lặp câu hỏi với các lượt khác.`
+        : '',
+  }));
 }
 
 export function applyBatchToQuizParams(

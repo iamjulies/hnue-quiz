@@ -29,6 +29,10 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
     date: '23/12/2026',
     entries: [
       {
+        tag: 'Nâng cấp',
+        text: 'Nâng ngưỡng chia lượt tạo đề lên > 40 câu (tối đa ~40 câu/lượt), giữ nguyên chủ đề trọng tâm xuyên suốt các lượt và bổ sung bước tự kiểm tra từ tuyệt đối trước khi xuất JSON.',
+      },
+      {
         tag: 'Giao diện',
         text: 'Tinh gọn thanh chọn chế độ ở trang Soạn đề, bỏ nút trùng lặp và đặt Copy Prompt (Free vô hạn) làm chế độ mặc định đầu tiên.',
       },
