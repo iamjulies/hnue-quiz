@@ -246,7 +246,6 @@ export function getCourseColor(code?: string, category?: string): CourseColorThe
     return COURSE_COLOR_THEMES[fallbackKey];
   }
 
-  const seed = category ? `${cleanCode}::${category.trim().toLowerCase()}` : cleanCode;
-  const key = COLOR_KEYS[fnv1aHash(seed) % COLOR_KEYS.length];
+  const key = COLOR_KEYS[fnv1aHash(cleanCode) % COLOR_KEYS.length];
   return COURSE_COLOR_THEMES[key];
 }

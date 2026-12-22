@@ -17,10 +17,10 @@ export type ArtworkDomain =
 
 export function resolveArtworkDomain(
   code?: string | null,
-  category?: string | null,
+  _category?: string | null,
   name?: string | null,
 ): ArtworkDomain {
-  const hay = `${code || ''} ${category || ''} ${name || ''}`.toLowerCase();
+  const hay = `${code || ''} ${name || ''}`.normalize('NFC').toLowerCase();
   if (/engl|english|tiếng anh|ngoại ngữ|anh văn|ngôn ngữ anh/.test(hay)) return 'english';
   if (/hóa hữu cơ|hoá hữu cơ|hữu cơ|organic/.test(hay)) return 'organic_chem';
   if (/hóa lý|hoá lý|hóa lí|hoá lí|động hóa|nhiệt động|lượng tử/.test(hay)) {
@@ -181,10 +181,10 @@ export interface CourseArtworkProps {
 
 export function resolveCourseIconFile(
   code?: string | null,
-  category?: string | null,
+  _category?: string | null,
   name?: string | null,
 ): string | null {
-  const hay = `${code || ''} ${category || ''} ${name || ''}`
+  const hay = `${code || ''} ${name || ''}`
     .normalize('NFC')
     .toLowerCase();
   if (/engl|english|tiếng anh|ngoại ngữ|anh văn|ngôn ngữ anh|chem334h/.test(hay)) {
