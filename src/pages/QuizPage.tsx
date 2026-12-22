@@ -472,7 +472,7 @@ export const QuizPage: React.FC = () => {
       const runRatings = (client: typeof supabase) =>
         client
           .from('quiz_ratings')
-          .select('id, quiz_id, user_id, rating, comment, created_at, updated_at, profile:profiles(id, full_name, student_class, avatar_url)')
+          .select('quiz_id, user_id, rating, comment, created_at, updated_at, profile:profiles(id, full_name, student_class, avatar_url)')
           .eq('quiz_id', currentQuizId)
           .order('updated_at', { ascending: false })
           .limit(50);
