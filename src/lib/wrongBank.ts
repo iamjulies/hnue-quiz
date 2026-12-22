@@ -1,4 +1,4 @@
-import { supabase } from './supabase';
+import { queryPublicWithFallback, supabase } from './supabase';
 import type { Question, QuizMode } from '../types/database';
 
 export type WrongBankSyncMode = QuizMode | 'omr';
@@ -21,21 +21,22 @@ export interface WrongQuestionItem {
   lastWrongAt?: string;
 }
 
-interface RawWrongBankRow {
+interface RawWrongBankMetaRow {
   question_id: string;
   quiz_id: string;
   wrong_count: number;
   last_wrong_at: string;
-  question:
-    | (Question & {
-        quiz?: {
-          id: string;
-          title: string;
-          course?: { id: string; code: string; name: string } | null;
-        } | null;
-      })
-    | null;
 }
+
+interface RawWrongQuizMeta {
+  id: string;
+  title: string;
+  visibility?: string;
+  course?: { id: string; code: string; name: string } | null;
+}
+
+const WRONG_BANK_QUESTION_COLS =
+  'id, quiz_id, question_type, passage, content, options, correct_index, correct_indices, tf_answers, short_answers, match_items, explanation, difficulty, image_url, order_index';
 
 function chunkArray<T>(items: T[], size: number): T[][] {
   const chunks: T[][] = [];
@@ -183,41 +184,135 @@ export async function syncUserWrongBankBatch(params: {
 }
 
 /**
- * Fetches all active (unmastered) wrong questions for a user across all quizzes,
- * paginating beyond PostgREST's 1000-row cap so older mistakes are never silently dropped.
+ * Fetches all active (unmastered) wrong questions for a user across all quizzes:
+ * 1) Reads lightweight IDs/counts from `wrong_bank` via `supabase`.
+ * 2) Routes public quiz & question details through `queryPublicWithFallback` (Cloudflare cache),
+ *    falling back to `supabase` only for private/unlisted quizzes.
  */
 export async function fetchUserWrongBankItems(userId: string): Promise<WrongQuestionItem[]> {
   if (!userId) return [];
 
   const PAGE_SIZE = 500;
-  const collected: RawWrongBankRow[] = [];
+  const collected: RawWrongBankMetaRow[] = [];
 
   for (let offset = 0; offset < 5000; offset += PAGE_SIZE) {
     const { data, error } = await supabase
       .from('wrong_bank')
-      .select(
-        'question_id, quiz_id, wrong_count, last_wrong_at, question:questions(*, quiz:quizzes(id, title, course:courses(id, code, name)))',
-      )
+      .select('question_id, quiz_id, wrong_count, last_wrong_at')
       .eq('user_id', userId)
       .eq('is_mastered', false)
       .order('last_wrong_at', { ascending: false })
       .range(offset, offset + PAGE_SIZE - 1);
 
     if (error) throw error;
-    const rows = (data as unknown as RawWrongBankRow[] | null) ?? [];
+    const rows = (data as RawWrongBankMetaRow[] | null) ?? [];
     collected.push(...rows);
     if (rows.length < PAGE_SIZE) break;
   }
 
+  if (collected.length === 0) return [];
+
+  const uniqueQuizIds = Array.from(
+    new Set(collected.map((r) => r.quiz_id).filter(Boolean)),
+  ).sort();
+  const quizMap = new Map<string, RawWrongQuizMeta>();
+
+  if (uniqueQuizIds.length > 0) {
+    const publicQuizRes = await Promise.all(
+      chunkArray(uniqueQuizIds, 100).map((chunk) =>
+        queryPublicWithFallback((client) =>
+          client
+            .from('quizzes')
+            .select('id, title, visibility, course:courses(id, code, name)')
+            .eq('visibility', 'public')
+            .in('id', chunk),
+        ),
+      ),
+    );
+    for (const res of publicQuizRes) {
+      for (const qz of (res.data as unknown as RawWrongQuizMeta[] | null) ?? []) {
+        quizMap.set(qz.id, qz);
+      }
+    }
+
+    const privateOrUnlistedQuizIds = uniqueQuizIds.filter((id) => !quizMap.has(id));
+    if (privateOrUnlistedQuizIds.length > 0) {
+      const privateQuizRes = await Promise.all(
+        chunkArray(privateOrUnlistedQuizIds, 100).map((chunk) =>
+          supabase
+            .from('quizzes')
+            .select('id, title, visibility, course:courses(id, code, name)')
+            .in('id', chunk),
+        ),
+      );
+      for (const res of privateQuizRes) {
+        for (const qz of (res.data as unknown as RawWrongQuizMeta[] | null) ?? []) {
+          quizMap.set(qz.id, qz);
+        }
+      }
+    }
+  }
+
+  const publicQIds: string[] = [];
+  const privateQIds: string[] = [];
+  const seenQIds = new Set<string>();
+
+  for (const row of collected) {
+    if (!row.question_id || seenQIds.has(row.question_id)) continue;
+    seenQIds.add(row.question_id);
+    const quizMeta = quizMap.get(row.quiz_id);
+    if (quizMeta?.visibility === 'public') {
+      publicQIds.push(row.question_id);
+    } else {
+      privateQIds.push(row.question_id);
+    }
+  }
+
+  publicQIds.sort();
+  privateQIds.sort();
+
+  const questionMap = new Map<string, Question>();
+  const [publicQResList, privateQResList] = await Promise.all([
+    Promise.all(
+      chunkArray(publicQIds, 100).map((chunk) =>
+        queryPublicWithFallback((client) =>
+          client
+            .from('questions')
+            .select(WRONG_BANK_QUESTION_COLS)
+            .in('id', chunk)
+            .order('id'),
+        ),
+      ),
+    ),
+    Promise.all(
+      chunkArray(privateQIds, 100).map((chunk) =>
+        supabase
+          .from('questions')
+          .select(WRONG_BANK_QUESTION_COLS)
+          .in('id', chunk)
+          .order('id'),
+      ),
+    ),
+  ]);
+
+  for (const res of [...publicQResList, ...privateQResList]) {
+    if (res.error) throw res.error;
+    for (const q of (res.data as Question[] | null) ?? []) {
+      questionMap.set(q.id, q);
+    }
+  }
+
   return collected.reduce<WrongQuestionItem[]>((acc, row) => {
-    if (!row.question) return acc;
+    const q = questionMap.get(row.question_id);
+    if (!q) return acc;
+    const quizMeta = quizMap.get(row.quiz_id || q.quiz_id);
     acc.push({
-      question: row.question,
-      quizTitle: row.question.quiz?.title || 'Bộ đề trắc nghiệm',
-      quizId: row.question.quiz?.id || row.quiz_id || row.question.quiz_id,
-      courseId: row.question.quiz?.course?.id ?? null,
-      courseCode: row.question.quiz?.course?.code,
-      courseName: row.question.quiz?.course?.name,
+      question: q,
+      quizTitle: quizMeta?.title || 'Bộ đề trắc nghiệm',
+      quizId: quizMeta?.id || row.quiz_id || q.quiz_id,
+      courseId: quizMeta?.course?.id ?? null,
+      courseCode: quizMeta?.course?.code,
+      courseName: quizMeta?.course?.name,
       wrongCount: row.wrong_count,
       lastWrongAt: row.last_wrong_at,
     });
