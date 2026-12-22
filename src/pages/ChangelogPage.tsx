@@ -30,6 +30,10 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
     entries: [
       {
         tag: 'Nâng cấp',
+        text: 'Tinh giản và chuẩn hóa bộ sinh AI Prompt theo đúng ngữ cảnh học phần (lọc quy tắc thừa chéo môn, bỏ lặp trùng và đồng bộ giải thích Tiếng Anh), giúp Prompt gọn nhẹ và tập trung hơn.',
+      },
+      {
+        tag: 'Nâng cấp',
         text: 'Nâng ngưỡng chia lượt tạo đề lên > 40 câu (tối đa ~40 câu/lượt), giữ nguyên chủ đề trọng tâm xuyên suốt các lượt và bổ sung bước tự kiểm tra từ tuyệt đối trước khi xuất JSON.',
       },
       {
