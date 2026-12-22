@@ -30,6 +30,10 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
     entries: [
       {
         tag: 'Giao diện',
+        text: 'Nâng cấp giao diện theme SOS với ảnh nền đại dương đêm trăng, hiệu ứng mã Morse nhấp nháy, vòng radar, phao cứu sinh lắc nhẹ và dải sóng biển ngăn cách.',
+      },
+      {
+        tag: 'Giao diện',
         text: 'Nâng cấp Footer chế độ Noel \'26 với dải lá thông & dây đèn LED nhấp nháy, minh họa 3D Giáng Sinh hai góc, bóng xe tuần lộc trên bầu trời đêm và lớp tuyết phủ chân trang.',
       },
       {

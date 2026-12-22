@@ -91,10 +91,7 @@ export const HomePage: React.FC = () => {
     eraQuoteIndex === 0
       ? '20 something • take control of your finals'
       : 'ctrl + s kiến thức • giữ vững phong độ nhé';
-  const sosDiaryQuote =
-    eraQuoteIndex === 0
-      ? '... --- ... • vượt sóng đề thi cùng HNUE Quiz'
-      : 'kill bill mode • chinh phục mọi câu hỏi khó';
+  const sosDiaryQuote = '... --- ... • vượt sóng đề thi cùng HNUE Quiz';
   const christmasDiaryQuote =
     eraQuoteIndex === 0
       ? 'cozy winter nights • chúc bạn mùa thi thật ấm áp & rực rỡ'
@@ -421,6 +418,76 @@ export const HomePage: React.FC = () => {
               <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z" />
             </svg>
           </>
+        ) : isSosTheme ? (
+          <>
+            {/* Ảnh nền đại dương đêm trăng theme SOS */}
+            <img
+              src={`${import.meta.env.BASE_URL}themes/sos-ocean.webp`}
+              alt=""
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 h-full w-full select-none object-cover object-right opacity-90"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0"
+              style={{
+                background:
+                  'linear-gradient(90deg, rgba(6,17,33,0.92) 0%, rgba(6,17,33,0.74) 44%, rgba(6,17,33,0.22) 82%, rgba(6,17,33,0.34) 100%), linear-gradient(180deg, rgba(6,17,33,0.2) 0%, transparent 35%, rgba(6,17,33,0.82) 100%)',
+              }}
+            />
+
+            {/* Hạt sao đêm dịu nhẹ */}
+            <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden select-none">
+              <span className="sos-star-twinkle absolute top-8 left-[28%] h-1 w-1 rounded-full bg-sky-100/75" />
+              <span
+                className="sos-star-twinkle absolute top-16 left-[52%] h-1.5 w-1.5 rounded-full bg-sky-200/65"
+                style={{ animationDelay: '1.1s' }}
+              />
+              <span
+                className="sos-star-twinkle absolute top-10 left-[68%] h-1 w-1 rounded-full bg-white/70"
+                style={{ animationDelay: '2.2s' }}
+              />
+              <span
+                className="sos-star-twinkle absolute top-24 left-[38%] h-1 w-1 rounded-full bg-sky-200/60"
+                style={{ animationDelay: '1.7s' }}
+              />
+            </div>
+
+            {/* Vòng tròn sóng radar lan tỏa mờ ở góc trên trái */}
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 220 220"
+              className="sos-radar-ring pointer-events-none absolute -top-6 -left-6 h-48 w-48 select-none text-sky-300/20 sm:h-56 sm:w-56"
+              fill="none"
+            >
+              <circle cx="30" cy="30" r="46" stroke="currentColor" strokeWidth="1" strokeDasharray="3 4" />
+              <circle cx="30" cy="30" r="88" stroke="currentColor" strokeWidth="1" />
+              <circle cx="30" cy="30" r="132" stroke="currentColor" strokeWidth="0.9" strokeDasharray="5 6" />
+              <circle cx="30" cy="30" r="176" stroke="currentColor" strokeWidth="0.8" />
+            </svg>
+
+            {/* Chữ S.O.S. chìm trên mặt nước góc dưới trái */}
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute bottom-3 left-5 -rotate-6 select-none font-mono text-2xl font-black tracking-[0.22em] text-sky-200/[0.13] sm:bottom-4 sm:left-7 sm:text-3xl"
+            >
+              S.O.S.
+            </span>
+
+            {/* Phao cứu sinh SVG lắc nhẹ ở góc trên phải */}
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 64 64"
+              className="sos-buoy-rock pointer-events-none absolute top-3 right-3 z-20 h-10 w-10 select-none drop-shadow-[0_6px_14px_rgba(0,0,0,0.45)] sm:top-4 sm:right-4 sm:h-12 sm:w-12"
+            >
+              <circle cx="32" cy="32" r="22" fill="none" stroke="#f8fafc" strokeWidth="11" />
+              <path d="M24 11 A22 22 0 0 1 40 11" fill="none" stroke="#e11d48" strokeWidth="11" />
+              <path d="M53 24 A22 22 0 0 1 53 40" fill="none" stroke="#e11d48" strokeWidth="11" />
+              <path d="M40 53 A22 22 0 0 1 24 53" fill="none" stroke="#e11d48" strokeWidth="11" />
+              <path d="M11 40 A22 22 0 0 1 11 24" fill="none" stroke="#e11d48" strokeWidth="11" />
+              <circle cx="32" cy="32" r="27" fill="none" stroke="#cbd5e1" strokeWidth="1.2" strokeDasharray="6 6" opacity="0.7" />
+            </svg>
+          </>
         ) : isChristmasTheme ? (
           <>
             <div className="pointer-events-none absolute -top-20 -right-16 h-72 w-72 rounded-full bg-amber-200/12 blur-3xl" />
@@ -505,7 +572,7 @@ export const HomePage: React.FC = () => {
                   </span>
                 )}
                 {isSosTheme && (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-sky-400/40 bg-sky-950/75 px-2.5 py-1 font-mono text-[11px] font-bold tracking-wider text-sky-300">
+                  <span className="sos-morse-badge inline-flex items-center gap-1 rounded-full border border-sky-400/40 bg-sky-950/75 px-2.5 py-1 font-mono text-[11px] font-bold tracking-wider text-sky-300">
                     <Waves className="h-3 w-3 text-sky-400" />
                     ... --- ...
                   </span>
@@ -584,7 +651,77 @@ export const HomePage: React.FC = () => {
                   <span className="text-sky-300">Chọn học phần hoặc đề mới nhất</span>
                 </h1>
               </div>
-            ) : isChristmasTheme ? (
+            ) : isSosTheme ? (
+          <>
+            {/* Ảnh nền đại dương đêm trăng theme SOS */}
+            <img
+              src={`${import.meta.env.BASE_URL}themes/sos-ocean.webp`}
+              alt=""
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 h-full w-full select-none object-cover object-right opacity-90"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0"
+              style={{
+                background:
+                  'linear-gradient(90deg, rgba(6,17,33,0.92) 0%, rgba(6,17,33,0.74) 44%, rgba(6,17,33,0.22) 82%, rgba(6,17,33,0.34) 100%), linear-gradient(180deg, rgba(6,17,33,0.2) 0%, transparent 35%, rgba(6,17,33,0.82) 100%)',
+              }}
+            />
+
+            {/* Hạt sao đêm dịu nhẹ */}
+            <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden select-none">
+              <span className="sos-star-twinkle absolute top-8 left-[28%] h-1 w-1 rounded-full bg-sky-100/75" />
+              <span
+                className="sos-star-twinkle absolute top-16 left-[52%] h-1.5 w-1.5 rounded-full bg-sky-200/65"
+                style={{ animationDelay: '1.1s' }}
+              />
+              <span
+                className="sos-star-twinkle absolute top-10 left-[68%] h-1 w-1 rounded-full bg-white/70"
+                style={{ animationDelay: '2.2s' }}
+              />
+              <span
+                className="sos-star-twinkle absolute top-24 left-[38%] h-1 w-1 rounded-full bg-sky-200/60"
+                style={{ animationDelay: '1.7s' }}
+              />
+            </div>
+
+            {/* Vòng tròn sóng radar lan tỏa mờ ở góc trên trái */}
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 220 220"
+              className="sos-radar-ring pointer-events-none absolute -top-6 -left-6 h-48 w-48 select-none text-sky-300/20 sm:h-56 sm:w-56"
+              fill="none"
+            >
+              <circle cx="30" cy="30" r="46" stroke="currentColor" strokeWidth="1" strokeDasharray="3 4" />
+              <circle cx="30" cy="30" r="88" stroke="currentColor" strokeWidth="1" />
+              <circle cx="30" cy="30" r="132" stroke="currentColor" strokeWidth="0.9" strokeDasharray="5 6" />
+              <circle cx="30" cy="30" r="176" stroke="currentColor" strokeWidth="0.8" />
+            </svg>
+
+            {/* Chữ S.O.S. chìm trên mặt nước góc dưới trái */}
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute bottom-3 left-5 -rotate-6 select-none font-mono text-2xl font-black tracking-[0.22em] text-sky-200/[0.13] sm:bottom-4 sm:left-7 sm:text-3xl"
+            >
+              S.O.S.
+            </span>
+
+            {/* Phao cứu sinh SVG lắc nhẹ ở góc trên phải */}
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 64 64"
+              className="sos-buoy-rock pointer-events-none absolute top-3 right-3 z-20 h-10 w-10 select-none drop-shadow-[0_6px_14px_rgba(0,0,0,0.45)] sm:top-4 sm:right-4 sm:h-12 sm:w-12"
+            >
+              <circle cx="32" cy="32" r="22" fill="none" stroke="#f8fafc" strokeWidth="11" />
+              <path d="M24 11 A22 22 0 0 1 40 11" fill="none" stroke="#e11d48" strokeWidth="11" />
+              <path d="M53 24 A22 22 0 0 1 53 40" fill="none" stroke="#e11d48" strokeWidth="11" />
+              <path d="M40 53 A22 22 0 0 1 24 53" fill="none" stroke="#e11d48" strokeWidth="11" />
+              <path d="M11 40 A22 22 0 0 1 11 24" fill="none" stroke="#e11d48" strokeWidth="11" />
+              <circle cx="32" cy="32" r="27" fill="none" stroke="#cbd5e1" strokeWidth="1.2" strokeDasharray="6 6" opacity="0.7" />
+            </svg>
+          </>
+        ) : isChristmasTheme ? (
               <div className="space-y-2">
                 <p className="font-serif text-xs italic text-amber-200/90 sm:text-[13px]">
                   {christmasDiaryQuote}
@@ -599,7 +736,77 @@ export const HomePage: React.FC = () => {
                 Chúc bạn ôn tập hiệu quả hôm nay!{' '}
                 <span className="text-emerald-200">Chọn học phần hoặc đề mới nhất</span>
               </h1>
-            ) : isChristmasTheme ? (
+            ) : isSosTheme ? (
+          <>
+            {/* Ảnh nền đại dương đêm trăng theme SOS */}
+            <img
+              src={`${import.meta.env.BASE_URL}themes/sos-ocean.webp`}
+              alt=""
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 h-full w-full select-none object-cover object-right opacity-90"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0"
+              style={{
+                background:
+                  'linear-gradient(90deg, rgba(6,17,33,0.92) 0%, rgba(6,17,33,0.74) 44%, rgba(6,17,33,0.22) 82%, rgba(6,17,33,0.34) 100%), linear-gradient(180deg, rgba(6,17,33,0.2) 0%, transparent 35%, rgba(6,17,33,0.82) 100%)',
+              }}
+            />
+
+            {/* Hạt sao đêm dịu nhẹ */}
+            <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden select-none">
+              <span className="sos-star-twinkle absolute top-8 left-[28%] h-1 w-1 rounded-full bg-sky-100/75" />
+              <span
+                className="sos-star-twinkle absolute top-16 left-[52%] h-1.5 w-1.5 rounded-full bg-sky-200/65"
+                style={{ animationDelay: '1.1s' }}
+              />
+              <span
+                className="sos-star-twinkle absolute top-10 left-[68%] h-1 w-1 rounded-full bg-white/70"
+                style={{ animationDelay: '2.2s' }}
+              />
+              <span
+                className="sos-star-twinkle absolute top-24 left-[38%] h-1 w-1 rounded-full bg-sky-200/60"
+                style={{ animationDelay: '1.7s' }}
+              />
+            </div>
+
+            {/* Vòng tròn sóng radar lan tỏa mờ ở góc trên trái */}
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 220 220"
+              className="sos-radar-ring pointer-events-none absolute -top-6 -left-6 h-48 w-48 select-none text-sky-300/20 sm:h-56 sm:w-56"
+              fill="none"
+            >
+              <circle cx="30" cy="30" r="46" stroke="currentColor" strokeWidth="1" strokeDasharray="3 4" />
+              <circle cx="30" cy="30" r="88" stroke="currentColor" strokeWidth="1" />
+              <circle cx="30" cy="30" r="132" stroke="currentColor" strokeWidth="0.9" strokeDasharray="5 6" />
+              <circle cx="30" cy="30" r="176" stroke="currentColor" strokeWidth="0.8" />
+            </svg>
+
+            {/* Chữ S.O.S. chìm trên mặt nước góc dưới trái */}
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute bottom-3 left-5 -rotate-6 select-none font-mono text-2xl font-black tracking-[0.22em] text-sky-200/[0.13] sm:bottom-4 sm:left-7 sm:text-3xl"
+            >
+              S.O.S.
+            </span>
+
+            {/* Phao cứu sinh SVG lắc nhẹ ở góc trên phải */}
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 64 64"
+              className="sos-buoy-rock pointer-events-none absolute top-3 right-3 z-20 h-10 w-10 select-none drop-shadow-[0_6px_14px_rgba(0,0,0,0.45)] sm:top-4 sm:right-4 sm:h-12 sm:w-12"
+            >
+              <circle cx="32" cy="32" r="22" fill="none" stroke="#f8fafc" strokeWidth="11" />
+              <path d="M24 11 A22 22 0 0 1 40 11" fill="none" stroke="#e11d48" strokeWidth="11" />
+              <path d="M53 24 A22 22 0 0 1 53 40" fill="none" stroke="#e11d48" strokeWidth="11" />
+              <path d="M40 53 A22 22 0 0 1 24 53" fill="none" stroke="#e11d48" strokeWidth="11" />
+              <path d="M11 40 A22 22 0 0 1 11 24" fill="none" stroke="#e11d48" strokeWidth="11" />
+              <circle cx="32" cy="32" r="27" fill="none" stroke="#cbd5e1" strokeWidth="1.2" strokeDasharray="6 6" opacity="0.7" />
+            </svg>
+          </>
+        ) : isChristmasTheme ? (
           <>
             <div className="pointer-events-none absolute -top-20 -right-16 h-72 w-72 rounded-full bg-amber-200/12 blur-3xl" />
             <div className="pointer-events-none absolute -bottom-24 left-1/3 h-64 w-64 rounded-full bg-rose-500/15 blur-3xl" />
@@ -756,16 +963,20 @@ export const HomePage: React.FC = () => {
                 className={`rounded-2xl p-4 sm:p-5 ${
                   isLoveTheme
                     ? 'border-2 border-pink-200 bg-white pb-6 text-slate-900 shadow-[4px_4px_0px_rgba(56,189,248,0.28)] sm:rotate-1'
-                    : isChristmasTheme
-                      ? 'border border-amber-200/20 bg-[#09171c]/80 text-slate-100 shadow-2xl backdrop-blur-xs'
-                      : 'border border-white/20 bg-white/95 text-slate-900 shadow-2xl dark:bg-slate-900/95 dark:text-slate-100'
+                    : isSosTheme
+                      ? 'border border-sky-300/20 bg-[#06182c]/78 text-slate-100 shadow-2xl backdrop-blur-md'
+                      : isChristmasTheme
+                        ? 'border border-amber-200/20 bg-[#09171c]/80 text-slate-100 shadow-2xl backdrop-blur-xs'
+                        : 'border border-white/20 bg-white/95 text-slate-900 shadow-2xl dark:bg-slate-900/95 dark:text-slate-100'
                 }`}
               >
                 <div
                   className={`mb-3 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold ${
-                    isChristmasTheme
-                      ? 'text-amber-300'
-                      : 'text-indigo-600 dark:text-indigo-400'
+                    isSosTheme
+                      ? 'text-sky-300'
+                      : isChristmasTheme
+                        ? 'text-amber-300'
+                        : 'text-indigo-600 dark:text-indigo-400'
                   }`}
                 >
                   <span className="inline-flex items-center gap-1.5">
@@ -773,9 +984,11 @@ export const HomePage: React.FC = () => {
                   </span>
                   <span
                     className={`rounded-full px-2 py-0.5 text-[11px] ${
-                      isChristmasTheme
-                        ? 'border border-amber-300/25 bg-rose-500/20 text-amber-200'
-                        : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
+                      isSosTheme
+                        ? 'border border-sky-300/25 bg-sky-500/20 text-sky-200'
+                        : isChristmasTheme
+                          ? 'border border-amber-300/25 bg-rose-500/20 text-amber-200'
+                          : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
                     }`}
                   >
                     KaTeX + mhchem
@@ -784,27 +997,33 @@ export const HomePage: React.FC = () => {
                 <div className="space-y-3 text-xs sm:text-sm">
                   <div
                     className={`max-w-full overflow-x-auto rounded-xl p-3 text-xs sm:text-sm ${
-                      isChristmasTheme
-                        ? 'border border-amber-200/10 bg-[#0e2229]/85 text-slate-100'
-                        : 'bg-slate-50 dark:bg-slate-950'
+                      isSosTheme
+                        ? 'border border-sky-300/15 bg-[#04101f]/85 text-slate-100'
+                        : isChristmasTheme
+                          ? 'border border-amber-200/10 bg-[#0e2229]/85 text-slate-100'
+                          : 'bg-slate-50 dark:bg-slate-950'
                     }`}
                   >
                     <MathChemRenderer content="Cân bằng: $\ce{2KMnO4 + 16HCl -> 2KCl + 2MnCl2 + 5Cl2 ^ + 8H2O}$" />
                   </div>
                   <div
                     className={`max-w-full overflow-x-auto rounded-xl p-3 text-xs sm:text-sm ${
-                      isChristmasTheme
-                        ? 'border border-amber-200/10 bg-[#0e2229]/85 text-slate-100'
-                        : 'bg-slate-50 dark:bg-slate-950'
+                      isSosTheme
+                        ? 'border border-sky-300/15 bg-[#04101f]/85 text-slate-100'
+                        : isChristmasTheme
+                          ? 'border border-amber-200/10 bg-[#0e2229]/85 text-slate-100'
+                          : 'bg-slate-50 dark:bg-slate-950'
                     }`}
                   >
                     <MathChemRenderer content="Nhiệt động học: $$\Delta G^\circ = \Delta H^\circ - T\Delta S^\circ = -RT\ln K$$" />
                   </div>
                   <p
                     className={`text-xs ${
-                      isChristmasTheme
-                        ? 'text-amber-100/75'
-                        : 'text-slate-500 dark:text-slate-400'
+                      isSosTheme
+                        ? 'text-sky-200/75'
+                        : isChristmasTheme
+                          ? 'text-amber-100/75'
+                          : 'text-slate-500 dark:text-slate-400'
                     }`}
                   >
                     Hỗ trợ đầy đủ phương trình phản ứng, mũi tên thuận nghịch, đồng vị, cơ chế hữu cơ và
@@ -815,6 +1034,29 @@ export const HomePage: React.FC = () => {
           </div>
         </div>
       </section>
+
+      {isSosTheme && (
+        <div
+          aria-hidden="true"
+          className="relative flex items-center justify-center py-0.5 select-none"
+        >
+          <svg
+            viewBox="0 0 1200 28"
+            preserveAspectRatio="none"
+            className="h-5 w-full text-sky-400/35"
+          >
+            <path
+              d="M0,14 Q75,4 150,14 T300,14 T450,14 T600,14 T750,14 T900,14 T1050,14 T1200,14"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.2"
+            />
+          </svg>
+          <span className="sos-morse-badge absolute rounded-full border border-sky-400/25 bg-[#061121] px-3 py-0.5 font-mono text-[10px] tracking-[0.25em] text-sky-300/80">
+            ... --- ...
+          </span>
+        </div>
+      )}
 
       {/* Quick Study Corner (logged in) or Feature Highlights (guest) */}
       {user ? (

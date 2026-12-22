@@ -217,7 +217,7 @@ export const Navbar: React.FC = () => {
                   </span>
                 )}
                 {theme === 'sos' && (
-                  <span className="hidden items-center gap-1 rounded-full border border-sky-400/35 bg-[#0f2342] px-2 py-0.5 font-mono text-[10px] font-bold tracking-wider text-sky-300 sm:inline-flex">
+                  <span className="sos-morse-badge hidden items-center gap-1 rounded-full border border-sky-400/35 bg-[#0f2342] px-2 py-0.5 font-mono text-[10px] font-bold tracking-wider text-sky-300 sm:inline-flex">
                     <Waves className="h-2.5 w-2.5 text-sky-400" />
                     <span>... --- ...</span>
                   </span>
