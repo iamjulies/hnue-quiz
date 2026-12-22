@@ -8,6 +8,7 @@ import React, {
   useState,
 } from 'react';
 import type { RealtimeChannel } from '@supabase/supabase-js';
+import { useLocation } from 'react-router-dom';
 import { useAuth } from './auth';
 import { useRealtimeIdleSuspend } from './realtimeIdle';
 import { supabase } from './supabase';
@@ -84,6 +85,7 @@ interface PresenceContextValue {
     targetLastSeenAt?: string | null,
   ) => boolean;
   setActiveQuizActivity: (quiz: ActiveQuizActivity | null) => void;
+  setChatPresenceOpen: (open: boolean) => void;
   getUserActiveQuiz: (
     userId?: string | null,
     targetShowStatus?: boolean | null,
@@ -96,6 +98,7 @@ const PresenceContext = createContext<PresenceContextValue>({
   canSeePresence: true,
   isUserOnline: () => false,
   setActiveQuizActivity: () => {},
+  setChatPresenceOpen: () => {},
   getUserActiveQuiz: () => null,
 });
 
@@ -105,7 +108,9 @@ const ONLINE_FALLBACK_WINDOW_MS = 240_000;
 
 export const PresenceProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, profile } = useAuth();
+  const { pathname } = useLocation();
   const isRealtimeSuspended = useRealtimeIdleSuspend(45_000);
+  const [chatPresenceOpen, setChatPresenceOpen] = useState(false);
   const [onlineUserIds, setOnlineUserIds] = useState<Set<string>>(new Set());
   const [activeQuizByUser, setActiveQuizByUser] = useState<Record<string, ActiveQuizActivity>>({});
   const channelRef = useRef<RealtimeChannel | null>(null);
@@ -117,6 +122,21 @@ export const PresenceProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const shouldTrackSelf = Boolean(user?.id && profile?.show_active_status !== false);
   const shouldTrackRef = useRef(shouldTrackSelf);
   shouldTrackRef.current = shouldTrackSelf;
+
+  const isCommunityRoute = useMemo(
+    () =>
+      pathname.startsWith('/dashboard') ||
+      pathname.startsWith('/user/') ||
+      pathname.startsWith('/leaderboard'),
+    [pathname],
+  );
+
+  const shouldConnectPresence = Boolean(
+    user?.id &&
+      canSeePresence &&
+      !isRealtimeSuspended &&
+      (isCommunityRoute || chatPresenceOpen),
+  );
 
   const trackSelf = useCallback(
     (targetUserId?: string | null) => {
@@ -170,11 +190,13 @@ export const PresenceProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [profile?.show_active_status, user?.id],
   );
 
-  // Subscribe to global server presence channel (logged-in users with active status enabled; auto-suspends after 45s hidden)
+  // Subscribe to server presence ONLY on community/profile routes or while Direct Chat is open (prevents O(N^2) broadcast on reading/quiz pages)
   useEffect(() => {
-    if (!user?.id || !canSeePresence || isRealtimeSuspended) {
+    if (!shouldConnectPresence || !user?.id) {
       subscribedRef.current = false;
       channelRef.current = null;
+      setOnlineUserIds(new Set());
+      setActiveQuizByUser({});
       return;
     }
 
@@ -239,7 +261,7 @@ export const PresenceProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       void channel.untrack().catch(() => {});
       void supabase.removeChannel(channel);
     };
-  }, [canSeePresence, isRealtimeSuspended, trackSelf, user?.id]);
+  }, [shouldConnectPresence, trackSelf, user?.id]);
 
   // React to user toggling show_active_status on/off or profile loading after SUBSCRIBED
   useEffect(() => {
@@ -336,6 +358,7 @@ export const PresenceProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       canSeePresence,
       isUserOnline,
       setActiveQuizActivity,
+      setChatPresenceOpen,
       getUserActiveQuiz,
     }),
     [
@@ -344,6 +367,7 @@ export const PresenceProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       canSeePresence,
       isUserOnline,
       setActiveQuizActivity,
+      setChatPresenceOpen,
       getUserActiveQuiz,
     ],
   );

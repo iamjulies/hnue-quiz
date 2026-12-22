@@ -205,12 +205,17 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
   const isRealtimeSuspended = useRealtimeIdleSuspend(45_000);
   const wasRealtimeSuspendedRef = useRef(false);
   const lastPopupLoadAtRef = useRef(0);
-  const { canSeePresence, isUserOnline, getUserActiveQuiz } = usePresence();
+  const { canSeePresence, isUserOnline, getUserActiveQuiz, setChatPresenceOpen } = usePresence();
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
   const presetMessages = usePresetMessages();
 
   const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    setChatPresenceOpen(open);
+    return () => setChatPresenceOpen(false);
+  }, [open, setChatPresenceOpen]);
   const [mobileView, setMobileView] = useState<'list' | 'chat'>('list');
 
   const [friends, setFriends] = useState<FriendProfileSummary[]>([]);

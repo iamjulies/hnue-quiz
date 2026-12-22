@@ -448,15 +448,15 @@ function AppShell() {
 export function App() {
   return (
     <AuthProvider>
-      <PresenceProvider>
-        <ThemeProvider>
-          <QuizSessionProvider>
-            <BrowserRouter basename={import.meta.env.BASE_URL}>
+      <ThemeProvider>
+        <QuizSessionProvider>
+          <BrowserRouter basename={import.meta.env.BASE_URL}>
+            <PresenceProvider>
               <AppShell />
-            </BrowserRouter>
-          </QuizSessionProvider>
-        </ThemeProvider>
-      </PresenceProvider>
+            </PresenceProvider>
+          </BrowserRouter>
+        </QuizSessionProvider>
+      </ThemeProvider>
     </AuthProvider>
   );
 }
