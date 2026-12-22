@@ -184,14 +184,16 @@ export function resolveCourseIconFile(
   category?: string | null,
   name?: string | null,
 ): string | null {
-  const hay = `${code || ''} ${category || ''} ${name || ''}`.toLowerCase();
+  const hay = `${code || ''} ${category || ''} ${name || ''}`
+    .normalize('NFC')
+    .toLowerCase();
   if (/engl|english|tiếng anh|ngoại ngữ|anh văn|ngôn ngữ anh|chem334h/.test(hay)) {
     return 'english.webp';
   }
   if (/math137|thống kê|xác suất/.test(hay)) {
     return 'statistics.webp';
   }
-  if (/math160|ma trận|đại số tuyến tính/.test(hay)) {
+  if (/math160|ma trận|đại số|toán cao cấp/.test(hay)) {
     return 'matrix.webp';
   }
   if (/comp106|math159|comm104|khoa học máy tính|vi tích phân|giải tích|tin học|công nghệ/.test(hay)) {
@@ -203,7 +205,7 @@ export function resolveCourseIconFile(
   if (/poli|econ101|hcm101|hist101|soc101|kinh tế chính trị|chủ nghĩa xã hội|tư tưởng hồ chí minh|lịch sử đảng/.test(hay)) {
     return 'politics.webp';
   }
-  if (/law101|pháp luật đại cương/.test(hay)) {
+  if (/law101|laws101|pháp luật đại cương|pháp luật/.test(hay)) {
     return 'law.webp';
   }
   if (/psyc101|psy201|psy202|tâm lí học|tâm lý học/.test(hay)) {
@@ -212,25 +214,25 @@ export function resolveCourseIconFile(
   if (/defe|quốc phòng|an ninh|quân sự/.test(hay)) {
     return 'defense.webp';
   }
-  if (/chem258|chem362|chem380|chem479|comm001|comm004|comm005|comm201|comm301|psyc102|psyc104|edu201|edu301|ped401|nghiệp vụ sư phạm|giáo dục học|giao tiếp sư phạm|ppdh|dạy học/.test(hay)) {
+  if (/chem258|chem362|chem380|chem479|comm001|comm004|comm005|comm201|comm301|psyc102|psyc104|edu201|edu301|ped401|nghiệp vụ sư phạm|giáo dục học|giao tiếp sư phạm|lý luận dạy học|lí luận dạy học|ppdh|dạy học/.test(hay)) {
     return 'pedagogy.webp';
   }
-  if (/chem368|chem462|chem303|hóa môi trường|hóa học sự sống|hóa sinh/.test(hay)) {
+  if (/chem368|chem375|chem376|chem462|chem303|hóa môi trường|hoá môi trường|hóa học xanh|hoá học xanh|xử lý nước|xử lí nước|hóa học sự sống|hoá học sự sống|hóa sinh|hoá sinh/.test(hay)) {
     return 'chemistry-env-bio.webp';
   }
-  if (/chem257|chem366|chem367|chem371|chem202|hữu cơ|hidrocacbon/.test(hay)) {
+  if (/chem257|chem366|chem367|chem371|chem470|chem202|hữu cơ|hidrocacbon/.test(hay)) {
     return 'chemistry-organic.webp';
   }
-  if (/chem372|chem373|chem490|chem491|chem203|phân tích|phổ nc/.test(hay)) {
+  if (/chem372|chem373|chem490|chem491|chem203|hóa phân tích|hoá phân tích|phân tích|phổ nc/.test(hay)) {
     return 'chemistry-analytical.webp';
   }
-  if (/chem256|chem365|chem488|chem489|chem201|vô cơ|cân bằng ion/.test(hay)) {
+  if (/chem256|chem365|chem464|chem488|chem489|chem201|hóa vô cơ|hoá vô cơ|vô cơ|cân bằng ion|đất hiếm/.test(hay)) {
     return 'chemistry-inorganic.webp';
   }
-  if (/chem254|chem255|chem388|chem486|chem487|chem301|chem302|hóa lý|hoá lý|hóa lí|hoá lí|động hóa|nhiệt động|điện hoá|lượng tử/.test(hay)) {
+  if (/chem254|chem255|chem388|chem463|chem486|chem487|chem301|chem302|hóa lý|hoá lý|hóa lí|hoá lí|động hóa|động hoá|nhiệt động|điện hóa|điện hoá|lượng tử|hóa học tính toán|hoá học tính toán/.test(hay)) {
     return 'chemistry-physical.webp';
   }
-  if (/chem251|chem252|chem101|nguyên lý hóa học|hóa đại cương|hoá đại cương|hóa học đại cương/.test(hay)) {
+  if (/chem251|chem252|chem101|nguyên lý hóa học|nguyên lý hoá học|hóa đại cương|hoá đại cương|hóa học đại cương|hoá học đại cương/.test(hay)) {
     return 'chemistry-general.webp';
   }
   return null;
