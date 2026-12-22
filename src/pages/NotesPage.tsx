@@ -49,13 +49,17 @@ import {
 import { getCourseColor } from '../lib/courseColors';
 import {
   clearNoteAudioProgress,
+  extractEdgeVoiceName,
   extractGeminiVoiceName,
+  fetchEdgeTtsAudioUrl,
   fetchGeminiTtsAudioUrl,
   formatVoiceDisplayName,
   GEMINI_TTS_VOICES,
+  getEdgeVoicesForLanguage,
   getVoicesForLanguage,
+  isEdgeVoiceId,
+  isGeminiQuotaError,
   isGeminiVoiceId,
-  isHighQualityBrowserVoice,
   isSpeechSynthesisSupported,
   loadNoteAudioProgress,
   markdownToSpeakableText,
@@ -528,45 +532,72 @@ export const NotesPage: React.FC = () => {
     [activeSpeechLang, speechVoices],
   );
 
+  const edgeVoicesForLang = useMemo(
+    () => getEdgeVoicesForLanguage(activeSpeechLang),
+    [activeSpeechLang],
+  );
+
   const effectiveBrowserVoice = useMemo(
     () =>
       pickBestVoice(
         speechVoices,
         activeSpeechLang,
-        isGeminiVoiceId(selectedVoiceUri) ? null : selectedVoiceUri,
+        isGeminiVoiceId(selectedVoiceUri) || isEdgeVoiceId(selectedVoiceUri)
+          ? null
+          : selectedVoiceUri,
       ),
     [activeSpeechLang, selectedVoiceUri, speechVoices],
   );
 
   const effectiveSelectedVoiceId = useMemo(() => {
-    if (personalKeyPresent) {
-      if (
-        isGeminiVoiceId(selectedVoiceUri) &&
-        GEMINI_TTS_VOICES.some((v) => v.id === selectedVoiceUri)
-      ) {
-        return selectedVoiceUri;
-      }
-      if (
-        selectedVoiceUri &&
-        !isGeminiVoiceId(selectedVoiceUri) &&
-        availableSpeechVoices.some((v) => v.voiceURI === selectedVoiceUri)
-      ) {
-        return selectedVoiceUri;
-      }
-      return GEMINI_TTS_VOICES[0].id;
+    if (
+      isEdgeVoiceId(selectedVoiceUri) &&
+      edgeVoicesForLang.some((v) => v.id === selectedVoiceUri)
+    ) {
+      return selectedVoiceUri;
     }
-    return effectiveBrowserVoice?.voiceURI ?? '';
-  }, [availableSpeechVoices, effectiveBrowserVoice?.voiceURI, personalKeyPresent, selectedVoiceUri]);
+    if (
+      personalKeyPresent &&
+      isGeminiVoiceId(selectedVoiceUri) &&
+      GEMINI_TTS_VOICES.some((v) => v.id === selectedVoiceUri)
+    ) {
+      return selectedVoiceUri;
+    }
+    if (
+      selectedVoiceUri &&
+      !isGeminiVoiceId(selectedVoiceUri) &&
+      !isEdgeVoiceId(selectedVoiceUri) &&
+      availableSpeechVoices.some((v) => v.voiceURI === selectedVoiceUri)
+    ) {
+      return selectedVoiceUri;
+    }
+    return personalKeyPresent
+      ? GEMINI_TTS_VOICES[0].id
+      : edgeVoicesForLang[0]?.id ?? effectiveBrowserVoice?.voiceURI ?? '';
+  }, [
+    availableSpeechVoices,
+    edgeVoicesForLang,
+    effectiveBrowserVoice?.voiceURI,
+    personalKeyPresent,
+    selectedVoiceUri,
+  ]);
 
   const usingGeminiTts = personalKeyPresent && isGeminiVoiceId(effectiveSelectedVoiceId);
+  const usingEdgeTts = isEdgeVoiceId(effectiveSelectedVoiceId);
+  const usingCloudAudio = usingGeminiTts || usingEdgeTts;
 
-  const speechChunks = useMemo(() => {
-    if (!activeNote?.content) return [];
+  const speakableFullText = useMemo(() => {
+    if (!activeNote?.content) return '';
     const lang = activeNote.language === 'en' ? 'en' : 'vi';
     const bodyText = markdownToSpeakableText(activeNote.content, lang);
-    const fullText = activeNote.title ? `${activeNote.title}. ${bodyText}` : bodyText;
-    return splitSpeechChunks(fullText, usingGeminiTts ? 500 : 220);
-  }, [activeNote?.content, activeNote?.language, activeNote?.title, usingGeminiTts]);
+    return activeNote.title ? `${activeNote.title}. ${bodyText}` : bodyText;
+  }, [activeNote?.content, activeNote?.language, activeNote?.title]);
+
+  const speechChunks = useMemo(() => {
+    if (!speakableFullText) return [];
+    const maxLen = usingGeminiTts ? 3500 : usingEdgeTts ? 1800 : 220;
+    return splitSpeechChunks(speakableFullText, maxLen);
+  }, [speakableFullText, usingEdgeTts, usingGeminiTts]);
 
   const stopSpeechPlayback = (resetIndex = false) => {
     speechSessionRef.current += 1;
@@ -575,6 +606,7 @@ export const NotesPage: React.FC = () => {
     geminiPrefetchAbortRef.current?.abort();
     geminiPrefetchAbortRef.current = null;
     if (geminiAudioRef.current) {
+      geminiAudioRef.current.ontimeupdate = null;
       geminiAudioRef.current.onended = null;
       geminiAudioRef.current.onerror = null;
       geminiAudioRef.current.pause();
@@ -625,25 +657,58 @@ export const NotesPage: React.FC = () => {
     };
   }, [activeNote?.id]);
 
-  const getOrFetchGeminiAudio = (
+  const mapChunkIndexToTargetChunks = (
+    fromChunks: string[],
+    fromIndex: number,
+    targetMaxLen: number,
+  ): { chunks: string[]; index: number } => {
+    const targetChunks = splitSpeechChunks(speakableFullText, targetMaxLen);
+    if (targetChunks.length <= 1 || fromIndex <= 0) {
+      return { chunks: targetChunks, index: 0 };
+    }
+    let charOffset = 0;
+    for (let i = 0; i < Math.min(fromIndex, fromChunks.length); i += 1) {
+      charOffset += fromChunks[i].length + 1;
+    }
+    let acc = 0;
+    for (let i = 0; i < targetChunks.length; i += 1) {
+      acc += targetChunks[i].length + 1;
+      if (acc > charOffset) {
+        return { chunks: targetChunks, index: i };
+      }
+    }
+    return { chunks: targetChunks, index: Math.max(0, targetChunks.length - 1) };
+  };
+
+  const getOrFetchCloudAudio = (
     index: number,
-    voiceName: string,
-    apiKey: string,
+    voiceId: string,
     signal: AbortSignal,
+    chunksList: string[],
+    langCode: 'vi' | 'en',
   ): Promise<string> => {
-    const cacheKey = `${activeNote?.id || 'note'}:${voiceName}:${index}`;
+    const cacheKey = `${activeNote?.id || 'note'}:${voiceId}:${index}`;
     const cached = geminiCacheRef.current.get(cacheKey);
     if (cached) return Promise.resolve(cached);
 
     const existingPromise = geminiPendingRef.current.get(cacheKey);
     if (existingPromise) return existingPromise;
 
-    const promise = fetchGeminiTtsAudioUrl({
-      apiKey,
-      text: speechChunks[index],
-      voiceName,
-      signal,
-    })
+    const text = chunksList[index] || '';
+    const fetchPromise = isGeminiVoiceId(voiceId)
+      ? fetchGeminiTtsAudioUrl({
+          apiKey: getPersonalGeminiKey(),
+          text,
+          voiceName: extractGeminiVoiceName(voiceId),
+          signal,
+        })
+      : fetchEdgeTtsAudioUrl({
+          text,
+          voiceName: extractEdgeVoiceName(voiceId, langCode),
+          signal,
+        });
+
+    const promise = fetchPromise
       .then((blobUrl) => {
         geminiCacheRef.current.set(cacheKey, blobUrl);
         return blobUrl;
@@ -656,14 +721,24 @@ export const NotesPage: React.FC = () => {
     return promise;
   };
 
-  const speakChunkAt = (index: number, rateOverride?: number, voiceUriOverride?: string) => {
+  const speakChunkAt = (
+    index: number,
+    rateOverride?: number,
+    voiceUriOverride?: string,
+    chunksOverride?: string[],
+    noticeMessage = '',
+  ) => {
     const targetVoiceId = voiceUriOverride ?? effectiveSelectedVoiceId;
-    const useGemini = Boolean(getPersonalGeminiKey()) && isGeminiVoiceId(targetVoiceId);
+    const isGemini = Boolean(getPersonalGeminiKey()) && isGeminiVoiceId(targetVoiceId);
+    const isEdge = isEdgeVoiceId(targetVoiceId);
     const activeRate = rateOverride ?? speechRate;
+    const activeChunks = chunksOverride ?? speechChunks;
+    const langCode: 'vi' | 'en' = activeNote?.language === 'en' ? 'en' : 'vi';
 
     geminiAbortRef.current?.abort();
     geminiPrefetchAbortRef.current?.abort();
     if (geminiAudioRef.current) {
+      geminiAudioRef.current.ontimeupdate = null;
       geminiAudioRef.current.onended = null;
       geminiAudioRef.current.onerror = null;
       geminiAudioRef.current.pause();
@@ -675,9 +750,9 @@ export const NotesPage: React.FC = () => {
     }
 
     const sessionId = ++speechSessionRef.current;
-    setSpeechError('');
+    setSpeechError(noticeMessage);
 
-    if (index < 0 || index >= speechChunks.length) {
+    if (index < 0 || index >= activeChunks.length) {
       setSpeechLoading(false);
       setSpeechStatus('idle');
       setSpeechChunkIndex(0);
@@ -685,27 +760,25 @@ export const NotesPage: React.FC = () => {
       return;
     }
 
-    if (activeNote?.id && speechChunks.length > 1) {
-      saveNoteAudioProgress(activeNote.id, index, speechChunks.length);
+    if (activeNote?.id && activeChunks.length > 1) {
+      saveNoteAudioProgress(activeNote.id, index, activeChunks.length);
     }
 
-    if (useGemini) {
-      const apiKey = getPersonalGeminiKey();
-      if (!apiKey) {
+    if (isGemini || isEdge) {
+      if (isGemini && !getPersonalGeminiKey()) {
         setSpeechStatus('idle');
         return;
       }
-      const voiceName = extractGeminiVoiceName(targetVoiceId);
       const ctrl = new AbortController();
       geminiAbortRef.current = ctrl;
 
-      const cacheKey = `${activeNote?.id || 'note'}:${voiceName}:${index}`;
+      const cacheKey = `${activeNote?.id || 'note'}:${targetVoiceId}:${index}`;
       if (!geminiCacheRef.current.has(cacheKey)) {
         setSpeechLoading(true);
       }
       setSpeechChunkIndex(index);
 
-      void getOrFetchGeminiAudio(index, voiceName, apiKey, ctrl.signal)
+      void getOrFetchCloudAudio(index, targetVoiceId, ctrl.signal, activeChunks, langCode)
         .then((blobUrl) => {
           if (speechSessionRef.current !== sessionId || ctrl.signal.aborted) return;
           setSpeechLoading(false);
@@ -714,11 +787,30 @@ export const NotesPage: React.FC = () => {
           audio.playbackRate = activeRate;
           geminiAudioRef.current = audio;
 
+          let prefetchedNext = false;
+          audio.ontimeupdate = () => {
+            if (prefetchedNext || speechSessionRef.current !== sessionId) return;
+            const nextIdx = index + 1;
+            if (nextIdx >= activeChunks.length) return;
+            if (!Number.isFinite(audio.duration) || audio.duration <= 0) return;
+            if (audio.currentTime / audio.duration <= 0.5) return;
+            prefetchedNext = true;
+            const prefetchCtrl = new AbortController();
+            geminiPrefetchAbortRef.current = prefetchCtrl;
+            void getOrFetchCloudAudio(
+              nextIdx,
+              targetVoiceId,
+              prefetchCtrl.signal,
+              activeChunks,
+              langCode,
+            ).catch(() => {});
+          };
+
           audio.onended = () => {
             if (speechSessionRef.current !== sessionId) return;
             const nextIdx = index + 1;
-            if (nextIdx < speechChunks.length) {
-              speakChunkAt(nextIdx, activeRate, targetVoiceId);
+            if (nextIdx < activeChunks.length) {
+              speakChunkAt(nextIdx, activeRate, targetVoiceId, activeChunks);
             } else {
               setSpeechStatus('idle');
               setSpeechChunkIndex(0);
@@ -738,28 +830,56 @@ export const NotesPage: React.FC = () => {
               setSpeechStatus('idle');
             }
           });
-
-          const nextIdx = index + 1;
-          if (nextIdx < speechChunks.length) {
-            const prefetchCtrl = new AbortController();
-            geminiPrefetchAbortRef.current = prefetchCtrl;
-            void getOrFetchGeminiAudio(nextIdx, voiceName, apiKey, prefetchCtrl.signal).catch(
-              () => {},
-            );
-          }
         })
         .catch((err) => {
           if (ctrl.signal.aborted || speechSessionRef.current !== sessionId) return;
           setSpeechLoading(false);
+
+          if (isGemini && isGeminiQuotaError(err)) {
+            const fallbackEdgeId = getEdgeVoicesForLanguage(langCode)[0]?.id;
+            if (fallbackEdgeId) {
+              const mapped = mapChunkIndexToTargetChunks(activeChunks, index, 1800);
+              setSelectedVoiceUri(fallbackEdgeId);
+              speakChunkAt(
+                mapped.index,
+                activeRate,
+                fallbackEdgeId,
+                mapped.chunks,
+                'Gemini TTS đã hết lượt miễn phí — đã tự chuyển sang giọng AI miễn phí.',
+              );
+              return;
+            }
+          }
+
+          if (isSpeechSynthesisSupported()) {
+            const fallbackBrowserVoice = pickBestVoice(speechVoices, langCode);
+            const fallbackUri = fallbackBrowserVoice?.voiceURI ?? '';
+            const mapped = mapChunkIndexToTargetChunks(activeChunks, index, 220);
+            setSelectedVoiceUri(fallbackUri);
+            speakChunkAt(
+              mapped.index,
+              activeRate,
+              fallbackUri,
+              mapped.chunks,
+              isGemini && isGeminiQuotaError(err)
+                ? 'Gemini TTS đã hết lượt miễn phí — đã chuyển sang giọng trình duyệt.'
+                : 'Không kết nối được giọng AI — đã chuyển sang giọng trình duyệt.',
+            );
+            return;
+          }
+
           setSpeechStatus('idle');
-          setSpeechError(err instanceof Error ? err.message : 'Lỗi Gemini TTS.');
+          setSpeechError(
+            isGemini && isGeminiQuotaError(err)
+              ? 'Gemini TTS đã hết lượt miễn phí hôm nay.'
+              : 'Không thể tạo giọng AI lúc này. Vui lòng thử lại sau.',
+          );
         });
       return;
     }
 
     if (!isSpeechSynthesisSupported()) return;
-    const langCode = activeNote?.language === 'en' ? 'en' : 'vi';
-    const utter = new SpeechSynthesisUtterance(speechChunks[index]);
+    const utter = new SpeechSynthesisUtterance(activeChunks[index]);
     utter.lang = langCode === 'en' ? 'en-US' : 'vi-VN';
     utter.rate = activeRate;
     utter.pitch = 1.0;
@@ -774,8 +894,8 @@ export const NotesPage: React.FC = () => {
     utter.onend = () => {
       if (speechSessionRef.current !== sessionId) return;
       const nextIdx = index + 1;
-      if (nextIdx < speechChunks.length) {
-        speakChunkAt(nextIdx, activeRate, targetVoiceId);
+      if (nextIdx < activeChunks.length) {
+        speakChunkAt(nextIdx, activeRate, targetVoiceId, activeChunks);
       } else {
         setSpeechStatus('idle');
         setSpeechChunkIndex(0);
@@ -801,12 +921,14 @@ export const NotesPage: React.FC = () => {
       // ignore
     }
     if (speechStatus !== 'idle' || speechLoading) {
-      speakChunkAt(speechChunkIndex, undefined, nextUri);
+      const targetMaxLen = isGeminiVoiceId(nextUri) ? 3500 : isEdgeVoiceId(nextUri) ? 1800 : 220;
+      const mapped = mapChunkIndexToTargetChunks(speechChunks, speechChunkIndex, targetMaxLen);
+      speakChunkAt(mapped.index, undefined, nextUri, mapped.chunks);
     }
   };
 
   const handleToggleSpeechPlay = () => {
-    if ((!speechSupported && !personalKeyPresent) || speechChunks.length === 0) return;
+    if (speechChunks.length === 0) return;
     if (speechStatus === 'idle') {
       if (!speechLoading) {
         const startIdx =
@@ -814,14 +936,14 @@ export const NotesPage: React.FC = () => {
         speakChunkAt(startIdx);
       }
     } else if (speechStatus === 'playing') {
-      if (usingGeminiTts && geminiAudioRef.current) {
+      if (usingCloudAudio && geminiAudioRef.current) {
         geminiAudioRef.current.pause();
       } else if (speechSupported) {
         window.speechSynthesis.pause();
       }
       setSpeechStatus('paused');
     } else {
-      if (usingGeminiTts && geminiAudioRef.current) {
+      if (usingCloudAudio && geminiAudioRef.current) {
         void geminiAudioRef.current.play();
       } else if (speechSupported) {
         window.speechSynthesis.resume();
@@ -831,7 +953,7 @@ export const NotesPage: React.FC = () => {
   };
 
   const handleRestartSpeech = () => {
-    if ((!speechSupported && !personalKeyPresent) || speechChunks.length === 0) return;
+    if (speechChunks.length === 0) return;
     if (activeNote?.id) clearNoteAudioProgress(activeNote.id);
     speakChunkAt(0);
   };
@@ -841,7 +963,7 @@ export const NotesPage: React.FC = () => {
     const currentIdx = rates.indexOf(speechRate);
     const nextRate = rates[(currentIdx + 1) % rates.length];
     setSpeechRate(nextRate);
-    if (usingGeminiTts && geminiAudioRef.current) {
+    if (usingCloudAudio && geminiAudioRef.current) {
       geminiAudioRef.current.playbackRate = nextRate;
     } else if (speechStatus === 'playing') {
       speakChunkAt(speechChunkIndex, nextRate);
@@ -1689,7 +1811,7 @@ export const NotesPage: React.FC = () => {
                     {copiedMarkdown ? 'Đã chép MD' : 'Chép MD'}
                   </button>
 
-                  {(speechSupported || personalKeyPresent) && speechChunks.length > 0 && (
+                  {speechChunks.length > 0 && (
                     <div className="inline-flex flex-wrap items-center gap-1.5">
                       <div className="inline-flex items-center overflow-hidden rounded-xl border border-indigo-200 bg-indigo-50/80 dark:border-indigo-800/70 dark:bg-indigo-950/50">
                         <button
@@ -1769,18 +1891,23 @@ export const NotesPage: React.FC = () => {
                           {speechRate === 1 ? '1.0×' : `${speechRate}×`}
                         </button>
 
-                        {(personalKeyPresent || availableSpeechVoices.length > 0) && (
+                        {(edgeVoicesForLang.length > 0 || personalKeyPresent || availableSpeechVoices.length > 0) && (
                           <select
                             aria-label="Chọn giọng đọc"
-                            title={
-                              !personalKeyPresent && !isHighQualityBrowserVoice(effectiveBrowserVoice)
-                                ? 'Nhập Gemini Key cá nhân để nghe giọng AI tự nhiên như Podcast'
-                                : 'Chọn giọng đọc'
-                            }
+                            title="Chọn giọng đọc"
                             value={effectiveSelectedVoiceId}
                             onChange={(e) => handleChangeSpeechVoice(e.target.value)}
-                            className="max-w-[165px] truncate border-l border-indigo-200 bg-transparent px-2 py-2 text-[11px] font-semibold text-indigo-700 outline-none hover:bg-indigo-100/70 dark:border-indigo-800/70 dark:text-indigo-200 dark:hover:bg-indigo-900/60 [&>option]:bg-white [&>option]:text-slate-900 [&>optgroup]:bg-white [&>optgroup]:text-slate-500 dark:[&>option]:bg-slate-900 dark:[&>option]:text-slate-100 dark:[&>optgroup]:bg-slate-900"
+                            className="max-w-[185px] truncate border-l border-indigo-200 bg-transparent px-2 py-2 text-[11px] font-semibold text-indigo-700 outline-none hover:bg-indigo-100/70 dark:border-indigo-800/70 dark:text-indigo-200 dark:hover:bg-indigo-900/60 [&>option]:bg-white [&>option]:text-slate-900 [&>optgroup]:bg-white [&>optgroup]:text-slate-500 dark:[&>option]:bg-slate-900 dark:[&>option]:text-slate-100 dark:[&>optgroup]:bg-slate-900"
                           >
+                            {edgeVoicesForLang.length > 0 && (
+                              <optgroup label="🎙️ Giọng AI Miễn phí (Khuyên dùng)">
+                                {edgeVoicesForLang.map((ev) => (
+                                  <option key={ev.id} value={ev.id}>
+                                    {ev.label}
+                                  </option>
+                                ))}
+                              </optgroup>
+                            )}
                             {personalKeyPresent && (
                               <optgroup label="✨ Giọng AI (Gemini TTS)">
                                 {GEMINI_TTS_VOICES.map((gv) => (
@@ -1791,7 +1918,7 @@ export const NotesPage: React.FC = () => {
                               </optgroup>
                             )}
                             {availableSpeechVoices.length > 0 && (
-                              <optgroup label="Giọng trình duyệt">
+                              <optgroup label="Giọng trình duyệt (Offline)">
                                 {availableSpeechVoices.map((v) => (
                                   <option key={v.voiceURI} value={v.voiceURI}>
                                     {formatVoiceDisplayName(v)}
@@ -1803,18 +1930,8 @@ export const NotesPage: React.FC = () => {
                         )}
                       </div>
 
-                      {!personalKeyPresent && !isHighQualityBrowserVoice(effectiveBrowserVoice) && (
-                        <span
-                          title="Nhập Gemini Key cá nhân ở mục Soạn đề / Tạo AI để mở khóa giọng đọc Gemini Podcast"
-                          className="inline-flex items-center gap-1 rounded-lg border border-amber-200/80 bg-amber-50/90 px-2 py-1 text-[10px] font-medium text-amber-700 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-300"
-                        >
-                          <Sparkles className="h-3 w-3 shrink-0" />
-                          Nhập Gemini Key cá nhân để nghe giọng AI tự nhiên như Podcast
-                        </span>
-                      )}
-
                       {speechError && (
-                        <span className="text-[11px] font-medium text-rose-600 dark:text-rose-400">
+                        <span className="text-[11px] font-medium text-amber-700 dark:text-amber-300">
                           {speechError}
                         </span>
                       )}

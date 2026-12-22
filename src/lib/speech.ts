@@ -1,5 +1,7 @@
+import { PUBLIC_CACHE_URL } from './supabase';
+
 /**
- * Helpers for Web Speech API (window.speechSynthesis) text-to-speech on study notes.
+ * Helpers for Web Speech API, Edge Neural TTS (Cloudflare Worker), and Gemini TTS on study notes.
  */
 
 export function isSpeechSynthesisSupported(): boolean {
@@ -240,6 +242,57 @@ export function isHighQualityBrowserVoice(voice: SpeechSynthesisVoice | null): b
 
 export const GEMINI_TTS_MODEL = 'gemini-2.5-flash-preview-tts';
 
+export interface EdgeTtsVoiceOption {
+  id: string;
+  voiceName: string;
+  lang: 'vi' | 'en';
+  label: string;
+}
+
+export const EDGE_TTS_VOICES: EdgeTtsVoiceOption[] = [
+  {
+    id: 'edge:vi-VN-HoaiMyNeural',
+    voiceName: 'vi-VN-HoaiMyNeural',
+    lang: 'vi',
+    label: '🎙️ AI Hoài My (Nữ - Miễn phí)',
+  },
+  {
+    id: 'edge:vi-VN-NamMinhNeural',
+    voiceName: 'vi-VN-NamMinhNeural',
+    lang: 'vi',
+    label: '🎙️ AI Nam Minh (Nam - Miễn phí)',
+  },
+  {
+    id: 'edge:en-US-JennyNeural',
+    voiceName: 'en-US-JennyNeural',
+    lang: 'en',
+    label: '🎙️ AI Jenny (Female - Free)',
+  },
+  {
+    id: 'edge:en-US-GuyNeural',
+    voiceName: 'en-US-GuyNeural',
+    lang: 'en',
+    label: '🎙️ AI Guy (Male - Free)',
+  },
+];
+
+export function isEdgeVoiceId(id?: string | null): boolean {
+  return Boolean(id && id.startsWith('edge:'));
+}
+
+export function getEdgeVoicesForLanguage(language: 'vi' | 'en' = 'vi'): EdgeTtsVoiceOption[] {
+  return EDGE_TTS_VOICES.filter((v) => v.lang === language);
+}
+
+export function extractEdgeVoiceName(
+  id?: string | null,
+  language: 'vi' | 'en' = 'vi',
+): string {
+  const fallback = language === 'en' ? 'en-US-JennyNeural' : 'vi-VN-HoaiMyNeural';
+  if (!id || !id.startsWith('edge:')) return fallback;
+  return id.slice('edge:'.length) || fallback;
+}
+
 export interface GeminiTtsVoiceOption {
   id: string;
   voiceName: string;
@@ -260,6 +313,47 @@ export function isGeminiVoiceId(id?: string | null): boolean {
 export function extractGeminiVoiceName(id?: string | null): string {
   if (!id || !id.startsWith('gemini:')) return 'Kore';
   return id.slice('gemini:'.length) || 'Kore';
+}
+
+export function isGeminiQuotaError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const status = (err as { status?: number }).status;
+  if (status === 429) return true;
+  const msg = err instanceof Error ? err.message : String(err);
+  return /(429|quota|resource_exhausted|rate[\s_-]*limit|exceeded your current quota)/i.test(msg);
+}
+
+export async function fetchEdgeTtsAudioUrl(params: {
+  text: string;
+  voiceName: string;
+  signal?: AbortSignal;
+}): Promise<string> {
+  const url = `${PUBLIC_CACHE_URL}/tts`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    signal: params.signal,
+    body: JSON.stringify({
+      text: params.text,
+      voice: params.voiceName,
+    }),
+  });
+
+  if (!res.ok) {
+    const err = new Error('Không thể tạo giọng AI miễn phí lúc này.');
+    (err as Error & { status?: number }).status = res.status;
+    throw err;
+  }
+
+  const blob = await res.blob();
+  if (!blob || blob.size === 0) {
+    throw new Error('Giọng AI miễn phí không trả về dữ liệu âm thanh.');
+  }
+  const typedBlob =
+    blob.type && blob.type.startsWith('audio/')
+      ? blob
+      : new Blob([blob], { type: 'audio/mpeg' });
+  return URL.createObjectURL(typedBlob);
 }
 
 function base64ToUint8Array(base64: string): Uint8Array {
@@ -344,7 +438,9 @@ export async function fetchGeminiTtsAudioUrl(params: {
     } catch {
       // ignore parse error
     }
-    throw new Error(errMsg);
+    const err = new Error(errMsg);
+    (err as Error & { status?: number }).status = res.status;
+    throw err;
   }
 
   const data = (await res.json()) as {

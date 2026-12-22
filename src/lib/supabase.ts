@@ -6,9 +6,10 @@ const supabaseKey =
   import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
   'sb_publishable_81MENZ627nEvwKbhHls68Q_sHbs1WZj';
 
-export const PUBLIC_CACHE_URL =
+export const PUBLIC_CACHE_URL = (
   import.meta.env.VITE_SUPABASE_PUBLIC_CACHE_URL ||
-  'https://hnue-quiz-cache.duwchao.workers.dev/';
+  'https://hnue-quiz-cache.duwchao.workers.dev/'
+).replace(/\/+$/, '');
 
 export const supabase = createClient(supabaseUrl, supabaseKey, {
   auth: {

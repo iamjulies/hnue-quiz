@@ -26,6 +26,15 @@ const TAG_STYLE: Record<ChangelogTag, string> = {
 
 const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
+    date: '22/12/2026',
+    entries: [
+      {
+        tag: 'Nâng cấp',
+        text: 'Nâng cấp trình nghe Lý thuyết với giọng AI Microsoft Edge Neural miễn phí không giới hạn, tối ưu Gemini TTS (3.500 ký tự/đoạn) và tự chuyển giọng mượt mà khi hết quota.',
+      },
+    ],
+  },
+  {
     date: '21/12/2026',
     entries: [
       {
