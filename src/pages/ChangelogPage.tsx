@@ -30,6 +30,10 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
     entries: [
       {
         tag: 'Giao diện',
+        text: 'Nâng cấp toàn diện theme GUTS (spilled) theo phong cách pop-punk / collage Y2K: vết sơn tím-đỏ chảy, dây chuyền bạc G U T S, sticker collage, giấy xé rách, băng dính washi, kẹp giấy, kim băng và Footer minh họa 2 góc.',
+      },
+      {
+        tag: 'Giao diện',
         text: 'Nâng cấp giao diện theme SOS với ảnh nền đại dương đêm trăng, hiệu ứng mã Morse nhấp nháy, vòng radar, phao cứu sinh lắc nhẹ và dải sóng biển ngăn cách.',
       },
       {

@@ -1194,9 +1194,14 @@
   }
 
   .dark.theme-guts header,
-  .dark.theme-guts footer {
+  .dark.theme-guts footer:not(.guts-footer-stage) {
     background-color: rgba(14, 7, 29, 0.88) !important;
     border-color: rgba(167, 139, 250, 0.22) !important;
+  }
+
+  .dark.theme-guts footer.guts-footer-stage {
+    background: linear-gradient(180deg, #17092b 0%, #1d0a35 58%, #140724 100%) !important;
+    border-color: transparent !important;
   }
 
   .dark.theme-guts .dark\:bg-slate-950,
@@ -2286,13 +2291,44 @@
   animation: sos-star-twinkle 4.2s ease-in-out infinite;
 }
 
+@keyframes guts-chain-sway {
+  0%, 100% {
+    transform: rotate(-1.4deg) translateY(0);
+  }
+  50% {
+    transform: rotate(1.4deg) translateY(2px);
+  }
+}
+
+@keyframes guts-star-glint {
+  0%, 100% {
+    opacity: 0.28;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.08);
+  }
+}
+
+.guts-chain-sway {
+  transform-origin: top center;
+  animation: guts-chain-sway 5.2s ease-in-out infinite;
+}
+
+.guts-star-glint {
+  animation: guts-star-glint 3.8s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .podium-slot,
   .podium-pentagon-wrap,
   .sos-morse-badge,
   .sos-buoy-rock,
   .sos-radar-ring,
-  .sos-star-twinkle {
+  .sos-star-twinkle,
+  .guts-chain-sway,
+  .guts-star-glint {
     animation: none !important;
     transition: none !important;
   }

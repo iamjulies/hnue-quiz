@@ -6,7 +6,6 @@ import {
   BookmarkCheck,
   BookOpen,
   Clock,
-  Flame,
   Heart,
   Keyboard,
   Leaf,
@@ -60,6 +59,16 @@ import { CourseCard } from '../components/CourseCard';
 import { MathChemRenderer } from '../components/MathChemRenderer';
 import { QuizCard, QuizCardSkeleton, type QuizCardItem } from '../components/QuizCard';
 import { InstallPwaButton } from '../components/InstallPwaButton';
+import {
+  GutsDoodleScribble,
+  GutsLightningDoodle,
+  GutsPadlockDoodle,
+  GutsPaperclip,
+  GutsSafetyPin,
+  GutsSparkleStar,
+  GutsTornPaperEdge,
+  GutsWashiTape,
+} from '../components/GutsDecor';
 
 const HOME_QUIZZES_CACHE_KEY = 'quizzes:home:v3';
 
@@ -79,10 +88,7 @@ export const HomePage: React.FC = () => {
     eraQuoteIndex === 0
       ? 'golden years • do you have the guts to pass this exam?'
       : 'enjoy your youth • nhưng nhớ ôn đề nhé';
-  const gutsDiaryQuote =
-    eraQuoteIndex === 0
-      ? 'you only come out at night • cú đêm hệ GUTS'
-      : 'bad idea right? — đi ngủ khi chưa làm xong đề!';
+  const gutsDiaryQuote = 'bad idea right? – đi ngủ khi chưa làm xong đề!';
   const zDiaryQuote =
     eraQuoteIndex === 0
       ? 'sweet november • cứ thong thả ôn từng chương'
@@ -369,8 +375,56 @@ export const HomePage: React.FC = () => {
   const welcomeName = profile?.full_name?.trim() || user?.email?.split('@')[0] || 'bạn';
 
   return (
-    <div className="mx-auto max-w-7xl space-y-8 px-4 py-6 sm:space-y-10 sm:px-6 sm:py-8">
+    <div className="relative mx-auto max-w-7xl space-y-8 overflow-x-clip px-4 py-6 sm:space-y-10 sm:px-6 sm:py-8">
+      {/* Vết sơn tím-đỏ chảy dọc mép trên màn hình cho theme GUTS */}
+      {isGutsTheme && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-6 left-1/2 z-0 flex w-screen -translate-x-1/2 justify-between overflow-hidden select-none sm:-top-8"
+        >
+          <img
+            src={`${import.meta.env.BASE_URL}themes/guts/guts-paint-drips.webp`}
+            alt=""
+            className="h-14 w-auto max-w-[44%] object-cover object-left-top opacity-85 sm:h-20 sm:max-w-[34%] lg:h-24"
+          />
+          <img
+            src={`${import.meta.env.BASE_URL}themes/guts/guts-paint-drips.webp`}
+            alt=""
+            className="h-14 w-auto max-w-[44%] -scale-x-100 object-cover object-left-top opacity-85 sm:h-20 sm:max-w-[34%] lg:h-24"
+          />
+        </div>
+      )}
+
       {/* Unified Greeting + Hero Banner */}
+      <div className="relative">
+        {isGutsTheme && (
+          <>
+            {/* Băng dính tím chéo các góc Hero */}
+            <GutsWashiTape className="absolute -top-2.5 left-4 z-20 h-5 w-16 -rotate-12 sm:left-6 sm:h-6 sm:w-20" />
+            <GutsWashiTape
+              variant="checker"
+              className="absolute -bottom-2 left-3 z-20 hidden h-5 w-16 rotate-6 sm:block sm:w-20"
+            />
+            <GutsWashiTape className="absolute -bottom-2.5 right-6 z-20 hidden h-5 w-16 -rotate-6 sm:block sm:w-20" />
+
+            {/* Dây chuyền bạc G U T S treo rủ phía trên thẻ LaTeX */}
+            <img
+              src={`${import.meta.env.BASE_URL}themes/guts/guts-chain-charm.webp`}
+              alt=""
+              aria-hidden="true"
+              className="guts-chain-sway pointer-events-none absolute -top-9 right-10 z-20 hidden w-48 select-none drop-shadow-[0_10px_18px_rgba(0,0,0,0.65)] lg:block xl:right-14 xl:w-56"
+            />
+
+            {/* Cụm sticker góc dưới phải Hero */}
+            <img
+              src={`${import.meta.env.BASE_URL}themes/guts/guts-hero-collage.webp`}
+              alt=""
+              aria-hidden="true"
+              className="pointer-events-none absolute -right-2 -bottom-4 z-20 hidden w-36 select-none drop-shadow-[0_8px_16px_rgba(0,0,0,0.6)] sm:block md:w-44 lg:-right-4 lg:-bottom-6 lg:w-52"
+            />
+          </>
+        )}
+
       <section
         className={`relative overflow-hidden rounded-3xl border p-5 shadow-xl sm:p-8 ${
           isLoveTheme
@@ -378,7 +432,7 @@ export const HomePage: React.FC = () => {
             : isSourTheme
               ? 'border-2 border-violet-700/65 bg-gradient-to-br from-violet-100 via-purple-100 to-fuchsia-100 text-[#2e1065] shadow-[4px_4px_0px_rgba(124,58,237,0.28)]'
               : isGutsTheme
-                ? 'border border-rose-500/35 bg-gradient-to-br from-[#16072b] via-[#220b3d] to-[#3b0a28] text-white shadow-[0_18px_45px_-12px_rgba(225,29,72,0.34)]'
+                ? 'border border-purple-300/30 bg-gradient-to-br from-[#17092b] via-[#240c42] to-[#340b2e] pb-9 text-white shadow-[0_18px_45px_-12px_rgba(225,29,72,0.36)] sm:pb-12'
                 : isZTheme
                   ? 'border border-[#d8bec4] bg-gradient-to-br from-[#faf5f6] via-[#f2e6e8] to-[#ebdadd] text-[#2b1d22] shadow-[0_14px_34px_-12px_rgba(122,46,67,0.22)]'
                   : isCtrlTheme
@@ -417,6 +471,30 @@ export const HomePage: React.FC = () => {
             >
               <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z" />
             </svg>
+          </>
+        ) : isGutsTheme ? (
+          <>
+            {/* Hào quang tím - đỏ rượu & sao 4 cánh lấp lánh */}
+            <div className="pointer-events-none absolute -top-20 -right-12 h-72 w-72 rounded-full bg-fuchsia-600/20 blur-3xl" />
+            <div className="pointer-events-none absolute -bottom-24 left-1/4 h-64 w-64 rounded-full bg-rose-600/20 blur-3xl" />
+
+            <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden select-none">
+              <GutsSparkleStar className="guts-star-glint absolute top-8 left-[38%] h-4 w-4 text-purple-200/75" />
+              <GutsSparkleStar
+                className="guts-star-glint absolute top-16 left-[52%] h-5 w-5 text-white/80"
+                style={{ animationDelay: '0.9s' }}
+              />
+              <GutsSparkleStar className="guts-star-glint absolute bottom-14 left-[18%] h-3.5 w-3.5 text-rose-200/65" />
+              <GutsSparkleStar className="guts-star-glint absolute bottom-20 left-[46%] h-4 w-4 text-purple-200/60" />
+
+              {/* Doodle trắng pop-punk quanh góc phải trên */}
+              <GutsLightningDoodle className="absolute top-6 right-[36%] hidden h-9 w-7 -rotate-12 text-purple-200/45 lg:block" />
+              <GutsPadlockDoodle className="absolute top-5 right-[4%] hidden h-10 w-8 rotate-12 text-purple-200/40 md:block" />
+              <GutsDoodleScribble className="absolute bottom-12 left-[4%] h-4 w-20 text-purple-200/35" />
+            </div>
+
+            {/* Đường giấy xé rách viền dưới Hero */}
+            <GutsTornPaperEdge className="absolute inset-x-0 bottom-0 z-10 h-5 w-full sm:h-6" />
           </>
         ) : isSosTheme ? (
           <>
@@ -505,7 +583,7 @@ export const HomePage: React.FC = () => {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <div
-                  className={`inline-flex max-w-full items-center gap-2 rounded-full px-3.5 py-1 text-xs font-semibold ${
+                  className={`relative inline-flex max-w-full items-center gap-2 rounded-full px-3.5 py-1 text-xs font-semibold ${
                     isLoveTheme
                       ? 'border border-pink-200 bg-white/85 text-[#3b1d36] shadow-xs'
                       : isSourTheme
@@ -517,6 +595,9 @@ export const HomePage: React.FC = () => {
                             : 'bg-white/15 text-white backdrop-blur-xs'
                   }`}
                 >
+                  {isGutsTheme && (
+                    <GutsPaperclip className="absolute -top-3.5 -left-2.5 h-6 w-3.5 -rotate-12" />
+                  )}
                   <GreetingIcon
                     className={`h-4 w-4 shrink-0 ${
                       isLoveTheme
@@ -549,7 +630,7 @@ export const HomePage: React.FC = () => {
                 )}
                 {isGutsTheme && (
                   <span className="guts-tagline inline-flex items-center gap-1 rounded-full border border-rose-400/45 bg-purple-950/75 px-2.5 py-1 text-[11px] font-bold tracking-wide text-rose-100 shadow-[0_0_12px_rgba(225,29,72,0.3)]">
-                    <Flame className="h-3 w-3 text-rose-400" />
+                    <span aria-hidden="true">💧</span>
                     GUTS • spilled
                   </span>
                 )}
@@ -651,77 +732,7 @@ export const HomePage: React.FC = () => {
                   <span className="text-sky-300">Chọn học phần hoặc đề mới nhất</span>
                 </h1>
               </div>
-            ) : isSosTheme ? (
-          <>
-            {/* Ảnh nền đại dương đêm trăng theme SOS */}
-            <img
-              src={`${import.meta.env.BASE_URL}themes/sos-ocean.webp`}
-              alt=""
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 h-full w-full select-none object-cover object-right opacity-90"
-            />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0"
-              style={{
-                background:
-                  'linear-gradient(90deg, rgba(6,17,33,0.92) 0%, rgba(6,17,33,0.74) 44%, rgba(6,17,33,0.22) 82%, rgba(6,17,33,0.34) 100%), linear-gradient(180deg, rgba(6,17,33,0.2) 0%, transparent 35%, rgba(6,17,33,0.82) 100%)',
-              }}
-            />
-
-            {/* Hạt sao đêm dịu nhẹ */}
-            <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden select-none">
-              <span className="sos-star-twinkle absolute top-8 left-[28%] h-1 w-1 rounded-full bg-sky-100/75" />
-              <span
-                className="sos-star-twinkle absolute top-16 left-[52%] h-1.5 w-1.5 rounded-full bg-sky-200/65"
-                style={{ animationDelay: '1.1s' }}
-              />
-              <span
-                className="sos-star-twinkle absolute top-10 left-[68%] h-1 w-1 rounded-full bg-white/70"
-                style={{ animationDelay: '2.2s' }}
-              />
-              <span
-                className="sos-star-twinkle absolute top-24 left-[38%] h-1 w-1 rounded-full bg-sky-200/60"
-                style={{ animationDelay: '1.7s' }}
-              />
-            </div>
-
-            {/* Vòng tròn sóng radar lan tỏa mờ ở góc trên trái */}
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 220 220"
-              className="sos-radar-ring pointer-events-none absolute -top-6 -left-6 h-48 w-48 select-none text-sky-300/20 sm:h-56 sm:w-56"
-              fill="none"
-            >
-              <circle cx="30" cy="30" r="46" stroke="currentColor" strokeWidth="1" strokeDasharray="3 4" />
-              <circle cx="30" cy="30" r="88" stroke="currentColor" strokeWidth="1" />
-              <circle cx="30" cy="30" r="132" stroke="currentColor" strokeWidth="0.9" strokeDasharray="5 6" />
-              <circle cx="30" cy="30" r="176" stroke="currentColor" strokeWidth="0.8" />
-            </svg>
-
-            {/* Chữ S.O.S. chìm trên mặt nước góc dưới trái */}
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute bottom-3 left-5 -rotate-6 select-none font-mono text-2xl font-black tracking-[0.22em] text-sky-200/[0.13] sm:bottom-4 sm:left-7 sm:text-3xl"
-            >
-              S.O.S.
-            </span>
-
-            {/* Phao cứu sinh SVG lắc nhẹ ở góc trên phải */}
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 64 64"
-              className="sos-buoy-rock pointer-events-none absolute top-3 right-3 z-20 h-10 w-10 select-none drop-shadow-[0_6px_14px_rgba(0,0,0,0.45)] sm:top-4 sm:right-4 sm:h-12 sm:w-12"
-            >
-              <circle cx="32" cy="32" r="22" fill="none" stroke="#f8fafc" strokeWidth="11" />
-              <path d="M24 11 A22 22 0 0 1 40 11" fill="none" stroke="#e11d48" strokeWidth="11" />
-              <path d="M53 24 A22 22 0 0 1 53 40" fill="none" stroke="#e11d48" strokeWidth="11" />
-              <path d="M40 53 A22 22 0 0 1 24 53" fill="none" stroke="#e11d48" strokeWidth="11" />
-              <path d="M11 40 A22 22 0 0 1 11 24" fill="none" stroke="#e11d48" strokeWidth="11" />
-              <circle cx="32" cy="32" r="27" fill="none" stroke="#cbd5e1" strokeWidth="1.2" strokeDasharray="6 6" opacity="0.7" />
-            </svg>
-          </>
-        ) : isChristmasTheme ? (
+            ) : isChristmasTheme ? (
               <div className="space-y-2">
                 <p className="font-serif text-xs italic text-amber-200/90 sm:text-[13px]">
                   {christmasDiaryQuote}
@@ -736,82 +747,7 @@ export const HomePage: React.FC = () => {
                 Chúc bạn ôn tập hiệu quả hôm nay!{' '}
                 <span className="text-emerald-200">Chọn học phần hoặc đề mới nhất</span>
               </h1>
-            ) : isSosTheme ? (
-          <>
-            {/* Ảnh nền đại dương đêm trăng theme SOS */}
-            <img
-              src={`${import.meta.env.BASE_URL}themes/sos-ocean.webp`}
-              alt=""
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 h-full w-full select-none object-cover object-right opacity-90"
-            />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0"
-              style={{
-                background:
-                  'linear-gradient(90deg, rgba(6,17,33,0.92) 0%, rgba(6,17,33,0.74) 44%, rgba(6,17,33,0.22) 82%, rgba(6,17,33,0.34) 100%), linear-gradient(180deg, rgba(6,17,33,0.2) 0%, transparent 35%, rgba(6,17,33,0.82) 100%)',
-              }}
-            />
-
-            {/* Hạt sao đêm dịu nhẹ */}
-            <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden select-none">
-              <span className="sos-star-twinkle absolute top-8 left-[28%] h-1 w-1 rounded-full bg-sky-100/75" />
-              <span
-                className="sos-star-twinkle absolute top-16 left-[52%] h-1.5 w-1.5 rounded-full bg-sky-200/65"
-                style={{ animationDelay: '1.1s' }}
-              />
-              <span
-                className="sos-star-twinkle absolute top-10 left-[68%] h-1 w-1 rounded-full bg-white/70"
-                style={{ animationDelay: '2.2s' }}
-              />
-              <span
-                className="sos-star-twinkle absolute top-24 left-[38%] h-1 w-1 rounded-full bg-sky-200/60"
-                style={{ animationDelay: '1.7s' }}
-              />
-            </div>
-
-            {/* Vòng tròn sóng radar lan tỏa mờ ở góc trên trái */}
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 220 220"
-              className="sos-radar-ring pointer-events-none absolute -top-6 -left-6 h-48 w-48 select-none text-sky-300/20 sm:h-56 sm:w-56"
-              fill="none"
-            >
-              <circle cx="30" cy="30" r="46" stroke="currentColor" strokeWidth="1" strokeDasharray="3 4" />
-              <circle cx="30" cy="30" r="88" stroke="currentColor" strokeWidth="1" />
-              <circle cx="30" cy="30" r="132" stroke="currentColor" strokeWidth="0.9" strokeDasharray="5 6" />
-              <circle cx="30" cy="30" r="176" stroke="currentColor" strokeWidth="0.8" />
-            </svg>
-
-            {/* Chữ S.O.S. chìm trên mặt nước góc dưới trái */}
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute bottom-3 left-5 -rotate-6 select-none font-mono text-2xl font-black tracking-[0.22em] text-sky-200/[0.13] sm:bottom-4 sm:left-7 sm:text-3xl"
-            >
-              S.O.S.
-            </span>
-
-            {/* Phao cứu sinh SVG lắc nhẹ ở góc trên phải */}
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 64 64"
-              className="sos-buoy-rock pointer-events-none absolute top-3 right-3 z-20 h-10 w-10 select-none drop-shadow-[0_6px_14px_rgba(0,0,0,0.45)] sm:top-4 sm:right-4 sm:h-12 sm:w-12"
-            >
-              <circle cx="32" cy="32" r="22" fill="none" stroke="#f8fafc" strokeWidth="11" />
-              <path d="M24 11 A22 22 0 0 1 40 11" fill="none" stroke="#e11d48" strokeWidth="11" />
-              <path d="M53 24 A22 22 0 0 1 53 40" fill="none" stroke="#e11d48" strokeWidth="11" />
-              <path d="M40 53 A22 22 0 0 1 24 53" fill="none" stroke="#e11d48" strokeWidth="11" />
-              <path d="M11 40 A22 22 0 0 1 11 24" fill="none" stroke="#e11d48" strokeWidth="11" />
-              <circle cx="32" cy="32" r="27" fill="none" stroke="#cbd5e1" strokeWidth="1.2" strokeDasharray="6 6" opacity="0.7" />
-            </svg>
-          </>
-        ) : isChristmasTheme ? (
-          <>
-            <div className="pointer-events-none absolute -top-20 -right-16 h-72 w-72 rounded-full bg-amber-200/12 blur-3xl" />
-            <div className="pointer-events-none absolute -bottom-24 left-1/3 h-64 w-64 rounded-full bg-rose-500/15 blur-3xl" />
-          </>
-        ) : (
+            ) : (
               <h1 className="font-editorial text-2xl leading-tight font-bold tracking-tight sm:text-4xl lg:text-5xl">
                 Ôn Thi Trắc Nghiệm ĐHSP Hà Nội{' '}
                 <span className="text-emerald-200">Miễn Phí &amp; Không Giới Hạn</span>
@@ -958,25 +894,32 @@ export const HomePage: React.FC = () => {
           </div>
 
           {/* Live Chemistry LaTeX Preview Card (Polaroid frame in girl_in_love theme) */}
-          <div className="hidden min-w-0 sm:block lg:col-span-5">
+          <div className="relative hidden min-w-0 sm:block lg:col-span-5">
+            {isGutsTheme && (
+              <GutsPaperclip className="absolute -top-4 right-8 z-20 h-9 w-5 rotate-6" />
+            )}
               <div
                 className={`rounded-2xl p-4 sm:p-5 ${
                   isLoveTheme
                     ? 'border-2 border-pink-200 bg-white pb-6 text-slate-900 shadow-[4px_4px_0px_rgba(56,189,248,0.28)] sm:rotate-1'
-                    : isSosTheme
-                      ? 'border border-sky-300/20 bg-[#06182c]/78 text-slate-100 shadow-2xl backdrop-blur-md'
-                      : isChristmasTheme
-                        ? 'border border-amber-200/20 bg-[#09171c]/80 text-slate-100 shadow-2xl backdrop-blur-xs'
-                        : 'border border-white/20 bg-white/95 text-slate-900 shadow-2xl dark:bg-slate-900/95 dark:text-slate-100'
+                    : isGutsTheme
+                      ? 'border border-purple-300/30 bg-[#1a0930]/85 text-slate-100 shadow-2xl backdrop-blur-md'
+                      : isSosTheme
+                        ? 'border border-sky-300/20 bg-[#06182c]/78 text-slate-100 shadow-2xl backdrop-blur-md'
+                        : isChristmasTheme
+                          ? 'border border-amber-200/20 bg-[#09171c]/80 text-slate-100 shadow-2xl backdrop-blur-xs'
+                          : 'border border-white/20 bg-white/95 text-slate-900 shadow-2xl dark:bg-slate-900/95 dark:text-slate-100'
                 }`}
               >
                 <div
                   className={`mb-3 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold ${
-                    isSosTheme
-                      ? 'text-sky-300'
-                      : isChristmasTheme
-                        ? 'text-amber-300'
-                        : 'text-indigo-600 dark:text-indigo-400'
+                    isGutsTheme
+                      ? 'text-fuchsia-300'
+                      : isSosTheme
+                        ? 'text-sky-300'
+                        : isChristmasTheme
+                          ? 'text-amber-300'
+                          : 'text-indigo-600 dark:text-indigo-400'
                   }`}
                 >
                   <span className="inline-flex items-center gap-1.5">
@@ -984,11 +927,13 @@ export const HomePage: React.FC = () => {
                   </span>
                   <span
                     className={`rounded-full px-2 py-0.5 text-[11px] ${
-                      isSosTheme
-                        ? 'border border-sky-300/25 bg-sky-500/20 text-sky-200'
-                        : isChristmasTheme
-                          ? 'border border-amber-300/25 bg-rose-500/20 text-amber-200'
-                          : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
+                      isGutsTheme
+                        ? 'border border-rose-400/30 bg-purple-900/55 text-rose-200'
+                        : isSosTheme
+                          ? 'border border-sky-300/25 bg-sky-500/20 text-sky-200'
+                          : isChristmasTheme
+                            ? 'border border-amber-300/25 bg-rose-500/20 text-amber-200'
+                            : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
                     }`}
                   >
                     KaTeX + mhchem
@@ -997,33 +942,39 @@ export const HomePage: React.FC = () => {
                 <div className="space-y-3 text-xs sm:text-sm">
                   <div
                     className={`max-w-full overflow-x-auto rounded-xl p-3 text-xs sm:text-sm ${
-                      isSosTheme
-                        ? 'border border-sky-300/15 bg-[#04101f]/85 text-slate-100'
-                        : isChristmasTheme
-                          ? 'border border-amber-200/10 bg-[#0e2229]/85 text-slate-100'
-                          : 'bg-slate-50 dark:bg-slate-950'
+                      isGutsTheme
+                        ? 'border border-purple-300/20 bg-[#120622]/90 text-slate-100'
+                        : isSosTheme
+                          ? 'border border-sky-300/15 bg-[#04101f]/85 text-slate-100'
+                          : isChristmasTheme
+                            ? 'border border-amber-200/10 bg-[#0e2229]/85 text-slate-100'
+                            : 'bg-slate-50 dark:bg-slate-950'
                     }`}
                   >
                     <MathChemRenderer content="Cân bằng: $\ce{2KMnO4 + 16HCl -> 2KCl + 2MnCl2 + 5Cl2 ^ + 8H2O}$" />
                   </div>
                   <div
                     className={`max-w-full overflow-x-auto rounded-xl p-3 text-xs sm:text-sm ${
-                      isSosTheme
-                        ? 'border border-sky-300/15 bg-[#04101f]/85 text-slate-100'
-                        : isChristmasTheme
-                          ? 'border border-amber-200/10 bg-[#0e2229]/85 text-slate-100'
-                          : 'bg-slate-50 dark:bg-slate-950'
+                      isGutsTheme
+                        ? 'border border-purple-300/20 bg-[#120622]/90 text-slate-100'
+                        : isSosTheme
+                          ? 'border border-sky-300/15 bg-[#04101f]/85 text-slate-100'
+                          : isChristmasTheme
+                            ? 'border border-amber-200/10 bg-[#0e2229]/85 text-slate-100'
+                            : 'bg-slate-50 dark:bg-slate-950'
                     }`}
                   >
                     <MathChemRenderer content="Nhiệt động học: $$\Delta G^\circ = \Delta H^\circ - T\Delta S^\circ = -RT\ln K$$" />
                   </div>
                   <p
                     className={`text-xs ${
-                      isSosTheme
-                        ? 'text-sky-200/75'
-                        : isChristmasTheme
-                          ? 'text-amber-100/75'
-                          : 'text-slate-500 dark:text-slate-400'
+                      isGutsTheme
+                        ? 'text-purple-200/75'
+                        : isSosTheme
+                          ? 'text-sky-200/75'
+                          : isChristmasTheme
+                            ? 'text-amber-100/75'
+                            : 'text-slate-500 dark:text-slate-400'
                     }`}
                   >
                     Hỗ trợ đầy đủ phương trình phản ứng, mũi tên thuận nghịch, đồng vị, cơ chế hữu cơ và
@@ -1034,6 +985,7 @@ export const HomePage: React.FC = () => {
           </div>
         </div>
       </section>
+      </div>
 
       {isSosTheme && (
         <div
@@ -1062,8 +1014,11 @@ export const HomePage: React.FC = () => {
       {user ? (
         <section className="space-y-3">
           <div className="flex items-center justify-between">
-            <h2 className="text-base font-extrabold text-slate-900 sm:text-lg dark:text-white">
-              Góc học nhanh
+            <h2 className="inline-flex items-center gap-2 text-base font-extrabold text-slate-900 sm:text-lg dark:text-white">
+              <span>Góc học nhanh</span>
+              {isGutsTheme && (
+                <GutsDoodleScribble className="h-4 w-16 text-purple-200/65 sm:w-20" />
+              )}
             </h2>
             <span className="text-xs text-slate-500 dark:text-slate-400">
               Lối tắt ôn thi dành riêng cho bạn
@@ -1074,9 +1029,12 @@ export const HomePage: React.FC = () => {
             {inProgressDraft && (
               <Link
                 to={`/quiz/${inProgressDraft.quizId}`}
-                className="group flex flex-col justify-between rounded-2xl border-2 border-indigo-400/80 bg-gradient-to-br from-indigo-50 via-white to-sky-50 p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md dark:border-indigo-700/80 dark:from-indigo-950/50 dark:via-slate-900 dark:to-slate-900"
+                className="group relative flex flex-col justify-between rounded-2xl border-2 border-indigo-400/80 bg-gradient-to-br from-indigo-50 via-white to-sky-50 p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md dark:border-indigo-700/80 dark:from-indigo-950/50 dark:via-slate-900 dark:to-slate-900"
               >
-                <div>
+                {isGutsTheme && (
+                  <GutsWashiTape className="absolute -top-2 right-3 h-4 w-12 rotate-6" />
+                )}
+                <div className="relative z-10">
                   <div className="mb-2 inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-extrabold text-white">
                     <PlayCircle className="h-3.5 w-3.5" /> Tiếp tục đề đang làm dở
                   </div>
@@ -1092,7 +1050,7 @@ export const HomePage: React.FC = () => {
                     {inProgressDraft.courseName ? ` • ${inProgressDraft.courseName}` : ''}
                   </p>
                 </div>
-                <span className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-indigo-600 group-hover:underline dark:text-indigo-400">
+                <span className="relative z-10 mt-3 inline-flex items-center gap-1 text-xs font-bold text-indigo-600 group-hover:underline dark:text-indigo-400">
                   Làm tiếp ngay <ArrowRight className="h-3.5 w-3.5" />
                 </span>
               </Link>
@@ -1100,9 +1058,18 @@ export const HomePage: React.FC = () => {
 
             <Link
               to="/dashboard"
-              className="group flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 transition hover:-translate-y-0.5 hover:border-rose-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
+              className="group relative flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 transition hover:-translate-y-0.5 hover:border-rose-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
             >
-              <div>
+              {isGutsTheme && (
+                <>
+                  <GutsWashiTape
+                    variant="checker"
+                    className="absolute -top-2 right-3 h-3.5 w-12 rotate-6 sm:w-14"
+                  />
+                  <GutsWashiTape className="absolute -bottom-2 left-3 h-3.5 w-12 -rotate-3" />
+                </>
+              )}
+              <div className="relative z-10">
                 <div className="mb-2.5 inline-flex rounded-xl bg-rose-50 p-2.5 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400">
                   <RotateCcw className="h-5 w-5" />
                 </div>
@@ -1111,16 +1078,19 @@ export const HomePage: React.FC = () => {
                   Mở Ngân hàng câu sai để luyện lại các câu bạn từng chọn nhầm.
                 </p>
               </div>
-              <span className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-rose-600 group-hover:underline dark:text-rose-400">
+              <span className="relative z-10 mt-3 inline-flex items-center gap-1 text-xs font-bold text-rose-600 group-hover:underline dark:text-rose-400">
                 Vào ôn ngay <ArrowRight className="h-3.5 w-3.5" />
               </span>
             </Link>
 
             <Link
               to="/courses"
-              className="group flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 transition hover:-translate-y-0.5 hover:border-amber-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
+              className="group relative flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 transition hover:-translate-y-0.5 hover:border-amber-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
             >
-              <div>
+              {isGutsTheme && (
+                <GutsSafetyPin className="absolute -bottom-2.5 right-3 h-4 w-10 rotate-12" />
+              )}
+              <div className="relative z-10">
                 <div className="mb-2.5 inline-flex rounded-xl bg-amber-50 p-2.5 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400">
                   <BookmarkCheck className="h-5 w-5" />
                 </div>
@@ -1129,16 +1099,19 @@ export const HomePage: React.FC = () => {
                   Tìm nhanh các bộ đề bạn đã đánh dấu và lọc theo mức độ, dạng đề.
                 </p>
               </div>
-              <span className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-amber-600 group-hover:underline dark:text-amber-400">
+              <span className="relative z-10 mt-3 inline-flex items-center gap-1 text-xs font-bold text-amber-600 group-hover:underline dark:text-amber-400">
                 Mở kho đề <ArrowRight className="h-3.5 w-3.5" />
               </span>
             </Link>
 
             <Link
               to="/omr"
-              className="group flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 transition hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
+              className="group relative flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 transition hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
             >
-              <div>
+              {isGutsTheme && (
+                <GutsSafetyPin className="absolute -top-2 right-3 h-4 w-10 -rotate-12" />
+              )}
+              <div className="relative z-10">
                 <div className="mb-2.5 inline-flex rounded-xl bg-emerald-50 p-2.5 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400">
                   <ScanLine className="h-5 w-5" />
                 </div>
@@ -1147,7 +1120,7 @@ export const HomePage: React.FC = () => {
                   Quét phiếu tô giấy 3 phần bằng camera điện thoại, chấm điểm tức thì.
                 </p>
               </div>
-              <span className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-emerald-600 group-hover:underline dark:text-emerald-400">
+              <span className="relative z-10 mt-3 inline-flex items-center gap-1 text-xs font-bold text-emerald-600 group-hover:underline dark:text-emerald-400">
                 Mở máy quét <ArrowRight className="h-3.5 w-3.5" />
               </span>
             </Link>
@@ -1155,9 +1128,12 @@ export const HomePage: React.FC = () => {
             {!inProgressDraft && (
               <Link
                 to="/create"
-                className="group flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 transition hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
+                className="group relative flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 transition hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
               >
-                <div>
+                {isGutsTheme && (
+                  <GutsWashiTape className="absolute -top-2 right-3 h-3.5 w-12 rotate-6" />
+                )}
+                <div className="relative z-10">
                   <div className="mb-2.5 inline-flex rounded-xl bg-indigo-50 p-2.5 text-indigo-600 dark:bg-indigo-950/50 dark:text-indigo-400">
                     <Wand2 className="h-5 w-5" />
                   </div>
@@ -1166,7 +1142,7 @@ export const HomePage: React.FC = () => {
                     Tạo đề bằng AI, dán đề thô miễn phí hoặc lấy câu từ đề có sẵn.
                   </p>
                 </div>
-                <span className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-indigo-600 group-hover:underline dark:text-indigo-400">
+                <span className="relative z-10 mt-3 inline-flex items-center gap-1 text-xs font-bold text-indigo-600 group-hover:underline dark:text-indigo-400">
                   Soạn đề ngay <ArrowRight className="h-3.5 w-3.5" />
                 </span>
               </Link>

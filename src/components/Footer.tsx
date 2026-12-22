@@ -4,6 +4,12 @@ import { ExternalLink } from 'lucide-react';
 import { useTheme } from '../lib/theme';
 import { InstallPwaButton } from './InstallPwaButton';
 import { DonateModal } from './DonateModal';
+import {
+  GutsChalkDoodles,
+  GutsSafetyPin,
+  GutsTornPaperEdge,
+  GutsWashiTape,
+} from './GutsDecor';
 
 const OTHER_PROJECTS = [
   { name: 'VirtualLab', url: 'https://iamjulies.github.io/virtuallab/' },
@@ -29,13 +35,16 @@ export const Footer: React.FC = () => {
   const [donateOpen, setDonateOpen] = useState(false);
   const { theme } = useTheme();
   const isChristmas = theme === 'christmas';
+  const isGuts = theme === 'guts';
 
   return (
     <footer
       className={
-        isChristmas
-          ? 'relative overflow-hidden border-t border-amber-300/25 text-slate-200 print:hidden'
-          : 'border-t border-slate-200/80 bg-white text-slate-600 print:hidden dark:border-slate-800/80 dark:bg-slate-950 dark:text-slate-400'
+        isGuts
+          ? 'guts-footer-stage relative overflow-hidden border-t-0 text-slate-200 print:hidden'
+          : isChristmas
+            ? 'relative overflow-hidden border-t border-amber-300/25 text-slate-200 print:hidden'
+            : 'border-t border-slate-200/80 bg-white text-slate-600 print:hidden dark:border-slate-800/80 dark:bg-slate-950 dark:text-slate-400'
       }
       style={
         isChristmas
@@ -186,9 +195,62 @@ export const Footer: React.FC = () => {
         </>
       )}
 
+      {isGuts && (
+        <>
+          {/* Đường giấy xé rách suốt mép trên Footer */}
+          <GutsTornPaperEdge
+            flip
+            className="absolute inset-x-0 top-0 z-10 h-5 w-full sm:h-7"
+          />
+
+          {/* Vết sơn tím-đỏ nhỏ giọt 2 bên góc trên */}
+          <img
+            src={`${import.meta.env.BASE_URL}themes/guts/guts-paint-drips.webp`}
+            alt=""
+            aria-hidden="true"
+            loading="lazy"
+            className="pointer-events-none absolute top-2 left-0 z-0 w-44 select-none opacity-90 sm:w-64 lg:w-80"
+          />
+          <img
+            src={`${import.meta.env.BASE_URL}themes/guts/guts-paint-drips.webp`}
+            alt=""
+            aria-hidden="true"
+            loading="lazy"
+            className="pointer-events-none absolute top-2 right-0 z-0 w-44 -scale-x-100 select-none opacity-90 sm:w-64 lg:w-80"
+          />
+
+          {/* Băng dính & kim băng dán trên mép xé */}
+          <GutsWashiTape className="absolute top-3 left-6 z-10 h-5 w-16 -rotate-6 sm:left-16 sm:w-20" />
+          <GutsWashiTape className="absolute top-3 right-8 z-10 hidden h-5 w-20 rotate-6 sm:block sm:right-20" />
+          <GutsSafetyPin className="absolute top-2.5 left-1/3 z-10 hidden h-5 w-12 rotate-12 md:block" />
+          <GutsSafetyPin className="absolute top-2.5 right-1/4 z-10 hidden h-5 w-12 -rotate-12 md:block" />
+
+          {/* Nét vẽ phấn mờ (sao/vòng tròn) ở cột giữa */}
+          <GutsChalkDoodles className="absolute top-14 left-1/2 z-0 hidden h-56 w-56 -translate-x-1/2 text-purple-200/30 md:block" />
+
+          {/* Cụm collage góc trái dưới Footer */}
+          <img
+            src={`${import.meta.env.BASE_URL}themes/guts/guts-footer-left.webp`}
+            alt=""
+            aria-hidden="true"
+            loading="lazy"
+            className="pointer-events-none absolute bottom-0 left-0 z-0 w-36 select-none opacity-35 drop-shadow-[0_10px_22px_rgba(0,0,0,0.65)] sm:w-52 sm:opacity-75 md:w-64 lg:w-72 lg:opacity-95"
+          />
+
+          {/* Cụm collage góc phải dưới Footer */}
+          <img
+            src={`${import.meta.env.BASE_URL}themes/guts/guts-footer-right.webp`}
+            alt=""
+            aria-hidden="true"
+            loading="lazy"
+            className="pointer-events-none absolute bottom-0 right-0 z-0 w-36 select-none opacity-35 drop-shadow-[0_10px_22px_rgba(0,0,0,0.65)] sm:w-52 sm:opacity-75 md:w-64 lg:w-72 lg:opacity-95"
+          />
+        </>
+      )}
+
       <div
         className={`relative z-10 mx-auto max-w-7xl px-4 sm:px-6 ${
-          isChristmas ? 'pb-12 pt-14 sm:pb-10 sm:pt-16' : 'py-10'
+          isChristmas || isGuts ? 'pb-12 pt-14 sm:pb-10 sm:pt-16' : 'py-10'
         }`}
       >
         <div className="grid gap-8 md:grid-cols-3">
@@ -211,7 +273,7 @@ export const Footer: React.FC = () => {
             </p>
             <p
               className={`text-xs leading-relaxed ${
-                isChristmas ? 'text-slate-200/90' : 'text-slate-500 dark:text-slate-400'
+                isChristmas || isGuts ? 'text-slate-200/90' : 'text-slate-500 dark:text-slate-400'
               }`}
             >
               Công cụ hỗ trợ sinh viên tự ôn luyện, tải tài liệu để AI biên soạn đề thi thử, hiển
@@ -356,7 +418,7 @@ export const Footer: React.FC = () => {
 
               <p
                 className={
-                  isChristmas ? 'text-slate-200/90' : 'text-slate-500 dark:text-slate-400'
+                  isChristmas || isGuts ? 'text-slate-200/90' : 'text-slate-500 dark:text-slate-400'
                 }
               >
                 Hỗ trợ khách làm bài thi thử và ôn tập miễn phí ngay mà không cần đăng nhập. Đăng
@@ -368,9 +430,11 @@ export const Footer: React.FC = () => {
 
         <div
           className={`mt-8 border-t pt-5 text-center text-xs ${
-            isChristmas
-              ? 'border-amber-200/20 text-slate-200/90'
-              : 'border-slate-200/80 text-slate-500 dark:border-slate-800/80 dark:text-slate-400'
+            isGuts
+              ? 'border-purple-300/20 text-purple-100/85'
+              : isChristmas
+                ? 'border-amber-200/20 text-slate-200/90'
+                : 'border-slate-200/80 text-slate-500 dark:border-slate-800/80 dark:text-slate-400'
           }`}
         >
           {theme === 'sour' && (
@@ -381,10 +445,8 @@ export const Footer: React.FC = () => {
             </p>
           )}
           {theme === 'guts' && (
-            <p className="guts-diary-note mb-1.5 text-[13px] text-rose-300/90">
-              {new Date().getMinutes() % 2 === 0
-                ? 'you only come out at night • cú đêm hệ GUTS'
-                : 'bad idea right? — đi ngủ khi chưa làm xong đề!'}
+            <p className="guts-diary-note mb-1.5 text-[13px] text-rose-300/95">
+              ♥ bad idea right? – đi ngủ khi chưa làm xong đề! ♥
             </p>
           )}
           {theme === 'girl_in_love' && (
