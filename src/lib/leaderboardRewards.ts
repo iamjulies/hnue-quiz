@@ -352,7 +352,9 @@ export function computeLeaderboardRewards(
 export async function fetchLeaderboardRewardsSnapshot(
   onUpdate?: (res: LeaderboardRewardsResult) => void,
 ): Promise<LeaderboardRewardsResult | null> {
-  const cached = getCached<LeaderboardRewardsResult>(REWARDS_CACHE_KEY);
+  const cached = getCached<LeaderboardRewardsResult>(REWARDS_CACHE_KEY, 5 * 60 * 1000, {
+    persist: true,
+  });
   if (cached?.data && onUpdate) {
     onUpdate(cached.data);
   }
@@ -411,13 +413,16 @@ export async function fetchLeaderboardRewardsSnapshot(
     (res) => {
       onUpdate?.(res);
     },
-    { ttlMs: 5 * 60 * 1000 },
+    { ttlMs: 5 * 60 * 1000, persist: true },
   );
 }
 
 export function useLeaderboardRewards(enabled = true): LeaderboardRewardsResult | null {
   const [rewards, setRewards] = useState<LeaderboardRewardsResult | null>(
-    () => getCached<LeaderboardRewardsResult>(REWARDS_CACHE_KEY)?.data ?? null,
+    () =>
+      getCached<LeaderboardRewardsResult>(REWARDS_CACHE_KEY, 5 * 60 * 1000, {
+        persist: true,
+      })?.data ?? null,
   );
 
   useEffect(() => {

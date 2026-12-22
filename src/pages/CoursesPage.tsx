@@ -89,9 +89,19 @@ export const CoursesPage: React.FC = () => {
   const quizzesCacheKey = `quizzes:courses:v2:${user?.id ?? 'guest'}`;
   const progressCacheKey = getUserQuizProgressCacheKey(user?.id);
 
-  const initialCoursesCache = getCached<Course[]>(COURSES_CACHE_KEY);
-  const initialCountsCache = getCached<CourseMaterialCountsMap>(COURSE_MATERIAL_COUNTS_CACHE_KEY);
-  const initialQuizzesCache = getCached<CoursesQuizzesCachePayload>(quizzesCacheKey);
+  const initialCoursesCache = getCached<Course[]>(COURSES_CACHE_KEY, 30 * 60 * 1000, {
+    persist: true,
+  });
+  const initialCountsCache = getCached<CourseMaterialCountsMap>(
+    COURSE_MATERIAL_COUNTS_CACHE_KEY,
+    10 * 60 * 1000,
+    { persist: true },
+  );
+  const initialQuizzesCache = getCached<CoursesQuizzesCachePayload>(
+    quizzesCacheKey,
+    5 * 60 * 1000,
+    { persist: true },
+  );
   const initialBookmarksCache = getCached<string[]>(getBookmarkCacheKey(user?.id));
   const initialProgressCache = getCached<Record<string, UserQuizProgress>>(progressCacheKey);
 
@@ -532,6 +542,8 @@ export const CoursesPage: React.FC = () => {
     if (!error) {
       setQuizzes((prev) => prev.filter((q) => q.id !== quizId));
       invalidateCache('quizzes:');
+      invalidateCache('courses:material-counts');
+      invalidateCache('omr:');
       invalidateCache('leaderboard:');
       invalidateCache('dashboard:');
     }

@@ -300,8 +300,12 @@ function buildCreatorLeaderboard(
 export const LeaderboardPage: React.FC = () => {
   const { user } = useAuth();
   const { canSeePresence, isUserOnline } = usePresence();
-  const initialCoursesCache = getCached<Course[]>(COURSES_CACHE_KEY);
-  const initialDataCache = getCached<LeaderboardPayload>(LEADERBOARD_CACHE_KEY);
+  const initialCoursesCache = getCached<Course[]>(COURSES_CACHE_KEY, 30 * 60 * 1000, {
+    persist: true,
+  });
+  const initialDataCache = getCached<LeaderboardPayload>(LEADERBOARD_CACHE_KEY, 3 * 60 * 1000, {
+    persist: true,
+  });
 
   const [searchParams, setSearchParams] = useSearchParams();
   const [tab, setTab] = useState<'global' | 'course' | 'creators' | 'donations'>(() =>

@@ -230,7 +230,7 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
   const [loadingMessages, setLoadingMessages] = useState(false);
 
   const [courses, setCourses] = useState<Course[]>(() => {
-    const cached = getCached<Course[]>(COURSES_CACHE_KEY);
+    const cached = getCached<Course[]>(COURSES_CACHE_KEY, 30 * 60 * 1000, { persist: true });
     return cached ? filterVisibleCourses(cached.data) : [];
   });
   const [quizMetaMap, setQuizMetaMap] = useState<Record<string, QuizMiniMeta>>({});
@@ -600,7 +600,9 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
     }
     if (wasRealtimeSuspendedRef.current) {
       wasRealtimeSuspendedRef.current = false;
-      void fetchAllMessages({ silent: true });
+      if (openRef.current) {
+        void fetchAllMessages({ silent: true });
+      }
     }
     let active = true;
     const handleMessageEvent = (payload: {
@@ -743,7 +745,7 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
       (raw) => {
         if (active) setCourses(filterVisibleCourses(raw));
       },
-      { isActive: () => active },
+      { ttlMs: 30 * 60 * 1000, persist: true, isActive: () => active },
     );
 
     setLoadingFriends(true);

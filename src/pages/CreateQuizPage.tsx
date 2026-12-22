@@ -2127,6 +2127,8 @@ export const CreateQuizPage: React.FC = () => {
       }
 
       invalidateCache('quizzes:');
+      invalidateCache('courses:material-counts');
+      invalidateCache('omr:');
       invalidateCache('leaderboard:');
       invalidateCache('dashboard:');
 

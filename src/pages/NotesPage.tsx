@@ -176,8 +176,12 @@ export const NotesPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const targetNoteId = paramNoteId || searchParams.get('note');
 
-  const initialCoursesCache = getCached<Course[]>(COURSES_CACHE_KEY);
-  const initialNotesCache = getCached<StudyNote[]>(NOTES_CACHE_KEY);
+  const initialCoursesCache = getCached<Course[]>(COURSES_CACHE_KEY, 30 * 60 * 1000, {
+    persist: true,
+  });
+  const initialNotesCache = getCached<StudyNote[]>(NOTES_CACHE_KEY, 5 * 60 * 1000, {
+    persist: true,
+  });
 
   const [allCourses, setAllCourses] = useState<Course[]>(() => initialCoursesCache?.data ?? []);
   const [notes, setNotes] = useState<StudyNote[]>(() => initialNotesCache?.data ?? []);
@@ -1289,6 +1293,7 @@ export const NotesPage: React.FC = () => {
         setNotes((prev) => prev.map((n) => (n.id === updated.id ? updated : n)));
         setActiveNote(updated);
         invalidateCache('notes:');
+        invalidateCache('courses:material-counts');
         setComposing(false);
         setEditingNoteAuthorId(null);
         setAdminEditNote('');

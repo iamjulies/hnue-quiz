@@ -100,9 +100,17 @@ export const HomePage: React.FC = () => {
       ? 'cozy winter nights • chúc bạn mùa thi thật ấm áp & rực rỡ'
       : 'noel ’26 • ôn thật chắc tay để đón Giáng Sinh trọn vẹn';
   const progressCacheKey = getUserQuizProgressCacheKey(user?.id);
-  const initialCoursesCache = getCached<Course[]>(COURSES_CACHE_KEY);
-  const initialCountsCache = getCached<CourseMaterialCountsMap>(COURSE_MATERIAL_COUNTS_CACHE_KEY);
-  const initialQuizzesCache = getCached<QuizCardItem[]>(HOME_QUIZZES_CACHE_KEY);
+  const initialCoursesCache = getCached<Course[]>(COURSES_CACHE_KEY, 30 * 60 * 1000, {
+    persist: true,
+  });
+  const initialCountsCache = getCached<CourseMaterialCountsMap>(
+    COURSE_MATERIAL_COUNTS_CACHE_KEY,
+    10 * 60 * 1000,
+    { persist: true },
+  );
+  const initialQuizzesCache = getCached<QuizCardItem[]>(HOME_QUIZZES_CACHE_KEY, 5 * 60 * 1000, {
+    persist: true,
+  });
   const initialBookmarkCache = getCached<string[]>(getBookmarkCacheKey(user?.id));
   const initialProgressCache = getCached<Record<string, UserQuizProgress>>(progressCacheKey);
 
