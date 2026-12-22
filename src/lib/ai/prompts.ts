@@ -506,6 +506,30 @@ function buildPurposePromptSection(purpose?: QuizPurpose): string[] {
   ];
 }
 
+export function buildTopicDirectiveSection(
+  topic: string,
+  task: 'quiz' | 'study_note' = 'quiz',
+): string[] {
+  const clean = topic.trim();
+  if (!clean) return [];
+
+  if (task === 'study_note') {
+    return [
+      `CHỈ THỊ TRỌNG TÂM CỦA TÁC GIẢ (ƯU TIÊN SỐ 1 — TÔN TRỌNG TUYỆT ĐỐI): "${clean}".`,
+      '- Toàn bộ bản tóm tắt phải xoay quanh trực tiếp chủ đề/phạm vi trên (chiếm 90%–99% dung lượng), phản ánh đúng tinh thần và yêu cầu riêng của tác giả thay vì dàn trải chung chung.',
+      '- Nếu tác giả chỉ định rõ chỉ tập trung lý thuyết/khái niệm hoặc chỉ tập trung công thức/bài tập/dạng toán, hãy bám sát 99% theo đúng định hướng đó.',
+    ];
+  }
+
+  return [
+    `CHỈ THỊ TRỌNG TÂM CỦA TÁC GIẢ CHO TOÀN BỘ ĐỀ (ƯU TIÊN SỐ 1 — GHI ĐÈ MỌI TỶ LỆ MẶC ĐỊNH NẾU XUNG ĐỘT): "${clean}".`,
+    '- Hãy xem dòng chỉ thị trên là kim chỉ nam thể hiện ý đồ riêng của người ra đề và tôn trọng tính chủ thể đặc sắc đó một cách linh hoạt, không rập khuôn cứng nhắc theo khuôn mẫu chung:',
+    '  1) Về phạm vi kiến thức/chương/mục: Nếu tác giả nêu rõ chương, phần, hoặc mảng kiến thức cụ thể, tối thiểu 90%–95% số câu hỏi trong đề PHẢI tập trung xoáy sâu vào đúng phạm vi đó (chỉ mượn kiến thức nền ngoài phạm vi khi thật sự cần làm cầu nối logic).',
+    '  2) Về thiên hướng Lý thuyết vs. Bài tập/Tính toán: Nếu chỉ thị nhấn mạnh chỉ tập trung lý thuyết/bản chất/khái niệm -> ~99% số câu phải là lý thuyết, phân tích bản chất (không tự ý chèn bài tập tính toán dài dòng; nếu có con số thì chỉ dùng để minh họa khái niệm lý thuyết). Ngược lại, nếu chỉ thị nhấn mạnh chỉ tập trung bài tập/tính toán/áp dụng thực tế -> ~99% số câu phải là bài tập vận dụng, tính toán, xử lý tình huống (rất ít hoặc gần như không có câu hỏi định nghĩa suông).',
+    '  3) Về sắc thái/yêu cầu đặc thù khác (ví dụ: bẫy hay nhầm, so sánh đối chiếu, gắn thực tiễn sư phạm/nghề nghiệp...): Bám sát tinh thần đó xuyên suốt toàn đề để tạo ra bộ đề đúng \'chất\' mà tác giả mong muốn.',
+  ];
+}
+
 export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
   const hasSourceMaterial =
     Boolean(params.textContent?.trim()) ||
@@ -707,7 +731,7 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
       ? `Bối cảnh đào tạo: Biên soạn theo chương trình và chuẩn đánh giá học phần "${courseLabel}" của ${courseSchool} (không áp đặt quy chuẩn riêng của ĐHSP Hà Nội).`
       : '',
     leadPromptLine,
-    params.topic ? `Chủ đề trọng tâm: ${params.topic}.` : '',
+    ...buildTopicDirectiveSection(params.topic || '', 'quiz'),
     params.batchInstruction ? `PHẠM VI LƯỢT SINH ĐỀ NÀY: ${params.batchInstruction}` : '',
     buildDifficultyPromptLine(params.difficulty, effectiveCount, params.customDifficultyRatios),
     ...buildPurposePromptSection(params.purpose),

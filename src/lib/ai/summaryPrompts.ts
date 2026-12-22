@@ -1,4 +1,5 @@
 import type { QuizLanguage } from '../../types/database';
+import { buildTopicDirectiveSection } from './prompts';
 import {
   detectPromptProfile,
   isStatisticsCourseContext,
@@ -100,7 +101,7 @@ export function buildStudyNoteInstruction(params: GenerateStudyNoteParams): stri
   const lines = [
     `Bạn là giảng viên đại học giàu kinh nghiệm, chuyên sâu về học phần: ${courseLabel}.`,
     'Hãy biên soạn bản TÓM TẮT LÝ THUYẾT & CÔNG THỨC TRỌNG TÂM cô đọng, chuẩn sư phạm đại học, tối ưu để sinh viên ôn thi trắc nghiệm nhanh và chính xác.',
-    params.topic ? `Chủ đề / Chương trọng tâm: ${params.topic}.` : '',
+    ...buildTopicDirectiveSection(params.topic || '', 'study_note'),
     hasSourceMaterial
       ? 'BÁM SÁT TÀI LIỆU (BẮT BUỘC): Tổng hợp trung thực và đầy đủ từ tệp đính kèm/nội dung được cung cấp; ưu tiên kiến thức cốt lõi, định nghĩa, định lý, công thức, phản ứng, bảng số liệu bài tập và lập luận trong tài liệu (tránh sa đà trích dẫn cỡ mẫu khảo sát minh họa vụn vặt).'
       : '',
