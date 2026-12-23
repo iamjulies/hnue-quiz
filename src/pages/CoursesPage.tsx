@@ -20,7 +20,7 @@ import { DEFAULT_ADMIN_EDIT_NOTE, isAdminEmail, sendAdminEditNotification } from
 import { CustomSelect } from '../components/CustomSelect';
 import { SearchableCombobox } from '../components/SearchableCombobox';
 import { useAuth } from '../lib/auth';
-import { getCached, invalidateCache, loadSWR } from '../lib/cache';
+import { getCached, invalidateCache, loadSWR, setCached } from '../lib/cache';
 import { applyQuizHypeState, canQuizBeHyped, toggleQuizAuthorHype } from '../lib/quizHype';
 import {
   BOOKMARKS_CHANGED_EVENT,
@@ -611,14 +611,33 @@ export const CoursesPage: React.FC = () => {
     if (!error && data) {
       const created = data as Course;
       setAllCourses((prev) => [...prev, created]);
-      invalidateCache('courses:');
       setSelectedCategory('Tất cả');
       setSelectedCourseId(created.id);
       setShowAddCourse(false);
       setNewCourseCode('');
       setNewCourseName('');
       setNewCourseDesc('');
+      invalidateCache(COURSES_CACHE_KEY);
+      invalidateCache('courses:');
+      try {
+        const freshCourses = await fetchAllCourses({ bypassCache: true });
+        setAllCourses(freshCourses);
+        setCached(COURSES_CACHE_KEY, freshCourses, { persist: true });
+      } catch {
+        // Ignore direct refresh failure; state already updated optimistically
+      }
     } else if (error) {
+      if (error.code === '23505') {
+        invalidateCache(COURSES_CACHE_KEY);
+        invalidateCache('courses:');
+        try {
+          const freshCourses = await fetchAllCourses({ bypassCache: true });
+          setAllCourses(freshCourses);
+          setCached(COURSES_CACHE_KEY, freshCourses, { persist: true });
+        } catch {
+          // Ignore direct refresh failure
+        }
+      }
       setCourseError(
         error.code === '23505'
           ? `Mã học phần "${codeClean}" đã tồn tại trong hệ thống.`
@@ -691,7 +710,25 @@ export const CoursesPage: React.FC = () => {
       invalidateCache('courses:');
       invalidateCache('quizzes:');
       setEditingCourse(null);
+      try {
+        const freshCourses = await fetchAllCourses({ bypassCache: true });
+        setAllCourses(freshCourses);
+        setCached(COURSES_CACHE_KEY, freshCourses, { persist: true });
+      } catch {
+        // Ignore direct refresh failure
+      }
     } else if (error) {
+      if (error.code === '23505') {
+        invalidateCache(COURSES_CACHE_KEY);
+        invalidateCache('courses:');
+        try {
+          const freshCourses = await fetchAllCourses({ bypassCache: true });
+          setAllCourses(freshCourses);
+          setCached(COURSES_CACHE_KEY, freshCourses, { persist: true });
+        } catch {
+          // Ignore direct refresh failure
+        }
+      }
       setEditCourseError(
         error.code === '23505'
           ? `Mã học phần "${codeClean}" đã tồn tại trong hệ thống.`
@@ -734,6 +771,13 @@ export const CoursesPage: React.FC = () => {
       invalidateCache('quizzes:');
       invalidateCache('notes:');
       setDeletingCourse(null);
+      try {
+        const freshCourses = await fetchAllCourses({ bypassCache: true });
+        setAllCourses(freshCourses);
+        setCached(COURSES_CACHE_KEY, freshCourses, { persist: true });
+      } catch {
+        // Ignore direct refresh failure
+      }
     } catch (err) {
       setDeleteCourseError(
         err instanceof Error

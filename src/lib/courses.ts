@@ -1,4 +1,4 @@
-import { queryPublicWithFallback } from './supabase';
+import { queryPublicWithFallback, supabase } from './supabase';
 import type { Course } from '../types/database';
 
 export const COURSES_CACHE_KEY = 'courses:all';
@@ -40,14 +40,17 @@ export interface CourseMaterialCount {
 export type CourseMaterialCountsMap = Record<string, CourseMaterialCount>;
 
 /** Fetch all courses ordered by official flag then code. */
-export async function fetchAllCourses(): Promise<Course[]> {
-  const { data, error } = await queryPublicWithFallback((client) =>
+export async function fetchAllCourses(options?: { bypassCache?: boolean }): Promise<Course[]> {
+  const runQuery = (client: typeof supabase) =>
     client
       .from('courses')
       .select('id, code, name, category, description, icon, color, is_official, school, created_by, created_at')
       .order('is_official', { ascending: false })
-      .order('code'),
-  );
+      .order('code');
+
+  const { data, error } = options?.bypassCache
+    ? await runQuery(supabase)
+    : await queryPublicWithFallback(runQuery);
   if (error) throw error;
   return (data as Course[]) ?? [];
 }
