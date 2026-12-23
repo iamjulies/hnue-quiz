@@ -29,6 +29,10 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
     date: '24/12/2026',
     entries: [
       {
+        tag: 'Nâng cấp',
+        text: 'Chuyển đổi domain chính thức sang hnue-quiz.iamjulies.id.vn kèm chuyển hướng 301 tự động từ các đường dẫn cũ.',
+      },
+      {
         tag: 'Tính năng mới',
         text: 'Thêm nút "Chọn đề ngẫu nhiên" tại Kho đề thi (ưu tiên bốc trong nhóm đề chưa từng làm theo bộ lọc hiện tại).',
       },

@@ -847,7 +847,7 @@ export const QuizWrappedModal: React.FC<QuizWrappedModalProps> = ({
                           isGold ? 'text-[#fffdf9]/70' : 'text-[#171219]/70'
                         }`}
                       >
-                        hnue-quiz.pages.dev
+                        hnue-quiz.iamjulies.id.vn
                       </span>
                       <div className="flex items-center gap-1.5">
                         <svg

@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 
-export const SITE_ORIGIN = 'https://hnue-quiz.pages.dev';
+export const SITE_ORIGIN = 'https://hnue-quiz.iamjulies.id.vn';
 export const DEFAULT_PAGE_TITLE = 'HNUE Quiz — Ôn Thi Trắc Nghiệm Trực Tuyến (ĐHSP Hà Nội)';
 export const DEFAULT_PAGE_DESCRIPTION =
   'Nền tảng ôn thi trắc nghiệm online miễn phí dành cho sinh viên ĐHSP Hà Nội. Tạo đề AI từ tài liệu, hiển thị công thức Toán/Hóa LaTeX, xuất đề PDF chuẩn A4 và chấm phiếu OMR.';
