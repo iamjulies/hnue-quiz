@@ -33,6 +33,7 @@ import {
   type PresetMessageItem,
 } from '../lib/presetMessages';
 import type { NotificationItem } from '../types/database';
+import { openDirectChatWithUser } from './FloatingFriendChat';
 import { formatPresenceLabel, usePresence } from '../lib/presence';
 import { UserAvatar } from './UserAvatar';
 
@@ -476,6 +477,15 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
         navigate(`/quiz/${item.quiz_id || item.metadata?.target_id}`);
         return;
       }
+    }
+
+    if (item.type === 'friend_ping' && item.actor_id) {
+      openDirectChatWithUser({
+        id: item.actor_id,
+        full_name: item.actor?.full_name ?? null,
+        avatar_url: item.actor?.avatar_url ?? null,
+      });
+      return;
     }
 
     if (item.type === 'new_follower' && item.actor_id) {

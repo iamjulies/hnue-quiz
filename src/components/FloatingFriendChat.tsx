@@ -254,6 +254,7 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
   // Realtime typing indicator states (zero DB writes)
   const [typingByFriend, setTypingByFriend] = useState<Record<string, boolean>>({});
   const typingTimersRef = useRef<Record<string, number>>({});
+  const lastMessagesFetchAtRef = useRef<number>(0);
   const lastTypingEmitRef = useRef<{ targetId: string; ts: number; isTyping: boolean }>({
     targetId: '',
     ts: 0,
@@ -426,6 +427,7 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
         .limit(120);
 
       if (!error && data) {
+        lastMessagesFetchAtRef.current = Date.now();
         const rows = (data as FriendMessage[]).slice().reverse();
         setMessages(rows);
         const quizIds = rows.map((r) => r.quiz_id).filter((id): id is string => Boolean(id));
@@ -968,11 +970,31 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
       setMobileView('chat');
       setSendError('');
       setOpen(true);
+      void fetchAllMessages({ silent: true });
     };
 
     window.addEventListener(OPEN_DIRECT_CHAT_EVENT, handler);
     return () => window.removeEventListener(OPEN_DIRECT_CHAT_EVENT, handler);
-  }, [user?.id]);
+  }, [fetchAllMessages, user?.id]);
+
+  // Sync latest messages when opening the chat bubble or when notifications sync
+  useEffect(() => {
+    if (!open || !user?.id || shouldHide) return;
+    if (Date.now() - lastMessagesFetchAtRef.current > 6000) {
+      void fetchAllMessages({ silent: true });
+    }
+  }, [fetchAllMessages, open, shouldHide, user?.id]);
+
+  useEffect(() => {
+    if (!user?.id || shouldHide) return;
+    const onNotifSynced = () => {
+      if (Date.now() - lastMessagesFetchAtRef.current > 5000) {
+        void fetchAllMessages({ silent: true });
+      }
+    };
+    window.addEventListener(NOTIFICATIONS_SYNCED_EVENT, onNotifSynced);
+    return () => window.removeEventListener(NOTIFICATIONS_SYNCED_EVENT, onNotifSynced);
+  }, [fetchAllMessages, shouldHide, user?.id]);
 
   // Open direct chat when launched from a push notification URL (?openChatWith=<sender_id>)
   useEffect(() => {
