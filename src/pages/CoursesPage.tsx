@@ -805,7 +805,7 @@ export const CoursesPage: React.FC = () => {
                 ? `${selectedCourse.code} — ${selectedCourse.name}`
                 : 'Kho Đề Thi & Học Phần'}
             </h1>
-            {selectedCourseCounts && (
+            {selectedCourseCounts ? (
               <span
                 className={`rounded-full px-2.5 py-0.5 text-xs ${
                   selectedCourseCounts.quizzesCount + selectedCourseCounts.notesCount > 0
@@ -817,7 +817,13 @@ export const CoursesPage: React.FC = () => {
                   ? `${selectedCourseCounts.quizzesCount} đề • ${selectedCourseCounts.notesCount} lý thuyết`
                   : 'Chưa có tài liệu'}
               </span>
-            )}
+            ) : !loading && quizzes.length > 0 ? (
+              <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+                {filteredQuizzes.length !== quizzes.length
+                  ? `${filteredQuizzes.length}/${quizzes.length} bộ đề`
+                  : `${quizzes.length} bộ đề`}
+              </span>
+            ) : null}
           </div>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             {selectedCourse
@@ -1384,6 +1390,15 @@ export const CoursesPage: React.FC = () => {
         )}
       </div>
 
+      {/* Tuyển tập / Thư mục bộ đề */}
+      <QuizCollectionsSection
+        courses={allCourses}
+        selectedCourseId={selectedCourseId !== 'all' ? selectedCourseId : null}
+        bestScoreByQuiz={Object.fromEntries(
+          Object.entries(progressByQuiz).map(([k, v]) => [k, v.bestScore]),
+        )}
+      />
+
       {/* Quiz Grid */}
       {loading ? (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -1438,15 +1453,6 @@ export const CoursesPage: React.FC = () => {
           ))}
         </div>
       )}
-
-      {/* Tuyển tập / Thư mục bộ đề */}
-      <QuizCollectionsSection
-        courses={allCourses}
-        selectedCourseId={selectedCourseId !== 'all' ? selectedCourseId : null}
-        bestScoreByQuiz={Object.fromEntries(
-          Object.entries(progressByQuiz).map(([k, v]) => [k, v.bestScore]),
-        )}
-      />
 
       {/* Collapsible Course Directory below the quiz grid */}
       {selectedCourseId === 'all' && filteredCourseCards.length > 0 && (

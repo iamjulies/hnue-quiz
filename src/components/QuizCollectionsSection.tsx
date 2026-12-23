@@ -5,6 +5,7 @@ import {
   ArrowUp,
   Award,
   CheckCircle2,
+  ChevronDown,
   ChevronRight,
   Clock,
   FolderKanban,
@@ -69,6 +70,7 @@ export function QuizCollectionsSection({
   );
   const [myCollections, setMyCollections] = useState<QuizCollection[]>([]);
   const [loading, setLoading] = useState(!preloadedCollections);
+  const [collapsed, setCollapsed] = useState(false);
   const [activeCollection, setActiveCollection] = useState<QuizCollection | null>(null);
 
   // Editor modal state
@@ -352,19 +354,34 @@ export function QuizCollectionsSection({
           </div>
         </div>
 
-        {allowManage && user && (
-          <button
-            type="button"
-            onClick={() => openEditor(null)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100 dark:border-indigo-800/70 dark:bg-indigo-950/60 dark:text-indigo-200 dark:hover:bg-indigo-900/60"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            Tạo tuyển tập
-          </button>
-        )}
+        <div className="flex items-center gap-2">
+          {allowManage && user && (
+            <button
+              type="button"
+              onClick={() => openEditor(null)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100 dark:border-indigo-800/70 dark:bg-indigo-950/60 dark:text-indigo-200 dark:hover:bg-indigo-900/60"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Tạo tuyển tập
+            </button>
+          )}
+          {mergedCollections.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setCollapsed((v) => !v)}
+              aria-expanded={!collapsed}
+              className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              {collapsed ? 'Mở rộng' : 'Thu gọn'}
+              <ChevronDown
+                className={`h-3.5 w-3.5 transition-transform ${collapsed ? '' : 'rotate-180'}`}
+              />
+            </button>
+          )}
+        </div>
       </div>
 
-      {mergedCollections.length === 0 ? (
+      {collapsed ? null : mergedCollections.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 px-4 py-5 text-center text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900/40 dark:text-slate-400">
           Chưa có tuyển tập nào cho bộ lọc hiện tại.
           {user && allowManage && ' Bạn có thể bấm "+ Tạo tuyển tập" để gom các đề của mình thành series!'}
