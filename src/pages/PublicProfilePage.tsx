@@ -28,6 +28,7 @@ import { FollowListModal } from '../components/FollowListModal';
 import { UserAvatar } from '../components/UserAvatar';
 import { openDirectChatWithUser } from '../components/FloatingFriendChat';
 import { SocialLinksBar } from '../components/SocialLinksBar';
+import { QuizCollectionsSection } from '../components/QuizCollectionsSection';
 import { useLeaderboardRewards } from '../lib/leaderboardRewards';
 import { EquippedBadgePill } from '../components/EquippedBadgePill';
 import { CourseArtwork } from '../components/CourseArtwork';
@@ -595,34 +596,41 @@ export const PublicProfilePage: React.FC = () => {
           </div>
         )
       ) : tab === 'quizzes' ? (
-        quizzes.length === 0 ? (
-          <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900">
-            {displayName} chưa chia sẻ bộ đề công khai nào.
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {quizzes.map((quiz) => {
-              const isFeatured = Boolean(quiz.is_author_featured && !quiz.is_archived);
-              return (
-              <div
-                key={quiz.id}
-                className={`flex min-w-0 flex-col justify-between rounded-2xl border bg-white p-5 transition hover:shadow-md dark:bg-slate-900 ${
-                  isFeatured
-                    ? 'border-orange-300/90 ring-1 ring-orange-200/70 dark:border-orange-700/70 dark:ring-orange-900/40 love:border-pink-400 love:ring-pink-200/70'
-                    : 'border-slate-200 dark:border-slate-800'
-                }`}
-              >
-                <div>
-                  <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                    <span
-                      className={`rounded-lg px-2.5 py-0.5 text-[11px] font-semibold ${
-                        getCourseColor(quiz.course?.code, quiz.course?.category).badge
-                      }`}
-                    >
-                      {quiz.course?.name || 'Học phần chung'}
-                    </span>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {isFeatured && (
+        <div className="space-y-6">
+          <QuizCollectionsSection
+            profileAuthorId={profile.id}
+            allowManage={false}
+            compact
+            title="Tuyển tập bộ đề công khai"
+          />
+          {quizzes.length === 0 ? (
+            <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900">
+              {displayName} chưa chia sẻ bộ đề công khai nào.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              {quizzes.map((quiz) => {
+                const isFeatured = Boolean(quiz.is_author_featured && !quiz.is_archived);
+                return (
+                <div
+                  key={quiz.id}
+                  className={`flex min-w-0 flex-col justify-between rounded-2xl border bg-white p-5 transition hover:shadow-md dark:bg-slate-900 ${
+                    isFeatured
+                      ? 'border-orange-300/90 ring-1 ring-orange-200/70 dark:border-orange-700/70 dark:ring-orange-900/40 love:border-pink-400 love:ring-pink-200/70'
+                      : 'border-slate-200 dark:border-slate-800'
+                  }`}
+                >
+                  <div>
+                    <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                      <span
+                        className={`rounded-lg px-2.5 py-0.5 text-[11px] font-semibold ${
+                          getCourseColor(quiz.course?.code, quiz.course?.category).badge
+                        }`}
+                      >
+                        {quiz.course?.name || 'Học phần chung'}
+                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {isFeatured && (
                         <span className="inline-flex items-center gap-0.5 rounded-lg border border-orange-300/80 bg-gradient-to-r from-amber-50 to-orange-50 px-2 py-0.5 text-[11px] font-bold text-orange-700 dark:border-orange-700/70 dark:from-amber-950/60 dark:to-orange-950/60 dark:text-orange-300 love:border-pink-300 love:from-pink-50 love:to-amber-50 love:text-pink-700">
                           🔥 Tâm đắc
                         </span>
@@ -674,8 +682,9 @@ export const PublicProfilePage: React.FC = () => {
               </div>
               );
             })}
-          </div>
-        )
+            </div>
+          )}
+        </div>
       ) : notes.length === 0 ? (
         <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900">
           {displayName} chưa đóng góp bài tóm tắt lý thuyết nào.

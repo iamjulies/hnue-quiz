@@ -118,6 +118,31 @@ export interface Quiz {
   open_reports_count?: number;
 }
 
+export type CollectionVisibility = 'public' | 'private';
+
+export interface QuizCollectionItem {
+  collection_id: string;
+  quiz_id: string;
+  sort_order: number;
+  added_at: string;
+  quiz?: Quiz | null;
+}
+
+export interface QuizCollection {
+  id: string;
+  title: string;
+  description: string;
+  course_id: string | null;
+  author_id: string;
+  visibility: CollectionVisibility;
+  is_official: boolean;
+  created_at: string;
+  updated_at: string;
+  course?: Course | null;
+  author?: Profile | null;
+  items?: QuizCollectionItem[];
+}
+
 export interface Question {
   id: string;
   quiz_id: string;

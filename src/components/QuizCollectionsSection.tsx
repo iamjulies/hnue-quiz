@@ -1,0 +1,896 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import {
+  ArrowDown,
+  ArrowUp,
+  Award,
+  CheckCircle2,
+  ChevronRight,
+  Clock,
+  FolderKanban,
+  Globe,
+  Loader2,
+  Lock,
+  Pencil,
+  Play,
+  Plus,
+  Search,
+  Sparkles,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { useAuth } from '../lib/auth';
+import { isAdminEmail } from '../lib/admin';
+import { loadSWR } from '../lib/cache';
+import {
+  deleteQuizCollection,
+  fetchMyQuizzesForCollection,
+  fetchPublicCollections,
+  fetchUserCollections,
+  getUserCollectionsCacheKey,
+  PUBLIC_COLLECTIONS_CACHE_KEY,
+  PUBLIC_COLLECTIONS_CACHE_TTL_MS,
+  saveQuizCollection,
+  searchPublicQuizzesForCollection,
+} from '../lib/quizCollections';
+import type { CollectionVisibility, Course, Quiz, QuizCollection } from '../types/database';
+
+interface QuizCollectionsSectionProps {
+  courses?: Course[];
+  selectedCourseId?: string | null;
+  bestScoreByQuiz?: Record<string, number>;
+  /** When set, shows only public collections authored by this user (e.g. PublicProfilePage). */
+  profileAuthorId?: string;
+  /** Optional custom collections passed directly (skips internal fetch if provided). */
+  preloadedCollections?: QuizCollection[];
+  /** Compact mode for Dashboard / Profile embeds. */
+  compact?: boolean;
+  /** Allow creating/editing collections from this section. */
+  allowManage?: boolean;
+  title?: string;
+}
+
+export function QuizCollectionsSection({
+  courses = [],
+  selectedCourseId = null,
+  bestScoreByQuiz = {},
+  profileAuthorId,
+  preloadedCollections,
+  compact = false,
+  allowManage = true,
+  title = 'Tuyển tập bộ đề',
+}: QuizCollectionsSectionProps) {
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const isAdmin = isAdminEmail(user?.email);
+
+  const [publicCollections, setPublicCollections] = useState<QuizCollection[]>(
+    preloadedCollections ?? [],
+  );
+  const [myCollections, setMyCollections] = useState<QuizCollection[]>([]);
+  const [loading, setLoading] = useState(!preloadedCollections);
+  const [activeCollection, setActiveCollection] = useState<QuizCollection | null>(null);
+
+  // Editor modal state
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [editingCollection, setEditingCollection] = useState<QuizCollection | null>(null);
+  const [formTitle, setFormTitle] = useState('');
+  const [formDesc, setFormDesc] = useState('');
+  const [formCourseId, setFormCourseId] = useState<string>('');
+  const [formVisibility, setFormVisibility] = useState<CollectionVisibility>('public');
+  const [formIsOfficial, setFormIsOfficial] = useState(false);
+  const [selectedQuizzes, setSelectedQuizzes] = useState<Quiz[]>([]);
+  const [myQuizPool, setMyQuizPool] = useState<Quiz[]>([]);
+  const [adminPublicPool, setAdminPublicPool] = useState<Quiz[]>([]);
+  const [quizSearch, setQuizSearch] = useState('');
+  const [loadingQuizzes, setLoadingQuizzes] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (preloadedCollections) {
+      setPublicCollections(preloadedCollections);
+      setLoading(false);
+      return;
+    }
+
+    let active = true;
+    if (profileAuthorId) {
+      loadSWR(
+        `collections:author:${profileAuthorId}`,
+        () => fetchPublicCollections().then((all) => all.filter((c) => c.author_id === profileAuthorId)),
+        (data) => {
+          if (active) setPublicCollections(data);
+        },
+        {
+          ttlMs: PUBLIC_COLLECTIONS_CACHE_TTL_MS,
+          persist: true,
+          isActive: () => active,
+          onLoading: (v) => {
+            if (active) setLoading(v);
+          },
+        },
+      );
+      return () => {
+        active = false;
+      };
+    }
+
+    loadSWR(
+      PUBLIC_COLLECTIONS_CACHE_KEY,
+      () => fetchPublicCollections(),
+      (data) => {
+        if (active) setPublicCollections(data);
+      },
+      {
+        ttlMs: PUBLIC_COLLECTIONS_CACHE_TTL_MS,
+        persist: true,
+        isActive: () => active,
+        onLoading: (v) => {
+          if (active) setLoading(v);
+        },
+      },
+    );
+
+    if (user?.id) {
+      loadSWR(
+        getUserCollectionsCacheKey(user.id),
+        () => fetchUserCollections(user.id),
+        (data) => {
+          if (active) setMyCollections(data);
+        },
+        {
+          ttlMs: 2 * 60 * 1000,
+          persist: true,
+          isActive: () => active,
+        },
+      );
+    } else {
+      setMyCollections([]);
+    }
+
+    return () => {
+      active = false;
+    };
+  }, [preloadedCollections, profileAuthorId, user?.id]);
+
+  // Merge public + user's private collections without duplicates
+  const mergedCollections = useMemo(() => {
+    const map = new Map<string, QuizCollection>();
+    for (const c of publicCollections) map.set(c.id, c);
+    if (!profileAuthorId) {
+      for (const c of myCollections) map.set(c.id, c);
+    }
+    const list = Array.from(map.values()).sort((a, b) => {
+      if (a.is_official !== b.is_official) return a.is_official ? -1 : 1;
+      return new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime();
+    });
+
+    if (selectedCourseId) {
+      return list.filter((c) => c.course_id === selectedCourseId);
+    }
+    return list;
+  }, [publicCollections, myCollections, profileAuthorId, selectedCourseId]);
+
+  const reloadCollections = async () => {
+    try {
+      const freshPub = await fetchPublicCollections({ bypassCache: true });
+      setPublicCollections(
+        profileAuthorId ? freshPub.filter((c) => c.author_id === profileAuthorId) : freshPub,
+      );
+      if (user?.id && !profileAuthorId) {
+        const freshMine = await fetchUserCollections(user.id);
+        setMyCollections(freshMine);
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  const openEditor = async (col?: QuizCollection | null) => {
+    if (!user) return;
+    setEditingCollection(col ?? null);
+    setFormTitle(col?.title ?? '');
+    setFormDesc(col?.description ?? '');
+    setFormCourseId(col?.course_id ?? selectedCourseId ?? '');
+    setFormVisibility(col?.visibility ?? 'public');
+    setFormIsOfficial(col?.is_official ?? false);
+    setSelectedQuizzes(
+      (col?.items ?? [])
+        .map((it) => it.quiz)
+        .filter((q): q is Quiz => Boolean(q)),
+    );
+    setQuizSearch('');
+    setFormError(null);
+    setEditorOpen(true);
+
+    setLoadingQuizzes(true);
+    try {
+      const [mine, pub] = await Promise.all([
+        fetchMyQuizzesForCollection(user.id),
+        isAdmin ? searchPublicQuizzesForCollection('', col?.course_id || null) : Promise.resolve([]),
+      ]);
+      setMyQuizPool(mine);
+      setAdminPublicPool(pub);
+    } catch {
+      setFormError('Không tải được danh sách bộ đề.');
+    } finally {
+      setLoadingQuizzes(false);
+    }
+  };
+
+  const handleAdminSearch = async (query: string) => {
+    setQuizSearch(query);
+    if (!isAdmin) return;
+    try {
+      const results = await searchPublicQuizzesForCollection(query, formCourseId || null);
+      setAdminPublicPool(results);
+    } catch {
+      // ignore
+    }
+  };
+
+  const availablePickerQuizzes = useMemo(() => {
+    const selectedIds = new Set(selectedQuizzes.map((q) => q.id));
+    const qLower = quizSearch.trim().toLowerCase();
+    const combined = new Map<string, Quiz>();
+    for (const q of myQuizPool) combined.set(q.id, q);
+    if (isAdmin) {
+      for (const q of adminPublicPool) combined.set(q.id, q);
+    }
+    return Array.from(combined.values()).filter((q) => {
+      if (selectedIds.has(q.id)) return false;
+      if (!qLower) return true;
+      const inTitle = q.title.toLowerCase().includes(qLower);
+      const inCourse =
+        q.course?.code?.toLowerCase().includes(qLower) ||
+        q.course?.name?.toLowerCase().includes(qLower);
+      const inAuthor = q.author?.full_name?.toLowerCase().includes(qLower);
+      return Boolean(inTitle || inCourse || inAuthor);
+    });
+  }, [myQuizPool, adminPublicPool, isAdmin, selectedQuizzes, quizSearch]);
+
+  const moveQuiz = (index: number, direction: -1 | 1) => {
+    const target = index + direction;
+    if (target < 0 || target >= selectedQuizzes.length) return;
+    setSelectedQuizzes((prev) => {
+      const next = [...prev];
+      const [item] = next.splice(index, 1);
+      next.splice(target, 0, item);
+      return next;
+    });
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) return;
+    if (formTitle.trim().length < 2) {
+      setFormError('Tên tuyển tập cần ít nhất 2 ký tự.');
+      return;
+    }
+    if (selectedQuizzes.length === 0) {
+      setFormError('Hãy chọn ít nhất 1 bộ đề vào tuyển tập.');
+      return;
+    }
+
+    setSaving(true);
+    setFormError(null);
+    try {
+      const saved = await saveQuizCollection({
+        id: editingCollection?.id,
+        title: formTitle,
+        description: formDesc,
+        course_id: formCourseId || null,
+        author_id: editingCollection?.author_id ?? user.id,
+        visibility: formVisibility,
+        is_official: formIsOfficial,
+        quizIds: selectedQuizzes.map((q) => q.id),
+        canSetOfficial: isAdmin,
+      });
+      await reloadCollections();
+      if (activeCollection?.id === saved.id) {
+        setActiveCollection(saved);
+      }
+      setEditorOpen(false);
+    } catch (err) {
+      const msg =
+        err && typeof err === 'object' && 'message' in err
+          ? String((err as { message: string }).message)
+          : 'Không thể lưu tuyển tập.';
+      setFormError(msg);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async (col: QuizCollection) => {
+    if (!window.confirm(`Xóa tuyển tập "${col.title}"? (Các bộ đề bên trong vẫn giữ nguyên)`)) {
+      return;
+    }
+    setDeletingId(col.id);
+    try {
+      await deleteQuizCollection(col.id, user?.id);
+      if (activeCollection?.id === col.id) setActiveCollection(null);
+      await reloadCollections();
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  if (loading && mergedCollections.length === 0) {
+    return (
+      <div className="mb-8 rounded-2xl border border-slate-200/80 bg-white/70 p-4 dark:border-slate-800 dark:bg-slate-900/60">
+        <div className="flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
+          <Loader2 className="h-4 w-4 animate-spin" />
+          Đang tải tuyển tập bộ đề...
+        </div>
+      </div>
+    );
+  }
+
+  if (!allowManage && mergedCollections.length === 0) {
+    return null;
+  }
+
+  return (
+    <section className={compact ? 'mt-6' : 'mb-8'}>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-300">
+            <FolderKanban className="h-4 w-4" />
+          </span>
+          <div>
+            <h2 className="text-base font-bold text-slate-900 dark:text-slate-100 sm:text-lg">
+              {title} ({mergedCollections.length})
+            </h2>
+            {!compact && (
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Gom các bộ đề liên quan thành lộ trình có thứ tự để ôn liền mạch.
+              </p>
+            )}
+          </div>
+        </div>
+
+        {allowManage && user && (
+          <button
+            type="button"
+            onClick={() => openEditor(null)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100 dark:border-indigo-800/70 dark:bg-indigo-950/60 dark:text-indigo-200 dark:hover:bg-indigo-900/60"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Tạo tuyển tập
+          </button>
+        )}
+      </div>
+
+      {mergedCollections.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 px-4 py-5 text-center text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900/40 dark:text-slate-400">
+          Chưa có tuyển tập nào cho bộ lọc hiện tại.
+          {user && allowManage && ' Bạn có thể bấm "+ Tạo tuyển tập" để gom các đề của mình thành series!'}
+        </div>
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {mergedCollections.map((col) => {
+            const items = col.items ?? [];
+            const totalCount = items.length;
+            const completedCount = user
+              ? items.filter((it) => bestScoreByQuiz[it.quiz_id] !== undefined).length
+              : 0;
+            const progressPct =
+              totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
+
+            return (
+              <div
+                key={col.id}
+                role="button"
+                tabIndex={0}
+                onClick={() => setActiveCollection(col)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setActiveCollection(col);
+                  }
+                }}
+                className="group relative flex cursor-pointer flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900/80 dark:hover:border-indigo-700"
+              >
+                <div>
+                  <div className="mb-2 flex flex-wrap items-center gap-1.5">
+                    {col.is_official && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-950/70 dark:text-amber-300">
+                        <Sparkles className="h-3 w-3" />
+                        Tuyển tập chính thức
+                      </span>
+                    )}
+                    {col.visibility === 'private' && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                        <Lock className="h-3 w-3" />
+                        Riêng tư
+                      </span>
+                    )}
+                    {col.course && (
+                      <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+                        {col.course.code}
+                      </span>
+                    )}
+                    <span className="ml-auto text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                      {totalCount} đề
+                    </span>
+                  </div>
+
+                  <h3 className="line-clamp-2 text-sm font-bold text-slate-900 group-hover:text-indigo-600 dark:text-slate-100 dark:group-hover:text-indigo-300">
+                    {col.title}
+                  </h3>
+                  {col.description && (
+                    <p className="mt-1 line-clamp-2 text-xs text-slate-500 dark:text-slate-400">
+                      {col.description}
+                    </p>
+                  )}
+                </div>
+
+                <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800/80">
+                  {user && totalCount > 0 && (
+                    <div className="mb-2">
+                      <div className="mb-1 flex items-center justify-between text-[11px]">
+                        <span className="font-medium text-slate-600 dark:text-slate-300">
+                          Đã làm {completedCount}/{totalCount} đề
+                        </span>
+                        <span className="font-semibold text-indigo-600 dark:text-indigo-300">
+                          {progressPct}%
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                        <div
+                          className="h-full rounded-full bg-indigo-500 transition-all"
+                          style={{ width: `${progressPct}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                    <span className="truncate">
+                      {col.author?.full_name || 'Thành viên HNUE'}
+                    </span>
+                    <span className="inline-flex items-center gap-0.5 font-semibold text-indigo-600 dark:text-indigo-300">
+                      Mở series <ChevronRight className="h-3.5 w-3.5" />
+                    </span>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Modal chi tiết Tuyển tập */}
+      {activeCollection && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
+          onClick={() => setActiveCollection(null)}
+        >
+          <div
+            className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4 dark:border-slate-800">
+              <div className="min-w-0">
+                <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
+                  {activeCollection.is_official && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-950/70 dark:text-amber-300">
+                      <Sparkles className="h-3 w-3" />
+                      Tuyển tập chính thức
+                    </span>
+                  )}
+                  {activeCollection.course && (
+                    <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+                      {activeCollection.course.code} — {activeCollection.course.name}
+                    </span>
+                  )}
+                  {activeCollection.visibility === 'private' && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                      <Lock className="h-3 w-3" />
+                      Riêng tư
+                    </span>
+                  )}
+                </div>
+                <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">
+                  {activeCollection.title}
+                </h3>
+                {activeCollection.description && (
+                  <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
+                    {activeCollection.description}
+                  </p>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setActiveCollection(null)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto px-5 py-4 space-y-2.5">
+              {(activeCollection.items ?? []).length === 0 ? (
+                <p className="py-8 text-center text-sm text-slate-500">
+                  Tuyển tập chưa có bộ đề nào.
+                </p>
+              ) : (
+                (activeCollection.items ?? []).map((item, idx) => {
+                  const quiz = item.quiz;
+                  if (!quiz) return null;
+                  const bestScore = bestScoreByQuiz[quiz.id];
+                  const isDone = bestScore !== undefined;
+
+                  return (
+                    <div
+                      key={item.quiz_id}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-3 dark:border-slate-800 dark:bg-slate-800/40"
+                    >
+                      <div className="flex min-w-0 flex-1 items-start gap-3">
+                        <span
+                          className={`mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-bold ${
+                            isDone
+                              ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300'
+                              : 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300'
+                          }`}
+                        >
+                          {idx + 1}
+                        </span>
+                        <div className="min-w-0">
+                          <Link
+                            to={`/quiz/${quiz.id}`}
+                            onClick={() => setActiveCollection(null)}
+                            className="line-clamp-2 text-sm font-semibold text-slate-900 hover:text-indigo-600 dark:text-slate-100 dark:hover:text-indigo-300"
+                          >
+                            Đề {idx + 1}: {quiz.title}
+                          </Link>
+                          <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                            <span className="inline-flex items-center gap-1">
+                              <Clock className="h-3 w-3" />
+                              {quiz.time_limit_minutes} phút
+                            </span>
+                            {isDone ? (
+                              <span className="inline-flex items-center gap-1 font-semibold text-emerald-600 dark:text-emerald-300">
+                                <CheckCircle2 className="h-3 w-3" />
+                                Đã làm • Cao nhất {bestScore.toFixed(2)}đ
+                              </span>
+                            ) : (
+                              <span>Chưa làm</span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <Link
+                        to={`/quiz/${quiz.id}`}
+                        onClick={() => setActiveCollection(null)}
+                        className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-500"
+                      >
+                        <Play className="h-3 w-3 fill-current" />
+                        {isDone ? 'Làm lại' : 'Làm bài'}
+                      </Link>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 bg-slate-50/70 px-5 py-3 dark:border-slate-800 dark:bg-slate-900/90">
+              <div className="flex items-center gap-2">
+                {user &&
+                  allowManage &&
+                  (activeCollection.author_id === user.id || isAdmin) && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const col = activeCollection;
+                          setActiveCollection(null);
+                          openEditor(col);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        Sửa
+                      </button>
+                      <button
+                        type="button"
+                        disabled={deletingId === activeCollection.id}
+                        onClick={() => handleDelete(activeCollection)}
+                        className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-300"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Xóa
+                      </button>
+                    </>
+                  )}
+              </div>
+
+              {(() => {
+                const items = activeCollection.items ?? [];
+                if (items.length === 0) return null;
+                const nextItem =
+                  items.find((it) => bestScoreByQuiz[it.quiz_id] === undefined) ?? items[0];
+                const nextIdx = items.findIndex((it) => it.quiz_id === nextItem.quiz_id);
+                const allDone = items.every((it) => bestScoreByQuiz[it.quiz_id] !== undefined);
+                return (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveCollection(null);
+                      navigate(`/quiz/${nextItem.quiz_id}`);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-500"
+                  >
+                    <Award className="h-4 w-4" />
+                    {allDone
+                      ? 'Ôn lại từ Đề 1'
+                      : `Làm đề tiếp theo (Đề ${nextIdx + 1})`}
+                  </button>
+                );
+              })()}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Tạo / Chỉnh sửa Tuyển tập */}
+      {editorOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm"
+          onClick={() => !saving && setEditorOpen(false)}
+        >
+          <form
+            onSubmit={handleSave}
+            onClick={(e) => e.stopPropagation()}
+            className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4 dark:border-slate-800">
+              <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                {editingCollection ? 'Chỉnh sửa Tuyển tập bộ đề' : 'Tạo Tuyển tập bộ đề mới'}
+              </h3>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => setEditorOpen(false)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+              {formError && (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300">
+                  {formError}
+                </div>
+              )}
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="sm:col-span-2">
+                  <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Tên tuyển tập *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={formTitle}
+                    onChange={(e) => setFormTitle(e.target.value)}
+                    placeholder="VD: Chuỗi đề KTHP Hóa hữu cơ 1 (Đề 1 → 5)"
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Học phần (tùy chọn)
+                  </label>
+                  <select
+                    value={formCourseId}
+                    onChange={(e) => setFormCourseId(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  >
+                    <option value="">-- Tổng hợp nhiều môn --</option>
+                    {courses.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.code} — {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Hiển thị
+                  </label>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setFormVisibility('public')}
+                      className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold ${
+                        formVisibility === 'public'
+                          ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-200'
+                          : 'border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300'
+                      }`}
+                    >
+                      <Globe className="h-3.5 w-3.5" /> Công khai
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFormVisibility('private')}
+                      className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold ${
+                        formVisibility === 'private'
+                          ? 'border-slate-500 bg-slate-100 text-slate-900 dark:bg-slate-800 dark:text-slate-100'
+                          : 'border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300'
+                      }`}
+                    >
+                      <Lock className="h-3.5 w-3.5" /> Riêng tư
+                    </button>
+                  </div>
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Mô tả ngắn
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={formDesc}
+                    onChange={(e) => setFormDesc(e.target.value)}
+                    placeholder="Ghi chú lộ trình ôn tập, đối tượng hoặc mẹo làm series..."
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  />
+                </div>
+
+                {isAdmin && (
+                  <label className="sm:col-span-2 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs font-semibold text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300">
+                    <input
+                      type="checkbox"
+                      checked={formIsOfficial}
+                      onChange={(e) => setFormIsOfficial(e.target.checked)}
+                      className="rounded border-amber-400"
+                    />
+                    Đánh dấu là Tuyển tập chính thức (Admin)
+                  </label>
+                )}
+              </div>
+
+              {/* Quiz selector & ordering */}
+              <div className="grid gap-4 md:grid-cols-2">
+                <div className="flex flex-col rounded-xl border border-slate-200 p-3 dark:border-slate-800">
+                  <div className="mb-2 text-xs font-bold text-slate-800 dark:text-slate-200">
+                    Thứ tự trong tuyển tập ({selectedQuizzes.length} đề)
+                  </div>
+                  <div className="max-h-60 flex-1 space-y-1.5 overflow-y-auto pr-1">
+                    {selectedQuizzes.length === 0 ? (
+                      <p className="py-6 text-center text-xs text-slate-400">
+                        Chọn bộ đề ở cột bên phải để thêm vào đây.
+                      </p>
+                    ) : (
+                      selectedQuizzes.map((q, idx) => (
+                        <div
+                          key={q.id}
+                          className="flex items-center gap-1.5 rounded-lg border border-slate-200/80 bg-slate-50 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800/60"
+                        >
+                          <span className="font-bold text-indigo-600 dark:text-indigo-300">
+                            #{idx + 1}
+                          </span>
+                          <span className="min-w-0 flex-1 truncate font-medium text-slate-800 dark:text-slate-200">
+                            {q.title}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() => moveQuiz(idx, -1)}
+                            className="rounded p-1 text-slate-500 hover:bg-slate-200 disabled:opacity-30 dark:hover:bg-slate-700"
+                            title="Lên"
+                          >
+                            <ArrowUp className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === selectedQuizzes.length - 1}
+                            onClick={() => moveQuiz(idx, 1)}
+                            className="rounded p-1 text-slate-500 hover:bg-slate-200 disabled:opacity-30 dark:hover:bg-slate-700"
+                            title="Xuống"
+                          >
+                            <ArrowDown className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSelectedQuizzes((prev) => prev.filter((item) => item.id !== q.id))
+                            }
+                            className="rounded p-1 text-rose-500 hover:bg-rose-100 dark:hover:bg-rose-950/60"
+                            title="Bỏ khỏi tuyển tập"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex flex-col rounded-xl border border-slate-200 p-3 dark:border-slate-800">
+                  <div className="mb-2 text-xs font-bold text-slate-800 dark:text-slate-200">
+                    {isAdmin
+                      ? 'Nhặt đề (của bạn + công khai toàn hệ thống)'
+                      : 'Chọn từ các bộ đề của bạn'}
+                  </div>
+                  <div className="relative mb-2">
+                    <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
+                    <input
+                      type="text"
+                      value={quizSearch}
+                      onChange={(e) => handleAdminSearch(e.target.value)}
+                      placeholder={
+                        isAdmin ? 'Tìm tên đề, môn học hoặc tác giả...' : 'Lọc bộ đề của bạn...'
+                      }
+                      className="w-full rounded-lg border border-slate-200 bg-white py-1.5 pl-8 pr-3 text-xs outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                    />
+                  </div>
+                  <div className="max-h-52 flex-1 space-y-1.5 overflow-y-auto pr-1">
+                    {loadingQuizzes ? (
+                      <div className="flex items-center justify-center py-6 text-xs text-slate-400">
+                        <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                        Đang tải...
+                      </div>
+                    ) : availablePickerQuizzes.length === 0 ? (
+                      <p className="py-6 text-center text-xs text-slate-400">
+                        Không còn bộ đề phù hợp.
+                      </p>
+                    ) : (
+                      availablePickerQuizzes.map((q) => (
+                        <button
+                          key={q.id}
+                          type="button"
+                          onClick={() => setSelectedQuizzes((prev) => [...prev, q])}
+                          className="flex w-full items-center justify-between gap-2 rounded-lg border border-slate-200/70 bg-white px-2.5 py-1.5 text-left text-xs transition hover:border-indigo-300 hover:bg-indigo-50/50 dark:border-slate-700/70 dark:bg-slate-800/40 dark:hover:border-indigo-700"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate font-medium text-slate-800 dark:text-slate-200">
+                              {q.title}
+                            </div>
+                            <div className="truncate text-[10px] text-slate-500">
+                              {q.course?.code ? `${q.course.code} • ` : ''}
+                              {q.author?.full_name || 'Của bạn'}
+                            </div>
+                          </div>
+                          <Plus className="h-3.5 w-3.5 shrink-0 text-indigo-600 dark:text-indigo-300" />
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 border-t border-slate-100 px-5 py-3 dark:border-slate-800">
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => setEditorOpen(false)}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                Hủy
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-indigo-500 disabled:opacity-60"
+              >
+                {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                {editingCollection ? 'Lưu thay đổi' : 'Tạo tuyển tập'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </section>
+  );
+}

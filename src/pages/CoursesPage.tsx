@@ -18,6 +18,7 @@ import {
 import { queryPublicWithFallback, supabase } from '../lib/supabase';
 import { DEFAULT_ADMIN_EDIT_NOTE, isAdminEmail, sendAdminEditNotification } from '../lib/admin';
 import { CustomSelect } from '../components/CustomSelect';
+import { QuizCollectionsSection } from '../components/QuizCollectionsSection';
 import { SearchableCombobox } from '../components/SearchableCombobox';
 import { useAuth } from '../lib/auth';
 import { getCached, invalidateCache, loadSWR, setCached } from '../lib/cache';
@@ -1437,6 +1438,15 @@ export const CoursesPage: React.FC = () => {
           ))}
         </div>
       )}
+
+      {/* Tuyển tập / Thư mục bộ đề */}
+      <QuizCollectionsSection
+        courses={allCourses}
+        selectedCourseId={selectedCourseId !== 'all' ? selectedCourseId : null}
+        bestScoreByQuiz={Object.fromEntries(
+          Object.entries(progressByQuiz).map(([k, v]) => [k, v.bestScore]),
+        )}
+      />
 
       {/* Collapsible Course Directory below the quiz grid */}
       {selectedCourseId === 'all' && filteredCourseCards.length > 0 && (

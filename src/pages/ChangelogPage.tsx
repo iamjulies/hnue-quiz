@@ -29,6 +29,10 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
     date: '23/12/2026',
     entries: [
       {
+        tag: 'Tính năng mới',
+        text: 'Ra mắt tính năng Tuyển tập / Thư mục bộ đề (quiz_collections) giúp gom các bộ đề liên quan thành series có thứ tự, theo dõi tiến độ "Đã làm X/Y đề" và nút "Làm đề tiếp theo".',
+      },
+      {
         tag: 'Giao diện',
         text: 'Nâng cấp toàn diện theme GUTS (spilled) theo phong cách pop-punk / collage Y2K: vết sơn tím-đỏ chảy, dây chuyền bạc G U T S, sticker collage, giấy xé rách, băng dính washi, kẹp giấy, kim băng và Footer minh họa 2 góc.',
       },

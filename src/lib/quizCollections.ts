@@ -1,0 +1,313 @@
+import { invalidateCache, setCached } from './cache';
+import { queryPublicWithFallback, supabase } from './supabase';
+import type { CollectionVisibility, Quiz, QuizCollection, QuizCollectionItem } from '../types/database';
+
+export const PUBLIC_COLLECTIONS_CACHE_KEY = 'collections:public';
+export const PUBLIC_COLLECTIONS_CACHE_TTL_MS = 3 * 60 * 1000;
+
+export function getUserCollectionsCacheKey(userId: string): string {
+  return `collections:mine:${userId}`;
+}
+
+export function getAuthorCollectionsCacheKey(authorId: string): string {
+  return `collections:author:${authorId}`;
+}
+
+const COLLECTION_SELECT =
+  'id, title, description, course_id, author_id, visibility, is_official, created_at, updated_at, course:courses(id, code, name, category, icon, color), author:profiles(id, full_name, student_class, school, avatar_url)';
+
+const COLLECTION_ITEM_SELECT =
+  'collection_id, quiz_id, sort_order, added_at, quiz:quizzes(id, title, description, course_id, author_id, visibility, share_code, time_limit_minutes, difficulty, language, purpose, is_official, is_archived, created_at, updated_at, course:courses(id, code, name, category, icon, color), author:profiles(id, full_name, student_class, school, avatar_url))';
+
+function normalizeCollectionRows(
+  collectionsRaw: unknown[],
+  itemsRaw: unknown[],
+): QuizCollection[] {
+  const itemsByCollection = new Map<string, QuizCollectionItem[]>();
+  for (const row of itemsRaw as QuizCollectionItem[]) {
+    if (!row?.collection_id || !row?.quiz_id) continue;
+    const list = itemsByCollection.get(row.collection_id) ?? [];
+    list.push({
+      collection_id: row.collection_id,
+      quiz_id: row.quiz_id,
+      sort_order: Number(row.sort_order ?? 0),
+      added_at: row.added_at,
+      quiz: row.quiz ?? null,
+    });
+    itemsByCollection.set(row.collection_id, list);
+  }
+
+  return (collectionsRaw as QuizCollection[]).map((col) => {
+    const items = (itemsByCollection.get(col.id) ?? []).sort((a, b) => {
+      if (a.sort_order !== b.sort_order) return a.sort_order - b.sort_order;
+      return new Date(a.added_at).getTime() - new Date(b.added_at).getTime();
+    });
+    return {
+      ...col,
+      description: col.description ?? '',
+      items,
+    };
+  });
+}
+
+async function fetchCollectionItemsForIds(
+  collectionIds: string[],
+  options?: { bypassCache?: boolean },
+): Promise<QuizCollectionItem[]> {
+  if (collectionIds.length === 0) return [];
+  const runQuery = (client: typeof supabase) =>
+    client
+      .from('quiz_collection_items')
+      .select(COLLECTION_ITEM_SELECT)
+      .in('collection_id', collectionIds)
+      .order('sort_order', { ascending: true })
+      .order('added_at', { ascending: true });
+
+  const { data, error } = options?.bypassCache
+    ? await runQuery(supabase)
+    : await queryPublicWithFallback(runQuery);
+
+  if (error) throw error;
+  return (data as unknown as QuizCollectionItem[]) ?? [];
+}
+
+/** Fetch all public quiz collections via Cloudflare Worker cache (with direct fallback). */
+export async function fetchPublicCollections(options?: {
+  bypassCache?: boolean;
+}): Promise<QuizCollection[]> {
+  const runQuery = (client: typeof supabase) =>
+    client
+      .from('quiz_collections')
+      .select(COLLECTION_SELECT)
+      .eq('visibility', 'public')
+      .order('is_official', { ascending: false })
+      .order('updated_at', { ascending: false })
+      .limit(120);
+
+  const { data, error } = options?.bypassCache
+    ? await runQuery(supabase)
+    : await queryPublicWithFallback(runQuery);
+
+  if (error) throw error;
+  const cols = (data as unknown as QuizCollection[]) ?? [];
+  const items = await fetchCollectionItemsForIds(
+    cols.map((c) => c.id),
+    options,
+  );
+  return normalizeCollectionRows(cols, items);
+}
+
+/** Fetch all collections created by the authenticated user (including private). */
+export async function fetchUserCollections(userId: string): Promise<QuizCollection[]> {
+  const { data, error } = await supabase
+    .from('quiz_collections')
+    .select(COLLECTION_SELECT)
+    .eq('author_id', userId)
+    .order('is_official', { ascending: false })
+    .order('updated_at', { ascending: false });
+
+  if (error) throw error;
+  const cols = (data as unknown as QuizCollection[]) ?? [];
+  const items = await fetchCollectionItemsForIds(
+    cols.map((c) => c.id),
+    { bypassCache: true },
+  );
+  return normalizeCollectionRows(cols, items);
+}
+
+/** Fetch public collections by a specific author via Cloudflare Worker cache. */
+export async function fetchAuthorPublicCollections(authorId: string): Promise<QuizCollection[]> {
+  const { data, error } = await queryPublicWithFallback((client) =>
+    client
+      .from('quiz_collections')
+      .select(COLLECTION_SELECT)
+      .eq('author_id', authorId)
+      .eq('visibility', 'public')
+      .order('is_official', { ascending: false })
+      .order('updated_at', { ascending: false })
+      .limit(40),
+  );
+
+  if (error) throw error;
+  const cols = (data as unknown as QuizCollection[]) ?? [];
+  const items = await fetchCollectionItemsForIds(cols.map((c) => c.id));
+  return normalizeCollectionRows(cols, items);
+}
+
+/** Search public quizzes across all authors (used by Admin when curating collections). */
+export async function searchPublicQuizzesForCollection(
+  searchText: string,
+  courseId?: string | null,
+): Promise<Quiz[]> {
+  const trimmed = searchText.trim();
+  const { data, error } = await queryPublicWithFallback((client) => {
+    let q = client
+      .from('quizzes')
+      .select(
+        'id, title, description, course_id, author_id, visibility, share_code, time_limit_minutes, difficulty, language, purpose, is_official, is_archived, created_at, updated_at, course:courses(id, code, name, category, icon, color), author:profiles(id, full_name, student_class, school, avatar_url)',
+      )
+      .eq('visibility', 'public')
+      .eq('is_archived', false)
+      .order('updated_at', { ascending: false })
+      .limit(40);
+
+    if (courseId) {
+      q = q.eq('course_id', courseId);
+    }
+    if (trimmed) {
+      q = q.ilike('title', `%${trimmed}%`);
+    }
+    return q;
+  });
+
+  if (error) throw error;
+  return (data as unknown as Quiz[]) ?? [];
+}
+
+/** Fetch current user's own quizzes (minimal columns) for building collections. */
+export async function fetchMyQuizzesForCollection(userId: string): Promise<Quiz[]> {
+  const { data, error } = await supabase
+    .from('quizzes')
+    .select(
+      'id, title, description, course_id, author_id, visibility, share_code, time_limit_minutes, difficulty, language, purpose, is_official, is_archived, created_at, updated_at, course:courses(id, code, name, category, icon, color)',
+    )
+    .eq('author_id', userId)
+    .order('updated_at', { ascending: false })
+    .limit(200);
+
+  if (error) throw error;
+  return (data as unknown as Quiz[]) ?? [];
+}
+
+export interface SaveQuizCollectionInput {
+  id?: string;
+  title: string;
+  description: string;
+  course_id: string | null;
+  author_id: string;
+  visibility: CollectionVisibility;
+  is_official: boolean;
+  quizIds: string[];
+  canSetOfficial: boolean;
+}
+
+/** Create or update a collection + its ordered quiz items, then refresh local cache. */
+export async function saveQuizCollection(
+  input: SaveQuizCollectionInput,
+): Promise<QuizCollection> {
+  const title = input.title.trim();
+  const description = input.description.trim();
+  const isOfficial = input.canSetOfficial ? Boolean(input.is_official) : false;
+
+  let collectionId = input.id;
+
+  if (collectionId) {
+    const { error: updateErr } = await supabase
+      .from('quiz_collections')
+      .update({
+        title,
+        description,
+        course_id: input.course_id || null,
+        visibility: input.visibility,
+        is_official: isOfficial,
+      })
+      .eq('id', collectionId);
+
+    if (updateErr) throw updateErr;
+  } else {
+    const { data: inserted, error: insertErr } = await supabase
+      .from('quiz_collections')
+      .insert({
+        title,
+        description,
+        course_id: input.course_id || null,
+        author_id: input.author_id,
+        visibility: input.visibility,
+        is_official: isOfficial,
+      })
+      .select('id')
+      .single();
+
+    if (insertErr || !inserted?.id) {
+      throw insertErr ?? new Error('Không thể tạo tuyển tập mới.');
+    }
+    collectionId = inserted.id as string;
+  }
+
+  // Replace items cleanly to preserve exact sort_order without stale rows
+  const { error: deleteItemsErr } = await supabase
+    .from('quiz_collection_items')
+    .delete()
+    .eq('collection_id', collectionId);
+
+  if (deleteItemsErr) throw deleteItemsErr;
+
+  const uniqueQuizIds = Array.from(new Set(input.quizIds.filter(Boolean)));
+  if (uniqueQuizIds.length > 0) {
+    const rows = uniqueQuizIds.map((quizId, index) => ({
+      collection_id: collectionId!,
+      quiz_id: quizId,
+      sort_order: index,
+    }));
+    const { error: insertItemsErr } = await supabase
+      .from('quiz_collection_items')
+      .insert(rows);
+
+    if (insertItemsErr) throw insertItemsErr;
+  }
+
+  invalidateCache('collections:');
+  const [freshPublic, freshMine] = await Promise.all([
+    fetchPublicCollections({ bypassCache: true }).catch(() => null),
+    fetchUserCollections(input.author_id).catch(() => null),
+  ]);
+  if (freshPublic) {
+    setCached(PUBLIC_COLLECTIONS_CACHE_KEY, freshPublic, { persist: true });
+  }
+  if (freshMine) {
+    setCached(getUserCollectionsCacheKey(input.author_id), freshMine, { persist: true });
+  }
+
+  const found =
+    freshMine?.find((c) => c.id === collectionId) ??
+    freshPublic?.find((c) => c.id === collectionId);
+  if (found) return found;
+
+  return {
+    id: collectionId,
+    title,
+    description,
+    course_id: input.course_id || null,
+    author_id: input.author_id,
+    visibility: input.visibility,
+    is_official: isOfficial,
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+    items: [],
+  };
+}
+
+/** Delete a collection and invalidate cached collections. */
+export async function deleteQuizCollection(
+  collectionId: string,
+  userId?: string | null,
+): Promise<void> {
+  const { error } = await supabase
+    .from('quiz_collections')
+    .delete()
+    .eq('id', collectionId);
+
+  if (error) throw error;
+
+  invalidateCache('collections:');
+  const freshPublic = await fetchPublicCollections({ bypassCache: true }).catch(() => null);
+  if (freshPublic) {
+    setCached(PUBLIC_COLLECTIONS_CACHE_KEY, freshPublic, { persist: true });
+  }
+  if (userId) {
+    const freshMine = await fetchUserCollections(userId).catch(() => null);
+    if (freshMine) {
+      setCached(getUserCollectionsCacheKey(userId), freshMine, { persist: true });
+    }
+  }
+}
