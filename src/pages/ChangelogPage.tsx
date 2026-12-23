@@ -26,6 +26,15 @@ const TAG_STYLE: Record<ChangelogTag, string> = {
 
 const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
+    date: '24/12/2026',
+    entries: [
+      {
+        tag: 'Tính năng mới',
+        text: 'Thêm nút "Chọn đề ngẫu nhiên" tại Kho đề thi (ưu tiên bốc trong nhóm đề chưa từng làm theo bộ lọc hiện tại).',
+      },
+    ],
+  },
+  {
     date: '23/12/2026',
     entries: [
       {
