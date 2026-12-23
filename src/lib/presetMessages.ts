@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { getCached, loadSWR } from './cache';
-import { supabase } from './supabase';
+import { queryPublicWithFallback, supabase } from './supabase';
 
 export type PresetMessageCategory = 'quiz' | 'quick';
 
@@ -12,7 +12,7 @@ export interface PresetMessageItem {
 }
 
 export const PRESET_MESSAGES_CACHE_KEY = 'preset_messages:active:v1';
-const PRESET_MESSAGES_TTL_MS = 10 * 60 * 1000; // 10 phút
+const PRESET_MESSAGES_TTL_MS = 60 * 60 * 1000; // 1 giờ
 
 export const DEFAULT_PRESET_MESSAGES: PresetMessageItem[] = [
   { code: 1, label: 'Thách bạn vượt qua điểm số của mình ở đề này!', category: 'quiz', sort_order: 1 },
@@ -28,7 +28,9 @@ export const DEFAULT_PRESET_MESSAGES: PresetMessageItem[] = [
 export async function fetchPresetMessages(
   onUpdate?: (messages: PresetMessageItem[]) => void,
 ): Promise<PresetMessageItem[]> {
-  const cached = getCached<PresetMessageItem[]>(PRESET_MESSAGES_CACHE_KEY);
+  const cached = getCached<PresetMessageItem[]>(PRESET_MESSAGES_CACHE_KEY, PRESET_MESSAGES_TTL_MS, {
+    persist: true,
+  });
   if (cached?.data && cached.data.length > 0 && onUpdate) {
     onUpdate(cached.data);
   }
@@ -37,12 +39,14 @@ export async function fetchPresetMessages(
     const res = await loadSWR<PresetMessageItem[]>(
       PRESET_MESSAGES_CACHE_KEY,
       async () => {
-        const { data, error } = await supabase
-          .from('preset_messages')
-          .select('code, label, category, sort_order')
-          .eq('is_active', true)
-          .order('sort_order', { ascending: true })
-          .order('code', { ascending: true });
+        const { data, error } = await queryPublicWithFallback((client) =>
+          client
+            .from('preset_messages')
+            .select('code, label, category, sort_order')
+            .eq('is_active', true)
+            .order('sort_order', { ascending: true })
+            .order('code', { ascending: true }),
+        );
         if (error) throw error;
         const rows = (data as PresetMessageItem[]) ?? [];
         return rows.length > 0 ? rows : DEFAULT_PRESET_MESSAGES;
@@ -50,7 +54,7 @@ export async function fetchPresetMessages(
       (fresh) => {
         if (fresh.length > 0) onUpdate?.(fresh);
       },
-      { ttlMs: PRESET_MESSAGES_TTL_MS },
+      { ttlMs: PRESET_MESSAGES_TTL_MS, persist: true },
     );
     return res && res.length > 0 ? res : DEFAULT_PRESET_MESSAGES;
   } catch {
@@ -60,7 +64,9 @@ export async function fetchPresetMessages(
 
 export function usePresetMessages(): PresetMessageItem[] {
   const [messages, setMessages] = useState<PresetMessageItem[]>(() => {
-    const cached = getCached<PresetMessageItem[]>(PRESET_MESSAGES_CACHE_KEY);
+    const cached = getCached<PresetMessageItem[]>(PRESET_MESSAGES_CACHE_KEY, PRESET_MESSAGES_TTL_MS, {
+      persist: true,
+    });
     return cached?.data && cached.data.length > 0 ? cached.data : DEFAULT_PRESET_MESSAGES;
   });
 

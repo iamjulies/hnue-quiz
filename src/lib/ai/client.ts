@@ -142,31 +142,76 @@ export function setPersonalGeminiKey(key: string): void {
   }
 }
 
-export async function syncPersonalGeminiKeyFromCloud(userId: string): Promise<string> {
-  if (!userId) return getPersonalGeminiKey();
+const GEMINI_KEY_SYNC_CACHE_PREFIX = 'hnue_gemini_key_sync_v1:';
+const GEMINI_KEY_SYNC_TTL_MS = 15 * 60 * 1000; // 15 phút
+const geminiKeySyncInFlight = new Map<string, Promise<string>>();
+
+function readGeminiKeySyncTimestamp(userId: string): number {
   try {
-    const { data, error } = await supabase
-      .from('user_ai_settings')
-      .select('gemini_api_key')
-      .eq('user_id', userId)
-      .maybeSingle();
-
-    if (error) return getPersonalGeminiKey();
-
-    if (data) {
-      const cloudKey = sanitizeApiKey(data.gemini_api_key || '');
-      if (cloudKey) {
-        setPersonalGeminiKey(cloudKey);
-        return cloudKey;
-      }
-      // Cloud row exists with empty string (user explicitly cleared key on another device)
-      setPersonalGeminiKey('');
-      return '';
-    }
+    const raw = localStorage.getItem(`${GEMINI_KEY_SYNC_CACHE_PREFIX}${userId}`);
+    const ts = raw ? Number(raw) : 0;
+    return Number.isFinite(ts) ? ts : 0;
   } catch {
-    // ignore network errors and keep local fallback
+    return 0;
   }
-  return getPersonalGeminiKey();
+}
+
+function writeGeminiKeySyncTimestamp(userId: string, ts = Date.now()): void {
+  try {
+    localStorage.setItem(`${GEMINI_KEY_SYNC_CACHE_PREFIX}${userId}`, String(ts));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export async function syncPersonalGeminiKeyFromCloud(
+  userId: string,
+  options?: { force?: boolean },
+): Promise<string> {
+  if (!userId) return getPersonalGeminiKey();
+
+  if (!options?.force) {
+    const lastSyncAt = readGeminiKeySyncTimestamp(userId);
+    if (lastSyncAt > 0 && Date.now() - lastSyncAt < GEMINI_KEY_SYNC_TTL_MS) {
+      return getPersonalGeminiKey();
+    }
+  }
+
+  const existing = geminiKeySyncInFlight.get(userId);
+  if (existing) return existing;
+
+  const task = (async () => {
+    try {
+      const { data, error } = await supabase
+        .from('user_ai_settings')
+        .select('gemini_api_key')
+        .eq('user_id', userId)
+        .maybeSingle();
+
+      if (error) return getPersonalGeminiKey();
+
+      writeGeminiKeySyncTimestamp(userId);
+
+      if (data) {
+        const cloudKey = sanitizeApiKey(data.gemini_api_key || '');
+        if (cloudKey) {
+          setPersonalGeminiKey(cloudKey);
+          return cloudKey;
+        }
+        // Cloud row exists with empty string (user explicitly cleared key on another device)
+        setPersonalGeminiKey('');
+        return '';
+      }
+    } catch {
+      // ignore network errors and keep local fallback
+    }
+    return getPersonalGeminiKey();
+  })().finally(() => {
+    geminiKeySyncInFlight.delete(userId);
+  });
+
+  geminiKeySyncInFlight.set(userId, task);
+  return task;
 }
 
 export async function savePersonalGeminiKeyToCloud(userId: string, rawKey: string): Promise<void> {
@@ -181,6 +226,8 @@ export async function savePersonalGeminiKeyToCloud(userId: string, rawKey: strin
     { onConflict: 'user_id' },
   );
   if (error) throw error;
+  setPersonalGeminiKey(clean);
+  writeGeminiKeySyncTimestamp(userId);
 }
 
 const LATEX_N_COMMANDS =

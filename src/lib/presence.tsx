@@ -180,8 +180,23 @@ export const PresenceProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     async (force = false) => {
       if (!user?.id || profile?.show_active_status === false) return;
       const now = Date.now();
-      if (!force && now - lastTouchRef.current < 90_000) return;
+      const storageKey = `hnue_last_seen_touch_v1:${user.id}`;
+      let persistedTs = lastTouchRef.current;
+      try {
+        const raw = localStorage.getItem(storageKey);
+        if (raw) persistedTs = Math.max(persistedTs, Number(raw) || 0);
+      } catch {
+        // ignore storage errors
+      }
+      // Patch profiles.last_seen_at at most once every 3 minutes (or 60s if forced on unload)
+      const minGap = force ? 60_000 : 180_000;
+      if (now - persistedTs < minGap) return;
       lastTouchRef.current = now;
+      try {
+        localStorage.setItem(storageKey, String(now));
+      } catch {
+        // ignore storage errors
+      }
       await supabase
         .from('profiles')
         .update({ last_seen_at: new Date(now).toISOString() })
@@ -274,16 +289,16 @@ export const PresenceProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   }, [shouldTrackSelf, trackSelf, user?.id]);
 
-  // Sync profiles.last_seen_at & re-track presence every 45s when visible, and on visibilitychange / online / pagehide
+  // Sync profiles.last_seen_at (throttled >= 3m) & re-track presence every 45s when visible
   useEffect(() => {
     if (!user?.id || profile?.show_active_status === false) return;
 
-    void touchLastSeen(true);
+    void touchLastSeen(false);
 
     const intervalId = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
         trackSelf(user.id);
-        void touchLastSeen(true);
+        void touchLastSeen(false);
       }
     }, HEARTBEAT_INTERVAL_MS);
 
@@ -298,7 +313,7 @@ export const PresenceProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     const onOnline = () => {
       trackSelf(user.id);
-      void touchLastSeen(true);
+      void touchLastSeen(false);
     };
 
     const onPageHide = () => {

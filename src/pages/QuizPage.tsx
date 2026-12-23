@@ -644,21 +644,36 @@ export const QuizPage: React.FC = () => {
     tabSwitchCount,
   ]);
 
-  // Debounced cloud sync when answers/navigation/flags change (for logged-in users)
+  const lastCloudSyncedAnsweredRef = useRef<number>(0);
+
+  // Debounced cloud sync when answers change (localStorage saves immediately; DB syncs every 25s or every 5 answered questions)
   useEffect(() => {
     if (phase !== 'running' || isSubmittedRef.current || !user?.id || !quizId || sessionQuestions.length === 0) return;
     if (autoSaveTimerRef.current) {
       window.clearTimeout(autoSaveTimerRef.current);
+      autoSaveTimerRef.current = null;
     }
+
+    const draft = latestDraftRef.current;
+    const answeredNow = draft ? countDraftAnswered(draft) : 0;
+    if (answeredNow <= 0) return;
+
+    if (Math.abs(answeredNow - lastCloudSyncedAnsweredRef.current) >= 5 && draft) {
+      lastCloudSyncedAnsweredRef.current = answeredNow;
+      void upsertCloudQuizDraft(user.id, draft);
+      return;
+    }
+
     autoSaveTimerRef.current = window.setTimeout(() => {
       if (
         !isSubmittedRef.current &&
         latestDraftRef.current &&
         countDraftAnswered(latestDraftRef.current) > 0
       ) {
+        lastCloudSyncedAnsweredRef.current = countDraftAnswered(latestDraftRef.current);
         void upsertCloudQuizDraft(user.id, latestDraftRef.current);
       }
-    }, 3000);
+    }, 25000);
     return () => {
       if (autoSaveTimerRef.current) {
         window.clearTimeout(autoSaveTimerRef.current);
@@ -671,7 +686,6 @@ export const QuizPage: React.FC = () => {
     quizId,
     mode,
     sessionQuestions,
-    currentIndex,
     answers,
     tfAnswers,
     checkedTfMap,
@@ -681,20 +695,28 @@ export const QuizPage: React.FC = () => {
     checkedMultiMap,
     dropdownMatchAnswers,
     checkedDropdownMap,
-    flagged,
   ]);
 
-  // Flush cloud draft when leaving page while running (only if not submitted & answered >= 1)
+  // Flush cloud draft when hiding tab or leaving page while running (only if not submitted & answered >= 1)
   useEffect(() => {
     if (phase !== 'running' || !user?.id) return;
     const handleFlush = () => {
       if (isSubmittedRef.current || !latestDraftRef.current) return;
-      if (countDraftAnswered(latestDraftRef.current) <= 0) return;
+      const cnt = countDraftAnswered(latestDraftRef.current);
+      if (cnt <= 0) return;
+      lastCloudSyncedAnsweredRef.current = cnt;
       void upsertCloudQuizDraft(user.id, latestDraftRef.current);
     };
+    const handleVisibilityFlush = () => {
+      if (document.visibilityState === 'hidden') {
+        handleFlush();
+      }
+    };
     window.addEventListener('pagehide', handleFlush);
+    document.addEventListener('visibilitychange', handleVisibilityFlush);
     return () => {
       window.removeEventListener('pagehide', handleFlush);
+      document.removeEventListener('visibilitychange', handleVisibilityFlush);
       handleFlush();
     };
   }, [phase, user?.id]);

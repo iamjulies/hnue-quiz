@@ -124,12 +124,26 @@ export async function fetchCloudQuizDraft(
   }
 }
 
+const lastCloudSyncByQuiz = new Map<string, { syncedAt: number; answeredCount: number }>();
+
 export async function upsertCloudQuizDraft(
   userId: string,
   draft: QuizDraft,
+  options?: { force?: boolean },
 ): Promise<void> {
   const answeredCount = countDraftAnswered(draft);
   if (answeredCount <= 0 || !userId || !draft.quizId) return;
+  const now = Date.now();
+  const prev = lastCloudSyncByQuiz.get(draft.quizId);
+  if (
+    !options?.force &&
+    prev &&
+    now - prev.syncedAt < 5000 &&
+    prev.answeredCount === answeredCount
+  ) {
+    return;
+  }
+  lastCloudSyncByQuiz.set(draft.quizId, { syncedAt: now, answeredCount });
   try {
     const { error } = await supabase.from('quiz_drafts').upsert(
       {
