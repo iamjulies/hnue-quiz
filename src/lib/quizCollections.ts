@@ -17,7 +17,7 @@ const COLLECTION_SELECT =
   'id, title, description, course_id, author_id, visibility, is_official, created_at, updated_at, course:courses(id, code, name, category, icon, color), author:profiles(id, full_name, student_class, school, avatar_url)';
 
 const COLLECTION_ITEM_SELECT =
-  'collection_id, quiz_id, sort_order, added_at, quiz:quizzes(id, title, description, course_id, author_id, visibility, share_code, time_limit_minutes, difficulty, language, purpose, is_official, is_archived, created_at, updated_at, course:courses(id, code, name, category, icon, color), author:profiles(id, full_name, student_class, school, avatar_url))';
+  'collection_id, quiz_id, sort_order, added_at, quiz:quizzes(id, title, description, course_id, author_id, visibility, share_code, time_limit_minutes, difficulty, language, purpose, is_official, is_archived, created_at, updated_at, course:courses(id, code, name, category, icon, color), author:profiles!quizzes_author_id_fkey(id, full_name, student_class, school, avatar_url))';
 
 function normalizeCollectionRows(
   collectionsRaw: unknown[],
@@ -144,7 +144,7 @@ export async function searchPublicQuizzesForCollection(
     let q = client
       .from('quizzes')
       .select(
-        'id, title, description, course_id, author_id, visibility, share_code, time_limit_minutes, difficulty, language, purpose, is_official, is_archived, created_at, updated_at, course:courses(id, code, name, category, icon, color), author:profiles(id, full_name, student_class, school, avatar_url)',
+        'id, title, description, course_id, author_id, visibility, share_code, time_limit_minutes, difficulty, language, purpose, is_official, is_archived, created_at, updated_at, course:courses(id, code, name, category, icon, color), author:profiles!quizzes_author_id_fkey(id, full_name, student_class, school, avatar_url)',
       )
       .eq('visibility', 'public')
       .eq('is_archived', false)
