@@ -174,6 +174,8 @@ function aggregatePeriodTop(
     {
       profile: Profile | null;
       totalXp: number;
+      scoreSum: number;
+      quizzesCompleted: number;
       courseXp: Map<string, number>;
     }
   >();
@@ -191,10 +193,14 @@ function aggregatePeriodTop(
       byUser.set(item.userId, {
         profile: item.profile,
         totalXp: xp,
+        scoreSum: item.bestScore,
+        quizzesCompleted: 1,
         courseXp,
       });
     } else {
       prev.totalXp += xp;
+      prev.scoreSum += item.bestScore;
+      prev.quizzesCompleted += 1;
       if (!prev.profile && item.profile) prev.profile = item.profile;
       if (item.courseId) {
         prev.courseXp.set(item.courseId, (prev.courseXp.get(item.courseId) ?? 0) + xp);
@@ -203,6 +209,7 @@ function aggregatePeriodTop(
   }
 
   return Array.from(byUser.entries())
+    .filter(([, val]) => val.quizzesCompleted > 0 && val.scoreSum / val.quizzesCompleted >= 4)
     .sort((a, b) => b[1].totalXp - a[1].totalXp)
     .slice(0, limit)
     .map(([userId, val], idx) => {

@@ -208,6 +208,7 @@ function buildLeaderboard(
       avgScore: u.quizzesCompleted > 0 ? u.scoreSum / u.quizzesCompleted : 0,
       totalXp: u.totalXp,
     }))
+    .filter((entry) => entry.avgScore >= 4)
     .sort((a, b) => {
       if (b.totalXp !== a.totalXp) return b.totalXp - a.totalXp;
       if (b.avgScore !== a.avgScore) return b.avgScore - a.avgScore;
@@ -1197,6 +1198,11 @@ export const LeaderboardPage: React.FC = () => {
                 ? `Top 100 / ${activeTotalCount} thành viên`
                 : `${activeTotalCount} thành viên đã tham gia`}
           </span>
+          {tab !== 'creators' && (
+            <span className="inline-flex items-center rounded-full border border-amber-200/80 bg-amber-50/80 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-300">
+              Điều kiện ghi danh BXH: Điểm trung bình từ 4.00 trở lên
+            </span>
+          )}
         </div>
         )}
       </div>
@@ -1542,7 +1548,7 @@ export const LeaderboardPage: React.FC = () => {
             transitionSubtitle={
               tab === 'creators'
                 ? 'Mỗi lượt sinh viên khác vào luyện đề công khai của bạn sẽ được ghi nhận trên bảng vinh danh tác giả.'
-                : 'Theo dõi thứ hạng trực tiếp • Cập nhật biến động hạng mỗi ngày vào 00:00.'
+                : 'Điều kiện ghi danh BXH: Điểm trung bình từ 4.00 trở lên • Cập nhật biến động hạng mỗi ngày vào 00:00.'
             }
           />
 

@@ -30,6 +30,10 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
     entries: [
       {
         tag: 'Nâng cấp',
+        text: 'Áp dụng điều kiện ghi danh Bảng xếp hạng (Tuần, Toàn thời gian & Theo học phần): chỉ xếp hạng và trao danh hiệu cho thành viên đạt điểm trung bình từ 4.00 trở lên.',
+      },
+      {
+        tag: 'Nâng cấp',
         text: 'Chuyển đổi domain chính thức sang hnue-quiz.iamjulies.id.vn kèm chuyển hướng 301 tự động từ các đường dẫn cũ.',
       },
       {
