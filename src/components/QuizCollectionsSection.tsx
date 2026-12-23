@@ -1,19 +1,16 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import {
   ArrowDown,
   ArrowUp,
   Award,
-  CheckCircle2,
   ChevronDown,
   ChevronRight,
-  Clock,
   FolderKanban,
   Globe,
   Loader2,
   Lock,
   Pencil,
-  Play,
   Plus,
   Search,
   Sparkles,
@@ -22,6 +19,8 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { CustomSelect } from './CustomSelect';
+import { QuizCard, type QuizCardItem } from './QuizCard';
+import type { UserQuizProgress } from '../lib/userQuizProgress';
 import { isAdminEmail } from '../lib/admin';
 import { loadSWR } from '../lib/cache';
 import {
@@ -41,6 +40,16 @@ interface QuizCollectionsSectionProps {
   courses?: Course[];
   selectedCourseId?: string | null;
   bestScoreByQuiz?: Record<string, number>;
+  quizzesById?: Record<string, QuizCardItem>;
+  progressByQuiz?: Record<string, UserQuizProgress>;
+  bookmarkedIds?: Set<string>;
+  onToggleBookmark?: (quizId: string) => void;
+  copiedId?: string | null;
+  onCopyShareLink?: (quiz: Quiz) => void;
+  onOpenQr?: (quiz: Quiz) => void;
+  onDeleteQuiz?: (quizId: string) => void;
+  onToggleHype?: (quiz: Quiz) => void;
+  togglingHypeQuizId?: string | null;
   /** When set, shows only public collections authored by this user (e.g. PublicProfilePage). */
   profileAuthorId?: string;
   /** Optional custom collections passed directly (skips internal fetch if provided). */
@@ -56,6 +65,16 @@ export function QuizCollectionsSection({
   courses = [],
   selectedCourseId = null,
   bestScoreByQuiz = {},
+  quizzesById,
+  progressByQuiz,
+  bookmarkedIds,
+  onToggleBookmark,
+  copiedId,
+  onCopyShareLink,
+  onOpenQr,
+  onDeleteQuiz,
+  onToggleHype,
+  togglingHypeQuizId,
   profileAuthorId,
   preloadedCollections,
   compact = false,
@@ -511,7 +530,7 @@ export function QuizCollectionsSection({
           onClick={() => setActiveCollection(null)}
         >
           <div
-            className="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+            className="flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4 dark:border-slate-800">
@@ -554,69 +573,62 @@ export function QuizCollectionsSection({
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto px-5 py-4 space-y-2.5">
+            <div className="flex-1 overflow-y-auto px-5 py-4">
               {(activeCollection.items ?? []).length === 0 ? (
                 <p className="py-8 text-center text-sm text-slate-500">
                   Tuyển tập chưa có bộ đề nào.
                 </p>
               ) : (
-                (activeCollection.items ?? []).map((item, idx) => {
-                  const quiz = item.quiz;
-                  if (!quiz) return null;
-                  const bestScore = bestScoreByQuiz[quiz.id];
-                  const isDone = bestScore !== undefined;
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  {(activeCollection.items ?? []).map((item, idx) => {
+                    const baseQuiz = item.quiz;
+                    if (!baseQuiz) return null;
+                    const cachedFull = quizzesById?.[item.quiz_id];
+                    const fullQuiz: QuizCardItem = cachedFull
+                      ? { ...baseQuiz, ...cachedFull }
+                      : baseQuiz;
+                    const fallbackScore = bestScoreByQuiz[fullQuiz.id];
+                    const itemProgress: UserQuizProgress | undefined =
+                      progressByQuiz?.[fullQuiz.id] ??
+                      (fallbackScore !== undefined
+                        ? {
+                            bestScore: fallbackScore,
+                            latestScore: fallbackScore,
+                            userAttempts: 1,
+                            latestAt: '',
+                          }
+                        : undefined);
 
-                  return (
-                    <div
-                      key={item.quiz_id}
-                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-3 dark:border-slate-800 dark:bg-slate-800/40"
-                    >
-                      <div className="flex min-w-0 flex-1 items-start gap-3">
-                        <span
-                          className={`mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-bold ${
-                            isDone
-                              ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300'
-                              : 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300'
-                          }`}
-                        >
-                          {idx + 1}
-                        </span>
-                        <div className="min-w-0">
-                          <Link
-                            to={`/quiz/${quiz.id}`}
-                            onClick={() => setActiveCollection(null)}
-                            className="line-clamp-2 text-sm font-semibold text-slate-900 hover:text-indigo-600 dark:text-slate-100 dark:hover:text-indigo-300"
+                    return (
+                      <div key={item.quiz_id} className="flex flex-col gap-1.5">
+                        <div className="flex items-center justify-between px-1">
+                          <span
+                            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                              itemProgress
+                                ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300'
+                                : 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300'
+                            }`}
                           >
-                            Đề {idx + 1}: {quiz.title}
-                          </Link>
-                          <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-                            <span className="inline-flex items-center gap-1">
-                              <Clock className="h-3 w-3" />
-                              {quiz.time_limit_minutes} phút
-                            </span>
-                            {isDone ? (
-                              <span className="inline-flex items-center gap-1 font-semibold text-emerald-600 dark:text-emerald-300">
-                                <CheckCircle2 className="h-3 w-3" />
-                                Đã làm • Cao nhất {bestScore.toFixed(2)}đ
-                              </span>
-                            ) : (
-                              <span>Chưa làm</span>
-                            )}
-                          </div>
+                            #{idx + 1} • Đề {idx + 1}
+                          </span>
                         </div>
+                        <QuizCard
+                          quiz={fullQuiz}
+                          progress={itemProgress}
+                          isBookmarked={Boolean(bookmarkedIds?.has(fullQuiz.id))}
+                          onToggleBookmark={onToggleBookmark ?? (() => {})}
+                          isAuthor={Boolean(user?.id && fullQuiz.author_id === user.id)}
+                          isCopied={copiedId === fullQuiz.id}
+                          onCopyShareLink={onCopyShareLink}
+                          onOpenQr={onOpenQr}
+                          onDelete={onDeleteQuiz}
+                          onToggleHype={onToggleHype}
+                          togglingHype={togglingHypeQuizId === fullQuiz.id}
+                        />
                       </div>
-
-                      <Link
-                        to={`/quiz/${quiz.id}`}
-                        onClick={() => setActiveCollection(null)}
-                        className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-500"
-                      >
-                        <Play className="h-3 w-3 fill-current" />
-                        {isDone ? 'Làm lại' : 'Làm bài'}
-                      </Link>
-                    </div>
-                  );
-                })
+                    );
+                  })}
+                </div>
               )}
             </div>
 

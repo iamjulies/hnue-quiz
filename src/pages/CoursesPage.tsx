@@ -1401,6 +1401,16 @@ export const CoursesPage: React.FC = () => {
         bestScoreByQuiz={Object.fromEntries(
           Object.entries(progressByQuiz).map(([k, v]) => [k, v.bestScore]),
         )}
+        quizzesById={Object.fromEntries(quizzes.map((q) => [q.id, q]))}
+        progressByQuiz={progressByQuiz}
+        bookmarkedIds={bookmarkedIds}
+        onToggleBookmark={handleToggleBookmark}
+        copiedId={copiedId}
+        onCopyShareLink={handleCopyShareLink}
+        onOpenQr={setQrQuiz}
+        onDeleteQuiz={handleDeleteQuiz}
+        onToggleHype={handleToggleHype}
+        togglingHypeQuizId={togglingHypeQuizId}
       />
 
       {/* Slim count + Random Quiz Picker bar */}
