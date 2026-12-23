@@ -2555,14 +2555,8 @@ export const CreateQuizPage: React.FC = () => {
                   Thêm nhanh học phần (Tự chọn / Ngành & Trường khác)
                 </span>
                 <div className="flex items-center gap-2">
-                  <span
-                    className={`rounded-full px-2.5 py-0.5 font-bold ${
-                      customCoursesCount >= 5
-                        ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
-                        : 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
-                    }`}
-                  >
-                    Đã tạo {customCoursesCount}/5 môn tự thêm
+                  <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 font-bold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+                    Đã tạo {customCoursesCount} học phần
                   </span>
                   <button
                     type="button"
@@ -2613,7 +2607,7 @@ export const CreateQuizPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={handleQuickCreateCourse}
-                    disabled={creatingQuickCourse || customCoursesCount >= 5}
+                    disabled={creatingQuickCourse}
                     className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-indigo-600 px-3 py-2 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
                   >
                     {creatingQuickCourse ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Lưu'}

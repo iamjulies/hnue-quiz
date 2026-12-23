@@ -816,14 +816,8 @@ export const CoursesPage: React.FC = () => {
             <span className="font-bold text-indigo-800 dark:text-indigo-200">
               Thêm học phần mới (Mã 3–15 ký tự, Tên 3–80 ký tự)
             </span>
-            <span
-              className={`rounded-full px-2.5 py-0.5 font-bold ${
-                customCoursesCount >= 5
-                  ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
-                  : 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
-              }`}
-            >
-              Đã tạo {customCoursesCount}/5 học phần tự thêm
+            <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 font-bold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+              Đã tạo {customCoursesCount} học phần
             </span>
           </div>
 
@@ -885,7 +879,7 @@ export const CoursesPage: React.FC = () => {
             </button>
             <button
               type="submit"
-              disabled={creatingCourse || customCoursesCount >= 5}
+              disabled={creatingCourse}
               className="shrink-0 rounded-xl bg-indigo-600 px-5 py-2 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
             >
               Lưu học phần

@@ -168,16 +168,13 @@ export function groupCoursesByCategory(
 export function validateNewCourse(
   params: { code: string; name: string },
   existingCourses: Course[],
-  customCoursesCount: number,
+  _customCoursesCount: number,
   options?: { excludeCourseId?: string },
 ): string | null {
   const codeClean = params.code.trim().toUpperCase();
   const nameClean = params.name.trim();
   const excludeId = options?.excludeCourseId;
 
-  if (!excludeId && customCoursesCount >= 5) {
-    return 'Bạn đã đạt giới hạn tối đa 5 học phần tự thêm.';
-  }
   if (codeClean.length < 3 || codeClean.length > 15) {
     return 'Mã học phần phải dài từ 3 đến 15 ký tự (VD: CHEM463E, BIO101).';
   }
