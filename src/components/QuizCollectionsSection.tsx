@@ -736,7 +736,8 @@ export function QuizCollectionsSection({
                     options={courseSelectOptions}
                     placeholder="-- Tổng hợp nhiều môn --"
                     ariaLabel="Chọn học phần cho tuyển tập"
-                    triggerClassName="w-full"
+                    searchable
+                    searchPlaceholder="Tìm mã hoặc tên học phần..."
                   />
                 </div>
 

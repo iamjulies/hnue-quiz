@@ -1,7 +1,17 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronDown } from 'lucide-react';
+import { Check, ChevronDown, Search, X } from 'lucide-react';
 import { MathChemRenderer } from './MathChemRenderer';
+
+function normalizeSearchText(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase()
+    .trim();
+}
 
 export interface CustomSelectOption<T extends string = string> {
   value: T;
@@ -24,6 +34,8 @@ export interface CustomSelectProps<T extends string = string> {
   size?: 'sm' | 'md';
   renderMath?: boolean;
   renderLabel?: (opt: CustomSelectOption<T>) => React.ReactNode;
+  searchable?: boolean;
+  searchPlaceholder?: string;
 }
 
 export function CustomSelect<T extends string = string>({
@@ -40,13 +52,30 @@ export function CustomSelect<T extends string = string>({
   size = 'md',
   renderMath = false,
   renderLabel,
+  searchable,
+  searchPlaceholder = 'Tìm kiếm...',
 }: CustomSelectProps<T>) {
   const [open, setOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
   const [highlightedIndex, setHighlightedIndex] = useState<number>(-1);
   const [menuStyle, setMenuStyle] = useState<React.CSSProperties>({});
   const containerRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  const isSearchable = searchable ?? options.length >= 12;
+
+  const filteredOptions = useMemo(() => {
+    if (!isSearchable) return options;
+    const q = normalizeSearchText(searchQuery);
+    if (!q) return options;
+    return options.filter((opt) => {
+      const labelMatch = normalizeSearchText(opt.label).includes(q);
+      const descMatch = opt.description ? normalizeSearchText(opt.description).includes(q) : false;
+      return labelMatch || descMatch;
+    });
+  }, [isSearchable, options, searchQuery]);
 
   const selectedOption = useMemo(
     () => options.find((opt) => opt.value === value) ?? null,
@@ -88,14 +117,32 @@ export function CustomSelect<T extends string = string>({
   useLayoutEffect(() => {
     if (!open) return;
     updateMenuPosition();
-  }, [open, align, options.length]);
+  }, [open, align, filteredOptions.length]);
+
+  useEffect(() => {
+    if (!open) {
+      setSearchQuery('');
+      return;
+    }
+
+    if (isSearchable && window.matchMedia?.('(pointer: fine)').matches) {
+      const raf = window.requestAnimationFrame(() => {
+        searchInputRef.current?.focus({ preventScroll: true });
+      });
+      return () => window.cancelAnimationFrame(raf);
+    }
+  }, [open, isSearchable]);
 
   useEffect(() => {
     if (!open) return;
 
-    const selectedIdx = options.findIndex((opt) => opt.value === value && !opt.disabled);
-    const firstEnabledIdx = options.findIndex((opt) => !opt.disabled);
+    const selectedIdx = filteredOptions.findIndex((opt) => opt.value === value && !opt.disabled);
+    const firstEnabledIdx = filteredOptions.findIndex((opt) => !opt.disabled);
     setHighlightedIndex(selectedIdx >= 0 ? selectedIdx : firstEnabledIdx);
+  }, [open, filteredOptions, value]);
+
+  useEffect(() => {
+    if (!open) return;
 
     const handlePointerDown = (e: MouseEvent | TouchEvent) => {
       const target = e.target as Node;
@@ -130,14 +177,14 @@ export function CustomSelect<T extends string = string>({
       window.removeEventListener('resize', handleReposition);
       window.removeEventListener('scroll', handleReposition, true);
     };
-  }, [open, options, value, align]);
+  }, [open, align]);
 
   const moveHighlight = (delta: 1 | -1) => {
-    if (options.length === 0) return;
+    if (filteredOptions.length === 0) return;
     let idx = highlightedIndex;
-    for (let step = 0; step < options.length; step++) {
-      idx = (idx + delta + options.length) % options.length;
-      if (!options[idx]?.disabled) {
+    for (let step = 0; step < filteredOptions.length; step++) {
+      idx = (idx + delta + filteredOptions.length) % filteredOptions.length;
+      if (!filteredOptions[idx]?.disabled) {
         setHighlightedIndex(idx);
         return;
       }
@@ -162,13 +209,35 @@ export function CustomSelect<T extends string = string>({
       moveHighlight(-1);
     } else if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      const opt = options[highlightedIndex];
+      const opt = filteredOptions[highlightedIndex];
       if (opt && !opt.disabled) {
         onChange(opt.value);
         setOpen(false);
       }
     } else if (e.key === 'Tab') {
       setOpen(false);
+    }
+  };
+
+  const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      moveHighlight(1);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      moveHighlight(-1);
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      const opt = filteredOptions[highlightedIndex];
+      if (opt && !opt.disabled) {
+        onChange(opt.value);
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      setOpen(false);
+      triggerRef.current?.focus();
     }
   };
 
@@ -243,8 +312,42 @@ export function CustomSelect<T extends string = string>({
               menuClassName || ''
             }`}
           >
+            {isSearchable && (
+              <div className="sticky top-0 z-10 mb-1 border-b border-slate-100 bg-white pb-1.5 dark:border-slate-800 dark:bg-slate-900 love:border-pink-100 love:bg-[#fffbfc]">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                  <input
+                    ref={searchInputRef}
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    onKeyDown={handleSearchKeyDown}
+                    placeholder={searchPlaceholder}
+                    className="w-full rounded-lg border border-slate-200 bg-slate-50 py-1.5 pr-7 pl-8 text-xs text-slate-900 outline-none transition focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:border-indigo-400 love:border-pink-200 love:bg-white love:text-rose-950"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchQuery('');
+                        searchInputRef.current?.focus();
+                      }}
+                      aria-label="Xóa từ khóa"
+                      className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
             <div className="max-h-64 divide-y divide-slate-100 overflow-y-auto overscroll-contain dark:divide-slate-800/80 love:divide-pink-100/70">
-              {options.map((opt, idx) => {
+              {filteredOptions.length === 0 ? (
+                <div className="px-3 py-6 text-center text-xs text-slate-400 dark:text-slate-500">
+                  Không tìm thấy kết quả phù hợp
+                </div>
+              ) : (
+                filteredOptions.map((opt, idx) => {
                 const isSelected = opt.value === value;
                 const isHighlighted = idx === highlightedIndex;
                 return (
@@ -290,7 +393,8 @@ export function CustomSelect<T extends string = string>({
                     )}
                   </button>
                 );
-              })}
+              })
+              )}
             </div>
           </div>,
           document.body,
