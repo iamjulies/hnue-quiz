@@ -988,7 +988,11 @@ Deno.serve(async (req: Request) => {
                     ? "- Câu ≥ 2 vế ưu tiên đối xứng 2x2; câu tính toán giữ cùng định dạng/đơn vị/số chữ số thập phân ở cả 4 phương án."
                     : "- Câu ≥ 2 vế ưu tiên đối xứng 2x2 (VD: tăng–tăng, tăng–giảm, giảm–tăng, giảm–giảm).",
                   hasHardQuestions || purpose !== "learn_new"
-                    ? "- Câu nhiều nhận định (4–6 ý): trộn số lượng ý giữa các phương án (CẤM cùng C(4,3)); giới hạn câu đếm số lượng (\"Có bao nhiêu nhận định đúng/sai?\") ≤ 10–15% MCQ và đánh giá rõ từng ý \"(1) Đúng/Sai...\" trong \"explanation\" trước khi chốt \"correct_index\"."
+                    ? [
+                        "- Câu nhiều nhận định (4–6 ý (1)–(k), đặc biệt môn KHXH): rải đều 4/5/6 ý; chọn Đúng/Sai từng ý hoàn toàn ngẫu nhiên trải rộng [1..k] (KHÔNG để ý (1) mặc định luôn Đúng); hỏi luân phiên 2 chiều (\"Những nhận định nào ĐÚNG / Số nhận định ĐÚNG\" và \"KHÔNG ĐÚNG (SAI) / Số nhận định SAI\", viết hoa từ phủ định).",
+                        "  • Dạng chọn tổ hợp: chốt tổ hợp đúng TRƯỚC (1–5 ý, CẤM cả 4 phương án cùng 3 ý kiểu C(4,3)); tạo 3 phương án nhiễu lệch 1–2 ý bẫy, đa dạng độ dài và tần suất từng chỉ số để chống đếm tần suất đoán mò; không lặp cấu trúc tổ hợp trong đề.",
+                        "  • Dạng đếm số lượng (\"Có bao nhiêu nhận định ĐÚNG/SAI?\"): dùng 4–6 ý với đáp số trải đều [1..6] (không dồn vào 2–3, không lặp cùng 1 con số giữa các câu đếm trong đề), giữ ≤ 10–15% MCQ và luôn đánh giá từng ý \"(1) Đúng/Sai...\" trong \"explanation\" trước khi chốt \"correct_index\".",
+                      ].join("\n")
                     : "",
                   "- Câu nhiều phát biểu/công thức dùng \\n\\n tách câu dẫn, \\n từng ý; tránh lặp cùng \"correct_index\" liên tiếp.",
                   ...(isEducationPsych
