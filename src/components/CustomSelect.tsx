@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Check, ChevronDown } from 'lucide-react';
 import { MathChemRenderer } from './MathChemRenderer';
 
@@ -41,15 +42,53 @@ export function CustomSelect<T extends string = string>({
   renderLabel,
 }: CustomSelectProps<T>) {
   const [open, setOpen] = useState(false);
-  const [openUpward, setOpenUpward] = useState(false);
   const [highlightedIndex, setHighlightedIndex] = useState<number>(-1);
+  const [menuStyle, setMenuStyle] = useState<React.CSSProperties>({});
   const containerRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
 
   const selectedOption = useMemo(
     () => options.find((opt) => opt.value === value) ?? null,
     [options, value],
   );
+
+  const updateMenuPosition = () => {
+    const el = containerRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const spaceAbove = rect.top;
+    const upward = spaceBelow < 220 && spaceAbove > spaceBelow;
+    const maxW = Math.min(352, window.innerWidth - 32);
+
+    const style: React.CSSProperties = {
+      position: 'fixed',
+      minWidth: `${rect.width}px`,
+      maxWidth: `${maxW}px`,
+      width: 'max-content',
+      zIndex: 9999,
+    };
+
+    if (upward) {
+      style.bottom = `${window.innerHeight - rect.top + 6}px`;
+    } else {
+      style.top = `${rect.bottom + 6}px`;
+    }
+
+    if (align === 'right') {
+      style.right = `${Math.max(16, window.innerWidth - rect.right)}px`;
+    } else {
+      style.left = `${Math.max(16, Math.min(rect.left, window.innerWidth - rect.width - 16))}px`;
+    }
+
+    setMenuStyle(style);
+  };
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    updateMenuPosition();
+  }, [open, align, options.length]);
 
   useEffect(() => {
     if (!open) return;
@@ -58,17 +97,15 @@ export function CustomSelect<T extends string = string>({
     const firstEnabledIdx = options.findIndex((opt) => !opt.disabled);
     setHighlightedIndex(selectedIdx >= 0 ? selectedIdx : firstEnabledIdx);
 
-    if (containerRef.current) {
-      const rect = containerRef.current.getBoundingClientRect();
-      const spaceBelow = window.innerHeight - rect.bottom;
-      const spaceAbove = rect.top;
-      setOpenUpward(spaceBelow < 220 && spaceAbove > spaceBelow);
-    }
-
     const handlePointerDown = (e: MouseEvent | TouchEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpen(false);
+      const target = e.target as Node;
+      if (
+        containerRef.current?.contains(target) ||
+        menuRef.current?.contains(target)
+      ) {
+        return;
       }
+      setOpen(false);
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -79,15 +116,21 @@ export function CustomSelect<T extends string = string>({
       }
     };
 
+    const handleReposition = () => updateMenuPosition();
+
     document.addEventListener('mousedown', handlePointerDown);
     document.addEventListener('touchstart', handlePointerDown);
     document.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('resize', handleReposition);
+    window.addEventListener('scroll', handleReposition, true);
     return () => {
       document.removeEventListener('mousedown', handlePointerDown);
       document.removeEventListener('touchstart', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('resize', handleReposition);
+      window.removeEventListener('scroll', handleReposition, true);
     };
-  }, [open, options, value]);
+  }, [open, options, value, align]);
 
   const moveHighlight = (delta: 1 | -1) => {
     if (options.length === 0) return;
@@ -188,69 +231,70 @@ export function CustomSelect<T extends string = string>({
         />
       </div>
 
-      {open && (
-        <div
-          role="listbox"
-          aria-label={ariaLabel}
-          className={`custom-select-menu absolute z-[80] ${
-            align === 'right' ? 'right-0' : 'left-0'
-          } ${
-            openUpward ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
-          } min-w-full w-max max-w-[min(22rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-slate-200 bg-white p-1.5 shadow-2xl dark:border-slate-700 dark:bg-slate-900 love:border-pink-200 love:bg-[#fffbfc] ${
-            menuClassName || ''
-          }`}
-        >
-          <div className="max-h-64 divide-y divide-slate-100 overflow-y-auto overscroll-contain dark:divide-slate-800/80 love:divide-pink-100/70">
-            {options.map((opt, idx) => {
-              const isSelected = opt.value === value;
-              const isHighlighted = idx === highlightedIndex;
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  role="option"
-                  aria-selected={isSelected}
-                  disabled={opt.disabled}
-                  onMouseEnter={() => setHighlightedIndex(idx)}
-                  onClick={() => {
-                    if (opt.disabled) return;
-                    onChange(opt.value);
-                    setOpen(false);
-                    triggerRef.current?.focus();
-                  }}
-                  className={`flex w-full items-center justify-between gap-2.5 rounded-lg px-3 py-2.5 text-left text-xs transition ${
-                    opt.disabled
-                      ? 'cursor-not-allowed opacity-45'
-                      : isSelected
-                        ? 'bg-indigo-50 font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 love:bg-pink-50 love:text-pink-700'
-                        : isHighlighted
-                          ? 'bg-slate-100 text-slate-900 dark:bg-slate-800 dark:text-slate-100 love:bg-pink-50/60 love:text-rose-950'
-                          : 'text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800/70 love:text-rose-950 love:hover:bg-pink-50/50'
-                  }`}
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className={renderMath || renderLabel ? 'leading-snug break-words' : 'truncate'}>
-                      {renderLabel
-                        ? renderLabel(opt)
-                        : renderMath
-                          ? <MathChemRenderer content={opt.label} inline />
-                          : opt.label}
-                    </div>
-                    {opt.description && (
-                      <div className="mt-0.5 truncate text-[10px] font-normal text-slate-400 dark:text-slate-500">
-                        {opt.description}
+      {open &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={menuRef}
+            role="listbox"
+            aria-label={ariaLabel}
+            style={menuStyle}
+            className={`custom-select-menu overflow-hidden rounded-2xl border border-slate-200 bg-white p-1.5 shadow-2xl dark:border-slate-700 dark:bg-slate-900 love:border-pink-200 love:bg-[#fffbfc] ${
+              menuClassName || ''
+            }`}
+          >
+            <div className="max-h-64 divide-y divide-slate-100 overflow-y-auto overscroll-contain dark:divide-slate-800/80 love:divide-pink-100/70">
+              {options.map((opt, idx) => {
+                const isSelected = opt.value === value;
+                const isHighlighted = idx === highlightedIndex;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    role="option"
+                    aria-selected={isSelected}
+                    disabled={opt.disabled}
+                    onMouseEnter={() => setHighlightedIndex(idx)}
+                    onClick={() => {
+                      if (opt.disabled) return;
+                      onChange(opt.value);
+                      setOpen(false);
+                      triggerRef.current?.focus();
+                    }}
+                    className={`flex w-full items-center justify-between gap-2.5 rounded-lg px-3 py-2.5 text-left text-xs transition ${
+                      opt.disabled
+                        ? 'cursor-not-allowed opacity-45'
+                        : isSelected
+                          ? 'bg-indigo-50 font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 love:bg-pink-50 love:text-pink-700'
+                          : isHighlighted
+                            ? 'bg-slate-100 text-slate-900 dark:bg-slate-800 dark:text-slate-100 love:bg-pink-50/60 love:text-rose-950'
+                            : 'text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800/70 love:text-rose-950 love:hover:bg-pink-50/50'
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className={renderMath || renderLabel ? 'leading-snug break-words' : 'truncate'}>
+                        {renderLabel
+                          ? renderLabel(opt)
+                          : renderMath
+                            ? <MathChemRenderer content={opt.label} inline />
+                            : opt.label}
                       </div>
+                      {opt.description && (
+                        <div className="mt-0.5 truncate text-[10px] font-normal text-slate-400 dark:text-slate-500">
+                          {opt.description}
+                        </div>
+                      )}
+                    </div>
+                    {isSelected && (
+                      <Check className="h-3.5 w-3.5 shrink-0 text-indigo-600 dark:text-indigo-400 love:text-pink-600" />
                     )}
-                  </div>
-                  {isSelected && (
-                    <Check className="h-3.5 w-3.5 shrink-0 text-indigo-600 dark:text-indigo-400 love:text-pink-600" />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }
