@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "include": ["/*"],
+  "exclude": [
+    "/assets/*",
+    "/course-icons/*",
+    "/stickers/*",
+    "/themes/*",
+    "/christmas/*",
+    "/*.js",
+    "/*.css",
+    "/*.png",
+    "/*.jpg",
+    "/*.webp",
+    "/*.svg",
+    "/*.ico",
+    "/*.txt",
+    "/*.xml",
+    "/*.json",
+    "/*.webmanifest",
+    "/*.woff",
+    "/*.woff2",
+    "/*.ttf"
+  ]
+}
