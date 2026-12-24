@@ -96,9 +96,21 @@ const TONED_VIETNAMESE_PROFANITY = [
   'đéo',
   'đĩ',
   'đỉ',
+  'điếm',
   'cứt',
   'nứng',
   'chịch',
+  'liếm',
+  'bú cu',
+  'bú lồn',
+  'mút cu',
+  'sóc lọ',
+  'vãi lồn',
+  'đầu buồi',
+  'làm tình',
+  'gạ tình',
+  'hiếp dâm',
+  'loạn luân',
   'dâm đãng',
   'thủ dâm',
   'súc vật',
@@ -143,6 +155,33 @@ const NORMALIZED_PROFANITY_TERMS = [
   'chich',
   'thu dam',
   'dam dang',
+  'lam tinh',
+  'lamtinh',
+  'ga tinh',
+  'gatinh',
+  'hiep dam',
+  'hiepdam',
+  'loan luan',
+  'loanluan',
+  'bu cu',
+  'bucu',
+  'bu lon',
+  'bulon',
+  'mut cu',
+  'mutcu',
+  'soc lo',
+  'soclo',
+  'vai lon',
+  'vailon',
+  'dau buoi',
+  'daubuoi',
+  'con di',
+  'condi',
+  'con diem',
+  'condiem',
+  'sex',
+  'xxx',
+  'jav',
   'loz',
   'l0z',
   'fuk',
@@ -178,6 +217,8 @@ const TONE_GUARDED_PROFANITY: Array<{ term: string; safeAccented: string[] }> = 
   { term: 'cac', safeAccented: ['các'] },
   { term: 'dit', safeAccented: [] },
   { term: 'buoi', safeAccented: ['bưởi', 'buổi'] },
+  { term: 'deo', safeAccented: ['dẻo', 'đèo', 'dẽo'] },
+  { term: 'liem', safeAccented: ['liêm'] },
 ];
 
 /**
@@ -254,4 +295,17 @@ export function validateDisplayName(
   }
 
   return null;
+}
+
+/**
+ * Returns `rawName` trimmed if valid, otherwise returns `fallback` (e.g. 'Thành viên HNUE').
+ * Used on Google sign-up and defensively when rendering legacy profile names.
+ */
+export function sanitizeDisplayName(
+  rawName?: string | null,
+  fallback = 'Thành viên',
+): string {
+  const trimmed = rawName?.trim() || '';
+  if (!trimmed) return fallback;
+  return validateDisplayName(trimmed) === null ? trimmed : fallback;
 }

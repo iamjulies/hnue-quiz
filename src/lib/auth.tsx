@@ -3,6 +3,7 @@ import type { Session, User } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 import { getCached, invalidateCache, setCached } from './cache';
 import { setPersonalGeminiKey, syncPersonalGeminiKeyFromCloud } from './ai/client';
+import { sanitizeDisplayName } from './profile';
 import { syncGuestAttemptsToSupabase } from './guestStorage';
 import type { Profile } from '../types/database';
 
@@ -91,7 +92,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       if (!data) {
-        const defaultName = googleName || fallbackName || 'Thành viên';
+        const defaultName = sanitizeDisplayName(googleName || fallbackName || '', 'Thành viên');
         const { data: created } = await supabase
           .from('profiles')
           .upsert(

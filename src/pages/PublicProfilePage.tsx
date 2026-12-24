@@ -22,7 +22,7 @@ import { useAuth } from '../lib/auth';
 import { formatPresenceLabel, usePresence } from '../lib/presence';
 import { invalidateCache } from '../lib/cache';
 import { getCourseColor } from '../lib/courseColors';
-import { formatProfileAffiliation } from '../lib/profile';
+import { formatProfileAffiliation, sanitizeDisplayName } from '../lib/profile';
 import type { Profile, Quiz, StudyNote } from '../types/database';
 import { FollowListModal } from '../components/FollowListModal';
 import { UserAvatar } from '../components/UserAvatar';
@@ -311,7 +311,7 @@ export const PublicProfilePage: React.FC = () => {
   }
 
   const isSelf = user?.id === profile.id;
-  const displayName = profile.full_name?.trim() || 'Thành viên';
+  const displayName = sanitizeDisplayName(profile.full_name, 'Thành viên HNUE');
   const affiliation = formatProfileAffiliation(profile);
   const joinedDate = new Date(profile.created_at).toLocaleDateString('vi-VN');
 

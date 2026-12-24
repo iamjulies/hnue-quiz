@@ -20,7 +20,7 @@ import { formatPresenceLabel, usePresence } from '../lib/presence';
 import { getCached, loadSWR } from '../lib/cache';
 import { COURSES_CACHE_KEY, fetchAllCourses, filterVisibleCourses } from '../lib/courses';
 import { getCourseColor } from '../lib/courseColors';
-import { formatProfileAffiliation } from '../lib/profile';
+import { formatProfileAffiliation, sanitizeDisplayName } from '../lib/profile';
 import { getQuestionMaxWeight } from '../lib/scoring';
 import type { Course, Donation, Profile, QuestionType } from '../types/database';
 import { UserAvatar } from '../components/UserAvatar';
@@ -806,7 +806,7 @@ export const LeaderboardPage: React.FC = () => {
             {rewards.prevWeekChampion ? (
               (() => {
                 const champ = rewards.prevWeekChampion;
-                const champName = champ.profile?.full_name?.trim() || 'Thành viên';
+                const champName = sanitizeDisplayName(champ.profile?.full_name, 'Thành viên');
                 const topCourse = champ.topCourseId
                   ? courses.find((c) => c.id === champ.topCourseId)
                   : null;
@@ -885,7 +885,7 @@ export const LeaderboardPage: React.FC = () => {
             {prevWeekTopCreator ? (
               (() => {
                 const author = prevWeekTopCreator;
-                const authorName = author.profile?.full_name?.trim() || 'Thành viên';
+                const authorName = sanitizeDisplayName(author.profile?.full_name, 'Thành viên');
                 const online = isUserOnline(
                   author.authorId,
                   author.profile?.show_active_status,
@@ -1621,7 +1621,7 @@ export const LeaderboardPage: React.FC = () => {
                 ).map((row, idx) => {
                   const rank = idx + 4;
                   const isMe = user?.id === row.id;
-                  const name = row.profile?.full_name?.trim() || 'Thành viên';
+                  const name = sanitizeDisplayName(row.profile?.full_name, 'Thành viên');
                   const affiliation = formatProfileAffiliation(row.profile);
                   const reward = rewards.rewardsByUser[row.id];
                   const online = isUserOnline(
