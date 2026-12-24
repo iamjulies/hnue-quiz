@@ -376,9 +376,8 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                 <label className="mb-1.5 block text-xs font-extrabold text-slate-800 dark:text-slate-200">
                   {isEnglishCourse ? 'Chủ đề / Unit' : 'Chủ đề trọng tâm'}
                 </label>
-                <input
-                  type="text"
-                  list="hnue-topic-history"
+                <textarea
+                  rows={3}
                   value={topic}
                   onChange={(e) => setTopic(e.target.value)}
                   placeholder={
@@ -386,7 +385,7 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                       ? 'VD: Unit 4 - Travel, Cambridge B1 PET'
                       : 'VD: Cân bằng phức chất'
                   }
-                  className="w-full min-w-0 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
+                  className="min-h-[84px] w-full min-w-0 resize-y rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm leading-relaxed text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
                 />
                 {renderHistoryChips(topicHistory, setTopic)}
               </div>
