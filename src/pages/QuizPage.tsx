@@ -646,7 +646,7 @@ export const QuizPage: React.FC = () => {
 
   const lastCloudSyncedAnsweredRef = useRef<number>(0);
 
-  // Debounced cloud sync when answers change (localStorage saves immediately; DB syncs every 25s or every 5 answered questions)
+  // Debounced cloud sync when answers change (localStorage saves immediately; DB syncs every 45s or on tab hide/pause/exit)
   useEffect(() => {
     if (phase !== 'running' || isSubmittedRef.current || !user?.id || !quizId || sessionQuestions.length === 0) return;
     if (autoSaveTimerRef.current) {
@@ -658,12 +658,6 @@ export const QuizPage: React.FC = () => {
     const answeredNow = draft ? countDraftAnswered(draft) : 0;
     if (answeredNow <= 0) return;
 
-    if (Math.abs(answeredNow - lastCloudSyncedAnsweredRef.current) >= 5 && draft) {
-      lastCloudSyncedAnsweredRef.current = answeredNow;
-      void upsertCloudQuizDraft(user.id, draft);
-      return;
-    }
-
     autoSaveTimerRef.current = window.setTimeout(() => {
       if (
         !isSubmittedRef.current &&
@@ -673,7 +667,7 @@ export const QuizPage: React.FC = () => {
         lastCloudSyncedAnsweredRef.current = countDraftAnswered(latestDraftRef.current);
         void upsertCloudQuizDraft(user.id, latestDraftRef.current);
       }
-    }, 25000);
+    }, 45000);
     return () => {
       if (autoSaveTimerRef.current) {
         window.clearTimeout(autoSaveTimerRef.current);
@@ -705,7 +699,7 @@ export const QuizPage: React.FC = () => {
       const cnt = countDraftAnswered(latestDraftRef.current);
       if (cnt <= 0) return;
       lastCloudSyncedAnsweredRef.current = cnt;
-      void upsertCloudQuizDraft(user.id, latestDraftRef.current);
+      void upsertCloudQuizDraft(user.id, latestDraftRef.current, { force: true });
     };
     const handleVisibilityFlush = () => {
       if (document.visibilityState === 'hidden') {
@@ -797,7 +791,7 @@ export const QuizPage: React.FC = () => {
     if (countDraftAnswered(snapshot) > 0) {
       saveLocalQuizDraft(snapshot);
       if (user?.id) {
-        void upsertCloudQuizDraft(user.id, snapshot);
+        void upsertCloudQuizDraft(user.id, snapshot, { force: true });
       }
       setPendingDraft(snapshot);
     } else {
@@ -1421,7 +1415,7 @@ export const QuizPage: React.FC = () => {
             duration_seconds: elapsedSeconds,
             tab_switch_count: finalTabSwitches,
           })
-          .select('*')
+          .select('id')
           .single();
 
         let answersSaveFailed = false;

@@ -124,6 +124,7 @@ export async function fetchCloudQuizDraft(
   }
 }
 
+const CLOUD_DRAFT_THROTTLE_MS = 45_000;
 const lastCloudSyncByQuiz = new Map<string, { syncedAt: number; answeredCount: number }>();
 
 export async function upsertCloudQuizDraft(
@@ -135,12 +136,11 @@ export async function upsertCloudQuizDraft(
   if (answeredCount <= 0 || !userId || !draft.quizId) return;
   const now = Date.now();
   const prev = lastCloudSyncByQuiz.get(draft.quizId);
-  if (
-    !options?.force &&
-    prev &&
-    now - prev.syncedAt < 5000 &&
-    prev.answeredCount === answeredCount
-  ) {
+  if (!options?.force && prev && now - prev.syncedAt < CLOUD_DRAFT_THROTTLE_MS) {
+    return;
+  }
+  // Deduplicate immediate back-to-back forced flushes (e.g. handlePauseAndExit + unmount cleanup)
+  if (options?.force && prev && now - prev.syncedAt < 2000 && prev.answeredCount === answeredCount) {
     return;
   }
   lastCloudSyncByQuiz.set(draft.quizId, { syncedAt: now, answeredCount });
