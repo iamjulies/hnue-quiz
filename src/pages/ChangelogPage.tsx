@@ -30,6 +30,10 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
     entries: [
       {
         tag: 'Nâng cấp',
+        text: 'Nâng cấp hiển thị lời giải chi tiết tự động xuống dòng theo từng bước/nhận định ở cả AI Prompt và bộ render Toán/Hóa.',
+      },
+      {
+        tag: 'Nâng cấp',
         text: 'Áp dụng điều kiện ghi danh Bảng xếp hạng (Tuần, Toàn thời gian & Theo học phần): chỉ xếp hạng và trao danh hiệu cho thành viên đạt điểm trung bình từ 4.00 trở lên.',
       },
       {

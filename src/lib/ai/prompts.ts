@@ -858,10 +858,10 @@ export function buildCopyPastePrompt(params: GenerateQuizParams): string {
 
   const explanationSample =
     params.language === 'en'
-      ? 'Concise, clear academic English explanation for the correct answer'
+      ? 'Concise explanation for why the correct option holds.\\nElimination: B, C, D are incorrect because ...'
       : profile === 'english'
-        ? 'Giải thích ngắn gọn bằng tiếng Việt (cấu trúc ngữ pháp, collocation hoặc dẫn chứng trong đoạn văn)'
-        : 'Giải thích chi tiết đáp án đúng bằng tiếng Việt';
+        ? 'Giải thích ngắn gọn đáp án đúng (cấu trúc/collocation/dẫn chứng).\\nLoại trừ: các phương án nhiễu sai vì ...'
+        : 'Giải thích ngắn gọn vì sao đáp án đúng.\\nLoại trừ: B, C, D sai vì ...';
 
   const isEducationPsych = isEducationPsychCourseContext({
     courseName: params.courseName,
@@ -914,6 +914,7 @@ export function buildCopyPastePrompt(params: GenerateQuizParams): string {
   const jsonRules = [
     '- Xuất TOÀN BỘ kết quả vào DUY NHẤT 1 khối ```json ... ``` (KHÔNG văn bản ngoài code block).',
     `- Luôn viết "explanation" TRƯỚC khi chốt ${answerFieldsSummary} để lời giải và đáp án khớp 100%.`,
+    '- Định dạng "explanation" ở MỌI dạng câu: dùng `\\n` (KHÔNG xuống dòng vật lý trong chuỗi JSON) tách từng ý/bước rõ ràng — tính toán/short_answer tách `Bước 1: ...\\nBước 2: ...\\n→ Kết quả: ...`; câu nhiều nhận định/multi_select/dropdown_match mỗi ý xuống 1 dòng (`(1) Đúng vì ...\\n(2) Sai vì ...` hoặc `a) ...\\nb) ...`); mcq lý thuyết có loại trừ tách dòng giữa đáp án đúng và phần loại trừ.',
     tfJsonConstraint,
     shortJsonConstraint,
     multiSelectJsonConstraint,
@@ -965,7 +966,7 @@ ${sampleOptsJson}
     "passage": "",
     "content": "Tính giá trị biểu thức ... (làm tròn kết quả đến hàng phần trăm, không ghi đơn vị).",
     "options": [],
-    "explanation": "Lời giải chi tiết từng bước và chỉ làm tròn ở bước cuối cùng -> 0,75.",
+    "explanation": "Bước 1: Xác định dữ kiện và công thức liên hệ ...\\nBước 2: Thay số và rút gọn biểu thức ...\\n→ Kết quả: 0,75.",
     "correct_index": 0,
     "short_answers": ["0,75"],
     "difficulty": "medium"
@@ -976,7 +977,7 @@ ${sampleOptsJson}
     "passage": "",
     "content": "Chọn TẤT CẢ các phát biểu đúng về ...",
     "options": ["Phương án A", "Phương án B", "Phương án C", "Phương án D"],
-    "explanation": "Phương án A và C đúng vì ...; B và D sai vì ...",
+    "explanation": "A) Đúng vì ...\\nB) Sai vì ...\\nC) Đúng vì ...\\nD) Sai vì ...",
     "correct_indices": [0, 2],
     "difficulty": "medium"
   }`;
@@ -986,7 +987,7 @@ ${sampleOptsJson}
     "passage": "",
     "content": "Chọn giá trị thích hợp cho từng mục sau (VD: cân bằng hệ số phản ứng / phần tử ma trận / khái niệm):",
     "options": [],
-    "explanation": "Giải thích cách xác định từng mục a, b...",
+    "explanation": "a) Chọn 2 vì ...\\nb) Chọn 3 vì ...",
     "match_items": [
       { "label": "a =", "choices": ["1", "2", "3", "4"], "answer": "2" },
       { "label": "b =", "choices": ["1", "2", "3", "4"], "answer": "3" }
@@ -1021,7 +1022,7 @@ ${sampleArrayBody}
         : fileNames.length > 0
           ? '\nNỘI DUNG TÀI LIỆU THAM KHẢO:\n(Hãy đọc kỹ toàn bộ nội dung trong các tệp PDF/Ảnh được tải lên kèm theo prompt này để biên soạn câu hỏi.)'
           : ''
-    }`;
+    }\n\nKHÁC VỚI ĐỀ TRÊN`;
 }
 
 export interface QuizBatchPlan {

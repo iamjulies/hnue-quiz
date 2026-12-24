@@ -1138,6 +1138,7 @@ Deno.serve(async (req: Request) => {
               isPhilosophyCourse,
             ),
             ...coreRules,
+            "- Định dạng \"explanation\" ở MỌI dạng câu: dùng \\n (KHÔNG xuống dòng vật lý trong chuỗi JSON) tách từng ý/bước rõ ràng — tính toán/short_answer tách `Bước 1: ...\\nBước 2: ...\\n→ Kết quả: ...`; câu nhiều nhận định/multi_select/dropdown_match mỗi ý xuống 1 dòng (`(1) Đúng vì ...\\n(2) Sai vì ...` hoặc `a) ...\\nb) ...`); mcq lý thuyết có loại trừ tách dòng giữa đáp án đúng và phần loại trừ.",
             "KIỂM TRA CUỐI TRƯỚC KHI XUẤT JSON: rà lại mọi phương án sai của câu MCQ — nếu có từ tuyệt đối lộ liễu (chỉ, hoàn toàn, duy nhất, luôn luôn, không bao giờ, mọi, tất cả) không thuộc nguyên văn định nghĩa, BẮT BUỘC viết lại phương án sai đó ngay bằng lỗi sai cơ chế/khái niệm tự nhiên.",
           ]
             .filter(Boolean)

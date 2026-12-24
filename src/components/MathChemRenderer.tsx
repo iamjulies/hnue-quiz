@@ -82,6 +82,12 @@ function splitInlineEnumerations(text: string): string {
     '$1\n',
   );
 
+  // 3. Insert \n before step/explanation markers glued after sentence punctuation (. ; ? ! :)
+  out = out.replace(
+    /([.;?!:])[ \t\u00a0]+(?=(?:Bước[ \t\u00a0]+\d+[ \t\u00a0]*:|Ý[ \t\u00a0]+[a-dA-D\d]+[ \t\u00a0]*:|(?:Phương án|Đáp án)[ \t\u00a0]+[A-D]\b|Nhận định[ \t\u00a0]+(?:\(\d+\)|\d+)\b|(?:Kết luận|Loại trừ)[ \t\u00a0]*:|(?:=>|→)[ \t\u00a0]+))/gi,
+    '$1\n',
+  );
+
   return out;
 }
 
