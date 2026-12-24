@@ -2,7 +2,7 @@ import { fetchFromR2Cdn, queryPublicWithFallback, supabase } from './supabase';
 import type { Course } from '../types/database';
 
 export const COURSES_CACHE_KEY = 'courses:all';
-export const COURSES_CACHE_TTL_MS = 30 * 60 * 1000;
+export const COURSES_CACHE_TTL_MS = 60 * 1000;
 export const COURSE_MATERIAL_COUNTS_CACHE_KEY = 'courses:material-counts';
 export const COURSE_MATERIAL_COUNTS_CACHE_TTL_MS = 10 * 60 * 1000;
 export const HNUE_SCHOOL_NAME = 'Trường Đại học Sư phạm Hà Nội';

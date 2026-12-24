@@ -12,7 +12,7 @@
  */
 
 const DEFAULT_SUPABASE_ORIGIN = 'https://tmkhcachbvsrzfvisrub.supabase.co';
-const R2_CACHE_CONTROL = 'public, max-age=300, s-maxage=3600';
+const R2_CACHE_CONTROL = 'public, max-age=30, s-maxage=120';
 
 const ALLOWED_PUBLIC_TABLES = new Set([
   'courses',
@@ -38,16 +38,16 @@ const D1_TABLES = new Set([
 ]);
 
 const TABLE_CACHE_CONTROL = {
-  courses: 'public, s-maxage=3600, stale-while-revalidate=300',
-  quizzes: 'public, s-maxage=600, stale-while-revalidate=120',
-  questions: 'public, s-maxage=1800, stale-while-revalidate=300',
-  study_notes: 'public, s-maxage=1800, stale-while-revalidate=300',
-  quiz_collections: 'public, s-maxage=600, stale-while-revalidate=120',
-  quiz_collection_items: 'public, s-maxage=600, stale-while-revalidate=120',
-  preset_messages: 'public, s-maxage=3600, stale-while-revalidate=300',
-  donations: 'public, s-maxage=300, stale-while-revalidate=60',
-  quiz_ratings: 'public, s-maxage=300, stale-while-revalidate=60',
-  app_reviews: 'public, s-maxage=300, stale-while-revalidate=60',
+  courses: 'public, s-maxage=300, stale-while-revalidate=60',
+  quizzes: 'public, s-maxage=120, stale-while-revalidate=30',
+  questions: 'public, s-maxage=120, stale-while-revalidate=30',
+  study_notes: 'public, s-maxage=300, stale-while-revalidate=60',
+  quiz_collections: 'public, s-maxage=120, stale-while-revalidate=30',
+  quiz_collection_items: 'public, s-maxage=120, stale-while-revalidate=30',
+  preset_messages: 'public, s-maxage=300, stale-while-revalidate=60',
+  donations: 'public, s-maxage=60, stale-while-revalidate=30',
+  quiz_ratings: 'public, s-maxage=60, stale-while-revalidate=30',
+  app_reviews: 'public, s-maxage=60, stale-while-revalidate=30',
 };
 
 // Tracks recent Edge cache URLs per table in this Worker isolate so /d1/sync can purge them immediately

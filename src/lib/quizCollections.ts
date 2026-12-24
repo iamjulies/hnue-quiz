@@ -3,7 +3,7 @@ import { fetchFromR2Cdn, queryPublicWithFallback, supabase, syncRecordToD1 } fro
 import type { CollectionVisibility, Quiz, QuizCollection, QuizCollectionItem } from '../types/database';
 
 export const PUBLIC_COLLECTIONS_CACHE_KEY = 'collections:public';
-export const PUBLIC_COLLECTIONS_CACHE_TTL_MS = 3 * 60 * 1000;
+export const PUBLIC_COLLECTIONS_CACHE_TTL_MS = 45 * 1000;
 
 export function getUserCollectionsCacheKey(userId: string): string {
   return `collections:mine:${userId}`;

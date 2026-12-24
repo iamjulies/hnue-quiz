@@ -92,7 +92,7 @@ export const CoursesPage: React.FC = () => {
   const quizzesCacheKey = `quizzes:courses:v2:${user?.id ?? 'guest'}`;
   const progressCacheKey = getUserQuizProgressCacheKey(user?.id);
 
-  const initialCoursesCache = getCached<Course[]>(COURSES_CACHE_KEY, 30 * 60 * 1000, {
+  const initialCoursesCache = getCached<Course[]>(COURSES_CACHE_KEY, 60 * 1000, {
     persist: true,
   });
   const initialCountsCache = getCached<CourseMaterialCountsMap>(
@@ -102,7 +102,7 @@ export const CoursesPage: React.FC = () => {
   );
   const initialQuizzesCache = getCached<CoursesQuizzesCachePayload>(
     quizzesCacheKey,
-    5 * 60 * 1000,
+    60 * 1000,
     { persist: true },
   );
   const initialBookmarksCache = getCached<string[]>(getBookmarkCacheKey(user?.id));
@@ -197,7 +197,7 @@ export const CoursesPage: React.FC = () => {
       COURSES_CACHE_KEY,
       fetchAllCourses,
       (list) => setAllCourses(list),
-      { isActive, ttlMs: 30 * 60 * 1000, persist: true },
+      { isActive, ttlMs: 60 * 1000, persist: true },
     );
 
     void loadSWR<CourseMaterialCountsMap>(
@@ -305,7 +305,7 @@ export const CoursesPage: React.FC = () => {
       },
       {
         isActive,
-        ttlMs: 5 * 60 * 1000,
+        ttlMs: 60 * 1000,
         persist: true,
         onLoading: (val) => setLoading(val),
       },

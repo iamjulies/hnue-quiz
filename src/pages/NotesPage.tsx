@@ -176,10 +176,10 @@ export const NotesPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const targetNoteId = paramNoteId || searchParams.get('note');
 
-  const initialCoursesCache = getCached<Course[]>(COURSES_CACHE_KEY, 30 * 60 * 1000, {
+  const initialCoursesCache = getCached<Course[]>(COURSES_CACHE_KEY, 60 * 1000, {
     persist: true,
   });
-  const initialNotesCache = getCached<StudyNote[]>(NOTES_CACHE_KEY, 5 * 60 * 1000, {
+  const initialNotesCache = getCached<StudyNote[]>(NOTES_CACHE_KEY, 60 * 1000, {
     persist: true,
   });
 
@@ -284,7 +284,7 @@ export const NotesPage: React.FC = () => {
           setCourseId((prev) => prev || visible[0].id);
         }
       },
-      { isActive, ttlMs: 30 * 60 * 1000, persist: true },
+      { isActive, ttlMs: 60 * 1000, persist: true },
     );
 
     void loadSWR<StudyNote[]>(
@@ -341,7 +341,7 @@ export const NotesPage: React.FC = () => {
       },
       {
         isActive,
-        ttlMs: 5 * 60 * 1000,
+        ttlMs: 60 * 1000,
         persist: true,
         onLoading: (val) => setLoading(val),
       },

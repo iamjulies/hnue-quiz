@@ -105,7 +105,7 @@ export const HomePage: React.FC = () => {
       ? 'cozy winter nights • chúc bạn mùa thi thật ấm áp & rực rỡ'
       : 'noel ’26 • ôn thật chắc tay để đón Giáng Sinh trọn vẹn';
   const progressCacheKey = getUserQuizProgressCacheKey(user?.id);
-  const initialCoursesCache = getCached<Course[]>(COURSES_CACHE_KEY, 30 * 60 * 1000, {
+  const initialCoursesCache = getCached<Course[]>(COURSES_CACHE_KEY, 60 * 1000, {
     persist: true,
   });
   const initialCountsCache = getCached<CourseMaterialCountsMap>(
@@ -113,7 +113,7 @@ export const HomePage: React.FC = () => {
     10 * 60 * 1000,
     { persist: true },
   );
-  const initialQuizzesCache = getCached<QuizCardItem[]>(HOME_QUIZZES_CACHE_KEY, 5 * 60 * 1000, {
+  const initialQuizzesCache = getCached<QuizCardItem[]>(HOME_QUIZZES_CACHE_KEY, 45 * 1000, {
     persist: true,
   });
   const initialBookmarkCache = getCached<string[]>(getBookmarkCacheKey(user?.id));
@@ -262,7 +262,7 @@ export const HomePage: React.FC = () => {
       (list) => setCourses(filterVisibleCourses(list)),
       {
         isActive,
-        ttlMs: 30 * 60 * 1000,
+        ttlMs: 60 * 1000,
         persist: true,
         onLoading: (val) => setLoading(val),
       },
@@ -342,7 +342,7 @@ export const HomePage: React.FC = () => {
       (mapped) => setQuizzes(mapped),
       {
         isActive,
-        ttlMs: 5 * 60 * 1000,
+        ttlMs: 45 * 1000,
         persist: true,
         onLoading: (val) => setLoadingQuizzes(val),
       },
