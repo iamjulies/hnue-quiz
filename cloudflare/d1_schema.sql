@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS quizzes (
   is_archived INTEGER NOT NULL DEFAULT 0,
   is_author_featured INTEGER NOT NULL DEFAULT 0,
   question_count INTEGER NOT NULL DEFAULT 0,
+  question_types_summary TEXT NOT NULL DEFAULT '{}',
   attempt_count INTEGER NOT NULL DEFAULT 0,
   rating_avg REAL NOT NULL DEFAULT 0,
   rating_count INTEGER NOT NULL DEFAULT 0,

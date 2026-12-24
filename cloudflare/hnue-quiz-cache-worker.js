@@ -35,17 +35,56 @@ const D1_TABLES = new Set([
 ]);
 
 const TABLE_CACHE_CONTROL = {
-  courses: 'public, s-maxage=1800, stale-while-revalidate=300',
-  quizzes: 'public, s-maxage=180, stale-while-revalidate=60',
-  questions: 'public, s-maxage=300, stale-while-revalidate=60',
-  study_notes: 'public, s-maxage=300, stale-while-revalidate=60',
-  quiz_collections: 'public, s-maxage=180, stale-while-revalidate=60',
-  quiz_collection_items: 'public, s-maxage=180, stale-while-revalidate=60',
+  courses: 'public, s-maxage=3600, stale-while-revalidate=300',
+  quizzes: 'public, s-maxage=600, stale-while-revalidate=120',
+  questions: 'public, s-maxage=1800, stale-while-revalidate=300',
+  study_notes: 'public, s-maxage=1800, stale-while-revalidate=300',
+  quiz_collections: 'public, s-maxage=600, stale-while-revalidate=120',
+  quiz_collection_items: 'public, s-maxage=600, stale-while-revalidate=120',
   preset_messages: 'public, s-maxage=3600, stale-while-revalidate=300',
   donations: 'public, s-maxage=300, stale-while-revalidate=60',
-  quiz_ratings: 'public, s-maxage=180, stale-while-revalidate=60',
+  quiz_ratings: 'public, s-maxage=300, stale-while-revalidate=60',
   app_reviews: 'public, s-maxage=300, stale-while-revalidate=60',
 };
+
+// Tracks recent Edge cache URLs per table in this Worker isolate so /d1/sync can purge them immediately
+const recentCacheUrlsByTable = new Map();
+
+function rememberCacheUrl(table, urlString) {
+  let set = recentCacheUrlsByTable.get(table);
+  if (!set) {
+    set = new Set();
+    recentCacheUrlsByTable.set(table, set);
+  }
+  set.add(urlString);
+  if (set.size > 200) {
+    const first = set.values().next().value;
+    set.delete(first);
+  }
+}
+
+async function purgeEdgeCacheForTable(table) {
+  const cache = caches.default;
+  const targets = new Set([table]);
+  if (table === 'quizzes') {
+    targets.add('questions');
+    targets.add('quiz_collections');
+    targets.add('quiz_collection_items');
+  } else if (table === 'quiz_collections') {
+    targets.add('quiz_collection_items');
+  }
+  let deleted = 0;
+  for (const t of targets) {
+    const urls = recentCacheUrlsByTable.get(t);
+    if (!urls) continue;
+    for (const u of urls) {
+      const ok = await cache.delete(new Request(u, { method: 'GET' }));
+      if (ok) deleted++;
+    }
+    urls.clear();
+  }
+  return deleted;
+}
 
 const JSON_COLUMNS = new Set([
   'options',
@@ -53,6 +92,7 @@ const JSON_COLUMNS = new Set([
   'tf_answers',
   'short_answers',
   'match_items',
+  'question_types_summary',
 ]);
 
 const BOOLEAN_COLUMNS = new Set([
@@ -317,11 +357,6 @@ async function handleD1PostgrestGet(request, env, table, url) {
   const { results } = await env.DB.prepare(sql).bind(...where.bindings).all();
 
   if (!results) return null;
-  // If base table in D1 is completely empty on first boot, fallback to Supabase so site never shows 0 items
-  if (results.length === 0 && !where.sql) {
-    const countRow = await env.DB.prepare(`SELECT COUNT(*) AS cnt FROM ${table}`).first();
-    if (!countRow || Number(countRow.cnt) === 0) return null;
-  }
 
   const parsedRows = results.map(parseRowFields);
 
@@ -363,9 +398,31 @@ async function handleD1PostgrestGet(request, env, table, url) {
     } else if (embed.targetTable === 'questions' && table === 'quizzes') {
       const quizIds = parsedRows.map((r) => r.id).filter(Boolean);
       const isCountOnly = embed.cols.length === 1 && embed.cols[0] === 'count';
+      const isTypesOnly =
+        embed.cols.length > 0 &&
+        embed.cols.every((c) => c === 'question_type' || c === 'id');
+
       if (isCountOnly) {
         for (const r of parsedRows) {
           r[embed.alias] = [{ count: Number(r.question_count ?? 0) }];
+        }
+      } else if (isTypesOnly) {
+        // Serve question_type summary directly from quizzes.question_types_summary (0 reads on questions table!)
+        for (const r of parsedRows) {
+          const summary =
+            r.question_types_summary && typeof r.question_types_summary === 'object'
+              ? r.question_types_summary
+              : {};
+          const expanded = [];
+          for (const [qType, cnt] of Object.entries(summary)) {
+            const n = Number(cnt) || 0;
+            for (let i = 0; i < n; i++) expanded.push({ question_type: qType });
+          }
+          if (expanded.length === 0 && Number(r.question_count ?? 0) > 0) {
+            const fallbackCount = Number(r.question_count ?? 0);
+            for (let i = 0; i < fallbackCount; i++) expanded.push({ question_type: 'mcq' });
+          }
+          r[embed.alias] = expanded;
         }
       } else if (quizIds.length > 0) {
         const qCols = embed.cols.filter((c) => VALID_COL_RE.test(c));
@@ -430,6 +487,14 @@ async function handleD1PostgrestGet(request, env, table, url) {
           r[embed.alias] = qzMap.get(r.quiz_id) ?? null;
         }
       }
+    } else if (embed.targetTable === 'attempts' && table === 'quizzes') {
+      if (embed.cols.length === 1 && embed.cols[0] === 'count') {
+        for (const r of parsedRows) {
+          r[embed.alias] = [{ count: Number(r.attempt_count ?? 0) }];
+        }
+      } else {
+        return null;
+      }
     } else {
       // Unsupported embed -> fallback to Supabase
       return null;
@@ -455,10 +520,13 @@ async function handleD1PostgrestGet(request, env, table, url) {
   };
 
   if (preferHeader.includes('count=exact')) {
-    const { cnt } = await env.DB.prepare(`SELECT COUNT(*) AS cnt FROM ${table} ${where.sql}`)
-      .bind(...where.bindings)
-      .first();
-    const total = Number(cnt ?? finalRows.length);
+    let total = finalRows.length;
+    if (where.sql || limitNum !== null || offsetNum !== null) {
+      const { cnt } = await env.DB.prepare(`SELECT COUNT(*) AS cnt FROM ${table} ${where.sql}`)
+        .bind(...where.bindings)
+        .first();
+      total = Number(cnt ?? finalRows.length);
+    }
     extraHeaders['Content-Range'] =
       finalRows.length > 0 ? `0-${finalRows.length - 1}/${total}` : `*/${total}`;
   }
@@ -547,9 +615,15 @@ async function upsertRowToD1(env, table, id, supabaseOrigin) {
       }
     }
 
+    const qTypesSummary = {};
+    for (const q of qRows) {
+      const t = q.question_type || 'mcq';
+      qTypesSummary[t] = (qTypesSummary[t] ?? 0) + 1;
+    }
+
     await env.DB.prepare(
-      `INSERT OR REPLACE INTO quizzes (id, course_id, title, description, author_id, visibility, share_code, time_limit_minutes, shuffle_questions, shuffle_options, source_type, difficulty, language, purpose, is_official, is_archived, is_author_featured, question_count, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT OR REPLACE INTO quizzes (id, course_id, title, description, author_id, visibility, share_code, time_limit_minutes, shuffle_questions, shuffle_options, source_type, difficulty, language, purpose, is_official, is_archived, is_author_featured, question_count, question_types_summary, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
       .bind(
         r.id,
@@ -570,6 +644,7 @@ async function upsertRowToD1(env, table, id, supabaseOrigin) {
         r.is_archived ? 1 : 0,
         r.is_author_featured ? 1 : 0,
         qRows.length,
+        JSON.stringify(qTypesSummary),
         r.created_at || new Date().toISOString(),
         r.updated_at || new Date().toISOString(),
       )
@@ -743,7 +818,8 @@ export default {
           return jsonResponse({ error: 'Invalid table or id' }, 400);
         }
         const result = await upsertRowToD1(env, table, id, supabaseOrigin);
-        return jsonResponse({ ok: true, ...result });
+        const purged = await purgeEdgeCacheForTable(table);
+        return jsonResponse({ ok: true, purged, ...result });
       } catch (err) {
         return jsonResponse({ error: String(err) }, 500);
       }
@@ -768,6 +844,7 @@ export default {
           const d1Resp = await handleD1PostgrestGet(request, env, table, url);
           if (d1Resp) {
             if (d1Resp.status === 200) {
+              rememberCacheUrl(table, url.toString());
               ctx.waitUntil(cache.put(cacheKey, d1Resp.clone()));
             }
             return withCors(d1Resp, { 'X-Cache': 'MISS' });
@@ -800,6 +877,7 @@ export default {
       });
 
       if (upstreamRes.ok && request.method === 'GET') {
+        rememberCacheUrl(table, url.toString());
         ctx.waitUntil(cache.put(cacheKey, response.clone()));
       }
       return response;
