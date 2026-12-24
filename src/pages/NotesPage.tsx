@@ -29,7 +29,7 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import { queryPublicWithFallback, supabase, syncRecordToD1 } from '../lib/supabase';
+import { fetchFromR2Cdn, queryPublicWithFallback, supabase, syncRecordToD1 } from '../lib/supabase';
 import { DEFAULT_ADMIN_EDIT_NOTE, isAdminEmail, sendAdminEditNotification } from '../lib/admin';
 import { SearchableCombobox } from '../components/SearchableCombobox';
 import { useAuth } from '../lib/auth';
@@ -290,6 +290,16 @@ export const NotesPage: React.FC = () => {
     void loadSWR<StudyNote[]>(
       NOTES_CACHE_KEY,
       async () => {
+        const cdnNotes = await fetchFromR2Cdn<Array<Omit<StudyNote, 'content'>>>(
+          'catalog/study_notes.json',
+        );
+        if (Array.isArray(cdnNotes) && cdnNotes.length > 0) {
+          return cdnNotes.map((row) => ({
+            ...row,
+            content: noteContentCacheRef.current.get(row.id) ?? '',
+          }));
+        }
+
         const { data, error } = await queryPublicWithFallback((client) =>
           client
             .from('study_notes')
@@ -354,6 +364,16 @@ export const NotesPage: React.FC = () => {
       const cached = noteContentCacheRef.current.get(note.id);
       if (cached) {
         return { ...note, content: cached };
+      }
+    }
+    if (!options?.forceDirect) {
+      const cdnNote = await fetchFromR2Cdn<{ id: string; content: string }>(
+        `notes/${note.id}.json`,
+        note.updated_at,
+      );
+      if (cdnNote && typeof cdnNote.content === 'string') {
+        noteContentCacheRef.current.set(note.id, cdnNote.content);
+        return { ...note, content: cdnNote.content };
       }
     }
     const { data, error } = options?.forceDirect

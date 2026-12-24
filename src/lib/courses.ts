@@ -1,4 +1,4 @@
-import { queryPublicWithFallback, supabase } from './supabase';
+import { fetchFromR2Cdn, queryPublicWithFallback, supabase } from './supabase';
 import type { Course } from '../types/database';
 
 export const COURSES_CACHE_KEY = 'courses:all';
@@ -41,6 +41,13 @@ export type CourseMaterialCountsMap = Record<string, CourseMaterialCount>;
 
 /** Fetch all courses ordered by official flag then code. */
 export async function fetchAllCourses(options?: { bypassCache?: boolean }): Promise<Course[]> {
+  if (!options?.bypassCache) {
+    const cdnCourses = await fetchFromR2Cdn<Course[]>('catalog/courses.json');
+    if (Array.isArray(cdnCourses) && cdnCourses.length > 0) {
+      return cdnCourses;
+    }
+  }
+
   const runQuery = (client: typeof supabase) =>
     client
       .from('courses')

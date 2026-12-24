@@ -26,6 +26,15 @@ const TAG_STYLE: Record<ChangelogTag, string> = {
 
 const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
+    date: '25/12/2026',
+    entries: [
+      {
+        tag: 'Nâng cấp',
+        text: 'Nâng cấp hạ tầng tải đề & lý thuyết công khai qua Cloudflare R2 JSON CDN (cdn.iamjulies.id.vn), tăng tốc tải trang tức thì và tự động đồng bộ khi có đề mới.',
+      },
+    ],
+  },
+  {
     date: '24/12/2026',
     entries: [
       {

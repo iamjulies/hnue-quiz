@@ -1,5 +1,5 @@
 import { invalidateCache, setCached } from './cache';
-import { queryPublicWithFallback, supabase, syncRecordToD1 } from './supabase';
+import { fetchFromR2Cdn, queryPublicWithFallback, supabase, syncRecordToD1 } from './supabase';
 import type { CollectionVisibility, Quiz, QuizCollection, QuizCollectionItem } from '../types/database';
 
 export const PUBLIC_COLLECTIONS_CACHE_KEY = 'collections:public';
@@ -71,10 +71,17 @@ async function fetchCollectionItemsForIds(
   return (data as unknown as QuizCollectionItem[]) ?? [];
 }
 
-/** Fetch all public quiz collections via Cloudflare Worker cache (with direct fallback). */
+/** Fetch all public quiz collections via R2 CDN -> Cloudflare D1/Worker cache -> Supabase. */
 export async function fetchPublicCollections(options?: {
   bypassCache?: boolean;
 }): Promise<QuizCollection[]> {
+  if (!options?.bypassCache) {
+    const cdnCollections = await fetchFromR2Cdn<QuizCollection[]>('catalog/collections.json');
+    if (Array.isArray(cdnCollections)) {
+      return cdnCollections;
+    }
+  }
+
   const runQuery = (client: typeof supabase) =>
     client
       .from('quiz_collections')
@@ -115,8 +122,13 @@ export async function fetchUserCollections(userId: string): Promise<QuizCollecti
   return normalizeCollectionRows(cols, items);
 }
 
-/** Fetch public collections by a specific author via Cloudflare Worker cache. */
+/** Fetch public collections by a specific author via R2 CDN / Cloudflare Worker cache. */
 export async function fetchAuthorPublicCollections(authorId: string): Promise<QuizCollection[]> {
+  const cdnCollections = await fetchFromR2Cdn<QuizCollection[]>('catalog/collections.json');
+  if (Array.isArray(cdnCollections)) {
+    return cdnCollections.filter((c) => c.author_id === authorId);
+  }
+
   const { data, error } = await queryPublicWithFallback((client) =>
     client
       .from('quiz_collections')

@@ -14,7 +14,7 @@ import {
   Trophy,
   X,
 } from 'lucide-react';
-import { queryPublicWithFallback, supabase } from '../lib/supabase';
+import { fetchFromR2Cdn, queryPublicWithFallback, supabase } from '../lib/supabase';
 import { isAdminEmail } from '../lib/admin';
 import { useAuth } from '../lib/auth';
 import { usePageMeta } from '../lib/pageMeta';
@@ -428,21 +428,28 @@ export const QuizPage: React.FC = () => {
 
     async function load() {
       setLoading(true);
-      // Try public Cloudflare edge cache first; fall back to direct Supabase for private/unlisted quizzes when logged in
-      const runQuizMeta = (client: typeof supabase) =>
-        client
-          .from('quizzes')
-          .select('id, course_id, title, description, author_id, visibility, share_code, time_limit_minutes, shuffle_questions, shuffle_options, source_type, difficulty, language, purpose, is_official, is_archived, is_author_featured, created_at, updated_at, course:courses(id, code, name, category, icon, color, is_official, school), author:profiles!quizzes_author_id_fkey(id, full_name, student_class, faculty, school, avatar_url)')
-          .eq('id', currentQuizId)
-          .maybeSingle();
+      // Try R2 JSON CDN first (0 Supabase egress, 0 D1 reads, 0 Worker requests); fall back to Worker/Supabase
+      const cdnBundle = await fetchFromR2Cdn<{ quiz: Quiz; questions: Question[] }>(
+        `quizzes/${currentQuizId}.json`,
+      );
 
-      let qRes = await queryPublicWithFallback(runQuizMeta);
-      if (!qRes.data && user) {
-        qRes = await runQuizMeta(supabase);
+      let loadedQuiz: Quiz | null = cdnBundle?.quiz ?? null;
+      if (!loadedQuiz) {
+        const runQuizMeta = (client: typeof supabase) =>
+          client
+            .from('quizzes')
+            .select('id, course_id, title, description, author_id, visibility, share_code, time_limit_minutes, shuffle_questions, shuffle_options, source_type, difficulty, language, purpose, is_official, is_archived, is_author_featured, created_at, updated_at, course:courses(id, code, name, category, icon, color, is_official, school), author:profiles!quizzes_author_id_fkey(id, full_name, student_class, faculty, school, avatar_url)')
+            .eq('id', currentQuizId)
+            .maybeSingle();
+
+        let qRes = await queryPublicWithFallback(runQuizMeta);
+        if (!qRes.data && user) {
+          qRes = await runQuizMeta(supabase);
+        }
+        loadedQuiz = (qRes.data as unknown as Quiz) || null;
       }
 
       if (!active) return;
-      const loadedQuiz = (qRes.data as unknown as Quiz) || null;
       setQuiz(loadedQuiz);
 
       if (!loadedQuiz) {
@@ -479,17 +486,20 @@ export const QuizPage: React.FC = () => {
           .order('updated_at', { ascending: false })
           .limit(50);
 
-      const loadQuestionsPromise = usePublicCache
-        ? fetchWithCache<Question[]>(
-            `quiz:questions:${currentQuizId}:${loadedQuiz.updated_at || 'v0'}`,
-            async () => {
-              const res = await queryPublicWithFallback(runQuestions);
-              if (res.error) throw res.error;
-              return (res.data as Question[]) || [];
-            },
-            { ttlMs: 30 * 60 * 1000, persist: true },
-          )
-        : runQuestions(supabase).then((res) => (res.data as Question[]) || []);
+      const loadQuestionsPromise =
+        usePublicCache && cdnBundle?.questions
+          ? Promise.resolve(cdnBundle.questions)
+          : usePublicCache
+            ? fetchWithCache<Question[]>(
+                `quiz:questions:${currentQuizId}:${loadedQuiz.updated_at || 'v0'}`,
+                async () => {
+                  const res = await queryPublicWithFallback(runQuestions);
+                  if (res.error) throw res.error;
+                  return (res.data as Question[]) || [];
+                },
+                { ttlMs: 30 * 60 * 1000, persist: true },
+              )
+            : runQuestions(supabase).then((res) => (res.data as Question[]) || []);
 
       const [qs, lbRawRows, ratingsRes, myAttRes] = await Promise.all([
         loadQuestionsPromise,

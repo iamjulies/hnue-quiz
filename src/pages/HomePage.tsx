@@ -22,7 +22,7 @@ import {
   Wand2,
   Waves,
 } from 'lucide-react';
-import { queryPublicWithFallback } from '../lib/supabase';
+import { fetchFromR2Cdn, queryPublicWithFallback } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 import { useTheme } from '../lib/theme';
 import { getCached, loadSWR } from '../lib/cache';
@@ -278,27 +278,31 @@ export const HomePage: React.FC = () => {
     void loadSWR<QuizCardItem[]>(
       HOME_QUIZZES_CACHE_KEY,
       async () => {
-        const { data, error } = await queryPublicWithFallback((client) =>
-          client
-            .from('quizzes')
-            .select(
-              '*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class), questions(question_type), attempts(count)',
-            )
-            .eq('visibility', 'public')
-            .eq('is_archived', false)
-            .order('is_official', { ascending: false })
-            .order('created_at', { ascending: false })
-            .limit(40),
-        );
+        type RawHomeQuizRow = Quiz & {
+          questions?: Array<{ question_type?: QuestionType | null }>;
+          attempts?: Array<{ count: number }>;
+        };
+        let rawQuizzes: RawHomeQuizRow[] | null = null;
+        const cdnQuizzes = await fetchFromR2Cdn<RawHomeQuizRow[]>('catalog/quizzes.json');
+        if (Array.isArray(cdnQuizzes) && cdnQuizzes.length > 0) {
+          rawQuizzes = cdnQuizzes.filter((q) => !q.is_archived).slice(0, 40);
+        } else {
+          const { data, error } = await queryPublicWithFallback((client) =>
+            client
+              .from('quizzes')
+              .select(
+                '*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class), questions(question_type), attempts(count)',
+              )
+              .eq('visibility', 'public')
+              .eq('is_archived', false)
+              .order('is_official', { ascending: false })
+              .order('created_at', { ascending: false })
+              .limit(40),
+          );
 
-        if (error) throw error;
-        const rawQuizzes =
-          (data as Array<
-            Quiz & {
-              questions?: Array<{ question_type?: QuestionType | null }>;
-              attempts?: Array<{ count: number }>;
-            }
-          >) ?? [];
+          if (error) throw error;
+          rawQuizzes = (data as RawHomeQuizRow[]) ?? [];
+        }
         const quizIds = rawQuizzes.map((q) => q.id);
         let ratingMap = new Map<string, { avg: number; count: number }>();
         if (quizIds.length > 0) {

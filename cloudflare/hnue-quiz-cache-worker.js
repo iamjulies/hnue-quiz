@@ -1,15 +1,18 @@
 /**
- * Cloudflare Worker: hnue-quiz-cache (D1 Read-Replica + PostgREST Edge Cache + Edge TTS + Site Notice)
+ * Cloudflare Worker: hnue-quiz-cache (D1 Read-Replica + R2 JSON CDN Sync + PostgREST Edge Cache + Edge TTS + Site Notice)
  * Bindings expected in Cloudflare Dashboard:
  *   - D1 Database binding: DB (pointing to `hnue-quiz-public`)
+ *   - R2 Bucket binding: R2_CDN (pointing to `hnue-quiz-cdn`, custom domain: https://cdn.iamjulies.id.vn)
  *   - Optional Secrets / Env Vars:
  *       SUPABASE_ORIGIN (default: https://tmkhcachbvsrzfvisrub.supabase.co)
- *       SUPABASE_SERVICE_ROLE_KEY (for /d1/sync & cron stats sync)
- *       SYNC_SECRET (for webhook / direct sync calls)
+ *       SUPABASE_SERVICE_ROLE_KEY (for /d1/sync & /r2/rebuild)
+ *       SUPABASE_ANON_KEY (for verifying user JWT on /d1/sync)
+ *       SYNC_SECRET (for webhook / admin /r2/rebuild calls)
  *       USE_D1_READ (default: 'true'; set 'false' for instant rollback to SUPABASE_ORIGIN)
  */
 
 const DEFAULT_SUPABASE_ORIGIN = 'https://tmkhcachbvsrzfvisrub.supabase.co';
+const R2_CACHE_CONTROL = 'public, max-age=300, s-maxage=3600';
 
 const ALLOWED_PUBLIC_TABLES = new Set([
   'courses',
@@ -212,7 +215,6 @@ function buildWhereClause(searchParams, table) {
     }
 
     if (key === 'or') {
-      // Basic support for PostgREST or=(col1.eq.val1,col2.ilike.*val2*)
       const inner = value.replace(/^\(/, '').replace(/\)$/, '');
       const parts = splitTopLevelCommas(inner);
       const orClauses = [];
@@ -280,12 +282,10 @@ function buildWhereClause(searchParams, table) {
       clauses.push(`${key} <= ?`);
       bindings.push(parseValueLiteral(value.slice(4)));
     } else {
-      // Unsupported filter operator -> fallback to Supabase
       return null;
     }
   }
 
-  // Enforce public-only safety on D1 reads for quizzes & quiz_collections
   if (table === 'quizzes' && !searchParams.has('visibility')) {
     clauses.push(`visibility = 'public'`);
   }
@@ -323,6 +323,20 @@ function parseSelectSpec(selectParam) {
   return { baseCols, embeds };
 }
 
+function expandQuestionTypesSummary(summary, fallbackCount = 0) {
+  const expanded = [];
+  if (summary && typeof summary === 'object') {
+    for (const [qType, cnt] of Object.entries(summary)) {
+      const n = Number(cnt) || 0;
+      for (let i = 0; i < n; i++) expanded.push({ question_type: qType });
+    }
+  }
+  if (expanded.length === 0 && fallbackCount > 0) {
+    for (let i = 0; i < fallbackCount; i++) expanded.push({ question_type: 'mcq' });
+  }
+  return expanded;
+}
+
 async function handleD1PostgrestGet(request, env, table, url) {
   if (!env.DB || !D1_TABLES.has(table)) return null;
 
@@ -331,7 +345,6 @@ async function handleD1PostgrestGet(request, env, table, url) {
 
   const selectSpec = parseSelectSpec(url.searchParams.get('select') || '*');
 
-  // Build ORDER BY
   let orderSql = '';
   const orderParam = url.searchParams.get('order');
   if (orderParam) {
@@ -360,7 +373,6 @@ async function handleD1PostgrestGet(request, env, table, url) {
 
   const parsedRows = results.map(parseRowFields);
 
-  // Resolve embedded relations in batch
   for (const embed of selectSpec.embeds) {
     if (embed.targetTable === 'courses') {
       const courseIds = Array.from(new Set(parsedRows.map((r) => r.course_id).filter(Boolean)));
@@ -407,28 +419,16 @@ async function handleD1PostgrestGet(request, env, table, url) {
           r[embed.alias] = [{ count: Number(r.question_count ?? 0) }];
         }
       } else if (isTypesOnly) {
-        // Serve question_type summary directly from quizzes.question_types_summary (0 reads on questions table!)
         for (const r of parsedRows) {
-          const summary =
-            r.question_types_summary && typeof r.question_types_summary === 'object'
-              ? r.question_types_summary
-              : {};
-          const expanded = [];
-          for (const [qType, cnt] of Object.entries(summary)) {
-            const n = Number(cnt) || 0;
-            for (let i = 0; i < n; i++) expanded.push({ question_type: qType });
-          }
-          if (expanded.length === 0 && Number(r.question_count ?? 0) > 0) {
-            const fallbackCount = Number(r.question_count ?? 0);
-            for (let i = 0; i < fallbackCount; i++) expanded.push({ question_type: 'mcq' });
-          }
-          r[embed.alias] = expanded;
+          r[embed.alias] = expandQuestionTypesSummary(
+            r.question_types_summary,
+            Number(r.question_count ?? 0),
+          );
         }
       } else if (quizIds.length > 0) {
         const qCols = embed.cols.filter((c) => VALID_COL_RE.test(c));
         const selectQCols = qCols.length > 0 ? Array.from(new Set(['quiz_id', ...qCols])).join(',') : '*';
         const qMap = new Map();
-        // Batch in chunks of 80 to stay well below SQLite bind limit
         for (let i = 0; i < quizIds.length; i += 80) {
           const chunk = quizIds.slice(i, i + 80);
           const { results: qRows } = await env.DB.prepare(
@@ -448,7 +448,6 @@ async function handleD1PostgrestGet(request, env, table, url) {
         }
       }
     } else if (embed.targetTable === 'quizzes' && table === 'quiz_collection_items') {
-      // Nested quiz embed inside quiz_collection_items -> fallback to Supabase if nested courses/profiles needed, or hydrate basic quiz
       const quizIds = Array.from(new Set(parsedRows.map((r) => r.quiz_id).filter(Boolean)));
       if (quizIds.length > 0) {
         const { results: qzRows } = await env.DB.prepare(
@@ -496,7 +495,6 @@ async function handleD1PostgrestGet(request, env, table, url) {
         return null;
       }
     } else {
-      // Unsupported embed -> fallback to Supabase
       return null;
     }
   }
@@ -543,6 +541,211 @@ async function handleD1PostgrestGet(request, env, table, url) {
   }
 
   return jsonResponse(finalRows, 200, extraHeaders);
+}
+
+// ---------- R2 JSON CDN Builders ----------
+
+async function putR2Json(env, key, data) {
+  if (!env.R2_CDN) return;
+  await env.R2_CDN.put(key, JSON.stringify(data), {
+    httpMetadata: {
+      contentType: 'application/json; charset=utf-8',
+      cacheControl: R2_CACHE_CONTROL,
+    },
+  });
+}
+
+async function rebuildR2CoursesCatalog(env) {
+  if (!env.DB || !env.R2_CDN) return 0;
+  const { results } = await env.DB.prepare(
+    'SELECT * FROM courses ORDER BY is_official DESC, code ASC',
+  ).all();
+  const rows = (results ?? []).map(parseRowFields);
+  await putR2Json(env, 'catalog/courses.json', rows);
+  return rows.length;
+}
+
+async function rebuildR2QuizzesCatalog(env) {
+  if (!env.DB || !env.R2_CDN) return 0;
+  const [{ results: qzRows }, { results: cRows }, { results: pRows }] = await Promise.all([
+    env.DB.prepare(
+      "SELECT * FROM quizzes WHERE visibility = 'public' ORDER BY is_official DESC, created_at DESC",
+    ).all(),
+    env.DB.prepare('SELECT * FROM courses').all(),
+    env.DB.prepare('SELECT id, full_name, student_class, school, avatar_url FROM profiles_public').all(),
+  ]);
+
+  const cMap = new Map();
+  for (const c of cRows ?? []) cMap.set(c.id, parseRowFields(c));
+  const pMap = new Map();
+  for (const p of pRows ?? []) pMap.set(p.id, p);
+
+  const catalog = (qzRows ?? []).map((raw) => {
+    const q = parseRowFields(raw);
+    return {
+      ...q,
+      course: q.course_id ? (cMap.get(q.course_id) ?? null) : null,
+      author: q.author_id ? (pMap.get(q.author_id) ?? null) : null,
+      questions: expandQuestionTypesSummary(q.question_types_summary, Number(q.question_count ?? 0)),
+      attempts: [{ count: Number(q.attempt_count ?? 0) }],
+    };
+  });
+
+  await putR2Json(env, 'catalog/quizzes.json', catalog);
+  return catalog.length;
+}
+
+async function syncSingleQuizR2(env, quizId) {
+  if (!env.DB || !env.R2_CDN) return;
+  const rawQuiz = await env.DB.prepare('SELECT * FROM quizzes WHERE id = ?').bind(quizId).first();
+  if (!rawQuiz || rawQuiz.visibility !== 'public') {
+    await env.R2_CDN.delete(`quizzes/${quizId}.json`);
+    return;
+  }
+  const quiz = parseRowFields(rawQuiz);
+  const [courseRow, authorRow, qRes] = await Promise.all([
+    quiz.course_id
+      ? env.DB.prepare('SELECT id, code, name, category, icon, color, is_official, school FROM courses WHERE id = ?')
+          .bind(quiz.course_id)
+          .first()
+      : Promise.resolve(null),
+    quiz.author_id
+      ? env.DB.prepare('SELECT id, full_name, student_class, school, avatar_url FROM profiles_public WHERE id = ?')
+          .bind(quiz.author_id)
+          .first()
+      : Promise.resolve(null),
+    env.DB.prepare('SELECT * FROM questions WHERE quiz_id = ? ORDER BY order_index ASC')
+      .bind(quizId)
+      .all(),
+  ]);
+
+  quiz.course = courseRow ? parseRowFields(courseRow) : null;
+  quiz.author = authorRow ?? null;
+  const questions = (qRes.results ?? []).map(parseRowFields);
+  await putR2Json(env, `quizzes/${quizId}.json`, { quiz, questions });
+}
+
+async function rebuildR2StudyNotesCatalog(env) {
+  if (!env.DB || !env.R2_CDN) return 0;
+  const [{ results: nRows }, { results: cRows }, { results: pRows }] = await Promise.all([
+    env.DB.prepare('SELECT id, title, summary, course_id, language, is_official, author_id, created_at, updated_at FROM study_notes ORDER BY is_official DESC, created_at DESC').all(),
+    env.DB.prepare('SELECT * FROM courses').all(),
+    env.DB.prepare('SELECT id, full_name, student_class, school FROM profiles_public').all(),
+  ]);
+
+  const cMap = new Map();
+  for (const c of cRows ?? []) cMap.set(c.id, parseRowFields(c));
+  const pMap = new Map();
+  for (const p of pRows ?? []) pMap.set(p.id, p);
+
+  const catalog = (nRows ?? []).map((raw) => {
+    const n = parseRowFields(raw);
+    return {
+      ...n,
+      course: n.course_id ? (cMap.get(n.course_id) ?? null) : null,
+      author: n.author_id ? (pMap.get(n.author_id) ?? null) : null,
+    };
+  });
+
+  await putR2Json(env, 'catalog/study_notes.json', catalog);
+  return catalog.length;
+}
+
+async function syncSingleNoteR2(env, noteId) {
+  if (!env.DB || !env.R2_CDN) return;
+  const row = await env.DB.prepare('SELECT id, content, updated_at FROM study_notes WHERE id = ?')
+    .bind(noteId)
+    .first();
+  if (!row) {
+    await env.R2_CDN.delete(`notes/${noteId}.json`);
+    return;
+  }
+  await putR2Json(env, `notes/${noteId}.json`, {
+    id: row.id,
+    content: row.content || '',
+    updated_at: row.updated_at,
+  });
+}
+
+async function rebuildR2CollectionsCatalog(env) {
+  if (!env.DB || !env.R2_CDN) return 0;
+  const [
+    { results: colRows },
+    { results: itemRows },
+    { results: qzRows },
+    { results: cRows },
+    { results: pRows },
+  ] = await Promise.all([
+    env.DB.prepare("SELECT * FROM quiz_collections WHERE visibility = 'public' ORDER BY is_official DESC, updated_at DESC").all(),
+    env.DB.prepare('SELECT * FROM quiz_collection_items ORDER BY sort_order ASC, added_at ASC').all(),
+    env.DB.prepare("SELECT * FROM quizzes WHERE visibility = 'public'").all(),
+    env.DB.prepare('SELECT id, code, name, category, icon, color FROM courses').all(),
+    env.DB.prepare('SELECT id, full_name, student_class, school, avatar_url FROM profiles_public').all(),
+  ]);
+
+  const cMap = new Map();
+  for (const c of cRows ?? []) cMap.set(c.id, c);
+  const pMap = new Map();
+  for (const p of pRows ?? []) pMap.set(p.id, p);
+  const qzMap = new Map();
+  for (const raw of qzRows ?? []) {
+    const qz = parseRowFields(raw);
+    qz.course = qz.course_id ? (cMap.get(qz.course_id) ?? null) : null;
+    qz.author = qz.author_id ? (pMap.get(qz.author_id) ?? null) : null;
+    qzMap.set(qz.id, qz);
+  }
+
+  const itemsByCol = new Map();
+  for (const it of itemRows ?? []) {
+    const qz = qzMap.get(it.quiz_id) ?? null;
+    if (!qz) continue;
+    const list = itemsByCol.get(it.collection_id) ?? [];
+    list.push({
+      collection_id: it.collection_id,
+      quiz_id: it.quiz_id,
+      sort_order: Number(it.sort_order ?? 0),
+      added_at: it.added_at,
+      quiz: qz,
+    });
+    itemsByCol.set(it.collection_id, list);
+  }
+
+  const catalog = (colRows ?? []).map((raw) => {
+    const col = parseRowFields(raw);
+    return {
+      ...col,
+      course: col.course_id ? (cMap.get(col.course_id) ?? null) : null,
+      author: col.author_id ? (pMap.get(col.author_id) ?? null) : null,
+      items: itemsByCol.get(col.id) ?? [],
+    };
+  });
+
+  await putR2Json(env, 'catalog/collections.json', catalog);
+  return catalog.length;
+}
+
+async function syncR2AfterMutation(env, table, id) {
+  if (!env.R2_CDN || !env.DB) return;
+  if (table === 'courses') {
+    await Promise.all([
+      rebuildR2CoursesCatalog(env),
+      rebuildR2QuizzesCatalog(env),
+      rebuildR2CollectionsCatalog(env),
+    ]);
+  } else if (table === 'quizzes') {
+    await Promise.all([
+      syncSingleQuizR2(env, id),
+      rebuildR2QuizzesCatalog(env),
+      rebuildR2CollectionsCatalog(env),
+    ]);
+  } else if (table === 'study_notes') {
+    await Promise.all([
+      syncSingleNoteR2(env, id),
+      rebuildR2StudyNotesCatalog(env),
+    ]);
+  } else if (table === 'quiz_collections') {
+    await rebuildR2CollectionsCatalog(env);
+  }
 }
 
 async function upsertRowToD1(env, table, id, supabaseOrigin) {
@@ -790,7 +993,7 @@ export default {
       return res;
     }
 
-    // 3. D1 Sync endpoint (POST /d1/sync)
+    // 3. D1 + R2 Incremental Sync endpoint (POST /d1/sync)
     if (url.pathname === '/d1/sync' && request.method === 'POST') {
       const secretHeader = request.headers.get('x-sync-secret');
       const authHeader = request.headers.get('authorization');
@@ -818,8 +1021,55 @@ export default {
           return jsonResponse({ error: 'Invalid table or id' }, 400);
         }
         const result = await upsertRowToD1(env, table, id, supabaseOrigin);
+        await syncR2AfterMutation(env, table, id);
         const purged = await purgeEdgeCacheForTable(table);
-        return jsonResponse({ ok: true, purged, ...result });
+        return jsonResponse({ ok: true, purged, r2: Boolean(env.R2_CDN), ...result });
+      } catch (err) {
+        return jsonResponse({ error: String(err) }, 500);
+      }
+    }
+
+    // 3b. Full R2 CDN Rebuild endpoint from D1 (POST /r2/rebuild)
+    if (url.pathname === '/r2/rebuild' && request.method === 'POST') {
+      const secretHeader = request.headers.get('x-sync-secret');
+      const authorized = Boolean(
+        (env.SYNC_SECRET && secretHeader === env.SYNC_SECRET) ||
+          (env.SUPABASE_SERVICE_ROLE_KEY && secretHeader === env.SUPABASE_SERVICE_ROLE_KEY),
+      );
+      if (!authorized) {
+        return jsonResponse({ error: 'Unauthorized' }, 401);
+      }
+      if (!env.DB || !env.R2_CDN) {
+        return jsonResponse({ error: 'Missing DB or R2_CDN binding' }, 500);
+      }
+
+      try {
+        const [coursesCount, quizzesCount, notesCount, collectionsCount] = await Promise.all([
+          rebuildR2CoursesCatalog(env),
+          rebuildR2QuizzesCatalog(env),
+          rebuildR2StudyNotesCatalog(env),
+          rebuildR2CollectionsCatalog(env),
+        ]);
+
+        const { results: qzIds } = await env.DB.prepare(
+          "SELECT id FROM quizzes WHERE visibility = 'public'",
+        ).all();
+        for (const row of qzIds ?? []) {
+          await syncSingleQuizR2(env, row.id);
+        }
+
+        const { results: nIds } = await env.DB.prepare('SELECT id FROM study_notes').all();
+        for (const row of nIds ?? []) {
+          await syncSingleNoteR2(env, row.id);
+        }
+
+        return jsonResponse({
+          ok: true,
+          coursesCount,
+          quizzesCount,
+          notesCount,
+          collectionsCount,
+        });
       } catch (err) {
         return jsonResponse({ error: String(err) }, 500);
       }

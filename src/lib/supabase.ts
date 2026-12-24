@@ -11,7 +11,36 @@ export const PUBLIC_CACHE_URL = (
   'https://hnue-quiz-cache.duwchao.workers.dev/'
 ).replace(/\/+$/, '');
 
+export const R2_CDN_URL = (
+  import.meta.env.VITE_R2_CDN_URL ||
+  'https://cdn.iamjulies.id.vn'
+).replace(/\/+$/, '');
+
 export const USE_D1_READ = import.meta.env.VITE_USE_D1_READ !== 'false';
+export const USE_R2_CDN = import.meta.env.VITE_USE_R2_CDN !== 'false';
+
+/**
+ * Fetches static public JSON directly from Cloudflare R2 Custom Domain CDN (`cdn.iamjulies.id.vn`).
+ * Returns `null` on miss/network error/disabled flag so callers seamlessly fall back to Worker/Supabase.
+ */
+export async function fetchFromR2Cdn<T>(
+  path: string,
+  versionTag?: string | null,
+): Promise<T | null> {
+  if (!USE_R2_CDN || !R2_CDN_URL) return null;
+  const cleanPath = path.replace(/^\/+/, '');
+  const query = versionTag ? `?v=${encodeURIComponent(versionTag)}` : '';
+  try {
+    const res = await fetch(`${R2_CDN_URL}/${cleanPath}${query}`, {
+      method: 'GET',
+      mode: 'cors',
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as T;
+  } catch {
+    return null;
+  }
+}
 
 export const supabase = createClient(supabaseUrl, supabaseKey, {
   auth: {

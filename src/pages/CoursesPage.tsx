@@ -16,7 +16,7 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-react';
-import { queryPublicWithFallback, supabase, syncRecordToD1 } from '../lib/supabase';
+import { fetchFromR2Cdn, queryPublicWithFallback, supabase, syncRecordToD1 } from '../lib/supabase';
 import { DEFAULT_ADMIN_EDIT_NOTE, isAdminEmail, sendAdminEditNotification } from '../lib/admin';
 import { CustomSelect } from '../components/CustomSelect';
 import { QuizCollectionsSection } from '../components/QuizCollectionsSection';
@@ -211,17 +211,23 @@ export const CoursesPage: React.FC = () => {
       quizzesCacheKey,
       async () => {
         const [publicRes, myRes, rRes, fRes] = await Promise.all([
-          queryPublicWithFallback((client) =>
-            client
-              .from('quizzes')
-              .select(
-                '*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class), questions(question_type), attempts(count)',
-              )
-              .eq('visibility', 'public')
-              .order('is_official', { ascending: false })
-              .order('created_at', { ascending: false })
-              .limit(300),
-          ),
+          (async () => {
+            const cdnQuizzes = await fetchFromR2Cdn<Quiz[]>('catalog/quizzes.json');
+            if (Array.isArray(cdnQuizzes) && cdnQuizzes.length > 0) {
+              return { data: cdnQuizzes, error: null };
+            }
+            return queryPublicWithFallback((client) =>
+              client
+                .from('quizzes')
+                .select(
+                  '*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class), questions(question_type), attempts(count)',
+                )
+                .eq('visibility', 'public')
+                .order('is_official', { ascending: false })
+                .order('created_at', { ascending: false })
+                .limit(300),
+            );
+          })(),
           user
             ? supabase
                 .from('quizzes')
