@@ -16,7 +16,7 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-react';
-import { queryPublicWithFallback, supabase } from '../lib/supabase';
+import { queryPublicWithFallback, supabase, syncRecordToD1 } from '../lib/supabase';
 import { DEFAULT_ADMIN_EDIT_NOTE, isAdminEmail, sendAdminEditNotification } from '../lib/admin';
 import { CustomSelect } from '../components/CustomSelect';
 import { QuizCollectionsSection } from '../components/QuizCollectionsSection';
@@ -546,6 +546,7 @@ export const CoursesPage: React.FC = () => {
     const { error } = await supabase.from('quizzes').delete().eq('id', quizId);
     if (!error) {
       setQuizzes((prev) => prev.filter((q) => q.id !== quizId));
+      syncRecordToD1('quizzes', quizId);
       invalidateCache('quizzes:');
       invalidateCache('courses:material-counts');
       invalidateCache('omr:');
@@ -624,6 +625,7 @@ export const CoursesPage: React.FC = () => {
       setNewCourseDesc('');
       invalidateCache(COURSES_CACHE_KEY);
       invalidateCache('courses:');
+      syncRecordToD1('courses', created.id);
       try {
         const freshCourses = await fetchAllCourses({ bypassCache: true });
         setAllCourses(freshCourses);
@@ -714,6 +716,7 @@ export const CoursesPage: React.FC = () => {
       invalidateCache(COURSES_CACHE_KEY);
       invalidateCache('courses:');
       invalidateCache('quizzes:');
+      syncRecordToD1('courses', updated.id);
       setEditingCourse(null);
       try {
         const freshCourses = await fetchAllCourses({ bypassCache: true });
@@ -775,6 +778,7 @@ export const CoursesPage: React.FC = () => {
       invalidateCache('courses:');
       invalidateCache('quizzes:');
       invalidateCache('notes:');
+      syncRecordToD1('courses', targetId);
       setDeletingCourse(null);
       try {
         const freshCourses = await fetchAllCourses({ bypassCache: true });

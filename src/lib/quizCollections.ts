@@ -1,5 +1,5 @@
 import { invalidateCache, setCached } from './cache';
-import { queryPublicWithFallback, supabase } from './supabase';
+import { queryPublicWithFallback, supabase, syncRecordToD1 } from './supabase';
 import type { CollectionVisibility, Quiz, QuizCollection, QuizCollectionItem } from '../types/database';
 
 export const PUBLIC_COLLECTIONS_CACHE_KEY = 'collections:public';
@@ -256,6 +256,7 @@ export async function saveQuizCollection(
     if (insertItemsErr) throw insertItemsErr;
   }
 
+  syncRecordToD1('quiz_collections', collectionId);
   invalidateCache('collections:');
   const [freshPublic, freshMine] = await Promise.all([
     fetchPublicCollections({ bypassCache: true }).catch(() => null),
@@ -299,6 +300,7 @@ export async function deleteQuizCollection(
 
   if (error) throw error;
 
+  syncRecordToD1('quiz_collections', collectionId);
   invalidateCache('collections:');
   const freshPublic = await fetchPublicCollections({ bypassCache: true }).catch(() => null);
   if (freshPublic) {

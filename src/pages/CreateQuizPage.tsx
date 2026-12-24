@@ -28,7 +28,7 @@ import {
 } from 'lucide-react';
 import { CustomSelect } from '../components/CustomSelect';
 import { SearchableCombobox } from '../components/SearchableCombobox';
-import { supabase } from '../lib/supabase';
+import { supabase, syncRecordToD1 } from '../lib/supabase';
 import { DEFAULT_ADMIN_EDIT_NOTE, isAdminEmail, sendAdminEditNotification } from '../lib/admin';
 import { useAuth } from '../lib/auth';
 import { invalidateCache, loadSWR } from '../lib/cache';
@@ -2131,6 +2131,7 @@ export const CreateQuizPage: React.FC = () => {
       invalidateCache('omr:');
       invalidateCache('leaderboard:');
       invalidateCache('dashboard:');
+      syncRecordToD1('quizzes', savedQuizId);
 
       if (isAdminEditingOther && savedQuizId) {
         await sendAdminEditNotification({

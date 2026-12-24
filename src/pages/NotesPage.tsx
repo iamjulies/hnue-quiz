@@ -29,7 +29,7 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import { queryPublicWithFallback, supabase } from '../lib/supabase';
+import { queryPublicWithFallback, supabase, syncRecordToD1 } from '../lib/supabase';
 import { DEFAULT_ADMIN_EDIT_NOTE, isAdminEmail, sendAdminEditNotification } from '../lib/admin';
 import { SearchableCombobox } from '../components/SearchableCombobox';
 import { useAuth } from '../lib/auth';
@@ -1294,6 +1294,7 @@ export const NotesPage: React.FC = () => {
         setActiveNote(updated);
         invalidateCache('notes:');
         invalidateCache('courses:material-counts');
+        syncRecordToD1('study_notes', updated.id);
         setComposing(false);
         setEditingNoteAuthorId(null);
         setAdminEditNote('');
@@ -1325,6 +1326,7 @@ export const NotesPage: React.FC = () => {
       setNotes((prev) => [created, ...prev]);
       setActiveNote(created);
       invalidateCache('notes:');
+      syncRecordToD1('study_notes', created.id);
       clearNoteComposerDraft();
       setHasLocalDraft(false);
       setComposing(false);
@@ -1339,6 +1341,7 @@ export const NotesPage: React.FC = () => {
     const { error } = await supabase.from('study_notes').delete().eq('id', id);
     if (!error) {
       setNotes((prev) => prev.filter((n) => n.id !== id));
+      syncRecordToD1('study_notes', id);
       invalidateCache('notes:');
       if (activeNote?.id === id) setActiveNote(null);
       if (editingNoteId === id) {
