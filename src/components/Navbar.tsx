@@ -5,6 +5,7 @@ import {
   Check,
   Flame,
   FlaskConical,
+  Flower2,
   Hash,
   Heart,
   Keyboard,
@@ -222,6 +223,12 @@ export const Navbar: React.FC = () => {
                     <span>... --- ...</span>
                   </span>
                 )}
+                {theme === 'petal' && (
+                  <span className="hidden items-center gap-1 rounded-full border border-[#f3d5de] bg-[#fdf2f5] px-2 py-0.5 text-[10px] font-semibold tracking-wide text-[#c4637c] sm:inline-flex">
+                    <Flower2 className="h-2.5 w-2.5 text-[#c4637c]" />
+                    <span>petal</span>
+                  </span>
+                )}
               </div>
               <p className="hidden text-[11px] font-medium text-slate-500 sm:block dark:text-slate-400">
                 Ôn thi trắc nghiệm • ĐHSP Hà Nội
@@ -302,6 +309,8 @@ export const Navbar: React.FC = () => {
                   <Keyboard className="h-4 w-4 text-[#16a34a]" />
                 ) : theme === 'sos' ? (
                   <Waves className="h-4 w-4 text-sky-400" />
+                ) : theme === 'petal' ? (
+                  <Flower2 className="h-4 w-4 text-[#c4637c]" />
                 ) : theme === 'christmas' ? (
                   <Snowflake className="h-4 w-4 text-emerald-400" />
                 ) : (
@@ -316,6 +325,7 @@ export const Navbar: React.FC = () => {
                       { key: 'standard' as const, heading: 'Cơ bản' },
                       { key: 'olivia' as const, heading: 'Olivia Eras' },
                       { key: 'sza' as const, heading: 'SZA Eras' },
+                      { key: 'ariana' as const, heading: 'Ariana Era' },
                       { key: 'festive' as const, heading: 'Lễ hội / Đặc biệt' },
                     ]
                   ).map((section, idx) => (
@@ -345,9 +355,11 @@ export const Navbar: React.FC = () => {
                                         ? Leaf
                                         : opt.id === 'ctrl'
                                           ? Keyboard
-                                          : opt.id === 'christmas'
-                                            ? Snowflake
-                                            : Waves;
+                                          : opt.id === 'petal'
+                                            ? Flower2
+                                            : opt.id === 'christmas'
+                                              ? Snowflake
+                                              : Waves;
                           const iconCls =
                             opt.id === 'light'
                               ? 'text-amber-500'
@@ -363,9 +375,11 @@ export const Navbar: React.FC = () => {
                                         ? 'text-[#9d4e63]'
                                         : opt.id === 'ctrl'
                                           ? 'text-[#16a34a]'
-                                          : opt.id === 'christmas'
-                                            ? 'text-emerald-400'
-                                            : 'text-sky-400';
+                                          : opt.id === 'petal'
+                                            ? 'text-[#c4637c]'
+                                            : opt.id === 'christmas'
+                                              ? 'text-emerald-400'
+                                              : 'text-sky-400';
                           return (
                             <button
                               key={opt.id}

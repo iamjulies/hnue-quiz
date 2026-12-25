@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   ExternalLink,
   Flame,
+  Flower2,
   Heart,
   Keyboard,
   KeyRound,
@@ -706,6 +707,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
                   { key: 'standard' as const, heading: 'Cơ bản', cols: 'grid-cols-2' },
                   { key: 'olivia' as const, heading: 'Olivia Eras', cols: 'grid-cols-1 sm:grid-cols-3' },
                   { key: 'sza' as const, heading: 'SZA Eras', cols: 'grid-cols-1 sm:grid-cols-3' },
+                  { key: 'ariana' as const, heading: 'Ariana Era', cols: 'grid-cols-1 sm:grid-cols-2' },
                   { key: 'festive' as const, heading: 'Lễ hội / Đặc biệt', cols: 'grid-cols-1 sm:grid-cols-2' },
                 ]
               ).map((section) => (
@@ -732,9 +734,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
                                     ? Leaf
                                     : opt.id === 'ctrl'
                                       ? Keyboard
-                                      : opt.id === 'christmas'
-                                        ? Snowflake
-                                        : Waves;
+                                      : opt.id === 'petal'
+                                        ? Flower2
+                                        : opt.id === 'christmas'
+                                          ? Snowflake
+                                          : Waves;
                       const iconCls =
                         opt.id === 'light'
                           ? 'text-amber-500'
@@ -750,9 +754,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
                                     ? 'text-[#9d4e63]'
                                     : opt.id === 'ctrl'
                                       ? 'text-[#16a34a]'
-                                      : opt.id === 'christmas'
-                                        ? 'text-emerald-400'
-                                        : 'text-sky-400';
+                                      : opt.id === 'petal'
+                                        ? 'text-[#c4637c]'
+                                        : opt.id === 'christmas'
+                                          ? 'text-emerald-400'
+                                          : 'text-sky-400';
                       return (
                         <button
                           key={opt.id}

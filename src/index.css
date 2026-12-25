@@ -8,6 +8,7 @@
 @custom-variant z (&:where(.theme-z, .theme-z *));
 @custom-variant ctrl (&:where(.theme-ctrl, .theme-ctrl *));
 @custom-variant sos (&:where(.theme-sos, .theme-sos *));
+@custom-variant petal (&:where(.theme-petal, .theme-petal *));
 @custom-variant christmas (&:where(.theme-christmas, .theme-christmas *));
 
 @layer base {
@@ -36,6 +37,10 @@
   }
 
   .theme-ctrl {
+    color-scheme: light;
+  }
+
+  .theme-petal {
     color-scheme: light;
   }
 
@@ -454,6 +459,10 @@
   .theme-ctrl body,
   .theme-ctrl .bg-white,
   .theme-ctrl .bg-white\/95,
+  .theme-petal,
+  .theme-petal body,
+  .theme-petal .bg-white,
+  .theme-petal .bg-white\/95,
   .theme-love,
   .theme-love body,
   .theme-love #root,
@@ -477,9 +486,11 @@
   .dark.theme-guts body::after,
   .theme-z body::after,
   .theme-ctrl body::after,
+  .theme-petal body::after,
   .dark.theme-sos body::after,
   .dark.theme-christmas body::after,
-  .christmas-overlay {
+  .christmas-overlay,
+  .petal-overlay {
     display: none !important;
   }
 
@@ -1439,6 +1450,170 @@
   .theme-z .hover\:bg-slate-100:hover,
   .theme-z .hover\:bg-slate-50:hover {
     background-color: rgba(157, 78, 99, 0.09);
+  }
+
+  /* ==================== ARIANA ERA: PETAL (a petal in the pavement) ==================== */
+  .theme-petal body {
+    background-color: #f6f3ef;
+    background-image: linear-gradient(160deg, #faf8f6 0%, #f5f2ef 52%, #f3efeb 100%);
+    color: #18181b;
+  }
+
+  .theme-petal body::after {
+    content: '';
+    position: fixed;
+    inset: -12px;
+    pointer-events: none;
+    z-index: 0;
+    background-image:
+      radial-gradient(circle at 14% 16%, rgba(196, 99, 124, 0.08), transparent 42%),
+      radial-gradient(circle at 86% 82%, rgba(120, 113, 108, 0.07), transparent 46%),
+      radial-gradient(circle at 78% 14%, rgba(196, 99, 124, 0.05), transparent 36%),
+      repeating-radial-gradient(circle at 50% 50%, rgba(24, 24, 27, 0.015) 0 1px, transparent 1px 4px);
+    animation: sza-mist-drift 26s ease-in-out infinite alternate;
+  }
+
+  .theme-petal header,
+  .theme-petal footer {
+    background-color: rgba(255, 253, 251, 0.92);
+    border-color: #e5e0db;
+  }
+
+  .theme-petal .bg-white,
+  .theme-petal .bg-white\/80,
+  .theme-petal .bg-white\/90,
+  .theme-petal .bg-white\/95 {
+    background-color: #fffdfb;
+  }
+
+  .theme-petal .bg-slate-50,
+  .theme-petal .bg-slate-50\/60,
+  .theme-petal .bg-slate-50\/70,
+  .theme-petal .bg-slate-50\/80 {
+    background-color: #f6f3ef;
+  }
+
+  .theme-petal .bg-slate-100 {
+    background-color: #eee9e4;
+  }
+
+  .theme-petal .text-slate-900,
+  .theme-petal .text-slate-800 {
+    color: #18181b;
+  }
+
+  .theme-petal .text-slate-700 {
+    color: #3f3f46;
+  }
+
+  .theme-petal .text-slate-600 {
+    color: #57534e;
+  }
+
+  .theme-petal .text-slate-500 {
+    color: #78716c;
+  }
+
+  .theme-petal .border-slate-200,
+  .theme-petal .border-slate-200\/70,
+  .theme-petal .border-slate-200\/80,
+  .theme-petal .border-slate-200\/90,
+  .theme-petal .border-slate-300 {
+    border-color: #e5e0db;
+  }
+
+  .theme-petal .rounded-2xl.border,
+  .theme-petal .rounded-3xl.border {
+    box-shadow: 0 4px 18px -8px rgba(24, 24, 27, 0.08), 0 0 0 1px rgba(255, 255, 255, 0.6) inset;
+    transition: transform 0.18s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  }
+
+  .theme-petal .rounded-2xl.border:hover,
+  .theme-petal .rounded-3xl.border:hover {
+    border-color: #e9bcc9;
+    box-shadow: 0 10px 26px -10px rgba(196, 99, 124, 0.18);
+  }
+
+  .theme-petal .bg-indigo-600 {
+    background-color: #c4637c;
+    border-color: #b04f69;
+    box-shadow: 0 4px 14px -4px rgba(196, 99, 124, 0.38);
+  }
+
+  .theme-petal .bg-indigo-600:hover,
+  .theme-petal .hover\:bg-indigo-700:hover {
+    background-color: #b04f69;
+  }
+
+  .theme-petal .text-indigo-600,
+  .theme-petal .text-indigo-700 {
+    color: #c4637c;
+  }
+
+  .theme-petal .bg-indigo-50,
+  .theme-petal .bg-indigo-50\/40,
+  .theme-petal .bg-indigo-50\/50,
+  .theme-petal .bg-indigo-50\/60,
+  .theme-petal .bg-indigo-50\/70 {
+    background-color: #fdf2f5;
+  }
+
+  .theme-petal .bg-indigo-100 {
+    background-color: #f9e3e9;
+  }
+
+  .theme-petal .border-indigo-200,
+  .theme-petal .border-indigo-500,
+  .theme-petal .border-indigo-600,
+  .theme-petal .focus\:border-indigo-500:focus {
+    border-color: #c4637c;
+  }
+
+  .theme-petal .ring-indigo-500,
+  .theme-petal .ring-indigo-600 {
+    --tw-ring-color: #c4637c;
+  }
+
+  .theme-petal .hover\:bg-slate-100:hover,
+  .theme-petal .hover\:bg-slate-50:hover {
+    background-color: rgba(196, 99, 124, 0.08);
+  }
+
+  .theme-petal .chem-prose th,
+  .theme-petal .chem-prose td {
+    border-color: #f3d5de;
+  }
+
+  .theme-petal .chem-prose th {
+    background-color: #fdf2f5;
+  }
+
+  @keyframes petal-fall {
+    0% {
+      transform: translate3d(0, -24px, 0) rotate(var(--petal-rot, 0deg));
+      opacity: 0;
+    }
+    12% {
+      opacity: 0.55;
+    }
+    50% {
+      transform: translate3d(22px, 50vh, 0) rotate(calc(var(--petal-rot, 0deg) + 95deg));
+      opacity: 0.45;
+    }
+    88% {
+      opacity: 0.45;
+    }
+    100% {
+      transform: translate3d(-14px, 105vh, 0) rotate(calc(var(--petal-rot, 0deg) + 190deg));
+      opacity: 0;
+    }
+  }
+
+  .petal-fall-item {
+    animation-name: petal-fall;
+    animation-timing-function: linear;
+    animation-iteration-count: infinite;
+    will-change: transform, opacity;
   }
 
   /* ==================== SZA ERAS: CTRL (2017) ==================== */

@@ -29,6 +29,10 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
     date: '25/12/2026',
     entries: [
       {
+        tag: 'Giao diện',
+        text: 'Thêm giao diện mới "petal" (Ariana Era — a petal in the pavement) với tông trắng ngọc trai, điểm nhấn hồng cánh hoa cổ điển và hiệu ứng cánh hoa rơi nhẹ.',
+      },
+      {
         tag: 'Tính năng mới',
         text: 'Thông báo tức thì tới tác giả & Admin khi có người báo cáo câu hỏi sai, kèm nút mở thẳng trình chỉnh sửa bộ đề.',
       },

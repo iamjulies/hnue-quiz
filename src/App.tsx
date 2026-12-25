@@ -12,6 +12,7 @@ import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { FloatingFriendChat } from './components/FloatingFriendChat';
 import { ChristmasOverlay } from './components/ChristmasOverlay';
+import { PetalOverlay } from './components/PetalOverlay';
 import { HomePage } from './pages/HomePage';
 import { CoursesPage } from './pages/CoursesPage';
 import { AuthPage } from './pages/AuthPage';
@@ -439,6 +440,7 @@ function AppShell() {
         <Footer />
         <FloatingFriendChat isExamFocus={isExamFocus} />
         <ChristmasOverlay />
+        <PetalOverlay />
         <BackToTopButton isExamFocus={isExamFocus} />
       </div>
     </>

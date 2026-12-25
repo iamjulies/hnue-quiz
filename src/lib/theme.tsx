@@ -10,12 +10,13 @@ export type Theme =
   | 'z'
   | 'ctrl'
   | 'sos'
+  | 'petal'
   | 'christmas';
 
 export interface ThemeDefinition {
   id: Theme;
   label: string;
-  group: 'standard' | 'olivia' | 'sza' | 'festive';
+  group: 'standard' | 'olivia' | 'sza' | 'ariana' | 'festive';
   dots: [string, string];
   membersOnly: boolean;
 }
@@ -75,6 +76,13 @@ export const THEME_DEFINITIONS: ThemeDefinition[] = [
     label: 'SOS',
     group: 'sza',
     dots: ['#061121', '#38bdf8'],
+    membersOnly: true,
+  },
+  {
+    id: 'petal',
+    label: 'petal',
+    group: 'ariana',
+    dots: ['#f5f2ef', '#c4637c'],
     membersOnly: true,
   },
   {
@@ -158,6 +166,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       'theme-z',
       'theme-ctrl',
       'theme-sos',
+      'theme-petal',
       'theme-christmas',
     );
     let washTimer: number | undefined;
@@ -176,6 +185,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       root.classList.add('theme-z');
     } else if (effectiveTheme === 'ctrl') {
       root.classList.add('theme-ctrl');
+    } else if (effectiveTheme === 'petal') {
+      root.classList.add('theme-petal');
     } else if (effectiveTheme === 'girl_in_love') {
       root.classList.add('theme-love');
       if (prevTheme !== null && prevTheme !== 'girl_in_love') {
@@ -213,6 +224,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         'z',
         'ctrl',
         'sos',
+        'petal',
         'christmas',
       ];
       const idx = order.indexOf(prev);
