@@ -140,7 +140,7 @@ export const InstallPwaButton: React.FC<InstallPwaButtonProps> = ({
       ? isLoveTheme
         ? 'inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full border border-pink-200 bg-white/85 px-3.5 py-1 text-xs font-semibold text-pink-700 shadow-xs transition hover:bg-white'
         : 'inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full border border-white/25 bg-white/15 px-3.5 py-1 text-xs font-semibold text-white backdrop-blur-xs transition hover:bg-white/25'
-      : 'inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/80 px-3 py-1.5 font-semibold text-emerald-700 transition hover:bg-emerald-100 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300 dark:hover:bg-emerald-950/70 petal:border-[#b7cbbd] petal:bg-[#e8f0eb]/90 petal:text-[#2c4a34] petal:backdrop-blur-md petal:hover:bg-[#dce8e0]';
+      : 'inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/80 px-3 py-1.5 font-semibold text-emerald-700 transition hover:bg-emerald-100 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300 dark:hover:bg-emerald-950/70 petal:border-[#b7cbbd] petal:bg-[#e8f0eb]/90 petal:text-[#2c4a34] petal:backdrop-blur-md petal:hover:bg-[#dce8e0] love:border-emerald-200/90 love:bg-emerald-50/80 love:text-emerald-700 love:backdrop-blur-md love:hover:bg-emerald-100/90';
 
   return (
     <>
