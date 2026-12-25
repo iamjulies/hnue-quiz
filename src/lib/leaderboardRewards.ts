@@ -4,7 +4,7 @@ import { getQuestionMaxWeight } from './scoring';
 import { queryPublicWithFallback } from './supabase';
 import type { Profile, QuestionType } from '../types/database';
 
-export type RankFrameKind = 'gold' | 'silver' | 'bronze';
+export type RankFrameKind = 'gold' | 'silver' | 'bronze' | 'sapphire' | 'amethyst';
 
 export interface RewardAttemptRow {
   quiz_id: string;
@@ -24,9 +24,10 @@ export interface RewardAttemptRow {
 }
 
 export interface UserPeriodReward {
-  prevWeekRank: 1 | 2 | 3 | null;
+  prevWeekRank: number | null;
   prevMonthRank: 1 | 2 | 3 | null;
   isPrevWeekTop5?: boolean;
+  isPrevWeekTop10?: boolean;
   isTop3WeekAny?: boolean;
   isTop3MonthAny?: boolean;
   frame: RankFrameKind | null;
@@ -48,7 +49,7 @@ export interface LeaderboardRewardsResult {
 }
 
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
-const REWARDS_CACHE_KEY = 'leaderboard:rewards:v1';
+const REWARDS_CACHE_KEY = 'leaderboard:rewards:v2';
 
 export function getVietnamPeriodBounds(now = new Date()): {
   prevWeekStartMs: number;
@@ -94,10 +95,12 @@ export function getVietnamPeriodBounds(now = new Date()): {
   };
 }
 
-function rankToFrame(rank: 1 | 2 | 3 | null): RankFrameKind | null {
+function rankToFrame(rank: number | null): RankFrameKind | null {
   if (rank === 1) return 'gold';
   if (rank === 2) return 'silver';
   if (rank === 3) return 'bronze';
+  if (rank === 4 || rank === 5) return 'sapphire';
+  if (rank !== null && rank >= 6 && rank <= 10) return 'amethyst';
   return null;
 }
 
@@ -249,16 +252,15 @@ export function computeLeaderboardRewards(
     prevMonthNumber,
   } = getVietnamPeriodBounds(now);
 
-  const weekTop5 = aggregatePeriodTop(
+  const weekTop10 = aggregatePeriodTop(
     attempts,
     prevWeekStartMs,
     prevWeekEndMs,
     quizTotalWeights,
     quizQuestionCounts,
-    5,
+    10,
   );
-  const weekTop = weekTop5.slice(0, 3);
-  const weekTop5Set = new Set(weekTop5.map((item) => item.userId));
+  const weekTop = weekTop10.slice(0, 3);
   const monthTop = aggregatePeriodTop(
     attempts,
     prevMonthStartMs,
@@ -289,14 +291,14 @@ export function computeLeaderboardRewards(
   );
 
   const rewardsByUser: Record<string, UserPeriodReward> = {};
-  const weekRankMap = new Map<string, 1 | 2 | 3>();
+  const weekRankMap = new Map<string, number>();
   const monthRankMap = new Map<string, 1 | 2 | 3>();
 
-  for (const item of weekTop) weekRankMap.set(item.userId, item.rank as 1 | 2 | 3);
+  for (const item of weekTop10) weekRankMap.set(item.userId, item.rank);
   for (const item of monthTop) monthRankMap.set(item.userId, item.rank as 1 | 2 | 3);
 
   const allUserIds = new Set([
-    ...weekTop5Set,
+    ...weekRankMap.keys(),
     ...monthRankMap.keys(),
     ...currWeekTop3Set,
     ...currMonthTop3Set,
@@ -304,13 +306,16 @@ export function computeLeaderboardRewards(
   for (const userId of allUserIds) {
     const prevWeekRank = weekRankMap.get(userId) ?? null;
     const prevMonthRank = monthRankMap.get(userId) ?? null;
-    const isPrevWeekTop5 = weekTop5Set.has(userId);
-    const isTop3WeekAny = Boolean(prevWeekRank || currWeekTop3Set.has(userId));
+    const isPrevWeekTop5 = Boolean(prevWeekRank && prevWeekRank <= 5);
+    const isPrevWeekTop10 = Boolean(prevWeekRank && prevWeekRank <= 10);
+    const isTop3WeekAny = Boolean(
+      (prevWeekRank && prevWeekRank <= 3) || currWeekTop3Set.has(userId),
+    );
     const isTop3MonthAny = Boolean(prevMonthRank || currMonthTop3Set.has(userId));
 
     let frame: RankFrameKind | null = null;
     if (prevMonthRank && prevWeekRank) {
-      frame = rankToFrame(Math.min(prevMonthRank, prevWeekRank) as 1 | 2 | 3);
+      frame = rankToFrame(Math.min(prevMonthRank, prevWeekRank));
     } else {
       frame = rankToFrame(prevMonthRank ?? prevWeekRank);
     }
@@ -322,11 +327,16 @@ export function computeLeaderboardRewards(
     else if (prevWeekRank === 1) titleBadge = '🥇 Quán quân Tuần trước';
     else if (prevWeekRank === 2) titleBadge = '🥈 Á quân Tuần';
     else if (prevWeekRank === 3) titleBadge = '🥉 Quý quân Tuần';
+    else if (prevWeekRank === 4 || prevWeekRank === 5) titleBadge = '💎 Top 5 Tuần';
+    else if (prevWeekRank !== null && prevWeekRank >= 6 && prevWeekRank <= 10) {
+      titleBadge = '✨ Top 10 Tuần';
+    }
 
     rewardsByUser[userId] = {
       prevWeekRank,
       prevMonthRank,
       isPrevWeekTop5,
+      isPrevWeekTop10,
       isTop3WeekAny,
       isTop3MonthAny,
       frame,

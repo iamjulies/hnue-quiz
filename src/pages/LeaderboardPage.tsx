@@ -1443,6 +1443,39 @@ export const LeaderboardPage: React.FC = () => {
 
       {tab === 'donations' && <DonationsLeaderboardTab searchQuery={searchQuery} />}
 
+      {/* Weekly Top 10 Reward Congratulation Banner */}
+      {tab !== 'donations' &&
+        user &&
+        !loading &&
+        rewards.rewardsByUser[user.id]?.prevWeekRank &&
+        (rewards.rewardsByUser[user.id].prevWeekRank ?? 99) <= 10 && (() => {
+          const myReward = rewards.rewardsByUser[user.id];
+          return (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-cyan-300/80 bg-gradient-to-r from-cyan-50/80 via-indigo-50/70 to-purple-50/80 px-4 py-3 text-xs shadow-2xs dark:border-cyan-800/60 dark:from-cyan-950/35 dark:via-indigo-950/35 dark:to-purple-950/35">
+              <div className="flex items-center gap-3">
+                <UserAvatar
+                  src={user.user_metadata?.avatar_url}
+                  name={user.user_metadata?.full_name || 'Bạn'}
+                  size="sm"
+                  rankFrame={myReward.frame}
+                />
+                <div className="space-y-0.5">
+                  <div className="font-extrabold text-slate-900 dark:text-white">
+                    Chúc mừng bạn đã đạt Hạng #{myReward.prevWeekRank} tuần trước &amp; nhận danh hiệu{' '}
+                    <span className="text-indigo-600 dark:text-cyan-300">
+                      {myReward.titleBadge}
+                    </span>
+                    !
+                  </div>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                    Khung Avatar và danh hiệu vinh danh của bạn đang hiển thị trên toàn hệ thống trong tuần này.
+                  </p>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
       {/* Self Rank Highlight */}
       {tab !== 'donations' && user && !loading && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200 bg-indigo-50/70 px-5 py-3.5 dark:border-indigo-900/60 dark:bg-indigo-950/30">
@@ -1641,7 +1674,7 @@ export const LeaderboardPage: React.FC = () => {
               transitionSubtitle={
                 tab === 'creators'
                   ? 'Mỗi lượt sinh viên khác vào luyện đề công khai của bạn sẽ được ghi nhận trên bảng vinh danh tác giả.'
-                  : 'Điều kiện ghi danh BXH: Điểm trung bình từ 4.00 trở lên • Cập nhật biến động hạng mỗi ngày vào 00:00.'
+                  : 'Top 1–10 tuần nhận khung Avatar & danh hiệu vinh danh (Gold #1, Silver #2, Bronze #3, Sapphire #4–5, Amethyst #6–10) • Điều kiện BXH: ĐTB từ 4.00 trở lên.'
               }
             />
           )}

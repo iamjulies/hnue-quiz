@@ -135,7 +135,18 @@ export async function resizeImageToDataUrl(file: File): Promise<string> {
   }
 }
 
-export type AvatarRankFrame = 'gold' | 'silver' | 'bronze' | 1 | 2 | 3 | null;
+export type AvatarRankFrame =
+  | 'gold'
+  | 'silver'
+  | 'bronze'
+  | 'sapphire'
+  | 'amethyst'
+  | 1
+  | 2
+  | 3
+  | 4
+  | 5
+  | null;
 
 interface UserAvatarProps {
   src?: string | null;
@@ -154,19 +165,30 @@ const SIZE_CLASSES: Record<'xs' | 'sm' | 'md' | 'lg', string> = {
   lg: 'h-16 w-16 text-xl',
 };
 
-function normalizeRankFrame(rankFrame?: AvatarRankFrame): 'gold' | 'silver' | 'bronze' | null {
+function normalizeRankFrame(
+  rankFrame?: AvatarRankFrame,
+): 'gold' | 'silver' | 'bronze' | 'sapphire' | 'amethyst' | null {
   if (rankFrame === 1 || rankFrame === 'gold') return 'gold';
   if (rankFrame === 2 || rankFrame === 'silver') return 'silver';
   if (rankFrame === 3 || rankFrame === 'bronze') return 'bronze';
+  if (rankFrame === 4 || rankFrame === 'sapphire') return 'sapphire';
+  if (rankFrame === 5 || rankFrame === 'amethyst') return 'amethyst';
   return null;
 }
 
-const FRAME_RING_CLASSES: Record<'gold' | 'silver' | 'bronze', string> = {
+const FRAME_RING_CLASSES: Record<
+  'gold' | 'silver' | 'bronze' | 'sapphire' | 'amethyst',
+  string
+> = {
   gold: 'ring-2 ring-amber-400 ring-offset-1 ring-offset-white dark:ring-offset-slate-900 shadow-[0_0_10px_rgba(251,191,36,0.45)]',
   silver:
     'ring-2 ring-sky-300 ring-offset-1 ring-offset-white dark:ring-indigo-300 dark:ring-offset-slate-900 shadow-[0_0_8px_rgba(125,211,252,0.4)]',
   bronze:
     'ring-2 ring-orange-400/90 ring-offset-1 ring-offset-white dark:ring-rose-400/80 dark:ring-offset-slate-900 shadow-[0_0_8px_rgba(251,146,60,0.35)]',
+  sapphire:
+    'ring-2 ring-cyan-400 ring-offset-1 ring-offset-white dark:ring-teal-400 dark:ring-offset-slate-900 shadow-[0_0_9px_rgba(34,211,238,0.4)]',
+  amethyst:
+    'ring-2 ring-purple-400 ring-offset-1 ring-offset-white dark:ring-fuchsia-400 dark:ring-offset-slate-900 shadow-[0_0_8px_rgba(192,132,252,0.38)]',
 };
 
 export const UserAvatar: React.FC<UserAvatarProps> = ({

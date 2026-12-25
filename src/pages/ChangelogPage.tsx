@@ -29,6 +29,10 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
     date: '25/12/2026',
     entries: [
       {
+        tag: 'Tính năng mới',
+        text: 'Mở rộng phần thưởng Bảng Xếp Hạng Tuần lên Top 10: thêm khung Avatar Sapphire (Top 4–5) & Amethyst (Top 6–10), danh hiệu vinh danh và thẻ chúc mừng trên BXH.',
+      },
+      {
         tag: 'Giao diện',
         text: 'Làm nổi bật trạng thái "Đã làm" (viền xanh dịu nhẹ & badge tương phản cao) đồng bộ trên Kho đề, Trang cá nhân (Đã lưu & Bộ đề tôi tạo) và Trang chi tiết đề; bổ sung nút Nhân bản, Hype & Xóa đề ngay trong trang chi tiết.',
       },
