@@ -1464,12 +1464,11 @@
     position: fixed;
     inset: -12px;
     pointer-events: none;
-    z-index: 0;
+    z-index: -1;
     background-image:
-      radial-gradient(circle at 15% 14%, rgba(255, 255, 255, 0.72), transparent 44%),
-      radial-gradient(circle at 86% 18%, rgba(217, 56, 112, 0.065), transparent 36%),
-      radial-gradient(circle at 18% 84%, rgba(161, 161, 170, 0.12), transparent 44%),
-      repeating-radial-gradient(circle at 50% 50%, rgba(17, 17, 19, 0.018) 0 1px, transparent 1px 3px);
+      radial-gradient(circle at 86% 18%, rgba(217, 56, 112, 0.045), transparent 38%),
+      radial-gradient(circle at 18% 84%, rgba(161, 161, 170, 0.08), transparent 44%),
+      repeating-radial-gradient(circle at 50% 50%, rgba(17, 17, 19, 0.012) 0 1px, transparent 1px 3px);
     animation: sza-mist-drift 28s ease-in-out infinite alternate;
   }
 
@@ -1490,7 +1489,7 @@
   .theme-petal .bg-white\/80,
   .theme-petal .bg-white\/90,
   .theme-petal .bg-white\/95 {
-    background-color: rgba(255, 255, 255, 0.94);
+    background-color: #ffffff;
   }
 
   .theme-petal .bg-slate-50,

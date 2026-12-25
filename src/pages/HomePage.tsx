@@ -6,6 +6,7 @@ import {
   BookmarkCheck,
   BookOpen,
   Clock,
+  Flower2,
   Heart,
   Keyboard,
   Leaf,
@@ -83,6 +84,7 @@ export const HomePage: React.FC = () => {
   const isZTheme = theme === 'z';
   const isCtrlTheme = theme === 'ctrl';
   const isSosTheme = theme === 'sos';
+  const isPetalTheme = theme === 'petal';
   const isChristmasTheme = theme === 'christmas';
   const isLightEraHero = isLoveTheme || isSourTheme || isZTheme || isCtrlTheme;
   const eraQuoteIndex = useMemo(() => Math.floor(Date.now() / 60_000) % 2, []);
@@ -421,9 +423,11 @@ export const HomePage: React.FC = () => {
                     ? 'border border-[#16a34a]/35 bg-gradient-to-br from-[#fbfaf4] via-[#f3f1e7] to-[#e6e9da] text-[#1c2419] shadow-[0_4px_0px_rgba(21,128,61,0.2)]'
                     : isSosTheme
                       ? 'border border-sky-400/30 bg-gradient-to-br from-[#061121] via-[#0b1f3b] to-[#0e2d52] text-[#e2f1ff] shadow-[0_18px_45px_-12px_rgba(56,189,248,0.28)]'
-                      : isChristmasTheme
-                        ? 'border border-amber-300/25 bg-gradient-to-br from-[#0e2a24] via-[#10232b] to-[#3b1220] text-white shadow-[0_18px_50px_-18px_rgba(225,29,72,0.35)]'
-                        : 'border-slate-200/80 bg-gradient-to-br from-indigo-600 via-blue-700 to-emerald-600 text-white dark:border-slate-800'
+                      : isPetalTheme
+                        ? 'border border-zinc-400/35 bg-gradient-to-br from-[#111113] via-[#1d1a1f] to-[#2a1c23] text-white shadow-[0_18px_45px_-14px_rgba(17,17,19,0.55)]'
+                        : isChristmasTheme
+                          ? 'border border-amber-300/25 bg-gradient-to-br from-[#0e2a24] via-[#10232b] to-[#3b1220] text-white shadow-[0_18px_50px_-18px_rgba(225,29,72,0.35)]'
+                          : 'border-slate-200/80 bg-gradient-to-br from-indigo-600 via-blue-700 to-emerald-600 text-white dark:border-slate-800'
         }`}
       >
         {isLoveTheme ? (
@@ -549,6 +553,14 @@ export const HomePage: React.FC = () => {
               <circle cx="32" cy="32" r="27" fill="none" stroke="#cbd5e1" strokeWidth="1.2" strokeDasharray="6 6" opacity="0.7" />
             </svg>
           </>
+        ) : isPetalTheme ? (
+          <>
+            <div className="pointer-events-none absolute -top-16 -left-16 h-64 w-64 rounded-full bg-zinc-200/10 blur-3xl" />
+            <div
+              className="pointer-events-none absolute -top-12 -right-12 h-80 w-80 rounded-full blur-3xl"
+              style={{ background: 'radial-gradient(circle, rgba(217, 56, 112, 0.24) 0%, transparent 70%)' }}
+            />
+          </>
         ) : isChristmasTheme ? (
           <>
             <div className="pointer-events-none absolute -top-20 -right-16 h-72 w-72 rounded-full bg-amber-200/12 blur-3xl" />
@@ -592,9 +604,11 @@ export const HomePage: React.FC = () => {
                                 ? 'text-[#16a34a]'
                                 : isSosTheme
                                   ? 'text-sky-300'
-                                  : isChristmasTheme
-                                    ? 'text-amber-300'
-                                    : 'text-amber-200'
+                                  : isPetalTheme
+                                    ? 'text-[#f9a8d4]'
+                                    : isChristmasTheme
+                                      ? 'text-amber-300'
+                                      : 'text-amber-200'
                     }`}
                   />
                   <span className="truncate">
@@ -636,6 +650,12 @@ export const HomePage: React.FC = () => {
                   <span className="sos-morse-badge inline-flex items-center gap-1 rounded-full border border-sky-400/40 bg-sky-950/75 px-2.5 py-1 font-mono text-[11px] font-bold tracking-wider text-sky-300">
                     <Waves className="h-3 w-3 text-sky-400" />
                     ... --- ...
+                  </span>
+                )}
+                {isPetalTheme && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-white/20 bg-white/10 px-2.5 py-1 text-[11px] font-semibold tracking-wide text-pink-200">
+                    <Flower2 className="h-3 w-3 text-[#f472b6]" />
+                    petal • &apos;50s film
                   </span>
                 )}
                 {isChristmasTheme && (
@@ -712,6 +732,16 @@ export const HomePage: React.FC = () => {
                   <span className="text-sky-300">Chọn học phần hoặc đề mới nhất</span>
                 </h1>
               </div>
+            ) : isPetalTheme ? (
+              <div className="space-y-2">
+                <p className="font-serif text-xs italic text-pink-200/90 sm:text-[13px]">
+                  a petal in the pavement • kiên trì giữa áp lực, bông hoa sẽ nở
+                </p>
+                <h1 className="font-editorial text-2xl leading-tight font-bold tracking-tight sm:text-3xl lg:text-4xl">
+                  Chúc {welcomeName} bứt phá rực rỡ hôm nay!{' '}
+                  <span className="text-[#f9a8d4]">Chọn học phần hoặc đề mới nhất</span>
+                </h1>
+              </div>
             ) : isChristmasTheme ? (
               <div className="space-y-2">
                 <p className="font-serif text-xs italic text-amber-200/90 sm:text-[13px]">
@@ -748,9 +778,11 @@ export const HomePage: React.FC = () => {
                           ? 'text-[#33402e]'
                           : isSosTheme
                             ? 'text-sky-100/90'
-                            : isChristmasTheme
-                              ? 'text-amber-50/85'
-                              : 'text-blue-100'
+                            : isPetalTheme
+                              ? 'text-zinc-200/90'
+                              : isChristmasTheme
+                                ? 'text-amber-50/85'
+                                : 'text-blue-100'
               }`}
             >
               Tải lên slide, giáo trình PDF/Word để AI tạo đề chuẩn{' '}
@@ -809,9 +841,11 @@ export const HomePage: React.FC = () => {
                             ? 'bg-[#16a34a] text-white hover:bg-[#15803d]'
                             : isSosTheme
                               ? 'bg-rose-600 text-white hover:bg-rose-500'
-                              : isChristmasTheme
-                                ? 'bg-rose-600 text-white hover:bg-rose-500'
-                                : 'bg-emerald-400 text-slate-950 hover:bg-emerald-300'
+                              : isPetalTheme
+                                ? 'bg-[#d93870] text-white hover:bg-[#be185d]'
+                                : isChristmasTheme
+                                  ? 'bg-rose-600 text-white hover:bg-rose-500'
+                                  : 'bg-emerald-400 text-slate-950 hover:bg-emerald-300'
                 }`}
               >
                 Tìm kiếm <ArrowRight className="h-4 w-4" />
@@ -826,7 +860,9 @@ export const HomePage: React.FC = () => {
                     ? 'border border-pink-200 bg-white text-pink-600 hover:bg-pink-50'
                     : isSourTheme
                       ? 'border border-violet-300 bg-white text-violet-700 hover:bg-violet-50'
-                      : 'bg-white text-indigo-700 hover:bg-blue-50'
+                      : isPetalTheme
+                        ? 'bg-white text-[#111113] hover:bg-zinc-100'
+                        : 'bg-white text-indigo-700 hover:bg-blue-50'
                 }`}
               >
                 Khám phá kho đề
@@ -892,9 +928,11 @@ export const HomePage: React.FC = () => {
                       ? 'border border-purple-300/30 bg-[#1a0930]/88 text-slate-100 shadow-2xl backdrop-blur-md'
                       : isSosTheme
                         ? 'border border-sky-300/20 bg-[#06182c]/78 text-slate-100 shadow-2xl backdrop-blur-md'
-                        : isChristmasTheme
-                          ? 'border border-amber-200/20 bg-[#09171c]/80 text-slate-100 shadow-2xl backdrop-blur-xs'
-                          : 'border border-white/20 bg-white/95 text-slate-900 shadow-2xl dark:bg-slate-900/95 dark:text-slate-100'
+                        : isPetalTheme
+                          ? 'border border-zinc-300/70 bg-[#fdfcfd] text-slate-900 shadow-2xl'
+                          : isChristmasTheme
+                            ? 'border border-amber-200/20 bg-[#09171c]/80 text-slate-100 shadow-2xl backdrop-blur-xs'
+                            : 'border border-white/20 bg-white/95 text-slate-900 shadow-2xl dark:bg-slate-900/95 dark:text-slate-100'
                 }`}
               >
                 {isGutsTheme && (
