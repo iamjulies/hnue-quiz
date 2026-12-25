@@ -1626,6 +1626,18 @@
     will-change: transform, opacity;
   }
 
+  .petal-footer-paper::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0.04;
+    background-image:
+      repeating-linear-gradient(0deg, rgba(36, 29, 33, 0.35) 0 1px, transparent 1px 4px),
+      repeating-linear-gradient(90deg, rgba(36, 29, 33, 0.25) 0 1px, transparent 1px 5px);
+  }
+
   /* ==================== SZA ERAS: CTRL (2017) ==================== */
   .theme-ctrl body {
     background-color: #f3f1e7;
