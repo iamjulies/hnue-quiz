@@ -20,6 +20,7 @@ import {
   Sun,
   Sunrise,
   Trophy,
+  Users,
   Wand2,
   Waves,
 } from 'lucide-react';
@@ -55,10 +56,12 @@ import {
   type UserQuizProgress,
 } from '../lib/userQuizProgress';
 import { normalizeVietnamese } from '../lib/vietnamese';
+import { searchPublicProfiles, type PublicProfileSearchItem } from '../lib/profile';
 import type { Course, QuestionType, Quiz } from '../types/database';
 import { CourseCard } from '../components/CourseCard';
 import { MathChemRenderer } from '../components/MathChemRenderer';
 import { QuizCard, QuizCardSkeleton, type QuizCardItem } from '../components/QuizCard';
+import { UserAvatar } from '../components/UserAvatar';
 import { InstallPwaButton } from '../components/InstallPwaButton';
 import {
   GutsDoodleScribble,
@@ -224,6 +227,38 @@ export const HomePage: React.FC = () => {
 
   const normalizedSearch = useMemo(() => normalizeVietnamese(search), [search]);
 
+  const [matchedProfiles, setMatchedProfiles] = useState<PublicProfileSearchItem[]>([]);
+  const [searchingProfiles, setSearchingProfiles] = useState(false);
+
+  useEffect(() => {
+    const q = search.trim();
+    if (q.length < 2) {
+      setMatchedProfiles([]);
+      setSearchingProfiles(false);
+      return;
+    }
+    let active = true;
+    setSearchingProfiles(true);
+    const timer = window.setTimeout(() => {
+      void searchPublicProfiles(q, 8)
+        .then((rows) => {
+          if (!active) return;
+          setMatchedProfiles(rows);
+        })
+        .catch(() => {
+          if (!active) return;
+          setMatchedProfiles([]);
+        })
+        .finally(() => {
+          if (active) setSearchingProfiles(false);
+        });
+    }, 350);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [search]);
+
   const [inProgressDraft, setInProgressDraft] = useState<QuizDraftSummary | null>(null);
 
   useEffect(() => {
@@ -255,7 +290,7 @@ export const HomePage: React.FC = () => {
     if (!normalizedSearch) return sorted.slice(0, 6);
     return sorted.filter((q) =>
       normalizeVietnamese(
-        `${q.title} ${q.description} ${q.share_code} ${q.course?.name || ''} ${q.course?.code || ''}`,
+        `${q.title} ${q.description} ${q.share_code} ${q.course?.name || ''} ${q.course?.code || ''} ${q.author?.full_name || ''}`,
       ).includes(normalizedSearch),
     );
   }, [quizzes, normalizedSearch, homeQuizSort]);
@@ -1105,6 +1140,53 @@ export const HomePage: React.FC = () => {
             ... --- ...
           </span>
         </div>
+      )}
+
+      {search.trim().length >= 2 && (searchingProfiles || matchedProfiles.length > 0) && (
+        <section className="space-y-2.5 rounded-2xl border border-slate-200 bg-white/90 p-3.5 shadow-xs dark:border-slate-800 dark:bg-slate-900/90 sm:p-4">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="inline-flex items-center gap-1.5 text-sm font-extrabold text-slate-900 dark:text-white">
+              <Users className="h-4 w-4 text-indigo-500" />
+              Thành viên / Tác giả
+            </h2>
+            {searchingProfiles && (
+              <span className="text-[11px] text-slate-400">Đang tìm...</span>
+            )}
+          </div>
+          {matchedProfiles.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {matchedProfiles.map((member) => {
+                const sub = [member.student_class, member.school]
+                  .map((s) => s?.trim())
+                  .filter(Boolean)
+                  .join(' • ');
+                return (
+                  <Link
+                    key={member.id}
+                    to={`/user/${member.id}`}
+                    className="group flex items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50/80 px-3 py-2 transition hover:-translate-y-0.5 hover:border-indigo-300 hover:bg-indigo-50/50 dark:border-slate-800 dark:bg-slate-950/60 dark:hover:border-indigo-700 dark:hover:bg-indigo-950/40"
+                  >
+                    <UserAvatar
+                      src={member.avatar_url}
+                      name={member.full_name}
+                      size="sm"
+                    />
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-bold text-slate-900 group-hover:text-indigo-600 dark:text-white dark:group-hover:text-indigo-400">
+                        {member.full_name}
+                      </p>
+                      {sub && (
+                        <p className="max-w-[190px] truncate text-[11px] text-slate-500 dark:text-slate-400">
+                          {sub}
+                        </p>
+                      )}
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          )}
+        </section>
       )}
 
       {/* Quick Study Corner (logged in) or Feature Highlights (guest) */}

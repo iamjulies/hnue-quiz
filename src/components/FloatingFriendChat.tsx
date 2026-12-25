@@ -46,6 +46,7 @@ import {
   showBrowserNotification,
 } from '../lib/notifyAlert';
 import { supabase } from '../lib/supabase';
+import { searchPublicProfiles, type PublicProfileSearchItem } from '../lib/profile';
 import type {
   Course,
   FriendMessage,
@@ -228,6 +229,8 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
   const [chatListTab, setChatListTab] = useState<'friends' | 'strangers'>('friends');
   const [loadingFriends, setLoadingFriends] = useState(false);
   const [friendSearch, setFriendSearch] = useState('');
+  const [remoteUsers, setRemoteUsers] = useState<PublicProfileSearchItem[]>([]);
+  const [searchingRemoteUsers, setSearchingRemoteUsers] = useState(false);
   const [selectedFriendId, setSelectedFriendId] = useState('');
 
   const [messages, setMessages] = useState<FriendMessage[]>([]);
@@ -1237,6 +1240,44 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
     return source.filter((c) => c.friend.full_name.toLowerCase().includes(q));
   }, [chatListTab, strangerConversations, friendConversations, friendSearch]);
 
+  useEffect(() => {
+    if (!open || !user?.id) return;
+    const q = friendSearch.trim();
+    if (q.length < 2) {
+      setRemoteUsers([]);
+      setSearchingRemoteUsers(false);
+      return;
+    }
+    let active = true;
+    setSearchingRemoteUsers(true);
+    const timer = window.setTimeout(() => {
+      void searchPublicProfiles(q, 8)
+        .then((rows) => {
+          if (!active) return;
+          setRemoteUsers(rows);
+        })
+        .catch(() => {
+          if (!active) return;
+          setRemoteUsers([]);
+        })
+        .finally(() => {
+          if (active) setSearchingRemoteUsers(false);
+        });
+    }, 350);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [friendSearch, open, user?.id]);
+
+  const filteredRemoteUsers = useMemo(() => {
+    const existingIds = new Set<string>();
+    if (user?.id) existingIds.add(user.id);
+    for (const c of friendConversations) existingIds.add(c.friend.id);
+    for (const c of strangerConversations) existingIds.add(c.friend.id);
+    return remoteUsers.filter((u) => !existingIds.has(u.id));
+  }, [friendConversations, remoteUsers, strangerConversations, user?.id]);
+
   const filteredPickerQuizzes = useMemo(() => {
     const q = quizSearch.trim().toLowerCase();
     return pickerQuizzes.filter((item) => {
@@ -1785,7 +1826,7 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                   </Link>{' '}
                   để nhắn tin ôn thi!
                 </div>
-              ) : filteredConversations.length === 0 ? (
+              ) : filteredConversations.length === 0 && !(friendSearch.trim().length >= 2 && (searchingRemoteUsers || filteredRemoteUsers.length > 0)) ? (
                 <p className="py-6 text-center text-xs text-slate-400">
                   Không tìm thấy cuộc trò chuyện phù hợp.
                 </p>
@@ -1911,6 +1952,70 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                   );
                 })
               )}
+
+              {friendSearch.trim().length >= 2 &&
+                (searchingRemoteUsers || filteredRemoteUsers.length > 0) && (
+                  <div className="mt-2 border-t border-slate-100 pt-2 dark:border-slate-800 love:border-pink-100">
+                    <div className="flex items-center justify-between px-2.5 pb-1.5">
+                      <span className="text-[10px] font-bold tracking-wider text-slate-400 uppercase">
+                        Tìm người dùng khác trên HNUE Quiz
+                      </span>
+                      {searchingRemoteUsers && (
+                        <Loader2 className="h-3 w-3 animate-spin text-slate-400" />
+                      )}
+                    </div>
+                    <div className="space-y-1">
+                      {filteredRemoteUsers.map((member) => {
+                        const sub = [member.student_class, member.school]
+                          .map((s) => s?.trim())
+                          .filter(Boolean)
+                          .join(' • ');
+                        return (
+                          <div
+                            key={member.id}
+                            className="flex items-center gap-2 rounded-2xl px-2.5 py-2 transition hover:bg-slate-50 dark:hover:bg-slate-800/50"
+                          >
+                            <UserAvatar
+                              src={member.avatar_url}
+                              name={member.full_name}
+                              size="sm"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-xs font-bold text-slate-800 dark:text-slate-100">
+                                {member.full_name}
+                              </p>
+                              {sub && (
+                                <p className="truncate text-[10px] text-slate-400">{sub}</p>
+                              )}
+                            </div>
+                            <div className="flex shrink-0 items-center gap-1">
+                              <Link
+                                to={`/user/${member.id}`}
+                                onClick={() => setOpen(false)}
+                                className="rounded-lg border border-slate-200 px-2 py-1 text-[10px] font-semibold text-slate-600 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                              >
+                                Hồ sơ
+                              </Link>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  openDirectChatWithUser({
+                                    id: member.id,
+                                    full_name: member.full_name,
+                                    avatar_url: member.avatar_url,
+                                  })
+                                }
+                                className="rounded-lg bg-indigo-600 px-2 py-1 text-[10px] font-bold text-white transition hover:bg-indigo-700 love:bg-pink-500 love:hover:bg-pink-600"
+                              >
+                                Nhắn tin
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
             </div>
           </aside>
 

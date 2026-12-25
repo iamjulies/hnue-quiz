@@ -445,7 +445,7 @@ export const CoursesPage: React.FC = () => {
       if (onlyBookmarked && !bookmarkedIds.has(quiz.id)) return false;
       if (!qNorm) return true;
       return normalizeVietnamese(
-        `${quiz.title} ${quiz.description} ${quiz.share_code} ${quiz.course?.name || ''} ${quiz.course?.code || ''}`,
+        `${quiz.title} ${quiz.description} ${quiz.share_code} ${quiz.course?.name || ''} ${quiz.course?.code || ''} ${quiz.author?.full_name || ''}`,
       ).includes(qNorm);
     });
   }, [

@@ -1,3 +1,5 @@
+import { supabase } from './supabase';
+
 export interface ProfileAffiliationLike {
   student_class?: string | null;
   faculty?: string | null;
@@ -308,4 +310,40 @@ export function sanitizeDisplayName(
   const trimmed = rawName?.trim() || '';
   if (!trimmed) return fallback;
   return validateDisplayName(trimmed) === null ? trimmed : fallback;
+}
+
+export interface PublicProfileSearchItem {
+  id: string;
+  full_name: string;
+  student_class: string | null;
+  school: string | null;
+  avatar_url: string;
+}
+
+/**
+ * Lightweight user search querying only public profile columns with limit.
+ * Requires at least 2 non-whitespace characters to avoid scanning all profiles.
+ */
+export async function searchPublicProfiles(
+  query: string,
+  limit = 8,
+): Promise<PublicProfileSearchItem[]> {
+  const trimmed = query.trim();
+  if (trimmed.length < 2) return [];
+
+  const escaped = trimmed.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('id, full_name, student_class, school, avatar_url')
+    .ilike('full_name', `%${escaped}%`)
+    .limit(limit);
+
+  if (error || !Array.isArray(data)) return [];
+  return data.map((row) => ({
+    id: String(row.id),
+    full_name: sanitizeDisplayName(row.full_name, 'Thành viên'),
+    student_class: row.student_class ? String(row.student_class) : null,
+    school: row.school ? String(row.school) : null,
+    avatar_url: row.avatar_url ? String(row.avatar_url) : '',
+  }));
 }

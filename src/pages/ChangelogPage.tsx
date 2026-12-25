@@ -29,6 +29,10 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
     date: '25/12/2026',
     entries: [
       {
+        tag: 'Tính năng mới',
+        text: 'Thêm tính năng Tìm kiếm thành viên / tác giả trên Trang chủ và trong Direct Ôn Thi (tối ưu truy vấn nhẹ Egress), đồng thời hỗ trợ tìm đề theo tên tác giả.',
+      },
+      {
         tag: 'Giao diện',
         text: 'Bổ sung trọn bộ 16 icon học phần phiên bản nền sáng pastel (Light Mode) tự động chuyển đổi đồng bộ theo theme Sáng/Tối.',
       },
