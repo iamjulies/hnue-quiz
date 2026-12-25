@@ -29,6 +29,10 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
     date: '25/12/2026',
     entries: [
       {
+        tag: 'Nâng cấp',
+        text: 'Thêm hộp thoại xác nhận khi bấm Thi thử/Ôn luyện lúc đang có bài làm dở chưa nộp (kèm badge số câu đã làm trên thẻ chế độ) để tránh mất nháp do bấm nhầm.',
+      },
+      {
         tag: 'Tính năng mới',
         text: 'Thêm thanh tìm kiếm thành viên theo tên, lớp hoặc trường ngay trong Bảng Xếp Hạng (giữ nguyên thứ hạng thật #1, #2, #3... trên tất cả các tab và gợi ý hồ sơ ngoài BXH).',
       },

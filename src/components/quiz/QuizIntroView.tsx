@@ -132,6 +132,12 @@ export const QuizIntroView: React.FC<QuizIntroViewProps> = ({
         ...Object.entries(pendingDraft.shortAnswers || {})
           .filter(([, val]) => Boolean(String(val ?? '').trim()))
           .map(([id]) => id),
+        ...Object.entries(pendingDraft.multiSelectAnswers || {})
+          .filter(([, vals]) => Array.isArray(vals) && vals.length > 0)
+          .map(([id]) => id),
+        ...Object.entries(pendingDraft.dropdownMatchAnswers || {})
+          .filter(([, vals]) => Array.isArray(vals) && vals.some((v) => Boolean(String(v ?? '').trim())))
+          .map(([id]) => id),
       ]).size
     : 0;
 
@@ -445,8 +451,15 @@ export const QuizIntroView: React.FC<QuizIntroViewProps> = ({
             className="group flex flex-col justify-between rounded-2xl border-2 border-indigo-500/30 bg-indigo-50/50 p-5 text-left transition hover:border-indigo-500 hover:bg-indigo-50 dark:bg-indigo-950/20 dark:hover:bg-indigo-950/40"
           >
             <div>
-              <div className="mb-3 inline-flex rounded-xl bg-indigo-600 p-2.5 text-white">
-                <Clock className="h-5 w-5" />
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="inline-flex rounded-xl bg-indigo-600 p-2.5 text-white">
+                  <Clock className="h-5 w-5" />
+                </div>
+                {pendingDraft?.mode === 'exam' && (
+                  <span className="rounded-full border border-amber-300 bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800 dark:border-amber-700/70 dark:bg-amber-950/60 dark:text-amber-300">
+                    Có nháp {draftAnswered}/{pendingDraft.questionOrders.length} câu
+                  </span>
+                )}
               </div>
               <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
                 Thi thử (Exam Mode)
@@ -468,8 +481,15 @@ export const QuizIntroView: React.FC<QuizIntroViewProps> = ({
             className="group flex flex-col justify-between rounded-2xl border-2 border-emerald-500/30 bg-emerald-50/50 p-5 text-left transition hover:border-emerald-500 hover:bg-emerald-50 dark:bg-emerald-950/20 dark:hover:bg-emerald-950/40"
           >
             <div>
-              <div className="mb-3 inline-flex rounded-xl bg-emerald-600 p-2.5 text-white">
-                <Sparkles className="h-5 w-5" />
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="inline-flex rounded-xl bg-emerald-600 p-2.5 text-white">
+                  <Sparkles className="h-5 w-5" />
+                </div>
+                {pendingDraft?.mode === 'study' && (
+                  <span className="rounded-full border border-amber-300 bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800 dark:border-amber-700/70 dark:bg-amber-950/60 dark:text-amber-300">
+                    Có nháp {draftAnswered}/{pendingDraft.questionOrders.length} câu
+                  </span>
+                )}
               </div>
               <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
                 Ôn luyện (Study Mode)
