@@ -13,9 +13,6 @@ import {
 import {
   PetalBudDivider,
   PetalColumnWatermark,
-  PetalPressedLeft,
-  PetalPressedRight,
-  PetalTopGarlandSvg,
 } from './PetalDecor';
 
 const OTHER_PROJECTS = [
@@ -281,13 +278,33 @@ export const Footer: React.FC = () => {
 
       {isPetal && (
         <>
-          {/* Viền trên full-bleed hình dây hoa & hoa hồng nhụy giữa */}
-          <PetalTopGarlandSvg className="absolute inset-x-0 top-0 z-10 h-12 w-full sm:h-16" />
+          {/* Viền trên full-bleed ảnh dây hoa & hoa hồng nhụy giữa */}
+          <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex justify-center overflow-hidden select-none">
+            <img
+              src={`${import.meta.env.BASE_URL}petal/footer-garland-top.webp`}
+              alt=""
+              aria-hidden="true"
+              loading="lazy"
+              className="h-14 w-full max-w-[1200px] object-contain object-top opacity-90 sm:h-20 md:h-24"
+            />
+          </div>
 
           {/* Cụm hoa ép hai lề ngoài */}
           <div className="petal-bg-layer pointer-events-none absolute inset-0 overflow-hidden">
-            <PetalPressedLeft className="absolute bottom-0 left-0 w-44 opacity-45 sm:w-56 sm:opacity-75 lg:w-64 lg:opacity-90" />
-            <PetalPressedRight className="absolute right-0 bottom-0 w-44 opacity-45 sm:w-56 sm:opacity-75 lg:w-64 lg:opacity-90" />
+            <img
+              src={`${import.meta.env.BASE_URL}petal/footer-left.webp`}
+              alt=""
+              aria-hidden="true"
+              loading="lazy"
+              className="pointer-events-none absolute bottom-0 left-0 w-40 select-none opacity-45 sm:w-56 sm:opacity-75 md:w-64 lg:w-72 lg:opacity-90"
+            />
+            <img
+              src={`${import.meta.env.BASE_URL}petal/footer-right.webp`}
+              alt=""
+              aria-hidden="true"
+              loading="lazy"
+              className="pointer-events-none absolute right-0 bottom-0 w-40 select-none opacity-45 sm:w-56 sm:opacity-75 md:w-64 lg:w-72 lg:opacity-90"
+            />
           </div>
         </>
       )}
