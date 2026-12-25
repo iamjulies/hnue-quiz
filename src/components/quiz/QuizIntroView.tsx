@@ -9,6 +9,7 @@ import {
   Clock,
   Copy,
   Edit3,
+  Flame,
   FlaskConical,
   Loader2,
   Play,
@@ -19,10 +20,14 @@ import {
   ShieldCheck,
   Sparkles,
   Star,
+  Trash2,
   Trophy,
 } from 'lucide-react';
 import { getCourseColor } from '../../lib/courseColors';
 import { formatProfileAffiliation } from '../../lib/profile';
+import { canQuizBeHyped } from '../../lib/quizHype';
+import type { UserQuizProgress } from '../../lib/userQuizProgress';
+import { QuizAttemptedBadge } from '../QuizAttemptedBadge';
 import {
   OMR_MAX_QUESTIONS,
   OMR_MAX_SHORT_QUESTIONS,
@@ -51,12 +56,17 @@ interface QuizIntroViewProps {
   quiz: Quiz;
   rawQuestionCount: number;
   userId?: string;
+  userProgress?: UserQuizProgress | null;
   pendingDraft: QuizDraft | null;
   onDiscardDraft: () => void;
   onRestoreDraft: () => void;
   bookmarked: boolean;
   bookmarkBusy: boolean;
   onToggleBookmark: () => void;
+  onToggleHype?: () => void;
+  togglingHype?: boolean;
+  onDeleteQuiz?: () => void;
+  deletingQuiz?: boolean;
   printMenuRef: React.RefObject<HTMLDivElement | null>;
   showPrintMenu: boolean;
   onTogglePrintMenu: () => void;
@@ -87,12 +97,17 @@ export const QuizIntroView: React.FC<QuizIntroViewProps> = ({
   quiz,
   rawQuestionCount,
   userId,
+  userProgress = null,
   pendingDraft,
   onDiscardDraft,
   onRestoreDraft,
   bookmarked,
   bookmarkBusy,
   onToggleBookmark,
+  onToggleHype,
+  togglingHype = false,
+  onDeleteQuiz,
+  deletingQuiz = false,
   printMenuRef,
   showPrintMenu,
   onTogglePrintMenu,
@@ -215,6 +230,18 @@ export const QuizIntroView: React.FC<QuizIntroViewProps> = ({
                 </span>
               )}
               <QuizArchivedBadge isArchived={quiz.is_archived} />
+              {userProgress && userProgress.userAttempts > 0 ? (
+                <span className="inline-flex items-center gap-1.5">
+                  <QuizAttemptedBadge progress={userProgress} />
+                  <span className="rounded-lg bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                    {userProgress.userAttempts} lượt của bạn
+                  </span>
+                </span>
+              ) : (
+                <span className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-semibold text-slate-500 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-400">
+                  Chưa làm lần nào
+                </span>
+              )}
             </div>
             <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white sm:text-3xl">
               {quiz.title}
@@ -238,6 +265,9 @@ export const QuizIntroView: React.FC<QuizIntroViewProps> = ({
               </span>
               <span>
                 Thời gian: <strong className="text-slate-800 dark:text-slate-200">{quiz.time_limit_minutes} phút</strong>
+              </span>
+              <span>
+                Lượt làm: <strong className="text-slate-800 dark:text-slate-200">{(quiz.attempt_count ?? 0).toLocaleString('vi-VN')}</strong>
               </span>
               <span>
                 Biên soạn:{' '}
@@ -410,23 +440,68 @@ export const QuizIntroView: React.FC<QuizIntroViewProps> = ({
               <QrCode className="h-4 w-4" />
               QR Code
             </button>
-            {(userId === quiz.author_id || canAdminEdit) && (
-              <Link
-                to={`/edit/${quiz.id}`}
-                className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold ${
-                  canAdminEdit
-                    ? 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-200'
-                    : 'border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-900 dark:bg-indigo-950/50 dark:text-indigo-300'
+            <Link
+              to={`/create?clone=${quiz.id}`}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              <Copy className="h-4 w-4" />
+              Nhân bản đề
+            </Link>
+            {(userId === quiz.author_id || isAdmin) && canQuizBeHyped(quiz) && onToggleHype && (
+              <button
+                type="button"
+                disabled={togglingHype}
+                onClick={onToggleHype}
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition disabled:opacity-60 ${
+                  quiz.is_author_featured
+                    ? 'border-orange-400 bg-gradient-to-r from-amber-50 to-orange-100 text-orange-700 hover:from-amber-100 hover:to-orange-200 dark:border-orange-700 dark:from-amber-950/70 dark:to-orange-950/70 dark:text-orange-300'
+                    : 'border-slate-300 bg-white text-slate-700 hover:border-orange-300 hover:bg-orange-50/70 hover:text-orange-700 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:border-orange-800 dark:hover:bg-orange-950/40 dark:hover:text-orange-300'
                 }`}
               >
-                {canAdminEdit ? (
-                  <ShieldCheck className="h-4 w-4" />
+                {togglingHype ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
-                  <Edit3 className="h-4 w-4" />
+                  <Flame
+                    className={`h-4 w-4 ${quiz.is_author_featured ? 'fill-orange-500 text-orange-500' : ''}`}
+                  />
                 )}
-                {canAdminEdit ? 'Sửa (Admin)' : 'Sửa đề'}{' '}
-                {openReportsCount > 0 ? `(${openReportsCount} góp ý)` : ''}
-              </Link>
+                {quiz.is_author_featured ? 'Đang Hype ✓' : 'Hype / Tâm đắc'}
+              </button>
+            )}
+            {(userId === quiz.author_id || canAdminEdit) && (
+              <>
+                <Link
+                  to={`/edit/${quiz.id}`}
+                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold ${
+                    canAdminEdit
+                      ? 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-200'
+                      : 'border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-900 dark:bg-indigo-950/50 dark:text-indigo-300'
+                  }`}
+                >
+                  {canAdminEdit ? (
+                    <ShieldCheck className="h-4 w-4" />
+                  ) : (
+                    <Edit3 className="h-4 w-4" />
+                  )}
+                  {canAdminEdit ? 'Sửa (Admin)' : 'Sửa đề'}{' '}
+                  {openReportsCount > 0 ? `(${openReportsCount} góp ý)` : ''}
+                </Link>
+                {onDeleteQuiz && (
+                  <button
+                    type="button"
+                    disabled={deletingQuiz}
+                    onClick={onDeleteQuiz}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-semibold text-rose-700 transition hover:bg-rose-100 disabled:opacity-60 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300 dark:hover:bg-rose-950/70"
+                  >
+                    {deletingQuiz ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Trash2 className="h-4 w-4" />
+                    )}
+                    {canAdminEdit ? 'Xóa (Admin)' : 'Xóa đề'}
+                  </button>
+                )}
+              </>
             )}
           </div>
         </div>

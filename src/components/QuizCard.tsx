@@ -81,7 +81,9 @@ export const QuizCard: React.FC<QuizCardProps> = ({
       className={`flex min-w-0 flex-col justify-between rounded-2xl border p-5 transition hover:shadow-md ${
         isFeatured
           ? 'border-rose-400 bg-gradient-to-b from-rose-50/45 via-white to-white ring-2 ring-rose-300/75 shadow-xs dark:border-orange-500/80 dark:bg-slate-900 dark:bg-none dark:ring-orange-700/50 love:border-pink-500 love:ring-pink-300/80'
-          : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900'
+          : hasDoneQuiz
+            ? 'border-emerald-300/85 bg-gradient-to-b from-emerald-50/35 via-white to-white dark:border-emerald-800/70 dark:bg-slate-900 dark:bg-none'
+            : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900'
       }`}
     >
       <div>

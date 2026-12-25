@@ -22,6 +22,7 @@ import {
   MessageSquareHeart,
   PlayCircle,
   Plus,
+  RotateCcw,
   Sparkles,
   Star,
   Target,
@@ -48,6 +49,13 @@ import {
 } from '../lib/questionBookmarks';
 import { getCourseColor } from '../lib/courseColors';
 import { formatShortSchoolName } from '../lib/courses';
+import {
+  aggregateUserQuizProgress,
+  fetchUserQuizProgress,
+  getUserQuizProgressCacheKey,
+  type UserQuizProgress,
+} from '../lib/userQuizProgress';
+import { QuizAttemptedBadge } from '../components/QuizAttemptedBadge';
 import {
   clearGuestAttempts,
   deleteGuestAttempt,
@@ -211,6 +219,34 @@ export const DashboardPage: React.FC = () => {
   const [bookmarkedQuizzes, setBookmarkedQuizzes] = useState<Quiz[]>(
     () => initialDashboardCache?.data.bookmarkedQuizzes ?? [],
   );
+  const [swrProgressByQuiz, setSwrProgressByQuiz] = useState<Record<string, UserQuizProgress>>(() => {
+    const cached = getCached<Record<string, UserQuizProgress>>(
+      getUserQuizProgressCacheKey(user?.id),
+      5 * 60 * 1000,
+      { persist: true },
+    );
+    return cached?.data ?? {};
+  });
+
+  useEffect(() => {
+    let active = true;
+    void loadSWR<Record<string, UserQuizProgress>>(
+      getUserQuizProgressCacheKey(user?.id),
+      () => fetchUserQuizProgress(user?.id),
+      (map) => {
+        if (active) setSwrProgressByQuiz(map);
+      },
+      { isActive: () => active },
+    );
+    return () => {
+      active = false;
+    };
+  }, [user?.id]);
+
+  const progressByQuiz = useMemo(() => {
+    const fromAttempts = aggregateUserQuizProgress(attempts);
+    return { ...fromAttempts, ...swrProgressByQuiz };
+  }, [attempts, swrProgressByQuiz]);
   const [followersCount, setFollowersCount] = useState<number>(
     () => initialDashboardCache?.data.followersCount ?? 0,
   );
@@ -1896,13 +1932,17 @@ export const DashboardPage: React.FC = () => {
               bookmarkedQuizzes.map((q) => {
                 const isFeatured = Boolean(q.is_author_featured && !q.is_archived);
                 const shortSchool = formatShortSchoolName(q.course?.school);
+                const progress = progressByQuiz[q.id];
+                const hasDone = Boolean(progress?.userAttempts);
                 return (
                   <div
                     key={q.id}
                     className={`flex min-w-0 flex-col justify-between rounded-2xl border p-5 transition hover:shadow-md ${
                       isFeatured
                         ? 'border-rose-400 bg-gradient-to-b from-rose-50/45 via-white to-white ring-2 ring-rose-300/75 shadow-xs dark:border-orange-500/80 dark:bg-slate-900 dark:bg-none dark:ring-orange-700/50 love:border-pink-500 love:ring-pink-300/80'
-                        : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900'
+                        : hasDone
+                          ? 'border-emerald-300/85 bg-gradient-to-b from-emerald-50/35 via-white to-white dark:border-emerald-800/70 dark:bg-slate-900 dark:bg-none'
+                          : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900'
                     }`}
                   >
                     <div>
@@ -2010,7 +2050,7 @@ export const DashboardPage: React.FC = () => {
                           </span>
                         )}
                       </div>
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <button
                           type="button"
                           onClick={() => handleRemoveBookmark(q.id)}
@@ -2019,12 +2059,23 @@ export const DashboardPage: React.FC = () => {
                           <Bookmark className="h-3 w-3 shrink-0 fill-amber-500 dark:fill-amber-400" />
                           Bỏ lưu
                         </button>
-                        <Link
-                          to={`/quiz/${q.id}`}
-                          className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-bold whitespace-nowrap text-white hover:bg-indigo-700"
-                        >
-                          <FlaskConical className="h-3.5 w-3.5 shrink-0" /> Vào thi
-                        </Link>
+                        <div className="flex flex-wrap items-center justify-end gap-1.5">
+                          <QuizAttemptedBadge progress={progress} />
+                          <Link
+                            to={`/quiz/${q.id}`}
+                            className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-bold whitespace-nowrap text-white hover:bg-indigo-700"
+                          >
+                            {hasDone ? (
+                              <>
+                                <RotateCcw className="h-3.5 w-3.5 shrink-0" /> Làm lại
+                              </>
+                            ) : (
+                              <>
+                                <FlaskConical className="h-3.5 w-3.5 shrink-0" /> Vào thi
+                              </>
+                            )}
+                          </Link>
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -2037,6 +2088,7 @@ export const DashboardPage: React.FC = () => {
         ) : (
           <DashboardMyQuizzesTab
             myQuizzes={myQuizzes}
+            progressByQuiz={progressByQuiz}
             togglingArchiveQuizId={togglingArchiveQuizId}
             onToggleArchiveQuiz={(q) => void handleToggleArchiveQuiz(q)}
             togglingFeaturedQuizId={togglingFeaturedQuizId}

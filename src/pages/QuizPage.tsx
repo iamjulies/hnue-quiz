@@ -15,8 +15,9 @@ import {
   Trophy,
   X,
 } from 'lucide-react';
-import { fetchFromR2Cdn, queryPublicWithFallback, supabase } from '../lib/supabase';
+import { fetchFromR2Cdn, queryPublicWithFallback, supabase, syncRecordToD1 } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
+import { isAdminEmail } from '../lib/admin';
 import { usePageMeta } from '../lib/pageMeta';
 import {
   getOmrShortAnswerWarnings,
@@ -34,7 +35,9 @@ import {
 } from '../lib/bookmarks';
 import { useQuizSession } from '../lib/quizSession';
 import { usePresence } from '../lib/presence';
-import { getGuestWrongQuestionIds, saveGuestAttempt } from '../lib/guestStorage';
+import { getGuestAttempts, getGuestWrongQuestionIds, saveGuestAttempt } from '../lib/guestStorage';
+import { applyQuizHypeState, canQuizBeHyped, toggleQuizAuthorHype } from '../lib/quizHype';
+import { aggregateUserQuizProgress, type UserQuizProgress } from '../lib/userQuizProgress';
 import {
   fetchQuizWrongQuestionIds,
   resolveWrongBankTransition,
@@ -260,6 +263,9 @@ export const QuizPage: React.FC = () => {
   const [openReportsCount, setOpenReportsCount] = useState(0);
   const [ratings, setRatings] = useState<QuizRating[]>([]);
   const [hasUserAttempted, setHasUserAttempted] = useState(false);
+  const [userQuizProgress, setUserQuizProgress] = useState<UserQuizProgress | null>(null);
+  const [togglingHype, setTogglingHype] = useState(false);
+  const [deletingQuiz, setDeletingQuiz] = useState(false);
   const [loading, setLoading] = useState(true);
 
   // Quiz session state
@@ -461,6 +467,7 @@ export const QuizPage: React.FC = () => {
         setLeaderboard([]);
         setRatings([]);
         setHasUserAttempted(false);
+        setUserQuizProgress(null);
         setLoading(false);
         return;
       }
@@ -511,17 +518,30 @@ export const QuizPage: React.FC = () => {
         user
           ? supabase
               .from('attempts')
-              .select('id', { count: 'exact', head: true })
-              .eq('quiz_id', quizId)
+              .select('quiz_id, score, mode, completed_at')
+              .eq('quiz_id', currentQuizId)
               .eq('user_id', user.id)
-          : Promise.resolve({ count: 0 }),
+              .in('mode', ['exam', 'study'])
+              .order('completed_at', { ascending: false })
+              .limit(50)
+          : Promise.resolve({ data: null }),
       ]);
 
       if (!active) return;
       setRawQuestions(qs);
       setLeaderboard(pickTopUniqueLeaderboard(lbRawRows, 15, qs.length));
       setRatings((ratingsRes.data as unknown as QuizRating[]) || []);
-      setHasUserAttempted((myAttRes.count ?? 0) > 0);
+      const progressRows = user
+        ? ((myAttRes.data as Array<{
+            quiz_id: string;
+            score: number;
+            mode?: string | null;
+            completed_at: string;
+          }> | null) ?? [])
+        : getGuestAttempts().filter((a) => a.quiz_id === currentQuizId);
+      const nextProgress = aggregateUserQuizProgress(progressRows)[currentQuizId] ?? null;
+      setUserQuizProgress(nextProgress);
+      setHasUserAttempted(Boolean(nextProgress && nextProgress.userAttempts > 0));
 
       if (quizId && qs.length > 0) {
         const saved = await resolveLatestQuizDraft(quizId, user?.id);
@@ -1508,6 +1528,14 @@ export const QuizPage: React.FC = () => {
           answersSaveFailed = true;
         } else {
           setHasUserAttempted(true);
+          if (mode === 'exam' || mode === 'study') {
+            setUserQuizProgress((prev) => ({
+              bestScore: prev ? Math.max(prev.bestScore, scoreOutOf10) : scoreOutOf10,
+              latestScore: scoreOutOf10,
+              userAttempts: (prev?.userAttempts ?? 0) + 1,
+              latestAt: new Date().toISOString(),
+            }));
+          }
           const answerRows = evaluatedList.map(({ q, evalRes }) => {
             const isTf = isTrueFalseQuestion(q);
             const isShort = isShortAnswerQuestion(q);
@@ -1763,6 +1791,51 @@ export const QuizPage: React.FC = () => {
   });
 
   // ==================== LOBBY SCREEN ====================
+  const handleToggleHype = async () => {
+    if (!quiz || !user || togglingHype) return;
+    const isAdmin = isAdminEmail(user.email);
+    if (quiz.author_id !== user.id && !isAdmin) return;
+    const nextFeatured = !Boolean(quiz.is_author_featured);
+    if (nextFeatured && !canQuizBeHyped(quiz)) return;
+
+    const prevQuiz = quiz;
+    setTogglingHype(true);
+    setQuiz((cur) => (cur ? applyQuizHypeState([cur], cur, nextFeatured)[0] ?? cur : cur));
+    try {
+      await toggleQuizAuthorHype(quiz, quiz.author_id || user.id);
+    } catch {
+      setQuiz(prevQuiz);
+    } finally {
+      setTogglingHype(false);
+    }
+  };
+
+  const handleDeleteQuiz = async () => {
+    if (!quiz || !user || deletingQuiz) return;
+    const isAdmin = isAdminEmail(user.email);
+    if (quiz.author_id !== user.id && !isAdmin) return;
+    if (
+      !window.confirm(
+        'Bạn chắc chắn muốn xóa bộ đề này? Mọi câu hỏi và lịch sử làm bài của đề sẽ bị xóa.',
+      )
+    ) {
+      return;
+    }
+    setDeletingQuiz(true);
+    const { error } = await supabase.from('quizzes').delete().eq('id', quiz.id);
+    if (!error) {
+      syncRecordToD1('quizzes', quiz.id);
+      invalidateCache('quizzes:');
+      invalidateCache('courses:material-counts');
+      invalidateCache('omr:');
+      invalidateCache('leaderboard:');
+      invalidateCache('dashboard:');
+      navigate('/courses');
+      return;
+    }
+    setDeletingQuiz(false);
+  };
+
   if (phase === 'lobby') {
     const printSchoolLabel = 'HNUE QUIZ • ÔN THI CỘNG ĐỒNG';
 
@@ -1772,12 +1845,17 @@ export const QuizPage: React.FC = () => {
           quiz={quiz}
           rawQuestionCount={rawQuestions.length}
           userId={user?.id}
+          userProgress={userQuizProgress}
           pendingDraft={pendingDraft}
           onDiscardDraft={discardSavedDraft}
           onRestoreDraft={restoreSavedDraft}
           bookmarked={bookmarked}
           bookmarkBusy={bookmarkBusy}
           onToggleBookmark={handleToggleBookmark}
+          onToggleHype={handleToggleHype}
+          togglingHype={togglingHype}
+          onDeleteQuiz={handleDeleteQuiz}
+          deletingQuiz={deletingQuiz}
           printMenuRef={printMenuRef}
           showPrintMenu={showPrintMenu}
           onTogglePrintMenu={() => setShowPrintMenu((v) => !v)}

@@ -29,6 +29,10 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
     date: '25/12/2026',
     entries: [
       {
+        tag: 'Giao diện',
+        text: 'Làm nổi bật trạng thái "Đã làm" (viền xanh dịu nhẹ & badge tương phản cao) đồng bộ trên Kho đề, Trang cá nhân (Đã lưu & Bộ đề tôi tạo) và Trang chi tiết đề; bổ sung nút Nhân bản, Hype & Xóa đề ngay trong trang chi tiết.',
+      },
+      {
         tag: 'Nâng cấp',
         text: 'Thêm hộp thoại xác nhận khi bấm Thi thử/Ôn luyện lúc đang có bài làm dở chưa nộp (kèm badge số câu đã làm trên thẻ chế độ) để tránh mất nháp do bấm nhầm.',
       },

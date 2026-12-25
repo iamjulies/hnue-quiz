@@ -17,23 +17,27 @@ import {
   List,
   Loader2,
   Plus,
+  RotateCcw,
   Search,
   Users,
   X,
 } from 'lucide-react';
 import { getCourseColor } from '../../lib/courseColors';
 import { formatShortSchoolName } from '../../lib/courses';
+import type { UserQuizProgress } from '../../lib/userQuizProgress';
 import type { Quiz, Visibility } from '../../types/database';
 import { CourseArtwork } from '../CourseArtwork';
 import { MathChemRenderer } from '../MathChemRenderer';
 import { QuizDifficultyBadge } from '../QuizDifficultyBadge';
 import { QuizArchivedBadge } from '../QuizArchivedBadge';
+import { QuizAttemptedBadge } from '../QuizAttemptedBadge';
 import { CustomSelect } from '../CustomSelect';
 import { SearchableCombobox } from '../SearchableCombobox';
 import { QuizQuestionErrorStatsModal } from './QuizQuestionErrorStatsModal';
 
 interface DashboardMyQuizzesTabProps {
   myQuizzes: Quiz[];
+  progressByQuiz?: Record<string, UserQuizProgress>;
   togglingArchiveQuizId: string | null;
   onToggleArchiveQuiz: (quiz: Quiz) => void;
   togglingFeaturedQuizId: string | null;
@@ -67,6 +71,7 @@ function loadInitialViewMode(): ViewMode {
 
 export const DashboardMyQuizzesTab: React.FC<DashboardMyQuizzesTabProps> = ({
   myQuizzes,
+  progressByQuiz = {},
   togglingArchiveQuizId,
   onToggleArchiveQuiz,
   togglingFeaturedQuizId,
@@ -474,6 +479,8 @@ export const DashboardMyQuizzesTab: React.FC<DashboardMyQuizzesTabProps> = ({
             const isHyped = Boolean(q.is_author_featured && !q.is_archived);
             const isCopied = copiedQuizId === q.id;
             const shortSchool = formatShortSchoolName(q.course?.school);
+            const progress = progressByQuiz[q.id];
+            const hasDone = Boolean(progress?.userAttempts);
             return (
               <div
                 key={q.id}
@@ -482,7 +489,9 @@ export const DashboardMyQuizzesTab: React.FC<DashboardMyQuizzesTabProps> = ({
                     ? 'border-rose-300 bg-rose-50/40 dark:border-rose-900/60 dark:bg-rose-950/20'
                     : isHyped
                       ? 'border-rose-400 bg-gradient-to-b from-rose-50/45 via-white to-white ring-2 ring-rose-300/75 shadow-xs dark:border-orange-500/80 dark:bg-slate-900 dark:bg-none dark:ring-orange-700/50 love:border-pink-500 love:ring-pink-300/80'
-                      : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 love:border-pink-200 love:bg-[#fffbfc]'
+                      : hasDone
+                        ? 'border-emerald-300/85 bg-gradient-to-b from-emerald-50/35 via-white to-white dark:border-emerald-800/70 dark:bg-slate-900 dark:bg-none'
+                        : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 love:border-pink-200 love:bg-[#fffbfc]'
                 }`}
               >
                 <div className="min-w-0">
@@ -715,11 +724,21 @@ export const DashboardMyQuizzesTab: React.FC<DashboardMyQuizzesTabProps> = ({
                       <Edit3 className="h-3.5 w-3.5" />
                     </Link>
 
+                    <QuizAttemptedBadge progress={progress} />
+
                     <Link
                       to={`/quiz/${q.id}`}
                       className="inline-flex items-center gap-1 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-700 love:bg-pink-500 love:hover:bg-pink-600"
                     >
-                      <BookOpen className="h-3.5 w-3.5" /> Mở
+                      {hasDone ? (
+                        <>
+                          <RotateCcw className="h-3.5 w-3.5" /> Làm lại
+                        </>
+                      ) : (
+                        <>
+                          <BookOpen className="h-3.5 w-3.5" /> Mở
+                        </>
+                      )}
                     </Link>
                   </div>
                 </div>
