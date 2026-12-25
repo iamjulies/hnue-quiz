@@ -22,6 +22,7 @@ import {
   type SessionScoreSummary,
 } from '../../lib/scoring';
 import type { DropdownMatchItem, QuizMode, TrueFalseSelectionTuple } from '../../types/database';
+import { playTap } from '../../lib/sfx';
 import { CustomSelect } from '../CustomSelect';
 import { MathChemRenderer } from '../MathChemRenderer';
 import { QuestionImageViewer } from '../QuestionImageViewer';
@@ -803,7 +804,10 @@ export const QuizQuestionCard: React.FC<QuizQuestionCardProps> = ({
         <button
           type="button"
           disabled={currentIndex === 0}
-          onClick={onPrev}
+          onClick={() => {
+            playTap();
+            onPrev();
+          }}
           className="inline-flex items-center gap-1 rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold disabled:opacity-40 dark:border-slate-700"
         >
           <ChevronLeft className="h-4 w-4" /> Câu trước
@@ -812,7 +816,10 @@ export const QuizQuestionCard: React.FC<QuizQuestionCardProps> = ({
         {currentIndex < totalQuestions - 1 ? (
           <button
             type="button"
-            onClick={onNext}
+            onClick={() => {
+              playTap();
+              onNext();
+            }}
             className="inline-flex items-center gap-1 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700"
           >
             Câu tiếp theo <ChevronRight className="h-4 w-4" />

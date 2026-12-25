@@ -41,6 +41,7 @@ import {
   syncUserWrongBankBatch,
 } from '../lib/wrongBank';
 import { launchCelebrationFireworks } from '../lib/celebration';
+import { playCelebration, playCorrect, playTap, playWrong } from '../lib/sfx';
 import { isEnglishQuizContext, isMatrixCourseContext } from '../lib/ai';
 import {
   buildDropdownPrintBank,
@@ -968,11 +969,23 @@ export const QuizPage: React.FC = () => {
     // In study mode, lock answer once selected so instant explanation shows clearly
     if (mode === 'study' && answers[questionId] !== undefined) return;
     setAnswers((prev) => ({ ...prev, [questionId]: originalIndex }));
+    if (mode === 'study') {
+      const q = sessionQuestions.find((item) => item.id === questionId);
+      if (q) {
+        if (originalIndex === q.correct_index) playCorrect();
+        else playWrong();
+      } else {
+        playTap();
+      }
+    } else {
+      playTap();
+    }
   };
 
   const handleSelectTrueFalseSub = (questionId: string, subIndex: number, value: boolean) => {
     if (phase !== 'running') return;
     if (mode === 'study' && checkedTfMap[questionId]) return;
+    playTap();
     const subCount =
       sessionQuestions.find((item) => item.id === questionId)?.options.length ?? 4;
     setTfAnswers((prev) => {
@@ -990,6 +1003,16 @@ export const QuizPage: React.FC = () => {
   const handleCheckTrueFalseQuestion = (questionId: string) => {
     if (phase !== 'running') return;
     setCheckedTfMap((prev) => ({ ...prev, [questionId]: true }));
+    const q = sessionQuestions.find((item) => item.id === questionId);
+    if (q) {
+      const res = evaluateQuestionResult(
+        q,
+        { tfSelected: tfAnswers[questionId] ?? null },
+        { isEducationPsych: isEducationPsychQuiz, isMatrixTheory: isMatrixTheoryQuiz },
+      );
+      if (res.isFullyCorrect) playCorrect();
+      else playWrong();
+    }
   };
 
   const handleChangeShortAnswer = (questionId: string, val: string) => {
@@ -1001,11 +1024,22 @@ export const QuizPage: React.FC = () => {
   const handleCheckShortAnswerQuestion = (questionId: string) => {
     if (phase !== 'running') return;
     setCheckedShortMap((prev) => ({ ...prev, [questionId]: true }));
+    const q = sessionQuestions.find((item) => item.id === questionId);
+    if (q) {
+      const res = evaluateQuestionResult(
+        q,
+        { shortAnswerText: shortAnswers[questionId] ?? null },
+        { isEducationPsych: isEducationPsychQuiz, isMatrixTheory: isMatrixTheoryQuiz },
+      );
+      if (res.isFullyCorrect) playCorrect();
+      else playWrong();
+    }
   };
 
   const handleToggleMultiSelectOption = (questionId: string, originalIndex: number) => {
     if (phase !== 'running') return;
     if (mode === 'study' && checkedMultiMap[questionId]) return;
+    playTap();
     setMultiSelectAnswers((prev) => {
       const curr = new Set(prev[questionId] ?? []);
       if (curr.has(originalIndex)) curr.delete(originalIndex);
@@ -1017,6 +1051,16 @@ export const QuizPage: React.FC = () => {
   const handleCheckMultiSelectQuestion = (questionId: string) => {
     if (phase !== 'running') return;
     setCheckedMultiMap((prev) => ({ ...prev, [questionId]: true }));
+    const q = sessionQuestions.find((item) => item.id === questionId);
+    if (q) {
+      const res = evaluateQuestionResult(
+        q,
+        { selectedIndices: multiSelectAnswers[questionId] ?? null },
+        { isEducationPsych: isEducationPsychQuiz, isMatrixTheory: isMatrixTheoryQuiz },
+      );
+      if (res.isFullyCorrect) playCorrect();
+      else playWrong();
+    }
   };
 
   const handleSelectDropdownMatchItem = (
@@ -1026,6 +1070,7 @@ export const QuizPage: React.FC = () => {
   ) => {
     if (phase !== 'running') return;
     if (mode === 'study' && checkedDropdownMap[questionId]) return;
+    playTap();
     setDropdownMatchAnswers((prev) => ({
       ...prev,
       [questionId]: {
@@ -1038,6 +1083,16 @@ export const QuizPage: React.FC = () => {
   const handleCheckDropdownMatchQuestion = (questionId: string) => {
     if (phase !== 'running') return;
     setCheckedDropdownMap((prev) => ({ ...prev, [questionId]: true }));
+    const q = sessionQuestions.find((item) => item.id === questionId);
+    if (q) {
+      const res = evaluateQuestionResult(
+        q,
+        { matchAnswers: dropdownMatchAnswers[questionId] ?? null },
+        { isEducationPsych: isEducationPsychQuiz, isMatrixTheory: isMatrixTheoryQuiz },
+      );
+      if (res.isFullyCorrect) playCorrect();
+      else playWrong();
+    }
   };
 
   // Keyboard shortcuts during quiz session: 1-4 / A-D select option, ArrowLeft/ArrowRight navigate
@@ -1346,6 +1401,7 @@ export const QuizPage: React.FC = () => {
       return;
     }
     celebratedResultRef.current = true;
+    playCelebration();
     celebrationCleanupRef.current = launchCelebrationFireworks();
   }, [phase, scoreOutOf10]);
 

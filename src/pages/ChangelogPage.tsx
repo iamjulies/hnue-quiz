@@ -29,6 +29,10 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
     date: '25/12/2026',
     entries: [
       {
+        tag: 'Tính năng mới',
+        text: 'Hệ thống âm thanh tương tác nhẹ nhàng (Micro-SFX) bằng Web Audio API khi chọn đáp án, lật thẻ Flashcard, lưu/Hype đề và ăn mừng điểm cao (>= 8.5), kèm nút bật/tắt nhanh trên thanh công cụ.',
+      },
+      {
         tag: 'Giao diện',
         text: 'Thêm giao diện mới "petal" (Ariana Era — 1950s Silver-Gelatin Film & a petal in the pavement) với nền trắng bạc ngọc trai lạnh, tiêu đề serif cổ điển, nút đen mực ảnh phim ánh hồng cánh hoa và hiệu ứng cánh hoa rơi nhẹ.',
       },

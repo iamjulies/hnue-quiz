@@ -37,6 +37,7 @@ import {
   playNotificationChime,
   setNotifySoundEnabled,
 } from '../lib/notifyAlert';
+import { playTap, useSfxEnabled } from '../lib/sfx';
 import {
   disableWebPush,
   enableWebPush,
@@ -112,6 +113,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
   const [message, setMessage] = useState<string | null>(null);
   const [loveLockHint, setLoveLockHint] = useState(false);
   const [notifySound, setNotifySound] = useState<boolean>(() => isNotifySoundEnabled());
+  const [sfxEnabled, setSfxEnabled] = useSfxEnabled();
   const [webPushStatus, setWebPushStatus] = useState<WebPushStatus>('disabled');
   const [webPushBusy, setWebPushBusy] = useState(false);
   const [webPushError, setWebPushError] = useState('');
@@ -846,6 +848,32 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
                 <span
                   className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${
                     notifySound ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300">
+                <Volume2 className="h-4 w-4 text-slate-400" />
+                <span>Âm thanh làm bài (SFX)</span>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={sfxEnabled}
+                onClick={() => {
+                  const next = !sfxEnabled;
+                  setSfxEnabled(next);
+                  if (next) playTap();
+                }}
+                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                  sfxEnabled ? 'bg-indigo-600' : 'bg-slate-300 dark:bg-slate-700'
+                }`}
+              >
+                <span
+                  className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${
+                    sfxEnabled ? 'translate-x-6' : 'translate-x-1'
                   }`}
                 />
               </button>

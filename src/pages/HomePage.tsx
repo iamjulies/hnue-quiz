@@ -463,11 +463,11 @@ export const HomePage: React.FC = () => {
               src={`${import.meta.env.BASE_URL}girl-in-love/cassette-pink.webp`}
               alt=""
               aria-hidden="true"
-              className="pointer-events-none absolute -bottom-7 -left-4 z-0 hidden w-20 -rotate-6 select-none opacity-95 drop-shadow-sm md:block md:-bottom-8 md:-left-10 lg:w-24"
+              className="pointer-events-none absolute -bottom-7 -left-3 z-0 hidden w-20 -rotate-6 select-none opacity-95 drop-shadow-sm sm:-left-5 md:block md:-bottom-8 lg:w-24"
             />
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute -bottom-6 left-12 z-0 hidden h-8 w-8 items-center justify-center rounded-full border border-pink-300 bg-gradient-to-br from-pink-200 via-rose-200 to-purple-200 opacity-95 shadow-sm lg:flex lg:-bottom-7 lg:left-10"
+              className="pointer-events-none absolute -bottom-6 left-14 z-0 hidden h-8 w-8 items-center justify-center rounded-full border border-pink-300 bg-gradient-to-br from-pink-200 via-rose-200 to-purple-200 opacity-95 shadow-sm lg:flex lg:-bottom-7 lg:left-16"
             >
               <div className="h-2.5 w-2.5 rounded-full border border-pink-300 bg-white" />
             </div>

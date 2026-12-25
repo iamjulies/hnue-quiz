@@ -25,6 +25,7 @@ import {
 } from '../../lib/scoring';
 import { MathChemRenderer } from '../MathChemRenderer';
 import { QuestionImageViewer } from '../QuestionImageViewer';
+import { playFlip, playPop, playTap } from '../../lib/sfx';
 
 export interface QuestionFlashcardItem {
   question: Question;
@@ -94,6 +95,7 @@ export const QuestionFlashcardModal: React.FC<QuestionFlashcardModalProps> = ({
 
   const handlePrev = useCallback(() => {
     if (queue.length <= 1) return;
+    playTap();
     setFlipped(false);
     setShowMcqHints(false);
     setCurrentIndex((prev) => (prev - 1 + queue.length) % queue.length);
@@ -101,6 +103,7 @@ export const QuestionFlashcardModal: React.FC<QuestionFlashcardModalProps> = ({
 
   const handleNext = useCallback(() => {
     if (queue.length <= 1) return;
+    playTap();
     setFlipped(false);
     setShowMcqHints(false);
     setCurrentIndex((prev) => (prev + 1) % queue.length);
@@ -108,6 +111,7 @@ export const QuestionFlashcardModal: React.FC<QuestionFlashcardModalProps> = ({
 
   const handleNotYet = useCallback(() => {
     if (!activeCard) return;
+    playTap();
     setFlipped(false);
     setShowMcqHints(false);
     if (queue.length <= 1) return;
@@ -122,6 +126,7 @@ export const QuestionFlashcardModal: React.FC<QuestionFlashcardModalProps> = ({
 
   const handleRemembered = useCallback(() => {
     if (!activeCard) return;
+    playPop();
     const qId = activeCard.question.id;
     setFlipped(false);
     setShowMcqHints(false);
@@ -151,6 +156,7 @@ export const QuestionFlashcardModal: React.FC<QuestionFlashcardModalProps> = ({
       if (isCompleted) return;
       if (e.code === 'Space') {
         e.preventDefault();
+        playFlip();
         setFlipped((f) => !f);
       } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
@@ -281,7 +287,10 @@ export const QuestionFlashcardModal: React.FC<QuestionFlashcardModalProps> = ({
               {/* 3D Flip Card */}
               <div
                 className="flashcard-perspective cursor-pointer select-none"
-                onClick={() => setFlipped((f) => !f)}
+                onClick={() => {
+                  playFlip();
+                  setFlipped((f) => !f);
+                }}
               >
                 <div
                   className={`flashcard-inner relative min-h-[310px] w-full sm:min-h-[340px] ${

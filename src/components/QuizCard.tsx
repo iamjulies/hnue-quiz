@@ -25,6 +25,7 @@ import { isAdminEmail } from '../lib/admin';
 import { useAuth } from '../lib/auth';
 import { formatShortSchoolName } from '../lib/courses';
 import { canQuizBeHyped } from '../lib/quizHype';
+import { playPop } from '../lib/sfx';
 import type { UserQuizProgress } from '../lib/userQuizProgress';
 import type { Quiz } from '../types/database';
 import { CourseArtwork } from './CourseArtwork';
@@ -224,7 +225,10 @@ export const QuizCard: React.FC<QuizCardProps> = ({
           <div className="flex items-center gap-1.5">
             <button
               type="button"
-              onClick={() => onToggleBookmark(quiz.id)}
+              onClick={() => {
+                playPop();
+                onToggleBookmark(quiz.id);
+              }}
               title={isBookmarked ? 'Bỏ lưu đề' : 'Lưu đề yêu thích'}
               aria-label={isBookmarked ? 'Bỏ lưu đề' : 'Lưu đề yêu thích'}
               className={`rounded-lg border p-1.5 transition ${
@@ -282,7 +286,10 @@ export const QuizCard: React.FC<QuizCardProps> = ({
             {isOwnQuiz && onToggleHype && (
               <button
                 type="button"
-                onClick={() => onToggleHype(quiz)}
+                onClick={() => {
+                  playPop();
+                  onToggleHype(quiz);
+                }}
                 disabled={togglingHype || (!isFeatured && !canHype)}
                 title={
                   isFeatured

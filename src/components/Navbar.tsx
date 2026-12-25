@@ -22,9 +22,12 @@ import {
   Sparkles,
   Sun,
   Trophy,
+  Volume2,
+  VolumeX,
   Waves,
 } from 'lucide-react';
 import { THEME_DEFINITIONS, useTheme } from '../lib/theme';
+import { playTap, useSfxEnabled } from '../lib/sfx';
 import { useAuth } from '../lib/auth';
 import { useQuizSession } from '../lib/quizSession';
 import { getPrefetchHandlers } from '../lib/routePrefetch';
@@ -37,6 +40,7 @@ import { useLeaderboardRewards } from '../lib/leaderboardRewards';
 
 export const Navbar: React.FC = () => {
   const { theme, setTheme } = useTheme();
+  const [sfxEnabled, setSfxEnabled] = useSfxEnabled();
   const { user, profile, signOut } = useAuth();
   const rewards = useLeaderboardRewards(Boolean(user));
   const myRankFrame = user ? rewards?.rewardsByUser[user.id]?.frame ?? null : null;
@@ -426,6 +430,37 @@ export const Navbar: React.FC = () => {
                       </div>
                     </div>
                   ))}
+                  <div className="mt-1.5 border-t border-slate-100 pt-1.5 dark:border-slate-800">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = !sfxEnabled;
+                        setSfxEnabled(next);
+                        if (next) playTap();
+                      }}
+                      className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                    >
+                      <span className="flex items-center gap-2">
+                        {sfxEnabled ? (
+                          <Volume2 className="h-3.5 w-3.5 text-indigo-500" />
+                        ) : (
+                          <VolumeX className="h-3.5 w-3.5 text-slate-400" />
+                        )}
+                        <span>Âm thanh làm bài (SFX)</span>
+                      </span>
+                      <span
+                        className={`inline-flex h-4 w-7 items-center rounded-full p-0.5 transition-colors ${
+                          sfxEnabled ? 'bg-indigo-600' : 'bg-slate-300 dark:bg-slate-700'
+                        }`}
+                      >
+                        <span
+                          className={`h-3 w-3 rounded-full bg-white shadow-2xs transition-transform ${
+                            sfxEnabled ? 'translate-x-3' : 'translate-x-0'
+                          }`}
+                        />
+                      </span>
+                    </button>
+                  </div>
                 </div>
               )}
 
