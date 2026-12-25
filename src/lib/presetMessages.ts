@@ -128,9 +128,12 @@ export function parseStickerId(text?: string | null): string | null {
 }
 
 export function getFriendMessageText(
-  msg: { custom_text?: string | null; msg_code?: number | null },
+  msg: { custom_text?: string | null; msg_code?: number | null; recalled_at?: string | null },
   messages: PresetMessageItem[] = DEFAULT_PRESET_MESSAGES,
 ): string {
+  if (msg.recalled_at) {
+    return 'Tin nhắn đã được thu hồi';
+  }
   const custom = msg.custom_text?.trim();
   if (custom) {
     const stickerId = parseStickerId(custom);
@@ -156,6 +159,21 @@ export async function sendFriendPing(params: {
     p_quiz_id: params.quizId ?? null,
     p_custom_text: cleanedText,
     p_reply_to_id: params.replyToId ?? null,
+  });
+  if (error) throw error;
+}
+
+export async function recallFriendMessage(messageId: string): Promise<void> {
+  const { error } = await supabase.rpc('recall_friend_message', {
+    p_message_id: messageId,
+  });
+  if (error) throw error;
+}
+
+export async function editFriendMessage(messageId: string, newText: string): Promise<void> {
+  const { error } = await supabase.rpc('edit_friend_message', {
+    p_message_id: messageId,
+    p_new_text: newText.trim(),
   });
   if (error) throw error;
 }

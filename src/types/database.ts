@@ -58,6 +58,8 @@ export interface FriendMessage {
   reaction: FriendMessageReaction | null;
   is_read: boolean;
   created_at: string;
+  edited_at?: string | null;
+  recalled_at?: string | null;
 }
 
 export interface Course {

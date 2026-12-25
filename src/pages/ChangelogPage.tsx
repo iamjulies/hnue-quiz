@@ -30,6 +30,10 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
     entries: [
       {
         tag: 'Tính năng mới',
+        text: 'Hỗ trợ Sửa tin nhắn văn bản và Thu hồi tin nhắn (đồng bộ Realtime tức thì) trong khung chat Direct Ôn Thi.',
+      },
+      {
+        tag: 'Tính năng mới',
         text: 'Hệ thống âm thanh tương tác nhẹ nhàng (Micro-SFX) bằng Web Audio API khi chọn đáp án, lật thẻ Flashcard, lưu/Hype đề và ăn mừng điểm cao (>= 8.5), kèm nút bật/tắt nhanh trên thanh công cụ.',
       },
       {

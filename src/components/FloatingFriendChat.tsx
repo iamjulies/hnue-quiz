@@ -13,8 +13,10 @@ import {
   Loader2,
   MessageCircle,
   Paperclip,
+  Pencil,
   Plus,
   Reply,
+  RotateCcw,
   Search,
   Send,
   Smile,
@@ -31,8 +33,10 @@ import { getCourseColor } from '../lib/courseColors';
 import { getCached, loadSWR } from '../lib/cache';
 import {
   CHAT_STICKER_LABELS,
+  editFriendMessage,
   getFriendMessageText,
   parseStickerId,
+  recallFriendMessage,
   sendFriendPing,
   usePresetMessages,
 } from '../lib/presetMessages';
@@ -275,6 +279,7 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
   const [activeReactionMsgId, setActiveReactionMsgId] = useState<string | null>(null);
   const [reactionEmojiPickerMsgId, setReactionEmojiPickerMsgId] = useState<string | null>(null);
   const [replyingToMsg, setReplyingToMsg] = useState<FriendMessage | null>(null);
+  const [editingMsg, setEditingMsg] = useState<FriendMessage | null>(null);
   const [highlightedMsgId, setHighlightedMsgId] = useState<string | null>(null);
   const [showComposerEmoji, setShowComposerEmoji] = useState(false);
   const [showStickerPicker, setShowStickerPicker] = useState(false);
@@ -433,7 +438,7 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
       const { data, error } = await supabase
         .from('friend_messages')
         .select(
-          'id, sender_id, recipient_id, msg_code, custom_text, quiz_id, reply_to_id, reaction, is_read, created_at',
+          'id, sender_id, recipient_id, msg_code, custom_text, quiz_id, reply_to_id, reaction, is_read, created_at, edited_at, recalled_at',
         )
         .or(`sender_id.eq.${user.id},recipient_id.eq.${user.id}`)
         .order('created_at', { ascending: false })
@@ -469,7 +474,7 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
         let query = supabase
           .from('friend_messages')
           .select(
-            'id, sender_id, recipient_id, msg_code, custom_text, quiz_id, reply_to_id, reaction, is_read, created_at',
+            'id, sender_id, recipient_id, msg_code, custom_text, quiz_id, reply_to_id, reaction, is_read, created_at, edited_at, recalled_at',
           )
           .or(
             `and(sender_id.eq.${user.id},recipient_id.eq.${friendId}),and(sender_id.eq.${friendId},recipient_id.eq.${user.id})`,
@@ -1256,11 +1261,84 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
     setMobileView('chat');
     setSendError('');
     setActiveReactionMsgId(null);
+    setEditingMsg(null);
+  };
+
+  const handleStartEdit = (msg: FriendMessage) => {
+    const text = msg.custom_text?.trim() || '';
+    if (!text || msg.recalled_at || msg.quiz_id || parseStickerId(text)) return;
+    setReplyingToMsg(null);
+    setAttachedQuizId(null);
+    setEditingMsg(msg);
+    setMessageText(text);
+    setSendError('');
+    window.requestAnimationFrame(() => composerTextareaRef.current?.focus());
+  };
+
+  const handleRecallMessage = async (msg: FriendMessage) => {
+    if (!user || msg.sender_id !== user.id || msg.recalled_at) return;
+    const prevSnapshot = msg;
+    const nowIso = new Date().toISOString();
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.id === msg.id
+          ? { ...m, recalled_at: nowIso, custom_text: null, quiz_id: null, reaction: null }
+          : m,
+      ),
+    );
+    if (editingMsg?.id === msg.id) {
+      setEditingMsg(null);
+      setMessageText('');
+    }
+    if (replyingToMsg?.id === msg.id) {
+      setReplyingToMsg(null);
+    }
+    try {
+      await recallFriendMessage(msg.id);
+    } catch (err) {
+      setMessages((prev) => prev.map((m) => (m.id === msg.id ? prevSnapshot : m)));
+      setSendError(err instanceof Error ? err.message : 'Không thể thu hồi tin nhắn.');
+    }
   };
 
   const submitMessage = async () => {
     const trimmed = messageText.trim();
     if (!selectedFriendId || sending) return;
+    if (editingMsg) {
+      if (!trimmed) {
+        setSendError('Nội dung chỉnh sửa không được để trống.');
+        return;
+      }
+      if (trimmed.length > 400) {
+        setSendError('Tin nhắn tối đa 400 ký tự.');
+        return;
+      }
+      const targetEdit = editingMsg;
+      const nowIso = new Date().toISOString();
+      setSendError('');
+      setSending(true);
+      emitTyping(false);
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === targetEdit.id ? { ...m, custom_text: trimmed, edited_at: nowIso } : m,
+        ),
+      );
+      setEditingMsg(null);
+      setMessageText('');
+      try {
+        await editFriendMessage(targetEdit.id, trimmed);
+      } catch (err) {
+        setMessages((prev) =>
+          prev.map((m) => (m.id === targetEdit.id ? targetEdit : m)),
+        );
+        setEditingMsg(targetEdit);
+        setMessageText(trimmed);
+        setSendError(err instanceof Error ? err.message : 'Không thể sửa tin nhắn.');
+      } finally {
+        setSending(false);
+      }
+      return;
+    }
     if (!trimmed && !attachedQuizId) return;
     if (trimmed.length > 400) {
       setSendError('Tin nhắn tối đa 400 ký tự.');
@@ -2019,7 +2097,15 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                       );
                       const isMine = msg.sender_id === user.id;
                       const isLastMine = isMine && msg.id === lastMineMsgId;
-                      const stickerId = !msg.quiz_id ? parseStickerId(msg.custom_text) : null;
+                      const isRecalled = Boolean(msg.recalled_at);
+                      const stickerId = !isRecalled && !msg.quiz_id ? parseStickerId(msg.custom_text) : null;
+                      const canEditMsg = Boolean(
+                        isMine &&
+                          !isRecalled &&
+                          !msg.quiz_id &&
+                          !stickerId &&
+                          msg.custom_text?.trim(),
+                      );
                       const msgText = getFriendMessageText(msg, presetMessages);
                       const repliedMsg = msg.reply_to_id
                         ? (msgById.get(msg.reply_to_id) ?? null)
@@ -2117,7 +2203,11 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                                 isMine ? 'flex-row-reverse' : 'flex-row'
                               }`}
                             >
-                              {stickerId ? (
+                              {isRecalled ? (
+                                <div className="rounded-2xl border border-dashed border-slate-300/80 bg-slate-50/70 px-3.5 py-2 text-xs italic text-slate-400 dark:border-slate-700 dark:bg-slate-900/50 dark:text-slate-500">
+                                  Tin nhắn đã được thu hồi
+                                </div>
+                              ) : stickerId ? (
                                 <div
                                   onClick={() => {
                                     if (!isMine) {
@@ -2249,37 +2339,62 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                                 </div>
                               )}
 
-                              {/* Hover Actions: Reply + React */}
-                              <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setReplyingToMsg(msg);
-                                    composerTextareaRef.current?.focus();
-                                  }}
-                                  title="Trả lời tin nhắn này"
-                                  aria-label="Trả lời"
-                                  className="inline-flex h-6 w-6 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-indigo-600 dark:hover:bg-slate-800 dark:hover:text-indigo-400 love:hover:text-pink-600"
-                                >
-                                  <Reply className="h-3.5 w-3.5" />
-                                </button>
-                                {!isMine && (
+                              {/* Hover Actions: Reply + React + Edit + Recall */}
+                              {!isRecalled && (
+                                <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
                                   <button
                                     type="button"
                                     onClick={() => {
-                                      setActiveReactionMsgId((prev) =>
-                                        prev === msg.id ? null : msg.id,
-                                      );
-                                      setReactionEmojiPickerMsgId(null);
+                                      setEditingMsg(null);
+                                      setReplyingToMsg(msg);
+                                      composerTextareaRef.current?.focus();
                                     }}
-                                    title="Thả cảm xúc"
-                                    aria-label="Thả cảm xúc"
-                                    className="inline-flex h-6 w-6 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-amber-500 dark:hover:bg-slate-800"
+                                    title="Trả lời tin nhắn này"
+                                    aria-label="Trả lời"
+                                    className="inline-flex h-6 w-6 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-indigo-600 dark:hover:bg-slate-800 dark:hover:text-indigo-400 love:hover:text-pink-600"
                                   >
-                                    <Smile className="h-3.5 w-3.5" />
+                                    <Reply className="h-3.5 w-3.5" />
                                   </button>
-                                )}
-                              </div>
+                                  {!isMine && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setActiveReactionMsgId((prev) =>
+                                          prev === msg.id ? null : msg.id,
+                                        );
+                                        setReactionEmojiPickerMsgId(null);
+                                      }}
+                                      title="Thả cảm xúc"
+                                      aria-label="Thả cảm xúc"
+                                      className="inline-flex h-6 w-6 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-amber-500 dark:hover:bg-slate-800"
+                                    >
+                                      <Smile className="h-3.5 w-3.5" />
+                                    </button>
+                                  )}
+                                  {canEditMsg && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleStartEdit(msg)}
+                                      title="Sửa tin nhắn"
+                                      aria-label="Sửa tin nhắn"
+                                      className="inline-flex h-6 w-6 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-indigo-600 dark:hover:bg-slate-800 dark:hover:text-indigo-400 love:hover:text-pink-600"
+                                    >
+                                      <Pencil className="h-3 w-3" />
+                                    </button>
+                                  )}
+                                  {isMine && (
+                                    <button
+                                      type="button"
+                                      onClick={() => void handleRecallMessage(msg)}
+                                      title="Thu hồi tin nhắn"
+                                      aria-label="Thu hồi tin nhắn"
+                                      className="inline-flex h-6 w-6 items-center justify-center rounded-full text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/50 dark:hover:text-rose-400"
+                                    >
+                                      <RotateCcw className="h-3 w-3" />
+                                    </button>
+                                  )}
+                                </div>
+                              )}
                             </div>
 
                             {/* Quick Reaction Picker on Friend's Message */}
@@ -2345,6 +2460,11 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                                   isMine ? 'justify-end' : 'justify-start'
                                 }`}
                               >
+                                {msg.edited_at && !isRecalled && (
+                                  <span className="text-[10px] italic text-slate-400/90">
+                                    Đã chỉnh sửa •
+                                  </span>
+                                )}
                                 <span>{formatShortTime(msg.created_at)}</span>
                                 {isLastMine && (
                                   <span
@@ -2525,6 +2645,34 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                           })
                         )}
                       </div>
+                    </div>
+                  )}
+
+                  {/* Editing Message Bar */}
+                  {editingMsg && (
+                    <div className="mb-2 flex items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50/70 px-2.5 py-1.5 text-[11px] shadow-2xs dark:border-indigo-800/60 dark:bg-indigo-950/40 love:border-pink-200 love:bg-pink-50/80">
+                      <div className="flex min-w-0 flex-1 items-center gap-2">
+                        <Pencil className="h-3.5 w-3.5 shrink-0 text-indigo-500 love:text-pink-500" />
+                        <div className="min-w-0 flex-1">
+                          <p className="font-bold text-indigo-700 dark:text-indigo-300 love:text-pink-700">
+                            Đang chỉnh sửa tin nhắn
+                          </p>
+                          <p className="truncate text-slate-500 dark:text-slate-400">
+                            {editingMsg.custom_text}
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingMsg(null);
+                          setMessageText('');
+                        }}
+                        className="rounded p-0.5 text-slate-400 hover:bg-white/70 dark:hover:bg-slate-800"
+                        aria-label="Hủy chỉnh sửa"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
                     </div>
                   )}
 
