@@ -235,6 +235,7 @@ export const CoursesPage: React.FC = () => {
                   '*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class), questions(question_type), attempts(count)',
                 )
                 .eq('author_id', user.id)
+                .neq('visibility', 'public')
                 .order('created_at', { ascending: false })
                 .limit(100)
             : Promise.resolve({ data: null, error: null }),

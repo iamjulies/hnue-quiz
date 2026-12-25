@@ -15,7 +15,6 @@ import {
   X,
 } from 'lucide-react';
 import { fetchFromR2Cdn, queryPublicWithFallback, supabase } from '../lib/supabase';
-import { isAdminEmail } from '../lib/admin';
 import { useAuth } from '../lib/auth';
 import { usePageMeta } from '../lib/pageMeta';
 import {
@@ -467,7 +466,6 @@ export const QuizPage: React.FC = () => {
         Date.now() - new Date(loadedQuiz.updated_at).getTime() < 5 * 60 * 1000;
       const usePublicCache =
         loadedQuiz.visibility === 'public' &&
-        (!user || (user.id !== loadedQuiz.author_id && !isAdminEmail(user.email))) &&
         !isRecentlyUpdated;
 
       const QUESTION_COLS =
