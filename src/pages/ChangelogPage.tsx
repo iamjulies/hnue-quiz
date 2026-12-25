@@ -30,7 +30,7 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
     entries: [
       {
         tag: 'Giao diện',
-        text: 'Thêm giao diện mới "petal" (Ariana Era — a petal in the pavement) với tông trắng ngọc trai, điểm nhấn hồng cánh hoa cổ điển và hiệu ứng cánh hoa rơi nhẹ.',
+        text: 'Thêm giao diện mới "petal" (Ariana Era — 1950s Silver-Gelatin Film & a petal in the pavement) với nền trắng bạc ngọc trai lạnh, tiêu đề serif cổ điển, nút đen mực ảnh phim ánh hồng cánh hoa và hiệu ứng cánh hoa rơi nhẹ.',
       },
       {
         tag: 'Tính năng mới',

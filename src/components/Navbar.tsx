@@ -224,8 +224,8 @@ export const Navbar: React.FC = () => {
                   </span>
                 )}
                 {theme === 'petal' && (
-                  <span className="hidden items-center gap-1 rounded-full border border-[#f3d5de] bg-[#fdf2f5] px-2 py-0.5 text-[10px] font-semibold tracking-wide text-[#c4637c] sm:inline-flex">
-                    <Flower2 className="h-2.5 w-2.5 text-[#c4637c]" />
+                  <span className="hidden items-center gap-1 rounded-full border border-[#d4d4d8] bg-[#111113] px-2 py-0.5 text-[10px] font-semibold tracking-wide text-[#f8f8fa] sm:inline-flex">
+                    <Flower2 className="h-2.5 w-2.5 text-[#d93870]" />
                     <span>petal</span>
                   </span>
                 )}

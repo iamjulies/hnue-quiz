@@ -82,7 +82,7 @@ export const THEME_DEFINITIONS: ThemeDefinition[] = [
     id: 'petal',
     label: 'petal',
     group: 'ariana',
-    dots: ['#f5f2ef', '#c4637c'],
+    dots: ['#18181b', '#d93870'],
     membersOnly: true,
   },
   {
