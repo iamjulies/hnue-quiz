@@ -12,7 +12,16 @@
  */
 
 const DEFAULT_SUPABASE_ORIGIN = 'https://tmkhcachbvsrzfvisrub.supabase.co';
+const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_81MENZ627nEvwKbhHls68Q_sHbs1WZj';
 const R2_CACHE_CONTROL = 'public, max-age=30, s-maxage=120';
+
+function buildSupabaseHeaders(supaKey) {
+  const headers = { apikey: supaKey };
+  if (typeof supaKey === 'string' && supaKey.startsWith('eyJ')) {
+    headers.Authorization = `Bearer ${supaKey}`;
+  }
+  return headers;
+}
 
 const ALLOWED_PUBLIC_TABLES = new Set([
   'courses',
@@ -566,7 +575,9 @@ async function rebuildR2CoursesCatalog(env) {
 }
 
 async function rebuildR2QuizzesCatalog(env) {
-  if (!env.DB || !env.R2_CDN) return 0;
+  if (!env.DB || !env.R2_CDN) {
+    return { count: 0, statsSynced: false, quizzesWithAttempts: 0, quizzesWithRatings: 0 };
+  }
   const [{ results: qzRows }, { results: cRows }, { results: pRows }] = await Promise.all([
     env.DB.prepare(
       "SELECT * FROM quizzes WHERE visibility = 'public' ORDER BY is_official DESC, created_at DESC",
@@ -577,12 +588,11 @@ async function rebuildR2QuizzesCatalog(env) {
 
   const attemptCountMap = new Map();
   const ratingMap = new Map();
-  if (env.SUPABASE_SERVICE_ROLE_KEY) {
+  let statsSynced = false;
+  const supaKey = env.SUPABASE_SERVICE_ROLE_KEY || env.SUPABASE_ANON_KEY || DEFAULT_SUPABASE_ANON_KEY;
+  if (supaKey) {
     const supabaseOrigin = (env.SUPABASE_ORIGIN || DEFAULT_SUPABASE_ORIGIN).replace(/\/+$/, '');
-    const headers = {
-      apikey: env.SUPABASE_SERVICE_ROLE_KEY,
-      Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
-    };
+    const headers = buildSupabaseHeaders(supaKey);
     try {
       const [attRes, ratRes] = await Promise.all([
         fetch(`${supabaseOrigin}/rest/v1/quizzes?visibility=eq.public&select=id,attempts(count)&limit=1000`, { headers }),
@@ -610,6 +620,7 @@ async function rebuildR2QuizzesCatalog(env) {
           });
         }
       }
+      statsSynced = attRes.ok && ratRes.ok;
     } catch {
       // Fallback to D1 attempt_count if Supabase stats fetch fails
     }
@@ -620,12 +631,18 @@ async function rebuildR2QuizzesCatalog(env) {
   const pMap = new Map();
   for (const p of pRows ?? []) pMap.set(p.id, p);
 
+  let quizzesWithAttempts = 0;
+  let quizzesWithRatings = 0;
   const catalog = (qzRows ?? []).map((raw) => {
     const q = parseRowFields(raw);
     const attemptCount = attemptCountMap.has(q.id)
       ? attemptCountMap.get(q.id)
       : Number(q.attempt_count ?? 0);
     const ratingInfo = ratingMap.get(q.id);
+    const ratingAvg = ratingInfo?.avg ?? Number(q.rating_avg ?? 0);
+    const ratingCount = ratingInfo?.count ?? Number(q.rating_count ?? 0);
+    if (attemptCount > 0) quizzesWithAttempts += 1;
+    if (ratingCount > 0) quizzesWithRatings += 1;
     return {
       ...q,
       course: q.course_id ? (cMap.get(q.course_id) ?? null) : null,
@@ -633,13 +650,18 @@ async function rebuildR2QuizzesCatalog(env) {
       questions: expandQuestionTypesSummary(q.question_types_summary, Number(q.question_count ?? 0)),
       attempt_count: attemptCount,
       attempts: [{ count: attemptCount }],
-      rating_avg: ratingInfo?.avg ?? Number(q.rating_avg ?? 0),
-      rating_count: ratingInfo?.count ?? Number(q.rating_count ?? 0),
+      rating_avg: ratingAvg,
+      rating_count: ratingCount,
     };
   });
 
   await putR2Json(env, 'catalog/quizzes.json', catalog);
-  return catalog.length;
+  return {
+    count: catalog.length,
+    statsSynced,
+    quizzesWithAttempts,
+    quizzesWithRatings,
+  };
 }
 
 async function syncSingleQuizR2(env, quizId) {
@@ -796,13 +818,10 @@ async function syncR2AfterMutation(env, table, id) {
 }
 
 async function upsertRowToD1(env, table, id, supabaseOrigin) {
-  const serviceKey = env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!serviceKey || !env.DB) return { skipped: true };
+  const supaKey = env.SUPABASE_SERVICE_ROLE_KEY || env.SUPABASE_ANON_KEY || DEFAULT_SUPABASE_ANON_KEY;
+  if (!supaKey || !env.DB) return { skipped: true };
 
-  const headers = {
-    apikey: serviceKey,
-    Authorization: `Bearer ${serviceKey}`,
-  };
+  const headers = buildSupabaseHeaders(supaKey);
 
   const fetchSupa = async (path) => {
     const res = await fetch(`${supabaseOrigin}/rest/v1/${path}`, { headers });
@@ -1051,7 +1070,7 @@ export default {
       if (!authorized && authHeader?.startsWith('Bearer ')) {
         const userRes = await fetch(`${supabaseOrigin}/auth/v1/user`, {
           headers: {
-            apikey: env.SUPABASE_ANON_KEY || request.headers.get('apikey') || '',
+            apikey: env.SUPABASE_ANON_KEY || request.headers.get('apikey') || DEFAULT_SUPABASE_ANON_KEY,
             Authorization: authHeader,
           },
         });
@@ -1093,7 +1112,7 @@ export default {
       }
 
       try {
-        const [coursesCount, quizzesCount, notesCount, collectionsCount] = await Promise.all([
+        const [coursesCount, quizzesResult, notesCount, collectionsCount] = await Promise.all([
           rebuildR2CoursesCatalog(env),
           rebuildR2QuizzesCatalog(env),
           rebuildR2StudyNotesCatalog(env),
@@ -1115,7 +1134,10 @@ export default {
         return jsonResponse({
           ok: true,
           coursesCount,
-          quizzesCount,
+          quizzesCount: quizzesResult.count,
+          statsSynced: quizzesResult.statsSynced,
+          quizzesWithAttempts: quizzesResult.quizzesWithAttempts,
+          quizzesWithRatings: quizzesResult.quizzesWithRatings,
           notesCount,
           collectionsCount,
         });
