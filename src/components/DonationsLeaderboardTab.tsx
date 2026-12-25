@@ -26,6 +26,7 @@ import {
 import { getVietnamPeriodBounds } from '../lib/leaderboardRewards';
 import { formatPresenceLabel, usePresence } from '../lib/presence';
 import { queryPublicWithFallback, supabase } from '../lib/supabase';
+import { normalizeVietnamese } from '../lib/vietnamese';
 import type { Donation, Profile } from '../types/database';
 import { CustomSelect } from './CustomSelect';
 import { DonateModal } from './DonateModal';
@@ -51,7 +52,13 @@ interface AggregatedSupporter {
 
 type AdminMemberOption = Pick<Profile, 'id' | 'full_name' | 'student_class' | 'faculty' | 'avatar_url'>;
 
-export const DonationsLeaderboardTab: React.FC = () => {
+interface DonationsLeaderboardTabProps {
+  searchQuery?: string;
+}
+
+export const DonationsLeaderboardTab: React.FC<DonationsLeaderboardTabProps> = ({
+  searchQuery = '',
+}) => {
   const { user } = useAuth();
   const { canSeePresence, isUserOnline } = usePresence();
   const isAdmin = isDonateAdminEmail(user?.email);
@@ -238,7 +245,17 @@ export const DonationsLeaderboardTab: React.FC = () => {
   }, [paidDonations]);
 
   const top3Supporters = useMemo(() => supporters.slice(0, 3), [supporters]);
-  const restSupporters = useMemo(() => supporters.slice(3), [supporters]);
+  const normalizedSearch = useMemo(() => normalizeVietnamese(searchQuery), [searchQuery]);
+  const isSearching = normalizedSearch.length > 0;
+  const displayedSupporters = useMemo(() => {
+    const ranked = supporters.map((item, idx) => ({ item, rank: idx + 1 }));
+    if (!isSearching) return ranked.slice(3);
+    return ranked.filter(({ item }) => {
+      const cls = item.isAnonymous ? '' : item.profile?.student_class || '';
+      const school = item.isAnonymous ? '' : item.profile?.school || '';
+      return normalizeVietnamese(`${item.displayName} ${cls} ${school}`).includes(normalizedSearch);
+    });
+  }, [isSearching, normalizedSearch, supporters]);
 
   const gratitudeNotes = useMemo(() => {
     return paidDonations
@@ -519,7 +536,7 @@ export const DonationsLeaderboardTab: React.FC = () => {
       />
 
       {/* 3D Top 3 Donators Podium */}
-      {!loading && supporters.length > 0 && (
+      {!loading && supporters.length > 0 && !isSearching && (
         <LeaderboardPodium
           slots={donorPodiumSlots}
           mode="donations"
@@ -880,7 +897,11 @@ export const DonationsLeaderboardTab: React.FC = () => {
         <div className="rounded-3xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
           Chưa có lượt tiếp sức nào được ghi nhận. Hãy là người đầu tiên mở bát gói mì nhé! 🍜
         </div>
-      ) : restSupporters.length > 0 ? (
+      ) : isSearching && displayedSupporters.length === 0 ? (
+        <div className="rounded-3xl border border-dashed border-slate-300 bg-white px-6 py-10 text-center text-xs font-medium text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+          Không tìm thấy thành viên phù hợp trên Bảng Vàng Tiếp Sức.
+        </div>
+      ) : displayedSupporters.length > 0 ? (
         <div className="rounded-3xl border border-slate-200/90 bg-white/95 p-4 shadow-xs sm:p-6 dark:border-slate-800 dark:bg-slate-900/95 love:border-pink-200 love:bg-[#fffbfc]">
           <div className="space-y-2">
             <div className="hidden grid-cols-12 items-center gap-3 px-4 py-1.5 text-[11px] font-bold tracking-wider text-slate-400 uppercase md:grid dark:text-slate-500">
@@ -891,8 +912,7 @@ export const DonationsLeaderboardTab: React.FC = () => {
               <div className="col-span-2 text-right">Tổng ủng hộ</div>
             </div>
 
-            {restSupporters.map((item, idx) => {
-              const rank = idx + 4;
+            {displayedSupporters.map(({ item, rank }) => {
               const online =
                 item.userId && !item.isAnonymous && item.profile
                   ? isUserOnline(

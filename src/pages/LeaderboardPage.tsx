@@ -9,10 +9,12 @@ import {
   Flame,
   Medal,
   PenLine,
+  Search,
   Sparkles,
   Trophy,
   UserCheck,
   Users,
+  X,
 } from 'lucide-react';
 import { queryPublicWithFallback, supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
@@ -20,8 +22,14 @@ import { formatPresenceLabel, usePresence } from '../lib/presence';
 import { getCached, loadSWR } from '../lib/cache';
 import { COURSES_CACHE_KEY, fetchAllCourses, filterVisibleCourses } from '../lib/courses';
 import { getCourseColor } from '../lib/courseColors';
-import { formatProfileAffiliation, sanitizeDisplayName } from '../lib/profile';
+import {
+  formatProfileAffiliation,
+  sanitizeDisplayName,
+  searchPublicProfiles,
+  type PublicProfileSearchItem,
+} from '../lib/profile';
 import { getQuestionMaxWeight } from '../lib/scoring';
+import { normalizeVietnamese } from '../lib/vietnamese';
 import type { Course, Donation, Profile, QuestionType } from '../types/database';
 import { UserAvatar } from '../components/UserAvatar';
 import { LeaderboardPodium } from '../components/LeaderboardPodium';
@@ -765,8 +773,70 @@ export const LeaderboardPage: React.FC = () => {
       showActiveStatus: activeProfile?.show_active_status ?? true,
     };
   });
-  const restEntries = entries.slice(3);
-  const restCreatorEntries = creatorEntries.slice(3);
+  const [searchQuery, setSearchQuery] = useState('');
+  const normalizedSearch = useMemo(() => normalizeVietnamese(searchQuery), [searchQuery]);
+  const isSearching = normalizedSearch.length > 0;
+  const [remoteProfiles, setRemoteProfiles] = useState<PublicProfileSearchItem[]>([]);
+  const [searchingRemoteProfiles, setSearchingRemoteProfiles] = useState(false);
+
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (q.length < 2) {
+      setRemoteProfiles([]);
+      setSearchingRemoteProfiles(false);
+      return;
+    }
+    let active = true;
+    setSearchingRemoteProfiles(true);
+    const timer = window.setTimeout(() => {
+      void searchPublicProfiles(q, 8)
+        .then((rows) => {
+          if (!active) return;
+          setRemoteProfiles(rows);
+        })
+        .catch(() => {
+          if (!active) return;
+          setRemoteProfiles([]);
+        })
+        .finally(() => {
+          if (active) setSearchingRemoteProfiles(false);
+        });
+    }, 350);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [searchQuery]);
+
+  const displayedListEntries = useMemo(() => {
+    const ranked = entries.map((entry, idx) => ({ entry, rank: idx + 1 }));
+    if (!isSearching) return ranked.slice(3);
+    return ranked.filter(({ entry }) =>
+      normalizeVietnamese(
+        `${sanitizeDisplayName(entry.profile?.full_name, 'Thành viên')} ${entry.profile?.student_class || ''} ${entry.profile?.school || ''}`,
+      ).includes(normalizedSearch),
+    );
+  }, [entries, isSearching, normalizedSearch]);
+
+  const displayedListCreatorEntries = useMemo(() => {
+    const ranked = creatorEntries.map((entry, idx) => ({ entry, rank: idx + 1 }));
+    if (!isSearching) return ranked.slice(3);
+    return ranked.filter(({ entry }) =>
+      normalizeVietnamese(
+        `${sanitizeDisplayName(entry.profile?.full_name, 'Thành viên')} ${entry.profile?.student_class || ''} ${entry.profile?.school || ''}`,
+      ).includes(normalizedSearch),
+    );
+  }, [creatorEntries, isSearching, normalizedSearch]);
+
+  const suggestedRemoteProfiles = useMemo(() => {
+    if (tab === 'donations') return remoteProfiles;
+    const matchedIds = new Set(
+      tab === 'creators'
+        ? displayedListCreatorEntries.map((item) => item.entry.authorId)
+        : displayedListEntries.map((item) => item.entry.userId),
+    );
+    return remoteProfiles.filter((p) => !matchedIds.has(p.id));
+  }, [displayedListCreatorEntries, displayedListEntries, remoteProfiles, tab]);
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
@@ -1207,6 +1277,28 @@ export const LeaderboardPage: React.FC = () => {
         )}
       </div>
 
+      {/* Member Search Bar */}
+      <div className="relative">
+        <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+        <input
+          type="text"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="Tìm tên thành viên, lớp hoặc trường..."
+          className="w-full rounded-2xl border border-slate-200 bg-white py-2.5 pr-9 pl-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none dark:border-slate-800 dark:bg-slate-900 dark:text-white"
+        />
+        {searchQuery && (
+          <button
+            type="button"
+            onClick={() => setSearchQuery('')}
+            aria-label="Xóa từ khóa tìm kiếm"
+            className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-full p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        )}
+      </div>
+
       {/* Course Selector for Tab 2 */}
       {tab === 'course' && (
         <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
@@ -1349,7 +1441,7 @@ export const LeaderboardPage: React.FC = () => {
         </div>
       )}
 
-      {tab === 'donations' && <DonationsLeaderboardTab />}
+      {tab === 'donations' && <DonationsLeaderboardTab searchQuery={searchQuery} />}
 
       {/* Self Rank Highlight */}
       {tab !== 'donations' && user && !loading && (
@@ -1530,40 +1622,46 @@ export const LeaderboardPage: React.FC = () => {
           />
 
           {/* 3D Cylindrical Top 3 Podium (Mobile: 1 -> 2 -> 3, Desktop: 2 - 1 - 3) */}
-          <LeaderboardPodium
-            slots={podiumSlots}
-            mode={tab === 'creators' ? 'creators' : 'learner'}
-            emptyTargetUrl={
-              tab === 'creators'
-                ? '/create'
-                : tab === 'course' && selectedCourseId
-                  ? `/courses/${selectedCourseId}`
-                  : '/courses'
-            }
-            transitionTitle={
-              tab === 'creators'
-                ? 'ĐÓNG GÓP TRI THỨC • LAN TỎA ĐỀ HAY'
-                : 'CHINH PHỤC BẢNG XẾP HẠNG • ĐUA TOP NHẬN DANH HIỆU'
-            }
-            transitionSubtitle={
-              tab === 'creators'
-                ? 'Mỗi lượt sinh viên khác vào luyện đề công khai của bạn sẽ được ghi nhận trên bảng vinh danh tác giả.'
-                : 'Điều kiện ghi danh BXH: Điểm trung bình từ 4.00 trở lên • Cập nhật biến động hạng mỗi ngày vào 00:00.'
-            }
-          />
+          {!isSearching && (
+            <LeaderboardPodium
+              slots={podiumSlots}
+              mode={tab === 'creators' ? 'creators' : 'learner'}
+              emptyTargetUrl={
+                tab === 'creators'
+                  ? '/create'
+                  : tab === 'course' && selectedCourseId
+                    ? `/courses/${selectedCourseId}`
+                    : '/courses'
+              }
+              transitionTitle={
+                tab === 'creators'
+                  ? 'ĐÓNG GÓP TRI THỨC • LAN TỎA ĐỀ HAY'
+                  : 'CHINH PHỤC BẢNG XẾP HẠNG • ĐUA TOP NHẬN DANH HIỆU'
+              }
+              transitionSubtitle={
+                tab === 'creators'
+                  ? 'Mỗi lượt sinh viên khác vào luyện đề công khai của bạn sẽ được ghi nhận trên bảng vinh danh tác giả.'
+                  : 'Điều kiện ghi danh BXH: Điểm trung bình từ 4.00 trở lên • Cập nhật biến động hạng mỗi ngày vào 00:00.'
+              }
+            />
+          )}
 
-          {/* Detail List (Rank #4+) */}
+          {/* Detail List (Rank #4+ or Search Results) */}
           <div className="rounded-3xl border border-slate-200/90 bg-white/95 p-4 shadow-xs sm:p-6 dark:border-slate-800 dark:bg-slate-900/95">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
                 <Medal className="h-5 w-5 text-indigo-500" />
-                {tab === 'creators'
-                  ? selectedCreatorCourse
-                    ? `Top Người soạn đề: ${selectedCreatorCourse.name} (từ hạng #4)`
-                    : 'Top Người soạn đề Toàn hệ thống (từ hạng #4)'
-                  : tab === 'global'
-                    ? 'Bảng xếp hạng chi tiết (từ hạng #4)'
-                    : `Bảng xếp hạng: ${selectedCourse?.name || 'Học phần'} (từ hạng #4)`}
+                {isSearching
+                  ? `Kết quả tìm kiếm trên BXH (${
+                      (tab === 'creators' ? displayedListCreatorEntries : displayedListEntries).length
+                    })`
+                  : tab === 'creators'
+                    ? selectedCreatorCourse
+                      ? `Top Người soạn đề: ${selectedCreatorCourse.name} (từ hạng #4)`
+                      : 'Top Người soạn đề Toàn hệ thống (từ hạng #4)'
+                    : tab === 'global'
+                      ? 'Bảng xếp hạng chi tiết (từ hạng #4)'
+                      : `Bảng xếp hạng: ${selectedCourse?.name || 'Học phần'} (từ hạng #4)`}
               </h2>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400">
                 <span className="inline-flex items-center gap-1">
@@ -1576,11 +1674,13 @@ export const LeaderboardPage: React.FC = () => {
               </div>
             </div>
 
-            {(tab === 'creators' ? restCreatorEntries : restEntries).length === 0 ? (
+            {(tab === 'creators' ? displayedListCreatorEntries : displayedListEntries).length === 0 ? (
               <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 px-4 py-8 text-center text-xs font-medium text-slate-500 dark:border-slate-800 dark:bg-slate-950/40 dark:text-slate-400">
-                Hiện có {activeTotalCount}{' '}
-                {tab === 'creators' ? 'tác giả' : 'thành viên'} đang giữ Top đầu; các hạng từ #4 trở đi
-                sẽ hiển thị tại đây.
+                {isSearching
+                  ? 'Không tìm thấy thành viên phù hợp trên bảng xếp hạng hiện tại.'
+                  : `Hiện có ${activeTotalCount} ${
+                      tab === 'creators' ? 'tác giả' : 'thành viên'
+                    } đang giữ Top đầu; các hạng từ #4 trở đi sẽ hiển thị tại đây.`}
               </div>
             ) : (
               <div className="space-y-2">
@@ -1602,24 +1702,26 @@ export const LeaderboardPage: React.FC = () => {
                 </div>
 
                 {(tab === 'creators'
-                  ? restCreatorEntries.map((entry) => ({
+                  ? displayedListCreatorEntries.map(({ entry, rank }) => ({
                       id: entry.authorId,
+                      rank,
                       profile: entry.profile,
                       rankDelta: creatorRankDeltas[entry.authorId],
                       col1: `${entry.publicQuizzesCount} đề`,
                       col2: `${entry.uniqueLearnersCount} người`,
                       col3: `${entry.otherAttemptsCount.toLocaleString('vi-VN')} lượt`,
                     }))
-                  : restEntries.map((entry) => ({
+                  : displayedListEntries.map(({ entry, rank }) => ({
                       id: entry.userId,
+                      rank,
                       profile: entry.profile,
                       rankDelta: learnerRankDeltas[entry.userId],
                       col1: `${entry.quizzesCompleted} đề`,
                       col2: entry.avgScore.toFixed(2),
                       col3: `${entry.totalXp.toLocaleString('vi-VN')} XP`,
                     }))
-                ).map((row, idx) => {
-                  const rank = idx + 4;
+                ).map((row) => {
+                  const rank = row.rank;
                   const isMe = user?.id === row.id;
                   const name = sanitizeDisplayName(row.profile?.full_name, 'Thành viên');
                   const affiliation = formatProfileAffiliation(row.profile);
@@ -1717,6 +1819,52 @@ export const LeaderboardPage: React.FC = () => {
           </div>
         </>
       )}
+
+      {searchQuery.trim().length >= 2 &&
+        (searchingRemoteProfiles || suggestedRemoteProfiles.length > 0) && (
+          <section className="space-y-2.5 rounded-3xl border border-slate-200/90 bg-white/95 p-4 shadow-xs sm:p-5 dark:border-slate-800 dark:bg-slate-900/95">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="inline-flex items-center gap-1.5 text-sm font-extrabold text-slate-900 dark:text-white">
+                <Users className="h-4 w-4 text-indigo-500" />
+                Thành viên khác trên HNUE Quiz
+              </h3>
+              {searchingRemoteProfiles && (
+                <span className="text-[11px] text-slate-400">Đang tìm...</span>
+              )}
+            </div>
+            {suggestedRemoteProfiles.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {suggestedRemoteProfiles.map((member) => {
+                  const sub = formatProfileAffiliation(member);
+                  return (
+                    <Link
+                      key={member.id}
+                      to={`/user/${member.id}`}
+                      className="group flex items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50/80 px-3 py-2 transition hover:-translate-y-0.5 hover:border-indigo-300 hover:bg-indigo-50/50 dark:border-slate-800 dark:bg-slate-950/60 dark:hover:border-indigo-700 dark:hover:bg-indigo-950/40"
+                    >
+                      <UserAvatar
+                        src={member.avatar_url}
+                        name={member.full_name}
+                        size="sm"
+                      />
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-bold text-slate-900 group-hover:text-indigo-600 dark:text-white dark:group-hover:text-indigo-400">
+                          {member.full_name}
+                        </p>
+                        {sub && (
+                          <p className="max-w-[200px] truncate text-[11px] text-slate-500 dark:text-slate-400">
+                            {sub}
+                          </p>
+                        )}
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        )}
+
       <DonateModal open={donateModalOpen} onClose={() => setDonateModalOpen(false)} />
     </div>
   );

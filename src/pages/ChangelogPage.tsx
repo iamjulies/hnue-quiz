@@ -30,6 +30,10 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
     entries: [
       {
         tag: 'Tính năng mới',
+        text: 'Thêm thanh tìm kiếm thành viên theo tên, lớp hoặc trường ngay trong Bảng Xếp Hạng (giữ nguyên thứ hạng thật #1, #2, #3... trên tất cả các tab và gợi ý hồ sơ ngoài BXH).',
+      },
+      {
+        tag: 'Tính năng mới',
         text: 'Thêm tính năng Tìm kiếm thành viên / tác giả trên Trang chủ và trong Direct Ôn Thi (tối ưu truy vấn nhẹ Egress), đồng thời hỗ trợ tìm đề theo tên tác giả.',
       },
       {
