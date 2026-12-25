@@ -29,6 +29,10 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
     date: '25/12/2026',
     entries: [
       {
+        tag: 'Giao diện',
+        text: 'Bổ sung trọn bộ 16 icon học phần phiên bản nền sáng pastel (Light Mode) tự động chuyển đổi đồng bộ theo theme Sáng/Tối.',
+      },
+      {
         tag: 'Tính năng mới',
         text: 'Hỗ trợ Sửa tin nhắn văn bản và Thu hồi tin nhắn (đồng bộ Realtime tức thì) trong khung chat Direct Ôn Thi.',
       },

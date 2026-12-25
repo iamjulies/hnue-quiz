@@ -1,5 +1,6 @@
 import React, { useId, useState } from 'react';
 import { getCourseColor, type CourseColorKey } from '../lib/courseColors';
+import { isDarkTheme, useTheme } from '../lib/theme';
 
 export type ArtworkDomain =
   | 'english'
@@ -246,13 +247,23 @@ export const CourseArtwork: React.FC<CourseArtworkProps> = ({
   className = '',
 }) => {
   const uid = useId().replace(/:/g, '');
-  const [imgFailed, setImgFailed] = useState(false);
+  const { theme } = useTheme();
+  const isDark = isDarkTheme(theme);
+  const [lightImgFailed, setLightImgFailed] = useState(false);
+  const [darkImgFailed, setDarkImgFailed] = useState(false);
   const domain = resolveArtworkDomain(code, category, name);
   const courseColor = getCourseColor(code ?? undefined, category ?? undefined);
   const style = COLOR_KEY_STYLES[courseColor.key] ?? COLOR_KEY_STYLES.indigo;
   const partNumber = extractCoursePartNumber(name);
   const iconFile = resolveCourseIconFile(code, category, name);
-  const iconSrc = iconFile && !imgFailed ? `${import.meta.env.BASE_URL}course-icons/${iconFile}` : null;
+  const useLightIcon = Boolean(iconFile && !isDark && !lightImgFailed);
+  const iconSrc = iconFile
+    ? useLightIcon
+      ? `${import.meta.env.BASE_URL}course-icons/light/${iconFile}`
+      : !darkImgFailed
+        ? `${import.meta.env.BASE_URL}course-icons/${iconFile}`
+        : null
+    : null;
   const sizeClass = size === 'sm' ? 'h-10 w-10 rounded-xl' : 'h-11 w-11 rounded-xl';
   const iconSizeClass = size === 'sm' ? 'h-6 w-6' : 'h-7 w-7';
 
@@ -267,7 +278,13 @@ export const CourseArtwork: React.FC<CourseArtworkProps> = ({
           alt=""
           loading="lazy"
           decoding="async"
-          onError={() => setImgFailed(true)}
+          onError={() => {
+            if (useLightIcon) {
+              setLightImgFailed(true);
+            } else {
+              setDarkImgFailed(true);
+            }
+          }}
           className="h-full w-full object-cover"
         />
       ) : (
