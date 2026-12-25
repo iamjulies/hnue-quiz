@@ -3,9 +3,12 @@ import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
   Archive,
+  Atom,
   BarChart2,
   BookOpen,
+  Calendar,
   Check,
+  Clock,
   Copy,
   Edit3,
   Flame,
@@ -19,7 +22,10 @@ import {
   X,
 } from 'lucide-react';
 import { getCourseColor } from '../../lib/courseColors';
+import { formatShortSchoolName } from '../../lib/courses';
 import type { Quiz, Visibility } from '../../types/database';
+import { CourseArtwork } from '../CourseArtwork';
+import { MathChemRenderer } from '../MathChemRenderer';
 import { QuizDifficultyBadge } from '../QuizDifficultyBadge';
 import { QuizArchivedBadge } from '../QuizArchivedBadge';
 import { CustomSelect } from '../CustomSelect';
@@ -467,94 +473,122 @@ export const DashboardMyQuizzesTab: React.FC<DashboardMyQuizzesTabProps> = ({
               q.visibility === 'public' && !q.is_archived && (q.question_count ?? 0) >= 10;
             const isHyped = Boolean(q.is_author_featured && !q.is_archived);
             const isCopied = copiedQuizId === q.id;
+            const shortSchool = formatShortSchoolName(q.course?.school);
             return (
               <div
                 key={q.id}
-                className={`flex min-w-0 flex-col justify-between rounded-2xl border p-4 transition hover:shadow-sm ${
+                className={`flex min-w-0 flex-col justify-between rounded-2xl border p-5 transition hover:shadow-md ${
                   (q.open_reports_count ?? 0) > 0
                     ? 'border-rose-300 bg-rose-50/40 dark:border-rose-900/60 dark:bg-rose-950/20'
                     : isHyped
-                      ? 'border-orange-300 bg-orange-50/30 ring-1 ring-orange-200/70 dark:border-orange-700/70 dark:bg-orange-950/20 dark:ring-orange-900/40 love:border-pink-400 love:bg-pink-50/40 love:ring-pink-200/70'
+                      ? 'border-rose-400 bg-gradient-to-b from-rose-50/45 via-white to-white ring-2 ring-rose-300/75 shadow-xs dark:border-orange-500/80 dark:bg-slate-900 dark:bg-none dark:ring-orange-700/50 love:border-pink-500 love:ring-pink-300/80'
                       : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 love:border-pink-200 love:bg-[#fffbfc]'
                 }`}
               >
                 <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                    {q.course?.name && (
+                  <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                       <span
-                        className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
-                          getCourseColor(q.course.code, q.course.category).badge
+                        className={`rounded-lg px-2.5 py-0.5 text-[11px] font-semibold ${
+                          getCourseColor(q.course?.code, q.course?.category).badge
                         }`}
                       >
-                        {q.course.code || q.course.name}
+                        {q.course?.name || 'Học phần chung'}
                       </span>
-                    )}
-                    <span className="font-bold text-emerald-600 dark:text-emerald-400">
-                      Mã: {q.share_code}
-                    </span>
-                    <QuizDifficultyBadge difficulty={q.difficulty} compact />
-                    <span
-                      className={`rounded border px-1.5 py-0.5 text-[10px] font-bold ${
-                        q.purpose === 'learn_new'
-                          ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/60 dark:text-emerald-300'
-                          : 'border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300'
-                      }`}
-                    >
-                      {q.purpose === 'learn_new' ? '🌱 Học bài mới' : '📝 Kiểm tra'}
-                    </span>
-                    {q.language === 'en' && (
+                      {shortSchool && (
+                        <span className="max-w-[140px] truncate rounded-md border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[10px] font-bold text-sky-700 dark:border-sky-800/70 dark:bg-sky-950/50 dark:text-sky-300">
+                          {shortSchool}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {isHyped && (
+                        <span
+                          title="Đề tâm đắc do tác giả Hype trong học phần này"
+                          className="inline-flex items-center gap-0.5 rounded-lg border border-orange-300/80 bg-gradient-to-r from-amber-50 to-orange-50 px-2 py-0.5 text-[11px] font-bold text-orange-700 dark:border-orange-700/70 dark:from-amber-950/60 dark:to-orange-950/60 dark:text-orange-300 love:border-pink-300 love:from-pink-50 love:to-amber-50 love:text-pink-700"
+                        >
+                          🔥 Tâm đắc
+                        </span>
+                      )}
+                      <span className="rounded-lg bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                        {q.share_code}
+                      </span>
+                      <QuizDifficultyBadge difficulty={q.difficulty} />
                       <span
-                        title="Bộ đề Tiếng Anh học thuật"
-                        className="rounded border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[10px] font-bold text-sky-700 dark:border-sky-800/70 dark:bg-sky-950/60 dark:text-sky-300"
+                        className={`inline-flex items-center gap-0.5 rounded-lg border px-2 py-0.5 text-[11px] font-bold ${
+                          q.purpose === 'learn_new'
+                            ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/60 dark:text-emerald-300'
+                            : 'border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300'
+                        }`}
                       >
-                        🌐 EN
+                        {q.purpose === 'learn_new' ? '🌱 Học bài mới' : '📝 Kiểm tra'}
                       </span>
-                    )}
-                    <QuizArchivedBadge isArchived={q.is_archived} compact />
-                    {isHyped && (
-                      <span className="inline-flex items-center gap-0.5 rounded bg-orange-100 px-1.5 py-0.5 text-[10px] font-bold text-orange-700 dark:bg-orange-950/70 dark:text-orange-300 love:bg-pink-100 love:text-pink-700">
-                        🔥 Tâm đắc
-                      </span>
-                    )}
-                    {onChangeQuizVisibility ? (
-                      <div className="w-32 shrink-0">
-                        <CustomSelect<Visibility>
-                          value={q.visibility}
-                          onChange={(nextVal) => onChangeQuizVisibility(q, nextVal)}
-                          disabled={changingVisibilityQuizId === q.id}
-                          size="sm"
-                          ariaLabel={`Đổi chế độ hiển thị cho ${q.title}`}
-                          options={[
-                            { value: 'public', label: 'Công khai' },
-                            { value: 'unlisted', label: 'Qua link' },
-                            { value: 'private', label: 'Riêng tư' },
-                          ]}
-                        />
-                      </div>
-                    ) : (
-                      <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                        {q.visibility === 'public'
-                          ? 'Công khai'
-                          : q.visibility === 'unlisted'
-                            ? 'Qua link'
-                            : 'Riêng tư'}
-                      </span>
-                    )}
-                    {(q.open_reports_count ?? 0) > 0 && (
-                      <Link
-                        to={`/edit/${q.id}`}
-                        className="inline-flex items-center gap-1 rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-700 hover:bg-rose-200 dark:bg-rose-950/60 dark:text-rose-300"
-                      >
-                        <AlertTriangle className="h-3 w-3" /> {q.open_reports_count} báo lỗi
-                      </Link>
-                    )}
+                      {q.language === 'en' && (
+                        <span
+                          title="Bộ đề Tiếng Anh học thuật (hệ K / EMI)"
+                          className="inline-flex items-center gap-0.5 rounded-lg border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-bold text-sky-700 dark:border-sky-800/70 dark:bg-sky-950/60 dark:text-sky-300"
+                        >
+                          🌐 EN
+                        </span>
+                      )}
+                      <QuizArchivedBadge isArchived={q.is_archived} />
+                      {onChangeQuizVisibility ? (
+                        <div className="w-28 shrink-0">
+                          <CustomSelect<Visibility>
+                            value={q.visibility}
+                            onChange={(nextVal) => onChangeQuizVisibility(q, nextVal)}
+                            disabled={changingVisibilityQuizId === q.id}
+                            size="sm"
+                            ariaLabel={`Đổi chế độ hiển thị cho ${q.title}`}
+                            options={[
+                              { value: 'public', label: 'Công khai' },
+                              { value: 'unlisted', label: 'Qua link' },
+                              { value: 'private', label: 'Riêng tư' },
+                            ]}
+                          />
+                        </div>
+                      ) : (
+                        <span className="rounded-lg bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                          {q.visibility === 'public'
+                            ? 'Công khai'
+                            : q.visibility === 'unlisted'
+                              ? 'Qua link'
+                              : 'Riêng tư'}
+                        </span>
+                      )}
+                      {(q.open_reports_count ?? 0) > 0 && (
+                        <Link
+                          to={`/edit/${q.id}`}
+                          className="inline-flex items-center gap-1 rounded-lg bg-rose-100 px-2 py-0.5 text-[11px] font-bold text-rose-700 hover:bg-rose-200 dark:bg-rose-950/60 dark:text-rose-300"
+                        >
+                          <AlertTriangle className="h-3 w-3" /> {q.open_reports_count} báo lỗi
+                        </Link>
+                      )}
+                    </div>
                   </div>
 
-                  <h3 className="mt-2 line-clamp-2 text-sm leading-snug font-bold text-slate-900 dark:text-white">
-                    {q.title}
-                  </h3>
+                  <div className="flex items-start gap-3">
+                    <CourseArtwork
+                      code={q.course?.code}
+                      category={q.course?.category}
+                      name={q.course?.name}
+                      size="sm"
+                      className="mt-0.5"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <h3 className="text-base leading-snug font-bold text-slate-900 dark:text-white">
+                        {q.title}
+                      </h3>
+                      {q.description && (
+                        <div className="mt-1.5 line-clamp-2 text-xs text-slate-500 dark:text-slate-400">
+                          <MathChemRenderer content={q.description} />
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
                   {visibilityNotice && visibilityNotice.quizId === q.id && (
-                    <div className="mt-2 flex items-start justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-2.5 py-2 text-[11px] font-medium text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-200">
+                    <div className="mt-2.5 flex items-start justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-2.5 py-2 text-[11px] font-medium text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-200">
                       <span>{visibilityNotice.message}</span>
                       {onDismissVisibilityNotice && (
                         <button
@@ -570,14 +604,36 @@ export const DashboardMyQuizzesTab: React.FC<DashboardMyQuizzesTabProps> = ({
                   )}
                 </div>
 
-                <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 dark:border-slate-800 love:border-pink-100">
-                  <div className="flex items-center gap-2.5 text-xs font-medium text-slate-500 dark:text-slate-400">
-                    <span>{q.question_count ?? 0} câu</span>
-                    <span>•</span>
-                    <span>{(q.attempt_count ?? 0).toLocaleString('vi-VN')} lượt làm</span>
+                <div className="mt-4 space-y-2.5 border-t border-slate-100 pt-3 dark:border-slate-800 love:border-pink-100">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
+                    <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                      <Atom className="h-3.5 w-3.5 shrink-0 text-indigo-500" />
+                      {q.question_count ?? 0} câu
+                    </span>
+                    <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                      <Clock className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                      {q.time_limit_minutes}p
+                    </span>
+                    <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                      <Users className="h-3.5 w-3.5 shrink-0 text-sky-500" />
+                      {(q.attempt_count ?? 0).toLocaleString('vi-VN')} lượt làm
+                    </span>
+                    {q.created_at && (
+                      <span
+                        title={`Ngày tạo: ${new Date(q.created_at).toLocaleString('vi-VN')}`}
+                        className="inline-flex items-center gap-1 whitespace-nowrap text-slate-400 dark:text-slate-500"
+                      >
+                        <Calendar className="h-3.5 w-3.5 shrink-0" />
+                        {new Date(q.created_at).toLocaleDateString('vi-VN', {
+                          day: '2-digit',
+                          month: '2-digit',
+                          year: 'numeric',
+                        })}
+                      </span>
+                    )}
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="flex flex-wrap items-center justify-end gap-1.5">
                     {canHype && (
                       <button
                         type="button"

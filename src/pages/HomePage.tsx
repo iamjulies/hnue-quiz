@@ -285,7 +285,7 @@ export const HomePage: React.FC = () => {
         let rawQuizzes: RawHomeQuizRow[] | null = null;
         const cdnQuizzes = await fetchFromR2Cdn<RawHomeQuizRow[]>('catalog/quizzes.json');
         if (Array.isArray(cdnQuizzes) && cdnQuizzes.length > 0) {
-          rawQuizzes = cdnQuizzes.filter((q) => !q.is_archived).slice(0, 40);
+          rawQuizzes = cdnQuizzes.filter((q) => !q.is_archived);
         } else {
           const { data, error } = await queryPublicWithFallback((client) =>
             client
@@ -303,9 +303,10 @@ export const HomePage: React.FC = () => {
           if (error) throw error;
           rawQuizzes = (data as RawHomeQuizRow[]) ?? [];
         }
-        const quizIds = rawQuizzes.map((q) => q.id);
+        const quizIds = rawQuizzes.slice(0, 40).map((q) => q.id);
         let ratingMap = new Map<string, { avg: number; count: number }>();
-        if (quizIds.length > 0) {
+        const hasPrecomputedRatings = rawQuizzes.some((q) => (q.rating_count ?? 0) > 0);
+        if (quizIds.length > 0 && !hasPrecomputedRatings) {
           const { data: rData } = await queryPublicWithFallback((client) =>
             client
               .from('quiz_ratings')
@@ -333,9 +334,9 @@ export const HomePage: React.FC = () => {
             ...q,
             question_count: qRows.length,
             total_weight: totalWeight,
-            attempt_count: q.attempts?.[0]?.count ?? 0,
-            rating_avg: r?.avg ?? 0,
-            rating_count: r?.count ?? 0,
+            attempt_count: q.attempt_count ?? q.attempts?.[0]?.count ?? 0,
+            rating_avg: r?.avg ?? q.rating_avg ?? 0,
+            rating_count: r?.count ?? q.rating_count ?? 0,
           };
         });
       },

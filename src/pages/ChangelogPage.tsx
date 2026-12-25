@@ -30,6 +30,18 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
     entries: [
       {
         tag: 'Tính năng mới',
+        text: 'Thông báo tức thì tới tác giả & Admin khi có người báo cáo câu hỏi sai, kèm nút mở thẳng trình chỉnh sửa bộ đề.',
+      },
+      {
+        tag: 'Giao diện',
+        text: 'Nâng cấp Modal Hồ sơ cá nhân & Gemini API Key với bố cục 2 cột rộng rãi và nút "Lưu & Thoát"; đồng bộ giao diện thẻ đề ở Trang cá nhân theo chuẩn QuizCard.',
+      },
+      {
+        tag: 'Nâng cấp',
+        text: 'Sửa lỗi tải tin nhắn cũ trong Direct Ôn Thi (hỗ trợ tải thêm tin cũ theo từng cuộc trò chuyện) và khôi phục sắp xếp chính xác bộ lọc "Đề thi phổ biến nhất" trên Trang chủ.',
+      },
+      {
+        tag: 'Tính năng mới',
         text: 'Bổ sung 5 sticker chat mới vào bộ Sticker Ôn Thi HNUE (Hé lô, Thanh iuu, Lừa đấy :), Super cobra!, Giỏi vậy má!?).',
       },
       {

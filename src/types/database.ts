@@ -252,7 +252,8 @@ export type NotificationType =
   | 'new_follower'
   | 'friend_ping'
   | 'report_resolved'
-  | 'admin_edited';
+  | 'admin_edited'
+  | 'question_reported';
 
 export interface NotificationMetadata {
   quiz_title?: string;
@@ -269,6 +270,8 @@ export interface NotificationMetadata {
   target_id?: string;
   target_title?: string;
   edit_note?: string;
+  report_reason?: string;
+  question_id?: string;
 }
 
 export interface NotificationItem {

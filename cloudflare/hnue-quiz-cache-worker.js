@@ -575,6 +575,46 @@ async function rebuildR2QuizzesCatalog(env) {
     env.DB.prepare('SELECT id, full_name, student_class, school, avatar_url FROM profiles_public').all(),
   ]);
 
+  const attemptCountMap = new Map();
+  const ratingMap = new Map();
+  if (env.SUPABASE_SERVICE_ROLE_KEY) {
+    const supabaseOrigin = (env.SUPABASE_ORIGIN || DEFAULT_SUPABASE_ORIGIN).replace(/\/+$/, '');
+    const headers = {
+      apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+      Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+    };
+    try {
+      const [attRes, ratRes] = await Promise.all([
+        fetch(`${supabaseOrigin}/rest/v1/quizzes?visibility=eq.public&select=id,attempts(count)&limit=1000`, { headers }),
+        fetch(`${supabaseOrigin}/rest/v1/quiz_ratings?select=quiz_id,rating&limit=5000`, { headers }),
+      ]);
+      if (attRes.ok) {
+        const attRows = await attRes.json();
+        for (const item of attRows ?? []) {
+          attemptCountMap.set(item.id, Number(item.attempts?.[0]?.count ?? 0));
+        }
+      }
+      if (ratRes.ok) {
+        const ratRows = await ratRes.json();
+        const agg = new Map();
+        for (const r of ratRows ?? []) {
+          const cur = agg.get(r.quiz_id) ?? { sum: 0, count: 0 };
+          cur.sum += Number(r.rating ?? 0);
+          cur.count += 1;
+          agg.set(r.quiz_id, cur);
+        }
+        for (const [qid, cur] of agg.entries()) {
+          ratingMap.set(qid, {
+            avg: cur.count > 0 ? Math.round((cur.sum / cur.count) * 10) / 10 : 0,
+            count: cur.count,
+          });
+        }
+      }
+    } catch {
+      // Fallback to D1 attempt_count if Supabase stats fetch fails
+    }
+  }
+
   const cMap = new Map();
   for (const c of cRows ?? []) cMap.set(c.id, parseRowFields(c));
   const pMap = new Map();
@@ -582,12 +622,19 @@ async function rebuildR2QuizzesCatalog(env) {
 
   const catalog = (qzRows ?? []).map((raw) => {
     const q = parseRowFields(raw);
+    const attemptCount = attemptCountMap.has(q.id)
+      ? attemptCountMap.get(q.id)
+      : Number(q.attempt_count ?? 0);
+    const ratingInfo = ratingMap.get(q.id);
     return {
       ...q,
       course: q.course_id ? (cMap.get(q.course_id) ?? null) : null,
       author: q.author_id ? (pMap.get(q.author_id) ?? null) : null,
       questions: expandQuestionTypesSummary(q.question_types_summary, Number(q.question_count ?? 0)),
-      attempts: [{ count: Number(q.attempt_count ?? 0) }],
+      attempt_count: attemptCount,
+      attempts: [{ count: attemptCount }],
+      rating_avg: ratingInfo?.avg ?? Number(q.rating_avg ?? 0),
+      rating_count: ratingInfo?.count ?? Number(q.rating_count ?? 0),
     };
   });
 
@@ -792,13 +839,14 @@ async function upsertRowToD1(env, table, id, supabaseOrigin) {
   }
 
   if (table === 'quizzes') {
-    const rows = await fetchSupa(`quizzes?id=eq.${encodeURIComponent(id)}&select=*`);
+    const rows = await fetchSupa(`quizzes?id=eq.${encodeURIComponent(id)}&select=*,attempts(count)`);
     if (!rows.length || rows[0].visibility !== 'public') {
       await env.DB.prepare('DELETE FROM questions WHERE quiz_id = ?').bind(id).run();
       await env.DB.prepare('DELETE FROM quizzes WHERE id = ?').bind(id).run();
       return { deleted: true };
     }
     const r = rows[0];
+    const attemptCount = Number(r.attempts?.[0]?.count ?? r.attempt_count ?? 0);
     const qRows = await fetchSupa(
       `questions?quiz_id=eq.${encodeURIComponent(id)}&select=*&order=order_index.asc`,
     );
@@ -825,8 +873,8 @@ async function upsertRowToD1(env, table, id, supabaseOrigin) {
     }
 
     await env.DB.prepare(
-      `INSERT OR REPLACE INTO quizzes (id, course_id, title, description, author_id, visibility, share_code, time_limit_minutes, shuffle_questions, shuffle_options, source_type, difficulty, language, purpose, is_official, is_archived, is_author_featured, question_count, question_types_summary, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT OR REPLACE INTO quizzes (id, course_id, title, description, author_id, visibility, share_code, time_limit_minutes, shuffle_questions, shuffle_options, source_type, difficulty, language, purpose, is_official, is_archived, is_author_featured, question_count, attempt_count, question_types_summary, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
       .bind(
         r.id,
@@ -847,6 +895,7 @@ async function upsertRowToD1(env, table, id, supabaseOrigin) {
         r.is_archived ? 1 : 0,
         r.is_author_featured ? 1 : 0,
         qRows.length,
+        attemptCount,
         JSON.stringify(qTypesSummary),
         r.created_at || new Date().toISOString(),
         r.updated_at || new Date().toISOString(),

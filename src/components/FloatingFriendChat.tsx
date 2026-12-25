@@ -228,6 +228,10 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
 
   const [messages, setMessages] = useState<FriendMessage[]>([]);
   const [loadingMessages, setLoadingMessages] = useState(false);
+  const [hasMoreByFriend, setHasMoreByFriend] = useState<Record<string, boolean>>({});
+  const [loadingMoreFriendId, setLoadingMoreFriendId] = useState<string | null>(null);
+  const fetchedConversationFriendsRef = useRef<Set<string>>(new Set());
+  const suppressAutoScrollRef = useRef(false);
 
   const [courses, setCourses] = useState<Course[]>(() => {
     const cached = getCached<Course[]>(COURSES_CACHE_KEY, 30 * 60 * 1000, { persist: true });
@@ -410,6 +414,15 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
     });
   }, []);
 
+  const mergeMessages = useCallback((existing: FriendMessage[], incoming: FriendMessage[]) => {
+    const map = new Map<string, FriendMessage>();
+    for (const msg of existing) map.set(msg.id, msg);
+    for (const msg of incoming) map.set(msg.id, msg);
+    return Array.from(map.values()).sort(
+      (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime(),
+    );
+  }, []);
+
   const fetchAllMessages = useCallback(async (options?: { silent?: boolean }) => {
     if (!user?.id) return;
     const shouldShowLoader = !options?.silent && messagesCountRef.current === 0;
@@ -429,7 +442,7 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
       if (!error && data) {
         lastMessagesFetchAtRef.current = Date.now();
         const rows = (data as FriendMessage[]).slice().reverse();
-        setMessages(rows);
+        setMessages((prev) => mergeMessages(prev, rows));
         const quizIds = rows.map((r) => r.quiz_id).filter((id): id is string => Boolean(id));
         if (quizIds.length > 0) {
           void fetchQuizMetaByIds(quizIds);
@@ -440,7 +453,58 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
         setLoadingMessages(false);
       }
     }
-  }, [fetchQuizMetaByIds, user?.id]);
+  }, [fetchQuizMetaByIds, mergeMessages, user?.id]);
+
+  const CONVERSATION_PAGE_SIZE = 60;
+
+  const fetchConversationMessages = useCallback(
+    async (friendId: string, options?: { before?: string }) => {
+      if (!user?.id || !friendId) return;
+      const isLoadOlder = Boolean(options?.before);
+      if (isLoadOlder) {
+        setLoadingMoreFriendId(friendId);
+        suppressAutoScrollRef.current = true;
+      }
+      try {
+        let query = supabase
+          .from('friend_messages')
+          .select(
+            'id, sender_id, recipient_id, msg_code, custom_text, quiz_id, reply_to_id, reaction, is_read, created_at',
+          )
+          .or(
+            `and(sender_id.eq.${user.id},recipient_id.eq.${friendId}),and(sender_id.eq.${friendId},recipient_id.eq.${user.id})`,
+          )
+          .order('created_at', { ascending: false })
+          .limit(CONVERSATION_PAGE_SIZE + 1);
+
+        if (options?.before) {
+          query = query.lt('created_at', options.before);
+        }
+
+        const { data, error } = await query;
+        if (!error && data) {
+          fetchedConversationFriendsRef.current.add(friendId);
+          const hasMore = data.length > CONVERSATION_PAGE_SIZE;
+          const sliced = (
+            hasMore ? data.slice(0, CONVERSATION_PAGE_SIZE) : data
+          ) as FriendMessage[];
+          setHasMoreByFriend((prev) => ({ ...prev, [friendId]: hasMore }));
+          setMessages((prev) => mergeMessages(prev, sliced));
+          const quizIds = sliced
+            .map((r) => r.quiz_id)
+            .filter((id): id is string => Boolean(id));
+          if (quizIds.length > 0) {
+            void fetchQuizMetaByIds(quizIds);
+          }
+        }
+      } finally {
+        if (isLoadOlder) {
+          setLoadingMoreFriendId((prev) => (prev === friendId ? null : prev));
+        }
+      }
+    },
+    [fetchQuizMetaByIds, mergeMessages, user?.id],
+  );
 
   const clearFriendTyping = useCallback((friendId: string) => {
     if (typingTimersRef.current[friendId]) {
@@ -985,6 +1049,14 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
     }
   }, [fetchAllMessages, open, shouldHide, user?.id]);
 
+  // Fetch per-friend message history when opening/switching a conversation so older messages are never lost
+  useEffect(() => {
+    if (!open || !user?.id || !selectedFriendId || shouldHide) return;
+    if (!fetchedConversationFriendsRef.current.has(selectedFriendId)) {
+      void fetchConversationMessages(selectedFriendId);
+    }
+  }, [fetchConversationMessages, open, selectedFriendId, shouldHide, user?.id]);
+
   useEffect(() => {
     if (!user?.id || shouldHide) return;
     const onNotifSynced = () => {
@@ -1088,10 +1160,16 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
     };
 
     if (isContextSwitch) {
+      suppressAutoScrollRef.current = false;
       const raf = window.requestAnimationFrame(() => {
         chatEndRef.current?.scrollIntoView({ behavior: 'auto' });
       });
       return () => window.cancelAnimationFrame(raf);
+    }
+
+    if (suppressAutoScrollRef.current) {
+      suppressAutoScrollRef.current = false;
+      return;
     }
 
     if (count > prev.count) {
@@ -1881,7 +1959,34 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                       </p>
                     </div>
                   ) : (
-                    (() => {
+                    <>
+                      {hasMoreByFriend[activeConversation.friend.id] && (
+                        <div className="mb-3 flex justify-center">
+                          <button
+                            type="button"
+                            disabled={loadingMoreFriendId === activeConversation.friend.id}
+                            onClick={() => {
+                              const oldest = activeConversation.thread[0];
+                              if (oldest) {
+                                void fetchConversationMessages(activeConversation.friend.id, {
+                                  before: oldest.created_at,
+                                });
+                              }
+                            }}
+                            className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-[11px] font-semibold text-slate-600 transition hover:bg-slate-100 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300 dark:hover:bg-slate-800"
+                          >
+                            {loadingMoreFriendId === activeConversation.friend.id ? (
+                              <>
+                                <Loader2 className="h-3 w-3 animate-spin" />
+                                Đang tải tin cũ...
+                              </>
+                            ) : (
+                              'Tải thêm tin nhắn cũ'
+                            )}
+                          </button>
+                        </div>
+                      )}
+                      {(() => {
                       let lastMineMsgId: string | null = null;
                       const msgById = new Map<string, FriendMessage>();
                       for (let i = activeConversation.thread.length - 1; i >= 0; i -= 1) {
@@ -2266,7 +2371,8 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                         </div>
                       );
                     });
-                    })()
+                    })()}
+                    </>
                   )}
                   {typingByFriend[activeConversation.friend.id] && (
                     <div className="flex items-end gap-2 pt-1">

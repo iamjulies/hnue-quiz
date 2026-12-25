@@ -6,6 +6,7 @@ import {
   BookOpen,
   CheckCheck,
   CheckCircle2,
+  Flag,
   Send,
   ShieldCheck,
   Sparkles,
@@ -72,7 +73,9 @@ function renderNotificationTypeBadge(type: NotificationItem['type']) {
           ? 'bg-pink-500 text-white'
           : type === 'admin_edited'
             ? 'bg-amber-500 text-white'
-            : 'bg-emerald-500 text-white';
+            : type === 'question_reported'
+              ? 'bg-rose-500 text-white'
+              : 'bg-emerald-500 text-white';
 
   return (
     <span
@@ -88,6 +91,8 @@ function renderNotificationTypeBadge(type: NotificationItem['type']) {
         <CheckCircle2 className="h-2.5 w-2.5" />
       ) : type === 'admin_edited' ? (
         <ShieldCheck className="h-2.5 w-2.5" />
+      ) : type === 'question_reported' ? (
+        <Flag className="h-2.5 w-2.5" />
       ) : (
         <BookOpen className="h-2.5 w-2.5" />
       )}
@@ -146,6 +151,23 @@ function renderNotificationMessage(
         <strong className="font-semibold text-emerald-700 dark:text-emerald-300">
           {quizTitle}
         </strong>
+      </>
+    );
+  }
+
+  if (item.type === 'question_reported') {
+    const qOrder =
+      typeof item.metadata?.question_order === 'number'
+        ? `Câu ${item.metadata.question_order + 1}`
+        : '1 câu hỏi';
+    const reason = item.metadata?.report_reason?.trim();
+    return (
+      <>
+        <strong className="font-bold text-slate-900 dark:text-white">{actorName}</strong> vừa báo
+        lỗi <strong className="font-semibold text-rose-600 dark:text-rose-400">{qOrder}</strong>{' '}
+        trong{' '}
+        <strong className="font-semibold text-indigo-700 dark:text-indigo-300">{quizTitle}</strong>
+        {reason ? `: “${reason}”` : ''}
       </>
     );
   }
@@ -477,6 +499,15 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
         navigate(`/quiz/${item.quiz_id || item.metadata?.target_id}`);
         return;
       }
+    }
+
+    if (item.type === 'question_reported') {
+      if (item.quiz_id) {
+        navigate(`/create-quiz?edit=${item.quiz_id}`);
+      } else {
+        navigate('/dashboard');
+      }
+      return;
     }
 
     if (item.type === 'friend_ping' && item.actor_id) {

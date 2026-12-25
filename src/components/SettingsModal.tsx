@@ -311,7 +311,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
     }
   };
 
-  const handleSave = async (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent, shouldCloseAfter = false) => {
     e.preventDefault();
     setMessage(null);
     setSaveError(null);
@@ -382,6 +382,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
         await refreshProfile();
       }
       setMessage('Đã lưu cài đặt thành công!');
+      if (shouldCloseAfter) {
+        onClose();
+      }
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : 'Có lỗi khi lưu cài đặt.');
     } finally {
@@ -392,11 +395,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
   const previewName = fullName.trim() || user?.email?.split('@')[0] || 'Thành viên';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
-      <div className="max-h-[90vh] w-full max-w-lg overflow-x-hidden overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl sm:p-6 dark:border-slate-800 dark:bg-slate-900">
-        <div className="mb-4 flex items-center justify-between">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 sm:p-4 backdrop-blur-xs">
+      <div
+        className={`flex max-h-[92vh] w-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900 ${
+          user ? 'max-w-5xl' : 'max-w-2xl'
+        }`}
+      >
+        <div className="flex shrink-0 items-center justify-between border-b border-slate-200/80 px-5 py-4 sm:px-6 dark:border-slate-800">
           <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-            Hồ sơ cá nhân & Gemini API Key
+            Hồ sơ cá nhân &amp; Gemini API Key
           </h2>
           <button
             type="button"
@@ -407,9 +414,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
           </button>
         </div>
 
-        <form onSubmit={handleSave} className="space-y-5">
-          {user && (
-            <div className="min-w-0 space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/60">
+        <form onSubmit={(e) => void handleSave(e, false)} className="flex min-h-0 flex-1 flex-col">
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 sm:px-6">
+            <div
+              className={`grid grid-cols-1 gap-5 ${
+                user ? 'lg:grid-cols-2 lg:items-start' : ''
+              }`}
+            >
+              {user && (
+                <div className="min-w-0 space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/60">
               <div className="flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-slate-200">
                 <User className="h-4 w-4 text-indigo-500" />
                 Hồ sơ cá nhân & Ảnh đại diện
@@ -681,7 +694,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
             </div>
           )}
 
-          <div className="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-950/50">
+              <div className="min-w-0 space-y-5">
+                <div className="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-950/50">
             <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
               <Palette className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
               Giao diện hiển thị
@@ -1020,23 +1034,26 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
                 <span>{keyFormatWarning}</span>
               </div>
             ) : null}
+              </div>
+            </div>
+            </div>
+
+            {saveError && (
+              <div className="mt-4 flex items-start gap-2 rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{saveError}</span>
+              </div>
+            )}
+
+            {message && (
+              <div className="mt-4 flex items-center gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+                <span>{message}</span>
+              </div>
+            )}
           </div>
 
-          {saveError && (
-            <div className="flex items-start gap-2 rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>{saveError}</span>
-            </div>
-          )}
-
-          {message && (
-            <div className="flex items-center gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
-              <CheckCircle2 className="h-4 w-4 shrink-0" />
-              <span>{message}</span>
-            </div>
-          )}
-
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 pt-3 dark:border-slate-800">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 bg-slate-50/80 px-5 py-3.5 sm:px-6 dark:border-slate-800 dark:bg-slate-950/70">
             {user ? (
               <button
                 type="button"
@@ -1052,21 +1069,30 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
             ) : (
               <span />
             )}
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                className="rounded-xl border border-slate-300 px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
               >
                 Đóng
               </button>
               <button
                 type="submit"
                 disabled={saving || avatarBusy || Boolean(cropSession)}
-                className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-60 dark:border-indigo-800/80 dark:bg-indigo-950/50 dark:text-indigo-300 dark:hover:bg-indigo-950"
               >
                 <Save className="h-4 w-4" />
                 {saving ? 'Đang lưu...' : 'Lưu cài đặt'}
+              </button>
+              <button
+                type="button"
+                disabled={saving || avatarBusy || Boolean(cropSession)}
+                onClick={(e) => void handleSave(e, true)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+              >
+                <CheckCircle2 className="h-4 w-4" />
+                {saving ? 'Đang lưu...' : 'Lưu & Thoát'}
               </button>
             </div>
           </div>
