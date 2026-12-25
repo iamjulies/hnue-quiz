@@ -29,6 +29,10 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
     date: '25/12/2026',
     entries: [
       {
+        tag: 'Tính năng mới',
+        text: 'Bổ sung 2 sticker chat mới vào bộ Sticker Ôn Thi HNUE (Hé lô, Super cobra!).',
+      },
+      {
         tag: 'Nâng cấp',
         text: 'Nâng cấp hạ tầng tải đề & lý thuyết công khai qua Cloudflare R2 JSON CDN (cdn.iamjulies.id.vn), tăng tốc tải trang tức thì và tự động đồng bộ khi có đề mới.',
       },

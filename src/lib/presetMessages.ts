@@ -109,6 +109,8 @@ export const CHAT_STICKER_LABELS: Record<string, string> = {
   'thi-tot-nha': 'Thi tốt nha!',
   'hoc-lai-mat-thoi': 'Chắc tui học lại mất thôi!!',
   'hoc-cai-thien': 'Quyết tâm học cải!',
+  'he-lo': 'Hé lô',
+  'super-cobra': 'Super cobra!',
 };
 
 export function parseStickerId(text?: string | null): string | null {
