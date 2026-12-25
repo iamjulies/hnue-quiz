@@ -416,7 +416,9 @@ export const HomePage: React.FC = () => {
         )}
 
       <section
-        className={`relative overflow-hidden rounded-3xl border p-5 shadow-xl sm:p-8 ${
+        className={`relative rounded-3xl border p-5 shadow-xl sm:p-8 ${
+          isLoveTheme ? 'overflow-visible' : 'overflow-hidden'
+        } ${
           isLoveTheme
             ? 'border-2 border-[#f3c6d7] bg-gradient-to-br from-[#fff7fa] via-[#fdf0f6] to-[#fcecf3] text-[#3b1d2e] shadow-[0_14px_34px_-14px_rgba(244,114,182,0.28)]'
             : isSourTheme
@@ -438,38 +440,50 @@ export const HomePage: React.FC = () => {
       >
         {isLoveTheme ? (
           <>
-            {/* 4 góc trang trí scrapbook coquette */}
+            {/* Lớp nền glow bo góc bên dưới */}
+            <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden rounded-3xl">
+              <div className="absolute -top-16 -left-16 h-60 w-60 rounded-full bg-pink-200/25 blur-3xl" />
+              <div className="absolute -bottom-20 right-1/4 h-64 w-64 rounded-full bg-purple-200/20 blur-3xl" />
+            </div>
+
+            {/* 4 góc trang trí scrapbook coquette tràn tự do ra ngoài viền */}
             <img
               src={`${import.meta.env.BASE_URL}girl-in-love/footer-corner-left.webp`}
               alt=""
               aria-hidden="true"
-              className="pointer-events-none absolute top-0 left-0 z-0 w-24 select-none opacity-65 sm:w-32 sm:opacity-80 lg:w-36"
+              className="pointer-events-none absolute -top-3 -left-2 z-20 w-24 select-none opacity-85 sm:-top-5 sm:-left-6 sm:w-36 sm:opacity-95 lg:w-44"
             />
             <img
               src={`${import.meta.env.BASE_URL}girl-in-love/footer-corner-right.webp`}
               alt=""
               aria-hidden="true"
-              className="pointer-events-none absolute top-0 right-0 z-0 w-24 select-none opacity-65 sm:w-32 sm:opacity-80 lg:w-36"
+              className="pointer-events-none absolute -top-3 -right-2 z-20 w-24 select-none opacity-85 sm:-top-5 sm:-right-6 sm:w-36 sm:opacity-95 lg:w-44"
             />
             <img
               src={`${import.meta.env.BASE_URL}girl-in-love/cassette-pink.webp`}
               alt=""
               aria-hidden="true"
-              className="pointer-events-none absolute bottom-2 left-3 z-0 hidden w-20 -rotate-6 select-none opacity-80 drop-shadow-xs sm:block lg:w-24"
+              className="pointer-events-none absolute -bottom-4 -left-2 z-20 hidden w-24 -rotate-6 select-none opacity-95 drop-shadow-sm sm:block sm:-bottom-6 sm:-left-5 lg:w-28"
             />
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute bottom-3 left-28 z-0 hidden h-9 w-9 items-center justify-center rounded-full border border-pink-300 bg-gradient-to-br from-pink-200 via-rose-200 to-purple-200 opacity-85 shadow-xs lg:flex"
+              className="pointer-events-none absolute -bottom-3 left-20 z-20 hidden h-10 w-10 items-center justify-center rounded-full border border-pink-300 bg-gradient-to-br from-pink-200 via-rose-200 to-purple-200 opacity-95 shadow-sm lg:flex"
             >
-              <div className="h-2.5 w-2.5 rounded-full border border-pink-300 bg-white" />
+              <div className="h-3 w-3 rounded-full border border-pink-300 bg-white" />
             </div>
             <span
               aria-hidden="true"
-              className="pointer-events-none absolute top-12 right-[44%] hidden text-xs opacity-65 select-none md:inline"
+              className="pointer-events-none absolute -top-2 right-[42%] z-20 hidden text-sm opacity-80 select-none md:inline"
             >
               🦋
             </span>
-            <GirlInLoveDaisy className="absolute right-6 bottom-3 h-7 w-7 opacity-80" />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute -right-2 bottom-10 z-20 hidden text-sm opacity-80 select-none sm:inline"
+            >
+              🦋
+            </span>
+            <GirlInLoveDaisy className="absolute -right-2 -bottom-2 z-20 h-8 w-8 opacity-95 sm:-right-3 sm:-bottom-3 sm:h-9 sm:w-9" />
           </>
         ) : isGutsTheme ? (
           <>
