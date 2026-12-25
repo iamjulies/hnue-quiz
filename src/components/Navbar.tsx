@@ -30,6 +30,7 @@ import { useQuizSession } from '../lib/quizSession';
 import { getPrefetchHandlers } from '../lib/routePrefetch';
 import { supabase } from '../lib/supabase';
 import { NotificationBell } from './NotificationBell';
+import { GirlInLoveDaisy } from './GirlInLoveDecor';
 import { SettingsModal } from './SettingsModal';
 import { UserAvatar } from './UserAvatar';
 import { useLeaderboardRewards } from '../lib/leaderboardRewards';
@@ -194,6 +195,7 @@ export const Navbar: React.FC = () => {
                 )}
                 {theme === 'girl_in_love' && (
                   <span className="love-tagline love-swing hidden items-center gap-1 rounded-full border border-pink-200 bg-pink-50 px-2 py-0.5 text-[10px] font-bold text-pink-600 sm:inline-flex">
+                    <GirlInLoveDaisy className="h-3 w-3 shrink-0" />
                     <Heart className="h-2.5 w-2.5 fill-pink-500 text-pink-500" />
                     <span className="font-serif italic">a girl so in love</span>
                     <span aria-hidden="true" className="text-[10px] leading-none">🌙</span>
@@ -548,6 +550,16 @@ export const Navbar: React.FC = () => {
             )}
           </div>
         </div>
+        {theme === 'girl_in_love' && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 -bottom-2 z-20 h-3 bg-repeat-x bg-top opacity-90 select-none"
+            style={{
+              backgroundImage: `url(${import.meta.env.BASE_URL}girl-in-love/footer-lace-top.webp)`,
+              backgroundSize: 'auto 100%',
+            }}
+          />
+        )}
       </header>
 
       {!isExamFocus && (

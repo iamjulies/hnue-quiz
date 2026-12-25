@@ -72,6 +72,12 @@ import {
   GutsTornPaperEdge,
   GutsWashiTape,
 } from '../components/GutsDecor';
+import {
+  GirlInLoveDaisy,
+  GirlInLoveMoonStars,
+  GirlInLovePinkBow,
+  GirlInLoveWashiTape,
+} from '../components/GirlInLoveDecor';
 
 const HOME_QUIZZES_CACHE_KEY = 'quizzes:home:v3';
 
@@ -412,7 +418,7 @@ export const HomePage: React.FC = () => {
       <section
         className={`relative overflow-hidden rounded-3xl border p-5 shadow-xl sm:p-8 ${
           isLoveTheme
-            ? 'border-2 border-pink-300 bg-gradient-to-br from-sky-100 via-pink-100/90 to-rose-50 text-[#3b1d36] shadow-[4px_4px_0px_rgba(244,114,182,0.32)]'
+            ? 'border-2 border-[#f3c6d7] bg-gradient-to-br from-[#fff7fa] via-[#fdf0f6] to-[#fcecf3] text-[#3b1d2e] shadow-[0_14px_34px_-14px_rgba(244,114,182,0.28)]'
             : isSourTheme
               ? 'border-2 border-violet-700/65 bg-gradient-to-br from-violet-100 via-purple-100 to-fuchsia-100 text-[#2e1065] shadow-[4px_4px_0px_rgba(124,58,237,0.28)]'
               : isGutsTheme
@@ -432,31 +438,38 @@ export const HomePage: React.FC = () => {
       >
         {isLoveTheme ? (
           <>
-            {/* Washi tape & zine stickers */}
-            <div
+            {/* 4 góc trang trí scrapbook coquette */}
+            <img
+              src={`${import.meta.env.BASE_URL}girl-in-love/footer-corner-left.webp`}
+              alt=""
               aria-hidden="true"
-              className="pointer-events-none absolute -top-2 left-8 h-5 w-20 -rotate-3 border border-sky-300/60 bg-sky-200/75 shadow-xs"
+              className="pointer-events-none absolute top-0 left-0 z-0 w-24 select-none opacity-65 sm:w-32 sm:opacity-80 lg:w-36"
+            />
+            <img
+              src={`${import.meta.env.BASE_URL}girl-in-love/footer-corner-right.webp`}
+              alt=""
+              aria-hidden="true"
+              className="pointer-events-none absolute top-0 right-0 z-0 w-24 select-none opacity-65 sm:w-32 sm:opacity-80 lg:w-36"
+            />
+            <img
+              src={`${import.meta.env.BASE_URL}girl-in-love/cassette-pink.webp`}
+              alt=""
+              aria-hidden="true"
+              className="pointer-events-none absolute bottom-2 left-3 z-0 hidden w-20 -rotate-6 select-none opacity-80 drop-shadow-xs sm:block lg:w-24"
             />
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute -top-2 right-10 hidden h-5 w-20 rotate-2 border border-pink-300/60 bg-pink-200/75 shadow-xs sm:block"
-            />
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 24 24"
-              className="pointer-events-none absolute right-6 bottom-4 h-10 w-10 rotate-12 text-pink-300/60"
-              fill="currentColor"
+              className="pointer-events-none absolute bottom-3 left-28 z-0 hidden h-9 w-9 items-center justify-center rounded-full border border-pink-300 bg-gradient-to-br from-pink-200 via-rose-200 to-purple-200 opacity-85 shadow-xs lg:flex"
             >
-              <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
-            </svg>
-            <svg
+              <div className="h-2.5 w-2.5 rounded-full border border-pink-300 bg-white" />
+            </div>
+            <span
               aria-hidden="true"
-              viewBox="0 0 24 24"
-              className="pointer-events-none absolute top-12 right-1/3 h-6 w-6 -rotate-12 text-sky-400/50"
-              fill="currentColor"
+              className="pointer-events-none absolute top-12 right-[44%] hidden text-xs opacity-65 select-none md:inline"
             >
-              <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z" />
-            </svg>
+              🦋
+            </span>
+            <GirlInLoveDaisy className="absolute right-6 bottom-3 h-7 w-7 opacity-80" />
           </>
         ) : isGutsTheme ? (
           <>
@@ -671,13 +684,12 @@ export const HomePage: React.FC = () => {
             {isLoveTheme ? (
               <div className="space-y-2">
                 <p className="love-tagline text-xs font-semibold text-pink-700 sm:text-sm">
-                  ôn thi trắc nghiệm{' '}
-                  <span className="line-through opacity-55">căng thẳng</span> nhẹ nhàng hơn xíu 🩷
+                  ôn thi trắc nghiệm <del className="opacity-55">căng thẳng</del> nhẹ nhàng hơn xíu 💗
                 </p>
                 <p className="love-diary-note text-xs text-pink-600/90 sm:text-[13px]">
                   pink moon • hanging upside down on a swing, still memorizing flashcards
                 </p>
-                <h1 className="font-editorial text-2xl leading-tight font-bold tracking-tight text-[#3b1d36] sm:text-3xl lg:text-4xl">
+                <h1 className="font-editorial text-2xl leading-tight font-bold tracking-tight text-[#3b1d2e] sm:text-3xl lg:text-4xl">
                   Chúc {welcomeName} ôn tập thật chill hôm nay!{' '}
                   <span className="text-pink-600">Chọn học phần hoặc đề mới nhất</span>
                 </h1>
@@ -920,10 +932,23 @@ export const HomePage: React.FC = () => {
                 className="guts-chain-sway pointer-events-none mx-auto -mb-1 hidden w-32 select-none drop-shadow-[0_6px_14px_rgba(0,0,0,0.72)] lg:block xl:w-36"
               />
             )}
+              {/* Peeking starry Polaroid card in girl_in_love theme */}
+              {isLoveTheme && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -right-5 top-8 -z-10 hidden w-24 rotate-12 rounded-sm border border-pink-200 bg-white p-1 pb-2.5 shadow-md xl:block"
+                >
+                  <img
+                    src={`${import.meta.env.BASE_URL}girl-in-love/swing-polaroid.webp`}
+                    alt=""
+                    className="aspect-square w-full object-cover"
+                  />
+                </div>
+              )}
               <div
                 className={`relative rounded-2xl p-4 sm:p-5 ${
                   isLoveTheme
-                    ? 'border-2 border-pink-200 bg-white pb-6 text-slate-900 shadow-[4px_4px_0px_rgba(56,189,248,0.28)] sm:rotate-1'
+                    ? 'border-2 border-pink-200 bg-white pb-7 text-slate-900 shadow-[4px_4px_0px_rgba(244,114,182,0.22)] sm:rotate-1'
                     : isGutsTheme
                       ? 'border border-purple-300/30 bg-[#1a0930]/88 text-slate-100 shadow-2xl backdrop-blur-md'
                       : isSosTheme
@@ -935,6 +960,28 @@ export const HomePage: React.FC = () => {
                             : 'border border-white/20 bg-white/95 text-slate-900 shadow-2xl dark:bg-slate-900/95 dark:text-slate-100'
                 }`}
               >
+                {isLoveTheme && (
+                  <>
+                    <GirlInLoveWashiTape
+                      variant="gingham"
+                      className="absolute -top-2.5 left-4 z-20 h-4 w-14 -rotate-6"
+                    />
+                    <GirlInLoveWashiTape
+                      variant="sky"
+                      className="absolute -top-2.5 right-4 z-20 h-4 w-14 rotate-6"
+                    />
+                    <GirlInLovePinkBow className="absolute -top-3.5 left-1/2 z-20 h-6 w-9 -translate-x-1/2" />
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute right-3 bottom-2 z-20 flex items-center gap-1 select-none"
+                    >
+                      <span className="love-diary-note rounded-md border border-rose-200 bg-[#fff5f9] px-1.5 py-0.5 text-[10px] font-semibold text-rose-700 shadow-2xs">
+                        the cure
+                      </span>
+                      <span className="text-xs">💗</span>
+                    </div>
+                  </>
+                )}
                 {isGutsTheme && (
                   <GutsPaperclip className="absolute -top-4 right-7 z-20 h-8 w-4 rotate-6" />
                 )}
@@ -1052,6 +1099,12 @@ export const HomePage: React.FC = () => {
           <div className="flex items-center justify-between">
             <h2 className="inline-flex items-center gap-2 text-base font-extrabold text-slate-900 sm:text-lg dark:text-white">
               <span>Góc học nhanh</span>
+              {isLoveTheme && (
+                <span className="inline-flex items-center gap-1">
+                  <GirlInLovePinkBow className="h-5 w-7" />
+                  <GirlInLoveDaisy className="h-4 w-4" />
+                </span>
+              )}
               {isGutsTheme && (
                 <GutsDoodleScribble className="h-4 w-16 text-purple-200/65 sm:w-20" />
               )}
@@ -1067,6 +1120,15 @@ export const HomePage: React.FC = () => {
                 to={`/quiz/${inProgressDraft.quizId}`}
                 className="group relative flex flex-col justify-between rounded-2xl border-2 border-indigo-400/80 bg-gradient-to-br from-indigo-50 via-white to-sky-50 p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md dark:border-indigo-700/80 dark:from-indigo-950/50 dark:via-slate-900 dark:to-slate-900"
               >
+                {isLoveTheme && (
+                  <>
+                    <GirlInLoveWashiTape
+                      variant="gingham"
+                      className="absolute -top-2 left-1/2 h-3.5 w-14 -translate-x-1/2 -rotate-1"
+                    />
+                    <GirlInLovePinkBow className="absolute right-2.5 bottom-2.5 h-5 w-7 opacity-85" />
+                  </>
+                )}
                 {isGutsTheme && (
                   <GutsWashiTape className="absolute -top-2 right-3 h-4 w-12 rotate-6" />
                 )}
@@ -1096,6 +1158,15 @@ export const HomePage: React.FC = () => {
               to="/dashboard"
               className="group relative flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 transition hover:-translate-y-0.5 hover:border-rose-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
             >
+              {isLoveTheme && (
+                <>
+                  <GirlInLoveWashiTape
+                    variant="lavender"
+                    className="absolute -top-2 left-1/2 h-3.5 w-14 -translate-x-1/2 rotate-1"
+                  />
+                  <GirlInLoveDaisy className="absolute right-2.5 bottom-2.5 h-5 w-5 opacity-85" />
+                </>
+              )}
               {isGutsTheme && (
                 <GutsWashiTape
                   variant="checker"
@@ -1120,6 +1191,18 @@ export const HomePage: React.FC = () => {
               to="/courses"
               className="group relative flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 transition hover:-translate-y-0.5 hover:border-amber-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
             >
+              {isLoveTheme && (
+                <>
+                  <GirlInLoveWashiTape
+                    variant="sky"
+                    className="absolute -top-2 left-1/2 h-3.5 w-14 -translate-x-1/2 -rotate-2"
+                  />
+                  <GirlInLoveWashiTape
+                    variant="gingham"
+                    className="absolute right-2.5 bottom-3 h-3 w-10 rotate-12 opacity-85"
+                  />
+                </>
+              )}
               {isGutsTheme && (
                 <GutsSafetyPin className="absolute -bottom-2.5 right-3 h-4 w-10 rotate-12" />
               )}
@@ -1141,6 +1224,15 @@ export const HomePage: React.FC = () => {
               to="/omr"
               className="group relative flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 transition hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
             >
+              {isLoveTheme && (
+                <>
+                  <GirlInLoveWashiTape
+                    variant="gingham"
+                    className="absolute -top-2 left-1/2 h-3.5 w-14 -translate-x-1/2 rotate-2"
+                  />
+                  <GirlInLoveMoonStars className="absolute right-2.5 bottom-2.5 h-5 w-6 opacity-85" />
+                </>
+              )}
               {isGutsTheme && (
                 <GutsSafetyPin className="absolute -top-2 right-3 h-4 w-10 -rotate-12" />
               )}
@@ -1163,6 +1255,15 @@ export const HomePage: React.FC = () => {
                 to="/create"
                 className="group relative flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 transition hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
               >
+                {isLoveTheme && (
+                  <>
+                    <GirlInLoveWashiTape
+                      variant="lavender"
+                      className="absolute -top-2 left-1/2 h-3.5 w-14 -translate-x-1/2 -rotate-1"
+                    />
+                    <GirlInLovePinkBow className="absolute right-2.5 bottom-2.5 h-5 w-7 opacity-85" />
+                  </>
+                )}
                 {isGutsTheme && (
                   <GutsWashiTape className="absolute -top-2 right-3 h-3.5 w-12 rotate-6" />
                 )}
@@ -1233,8 +1334,14 @@ export const HomePage: React.FC = () => {
       <section className="space-y-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 className="text-xl font-extrabold text-slate-900 dark:text-white sm:text-2xl">
-              Học phần Trường Đại học Sư phạm Hà Nội
+            <h2 className="inline-flex flex-wrap items-center gap-2 text-xl font-extrabold text-slate-900 dark:text-white sm:text-2xl">
+              <span>Học phần Trường Đại học Sư phạm Hà Nội</span>
+              {isLoveTheme && (
+                <span className="inline-flex items-center gap-1">
+                  <GirlInLovePinkBow className="h-5 w-8" />
+                  <GirlInLoveDaisy className="h-4 w-4" />
+                </span>
+              )}
             </h2>
             <p className="text-sm text-slate-500 dark:text-slate-400">
               Chọn nhóm môn học chuẩn HNUE hoặc học phần tự chọn / ngành & trường khác để ôn tập
