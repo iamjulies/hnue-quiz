@@ -417,7 +417,7 @@ export const HomePage: React.FC = () => {
 
       <section
         className={`relative rounded-3xl border p-5 shadow-xl sm:p-8 ${
-          isLoveTheme ? 'overflow-visible' : 'overflow-hidden'
+          isLoveTheme ? 'overflow-visible pb-10 sm:pb-12' : 'overflow-hidden'
         } ${
           isLoveTheme
             ? 'border-2 border-[#f3c6d7] bg-gradient-to-br from-[#fff7fa] via-[#fdf0f6] to-[#fcecf3] text-[#3b1d2e] shadow-[0_14px_34px_-14px_rgba(244,114,182,0.28)]'
@@ -463,13 +463,13 @@ export const HomePage: React.FC = () => {
               src={`${import.meta.env.BASE_URL}girl-in-love/cassette-pink.webp`}
               alt=""
               aria-hidden="true"
-              className="pointer-events-none absolute -bottom-4 -left-2 z-20 hidden w-24 -rotate-6 select-none opacity-95 drop-shadow-sm sm:block sm:-bottom-6 sm:-left-5 lg:w-28"
+              className="pointer-events-none absolute -bottom-7 -left-4 z-0 hidden w-20 -rotate-6 select-none opacity-95 drop-shadow-sm md:block md:-bottom-8 md:-left-10 lg:w-24"
             />
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute -bottom-3 left-20 z-20 hidden h-10 w-10 items-center justify-center rounded-full border border-pink-300 bg-gradient-to-br from-pink-200 via-rose-200 to-purple-200 opacity-95 shadow-sm lg:flex"
+              className="pointer-events-none absolute -bottom-6 left-12 z-0 hidden h-8 w-8 items-center justify-center rounded-full border border-pink-300 bg-gradient-to-br from-pink-200 via-rose-200 to-purple-200 opacity-95 shadow-sm lg:flex lg:-bottom-7 lg:left-10"
             >
-              <div className="h-3 w-3 rounded-full border border-pink-300 bg-white" />
+              <div className="h-2.5 w-2.5 rounded-full border border-pink-300 bg-white" />
             </div>
             <span
               aria-hidden="true"
@@ -878,7 +878,7 @@ export const HomePage: React.FC = () => {
               </button>
             </form>
 
-            <div className="flex flex-wrap gap-2.5 pt-0.5">
+            <div className="relative z-10 flex flex-wrap gap-2.5 pt-0.5">
               <Link
                 to="/courses"
                 className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold shadow-xs transition sm:text-sm ${
@@ -1109,7 +1109,7 @@ export const HomePage: React.FC = () => {
 
       {/* Quick Study Corner (logged in) or Feature Highlights (guest) */}
       {user ? (
-        <section className="space-y-3">
+        <section className={`space-y-3 ${isLoveTheme ? 'pt-3 sm:pt-4' : ''}`}>
           <div className="flex items-center justify-between">
             <h2 className="inline-flex items-center gap-2 text-base font-extrabold text-slate-900 sm:text-lg dark:text-white">
               <span>Góc học nhanh</span>
