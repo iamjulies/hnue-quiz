@@ -690,7 +690,71 @@ async function syncSingleQuizR2(env, quizId) {
 
   quiz.course = courseRow ? parseRowFields(courseRow) : null;
   quiz.author = authorRow ?? null;
-  const questions = (qRes.results ?? []).map(parseRowFields);
+  let questions = (qRes.results ?? []).map(parseRowFields);
+
+  // Guard against incomplete D1 questions seed: backfill from Supabase if D1 has 0 or fewer questions
+  if (questions.length === 0 || questions.length < Number(quiz.question_count ?? 0)) {
+    const supaKey = env.SUPABASE_SERVICE_ROLE_KEY || env.SUPABASE_ANON_KEY || DEFAULT_SUPABASE_ANON_KEY;
+    if (supaKey) {
+      const supabaseOrigin = (env.SUPABASE_ORIGIN || DEFAULT_SUPABASE_ORIGIN).replace(/\/+$/, '');
+      const headers = buildSupabaseHeaders(supaKey);
+      try {
+        const res = await fetch(
+          `${supabaseOrigin}/rest/v1/questions?quiz_id=eq.${encodeURIComponent(quizId)}&select=*&order=order_index.asc`,
+          { headers },
+        );
+        if (res.ok) {
+          const supaQuestions = await res.json();
+          if (Array.isArray(supaQuestions) && supaQuestions.length > questions.length) {
+            questions = supaQuestions;
+            const qTypesSummary = {};
+            for (const q of supaQuestions) {
+              const t = q.question_type || 'mcq';
+              qTypesSummary[t] = (qTypesSummary[t] ?? 0) + 1;
+            }
+            await env.DB.prepare(
+              'UPDATE quizzes SET question_count = ?, question_types_summary = ? WHERE id = ?',
+            )
+              .bind(supaQuestions.length, JSON.stringify(qTypesSummary), quizId)
+              .run();
+            for (const q of supaQuestions) {
+              await env.DB.prepare(
+                `INSERT OR REPLACE INTO questions (id, quiz_id, question_type, passage, content, options, correct_index, correct_indices, tf_answers, short_answers, match_items, explanation, difficulty, image_url, order_index, created_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              )
+                .bind(
+                  q.id,
+                  q.quiz_id,
+                  q.question_type || 'mcq',
+                  q.passage || '',
+                  q.content || '',
+                  JSON.stringify(q.options ?? []),
+                  Number(q.correct_index ?? 0),
+                  q.correct_indices ? JSON.stringify(q.correct_indices) : null,
+                  q.tf_answers ? JSON.stringify(q.tf_answers) : null,
+                  q.short_answers ? JSON.stringify(q.short_answers) : null,
+                  q.match_items ? JSON.stringify(q.match_items) : null,
+                  q.explanation || '',
+                  q.difficulty || 'medium',
+                  q.image_url || null,
+                  Number(q.order_index ?? 0),
+                  q.created_at || new Date().toISOString(),
+                )
+                .run();
+            }
+          }
+        }
+      } catch {
+        // Ignore transient Supabase fallback error
+      }
+    }
+  }
+
+  // Never overwrite R2 with empty questions array
+  if (questions.length === 0) {
+    return;
+  }
+
   await putR2Json(env, `quizzes/${quizId}.json`, { quiz, questions });
 }
 

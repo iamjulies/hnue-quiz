@@ -259,7 +259,19 @@ export const CoursesPage: React.FC = () => {
           mergedMap.set(row.id, row);
         }
         for (const row of (myRes.data as RawCoursesQuizRow[] | null) ?? []) {
-          mergedMap.set(row.id, row);
+          const existing = mergedMap.get(row.id);
+          const existingCount = existing
+            ? (existing.attempt_count ?? existing.attempts?.[0]?.count ?? 0)
+            : 0;
+          const myCount = row.attempt_count ?? row.attempts?.[0]?.count ?? 0;
+          const bestCount = Math.max(existingCount, myCount);
+          mergedMap.set(row.id, {
+            ...row,
+            attempt_count: bestCount,
+            attempts: [{ count: bestCount }],
+            rating_avg: existing?.rating_avg ?? row.rating_avg,
+            rating_count: existing?.rating_count ?? row.rating_count,
+          });
         }
         const mergedRows = Array.from(mergedMap.values()).sort((a, b) => {
           if (Boolean(a.is_official) !== Boolean(b.is_official)) {
@@ -289,9 +301,9 @@ export const CoursesPage: React.FC = () => {
             has_mcq: hasMcq,
             has_true_false: hasTf,
             has_short_answer: hasShort,
-            attempt_count: q.attempts?.[0]?.count ?? 0,
-            rating_avg: r?.avg ?? 0,
-            rating_count: r?.count ?? 0,
+            attempt_count: q.attempt_count ?? q.attempts?.[0]?.count ?? 0,
+            rating_avg: r?.avg ?? q.rating_avg ?? 0,
+            rating_count: r?.count ?? q.rating_count ?? 0,
           };
         });
         const fIds = fRes.data

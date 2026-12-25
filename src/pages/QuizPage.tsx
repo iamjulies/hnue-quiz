@@ -488,7 +488,7 @@ export const QuizPage: React.FC = () => {
           .limit(50);
 
       const loadQuestionsPromise =
-        usePublicCache && cdnBundle?.questions
+        usePublicCache && Array.isArray(cdnBundle?.questions) && cdnBundle.questions.length > 0
           ? Promise.resolve(cdnBundle.questions)
           : usePublicCache
             ? fetchWithCache<Question[]>(
