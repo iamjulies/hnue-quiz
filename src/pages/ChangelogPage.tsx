@@ -30,7 +30,7 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
     entries: [
       {
         tag: 'Tính năng mới',
-        text: 'Bổ sung 2 sticker chat mới vào bộ Sticker Ôn Thi HNUE (Hé lô, Super cobra!).',
+        text: 'Bổ sung 5 sticker chat mới vào bộ Sticker Ôn Thi HNUE (Hé lô, Thanh iuu, Lừa đấy :), Super cobra!, Giỏi vậy má!?).',
       },
       {
         tag: 'Nâng cấp',
