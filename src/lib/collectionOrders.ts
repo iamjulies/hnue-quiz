@@ -233,6 +233,15 @@ export async function cancelCollectionOrderByAdmin(orderId: string): Promise<voi
   if (error) throw new Error(error.message);
 }
 
+export async function restoreCancelledCollectionOrder(orderId: string): Promise<void> {
+  const { error } = await supabase
+    .from('collection_orders')
+    .update({ status: 'pending' })
+    .eq('id', orderId)
+    .eq('status', 'cancelled');
+  if (error) throw new Error(error.message);
+}
+
 export async function grantCollectionUnlockByEmail(
   email: string,
   collectionId: string,

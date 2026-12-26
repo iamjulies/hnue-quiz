@@ -9,6 +9,7 @@ import {
   Loader2,
   LockOpen,
   RefreshCw,
+  RotateCcw,
   Search,
   ShieldCheck,
   X,
@@ -22,6 +23,7 @@ import {
   fetchAdminCollectionOrders,
   fetchAdminCollectionUnlocks,
   grantCollectionUnlockByEmail,
+  restoreCancelledCollectionOrder,
   type AdminUnlockRecord,
 } from '../lib/collectionOrders';
 import { formatVnd } from '../lib/donations';
@@ -31,7 +33,7 @@ import type { AdminCollectionOrderRow, QuizCollection } from '../types/database'
 import { CustomSelect } from '../components/CustomSelect';
 import { UserAvatar } from '../components/UserAvatar';
 
-type OrderFilterTab = 'pending' | 'paid' | 'all';
+type OrderFilterTab = 'pending' | 'paid' | 'cancelled' | 'all';
 
 export const AdminOrdersPage: React.FC = () => {
   const { user } = useAuth();
@@ -108,6 +110,7 @@ export const AdminOrdersPage: React.FC = () => {
     let paidRevenue = 0;
     let paidCount = 0;
     let pendingCount = 0;
+    let cancelledCount = 0;
     let buyerConfirmedPending = 0;
     for (const o of orders) {
       if (o.status === 'paid') {
@@ -116,12 +119,15 @@ export const AdminOrdersPage: React.FC = () => {
       } else if (o.status === 'pending') {
         pendingCount += 1;
         if (o.buyer_confirmed_at) buyerConfirmedPending += 1;
+      } else if (o.status === 'cancelled') {
+        cancelledCount += 1;
       }
     }
     return {
       paidRevenue,
       paidCount,
       pendingCount,
+      cancelledCount,
       buyerConfirmedPending,
       totalUnlocks: unlocks.length,
     };
@@ -132,6 +138,7 @@ export const AdminOrdersPage: React.FC = () => {
     return orders.filter((o) => {
       if (tab === 'pending' && o.status !== 'pending') return false;
       if (tab === 'paid' && o.status !== 'paid') return false;
+      if (tab === 'cancelled' && o.status !== 'cancelled') return false;
       if (qNorm) {
         const hay = normalizeVietnamese(
           `${o.order_code} ${o.buyer_name} ${o.buyer_email} ${o.buyer_class} ${o.collection_title}`,
@@ -177,7 +184,13 @@ export const AdminOrdersPage: React.FC = () => {
 
   const handleCancel = async (order: AdminCollectionOrderRow) => {
     if (busyOrderId) return;
-    if (!window.confirm(`Hủy đơn ${order.order_code} của ${order.buyer_name}?`)) return;
+    if (
+      !window.confirm(
+        `Xác nhận hủy đơn ${order.order_code} (${formatVnd(order.amount_vnd)}) của ${order.buyer_name}?`,
+      )
+    ) {
+      return;
+    }
     setBusyOrderId(order.id);
     setStatusBanner(null);
     try {
@@ -191,6 +204,27 @@ export const AdminOrdersPage: React.FC = () => {
       setStatusBanner({
         type: 'err',
         text: err instanceof Error ? err.message : 'Không thể hủy đơn.',
+      });
+    } finally {
+      setBusyOrderId(null);
+    }
+  };
+
+  const handleRestore = async (order: AdminCollectionOrderRow) => {
+    if (busyOrderId) return;
+    setBusyOrderId(order.id);
+    setStatusBanner(null);
+    try {
+      await restoreCancelledCollectionOrder(order.id);
+      setStatusBanner({
+        type: 'ok',
+        text: `Đã khôi phục đơn ${order.order_code} về trạng thái chờ duyệt.`,
+      });
+      await loadData(true);
+    } catch (err) {
+      setStatusBanner({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Không thể khôi phục đơn hàng.',
       });
     } finally {
       setBusyOrderId(null);
@@ -379,6 +413,7 @@ export const AdminOrdersPage: React.FC = () => {
             [
               { id: 'pending', label: `Chờ kích hoạt (${kpis.pendingCount})` },
               { id: 'paid', label: `Đã kích hoạt (${kpis.paidCount})` },
+              { id: 'cancelled', label: `Đã hủy (${kpis.cancelledCount})` },
               { id: 'all', label: `Tất cả (${orders.length})` },
             ] as const
           ).map((item) => (
@@ -433,6 +468,7 @@ export const AdminOrdersPage: React.FC = () => {
             {filteredOrders.map((order) => {
               const isPending = order.status === 'pending';
               const isPaid = order.status === 'paid';
+              const isCancelled = order.status === 'cancelled';
               const isBusy = busyOrderId === order.id;
 
               return (
@@ -536,7 +572,25 @@ export const AdminOrdersPage: React.FC = () => {
                         className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700 transition hover:bg-rose-100 disabled:opacity-60 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300"
                       >
                         <XCircle className="h-3.5 w-3.5" />
-                        Hủy
+                        Hủy đơn
+                      </button>
+                    </div>
+                  )}
+
+                  {isCancelled && (
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => void handleRestore(order)}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-bold text-indigo-700 transition hover:bg-indigo-100 disabled:opacity-60 dark:border-indigo-800/70 dark:bg-indigo-950/50 dark:text-indigo-300 dark:hover:bg-indigo-900/60"
+                      >
+                        {isBusy ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <RotateCcw className="h-3.5 w-3.5" />
+                        )}
+                        ↩️ Khôi phục về chờ duyệt
                       </button>
                     </div>
                   )}
