@@ -7,6 +7,8 @@ import {
   CheckCheck,
   CheckCircle2,
   Flag,
+  LockOpen,
+  Receipt,
   Send,
   ShieldCheck,
   Sparkles,
@@ -57,7 +59,9 @@ function formatRelativeTime(isoString: string): string {
 }
 
 function getNotificationDisplayInfo(item: NotificationItem) {
-  const actorName = item.actor?.full_name?.trim() || 'Một thành viên';
+  const actorName =
+    item.actor?.full_name?.trim() ||
+    (item.type === 'collection_unlocked' ? 'HNUE Quiz' : 'Một thành viên');
   const quizTitle =
     typeof item.metadata?.quiz_title === 'string' && item.metadata.quiz_title.trim()
       ? item.metadata.quiz_title
@@ -77,9 +81,13 @@ function renderNotificationTypeBadge(type: NotificationItem['type']) {
             ? 'bg-amber-500 text-white'
             : type === 'question_reported'
               ? 'bg-rose-500 text-white'
-              : type === 'app_review' || type === 'quiz_rated'
+              : type === 'collection_order_pending'
                 ? 'bg-amber-500 text-white'
-                : 'bg-emerald-500 text-white';
+                : type === 'collection_unlocked'
+                  ? 'bg-emerald-500 text-white'
+                  : type === 'app_review' || type === 'quiz_rated'
+                    ? 'bg-amber-500 text-white'
+                    : 'bg-emerald-500 text-white';
 
   return (
     <span
@@ -97,6 +105,10 @@ function renderNotificationTypeBadge(type: NotificationItem['type']) {
         <ShieldCheck className="h-2.5 w-2.5" />
       ) : type === 'question_reported' ? (
         <Flag className="h-2.5 w-2.5" />
+      ) : type === 'collection_order_pending' ? (
+        <Receipt className="h-2.5 w-2.5" />
+      ) : type === 'collection_unlocked' ? (
+        <LockOpen className="h-2.5 w-2.5" />
       ) : type === 'app_review' || type === 'quiz_rated' ? (
         <Star className="h-2.5 w-2.5 fill-current" />
       ) : (
@@ -174,6 +186,38 @@ function renderNotificationMessage(
         trong{' '}
         <strong className="font-semibold text-indigo-700 dark:text-indigo-300">{quizTitle}</strong>
         {reason ? `: “${reason}”` : ''}
+      </>
+    );
+  }
+
+  if (item.type === 'collection_order_pending') {
+    const orderCode = item.metadata?.order_code || 'MUA-XXXX';
+    const colTitle = item.metadata?.collection_title || 'Tuyển tập bộ đề';
+    const amountVnd = Number(item.metadata?.amount_vnd ?? 0);
+    return (
+      <>
+        <strong className="font-bold text-slate-900 dark:text-white">{actorName}</strong> đã xác
+        nhận chuyển khoản đơn{' '}
+        <strong className="font-mono font-bold text-amber-700 dark:text-amber-300">
+          {orderCode}
+        </strong>
+        {amountVnd > 0 ? ` (${amountVnd.toLocaleString('vi-VN')}đ)` : ''} cho{' '}
+        <strong className="font-semibold text-indigo-700 dark:text-indigo-300">
+          {colTitle}
+        </strong>
+      </>
+    );
+  }
+
+  if (item.type === 'collection_unlocked') {
+    const colTitle = item.metadata?.collection_title || 'Tuyển tập bộ đề';
+    return (
+      <>
+        Tuyển tập{' '}
+        <strong className="font-semibold text-emerald-700 dark:text-emerald-300">
+          {colTitle}
+        </strong>{' '}
+        đã được mở khóa! Bấm để vào làm trọn bộ ngay.
       </>
     );
   }
@@ -536,6 +580,17 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
         navigate(`/quiz/${item.quiz_id || item.metadata?.target_id}`);
         return;
       }
+    }
+
+    if (item.type === 'collection_order_pending') {
+      navigate('/admin/orders');
+      return;
+    }
+
+    if (item.type === 'collection_unlocked') {
+      const colId = item.metadata?.collection_id;
+      navigate(colId ? `/courses?tab=collections&collection=${colId}` : '/courses?tab=collections');
+      return;
     }
 
     if (item.type === 'app_review') {

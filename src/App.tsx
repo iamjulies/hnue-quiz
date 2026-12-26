@@ -169,6 +169,9 @@ const ChangelogPage = lazyPage(routeLoaders.changelog, 'ChangelogPage');
 const AdminMetricsPage = lazy(() =>
   import('./pages/AdminMetricsPage').then((m) => ({ default: m.AdminMetricsPage })),
 );
+const AdminOrdersPage = lazy(() =>
+  import('./pages/AdminOrdersPage').then((m) => ({ default: m.AdminOrdersPage })),
+);
 
 function AdminProtectedRoute({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
@@ -448,6 +451,14 @@ function AppShell() {
                   element={
                     <AdminProtectedRoute>
                       <AdminMetricsPage />
+                    </AdminProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/admin/orders"
+                  element={
+                    <AdminProtectedRoute>
+                      <AdminOrdersPage />
                     </AdminProtectedRoute>
                   }
                 />

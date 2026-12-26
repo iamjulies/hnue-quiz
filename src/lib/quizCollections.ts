@@ -14,7 +14,7 @@ export function getAuthorCollectionsCacheKey(authorId: string): string {
 }
 
 const COLLECTION_SELECT =
-  'id, title, description, course_id, author_id, visibility, is_official, created_at, updated_at, course:courses(id, code, name, category, icon, color), author:profiles(id, full_name, student_class, school, avatar_url)';
+  'id, title, description, course_id, author_id, visibility, is_official, price_vnd, preview_quiz_count, created_at, updated_at, course:courses(id, code, name, category, icon, color), author:profiles(id, full_name, student_class, school, avatar_url)';
 
 const COLLECTION_ITEM_SELECT =
   'collection_id, quiz_id, sort_order, added_at, quiz:quizzes(id, title, description, course_id, author_id, visibility, share_code, time_limit_minutes, difficulty, language, purpose, is_official, is_archived, created_at, updated_at, course:courses(id, code, name, category, icon, color), author:profiles!quizzes_author_id_fkey(id, full_name, student_class, school, avatar_url))';
@@ -45,6 +45,8 @@ function normalizeCollectionRows(
     return {
       ...col,
       description: col.description ?? '',
+      price_vnd: Math.max(0, Number(col.price_vnd ?? 0)),
+      preview_quiz_count: Math.max(0, Number(col.preview_quiz_count ?? 1)),
       items,
     };
   });
@@ -191,6 +193,22 @@ export async function fetchMyQuizzesForCollection(userId: string): Promise<Quiz[
   return (data as unknown as Quiz[]) ?? [];
 }
 
+export function isCollectionQuizLocked(params: {
+  collection: Pick<QuizCollection, 'price_vnd' | 'preview_quiz_count' | 'author_id'>;
+  index: number;
+  isUnlocked: boolean;
+  isAdmin?: boolean;
+  currentUserId?: string | null;
+}): boolean {
+  const { collection, index, isUnlocked, isAdmin = false, currentUserId = null } = params;
+  const priceVnd = Math.max(0, Number(collection.price_vnd ?? 0));
+  if (priceVnd <= 0) return false;
+  if (isAdmin || isUnlocked) return false;
+  if (currentUserId && collection.author_id === currentUserId) return false;
+  const previewCount = Math.max(0, Number(collection.preview_quiz_count ?? 1));
+  return index >= previewCount;
+}
+
 export interface SaveQuizCollectionInput {
   id?: string;
   title: string;
@@ -199,6 +217,8 @@ export interface SaveQuizCollectionInput {
   author_id: string;
   visibility: CollectionVisibility;
   is_official: boolean;
+  price_vnd?: number;
+  preview_quiz_count?: number;
   quizIds: string[];
   canSetOfficial: boolean;
 }
@@ -210,33 +230,47 @@ export async function saveQuizCollection(
   const title = input.title.trim();
   const description = input.description.trim();
   const isOfficial = input.canSetOfficial ? Boolean(input.is_official) : false;
+  const priceVnd = input.canSetOfficial ? Math.max(0, Math.round(Number(input.price_vnd ?? 0))) : 0;
+  const previewQuizCount = input.canSetOfficial
+    ? Math.max(0, Math.round(Number(input.preview_quiz_count ?? 1)))
+    : 1;
 
   let collectionId = input.id;
 
   if (collectionId) {
+    const updatePayload: Record<string, unknown> = {
+      title,
+      description,
+      course_id: input.course_id || null,
+      visibility: input.visibility,
+      is_official: isOfficial,
+    };
+    if (input.canSetOfficial) {
+      updatePayload.price_vnd = priceVnd;
+      updatePayload.preview_quiz_count = previewQuizCount;
+    }
     const { error: updateErr } = await supabase
       .from('quiz_collections')
-      .update({
-        title,
-        description,
-        course_id: input.course_id || null,
-        visibility: input.visibility,
-        is_official: isOfficial,
-      })
+      .update(updatePayload)
       .eq('id', collectionId);
 
     if (updateErr) throw updateErr;
   } else {
+    const insertPayload: Record<string, unknown> = {
+      title,
+      description,
+      course_id: input.course_id || null,
+      author_id: input.author_id,
+      visibility: input.visibility,
+      is_official: isOfficial,
+    };
+    if (input.canSetOfficial) {
+      insertPayload.price_vnd = priceVnd;
+      insertPayload.preview_quiz_count = previewQuizCount;
+    }
     const { data: inserted, error: insertErr } = await supabase
       .from('quiz_collections')
-      .insert({
-        title,
-        description,
-        course_id: input.course_id || null,
-        author_id: input.author_id,
-        visibility: input.visibility,
-        is_official: isOfficial,
-      })
+      .insert(insertPayload)
       .select('id')
       .single();
 
@@ -294,6 +328,8 @@ export async function saveQuizCollection(
     author_id: input.author_id,
     visibility: input.visibility,
     is_official: isOfficial,
+    price_vnd: priceVnd,
+    preview_quiz_count: previewQuizCount,
     created_at: new Date().toISOString(),
     updated_at: new Date().toISOString(),
     items: [],

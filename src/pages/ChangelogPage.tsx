@@ -30,6 +30,10 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
     date: '27/12/2026',
     entries: [
       {
+        tag: 'Tính năng mới',
+        text: 'Hỗ trợ Tuyển tập bộ đề có học thử miễn phí các đề đầu và mở khóa trọn bộ tiện lợi qua VietQR (tích hợp mã đối soát MUA-XXXX, xác nhận thanh toán và thông báo chuông tự động khi mở khóa).',
+      },
+      {
         tag: 'Nâng cấp',
         text: 'Hoàn thiện bộ lọc riêng cho tab Học phần, tìm kiếm & lọc Tuyển tập, Xóa (Admin) bài lý thuyết, Chia sẻ hồ sơ cá nhân, Rich Link Preview trong Direct Ôn Thi, ?tab= cho BXH và thanh chuyển trang cho 5 trang thông tin.',
       },

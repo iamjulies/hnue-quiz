@@ -425,6 +425,25 @@ async function handleD1PostgrestGet(request, env, table, url) {
       filteredBaseCols.length > 0 ? filteredBaseCols : ['id'];
   }
 
+  let lockedQuizIdsCache = null;
+  const getLockedSet = async () => {
+    if (!lockedQuizIdsCache) {
+      lockedQuizIdsCache = await getPaidLockedQuizIdsFromD1(env);
+    }
+    return lockedQuizIdsCache;
+  };
+
+  if (table === 'questions' && parsedRows.length > 0) {
+    const lockedSet = await getLockedSet();
+    if (lockedSet.size > 0) {
+      for (let i = parsedRows.length - 1; i >= 0; i--) {
+        if (lockedSet.has(parsedRows[i].quiz_id)) {
+          parsedRows.splice(i, 1);
+        }
+      }
+    }
+  }
+
   for (const embed of selectSpec.embeds) {
     if (embed.targetTable === 'courses') {
       const courseIds = Array.from(new Set(parsedRows.map((r) => r.course_id).filter(Boolean)));
@@ -483,11 +502,13 @@ async function handleD1PostgrestGet(request, env, table, url) {
           );
         }
       } else if (quizIds.length > 0) {
+        const lockedSet = await getLockedSet();
+        const unlockedQuizIds = quizIds.filter((qid) => !lockedSet.has(qid));
         const qCols = embed.cols.filter((c) => VALID_COL_RE.test(c));
         const selectQCols = qCols.length > 0 ? Array.from(new Set(['quiz_id', ...qCols])).join(',') : '*';
         const qMap = new Map();
-        for (let i = 0; i < quizIds.length; i += 80) {
-          const chunk = quizIds.slice(i, i + 80);
+        for (let i = 0; i < unlockedQuizIds.length; i += 80) {
+          const chunk = unlockedQuizIds.slice(i, i + 80);
           const { results: qRows } = await env.DB.prepare(
             `SELECT ${selectQCols} FROM questions WHERE quiz_id IN (${chunk.map(() => '?').join(',')}) ORDER BY order_index ASC`,
           )
@@ -501,7 +522,7 @@ async function handleD1PostgrestGet(request, env, table, url) {
           }
         }
         for (const r of parsedRows) {
-          r[embed.alias] = qMap.get(r.id) ?? [];
+          r[embed.alias] = lockedSet.has(r.id) ? [] : (qMap.get(r.id) ?? []);
         }
       }
     } else if (embed.targetTable === 'quizzes' && table === 'quiz_collection_items') {
@@ -836,8 +857,45 @@ async function rebuildR2LeaderboardAttempts(env, options = {}) {
   };
 }
 
-async function syncSingleQuizR2(env, quizId) {
+async function getPaidLockedQuizIdsFromD1(env) {
+  const locked = new Set();
+  if (!env.DB) return locked;
+  try {
+    const { results: paidCols } = await env.DB.prepare(
+      "SELECT id, preview_quiz_count FROM quiz_collections WHERE price_vnd > 0 AND visibility = 'public'",
+    ).all();
+    if (!paidCols || paidCols.length === 0) return locked;
+
+    const previewMap = new Map();
+    for (const c of paidCols) {
+      previewMap.set(c.id, Math.max(0, Number(c.preview_quiz_count ?? 1)));
+    }
+    const { results: items } = await env.DB.prepare(
+      'SELECT collection_id, quiz_id FROM quiz_collection_items ORDER BY sort_order ASC, added_at ASC',
+    ).all();
+    const indexByCol = new Map();
+    for (const it of items ?? []) {
+      const previewCount = previewMap.get(it.collection_id);
+      if (previewCount === undefined) continue;
+      const idx = indexByCol.get(it.collection_id) ?? 0;
+      indexByCol.set(it.collection_id, idx + 1);
+      if (idx >= previewCount && it.quiz_id) {
+        locked.add(it.quiz_id);
+      }
+    }
+  } catch {
+    // Column might not exist before D1 ALTER TABLE migration; fail open for free collections
+  }
+  return locked;
+}
+
+async function syncSingleQuizR2(env, quizId, precomputedLockedIds = null) {
   if (!env.DB || !env.R2_CDN) return;
+  const lockedIds = precomputedLockedIds ?? (await getPaidLockedQuizIdsFromD1(env));
+  if (lockedIds.has(quizId)) {
+    await env.R2_CDN.delete(`quizzes/${quizId}.json`);
+    return;
+  }
   const rawQuiz = await env.DB.prepare('SELECT * FROM quizzes WHERE id = ?').bind(quizId).first();
   if (!rawQuiz || rawQuiz.visibility !== 'public') {
     await env.R2_CDN.delete(`quizzes/${quizId}.json`);
@@ -983,7 +1041,7 @@ async function rebuildR2CollectionsCatalog(env) {
   ] = await Promise.all([
     env.DB.prepare("SELECT * FROM quiz_collections WHERE visibility = 'public' ORDER BY is_official DESC, updated_at DESC").all(),
     env.DB.prepare('SELECT * FROM quiz_collection_items ORDER BY sort_order ASC, added_at ASC').all(),
-    env.DB.prepare("SELECT * FROM quizzes WHERE visibility = 'public'").all(),
+    env.DB.prepare('SELECT * FROM quizzes').all(),
     env.DB.prepare('SELECT id, code, name, category, icon, color FROM courses').all(),
     env.DB.prepare('SELECT id, full_name, student_class, school, avatar_url FROM profiles_public').all(),
   ]);
@@ -1124,16 +1182,36 @@ async function upsertRowToD1(env, table, id, supabaseOrigin) {
 
   if (table === 'quizzes') {
     const rows = await fetchSupa(`quizzes?id=eq.${encodeURIComponent(id)}&select=*,attempts(count)`);
-    if (!rows.length || rows[0].visibility !== 'public') {
+    if (!rows.length) {
       await env.DB.prepare('DELETE FROM questions WHERE quiz_id = ?').bind(id).run();
       await env.DB.prepare('DELETE FROM quizzes WHERE id = ?').bind(id).run();
       return { deleted: true };
     }
     const r = rows[0];
+    const inPublicCollection = await env.DB.prepare(
+      `SELECT 1 AS ok
+       FROM quiz_collection_items qci
+       JOIN quiz_collections c ON c.id = qci.collection_id
+       WHERE qci.quiz_id = ? AND c.visibility = 'public'
+       LIMIT 1`,
+    )
+      .bind(id)
+      .first();
+
+    if (r.visibility !== 'public' && !inPublicCollection) {
+      await env.DB.prepare('DELETE FROM questions WHERE quiz_id = ?').bind(id).run();
+      await env.DB.prepare('DELETE FROM quizzes WHERE id = ?').bind(id).run();
+      return { deleted: true };
+    }
+
+    const lockedIds = await getPaidLockedQuizIdsFromD1(env);
+    const isPaidLocked = lockedIds.has(id);
     const attemptCount = Number(r.attempts?.[0]?.count ?? r.attempt_count ?? 0);
-    const qRows = await fetchSupa(
-      `questions?quiz_id=eq.${encodeURIComponent(id)}&select=*&order=order_index.asc`,
-    );
+    const qRows = isPaidLocked
+      ? []
+      : await fetchSupa(
+          `questions?quiz_id=eq.${encodeURIComponent(id)}&select=*&order=order_index.asc`,
+        );
 
     if (r.author_id) {
       const profs = await fetchSupa(
@@ -1212,7 +1290,10 @@ async function upsertRowToD1(env, table, id, supabaseOrigin) {
         )
         .run();
     }
-    return { synced: 'quiz', id, questions: qRows.length };
+    if (isPaidLocked && env.R2_CDN) {
+      await env.R2_CDN.delete(`quizzes/${id}.json`);
+    }
+    return { synced: 'quiz', id, questions: qRows.length, paidLocked: isPaidLocked };
   }
 
   if (table === 'study_notes') {
@@ -1251,11 +1332,13 @@ async function upsertRowToD1(env, table, id, supabaseOrigin) {
     }
     const r = rows[0];
     const items = await fetchSupa(
-      `quiz_collection_items?collection_id=eq.${encodeURIComponent(id)}&select=*&order=sort_order.asc`,
+      `quiz_collection_items?collection_id=eq.${encodeURIComponent(id)}&select=*&order=sort_order.asc,added_at.asc`,
     );
+    const priceVnd = Math.max(0, Number(r.price_vnd ?? 0));
+    const previewCount = Math.max(0, Number(r.preview_quiz_count ?? 1));
     await env.DB.prepare(
-      `INSERT OR REPLACE INTO quiz_collections (id, title, description, course_id, author_id, visibility, is_official, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT OR REPLACE INTO quiz_collections (id, title, description, course_id, author_id, visibility, is_official, price_vnd, preview_quiz_count, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
       .bind(
         r.id,
@@ -1265,6 +1348,8 @@ async function upsertRowToD1(env, table, id, supabaseOrigin) {
         r.author_id,
         r.visibility,
         r.is_official ? 1 : 0,
+        priceVnd,
+        previewCount,
         r.created_at || new Date().toISOString(),
         r.updated_at || new Date().toISOString(),
       )
@@ -1277,6 +1362,16 @@ async function upsertRowToD1(env, table, id, supabaseOrigin) {
       )
         .bind(it.collection_id, it.quiz_id, Number(it.sort_order ?? 0), it.added_at || new Date().toISOString())
         .run();
+    }
+    for (let idx = 0; idx < items.length; idx++) {
+      const it = items[idx];
+      await upsertRowToD1(env, 'quizzes', it.quiz_id, supabaseOrigin);
+      if (priceVnd > 0 && idx >= previewCount) {
+        await env.DB.prepare('DELETE FROM questions WHERE quiz_id = ?').bind(it.quiz_id).run();
+        if (env.R2_CDN) {
+          await env.R2_CDN.delete(`quizzes/${it.quiz_id}.json`);
+        }
+      }
     }
     return { synced: 'quiz_collection', id, items: items.length };
   }
@@ -1485,13 +1580,14 @@ export default {
         const limit = Math.min(30, Math.max(1, Number(url.searchParams.get('limit') || 30) || 30));
 
         if (scope === 'quizzes') {
+          const lockedIds = await getPaidLockedQuizIdsFromD1(env);
           const { results: qzIds } = await env.DB.prepare(
             "SELECT id FROM quizzes WHERE visibility = 'public' ORDER BY created_at DESC LIMIT ? OFFSET ?",
           )
             .bind(limit, offset)
             .all();
           for (const row of qzIds ?? []) {
-            await syncSingleQuizR2(env, row.id);
+            await syncSingleQuizR2(env, row.id, lockedIds);
           }
           const processed = (qzIds ?? []).length;
           return jsonResponse({

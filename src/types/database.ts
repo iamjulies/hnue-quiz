@@ -138,11 +138,44 @@ export interface QuizCollection {
   author_id: string;
   visibility: CollectionVisibility;
   is_official: boolean;
+  price_vnd?: number;
+  preview_quiz_count?: number;
   created_at: string;
   updated_at: string;
   course?: Course | null;
   author?: Profile | null;
   items?: QuizCollectionItem[];
+}
+
+export type CollectionOrderStatus = 'pending' | 'paid' | 'cancelled';
+
+export interface CollectionOrder {
+  id: string;
+  collection_id: string;
+  user_id: string;
+  order_code: string;
+  amount_vnd: number;
+  status: CollectionOrderStatus;
+  buyer_confirmed_at: string | null;
+  activated_by: string | null;
+  activated_at: string | null;
+  created_at: string;
+}
+
+export interface AdminCollectionOrderRow extends CollectionOrder {
+  collection_title: string;
+  collection_price_vnd: number;
+  buyer_name: string;
+  buyer_email: string;
+  buyer_class: string;
+  buyer_avatar_url: string;
+}
+
+export interface CollectionUnlock {
+  collection_id: string;
+  user_id: string;
+  order_id: string | null;
+  unlocked_at: string;
 }
 
 export interface Question {
@@ -257,7 +290,9 @@ export type NotificationType =
   | 'admin_edited'
   | 'question_reported'
   | 'app_review'
-  | 'quiz_rated';
+  | 'quiz_rated'
+  | 'collection_order_pending'
+  | 'collection_unlocked';
 
 export interface NotificationMetadata {
   quiz_title?: string;
@@ -279,6 +314,11 @@ export interface NotificationMetadata {
   rating?: number;
   comment?: string;
   is_update?: boolean;
+  order_id?: string;
+  order_code?: string;
+  amount_vnd?: number;
+  collection_id?: string;
+  collection_title?: string;
 }
 
 export interface NotificationItem {

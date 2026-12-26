@@ -9,6 +9,8 @@ import {
   EyeOff,
   Flag,
   HelpCircle,
+  Lock,
+  LockOpen,
   LogIn,
   PauseCircle,
   Play,
@@ -18,6 +20,9 @@ import {
 import { fetchFromR2Cdn, queryPublicWithFallback, supabase, syncRecordToD1 } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 import { isAdminEmail } from '../lib/admin';
+import { formatVnd } from '../lib/donations';
+import { fetchMyUnlockedCollectionIds } from '../lib/collectionOrders';
+import { fetchPublicCollections, isCollectionQuizLocked } from '../lib/quizCollections';
 import { usePageMeta } from '../lib/pageMeta';
 import {
   getOmrShortAnswerWarnings,
@@ -348,6 +353,11 @@ export const QuizPage: React.FC = () => {
   const [reportingId, setReportingId] = useState<string | null>(null);
   const [reportReason, setReportReason] = useState('');
   const [reportSent, setReportSent] = useState<Record<string, boolean>>({});
+  const [lockedCollectionInfo, setLockedCollectionInfo] = useState<{
+    id: string;
+    title: string;
+    price_vnd: number;
+  } | null>(null);
 
   useEffect(() => {
     if (!quizId) return;
@@ -496,20 +506,34 @@ export const QuizPage: React.FC = () => {
           .order('updated_at', { ascending: false })
           .limit(50);
 
-      const loadQuestionsPromise =
-        usePublicCache && Array.isArray(cdnBundle?.questions) && cdnBundle.questions.length > 0
-          ? Promise.resolve(cdnBundle.questions)
-          : usePublicCache
-            ? fetchWithCache<Question[]>(
-                `quiz:questions:${currentQuizId}:${loadedQuiz.updated_at || 'v0'}`,
-                async () => {
-                  const res = await queryPublicWithFallback(runQuestions);
-                  if (res.error) throw res.error;
-                  return (res.data as Question[]) || [];
-                },
-                { ttlMs: 30 * 60 * 1000, persist: true },
-              )
-            : runQuestions(supabase).then((res) => (res.data as Question[]) || []);
+      const loadQuestionsPromise = (async (): Promise<Question[]> => {
+        let result: Question[] = [];
+        if (usePublicCache && Array.isArray(cdnBundle?.questions) && cdnBundle.questions.length > 0) {
+          result = cdnBundle.questions;
+        } else if (usePublicCache) {
+          result = await fetchWithCache<Question[]>(
+            `quiz:questions:${currentQuizId}:${loadedQuiz.updated_at || 'v0'}`,
+            async () => {
+              const res = await queryPublicWithFallback(runQuestions);
+              if (res.error) throw res.error;
+              return (res.data as Question[]) || [];
+            },
+            { ttlMs: 30 * 60 * 1000, persist: true },
+          );
+        } else {
+          const res = await runQuestions(supabase);
+          result = (res.data as Question[]) || [];
+        }
+        // Authenticated fallback so buyers unlocked via collection_unlocks always receive questions
+        if (result.length === 0 && user) {
+          const authRes = await runQuestions(supabase);
+          if (!authRes.error && Array.isArray(authRes.data) && authRes.data.length > 0) {
+            invalidateCache(`quiz:questions:${currentQuizId}:`);
+            result = authRes.data as Question[];
+          }
+        }
+        return result;
+      })();
 
       const [qs, lbRawRows, ratingsRes, myAttRes] = await Promise.all([
         loadQuestionsPromise,
@@ -538,6 +562,41 @@ export const QuizPage: React.FC = () => {
         );
       }
       setRawQuestions(qs);
+      if (qs.length === 0) {
+        try {
+          const [pubCols, unlocked] = await Promise.all([
+            fetchPublicCollections(),
+            user?.id ? fetchMyUnlockedCollectionIds(user.id) : Promise.resolve(new Set<string>()),
+          ]);
+          const isAdm = isAdminEmail(user?.email);
+          let foundLocked: { id: string; title: string; price_vnd: number } | null = null;
+          for (const col of pubCols) {
+            const idx = (col.items ?? []).findIndex((it) => it.quiz_id === currentQuizId);
+            if (idx >= 0) {
+              const locked = isCollectionQuizLocked({
+                collection: col,
+                index: idx,
+                isUnlocked: unlocked.has(col.id),
+                isAdmin: isAdm,
+                currentUserId: user?.id,
+              });
+              if (locked) {
+                foundLocked = {
+                  id: col.id,
+                  title: col.title,
+                  price_vnd: Math.max(0, Number(col.price_vnd ?? 0)),
+                };
+                break;
+              }
+            }
+          }
+          if (active) setLockedCollectionInfo(foundLocked);
+        } catch {
+          if (active) setLockedCollectionInfo(null);
+        }
+      } else {
+        setLockedCollectionInfo(null);
+      }
       setLeaderboard(pickTopUniqueLeaderboard(lbRawRows, 15, qs.length));
       setRatings((ratingsRes.data as unknown as QuizRating[]) || []);
       const progressRows = user
@@ -1845,6 +1904,44 @@ export const QuizPage: React.FC = () => {
     }
     setDeletingQuiz(false);
   };
+
+  if (phase === 'lobby' && rawQuestions.length === 0 && lockedCollectionInfo) {
+    return (
+      <div className="mx-auto max-w-xl px-4 py-16 text-center">
+        <div className="rounded-3xl border border-amber-200/80 bg-white p-8 shadow-sm dark:border-amber-900/50 dark:bg-slate-900">
+          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
+            <Lock className="h-7 w-7" />
+          </div>
+          <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-3 py-1 text-xs font-extrabold text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
+            Tuyển tập trả phí • {formatVnd(lockedCollectionInfo.price_vnd)}
+          </span>
+          <h1 className="mt-3 text-xl font-extrabold text-slate-900 dark:text-white">
+            {quiz.title}
+          </h1>
+          <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+            Bộ đề này nằm trong phần mở khóa trọn bộ của tuyển tập{' '}
+            <strong>{lockedCollectionInfo.title}</strong>. Bạn có thể học thử các đề miễn phí
+            đầu tiên hoặc mở khóa trọn bộ để truy cập toàn bộ đề thi trong series.
+          </p>
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+            <Link
+              to={`/courses?tab=collections&collection=${lockedCollectionInfo.id}`}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-extrabold text-white shadow-sm transition hover:bg-indigo-700"
+            >
+              <LockOpen className="h-4 w-4" />
+              Mở khóa trọn bộ ({formatVnd(lockedCollectionInfo.price_vnd)})
+            </Link>
+            <Link
+              to="/courses?tab=collections"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              Quay lại Tuyển tập
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (phase === 'lobby') {
     const printSchoolLabel = 'HNUE QUIZ • ÔN THI CỘNG ĐỒNG';
