@@ -1251,6 +1251,50 @@ export default {
       }
 
       try {
+        const scope = (url.searchParams.get('scope') || 'catalog').toLowerCase();
+        const offset = Math.max(0, Number(url.searchParams.get('offset') || 0) || 0);
+        const limit = Math.min(30, Math.max(1, Number(url.searchParams.get('limit') || 30) || 30));
+
+        if (scope === 'quizzes') {
+          const { results: qzIds } = await env.DB.prepare(
+            "SELECT id FROM quizzes WHERE visibility = 'public' ORDER BY created_at DESC LIMIT ? OFFSET ?",
+          )
+            .bind(limit, offset)
+            .all();
+          for (const row of qzIds ?? []) {
+            await syncSingleQuizR2(env, row.id);
+          }
+          const processed = (qzIds ?? []).length;
+          return jsonResponse({
+            ok: true,
+            scope: 'quizzes',
+            offset,
+            limit,
+            processed,
+            nextOffset: processed === limit ? offset + limit : null,
+          });
+        }
+
+        if (scope === 'notes') {
+          const { results: nIds } = await env.DB.prepare(
+            'SELECT id FROM study_notes ORDER BY created_at DESC LIMIT ? OFFSET ?',
+          )
+            .bind(limit, offset)
+            .all();
+          for (const row of nIds ?? []) {
+            await syncSingleNoteR2(env, row.id);
+          }
+          const processed = (nIds ?? []).length;
+          return jsonResponse({
+            ok: true,
+            scope: 'notes',
+            offset,
+            limit,
+            processed,
+            nextOffset: processed === limit ? offset + limit : null,
+          });
+        }
+
         const [coursesCount, quizzesResult, notesCount, collectionsCount, lbResult] = await Promise.all([
           rebuildR2CoursesCatalog(env),
           rebuildR2QuizzesCatalog(env),
@@ -1259,20 +1303,9 @@ export default {
           rebuildR2LeaderboardAttempts(env),
         ]);
 
-        const { results: qzIds } = await env.DB.prepare(
-          "SELECT id FROM quizzes WHERE visibility = 'public'",
-        ).all();
-        for (const row of qzIds ?? []) {
-          await syncSingleQuizR2(env, row.id);
-        }
-
-        const { results: nIds } = await env.DB.prepare('SELECT id FROM study_notes').all();
-        for (const row of nIds ?? []) {
-          await syncSingleNoteR2(env, row.id);
-        }
-
         return jsonResponse({
           ok: true,
+          scope: 'catalog',
           coursesCount,
           quizzesCount: quizzesResult.count,
           statsSynced: quizzesResult.statsSynced,
@@ -1355,7 +1388,10 @@ export default {
       (async () => {
         try {
           await Promise.all([
+            rebuildR2CoursesCatalog(env),
             rebuildR2QuizzesCatalog(env),
+            rebuildR2StudyNotesCatalog(env),
+            rebuildR2CollectionsCatalog(env),
             rebuildR2LeaderboardAttempts(env),
           ]);
           await purgeEdgeCacheForTable('quizzes');
