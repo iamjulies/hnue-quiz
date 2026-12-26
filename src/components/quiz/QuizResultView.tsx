@@ -130,7 +130,7 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
   onToggleBookmarkQuestion,
 }) => {
   const { user, profile } = useAuth();
-  const [reviewFilter, setReviewFilter] = useState<'all' | 'wrong' | 'unanswered'>('all');
+  const [reviewFilter, setReviewFilter] = useState<'all' | 'wrong' | 'unanswered' | 'saved'>('all');
   const [preparingPrint, setPreparingPrint] = useState(false);
   const [printIncludeExplanations, setPrintIncludeExplanations] = useState(true);
   const [printWrongOnly, setPrintWrongOnly] = useState(false);
@@ -202,11 +202,20 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
       .map((q) => q.id),
   );
   const wrongOnes = sessionQuestions.filter((q) => wrongIdSet.has(q.id));
+  const savedCount = sessionQuestions.filter((q) =>
+    Boolean(bookmarkedQuestionIds?.has(q.id)),
+  ).length;
+  useEffect(() => {
+    if (reviewFilter === 'saved' && savedCount === 0) {
+      setReviewFilter('all');
+    }
+  }, [reviewFilter, savedCount]);
   const displayedReviewItems = sessionQuestions
     .map((q, idx) => ({ q, idx }))
     .filter(({ q }) => {
       if (reviewFilter === 'wrong') return wrongIdSet.has(q.id);
       if (reviewFilter === 'unanswered') return unansweredIdSet.has(q.id);
+      if (reviewFilter === 'saved') return Boolean(bookmarkedQuestionIds?.has(q.id));
       return true;
     });
   const isHighScore = scoreOutOf10 >= 8.5;
@@ -327,8 +336,8 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
     });
   };
 
-  const scrollToReview = (filter: boolean | 'all' | 'wrong' | 'unanswered' = false) => {
-    const resolved: 'all' | 'wrong' | 'unanswered' =
+  const scrollToReview = (filter: boolean | 'all' | 'wrong' | 'unanswered' | 'saved' = false) => {
+    const resolved: 'all' | 'wrong' | 'unanswered' | 'saved' =
       filter === true || filter === 'wrong'
         ? wrongOnes.length > 0
           ? 'wrong'
@@ -337,7 +346,11 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
           ? diagnostics.totalUnanswered > 0
             ? 'unanswered'
             : 'all'
-          : 'all';
+          : filter === 'saved'
+            ? savedCount > 0
+              ? 'saved'
+              : 'all'
+            : 'all';
     setReviewFilter(resolved);
     requestAnimationFrame(() => {
       const el = document.getElementById('result-answer-review');
@@ -735,6 +748,23 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
               >
                 <XCircle className="h-3.5 w-3.5 shrink-0" />
                 Chỉ xem câu sai / chưa đúng ({wrongOnes.length})
+              </button>
+            )}
+            {savedCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setReviewFilter((v) => (v === 'saved' ? 'all' : 'saved'))}
+                aria-pressed={reviewFilter === 'saved'}
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                  reviewFilter === 'saved'
+                    ? 'border-indigo-500 bg-indigo-600 text-white shadow-xs'
+                    : 'border-indigo-200 bg-indigo-50/70 text-indigo-700 hover:bg-indigo-100 dark:border-indigo-900/60 dark:bg-indigo-950/30 dark:text-indigo-300'
+                }`}
+              >
+                <Bookmark
+                  className={`h-3.5 w-3.5 shrink-0 ${reviewFilter === 'saved' ? 'fill-current' : ''}`}
+                />
+                Chỉ xem câu đã lưu ({savedCount})
               </button>
             )}
           </div>
