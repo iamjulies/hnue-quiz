@@ -29,6 +29,10 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
     date: '26/12/2026',
     entries: [
       {
+        tag: 'Nâng cấp',
+        text: 'Gộp Kho đề & Lý thuyết thành trang Học phần 2 tab (Bộ đề thi / Tóm tắt Lý thuyết), thêm tính năng Ghim học phần của tôi trên Trang chủ & Học phần, và đưa mục Cá nhân lên Navbar.',
+      },
+      {
         tag: 'Tính năng mới',
         text: 'Thêm tính năng In kết quả làm bài / Xuất PDF chi tiết ở cả màn hình sau khi nộp bài và modal xem lại lịch sử (hỗ trợ đầy đủ 5 dạng câu hỏi, công thức KaTeX/mhchem và tùy chọn kèm/ẩn giải thích chi tiết).',
       },

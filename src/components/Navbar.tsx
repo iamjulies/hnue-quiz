@@ -22,6 +22,7 @@ import {
   Sparkles,
   Sun,
   Trophy,
+  User,
   Volume2,
   VolumeX,
   Waves,
@@ -112,11 +113,11 @@ export const Navbar: React.FC = () => {
 
   const navItems = [
     { to: '/homepage', label: 'Trang chủ', icon: FlaskConical },
-    { to: '/courses', label: 'Kho đề', icon: BookOpen },
-    { to: '/notes', label: 'Lý thuyết', icon: Sparkles },
+    { to: '/courses', label: 'Học phần', icon: BookOpen },
     { to: '/create', label: 'Soạn đề', icon: PlusCircle },
     { to: '/omr', label: 'Chấm OMR', icon: ScanLine },
     { to: '/leaderboard', label: 'Xếp hạng', icon: Trophy },
+    { to: '/user/profile', label: 'Cá nhân', icon: User },
   ];
 
   const displayName = profile?.full_name?.trim() || user?.email?.split('@')[0] || 'Thành viên';

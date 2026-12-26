@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -8,8 +8,10 @@ import {
   Building2,
   ChevronDown,
   Dices,
+  FileText,
   Filter,
   Loader2,
+  Pin,
   Plus,
   ScanLine,
   Search,
@@ -18,6 +20,7 @@ import {
 } from 'lucide-react';
 import { fetchFromR2Cdn, queryPublicWithFallback, supabase, syncRecordToD1 } from '../lib/supabase';
 import { DEFAULT_ADMIN_EDIT_NOTE, isAdminEmail, sendAdminEditNotification } from '../lib/admin';
+import { usePinnedCourses } from '../lib/pinnedCourses';
 import { CustomSelect } from '../components/CustomSelect';
 import { QuizCollectionsSection } from '../components/QuizCollectionsSection';
 import { SearchableCombobox } from '../components/SearchableCombobox';
@@ -61,6 +64,10 @@ import type { Course, Difficulty, QuestionType, Quiz, QuizLanguage, QuizPurpose 
 import { CourseCard } from '../components/CourseCard';
 import { GuestNoticeBanner } from '../components/GuestNoticeBanner';
 import { QuizCard, QuizCardSkeleton, type QuizCardItem } from '../components/QuizCard';
+
+const EmbeddedNotesPage = React.lazy(() =>
+  import('./NotesPage').then((m) => ({ default: m.NotesPage })),
+);
 import {
   normalizeQuizDifficulty,
   QUIZ_DIFFICULTY_OPTIONS,
@@ -113,6 +120,17 @@ export const CoursesPage: React.FC = () => {
     () => initialCountsCache?.data ?? {},
   );
   const [showCourseDirectory, setShowCourseDirectory] = useState(false);
+  const { pinnedIds, isPinned, togglePin } = usePinnedCourses(user?.id);
+  const activeContentTab: 'quizzes' | 'notes' =
+    searchParams.get('tab') === 'notes' ? 'notes' : 'quizzes';
+  const setActiveContentTab = (nextTab: 'quizzes' | 'notes') => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (nextTab === 'notes') next.set('tab', 'notes');
+      else next.delete('tab');
+      return next;
+    });
+  };
   const [isRollingRandom, setIsRollingRandom] = useState(false);
   const [randomPickedTitle, setRandomPickedTitle] = useState<string | null>(null);
   const [quizzes, setQuizzes] = useState<CourseQuizItem[]>(() => initialQuizzesCache?.data.quizzes ?? []);
@@ -821,6 +839,19 @@ export const CoursesPage: React.FC = () => {
   const selectedCourseCounts = selectedCourse
     ? getCourseMaterialCount(materialCounts, selectedCourse.id)
     : null;
+  const pinnedCourses = useMemo(
+    () =>
+      pinnedIds
+        .map((id) => allCourses.find((c) => c.id === id))
+        .filter((c): c is Course => Boolean(c)),
+    [pinnedIds, allCourses],
+  );
+  const tabNotesCount = useMemo(() => {
+    if (selectedCourseId !== 'all') {
+      return getCourseMaterialCount(materialCounts, selectedCourseId).notesCount;
+    }
+    return Object.values(materialCounts).reduce((sum, item) => sum + item.notesCount, 0);
+  }, [materialCounts, selectedCourseId]);
 
   return (
     <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6">
@@ -830,7 +861,7 @@ export const CoursesPage: React.FC = () => {
             <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">
               {selectedCourse
                 ? `${selectedCourse.code} — ${selectedCourse.name}`
-                : 'Kho Đề Thi & Học Phần'}
+                : 'Học Phần & Kho Tài Liệu'}
             </h1>
             {selectedCourseCounts ? (
               <span
@@ -859,6 +890,20 @@ export const CoursesPage: React.FC = () => {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {selectedCourse && (
+            <button
+              type="button"
+              onClick={() => togglePin(selectedCourse.id)}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition ${
+                isPinned(selectedCourse.id)
+                  ? 'border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-100 dark:border-amber-700/70 dark:bg-amber-950/60 dark:text-amber-300'
+                  : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800'
+              }`}
+            >
+              <Pin className={`h-4 w-4 ${isPinned(selectedCourse.id) ? 'fill-current' : ''}`} />
+              {isPinned(selectedCourse.id) ? 'Đã ghim học phần' : 'Ghim học phần'}
+            </button>
+          )}
           {user && (
             <button
               type="button"
@@ -884,6 +929,78 @@ export const CoursesPage: React.FC = () => {
       </div>
 
       {!user && <GuestNoticeBanner />}
+
+      {/* Học phần đã ghim của tôi */}
+      {pinnedCourses.length > 0 && (
+        <section className="rounded-2xl border border-amber-200/80 bg-amber-50/50 p-3.5 dark:border-amber-900/50 dark:bg-amber-950/20">
+          <div className="mb-2.5 flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-extrabold tracking-wide text-amber-800 uppercase dark:text-amber-300">
+              <Pin className="h-3.5 w-3.5 fill-current" />
+              Học phần đã ghim của tôi ({pinnedCourses.length})
+            </span>
+            {selectedCourseId !== 'all' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedCourseId('all');
+                  navigate('/courses');
+                }}
+                className="text-[11px] font-bold text-indigo-600 hover:underline dark:text-indigo-400"
+              >
+                Xem tất cả môn
+              </button>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {pinnedCourses.map((c) => {
+              const cCounts = getCourseMaterialCount(materialCounts, c.id);
+              const isSelected = selectedCourseId === c.id;
+              return (
+                <div
+                  key={c.id}
+                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs transition ${
+                    isSelected
+                      ? 'border-indigo-500 bg-indigo-600 text-white shadow-xs'
+                      : 'border-amber-200 bg-white text-slate-800 hover:border-indigo-300 hover:bg-indigo-50/60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100'
+                  }`}
+                >
+                  <Link
+                    to={
+                      activeContentTab === 'notes'
+                        ? `/courses/${c.id}?tab=notes`
+                        : `/courses/${c.id}`
+                    }
+                    className="inline-flex items-center gap-1.5 font-bold"
+                  >
+                    <span className="font-extrabold">{c.code}</span>
+                    <span className="max-w-[180px] truncate font-semibold">{c.name}</span>
+                    <span
+                      className={`text-[10px] ${
+                        isSelected ? 'text-indigo-100' : 'text-slate-400 dark:text-slate-500'
+                      }`}
+                    >
+                      ({cCounts.quizzesCount}đ • {cCounts.notesCount}lt)
+                    </span>
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => togglePin(c.id)}
+                    title="Bỏ ghim"
+                    aria-label={`Bỏ ghim ${c.name}`}
+                    className={`ml-0.5 rounded-md p-0.5 transition ${
+                      isSelected
+                        ? 'text-indigo-100 hover:bg-indigo-500 hover:text-white'
+                        : 'text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/60'
+                    }`}
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {showAddCourse && user && (
         <form
@@ -1417,8 +1534,54 @@ export const CoursesPage: React.FC = () => {
         )}
       </div>
 
-      {/* Tuyển tập / Thư mục bộ đề */}
-      <QuizCollectionsSection
+      {/* 2-Tab Switcher: Bộ đề thi & Tóm tắt Lý thuyết */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3 dark:border-slate-800">
+        <div className="inline-flex rounded-2xl border border-slate-200 bg-white p-1 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
+          <button
+            type="button"
+            onClick={() => setActiveContentTab('quizzes')}
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-extrabold transition sm:text-sm ${
+              activeContentTab === 'quizzes'
+                ? 'bg-indigo-600 text-white shadow-xs'
+                : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+            }`}
+          >
+            <BookOpen className="h-4 w-4" />
+            Bộ đề thi ({filteredQuizzes.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveContentTab('notes')}
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-extrabold transition sm:text-sm ${
+              activeContentTab === 'notes'
+                ? 'bg-emerald-600 text-white shadow-xs'
+                : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+            }`}
+          >
+            <FileText className="h-4 w-4" />
+            Tóm tắt Lý thuyết ({tabNotesCount})
+          </button>
+        </div>
+      </div>
+
+      {activeContentTab === 'notes' ? (
+        <Suspense
+          fallback={
+            <div className="flex min-h-[240px] items-center justify-center rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+              <Loader2 className="h-6 w-6 animate-spin text-emerald-600" />
+            </div>
+          }
+        >
+          <EmbeddedNotesPage
+            embedded
+            externalCourseId={selectedCourseId}
+            externalSearchQuery={query}
+          />
+        </Suspense>
+      ) : (
+        <>
+          {/* Tuyển tập / Thư mục bộ đề */}
+          <QuizCollectionsSection
         courses={allCourses}
         selectedCourseId={selectedCourseId !== 'all' ? selectedCourseId : null}
         bestScoreByQuiz={Object.fromEntries(
@@ -1529,6 +1692,8 @@ export const CoursesPage: React.FC = () => {
           ))}
         </div>
       )}
+        </>
+      )}
 
       {/* Collapsible Course Directory below the quiz grid */}
       {selectedCourseId === 'all' && filteredCourseCards.length > 0 && (
@@ -1558,6 +1723,8 @@ export const CoursesPage: React.FC = () => {
                   course={course}
                   counts={getCourseMaterialCount(materialCounts, course.id)}
                   actionLabel="Xem kho đề"
+                  isPinned={isPinned(course.id)}
+                  onTogglePin={(c) => togglePin(c.id)}
                   canManage={
                     isAdmin ||
                     (!course.is_official && Boolean(user?.id) && course.created_by === user?.id)

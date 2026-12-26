@@ -169,12 +169,22 @@ function extractTocHeadings(markdown: string): TocHeadingItem[] {
   return items;
 }
 
-export const NotesPage: React.FC = () => {
+export interface NotesPageProps {
+  embedded?: boolean;
+  externalCourseId?: string;
+  externalSearchQuery?: string;
+}
+
+export const NotesPage: React.FC<NotesPageProps> = ({
+  embedded = false,
+  externalCourseId,
+  externalSearchQuery,
+}) => {
   const { user } = useAuth();
   const navigate = useNavigate();
   const { noteId: paramNoteId } = useParams<{ noteId?: string }>();
   const [searchParams] = useSearchParams();
-  const targetNoteId = paramNoteId || searchParams.get('note');
+  const targetNoteId = embedded ? null : paramNoteId || searchParams.get('note');
 
   const initialCoursesCache = getCached<Course[]>(COURSES_CACHE_KEY, 60 * 1000, {
     persist: true,
@@ -185,9 +195,13 @@ export const NotesPage: React.FC = () => {
 
   const [allCourses, setAllCourses] = useState<Course[]>(() => initialCoursesCache?.data ?? []);
   const [notes, setNotes] = useState<StudyNote[]>(() => initialNotesCache?.data ?? []);
-  const [selectedCourseId, setSelectedCourseId] = useState<string>('all');
+  const [selectedCourseId, setSelectedCourseId] = useState<string>(
+    embedded && externalCourseId ? externalCourseId : 'all',
+  );
   const [languageFilter, setLanguageFilter] = useState<'all' | QuizLanguage>('all');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState(
+    embedded && externalSearchQuery !== undefined ? externalSearchQuery : '',
+  );
   const [preparingPrint, setPreparingPrint] = useState(false);
   const [loadingNoteContent, setLoadingNoteContent] = useState(false);
   const noteContentCacheRef = useRef<Map<string, string>>(new Map());
@@ -199,8 +213,8 @@ export const NotesPage: React.FC = () => {
   });
   const [mobileListOpen, setMobileListOpen] = useState<boolean>(() => !targetNoteId);
   usePageMeta(
-    activeNote ? `${activeNote.title} | Lý thuyết - HNUE Quiz` : undefined,
-    activeNote
+    !embedded && activeNote ? `${activeNote.title} | Lý thuyết - HNUE Quiz` : undefined,
+    !embedded && activeNote
       ? cleanTocLabel(activeNote.content.replace(/[#>*`]/g, ' ').replace(/\s+/g, ' ').trim()).slice(
           0,
           155,
@@ -467,6 +481,16 @@ export const NotesPage: React.FC = () => {
   const selectedCourse = courses.find((c) => c.id === courseId);
   const selectedCourseName = selectedCourse?.name || 'Học phần đại học';
 
+  useEffect(() => {
+    if (!embedded || externalCourseId === undefined) return;
+    setSelectedCourseId(externalCourseId);
+  }, [embedded, externalCourseId]);
+
+  useEffect(() => {
+    if (!embedded || externalSearchQuery === undefined) return;
+    setSearchQuery(externalSearchQuery);
+  }, [embedded, externalSearchQuery]);
+
   const filteredNotes = useMemo(() => {
     const qNorm = normalizeVietnamese(searchQuery);
     return notes.filter((n) => {
@@ -478,6 +502,17 @@ export const NotesPage: React.FC = () => {
       ).includes(qNorm);
     });
   }, [notes, selectedCourseId, languageFilter, searchQuery]);
+
+  useEffect(() => {
+    if (!embedded) return;
+    if (filteredNotes.length === 0) {
+      setActiveNote(null);
+      return;
+    }
+    if (!activeNote || !filteredNotes.some((n) => n.id === activeNote.id)) {
+      setActiveNote(filteredNotes[0]);
+    }
+  }, [embedded, filteredNotes, activeNote]);
 
   const tocItems = useMemo(
     () => (activeNote?.content ? extractTocHeadings(activeNote.content) : []),
@@ -1398,29 +1433,22 @@ export const NotesPage: React.FC = () => {
 
   return (
     <>
-    <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 print:hidden sm:px-6">
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="font-editorial flex items-center gap-2 text-2xl font-bold text-slate-900 sm:text-3xl dark:text-white">
-            <Sparkles className="h-6 w-6 shrink-0 text-indigo-500" />
-            Kho Tóm Tắt Lý Thuyết & Công Thức Trọng Tâm
-          </h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Up slide/giáo trình để AI tổng hợp lý thuyết chuẩn học phần, ôn nhanh trước khi vào thi thử
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          {user && (
-            <div className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-800 dark:bg-slate-900">
+    <div
+      className={
+        embedded
+          ? 'space-y-4 print:hidden'
+          : 'mx-auto max-w-7xl space-y-6 px-4 py-8 print:hidden sm:px-6'
+      }
+    >
+      {embedded ? (
+        user && (
+          <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-900">
+            <div className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
               <KeyRound
                 className={`h-4 w-4 ${personalKeyPresent ? 'text-emerald-500' : 'text-indigo-500'}`}
               />
               <span>{personalKeyPresent ? 'Đang dùng Key cá nhân' : 'Đang dùng AI chung'}</span>
             </div>
-          )}
-
-          {user && (
             <button
               type="button"
               onClick={handleToggleNewComposer}
@@ -1429,12 +1457,48 @@ export const NotesPage: React.FC = () => {
               {composing ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
               {composing ? 'Đóng trình soạn' : 'Chia sẻ / AI tóm tắt mới'}
             </button>
-          )}
-        </div>
-      </div>
+          </div>
+        )
+      ) : (
+        <>
+          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+            <div>
+              <h1 className="font-editorial flex items-center gap-2 text-2xl font-bold text-slate-900 sm:text-3xl dark:text-white">
+                <Sparkles className="h-6 w-6 shrink-0 text-indigo-500" />
+                Kho Tóm Tắt Lý Thuyết & Công Thức Trọng Tâm
+              </h1>
+              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                Up slide/giáo trình để AI tổng hợp lý thuyết chuẩn học phần, ôn nhanh trước khi vào thi thử
+              </p>
+            </div>
 
-      {!user && (
-        <GuestNoticeBanner message="Bạn đang đọc tài liệu tóm tắt lý thuyết công khai ở chế độ Khách." />
+            <div className="flex flex-wrap items-center gap-2.5">
+              {user && (
+                <div className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-800 dark:bg-slate-900">
+                  <KeyRound
+                    className={`h-4 w-4 ${personalKeyPresent ? 'text-emerald-500' : 'text-indigo-500'}`}
+                  />
+                  <span>{personalKeyPresent ? 'Đang dùng Key cá nhân' : 'Đang dùng AI chung'}</span>
+                </div>
+              )}
+
+              {user && (
+                <button
+                  type="button"
+                  onClick={handleToggleNewComposer}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700"
+                >
+                  {composing ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+                  {composing ? 'Đóng trình soạn' : 'Chia sẻ / AI tóm tắt mới'}
+                </button>
+              )}
+            </div>
+          </div>
+
+          {!user && (
+            <GuestNoticeBanner message="Bạn đang đọc tài liệu tóm tắt lý thuyết công khai ở chế độ Khách." />
+          )}
+        </>
       )}
 
       {composing && user && (

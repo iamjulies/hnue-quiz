@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Pencil, Trash2 } from 'lucide-react';
+import { ArrowRight, Pencil, Pin, Trash2 } from 'lucide-react';
 import { getCourseColor } from '../lib/courseColors';
 import { formatShortSchoolName, type CourseMaterialCount } from '../lib/courses';
 import type { Course } from '../types/database';
@@ -11,6 +11,8 @@ interface CourseCardProps {
   counts: CourseMaterialCount;
   actionLabel?: string;
   canManage?: boolean;
+  isPinned?: boolean;
+  onTogglePin?: (course: Course) => void;
   onEdit?: (course: Course) => void;
   onDelete?: (course: Course) => void;
 }
@@ -20,6 +22,8 @@ export const CourseCard: React.FC<CourseCardProps> = ({
   counts,
   actionLabel = 'Vào ôn tập',
   canManage = false,
+  isPinned = false,
+  onTogglePin,
   onEdit,
   onDelete,
 }) => {
@@ -41,6 +45,25 @@ export const CourseCard: React.FC<CourseCardProps> = ({
             <span className="truncate text-[11px] font-medium text-slate-400">
               {course.category}
             </span>
+            {onTogglePin && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onTogglePin(course);
+                }}
+                title={isPinned ? 'Bỏ ghim học phần' : 'Ghim học phần'}
+                aria-label={isPinned ? 'Bỏ ghim học phần' : 'Ghim học phần'}
+                className={`rounded-lg border p-1 transition ${
+                  isPinned
+                    ? 'border-amber-300 bg-amber-50 text-amber-600 hover:bg-amber-100 dark:border-amber-700/70 dark:bg-amber-950/60 dark:text-amber-400'
+                    : 'border-slate-200 text-slate-400 hover:bg-slate-100 hover:text-amber-600 dark:border-slate-700 dark:text-slate-500 dark:hover:bg-slate-800'
+                }`}
+              >
+                <Pin className={`h-3.5 w-3.5 ${isPinned ? 'fill-current' : ''}`} />
+              </button>
+            )}
             {canManage && (onEdit || onDelete) && (
               <div className="flex shrink-0 items-center gap-1">
                 {onEdit && (

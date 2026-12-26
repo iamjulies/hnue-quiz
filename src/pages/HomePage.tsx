@@ -11,6 +11,7 @@ import {
   Keyboard,
   Leaf,
   Moon,
+  Pin,
   PlayCircle,
   Printer,
   RotateCcw,
@@ -24,9 +25,11 @@ import {
   Users,
   Wand2,
   Waves,
+  X,
 } from 'lucide-react';
 import { fetchFromR2Cdn, queryPublicWithFallback } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
+import { usePinnedCourses } from '../lib/pinnedCourses';
 import { useTheme } from '../lib/theme';
 import { getCached, loadSWR } from '../lib/cache';
 import { applyQuizHypeState, canQuizBeHyped, toggleQuizAuthorHype } from '../lib/quizHype';
@@ -90,6 +93,7 @@ const HOME_QUIZZES_CACHE_KEY = 'quizzes:home:v3';
 
 export const HomePage: React.FC = () => {
   const { user, profile } = useAuth();
+  const { pinnedIds, isPinned, togglePin } = usePinnedCourses(user?.id);
   const [appReviewsOpen, setAppReviewsOpen] = useState(false);
   const { theme } = useTheme();
   const isLoveTheme = theme === 'girl_in_love';
@@ -1318,6 +1322,60 @@ export const HomePage: React.FC = () => {
       <ExamTrapFlashcardsSection />
       <CommunityReviewsStrip onOpenReviewsModal={() => setAppReviewsOpen(true)} />
 
+      {/* Pinned Courses Shortcut Strip */}
+      {(() => {
+        const pinnedCourses = pinnedIds
+          .map((id) => courses.find((c) => c.id === id))
+          .filter((c): c is Course => Boolean(c));
+        if (pinnedCourses.length === 0) return null;
+        return (
+          <section className="rounded-2xl border border-amber-200/80 bg-amber-50/50 p-4 dark:border-amber-900/50 dark:bg-amber-950/20">
+            <div className="mb-2.5 flex items-center justify-between gap-2">
+              <h2 className="inline-flex items-center gap-1.5 text-xs font-extrabold tracking-wide text-amber-800 uppercase sm:text-sm dark:text-amber-300">
+                <Pin className="h-3.5 w-3.5 fill-current" />
+                Học phần đã ghim của tôi ({pinnedCourses.length})
+              </h2>
+              <Link
+                to="/courses"
+                className="text-xs font-bold text-indigo-600 hover:underline dark:text-indigo-400"
+              >
+                Quản lý ghim →
+              </Link>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {pinnedCourses.map((c) => {
+                const cCounts = getCourseMaterialCount(materialCounts, c.id);
+                return (
+                  <div
+                    key={c.id}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-white px-3 py-1.5 text-xs text-slate-800 transition hover:border-indigo-300 hover:bg-indigo-50/60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  >
+                    <Link to={`/courses/${c.id}`} className="inline-flex items-center gap-1.5 font-bold">
+                      <span className="font-extrabold text-indigo-600 dark:text-indigo-400">
+                        {c.code}
+                      </span>
+                      <span className="max-w-[180px] truncate font-semibold">{c.name}</span>
+                      <span className="text-[10px] text-slate-400 dark:text-slate-500">
+                        ({cCounts.quizzesCount}đ • {cCounts.notesCount}lt)
+                      </span>
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => togglePin(c.id)}
+                      title="Bỏ ghim"
+                      aria-label={`Bỏ ghim ${c.name}`}
+                      className="ml-0.5 rounded-md p-0.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/60"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        );
+      })()}
+
       {/* HNUE Chemistry Courses Grid */}
       <section className="space-y-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
@@ -1408,6 +1466,8 @@ export const HomePage: React.FC = () => {
                     key={course.id}
                     course={course}
                     counts={getCourseMaterialCount(materialCounts, course.id)}
+                    isPinned={isPinned(course.id)}
+                    onTogglePin={(c) => togglePin(c.id)}
                   />
                 ))}
               </div>
