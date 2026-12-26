@@ -28,7 +28,14 @@ import { fetchFromR2Cdn, supabase } from '../lib/supabase';
 import type { Quiz } from '../types/database';
 
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
-const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+const ONE_HOUR_MS = 60 * 60 * 1000;
+const ONE_DAY_MS = 24 * ONE_HOUR_MS;
+
+function formatCompactAxis(n: number): string {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(1).replace(/\.0$/, '')}k`;
+  return String(Math.round(n));
+}
 
 interface AdminProfileRow {
   id: string;
@@ -89,9 +96,9 @@ export const AdminMetricsPage: React.FC = () => {
   const [donations, setDonations] = useState<AdminDonationRow[]>([]);
   const [reports, setReports] = useState<AdminReportRow[]>([]);
 
-  const [hourlyScope, setHourlyScope] = useState<'today' | 'week' | 'all'>('week');
+  const [hourlyScope, setHourlyScope] = useState<'24h' | 'week' | 'all'>('24h');
   const [hourlyMetric, setHourlyMetric] = useState<'xp' | 'attempts' | 'users'>('xp');
-  const [hoveredHour, setHoveredHour] = useState<number | null>(null);
+  const [hoveredHourIdx, setHoveredHourIdx] = useState<number | null>(null);
 
   const [growthDays, setGrowthDays] = useState<14 | 30>(14);
   const [growthMetric, setGrowthMetric] = useState<'users' | 'attempts' | 'xp'>('attempts');
@@ -199,12 +206,34 @@ export const AdminMetricsPage: React.FC = () => {
     let studyCount = 0;
     let scoreSum = 0;
 
-    const hourlyBuckets = Array.from({ length: 24 }, (_, hour) => ({
-      hour,
-      xp: 0,
-      attempts: 0,
-      users: new Set<string>(),
-    }));
+    const currentHourStartVnMs =
+      Math.floor((nowMs + VN_OFFSET_MS) / ONE_HOUR_MS) * ONE_HOUR_MS;
+    const rolling24hStartMs = currentHourStartVnMs - 23 * ONE_HOUR_MS - VN_OFFSET_MS;
+
+    const hourlyBuckets = Array.from({ length: 24 }, (_, idx) => {
+      if (hourlyScope === '24h') {
+        const slotUtcMs = rolling24hStartMs + idx * ONE_HOUR_MS;
+        const h = getVnHour(slotUtcMs);
+        return {
+          idx,
+          hour: h,
+          nextHour: (h + 1) % 24,
+          dateLabel: getVnShortLabel(slotUtcMs),
+          xp: 0,
+          attempts: 0,
+          users: new Set<string>(),
+        };
+      }
+      return {
+        idx,
+        hour: idx,
+        nextHour: (idx + 1) % 24,
+        dateLabel: '',
+        xp: 0,
+        attempts: 0,
+        users: new Set<string>(),
+      };
+    });
 
     const courseWeeklyMap = new Map<
       string,
@@ -260,12 +289,14 @@ export const AdminMetricsPage: React.FC = () => {
         dayBucket.xp += xp;
       }
 
-      const inHourlyScope =
-        hourlyScope === 'all' ||
-        (hourlyScope === 'today' && dateKey === todayKey) ||
-        (hourlyScope === 'week' && ts >= weekStartMs);
-
-      if (inHourlyScope) {
+      if (hourlyScope === '24h') {
+        if (ts >= rolling24hStartMs && ts <= nowMs) {
+          const slotIdx = Math.min(23, Math.max(0, Math.floor((ts - rolling24hStartMs) / ONE_HOUR_MS)));
+          hourlyBuckets[slotIdx].xp += xp;
+          hourlyBuckets[slotIdx].attempts += 1;
+          if (a.user_id) hourlyBuckets[slotIdx].users.add(a.user_id);
+        }
+      } else if (hourlyScope === 'all' || (hourlyScope === 'week' && ts >= weekStartMs)) {
         const h = getVnHour(ts);
         hourlyBuckets[h].xp += xp;
         hourlyBuckets[h].attempts += 1;
@@ -306,7 +337,10 @@ export const AdminMetricsPage: React.FC = () => {
     }
 
     const hourly = hourlyBuckets.map((b) => ({
+      idx: b.idx,
       hour: b.hour,
+      nextHour: b.nextHour,
+      dateLabel: b.dateLabel,
       xp: b.xp,
       attempts: b.attempts,
       users: b.users.size,
@@ -319,6 +353,15 @@ export const AdminMetricsPage: React.FC = () => {
 
     const dailyAll = Array.from(dailyMap.values());
     const dailySeries = dailyAll.slice(dailyAll.length - growthDays);
+    const growthTotals = dailySeries.reduce(
+      (acc, d) => {
+        acc.newUsers += d.newUsers;
+        acc.attempts += d.attempts;
+        acc.xp += d.xp;
+        return acc;
+      },
+      { newUsers: 0, attempts: 0, xp: 0 },
+    );
 
     const topCoursesWeek = Array.from(courseWeeklyMap.values())
       .sort((a, b) => b.attempts - a.attempts || b.xp - a.xp)
@@ -353,6 +396,7 @@ export const AdminMetricsPage: React.FC = () => {
       hourly,
       goldenHour,
       dailySeries,
+      growthTotals,
       topCoursesWeek,
       topQuizzesWeek,
       examCount,
@@ -500,16 +544,24 @@ export const AdminMetricsPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Chart 1: Hourly Learning Rhythm (0h-23h) */}
+          {/* Chart 1: Hourly Learning Rhythm (Rolling 24h Histogram) */}
           <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-2xs sm:p-6 dark:border-slate-800 dark:bg-slate-900">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
                   <BarChart3 className="h-5 w-5 text-indigo-500" />
-                  Nhịp học tập theo khung giờ (0h–23h)
+                  {hourlyScope === '24h'
+                    ? 'Nhịp học tập 24 giờ gần nhất'
+                    : 'Nhịp học tập theo khung giờ (0h–23h)'}
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Khung giờ vàng: <strong className="text-amber-600 dark:text-amber-400">{metrics.goldenHour.hour}h</strong> ({metrics.goldenHour.attempts} lượt • {metrics.goldenHour.users} người • {metrics.goldenHour.xp.toLocaleString('vi-VN')} XP)
+                  Khung giờ vàng:{' '}
+                  <strong className="text-amber-600 dark:text-amber-400">
+                    {metrics.goldenHour.hour}h–{metrics.goldenHour.nextHour}h
+                    {metrics.goldenHour.dateLabel ? ` (${metrics.goldenHour.dateLabel})` : ''}
+                  </strong>{' '}
+                  ({metrics.goldenHour.attempts} lượt • {metrics.goldenHour.users} người •{' '}
+                  {metrics.goldenHour.xp.toLocaleString('vi-VN')} XP)
                 </p>
               </div>
 
@@ -517,7 +569,7 @@ export const AdminMetricsPage: React.FC = () => {
                 <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-bold dark:border-slate-700 dark:bg-slate-950">
                   {(
                     [
-                      { id: 'today', label: 'Hôm nay' },
+                      { id: '24h', label: '24h gần nhất' },
                       { id: 'week', label: 'Tuần này' },
                       { id: 'all', label: 'Toàn thời gian' },
                     ] as const
@@ -525,7 +577,10 @@ export const AdminMetricsPage: React.FC = () => {
                     <button
                       key={s.id}
                       type="button"
-                      onClick={() => setHourlyScope(s.id)}
+                      onClick={() => {
+                        setHourlyScope(s.id);
+                        setHoveredHourIdx(null);
+                      }}
                       className={`rounded-lg px-2.5 py-1 transition ${
                         hourlyScope === s.id
                           ? 'bg-indigo-600 text-white'
@@ -562,60 +617,122 @@ export const AdminMetricsPage: React.FC = () => {
               </div>
             </div>
 
-            {hoveredHour !== null && metrics.hourly[hoveredHour] && (
-              <div className="mb-2 inline-flex flex-wrap items-center gap-3 rounded-xl bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-900 dark:bg-indigo-950/60 dark:text-indigo-200">
-                <strong>Khung {hoveredHour}h–{hoveredHour + 1}h:</strong>
-                <span>{metrics.hourly[hoveredHour].attempts} lượt nộp</span>
-                <span>• {metrics.hourly[hoveredHour].users} người học</span>
-                <span>• {metrics.hourly[hoveredHour].xp.toLocaleString('vi-VN')} XP</span>
-              </div>
-            )}
+            {/* Fixed-height info strip — zero layout shift on hover */}
+            {(() => {
+              const activeSlot =
+                hoveredHourIdx !== null && metrics.hourly[hoveredHourIdx]
+                  ? metrics.hourly[hoveredHourIdx]
+                  : metrics.goldenHour;
+              const isHovering = hoveredHourIdx !== null && Boolean(metrics.hourly[hoveredHourIdx]);
+              return (
+                <div className="mb-3 flex min-h-[34px] items-center">
+                  <div className="inline-flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-900 dark:bg-indigo-950/60 dark:text-indigo-200">
+                    <strong>
+                      {isHovering ? 'Khung' : 'Giờ cao điểm'}{' '}
+                      {activeSlot.hour}h–{activeSlot.nextHour}h
+                      {activeSlot.dateLabel ? ` (${activeSlot.dateLabel})` : ''}:
+                    </strong>
+                    <span>{activeSlot.attempts} lượt nộp</span>
+                    <span>• {activeSlot.users} người học</span>
+                    <span>• {activeSlot.xp.toLocaleString('vi-VN')} XP</span>
+                  </div>
+                </div>
+              );
+            })()}
 
             <div className="w-full overflow-x-auto">
-              <div className="flex h-44 min-w-[520px] items-end gap-1.5 pt-4">
-                {metrics.hourly.map((b) => {
-                  const val = b[hourlyMetric];
-                  const pct = Math.max(4, Math.round((val / maxHourlyVal) * 100));
-                  const isGolden = b.hour === metrics.goldenHour.hour && val > 0;
-                  return (
-                    <div
-                      key={b.hour}
-                      onMouseEnter={() => setHoveredHour(b.hour)}
-                      onMouseLeave={() => setHoveredHour(null)}
-                      className="group flex flex-1 flex-col items-center gap-1"
-                    >
-                      <div className="flex h-32 w-full items-end">
-                        <div
-                          style={{ height: `${val === 0 ? 3 : pct}%` }}
-                          className={`w-full rounded-t-md transition-all ${
-                            val === 0
-                              ? 'bg-slate-100 dark:bg-slate-800'
-                              : isGolden
-                                ? 'bg-gradient-to-t from-amber-500 to-rose-500 shadow-xs'
-                                : 'bg-indigo-500/80 group-hover:bg-indigo-600 dark:bg-indigo-500/70'
-                          }`}
-                        />
-                      </div>
-                      <span className="text-[10px] font-semibold text-slate-400">
-                        {b.hour % 2 === 0 ? `${b.hour}h` : ''}
-                      </span>
+              <div className="min-w-[540px]">
+                <div className="flex items-stretch gap-2">
+                  {/* Y-axis ticks */}
+                  <div className="flex h-40 w-10 shrink-0 flex-col justify-between pb-0.5 text-right text-[10px] font-semibold text-slate-400 tabular-nums">
+                    <span>{formatCompactAxis(maxHourlyVal)}</span>
+                    <span>{formatCompactAxis((maxHourlyVal * 2) / 3)}</span>
+                    <span>{formatCompactAxis(maxHourlyVal / 3)}</span>
+                    <span>0</span>
+                  </div>
+
+                  {/* Histogram plot area */}
+                  <div className="relative flex h-40 flex-1 items-end border-b border-l border-slate-300 dark:border-slate-700">
+                    {/* Horizontal gridlines */}
+                    <div className="pointer-events-none absolute inset-0 flex flex-col justify-between">
+                      <div className="border-t border-dashed border-slate-200/80 dark:border-slate-800" />
+                      <div className="border-t border-dashed border-slate-200/80 dark:border-slate-800" />
+                      <div className="border-t border-dashed border-slate-200/80 dark:border-slate-800" />
+                      <div />
                     </div>
-                  );
-                })}
+
+                    {metrics.hourly.map((b) => {
+                      const val = b[hourlyMetric];
+                      const pct = val === 0 ? 0 : Math.max(3, Math.round((val / maxHourlyVal) * 100));
+                      const isGolden = b.idx === metrics.goldenHour.idx && val > 0;
+                      const isHovered = hoveredHourIdx === b.idx;
+                      return (
+                        <div
+                          key={b.idx}
+                          onMouseEnter={() => setHoveredHourIdx(b.idx)}
+                          onMouseLeave={() => setHoveredHourIdx(null)}
+                          className="relative z-10 flex h-full flex-1 cursor-pointer items-end"
+                        >
+                          <div
+                            style={{ height: `${val === 0 ? 2 : pct}%` }}
+                            className={`w-full border-r border-white/70 transition-all last:border-r-0 dark:border-slate-900/70 ${
+                              val === 0
+                                ? 'bg-slate-200/70 dark:bg-slate-800/80'
+                                : isGolden
+                                  ? 'bg-gradient-to-t from-amber-500 to-rose-500'
+                                  : isHovered
+                                    ? 'bg-indigo-600 dark:bg-indigo-400'
+                                    : 'bg-indigo-500/85 hover:bg-indigo-600 dark:bg-indigo-500/75'
+                            }`}
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Aligned X-axis row (all 24 slots equal height) */}
+                <div className="flex items-start gap-2">
+                  <div className="w-10 shrink-0" />
+                  <div className="flex flex-1">
+                    {metrics.hourly.map((b) => {
+                      const showLabel = b.idx % 2 === 0 || b.idx === 23;
+                      return (
+                        <div
+                          key={b.idx}
+                          onMouseEnter={() => setHoveredHourIdx(b.idx)}
+                          onMouseLeave={() => setHoveredHourIdx(null)}
+                          className="flex h-6 flex-1 flex-col items-center"
+                        >
+                          <span className="h-1 w-px bg-slate-300 dark:bg-slate-700" />
+                          <span
+                            className={`mt-0.5 text-[10px] leading-none font-semibold tabular-nums ${
+                              hoveredHourIdx === b.idx
+                                ? 'font-extrabold text-indigo-600 dark:text-indigo-400'
+                                : 'text-slate-400'
+                            }`}
+                          >
+                            {showLabel ? `${b.hour}h` : ''}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
             </div>
           </section>
 
-          {/* Chart 2: 14 / 30 Days Growth */}
+          {/* Chart 2: 14 / 30 Days Growth (Area Line Chart) */}
           <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-2xs sm:p-6 dark:border-slate-800 dark:bg-slate-900">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
                   <TrendingUp className="h-5 w-5 text-emerald-500" />
                   Tăng trưởng {growthDays} ngày gần nhất
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Di chuột vào cột để xem chi tiết user mới, lượt thi và XP từng ngày
+                  Di chuột hoặc chạm vào từng điểm để xem chi tiết user mới, lượt thi và XP từng ngày
                 </p>
               </div>
 
@@ -625,7 +742,10 @@ export const AdminMetricsPage: React.FC = () => {
                     <button
                       key={days}
                       type="button"
-                      onClick={() => setGrowthDays(days)}
+                      onClick={() => {
+                        setGrowthDays(days);
+                        setHoveredDayIdx(null);
+                      }}
                       className={`rounded-lg px-2.5 py-1 transition ${
                         growthDays === days
                           ? 'bg-indigo-600 text-white'
@@ -662,51 +782,184 @@ export const AdminMetricsPage: React.FC = () => {
               </div>
             </div>
 
-            {hoveredDayIdx !== null && metrics.dailySeries[hoveredDayIdx] && (
-              <div className="mb-2 inline-flex flex-wrap items-center gap-3 rounded-xl bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200">
-                <strong>Ngày {metrics.dailySeries[hoveredDayIdx].label}:</strong>
-                <span>+{metrics.dailySeries[hoveredDayIdx].newUsers} user mới</span>
-                <span>• {metrics.dailySeries[hoveredDayIdx].attempts} lượt thi</span>
-                <span>• {metrics.dailySeries[hoveredDayIdx].xp.toLocaleString('vi-VN')} XP</span>
-              </div>
-            )}
-
-            <div className="w-full overflow-x-auto">
-              <div className="flex h-40 min-w-[480px] items-end gap-1 pt-3">
-                {metrics.dailySeries.map((d, idx) => {
-                  const val =
-                    growthMetric === 'users'
-                      ? d.newUsers
-                      : growthMetric === 'attempts'
-                        ? d.attempts
-                        : d.xp;
-                  const pct = Math.max(4, Math.round((val / maxGrowthVal) * 100));
-                  const step = growthDays === 30 ? 5 : 2;
-                  return (
-                    <div
-                      key={d.dateKey}
-                      onMouseEnter={() => setHoveredDayIdx(idx)}
-                      onMouseLeave={() => setHoveredDayIdx(null)}
-                      className="group flex flex-1 flex-col items-center gap-1"
-                    >
-                      <div className="flex h-28 w-full items-end">
-                        <div
-                          style={{ height: `${val === 0 ? 3 : pct}%` }}
-                          className={`w-full rounded-t-md transition-all ${
-                            val === 0
-                              ? 'bg-slate-100 dark:bg-slate-800'
-                              : 'bg-emerald-500/80 group-hover:bg-emerald-600'
-                          }`}
-                        />
-                      </div>
-                      <span className="text-[10px] font-semibold text-slate-400">
-                        {idx % step === 0 || idx === metrics.dailySeries.length - 1 ? d.label : ''}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
+            {/* Fixed-height info strip — zero layout shift */}
+            <div className="mb-3 flex min-h-[34px] items-center">
+              {hoveredDayIdx !== null && metrics.dailySeries[hoveredDayIdx] ? (
+                <div className="inline-flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200">
+                  <strong>Ngày {metrics.dailySeries[hoveredDayIdx].label}:</strong>
+                  <span>+{metrics.dailySeries[hoveredDayIdx].newUsers} user mới</span>
+                  <span>• {metrics.dailySeries[hoveredDayIdx].attempts} lượt thi</span>
+                  <span>• {metrics.dailySeries[hoveredDayIdx].xp.toLocaleString('vi-VN')} XP</span>
+                </div>
+              ) : (
+                <div className="inline-flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:bg-slate-800/80 dark:text-slate-200">
+                  <strong>Tổng {growthDays} ngày qua:</strong>
+                  <span>+{metrics.growthTotals.newUsers.toLocaleString('vi-VN')} user mới</span>
+                  <span>• {metrics.growthTotals.attempts.toLocaleString('vi-VN')} lượt thi</span>
+                  <span>• {metrics.growthTotals.xp.toLocaleString('vi-VN')} XP</span>
+                </div>
+              )}
             </div>
+
+            {(() => {
+              const svgW = 760;
+              const svgH = 210;
+              const padL = 44;
+              const padR = 16;
+              const padT = 14;
+              const padB = 28;
+              const plotW = svgW - padL - padR;
+              const plotH = svgH - padT - padB;
+              const count = metrics.dailySeries.length;
+              const step = growthDays === 30 ? 5 : 2;
+
+              const points = metrics.dailySeries.map((d, idx) => {
+                const val =
+                  growthMetric === 'users'
+                    ? d.newUsers
+                    : growthMetric === 'attempts'
+                      ? d.attempts
+                      : d.xp;
+                const x = count > 1 ? padL + (idx / (count - 1)) * plotW : padL + plotW / 2;
+                const y = padT + plotH - (val / maxGrowthVal) * plotH;
+                return { x, y, val, d, idx };
+              });
+
+              const linePath =
+                points.length > 0
+                  ? points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ')
+                  : '';
+              const areaPath =
+                points.length > 0
+                  ? `${linePath} L ${points[points.length - 1].x.toFixed(1)} ${(padT + plotH).toFixed(1)} L ${points[0].x.toFixed(1)} ${(padT + plotH).toFixed(1)} Z`
+                  : '';
+
+              const yTicks = [0, 1 / 3, 2 / 3, 1].map((ratio) => ({
+                y: padT + plotH - ratio * plotH,
+                label: formatCompactAxis(ratio * maxGrowthVal),
+              }));
+
+              const activePoint =
+                hoveredDayIdx !== null && points[hoveredDayIdx] ? points[hoveredDayIdx] : null;
+
+              return (
+                <div className="w-full overflow-x-auto">
+                  <svg
+                    viewBox={`0 0 ${svgW} ${svgH}`}
+                    className="h-auto w-full min-w-[520px] select-none"
+                    onMouseLeave={() => setHoveredDayIdx(null)}
+                  >
+                    <defs>
+                      <linearGradient id="adminGrowthAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#10b981" stopOpacity="0.34" />
+                        <stop offset="100%" stopColor="#10b981" stopOpacity="0.02" />
+                      </linearGradient>
+                    </defs>
+
+                    {/* Horizontal dashed gridlines & Y labels */}
+                    {yTicks.map((t, i) => (
+                      <g key={i}>
+                        <line
+                          x1={padL}
+                          y1={t.y}
+                          x2={svgW - padR}
+                          y2={t.y}
+                          stroke="currentColor"
+                          strokeDasharray={i === 0 ? undefined : '3 3'}
+                          className={
+                            i === 0
+                              ? 'text-slate-300 dark:text-slate-700'
+                              : 'text-slate-200 dark:text-slate-800'
+                          }
+                          strokeWidth="1"
+                        />
+                        <text
+                          x={padL - 8}
+                          y={t.y + 3.5}
+                          textAnchor="end"
+                          className="fill-slate-400 text-[10px] font-semibold"
+                        >
+                          {t.label}
+                        </text>
+                      </g>
+                    ))}
+
+                    {/* Vertical hover guide line */}
+                    {activePoint && (
+                      <line
+                        x1={activePoint.x}
+                        y1={padT}
+                        x2={activePoint.x}
+                        y2={padT + plotH}
+                        stroke="#10b981"
+                        strokeDasharray="3 3"
+                        strokeWidth="1.5"
+                        opacity="0.7"
+                      />
+                    )}
+
+                    {/* Area fill & Line */}
+                    {areaPath && <path d={areaPath} fill="url(#adminGrowthAreaGrad)" />}
+                    {linePath && (
+                      <path
+                        d={linePath}
+                        fill="none"
+                        stroke="#10b981"
+                        strokeWidth="2.5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    )}
+
+                    {/* Data points & X-axis labels */}
+                    {points.map((p) => {
+                      const isActive = hoveredDayIdx === p.idx;
+                      const showXLabel = p.idx % step === 0 || p.idx === count - 1;
+                      return (
+                        <g key={p.d.dateKey}>
+                          <circle
+                            cx={p.x}
+                            cy={p.y}
+                            r={isActive ? 5.5 : 3.2}
+                            className={
+                              isActive
+                                ? 'fill-emerald-600 stroke-white dark:stroke-slate-900'
+                                : 'fill-emerald-500 stroke-white dark:stroke-slate-900'
+                            }
+                            strokeWidth={isActive ? 2.5 : 1.5}
+                          />
+                          {showXLabel && (
+                            <text
+                              x={p.x}
+                              y={svgH - 7}
+                              textAnchor="middle"
+                              className={
+                                isActive
+                                  ? 'fill-emerald-600 text-[10px] font-extrabold dark:fill-emerald-400'
+                                  : 'fill-slate-400 text-[10px] font-semibold'
+                              }
+                            >
+                              {p.d.label}
+                            </text>
+                          )}
+                          {/* Wide transparent hit target for easy hover/tap */}
+                          <rect
+                            x={p.x - plotW / Math.max(1, count) / 2}
+                            y={padT}
+                            width={plotW / Math.max(1, count)}
+                            height={plotH + padB}
+                            fill="transparent"
+                            className="cursor-pointer"
+                            onMouseEnter={() => setHoveredDayIdx(p.idx)}
+                            onClick={() => setHoveredDayIdx(p.idx)}
+                          />
+                        </g>
+                      );
+                    })}
+                  </svg>
+                </div>
+              );
+            })()}
           </section>
 
           {/* Chart 3: Top Courses & Top Quizzes this week */}
