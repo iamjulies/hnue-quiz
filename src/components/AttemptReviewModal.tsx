@@ -8,6 +8,7 @@ import {
   Clock,
   FileSearch,
   Loader2,
+  Printer,
   RotateCcw,
   X,
   XCircle,
@@ -38,6 +39,8 @@ import {
 import type { Attempt, AttemptAnswer, Question } from '../types/database';
 import { MathChemRenderer } from './MathChemRenderer';
 import { QuizDifficultyBadge } from './QuizDifficultyBadge';
+import { printWithKatexReady, sanitizeFileTitle } from '../lib/print';
+import { PrintableResultSheet, type PrintableResultItem } from './quiz/PrintableResultSheet';
 
 type ReviewFilter = 'all' | 'wrong' | 'correct';
 
@@ -81,8 +84,10 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
   isGuestMode,
   onClose,
 }) => {
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const [bookmarkedQuestionIds, setBookmarkedQuestionIds] = useState<Set<string>>(new Set());
+  const [preparingPrint, setPreparingPrint] = useState(false);
+  const [printIncludeExplanations, setPrintIncludeExplanations] = useState(true);
 
   useEffect(() => {
     if (!attempt) return;
@@ -367,6 +372,39 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
     if (filter === 'correct') return reviewItems.filter((item) => item.evaluation.isFullyCorrect);
     return reviewItems;
   }, [reviewItems, filter]);
+
+  const printableItems: PrintableResultItem[] = useMemo(
+    () =>
+      reviewItems.map((item) => ({
+        question: item.question,
+        questionNumber: item.questionNumber,
+        optionOrder: item.question.options.map((_, idx) => idx),
+        selectedIndex: item.selectedIndex,
+        selectedIndices: item.selectedIndices,
+        tfSelected: item.tfSelected,
+        shortAnswerText: item.shortAnswerText,
+        matchAnswers: item.matchAnswers,
+        evaluation: item.evaluation,
+      })),
+    [reviewItems],
+  );
+
+  const handlePrintResult = async () => {
+    if (!attempt || preparingPrint || printableItems.length === 0) return;
+    const coursePart = sanitizeFileTitle(effectiveCourse.name || 'Tong hop') || 'Tong hop';
+    const titlePart = sanitizeFileTitle(effectiveTitle) || 'Ket qua';
+    await printWithKatexReady({
+      fileTitle: `HNUE Quiz - Ket qua - ${coursePart} - ${titlePart}`,
+      onBefore: () => {
+        document.body.classList.add('printing-result-sheet');
+        setPreparingPrint(true);
+      },
+      onAfter: () => {
+        document.body.classList.remove('printing-result-sheet');
+        setPreparingPrint(false);
+      },
+    });
+  };
 
   if (!attempt) return null;
 
@@ -866,7 +904,29 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
               ? 'Môn TLGD HNUE áp dụng chấm tuyến tính đều theo từng ý Đúng/Sai.'
               : 'Nhấn Esc hoặc bấm ra ngoài để quay lại Dashboard.'}
           </span>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {!loading && !error && printableItems.length > 0 && (
+              <>
+                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 select-none dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300">
+                  <input
+                    type="checkbox"
+                    checked={printIncludeExplanations}
+                    onChange={(e) => setPrintIncludeExplanations(e.target.checked)}
+                    className="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                  />
+                  Kèm giải thích chi tiết
+                </label>
+                <button
+                  type="button"
+                  onClick={() => void handlePrintResult()}
+                  disabled={preparingPrint}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-700 transition hover:bg-indigo-100 disabled:opacity-60 dark:border-indigo-800/70 dark:bg-indigo-950/60 dark:text-indigo-300 dark:hover:bg-indigo-900/60"
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                  {preparingPrint ? 'Đang tải font in...' : 'In kết quả / Lưu PDF'}
+                </button>
+              </>
+            )}
             <Link
               to={`/quiz/${attempt.quiz_id}`}
               onClick={onClose}
@@ -884,6 +944,34 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
           </div>
         </div>
       </div>
+
+      <PrintableResultSheet
+        visible={preparingPrint}
+        quizTitle={effectiveTitle}
+        courseLabel={
+          effectiveCourse.name
+            ? effectiveCourse.code
+              ? `${effectiveCourse.code} — ${effectiveCourse.name}`
+              : effectiveCourse.name
+            : undefined
+        }
+        participantName={profile?.full_name || user?.email || (isGuestMode ? 'Khách' : undefined)}
+        modeLabel={
+          attempt.mode === 'exam'
+            ? 'Thi thử'
+            : attempt.mode === 'study'
+              ? 'Ôn tập'
+              : 'Ôn câu sai'
+        }
+        submittedAtLabel={new Date(attempt.completed_at).toLocaleString('vi-VN')}
+        durationLabel={formatReviewDuration(attempt.duration_seconds)}
+        scoreOutOf10={Number(attempt.score)}
+        correctCount={attempt.correct_count}
+        totalQuestions={attempt.total_questions || reviewItems.length}
+        includeExplanations={printIncludeExplanations}
+        isCambridgeExam={isEnglish}
+        items={printableItems}
+      />
     </div>
   );
 };

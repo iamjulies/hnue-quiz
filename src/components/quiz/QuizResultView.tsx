@@ -7,6 +7,7 @@ import {
   BookOpen,
   CheckCircle2,
   Eye,
+  Printer,
   RotateCcw,
   ShieldCheck,
   Sparkles,
@@ -31,7 +32,10 @@ import {
   type SessionScoreSummary,
 } from '../../lib/scoring';
 import type { Quiz, QuizMode, QuizRating, TrueFalseSelectionTuple } from '../../types/database';
+import { useAuth } from '../../lib/auth';
+import { printWithKatexReady, sanitizeFileTitle } from '../../lib/print';
 import { MathChemRenderer } from '../MathChemRenderer';
+import { PrintableResultSheet, type PrintableResultItem } from './PrintableResultSheet';
 import { QuestionImageViewer } from '../QuestionImageViewer';
 import { QuizRatingSection } from '../QuizRatingSection';
 import { DonateModal } from '../DonateModal';
@@ -125,7 +129,11 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
   bookmarkedQuestionIds,
   onToggleBookmarkQuestion,
 }) => {
+  const { user, profile } = useAuth();
   const [reviewFilter, setReviewFilter] = useState<'all' | 'wrong' | 'unanswered'>('all');
+  const [preparingPrint, setPreparingPrint] = useState(false);
+  const [printIncludeExplanations, setPrintIncludeExplanations] = useState(true);
+  const [submittedAtLabel] = useState(() => new Date().toLocaleString('vi-VN'));
   const [donateOpen, setDonateOpen] = useState(false);
   const [appReviewsOpen, setAppReviewsOpen] = useState(false);
   const [reviewPromptDismissed, setReviewPromptDismissed] = useState<boolean>(() => {
@@ -251,6 +259,64 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
                   stroke: 'stroke-rose-500',
                 };
 
+  const printableItems: PrintableResultItem[] = useMemo(
+    () =>
+      sessionQuestions.map((q, idx) => {
+        const selectedIndex = answers[q.id] ?? null;
+        const selectedIndices = multiSelectAnswers[q.id] ?? null;
+        const tfSelected = tfAnswers[q.id] ?? null;
+        const shortAnswerText = shortAnswers[q.id] ?? null;
+        const matchAnswers = dropdownMatchAnswers[q.id] ?? null;
+        return {
+          question: q,
+          questionNumber: idx + 1,
+          optionOrder: q.optionOrder,
+          selectedIndex,
+          selectedIndices,
+          tfSelected,
+          shortAnswerText,
+          matchAnswers,
+          evaluation: evaluateQuestionResult(
+            q,
+            {
+              selectedIndex,
+              selectedIndices,
+              tfSelected,
+              shortAnswerText,
+              matchAnswers,
+            },
+            { isEducationPsych: isEducationPsychQuiz },
+          ),
+        };
+      }),
+    [
+      sessionQuestions,
+      answers,
+      multiSelectAnswers,
+      tfAnswers,
+      shortAnswers,
+      dropdownMatchAnswers,
+      isEducationPsychQuiz,
+    ],
+  );
+
+  const handlePrintResult = async () => {
+    if (preparingPrint || sessionQuestions.length === 0) return;
+    const coursePart = sanitizeFileTitle(quiz.course?.name || 'Tong hop') || 'Tong hop';
+    const titlePart = sanitizeFileTitle(quiz.share_code || quiz.title) || 'Ket qua';
+    await printWithKatexReady({
+      fileTitle: `HNUE Quiz - Ket qua - ${coursePart} - ${titlePart}`,
+      onBefore: () => {
+        document.body.classList.add('printing-result-sheet');
+        setPreparingPrint(true);
+      },
+      onAfter: () => {
+        document.body.classList.remove('printing-result-sheet');
+        setPreparingPrint(false);
+      },
+    });
+  };
+
   const scrollToReview = (filter: boolean | 'all' | 'wrong' | 'unanswered' = false) => {
     const resolved: 'all' | 'wrong' | 'unanswered' =
       filter === true || filter === 'wrong'
@@ -273,7 +339,7 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
 
   return (
     <div
-      className={`mx-auto max-w-5xl space-y-5 px-4 py-6 sm:px-6 ${isCambridgeExam ? 'cambridge-exam' : ''}`}
+      className={`mx-auto max-w-5xl space-y-5 px-4 py-6 sm:px-6 print:hidden ${isCambridgeExam ? 'cambridge-exam' : ''}`}
     >
       {/* Hero Result Summary Card */}
       <div className="rounded-3xl border border-slate-200 bg-white p-5 text-center shadow-sm sm:p-6 dark:border-slate-800 dark:bg-slate-900 love:border-pink-200 love:bg-[#fffbfc]">
@@ -467,6 +533,16 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
             </button>
           )}
 
+          <button
+            type="button"
+            onClick={() => void handlePrintResult()}
+            disabled={preparingPrint || sessionQuestions.length === 0}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs font-bold text-slate-700 shadow-2xs transition hover:bg-slate-100 disabled:opacity-60 sm:text-sm dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            <Printer className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+            {preparingPrint ? 'Đang chuẩn bị PDF...' : 'In kết quả / Lưu PDF'}
+          </button>
+
           <Link
             to="/leaderboard"
             className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-slate-100/70 px-3.5 py-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-200/70 sm:text-sm dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:bg-slate-800"
@@ -585,6 +661,24 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
             Chi tiết đáp án &amp; giải thích
           </h2>
           <div className="flex flex-wrap items-center gap-2">
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 select-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
+              <input
+                type="checkbox"
+                checked={printIncludeExplanations}
+                onChange={(e) => setPrintIncludeExplanations(e.target.checked)}
+                className="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+              />
+              Kèm giải thích chi tiết
+            </label>
+            <button
+              type="button"
+              onClick={() => void handlePrintResult()}
+              disabled={preparingPrint || sessionQuestions.length === 0}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50/80 px-3 py-1.5 text-xs font-bold text-indigo-700 transition hover:bg-indigo-100 disabled:opacity-60 dark:border-indigo-800/70 dark:bg-indigo-950/50 dark:text-indigo-300 dark:hover:bg-indigo-900/50"
+            >
+              <Printer className="h-3.5 w-3.5 shrink-0" />
+              {preparingPrint ? 'Đang tải font in...' : 'In kết quả / Lưu PDF'}
+            </button>
             {diagnostics.totalUnanswered > 0 && (
               <button
                 type="button"
@@ -973,6 +1067,25 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
         })}
       </div>
       <AppReviewsModal open={appReviewsOpen} onClose={() => setAppReviewsOpen(false)} />
+      <PrintableResultSheet
+        visible={preparingPrint}
+        quizTitle={quiz.title}
+        courseLabel={
+          quiz.course ? `${quiz.course.code} — ${quiz.course.name}` : undefined
+        }
+        participantName={profile?.full_name || user?.email || 'Khách'}
+        modeLabel={
+          mode === 'exam' ? 'Thi thử' : mode === 'study' ? 'Ôn tập' : 'Ôn câu sai'
+        }
+        submittedAtLabel={submittedAtLabel}
+        durationLabel={formatDuration(elapsedSeconds)}
+        scoreOutOf10={scoreOutOf10}
+        correctCount={correctCount}
+        totalQuestions={sessionQuestions.length}
+        includeExplanations={printIncludeExplanations}
+        isCambridgeExam={isCambridgeExam}
+        items={printableItems}
+      />
     </div>
   );
 };

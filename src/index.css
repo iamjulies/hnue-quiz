@@ -599,7 +599,12 @@
     font-family: 'Times New Roman', Times, serif !important;
   }
 
+  body.printing-result-sheet > *:not(.print-result-sheet) {
+    display: none !important;
+  }
+
   .print-exam-sheet,
+  .print-result-sheet,
   .print-note-sheet {
     position: static !important;
     left: 0 !important;
@@ -619,15 +624,24 @@
   }
 
   .print-exam-sheet .grid > *,
+  .print-result-sheet .grid > *,
   .print-note-sheet .grid > * {
     min-width: 0 !important;
   }
 
   .print-exam-sheet table,
+  .print-result-sheet table,
   .print-note-sheet table {
     width: 100% !important;
     max-width: 100% !important;
     table-layout: fixed !important;
+  }
+
+  .print-result-sheet .print-result-question,
+  .print-result-sheet table,
+  .print-result-sheet .cambridge-reading {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 
   .print-exam-sheet td,
@@ -636,6 +650,12 @@
   .print-exam-sheet .cambridge-reading,
   .print-exam-sheet .cambridge-question-text,
   .print-exam-sheet .chem-prose,
+  .print-result-sheet td,
+  .print-result-sheet th,
+  .print-result-sheet .cambridge-option,
+  .print-result-sheet .cambridge-reading,
+  .print-result-sheet .cambridge-question-text,
+  .print-result-sheet .chem-prose,
   .print-note-sheet td,
   .print-note-sheet th,
   .print-note-sheet .chem-prose {
@@ -645,8 +665,10 @@
   }
 
   .print-exam-sheet .chem-prose pre,
+  .print-result-sheet .chem-prose pre,
   .print-note-sheet .chem-prose pre,
   .print-exam-sheet .chem-prose code,
+  .print-result-sheet .chem-prose code,
   .print-note-sheet .chem-prose code {
     white-space: pre-wrap !important;
     word-break: break-word !important;
@@ -654,6 +676,7 @@
   }
 
   .print-exam-sheet img,
+  .print-result-sheet img,
   .print-note-sheet img {
     max-width: 100% !important;
   }
@@ -673,23 +696,31 @@
   }
 
   /* Cambridge English PDF typography overrides */
-  .print-exam-sheet.cambridge-exam {
+  .print-exam-sheet.cambridge-exam,
+  .print-result-sheet.cambridge-exam {
     font-family: 'Noto Serif', Georgia, 'Times New Roman', serif !important;
   }
 
   .print-exam-sheet.cambridge-exam .cambridge-title,
   .print-exam-sheet.cambridge-exam .cambridge-label,
-  .print-exam-sheet.cambridge-exam .cambridge-option {
+  .print-exam-sheet.cambridge-exam .cambridge-option,
+  .print-result-sheet.cambridge-exam .cambridge-title,
+  .print-result-sheet.cambridge-exam .cambridge-label,
+  .print-result-sheet.cambridge-exam .cambridge-option {
     font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif !important;
   }
 
   .print-exam-sheet.cambridge-exam .cambridge-reading,
   .print-exam-sheet.cambridge-exam .cambridge-question-text,
-  .print-exam-sheet.cambridge-exam .cambridge-explanation {
+  .print-exam-sheet.cambridge-exam .cambridge-explanation,
+  .print-result-sheet.cambridge-exam .cambridge-reading,
+  .print-result-sheet.cambridge-exam .cambridge-question-text,
+  .print-result-sheet.cambridge-exam .cambridge-explanation {
     font-family: 'Noto Serif', Georgia, 'Times New Roman', serif !important;
   }
 
-  .print-exam-sheet.cambridge-exam .chem-prose blockquote {
+  .print-exam-sheet.cambridge-exam .chem-prose blockquote,
+  .print-result-sheet.cambridge-exam .chem-prose blockquote {
     font-family: 'IBM Plex Mono', 'JetBrains Mono', monospace !important;
     font-size: 10.5pt !important;
     line-height: 1.5 !important;
@@ -703,22 +734,26 @@
   }
 
   .print-exam-sheet .katex,
+  .print-result-sheet .katex,
   .print-note-sheet .katex {
     font-size: 1.05em !important;
     color: #000000;
   }
 
   .print-exam-sheet .katex.katex-short-nowrap,
+  .print-result-sheet .katex.katex-short-nowrap,
   .print-note-sheet .katex.katex-short-nowrap {
     white-space: nowrap;
   }
 
   .print-exam-sheet .katex .katex-mathml,
+  .print-result-sheet .katex .katex-mathml,
   .print-note-sheet .katex .katex-mathml {
     display: none !important;
   }
 
   .print-exam-sheet .katex-display,
+  .print-result-sheet .katex-display,
   .print-note-sheet .katex-display {
     max-width: 100% !important;
     overflow-x: hidden !important;
@@ -728,12 +763,14 @@
   }
 
   .print-exam-sheet .chem-prose p,
+  .print-result-sheet .chem-prose p,
   .print-note-sheet .chem-prose p {
     line-height: 1.5 !important;
     margin: 0.2rem 0 !important;
   }
 
   .print-exam-sheet .chem-prose th,
+  .print-result-sheet .chem-prose th,
   .print-note-sheet .chem-prose th {
     background-color: #f8fafc !important;
   }
