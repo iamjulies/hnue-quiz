@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   CheckCircle2,
@@ -25,6 +25,7 @@ import {
 } from '../lib/donations';
 import { getVietnamPeriodBounds } from '../lib/leaderboardRewards';
 import { formatPresenceLabel, usePresence } from '../lib/presence';
+import { searchPublicProfiles } from '../lib/profile';
 import { queryPublicWithFallback, supabase } from '../lib/supabase';
 import { normalizeVietnamese } from '../lib/vietnamese';
 import type { Donation, Profile } from '../types/database';
@@ -66,6 +67,8 @@ export const DonationsLeaderboardTab: React.FC<DonationsLeaderboardTabProps> = (
   const [paidDonations, setPaidDonations] = useState<Donation[]>([]);
   const [adminTxList, setAdminTxList] = useState<Donation[]>([]);
   const [adminProfiles, setAdminProfiles] = useState<AdminMemberOption[]>([]);
+  const [searchingMembers, setSearchingMembers] = useState(false);
+  const memberSearchTimerRef = useRef<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [donateOpen, setDonateOpen] = useState(false);
 
@@ -174,6 +177,47 @@ export const DonationsLeaderboardTab: React.FC<DonationsLeaderboardTabProps> = (
       void supabase.removeChannel(channel);
     };
   }, [isRealtimeSuspended, loadDonations]);
+
+  const handleMemberSearchQueryChange = useCallback((rawQuery: string) => {
+    if (memberSearchTimerRef.current !== null) {
+      window.clearTimeout(memberSearchTimerRef.current);
+      memberSearchTimerRef.current = null;
+    }
+    const q = rawQuery.trim();
+    if (q.length < 2) {
+      setSearchingMembers(false);
+      return;
+    }
+    setSearchingMembers(true);
+    memberSearchTimerRef.current = window.setTimeout(() => {
+      memberSearchTimerRef.current = null;
+      void searchPublicProfiles(q, 12)
+        .then((rows) => {
+          if (rows.length === 0) return;
+          setAdminProfiles((prev) => {
+            const byId = new Map(prev.map((p) => [p.id, p]));
+            let changed = false;
+            for (const r of rows) {
+              if (!byId.has(r.id)) {
+                byId.set(r.id, {
+                  id: r.id,
+                  full_name: r.full_name,
+                  student_class: r.student_class || '',
+                  faculty: '',
+                  avatar_url: r.avatar_url || '',
+                });
+                changed = true;
+              }
+            }
+            return changed ? Array.from(byId.values()) : prev;
+          });
+        })
+        .catch(() => {})
+        .finally(() => {
+          setSearchingMembers(false);
+        });
+    }, 300);
+  }, []);
 
   const memberComboOptions = useMemo<ComboboxOption[]>(() => {
     return adminProfiles.map((p) => {
@@ -663,6 +707,8 @@ export const DonationsLeaderboardTab: React.FC<DonationsLeaderboardTabProps> = (
                       value={manualSelectedLabel}
                       onChange={setManualSelectedLabel}
                       options={memberComboOptions}
+                      onSearchQueryChange={handleMemberSearchQueryChange}
+                      loadingOptions={searchingMembers}
                       placeholder="Chọn thành viên..."
                       searchPlaceholder="Gõ tên, lớp hoặc khoa..."
                       hideAnonymous

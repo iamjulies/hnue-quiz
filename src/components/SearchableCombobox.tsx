@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Check, ChevronDown, EyeOff, PlusCircle, Search, X } from 'lucide-react';
 import { stripVietnameseDiacritics } from '../lib/profile';
 
@@ -35,6 +36,8 @@ export interface SearchableComboboxProps {
   hideAnonymous?: boolean;
   allOptionLabel?: string;
   allowClear?: boolean;
+  onSearchQueryChange?: (query: string) => void;
+  loadingOptions?: boolean;
 }
 
 export const SearchableCombobox: React.FC<SearchableComboboxProps> = ({
@@ -55,10 +58,14 @@ export const SearchableCombobox: React.FC<SearchableComboboxProps> = ({
   hideAnonymous = false,
   allOptionLabel,
   allowClear = true,
+  onSearchQueryChange,
+  loadingOptions = false,
 }) => {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const [menuStyle, setMenuStyle] = useState<React.CSSProperties>({});
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const indexedOptions = useMemo<IndexedOption[]>(() => {
@@ -84,32 +91,81 @@ export const SearchableCombobox: React.FC<SearchableComboboxProps> = ({
     return new Set<string>([ANONYMOUS_OPTION_VALUE, ...options.map((o) => o.name)]);
   }, [options]);
 
-  useEffect(() => {
+  const updateMenuPosition = () => {
+    const el = containerRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const spaceAbove = rect.top;
+    const upward = spaceBelow < 240 && spaceAbove > spaceBelow;
+    const maxW = Math.min(420, window.innerWidth - 32);
+    const minW = Math.max(rect.width, Math.min(260, window.innerWidth - 32));
+
+    const style: React.CSSProperties = {
+      position: 'fixed',
+      minWidth: `${minW}px`,
+      maxWidth: `${maxW}px`,
+      width: `${rect.width}px`,
+      zIndex: 9999,
+      left: `${Math.max(16, Math.min(rect.left, window.innerWidth - minW - 16))}px`,
+    };
+
+    if (upward) {
+      style.bottom = `${window.innerHeight - rect.top + 6}px`;
+    } else {
+      style.top = `${rect.bottom + 6}px`;
+    }
+
+    setMenuStyle(style);
+  };
+
+  useLayoutEffect(() => {
     if (!open) return;
+    updateMenuPosition();
+  }, [open, query, options.length]);
+
+  useEffect(() => {
+    if (!open) {
+      onSearchQueryChange?.('');
+      return;
+    }
     setQuery('');
+    onSearchQueryChange?.('');
     const raf = requestAnimationFrame(() => {
       searchInputRef.current?.focus();
     });
 
     const handlePointerDown = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpen(false);
+      const target = e.target as Node;
+      if (containerRef.current?.contains(target) || menuRef.current?.contains(target)) {
+        return;
       }
+      setOpen(false);
     };
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setOpen(false);
       }
     };
+    const handleReposition = () => updateMenuPosition();
 
     document.addEventListener('mousedown', handlePointerDown);
     document.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('resize', handleReposition);
+    window.addEventListener('scroll', handleReposition, true);
     return () => {
       cancelAnimationFrame(raf);
       document.removeEventListener('mousedown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('resize', handleReposition);
+      window.removeEventListener('scroll', handleReposition, true);
     };
   }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    onSearchQueryChange?.(query);
+  }, [open, query, onSearchQueryChange]);
 
   const filteredOptions = useMemo(() => {
     const q = stripVietnameseDiacritics(query.trim().toLowerCase());
@@ -206,8 +262,13 @@ export const SearchableCombobox: React.FC<SearchableComboboxProps> = ({
         />
       </div>
 
-      {open && (
-        <div className="absolute left-0 z-50 mt-1.5 min-w-full w-full sm:min-w-[260px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl dark:border-slate-700 dark:bg-slate-900 love:border-pink-200 love:bg-[#fffbfc]">
+      {open &&
+        createPortal(
+          <div
+            ref={menuRef}
+            style={menuStyle}
+            className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900 love:border-pink-200 love:bg-[#fffbfc]"
+          >
           <div className="border-b border-slate-100 p-2 dark:border-slate-800">
             <div className="relative">
               <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
@@ -317,7 +378,7 @@ export const SearchableCombobox: React.FC<SearchableComboboxProps> = ({
             {filteredOptions.length === 0 ? (
               showCustomOption ? null : (
                 <div className="px-3 py-5 text-center text-xs text-slate-400">
-                  {emptyText} &ldquo;{query}&rdquo;
+                  {loadingOptions ? 'Đang tìm thêm thành viên...' : `${emptyText} "${query}"`}
                 </div>
               )
             ) : (
@@ -365,7 +426,8 @@ export const SearchableCombobox: React.FC<SearchableComboboxProps> = ({
               </button>
             )}
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );
