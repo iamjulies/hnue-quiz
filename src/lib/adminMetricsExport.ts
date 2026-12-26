@@ -13,6 +13,8 @@ export interface AdminExcelKpiSummary {
   new7d: number;
   totalQuizzes: number;
   totalQuestions: number;
+  totalCourses?: number;
+  activatedUsers?: number;
   todayAttempts: number;
   todayXp: number;
   weekAttempts: number;
@@ -20,7 +22,12 @@ export interface AdminExcelKpiSummary {
   totalAttempts: number;
   totalXp: number;
   avgScoreAll: number;
+  avgScoreExam?: number;
+  avgScoreStudy?: number;
+  avgDurationSeconds?: number;
   paidDonationsVnd: number;
+  paidDonationsMonthVnd?: number;
+  paidDonationsCount?: number;
   pendingDonationsCount: number;
   openReportsCount: number;
   totalReportsCount: number;
@@ -241,37 +248,67 @@ export async function exportAdminMetricsToExcel(
   const { kpi, rolling24h, daily30, topCourses, topQuizzes } = payload;
 
   // Sheet 1: Tổng quan KPI
+  const activationPct =
+    kpi.totalUsers > 0 && kpi.activatedUsers !== undefined
+      ? Math.round((kpi.activatedUsers / kpi.totalUsers) * 100)
+      : 0;
+  const kpiRows: Array<[string, number, string]> = [
+    ['Đang Online (5 phút gần nhất)', kpi.online5m, 'Cập nhật qua last_seen_at'],
+    ['Đang Online (15 phút gần nhất)', kpi.online15m, 'Người dùng hoạt động gần đây'],
+    ['Đang Online (1 giờ gần nhất)', kpi.online1h, 'Phiên hoạt động trong 60 phút'],
+    ['Đang Online (24 giờ gần nhất)', kpi.online24h, 'Active daily users (24h)'],
+    ['Đang làm bài dở trong phòng thi', kpi.activeInExamCount, 'Có nháp quiz_drafts trong 30 phút qua'],
+    ['Tổng số thành viên', kpi.totalUsers, `+${kpi.newToday} hôm nay • +${kpi.new7d} trong 7 ngày qua`],
+    ...(kpi.activatedUsers !== undefined
+      ? [['Thành viên đã kích hoạt (>= 1 bài)', kpi.activatedUsers, `${activationPct}% tổng tài khoản`] as [string, number, string]]
+      : []),
+    ...(kpi.totalCourses !== undefined
+      ? [['Tổng số học phần', kpi.totalCourses, 'Đọc từ danh mục R2 CDN'] as [string, number, string]]
+      : []),
+    ['Tổng số bộ đề công khai', kpi.totalQuizzes, 'Đọc từ danh mục R2 CDN'],
+    ['Tổng số câu hỏi', kpi.totalQuestions, 'Tổng câu hỏi trong các bộ đề công khai'],
+    ['Lượt nộp bài hôm nay', kpi.todayAttempts, `${kpi.todayXp.toLocaleString('vi-VN')} XP hôm nay`],
+    ['Tổng XP hôm nay', kpi.todayXp, 'Điểm kinh nghiệm tích lũy trong ngày'],
+    ['Lượt nộp bài tuần này', kpi.weekAttempts, `${kpi.weekXp.toLocaleString('vi-VN')} XP tuần này`],
+    ['Tổng XP tuần này', kpi.weekXp, 'Tính từ Thứ Hai đầu tuần (UTC+7)'],
+    ['Tổng lượt thi toàn thời gian', kpi.totalAttempts, 'Các lượt thi thử & ôn luyện công khai'],
+    ['Tổng XP toàn thời gian', kpi.totalXp, 'Tổng XP tích lũy toàn server'],
+    ['Điểm trung bình toàn server', Number(kpi.avgScoreAll.toFixed(2)), 'Thang điểm 10'],
+    ...(kpi.avgScoreExam !== undefined
+      ? [['Điểm trung bình Thi thử', Number(kpi.avgScoreExam.toFixed(2)), 'Thang điểm 10'] as [string, number, string]]
+      : []),
+    ...(kpi.avgScoreStudy !== undefined
+      ? [['Điểm trung bình Ôn luyện', Number(kpi.avgScoreStudy.toFixed(2)), 'Thang điểm 10'] as [string, number, string]]
+      : []),
+    ...(kpi.avgDurationSeconds !== undefined
+      ? [['Thời lượng làm bài trung bình (giây)', Math.round(kpi.avgDurationSeconds), 'Tính trên các lượt có ghi nhận thời gian'] as [string, number, string]]
+      : []),
+    [
+      'Tổng ủng hộ tiếp sức (VNĐ)',
+      kpi.paidDonationsVnd,
+      `${kpi.paidDonationsCount ?? 0} lượt thành công • ${kpi.pendingDonationsCount} giao dịch chờ duyệt`,
+    ],
+    ...(kpi.paidDonationsMonthVnd !== undefined
+      ? [['Ủng hộ tiếp sức tháng này (VNĐ)', kpi.paidDonationsMonthVnd, 'Các giao dịch đã xác nhận trong tháng'] as [string, number, string]]
+      : []),
+    ['Báo lỗi câu hỏi tồn đọng', kpi.openReportsCount, `Tổng ${kpi.totalReportsCount} báo lỗi đã ghi nhận`],
+  ];
+
   buildStyledSheet(workbook, {
     sheetName: 'Tổng quan KPI',
     title: 'BÁO CÁO METRICS HỆ THỐNG HNUE QUIZ',
     subtitle: `Thời điểm xuất báo cáo (giờ VN): ${kpi.exportedAtVn}`,
     headers: ['Chỉ số hệ thống', 'Giá trị', 'Ghi chú'],
     formats: ['text', 'int', 'text'],
-    rows: [
-      ['Đang Online (5 phút gần nhất)', kpi.online5m, 'Cập nhật qua last_seen_at'],
-      ['Đang Online (15 phút gần nhất)', kpi.online15m, 'Người dùng hoạt động gần đây'],
-      ['Đang Online (1 giờ gần nhất)', kpi.online1h, 'Phiên hoạt động trong 60 phút'],
-      ['Đang Online (24 giờ gần nhất)', kpi.online24h, 'Active daily users (24h)'],
-      ['Đang làm bài dở trong phòng thi', kpi.activeInExamCount, 'Có nháp quiz_drafts trong 30 phút qua'],
-      ['Tổng số thành viên', kpi.totalUsers, `+${kpi.newToday} hôm nay • +${kpi.new7d} trong 7 ngày qua`],
-      ['Tổng số bộ đề công khai', kpi.totalQuizzes, 'Đọc từ danh mục R2 CDN'],
-      ['Tổng số câu hỏi', kpi.totalQuestions, 'Tổng câu hỏi trong các bộ đề công khai'],
-      ['Lượt nộp bài hôm nay', kpi.todayAttempts, `${kpi.todayXp.toLocaleString('vi-VN')} XP hôm nay`],
-      ['Tổng XP hôm nay', kpi.todayXp, 'Điểm kinh nghiệm tích lũy trong ngày'],
-      ['Lượt nộp bài tuần này', kpi.weekAttempts, `${kpi.weekXp.toLocaleString('vi-VN')} XP tuần này`],
-      ['Tổng XP tuần này', kpi.weekXp, 'Tính từ Thứ Hai đầu tuần (UTC+7)'],
-      ['Tổng lượt thi toàn thời gian', kpi.totalAttempts, 'Các lượt thi thử & ôn luyện công khai'],
-      ['Tổng XP toàn thời gian', kpi.totalXp, 'Tổng XP tích lũy toàn server'],
-      ['Điểm trung bình toàn server', Number(kpi.avgScoreAll.toFixed(2)), 'Thang điểm 10'],
-      ['Tổng ủng hộ tiếp sức (VNĐ)', kpi.paidDonationsVnd, `${kpi.pendingDonationsCount} giao dịch đang chờ duyệt`],
-      ['Báo lỗi câu hỏi tồn đọng', kpi.openReportsCount, `Tổng ${kpi.totalReportsCount} báo lỗi đã ghi nhận`],
-    ],
+    rows: kpiRows,
   });
-  // Override cell B17 (index 15 in rows -> headerRow 4 + 15 = row 19) to 0.00 format for avgScoreAll
   const sheet1 = workbook.getWorksheet('Tổng quan KPI');
   if (sheet1) {
-    const avgScoreCell = sheet1.getRow(19).getCell(2);
-    avgScoreCell.numFmt = '0.00';
+    kpiRows.forEach((row, idx) => {
+      if (row[0].startsWith('Điểm trung bình')) {
+        sheet1.getRow(4 + idx).getCell(2).numFmt = '0.00';
+      }
+    });
   }
 
   // Sheet 2: Nhịp 24h gần nhất

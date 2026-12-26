@@ -8,13 +8,17 @@ import {
   BookOpen,
   Clock,
   Download,
+  ExternalLink,
   Flame,
+  Info,
+  Layers,
   Loader2,
   RefreshCw,
   ShieldCheck,
   Sparkles,
   TrendingUp,
   Users,
+  X,
   Zap,
 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
@@ -30,11 +34,35 @@ import {
   exportAdminMetricsToExcel,
   type AdminExcelExportPayload,
 } from '../lib/adminMetricsExport';
-import type { Quiz } from '../types/database';
+import type { Course, Quiz } from '../types/database';
 
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
 const ONE_HOUR_MS = 60 * 60 * 1000;
 const ONE_DAY_MS = 24 * ONE_HOUR_MS;
+
+function niceMax(rawMax: number): number {
+  if (rawMax <= 3) return 3;
+  const exp = Math.pow(10, Math.floor(Math.log10(rawMax)));
+  const frac = rawMax / exp;
+  let niceFrac: number;
+  if (frac <= 1.2) niceFrac = 1.2;
+  else if (frac <= 1.5) niceFrac = 1.5;
+  else if (frac <= 2.4) niceFrac = 2.4;
+  else if (frac <= 3) niceFrac = 3;
+  else if (frac <= 4.5) niceFrac = 4.5;
+  else if (frac <= 6) niceFrac = 6;
+  else if (frac <= 9) niceFrac = 9;
+  else niceFrac = 12;
+  return Math.max(3, Math.ceil(niceFrac * exp));
+}
+
+function formatDurationLabel(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds));
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60);
+  const remS = s % 60;
+  return remS > 0 ? `${m}p ${remS}s` : `${m}p`;
+}
 
 function formatCompactAxis(n: number): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
@@ -62,6 +90,23 @@ interface AdminDonationRow {
 interface AdminReportRow {
   id: string;
   status: string;
+  reason?: string | null;
+  created_at?: string | null;
+  question?: {
+    id: string;
+    content: string;
+    order_index: number;
+    quiz_id: string;
+    quiz?: {
+      id: string;
+      title: string;
+      share_code?: string | null;
+    } | null;
+  } | null;
+  reporter?: {
+    id: string;
+    full_name?: string | null;
+  } | null;
 }
 
 function getVnDateKey(ms: number): string {
@@ -98,18 +143,24 @@ export const AdminMetricsPage: React.FC = () => {
 
   const [attempts, setAttempts] = useState<RewardAttemptRow[]>([]);
   const [quizzesMap, setQuizzesMap] = useState<Map<string, Quiz>>(() => new Map());
+  const [totalCoursesCount, setTotalCoursesCount] = useState<number>(0);
   const [profiles, setProfiles] = useState<AdminProfileRow[]>([]);
   const [activeDrafts, setActiveDrafts] = useState<AdminDraftRow[]>([]);
+  const [rpcActiveDraftsCount, setRpcActiveDraftsCount] = useState<number | null>(null);
   const [donations, setDonations] = useState<AdminDonationRow[]>([]);
   const [reports, setReports] = useState<AdminReportRow[]>([]);
+  const [showReportsModal, setShowReportsModal] = useState(false);
 
   const [hourlyScope, setHourlyScope] = useState<'24h' | 'week' | 'all'>('24h');
-  const [hourlyMetric, setHourlyMetric] = useState<'xp' | 'attempts' | 'users'>('xp');
+  const [hourlyMetric, setHourlyMetric] = useState<'xp' | 'attempts' | 'users'>('attempts');
   const [hoveredHourIdx, setHoveredHourIdx] = useState<number | null>(null);
 
-  const [growthDays, setGrowthDays] = useState<14 | 30>(14);
+  const [growthDays, setGrowthDays] = useState<7 | 14 | 30>(14);
   const [growthMetric, setGrowthMetric] = useState<'users' | 'attempts' | 'xp'>('attempts');
   const [hoveredDayIdx, setHoveredDayIdx] = useState<number | null>(null);
+
+  const [showAllCourses, setShowAllCourses] = useState(false);
+  const [showAllQuizzes, setShowAllQuizzes] = useState(false);
 
   const loadMetrics = useCallback(async (isManual = false) => {
     if (!isAdmin) return;
@@ -119,18 +170,27 @@ export const AdminMetricsPage: React.FC = () => {
     try {
       const thirtyMinAgoIso = new Date(Date.now() - 30 * 60 * 1000).toISOString();
 
-      const [r2Lb, r2Quizzes, profRes, draftRes, donRes, repRes] = await Promise.all([
-        fetchLeaderboardAttemptsFromR2(),
-        fetchFromR2Cdn<Quiz[]>('catalog/quizzes.json'),
-        supabase.from('profiles').select('id, created_at, last_seen_at').limit(5000),
-        supabase
-          .from('quiz_drafts')
-          .select('user_id, updated_at')
-          .gte('updated_at', thirtyMinAgoIso)
-          .limit(500),
-        supabase.from('donations').select('amount, status, created_at').limit(1000),
-        supabase.from('question_reports').select('id, status').limit(1000),
-      ]);
+      const [r2Lb, r2Quizzes, r2Courses, profRes, rpcDraftRes, draftRes, donRes, repRes] =
+        await Promise.all([
+          fetchLeaderboardAttemptsFromR2(),
+          fetchFromR2Cdn<Quiz[]>('catalog/quizzes.json'),
+          fetchFromR2Cdn<Course[]>('catalog/courses.json'),
+          supabase.from('profiles').select('id, created_at, last_seen_at').limit(5000),
+          supabase.rpc('count_active_quiz_drafts'),
+          supabase
+            .from('quiz_drafts')
+            .select('user_id, updated_at')
+            .gte('updated_at', thirtyMinAgoIso)
+            .limit(500),
+          supabase.from('donations').select('amount, status, created_at').limit(1000),
+          supabase
+            .from('question_reports')
+            .select(
+              'id, status, reason, created_at, question:questions(id, content, order_index, quiz_id, quiz:quizzes(id, title, share_code)), reporter:profiles(id, full_name)',
+            )
+            .order('created_at', { ascending: false })
+            .limit(1000),
+        ]);
 
       const nextAttempts = r2Lb
         ? r2Lb.attempts
@@ -146,12 +206,22 @@ export const AdminMetricsPage: React.FC = () => {
         }
       }
 
+      let resolvedReports = (repRes.data as AdminReportRow[] | null) ?? [];
+      if (repRes.error) {
+        const fallbackRep = await supabase.from('question_reports').select('id, status').limit(1000);
+        resolvedReports = (fallbackRep.data as AdminReportRow[] | null) ?? [];
+      }
+
       setAttempts(nextAttempts);
       setQuizzesMap(qMap);
+      setTotalCoursesCount(Array.isArray(r2Courses) ? r2Courses.length : 0);
       setProfiles((profRes.data as AdminProfileRow[] | null) ?? []);
+      setRpcActiveDraftsCount(
+        !rpcDraftRes.error && typeof rpcDraftRes.data === 'number' ? rpcDraftRes.data : null,
+      );
       setActiveDrafts((draftRes.data as AdminDraftRow[] | null) ?? []);
       setDonations((donRes.data as AdminDonationRow[] | null) ?? []);
-      setReports((repRes.data as AdminReportRow[] | null) ?? []);
+      setReports(resolvedReports);
       setLastUpdatedAt(new Date().toLocaleTimeString('vi-VN'));
     } finally {
       setLoading(false);
@@ -204,7 +274,32 @@ export const AdminMetricsPage: React.FC = () => {
       }
     }
 
-    const activeInExamCount = new Set(activeDrafts.map((d) => d.user_id).filter(Boolean)).size;
+    const activeInExamCount =
+      rpcActiveDraftsCount !== null
+        ? rpcActiveDraftsCount
+        : new Set(activeDrafts.map((d) => d.user_id).filter(Boolean)).size;
+
+    const profileCreatedMap = new Map<string, number>();
+    for (const p of profiles) {
+      if (p.id && p.created_at) {
+        const ms = new Date(p.created_at).getTime();
+        if (Number.isFinite(ms)) profileCreatedMap.set(p.id, ms);
+      }
+    }
+
+    const openReportsList = reports.filter((r) => r.status === 'open');
+    const openReportsByQuizMap = new Map<string, number>();
+    const openReportsByCourseMap = new Map<string, number>();
+    for (const r of openReportsList) {
+      const qId = r.question?.quiz_id || r.question?.quiz?.id;
+      if (qId) {
+        openReportsByQuizMap.set(qId, (openReportsByQuizMap.get(qId) ?? 0) + 1);
+        const cId = quizzesMap.get(qId)?.course_id;
+        if (cId) {
+          openReportsByCourseMap.set(cId, (openReportsByCourseMap.get(cId) ?? 0) + 1);
+        }
+      }
+    }
 
     // Attempts aggregates
     let todayAttempts = 0;
@@ -215,6 +310,12 @@ export const AdminMetricsPage: React.FC = () => {
     let examCount = 0;
     let studyCount = 0;
     let scoreSum = 0;
+    let examScoreSum = 0;
+    let studyScoreSum = 0;
+    let durationSum = 0;
+    let durationCount = 0;
+    const activatedUserIds = new Set<string>();
+    const users24hIds = new Set<string>();
 
     const currentHourStartVnMs =
       Math.floor((nowMs + VN_OFFSET_MS) / ONE_HOUR_MS) * ONE_HOUR_MS;
@@ -261,11 +362,27 @@ export const AdminMetricsPage: React.FC = () => {
 
     const courseWeeklyMap = new Map<
       string,
-      { courseId: string; code: string; name: string; attempts: number; xp: number; users: Set<string> }
+      {
+        courseId: string;
+        code: string;
+        name: string;
+        attempts: number;
+        xp: number;
+        scoreSum: number;
+        users: Set<string>;
+      }
     >();
     const quizWeeklyMap = new Map<
       string,
-      { quizId: string; title: string; courseName: string; attempts: number; xp: number; users: Set<string> }
+      {
+        quizId: string;
+        title: string;
+        courseName: string;
+        attempts: number;
+        xp: number;
+        scoreSum: number;
+        users: Set<string>;
+      }
     >();
 
     // Full-period course & quiz maps for Excel Sheets 4 & 5
@@ -341,8 +458,19 @@ export const AdminMetricsPage: React.FC = () => {
       const aScore = Number(a.score) || 0;
       scoreSum += aScore;
       totalXpAll += xp;
-      if (a.mode === 'study') studyCount += 1;
-      else examCount += 1;
+      if (a.user_id) activatedUserIds.add(a.user_id);
+      if (a.mode === 'study') {
+        studyCount += 1;
+        studyScoreSum += aScore;
+      } else {
+        examCount += 1;
+        examScoreSum += aScore;
+      }
+      const dur = Number(a.duration_seconds);
+      if (Number.isFinite(dur) && dur > 0) {
+        durationSum += dur;
+        durationCount += 1;
+      }
 
       const qMeta = quizzesMap.get(a.quiz_id);
       const courseId = qMeta?.course_id || a.quiz?.course_id || 'other';
@@ -400,6 +528,10 @@ export const AdminMetricsPage: React.FC = () => {
         if (a.user_id) dayBucket.users.add(a.user_id);
       }
 
+      if (ts >= nowMs - ONE_DAY_MS && a.user_id) {
+        users24hIds.add(a.user_id);
+      }
+
       if (ts >= rolling24hStartMs && ts <= nowMs) {
         const slotIdx = Math.min(23, Math.max(0, Math.floor((ts - rolling24hStartMs) / ONE_HOUR_MS)));
         rolling24hExportBuckets[slotIdx].attempts += 1;
@@ -409,7 +541,11 @@ export const AdminMetricsPage: React.FC = () => {
       }
 
       if (hourlyScope === '24h') {
-        if (ts >= rolling24hStartMs && ts <= nowMs) {
+        if (ts >= nowMs - ONE_DAY_MS && a.user_id) {
+        users24hIds.add(a.user_id);
+      }
+
+      if (ts >= rolling24hStartMs && ts <= nowMs) {
           const slotIdx = Math.min(23, Math.max(0, Math.floor((ts - rolling24hStartMs) / ONE_HOUR_MS)));
           hourlyBuckets[slotIdx].xp += xp;
           hourlyBuckets[slotIdx].attempts += 1;
@@ -429,10 +565,12 @@ export const AdminMetricsPage: React.FC = () => {
           name: courseName,
           attempts: 0,
           xp: 0,
+          scoreSum: 0,
           users: new Set<string>(),
         };
         cEntry.attempts += 1;
         cEntry.xp += xp;
+        cEntry.scoreSum += aScore;
         if (a.user_id) cEntry.users.add(a.user_id);
         courseWeeklyMap.set(courseId, cEntry);
 
@@ -442,10 +580,12 @@ export const AdminMetricsPage: React.FC = () => {
           courseName,
           attempts: 0,
           xp: 0,
+          scoreSum: 0,
           users: new Set<string>(),
         };
         qEntry.attempts += 1;
         qEntry.xp += xp;
+        qEntry.scoreSum += aScore;
         if (a.user_id) qEntry.users.add(a.user_id);
         quizWeeklyMap.set(a.quiz_id, qEntry);
       }
@@ -466,8 +606,18 @@ export const AdminMetricsPage: React.FC = () => {
       if (h[hourlyMetric] > goldenHour[hourlyMetric]) goldenHour = h;
     }
 
-    const dailyAll = Array.from(dailyMap.values());
-    const dailySeries = dailyAll.slice(dailyAll.length - growthDays);
+    const dailyAll = Array.from(dailyMap.values()).map((d) => ({
+      ...d,
+      isToday: d.dateKey === todayKey,
+    }));
+    const rawDailySeries = dailyAll.slice(dailyAll.length - growthDays);
+    const firstActiveIdx = rawDailySeries.findIndex(
+      (d) => d.newUsers > 0 || d.attempts > 0 || d.xp > 0,
+    );
+    const dailySeries =
+      firstActiveIdx > 0 && rawDailySeries.length - firstActiveIdx >= 2
+        ? rawDailySeries.slice(firstActiveIdx)
+        : rawDailySeries;
     const growthTotals = dailySeries.reduce(
       (acc, d) => {
         acc.newUsers += d.newUsers;
@@ -478,24 +628,64 @@ export const AdminMetricsPage: React.FC = () => {
       { newUsers: 0, attempts: 0, xp: 0 },
     );
 
-    const topCoursesWeek = Array.from(courseWeeklyMap.values())
-      .sort((a, b) => b.attempts - a.attempts || b.xp - a.xp)
-      .slice(0, 6);
+    const allCoursesWeek = Array.from(courseWeeklyMap.values())
+      .map((c) => ({
+        ...c,
+        avgScore: c.attempts > 0 ? c.scoreSum / c.attempts : 0,
+        openReports: openReportsByCourseMap.get(c.courseId) ?? 0,
+      }))
+      .sort((a, b) => b.attempts - a.attempts || b.xp - a.xp);
 
-    const topQuizzesWeek = Array.from(quizWeeklyMap.values())
-      .sort((a, b) => b.attempts - a.attempts || b.xp - a.xp)
-      .slice(0, 6);
+    const allQuizzesWeek = Array.from(quizWeeklyMap.values())
+      .map((q) => ({
+        ...q,
+        avgScore: q.attempts > 0 ? q.scoreSum / q.attempts : 0,
+        openReports: openReportsByQuizMap.get(q.quizId) ?? 0,
+      }))
+      .sort((a, b) => b.attempts - a.attempts || b.xp - a.xp);
 
+    const monthPrefix = todayKey.slice(0, 7);
     let paidDonationsVnd = 0;
+    let paidDonationsMonthVnd = 0;
+    let paidDonationsCount = 0;
     let pendingDonationsCount = 0;
     for (const d of donations) {
-      if (d.status === 'paid') paidDonationsVnd += Number(d.amount) || 0;
-      else if (d.status === 'pending') pendingDonationsCount += 1;
+      if (d.status === 'paid') {
+        const amt = Number(d.amount) || 0;
+        paidDonationsVnd += amt;
+        paidDonationsCount += 1;
+        if (d.created_at) {
+          const dMs = new Date(d.created_at).getTime();
+          if (Number.isFinite(dMs) && getVnDateKey(dMs).startsWith(monthPrefix)) {
+            paidDonationsMonthVnd += amt;
+          }
+        }
+      } else if (d.status === 'pending') {
+        pendingDonationsCount += 1;
+      }
     }
 
-    const openReportsCount = reports.filter((r) => r.status === 'open').length;
+    let returning24hOld = 0;
+    let returning24hNew = 0;
+    for (const uid of users24hIds) {
+      const createdMs = profileCreatedMap.get(uid);
+      if (createdMs !== undefined && createdMs >= nowMs - ONE_DAY_MS) {
+        returning24hNew += 1;
+      } else {
+        returning24hOld += 1;
+      }
+    }
+
+    const activatedUsers = activatedUserIds.size;
+    const activationPct =
+      profiles.length > 0 ? Math.round((activatedUsers / profiles.length) * 100) : 0;
+
+    const openReportsCount = openReportsList.length;
     const totalAttemptsCount = attempts.length;
     const avgScoreAll = totalAttemptsCount > 0 ? scoreSum / totalAttemptsCount : 0;
+    const avgScoreExam = examCount > 0 ? examScoreSum / examCount : 0;
+    const avgScoreStudy = studyCount > 0 ? studyScoreSum / studyCount : 0;
+    const avgDurationSeconds = durationCount > 0 ? durationSum / durationCount : 0;
 
     const exportPayload: AdminExcelExportPayload = {
       kpi: {
@@ -507,8 +697,10 @@ export const AdminMetricsPage: React.FC = () => {
         online24h,
         activeInExamCount,
         totalUsers: profiles.length,
+        activatedUsers,
         newToday,
         new7d,
+        totalCourses: totalCoursesCount,
         totalQuizzes: quizzesMap.size,
         totalQuestions: totalQuestionsCount,
         todayAttempts,
@@ -518,7 +710,12 @@ export const AdminMetricsPage: React.FC = () => {
         totalAttempts: totalAttemptsCount,
         totalXp: totalXpAll,
         avgScoreAll,
+        avgScoreExam,
+        avgScoreStudy,
+        avgDurationSeconds,
         paidDonationsVnd,
+        paidDonationsMonthVnd,
+        paidDonationsCount,
         pendingDonationsCount,
         openReportsCount,
         totalReportsCount: reports.length,
@@ -564,6 +761,10 @@ export const AdminMetricsPage: React.FC = () => {
 
     return {
       totalUsers: profiles.length,
+      activatedUsers,
+      activationPct,
+      returning24hOld,
+      returning24hNew,
       online5m,
       online15m,
       online1h,
@@ -573,19 +774,29 @@ export const AdminMetricsPage: React.FC = () => {
       activeInExamCount,
       todayAttempts,
       todayXp,
+      weekAttempts,
+      totalCoursesCount,
+      totalQuizzesCount: quizzesMap.size,
+      totalQuestionsCount,
       hourly,
       goldenHour,
       dailySeries,
       growthTotals,
-      topCoursesWeek,
-      topQuizzesWeek,
+      allCoursesWeek,
+      allQuizzesWeek,
       examCount,
       studyCount,
       totalAttemptsCount,
       avgScoreAll,
+      avgScoreExam,
+      avgScoreStudy,
+      avgDurationSeconds,
       paidDonationsVnd,
+      paidDonationsMonthVnd,
+      paidDonationsCount,
       pendingDonationsCount,
       openReportsCount,
+      openReportsList,
       totalReportsCount: reports.length,
       exportPayload,
     };
@@ -599,6 +810,8 @@ export const AdminMetricsPage: React.FC = () => {
     profiles,
     quizzesMap,
     reports,
+    rpcActiveDraftsCount,
+    totalCoursesCount,
   ]);
 
   if (authLoading) {
@@ -613,13 +826,23 @@ export const AdminMetricsPage: React.FC = () => {
     return <Navigate to="/" replace />;
   }
 
-  const maxHourlyVal = Math.max(1, ...metrics.hourly.map((h) => h[hourlyMetric]));
-  const maxGrowthVal = Math.max(
-    1,
-    ...metrics.dailySeries.map((d) =>
-      growthMetric === 'users' ? d.newUsers : growthMetric === 'attempts' ? d.attempts : d.xp,
+  const maxHourlyVal = niceMax(Math.max(1, ...metrics.hourly.map((h) => h[hourlyMetric])));
+  const maxGrowthVal = niceMax(
+    Math.max(
+      1,
+      ...metrics.dailySeries.map((d) =>
+        growthMetric === 'users' ? d.newUsers : growthMetric === 'attempts' ? d.attempts : d.xp,
+      ),
     ),
   );
+  const displayedCourses = showAllCourses
+    ? metrics.allCoursesWeek
+    : metrics.allCoursesWeek.slice(0, 5);
+  const displayedQuizzes = showAllQuizzes
+    ? metrics.allQuizzesWeek
+    : metrics.allQuizzesWeek.slice(0, 5);
+  const displayedCoursesAttemptSum = displayedCourses.reduce((s, c) => s + c.attempts, 0);
+  const remainingCourseAttempts = Math.max(0, metrics.weekAttempts - displayedCoursesAttemptSum);
   const examPct =
     metrics.totalAttemptsCount > 0
       ? Math.round((metrics.examCount / metrics.totalAttemptsCount) * 100)
@@ -641,9 +864,14 @@ export const AdminMetricsPage: React.FC = () => {
             <ShieldCheck className="h-6 w-6 text-indigo-600 dark:text-indigo-400" />
             Cổng Metrics Admin
           </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Dữ liệu học tập đọc từ R2 CDN (0 Egress) kết hợp realtime nhẹ từ Supabase
-            {lastUpdatedAt ? ` • Cập nhật lúc ${lastUpdatedAt}` : ''}
+          <p className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+            <span>{lastUpdatedAt ? `Cập nhật lúc ${lastUpdatedAt}` : 'Đang đồng bộ số liệu...'}</span>
+            <span
+              title="Dữ liệu học tập đọc từ R2 CDN (0 Egress) kết hợp realtime nhẹ từ Supabase"
+              className="inline-flex cursor-help items-center text-slate-400 hover:text-indigo-500"
+            >
+              <Info className="h-3.5 w-3.5" />
+            </span>
           </p>
         </div>
 
@@ -694,14 +922,18 @@ export const AdminMetricsPage: React.FC = () => {
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div className="rounded-2xl border border-emerald-200/80 bg-white p-4 shadow-2xs dark:border-emerald-900/60 dark:bg-slate-900">
               <div className="flex items-center justify-between text-xs font-bold text-emerald-700 dark:text-emerald-400">
-                <span>Đang Online (5p / 15p)</span>
+                <span>Đang Online</span>
                 <Activity className="h-4 w-4" />
               </div>
-              <div className="mt-2 text-2xl font-black text-slate-900 dark:text-white">
-                {metrics.online5m} <span className="text-sm font-bold text-slate-400">/ {metrics.online15m}</span>
+              <div className="mt-2 text-lg font-black text-slate-900 sm:text-xl dark:text-white">
+                {metrics.online5m.toLocaleString('vi-VN')} (5p){' '}
+                <span className="text-sm font-bold text-slate-400">
+                  • {metrics.online15m.toLocaleString('vi-VN')} (15p)
+                </span>
               </div>
               <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                1 giờ qua: <strong>{metrics.online1h}</strong> • 24 giờ qua: <strong>{metrics.online24h}</strong>
+                1h: <strong>{metrics.online1h.toLocaleString('vi-VN')}</strong> • 24h:{' '}
+                <strong>{metrics.online24h.toLocaleString('vi-VN')}</strong>
               </p>
             </div>
 
@@ -711,7 +943,7 @@ export const AdminMetricsPage: React.FC = () => {
                 <Clock className="h-4 w-4" />
               </div>
               <div className="mt-2 text-2xl font-black text-slate-900 dark:text-white">
-                {metrics.activeInExamCount}
+                {metrics.activeInExamCount.toLocaleString('vi-VN')}
               </div>
               <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
                 Có nháp đang lưu trong 30 phút gần nhất
@@ -723,29 +955,71 @@ export const AdminMetricsPage: React.FC = () => {
                 <span>Lượt làm &amp; XP hôm nay</span>
                 <Zap className="h-4 w-4" />
               </div>
-              <div className="mt-2 text-2xl font-black text-slate-900 dark:text-white">
-                {metrics.todayAttempts}{' '}
-                <span className="text-sm font-bold text-amber-600 dark:text-amber-400">
-                  • {metrics.todayXp.toLocaleString('vi-VN')} XP
-                </span>
+              <div className="mt-2 space-y-0.5">
+                <div className="text-xl font-black text-slate-900 dark:text-white">
+                  {metrics.todayAttempts.toLocaleString('vi-VN')}{' '}
+                  <span className="text-xs font-bold text-slate-500 dark:text-slate-400">lượt làm</span>
+                </div>
+                <div className="text-sm font-extrabold text-amber-600 dark:text-amber-400">
+                  +{metrics.todayXp.toLocaleString('vi-VN')} XP
+                </div>
               </div>
               <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                Tổng tích lũy: {metrics.totalAttemptsCount.toLocaleString('vi-VN')} lượt công khai
+                Tổng tích lũy: {metrics.totalAttemptsCount.toLocaleString('vi-VN')} lượt làm
               </p>
             </div>
 
             <div className="rounded-2xl border border-sky-200/80 bg-white p-4 shadow-2xs dark:border-sky-900/60 dark:bg-slate-900">
               <div className="flex items-center justify-between text-xs font-bold text-sky-700 dark:text-sky-400">
-                <span>Thành viên mới</span>
+                <span>Thành viên &amp; Kích hoạt</span>
                 <Users className="h-4 w-4" />
               </div>
-              <div className="mt-2 text-2xl font-black text-slate-900 dark:text-white">
-                +{metrics.newToday}{' '}
-                <span className="text-sm font-bold text-slate-400">/ +{metrics.new7d} (7 ngày)</span>
+              <div className="mt-2 text-xl font-black text-slate-900 dark:text-white">
+                +{metrics.newToday.toLocaleString('vi-VN')} hôm nay{' '}
+                <span className="text-xs font-bold text-slate-400">
+                  (+{metrics.new7d.toLocaleString('vi-VN')} / 7d)
+                </span>
               </div>
               <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                Tổng cộng: <strong>{metrics.totalUsers.toLocaleString('vi-VN')}</strong> tài khoản
+                Kích hoạt:{' '}
+                <strong>
+                  {metrics.activatedUsers.toLocaleString('vi-VN')} /{' '}
+                  {metrics.totalUsers.toLocaleString('vi-VN')}
+                </strong>{' '}
+                ({metrics.activationPct}%)
               </p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                24h qua: <strong>{metrics.returning24hOld.toLocaleString('vi-VN')}</strong> cũ •{' '}
+                <strong>{metrics.returning24hNew.toLocaleString('vi-VN')}</strong> mới
+              </p>
+            </div>
+          </div>
+
+          {/* Content Scale Summary */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white px-4 py-3 text-xs shadow-2xs dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex items-center gap-2 font-bold text-slate-700 dark:text-slate-200">
+              <Layers className="h-4 w-4 text-indigo-500" />
+              <span>Quy mô nội dung công khai:</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-slate-600 dark:text-slate-300">
+              <span>
+                <strong className="text-slate-900 dark:text-white">
+                  {metrics.totalCoursesCount.toLocaleString('vi-VN')}
+                </strong>{' '}
+                học phần
+              </span>
+              <span>
+                <strong className="text-slate-900 dark:text-white">
+                  {metrics.totalQuizzesCount.toLocaleString('vi-VN')}
+                </strong>{' '}
+                bộ đề công khai
+              </span>
+              <span>
+                <strong className="text-slate-900 dark:text-white">
+                  {metrics.totalQuestionsCount.toLocaleString('vi-VN')}
+                </strong>{' '}
+                câu hỏi
+              </span>
             </div>
           </div>
 
@@ -759,15 +1033,6 @@ export const AdminMetricsPage: React.FC = () => {
                     ? 'Nhịp học tập 24 giờ gần nhất'
                     : 'Nhịp học tập theo khung giờ (0h–23h)'}
                 </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Khung giờ vàng:{' '}
-                  <strong className="text-amber-600 dark:text-amber-400">
-                    {metrics.goldenHour.hour}h–{metrics.goldenHour.nextHour}h
-                    {metrics.goldenHour.dateLabel ? ` (${metrics.goldenHour.dateLabel})` : ''}
-                  </strong>{' '}
-                  ({metrics.goldenHour.attempts} lượt • {metrics.goldenHour.users} người •{' '}
-                  {metrics.goldenHour.xp.toLocaleString('vi-VN')} XP)
-                </p>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
@@ -800,8 +1065,8 @@ export const AdminMetricsPage: React.FC = () => {
                 <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-bold dark:border-slate-700 dark:bg-slate-950">
                   {(
                     [
+                      { id: 'attempts', label: 'Lượt làm' },
                       { id: 'xp', label: 'Tổng XP' },
-                      { id: 'attempts', label: 'Lượt nộp' },
                       { id: 'users', label: 'Số người' },
                     ] as const
                   ).map((m) => (
@@ -837,8 +1102,8 @@ export const AdminMetricsPage: React.FC = () => {
                       {activeSlot.hour}h–{activeSlot.nextHour}h
                       {activeSlot.dateLabel ? ` (${activeSlot.dateLabel})` : ''}:
                     </strong>
-                    <span>{activeSlot.attempts} lượt nộp</span>
-                    <span>• {activeSlot.users} người học</span>
+                    <span>{activeSlot.attempts.toLocaleString('vi-VN')} lượt làm</span>
+                    <span>• {activeSlot.users.toLocaleString('vi-VN')} người học</span>
                     <span>• {activeSlot.xp.toLocaleString('vi-VN')} XP</span>
                   </div>
                 </div>
@@ -928,7 +1193,7 @@ export const AdminMetricsPage: React.FC = () => {
             </div>
           </section>
 
-          {/* Chart 2: 14 / 30 Days Growth (Area Line Chart) */}
+          {/* Chart 2: 7 / 14 / 30 Days Growth (Area Line Chart) */}
           <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-2xs sm:p-6 dark:border-slate-800 dark:bg-slate-900">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
               <div>
@@ -936,14 +1201,11 @@ export const AdminMetricsPage: React.FC = () => {
                   <TrendingUp className="h-5 w-5 text-emerald-500" />
                   Tăng trưởng {growthDays} ngày gần nhất
                 </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Di chuột hoặc chạm vào từng điểm để xem chi tiết user mới, lượt thi và XP từng ngày
-                </p>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
                 <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-bold dark:border-slate-700 dark:bg-slate-950">
-                  {([14, 30] as const).map((days) => (
+                  {([7, 14, 30] as const).map((days) => (
                     <button
                       key={days}
                       type="button"
@@ -965,7 +1227,7 @@ export const AdminMetricsPage: React.FC = () => {
                 <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-bold dark:border-slate-700 dark:bg-slate-950">
                   {(
                     [
-                      { id: 'attempts', label: 'Lượt thi/ngày' },
+                      { id: 'attempts', label: 'Lượt làm/ngày' },
                       { id: 'users', label: 'User mới/ngày' },
                       { id: 'xp', label: 'XP/ngày' },
                     ] as const
@@ -991,16 +1253,19 @@ export const AdminMetricsPage: React.FC = () => {
             <div className="mb-3 flex min-h-[34px] items-center">
               {hoveredDayIdx !== null && metrics.dailySeries[hoveredDayIdx] ? (
                 <div className="inline-flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200">
-                  <strong>Ngày {metrics.dailySeries[hoveredDayIdx].label}:</strong>
-                  <span>+{metrics.dailySeries[hoveredDayIdx].newUsers} user mới</span>
-                  <span>• {metrics.dailySeries[hoveredDayIdx].attempts} lượt thi</span>
+                  <strong>
+                    Ngày {metrics.dailySeries[hoveredDayIdx].label}
+                    {metrics.dailySeries[hoveredDayIdx].isToday ? ' (chưa hết ngày)' : ''}:
+                  </strong>
+                  <span>+{metrics.dailySeries[hoveredDayIdx].newUsers.toLocaleString('vi-VN')} user mới</span>
+                  <span>• {metrics.dailySeries[hoveredDayIdx].attempts.toLocaleString('vi-VN')} lượt làm</span>
                   <span>• {metrics.dailySeries[hoveredDayIdx].xp.toLocaleString('vi-VN')} XP</span>
                 </div>
               ) : (
                 <div className="inline-flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:bg-slate-800/80 dark:text-slate-200">
-                  <strong>Tổng {growthDays} ngày qua:</strong>
+                  <strong>Tổng {metrics.dailySeries.length} ngày hiển thị:</strong>
                   <span>+{metrics.growthTotals.newUsers.toLocaleString('vi-VN')} user mới</span>
-                  <span>• {metrics.growthTotals.attempts.toLocaleString('vi-VN')} lượt thi</span>
+                  <span>• {metrics.growthTotals.attempts.toLocaleString('vi-VN')} lượt làm</span>
                   <span>• {metrics.growthTotals.xp.toLocaleString('vi-VN')} XP</span>
                 </div>
               )}
@@ -1030,18 +1295,24 @@ export const AdminMetricsPage: React.FC = () => {
                 return { x, y, val, d, idx };
               });
 
-              const linePath =
+              const lastIsToday = points.length >= 2 && Boolean(points[points.length - 1].d.isToday);
+              const solidPoints = lastIsToday ? points.slice(0, points.length - 1) : points;
+              const solidLinePath =
+                solidPoints.length > 0
+                  ? solidPoints.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ')
+                  : '';
+              const fullLinePath =
                 points.length > 0
                   ? points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ')
                   : '';
               const areaPath =
                 points.length > 0
-                  ? `${linePath} L ${points[points.length - 1].x.toFixed(1)} ${(padT + plotH).toFixed(1)} L ${points[0].x.toFixed(1)} ${(padT + plotH).toFixed(1)} Z`
+                  ? `${fullLinePath} L ${points[points.length - 1].x.toFixed(1)} ${(padT + plotH).toFixed(1)} L ${points[0].x.toFixed(1)} ${(padT + plotH).toFixed(1)} Z`
                   : '';
 
               const yTicks = [0, 1 / 3, 2 / 3, 1].map((ratio) => ({
                 y: padT + plotH - ratio * plotH,
-                label: formatCompactAxis(ratio * maxGrowthVal),
+                label: formatCompactAxis(Math.round(ratio * maxGrowthVal)),
               }));
 
               const activePoint =
@@ -1103,16 +1374,28 @@ export const AdminMetricsPage: React.FC = () => {
                       />
                     )}
 
-                    {/* Area fill & Line */}
+                    {/* Area fill & Line (dashed for incomplete today segment) */}
                     {areaPath && <path d={areaPath} fill="url(#adminGrowthAreaGrad)" />}
-                    {linePath && (
+                    {solidLinePath && (
                       <path
-                        d={linePath}
+                        d={solidLinePath}
                         fill="none"
                         stroke="#10b981"
                         strokeWidth="2.5"
                         strokeLinecap="round"
                         strokeLinejoin="round"
+                      />
+                    )}
+                    {lastIsToday && points.length >= 2 && (
+                      <line
+                        x1={points[points.length - 2].x}
+                        y1={points[points.length - 2].y}
+                        x2={points[points.length - 1].x}
+                        y2={points[points.length - 1].y}
+                        stroke="#10b981"
+                        strokeWidth="2.5"
+                        strokeDasharray="4 4"
+                        strokeLinecap="round"
                       />
                     )}
 
@@ -1170,81 +1453,161 @@ export const AdminMetricsPage: React.FC = () => {
           {/* Chart 3: Top Courses & Top Quizzes this week */}
           <div className="grid gap-6 lg:grid-cols-2">
             <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
-              <h2 className="mb-3 flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
-                <BookOpen className="h-4 w-4 text-indigo-500" />
-                Top Học phần Hot nhất tuần
-              </h2>
-              {metrics.topCoursesWeek.length === 0 ? (
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
+                  <BookOpen className="h-4 w-4 text-indigo-500" />
+                  Top Học phần Hot nhất tuần
+                </h2>
+                {metrics.allCoursesWeek.length > 5 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllCourses((v) => !v)}
+                    className="text-xs font-bold text-indigo-600 hover:underline dark:text-indigo-400"
+                  >
+                    {showAllCourses
+                      ? 'Thu gọn Top 5'
+                      : `Xem tất cả (${metrics.allCoursesWeek.length})`}
+                  </button>
+                )}
+              </div>
+              {displayedCourses.length === 0 ? (
                 <p className="py-6 text-center text-xs text-slate-400">Chưa có lượt làm trong tuần này.</p>
               ) : (
                 <div className="space-y-2">
-                  {metrics.topCoursesWeek.map((c, idx) => (
-                    <Link
-                      key={c.courseId}
-                      to={`/courses/${c.courseId}`}
-                      className="flex items-center justify-between gap-2 rounded-2xl border border-slate-100 bg-slate-50/70 px-3.5 py-2.5 transition hover:border-indigo-300 hover:bg-indigo-50/40 dark:border-slate-800 dark:bg-slate-950/60 dark:hover:border-indigo-700"
-                    >
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-indigo-100 text-xs font-black text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
-                          {idx + 1}
-                        </span>
-                        <div className="min-w-0">
-                          <p className="truncate text-xs font-bold text-slate-900 dark:text-white">
-                            {c.code} — {c.name}
-                          </p>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                            {c.users.size} sinh viên luyện • {c.xp.toLocaleString('vi-VN')} XP
-                          </p>
+                  {displayedCourses.map((c, idx) => {
+                    const isScoreWarning = c.avgScore < 5 || c.avgScore > 9.5;
+                    return (
+                      <Link
+                        key={c.courseId}
+                        to={`/courses/${c.courseId}`}
+                        className="flex items-center justify-between gap-2 rounded-2xl border border-slate-100 bg-slate-50/70 px-3.5 py-2.5 transition hover:border-indigo-300 hover:bg-indigo-50/40 dark:border-slate-800 dark:bg-slate-950/60 dark:hover:border-indigo-700"
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-indigo-100 text-xs font-black text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
+                            {idx + 1}
+                          </span>
+                          <div className="min-w-0">
+                            <p
+                              title={`${c.code} — ${c.name}`}
+                              className="truncate text-xs font-bold text-slate-900 dark:text-white"
+                            >
+                              {c.code} — {c.name}
+                            </p>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                              <span>{c.users.size.toLocaleString('vi-VN')} người</span>
+                              <span>• {c.xp.toLocaleString('vi-VN')} XP</span>
+                              <span
+                                className={
+                                  isScoreWarning
+                                    ? 'font-bold text-amber-600 dark:text-amber-400'
+                                    : ''
+                                }
+                              >
+                                • ĐTB: {c.avgScore.toFixed(1)}
+                                {isScoreWarning ? ' ⚠' : ''}
+                              </span>
+                              {c.openReports > 0 && (
+                                <span className="font-bold text-rose-600 dark:text-rose-400">
+                                  • {c.openReports} báo lỗi
+                                </span>
+                              )}
+                            </div>
+                          </div>
                         </div>
-                      </div>
-                      <span className="shrink-0 text-xs font-black text-indigo-600 dark:text-indigo-400">
-                        {c.attempts} lượt
-                      </span>
-                    </Link>
-                  ))}
+                        <span className="shrink-0 text-xs font-black text-indigo-600 dark:text-indigo-400">
+                          {c.attempts.toLocaleString('vi-VN')} lượt làm
+                        </span>
+                      </Link>
+                    );
+                  })}
+                  {remainingCourseAttempts > 0 && (
+                    <div className="flex items-center justify-between rounded-xl border border-dashed border-slate-200 px-3.5 py-2 text-[11px] text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                      <span>Khác / Đã ẩn (ngoài danh sách hiển thị)</span>
+                      <strong className="text-slate-700 dark:text-slate-300">
+                        {remainingCourseAttempts.toLocaleString('vi-VN')} lượt làm
+                      </strong>
+                    </div>
+                  )}
                 </div>
               )}
             </section>
 
             <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
-              <h2 className="mb-3 flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
-                <Flame className="h-4 w-4 text-orange-500" />
-                Top Bộ đề Hot nhất tuần
-              </h2>
-              {metrics.topQuizzesWeek.length === 0 ? (
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
+                  <Flame className="h-4 w-4 text-orange-500" />
+                  Top Bộ đề Hot nhất tuần
+                </h2>
+                {metrics.allQuizzesWeek.length > 5 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllQuizzes((v) => !v)}
+                    className="text-xs font-bold text-orange-600 hover:underline dark:text-orange-400"
+                  >
+                    {showAllQuizzes
+                      ? 'Thu gọn Top 5'
+                      : `Xem tất cả (${metrics.allQuizzesWeek.length})`}
+                  </button>
+                )}
+              </div>
+              {displayedQuizzes.length === 0 ? (
                 <p className="py-6 text-center text-xs text-slate-400">Chưa có lượt làm trong tuần này.</p>
               ) : (
                 <div className="space-y-2">
-                  {metrics.topQuizzesWeek.map((q, idx) => (
-                    <Link
-                      key={q.quizId}
-                      to={`/quiz/${q.quizId}`}
-                      className="flex items-center justify-between gap-2 rounded-2xl border border-slate-100 bg-slate-50/70 px-3.5 py-2.5 transition hover:border-orange-300 hover:bg-orange-50/40 dark:border-slate-800 dark:bg-slate-950/60 dark:hover:border-orange-700"
-                    >
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-orange-100 text-xs font-black text-orange-700 dark:bg-orange-950 dark:text-orange-300">
-                          {idx + 1}
-                        </span>
-                        <div className="min-w-0">
-                          <p className="truncate text-xs font-bold text-slate-900 dark:text-white">
-                            {q.title}
-                          </p>
-                          <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
-                            {q.courseName} • {q.users.size} người • {q.xp.toLocaleString('vi-VN')} XP
-                          </p>
+                  {displayedQuizzes.map((q, idx) => {
+                    const isScoreWarning = q.avgScore < 5 || q.avgScore > 9.5;
+                    return (
+                      <Link
+                        key={q.quizId}
+                        to={`/quiz/${q.quizId}`}
+                        className="flex items-center justify-between gap-2 rounded-2xl border border-slate-100 bg-slate-50/70 px-3.5 py-2.5 transition hover:border-orange-300 hover:bg-orange-50/40 dark:border-slate-800 dark:bg-slate-950/60 dark:hover:border-orange-700"
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-orange-100 text-xs font-black text-orange-700 dark:bg-orange-950 dark:text-orange-300">
+                            {idx + 1}
+                          </span>
+                          <div className="min-w-0">
+                            <p
+                              title={q.title}
+                              className="truncate text-xs font-bold text-slate-900 dark:text-white"
+                            >
+                              {q.title}
+                            </p>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                              <span className="max-w-[140px] truncate" title={q.courseName}>
+                                {q.courseName}
+                              </span>
+                              <span>• {q.users.size.toLocaleString('vi-VN')} người</span>
+                              <span
+                                className={
+                                  isScoreWarning
+                                    ? 'font-bold text-amber-600 dark:text-amber-400'
+                                    : ''
+                                }
+                              >
+                                • ĐTB: {q.avgScore.toFixed(1)}
+                                {isScoreWarning ? ' ⚠' : ''}
+                              </span>
+                              {q.openReports > 0 && (
+                                <span className="font-bold text-rose-600 dark:text-rose-400">
+                                  • {q.openReports} báo lỗi
+                                </span>
+                              )}
+                            </div>
+                          </div>
                         </div>
-                      </div>
-                      <span className="shrink-0 text-xs font-black text-orange-600 dark:text-orange-400">
-                        {q.attempts} lượt
-                      </span>
-                    </Link>
-                  ))}
+                        <span className="shrink-0 text-xs font-black text-orange-600 dark:text-orange-400">
+                          {q.attempts.toLocaleString('vi-VN')} lượt làm
+                        </span>
+                      </Link>
+                    );
+                  })}
                 </div>
               )}
             </section>
           </div>
 
-          {/* Study Mode Distribution & System Health */}
+          {/* Study Mode Distribution & Moderation / Support */}
           <div className="grid gap-6 md:grid-cols-2">
             <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
               <h2 className="mb-3 flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
@@ -1267,13 +1630,39 @@ export const AdminMetricsPage: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between rounded-2xl bg-slate-50 px-4 py-3 text-xs dark:bg-slate-950">
-                  <span className="font-semibold text-slate-600 dark:text-slate-300">
-                    Điểm trung bình toàn server:
-                  </span>
-                  <strong className="text-base font-black text-indigo-600 dark:text-indigo-400">
-                    {metrics.avgScoreAll.toFixed(2)} / 10
-                  </strong>
+                <div className="grid grid-cols-2 gap-2.5 text-xs sm:grid-cols-4">
+                  <div className="rounded-2xl bg-slate-50 px-3 py-2.5 dark:bg-slate-950">
+                    <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                      ĐTB Toàn server
+                    </div>
+                    <div className="mt-0.5 text-sm font-black text-slate-900 dark:text-white">
+                      {metrics.avgScoreAll.toFixed(2)} / 10
+                    </div>
+                  </div>
+                  <div className="rounded-2xl bg-indigo-50/70 px-3 py-2.5 dark:bg-indigo-950/30">
+                    <div className="text-[11px] font-semibold text-indigo-700 dark:text-indigo-300">
+                      ĐTB Thi thử
+                    </div>
+                    <div className="mt-0.5 text-sm font-black text-indigo-600 dark:text-indigo-400">
+                      {metrics.avgScoreExam.toFixed(2)} / 10
+                    </div>
+                  </div>
+                  <div className="rounded-2xl bg-emerald-50/70 px-3 py-2.5 dark:bg-emerald-950/30">
+                    <div className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                      ĐTB Ôn luyện
+                    </div>
+                    <div className="mt-0.5 text-sm font-black text-emerald-600 dark:text-emerald-400">
+                      {metrics.avgScoreStudy.toFixed(2)} / 10
+                    </div>
+                  </div>
+                  <div className="rounded-2xl bg-slate-50 px-3 py-2.5 dark:bg-slate-950">
+                    <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                      Thời lượng TB
+                    </div>
+                    <div className="mt-0.5 text-sm font-black text-slate-900 dark:text-white">
+                      {formatDurationLabel(metrics.avgDurationSeconds)}
+                    </div>
+                  </div>
                 </div>
               </div>
             </section>
@@ -1281,7 +1670,7 @@ export const AdminMetricsPage: React.FC = () => {
             <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
               <h2 className="mb-3 flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
                 <AlertTriangle className="h-4 w-4 text-rose-500" />
-                Sức khỏe hệ thống &amp; Tiếp sức
+                Kiểm duyệt &amp; Tiếp sức
               </h2>
               <div className="grid gap-3 sm:grid-cols-2">
                 <Link
@@ -1289,34 +1678,157 @@ export const AdminMetricsPage: React.FC = () => {
                   className="rounded-2xl border border-amber-200/80 bg-amber-50/60 p-3.5 transition hover:bg-amber-100/70 dark:border-amber-800/50 dark:bg-amber-950/30"
                 >
                   <div className="text-[11px] font-bold text-amber-800 dark:text-amber-300">
-                    Tổng tiền ủng hộ (Đã duyệt)
+                    Ủng hộ tiếp sức (Toàn thời gian)
                   </div>
                   <div className="mt-1 text-lg font-black text-slate-900 dark:text-white">
                     {formatVnd(metrics.paidDonationsVnd)}
                   </div>
                   <div className="text-[11px] text-amber-700 dark:text-amber-400">
-                    {metrics.pendingDonationsCount} giao dịch đang chờ duyệt
+                    Tháng này: <strong>{formatVnd(metrics.paidDonationsMonthVnd)}</strong> •{' '}
+                    {metrics.paidDonationsCount.toLocaleString('vi-VN')} lượt
+                  </div>
+                  <div className="text-[11px] text-amber-700/80 dark:text-amber-400/80">
+                    {metrics.pendingDonationsCount.toLocaleString('vi-VN')} giao dịch chờ duyệt
                   </div>
                 </Link>
 
-                <div className="rounded-2xl border border-rose-200/80 bg-rose-50/60 p-3.5 dark:border-rose-800/50 dark:bg-rose-950/30">
-                  <div className="text-[11px] font-bold text-rose-800 dark:text-rose-300">
-                    Báo lỗi câu hỏi chưa xử lý
+                <button
+                  type="button"
+                  onClick={() => setShowReportsModal(true)}
+                  className="rounded-2xl border border-rose-200/80 bg-rose-50/60 p-3.5 text-left transition hover:border-rose-300 hover:bg-rose-100/70 dark:border-rose-800/50 dark:bg-rose-950/30 dark:hover:bg-rose-950/50"
+                >
+                  <div className="flex items-center justify-between text-[11px] font-bold text-rose-800 dark:text-rose-300">
+                    <span>Báo lỗi câu hỏi chưa xử lý</span>
+                    <ExternalLink className="h-3.5 w-3.5" />
                   </div>
                   <div className="mt-1 text-lg font-black text-slate-900 dark:text-white">
-                    {metrics.openReportsCount}{' '}
+                    {metrics.openReportsCount.toLocaleString('vi-VN')}{' '}
                     <span className="text-xs font-semibold text-slate-500">
-                      / {metrics.totalReportsCount} tổng báo cáo
+                      / {metrics.totalReportsCount.toLocaleString('vi-VN')} tổng báo cáo
                     </span>
                   </div>
-                  <div className="text-[11px] text-rose-700 dark:text-rose-400">
-                    Xem chi tiết trong Bộ đề tôi tạo
+                  <div className="text-[11px] font-semibold text-rose-700 underline-offset-2 hover:underline dark:text-rose-400">
+                    Bấm để xem danh sách &amp; xử lý ngay →
                   </div>
-                </div>
+                </button>
               </div>
             </section>
           </div>
         </>
+      )}
+
+      {/* Open Question Reports Modal */}
+      {showReportsModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+          onClick={() => setShowReportsModal(false)}
+        >
+          <div
+            className="flex max-h-[85vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+              <div>
+                <h3 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
+                  <AlertTriangle className="h-4 w-4 text-rose-500" />
+                  Danh sách báo lỗi câu hỏi chưa xử lý ({metrics.openReportsCount.toLocaleString('vi-VN')})
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Bao gồm toàn bộ báo cáo từ các bộ đề trên hệ thống
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowReportsModal(false)}
+                className="rounded-xl p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 space-y-3 overflow-y-auto p-5">
+              {metrics.openReportsList.length === 0 ? (
+                <div className="py-10 text-center text-sm font-semibold text-emerald-600 dark:text-emerald-400">
+                  Tuyệt vời! Không có báo lỗi câu hỏi nào đang tồn đọng.
+                </div>
+              ) : (
+                metrics.openReportsList.map((rep) => {
+                  const quizId = rep.question?.quiz?.id || rep.question?.quiz_id;
+                  const quizTitle = rep.question?.quiz?.title || 'Bộ đề ôn tập';
+                  const shareCode = rep.question?.quiz?.share_code;
+                  const qOrder =
+                    typeof rep.question?.order_index === 'number'
+                      ? `Câu ${rep.question.order_index + 1}`
+                      : 'Câu hỏi';
+                  return (
+                    <div
+                      key={rep.id}
+                      className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/60"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-900 dark:text-white">
+                            {shareCode && (
+                              <span className="rounded-md bg-indigo-100 px-1.5 py-0.5 font-mono text-[10px] text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
+                                {shareCode}
+                              </span>
+                            )}
+                            <span className="truncate">{quizTitle}</span>
+                            <span className="rounded-md bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-700 dark:bg-rose-950 dark:text-rose-300">
+                              {qOrder}
+                            </span>
+                          </div>
+                          {rep.question?.content && (
+                            <p className="mt-1 line-clamp-2 text-xs text-slate-600 dark:text-slate-300">
+                              {rep.question.content}
+                            </p>
+                          )}
+                          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
+                            <span>
+                              Người báo:{' '}
+                              <strong className="text-slate-700 dark:text-slate-200">
+                                {rep.reporter?.full_name || 'Thành viên'}
+                              </strong>
+                            </span>
+                            {rep.created_at && (
+                              <span>
+                                • {new Date(rep.created_at).toLocaleString('vi-VN')}
+                              </span>
+                            )}
+                          </div>
+                          {rep.reason && (
+                            <p className="mt-1.5 rounded-xl bg-rose-50 px-2.5 py-1.5 text-xs font-medium text-rose-800 dark:bg-rose-950/40 dark:text-rose-300">
+                              Lý do: {rep.reason}
+                            </p>
+                          )}
+                        </div>
+
+                        {quizId && (
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            <Link
+                              to={`/quiz/${quizId}`}
+                              onClick={() => setShowReportsModal(false)}
+                              className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                            >
+                              Mở đề
+                            </Link>
+                            <Link
+                              to={`/create?edit=${quizId}`}
+                              onClick={() => setShowReportsModal(false)}
+                              className="rounded-xl bg-indigo-600 px-2.5 py-1.5 text-[11px] font-bold text-white transition hover:bg-indigo-700"
+                            >
+                              Sửa đề
+                            </Link>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
