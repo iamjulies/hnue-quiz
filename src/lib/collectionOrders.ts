@@ -1,4 +1,5 @@
 import { invalidateCache } from './cache';
+import { refreshPublicCollectionsCache } from './quizCollections';
 import { PUBLIC_CACHE_URL, SUPABASE_URL, supabase } from './supabase';
 import type {
   AdminCollectionOrderRow,
@@ -90,9 +91,22 @@ export async function createOrReuseCollectionOrder(
   userId: string,
   collection: Pick<QuizCollection, 'id' | 'price_vnd'>,
 ): Promise<CollectionOrder> {
-  const priceVnd = Math.max(0, Math.round(Number(collection.price_vnd ?? 0)));
-  if (priceVnd <= 0) {
-    throw new Error('Tuyển tập này đang được mở miễn phí.');
+  const { data: freshCol, error: freshColErr } = await supabase
+    .from('quiz_collections')
+    .select('price_vnd')
+    .eq('id', collection.id)
+    .single();
+
+  if (freshColErr || !freshCol) {
+    throw new Error('Không thể kiểm tra giá mới nhất của tuyển tập lúc này.');
+  }
+
+  const freshPriceVnd = Math.max(0, Math.round(Number(freshCol.price_vnd ?? 0)));
+  if (freshPriceVnd <= 0) {
+    void refreshPublicCollectionsCache();
+    throw new Error(
+      'Tuyển tập này vừa được chuyển sang miễn phí. Vui lòng tải lại để làm bài ngay!',
+    );
   }
 
   const { data: existingList } = await supabase
@@ -105,7 +119,7 @@ export async function createOrReuseCollectionOrder(
     .limit(1);
 
   const existing = (existingList?.[0] as CollectionOrder | undefined) ?? null;
-  if (existing && Number(existing.amount_vnd) === priceVnd) {
+  if (existing && Number(existing.amount_vnd) === freshPriceVnd) {
     return existing;
   }
 
@@ -117,7 +131,7 @@ export async function createOrReuseCollectionOrder(
         collection_id: collection.id,
         user_id: userId,
         order_code: orderCode,
-        amount_vnd: priceVnd,
+        amount_vnd: freshPriceVnd,
         status: 'pending',
       })
       .select(COLLECTION_ORDER_SELECT)

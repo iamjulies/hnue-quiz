@@ -15,6 +15,23 @@ function emitCollectionsChanged(collections?: QuizCollection[] | null): void {
   );
 }
 
+/**
+ * Invalidates collection cache, fetches fresh public collections straight from Supabase,
+ * persists to localStorage, and broadcasts COLLECTIONS_CHANGED_EVENT.
+ */
+export async function refreshPublicCollectionsCache(): Promise<QuizCollection[] | null> {
+  invalidateCache('collections:');
+  try {
+    const freshPublic = await fetchPublicCollections({ bypassCache: true });
+    setCached(PUBLIC_COLLECTIONS_CACHE_KEY, freshPublic, { persist: true });
+    emitCollectionsChanged(freshPublic);
+    return freshPublic;
+  } catch {
+    emitCollectionsChanged();
+    return null;
+  }
+}
+
 export function getUserCollectionsCacheKey(userId: string): string {
   return `collections:mine:${userId}`;
 }

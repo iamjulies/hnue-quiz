@@ -19,6 +19,7 @@ import {
   createOrReuseCollectionOrder,
   formatCollectionTransferNote,
 } from '../lib/collectionOrders';
+import { refreshPublicCollectionsCache } from '../lib/quizCollections';
 import { supabase } from '../lib/supabase';
 import type { CollectionOrder, QuizCollection } from '../types/database';
 
@@ -44,21 +45,33 @@ export const CollectionPurchaseModal: React.FC<CollectionPurchaseModalProps> = (
   const [checkingStatus, setCheckingStatus] = useState(false);
   const [unlockedDone, setUnlockedDone] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [priceUpdatedAmount, setPriceUpdatedAmount] = useState<number | null>(null);
   const [copiedField, setCopiedField] = useState<'stk' | 'amount' | 'note' | null>(null);
 
+  const collectionId = collection?.id;
+  const cachedCollectionPrice = Math.max(0, Math.round(Number(collection?.price_vnd ?? 0)));
+
   useEffect(() => {
-    if (!open || !collection?.id || !userId) return;
+    if (!open || !collectionId || !userId) return;
     let active = true;
     setOrder(null);
     setErrorMsg('');
+    setPriceUpdatedAmount(null);
     setUnlockedDone(false);
     setQrLoading(true);
     setLoadingOrder(true);
 
-    void createOrReuseCollectionOrder(userId, collection)
+    void createOrReuseCollectionOrder(userId, {
+      id: collectionId,
+      price_vnd: cachedCollectionPrice,
+    })
       .then((ord) => {
         if (!active) return;
         setOrder(ord);
+        if (Number(ord.amount_vnd) !== cachedCollectionPrice) {
+          setPriceUpdatedAmount(Number(ord.amount_vnd));
+          void refreshPublicCollectionsCache();
+        }
       })
       .catch((err) => {
         if (!active) return;
@@ -73,7 +86,7 @@ export const CollectionPurchaseModal: React.FC<CollectionPurchaseModalProps> = (
     return () => {
       active = false;
     };
-  }, [open, collection, userId]);
+  }, [open, collectionId, userId]);
 
   const transferNote = useMemo(
     () => (order ? formatCollectionTransferNote(order.order_code) : ''),
@@ -291,6 +304,16 @@ export const CollectionPurchaseModal: React.FC<CollectionPurchaseModalProps> = (
 
               {/* Right Column: Summary + Bank Info + Actions */}
               <div className="min-w-0 space-y-3">
+                {priceUpdatedAmount !== null && (
+                  <div className="flex items-center gap-2 rounded-xl border border-amber-300/80 bg-amber-50 px-3 py-2 text-[11px] font-semibold text-amber-800 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200">
+                    <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                    <span>
+                      Giá tuyển tập vừa được cập nhật thành{' '}
+                      <strong>{formatVnd(priceUpdatedAmount)}</strong>
+                    </span>
+                  </div>
+                )}
+
                 {/* Price + Order Code Pill */}
                 <div className="flex items-center justify-between rounded-2xl border border-indigo-200/80 bg-indigo-50/60 px-4 py-2.5 dark:border-indigo-900/60 dark:bg-indigo-950/30">
                   <div>
