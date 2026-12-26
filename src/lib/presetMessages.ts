@@ -117,6 +117,11 @@ export const CHAT_STICKER_LABELS: Record<string, string> = {
   'chiu-roi': 'Chịu rồi!',
   'ua-gi-z': 'Ủa gì z?',
   'khoc-thet': 'Huhu cứu!',
+  'chay-kthp': 'Chạy KTHP!',
+  'manifest-full-a': 'Manifest full A!',
+  'ngap-mon': 'Ngập môn đại cương!',
+  'mac-am-on-thi': 'Mặc ấm ôn thi!',
+  'tho-oxy': 'Thở oxy!',
 };
 
 export function parseStickerId(text?: string | null): string | null {
