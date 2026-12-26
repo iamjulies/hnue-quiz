@@ -1,4 +1,4 @@
-import { supabase } from './supabase';
+import { PUBLIC_CACHE_URL, SUPABASE_URL, USE_D1_READ, supabase, supabasePublic } from './supabase';
 
 export interface ProfileAffiliationLike {
   student_class?: string | null;
@@ -346,4 +346,95 @@ export async function searchPublicProfiles(
     school: row.school ? String(row.school) : null,
     avatar_url: row.avatar_url ? String(row.avatar_url) : '',
   }));
+}
+
+export interface D1PublicProfile {
+  id: string;
+  full_name: string;
+  student_class: string;
+  school: string;
+  avatar_url: string;
+  updated_at?: string;
+}
+
+/**
+ * Fetches non-sensitive public profile display fields (`id, full_name, student_class, school, avatar_url`)
+ * from Cloudflare Worker/D1 (`profiles_public`) first, falling back to Supabase `profiles`
+ * only for any IDs missing from D1 or if D1 read is unavailable.
+ */
+export async function fetchPublicProfilesWithFallback(
+  ids: string[],
+): Promise<Map<string, D1PublicProfile>> {
+  const uniqueIds = Array.from(new Set(ids.map((id) => id?.trim()).filter(Boolean) as string[]));
+  const map = new Map<string, D1PublicProfile>();
+  if (uniqueIds.length === 0) return map;
+
+  const CHUNK_SIZE = 60;
+  const canUseD1 = Boolean(
+    USE_D1_READ && PUBLIC_CACHE_URL && PUBLIC_CACHE_URL !== SUPABASE_URL,
+  );
+
+  if (canUseD1) {
+    for (let i = 0; i < uniqueIds.length; i += CHUNK_SIZE) {
+      const chunk = uniqueIds.slice(i, i + CHUNK_SIZE);
+      try {
+        const { data, error } = await supabasePublic
+          .from('profiles_public')
+          .select('id, full_name, student_class, school, avatar_url, updated_at')
+          .in('id', chunk);
+        if (!error && Array.isArray(data)) {
+          for (const row of data as D1PublicProfile[]) {
+            if (row?.id) {
+              map.set(row.id, {
+                id: String(row.id),
+                full_name: row.full_name ? String(row.full_name) : '',
+                student_class: row.student_class ? String(row.student_class) : '',
+                school: row.school ? String(row.school) : '',
+                avatar_url: row.avatar_url ? String(row.avatar_url) : '',
+                updated_at: row.updated_at ? String(row.updated_at) : undefined,
+              });
+            }
+          }
+        }
+      } catch {
+        // Ignore transient D1 failure; missing IDs fall back to Supabase below
+      }
+    }
+  }
+
+  const missingIds = uniqueIds.filter((id) => !map.has(id));
+  if (missingIds.length > 0) {
+    for (let i = 0; i < missingIds.length; i += CHUNK_SIZE) {
+      const chunk = missingIds.slice(i, i + CHUNK_SIZE);
+      try {
+        const { data, error } = await supabase
+          .from('profiles')
+          .select('id, full_name, student_class, school, avatar_url')
+          .in('id', chunk);
+        if (!error && Array.isArray(data)) {
+          for (const row of data as Array<{
+            id: string;
+            full_name?: string | null;
+            student_class?: string | null;
+            school?: string | null;
+            avatar_url?: string | null;
+          }>) {
+            if (row?.id) {
+              map.set(row.id, {
+                id: String(row.id),
+                full_name: row.full_name ? String(row.full_name) : '',
+                student_class: row.student_class ? String(row.student_class) : '',
+                school: row.school ? String(row.school) : '',
+                avatar_url: row.avatar_url ? String(row.avatar_url) : '',
+              });
+            }
+          }
+        }
+      } catch {
+        // Ignore fallback errors cleanly
+      }
+    }
+  }
+
+  return map;
 }

@@ -10,6 +10,9 @@ CREATE TABLE IF NOT EXISTS profiles_public (
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+CREATE INDEX IF NOT EXISTS idx_profiles_public_name
+  ON profiles_public (full_name);
+
 CREATE TABLE IF NOT EXISTS courses (
   id TEXT PRIMARY KEY,
   code TEXT NOT NULL,
@@ -143,3 +146,57 @@ CREATE TABLE IF NOT EXISTS preset_messages (
 
 CREATE INDEX IF NOT EXISTS idx_preset_messages_active
   ON preset_messages (is_active, sort_order ASC, code ASC);
+
+CREATE TABLE IF NOT EXISTS donations (
+  id TEXT PRIMARY KEY,
+  user_id TEXT,
+  donor_name TEXT NOT NULL DEFAULT '',
+  is_anonymous INTEGER NOT NULL DEFAULT 0,
+  amount INTEGER NOT NULL DEFAULT 0,
+  package_code TEXT NOT NULL DEFAULT 'mi_tre_em',
+  transfer_code TEXT NOT NULL DEFAULT '',
+  sepay_tx_id TEXT,
+  status TEXT NOT NULL DEFAULT 'paid',
+  source TEXT NOT NULL DEFAULT 'sepay',
+  note TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  paid_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_donations_status_paid
+  ON donations (status, paid_at DESC, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_donations_user_id
+  ON donations (user_id);
+
+CREATE TABLE IF NOT EXISTS quiz_ratings (
+  quiz_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  rating INTEGER NOT NULL,
+  comment TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (quiz_id, user_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_quiz_ratings_quiz_updated
+  ON quiz_ratings (quiz_id, updated_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_quiz_ratings_updated
+  ON quiz_ratings (updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS app_reviews (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL UNIQUE,
+  rating INTEGER NOT NULL,
+  tags TEXT NOT NULL DEFAULT '[]',
+  comment TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_app_reviews_rating_updated
+  ON app_reviews (rating, updated_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_app_reviews_updated
+  ON app_reviews (updated_at DESC);

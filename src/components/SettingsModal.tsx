@@ -55,7 +55,7 @@ import {
 import { useAuth } from '../lib/auth';
 import { invalidateCache } from '../lib/cache';
 import { validateDisplayName } from '../lib/profile';
-import { supabase } from '../lib/supabase';
+import { supabase, syncRecordToD1 } from '../lib/supabase';
 import {
   SOCIAL_PLATFORMS,
   normalizeSocialLinksMap,
@@ -379,6 +379,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
             { onConflict: 'id' },
           );
         if (error) throw error;
+        syncRecordToD1('profiles_public', user.id);
         invalidateCache('leaderboard:');
         invalidateCache('quizzes:');
         invalidateCache('notes:');

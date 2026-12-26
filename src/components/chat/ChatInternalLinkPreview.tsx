@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowRight, BookOpen, Clock, FileText, User } from 'lucide-react';
-import { fetchFromR2Cdn, supabase } from '../../lib/supabase';
+import { fetchPublicProfilesWithFallback } from '../../lib/profile';
+import { fetchFromR2Cdn, queryPublicWithFallback } from '../../lib/supabase';
 import { UserAvatar } from '../UserAvatar';
 import type { Profile, Quiz, StudyNote } from '../../types/database';
 
@@ -75,13 +76,15 @@ async function loadInternalLinkPreview(link: ParsedInternalLink): Promise<Previe
           }
         }
         if (!quiz) {
-          const { data } = await supabase
-            .from('quizzes')
-            .select(
-              'id, title, share_code, time_limit_minutes, question_count, course:courses(code, name)',
-            )
-            .eq('id', link.id)
-            .maybeSingle();
+          const { data } = await queryPublicWithFallback((client) =>
+            client
+              .from('quizzes')
+              .select(
+                'id, title, share_code, time_limit_minutes, question_count, course:courses(code, name)',
+              )
+              .eq('id', link.id)
+              .maybeSingle(),
+          );
           quiz = (data as unknown as Quiz | null) ?? null;
         }
         if (!quiz) return null;
@@ -110,11 +113,13 @@ async function loadInternalLinkPreview(link: ParsedInternalLink): Promise<Previe
           note = catalog.find((n) => n.id === link.id) ?? null;
         }
         if (!note) {
-          const { data } = await supabase
-            .from('study_notes')
-            .select('id, title, summary, course:courses(code, name)')
-            .eq('id', link.id)
-            .maybeSingle();
+          const { data } = await queryPublicWithFallback((client) =>
+            client
+              .from('study_notes')
+              .select('id, title, summary, course:courses(code, name)')
+              .eq('id', link.id)
+              .maybeSingle(),
+          );
           note = (data as unknown as StudyNote | null) ?? null;
         }
         if (!note) return null;
@@ -130,20 +135,16 @@ async function loadInternalLinkPreview(link: ParsedInternalLink): Promise<Previe
       // link.kind === 'user'
       let prof: Pick<
         Profile,
-        'id' | 'full_name' | 'student_class' | 'faculty' | 'school' | 'avatar_url'
-      > | null = null;
+        'id' | 'full_name' | 'student_class' | 'school' | 'avatar_url'
+      > & { faculty?: string } | null = null;
       const lb = await fetchFromR2Cdn<{ profiles?: Record<string, Profile> }>(
         'catalog/leaderboard-attempts.json',
       );
       if (lb?.profiles?.[link.id]) {
         prof = lb.profiles[link.id];
       } else {
-        const { data } = await supabase
-          .from('profiles')
-          .select('id, full_name, student_class, faculty, school, avatar_url')
-          .eq('id', link.id)
-          .maybeSingle();
-        prof = (data as Profile | null) ?? null;
+        const profMap = await fetchPublicProfilesWithFallback([link.id]);
+        prof = profMap.get(link.id) ?? null;
       }
       if (!prof) return null;
       const sub = [prof.student_class, prof.faculty, prof.school].filter(Boolean).join(' • ');

@@ -68,7 +68,15 @@ export const supabasePublic = createClient(PUBLIC_CACHE_URL, supabaseKey, {
 
 export const SUPABASE_URL = supabaseUrl;
 
-export type D1SyncTable = 'courses' | 'quizzes' | 'study_notes' | 'quiz_collections';
+export type D1SyncTable =
+  | 'courses'
+  | 'quizzes'
+  | 'study_notes'
+  | 'quiz_collections'
+  | 'donations'
+  | 'quiz_ratings'
+  | 'app_reviews'
+  | 'profiles_public';
 
 /**
  * Fires a non-blocking background sync to the Cloudflare D1 Read-Replica worker

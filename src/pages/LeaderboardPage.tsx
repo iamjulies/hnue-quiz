@@ -22,7 +22,7 @@ import { formatPresenceLabel, usePresence } from '../lib/presence';
 import { getCached, loadSWR } from '../lib/cache';
 import { COURSES_CACHE_KEY, fetchAllCourses, filterVisibleCourses } from '../lib/courses';
 import { getCourseColor } from '../lib/courseColors';
-import { formatProfileAffiliation, sanitizeDisplayName, searchPublicProfiles, type PublicProfileSearchItem } from '../lib/profile';
+import { fetchPublicProfilesWithFallback, formatProfileAffiliation, sanitizeDisplayName, searchPublicProfiles, type PublicProfileSearchItem } from '../lib/profile';
 import { normalizeVietnamese } from '../lib/vietnamese';
 import type { Course, Donation, Profile, QuestionType } from '../types/database';
 import { UserAvatar } from '../components/UserAvatar';
@@ -468,18 +468,18 @@ export const LeaderboardPage: React.FC = () => {
         );
 
         if (missingProfileIds.length > 0) {
-          const { data: profilesData } = await queryPublicWithFallback((client) =>
-            client
-              .from('profiles')
-              .select(
-                'id, full_name, student_class, faculty, school, avatar_url, equipped_badge_id, last_seen_at, show_active_status',
-              )
-              .in('id', missingProfileIds),
-          );
-          if (profilesData) {
-            for (const p of profilesData as Profile[]) {
-              profileMap.set(p.id, p);
-            }
+          const fallbackProfiles = await fetchPublicProfilesWithFallback(missingProfileIds);
+          for (const [uid, p] of fallbackProfiles.entries()) {
+            profileMap.set(uid, {
+              id: p.id,
+              full_name: p.full_name,
+              student_class: p.student_class,
+              faculty: '',
+              school: p.school,
+              bio: '',
+              avatar_url: p.avatar_url,
+              created_at: p.updated_at || '',
+            });
           }
         }
 

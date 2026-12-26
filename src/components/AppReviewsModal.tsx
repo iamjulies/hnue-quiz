@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Check, Loader2, MessageSquareHeart, Send, Star, X } from 'lucide-react';
-import { supabase } from '../lib/supabase';
+import { queryPublicWithFallback, supabase, syncRecordToD1 } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 import { UserAvatar } from './UserAvatar';
 
@@ -50,17 +50,21 @@ export const AppReviewsModal: React.FC<AppReviewsModalProps> = ({ open, onClose 
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [comment, setComment] = useState('');
 
-  const loadReviews = async () => {
+  const loadReviews = async (bypassCache = false) => {
     setLoading(true);
     setErrorMsg('');
     try {
-      const { data, error } = await supabase
-        .from('app_reviews')
-        .select(
-          'id, user_id, rating, tags, comment, created_at, updated_at, profile:profiles!app_reviews_user_id_fkey(id, full_name, avatar_url, student_class)',
-        )
-        .order('updated_at', { ascending: false })
-        .limit(100);
+      const runQuery = (client: typeof supabase) =>
+        client
+          .from('app_reviews')
+          .select(
+            'id, user_id, rating, tags, comment, created_at, updated_at, profile:profiles!app_reviews_user_id_fkey(id, full_name, avatar_url, student_class)',
+          )
+          .order('updated_at', { ascending: false })
+          .limit(100);
+      const { data, error } = bypassCache
+        ? await runQuery(supabase)
+        : await queryPublicWithFallback(runQuery);
       if (error) throw error;
       const rows = (data as unknown as AppReviewRow[]) ?? [];
       setReviews(rows);
@@ -139,8 +143,9 @@ export const AppReviewsModal: React.FC<AppReviewsModalProps> = ({ open, onClose 
         // ignore storage errors
       }
       window.dispatchEvent(new CustomEvent(APP_REVIEW_SUBMITTED_EVENT));
+      syncRecordToD1('app_reviews', user.id);
       setSavedNotice(true);
-      await loadReviews();
+      await loadReviews(true);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Không thể gửi đánh giá lúc này.');
     } finally {

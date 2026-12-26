@@ -25,8 +25,8 @@ import {
 } from '../lib/donations';
 import { getVietnamPeriodBounds } from '../lib/leaderboardRewards';
 import { formatPresenceLabel, usePresence } from '../lib/presence';
-import { searchPublicProfiles } from '../lib/profile';
-import { queryPublicWithFallback, supabase } from '../lib/supabase';
+import { fetchPublicProfilesWithFallback, searchPublicProfiles } from '../lib/profile';
+import { fetchFromR2Cdn, queryPublicWithFallback, supabase, syncRecordToD1 } from '../lib/supabase';
 import { normalizeVietnamese } from '../lib/vietnamese';
 import type { Donation, Profile } from '../types/database';
 import { CustomSelect } from './CustomSelect';
@@ -125,14 +125,52 @@ export const DonationsLeaderboardTab: React.FC<DonationsLeaderboardTabProps> = (
               .limit(400)
           : Promise.resolve({ data: null, error: null });
 
-      const [paidRes, adminTxRes, profRes] = await Promise.all([
+      const r2ProfilesPromise = fetchFromR2Cdn<{ profiles?: Record<string, Profile> }>(
+        'catalog/leaderboard-attempts.json',
+      );
+
+      const [paidRes, adminTxRes, profRes, r2Lb] = await Promise.all([
         paidPromise,
         adminTxPromise,
         adminProfilesPromise,
+        r2ProfilesPromise,
       ]);
 
       if (!paidRes.error && Array.isArray(paidRes.data)) {
-        setPaidDonations(paidRes.data as unknown as Donation[]);
+        const rows = paidRes.data as unknown as Donation[];
+        const r2Profiles = r2Lb?.profiles ?? {};
+        const missingIds = Array.from(
+          new Set(
+            rows
+              .filter((d) => d.user_id && !d.is_anonymous && !d.profile && !r2Profiles[d.user_id])
+              .map((d) => d.user_id as string),
+          ),
+        );
+        const fallbackProfMap =
+          missingIds.length > 0 ? await fetchPublicProfilesWithFallback(missingIds) : new Map();
+
+        const enriched = rows.map((d) => {
+          if (!d.user_id || d.is_anonymous) return d;
+          const r2Prof = r2Profiles[d.user_id];
+          const fbProf = fallbackProfMap.get(d.user_id);
+          if (!r2Prof && !fbProf) return d;
+          const mergedProfile: Donation['profile'] = {
+            id: d.profile?.id || r2Prof?.id || fbProf?.id || d.user_id,
+            full_name: d.profile?.full_name || r2Prof?.full_name || fbProf?.full_name || '',
+            student_class:
+              d.profile?.student_class || r2Prof?.student_class || fbProf?.student_class || '',
+            faculty: d.profile?.faculty || r2Prof?.faculty || '',
+            school: d.profile?.school || r2Prof?.school || fbProf?.school || '',
+            avatar_url: d.profile?.avatar_url || r2Prof?.avatar_url || fbProf?.avatar_url || '',
+            equipped_badge_id: d.profile?.equipped_badge_id ?? r2Prof?.equipped_badge_id ?? null,
+            last_seen_at: d.profile?.last_seen_at ?? r2Prof?.last_seen_at ?? null,
+            show_active_status:
+              d.profile?.show_active_status ?? r2Prof?.show_active_status ?? true,
+          };
+          return { ...d, profile: mergedProfile };
+        });
+
+        setPaidDonations(enriched);
       }
       if (!adminTxRes.error && Array.isArray(adminTxRes.data)) {
         setAdminTxList(adminTxRes.data as unknown as Donation[]);
@@ -404,6 +442,7 @@ export const DonationsLeaderboardTab: React.FC<DonationsLeaderboardTabProps> = (
         .eq('id', item.id);
 
       if (error) throw error;
+      syncRecordToD1('donations', item.id);
       setAdminMsg({
         type: 'ok',
         text: `Đã duyệt đơn ${item.transfer_code} (${formatVnd(item.amount)}) vào Bảng Vàng!`,
@@ -426,6 +465,7 @@ export const DonationsLeaderboardTab: React.FC<DonationsLeaderboardTabProps> = (
     try {
       const { error } = await supabase.from('donations').delete().eq('id', item.id);
       if (error) throw error;
+      syncRecordToD1('donations', item.id);
       setConfirmDeleteId(null);
       setAdminTxList((prev) => prev.filter((p) => p.id !== item.id));
       setPaidDonations((prev) => prev.filter((p) => p.id !== item.id));
@@ -476,20 +516,27 @@ export const DonationsLeaderboardTab: React.FC<DonationsLeaderboardTabProps> = (
 
     setManualSaving(true);
     try {
-      const { error } = await supabase.from('donations').insert({
-        user_id: targetUserId,
-        donor_name: cleanName,
-        is_anonymous: manualAnon,
-        amount,
-        package_code: manualPkg,
-        transfer_code: generateTransferCode(),
-        status: 'paid',
-        source: 'manual',
-        note: manualNote.trim(),
-        paid_at: new Date().toISOString(),
-      });
+      const { data: insertedDonation, error } = await supabase
+        .from('donations')
+        .insert({
+          user_id: targetUserId,
+          donor_name: cleanName,
+          is_anonymous: manualAnon,
+          amount,
+          package_code: manualPkg,
+          transfer_code: generateTransferCode(),
+          status: 'paid',
+          source: 'manual',
+          note: manualNote.trim(),
+          paid_at: new Date().toISOString(),
+        })
+        .select('id')
+        .maybeSingle();
 
       if (error) throw error;
+      if (insertedDonation?.id) {
+        syncRecordToD1('donations', insertedDonation.id);
+      }
       setManualName('');
       setManualSelectedLabel('');
       setManualCustomAmount('');

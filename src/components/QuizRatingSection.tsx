@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { MessageSquare, Star, Trash2 } from 'lucide-react';
-import { supabase } from '../lib/supabase';
+import { supabase, syncRecordToD1 } from '../lib/supabase';
 import { invalidateCache } from '../lib/cache';
 import { formatPresenceLabel, usePresence } from '../lib/presence';
 import type { QuizRating } from '../types/database';
@@ -94,6 +94,7 @@ export const QuizRatingSection: React.FC<QuizRatingSectionProps> = ({
       const others = ratings.filter((r) => r.user_id !== userId);
       onRatingsChange([updated, ...others]);
       invalidateCache('quizzes:');
+      syncRecordToD1('quiz_ratings', quizId);
       setStatusMsg(existingMine ? 'Đã cập nhật đánh giá của bạn!' : 'Cảm ơn bạn đã đánh giá bộ đề!');
       setTimeout(() => setStatusMsg(''), 3000);
     }
@@ -115,6 +116,7 @@ export const QuizRatingSection: React.FC<QuizRatingSectionProps> = ({
     }
     onRatingsChange(ratings.filter((r) => r.user_id !== userId));
     invalidateCache('quizzes:');
+    syncRecordToD1('quiz_ratings', quizId);
     setSelectedRating(0);
     setComment('');
     setStatusMsg('Đã xóa đánh giá của bạn.');

@@ -25,7 +25,7 @@ import {
   MIN_CUSTOM_DONATE_AMOUNT,
   type DonatePackageCode,
 } from '../lib/donations';
-import { supabase } from '../lib/supabase';
+import { supabase, syncRecordToD1 } from '../lib/supabase';
 
 interface DonateModalProps {
   open: boolean;
@@ -118,6 +118,7 @@ export const DonateModal: React.FC<DonateModalProps> = ({ open, onClose }) => {
     let active = true;
     const markPaid = (confirmedAmount?: number) => {
       if (!active) return;
+      syncRecordToD1('donations', pendingOrder.id);
       setPaidAmount(confirmedAmount && confirmedAmount > 0 ? confirmedAmount : pendingOrder.amount);
       setStep('thank_you');
     };

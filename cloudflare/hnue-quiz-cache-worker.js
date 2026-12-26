@@ -34,6 +34,7 @@ const ALLOWED_PUBLIC_TABLES = new Set([
   'donations',
   'quiz_ratings',
   'app_reviews',
+  'profiles_public',
 ]);
 
 const D1_TABLES = new Set([
@@ -44,7 +45,21 @@ const D1_TABLES = new Set([
   'quiz_collections',
   'quiz_collection_items',
   'preset_messages',
+  'donations',
+  'quiz_ratings',
+  'app_reviews',
+  'profiles_public',
 ]);
+
+const PROFILES_PUBLIC_COLS = [
+  'id',
+  'full_name',
+  'student_class',
+  'school',
+  'avatar_url',
+  'updated_at',
+];
+const PROFILES_PUBLIC_COL_SET = new Set(PROFILES_PUBLIC_COLS);
 
 const TABLE_CACHE_CONTROL = {
   courses: 'public, s-maxage=300, stale-while-revalidate=60',
@@ -57,6 +72,7 @@ const TABLE_CACHE_CONTROL = {
   donations: 'public, s-maxage=60, stale-while-revalidate=30',
   quiz_ratings: 'public, s-maxage=60, stale-while-revalidate=30',
   app_reviews: 'public, s-maxage=60, stale-while-revalidate=30',
+  profiles_public: 'public, s-maxage=120, stale-while-revalidate=30',
 };
 
 // Tracks recent Edge cache URLs per table in this Worker isolate so /d1/sync can purge them immediately
@@ -84,6 +100,15 @@ async function purgeEdgeCacheForTable(table) {
     targets.add('quiz_collection_items');
   } else if (table === 'quiz_collections') {
     targets.add('quiz_collection_items');
+  } else if (table === 'quiz_ratings') {
+    targets.add('quizzes');
+  } else if (table === 'profiles_public') {
+    targets.add('donations');
+    targets.add('quiz_ratings');
+    targets.add('app_reviews');
+    targets.add('quizzes');
+    targets.add('study_notes');
+    targets.add('quiz_collections');
   }
   let deleted = 0;
   for (const t of targets) {
@@ -105,6 +130,7 @@ const JSON_COLUMNS = new Set([
   'short_answers',
   'match_items',
   'question_types_summary',
+  'tags',
 ]);
 
 const BOOLEAN_COLUMNS = new Set([
@@ -114,6 +140,7 @@ const BOOLEAN_COLUMNS = new Set([
   'shuffle_questions',
   'shuffle_options',
   'is_active',
+  'is_anonymous',
 ]);
 
 const CORS_HEADERS = {
@@ -235,6 +262,7 @@ function buildWhereClause(searchParams, table) {
         const op = p.slice(firstDot + 1, secondDot);
         const rhs = p.slice(secondDot + 1);
         if (!VALID_COL_RE.test(col)) return null;
+        if (table === 'profiles_public' && !PROFILES_PUBLIC_COL_SET.has(col)) return null;
         if (op === 'eq') {
           orClauses.push(`${col} = ?`);
           bindings.push(parseValueLiteral(rhs));
@@ -250,6 +278,7 @@ function buildWhereClause(searchParams, table) {
     }
 
     if (!VALID_COL_RE.test(key)) return null;
+    if (table === 'profiles_public' && !PROFILES_PUBLIC_COL_SET.has(key)) return null;
 
     if (value.startsWith('eq.')) {
       const rhs = parseValueLiteral(value.slice(3));
@@ -301,6 +330,9 @@ function buildWhereClause(searchParams, table) {
   if (table === 'quiz_collections' && !searchParams.has('visibility')) {
     clauses.push(`visibility = 'public'`);
   }
+  if (table === 'donations') {
+    clauses.push(`status = 'paid'`);
+  }
 
   return {
     sql: clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '',
@@ -350,9 +382,10 @@ async function handleD1PostgrestGet(request, env, table, url) {
   if (!env.DB || !D1_TABLES.has(table)) return null;
 
   const where = buildWhereClause(url.searchParams, table);
-  if (!where) return null;
+  if (!where || where.bindings.length > 90) return null;
 
   const selectSpec = parseSelectSpec(url.searchParams.get('select') || '*');
+  if (table === 'profiles_public' && selectSpec.embeds.length > 0) return null;
 
   let orderSql = '';
   const orderParam = url.searchParams.get('order');
@@ -362,6 +395,7 @@ async function handleD1PostgrestGet(request, env, table, url) {
       const segs = part.trim().split('.');
       const col = segs[0];
       if (!VALID_COL_RE.test(col)) return null;
+      if (table === 'profiles_public' && !PROFILES_PUBLIC_COL_SET.has(col)) return null;
       const dir = segs[1]?.toLowerCase() === 'desc' ? 'DESC' : 'ASC';
       orderParts.push(`${col} ${dir}`);
     }
@@ -375,12 +409,21 @@ async function handleD1PostgrestGet(request, env, table, url) {
   const limitSql = limitNum !== null ? `LIMIT ${limitNum}` : '';
   const offsetSql = offsetNum !== null ? `OFFSET ${offsetNum}` : '';
 
-  const sql = `SELECT * FROM ${table} ${where.sql} ${orderSql} ${limitSql} ${offsetSql}`;
+  const baseSelectColsSql =
+    table === 'profiles_public' ? PROFILES_PUBLIC_COLS.join(', ') : '*';
+  const sql = `SELECT ${baseSelectColsSql} FROM ${table} ${where.sql} ${orderSql} ${limitSql} ${offsetSql}`;
   const { results } = await env.DB.prepare(sql).bind(...where.bindings).all();
 
   if (!results) return null;
 
   const parsedRows = results.map(parseRowFields);
+  if (table === 'profiles_public') {
+    const filteredBaseCols = selectSpec.baseCols.includes('*')
+      ? PROFILES_PUBLIC_COLS
+      : selectSpec.baseCols.filter((c) => PROFILES_PUBLIC_COL_SET.has(c));
+    selectSpec.baseCols =
+      filteredBaseCols.length > 0 ? filteredBaseCols : ['id'];
+  }
 
   for (const embed of selectSpec.embeds) {
     if (embed.targetTable === 'courses') {
@@ -401,20 +444,25 @@ async function handleD1PostgrestGet(request, env, table, url) {
         r[embed.alias] = r.course_id ? (courseMap.get(r.course_id) ?? null) : null;
       }
     } else if (embed.targetTable === 'profiles') {
-      const authorIds = Array.from(new Set(parsedRows.map((r) => r.author_id).filter(Boolean)));
+      const fkCol =
+        table === 'donations' || table === 'quiz_ratings' || table === 'app_reviews'
+          ? 'user_id'
+          : 'author_id';
+      const profileIds = Array.from(new Set(parsedRows.map((r) => r[fkCol]).filter(Boolean)));
       const profMap = new Map();
-      if (authorIds.length > 0) {
+      for (let i = 0; i < profileIds.length; i += 80) {
+        const chunk = profileIds.slice(i, i + 80);
         const { results: pRows } = await env.DB.prepare(
-          `SELECT * FROM profiles_public WHERE id IN (${authorIds.map(() => '?').join(',')})`,
+          `SELECT id, full_name, student_class, school, avatar_url, updated_at FROM profiles_public WHERE id IN (${chunk.map(() => '?').join(',')})`,
         )
-          .bind(...authorIds)
+          .bind(...chunk)
           .all();
         for (const p of pRows ?? []) {
           profMap.set(p.id, pickColumns(p, embed.cols));
         }
       }
       for (const r of parsedRows) {
-        r[embed.alias] = r.author_id ? (profMap.get(r.author_id) ?? null) : null;
+        r[embed.alias] = r[fkCol] ? (profMap.get(r[fkCol]) ?? null) : null;
       }
     } else if (embed.targetTable === 'questions' && table === 'quizzes') {
       const quizIds = parsedRows.map((r) => r.id).filter(Boolean);
@@ -1005,6 +1053,35 @@ async function syncR2AfterMutation(env, table, id) {
   }
 }
 
+async function syncProfilePublicToD1(env, supabaseOrigin, headers, userId) {
+  if (!userId || !env.DB) return { skipped: true };
+  const res = await fetch(
+    `${supabaseOrigin}/rest/v1/profiles?id=eq.${encodeURIComponent(userId)}&select=id,full_name,student_class,school,avatar_url`,
+    { headers },
+  );
+  if (!res.ok) throw new Error(`Supabase ${res.status} for profiles`);
+  const profs = await res.json();
+  if (!Array.isArray(profs) || profs.length === 0) {
+    await env.DB.prepare('DELETE FROM profiles_public WHERE id = ?').bind(userId).run();
+    return { deleted: true, table: 'profiles_public', id: userId };
+  }
+  const p = profs[0];
+  await env.DB.prepare(
+    `INSERT OR REPLACE INTO profiles_public (id, full_name, student_class, school, avatar_url, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+  )
+    .bind(
+      p.id,
+      p.full_name || '',
+      p.student_class || '',
+      p.school || '',
+      p.avatar_url || '',
+      new Date().toISOString(),
+    )
+    .run();
+  return { synced: 'profiles_public', id: p.id };
+}
+
 async function upsertRowToD1(env, table, id, supabaseOrigin) {
   const supaKey = env.SUPABASE_SERVICE_ROLE_KEY || env.SUPABASE_ANON_KEY || DEFAULT_SUPABASE_ANON_KEY;
   if (!supaKey || !env.DB) return { skipped: true };
@@ -1202,6 +1279,109 @@ async function upsertRowToD1(env, table, id, supabaseOrigin) {
         .run();
     }
     return { synced: 'quiz_collection', id, items: items.length };
+  }
+
+  if (table === 'profiles_public') {
+    return await syncProfilePublicToD1(env, supabaseOrigin, headers, id);
+  }
+
+  if (table === 'donations') {
+    const rows = await fetchSupa(`donations?id=eq.${encodeURIComponent(id)}&select=*`);
+    if (!rows.length || rows[0].status !== 'paid') {
+      await env.DB.prepare('DELETE FROM donations WHERE id = ?').bind(id).run();
+      return { deleted: true };
+    }
+    const r = rows[0];
+    if (r.user_id) {
+      await syncProfilePublicToD1(env, supabaseOrigin, headers, r.user_id);
+    }
+    await env.DB.prepare(
+      `INSERT OR REPLACE INTO donations (id, user_id, donor_name, is_anonymous, amount, package_code, transfer_code, sepay_tx_id, status, source, note, created_at, paid_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+      .bind(
+        r.id,
+        r.user_id || null,
+        r.donor_name || '',
+        r.is_anonymous ? 1 : 0,
+        Number(r.amount ?? 0),
+        r.package_code || 'mi_tre_em',
+        r.transfer_code || '',
+        r.sepay_tx_id || null,
+        r.status || 'paid',
+        r.source || 'sepay',
+        r.note || '',
+        r.created_at || new Date().toISOString(),
+        r.paid_at || null,
+      )
+      .run();
+    return { synced: 'donation', id: r.id };
+  }
+
+  if (table === 'quiz_ratings') {
+    const quizId = String(id).split(':')[0].trim();
+    const rows = await fetchSupa(
+      `quiz_ratings?quiz_id=eq.${encodeURIComponent(quizId)}&select=*&order=updated_at.desc`,
+    );
+    await env.DB.prepare('DELETE FROM quiz_ratings WHERE quiz_id = ?').bind(quizId).run();
+    let sum = 0;
+    for (const r of rows) {
+      sum += Number(r.rating ?? 0);
+      await env.DB.prepare(
+        `INSERT OR REPLACE INTO quiz_ratings (quiz_id, user_id, rating, comment, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      )
+        .bind(
+          r.quiz_id,
+          r.user_id,
+          Number(r.rating ?? 5),
+          r.comment || '',
+          r.created_at || new Date().toISOString(),
+          r.updated_at || new Date().toISOString(),
+        )
+        .run();
+    }
+    const count = rows.length;
+    const avg = count > 0 ? Math.round((sum / count) * 10) / 10 : 0;
+    await env.DB.prepare('UPDATE quizzes SET rating_avg = ?, rating_count = ? WHERE id = ?')
+      .bind(avg, count, quizId)
+      .run();
+    const userIds = Array.from(new Set(rows.map((r) => r.user_id).filter(Boolean))).slice(0, 10);
+    for (const uid of userIds) {
+      await syncProfilePublicToD1(env, supabaseOrigin, headers, uid);
+    }
+    return { synced: 'quiz_ratings', quiz_id: quizId, count };
+  }
+
+  if (table === 'app_reviews') {
+    const rows = await fetchSupa(
+      `app_reviews?or=(id.eq.${encodeURIComponent(id)},user_id.eq.${encodeURIComponent(id)})&select=*`,
+    );
+    if (!rows.length) {
+      await env.DB.prepare('DELETE FROM app_reviews WHERE id = ? OR user_id = ?')
+        .bind(id, id)
+        .run();
+      return { deleted: true };
+    }
+    const r = rows[0];
+    if (r.user_id) {
+      await syncProfilePublicToD1(env, supabaseOrigin, headers, r.user_id);
+    }
+    await env.DB.prepare(
+      `INSERT OR REPLACE INTO app_reviews (id, user_id, rating, tags, comment, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    )
+      .bind(
+        r.id,
+        r.user_id,
+        Number(r.rating ?? 5),
+        JSON.stringify(Array.isArray(r.tags) ? r.tags : []),
+        r.comment || '',
+        r.created_at || new Date().toISOString(),
+        r.updated_at || new Date().toISOString(),
+      )
+      .run();
+    return { synced: 'app_review', id: r.id };
   }
 
   return { skipped: true };
@@ -1408,7 +1588,20 @@ export default {
       const cached = await cache.match(cacheKey);
       if (cached) return withCors(cached, { 'X-Cache': 'HIT' });
 
-      const upstreamUrl = `${supabaseOrigin}${url.pathname}${url.search}`;
+      let upstreamUrl = `${supabaseOrigin}${url.pathname}${url.search}`;
+      if (table === 'profiles_public') {
+        const upstreamParams = new URLSearchParams(url.searchParams);
+        const supaSafeCols = new Set(['id', 'full_name', 'student_class', 'school', 'avatar_url']);
+        const reqCols = (upstreamParams.get('select') || '')
+          .split(',')
+          .map((c) => c.trim())
+          .filter((c) => supaSafeCols.has(c));
+        upstreamParams.set(
+          'select',
+          reqCols.length > 0 ? reqCols.join(',') : 'id,full_name,student_class,school,avatar_url',
+        );
+        upstreamUrl = `${supabaseOrigin}/rest/v1/profiles?${upstreamParams.toString()}`;
+      }
       const upstreamRes = await fetch(upstreamUrl, {
         method: request.method,
         headers: {
