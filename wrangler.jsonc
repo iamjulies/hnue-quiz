@@ -14,5 +14,8 @@
       "binding": "R2_CDN",
       "bucket_name": "hnue-quiz-cdn"
     }
-  ]
+  ],
+  "triggers": {
+    "crons": ["*/15 * * * *"]
+  }
 }
