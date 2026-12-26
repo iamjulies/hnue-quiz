@@ -255,7 +255,9 @@ export type NotificationType =
   | 'friend_ping'
   | 'report_resolved'
   | 'admin_edited'
-  | 'question_reported';
+  | 'question_reported'
+  | 'app_review'
+  | 'quiz_rated';
 
 export interface NotificationMetadata {
   quiz_title?: string;
@@ -274,6 +276,9 @@ export interface NotificationMetadata {
   edit_note?: string;
   report_reason?: string;
   question_id?: string;
+  rating?: number;
+  comment?: string;
+  is_update?: boolean;
 }
 
 export interface NotificationItem {

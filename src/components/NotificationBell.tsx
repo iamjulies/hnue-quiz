@@ -10,6 +10,7 @@ import {
   Send,
   ShieldCheck,
   Sparkles,
+  Star,
   Trophy,
   UserPlus,
   X,
@@ -37,6 +38,7 @@ import type { NotificationItem } from '../types/database';
 import { openDirectChatWithUser } from './FloatingFriendChat';
 import { formatPresenceLabel, usePresence } from '../lib/presence';
 import { UserAvatar } from './UserAvatar';
+import { AppReviewsModal } from './AppReviewsModal';
 
 interface NotificationBellProps {
   userId: string;
@@ -75,7 +77,9 @@ function renderNotificationTypeBadge(type: NotificationItem['type']) {
             ? 'bg-amber-500 text-white'
             : type === 'question_reported'
               ? 'bg-rose-500 text-white'
-              : 'bg-emerald-500 text-white';
+              : type === 'app_review' || type === 'quiz_rated'
+                ? 'bg-amber-500 text-white'
+                : 'bg-emerald-500 text-white';
 
   return (
     <span
@@ -93,6 +97,8 @@ function renderNotificationTypeBadge(type: NotificationItem['type']) {
         <ShieldCheck className="h-2.5 w-2.5" />
       ) : type === 'question_reported' ? (
         <Flag className="h-2.5 w-2.5" />
+      ) : type === 'app_review' || type === 'quiz_rated' ? (
+        <Star className="h-2.5 w-2.5 fill-current" />
       ) : (
         <BookOpen className="h-2.5 w-2.5" />
       )}
@@ -172,6 +178,36 @@ function renderNotificationMessage(
     );
   }
 
+  if (item.type === 'app_review') {
+    const ratingVal = typeof item.metadata?.rating === 'number' ? item.metadata.rating : 5;
+    const commentText = item.metadata?.comment?.trim();
+    const isUpdate = Boolean(item.metadata?.is_update);
+    return (
+      <>
+        <strong className="font-bold text-slate-900 dark:text-white">{actorName}</strong>{' '}
+        {isUpdate ? 'vừa cập nhật đánh giá Web' : 'vừa đánh giá Web'}{' '}
+        <strong className="font-bold text-amber-600 dark:text-amber-400">★ {ratingVal}/5</strong>
+        {commentText ? `: “${commentText}”` : ''}
+      </>
+    );
+  }
+
+  if (item.type === 'quiz_rated') {
+    const ratingVal = typeof item.metadata?.rating === 'number' ? item.metadata.rating : 5;
+    const commentText = item.metadata?.comment?.trim();
+    const isUpdate = Boolean(item.metadata?.is_update);
+    return (
+      <>
+        <strong className="font-bold text-slate-900 dark:text-white">{actorName}</strong>{' '}
+        {isUpdate ? 'vừa cập nhật đánh giá' : 'vừa đánh giá'}{' '}
+        <strong className="font-bold text-amber-600 dark:text-amber-400">★ {ratingVal}/5</strong>{' '}
+        cho{' '}
+        <strong className="font-semibold text-indigo-700 dark:text-indigo-300">{quizTitle}</strong>
+        {commentText ? `: “${commentText}”` : ''}
+      </>
+    );
+  }
+
   if (item.type === 'admin_edited') {
     const targetType = item.metadata?.target_type;
     const targetTypeLabel =
@@ -218,6 +254,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
   const [pushStatus, setPushStatus] = useState<WebPushStatus>('disabled');
   const [pushBusy, setPushBusy] = useState(false);
   const [pushError, setPushError] = useState('');
+  const [appReviewsOpen, setAppReviewsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const isExamFocusRef = useRef(isExamFocus);
   const wasOpenRef = useRef(false);
@@ -486,7 +523,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
     setOpen(false);
     void supabase.from('notifications').delete().eq('id', item.id).eq('user_id', userId);
 
-    if (item.type === 'admin_edited') {
+  if (item.type === 'admin_edited') {
       if (item.metadata?.target_type === 'study_note' && item.metadata?.target_id) {
         navigate(`/notes/${item.metadata.target_id}`);
         return;
@@ -499,6 +536,18 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
         navigate(`/quiz/${item.quiz_id || item.metadata?.target_id}`);
         return;
       }
+    }
+
+    if (item.type === 'app_review') {
+      setAppReviewsOpen(true);
+      return;
+    }
+
+    if (item.type === 'quiz_rated') {
+      if (item.quiz_id) {
+        navigate(`/quiz/${item.quiz_id}`);
+      }
+      return;
     }
 
     if (item.type === 'question_reported') {
@@ -844,6 +893,8 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
           </div>
         );
       })()}
+
+      <AppReviewsModal open={appReviewsOpen} onClose={() => setAppReviewsOpen(false)} />
     </div>
   );
 };
