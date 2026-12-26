@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Check, Loader2, MessageSquareHeart, Send, Star, X } from 'lucide-react';
 import { queryPublicWithFallback, supabase, syncRecordToD1 } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
@@ -110,7 +111,7 @@ export const AppReviewsModal: React.FC<AppReviewsModalProps> = ({ open, onClose 
     [reviews, user?.id],
   );
 
-  if (!open) return null;
+  if (!open || typeof document === 'undefined') return null;
 
   const toggleTag = (tag: string) => {
     setSelectedTags((prev) =>
@@ -155,7 +156,7 @@ export const AppReviewsModal: React.FC<AppReviewsModalProps> = ({ open, onClose 
 
   const displayStars = hoverRating || rating;
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 backdrop-blur-xs sm:p-5"
       onClick={onClose}
@@ -409,6 +410,7 @@ export const AppReviewsModal: React.FC<AppReviewsModalProps> = ({ open, onClose 
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 };
