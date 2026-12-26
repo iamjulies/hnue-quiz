@@ -14,30 +14,31 @@ import {
 } from 'lucide-react';
 import { useTheme } from '../lib/theme';
 import { DonateModal } from '../components/DonateModal';
+import { InfoPagesNav } from '../components/InfoPagesNav';
 
 const CORE_TOOLS = [
   {
     icon: GraduationCap,
-    title: 'Kho học phần & đề thi 3 dạng chuẩn THPT 2025–2026',
-    desc: 'Hỗ trợ đầy đủ Trắc nghiệm 4 lựa chọn (ABCD), Đúng/Sai 4–10 ý và Trả lời ngắn kèm công thức Toán (LaTeX) & Hóa học (mhchem).',
+    title: 'Kho học phần, Tuyển tập & đề thi 5 dạng câu hỏi',
+    desc: 'Hỗ trợ đầy đủ Trắc nghiệm 1 lựa chọn (MCQ), Chọn nhiều đáp án, Đúng/Sai 2–10 ý, Trả lời ngắn và Ghép nối Dropdown kèm công thức Toán (LaTeX) & Hóa học (mhchem), kèm In kết quả PDF chi tiết.',
     color: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400',
   },
   {
     icon: Bot,
-    title: 'Tạo đề AI từ tài liệu PDF / Word / Text',
-    desc: 'Tải lên giáo trình hoặc đề cương để AI tự động trích xuất câu hỏi, đáp án và giải thích chi tiết; hỗ trợ dán đề thô và sửa JSON hàng loạt.',
+    title: 'Tạo đề AI từ tài liệu PDF / Word / Text & R2 CDN',
+    desc: 'Tải lên giáo trình hoặc đề cương để AI tự động trích xuất câu hỏi, đáp án và giải thích chi tiết; học liệu công khai được phân phối siêu tốc qua Cloudflare R2 CDN & D1.',
     color: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400',
   },
   {
     icon: Camera,
-    title: 'Chấm phiếu tô OMR bằng camera',
-    desc: 'In phiếu tô A4 có mã QR định danh, chụp ảnh trực tiếp bằng điện thoại hoặc tải ảnh lên để quét chấm điểm tự động cả 3 phần thi.',
+    title: 'Chấm phiếu tô OMR & Direct Ôn Thi',
+    desc: 'In phiếu tô A4 có mã QR định danh, quét chấm điểm tự động bằng camera; đồng thời nhắn tin Direct Ôn Thi (hỗ trợ sửa/thu hồi tin nhắn, gửi sticker, chia sẻ đề & xem trước link trực tiếp).',
     color: 'bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400',
   },
   {
     icon: FileText,
-    title: 'Kho tóm tắt Lý thuyết & Học thuộc',
-    desc: 'Hệ thống ghi chú lý thuyết trình bày chuẩn giáo trình, có mục lục tự động, in PDF, lưu câu hỏi học thuộc dạng Flashcard và Ngân hàng câu sai.',
+    title: 'Tóm tắt Lý thuyết, 10 Themes & HNUE Quiz Wrapped',
+    desc: 'Kho tóm tắt lý thuyết chuẩn giáo trình, ghim học phần yêu thích, giao diện tùy biến với 10 Themes độc đáo, Bảng xếp hạng tuần/học phần và tổng kết cuối kỳ HNUE Quiz Wrapped.',
     color: 'bg-sky-50 text-sky-600 dark:bg-sky-950/60 dark:text-sky-400',
   },
 ] as const;
@@ -234,6 +235,8 @@ export const AboutPage: React.FC = () => {
           🍜 Mời dev gói mì
         </button>
       </div>
+
+      <InfoPagesNav currentPath="/about" />
 
       <DonateModal open={donateOpen} onClose={() => setDonateOpen(false)} />
     </div>

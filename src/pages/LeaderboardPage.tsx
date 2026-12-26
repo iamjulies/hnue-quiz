@@ -315,15 +315,31 @@ export const LeaderboardPage: React.FC = () => {
   });
 
   const [searchParams, setSearchParams] = useSearchParams();
-  const [tab, setTab] = useState<'global' | 'course' | 'creators' | 'donations'>(() =>
-    searchParams.get('tab') === 'donations' ? 'donations' : 'global',
-  );
-
-  useEffect(() => {
-    if (searchParams.get('tab') === 'donations') {
-      setTab('donations');
-    }
-  }, [searchParams]);
+  type LbTab = 'global' | 'course' | 'creators' | 'donations';
+  const LB_TAB_FROM_PARAM: Record<string, LbTab> = {
+    overall: 'global',
+    global: 'global',
+    course: 'course',
+    authors: 'creators',
+    creators: 'creators',
+    donations: 'donations',
+  };
+  const LB_TAB_TO_PARAM: Record<LbTab, string> = {
+    global: 'overall',
+    course: 'course',
+    creators: 'authors',
+    donations: 'donations',
+  };
+  const tab: LbTab = LB_TAB_FROM_PARAM[searchParams.get('tab') || ''] ?? 'global';
+  const setTab = (nextTab: LbTab) => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      const paramVal = LB_TAB_TO_PARAM[nextTab];
+      if (paramVal === 'overall') next.delete('tab');
+      else next.set('tab', paramVal);
+      return next;
+    });
+  };
   const [timeframe, setTimeframe] = useState<'all' | 'week'>('week');
   const [friendsOnly, setFriendsOnly] = useState(false);
   const [followingIds, setFollowingIds] = useState<Set<string>>(new Set());
@@ -1223,10 +1239,7 @@ export const LeaderboardPage: React.FC = () => {
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            onClick={() => {
-              setTab('global');
-              if (searchParams.get('tab')) setSearchParams({});
-            }}
+            onClick={() => setTab('global')}
             className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
               tab === 'global'
                 ? 'bg-indigo-600 text-white shadow-sm'
@@ -1237,10 +1250,7 @@ export const LeaderboardPage: React.FC = () => {
           </button>
           <button
             type="button"
-            onClick={() => {
-              setTab('course');
-              if (searchParams.get('tab')) setSearchParams({});
-            }}
+            onClick={() => setTab('course')}
             className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
               tab === 'course'
                 ? 'bg-indigo-600 text-white shadow-sm'
@@ -1251,10 +1261,7 @@ export const LeaderboardPage: React.FC = () => {
           </button>
           <button
             type="button"
-            onClick={() => {
-              setTab('creators');
-              if (searchParams.get('tab')) setSearchParams({});
-            }}
+            onClick={() => setTab('creators')}
             className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
               tab === 'creators'
                 ? 'bg-indigo-600 text-white shadow-sm'
@@ -1265,10 +1272,7 @@ export const LeaderboardPage: React.FC = () => {
           </button>
           <button
             type="button"
-            onClick={() => {
-              setTab('donations');
-              setSearchParams({ tab: 'donations' });
-            }}
+            onClick={() => setTab('donations')}
             className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
               tab === 'donations'
                 ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-sm love:from-pink-500 love:to-rose-500'

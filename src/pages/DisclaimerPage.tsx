@@ -10,6 +10,7 @@ import {
   ShieldAlert,
   Users,
 } from 'lucide-react';
+import { InfoPagesNav } from '../components/InfoPagesNav';
 
 export const DisclaimerPage: React.FC = () => {
   useEffect(() => {
@@ -190,6 +191,7 @@ export const DisclaimerPage: React.FC = () => {
           </div>
         </div>
       </div>
+      <InfoPagesNav currentPath="/disclaimer" />
     </div>
   );
 };

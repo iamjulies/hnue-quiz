@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
+import { normalizeVietnamese } from '../lib/vietnamese';
 import { CustomSelect } from './CustomSelect';
 import { QuizCard, type QuizCardItem } from './QuizCard';
 import type { UserQuizProgress } from '../lib/userQuizProgress';
@@ -92,6 +93,9 @@ export function QuizCollectionsSection({
   const [loading, setLoading] = useState(!preloadedCollections);
   const [collapsed, setCollapsed] = useState(false);
   const [activeCollection, setActiveCollection] = useState<QuizCollection | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [filterCourseId, setFilterCourseId] = useState<string>('all');
+  const [officialFilter, setOfficialFilter] = useState<'all' | 'official' | 'community'>('all');
 
   // Editor modal state
   const [editorOpen, setEditorOpen] = useState(false);
@@ -194,6 +198,24 @@ export function QuizCollectionsSection({
     }
     return list;
   }, [publicCollections, myCollections, profileAuthorId, selectedCourseId]);
+
+  const filteredCollections = useMemo(() => {
+    const qNorm = normalizeVietnamese(searchQuery);
+    return mergedCollections.filter((col) => {
+      if (!selectedCourseId && filterCourseId !== 'all' && col.course_id !== filterCourseId) {
+        return false;
+      }
+      if (officialFilter === 'official' && !col.is_official) return false;
+      if (officialFilter === 'community' && col.is_official) return false;
+      if (qNorm) {
+        const hay = normalizeVietnamese(
+          `${col.title} ${col.description || ''} ${col.course?.code || ''} ${col.course?.name || ''} ${col.author?.full_name || ''}`,
+        );
+        if (!hay.includes(qNorm)) return false;
+      }
+      return true;
+    });
+  }, [mergedCollections, searchQuery, selectedCourseId, filterCourseId, officialFilter]);
 
   const reloadCollections = async () => {
     try {
@@ -387,7 +409,7 @@ export function QuizCollectionsSection({
           </span>
           <div>
             <h2 className="text-base font-bold text-slate-900 dark:text-slate-100 sm:text-lg">
-              {title} ({mergedCollections.length})
+              {title} ({filteredCollections.length})
             </h2>
             {!compact && (
               <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -424,14 +446,79 @@ export function QuizCollectionsSection({
         </div>
       </div>
 
-      {collapsed ? null : mergedCollections.length === 0 ? (
+      {!collapsed && !compact && !profileAuthorId && mergedCollections.length > 0 && (
+        <div className="mb-4 flex flex-col gap-2.5 rounded-2xl border border-slate-200 bg-white p-3.5 sm:flex-row sm:items-center dark:border-slate-800 dark:bg-slate-900">
+          <div className="relative min-w-0 flex-1">
+            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Tìm tên tuyển tập, môn học, tác giả..."
+              className="w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50 py-2 pr-8 pl-9 text-xs text-slate-900 outline-none focus:border-indigo-500 focus:bg-white sm:text-sm dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Xóa từ khóa"
+                className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-full p-0.5 text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-800"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+
+          {!selectedCourseId && courses.length > 0 && (
+            <div className="min-w-0 sm:w-56">
+              <CustomSelect
+                value={filterCourseId}
+                onChange={setFilterCourseId}
+                searchable
+                searchPlaceholder="Lọc theo học phần..."
+                ariaLabel="Lọc tuyển tập theo học phần"
+                options={[
+                  { value: 'all', label: 'Tất cả học phần' },
+                  ...courses.map((c) => ({ value: c.id, label: `${c.code} — ${c.name}` })),
+                ]}
+                triggerClassName="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
+              />
+            </div>
+          )}
+
+          <div className="inline-flex shrink-0 rounded-xl border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-bold dark:border-slate-800 dark:bg-slate-950">
+            {(
+              [
+                { id: 'all', label: 'Tất cả' },
+                { id: 'official', label: 'Chính thức' },
+                { id: 'community', label: 'Cộng đồng' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setOfficialFilter(opt.id)}
+                className={`rounded-lg px-2.5 py-1.5 transition ${
+                  officialFilter === opt.id
+                    ? 'bg-violet-600 text-white shadow-2xs'
+                    : 'text-slate-600 hover:bg-slate-200/60 dark:text-slate-300 dark:hover:bg-slate-800'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {collapsed ? null : filteredCollections.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 px-4 py-5 text-center text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900/40 dark:text-slate-400">
           Chưa có tuyển tập nào cho bộ lọc hiện tại.
           {user && allowManage && ' Bạn có thể bấm "+ Tạo tuyển tập" để gom các đề của mình thành series!'}
         </div>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {mergedCollections.map((col) => {
+          {filteredCollections.map((col) => {
             const items = col.items ?? [];
             const totalCount = items.length;
             const completedCount = user

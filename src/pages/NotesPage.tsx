@@ -1398,6 +1398,7 @@ export const NotesPage: React.FC<NotesPageProps> = ({
       setNotes((prev) => prev.filter((n) => n.id !== id));
       syncRecordToD1('study_notes', id);
       invalidateCache('notes:');
+      invalidateCache('courses:material-counts');
       if (activeNote?.id === id) setActiveNote(null);
       if (editingNoteId === id) {
         setComposing(false);
@@ -2074,15 +2075,26 @@ export const NotesPage: React.FC<NotesPageProps> = ({
                     </>
                   )}
                   {isAdmin && activeNote.author_id !== user?.id && (
-                    <button
-                      type="button"
-                      onClick={() => handleStartEditNote(activeNote)}
-                      className="inline-flex items-center gap-1 rounded-xl border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs font-bold text-amber-800 transition hover:bg-amber-100 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-200"
-                      title="Sửa bài lý thuyết với quyền Admin"
-                    >
-                      <ShieldCheck className="h-3.5 w-3.5" />
-                      Sửa (Admin)
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => handleStartEditNote(activeNote)}
+                        className="inline-flex items-center gap-1 rounded-xl border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs font-bold text-amber-800 transition hover:bg-amber-100 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-200"
+                        title="Sửa bài lý thuyết với quyền Admin"
+                      >
+                        <ShieldCheck className="h-3.5 w-3.5" />
+                        Sửa (Admin)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteNote(activeNote.id)}
+                        className="inline-flex items-center gap-1 rounded-xl border border-rose-300 bg-rose-50 px-2.5 py-1.5 text-xs font-bold text-rose-700 transition hover:bg-rose-100 dark:border-rose-800/70 dark:bg-rose-950/50 dark:text-rose-200"
+                        title="Xóa bài lý thuyết với quyền Admin"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Xóa (Admin)
+                      </button>
+                    </>
                   )}
                 </div>
               </div>

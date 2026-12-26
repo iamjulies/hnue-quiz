@@ -54,6 +54,10 @@ import type {
   Profile,
 } from '../types/database';
 import { UserAvatar } from './UserAvatar';
+import {
+  ChatInternalLinkPreview,
+  extractInternalLinks,
+} from './chat/ChatInternalLinkPreview';
 import { SearchableCombobox } from './SearchableCombobox';
 
 interface FloatingFriendChatProps {
@@ -2367,6 +2371,20 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                                   }`}
                                 >
                                   <p className="whitespace-pre-wrap break-words">{msgText}</p>
+
+                                  {!isRecalled &&
+                                    !msg.quiz_id &&
+                                    extractInternalLinks(msg.custom_text).map((parsedLink) => (
+                                      <ChatInternalLinkPreview
+                                        key={`${parsedLink.kind}:${parsedLink.id}`}
+                                        link={parsedLink}
+                                        isMine={isMine}
+                                        onNavigate={(targetPath) => {
+                                          setOpen(false);
+                                          navigate(targetPath);
+                                        }}
+                                      />
+                                    ))}
 
                                   {/* Mini Quiz Card */}
                                   {msg.quiz_id && (

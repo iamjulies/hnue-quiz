@@ -13,6 +13,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { useTheme } from '../lib/theme';
+import { InfoPagesNav } from '../components/InfoPagesNav';
 
 export const PrivacyPage: React.FC = () => {
   const { theme } = useTheme();
@@ -76,7 +77,7 @@ export const PrivacyPage: React.FC = () => {
           }`}
         >
           <Calendar className="h-3.5 w-3.5" />
-          Cập nhật lần cuối: 16/12/2026
+          Cập nhật lần cuối: 27/12/2026
         </div>
       </section>
 
@@ -100,8 +101,10 @@ export const PrivacyPage: React.FC = () => {
             </p>
             <p>
               Toàn bộ truy vấn dữ liệu cá nhân được bảo vệ bằng cơ chế phân quyền theo từng tài
-              khoản (<strong>Row Level Security — RLS</strong>). Chúng tôi không bán hoặc chia sẻ
-              email cá nhân của bạn cho bất kỳ bên thứ ba nào.
+              khoản (<strong>Row Level Security — RLS</strong>) và hàm RPC an toàn cho Direct Ôn Thi
+              (sửa/thu hồi tin nhắn chính chủ). Học liệu công khai được phân phối qua{' '}
+              <strong>Cloudflare R2 CDN</strong> &amp; D1. Chúng tôi không bán hoặc chia sẻ email cá
+              nhân của bạn cho bất kỳ bên thứ ba nào.
             </p>
           </div>
         </section>
@@ -241,6 +244,7 @@ export const PrivacyPage: React.FC = () => {
           </div>
         </div>
       </div>
+      <InfoPagesNav currentPath="/privacy" />
     </div>
   );
 };

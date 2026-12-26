@@ -1226,52 +1226,60 @@ export const CoursesPage: React.FC = () => {
                   return next;
                 });
               }}
-              placeholder="Tìm theo tên đề, mã đề (CHEM01), học phần..."
+              placeholder={
+                activeContentTab === 'courses'
+                  ? 'Tìm theo mã môn (PHIS105), tên học phần, mô tả...'
+                  : 'Tìm theo tên đề, mã đề (CHEM01), học phần...'
+              }
               className="w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50 py-2 pr-3 pl-9 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
             />
           </div>
-          <div className="flex items-center gap-2">
-            <div className="min-w-0 flex-1 sm:w-56 sm:flex-initial">
-              <CustomSelect<'newest' | 'highest_rated' | 'most_attempted' | 'heaviest' | 'lightest'>
-                value={sortBy}
-                onChange={setSortBy}
-                align="right"
-                ariaLabel="Sắp xếp bộ đề"
-                options={[
-                  { value: 'newest', label: 'Mới nhất' },
-                  { value: 'highest_rated', label: 'Đánh giá cao nhất' },
-                  { value: 'most_attempted', label: 'Phổ biến nhất' },
-                  { value: 'heaviest', label: 'Nặng nhất (nhiều trọng số)' },
-                  { value: 'lightest', label: 'Nhẹ nhất (làm nhanh)' },
-                ]}
-                triggerClassName="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100 love:border-pink-200 love:bg-white love:text-rose-950"
-              />
+          {activeContentTab === 'quizzes' && (
+            <div className="flex items-center gap-2">
+              <div className="min-w-0 flex-1 sm:w-56 sm:flex-initial">
+                <CustomSelect<'newest' | 'highest_rated' | 'most_attempted' | 'heaviest' | 'lightest'>
+                  value={sortBy}
+                  onChange={setSortBy}
+                  align="right"
+                  ariaLabel="Sắp xếp bộ đề"
+                  options={[
+                    { value: 'newest', label: 'Mới nhất' },
+                    { value: 'highest_rated', label: 'Đánh giá cao nhất' },
+                    { value: 'most_attempted', label: 'Phổ biến nhất' },
+                    { value: 'heaviest', label: 'Nặng nhất (nhiều trọng số)' },
+                    { value: 'lightest', label: 'Nhẹ nhất (làm nhanh)' },
+                  ]}
+                  triggerClassName="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100 love:border-pink-200 love:bg-white love:text-rose-950"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowFilters((v) => !v)}
+                aria-expanded={showFilters}
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition ${
+                  showFilters || activeFilterCount > 0
+                    ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
+                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800'
+                }`}
+              >
+                <Filter className="h-3.5 w-3.5 shrink-0" />
+                <span>Bộ lọc</span>
+                {activeFilterCount > 0 && (
+                  <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-indigo-600 px-1 text-[10px] font-extrabold text-white">
+                    {activeFilterCount}
+                  </span>
+                )}
+                <ChevronDown
+                  className={`h-3.5 w-3.5 transition-transform ${showFilters ? 'rotate-180' : ''}`}
+                />
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => setShowFilters((v) => !v)}
-              aria-expanded={showFilters}
-              className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition ${
-                showFilters || activeFilterCount > 0
-                  ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
-                  : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800'
-              }`}
-            >
-              <Filter className="h-3.5 w-3.5 shrink-0" />
-              <span>Bộ lọc</span>
-              {activeFilterCount > 0 && (
-                <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-indigo-600 px-1 text-[10px] font-extrabold text-white">
-                  {activeFilterCount}
-                </span>
-              )}
-              <ChevronDown
-                className={`h-3.5 w-3.5 transition-transform ${showFilters ? 'rotate-180' : ''}`}
-              />
-            </button>
-          </div>
+          )}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 dark:border-slate-800">
+        {activeContentTab === 'quizzes' && (
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 dark:border-slate-800">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="mr-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
               Ngôn ngữ đề:
@@ -1595,6 +1603,8 @@ export const CoursesPage: React.FC = () => {
               <X className="h-3 w-3" /> Xóa bộ lọc
             </button>
           </div>
+        )}
+          </>
         )}
       </div>
         </>

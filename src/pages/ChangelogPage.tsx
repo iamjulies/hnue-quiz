@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Calendar, Heart, History, Sparkles } from 'lucide-react';
 import { useTheme } from '../lib/theme';
+import { InfoPagesNav } from '../components/InfoPagesNav';
 
 type ChangelogTag = 'Tính năng mới' | 'Nâng cấp' | 'Giao diện';
 
@@ -28,6 +29,10 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
     date: '27/12/2026',
     entries: [
+      {
+        tag: 'Nâng cấp',
+        text: 'Hoàn thiện bộ lọc riêng cho tab Học phần, tìm kiếm & lọc Tuyển tập, Xóa (Admin) bài lý thuyết, Chia sẻ hồ sơ cá nhân, Rich Link Preview trong Direct Ôn Thi, ?tab= cho BXH và thanh chuyển trang cho 5 trang thông tin.',
+      },
       {
         tag: 'Nâng cấp',
         text: 'Tách Kho Học Liệu thành 4 tab (Đề thi, Tuyển tập, Học phần, Lý thuyết) và đồng bộ URL Query (?tab=...) cho cả Học phần lẫn Hồ sơ cá nhân (stats, drafts, saved, my-quizzes, history, wrong-bank).',
@@ -499,6 +504,8 @@ export const ChangelogPage: React.FC = () => {
           ))}
         </div>
       </section>
+
+      <InfoPagesNav currentPath="/changelog" />
     </div>
   );
 };

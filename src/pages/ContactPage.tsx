@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useTheme } from '../lib/theme';
 import { DonateModal } from '../components/DonateModal';
+import { InfoPagesNav } from '../components/InfoPagesNav';
 
 const PRIMARY_EMAIL = 'duwchao@gmail.com';
 const HNUE_EMAIL = 'stu765211004@hnue.edu.vn';
@@ -273,6 +274,8 @@ export const ContactPage: React.FC = () => {
           🍜 Mời dev gói mì
         </button>
       </div>
+
+      <InfoPagesNav currentPath="/contact" />
 
       <DonateModal open={donateOpen} onClose={() => setDonateOpen(false)} />
     </div>

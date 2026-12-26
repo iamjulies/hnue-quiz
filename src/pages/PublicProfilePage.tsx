@@ -5,12 +5,14 @@ import {
   BarChart3,
   BookOpen,
   Calendar,
+  Check,
   Clock,
   FlaskConical,
   GraduationCap,
   Handshake,
   Lock,
   MessageCircle,
+  Share2,
   Sparkles,
   UserCheck,
   UserCog,
@@ -80,6 +82,7 @@ export const PublicProfilePage: React.FC = () => {
   const [isFollowing, setIsFollowing] = useState(false);
   const [targetFollowsMe, setTargetFollowsMe] = useState(false);
   const [followBusy, setFollowBusy] = useState(false);
+  const [copiedProfileLink, setCopiedProfileLink] = useState(false);
   const [followModalTab, setFollowModalTab] = useState<'followers' | 'following' | null>(null);
   const [tab, setTab] = useState<'quizzes' | 'notes' | 'stats'>('quizzes');
   const [friendStats, setFriendStats] = useState<{
@@ -428,6 +431,30 @@ export const PublicProfilePage: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={async () => {
+                const shareUrl = `https://hnue-quiz.iamjulies.id.vn/user/${profile.id}`;
+                try {
+                  await navigator.clipboard.writeText(shareUrl);
+                  setCopiedProfileLink(true);
+                  window.setTimeout(() => setCopiedProfileLink(false), 2500);
+                } catch {
+                  // ignore clipboard errors
+                }
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              {copiedProfileLink ? (
+                <>
+                  <Check className="h-4 w-4 text-emerald-500" /> Đã sao chép liên kết hồ sơ!
+                </>
+              ) : (
+                <>
+                  <Share2 className="h-4 w-4" /> Chia sẻ hồ sơ
+                </>
+              )}
+            </button>
             {isSelf ? (
               <Link
                 to="/user/profile"
