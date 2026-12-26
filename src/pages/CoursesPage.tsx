@@ -210,24 +210,22 @@ export const CoursesPage: React.FC = () => {
     void loadSWR<CoursesQuizzesCachePayload>(
       quizzesCacheKey,
       async () => {
+        const cdnQuizzes = await fetchFromR2Cdn<Quiz[]>('catalog/quizzes.json');
+        const usedR2Cdn = Array.isArray(cdnQuizzes) && cdnQuizzes.length > 0;
         const [publicRes, myRes, rRes, fRes] = await Promise.all([
-          (async () => {
-            const cdnQuizzes = await fetchFromR2Cdn<Quiz[]>('catalog/quizzes.json');
-            if (Array.isArray(cdnQuizzes) && cdnQuizzes.length > 0) {
-              return { data: cdnQuizzes, error: null };
-            }
-            return queryPublicWithFallback((client) =>
-              client
-                .from('quizzes')
-                .select(
-                  '*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class), questions(question_type), attempts(count)',
-                )
-                .eq('visibility', 'public')
-                .order('is_official', { ascending: false })
-                .order('created_at', { ascending: false })
-                .limit(300),
-            );
-          })(),
+          usedR2Cdn
+            ? Promise.resolve({ data: cdnQuizzes, error: null })
+            : queryPublicWithFallback((client) =>
+                client
+                  .from('quizzes')
+                  .select(
+                    '*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class), questions(question_type), attempts(count)',
+                  )
+                  .eq('visibility', 'public')
+                  .order('is_official', { ascending: false })
+                  .order('created_at', { ascending: false })
+                  .limit(300),
+              ),
           user
             ? supabase
                 .from('quizzes')
@@ -239,9 +237,11 @@ export const CoursesPage: React.FC = () => {
                 .order('created_at', { ascending: false })
                 .limit(100)
             : Promise.resolve({ data: null, error: null }),
-          queryPublicWithFallback((client) =>
-            client.from('quiz_ratings').select('quiz_id, rating').limit(2000),
-          ),
+          usedR2Cdn
+            ? Promise.resolve({ data: null })
+            : queryPublicWithFallback((client) =>
+                client.from('quiz_ratings').select('quiz_id, rating').limit(2000),
+              ),
           user
             ? supabase.from('user_follows').select('following_id').eq('follower_id', user.id)
             : Promise.resolve({ data: null }),

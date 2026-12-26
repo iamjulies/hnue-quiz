@@ -332,7 +332,8 @@ export const HomePage: React.FC = () => {
         };
         let rawQuizzes: RawHomeQuizRow[] | null = null;
         const cdnQuizzes = await fetchFromR2Cdn<RawHomeQuizRow[]>('catalog/quizzes.json');
-        if (Array.isArray(cdnQuizzes) && cdnQuizzes.length > 0) {
+        const usedR2Cdn = Array.isArray(cdnQuizzes) && cdnQuizzes.length > 0;
+        if (usedR2Cdn) {
           rawQuizzes = cdnQuizzes.filter((q) => !q.is_archived);
         } else {
           const { data, error } = await queryPublicWithFallback((client) =>
@@ -353,8 +354,7 @@ export const HomePage: React.FC = () => {
         }
         const quizIds = rawQuizzes.slice(0, 40).map((q) => q.id);
         let ratingMap = new Map<string, { avg: number; count: number }>();
-        const hasPrecomputedRatings = rawQuizzes.some((q) => (q.rating_count ?? 0) > 0);
-        if (quizIds.length > 0 && !hasPrecomputedRatings) {
+        if (!usedR2Cdn && quizIds.length > 0) {
           const { data: rData } = await queryPublicWithFallback((client) =>
             client
               .from('quiz_ratings')

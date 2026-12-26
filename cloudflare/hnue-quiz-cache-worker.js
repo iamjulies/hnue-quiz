@@ -664,6 +664,81 @@ async function rebuildR2QuizzesCatalog(env) {
   };
 }
 
+async function rebuildR2LeaderboardAttempts(env) {
+  if (!env.R2_CDN) return { count: 0, profilesCount: 0 };
+  const supaKey = env.SUPABASE_SERVICE_ROLE_KEY || env.SUPABASE_ANON_KEY || DEFAULT_SUPABASE_ANON_KEY;
+  if (!supaKey) return { count: 0, profilesCount: 0 };
+
+  const supabaseOrigin = (env.SUPABASE_ORIGIN || DEFAULT_SUPABASE_ORIGIN).replace(/\/+$/, '');
+  const headers = buildSupabaseHeaders(supaKey);
+  const pageSize = 1000;
+  const maxPages = 10;
+  const attempts = [];
+
+  for (let page = 0; page < maxPages; page++) {
+    const from = page * pageSize;
+    const to = from + pageSize - 1;
+    const select = encodeURIComponent(
+      'id,quiz_id,user_id,mode,score,correct_count,total_questions,duration_seconds,completed_at,quiz:quizzes!inner(id,course_id,visibility,author_id)',
+    );
+    const url = `${supabaseOrigin}/rest/v1/attempts?select=${select}&quiz.visibility=eq.public&mode=in.(exam,study)&order=completed_at.desc`;
+    const res = await fetch(url, {
+      headers: {
+        ...headers,
+        Range: `${from}-${to}`,
+      },
+    });
+    if (!res.ok) break;
+    const batch = await res.json();
+    if (!Array.isArray(batch) || batch.length === 0) break;
+    attempts.push(...batch);
+    if (batch.length < pageSize) break;
+  }
+
+  const profileIds = new Set();
+  for (const a of attempts) {
+    if (a.user_id) profileIds.add(a.user_id);
+    if (a.quiz?.author_id) profileIds.add(a.quiz.author_id);
+  }
+
+  const profiles = {};
+  if (env.DB) {
+    const { results: pRows } = await env.DB.prepare(
+      'SELECT id, full_name, student_class, faculty, school, avatar_url, equipped_badge_id, last_seen_at, show_active_status FROM profiles_public',
+    ).all();
+    for (const p of pRows ?? []) {
+      if (p?.id) profiles[p.id] = p;
+    }
+  }
+
+  const missingIds = Array.from(profileIds).filter((id) => !profiles[id]);
+  for (let i = 0; i < missingIds.length; i += 150) {
+    const chunk = missingIds.slice(i, i + 150);
+    const inFilter = chunk.map((id) => `"${String(id).replace(/"/g, '')}"`).join(',');
+    const pUrl = `${supabaseOrigin}/rest/v1/profiles?select=id,full_name,student_class,faculty,school,avatar_url,equipped_badge_id,last_seen_at,show_active_status&id=in.(${inFilter})`;
+    const pRes = await fetch(pUrl, { headers });
+    if (pRes.ok) {
+      const pBatch = await pRes.json();
+      for (const p of pBatch ?? []) {
+        if (p?.id) profiles[p.id] = p;
+      }
+    }
+  }
+
+  const payload = {
+    generatedAt: new Date().toISOString(),
+    attempts,
+    profiles,
+  };
+  await env.R2_CDN.put('catalog/leaderboard-attempts.json', JSON.stringify(payload), {
+    httpMetadata: {
+      contentType: 'application/json; charset=utf-8',
+      cacheControl: 'public, max-age=60, s-maxage=300',
+    },
+  });
+  return { count: attempts.length, profilesCount: Object.keys(profiles).length };
+}
+
 async function syncSingleQuizR2(env, quizId) {
   if (!env.DB || !env.R2_CDN) return;
   const rawQuiz = await env.DB.prepare('SELECT * FROM quizzes WHERE id = ?').bind(quizId).first();
@@ -1176,11 +1251,12 @@ export default {
       }
 
       try {
-        const [coursesCount, quizzesResult, notesCount, collectionsCount] = await Promise.all([
+        const [coursesCount, quizzesResult, notesCount, collectionsCount, lbResult] = await Promise.all([
           rebuildR2CoursesCatalog(env),
           rebuildR2QuizzesCatalog(env),
           rebuildR2StudyNotesCatalog(env),
           rebuildR2CollectionsCatalog(env),
+          rebuildR2LeaderboardAttempts(env),
         ]);
 
         const { results: qzIds } = await env.DB.prepare(
@@ -1204,6 +1280,8 @@ export default {
           quizzesWithRatings: quizzesResult.quizzesWithRatings,
           notesCount,
           collectionsCount,
+          leaderboardAttemptsCount: lbResult.count,
+          leaderboardProfilesCount: lbResult.profilesCount,
         });
       } catch (err) {
         return jsonResponse({ error: String(err) }, 500);
@@ -1276,10 +1354,13 @@ export default {
     ctx.waitUntil(
       (async () => {
         try {
-          await rebuildR2QuizzesCatalog(env);
+          await Promise.all([
+            rebuildR2QuizzesCatalog(env),
+            rebuildR2LeaderboardAttempts(env),
+          ]);
           await purgeEdgeCacheForTable('quizzes');
         } catch (err) {
-          console.error('Scheduled R2 quizzes catalog rebuild failed:', err);
+          console.error('Scheduled R2 catalog rebuild failed:', err);
         }
       })(),
     );

@@ -62,6 +62,25 @@ export interface RawLeaderboardQuizMeta {
   questions?: Array<{ question_type?: QuestionType | null }>;
 }
 
+export interface R2LeaderboardAttemptsPayload {
+  generatedAt?: string;
+  attempts: RewardAttemptRow[];
+  profiles: Record<string, Profile>;
+}
+
+/**
+ * Reads pre-aggregated public attempts + profiles for Leaderboard & Rewards from R2 CDN.
+ */
+export async function fetchLeaderboardAttemptsFromR2(): Promise<R2LeaderboardAttemptsPayload | null> {
+  const payload = await fetchFromR2Cdn<R2LeaderboardAttemptsPayload>(
+    'catalog/leaderboard-attempts.json',
+  );
+  if (payload && Array.isArray(payload.attempts) && payload.attempts.length > 0) {
+    return payload;
+  }
+  return null;
+}
+
 /**
  * Fetches all valid public exam/study attempts using PostgREST `.range()` pagination
  * to avoid the hard 1,000-row cap per request.
@@ -474,14 +493,18 @@ export async function fetchLeaderboardRewardsSnapshot(
       const { prevWeekStartMs, prevMonthStartMs } = getVietnamPeriodBounds();
       const earliestIso = new Date(Math.min(prevWeekStartMs, prevMonthStartMs)).toISOString();
 
-      const [attempts, quizzes] = await Promise.all([
-        fetchAllPublicAttemptsPaged<RewardAttemptRow>({
-          select:
-            'quiz_id, user_id, mode, score, correct_count, total_questions, duration_seconds, completed_at, quiz:quizzes!inner(id, course_id, visibility)',
-          sinceIso: earliestIso,
-        }),
+      const [r2Leaderboard, quizzes] = await Promise.all([
+        fetchLeaderboardAttemptsFromR2(),
         fetchPublicQuizzesForLeaderboard(),
       ]);
+
+      const attempts = r2Leaderboard
+        ? r2Leaderboard.attempts
+        : await fetchAllPublicAttemptsPaged<RewardAttemptRow>({
+            select:
+              'quiz_id, user_id, mode, score, correct_count, total_questions, duration_seconds, completed_at, quiz:quizzes!inner(id, course_id, visibility)',
+            sinceIso: earliestIso,
+          });
 
       const { quizTotalWeights, quizQuestionCounts } = computeQuizWeightsAndCounts(quizzes);
       return computeLeaderboardRewards(attempts, quizTotalWeights, quizQuestionCounts);

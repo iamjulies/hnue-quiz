@@ -39,6 +39,7 @@ import {
   computeQuizWeightsAndCounts,
   computeRankDeltaMap,
   fetchAllPublicAttemptsPaged,
+  fetchLeaderboardAttemptsFromR2,
   fetchPublicQuizzesForLeaderboard,
   getDailyComparisonMilestoneMs,
   getVietnamPeriodBounds,
@@ -406,13 +407,17 @@ export const LeaderboardPage: React.FC = () => {
     void loadSWR<LeaderboardPayload>(
       LEADERBOARD_CACHE_KEY,
       async () => {
-        const [rawAttempts, rawQuizzesMeta] = await Promise.all([
-          fetchAllPublicAttemptsPaged<Omit<RawLeaderboardAttempt, 'profile'>>({
-            select:
-              'id, quiz_id, user_id, mode, score, correct_count, total_questions, duration_seconds, completed_at, quiz:quizzes!inner(id, course_id, visibility, author_id)',
-          }),
+        const [r2Payload, rawQuizzesMeta] = await Promise.all([
+          fetchLeaderboardAttemptsFromR2(),
           fetchPublicQuizzesForLeaderboard(),
         ]);
+
+        const rawAttempts = r2Payload
+          ? (r2Payload.attempts as unknown as Array<Omit<RawLeaderboardAttempt, 'profile'>>)
+          : await fetchAllPublicAttemptsPaged<Omit<RawLeaderboardAttempt, 'profile'>>({
+              select:
+                'id, quiz_id, user_id, mode, score, correct_count, total_questions, duration_seconds, completed_at, quiz:quizzes!inner(id, course_id, visibility, author_id)',
+            });
 
         const rawQuizzes: Array<Omit<RawPublicQuiz, 'profile'>> = rawQuizzesMeta.map((q) => ({
           id: q.id,
@@ -423,27 +428,31 @@ export const LeaderboardPage: React.FC = () => {
           questions: q.questions,
         }));
 
-        const uniqueProfileIds = Array.from(
+        const profileMap = new Map<string, Profile>(
+          Object.entries(r2Payload?.profiles ?? {}),
+        );
+        const missingProfileIds = Array.from(
           new Set(
             [
               ...rawAttempts.map((r) => r.user_id),
               ...rawQuizzes.map((q) => q.author_id || ''),
-            ].filter(Boolean),
+            ].filter((id) => Boolean(id) && !profileMap.has(id)),
           ),
         );
 
-        let profileMap = new Map<string, Profile>();
-        if (uniqueProfileIds.length > 0) {
+        if (missingProfileIds.length > 0) {
           const { data: profilesData } = await queryPublicWithFallback((client) =>
             client
               .from('profiles')
               .select(
                 'id, full_name, student_class, faculty, school, avatar_url, equipped_badge_id, last_seen_at, show_active_status',
               )
-              .in('id', uniqueProfileIds),
+              .in('id', missingProfileIds),
           );
           if (profilesData) {
-            profileMap = new Map((profilesData as Profile[]).map((p) => [p.id, p]));
+            for (const p of profilesData as Profile[]) {
+              profileMap.set(p.id, p);
+            }
           }
         }
 
