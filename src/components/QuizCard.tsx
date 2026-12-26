@@ -20,6 +20,7 @@ import {
   ShieldCheck,
   Sparkles,
   Star,
+  Tag,
   Trash2,
   Users,
 } from 'lucide-react';
@@ -48,6 +49,7 @@ export interface PaidCollectionCardInfo {
   price_vnd: number;
   isPreview: boolean;
   isUnlocked: boolean;
+  ownerCount?: number;
 }
 
 interface QuizCardProps {
@@ -191,9 +193,10 @@ export const QuizCard: React.FC<QuizCardProps> = ({
               isPaidLocked ? (
                 <span
                   title={`Thuộc tuyển tập trả phí: ${paidCollectionInfo.title}`}
-                  className="inline-flex items-center gap-1 rounded-lg border border-rose-300 bg-rose-50 px-2 py-0.5 text-[11px] font-extrabold text-rose-700 dark:border-rose-800/70 dark:bg-rose-950/60 dark:text-rose-300"
+                  className="inline-flex items-center gap-1 rounded-lg bg-gradient-to-r from-amber-500 to-rose-500 px-2.5 py-0.5 text-[11px] font-black text-white shadow-sm"
                 >
-                  🔒 Tuyển tập • {formatVnd(paidCollectionInfo.price_vnd)}
+                  <Tag className="h-3 w-3 shrink-0" />
+                  Tuyển tập • {formatVnd(paidCollectionInfo.price_vnd)}
                 </span>
               ) : paidCollectionInfo.isUnlocked ? (
                 <span
@@ -206,7 +209,7 @@ export const QuizCard: React.FC<QuizCardProps> = ({
               ) : paidCollectionInfo.isPreview ? (
                 <span
                   title={`Đề xem thử miễn phí trong tuyển tập: ${paidCollectionInfo.title}`}
-                  className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-800 dark:border-amber-800/70 dark:bg-amber-950/60 dark:text-amber-300"
+                  className="inline-flex items-center gap-1 rounded-lg bg-gradient-to-r from-amber-500/90 to-rose-500/90 px-2.5 py-0.5 text-[11px] font-black text-white shadow-xs"
                 >
                   <Sparkles className="h-3 w-3 shrink-0" />
                   Làm thử • Trọn bộ {formatVnd(paidCollectionInfo.price_vnd)}
@@ -277,6 +280,11 @@ export const QuizCard: React.FC<QuizCardProps> = ({
             <Users className="h-3.5 w-3.5 shrink-0 text-sky-500" />
             {(quiz.attempt_count ?? 0).toLocaleString('vi-VN')} lượt làm
           </span>
+          {hasPaidCollection && typeof paidCollectionInfo?.ownerCount === 'number' && (
+            <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-1.5 py-0.5 font-bold whitespace-nowrap text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">
+              👥 Đã sở hữu: {paidCollectionInfo.ownerCount.toLocaleString('vi-VN')}
+            </span>
+          )}
           {(quiz.rating_count ?? 0) > 0 ? (
             <span className="inline-flex items-center gap-1 font-semibold whitespace-nowrap text-amber-600 dark:text-amber-400">
               <Star className="h-3.5 w-3.5 shrink-0 fill-amber-400 text-amber-400" />

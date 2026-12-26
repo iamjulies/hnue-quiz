@@ -16,19 +16,24 @@ import {
   Plus,
   Search,
   Sparkles,
+  Tag,
   Trash2,
   X,
 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { normalizeVietnamese } from '../lib/vietnamese';
 import { formatVnd } from '../lib/donations';
-import { fetchMyUnlockedCollectionIds } from '../lib/collectionOrders';
+import {
+  fetchMyUnlockedCollectionIds,
+  fetchPaidCollectionUnlockCounts,
+  PAID_COLLECTION_COUNTS_CACHE_KEY,
+} from '../lib/collectionOrders';
 import { CustomSelect } from './CustomSelect';
 import { CollectionPurchaseModal } from './CollectionPurchaseModal';
 import { QuizCard, type QuizCardItem } from './QuizCard';
 import type { UserQuizProgress } from '../lib/userQuizProgress';
 import { isAdminEmail } from '../lib/admin';
-import { loadSWR } from '../lib/cache';
+import { getCached, invalidateCache, loadSWR } from '../lib/cache';
 import {
   deleteQuizCollection,
   fetchMyQuizzesForCollection,
@@ -99,6 +104,12 @@ export function QuizCollectionsSection({
   );
   const [myCollections, setMyCollections] = useState<QuizCollection[]>([]);
   const [unlockedIds, setUnlockedIds] = useState<Set<string>>(new Set());
+  const [ownerCounts, setOwnerCounts] = useState<Record<string, number>>(
+    () =>
+      getCached<Record<string, number>>(PAID_COLLECTION_COUNTS_CACHE_KEY, 2 * 60 * 1000, {
+        persist: true,
+      })?.data ?? {},
+  );
   const [loading, setLoading] = useState(!preloadedCollections);
   const [collapsed, setCollapsed] = useState(false);
   const [activeCollection, setActiveCollection] = useState<QuizCollection | null>(null);
@@ -188,6 +199,15 @@ export function QuizCollectionsSection({
     } else {
       setMyCollections([]);
     }
+
+    void loadSWR<Record<string, number>>(
+      PAID_COLLECTION_COUNTS_CACHE_KEY,
+      fetchPaidCollectionUnlockCounts,
+      (map) => {
+        if (active) setOwnerCounts(map);
+      },
+      { ttlMs: 2 * 60 * 1000, persist: true, isActive: () => active },
+    );
 
     return () => {
       active = false;
@@ -598,6 +618,16 @@ export function QuizCollectionsSection({
             const progressPct =
               totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
 
+            const priceVnd = Math.max(0, Number(col.price_vnd ?? 0));
+            const isPaidCol = priceVnd > 0;
+            const hasColUnlocked = unlockedIds.has(col.id);
+            const hasFullColAccess =
+              !isPaidCol ||
+              hasColUnlocked ||
+              isAdmin ||
+              Boolean(user?.id && col.author_id === user.id);
+            const colOwnerCount = isPaidCol ? (ownerCounts[col.id] ?? 0) : 0;
+
             return (
               <div
                 key={col.id}
@@ -610,7 +640,11 @@ export function QuizCollectionsSection({
                     setActiveCollection(col);
                   }
                 }}
-                className="group relative flex cursor-pointer flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900/80 dark:hover:border-indigo-700"
+                className={`group relative flex cursor-pointer flex-col justify-between rounded-2xl border bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md dark:bg-slate-900/80 ${
+                  isPaidCol
+                    ? 'border-amber-300/90 ring-1 ring-amber-200/70 hover:border-amber-400 dark:border-amber-700/70 dark:ring-amber-900/40 dark:hover:border-amber-600'
+                    : 'border-slate-200/90 hover:border-indigo-300 dark:border-slate-800 dark:hover:border-indigo-700'
+                }`}
               >
                 <div>
                   <div className="mb-2 flex flex-wrap items-center gap-1.5">
@@ -631,24 +665,20 @@ export function QuizCollectionsSection({
                         {col.course.code}
                       </span>
                     )}
-                    {(() => {
-                      const priceVnd = Math.max(0, Number(col.price_vnd ?? 0));
-                      if (priceVnd <= 0) return null;
-                      const hasUnlocked =
-                        unlockedIds.has(col.id) ||
-                        isAdmin ||
-                        Boolean(user?.id && col.author_id === user.id);
-                      return hasUnlocked ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300">
-                          <CheckCircle2 className="h-3 w-3" />
-                          Đã mở khóa ✓
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-extrabold text-rose-700 dark:bg-rose-950/70 dark:text-rose-300">
+                    {isPaidCol && (
+                      <>
+                        <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-amber-500 to-rose-500 px-2.5 py-0.5 text-xs font-black text-white shadow-sm">
+                          <Tag className="h-3 w-3 shrink-0" />
                           {formatVnd(priceVnd)}
                         </span>
-                      );
-                    })()}
+                        {hasFullColAccess && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300">
+                            <CheckCircle2 className="h-3 w-3" />
+                            {hasColUnlocked ? 'Bạn đã sở hữu ✓' : 'Đã mở khóa ✓'}
+                          </span>
+                        )}
+                      </>
+                    )}
                     <span className="ml-auto text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                       {totalCount} đề
                     </span>
@@ -665,6 +695,13 @@ export function QuizCollectionsSection({
                 </div>
 
                 <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800/80">
+                  {isPaidCol && (
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 font-bold text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                        👥 Đã sở hữu: {colOwnerCount.toLocaleString('vi-VN')}
+                      </span>
+                    </div>
+                  )}
                   {user && totalCount > 0 && (
                     <div className="mb-2">
                       <div className="mb-1 flex items-center justify-between text-[11px]">
@@ -735,16 +772,21 @@ export function QuizCollectionsSection({
                     </span>
                   )}
                   {activePrice > 0 && (
-                    hasFullAccess ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300">
-                        <CheckCircle2 className="h-3 w-3" />
-                        Đã mở khóa ✓
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2.5 py-0.5 text-[11px] font-extrabold text-rose-700 dark:bg-rose-950/70 dark:text-rose-300">
+                    <>
+                      <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-amber-500 to-rose-500 px-2.5 py-0.5 text-xs font-black text-white shadow-sm">
+                        <Tag className="h-3 w-3 shrink-0" />
                         {formatVnd(activePrice)}
                       </span>
-                    )
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                        👥 Đã sở hữu: {(ownerCounts[activeCollection.id] ?? 0).toLocaleString('vi-VN')}
+                      </span>
+                      {hasFullAccess && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300">
+                          <CheckCircle2 className="h-3 w-3" />
+                          {isUnlocked ? 'Bạn đã sở hữu ✓' : 'Đã mở khóa ✓'}
+                        </span>
+                      )}
+                    </>
                   )}
                   {activeCollection.visibility === 'private' && (
                     <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
@@ -912,6 +954,7 @@ export function QuizCollectionsSection({
                                     price_vnd: activePrice,
                                     isPreview: idx < activePreviewCount,
                                     isUnlocked,
+                                    ownerCount: ownerCounts[activeCollection.id] ?? 0,
                                   }
                                 : undefined
                             }
@@ -1309,6 +1352,11 @@ export function QuizCollectionsSection({
               next.add(colId);
               return next;
             });
+            setOwnerCounts((prev) => ({
+              ...prev,
+              [colId]: (prev[colId] ?? 0) + 1,
+            }));
+            invalidateCache('collections:');
           }}
         />
       )}

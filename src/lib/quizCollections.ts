@@ -199,6 +199,7 @@ export interface PaidCollectionQuizInfo {
   price_vnd: number;
   isPreview: boolean;
   isUnlocked: boolean;
+  ownerCount?: number;
 }
 
 /**
@@ -208,6 +209,7 @@ export interface PaidCollectionQuizInfo {
 export function buildPaidCollectionInfoMap(
   collections: QuizCollection[],
   unlockedIds: Set<string>,
+  ownerCountsByCollection?: Record<string, number>,
 ): Map<string, PaidCollectionQuizInfo> {
   const map = new Map<string, PaidCollectionQuizInfo>();
 
@@ -217,6 +219,10 @@ export function buildPaidCollectionInfoMap(
 
     const previewCount = Math.max(0, Number(col.preview_quiz_count ?? 1));
     const isUnlocked = unlockedIds.has(col.id);
+    const ownerCount =
+      ownerCountsByCollection && col.id in ownerCountsByCollection
+        ? ownerCountsByCollection[col.id]
+        : undefined;
     const items = col.items ?? [];
 
     for (let idx = 0; idx < items.length; idx++) {
@@ -230,6 +236,7 @@ export function buildPaidCollectionInfoMap(
         price_vnd: priceVnd,
         isPreview,
         isUnlocked,
+        ownerCount,
       };
 
       const existing = map.get(quizId);

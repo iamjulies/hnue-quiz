@@ -34,7 +34,9 @@ import { useTheme } from '../lib/theme';
 import { getCached, invalidateCache, loadSWR } from '../lib/cache';
 import {
   fetchMyUnlockedCollectionIdList,
+  fetchPaidCollectionUnlockCounts,
   getUserCollectionUnlocksCacheKey,
+  PAID_COLLECTION_COUNTS_CACHE_KEY,
 } from '../lib/collectionOrders';
 import {
   buildPaidCollectionInfoMap,
@@ -181,6 +183,12 @@ export const HomePage: React.FC = () => {
             persist: true,
           })?.data
         : undefined) ?? [],
+  );
+  const [collectionOwnerCounts, setCollectionOwnerCounts] = useState<Record<string, number>>(
+    () =>
+      getCached<Record<string, number>>(PAID_COLLECTION_COUNTS_CACHE_KEY, 2 * 60 * 1000, {
+        persist: true,
+      })?.data ?? {},
   );
   const [unlockCollectionTarget, setUnlockCollectionTarget] = useState<QuizCollection | null>(null);
   const navigate = useNavigate();
@@ -360,6 +368,13 @@ export const HomePage: React.FC = () => {
       { isActive, ttlMs: PUBLIC_COLLECTIONS_CACHE_TTL_MS, persist: true },
     );
 
+    void loadSWR<Record<string, number>>(
+      PAID_COLLECTION_COUNTS_CACHE_KEY,
+      fetchPaidCollectionUnlockCounts,
+      (map) => setCollectionOwnerCounts(map),
+      { isActive, ttlMs: 2 * 60 * 1000, persist: true },
+    );
+
     if (user?.id) {
       void loadSWR<string[]>(
         getUserCollectionUnlocksCacheKey(user.id),
@@ -478,8 +493,13 @@ export const HomePage: React.FC = () => {
   const welcomeName = profile?.full_name?.trim() || user?.email?.split('@')[0] || 'bạn';
 
   const paidCollectionInfoByQuiz = useMemo(
-    () => buildPaidCollectionInfoMap(publicCollections, new Set(unlockedCollectionIdList)),
-    [publicCollections, unlockedCollectionIdList],
+    () =>
+      buildPaidCollectionInfoMap(
+        publicCollections,
+        new Set(unlockedCollectionIdList),
+        collectionOwnerCounts,
+      ),
+    [publicCollections, unlockedCollectionIdList, collectionOwnerCounts],
   );
 
   const handleOpenUnlockCollection = (collectionId: string) => {
@@ -1619,6 +1639,10 @@ export const HomePage: React.FC = () => {
             setUnlockedCollectionIdList((prev) =>
               prev.includes(colId) ? prev : [...prev, colId],
             );
+            setCollectionOwnerCounts((prev) => ({
+              ...prev,
+              [colId]: (prev[colId] ?? 0) + 1,
+            }));
             invalidateCache('collections:');
           }}
         />

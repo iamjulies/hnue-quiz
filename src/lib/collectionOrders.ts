@@ -22,6 +22,20 @@ export function formatCollectionTransferNote(orderCode: string): string {
   return orderCode.replace(/-/g, ' ').trim();
 }
 
+export const PAID_COLLECTION_COUNTS_CACHE_KEY = 'collections:paid-unlock-counts';
+
+export async function fetchPaidCollectionUnlockCounts(): Promise<Record<string, number>> {
+  const { data, error } = await supabase.rpc('get_paid_collection_unlock_counts');
+  if (error || !Array.isArray(data)) return {};
+  const map: Record<string, number> = {};
+  for (const row of data as Array<{ collection_id?: string; owner_count?: number | string }>) {
+    if (row?.collection_id) {
+      map[String(row.collection_id)] = Math.max(0, Number(row.owner_count ?? 0));
+    }
+  }
+  return map;
+}
+
 export function getUserCollectionUnlocksCacheKey(userId?: string | null): string {
   return userId ? `collections:unlocks:${userId}` : 'collections:unlocks:guest';
 }
