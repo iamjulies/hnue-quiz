@@ -293,20 +293,24 @@ export function getWrappedAvailability(now = new Date()): WrappedAvailability {
     nextOpenLabel: monthNextOpenLabel,
   };
 
-  // 2. Wrapped Năm Y: dữ liệu 01/12/(Y-1) -> 30/11/Y, mở từ 01/12/Y -> 31/12/Y
-  const yearDataStart = new Date(y - 1, 11, 1, 0, 0, 0, 0);
-  const yearDataEnd = new Date(y, 10, 30, 23, 59, 59, 999);
-  const yearIsOpen = m === 11; // Tháng 12
-  const yearDaysRemaining = yearIsOpen ? 31 - d + 1 : 0;
-  const nextYearOpenDate = new Date(y, 11, 1, 0, 0, 0, 0);
+  // 2. Wrapped Năm Y: tổng kết trọn năm dương lịch (01/01/Y -> 31/12/Y),
+  //    mở từ 31/12/Y đến hết 07/01/(Y+1) để kịp xem & tải poster dịp Giao thừa và tuần đầu năm mới
+  const isYearEveOpen = m === 11 && d === 31;
+  const isYearNewWeekOpen = m === 0 && d <= 7;
+  const targetWrappedYear = isYearNewWeekOpen ? y - 1 : y;
+  const yearDataStart = new Date(targetWrappedYear, 0, 1, 0, 0, 0, 0);
+  const yearDataEnd = new Date(targetWrappedYear, 11, 31, 23, 59, 59, 999);
+  const yearIsOpen = isYearEveOpen || isYearNewWeekOpen;
+  const yearDaysRemaining = isYearEveOpen ? 8 : isYearNewWeekOpen ? 7 - d + 1 : 0;
+  const nextYearOpenDate = new Date(targetWrappedYear, 11, 31, 0, 0, 0, 0);
   const yearDaysUntilOpen = yearIsOpen
     ? 0
     : Math.max(1, Math.round((nextYearOpenDate.getTime() - todayStart.getTime()) / 86_400_000));
-  const yearNextOpenLabel = `01/12/${y}`;
+  const yearNextOpenLabel = `31/12/${targetWrappedYear}`;
 
   const yearInfo: WrappedWindowInfo = {
     isOpen: yearIsOpen,
-    periodLabel: `Năm ${y}`,
+    periodLabel: `Năm ${targetWrappedYear}`,
     dataStart: yearDataStart,
     dataEnd: yearDataEnd,
     daysRemaining: yearDaysRemaining,

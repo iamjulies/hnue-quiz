@@ -250,8 +250,8 @@ export const QuizWrappedModal: React.FC<QuizWrappedModalProps> = ({
                   </>
                 ) : (
                   <>
-                    Wrapped Năm tổng kết từ 01/12 năm trước đến 30/11 năm nay và mở trọn{' '}
-                    <strong>tháng 12</strong> (01/12 – 31/12). Đợt tiếp theo mở vào{' '}
+                    Wrapped Năm tổng kết trọn cả năm (01/01 – 31/12) và mở từ{' '}
+                    <strong>31/12 đến hết 07/01</strong> năm mới. Đợt tiếp theo mở vào{' '}
                     <strong>{availability.year.nextOpenLabel}</strong> (còn{' '}
                     <strong>{availability.year.daysUntilOpen} ngày</strong>).
                   </>
