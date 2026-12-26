@@ -4,6 +4,16 @@ import type { CollectionVisibility, Quiz, QuizCollection, QuizCollectionItem } f
 
 export const PUBLIC_COLLECTIONS_CACHE_KEY = 'collections:public';
 export const PUBLIC_COLLECTIONS_CACHE_TTL_MS = 45 * 1000;
+export const COLLECTIONS_CHANGED_EVENT = 'hnue:collections-changed';
+
+function emitCollectionsChanged(collections?: QuizCollection[] | null): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(
+    new CustomEvent<QuizCollection[] | undefined>(COLLECTIONS_CHANGED_EVENT, {
+      detail: Array.isArray(collections) ? collections : undefined,
+    }),
+  );
+}
 
 export function getUserCollectionsCacheKey(userId: string): string {
   return `collections:mine:${userId}`;
@@ -14,10 +24,10 @@ export function getAuthorCollectionsCacheKey(authorId: string): string {
 }
 
 const COLLECTION_SELECT =
-  'id, title, description, course_id, author_id, visibility, is_official, price_vnd, preview_quiz_count, created_at, updated_at, course:courses(id, code, name, category, icon, color), author:profiles(id, full_name, student_class, school, avatar_url)';
+  'id, title, description, course_id, author_id, visibility, is_official, price_vnd, preview_quiz_count, created_at, updated_at, course:courses(id, code, name, category, icon, color, school), author:profiles(id, full_name, student_class, school, avatar_url)';
 
 const COLLECTION_ITEM_SELECT =
-  'collection_id, quiz_id, sort_order, added_at, quiz:quizzes(id, title, description, course_id, author_id, visibility, share_code, time_limit_minutes, difficulty, language, purpose, is_official, is_archived, created_at, updated_at, course:courses(id, code, name, category, icon, color), author:profiles!quizzes_author_id_fkey(id, full_name, student_class, school, avatar_url))';
+  'collection_id, quiz_id, sort_order, added_at, quiz:quizzes(id, title, description, course_id, author_id, visibility, share_code, time_limit_minutes, difficulty, language, purpose, is_official, is_archived, created_at, updated_at, course:courses(id, code, name, category, icon, color, school), author:profiles!quizzes_author_id_fkey(id, full_name, student_class, school, avatar_url))';
 
 function normalizeCollectionRows(
   collectionsRaw: unknown[],
@@ -365,7 +375,7 @@ export async function saveQuizCollection(
     if (insertItemsErr) throw insertItemsErr;
   }
 
-  syncRecordToD1('quiz_collections', collectionId);
+  await syncRecordToD1('quiz_collections', collectionId);
   invalidateCache('collections:');
   const [freshPublic, freshMine] = await Promise.all([
     fetchPublicCollections({ bypassCache: true }).catch(() => null),
@@ -377,6 +387,7 @@ export async function saveQuizCollection(
   if (freshMine) {
     setCached(getUserCollectionsCacheKey(input.author_id), freshMine, { persist: true });
   }
+  emitCollectionsChanged(freshPublic);
 
   const found =
     freshMine?.find((c) => c.id === collectionId) ??
@@ -411,7 +422,7 @@ export async function deleteQuizCollection(
 
   if (error) throw error;
 
-  syncRecordToD1('quiz_collections', collectionId);
+  await syncRecordToD1('quiz_collections', collectionId);
   invalidateCache('collections:');
   const freshPublic = await fetchPublicCollections({ bypassCache: true }).catch(() => null);
   if (freshPublic) {
@@ -423,4 +434,5 @@ export async function deleteQuizCollection(
       setCached(getUserCollectionsCacheKey(userId), freshMine, { persist: true });
     }
   }
+  emitCollectionsChanged(freshPublic);
 }

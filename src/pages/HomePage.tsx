@@ -40,6 +40,7 @@ import {
 } from '../lib/collectionOrders';
 import {
   buildPaidCollectionInfoMap,
+  COLLECTIONS_CHANGED_EVENT,
   fetchPublicCollections,
   PUBLIC_COLLECTIONS_CACHE_KEY,
   PUBLIC_COLLECTIONS_CACHE_TTL_MS,
@@ -462,6 +463,29 @@ export const HomePage: React.FC = () => {
 
     return () => {
       active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const onCollectionsChanged = (event: Event) => {
+      const detail = (event as CustomEvent<QuizCollection[] | undefined>).detail;
+      if (Array.isArray(detail)) {
+        setPublicCollections(detail);
+        return;
+      }
+      void fetchPublicCollections({ bypassCache: true })
+        .then((fresh) => {
+          if (active) setPublicCollections(fresh);
+        })
+        .catch(() => {
+          // ignore transient refresh errors
+        });
+    };
+    window.addEventListener(COLLECTIONS_CHANGED_EVENT, onCollectionsChanged);
+    return () => {
+      active = false;
+      window.removeEventListener(COLLECTIONS_CHANGED_EVENT, onCollectionsChanged);
     };
   }, []);
 

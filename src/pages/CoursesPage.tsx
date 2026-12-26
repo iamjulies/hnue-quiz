@@ -37,6 +37,7 @@ import {
 } from '../lib/collectionOrders';
 import {
   buildPaidCollectionInfoMap,
+  COLLECTIONS_CHANGED_EVENT,
   fetchPublicCollections,
   PUBLIC_COLLECTIONS_CACHE_KEY,
   PUBLIC_COLLECTIONS_CACHE_TTL_MS,
@@ -466,6 +467,29 @@ export const CoursesPage: React.FC = () => {
     }
   };
 
+  useEffect(() => {
+    let active = true;
+    const onCollectionsChanged = (event: Event) => {
+      const detail = (event as CustomEvent<QuizCollection[] | undefined>).detail;
+      if (Array.isArray(detail)) {
+        setPublicCollections(detail);
+        return;
+      }
+      void fetchPublicCollections({ bypassCache: true })
+        .then((fresh) => {
+          if (active) setPublicCollections(fresh);
+        })
+        .catch(() => {
+          // ignore transient refresh errors
+        });
+    };
+    window.addEventListener(COLLECTIONS_CHANGED_EVENT, onCollectionsChanged);
+    return () => {
+      active = false;
+      window.removeEventListener(COLLECTIONS_CHANGED_EVENT, onCollectionsChanged);
+    };
+  }, []);
+
   const handleToggleBookmark = async (quizId: string) => {
     const currently = bookmarkedIds.has(quizId);
     setBookmarkedIds((prev) => {
@@ -486,9 +510,86 @@ export const CoursesPage: React.FC = () => {
     }
   };
 
+  const mergedQuizzes = useMemo(() => {
+    const seenIds = new Set(quizzes.map((q) => q.id));
+    const extraFromCollections: CourseQuizItem[] = [];
+
+    for (const col of publicCollections) {
+      if (col.visibility !== 'public') continue;
+      for (const item of col.items ?? []) {
+        const rawQuiz = item?.quiz;
+        if (!rawQuiz?.id || rawQuiz.is_archived || seenIds.has(rawQuiz.id)) continue;
+        seenIds.add(rawQuiz.id);
+
+        const qWithMeta = rawQuiz as Quiz & {
+          questions?: RawQuizQuestionMeta[];
+          question_types_summary?: Record<string, number> | null;
+          attempts?: Array<{ count: number }>;
+        };
+        const qRows = Array.isArray(qWithMeta.questions) ? qWithMeta.questions : [];
+        const summary = qWithMeta.question_types_summary;
+        let qCount = Number(qWithMeta.question_count ?? qRows.length ?? 0);
+        let totalWeight = 0;
+        let hasMcq = false;
+        let hasTf = false;
+        let hasShort = false;
+
+        if (qRows.length > 0) {
+          for (const qItem of qRows) {
+            totalWeight += getQuestionMaxWeight({
+              question_type: qItem.question_type ?? undefined,
+            });
+            if (qItem.question_type === 'true_false') hasTf = true;
+            else if (qItem.question_type === 'short_answer') hasShort = true;
+            else hasMcq = true;
+          }
+          if (!qCount) qCount = qRows.length;
+        } else if (summary && typeof summary === 'object') {
+          let summaryTotal = 0;
+          for (const [qType, rawCnt] of Object.entries(summary)) {
+            const cnt = Number(rawCnt ?? 0);
+            if (cnt <= 0) continue;
+            summaryTotal += cnt;
+            totalWeight += cnt * getQuestionMaxWeight({ question_type: qType as QuestionType });
+            if (qType === 'true_false') hasTf = true;
+            else if (qType === 'short_answer') hasShort = true;
+            else hasMcq = true;
+          }
+          if (!qCount) qCount = summaryTotal;
+        }
+
+        const resolvedCourse =
+          (rawQuiz.course_id
+            ? allCourses.find((c) => c.id === rawQuiz.course_id)
+            : undefined) ?? rawQuiz.course;
+
+        extraFromCollections.push({
+          ...rawQuiz,
+          course: resolvedCourse,
+          question_count: qCount,
+          total_weight: totalWeight || qCount,
+          has_mcq: hasMcq,
+          has_true_false: hasTf,
+          has_short_answer: hasShort,
+          attempt_count: rawQuiz.attempt_count ?? qWithMeta.attempts?.[0]?.count ?? 0,
+          rating_avg: rawQuiz.rating_avg ?? 0,
+          rating_count: rawQuiz.rating_count ?? 0,
+        });
+      }
+    }
+
+    if (extraFromCollections.length === 0) return quizzes;
+    return [...quizzes, ...extraFromCollections].sort((a, b) => {
+      if (Boolean(a.is_official) !== Boolean(b.is_official)) {
+        return a.is_official ? -1 : 1;
+      }
+      return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+    });
+  }, [quizzes, publicCollections, allCourses]);
+
   const baseFilteredQuizzes = useMemo(() => {
     const qNorm = normalizeVietnamese(query);
-    return quizzes.filter((quiz) => {
+    return mergedQuizzes.filter((quiz) => {
       if (
         selectedCourseId === 'all' &&
         !matchesCourseSchoolScope(quiz.course?.school, schoolScope, profile?.school)
@@ -531,7 +632,7 @@ export const CoursesPage: React.FC = () => {
       ).includes(qNorm);
     });
   }, [
-    quizzes,
+    mergedQuizzes,
     selectedCategory,
     selectedCourseId,
     selectedDifficulty,

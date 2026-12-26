@@ -79,29 +79,27 @@ export type D1SyncTable =
   | 'profiles_public';
 
 /**
- * Fires a non-blocking background sync to the Cloudflare D1 Read-Replica worker
- * right after an author/Admin writes to Supabase, keeping D1 fresh within ~1-2s.
+ * Syncs a record to the Cloudflare D1 Read-Replica + R2 CDN worker
+ * right after an author/Admin writes to Supabase, keeping D1/R2 fresh.
  */
-export function syncRecordToD1(table: D1SyncTable, id?: string | null): void {
+export async function syncRecordToD1(table: D1SyncTable, id?: string | null): Promise<void> {
   if (!id || !PUBLIC_CACHE_URL || PUBLIC_CACHE_URL === supabaseUrl) return;
-  void supabase.auth
-    .getSession()
-    .then(({ data }) => {
-      const token = data.session?.access_token;
-      if (!token) return;
-      return fetch(`${PUBLIC_CACHE_URL}/d1/sync`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          apikey: supabaseKey,
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ table, id }),
-      });
-    })
-    .catch(() => {
-      // Ignore background D1 sync failures; Edge cache TTL / cron will reconcile
+  try {
+    const { data } = await supabase.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) return;
+    await fetch(`${PUBLIC_CACHE_URL}/d1/sync`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: supabaseKey,
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ table, id }),
     });
+  } catch {
+    // Ignore background D1 sync failures; Edge cache TTL / cron will reconcile
+  }
 }
 
 /**
