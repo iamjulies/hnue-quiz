@@ -438,9 +438,25 @@ function buildPurposePromptSection(purpose?: QuizPurpose, profile?: PromptProfil
 export function buildTopicDirectiveSection(
   topic: string,
   task: 'quiz' | 'study_note' = 'quiz',
+  courseLabel?: string,
 ): string[] {
   const clean = topic.trim();
   if (!clean) return [];
+
+  if (courseLabel) {
+    const norm = (s: string) =>
+      s
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]+/g, ' ')
+        .trim();
+    const nTopic = norm(clean);
+    const nCourse = norm(courseLabel);
+    if (nTopic && nCourse && (nTopic === nCourse || nCourse.endsWith(` ${nTopic}`))) {
+      return [];
+    }
+  }
 
   if (task === 'study_note') {
     return [
@@ -697,7 +713,7 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
       ? `Bối cảnh đào tạo: Biên soạn theo chương trình và chuẩn đánh giá học phần "${courseLabel}" của ${courseSchool} (không áp đặt quy chuẩn riêng của ĐHSP Hà Nội).`
       : '',
     leadPromptLine,
-    ...buildTopicDirectiveSection(params.topic || '', 'quiz'),
+    ...buildTopicDirectiveSection(params.topic || '', 'quiz', courseLabel),
     params.batchInstruction ? `PHẠM VI LƯỢT SINH ĐỀ NÀY: ${params.batchInstruction}` : '',
     buildDifficultyPromptLine(params.difficulty, effectiveCount, params.customDifficultyRatios),
     ...buildPurposePromptSection(params.purpose, profile),

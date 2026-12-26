@@ -39,6 +39,8 @@ interface QuestionEditorCardProps {
   q: DraftQuestion;
   qIdx: number;
   prevPassage?: string;
+  courseCode?: string;
+  courseName?: string;
   isPreview: boolean;
   isCollapsed?: boolean;
   canMoveUp?: boolean;
@@ -92,6 +94,8 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
   q,
   qIdx,
   prevPassage,
+  courseCode,
+  courseName,
   isPreview,
   isCollapsed = false,
   canMoveUp = false,
@@ -123,12 +127,65 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
   onApplySingleJson,
 }) => {
   const { user } = useAuth();
+  const cardRef = useRef<HTMLDivElement | null>(null);
   const activeFieldRef = useRef<FocusedField | null>(null);
   const contentTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [imageUploadError, setImageUploadError] = useState<string | null>(null);
   const [sharedChoicesInput, setSharedChoicesInput] = useState('');
+  const [showPassage, setShowPassage] = useState(() => Boolean(q.passage?.trim()));
+  const [isFieldFocused, setIsFieldFocused] = useState(false);
+
+  const normalizedCourseCode = (courseCode || '').toUpperCase();
+  const normalizedCourseName = (courseName || '').toLowerCase();
+  const isChemCourse =
+    normalizedCourseCode.startsWith('CHEM') || normalizedCourseName.includes('hóa');
+  const isMatrixCourse =
+    normalizedCourseCode === 'MATH160' || normalizedCourseName.includes('ma trận');
+
+  const quickSnippets = [
+    ...QUICK_MATH_SNIPPETS,
+    ...(isChemCourse
+      ? [
+          {
+            label: '\\rightleftharpoons',
+            insert: '\\rightleftharpoons ',
+            cursorOffset: 19,
+            title: 'Mũi tên thuận nghịch (Hóa học)',
+          },
+          {
+            label: '\\Delta',
+            insert: '\\Delta ',
+            cursorOffset: 7,
+            title: 'Biến thiên / nhiệt độ (Δ)',
+          },
+        ]
+      : []),
+    ...(isMatrixCourse
+      ? [
+          {
+            label: 'Ma trận 2×2',
+            insert: '\\begin{bmatrix} a & b \\\\ c & d \\end{bmatrix}',
+            cursorOffset: 16,
+            title: 'Mẫu ma trận 2×2 (MATH160)',
+          },
+        ]
+      : []),
+  ];
+
+  const handleFieldFocus = (field: FocusedField) => {
+    activeFieldRef.current = field;
+    setIsFieldFocused(true);
+  };
+
+  const handleFieldBlur = () => {
+    window.setTimeout(() => {
+      if (!cardRef.current?.contains(document.activeElement)) {
+        setIsFieldFocused(false);
+      }
+    }, 120);
+  };
 
   const handleImageUpload = async (file: File | Blob) => {
     if (!user?.id) {
@@ -322,6 +379,7 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
 
   return (
     <div
+      ref={cardRef}
       id={`draft-q-${q.tempId}`}
       className={`space-y-3 rounded-2xl border bg-white p-5 dark:bg-slate-900 ${lintCardClass}`}
     >
@@ -654,50 +712,86 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
         </div>
       ) : (
         <>
-          <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200/80 bg-slate-50/80 px-2.5 py-1.5 dark:border-slate-800 dark:bg-slate-950/70">
-            <span className="mr-1 text-[10px] font-bold tracking-wide text-slate-400 uppercase">
-              Chèn nhanh:
-            </span>
-            {QUICK_MATH_SNIPPETS.map((item) => (
-              <button
-                key={item.label}
-                type="button"
-                title={item.title}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => handleInsertSnippet(item.insert, item.cursorOffset)}
-                className="rounded-md border border-slate-200 bg-white px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-indigo-700 dark:hover:bg-indigo-950/60"
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
+          {isFieldFocused && (
+            <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200/80 bg-slate-50/80 px-2.5 py-1.5 dark:border-slate-800 dark:bg-slate-950/70">
+              <span className="mr-1 text-[10px] font-bold tracking-wide text-slate-400 uppercase">
+                Chèn nhanh:
+              </span>
+              {quickSnippets.map((item) => (
+                <button
+                  key={item.label}
+                  type="button"
+                  title={item.title}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => handleInsertSnippet(item.insert, item.cursorOffset)}
+                  className="rounded-md border border-slate-200 bg-white px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-indigo-700 dark:hover:bg-indigo-950/60"
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          )}
 
-          <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <label className="text-xs font-semibold text-slate-600 dark:text-slate-400">
-                Đoạn văn dùng chung (tùy chọn — cho Reading / Cloze Gap-fill)
-              </label>
+          {showPassage || q.passage?.trim() ? (
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                  Đoạn văn dùng chung (tùy chọn — cho Reading / Cloze Gap-fill)
+                </label>
+                <div className="flex items-center gap-2">
+                  {qIdx > 0 && prevPassage?.trim() && (
+                    <button
+                      type="button"
+                      onClick={() => onUpdateQuestion(qIdx, { passage: prevPassage || '' })}
+                      className="rounded-lg bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:text-indigo-300 dark:hover:bg-indigo-900/60"
+                    >
+                      Dùng lại đoạn văn câu trước
+                    </button>
+                  )}
+                  {!q.passage?.trim() && (
+                    <button
+                      type="button"
+                      onClick={() => setShowPassage(false)}
+                      className="rounded-lg px-2 py-1 text-[11px] font-semibold text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                    >
+                      Thu gọn
+                    </button>
+                  )}
+                </div>
+              </div>
+              <textarea
+                rows={q.passage?.trim() ? 4 : 2}
+                value={q.passage || ''}
+                onFocus={(e) => handleFieldFocus({ kind: 'passage', el: e.currentTarget })}
+                onBlur={handleFieldBlur}
+                onChange={(e) => onUpdateQuestion(qIdx, { passage: e.target.value })}
+                placeholder="Dán đoạn văn đọc hiểu hoặc bài điền từ (1), (2), (3)... nếu câu này thuộc nhóm câu hỏi đọc hiểu..."
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-xs text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
+              />
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowPassage(true)}
+                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-indigo-600 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-indigo-400"
+              >
+                + Thêm đoạn văn dùng chung
+              </button>
               {qIdx > 0 && prevPassage?.trim() && (
                 <button
                   type="button"
-                  onClick={() => onUpdateQuestion(qIdx, { passage: prevPassage || '' })}
+                  onClick={() => {
+                    onUpdateQuestion(qIdx, { passage: prevPassage || '' });
+                    setShowPassage(true);
+                  }}
                   className="rounded-lg bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:text-indigo-300 dark:hover:bg-indigo-900/60"
                 >
                   Dùng lại đoạn văn câu trước
                 </button>
               )}
             </div>
-            <textarea
-              rows={q.passage?.trim() ? 4 : 2}
-              value={q.passage || ''}
-              onFocus={(e) => {
-                activeFieldRef.current = { kind: 'passage', el: e.currentTarget };
-              }}
-              onChange={(e) => onUpdateQuestion(qIdx, { passage: e.target.value })}
-              placeholder="Dán đoạn văn đọc hiểu hoặc bài điền từ (1), (2), (3)... nếu câu này thuộc nhóm câu hỏi đọc hiểu..."
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-xs text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
-            />
-          </div>
+          )}
 
           {q.needs_image && !q.image_url && (
             <button
@@ -717,9 +811,8 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
             ref={contentTextareaRef}
             rows={2}
             value={q.content}
-            onFocus={(e) => {
-              activeFieldRef.current = { kind: 'content', el: e.currentTarget };
-            }}
+            onFocus={(e) => handleFieldFocus({ kind: 'content', el: e.currentTarget })}
+            onBlur={handleFieldBlur}
             onPaste={handleContentPaste}
             onChange={(e) => onUpdateQuestion(qIdx, { content: e.target.value })}
             placeholder="Nội dung câu hỏi (VD: Cho $\ce{H2SO4}$ tác dụng với... hoặc Ctrl+V dán ảnh trực tiếp)"
@@ -757,8 +850,11 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
                   </>
                 )}
               </button>
-              <span className="text-[11px] text-slate-400 dark:text-slate-500">
-                Hỗ trợ Ctrl+V dán ảnh trực tiếp vào ô nội dung (tự nén WebP ≤ 1200px)
+              <span
+                title="Hỗ trợ Ctrl+V dán ảnh trực tiếp vào ô nội dung (tự nén WebP ≤ 1200px)"
+                className="cursor-help text-[11px] text-slate-400 dark:text-slate-500"
+              >
+                Dán ảnh bằng Ctrl+V
               </span>
             </div>
 
@@ -822,7 +918,7 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
                   type="text"
                   value={sharedChoicesInput}
                   onChange={(e) => setSharedChoicesInput(e.target.value)}
-                  placeholder="Dùng chung choices (VD: Lựa chọn 1, Lựa chọn 2, Lựa chọn 3 — hoặc ngăn cách bằng |)"
+                  placeholder="Nhập lựa chọn chung (cách nhau bằng dấu , hoặc |)"
                   className="min-w-[200px] flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs outline-none focus:border-violet-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:focus:bg-slate-950"
                 />
                 <button
@@ -843,8 +939,17 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
                   Áp dụng cho tất cả dòng
                 </button>
               </div>
+              <p className="text-[11px] text-violet-700/80 dark:text-violet-300/80">
+                Mẹo: Trong đoạn văn hoặc nội dung câu hỏi, đánh dấu chỗ trống dạng <code>(1)</code>, <code>(2)</code>... khớp với từng mục bên dưới.
+              </p>
 
               <div className="space-y-2">
+                <div className="hidden gap-2 px-2.5 text-[10px] font-bold tracking-wide text-slate-400 uppercase sm:grid sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_180px_28px]">
+                  <span>Tên mục / Vị trí</span>
+                  <span>Các lựa chọn</span>
+                  <span>Đáp án đúng</span>
+                  <span />
+                </div>
                 {matchItemsList.map((item, mIdx) => {
                   const rowChoices = item.choices.length > 0 ? item.choices : ['Lựa chọn 1', 'Lựa chọn 2'];
                   return (
@@ -894,7 +999,7 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
                         options={rowChoices.map((c) => ({ value: c, label: `✓ ${c}` }))}
                         triggerClassName="rounded-lg border border-emerald-300 bg-emerald-50/60 px-2.5 py-1.5 text-xs font-bold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
                       />
-                      {matchItemsList.length > 2 ? (
+                      {matchItemsList.length > 1 ? (
                         <button
                           type="button"
                           onClick={() => {
@@ -1009,9 +1114,14 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
           ) : isShort ? (
             <div className="space-y-2 rounded-xl border border-sky-200/80 bg-sky-50/40 p-3 dark:border-sky-900/50 dark:bg-sky-950/20">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-bold text-sky-900 dark:text-sky-200">
-                  Đáp số chuẩn chấp nhận (chỉ ghi số nguyên/thập phân, không ghi đơn vị hay phân số):
-                </span>
+                <div className="space-y-0.5">
+                  <span className="block text-xs font-bold text-sky-900 dark:text-sky-200">
+                    Đáp số chuẩn chấp nhận (chỉ ghi số nguyên/thập phân, không ghi đơn vị hay phân số):
+                  </span>
+                  <span className="block text-[11px] text-sky-700/80 dark:text-sky-300/80">
+                    Hệ thống tự chuẩn hóa dấu phẩy (,) và dấu chấm (.) tương đương nhau.
+                  </span>
+                </div>
                 {shortAnsList.length < 6 && (
                   <button
                     type="button"
@@ -1031,9 +1141,8 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
                     <input
                       type="text"
                       value={ansVal}
-                      onFocus={(e) => {
-                        activeFieldRef.current = { kind: 'short', index: ansIdx, el: e.currentTarget };
-                      }}
+                      onFocus={(e) => handleFieldFocus({ kind: 'short', index: ansIdx, el: e.currentTarget })}
+                      onBlur={handleFieldBlur}
                       onChange={(e) => onUpdateShortAnswerItem(qIdx, ansIdx, e.target.value)}
                       placeholder={
                         ansIdx === 0
@@ -1070,9 +1179,8 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
                       <input
                         type="text"
                         value={opt}
-                        onFocus={(e) => {
-                          activeFieldRef.current = { kind: 'option', index: oIdx, el: e.currentTarget };
-                        }}
+                        onFocus={(e) => handleFieldFocus({ kind: 'option', index: oIdx, el: e.currentTarget })}
+                        onBlur={handleFieldBlur}
                         onChange={(e) => onUpdateOption(qIdx, oIdx, e.target.value)}
                         placeholder={`Mệnh đề ${subLbl})...`}
                         className={`w-full min-w-0 rounded-xl border px-3 py-1.5 text-xs outline-none focus:bg-white dark:focus:bg-slate-950 ${
@@ -1185,9 +1293,8 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
           <textarea
             rows={2}
             value={q.explanation}
-            onFocus={(e) => {
-              activeFieldRef.current = { kind: 'explanation', el: e.currentTarget };
-            }}
+            onFocus={(e) => handleFieldFocus({ kind: 'explanation', el: e.currentTarget })}
+            onBlur={handleFieldBlur}
             onChange={(e) => onUpdateQuestion(qIdx, { explanation: e.target.value })}
             placeholder={
               isTf

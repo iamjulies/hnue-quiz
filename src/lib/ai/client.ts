@@ -534,20 +534,26 @@ export function sanitizeAiExplanation(raw: string): string {
 }
 
 export function parseQuestionsFromRawJson(raw: string): DraftQuestion[] {
-  const trimmed = raw.trim();
+  const trimmed = raw
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/```\s*$/, '')
+    .trim();
   let parsed: unknown;
   let lastParseErr: unknown = null;
 
+  const stripTrailingCommas = (text: string) => text.replace(/,\s*([}\]])/g, '$1');
+
   try {
-    parsed = JSON.parse(trimmed);
+    parsed = JSON.parse(stripTrailingCommas(trimmed));
   } catch {
-    const cleaned = extractJsonCandidate(raw);
+    const cleaned = stripTrailingCommas(extractJsonCandidate(raw));
     try {
       parsed = JSON.parse(cleaned);
     } catch (err1) {
       lastParseErr = err1;
       try {
-        parsed = JSON.parse(repairMalformedJson(cleaned));
+        parsed = JSON.parse(stripTrailingCommas(repairMalformedJson(cleaned)));
       } catch (err2) {
         lastParseErr = err2;
         const recovered = extractCompleteQuestionObjects(cleaned);
@@ -555,8 +561,18 @@ export function parseQuestionsFromRawJson(raw: string): DraftQuestion[] {
           parsed = recovered;
         } else {
           const errMsg = lastParseErr instanceof Error ? lastParseErr.message : 'JSON không hợp lệ';
+          const posMatch = errMsg.match(/position\s+(\d+)/i);
+          let qHint = '';
+          if (posMatch) {
+            const pos = Math.min(cleaned.length, Number(posMatch[1]) || 0);
+            const before = cleaned.slice(0, pos);
+            const approxCount = (before.match(/"(?:content|question)"\s*:/g) || []).length;
+            if (approxCount > 0) {
+              qHint = ` (lỗi gần Câu ${approxCount})`;
+            }
+          }
           throw new Error(
-            `Không thể đọc dữ liệu JSON (${errMsg}). Hãy kiểm tra dấu ngoặc hoặc chọn "Sửa JSON tự động" nếu có API key.`,
+            `Không thể đọc dữ liệu JSON${qHint}: ${errMsg}. Hãy kiểm tra dấu ngoặc/dấu phẩy hoặc chọn "Sửa JSON tự động".`,
           );
         }
       }

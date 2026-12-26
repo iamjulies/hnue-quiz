@@ -197,6 +197,7 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
   const [useBatchedPrompt, setUseBatchedPrompt] = useState(true);
   const [activeBatchIdx, setActiveBatchIdx] = useState(0);
   const [copiedBatchIdx, setCopiedBatchIdx] = useState<number | null>(null);
+  const [expandedPromptPreview, setExpandedPromptPreview] = useState(false);
 
   const isMatrixTheoryCourse = isMatrixTheoryCourseContext({ courseCode, courseName });
   const isConvertMode = activeTab === 'prompt' && promptMode === 'convert';
@@ -606,6 +607,13 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
+                        onClick={() => setExpandedPromptPreview((v) => !v)}
+                        className="inline-flex shrink-0 items-center rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                      >
+                        {expandedPromptPreview ? 'Thu gọn' : 'Mở rộng xem đủ'}
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => {
                           setDifficulty('easy');
                           setQuizDifficulty('easy');
@@ -613,6 +621,13 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                         className="rounded-lg bg-emerald-600 px-2.5 py-1 font-bold text-white transition hover:bg-emerald-700"
                       >
                         Chuyển sang Dễ
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setExpandedPromptPreview((v) => !v)}
+                        className="inline-flex shrink-0 items-center rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                      >
+                        {expandedPromptPreview ? 'Thu gọn' : 'Mở rộng xem đủ'}
                       </button>
                       <button
                         type="button"
@@ -638,12 +653,12 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                     <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100 sm:text-sm">
                       {isEducationPsychCourse
                         ? 'Cấu trúc đề Tâm lí học giáo dục (mỗi ý Đ/S = 1 trọng số)'
-                        : 'Cấu trúc dạng câu hỏi (chuẩn GDPT 2025 • trọng số 4 : 1)'}
+                        : 'Cấu trúc dạng câu hỏi (theo từng phần)'}
                     </div>
                     <div className="mt-0.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
                       {isEducationPsychCourse
-                        ? 'Câu Đúng/Sai 4–10 ý (mỗi ý đúng = 1 điểm trọng số)'
-                        : '1 câu Đúng/Sai = 4× trọng số 1 câu 4 lựa chọn'}
+                        ? 'Câu Đúng/Sai 2–10 ý (mỗi ý đúng = 1 điểm trọng số)'
+                        : 'Câu Đúng/Sai 2–10 ý (trọng số tính theo số ý của câu)'}
                     </div>
                   </div>
 
@@ -748,7 +763,7 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                   )}
 
                   {/* 5 Question Type Stepper Cards (Phần I -> Phần V) */}
-                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
                     {(
                       [
                         {
@@ -794,12 +809,11 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                         },
                         {
                           key: 'tf',
-                          title: isEducationPsychCourse
-                            ? `Phần III — Đúng/Sai ${
-                                tfSubItemCount === 'auto_4_10' ? '4–10' : tfSubItemCount
-                              } ý`
-                            : 'Phần III — Đúng/Sai 4 ý',
-                          sub: isEducationPsychCourse ? '(0–20 câu)' : '(0–20 câu • 4×)',
+                          title:
+                            isEducationPsychCourse && typeof tfSubItemCount === 'number'
+                              ? `Phần III — Đúng/Sai ${tfSubItemCount} ý`
+                              : 'Phần III — Đúng/Sai 2–10 ý',
+                          sub: '(0–20 câu • theo số ý)',
                           min: 0,
                           max: 20,
                           value: tfQuestionCount,
@@ -1007,7 +1021,7 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                         <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                           Số câu nhanh:
                         </span>
-                        {[12, 20, 24, 50, 64].map((presetMcq) => (
+                        {[12, 20, 24, 40, 50, 64, 80].map((presetMcq) => (
                           <button
                             key={presetMcq}
                             type="button"
@@ -1151,7 +1165,8 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
             </div>
           </div>
 
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className={`grid gap-4 ${activeTab === 'ai' ? 'lg:grid-cols-2' : ''}`}>
+            {activeTab === 'ai' && (
             <div className="space-y-2.5">
               <div className="flex items-center justify-between">
                 <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400">
@@ -1218,10 +1233,13 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                 </div>
               )}
             </div>
+            )}
 
               <div>
                 <label className="mb-1.5 block text-xs font-semibold text-slate-600 dark:text-slate-400">
-                  Hoặc dán nội dung giáo trình / đề cương vào đây
+                  {activeTab === 'ai'
+                    ? 'Hoặc dán nội dung giáo trình / đề cương vào đây'
+                    : 'Dán nội dung giáo trình / đề cương để nhúng thẳng vào Prompt (tùy chọn)'}
                 </label>
                 <textarea
                   rows={5}
@@ -1382,6 +1400,13 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                       )}
                       <button
                         type="button"
+                        onClick={() => setExpandedPromptPreview((v) => !v)}
+                        className="inline-flex shrink-0 items-center rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                      >
+                        {expandedPromptPreview ? 'Thu gọn' : 'Mở rộng xem đủ'}
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => {
                           if (hasBatches && useBatchedPrompt && onCopyBatchPrompt) {
                             onCopyBatchPrompt(displayedPrompt);
@@ -1408,7 +1433,11 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                       </button>
                     </div>
                   </div>
-                  <pre className="h-72 max-h-72 overflow-auto rounded-xl border border-slate-200 bg-white p-3 text-[11px] whitespace-pre-wrap break-words text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
+                  <pre
+                    className={`overflow-auto rounded-xl border border-slate-200 bg-white p-3 text-[11px] whitespace-pre-wrap break-words text-slate-600 transition-all dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 ${
+                      expandedPromptPreview ? 'min-h-[18rem] max-h-[600px]' : 'h-72 max-h-72'
+                    }`}
+                  >
                     {displayedPrompt}
                   </pre>
                 </div>
@@ -1421,7 +1450,7 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                     rows={7}
                     value={rawJsonInput}
                     onChange={(e) => setRawJsonInput(e.target.value)}
-                    placeholder='[{"content": "...", "options": ["...", "...", "...", "..."], "correct_index": 0, "explanation": "..."}]'
+                    placeholder='[{"question_type": "mcq", "difficulty": "medium", "content": "...", "options": ["...", "...", "...", "..."], "correct_index": 0, "explanation": "..."}]'
                     className="h-72 max-h-72 w-full resize-y overflow-y-auto rounded-xl border border-slate-300 bg-white p-3 font-mono text-xs text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                   />
                   <div className="flex flex-wrap items-center gap-2">

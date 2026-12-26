@@ -592,6 +592,8 @@ export const CreateQuizPage: React.FC = () => {
     }
   }, [questions, difficulty, customDifficultyRatios, isQuizDifficultyManualOverride]);
 
+  const [lastLocalSavedAt, setLastLocalSavedAt] = useState<string>('');
+
   useEffect(() => {
     if (isEditing || justPublishedRef.current) return;
     if (!title && !description && !topic && !sourceText && questions.length === 0) {
@@ -600,6 +602,7 @@ export const CreateQuizPage: React.FC = () => {
       } catch {
         // ignore
       }
+      setLastLocalSavedAt('');
       return;
     }
     writeStorageJson(CREATE_DRAFT_KEY, {
@@ -609,7 +612,23 @@ export const CreateQuizPage: React.FC = () => {
       sourceText,
       questions,
     } satisfies CreateDraft);
+    setLastLocalSavedAt(
+      new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+    );
   }, [isEditing, title, description, topic, sourceText, questions]);
+
+  const handleSaveLocalDraftNow = () => {
+    writeStorageJson(CREATE_DRAFT_KEY, {
+      title,
+      description,
+      topic,
+      sourceText,
+      questions,
+    } satisfies CreateDraft);
+    const nowTime = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+    setLastLocalSavedAt(nowTime);
+    setAiStatus(`Đã lưu nháp cục bộ lúc ${nowTime}.`);
+  };
 
   const recordRecentCourse = (id: string) => {
     if (!id || isEditing) return;
@@ -676,7 +695,7 @@ export const CreateQuizPage: React.FC = () => {
 
   const handleResetDraft = () => {
     if (
-      questions.length > 0 &&
+      (title || description || topic || sourceText || rawJsonInput || questions.length > 0) &&
       !window.confirm('Xóa toàn bộ text đang nhập và danh sách câu hỏi nháp hiện tại?')
     ) {
       return;
@@ -705,7 +724,7 @@ export const CreateQuizPage: React.FC = () => {
         <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-400">
           <History className="h-3 w-3" /> Gần đây:
         </span>
-        {items.map((item) => (
+        {items.slice(0, 3).map((item) => (
           <button
             key={item}
             type="button"
@@ -2431,9 +2450,16 @@ export const CreateQuizPage: React.FC = () => {
       <div className="grid gap-4 rounded-2xl border border-slate-200 bg-white p-5 sm:grid-cols-12 dark:border-slate-800 dark:bg-slate-900">
         {!isEditing && (
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3 sm:col-span-12 dark:border-slate-800">
-            <span className="text-xs font-bold tracking-wide text-slate-500 uppercase dark:text-slate-400">
-              Thông tin & cấu hình bộ đề
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-bold tracking-wide text-slate-500 uppercase dark:text-slate-400">
+                Thông tin & cấu hình bộ đề
+              </span>
+              {lastLocalSavedAt && (
+                <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+                  Đã lưu nháp cục bộ lúc {lastLocalSavedAt}
+                </span>
+              )}
+            </div>
             <button
               type="button"
               onClick={handleResetDraft}
@@ -2726,43 +2752,6 @@ export const CreateQuizPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex flex-col gap-2 border-t border-slate-100 pt-3 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800">
-            <div className="space-y-0.5">
-              <span className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                Mục đích bộ đề
-              </span>
-              <span className="block text-[11px] text-slate-400 dark:text-slate-500">
-                Đồng bộ với AI • Học bài mới tự tắt đảo câu &amp; đáp án
-              </span>
-            </div>
-            <div className="grid grid-cols-2 gap-1.5 sm:min-w-[230px]">
-              {(
-                [
-                  { value: 'exam' as const, label: '📝 Kiểm tra' },
-                  { value: 'learn_new' as const, label: '🌱 Học bài mới' },
-                ] as const
-              ).map((opt) => {
-                const active = quizPurpose === opt.value;
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => handleChangeQuizPurpose(opt.value)}
-                    className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
-                      active
-                        ? opt.value === 'learn_new'
-                          ? 'border-emerald-500 bg-emerald-600 text-white shadow-xs'
-                          : 'border-indigo-500 bg-indigo-600 text-white shadow-xs love:border-pink-500 love:bg-pink-500'
-                        : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300 dark:hover:bg-slate-800'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
           <div className="border-t border-slate-100 pt-3 dark:border-slate-800">
             <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
               Quyền chia sẻ
@@ -2801,7 +2790,7 @@ export const CreateQuizPage: React.FC = () => {
                   onChange={(e) => setShuffleOptions(e.target.checked)}
                   className="rounded text-indigo-600"
                 />
-                Đảo đáp án A/B/C/D khi thi
+                Đảo thứ tự đáp án khi thi
               </label>
             </div>
           </div>
@@ -2978,13 +2967,24 @@ export const CreateQuizPage: React.FC = () => {
               <h2 className="text-base font-extrabold text-slate-900 sm:text-lg dark:text-white">
                 Danh sách câu hỏi ({questionSummary.total} câu)
               </h2>
-              <p className="mt-0.5 text-xs font-medium text-slate-500 dark:text-slate-400">
-                {questionSummary.mcq} MCQ • {questionSummary.multiSelect} Chọn nhiều •{' '}
-                {questionSummary.tf} Đ/S • {questionSummary.short} TLN • {questionSummary.dropdown}{' '}
-                Dropdown • Tổng trọng số:{' '}
-                <strong className="text-indigo-600 dark:text-indigo-400">
-                  {questionSummary.totalWeight}
-                </strong>
+              <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-slate-500 dark:text-slate-400">
+                <span>
+                  {questionSummary.mcq} MCQ • {questionSummary.multiSelect} Chọn nhiều •{' '}
+                  {questionSummary.tf} Đ/S • {questionSummary.short} TLN • {questionSummary.dropdown}{' '}
+                  Dropdown • Tổng trọng số:{' '}
+                  <strong className="text-indigo-600 dark:text-indigo-400">
+                    {questionSummary.totalWeight}
+                  </strong>
+                </span>
+                {!isEditing &&
+                  !isEnglishCourse &&
+                  totalRequestedQuestions > 0 &&
+                  questions.length > 0 &&
+                  questions.length !== totalRequestedQuestions && (
+                    <span className="rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                      Lệch cấu hình: {questions.length}/{totalRequestedQuestions} câu
+                    </span>
+                  )}
               </p>
             </div>
 
@@ -3094,6 +3094,15 @@ export const CreateQuizPage: React.FC = () => {
               >
                 <Eye className="h-3.5 w-3.5" /> Xem trước đề
               </button>
+              {!isEditing && (
+                <button
+                  type="button"
+                  onClick={handleSaveLocalDraftNow}
+                  className="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800/70 dark:bg-emerald-950/40 dark:text-emerald-300"
+                >
+                  Lưu nháp
+                </button>
+              )}
               <button
                 type="button"
                 disabled={saving || questions.length === 0}
@@ -3383,6 +3392,8 @@ export const CreateQuizPage: React.FC = () => {
             q={q}
             qIdx={qIdx}
             prevPassage={qIdx > 0 ? questions[qIdx - 1]?.passage : undefined}
+            courseCode={selectedCourse?.code}
+            courseName={selectedCourse?.name}
             isPreview={Boolean(previewIdx[q.tempId])}
             isCollapsed={Boolean(collapsedIds[q.tempId])}
             canMoveUp={qIdx > 0}
@@ -3411,7 +3422,10 @@ export const CreateQuizPage: React.FC = () => {
             onMoveUp={(idx) => handleMoveQuestion(idx, -1)}
             onMoveDown={(idx) => handleMoveQuestion(idx, 1)}
             onDuplicate={handleDuplicateQuestion}
-            onDelete={(idx) => setQuestions((prev) => prev.filter((_, i) => i !== idx))}
+            onDelete={(idx) => {
+              if (!window.confirm(`Xóa câu hỏi #${idx + 1}?`)) return;
+              setQuestions((prev) => prev.filter((_, i) => i !== idx));
+            }}
             onToggleSingleJson={handleToggleSingleQuestionJson}
             onChangeSingleJsonDraft={(tempId, val) => {
               setQuestionJsonDrafts((prev) => ({ ...prev, [tempId]: val }));
