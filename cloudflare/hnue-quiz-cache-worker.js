@@ -1270,4 +1270,18 @@ export default {
 
     return jsonResponse({ error: 'Not found' }, 404);
   },
+
+  async scheduled(_event, env, ctx) {
+    if (!env.DB || !env.R2_CDN) return;
+    ctx.waitUntil(
+      (async () => {
+        try {
+          await rebuildR2QuizzesCatalog(env);
+          await purgeEdgeCacheForTable('quizzes');
+        } catch (err) {
+          console.error('Scheduled R2 quizzes catalog rebuild failed:', err);
+        }
+      })(),
+    );
+  },
 };

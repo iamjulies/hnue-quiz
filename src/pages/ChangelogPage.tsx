@@ -30,6 +30,10 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
     entries: [
       {
         tag: 'Nâng cấp',
+        text: 'Đồng bộ số lượt làm thực tế giữa BXH lớp học và Trang chi tiết đề, đồng thời bổ sung Cron Trigger tự động cập nhật số lượt làm & đánh giá lên R2 CDN.',
+      },
+      {
+        tag: 'Nâng cấp',
         text: 'Khắc phục giới hạn 1.000 dòng trên Bảng xếp hạng và Phần thưởng tuần bằng phân trang đầy đủ lượt làm bài, đồng thời ưu tiên đọc danh mục đề từ R2 CDN để giảm tải truy vấn.',
       },
       {

@@ -528,6 +528,15 @@ export const QuizPage: React.FC = () => {
       ]);
 
       if (!active) return;
+      const effectiveAttemptCount = Math.max(
+        Number(loadedQuiz.attempt_count ?? 0),
+        lbRawRows.length,
+      );
+      if (effectiveAttemptCount !== Number(loadedQuiz.attempt_count ?? 0)) {
+        setQuiz((prev) =>
+          prev ? { ...prev, attempt_count: effectiveAttemptCount } : prev,
+        );
+      }
       setRawQuestions(qs);
       setLeaderboard(pickTopUniqueLeaderboard(lbRawRows, 15, qs.length));
       setRatings((ratingsRes.data as unknown as QuizRating[]) || []);
