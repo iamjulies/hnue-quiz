@@ -7,6 +7,7 @@ import {
   BarChart3,
   BookOpen,
   Clock,
+  Download,
   Flame,
   Loader2,
   RefreshCw,
@@ -25,6 +26,10 @@ import {
   type RewardAttemptRow,
 } from '../lib/leaderboardRewards';
 import { fetchFromR2Cdn, supabase } from '../lib/supabase';
+import {
+  exportAdminMetricsToExcel,
+  type AdminExcelExportPayload,
+} from '../lib/adminMetricsExport';
 import type { Quiz } from '../types/database';
 
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
@@ -51,6 +56,7 @@ interface AdminDraftRow {
 interface AdminDonationRow {
   amount: number;
   status: string;
+  created_at?: string | null;
 }
 
 interface AdminReportRow {
@@ -87,6 +93,7 @@ export const AdminMetricsPage: React.FC = () => {
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [exportingExcel, setExportingExcel] = useState(false);
   const [lastUpdatedAt, setLastUpdatedAt] = useState<string>('');
 
   const [attempts, setAttempts] = useState<RewardAttemptRow[]>([]);
@@ -121,7 +128,7 @@ export const AdminMetricsPage: React.FC = () => {
           .select('user_id, updated_at')
           .gte('updated_at', thirtyMinAgoIso)
           .limit(500),
-        supabase.from('donations').select('amount, status').limit(1000),
+        supabase.from('donations').select('amount, status, created_at').limit(1000),
         supabase.from('question_reports').select('id, status').limit(1000),
       ]);
 
@@ -202,6 +209,9 @@ export const AdminMetricsPage: React.FC = () => {
     // Attempts aggregates
     let todayAttempts = 0;
     let todayXp = 0;
+    let weekAttempts = 0;
+    let weekXp = 0;
+    let totalXpAll = 0;
     let examCount = 0;
     let studyCount = 0;
     let scoreSum = 0;
@@ -209,6 +219,20 @@ export const AdminMetricsPage: React.FC = () => {
     const currentHourStartVnMs =
       Math.floor((nowMs + VN_OFFSET_MS) / ONE_HOUR_MS) * ONE_HOUR_MS;
     const rolling24hStartMs = currentHourStartVnMs - 23 * ONE_HOUR_MS - VN_OFFSET_MS;
+
+    const rolling24hExportBuckets = Array.from({ length: 24 }, (_, idx) => {
+      const slotUtcMs = rolling24hStartMs + idx * ONE_HOUR_MS;
+      const h = getVnHour(slotUtcMs);
+      const nextH = (h + 1) % 24;
+      const dateLbl = getVnShortLabel(slotUtcMs);
+      return {
+        slotLabel: `${h}h–${nextH}h (${dateLbl})`,
+        attempts: 0,
+        users: new Set<string>(),
+        xp: 0,
+        scoreSum: 0,
+      };
+    });
 
     const hourlyBuckets = Array.from({ length: 24 }, (_, idx) => {
       if (hourlyScope === '24h') {
@@ -244,10 +268,46 @@ export const AdminMetricsPage: React.FC = () => {
       { quizId: string; title: string; courseName: string; attempts: number; xp: number; users: Set<string> }
     >();
 
+    // Full-period course & quiz maps for Excel Sheets 4 & 5
+    const courseQuizCountMap = new Map<string, number>();
+    let totalQuestionsCount = 0;
+    for (const q of quizzesMap.values()) {
+      totalQuestionsCount += Number(q.question_count) || 0;
+      const cId = q.course_id || 'other';
+      courseQuizCountMap.set(cId, (courseQuizCountMap.get(cId) ?? 0) + 1);
+    }
+
+    const courseAllMap = new Map<
+      string,
+      { courseId: string; code: string; name: string; attempts: number; xp: number; scoreSum: number }
+    >();
+    const quizAllMap = new Map<
+      string,
+      {
+        quizId: string;
+        shareCode: string;
+        title: string;
+        courseName: string;
+        authorName: string;
+        attempts: number;
+        xp: number;
+        scoreSum: number;
+        ratingAvg: number;
+      }
+    >();
+
     // Daily buckets for last 30 days
     const dailyMap = new Map<
       string,
-      { dateKey: string; label: string; newUsers: number; attempts: number; xp: number }
+      {
+        dateKey: string;
+        label: string;
+        newUsers: number;
+        attempts: number;
+        users: Set<string>;
+        xp: number;
+        donationsVnd: number;
+      }
     >();
     for (let i = 29; i >= 0; i--) {
       const ts = nowMs - i * ONE_DAY_MS;
@@ -257,7 +317,9 @@ export const AdminMetricsPage: React.FC = () => {
         label: getVnShortLabel(ts),
         newUsers: 0,
         attempts: 0,
+        users: new Set<string>(),
         xp: 0,
+        donationsVnd: 0,
       });
     }
     for (const p of profiles) {
@@ -266,12 +328,55 @@ export const AdminMetricsPage: React.FC = () => {
       const bucket = dailyMap.get(key);
       if (bucket) bucket.newUsers += 1;
     }
+    for (const d of donations) {
+      if (d.status !== 'paid' || !d.created_at) continue;
+      const dMs = new Date(d.created_at).getTime();
+      if (!Number.isFinite(dMs)) continue;
+      const bucket = dailyMap.get(getVnDateKey(dMs));
+      if (bucket) bucket.donationsVnd += Number(d.amount) || 0;
+    }
 
     for (const a of attempts) {
       const xp = computeAttemptXp(a);
-      scoreSum += Number(a.score) || 0;
+      const aScore = Number(a.score) || 0;
+      scoreSum += aScore;
+      totalXpAll += xp;
       if (a.mode === 'study') studyCount += 1;
       else examCount += 1;
+
+      const qMeta = quizzesMap.get(a.quiz_id);
+      const courseId = qMeta?.course_id || a.quiz?.course_id || 'other';
+      const courseCode = qMeta?.course?.code || 'KHÁC';
+      const courseName = qMeta?.course?.name || 'Học phần khác';
+
+      const cAll = courseAllMap.get(courseId) ?? {
+        courseId,
+        code: courseCode,
+        name: courseName,
+        attempts: 0,
+        xp: 0,
+        scoreSum: 0,
+      };
+      cAll.attempts += 1;
+      cAll.xp += xp;
+      cAll.scoreSum += aScore;
+      courseAllMap.set(courseId, cAll);
+
+      const qAll = quizAllMap.get(a.quiz_id) ?? {
+        quizId: a.quiz_id,
+        shareCode: qMeta?.share_code || '—',
+        title: qMeta?.title || 'Bộ đề ôn tập',
+        courseName,
+        authorName: qMeta?.author?.full_name || 'Thành viên HNUE',
+        attempts: 0,
+        xp: 0,
+        scoreSum: 0,
+        ratingAvg: Number(qMeta?.rating_avg) || 0,
+      };
+      qAll.attempts += 1;
+      qAll.xp += xp;
+      qAll.scoreSum += aScore;
+      quizAllMap.set(a.quiz_id, qAll);
 
       if (!a.completed_at) continue;
       const ts = new Date(a.completed_at).getTime();
@@ -283,10 +388,24 @@ export const AdminMetricsPage: React.FC = () => {
         todayXp += xp;
       }
 
+      if (ts >= weekStartMs) {
+        weekAttempts += 1;
+        weekXp += xp;
+      }
+
       const dayBucket = dailyMap.get(dateKey);
       if (dayBucket) {
         dayBucket.attempts += 1;
         dayBucket.xp += xp;
+        if (a.user_id) dayBucket.users.add(a.user_id);
+      }
+
+      if (ts >= rolling24hStartMs && ts <= nowMs) {
+        const slotIdx = Math.min(23, Math.max(0, Math.floor((ts - rolling24hStartMs) / ONE_HOUR_MS)));
+        rolling24hExportBuckets[slotIdx].attempts += 1;
+        rolling24hExportBuckets[slotIdx].xp += xp;
+        rolling24hExportBuckets[slotIdx].scoreSum += aScore;
+        if (a.user_id) rolling24hExportBuckets[slotIdx].users.add(a.user_id);
       }
 
       if (hourlyScope === '24h') {
@@ -304,10 +423,6 @@ export const AdminMetricsPage: React.FC = () => {
       }
 
       if (ts >= weekStartMs) {
-        const qMeta = quizzesMap.get(a.quiz_id);
-        const courseId = qMeta?.course_id || a.quiz?.course_id || 'other';
-        const courseCode = qMeta?.course?.code || 'KHÁC';
-        const courseName = qMeta?.course?.name || 'Học phần khác';
         const cEntry = courseWeeklyMap.get(courseId) ?? {
           courseId,
           code: courseCode,
@@ -382,6 +497,71 @@ export const AdminMetricsPage: React.FC = () => {
     const totalAttemptsCount = attempts.length;
     const avgScoreAll = totalAttemptsCount > 0 ? scoreSum / totalAttemptsCount : 0;
 
+    const exportPayload: AdminExcelExportPayload = {
+      kpi: {
+        exportedAtVn: new Date(nowMs).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }),
+        dateKeyVn: todayKey,
+        online5m,
+        online15m,
+        online1h,
+        online24h,
+        activeInExamCount,
+        totalUsers: profiles.length,
+        newToday,
+        new7d,
+        totalQuizzes: quizzesMap.size,
+        totalQuestions: totalQuestionsCount,
+        todayAttempts,
+        todayXp,
+        weekAttempts,
+        weekXp,
+        totalAttempts: totalAttemptsCount,
+        totalXp: totalXpAll,
+        avgScoreAll,
+        paidDonationsVnd,
+        pendingDonationsCount,
+        openReportsCount,
+        totalReportsCount: reports.length,
+      },
+      rolling24h: rolling24hExportBuckets.map((b) => ({
+        slotLabel: b.slotLabel,
+        attempts: b.attempts,
+        users: b.users.size,
+        xp: b.xp,
+        avgScore: b.attempts > 0 ? b.scoreSum / b.attempts : 0,
+      })),
+      daily30: dailyAll.map((d) => ({
+        label: d.label,
+        newUsers: d.newUsers,
+        attempts: d.attempts,
+        users: d.users.size,
+        xp: d.xp,
+        donationsVnd: d.donationsVnd,
+      })),
+      topCourses: Array.from(courseAllMap.values())
+        .sort((a, b) => b.attempts - a.attempts || b.xp - a.xp)
+        .map((c) => ({
+          code: c.code,
+          name: c.name,
+          quizCount: courseQuizCountMap.get(c.courseId) ?? 0,
+          attempts: c.attempts,
+          xp: c.xp,
+          avgScore: c.attempts > 0 ? c.scoreSum / c.attempts : 0,
+        })),
+      topQuizzes: Array.from(quizAllMap.values())
+        .sort((a, b) => b.attempts - a.attempts || b.xp - a.xp)
+        .map((q) => ({
+          shareCode: q.shareCode,
+          title: q.title,
+          courseName: q.courseName,
+          authorName: q.authorName,
+          attempts: q.attempts,
+          xp: q.xp,
+          avgScore: q.attempts > 0 ? q.scoreSum / q.attempts : 0,
+          ratingAvg: q.ratingAvg,
+        })),
+    };
+
     return {
       totalUsers: profiles.length,
       online5m,
@@ -407,6 +587,7 @@ export const AdminMetricsPage: React.FC = () => {
       pendingDonationsCount,
       openReportsCount,
       totalReportsCount: reports.length,
+      exportPayload,
     };
   }, [
     activeDrafts,
@@ -466,15 +647,39 @@ export const AdminMetricsPage: React.FC = () => {
           </p>
         </div>
 
-        <button
-          type="button"
-          disabled={refreshing || loading}
-          onClick={() => void loadMetrics(true)}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 shadow-2xs transition hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-          Làm mới số liệu
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={loading || exportingExcel}
+            onClick={async () => {
+              if (exportingExcel || loading) return;
+              setExportingExcel(true);
+              try {
+                await exportAdminMetricsToExcel(metrics.exportPayload);
+              } finally {
+                setExportingExcel(false);
+              }
+            }}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-700 disabled:opacity-50"
+          >
+            {exportingExcel ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Download className="h-3.5 w-3.5" />
+            )}
+            {exportingExcel ? 'Đang xuất Excel...' : 'Xuất Excel (.xlsx)'}
+          </button>
+
+          <button
+            type="button"
+            disabled={refreshing || loading}
+            onClick={() => void loadMetrics(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 shadow-2xs transition hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+            Làm mới số liệu
+          </button>
+        </div>
       </div>
 
       {loading ? (
