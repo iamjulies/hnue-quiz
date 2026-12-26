@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 import { supabase, syncRecordToD1 } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
+import { isAdminEmail } from '../lib/admin';
 import { getCached, invalidateCache, loadSWR } from '../lib/cache';
 import { applyQuizHypeState, canQuizBeHyped, toggleQuizAuthorHype } from '../lib/quizHype';
 import { AppReviewsModal } from '../components/AppReviewsModal';
@@ -1582,6 +1583,14 @@ export const DashboardPage: React.FC = () => {
                   >
                     <UserCog className="h-3.5 w-3.5" /> Chỉnh sửa hồ sơ
                   </button>
+                  {isAdminEmail(user?.email) && (
+                    <Link
+                      to="/admin/metrics"
+                      className="col-span-2 inline-flex items-center justify-center gap-1.5 rounded-xl border border-indigo-300 bg-indigo-50 px-3.5 py-2 text-xs font-extrabold text-indigo-700 transition hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300 dark:hover:bg-indigo-950"
+                    >
+                      <BarChart3 className="h-3.5 w-3.5" /> 📊 Metrics Admin
+                    </Link>
+                  )}
                   {user && (
                     <>
                       <Link

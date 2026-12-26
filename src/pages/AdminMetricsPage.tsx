@@ -1,0 +1,865 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, Navigate } from 'react-router-dom';
+import {
+  Activity,
+  AlertTriangle,
+  ArrowLeft,
+  BarChart3,
+  BookOpen,
+  Clock,
+  Flame,
+  Loader2,
+  RefreshCw,
+  ShieldCheck,
+  Sparkles,
+  TrendingUp,
+  Users,
+  Zap,
+} from 'lucide-react';
+import { useAuth } from '../lib/auth';
+import { isAdminEmail } from '../lib/admin';
+import { formatVnd } from '../lib/donations';
+import {
+  fetchAllPublicAttemptsPaged,
+  fetchLeaderboardAttemptsFromR2,
+  type RewardAttemptRow,
+} from '../lib/leaderboardRewards';
+import { fetchFromR2Cdn, supabase } from '../lib/supabase';
+import type { Quiz } from '../types/database';
+
+const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
+const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+
+interface AdminProfileRow {
+  id: string;
+  created_at: string;
+  last_seen_at: string | null;
+}
+
+interface AdminDraftRow {
+  user_id: string;
+  updated_at: string;
+}
+
+interface AdminDonationRow {
+  amount: number;
+  status: string;
+}
+
+interface AdminReportRow {
+  id: string;
+  status: string;
+}
+
+function getVnDateKey(ms: number): string {
+  const vn = new Date(ms + VN_OFFSET_MS);
+  const y = vn.getUTCFullYear();
+  const m = String(vn.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(vn.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function getVnShortLabel(ms: number): string {
+  const vn = new Date(ms + VN_OFFSET_MS);
+  return `${String(vn.getUTCDate()).padStart(2, '0')}/${String(vn.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+
+function getVnHour(ms: number): number {
+  return new Date(ms + VN_OFFSET_MS).getUTCHours();
+}
+
+function computeAttemptXp(a: RewardAttemptRow): number {
+  const score = Number(a.score) || 0;
+  const correct = Number(a.correct_count) || 0;
+  return Math.round(score * correct * 10);
+}
+
+export const AdminMetricsPage: React.FC = () => {
+  const { user, loading: authLoading } = useAuth();
+  const isAdmin = isAdminEmail(user?.email);
+
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<string>('');
+
+  const [attempts, setAttempts] = useState<RewardAttemptRow[]>([]);
+  const [quizzesMap, setQuizzesMap] = useState<Map<string, Quiz>>(() => new Map());
+  const [profiles, setProfiles] = useState<AdminProfileRow[]>([]);
+  const [activeDrafts, setActiveDrafts] = useState<AdminDraftRow[]>([]);
+  const [donations, setDonations] = useState<AdminDonationRow[]>([]);
+  const [reports, setReports] = useState<AdminReportRow[]>([]);
+
+  const [hourlyScope, setHourlyScope] = useState<'today' | 'week' | 'all'>('week');
+  const [hourlyMetric, setHourlyMetric] = useState<'xp' | 'attempts' | 'users'>('xp');
+  const [hoveredHour, setHoveredHour] = useState<number | null>(null);
+
+  const [growthDays, setGrowthDays] = useState<14 | 30>(14);
+  const [growthMetric, setGrowthMetric] = useState<'users' | 'attempts' | 'xp'>('attempts');
+  const [hoveredDayIdx, setHoveredDayIdx] = useState<number | null>(null);
+
+  const loadMetrics = useCallback(async (isManual = false) => {
+    if (!isAdmin) return;
+    if (isManual) setRefreshing(true);
+    else setLoading(true);
+
+    try {
+      const thirtyMinAgoIso = new Date(Date.now() - 30 * 60 * 1000).toISOString();
+
+      const [r2Lb, r2Quizzes, profRes, draftRes, donRes, repRes] = await Promise.all([
+        fetchLeaderboardAttemptsFromR2(),
+        fetchFromR2Cdn<Quiz[]>('catalog/quizzes.json'),
+        supabase.from('profiles').select('id, created_at, last_seen_at').limit(5000),
+        supabase
+          .from('quiz_drafts')
+          .select('user_id, updated_at')
+          .gte('updated_at', thirtyMinAgoIso)
+          .limit(500),
+        supabase.from('donations').select('amount, status').limit(1000),
+        supabase.from('question_reports').select('id, status').limit(1000),
+      ]);
+
+      const nextAttempts = r2Lb
+        ? r2Lb.attempts
+        : await fetchAllPublicAttemptsPaged<RewardAttemptRow>({
+            select:
+              'id, quiz_id, user_id, mode, score, correct_count, total_questions, duration_seconds, completed_at, quiz:quizzes!inner(id, course_id, visibility)',
+          });
+
+      const qMap = new Map<string, Quiz>();
+      if (Array.isArray(r2Quizzes)) {
+        for (const q of r2Quizzes) {
+          qMap.set(q.id, q);
+        }
+      }
+
+      setAttempts(nextAttempts);
+      setQuizzesMap(qMap);
+      setProfiles((profRes.data as AdminProfileRow[] | null) ?? []);
+      setActiveDrafts((draftRes.data as AdminDraftRow[] | null) ?? []);
+      setDonations((donRes.data as AdminDonationRow[] | null) ?? []);
+      setReports((repRes.data as AdminReportRow[] | null) ?? []);
+      setLastUpdatedAt(new Date().toLocaleTimeString('vi-VN'));
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [isAdmin]);
+
+  useEffect(() => {
+    if (!authLoading && isAdmin) {
+      void loadMetrics(false);
+    }
+  }, [authLoading, isAdmin, loadMetrics]);
+
+  const metrics = useMemo(() => {
+    const nowMs = Date.now();
+    const todayKey = getVnDateKey(nowMs);
+    const vnNow = new Date(nowMs + VN_OFFSET_MS);
+    const dow = vnNow.getUTCDay();
+    const diffToMonday = dow === 0 ? 6 : dow - 1;
+    const weekStartMs =
+      Date.UTC(vnNow.getUTCFullYear(), vnNow.getUTCMonth(), vnNow.getUTCDate() - diffToMonday) -
+      VN_OFFSET_MS;
+    const sevenDaysAgoMs = nowMs - 7 * ONE_DAY_MS;
+
+    // Online & New Users
+    let online5m = 0;
+    let online15m = 0;
+    let online1h = 0;
+    let online24h = 0;
+    let newToday = 0;
+    let new7d = 0;
+
+    for (const p of profiles) {
+      if (p.last_seen_at) {
+        const seenMs = new Date(p.last_seen_at).getTime();
+        if (Number.isFinite(seenMs)) {
+          const diff = nowMs - seenMs;
+          if (diff <= 5 * 60 * 1000) online5m += 1;
+          if (diff <= 15 * 60 * 1000) online15m += 1;
+          if (diff <= 60 * 60 * 1000) online1h += 1;
+          if (diff <= ONE_DAY_MS) online24h += 1;
+        }
+      }
+      if (p.created_at) {
+        const createdMs = new Date(p.created_at).getTime();
+        if (Number.isFinite(createdMs)) {
+          if (getVnDateKey(createdMs) === todayKey) newToday += 1;
+          if (createdMs >= sevenDaysAgoMs) new7d += 1;
+        }
+      }
+    }
+
+    const activeInExamCount = new Set(activeDrafts.map((d) => d.user_id).filter(Boolean)).size;
+
+    // Attempts aggregates
+    let todayAttempts = 0;
+    let todayXp = 0;
+    let examCount = 0;
+    let studyCount = 0;
+    let scoreSum = 0;
+
+    const hourlyBuckets = Array.from({ length: 24 }, (_, hour) => ({
+      hour,
+      xp: 0,
+      attempts: 0,
+      users: new Set<string>(),
+    }));
+
+    const courseWeeklyMap = new Map<
+      string,
+      { courseId: string; code: string; name: string; attempts: number; xp: number; users: Set<string> }
+    >();
+    const quizWeeklyMap = new Map<
+      string,
+      { quizId: string; title: string; courseName: string; attempts: number; xp: number; users: Set<string> }
+    >();
+
+    // Daily buckets for last 30 days
+    const dailyMap = new Map<
+      string,
+      { dateKey: string; label: string; newUsers: number; attempts: number; xp: number }
+    >();
+    for (let i = 29; i >= 0; i--) {
+      const ts = nowMs - i * ONE_DAY_MS;
+      const key = getVnDateKey(ts);
+      dailyMap.set(key, {
+        dateKey: key,
+        label: getVnShortLabel(ts),
+        newUsers: 0,
+        attempts: 0,
+        xp: 0,
+      });
+    }
+    for (const p of profiles) {
+      if (!p.created_at) continue;
+      const key = getVnDateKey(new Date(p.created_at).getTime());
+      const bucket = dailyMap.get(key);
+      if (bucket) bucket.newUsers += 1;
+    }
+
+    for (const a of attempts) {
+      const xp = computeAttemptXp(a);
+      scoreSum += Number(a.score) || 0;
+      if (a.mode === 'study') studyCount += 1;
+      else examCount += 1;
+
+      if (!a.completed_at) continue;
+      const ts = new Date(a.completed_at).getTime();
+      if (!Number.isFinite(ts)) continue;
+      const dateKey = getVnDateKey(ts);
+
+      if (dateKey === todayKey) {
+        todayAttempts += 1;
+        todayXp += xp;
+      }
+
+      const dayBucket = dailyMap.get(dateKey);
+      if (dayBucket) {
+        dayBucket.attempts += 1;
+        dayBucket.xp += xp;
+      }
+
+      const inHourlyScope =
+        hourlyScope === 'all' ||
+        (hourlyScope === 'today' && dateKey === todayKey) ||
+        (hourlyScope === 'week' && ts >= weekStartMs);
+
+      if (inHourlyScope) {
+        const h = getVnHour(ts);
+        hourlyBuckets[h].xp += xp;
+        hourlyBuckets[h].attempts += 1;
+        if (a.user_id) hourlyBuckets[h].users.add(a.user_id);
+      }
+
+      if (ts >= weekStartMs) {
+        const qMeta = quizzesMap.get(a.quiz_id);
+        const courseId = qMeta?.course_id || a.quiz?.course_id || 'other';
+        const courseCode = qMeta?.course?.code || 'KHÁC';
+        const courseName = qMeta?.course?.name || 'Học phần khác';
+        const cEntry = courseWeeklyMap.get(courseId) ?? {
+          courseId,
+          code: courseCode,
+          name: courseName,
+          attempts: 0,
+          xp: 0,
+          users: new Set<string>(),
+        };
+        cEntry.attempts += 1;
+        cEntry.xp += xp;
+        if (a.user_id) cEntry.users.add(a.user_id);
+        courseWeeklyMap.set(courseId, cEntry);
+
+        const qEntry = quizWeeklyMap.get(a.quiz_id) ?? {
+          quizId: a.quiz_id,
+          title: qMeta?.title || 'Bộ đề ôn tập',
+          courseName,
+          attempts: 0,
+          xp: 0,
+          users: new Set<string>(),
+        };
+        qEntry.attempts += 1;
+        qEntry.xp += xp;
+        if (a.user_id) qEntry.users.add(a.user_id);
+        quizWeeklyMap.set(a.quiz_id, qEntry);
+      }
+    }
+
+    const hourly = hourlyBuckets.map((b) => ({
+      hour: b.hour,
+      xp: b.xp,
+      attempts: b.attempts,
+      users: b.users.size,
+    }));
+
+    let goldenHour = hourly[0];
+    for (const h of hourly) {
+      if (h[hourlyMetric] > goldenHour[hourlyMetric]) goldenHour = h;
+    }
+
+    const dailyAll = Array.from(dailyMap.values());
+    const dailySeries = dailyAll.slice(dailyAll.length - growthDays);
+
+    const topCoursesWeek = Array.from(courseWeeklyMap.values())
+      .sort((a, b) => b.attempts - a.attempts || b.xp - a.xp)
+      .slice(0, 6);
+
+    const topQuizzesWeek = Array.from(quizWeeklyMap.values())
+      .sort((a, b) => b.attempts - a.attempts || b.xp - a.xp)
+      .slice(0, 6);
+
+    let paidDonationsVnd = 0;
+    let pendingDonationsCount = 0;
+    for (const d of donations) {
+      if (d.status === 'paid') paidDonationsVnd += Number(d.amount) || 0;
+      else if (d.status === 'pending') pendingDonationsCount += 1;
+    }
+
+    const openReportsCount = reports.filter((r) => r.status === 'open').length;
+    const totalAttemptsCount = attempts.length;
+    const avgScoreAll = totalAttemptsCount > 0 ? scoreSum / totalAttemptsCount : 0;
+
+    return {
+      totalUsers: profiles.length,
+      online5m,
+      online15m,
+      online1h,
+      online24h,
+      newToday,
+      new7d,
+      activeInExamCount,
+      todayAttempts,
+      todayXp,
+      hourly,
+      goldenHour,
+      dailySeries,
+      topCoursesWeek,
+      topQuizzesWeek,
+      examCount,
+      studyCount,
+      totalAttemptsCount,
+      avgScoreAll,
+      paidDonationsVnd,
+      pendingDonationsCount,
+      openReportsCount,
+      totalReportsCount: reports.length,
+    };
+  }, [
+    activeDrafts,
+    attempts,
+    donations,
+    growthDays,
+    hourlyMetric,
+    hourlyScope,
+    profiles,
+    quizzesMap,
+    reports,
+  ]);
+
+  if (authLoading) {
+    return (
+      <div className="flex min-h-[60vh] items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-indigo-600" />
+      </div>
+    );
+  }
+
+  if (!isAdmin) {
+    return <Navigate to="/" replace />;
+  }
+
+  const maxHourlyVal = Math.max(1, ...metrics.hourly.map((h) => h[hourlyMetric]));
+  const maxGrowthVal = Math.max(
+    1,
+    ...metrics.dailySeries.map((d) =>
+      growthMetric === 'users' ? d.newUsers : growthMetric === 'attempts' ? d.attempts : d.xp,
+    ),
+  );
+  const examPct =
+    metrics.totalAttemptsCount > 0
+      ? Math.round((metrics.examCount / metrics.totalAttemptsCount) * 100)
+      : 0;
+  const studyPct = metrics.totalAttemptsCount > 0 ? 100 - examPct : 0;
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <Link
+            to="/dashboard"
+            className="mb-1.5 inline-flex items-center gap-1 text-xs font-bold text-indigo-600 hover:underline dark:text-indigo-400"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" /> Quay lại Hồ sơ cá nhân
+          </Link>
+          <h1 className="flex items-center gap-2 text-2xl font-extrabold text-slate-900 dark:text-white">
+            <ShieldCheck className="h-6 w-6 text-indigo-600 dark:text-indigo-400" />
+            Cổng Metrics Admin
+          </h1>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Dữ liệu học tập đọc từ R2 CDN (0 Egress) kết hợp realtime nhẹ từ Supabase
+            {lastUpdatedAt ? ` • Cập nhật lúc ${lastUpdatedAt}` : ''}
+          </p>
+        </div>
+
+        <button
+          type="button"
+          disabled={refreshing || loading}
+          onClick={() => void loadMetrics(true)}
+          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 shadow-2xs transition hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+          Làm mới số liệu
+        </button>
+      </div>
+
+      {loading ? (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {[1, 2, 3, 4].map((n) => (
+            <div key={n} className="h-28 animate-pulse rounded-2xl bg-slate-200 dark:bg-slate-800" />
+          ))}
+        </div>
+      ) : (
+        <>
+          {/* KPI Cards */}
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-2xl border border-emerald-200/80 bg-white p-4 shadow-2xs dark:border-emerald-900/60 dark:bg-slate-900">
+              <div className="flex items-center justify-between text-xs font-bold text-emerald-700 dark:text-emerald-400">
+                <span>Đang Online (5p / 15p)</span>
+                <Activity className="h-4 w-4" />
+              </div>
+              <div className="mt-2 text-2xl font-black text-slate-900 dark:text-white">
+                {metrics.online5m} <span className="text-sm font-bold text-slate-400">/ {metrics.online15m}</span>
+              </div>
+              <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                1 giờ qua: <strong>{metrics.online1h}</strong> • 24 giờ qua: <strong>{metrics.online24h}</strong>
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-indigo-200/80 bg-white p-4 shadow-2xs dark:border-indigo-900/60 dark:bg-slate-900">
+              <div className="flex items-center justify-between text-xs font-bold text-indigo-700 dark:text-indigo-400">
+                <span>Đang trong phòng thi</span>
+                <Clock className="h-4 w-4" />
+              </div>
+              <div className="mt-2 text-2xl font-black text-slate-900 dark:text-white">
+                {metrics.activeInExamCount}
+              </div>
+              <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                Có nháp đang lưu trong 30 phút gần nhất
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-amber-200/80 bg-white p-4 shadow-2xs dark:border-amber-900/60 dark:bg-slate-900">
+              <div className="flex items-center justify-between text-xs font-bold text-amber-700 dark:text-amber-400">
+                <span>Lượt làm &amp; XP hôm nay</span>
+                <Zap className="h-4 w-4" />
+              </div>
+              <div className="mt-2 text-2xl font-black text-slate-900 dark:text-white">
+                {metrics.todayAttempts}{' '}
+                <span className="text-sm font-bold text-amber-600 dark:text-amber-400">
+                  • {metrics.todayXp.toLocaleString('vi-VN')} XP
+                </span>
+              </div>
+              <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                Tổng tích lũy: {metrics.totalAttemptsCount.toLocaleString('vi-VN')} lượt công khai
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-sky-200/80 bg-white p-4 shadow-2xs dark:border-sky-900/60 dark:bg-slate-900">
+              <div className="flex items-center justify-between text-xs font-bold text-sky-700 dark:text-sky-400">
+                <span>Thành viên mới</span>
+                <Users className="h-4 w-4" />
+              </div>
+              <div className="mt-2 text-2xl font-black text-slate-900 dark:text-white">
+                +{metrics.newToday}{' '}
+                <span className="text-sm font-bold text-slate-400">/ +{metrics.new7d} (7 ngày)</span>
+              </div>
+              <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                Tổng cộng: <strong>{metrics.totalUsers.toLocaleString('vi-VN')}</strong> tài khoản
+              </p>
+            </div>
+          </div>
+
+          {/* Chart 1: Hourly Learning Rhythm (0h-23h) */}
+          <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-2xs sm:p-6 dark:border-slate-800 dark:bg-slate-900">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
+                  <BarChart3 className="h-5 w-5 text-indigo-500" />
+                  Nhịp học tập theo khung giờ (0h–23h)
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Khung giờ vàng: <strong className="text-amber-600 dark:text-amber-400">{metrics.goldenHour.hour}h</strong> ({metrics.goldenHour.attempts} lượt • {metrics.goldenHour.users} người • {metrics.goldenHour.xp.toLocaleString('vi-VN')} XP)
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-bold dark:border-slate-700 dark:bg-slate-950">
+                  {(
+                    [
+                      { id: 'today', label: 'Hôm nay' },
+                      { id: 'week', label: 'Tuần này' },
+                      { id: 'all', label: 'Toàn thời gian' },
+                    ] as const
+                  ).map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => setHourlyScope(s.id)}
+                      className={`rounded-lg px-2.5 py-1 transition ${
+                        hourlyScope === s.id
+                          ? 'bg-indigo-600 text-white'
+                          : 'text-slate-600 hover:bg-slate-200/60 dark:text-slate-300 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      {s.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-bold dark:border-slate-700 dark:bg-slate-950">
+                  {(
+                    [
+                      { id: 'xp', label: 'Tổng XP' },
+                      { id: 'attempts', label: 'Lượt nộp' },
+                      { id: 'users', label: 'Số người' },
+                    ] as const
+                  ).map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => setHourlyMetric(m.id)}
+                      className={`rounded-lg px-2.5 py-1 transition ${
+                        hourlyMetric === m.id
+                          ? 'bg-emerald-600 text-white'
+                          : 'text-slate-600 hover:bg-slate-200/60 dark:text-slate-300 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {hoveredHour !== null && metrics.hourly[hoveredHour] && (
+              <div className="mb-2 inline-flex flex-wrap items-center gap-3 rounded-xl bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-900 dark:bg-indigo-950/60 dark:text-indigo-200">
+                <strong>Khung {hoveredHour}h–{hoveredHour + 1}h:</strong>
+                <span>{metrics.hourly[hoveredHour].attempts} lượt nộp</span>
+                <span>• {metrics.hourly[hoveredHour].users} người học</span>
+                <span>• {metrics.hourly[hoveredHour].xp.toLocaleString('vi-VN')} XP</span>
+              </div>
+            )}
+
+            <div className="w-full overflow-x-auto">
+              <div className="flex h-44 min-w-[520px] items-end gap-1.5 pt-4">
+                {metrics.hourly.map((b) => {
+                  const val = b[hourlyMetric];
+                  const pct = Math.max(4, Math.round((val / maxHourlyVal) * 100));
+                  const isGolden = b.hour === metrics.goldenHour.hour && val > 0;
+                  return (
+                    <div
+                      key={b.hour}
+                      onMouseEnter={() => setHoveredHour(b.hour)}
+                      onMouseLeave={() => setHoveredHour(null)}
+                      className="group flex flex-1 flex-col items-center gap-1"
+                    >
+                      <div className="flex h-32 w-full items-end">
+                        <div
+                          style={{ height: `${val === 0 ? 3 : pct}%` }}
+                          className={`w-full rounded-t-md transition-all ${
+                            val === 0
+                              ? 'bg-slate-100 dark:bg-slate-800'
+                              : isGolden
+                                ? 'bg-gradient-to-t from-amber-500 to-rose-500 shadow-xs'
+                                : 'bg-indigo-500/80 group-hover:bg-indigo-600 dark:bg-indigo-500/70'
+                          }`}
+                        />
+                      </div>
+                      <span className="text-[10px] font-semibold text-slate-400">
+                        {b.hour % 2 === 0 ? `${b.hour}h` : ''}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </section>
+
+          {/* Chart 2: 14 / 30 Days Growth */}
+          <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-2xs sm:p-6 dark:border-slate-800 dark:bg-slate-900">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
+                  <TrendingUp className="h-5 w-5 text-emerald-500" />
+                  Tăng trưởng {growthDays} ngày gần nhất
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Di chuột vào cột để xem chi tiết user mới, lượt thi và XP từng ngày
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-bold dark:border-slate-700 dark:bg-slate-950">
+                  {([14, 30] as const).map((days) => (
+                    <button
+                      key={days}
+                      type="button"
+                      onClick={() => setGrowthDays(days)}
+                      className={`rounded-lg px-2.5 py-1 transition ${
+                        growthDays === days
+                          ? 'bg-indigo-600 text-white'
+                          : 'text-slate-600 hover:bg-slate-200/60 dark:text-slate-300 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      {days} ngày
+                    </button>
+                  ))}
+                </div>
+
+                <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-bold dark:border-slate-700 dark:bg-slate-950">
+                  {(
+                    [
+                      { id: 'attempts', label: 'Lượt thi/ngày' },
+                      { id: 'users', label: 'User mới/ngày' },
+                      { id: 'xp', label: 'XP/ngày' },
+                    ] as const
+                  ).map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => setGrowthMetric(m.id)}
+                      className={`rounded-lg px-2.5 py-1 transition ${
+                        growthMetric === m.id
+                          ? 'bg-emerald-600 text-white'
+                          : 'text-slate-600 hover:bg-slate-200/60 dark:text-slate-300 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {hoveredDayIdx !== null && metrics.dailySeries[hoveredDayIdx] && (
+              <div className="mb-2 inline-flex flex-wrap items-center gap-3 rounded-xl bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200">
+                <strong>Ngày {metrics.dailySeries[hoveredDayIdx].label}:</strong>
+                <span>+{metrics.dailySeries[hoveredDayIdx].newUsers} user mới</span>
+                <span>• {metrics.dailySeries[hoveredDayIdx].attempts} lượt thi</span>
+                <span>• {metrics.dailySeries[hoveredDayIdx].xp.toLocaleString('vi-VN')} XP</span>
+              </div>
+            )}
+
+            <div className="w-full overflow-x-auto">
+              <div className="flex h-40 min-w-[480px] items-end gap-1 pt-3">
+                {metrics.dailySeries.map((d, idx) => {
+                  const val =
+                    growthMetric === 'users'
+                      ? d.newUsers
+                      : growthMetric === 'attempts'
+                        ? d.attempts
+                        : d.xp;
+                  const pct = Math.max(4, Math.round((val / maxGrowthVal) * 100));
+                  const step = growthDays === 30 ? 5 : 2;
+                  return (
+                    <div
+                      key={d.dateKey}
+                      onMouseEnter={() => setHoveredDayIdx(idx)}
+                      onMouseLeave={() => setHoveredDayIdx(null)}
+                      className="group flex flex-1 flex-col items-center gap-1"
+                    >
+                      <div className="flex h-28 w-full items-end">
+                        <div
+                          style={{ height: `${val === 0 ? 3 : pct}%` }}
+                          className={`w-full rounded-t-md transition-all ${
+                            val === 0
+                              ? 'bg-slate-100 dark:bg-slate-800'
+                              : 'bg-emerald-500/80 group-hover:bg-emerald-600'
+                          }`}
+                        />
+                      </div>
+                      <span className="text-[10px] font-semibold text-slate-400">
+                        {idx % step === 0 || idx === metrics.dailySeries.length - 1 ? d.label : ''}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </section>
+
+          {/* Chart 3: Top Courses & Top Quizzes this week */}
+          <div className="grid gap-6 lg:grid-cols-2">
+            <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
+              <h2 className="mb-3 flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
+                <BookOpen className="h-4 w-4 text-indigo-500" />
+                Top Học phần Hot nhất tuần
+              </h2>
+              {metrics.topCoursesWeek.length === 0 ? (
+                <p className="py-6 text-center text-xs text-slate-400">Chưa có lượt làm trong tuần này.</p>
+              ) : (
+                <div className="space-y-2">
+                  {metrics.topCoursesWeek.map((c, idx) => (
+                    <Link
+                      key={c.courseId}
+                      to={`/courses/${c.courseId}`}
+                      className="flex items-center justify-between gap-2 rounded-2xl border border-slate-100 bg-slate-50/70 px-3.5 py-2.5 transition hover:border-indigo-300 hover:bg-indigo-50/40 dark:border-slate-800 dark:bg-slate-950/60 dark:hover:border-indigo-700"
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-indigo-100 text-xs font-black text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
+                          {idx + 1}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-bold text-slate-900 dark:text-white">
+                            {c.code} — {c.name}
+                          </p>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                            {c.users.size} sinh viên luyện • {c.xp.toLocaleString('vi-VN')} XP
+                          </p>
+                        </div>
+                      </div>
+                      <span className="shrink-0 text-xs font-black text-indigo-600 dark:text-indigo-400">
+                        {c.attempts} lượt
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
+              <h2 className="mb-3 flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
+                <Flame className="h-4 w-4 text-orange-500" />
+                Top Bộ đề Hot nhất tuần
+              </h2>
+              {metrics.topQuizzesWeek.length === 0 ? (
+                <p className="py-6 text-center text-xs text-slate-400">Chưa có lượt làm trong tuần này.</p>
+              ) : (
+                <div className="space-y-2">
+                  {metrics.topQuizzesWeek.map((q, idx) => (
+                    <Link
+                      key={q.quizId}
+                      to={`/quiz/${q.quizId}`}
+                      className="flex items-center justify-between gap-2 rounded-2xl border border-slate-100 bg-slate-50/70 px-3.5 py-2.5 transition hover:border-orange-300 hover:bg-orange-50/40 dark:border-slate-800 dark:bg-slate-950/60 dark:hover:border-orange-700"
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-orange-100 text-xs font-black text-orange-700 dark:bg-orange-950 dark:text-orange-300">
+                          {idx + 1}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-bold text-slate-900 dark:text-white">
+                            {q.title}
+                          </p>
+                          <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                            {q.courseName} • {q.users.size} người • {q.xp.toLocaleString('vi-VN')} XP
+                          </p>
+                        </div>
+                      </div>
+                      <span className="shrink-0 text-xs font-black text-orange-600 dark:text-orange-400">
+                        {q.attempts} lượt
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
+
+          {/* Study Mode Distribution & System Health */}
+          <div className="grid gap-6 md:grid-cols-2">
+            <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
+              <h2 className="mb-3 flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
+                <Sparkles className="h-4 w-4 text-emerald-500" />
+                Phân bổ chế độ học &amp; Điểm trung bình
+              </h2>
+              <div className="space-y-3">
+                <div>
+                  <div className="mb-1.5 flex justify-between text-xs font-bold">
+                    <span className="text-indigo-600 dark:text-indigo-400">
+                      Thi thử: {metrics.examCount.toLocaleString('vi-VN')} ({examPct}%)
+                    </span>
+                    <span className="text-emerald-600 dark:text-emerald-400">
+                      Ôn luyện: {metrics.studyCount.toLocaleString('vi-VN')} ({studyPct}%)
+                    </span>
+                  </div>
+                  <div className="flex h-3 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                    <div style={{ width: `${examPct}%` }} className="bg-indigo-600" />
+                    <div style={{ width: `${studyPct}%` }} className="bg-emerald-500" />
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between rounded-2xl bg-slate-50 px-4 py-3 text-xs dark:bg-slate-950">
+                  <span className="font-semibold text-slate-600 dark:text-slate-300">
+                    Điểm trung bình toàn server:
+                  </span>
+                  <strong className="text-base font-black text-indigo-600 dark:text-indigo-400">
+                    {metrics.avgScoreAll.toFixed(2)} / 10
+                  </strong>
+                </div>
+              </div>
+            </section>
+
+            <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
+              <h2 className="mb-3 flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
+                <AlertTriangle className="h-4 w-4 text-rose-500" />
+                Sức khỏe hệ thống &amp; Tiếp sức
+              </h2>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Link
+                  to="/leaderboard?tab=donations"
+                  className="rounded-2xl border border-amber-200/80 bg-amber-50/60 p-3.5 transition hover:bg-amber-100/70 dark:border-amber-800/50 dark:bg-amber-950/30"
+                >
+                  <div className="text-[11px] font-bold text-amber-800 dark:text-amber-300">
+                    Tổng tiền ủng hộ (Đã duyệt)
+                  </div>
+                  <div className="mt-1 text-lg font-black text-slate-900 dark:text-white">
+                    {formatVnd(metrics.paidDonationsVnd)}
+                  </div>
+                  <div className="text-[11px] text-amber-700 dark:text-amber-400">
+                    {metrics.pendingDonationsCount} giao dịch đang chờ duyệt
+                  </div>
+                </Link>
+
+                <div className="rounded-2xl border border-rose-200/80 bg-rose-50/60 p-3.5 dark:border-rose-800/50 dark:bg-rose-950/30">
+                  <div className="text-[11px] font-bold text-rose-800 dark:text-rose-300">
+                    Báo lỗi câu hỏi chưa xử lý
+                  </div>
+                  <div className="mt-1 text-lg font-black text-slate-900 dark:text-white">
+                    {metrics.openReportsCount}{' '}
+                    <span className="text-xs font-semibold text-slate-500">
+                      / {metrics.totalReportsCount} tổng báo cáo
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-rose-700 dark:text-rose-400">
+                    Xem chi tiết trong Bộ đề tôi tạo
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
+        </>
+      )}
+    </div>
+  );
+};

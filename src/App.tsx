@@ -3,6 +3,7 @@ import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate 
 import { AlertTriangle, ArrowUp, Home, Loader2, Megaphone, RotateCcw, X } from 'lucide-react';
 import { ThemeProvider } from './lib/theme';
 import { AuthProvider, useAuth } from './lib/auth';
+import { isAdminEmail } from './lib/admin';
 import { PUBLIC_CACHE_URL } from './lib/supabase';
 import { PresenceProvider } from './lib/presence';
 import { QuizSessionProvider, useQuizSession } from './lib/quizSession';
@@ -165,6 +166,16 @@ const AboutPage = lazyPage(routeLoaders.about, 'AboutPage');
 const PrivacyPage = lazyPage(routeLoaders.privacy, 'PrivacyPage');
 const ContactPage = lazyPage(routeLoaders.contact, 'ContactPage');
 const ChangelogPage = lazyPage(routeLoaders.changelog, 'ChangelogPage');
+const AdminMetricsPage = lazy(() =>
+  import('./pages/AdminMetricsPage').then((m) => ({ default: m.AdminMetricsPage })),
+);
+
+function AdminProtectedRoute({ children }: { children: ReactNode }) {
+  const { user, loading } = useAuth();
+  if (loading) return <PageFallback />;
+  if (!isAdminEmail(user?.email)) return <Navigate to="/" replace />;
+  return <>{children}</>;
+}
 
 function PageFallback() {
   return (
@@ -432,6 +443,14 @@ function AppShell() {
                 <Route path="/contact" element={<ContactPage />} />
                 <Route path="/changelog" element={<ChangelogPage />} />
                 <Route path="/disclaimer" element={<DisclaimerPage />} />
+                <Route
+                  path="/admin/metrics"
+                  element={
+                    <AdminProtectedRoute>
+                      <AdminMetricsPage />
+                    </AdminProtectedRoute>
+                  }
+                />
                 <Route path="*" element={<Navigate to="/homepage" replace />} />
               </Routes>
             </Suspense>

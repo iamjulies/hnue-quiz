@@ -30,6 +30,10 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
     entries: [
       {
         tag: 'Tính năng mới',
+        text: 'Thêm Cổng Metrics Admin (/admin/metrics) tối ưu 0-Egress qua R2 CDN để theo dõi người online, nhịp học tập 0h–23h, tăng trưởng 14/30 ngày và top học phần/bộ đề hot nhất tuần.',
+      },
+      {
+        tag: 'Tính năng mới',
         text: 'Thêm tính năng Chọn nhiều & Sửa hàng loạt trong tab "Bộ đề tôi tạo" (hỗ trợ cả dạng Bảng và Thẻ: đổi trạng thái chia sẻ, lưu trữ, thời gian làm bài, học phần, độ khó, mục đích, trộn câu/đảo đáp án và xóa hàng loạt).',
       },
       {
