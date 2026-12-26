@@ -17,6 +17,7 @@ import {
   ScanLine,
   Search,
   Sparkles,
+  Star,
   Sun,
   Sunrise,
   Trophy,
@@ -63,6 +64,7 @@ import { MathChemRenderer } from '../components/MathChemRenderer';
 import { QuizCard, QuizCardSkeleton, type QuizCardItem } from '../components/QuizCard';
 import { UserAvatar } from '../components/UserAvatar';
 import { InstallPwaButton } from '../components/InstallPwaButton';
+import { AppReviewsModal } from '../components/AppReviewsModal';
 import {
   GutsDoodleScribble,
   GutsLightningDoodle,
@@ -86,6 +88,7 @@ const HOME_QUIZZES_CACHE_KEY = 'quizzes:home:v3';
 
 export const HomePage: React.FC = () => {
   const { user, profile } = useAuth();
+  const [appReviewsOpen, setAppReviewsOpen] = useState(false);
   const { theme } = useTheme();
   const isLoveTheme = theme === 'girl_in_love';
   const isSourTheme = theme === 'sour';
@@ -967,6 +970,18 @@ export const HomePage: React.FC = () => {
                 />
                 Lý thuyết
               </Link>
+              <button
+                type="button"
+                onClick={() => setAppReviewsOpen(true)}
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition sm:text-sm ${
+                  isLightEraHero
+                    ? 'border-amber-200 bg-amber-50/85 text-amber-900 hover:bg-amber-100/90'
+                    : 'border-white/20 bg-white/15 text-white backdrop-blur-xs hover:bg-white/25'
+                }`}
+              >
+                <Star className="h-3.5 w-3.5 shrink-0 fill-amber-400 text-amber-400" />
+                Đánh giá &amp; Góp ý
+              </button>
             </div>
           </div>
 
@@ -1605,6 +1620,7 @@ export const HomePage: React.FC = () => {
           </div>
         )}
       </section>
+      <AppReviewsModal open={appReviewsOpen} onClose={() => setAppReviewsOpen(false)} />
     </div>
   );
 };

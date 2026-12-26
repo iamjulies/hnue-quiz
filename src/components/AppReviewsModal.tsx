@@ -4,6 +4,9 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 import { UserAvatar } from './UserAvatar';
 
+export const APP_REVIEW_DISMISSED_KEY = 'hnue_app_review_dismissed';
+export const APP_REVIEW_SUBMITTED_EVENT = 'hnue:app-review-submitted';
+
 export const APP_REVIEW_TAGS = [
   'Giao diện đẹp',
   'Đề sát KTHP',
@@ -130,6 +133,12 @@ export const AppReviewsModal: React.FC<AppReviewsModalProps> = ({ open, onClose 
         { onConflict: 'user_id' },
       );
       if (error) throw error;
+      try {
+        localStorage.setItem(APP_REVIEW_DISMISSED_KEY, '1');
+      } catch {
+        // ignore storage errors
+      }
+      window.dispatchEvent(new CustomEvent(APP_REVIEW_SUBMITTED_EVENT));
       setSavedNotice(true);
       await loadReviews();
     } catch (err) {

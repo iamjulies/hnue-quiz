@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -10,6 +10,7 @@ import {
   RotateCcw,
   ShieldCheck,
   Sparkles,
+  Star,
   Trophy,
   XCircle,
 } from 'lucide-react';
@@ -34,6 +35,11 @@ import { MathChemRenderer } from '../MathChemRenderer';
 import { QuestionImageViewer } from '../QuestionImageViewer';
 import { QuizRatingSection } from '../QuizRatingSection';
 import { DonateModal } from '../DonateModal';
+import {
+  APP_REVIEW_DISMISSED_KEY,
+  APP_REVIEW_SUBMITTED_EVENT,
+  AppReviewsModal,
+} from '../AppReviewsModal';
 import { QuizDiagnosticCard } from './QuizDiagnosticCard';
 import { QuestionReportModal } from './QuestionReportModal';
 import {
@@ -121,6 +127,29 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
 }) => {
   const [reviewFilter, setReviewFilter] = useState<'all' | 'wrong' | 'unanswered'>('all');
   const [donateOpen, setDonateOpen] = useState(false);
+  const [appReviewsOpen, setAppReviewsOpen] = useState(false);
+  const [reviewPromptDismissed, setReviewPromptDismissed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(APP_REVIEW_DISMISSED_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    const onSubmitted = () => setReviewPromptDismissed(true);
+    window.addEventListener(APP_REVIEW_SUBMITTED_EVENT, onSubmitted);
+    return () => window.removeEventListener(APP_REVIEW_SUBMITTED_EVENT, onSubmitted);
+  }, []);
+
+  const dismissReviewPrompt = () => {
+    setReviewPromptDismissed(true);
+    try {
+      localStorage.setItem(APP_REVIEW_DISMISSED_KEY, '1');
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   const diagnostics = useMemo(
     () =>
@@ -463,6 +492,37 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
           diagnostics.totalUnanswered > 0 ? () => scrollToReview('unanswered') : undefined
         }
       />
+
+      {/* Subtle App Review Invitation Banner */}
+      {Boolean(userId) && !reviewPromptDismissed && scoreOutOf10 >= 6.5 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200/80 bg-gradient-to-r from-indigo-50/75 via-white to-amber-50/75 px-4 py-3 text-xs shadow-2xs dark:border-indigo-900/60 dark:from-indigo-950/35 dark:via-slate-900 dark:to-amber-950/25 love:border-pink-200 love:from-pink-50/70 love:to-amber-50/60">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400">
+              <Star className="h-4 w-4 fill-amber-400 text-amber-500" />
+            </span>
+            <p className="font-medium text-slate-700 dark:text-slate-200">
+              Bạn thấy <strong className="text-slate-900 dark:text-white">HNUE Quiz</strong> có giúp ích cho kỳ thi này không? Để lại 1 đánh giá nhé ⭐
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setAppReviewsOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white shadow-2xs transition hover:bg-indigo-700 love:bg-pink-500 love:hover:bg-pink-600"
+            >
+              <Star className="h-3.5 w-3.5 fill-amber-300 text-amber-300" />
+              Đánh giá ngay
+            </button>
+            <button
+              type="button"
+              onClick={dismissReviewPrompt}
+              className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              Để sau / Đã đánh giá
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* 12-Col Grid: Rating (7) + Donate (5) */}
       <div className="grid grid-cols-1 items-stretch gap-4 md:grid-cols-12">
@@ -912,6 +972,7 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
           );
         })}
       </div>
+      <AppReviewsModal open={appReviewsOpen} onClose={() => setAppReviewsOpen(false)} />
     </div>
   );
 };

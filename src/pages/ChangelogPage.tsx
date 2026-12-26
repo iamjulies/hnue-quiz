@@ -30,6 +30,10 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
     entries: [
       {
         tag: 'Nâng cấp',
+        text: 'Đưa nút Đánh giá & Góp ý Web (AppReviewsModal) ra Trang chủ, Footer và thêm banner mời đánh giá tinh tế sau khi hoàn thành bài thi.',
+      },
+      {
+        tag: 'Nâng cấp',
         text: 'Đồng bộ số lượt làm thực tế giữa BXH lớp học và Trang chi tiết đề, đồng thời bổ sung Cron Trigger tự động cập nhật số lượt làm & đánh giá lên R2 CDN.',
       },
       {

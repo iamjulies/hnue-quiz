@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ExternalLink, Music2, Pause, Play, SkipBack, SkipForward } from 'lucide-react';
+import { ExternalLink, Music2, Pause, Play, SkipBack, SkipForward, Star } from 'lucide-react';
 import { useTheme } from '../lib/theme';
 import { InstallPwaButton } from './InstallPwaButton';
 import { DonateModal } from './DonateModal';
+import { AppReviewsModal } from './AppReviewsModal';
 import {
   GutsChalkDoodles,
   GutsSafetyPin,
@@ -37,6 +38,7 @@ const CHRISTMAS_LED_POINTS = Array.from({ length: 24 }, (_, idx) => {
 
 export const Footer: React.FC = () => {
   const [donateOpen, setDonateOpen] = useState(false);
+  const [reviewsOpen, setReviewsOpen] = useState(false);
   const [isDiscPlaying, setIsDiscPlaying] = useState(true);
   const { theme } = useTheme();
   const isChristmas = theme === 'christmas';
@@ -621,6 +623,20 @@ export const Footer: React.FC = () => {
                 </a>
                 <button
                   type="button"
+                  onClick={() => setReviewsOpen(true)}
+                  className={
+                    isPetal
+                      ? 'inline-flex items-center gap-1.5 rounded-xl border border-[#e3d2b4] bg-[#fbf5e9]/85 px-3 py-1.5 font-semibold text-[#6b4f1d] backdrop-blur-md transition hover:bg-[#f6ecd7]'
+                      : isGirlInLove
+                        ? 'inline-flex items-center gap-1.5 rounded-xl border border-amber-200/90 bg-amber-50/80 px-3 py-1.5 font-semibold text-amber-800 backdrop-blur-md transition hover:bg-amber-100/90'
+                        : 'inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50/75 px-3 py-1.5 font-semibold text-indigo-700 transition hover:bg-indigo-100/80 dark:border-indigo-900/60 dark:bg-indigo-950/40 dark:text-indigo-300 dark:hover:bg-indigo-950/70 love:border-pink-200 love:bg-pink-50/80 love:text-pink-700'
+                  }
+                >
+                  <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-500" />
+                  Đánh giá Web
+                </button>
+                <button
+                  type="button"
                   onClick={() => setDonateOpen(true)}
                   className={
                     isPetal
@@ -750,6 +766,7 @@ export const Footer: React.FC = () => {
       </div>
 
       <DonateModal open={donateOpen} onClose={() => setDonateOpen(false)} />
+      <AppReviewsModal open={reviewsOpen} onClose={() => setReviewsOpen(false)} />
     </footer>
   );
 };
