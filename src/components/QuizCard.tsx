@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Atom,
@@ -76,6 +76,18 @@ export const QuizCard: React.FC<QuizCardProps> = ({
   const isFeatured = Boolean(quiz.is_author_featured && !quiz.is_archived);
   const canHype = canQuizBeHyped(quiz);
 
+  const [copiedCode, setCopiedCode] = useState(false);
+
+  const handleCopyShareCode = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!quiz.share_code) return;
+    void navigator.clipboard?.writeText(quiz.share_code).then(() => {
+      setCopiedCode(true);
+      window.setTimeout(() => setCopiedCode(false), 1800);
+    });
+  };
+
   return (
     <div
       className={`flex min-w-0 flex-col justify-between rounded-2xl border p-5 transition hover:shadow-md ${
@@ -111,9 +123,21 @@ export const QuizCard: React.FC<QuizCardProps> = ({
                 🔥 Tâm đắc
               </span>
             )}
-            <span className="rounded-lg bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
-              {quiz.share_code}
-            </span>
+            <button
+              type="button"
+              onClick={handleCopyShareCode}
+              title={copiedCode ? 'Đã sao chép mã đề!' : 'Bấm để sao chép mã đề'}
+              className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 transition hover:bg-emerald-100 dark:bg-emerald-950/60 dark:text-emerald-300 dark:hover:bg-emerald-950"
+            >
+              {copiedCode ? (
+                <>
+                  <Check className="h-3 w-3" />
+                  <span>Đã sao chép mã</span>
+                </>
+              ) : (
+                <span>{quiz.share_code}</span>
+              )}
+            </button>
             <QuizDifficultyBadge difficulty={quiz.difficulty} />
             <span
               className={`inline-flex items-center gap-0.5 rounded-lg border px-2 py-0.5 text-[11px] font-bold ${
@@ -202,10 +226,18 @@ export const QuizCard: React.FC<QuizCardProps> = ({
             <Users className="h-3.5 w-3.5 shrink-0 text-sky-500" />
             {(quiz.attempt_count ?? 0).toLocaleString('vi-VN')} lượt làm
           </span>
-          {(quiz.rating_count ?? 0) > 0 && (
+          {(quiz.rating_count ?? 0) > 0 ? (
             <span className="inline-flex items-center gap-1 font-semibold whitespace-nowrap text-amber-600 dark:text-amber-400">
               <Star className="h-3.5 w-3.5 shrink-0 fill-amber-400 text-amber-400" />
               {Number(quiz.rating_avg).toFixed(1)} ({quiz.rating_count})
+            </span>
+          ) : (
+            <span
+              title="Bộ đề chưa có đánh giá từ người học"
+              className="inline-flex items-center gap-1 whitespace-nowrap text-slate-400 dark:text-slate-500"
+            >
+              <Star className="h-3.5 w-3.5 shrink-0" />
+              Chưa có đánh giá
             </span>
           )}
           {quiz.created_at && (

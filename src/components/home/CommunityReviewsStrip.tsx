@@ -58,10 +58,13 @@ export const CommunityReviewsStrip: React.FC<CommunityReviewsStripProps> = ({
     };
   }, []);
 
-  if (reviews.length === 0) return null;
+  const qualityReviews = reviews.filter(
+    (r) => Number(r.rating) >= 4 && (r.comment || '').trim().length >= 15,
+  );
+  if (qualityReviews.length === 0) return null;
 
-  const shouldMarquee = reviews.length >= 3;
-  const displayItems = shouldMarquee ? [...reviews, ...reviews] : reviews;
+  const shouldMarquee = qualityReviews.length >= 3;
+  const displayItems = shouldMarquee ? [...qualityReviews, ...qualityReviews] : qualityReviews;
 
   return (
     <section className="space-y-3">

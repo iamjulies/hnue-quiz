@@ -174,15 +174,6 @@ export const HeroMiniQuizCard: React.FC<HeroMiniQuizCardProps> = ({
           >
             <Sparkles className="h-3.5 w-3.5 shrink-0" />
             <span>Thử tài 3 câu nhanh</span>
-            <span
-              className={`rounded-full px-1.5 py-0.2 text-[10px] font-semibold ${
-                isDarkCard
-                  ? 'bg-white/10 text-white/80'
-                  : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
-              }`}
-            >
-              KaTeX
-            </span>
           </div>
 
           <div className="flex items-center gap-1">

@@ -420,6 +420,25 @@
 }
 
 @media print {
+  .flashcard-perspective {
+    perspective: none !important;
+  }
+
+  .flashcard-inner,
+  .flashcard-inner.is-flipped {
+    transform: none !important;
+    transform-style: flat !important;
+  }
+
+  .flashcard-face {
+    backface-visibility: visible !important;
+    -webkit-backface-visibility: visible !important;
+  }
+
+  .flashcard-face-back {
+    display: none !important;
+  }
+
   html,
   body,
   #root,

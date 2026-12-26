@@ -855,24 +855,8 @@ export const HomePage: React.FC = () => {
                                 : 'text-blue-100'
               }`}
             >
-              Tải lên slide, giáo trình PDF/Word để AI tạo đề chuẩn{' '}
-              <code
-                className={`rounded px-1.5 py-0.5 text-xs ${
-                  isLoveTheme
-                    ? 'bg-pink-200/70 text-[#3b1d36]'
-                    : isSourTheme
-                      ? 'bg-violet-200/80 text-[#2e1065]'
-                      : isZTheme
-                        ? 'bg-[#9d4e63]/14 text-[#7a2e43]'
-                        : isCtrlTheme
-                          ? 'bg-[#16a34a]/15 text-[#1c2419]'
-                          : 'bg-white/15 text-white'
-                }`}
-              >
-                \ce&#123;...&#125;
-              </code>{' '}
-              &amp; LaTeX, lưu ngân hàng đề online cho cả lớp cùng thi thử, quét phiếu OMR và tự
-              động gom câu hay sai.
+              Tải lên slide, giáo trình PDF/Word để AI tạo đề có công thức Toán – Hóa chuẩn LaTeX, lưu
+              ngân hàng đề online cho cả lớp cùng thi thử, quét phiếu OMR và tự động gom câu hay sai.
             </p>
 
             <form onSubmit={handleSearchSubmit} className="flex max-w-xl flex-col gap-2.5 sm:flex-row">
@@ -1318,10 +1302,6 @@ export const HomePage: React.FC = () => {
         </section>
       )}
 
-      {/* 3D Flip Trap Cards & Community Reviews */}
-      <ExamTrapFlashcardsSection />
-      <CommunityReviewsStrip onOpenReviewsModal={() => setAppReviewsOpen(true)} />
-
       {/* Pinned Courses Shortcut Strip */}
       {(() => {
         const pinnedCourses = pinnedIds
@@ -1356,7 +1336,7 @@ export const HomePage: React.FC = () => {
                       </span>
                       <span className="max-w-[180px] truncate font-semibold">{c.name}</span>
                       <span className="text-[10px] text-slate-400 dark:text-slate-500">
-                        ({cCounts.quizzesCount}đ • {cCounts.notesCount}lt)
+                        ({cCounts.quizzesCount}đ • {cCounts.notesCount} LT)
                       </span>
                     </Link>
                     <button
@@ -1375,6 +1355,10 @@ export const HomePage: React.FC = () => {
           </section>
         );
       })()}
+
+      {/* 3D Flip Trap Cards & Community Reviews */}
+      <ExamTrapFlashcardsSection />
+      <CommunityReviewsStrip onOpenReviewsModal={() => setAppReviewsOpen(true)} />
 
       {/* HNUE Chemistry Courses Grid */}
       <section className="space-y-4">
@@ -1408,6 +1392,7 @@ export const HomePage: React.FC = () => {
                 ? courses.length
                 : courses.filter((c) => c.category === cat).length;
             const active = selectedCategory === cat;
+            if (!active && count === 0) return null;
             return (
               <button
                 key={cat}
