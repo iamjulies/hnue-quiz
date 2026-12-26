@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getCached, loadSWR } from './cache';
 import { getQuestionMaxWeight } from './scoring';
-import { queryPublicWithFallback } from './supabase';
+import { fetchFromR2Cdn, queryPublicWithFallback } from './supabase';
 import type { Profile, QuestionType } from '../types/database';
 
 export type RankFrameKind = 'gold' | 'silver' | 'bronze' | 'sapphire' | 'amethyst';
@@ -50,6 +50,98 @@ export interface LeaderboardRewardsResult {
 
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
 const REWARDS_CACHE_KEY = 'leaderboard:rewards:v2';
+const ATTEMPTS_PAGE_SIZE = 1000;
+const ATTEMPTS_MAX_PAGES = 10;
+
+export interface RawLeaderboardQuizMeta {
+  id: string;
+  course_id?: string | null;
+  author_id?: string | null;
+  visibility?: string;
+  created_at?: string | null;
+  questions?: Array<{ question_type?: QuestionType | null }>;
+}
+
+/**
+ * Fetches all valid public exam/study attempts using PostgREST `.range()` pagination
+ * to avoid the hard 1,000-row cap per request.
+ */
+export async function fetchAllPublicAttemptsPaged<T = RewardAttemptRow>(opts: {
+  select: string;
+  sinceIso?: string;
+  maxPages?: number;
+}): Promise<T[]> {
+  const maxPages = opts.maxPages ?? ATTEMPTS_MAX_PAGES;
+  const allRows: T[] = [];
+
+  for (let page = 0; page < maxPages; page++) {
+    const from = page * ATTEMPTS_PAGE_SIZE;
+    const to = from + ATTEMPTS_PAGE_SIZE - 1;
+    const res = await queryPublicWithFallback((client) => {
+      let query = client
+        .from('attempts')
+        .select(opts.select)
+        .eq('quiz.visibility', 'public')
+        .in('mode', ['exam', 'study']);
+      if (opts.sinceIso) {
+        query = query.gte('completed_at', opts.sinceIso);
+      }
+      return query.order('completed_at', { ascending: false }).range(from, to);
+    });
+
+    if (res.error) throw res.error;
+    const batch = (res.data as unknown as T[] | null) ?? [];
+    allRows.push(...batch);
+    if (batch.length < ATTEMPTS_PAGE_SIZE) break;
+  }
+
+  return allRows;
+}
+
+/**
+ * Reads public quizzes metadata from R2 CDN first, falling back to Supabase/Worker only on failure.
+ */
+export async function fetchPublicQuizzesForLeaderboard(): Promise<RawLeaderboardQuizMeta[]> {
+  const cdnQuizzes = await fetchFromR2Cdn<RawLeaderboardQuizMeta[]>('catalog/quizzes.json');
+  if (Array.isArray(cdnQuizzes) && cdnQuizzes.length > 0) {
+    return cdnQuizzes;
+  }
+
+  const res = await queryPublicWithFallback((client) =>
+    client
+      .from('quizzes')
+      .select('id, course_id, author_id, visibility, created_at, questions(question_type)')
+      .eq('visibility', 'public')
+      .limit(1000),
+  );
+  if (res.error) throw res.error;
+  return (res.data as unknown as RawLeaderboardQuizMeta[] | null) ?? [];
+}
+
+export function computeQuizWeightsAndCounts(quizzes: RawLeaderboardQuizMeta[]): {
+  quizTotalWeights: Record<string, number>;
+  quizQuestionCounts: Record<string, number>;
+} {
+  const quizTotalWeights: Record<string, number> = {};
+  const quizQuestionCounts: Record<string, number> = {};
+
+  for (const q of quizzes) {
+    const qs = q.questions ?? [];
+    if (qs.length > 0) {
+      quizQuestionCounts[q.id] = qs.length;
+      quizTotalWeights[q.id] = qs.reduce(
+        (sum, item) =>
+          sum +
+          getQuestionMaxWeight({
+            question_type: item.question_type ?? undefined,
+          }),
+        0,
+      );
+    }
+  }
+
+  return { quizTotalWeights, quizQuestionCounts };
+}
 
 export function getVietnamPeriodBounds(now = new Date()): {
   prevWeekStartMs: number;
@@ -382,49 +474,16 @@ export async function fetchLeaderboardRewardsSnapshot(
       const { prevWeekStartMs, prevMonthStartMs } = getVietnamPeriodBounds();
       const earliestIso = new Date(Math.min(prevWeekStartMs, prevMonthStartMs)).toISOString();
 
-      const [attemptsRes, quizzesRes] = await Promise.all([
-        queryPublicWithFallback((client) =>
-          client
-            .from('attempts')
-            .select(
-              'quiz_id, user_id, mode, score, correct_count, total_questions, duration_seconds, completed_at, quiz:quizzes!inner(id, course_id, visibility)',
-            )
-            .eq('quiz.visibility', 'public')
-            .in('mode', ['exam', 'study'])
-            .gte('completed_at', earliestIso)
-            .limit(3000),
-        ),
-        queryPublicWithFallback((client) =>
-          client
-            .from('quizzes')
-            .select('id, questions(question_type)')
-            .eq('visibility', 'public')
-            .limit(1000),
-        ),
+      const [attempts, quizzes] = await Promise.all([
+        fetchAllPublicAttemptsPaged<RewardAttemptRow>({
+          select:
+            'quiz_id, user_id, mode, score, correct_count, total_questions, duration_seconds, completed_at, quiz:quizzes!inner(id, course_id, visibility)',
+          sinceIso: earliestIso,
+        }),
+        fetchPublicQuizzesForLeaderboard(),
       ]);
 
-      if (attemptsRes.error) throw attemptsRes.error;
-      if (quizzesRes.error) throw quizzesRes.error;
-
-      const quizTotalWeights: Record<string, number> = {};
-      const quizQuestionCounts: Record<string, number> = {};
-      for (const q of (quizzesRes.data as Array<{
-        id: string;
-        questions?: Array<{ question_type?: QuestionType | null }>;
-      }>) ?? []) {
-        const qs = q.questions ?? [];
-        quizQuestionCounts[q.id] = qs.length;
-        quizTotalWeights[q.id] = qs.reduce(
-          (sum, item) =>
-            sum +
-            getQuestionMaxWeight({
-              question_type: item.question_type ?? undefined,
-            }),
-          0,
-        );
-      }
-
-      const attempts = (attemptsRes.data as unknown as RewardAttemptRow[]) ?? [];
+      const { quizTotalWeights, quizQuestionCounts } = computeQuizWeightsAndCounts(quizzes);
       return computeLeaderboardRewards(attempts, quizTotalWeights, quizQuestionCounts);
     },
     (res) => {

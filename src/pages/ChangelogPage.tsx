@@ -29,6 +29,10 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
     date: '25/12/2026',
     entries: [
       {
+        tag: 'Nâng cấp',
+        text: 'Khắc phục giới hạn 1.000 dòng trên Bảng xếp hạng và Phần thưởng tuần bằng phân trang đầy đủ lượt làm bài, đồng thời ưu tiên đọc danh mục đề từ R2 CDN để giảm tải truy vấn.',
+      },
+      {
         tag: 'Tính năng mới',
         text: 'Mở rộng phần thưởng Bảng Xếp Hạng Tuần lên Top 10: thêm khung Avatar Sapphire (Top 4–5) & Amethyst (Top 6–10), danh hiệu vinh danh và thẻ chúc mừng trên BXH.',
       },

@@ -22,13 +22,7 @@ import { formatPresenceLabel, usePresence } from '../lib/presence';
 import { getCached, loadSWR } from '../lib/cache';
 import { COURSES_CACHE_KEY, fetchAllCourses, filterVisibleCourses } from '../lib/courses';
 import { getCourseColor } from '../lib/courseColors';
-import {
-  formatProfileAffiliation,
-  sanitizeDisplayName,
-  searchPublicProfiles,
-  type PublicProfileSearchItem,
-} from '../lib/profile';
-import { getQuestionMaxWeight } from '../lib/scoring';
+import { formatProfileAffiliation, sanitizeDisplayName, searchPublicProfiles, type PublicProfileSearchItem } from '../lib/profile';
 import { normalizeVietnamese } from '../lib/vietnamese';
 import type { Course, Donation, Profile, QuestionType } from '../types/database';
 import { UserAvatar } from '../components/UserAvatar';
@@ -42,7 +36,10 @@ import { DonateModal } from '../components/DonateModal';
 import { formatNoodlePacks, formatVnd } from '../lib/donations';
 import {
   computeLeaderboardRewards,
+  computeQuizWeightsAndCounts,
   computeRankDeltaMap,
+  fetchAllPublicAttemptsPaged,
+  fetchPublicQuizzesForLeaderboard,
   getDailyComparisonMilestoneMs,
   getVietnamPeriodBounds,
 } from '../lib/leaderboardRewards';
@@ -409,35 +406,22 @@ export const LeaderboardPage: React.FC = () => {
     void loadSWR<LeaderboardPayload>(
       LEADERBOARD_CACHE_KEY,
       async () => {
-        const [attemptsRes, quizzesRes] = await Promise.all([
-          queryPublicWithFallback((client) =>
-            client
-              .from('attempts')
-              .select(
-                'id, quiz_id, user_id, mode, score, correct_count, total_questions, duration_seconds, completed_at, quiz:quizzes!inner(id, course_id, visibility, author_id)',
-              )
-              .eq('quiz.visibility', 'public')
-              .in('mode', ['exam', 'study'])
-              .limit(2500),
-          ),
-          queryPublicWithFallback((client) =>
-            client
-              .from('quizzes')
-              .select(
-                'id, course_id, author_id, visibility, created_at, questions(question_type)',
-              )
-              .eq('visibility', 'public')
-              .limit(1000),
-          ),
+        const [rawAttempts, rawQuizzesMeta] = await Promise.all([
+          fetchAllPublicAttemptsPaged<Omit<RawLeaderboardAttempt, 'profile'>>({
+            select:
+              'id, quiz_id, user_id, mode, score, correct_count, total_questions, duration_seconds, completed_at, quiz:quizzes!inner(id, course_id, visibility, author_id)',
+          }),
+          fetchPublicQuizzesForLeaderboard(),
         ]);
 
-        if (attemptsRes.error) throw attemptsRes.error;
-        if (quizzesRes.error) throw quizzesRes.error;
-
-        const rawAttempts =
-          (attemptsRes.data as unknown as Array<Omit<RawLeaderboardAttempt, 'profile'>>) ?? [];
-        const rawQuizzes =
-          (quizzesRes.data as unknown as Array<Omit<RawPublicQuiz, 'profile'>>) ?? [];
+        const rawQuizzes: Array<Omit<RawPublicQuiz, 'profile'>> = rawQuizzesMeta.map((q) => ({
+          id: q.id,
+          course_id: q.course_id ?? null,
+          author_id: q.author_id ?? null,
+          visibility: q.visibility ?? 'public',
+          created_at: q.created_at ?? null,
+          questions: q.questions,
+        }));
 
         const uniqueProfileIds = Array.from(
           new Set(
@@ -463,21 +447,10 @@ export const LeaderboardPage: React.FC = () => {
           }
         }
 
-        const nextQuizTotalWeights: Record<string, number> = {};
-        const nextQuizQuestionCounts: Record<string, number> = {};
-        for (const q of rawQuizzes) {
-          if (Array.isArray(q.questions) && q.questions.length > 0) {
-            nextQuizQuestionCounts[q.id] = q.questions.length;
-            nextQuizTotalWeights[q.id] = q.questions.reduce(
-              (sum, item) =>
-                sum +
-                getQuestionMaxWeight({
-                  question_type: item.question_type ?? undefined,
-                }),
-              0,
-            );
-          }
-        }
+        const {
+          quizTotalWeights: nextQuizTotalWeights,
+          quizQuestionCounts: nextQuizQuestionCounts,
+        } = computeQuizWeightsAndCounts(rawQuizzesMeta);
 
         return {
           attempts: rawAttempts.map((row) => ({
