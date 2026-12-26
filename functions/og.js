@@ -72,7 +72,7 @@ function buildQuizHtml(params) {
     <div style="display:flex;flex-direction:column;justify-content:space-between;width:1200px;height:630px;padding:56px 64px;background-color:#0f172a;background-image:linear-gradient(135deg,#0f172a 0%,#1e1b4b 55%,#312e81 100%);color:#ffffff;font-family:'Be Vietnam Pro',sans-serif;">
       <div style="display:flex;align-items:center;justify-content:space-between;width:100%;">
         <div style="display:flex;align-items:center;gap:14px;">
-          <div style="display:flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:14px;background-color:#4f46e5;color:#ffffff;font-size:24px;font-weight:700;">H</div>
+          <img src="${SITE_ORIGIN}/apple-touch-icon-v2.png" width="38" height="38" style="width:38px;height:38px;border-radius:10px;object-fit:cover;" />
           <div style="display:flex;flex-direction:column;">
             <span style="font-size:24px;font-weight:700;letter-spacing:-0.02em;color:#ffffff;">HNUE Quiz</span>
             <span style="font-size:14px;font-weight:500;color:#94a3b8;">Ôn thi trắc nghiệm ĐHSP Hà Nội</span>
@@ -121,7 +121,7 @@ function buildNoteHtml(params) {
     <div style="display:flex;flex-direction:column;justify-content:space-between;width:1200px;height:630px;padding:56px 64px;background-color:#0f172a;background-image:linear-gradient(135deg,#0f172a 0%,#064e3b 55%,#0f766e 100%);color:#ffffff;font-family:'Be Vietnam Pro',sans-serif;">
       <div style="display:flex;align-items:center;justify-content:space-between;width:100%;">
         <div style="display:flex;align-items:center;gap:14px;">
-          <div style="display:flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:14px;background-color:#10b981;color:#ffffff;font-size:24px;font-weight:700;">H</div>
+          <img src="${SITE_ORIGIN}/apple-touch-icon-v2.png" width="38" height="38" style="width:38px;height:38px;border-radius:10px;object-fit:cover;" />
           <div style="display:flex;flex-direction:column;">
             <span style="font-size:24px;font-weight:700;color:#ffffff;">HNUE Quiz</span>
             <span style="font-size:14px;font-weight:500;color:#a7f3d0;">Tóm tắt Lý thuyết</span>
@@ -160,7 +160,7 @@ function buildProfileHtml(params) {
     <div style="display:flex;flex-direction:column;justify-content:space-between;width:1200px;height:630px;padding:56px 64px;background-color:#0f172a;background-image:linear-gradient(135deg,#0f172a 0%,#1e1b4b 50%,#4c1d95 100%);color:#ffffff;font-family:'Be Vietnam Pro',sans-serif;">
       <div style="display:flex;align-items:center;justify-content:space-between;width:100%;">
         <div style="display:flex;align-items:center;gap:14px;">
-          <div style="display:flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:14px;background-color:#6366f1;color:#ffffff;font-size:24px;font-weight:700;">H</div>
+          <img src="${SITE_ORIGIN}/apple-touch-icon-v2.png" width="38" height="38" style="width:38px;height:38px;border-radius:10px;object-fit:cover;" />
           <span style="font-size:24px;font-weight:700;color:#ffffff;">HNUE Quiz • Hồ sơ thành viên</span>
         </div>
         <span style="display:flex;align-items:center;padding:8px 18px;border-radius:999px;background-color:rgba(245,158,11,0.2);border:1px solid rgba(251,191,36,0.45);color:#fde68a;font-size:18px;font-weight:700;">Thành viên cộng đồng</span>
