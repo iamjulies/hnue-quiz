@@ -224,6 +224,23 @@ AS $$
   );
 $$;
 
+CREATE OR REPLACE FUNCTION public.is_quiz_in_public_collection(p_quiz_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.quiz_collection_items qci
+    JOIN public.quiz_collections c
+      ON c.id = qci.collection_id
+    WHERE qci.quiz_id = p_quiz_id
+      AND c.visibility = 'public'
+  );
+$$;
+
 -- Update quizzes SELECT policy: buyers who unlocked a collection can view quizzes in it;
 -- quizzes inside public collections also expose metadata so locked cards render cleanly.
 DROP POLICY IF EXISTS "Public can view public and unlisted quizzes" ON public.quizzes;
@@ -235,13 +252,7 @@ CREATE POLICY "Public can view public and unlisted quizzes"
     OR (auth.uid() IS NOT NULL AND auth.uid() = author_id)
     OR public.is_app_admin()
     OR (auth.uid() IS NOT NULL AND public.user_has_unlocked_quiz(id, auth.uid()))
-    OR EXISTS (
-      SELECT 1
-      FROM public.quiz_collection_items qci
-      JOIN public.quiz_collections c ON c.id = qci.collection_id
-      WHERE qci.quiz_id = id
-        AND c.visibility = 'public'
-    )
+    OR public.is_quiz_in_public_collection(id)
   );
 
 -- Update questions SELECT policy: strictly block paid locked questions unless unlocked/author/admin
