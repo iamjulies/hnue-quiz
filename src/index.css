@@ -103,6 +103,25 @@
   transform: rotateY(180deg);
 }
 
+@keyframes hnue-marquee {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.hnue-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: hnue-marquee 38s linear infinite;
+}
+
+.hnue-marquee-wrapper:hover .hnue-marquee-track {
+  animation-play-state: paused;
+}
+
 /* KaTeX & mhchem chemistry polish */
 .katex-display {
   max-width: 100%;

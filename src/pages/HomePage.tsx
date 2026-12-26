@@ -60,7 +60,9 @@ import { normalizeVietnamese } from '../lib/vietnamese';
 import { searchPublicProfiles, type PublicProfileSearchItem } from '../lib/profile';
 import type { Course, QuestionType, Quiz } from '../types/database';
 import { CourseCard } from '../components/CourseCard';
-import { MathChemRenderer } from '../components/MathChemRenderer';
+import { HeroMiniQuizCard } from '../components/home/HeroMiniQuizCard';
+import { ExamTrapFlashcardsSection } from '../components/home/ExamTrapFlashcardsSection';
+import { CommunityReviewsStrip } from '../components/home/CommunityReviewsStrip';
 import { QuizCard, QuizCardSkeleton, type QuizCardItem } from '../components/QuizCard';
 import { UserAvatar } from '../components/UserAvatar';
 import { InstallPwaButton } from '../components/InstallPwaButton';
@@ -985,151 +987,22 @@ export const HomePage: React.FC = () => {
             </div>
           </div>
 
-          {/* Live Chemistry LaTeX Preview Card (Polaroid frame in girl_in_love theme) */}
-          <div className="relative z-10 hidden min-w-0 sm:block lg:col-span-5">
-            {/* Dây chuyền bạc G U T S xếp theo luồng tự nhiên phía trên thẻ LaTeX (không đè viền) */}
-            {isGutsTheme && (
-              <img
-                src={`${import.meta.env.BASE_URL}themes/guts/guts-chain-charm.webp`}
-                alt=""
-                aria-hidden="true"
-                className="guts-chain-sway pointer-events-none mx-auto -mb-1 hidden w-32 select-none drop-shadow-[0_6px_14px_rgba(0,0,0,0.72)] lg:block xl:w-36"
-              />
-            )}
-              {/* Peeking starry Polaroid card in girl_in_love theme */}
-              {isLoveTheme && (
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute -right-5 top-8 -z-10 hidden w-24 rotate-12 rounded-sm border border-pink-200 bg-white p-1 pb-2.5 shadow-md xl:block"
-                >
-                  <img
-                    src={`${import.meta.env.BASE_URL}girl-in-love/swing-polaroid.webp`}
-                    alt=""
-                    className="aspect-square w-full object-cover"
-                  />
-                </div>
-              )}
-              <div
-                className={`relative rounded-2xl p-4 sm:p-5 ${
-                  isLoveTheme
-                    ? 'border-2 border-pink-200 bg-white pb-7 text-slate-900 shadow-[4px_4px_0px_rgba(244,114,182,0.22)] sm:rotate-1'
-                    : isGutsTheme
-                      ? 'border border-purple-300/30 bg-[#1a0930]/88 text-slate-100 shadow-2xl backdrop-blur-md'
-                      : isSosTheme
-                        ? 'border border-sky-300/20 bg-[#06182c]/78 text-slate-100 shadow-2xl backdrop-blur-md'
-                        : isPetalTheme
-                          ? 'border border-zinc-300/70 bg-[#fdfcfd] text-slate-900 shadow-2xl'
-                          : isChristmasTheme
-                            ? 'border border-amber-200/20 bg-[#09171c]/80 text-slate-100 shadow-2xl backdrop-blur-xs'
-                            : 'border border-white/20 bg-white/95 text-slate-900 shadow-2xl dark:bg-slate-900/95 dark:text-slate-100'
-                }`}
-              >
-                {isLoveTheme && (
-                  <>
-                    <GirlInLoveWashiTape
-                      variant="gingham"
-                      className="absolute -top-2.5 left-4 z-20 h-4 w-14 -rotate-6"
-                    />
-                    <GirlInLoveWashiTape
-                      variant="sky"
-                      className="absolute -top-2.5 right-4 z-20 h-4 w-14 rotate-6"
-                    />
-                    <GirlInLovePinkBow className="absolute -top-3.5 left-1/2 z-20 h-6 w-9 -translate-x-1/2" />
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute right-3 bottom-2 z-20 flex items-center gap-1 select-none"
-                    >
-                      <span className="love-diary-note rounded-md border border-rose-200 bg-[#fff5f9] px-1.5 py-0.5 text-[10px] font-semibold text-rose-700 shadow-2xs">
-                        the cure
-                      </span>
-                      <span className="text-xs">💗</span>
-                    </div>
-                  </>
-                )}
-                {isGutsTheme && (
-                  <GutsPaperclip className="absolute -top-4 right-7 z-20 h-8 w-4 rotate-6" />
-                )}
-                <div
-                  className={`mb-3 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold ${
-                    isGutsTheme
-                      ? 'text-fuchsia-300'
-                      : isSosTheme
-                        ? 'text-sky-300'
-                        : isChristmasTheme
-                          ? 'text-amber-300'
-                          : 'text-indigo-600 dark:text-indigo-400'
-                  }`}
-                >
-                  <span className="inline-flex items-center gap-1.5">
-                    <Sparkles className="h-4 w-4 shrink-0" /> Hiển thị chuẩn Hóa học &amp; LaTeX
-                  </span>
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-[11px] ${
-                      isGutsTheme
-                        ? 'border border-rose-400/30 bg-purple-900/55 text-rose-200'
-                        : isSosTheme
-                          ? 'border border-sky-300/25 bg-sky-500/20 text-sky-200'
-                          : isChristmasTheme
-                            ? 'border border-amber-300/25 bg-rose-500/20 text-amber-200'
-                            : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
-                    }`}
-                  >
-                    KaTeX + mhchem
-                  </span>
-                </div>
-                <div className="space-y-2.5 text-xs sm:text-sm">
-                  <div
-                    className={`max-w-full overflow-x-auto rounded-xl px-2.5 py-2.5 text-[11px] [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden sm:px-3 sm:text-[13px] ${
-                      isGutsTheme
-                        ? 'border border-purple-300/20 bg-[#120622]/90 text-slate-100'
-                        : isSosTheme
-                          ? 'border border-sky-300/15 bg-[#04101f]/85 text-slate-100'
-                          : isChristmasTheme
-                            ? 'border border-amber-200/10 bg-[#0e2229]/85 text-slate-100'
-                            : 'bg-slate-50 dark:bg-slate-950'
-                    }`}
-                  >
-                    <MathChemRenderer content="Cân bằng: $\ce{2KMnO4 + 16HCl -> 2KCl + 2MnCl2 + 5Cl2 ^ + 8H2O}$" />
-                  </div>
-                  <div
-                    className={`max-w-full overflow-x-auto rounded-xl px-2.5 py-2.5 text-[11px] [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden sm:px-3 sm:text-[13px] ${
-                      isGutsTheme
-                        ? 'border border-purple-300/20 bg-[#120622]/90 text-slate-100'
-                        : isSosTheme
-                          ? 'border border-sky-300/15 bg-[#04101f]/85 text-slate-100'
-                          : isChristmasTheme
-                            ? 'border border-amber-200/10 bg-[#0e2229]/85 text-slate-100'
-                            : 'bg-slate-50 dark:bg-slate-950'
-                    }`}
-                  >
-                    <MathChemRenderer content="Nhiệt động học: $$\Delta G^\circ = \Delta H^\circ - T\Delta S^\circ = -RT\ln K$$" />
-                  </div>
-                  <p
-                    className={`text-xs ${
-                      isGutsTheme
-                        ? 'text-purple-200/75'
-                        : isSosTheme
-                          ? 'text-sky-200/75'
-                          : isChristmasTheme
-                            ? 'text-amber-100/75'
-                            : 'text-slate-500 dark:text-slate-400'
-                    }`}
-                  >
-                    Hỗ trợ đầy đủ phương trình phản ứng, mũi tên thuận nghịch, đồng vị, cơ chế hữu cơ và
-                    công thức Toán - Lý - Hóa.
-                  </p>
-                </div>
-              </div>
-            {/* Cụm guitar + cassette + giấy bướm tươi sắc (opacity-100), nằm thoáng dưới thẻ LaTeX */}
-            {isGutsTheme && (
-              <img
-                src={`${import.meta.env.BASE_URL}themes/guts/guts-hero-collage.webp`}
-                alt=""
-                aria-hidden="true"
-                className="pointer-events-none ml-auto mt-3 hidden w-44 select-none opacity-100 drop-shadow-[0_8px_18px_rgba(0,0,0,0.65)] lg:block xl:w-48"
-              />
+          {/* Interactive 3-Question Mini Quiz Card */}
+          <HeroMiniQuizCard
+            isLoveTheme={isLoveTheme}
+            isGutsTheme={isGutsTheme}
+            isSosTheme={isSosTheme}
+            isPetalTheme={isPetalTheme}
+            isChristmasTheme={isChristmasTheme}
+          />
+          {isGutsTheme && (
+            <img
+              src={`${import.meta.env.BASE_URL}themes/guts/guts-hero-collage.webp`}
+              alt=""
+              aria-hidden="true"
+              className="pointer-events-none ml-auto mt-3 hidden w-44 select-none opacity-100 drop-shadow-[0_8px_18px_rgba(0,0,0,0.65)] lg:col-span-12 lg:block xl:w-48"
+            />
           )}
-          </div>
         </div>
       </section>
       </div>
@@ -1440,6 +1313,10 @@ export const HomePage: React.FC = () => {
           })}
         </section>
       )}
+
+      {/* 3D Flip Trap Cards & Community Reviews */}
+      <ExamTrapFlashcardsSection />
+      <CommunityReviewsStrip onOpenReviewsModal={() => setAppReviewsOpen(true)} />
 
       {/* HNUE Chemistry Courses Grid */}
       <section className="space-y-4">

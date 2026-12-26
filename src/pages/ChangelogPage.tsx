@@ -29,6 +29,10 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
     date: '25/12/2026',
     entries: [
       {
+        tag: 'Tính năng mới',
+        text: 'Nâng cấp Trang chủ với Mini Quiz thử tài 3 câu nhanh ngay trên Hero Banner, 3 Thẻ lật 3D "Bẫy mùa thi & Mẹo nhớ 5 giây", dải Nhận xét từ Cộng đồng và Phân tích điểm yếu kèm nút ôn nhanh trên Dashboard.',
+      },
+      {
         tag: 'Nâng cấp',
         text: 'Đưa nút Đánh giá & Góp ý Web (AppReviewsModal) ra Trang chủ, Footer và thêm banner mời đánh giá tinh tế sau khi hoàn thành bài thi.',
       },

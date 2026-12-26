@@ -1,0 +1,147 @@
+import React, { useState } from 'react';
+import { RotateCcw, Sparkles } from 'lucide-react';
+import { playFlip } from '../../lib/sfx';
+import { MathChemRenderer } from '../MathChemRenderer';
+
+interface TrapCardItem {
+  id: string;
+  subject: string;
+  badgeCls: string;
+  question: string;
+  trapBreakdown: string;
+  fiveSecTip: string;
+}
+
+const TRAP_CARDS: TrapCardItem[] = [
+  {
+    id: 'trap-philosophy',
+    subject: 'Triết học Mác – Lênin',
+    badgeCls:
+      'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-800/70 dark:bg-rose-950/50 dark:text-rose-300',
+    question:
+      'Theo chủ nghĩa duy vật biện chứng, trạng thái "đứng im" của sự vật có phải là ngừng vận động hoàn toàn không?',
+    trapBreakdown:
+      'KHÔNG! Đứng im chỉ là một trạng thái vận động đặc biệt (vận động trong thế cân bằng, ổn định tương đối), khi sự vật chưa biến đổi thành cái khác.',
+    fiveSecTip: 'Vận động = Tuyệt đối, vĩnh viễn • Đứng im = Tương đối, tạm thời.',
+  },
+  {
+    id: 'trap-psychology',
+    subject: 'Tâm lí học giáo dục',
+    badgeCls:
+      'border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-800/70 dark:bg-indigo-950/50 dark:text-indigo-300',
+    question:
+      'Yếu tố nào giữ vai trò **quyết định trực tiếp** đến sự hình thành và phát triển nhân cách học sinh?',
+    trapBreakdown:
+      'Nhiều bạn chọn nhầm "Giáo dục" hoặc "Môi trường". Thực chất Giáo dục giữ vai trò chủ đạo, còn **Hoạt động tích cực của cá nhân** mới quyết định trực tiếp!',
+    fiveSecTip: 'Di truyền: Tiền đề • Giáo dục: Chủ đạo • Tự hoạt động: Quyết định trực tiếp.',
+  },
+  {
+    id: 'trap-chemistry',
+    subject: 'Hóa học • Dung dịch',
+    badgeCls:
+      'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/50 dark:text-emerald-300',
+    question:
+      'Nước nguyên chất có luôn có $\\mathrm{pH} = 7$ ở mọi nhiệt độ hay không?',
+    trapBreakdown:
+      'SAI! Chỉ ở $25^\\circ\\text{C}$ thì $K_w = 10^{-14}$ nên trung tính có $\\mathrm{pH} = 7$. Khi tăng nhiệt độ (vd $50^\\circ\\text{C}$), $K_w$ tăng khiến $\\mathrm{pH} < 7$ nhưng nước vẫn trung tính.',
+    fiveSecTip: 'Trung tính là $[\\ce{H+}] = [\\ce{OH-}]$, không phải lúc nào cũng $\\mathrm{pH}=7$!',
+  },
+];
+
+export const ExamTrapFlashcardsSection: React.FC = () => {
+  const [flippedMap, setFlippedMap] = useState<Record<string, boolean>>({});
+  const [seenMap, setSeenMap] = useState<Record<string, boolean>>({});
+
+  const flippedCount = Object.values(seenMap).filter(Boolean).length;
+
+  const handleToggleFlip = (id: string) => {
+    playFlip();
+    setFlippedMap((prev) => ({ ...prev, [id]: !prev[id] }));
+    setSeenMap((prev) => ({ ...prev, [id]: true }));
+  };
+
+  return (
+    <section className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="inline-flex items-center gap-2 text-lg font-extrabold text-slate-900 sm:text-xl dark:text-white">
+            <Sparkles className="h-5 w-5 text-amber-500" />
+            Thẻ lật 3D — Bẫy mùa thi &amp; Mẹo nhớ 5 giây
+          </h2>
+          <p className="text-xs text-slate-500 sm:text-sm dark:text-slate-400">
+            3 câu kinh điển sinh viên HNUE rất dễ mất điểm oan — bấm từng thẻ để lật xem bẫy
+          </p>
+        </div>
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-700 dark:border-indigo-800/70 dark:bg-indigo-950/50 dark:text-indigo-300 love:border-pink-200 love:bg-pink-50 love:text-pink-700">
+          Đã lật {flippedCount} / {TRAP_CARDS.length} bẫy mùa thi
+        </span>
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-3">
+        {TRAP_CARDS.map((card) => {
+          const isFlipped = Boolean(flippedMap[card.id]);
+          return (
+            <div key={card.id} className="flashcard-perspective h-[248px]">
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => handleToggleFlip(card.id)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    handleToggleFlip(card.id);
+                  }
+                }}
+                aria-pressed={isFlipped}
+                className={`flashcard-inner relative h-full w-full cursor-pointer ${
+                  isFlipped ? 'is-flipped' : ''
+                }`}
+              >
+                {/* Front Face */}
+                <div className="flashcard-face absolute inset-0 flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition hover:border-indigo-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900 dark:hover:border-indigo-700 love:border-pink-200 love:bg-[#fffbfc]">
+                  <div>
+                    <span
+                      className={`inline-flex rounded-lg border px-2.5 py-0.5 text-[11px] font-bold ${card.badgeCls}`}
+                    >
+                      {card.subject}
+                    </span>
+                    <div className="mt-3 text-sm leading-relaxed font-bold text-slate-900 dark:text-white">
+                      <MathChemRenderer content={card.question} />
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between border-t border-slate-100 pt-2.5 text-[11px] font-semibold text-indigo-600 dark:border-slate-800 dark:text-indigo-400 love:text-pink-600">
+                    <span>Bấm để lật xem bẫy</span>
+                    <RotateCcw className="h-3.5 w-3.5" />
+                  </div>
+                </div>
+
+                {/* Back Face */}
+                <div className="flashcard-face flashcard-face-back absolute inset-0 flex flex-col justify-between rounded-2xl border border-amber-300 bg-gradient-to-br from-amber-50/90 via-white to-indigo-50/70 p-4 shadow-sm dark:border-amber-700/70 dark:from-amber-950/35 dark:via-slate-900 dark:to-indigo-950/35">
+                  <div className="space-y-2 overflow-y-auto pr-1 text-xs leading-relaxed">
+                    <div>
+                      <span className="inline-block rounded-md bg-rose-100 px-1.5 py-0.5 text-[10px] font-black tracking-wide text-rose-700 uppercase dark:bg-rose-950/70 dark:text-rose-300">
+                        Bóc tách bẫy
+                      </span>
+                      <div className="mt-1 text-slate-700 dark:text-slate-200">
+                        <MathChemRenderer content={card.trapBreakdown} />
+                      </div>
+                    </div>
+                    <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/80 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-900 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-200">
+                      <span className="font-black">Mẹo nhớ 5 giây: </span>
+                      <MathChemRenderer content={card.fiveSecTip} inline />
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-end border-t border-amber-200/60 pt-2 dark:border-amber-800/40">
+                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                      <RotateCcw className="h-3 w-3" /> Úp thẻ
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+};

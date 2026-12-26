@@ -1002,6 +1002,50 @@ export const DashboardPage: React.FC = () => {
     };
   }, [attempts]);
 
+  const weaknessAnalysis = useMemo(() => {
+    const wrongByCourse = new Map<string, WrongQuestionItem[]>();
+    const wrongByQuiz = new Map<
+      string,
+      { quizId: string; title: string; courseName: string; items: WrongQuestionItem[] }
+    >();
+
+    for (const item of wrongItems) {
+      const courseKey = item.courseId || 'other';
+      const cList = wrongByCourse.get(courseKey) ?? [];
+      cList.push(item);
+      wrongByCourse.set(courseKey, cList);
+
+      if (item.quizId) {
+        const existing = wrongByQuiz.get(item.quizId) ?? {
+          quizId: item.quizId,
+          title: item.quizTitle || 'Bộ đề ôn tập',
+          courseName: item.courseName || 'Học phần chung',
+          items: [],
+        };
+        existing.items.push(item);
+        wrongByQuiz.set(item.quizId, existing);
+      }
+    }
+
+    const weakCourses = stats.courseStats
+      .map((c) => ({
+        ...c,
+        wrongItemsList: wrongByCourse.get(c.key) ?? [],
+      }))
+      .filter((c) => c.accuracy < 65 || c.wrongItemsList.length > 0)
+      .sort((a, b) => {
+        if (a.accuracy !== b.accuracy) return a.accuracy - b.accuracy;
+        return b.wrongItemsList.length - a.wrongItemsList.length;
+      })
+      .slice(0, 4);
+
+    const weakQuizzes = Array.from(wrongByQuiz.values())
+      .sort((a, b) => b.items.length - a.items.length)
+      .slice(0, 4);
+
+    return { weakCourses, weakQuizzes };
+  }, [stats.courseStats, wrongItems]);
+
   const isGuestMode = !user;
 
   useEffect(() => {
@@ -1707,6 +1751,119 @@ export const DashboardPage: React.FC = () => {
                 </Link>
               }
             />
+
+            {(weaknessAnalysis.weakCourses.length > 0 ||
+              weaknessAnalysis.weakQuizzes.length > 0) && (
+              <section className="rounded-3xl border border-rose-200/85 bg-gradient-to-br from-rose-50/60 via-white to-amber-50/50 p-5 shadow-xs sm:p-6 dark:border-rose-900/50 dark:from-rose-950/25 dark:via-slate-900 dark:to-amber-950/20">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
+                      <Target className="h-4 w-4 text-rose-500" />
+                      Phân tích điểm yếu theo Học phần &amp; Bộ đề
+                    </h2>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Ưu tiên ôn lại các học phần có tỷ lệ đúng &lt; 65% hoặc đang tồn đọng nhiều câu sai nhất
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid gap-4 lg:grid-cols-2">
+                  {weaknessAnalysis.weakCourses.length > 0 && (
+                    <div className="space-y-2.5">
+                      <div className="text-[11px] font-bold tracking-wide text-slate-500 uppercase dark:text-slate-400">
+                        Học phần cần củng cố
+                      </div>
+                      {weaknessAnalysis.weakCourses.map((c) => {
+                        const wrongCount = c.wrongItemsList.length;
+                        return (
+                          <div
+                            key={c.key}
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200/90 bg-white px-3.5 py-2.5 dark:border-slate-800 dark:bg-slate-900/90"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-xs font-bold text-slate-900 dark:text-white">
+                                {c.code} — {c.name}
+                              </p>
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                                Tỷ lệ đúng:{' '}
+                                <strong
+                                  className={
+                                    c.accuracy < 65
+                                      ? 'text-rose-600 dark:text-rose-400'
+                                      : 'text-amber-600 dark:text-amber-400'
+                                  }
+                                >
+                                  {c.accuracy}%
+                                </strong>
+                                {wrongCount > 0 ? ` • ${wrongCount} câu sai tồn đọng` : ''}
+                              </p>
+                            </div>
+                            {wrongCount > 0 ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setWrongCourseFilter(c.key);
+                                  setTab('mistakes');
+                                  setPracticingWrongItems(c.wrongItemsList);
+                                }}
+                                className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-rose-600 px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-rose-700"
+                              >
+                                <RotateCcw className="h-3 w-3" />
+                                Ôn ngay {wrongCount} câu yếu
+                              </button>
+                            ) : (
+                              <Link
+                                to="/courses"
+                                className="shrink-0 rounded-xl border border-slate-200 px-3 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200"
+                              >
+                                Luyện thêm
+                              </Link>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {weaknessAnalysis.weakQuizzes.length > 0 && (
+                    <div className="space-y-2.5">
+                      <div className="text-[11px] font-bold tracking-wide text-slate-500 uppercase dark:text-slate-400">
+                        Bộ đề nhiều câu sai nhất
+                      </div>
+                      {weaknessAnalysis.weakQuizzes.map((qz) => (
+                        <div
+                          key={qz.quizId}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200/90 bg-white px-3.5 py-2.5 dark:border-slate-800 dark:bg-slate-900/90"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-xs font-bold text-slate-900 dark:text-white">
+                              {qz.title}
+                            </p>
+                            <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                              {qz.courseName} •{' '}
+                              <strong className="text-rose-600 dark:text-rose-400">
+                                {qz.items.length} câu sai
+                              </strong>
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setTab('mistakes');
+                              setPracticingWrongItems(qz.items);
+                            }}
+                            className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-amber-500 px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-amber-600"
+                          >
+                            <RotateCcw className="h-3 w-3" />
+                            Ôn ngay {qz.items.length} câu yếu
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </section>
+            )}
             <ActivityHeatmap data={streakHeatmap} />
             <BadgesSection
               badges={userBadges}
