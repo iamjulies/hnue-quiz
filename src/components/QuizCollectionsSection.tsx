@@ -27,6 +27,7 @@ import {
   fetchMyUnlockedCollectionIds,
   fetchPaidCollectionUnlockCounts,
   PAID_COLLECTION_COUNTS_CACHE_KEY,
+  PAID_COLLECTION_COUNTS_CACHE_TTL_MS,
 } from '../lib/collectionOrders';
 import { CustomSelect } from './CustomSelect';
 import { CollectionPurchaseModal } from './CollectionPurchaseModal';
@@ -106,9 +107,13 @@ export function QuizCollectionsSection({
   const [unlockedIds, setUnlockedIds] = useState<Set<string>>(new Set());
   const [ownerCounts, setOwnerCounts] = useState<Record<string, number>>(
     () =>
-      getCached<Record<string, number>>(PAID_COLLECTION_COUNTS_CACHE_KEY, 2 * 60 * 1000, {
-        persist: true,
-      })?.data ?? {},
+      getCached<Record<string, number>>(
+        PAID_COLLECTION_COUNTS_CACHE_KEY,
+        PAID_COLLECTION_COUNTS_CACHE_TTL_MS,
+        {
+          persist: true,
+        },
+      )?.data ?? {},
   );
   const [loading, setLoading] = useState(!preloadedCollections);
   const [collapsed, setCollapsed] = useState(false);
@@ -206,7 +211,7 @@ export function QuizCollectionsSection({
       (map) => {
         if (active) setOwnerCounts(map);
       },
-      { ttlMs: 2 * 60 * 1000, persist: true, isActive: () => active },
+      { ttlMs: PAID_COLLECTION_COUNTS_CACHE_TTL_MS, persist: true, isActive: () => active },
     );
 
     return () => {

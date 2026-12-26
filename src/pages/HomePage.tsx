@@ -37,6 +37,7 @@ import {
   fetchPaidCollectionUnlockCounts,
   getUserCollectionUnlocksCacheKey,
   PAID_COLLECTION_COUNTS_CACHE_KEY,
+  PAID_COLLECTION_COUNTS_CACHE_TTL_MS,
 } from '../lib/collectionOrders';
 import {
   buildPaidCollectionInfoMap,
@@ -187,9 +188,13 @@ export const HomePage: React.FC = () => {
   );
   const [collectionOwnerCounts, setCollectionOwnerCounts] = useState<Record<string, number>>(
     () =>
-      getCached<Record<string, number>>(PAID_COLLECTION_COUNTS_CACHE_KEY, 2 * 60 * 1000, {
-        persist: true,
-      })?.data ?? {},
+      getCached<Record<string, number>>(
+        PAID_COLLECTION_COUNTS_CACHE_KEY,
+        PAID_COLLECTION_COUNTS_CACHE_TTL_MS,
+        {
+          persist: true,
+        },
+      )?.data ?? {},
   );
   const [unlockCollectionTarget, setUnlockCollectionTarget] = useState<QuizCollection | null>(null);
   const navigate = useNavigate();
@@ -373,7 +378,7 @@ export const HomePage: React.FC = () => {
       PAID_COLLECTION_COUNTS_CACHE_KEY,
       fetchPaidCollectionUnlockCounts,
       (map) => setCollectionOwnerCounts(map),
-      { isActive, ttlMs: 2 * 60 * 1000, persist: true },
+      { isActive, ttlMs: PAID_COLLECTION_COUNTS_CACHE_TTL_MS, persist: true },
     );
 
     if (user?.id) {

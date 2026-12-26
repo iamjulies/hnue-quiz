@@ -1,5 +1,5 @@
 import { invalidateCache } from './cache';
-import { supabase } from './supabase';
+import { PUBLIC_CACHE_URL, SUPABASE_URL, supabase } from './supabase';
 import type {
   AdminCollectionOrderRow,
   CollectionOrder,
@@ -23,12 +23,36 @@ export function formatCollectionTransferNote(orderCode: string): string {
 }
 
 export const PAID_COLLECTION_COUNTS_CACHE_KEY = 'collections:paid-unlock-counts';
+export const PAID_COLLECTION_COUNTS_CACHE_TTL_MS = 10 * 60 * 1000;
+
+const COLLECTION_ORDER_SELECT =
+  'id, collection_id, user_id, order_code, amount_vnd, status, buyer_confirmed_at, activated_at, created_at';
 
 export async function fetchPaidCollectionUnlockCounts(): Promise<Record<string, number>> {
-  const { data, error } = await supabase.rpc('get_paid_collection_unlock_counts');
-  if (error || !Array.isArray(data)) return {};
+  let rows: Array<{ collection_id?: string; owner_count?: number | string }> | null = null;
+
+  if (PUBLIC_CACHE_URL && PUBLIC_CACHE_URL !== SUPABASE_URL) {
+    try {
+      const res = await fetch(`${PUBLIC_CACHE_URL}/paid-collection-counts`, {
+        method: 'GET',
+      });
+      if (res.ok) {
+        const json = await res.json();
+        if (Array.isArray(json)) rows = json;
+      }
+    } catch {
+      // Fallback to direct Supabase RPC below
+    }
+  }
+
+  if (!rows) {
+    const { data, error } = await supabase.rpc('get_paid_collection_unlock_counts');
+    if (error || !Array.isArray(data)) return {};
+    rows = data as Array<{ collection_id?: string; owner_count?: number | string }>;
+  }
+
   const map: Record<string, number> = {};
-  for (const row of data as Array<{ collection_id?: string; owner_count?: number | string }>) {
+  for (const row of rows) {
     if (row?.collection_id) {
       map[String(row.collection_id)] = Math.max(0, Number(row.owner_count ?? 0));
     }
@@ -73,7 +97,7 @@ export async function createOrReuseCollectionOrder(
 
   const { data: existingList } = await supabase
     .from('collection_orders')
-    .select('*')
+    .select(COLLECTION_ORDER_SELECT)
     .eq('user_id', userId)
     .eq('collection_id', collection.id)
     .eq('status', 'pending')
@@ -96,7 +120,7 @@ export async function createOrReuseCollectionOrder(
         amount_vnd: priceVnd,
         status: 'pending',
       })
-      .select('*')
+      .select(COLLECTION_ORDER_SELECT)
       .single();
 
     if (!error && data) {
@@ -124,7 +148,7 @@ export async function confirmBuyerCollectionTransfer(
     .eq('id', orderId)
     .eq('user_id', userId)
     .eq('status', 'pending')
-    .select('*')
+    .select(COLLECTION_ORDER_SELECT)
     .single();
 
   if (error || !data) {

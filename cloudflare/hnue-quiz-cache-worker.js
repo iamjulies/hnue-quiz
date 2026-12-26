@@ -1524,6 +1524,39 @@ export default {
       return res;
     }
 
+    // 2b. Cached Paid Collection Unlock Counts (/paid-collection-counts, s-maxage=300)
+    if (url.pathname === '/paid-collection-counts' && (request.method === 'GET' || request.method === 'HEAD')) {
+      const cache = caches.default;
+      const cacheKey = new Request(url.toString(), { method: 'GET' });
+      const cached = await cache.match(cacheKey);
+      if (cached) return withCors(cached, { 'X-Cache': 'HIT' });
+
+      const supaKey =
+        env.SUPABASE_ANON_KEY || request.headers.get('apikey') || DEFAULT_SUPABASE_ANON_KEY;
+      const rpcHeaders = buildSupabaseHeaders(supaKey);
+      try {
+        const rpcRes = await fetch(
+          `${supabaseOrigin}/rest/v1/rpc/get_paid_collection_unlock_counts`,
+          {
+            method: 'POST',
+            headers: { ...rpcHeaders, 'Content-Type': 'application/json' },
+            body: '{}',
+          },
+        );
+        if (!rpcRes.ok) {
+          return jsonResponse({ error: `Upstream RPC ${rpcRes.status}` }, 502);
+        }
+        const rows = await rpcRes.json();
+        const res = jsonResponse(Array.isArray(rows) ? rows : [], 200, {
+          'Cache-Control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=60',
+        });
+        ctx.waitUntil(cache.put(cacheKey, res.clone()));
+        return res;
+      } catch (err) {
+        return jsonResponse({ error: String(err) }, 502);
+      }
+    }
+
     // 3. D1 + R2 Incremental Sync endpoint (POST /d1/sync)
     if (url.pathname === '/d1/sync' && request.method === 'POST') {
       const secretHeader = request.headers.get('x-sync-secret');

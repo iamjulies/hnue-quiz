@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   AlertCircle,
@@ -85,7 +85,10 @@ export const CollectionPurchaseModal: React.FC<CollectionPurchaseModalProps> = (
     return buildVietQrUrl(order.amount_vnd, transferNote);
   }, [order, transferNote]);
 
-  // Listen for instant unlock while modal is open (Realtime + 5s poll)
+  const onUnlockedRef = useRef(onUnlocked);
+  onUnlockedRef.current = onUnlocked;
+
+  // Listen for instant unlock while modal is open (Realtime + 15s fallback poll only after buyer confirms)
   useEffect(() => {
     if (!open || !order?.id || !collection?.id || unlockedDone) return;
     let active = true;
@@ -93,7 +96,7 @@ export const CollectionPurchaseModal: React.FC<CollectionPurchaseModalProps> = (
     const markUnlocked = () => {
       if (!active) return;
       setUnlockedDone(true);
-      onUnlocked(collection.id);
+      onUnlockedRef.current(collection.id);
     };
 
     const channel = supabase
@@ -115,26 +118,28 @@ export const CollectionPurchaseModal: React.FC<CollectionPurchaseModalProps> = (
       )
       .subscribe();
 
-    const poll = window.setInterval(async () => {
-      try {
-        const { data } = await supabase
-          .from('collection_unlocks')
-          .select('collection_id')
-          .eq('collection_id', collection.id)
-          .eq('user_id', userId)
-          .maybeSingle();
-        if (data) markUnlocked();
-      } catch {
-        // ignore transient poll failure
-      }
-    }, 5000);
+    const poll = order.buyer_confirmed_at
+      ? window.setInterval(async () => {
+          try {
+            const { data } = await supabase
+              .from('collection_unlocks')
+              .select('collection_id')
+              .eq('collection_id', collection.id)
+              .eq('user_id', userId)
+              .maybeSingle();
+            if (data) markUnlocked();
+          } catch {
+            // ignore transient poll failure
+          }
+        }, 15000)
+      : null;
 
     return () => {
       active = false;
-      window.clearInterval(poll);
+      if (poll !== null) window.clearInterval(poll);
       void supabase.removeChannel(channel);
     };
-  }, [open, order?.id, collection?.id, userId, unlockedDone, onUnlocked]);
+  }, [open, order?.id, order?.buyer_confirmed_at, collection?.id, userId, unlockedDone]);
 
   if (!open || !collection || typeof document === 'undefined') return null;
 

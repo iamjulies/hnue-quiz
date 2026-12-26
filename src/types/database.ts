@@ -157,7 +157,7 @@ export interface CollectionOrder {
   amount_vnd: number;
   status: CollectionOrderStatus;
   buyer_confirmed_at: string | null;
-  activated_by: string | null;
+  activated_by?: string | null;
   activated_at: string | null;
   created_at: string;
 }
