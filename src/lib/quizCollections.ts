@@ -193,6 +193,62 @@ export async function fetchMyQuizzesForCollection(userId: string): Promise<Quiz[
   return (data as unknown as Quiz[]) ?? [];
 }
 
+export interface PaidCollectionQuizInfo {
+  id: string;
+  title: string;
+  price_vnd: number;
+  isPreview: boolean;
+  isUnlocked: boolean;
+}
+
+/**
+ * Builds a Map<quizId, PaidCollectionQuizInfo> from cached public collections + user's unlocked collection IDs.
+ * Prefers unlocked > preview > locked if a quiz appears in multiple paid collections.
+ */
+export function buildPaidCollectionInfoMap(
+  collections: QuizCollection[],
+  unlockedIds: Set<string>,
+): Map<string, PaidCollectionQuizInfo> {
+  const map = new Map<string, PaidCollectionQuizInfo>();
+
+  for (const col of collections) {
+    const priceVnd = Math.max(0, Number(col.price_vnd ?? 0));
+    if (priceVnd <= 0) continue;
+
+    const previewCount = Math.max(0, Number(col.preview_quiz_count ?? 1));
+    const isUnlocked = unlockedIds.has(col.id);
+    const items = col.items ?? [];
+
+    for (let idx = 0; idx < items.length; idx++) {
+      const quizId = items[idx]?.quiz_id;
+      if (!quizId) continue;
+
+      const isPreview = idx < previewCount;
+      const candidate: PaidCollectionQuizInfo = {
+        id: col.id,
+        title: col.title,
+        price_vnd: priceVnd,
+        isPreview,
+        isUnlocked,
+      };
+
+      const existing = map.get(quizId);
+      if (!existing) {
+        map.set(quizId, candidate);
+        continue;
+      }
+
+      const existingScore = (existing.isUnlocked ? 2 : 0) + (existing.isPreview ? 1 : 0);
+      const nextScore = (candidate.isUnlocked ? 2 : 0) + (candidate.isPreview ? 1 : 0);
+      if (nextScore > existingScore) {
+        map.set(quizId, candidate);
+      }
+    }
+  }
+
+  return map;
+}
+
 export function isCollectionQuizLocked(params: {
   collection: Pick<QuizCollection, 'price_vnd' | 'preview_quiz_count' | 'author_id'>;
   index: number;

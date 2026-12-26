@@ -1,21 +1,24 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   Atom,
   Bookmark,
   Calendar,
   Check,
+  CheckCircle2,
   Clock,
   Copy,
   Edit3,
   Flame,
   FlaskConical,
   Loader2,
+  Lock,
   Printer,
   QrCode,
   RotateCcw,
   ScanLine,
   ShieldCheck,
+  Sparkles,
   Star,
   Trash2,
   Users,
@@ -24,6 +27,7 @@ import { getCourseColor } from '../lib/courseColors';
 import { isAdminEmail } from '../lib/admin';
 import { useAuth } from '../lib/auth';
 import { formatShortSchoolName } from '../lib/courses';
+import { formatVnd } from '../lib/donations';
 import { canQuizBeHyped } from '../lib/quizHype';
 import { playPop } from '../lib/sfx';
 import type { UserQuizProgress } from '../lib/userQuizProgress';
@@ -36,6 +40,14 @@ import { QuizDifficultyBadge } from './QuizDifficultyBadge';
 
 export interface QuizCardItem extends Quiz {
   total_weight?: number;
+}
+
+export interface PaidCollectionCardInfo {
+  id: string;
+  title: string;
+  price_vnd: number;
+  isPreview: boolean;
+  isUnlocked: boolean;
 }
 
 interface QuizCardProps {
@@ -51,6 +63,8 @@ interface QuizCardProps {
   onToggleHype?: (quiz: Quiz) => void;
   togglingHype?: boolean;
   showOfficialAuthor?: boolean;
+  paidCollectionInfo?: PaidCollectionCardInfo;
+  onOpenUnlockCollection?: (collectionId: string) => void;
 }
 
 export const QuizCard: React.FC<QuizCardProps> = ({
@@ -66,7 +80,10 @@ export const QuizCard: React.FC<QuizCardProps> = ({
   onToggleHype,
   togglingHype = false,
   showOfficialAuthor = true,
+  paidCollectionInfo,
+  onOpenUnlockCollection,
 }) => {
+  const navigate = useNavigate();
   const { user } = useAuth();
   const isAdmin = isAdminEmail(user?.email);
   const isOwnQuiz = isAuthor || (Boolean(user?.id) && quiz.author_id === user?.id);
@@ -75,6 +92,14 @@ export const QuizCard: React.FC<QuizCardProps> = ({
   const shortSchool = formatShortSchoolName(quiz.course?.school);
   const isFeatured = Boolean(quiz.is_author_featured && !quiz.is_archived);
   const canHype = canQuizBeHyped(quiz);
+  const hasPaidCollection = Boolean(paidCollectionInfo && paidCollectionInfo.price_vnd > 0);
+  const isPaidLocked = Boolean(
+    hasPaidCollection &&
+      !paidCollectionInfo!.isUnlocked &&
+      !paidCollectionInfo!.isPreview &&
+      !isAdmin &&
+      !isOwnQuiz,
+  );
 
   const [copiedCode, setCopiedCode] = useState(false);
 
@@ -161,6 +186,32 @@ export const QuizCard: React.FC<QuizCardProps> = ({
               <span className="rounded-lg bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
                 Riêng tư
               </span>
+            )}
+            {hasPaidCollection && paidCollectionInfo && (
+              isPaidLocked ? (
+                <span
+                  title={`Thuộc tuyển tập trả phí: ${paidCollectionInfo.title}`}
+                  className="inline-flex items-center gap-1 rounded-lg border border-rose-300 bg-rose-50 px-2 py-0.5 text-[11px] font-extrabold text-rose-700 dark:border-rose-800/70 dark:bg-rose-950/60 dark:text-rose-300"
+                >
+                  🔒 Tuyển tập • {formatVnd(paidCollectionInfo.price_vnd)}
+                </span>
+              ) : paidCollectionInfo.isUnlocked ? (
+                <span
+                  title={`Đã mở khóa trọn bộ tuyển tập: ${paidCollectionInfo.title}`}
+                  className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/60 dark:text-emerald-300"
+                >
+                  <CheckCircle2 className="h-3 w-3 shrink-0" />
+                  Đã mở khóa
+                </span>
+              ) : paidCollectionInfo.isPreview ? (
+                <span
+                  title={`Đề xem thử miễn phí trong tuyển tập: ${paidCollectionInfo.title}`}
+                  className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-800 dark:border-amber-800/70 dark:bg-amber-950/60 dark:text-amber-300"
+                >
+                  <Sparkles className="h-3 w-3 shrink-0" />
+                  Làm thử • Trọn bộ {formatVnd(paidCollectionInfo.price_vnd)}
+                </span>
+              ) : null
             )}
           </div>
         </div>
@@ -393,20 +444,38 @@ export const QuizCard: React.FC<QuizCardProps> = ({
 
           <div className="flex flex-wrap items-center justify-end gap-1.5">
             <QuizAttemptedBadge progress={progress} />
-            <Link
-              to={`/quiz/${quiz.id}`}
-              className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-semibold whitespace-nowrap text-white hover:bg-indigo-700"
-            >
-              {hasDoneQuiz ? (
-                <>
-                  <RotateCcw className="h-3.5 w-3.5 shrink-0" /> Làm lại
-                </>
-              ) : (
-                <>
-                  <FlaskConical className="h-3.5 w-3.5 shrink-0" /> Làm bài
-                </>
-              )}
-            </Link>
+            {isPaidLocked && paidCollectionInfo ? (
+              <button
+                type="button"
+                onClick={() => {
+                  playPop();
+                  if (onOpenUnlockCollection) {
+                    onOpenUnlockCollection(paidCollectionInfo.id);
+                  } else {
+                    navigate(`/courses?tab=collections&collection=${paidCollectionInfo.id}`);
+                  }
+                }}
+                className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-gradient-to-r from-rose-600 to-amber-600 px-3 py-1.5 text-xs font-bold whitespace-nowrap text-white shadow-xs transition hover:from-rose-500 hover:to-amber-500"
+              >
+                <Lock className="h-3.5 w-3.5 shrink-0" />
+                Mở khóa ({formatVnd(paidCollectionInfo.price_vnd)})
+              </button>
+            ) : (
+              <Link
+                to={`/quiz/${quiz.id}`}
+                className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-semibold whitespace-nowrap text-white hover:bg-indigo-700"
+              >
+                {hasDoneQuiz ? (
+                  <>
+                    <RotateCcw className="h-3.5 w-3.5 shrink-0" /> Làm lại
+                  </>
+                ) : (
+                  <>
+                    <FlaskConical className="h-3.5 w-3.5 shrink-0" /> Làm bài
+                  </>
+                )}
+              </Link>
+            )}
           </div>
         </div>
       </div>

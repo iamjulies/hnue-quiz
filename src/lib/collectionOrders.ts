@@ -22,16 +22,26 @@ export function formatCollectionTransferNote(orderCode: string): string {
   return orderCode.replace(/-/g, ' ').trim();
 }
 
-export async function fetchMyUnlockedCollectionIds(
+export function getUserCollectionUnlocksCacheKey(userId?: string | null): string {
+  return userId ? `collections:unlocks:${userId}` : 'collections:unlocks:guest';
+}
+
+export async function fetchMyUnlockedCollectionIdList(
   userId?: string | null,
-): Promise<Set<string>> {
-  if (!userId) return new Set();
+): Promise<string[]> {
+  if (!userId) return [];
   const { data, error } = await supabase
     .from('collection_unlocks')
     .select('collection_id')
     .eq('user_id', userId);
-  if (error || !Array.isArray(data)) return new Set();
-  return new Set(data.map((r) => String(r.collection_id)));
+  if (error || !Array.isArray(data)) return [];
+  return data.map((r) => String(r.collection_id));
+}
+
+export async function fetchMyUnlockedCollectionIds(
+  userId?: string | null,
+): Promise<Set<string>> {
+  return new Set(await fetchMyUnlockedCollectionIdList(userId));
 }
 
 /**

@@ -904,6 +904,18 @@ export function QuizCollectionsSection({
                             onDelete={onDeleteQuiz}
                             onToggleHype={onToggleHype}
                             togglingHype={togglingHypeQuizId === fullQuiz.id}
+                            paidCollectionInfo={
+                              activePrice > 0
+                                ? {
+                                    id: activeCollection.id,
+                                    title: activeCollection.title,
+                                    price_vnd: activePrice,
+                                    isPreview: idx < activePreviewCount,
+                                    isUnlocked,
+                                  }
+                                : undefined
+                            }
+                            onOpenUnlockCollection={() => handleRequestUnlock(activeCollection)}
                           />
                         )}
                       </div>

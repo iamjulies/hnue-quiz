@@ -31,7 +31,17 @@ import { fetchFromR2Cdn, queryPublicWithFallback } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 import { usePinnedCourses } from '../lib/pinnedCourses';
 import { useTheme } from '../lib/theme';
-import { getCached, loadSWR } from '../lib/cache';
+import { getCached, invalidateCache, loadSWR } from '../lib/cache';
+import {
+  fetchMyUnlockedCollectionIdList,
+  getUserCollectionUnlocksCacheKey,
+} from '../lib/collectionOrders';
+import {
+  buildPaidCollectionInfoMap,
+  fetchPublicCollections,
+  PUBLIC_COLLECTIONS_CACHE_KEY,
+  PUBLIC_COLLECTIONS_CACHE_TTL_MS,
+} from '../lib/quizCollections';
 import { applyQuizHypeState, canQuizBeHyped, toggleQuizAuthorHype } from '../lib/quizHype';
 import {
   BOOKMARKS_CHANGED_EVENT,
@@ -61,7 +71,8 @@ import {
 } from '../lib/userQuizProgress';
 import { normalizeVietnamese } from '../lib/vietnamese';
 import { searchPublicProfiles, type PublicProfileSearchItem } from '../lib/profile';
-import type { Course, QuestionType, Quiz } from '../types/database';
+import type { Course, QuestionType, Quiz, QuizCollection } from '../types/database';
+import { CollectionPurchaseModal } from '../components/CollectionPurchaseModal';
 import { CourseCard } from '../components/CourseCard';
 import { HeroMiniQuizCard } from '../components/home/HeroMiniQuizCard';
 import { ExamTrapFlashcardsSection } from '../components/home/ExamTrapFlashcardsSection';
@@ -157,6 +168,21 @@ export const HomePage: React.FC = () => {
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState<boolean>(() => !initialCoursesCache);
   const [loadingQuizzes, setLoadingQuizzes] = useState<boolean>(() => !initialQuizzesCache);
+  const [publicCollections, setPublicCollections] = useState<QuizCollection[]>(
+    () =>
+      getCached<QuizCollection[]>(PUBLIC_COLLECTIONS_CACHE_KEY, PUBLIC_COLLECTIONS_CACHE_TTL_MS, {
+        persist: true,
+      })?.data ?? [],
+  );
+  const [unlockedCollectionIdList, setUnlockedCollectionIdList] = useState<string[]>(
+    () =>
+      (user?.id
+        ? getCached<string[]>(getUserCollectionUnlocksCacheKey(user.id), 2 * 60 * 1000, {
+            persist: true,
+          })?.data
+        : undefined) ?? [],
+  );
+  const [unlockCollectionTarget, setUnlockCollectionTarget] = useState<QuizCollection | null>(null);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -327,6 +353,24 @@ export const HomePage: React.FC = () => {
       { isActive, ttlMs: 10 * 60 * 1000, persist: true },
     );
 
+    void loadSWR<QuizCollection[]>(
+      PUBLIC_COLLECTIONS_CACHE_KEY,
+      () => fetchPublicCollections(),
+      (cols) => setPublicCollections(cols),
+      { isActive, ttlMs: PUBLIC_COLLECTIONS_CACHE_TTL_MS, persist: true },
+    );
+
+    if (user?.id) {
+      void loadSWR<string[]>(
+        getUserCollectionUnlocksCacheKey(user.id),
+        () => fetchMyUnlockedCollectionIdList(user.id),
+        (ids) => setUnlockedCollectionIdList(ids),
+        { isActive, ttlMs: 2 * 60 * 1000, persist: true },
+      );
+    } else {
+      setUnlockedCollectionIdList([]);
+    }
+
     void loadSWR<QuizCardItem[]>(
       HOME_QUIZZES_CACHE_KEY,
       async () => {
@@ -432,6 +476,26 @@ export const HomePage: React.FC = () => {
           };
   const GreetingIcon = greetingMeta.Icon;
   const welcomeName = profile?.full_name?.trim() || user?.email?.split('@')[0] || 'bạn';
+
+  const paidCollectionInfoByQuiz = useMemo(
+    () => buildPaidCollectionInfoMap(publicCollections, new Set(unlockedCollectionIdList)),
+    [publicCollections, unlockedCollectionIdList],
+  );
+
+  const handleOpenUnlockCollection = (collectionId: string) => {
+    if (!user) {
+      navigate('/login', {
+        state: { from: `/courses?tab=collections&collection=${collectionId}` },
+      });
+      return;
+    }
+    const target = publicCollections.find((c) => c.id === collectionId) ?? null;
+    if (target) {
+      setUnlockCollectionTarget(target);
+    } else {
+      navigate(`/courses?tab=collections&collection=${collectionId}`);
+    }
+  };
 
   return (
     <div
@@ -1537,12 +1601,28 @@ export const HomePage: React.FC = () => {
                 onToggleHype={handleToggleHype}
                 togglingHype={togglingHypeQuizId === quiz.id}
                 showOfficialAuthor={false}
+                paidCollectionInfo={paidCollectionInfoByQuiz.get(quiz.id)}
+                onOpenUnlockCollection={handleOpenUnlockCollection}
               />
             ))}
           </div>
         )}
       </section>
       <AppReviewsModal open={appReviewsOpen} onClose={() => setAppReviewsOpen(false)} />
+      {user?.id && (
+        <CollectionPurchaseModal
+          open={Boolean(unlockCollectionTarget)}
+          onClose={() => setUnlockCollectionTarget(null)}
+          collection={unlockCollectionTarget}
+          userId={user.id}
+          onUnlocked={(colId) => {
+            setUnlockedCollectionIdList((prev) =>
+              prev.includes(colId) ? prev : [...prev, colId],
+            );
+            invalidateCache('collections:');
+          }}
+        />
+      )}
     </div>
   );
 };
