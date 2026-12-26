@@ -664,16 +664,45 @@ async function rebuildR2QuizzesCatalog(env) {
   };
 }
 
-async function rebuildR2LeaderboardAttempts(env) {
-  if (!env.R2_CDN) return { count: 0, profilesCount: 0 };
+async function rebuildR2LeaderboardAttempts(env, options = {}) {
+  if (!env.R2_CDN) return { count: 0, profilesCount: 0, fetchedCount: 0, mode: 'skipped' };
   const supaKey = env.SUPABASE_SERVICE_ROLE_KEY || env.SUPABASE_ANON_KEY || DEFAULT_SUPABASE_ANON_KEY;
-  if (!supaKey) return { count: 0, profilesCount: 0 };
+  if (!supaKey) return { count: 0, profilesCount: 0, fetchedCount: 0, mode: 'skipped' };
 
+  const forceFull = Boolean(options.full);
   const supabaseOrigin = (env.SUPABASE_ORIGIN || DEFAULT_SUPABASE_ORIGIN).replace(/\/+$/, '');
   const headers = buildSupabaseHeaders(supaKey);
   const pageSize = 1000;
   const maxPages = 10;
-  const attempts = [];
+
+  let existingAttempts = [];
+  let sinceIso = null;
+
+  if (!forceFull) {
+    try {
+      const existingObj = await env.R2_CDN.get('catalog/leaderboard-attempts.json');
+      if (existingObj) {
+        const existingData = await existingObj.json();
+        if (
+          existingData?.generatedAt &&
+          Array.isArray(existingData?.attempts) &&
+          existingData.attempts.length > 0
+        ) {
+          const genMs = new Date(existingData.generatedAt).getTime();
+          if (Number.isFinite(genMs)) {
+            existingAttempts = existingData.attempts;
+            sinceIso = new Date(genMs - 5 * 60 * 1000).toISOString();
+          }
+        }
+      }
+    } catch {
+      existingAttempts = [];
+      sinceIso = null;
+    }
+  }
+
+  const fetchedAttempts = [];
+  const sinceFilter = sinceIso ? `&completed_at=gte.${encodeURIComponent(sinceIso)}` : '';
 
   for (let page = 0; page < maxPages; page++) {
     const from = page * pageSize;
@@ -681,7 +710,7 @@ async function rebuildR2LeaderboardAttempts(env) {
     const select = encodeURIComponent(
       'id,quiz_id,user_id,mode,score,correct_count,total_questions,duration_seconds,completed_at,quiz:quizzes!inner(id,course_id,visibility,author_id)',
     );
-    const url = `${supabaseOrigin}/rest/v1/attempts?select=${select}&quiz.visibility=eq.public&mode=in.(exam,study)&order=completed_at.desc`;
+    const url = `${supabaseOrigin}/rest/v1/attempts?select=${select}&quiz.visibility=eq.public&mode=in.(exam,study)${sinceFilter}&order=completed_at.desc`;
     const res = await fetch(url, {
       headers: {
         ...headers,
@@ -691,8 +720,24 @@ async function rebuildR2LeaderboardAttempts(env) {
     if (!res.ok) break;
     const batch = await res.json();
     if (!Array.isArray(batch) || batch.length === 0) break;
-    attempts.push(...batch);
+    fetchedAttempts.push(...batch);
     if (batch.length < pageSize) break;
+  }
+
+  let attempts = fetchedAttempts;
+  if (sinceIso) {
+    const byId = new Map();
+    for (const a of fetchedAttempts) {
+      if (a?.id) byId.set(a.id, a);
+    }
+    for (const a of existingAttempts) {
+      if (a?.id && !byId.has(a.id)) byId.set(a.id, a);
+    }
+    attempts = Array.from(byId.values()).sort((a, b) => {
+      const ta = a.completed_at ? new Date(a.completed_at).getTime() : 0;
+      const tb = b.completed_at ? new Date(b.completed_at).getTime() : 0;
+      return tb - ta;
+    });
   }
 
   const profileIds = new Set();
@@ -735,7 +780,12 @@ async function rebuildR2LeaderboardAttempts(env) {
       cacheControl: 'public, max-age=60, s-maxage=300',
     },
   });
-  return { count: attempts.length, profilesCount: Object.keys(profiles).length };
+  return {
+    count: attempts.length,
+    profilesCount: Object.keys(profiles).length,
+    fetchedCount: fetchedAttempts.length,
+    mode: sinceIso ? 'incremental' : 'full',
+  };
 }
 
 async function syncSingleQuizR2(env, quizId) {
@@ -1294,12 +1344,15 @@ export default {
           });
         }
 
+        const forceFull =
+          url.searchParams.get('full') === '1' || url.searchParams.get('full') === 'true';
+
         const [coursesCount, quizzesResult, notesCount, collectionsCount, lbResult] = await Promise.all([
           rebuildR2CoursesCatalog(env),
           rebuildR2QuizzesCatalog(env),
           rebuildR2StudyNotesCatalog(env),
           rebuildR2CollectionsCatalog(env),
-          rebuildR2LeaderboardAttempts(env),
+          rebuildR2LeaderboardAttempts(env, { full: forceFull }),
         ]);
 
         return jsonResponse({
@@ -1314,6 +1367,8 @@ export default {
           collectionsCount,
           leaderboardAttemptsCount: lbResult.count,
           leaderboardProfilesCount: lbResult.profilesCount,
+          leaderboardSyncMode: lbResult.mode,
+          leaderboardFetchedCount: lbResult.fetchedCount,
         });
       } catch (err) {
         return jsonResponse({ error: String(err) }, 500);
