@@ -26,6 +26,15 @@ const TAG_STYLE: Record<ChangelogTag, string> = {
 
 const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
+    date: '27/12/2026',
+    entries: [
+      {
+        tag: 'Nâng cấp',
+        text: 'Tách Kho Học Liệu thành 4 tab (Đề thi, Tuyển tập, Học phần, Lý thuyết) và đồng bộ URL Query (?tab=...) cho cả Học phần lẫn Hồ sơ cá nhân (stats, drafts, saved, my-quizzes, history, wrong-bank).',
+      },
+    ],
+  },
+  {
     date: '26/12/2026',
     entries: [
       {

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -160,9 +160,31 @@ interface DashboardCachePayload {
   followingCount: number;
 }
 
+type DashboardTab = 'stats' | 'drafts' | 'history' | 'mistakes' | 'saved' | 'my-quizzes';
+
+const DASHBOARD_TAB_FROM_PARAM: Record<string, DashboardTab> = {
+  stats: 'stats',
+  drafts: 'drafts',
+  saved: 'saved',
+  'my-quizzes': 'my-quizzes',
+  history: 'history',
+  'wrong-bank': 'mistakes',
+  mistakes: 'mistakes',
+};
+
+const DASHBOARD_TAB_TO_PARAM: Record<DashboardTab, string> = {
+  stats: 'stats',
+  drafts: 'drafts',
+  saved: 'saved',
+  'my-quizzes': 'my-quizzes',
+  history: 'history',
+  mistakes: 'wrong-bank',
+};
+
 export const DashboardPage: React.FC = () => {
   const { user, profile, refreshProfile } = useAuth();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const rewards = useLeaderboardRewards(Boolean(user));
   const myRankReward = user ? rewards?.rewardsByUser[user.id] ?? null : null;
   const dashboardCacheKey = user ? `dashboard:${user.id}` : null;
@@ -172,9 +194,21 @@ export const DashboardPage: React.FC = () => {
       })
     : null;
 
-  const [tab, setTab] = useState<
-    'stats' | 'drafts' | 'history' | 'mistakes' | 'saved' | 'my-quizzes'
-  >('stats');
+  const tab: DashboardTab =
+    DASHBOARD_TAB_FROM_PARAM[searchParams.get('tab') || ''] ?? 'stats';
+  const setTab = (nextOrUpdater: React.SetStateAction<DashboardTab>) => {
+    const nextTab = typeof nextOrUpdater === 'function' ? nextOrUpdater(tab) : nextOrUpdater;
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      const paramVal = DASHBOARD_TAB_TO_PARAM[nextTab];
+      if (paramVal === 'stats') {
+        next.delete('tab');
+      } else {
+        next.set('tab', paramVal);
+      }
+      return next;
+    });
+  };
   const [savedSubTab, setSavedSubTab] = useState<'quizzes' | 'questions'>('quizzes');
   const [bookmarkedQuestions, setBookmarkedQuestions] = useState<BookmarkedQuestionItem[]>([]);
   const [drafts, setDrafts] = useState<QuizDraftSummary[]>([]);

@@ -10,6 +10,8 @@ import {
   Dices,
   FileText,
   Filter,
+  FolderKanban,
+  Layers,
   Loader2,
   Pin,
   Plus,
@@ -119,15 +121,18 @@ export const CoursesPage: React.FC = () => {
   const [materialCounts, setMaterialCounts] = useState<CourseMaterialCountsMap>(
     () => initialCountsCache?.data ?? {},
   );
-  const [showCourseDirectory, setShowCourseDirectory] = useState(false);
   const { pinnedIds, isPinned, togglePin } = usePinnedCourses(user?.id);
-  const activeContentTab: 'quizzes' | 'notes' =
-    searchParams.get('tab') === 'notes' ? 'notes' : 'quizzes';
-  const setActiveContentTab = (nextTab: 'quizzes' | 'notes') => {
+  type CoursesTab = 'quizzes' | 'collections' | 'courses' | 'notes';
+  const rawTabParam = searchParams.get('tab');
+  const activeContentTab: CoursesTab =
+    rawTabParam === 'collections' || rawTabParam === 'courses' || rawTabParam === 'notes'
+      ? rawTabParam
+      : 'quizzes';
+  const setActiveContentTab = (nextTab: CoursesTab) => {
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
-      if (nextTab === 'notes') next.set('tab', 'notes');
-      else next.delete('tab');
+      if (nextTab === 'quizzes') next.delete('tab');
+      else next.set('tab', nextTab);
       return next;
     });
   };
@@ -930,8 +935,62 @@ export const CoursesPage: React.FC = () => {
 
       {!user && <GuestNoticeBanner />}
 
-      {/* Học phần đã ghim của tôi */}
-      {pinnedCourses.length > 0 && (
+      {/* 4-Tab Switcher: Đề thi -> Tuyển tập -> Học phần -> Lý thuyết */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3 dark:border-slate-800">
+        <div className="inline-flex max-w-full flex-wrap gap-1 rounded-2xl border border-slate-200 bg-white p-1 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
+          <button
+            type="button"
+            onClick={() => setActiveContentTab('quizzes')}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold transition sm:text-sm ${
+              activeContentTab === 'quizzes'
+                ? 'bg-indigo-600 text-white shadow-xs'
+                : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+            }`}
+          >
+            <BookOpen className="h-4 w-4" />
+            Đề thi ({filteredQuizzes.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveContentTab('collections')}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold transition sm:text-sm ${
+              activeContentTab === 'collections'
+                ? 'bg-violet-600 text-white shadow-xs'
+                : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+            }`}
+          >
+            <FolderKanban className="h-4 w-4" />
+            Tuyển tập
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveContentTab('courses')}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold transition sm:text-sm ${
+              activeContentTab === 'courses'
+                ? 'bg-amber-600 text-white shadow-xs'
+                : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+            }`}
+          >
+            <Layers className="h-4 w-4" />
+            Học phần ({filteredCourseCards.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveContentTab('notes')}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold transition sm:text-sm ${
+              activeContentTab === 'notes'
+                ? 'bg-emerald-600 text-white shadow-xs'
+                : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+            }`}
+          >
+            <FileText className="h-4 w-4" />
+            Lý thuyết ({tabNotesCount})
+          </button>
+        </div>
+      </div>
+
+      {/* Pinned courses strip (in Học phần tab, or compact bar when browsing quizzes) */}
+      {activeContentTab === 'courses' && pinnedCourses.length > 0 && (
         <section className="rounded-2xl border border-amber-200/80 bg-amber-50/50 p-3.5 dark:border-amber-900/50 dark:bg-amber-950/20">
           <div className="mb-2.5 flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-xs font-extrabold tracking-wide text-amber-800 uppercase dark:text-amber-300">
@@ -965,11 +1024,7 @@ export const CoursesPage: React.FC = () => {
                   }`}
                 >
                   <Link
-                    to={
-                      activeContentTab === 'notes'
-                        ? `/courses/${c.id}?tab=notes`
-                        : `/courses/${c.id}`
-                    }
+                    to={`/courses/${c.id}`}
                     className="inline-flex items-center gap-1.5 font-bold"
                   >
                     <span className="font-extrabold">{c.code}</span>
@@ -1089,7 +1144,10 @@ export const CoursesPage: React.FC = () => {
         </form>
       )}
 
-      {/* School Scope Filter */}
+      {/* School Scope & Category Pills (for Đề thi & Học phần tabs) */}
+      {(activeContentTab === 'quizzes' || activeContentTab === 'courses') && (
+        <>
+          {/* School Scope Filter */}
       <div className="flex flex-wrap items-center gap-2">
         <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-500 dark:text-slate-400">
           <Building2 className="h-3.5 w-3.5" /> Phạm vi trường:
@@ -1159,8 +1217,14 @@ export const CoursesPage: React.FC = () => {
               type="text"
               value={query}
               onChange={(e) => {
-                setQuery(e.target.value);
-                setSearchParams(e.target.value ? { q: e.target.value } : {});
+                const val = e.target.value;
+                setQuery(val);
+                setSearchParams((prev) => {
+                  const next = new URLSearchParams(prev);
+                  if (val) next.set('q', val);
+                  else next.delete('q');
+                  return next;
+                });
               }}
               placeholder="Tìm theo tên đề, mã đề (CHEM01), học phần..."
               className="w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50 py-2 pr-3 pl-9 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
@@ -1533,36 +1597,8 @@ export const CoursesPage: React.FC = () => {
           </div>
         )}
       </div>
-
-      {/* 2-Tab Switcher: Bộ đề thi & Tóm tắt Lý thuyết */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3 dark:border-slate-800">
-        <div className="inline-flex rounded-2xl border border-slate-200 bg-white p-1 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
-          <button
-            type="button"
-            onClick={() => setActiveContentTab('quizzes')}
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-extrabold transition sm:text-sm ${
-              activeContentTab === 'quizzes'
-                ? 'bg-indigo-600 text-white shadow-xs'
-                : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
-            }`}
-          >
-            <BookOpen className="h-4 w-4" />
-            Bộ đề thi ({filteredQuizzes.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveContentTab('notes')}
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-extrabold transition sm:text-sm ${
-              activeContentTab === 'notes'
-                ? 'bg-emerald-600 text-white shadow-xs'
-                : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
-            }`}
-          >
-            <FileText className="h-4 w-4" />
-            Tóm tắt Lý thuyết ({tabNotesCount})
-          </button>
-        </div>
-      </div>
+        </>
+      )}
 
       {activeContentTab === 'notes' ? (
         <Suspense
@@ -1578,145 +1614,38 @@ export const CoursesPage: React.FC = () => {
             externalSearchQuery={query}
           />
         </Suspense>
-      ) : (
-        <>
-          {/* Tuyển tập / Thư mục bộ đề */}
-          <QuizCollectionsSection
-        courses={allCourses}
-        selectedCourseId={selectedCourseId !== 'all' ? selectedCourseId : null}
-        bestScoreByQuiz={Object.fromEntries(
-          Object.entries(progressByQuiz).map(([k, v]) => [k, v.bestScore]),
-        )}
-        quizzesById={Object.fromEntries(quizzes.map((q) => [q.id, q]))}
-        progressByQuiz={progressByQuiz}
-        bookmarkedIds={bookmarkedIds}
-        onToggleBookmark={handleToggleBookmark}
-        copiedId={copiedId}
-        onCopyShareLink={handleCopyShareLink}
-        onOpenQr={setQrQuiz}
-        onDeleteQuiz={handleDeleteQuiz}
-        onToggleHype={handleToggleHype}
-        togglingHypeQuizId={togglingHypeQuizId}
-      />
-
-      {/* Slim count + Random Quiz Picker bar */}
-      {!loading && filteredQuizzes.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200/80 bg-white/80 px-4 py-2.5 dark:border-slate-800 dark:bg-slate-900/70">
-          <div className="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
-            <span>
-              Đang hiện <strong className="text-slate-900 dark:text-white">{filteredQuizzes.length}</strong> bộ đề
-            </span>
-            {randomPickedTitle && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
-                Đang mở: {randomPickedTitle}
-              </span>
-            )}
-          </div>
-          <button
-            type="button"
-            disabled={isRollingRandom}
-            onClick={() => {
-              if (filteredQuizzes.length === 0 || isRollingRandom) return;
-              const unattempted = user
-                ? filteredQuizzes.filter((q) => !progressByQuiz[q.id])
-                : [];
-              const pool = unattempted.length > 0 ? unattempted : filteredQuizzes;
-              const picked = pool[Math.floor(Math.random() * pool.length)];
-              if (!picked) return;
-              setIsRollingRandom(true);
-              setRandomPickedTitle(picked.title);
-              window.setTimeout(() => {
-                setIsRollingRandom(false);
-                navigate(`/quiz/${picked.id}`);
-              }, 350);
-            }}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-sm transition hover:from-indigo-500 hover:to-violet-500 disabled:opacity-70"
-          >
-            <Dices className={`h-4 w-4 ${isRollingRandom ? 'animate-spin' : ''}`} />
-            {isRollingRandom ? 'Đang chọn đề...' : 'Chọn đề ngẫu nhiên'}
-          </button>
-        </div>
-      )}
-
-      {/* Quiz Grid */}
-      {loading ? (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          {[1, 2, 3, 4].map((n) => (
-            <QuizCardSkeleton key={n} />
-          ))}
-        </div>
-      ) : filteredQuizzes.length === 0 ? (
-        <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-12 text-center dark:border-slate-700 dark:bg-slate-900">
-          <BookOpen className="mx-auto mb-3 h-10 w-10 text-slate-400" />
-          <h3 className="text-base font-bold text-slate-800 dark:text-slate-200">
-            Chưa có bộ đề phù hợp
-          </h3>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Hãy thử bộ lọc khác hoặc dùng AI tạo bộ đề đầu tiên cho học phần này!
-          </p>
-          <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-            {!showArchived && archivedCount > 0 && (
-              <button
-                type="button"
-                onClick={() => setShowArchived(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-800 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-300"
-              >
-                <Archive className="h-4 w-4" /> Xem {archivedCount} đề form cũ / lưu trữ
-              </button>
-            )}
-            <Link
-              to="/create"
-              className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
-            >
-              <Plus className="h-4 w-4" /> Tạo đề ngay
-            </Link>
-          </div>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          {filteredQuizzes.map((quiz) => (
-            <QuizCard
-              key={quiz.id}
-              quiz={quiz}
-              progress={progressByQuiz[quiz.id]}
-              isBookmarked={bookmarkedIds.has(quiz.id)}
-              onToggleBookmark={handleToggleBookmark}
-              isAuthor={Boolean(user?.id && quiz.author_id === user.id)}
-              isCopied={copiedId === quiz.id}
-              onCopyShareLink={handleCopyShareLink}
-              onOpenQr={setQrQuiz}
-              onDelete={handleDeleteQuiz}
-              onToggleHype={handleToggleHype}
-              togglingHype={togglingHypeQuizId === quiz.id}
-            />
-          ))}
-        </div>
-      )}
-        </>
-      )}
-
-      {/* Collapsible Course Directory below the quiz grid */}
-      {selectedCourseId === 'all' && filteredCourseCards.length > 0 && (
-        <section className="pt-2">
-          <button
-            type="button"
-            onClick={() => setShowCourseDirectory((v) => !v)}
-            aria-expanded={showCourseDirectory}
-            className="flex w-full items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-left transition hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:hover:bg-slate-800/70"
-          >
-            <span className="inline-flex items-center gap-2 text-xs font-extrabold tracking-wide text-slate-700 uppercase sm:text-sm dark:text-slate-200">
-              <BookOpen className="h-4 w-4 text-indigo-500" />
-              Duyệt theo học phần ({filteredCourseCards.length})
-            </span>
-            <ChevronDown
-              className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${
-                showCourseDirectory ? 'rotate-180' : ''
-              }`}
-            />
-          </button>
-
-          {showCourseDirectory && (
-            <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      ) : activeContentTab === 'collections' ? (
+        <QuizCollectionsSection
+          courses={allCourses}
+          selectedCourseId={selectedCourseId !== 'all' ? selectedCourseId : null}
+          bestScoreByQuiz={Object.fromEntries(
+            Object.entries(progressByQuiz).map(([k, v]) => [k, v.bestScore]),
+          )}
+          quizzesById={Object.fromEntries(quizzes.map((q) => [q.id, q]))}
+          progressByQuiz={progressByQuiz}
+          bookmarkedIds={bookmarkedIds}
+          onToggleBookmark={handleToggleBookmark}
+          copiedId={copiedId}
+          onCopyShareLink={handleCopyShareLink}
+          onOpenQr={setQrQuiz}
+          onDeleteQuiz={handleDeleteQuiz}
+          onToggleHype={handleToggleHype}
+          togglingHypeQuizId={togglingHypeQuizId}
+        />
+      ) : activeContentTab === 'courses' ? (
+        <section className="space-y-4">
+          {filteredCourseCards.length === 0 ? (
+            <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-12 text-center dark:border-slate-700 dark:bg-slate-900">
+              <Layers className="mx-auto mb-3 h-10 w-10 text-slate-400" />
+              <h3 className="text-base font-bold text-slate-800 dark:text-slate-200">
+                Không tìm thấy học phần phù hợp
+              </h3>
+              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                Thử đổi nhóm môn hoặc từ khóa tìm kiếm khác nhé.
+              </p>
+            </div>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {filteredCourseCards.map((course) => (
                 <CourseCard
                   key={course.id}
@@ -1739,6 +1668,104 @@ export const CoursesPage: React.FC = () => {
             </div>
           )}
         </section>
+      ) : (
+        <>
+          {/* Slim count + Random Quiz Picker bar */}
+          {!loading && filteredQuizzes.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200/80 bg-white/80 px-4 py-2.5 dark:border-slate-800 dark:bg-slate-900/70">
+              <div className="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
+                <span>
+                  Đang hiện{' '}
+                  <strong className="text-slate-900 dark:text-white">{filteredQuizzes.length}</strong>{' '}
+                  bộ đề
+                </span>
+                {randomPickedTitle && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                    Đang mở: {randomPickedTitle}
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                disabled={isRollingRandom}
+                onClick={() => {
+                  if (filteredQuizzes.length === 0 || isRollingRandom) return;
+                  const unattempted = user
+                    ? filteredQuizzes.filter((q) => !progressByQuiz[q.id])
+                    : [];
+                  const pool = unattempted.length > 0 ? unattempted : filteredQuizzes;
+                  const picked = pool[Math.floor(Math.random() * pool.length)];
+                  if (!picked) return;
+                  setIsRollingRandom(true);
+                  setRandomPickedTitle(picked.title);
+                  window.setTimeout(() => {
+                    setIsRollingRandom(false);
+                    navigate(`/quiz/${picked.id}`);
+                  }, 350);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-sm transition hover:from-indigo-500 hover:to-violet-500 disabled:opacity-70"
+              >
+                <Dices className={`h-4 w-4 ${isRollingRandom ? 'animate-spin' : ''}`} />
+                {isRollingRandom ? 'Đang chọn đề...' : 'Chọn đề ngẫu nhiên'}
+              </button>
+            </div>
+          )}
+
+          {/* Quiz Grid */}
+          {loading ? (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              {[1, 2, 3, 4].map((n) => (
+                <QuizCardSkeleton key={n} />
+              ))}
+            </div>
+          ) : filteredQuizzes.length === 0 ? (
+            <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-12 text-center dark:border-slate-700 dark:bg-slate-900">
+              <BookOpen className="mx-auto mb-3 h-10 w-10 text-slate-400" />
+              <h3 className="text-base font-bold text-slate-800 dark:text-slate-200">
+                Chưa có bộ đề phù hợp
+              </h3>
+              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                Hãy thử bộ lọc khác hoặc dùng AI tạo bộ đề đầu tiên cho học phần này!
+              </p>
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                {!showArchived && archivedCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowArchived(true)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-800 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-300"
+                  >
+                    <Archive className="h-4 w-4" /> Xem {archivedCount} đề form cũ / lưu trữ
+                  </button>
+                )}
+                <Link
+                  to="/create"
+                  className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
+                >
+                  <Plus className="h-4 w-4" /> Tạo đề ngay
+                </Link>
+              </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              {filteredQuizzes.map((quiz) => (
+                <QuizCard
+                  key={quiz.id}
+                  quiz={quiz}
+                  progress={progressByQuiz[quiz.id]}
+                  isBookmarked={bookmarkedIds.has(quiz.id)}
+                  onToggleBookmark={handleToggleBookmark}
+                  isAuthor={Boolean(user?.id && quiz.author_id === user.id)}
+                  isCopied={copiedId === quiz.id}
+                  onCopyShareLink={handleCopyShareLink}
+                  onOpenQr={setQrQuiz}
+                  onDelete={handleDeleteQuiz}
+                  onToggleHype={handleToggleHype}
+                  togglingHype={togglingHypeQuizId === quiz.id}
+                />
+              ))}
+            </div>
+          )}
+        </>
       )}
       <QuizQrModal open={Boolean(qrQuiz)} onClose={() => setQrQuiz(null)} quiz={qrQuiz} />
 

@@ -424,7 +424,7 @@ function AppShell() {
                 <Route path="/homepage" element={<HomePage />} />
                 <Route path="/courses" element={<CoursesPage />} />
                 <Route path="/courses/:courseId" element={<CoursesPage />} />
-                <Route path="/notes" element={<NotesPage />} />
+                <Route path="/notes" element={<Navigate to="/courses?tab=notes" replace />} />
                 <Route path="/notes/:noteId" element={<NotesPage />} />
                 <Route path="/create" element={<CreateQuizPage />} />
                 <Route path="/edit/:quizId" element={<CreateQuizPage />} />

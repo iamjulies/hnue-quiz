@@ -1143,7 +1143,7 @@ export const HomePage: React.FC = () => {
             )}
 
             <Link
-              to="/dashboard"
+              to="/user/profile?tab=wrong-bank"
               className="group relative flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 transition hover:-translate-y-0.5 hover:border-rose-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
             >
               {isLoveTheme && (
@@ -1176,7 +1176,7 @@ export const HomePage: React.FC = () => {
             </Link>
 
             <Link
-              to="/courses"
+              to="/user/profile?tab=saved"
               className="group relative flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 transition hover:-translate-y-0.5 hover:border-amber-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
             >
               {isLoveTheme && (
@@ -1336,7 +1336,7 @@ export const HomePage: React.FC = () => {
                 Học phần đã ghim của tôi ({pinnedCourses.length})
               </h2>
               <Link
-                to="/courses"
+                to="/courses?tab=courses"
                 className="text-xs font-bold text-indigo-600 hover:underline dark:text-indigo-400"
               >
                 Quản lý ghim →
