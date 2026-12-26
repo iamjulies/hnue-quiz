@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -19,13 +19,21 @@ import {
   Plus,
   RotateCcw,
   Search,
+  SlidersHorizontal,
+  Trash2,
   Users,
   X,
 } from 'lucide-react';
 import { getCourseColor } from '../../lib/courseColors';
-import { formatShortSchoolName } from '../../lib/courses';
+import {
+  COURSES_CACHE_KEY,
+  fetchAllCourses,
+  filterVisibleCourses,
+  formatShortSchoolName,
+} from '../../lib/courses';
+import { loadSWR } from '../../lib/cache';
 import type { UserQuizProgress } from '../../lib/userQuizProgress';
-import type { Quiz, Visibility } from '../../types/database';
+import type { Course, Difficulty, Quiz, QuizPurpose, Visibility } from '../../types/database';
 import { CourseArtwork } from '../CourseArtwork';
 import { MathChemRenderer } from '../MathChemRenderer';
 import { QuizDifficultyBadge } from '../QuizDifficultyBadge';
@@ -46,6 +54,11 @@ interface DashboardMyQuizzesTabProps {
   onChangeQuizVisibility?: (quiz: Quiz, visibility: Visibility) => void;
   visibilityNotice?: { quizId: string; message: string; isError?: boolean } | null;
   onDismissVisibilityNotice?: () => void;
+  onBulkUpdateQuizzes?: (
+    quizIds: string[],
+    patch: Partial<Quiz> & { course?: Quiz['course'] },
+  ) => Promise<void>;
+  onBulkDeleteQuizzes?: (quizIds: string[]) => Promise<void>;
 }
 
 type StatusFilter =
@@ -80,6 +93,8 @@ export const DashboardMyQuizzesTab: React.FC<DashboardMyQuizzesTabProps> = ({
   onChangeQuizVisibility,
   visibilityNotice = null,
   onDismissVisibilityNotice,
+  onBulkUpdateQuizzes,
+  onBulkDeleteQuizzes,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [courseFilter, setCourseFilter] = useState<string>('all');
@@ -88,6 +103,34 @@ export const DashboardMyQuizzesTab: React.FC<DashboardMyQuizzesTabProps> = ({
   const [viewMode, setViewMode] = useState<ViewMode>(loadInitialViewMode);
   const [copiedQuizId, setCopiedQuizId] = useState<string | null>(null);
   const [statsQuiz, setStatsQuiz] = useState<Quiz | null>(null);
+
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkFeedback, setBulkFeedback] = useState<string | null>(null);
+  const [bulkMinutes, setBulkMinutes] = useState('');
+  const [bulkCommonOpen, setBulkCommonOpen] = useState(false);
+  const [allCoursesList, setAllCoursesList] = useState<Course[]>([]);
+  const [bulkCourseId, setBulkCourseId] = useState<string>('__keep__');
+  const [bulkDifficulty, setBulkDifficulty] = useState<'__keep__' | Difficulty>('__keep__');
+  const [bulkPurpose, setBulkPurpose] = useState<'__keep__' | QuizPurpose>('__keep__');
+  const [bulkShuffleQ, setBulkShuffleQ] = useState<'__keep__' | 'on' | 'off'>('__keep__');
+  const [bulkShuffleO, setBulkShuffleO] = useState<'__keep__' | 'on' | 'off'>('__keep__');
+
+  useEffect(() => {
+    if (!bulkCommonOpen || allCoursesList.length > 0) return;
+    let active = true;
+    void loadSWR<Course[]>(
+      COURSES_CACHE_KEY,
+      fetchAllCourses,
+      (list) => {
+        if (active) setAllCoursesList(filterVisibleCourses(list));
+      },
+      { isActive: () => active, ttlMs: 30 * 60 * 1000, persist: true },
+    );
+    return () => {
+      active = false;
+    };
+  }, [allCoursesList.length, bulkCommonOpen]);
 
   const handleChangeViewMode = (mode: ViewMode) => {
     setViewMode(mode);
@@ -203,6 +246,112 @@ export const DashboardMyQuizzesTab: React.FC<DashboardMyQuizzesTabProps> = ({
   }, [myQuizzes, searchQuery, courseFilter, statusFilter, sortBy]);
 
   const hasActiveFilters = Boolean(searchQuery.trim() || courseFilter !== 'all' || statusFilter !== 'all');
+
+  const selectedArray = useMemo(() => Array.from(selectedIds), [selectedIds]);
+  const allFilteredSelected =
+    filteredQuizzes.length > 0 && filteredQuizzes.every((q) => selectedIds.has(q.id));
+
+  const toggleSelectId = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAllFiltered = () => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (allFilteredSelected) {
+        for (const q of filteredQuizzes) next.delete(q.id);
+      } else {
+        for (const q of filteredQuizzes) next.add(q.id);
+      }
+      return next;
+    });
+  };
+
+  const clearSelection = () => {
+    setSelectedIds(new Set());
+    setBulkCommonOpen(false);
+  };
+
+  const runBulkPatch = async (
+    patch: Partial<Quiz> & { course?: Quiz['course'] },
+    successLabel: string,
+  ) => {
+    if (!onBulkUpdateQuizzes || selectedArray.length === 0 || bulkBusy) return;
+    setBulkBusy(true);
+    setBulkFeedback(null);
+    try {
+      await onBulkUpdateQuizzes(selectedArray, patch);
+      setBulkFeedback(`Đã cập nhật ${successLabel} cho ${selectedArray.length} bộ đề.`);
+    } catch {
+      setBulkFeedback('Không thể cập nhật hàng loạt lúc này. Vui lòng thử lại.');
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  const handleApplyBulkMinutes = async () => {
+    const mins = Math.round(Number(bulkMinutes));
+    if (!Number.isFinite(mins) || mins < 1 || mins > 300) {
+      setBulkFeedback('Vui lòng nhập số phút hợp lệ (1–300).');
+      return;
+    }
+    await runBulkPatch({ time_limit_minutes: mins }, `thời gian ${mins} phút`);
+    setBulkMinutes('');
+  };
+
+  const handleApplyBulkCommon = async () => {
+    const patch: Partial<Quiz> & { course?: Quiz['course'] } = {};
+    if (bulkCourseId !== '__keep__') {
+      patch.course_id = bulkCourseId;
+      const found = allCoursesList.find((c) => c.id === bulkCourseId);
+      if (found) patch.course = found;
+    }
+    if (bulkDifficulty !== '__keep__') patch.difficulty = bulkDifficulty;
+    if (bulkPurpose !== '__keep__') patch.purpose = bulkPurpose;
+    if (bulkShuffleQ !== '__keep__') patch.shuffle_questions = bulkShuffleQ === 'on';
+    if (bulkShuffleO !== '__keep__') patch.shuffle_options = bulkShuffleO === 'on';
+
+    if (Object.keys(patch).length === 0) {
+      setBulkFeedback('Bạn chưa chọn thuộc tính nào để thay đổi.');
+      return;
+    }
+    await runBulkPatch(patch, 'thuộc tính chung');
+    setBulkCommonOpen(false);
+    setBulkCourseId('__keep__');
+    setBulkDifficulty('__keep__');
+    setBulkPurpose('__keep__');
+    setBulkShuffleQ('__keep__');
+    setBulkShuffleO('__keep__');
+  };
+
+  const handleBulkDelete = async () => {
+    if (!onBulkDeleteQuizzes || selectedArray.length === 0 || bulkBusy) return;
+    if (
+      !window.confirm(
+        `Bạn chắc chắn muốn XÓA VĨNH VIỄN ${selectedArray.length} bộ đề đã chọn? Mọi câu hỏi và lịch sử làm bài của các đề này sẽ bị xóa.`,
+      )
+    ) {
+      return;
+    }
+    setBulkBusy(true);
+    setBulkFeedback(null);
+    try {
+      const count = selectedArray.length;
+      await onBulkDeleteQuizzes(selectedArray);
+      setSelectedIds(new Set());
+      setBulkCommonOpen(false);
+      setBulkFeedback(`Đã xóa thành công ${count} bộ đề.`);
+    } catch {
+      setBulkFeedback('Không thể xóa hàng loạt lúc này. Vui lòng thử lại.');
+    } finally {
+      setBulkBusy(false);
+    }
+  };
 
   const clearFilters = () => {
     setSearchQuery('');
@@ -454,17 +603,267 @@ export const DashboardMyQuizzesTab: React.FC<DashboardMyQuizzesTabProps> = ({
           <span>
             Đang hiển thị <strong className="text-slate-800 dark:text-slate-200">{filteredQuizzes.length}</strong> / {myQuizzes.length} bộ đề
           </span>
-          {hasActiveFilters && (
-            <button
-              type="button"
-              onClick={clearFilters}
-              className="font-bold text-indigo-600 hover:underline dark:text-indigo-400 love:text-pink-600"
-            >
-              Xóa bộ lọc
-            </button>
-          )}
+          <div className="flex flex-wrap items-center gap-3">
+            {filteredQuizzes.length > 0 && (
+              <button
+                type="button"
+                onClick={toggleSelectAllFiltered}
+                className="font-bold text-indigo-600 hover:underline dark:text-indigo-400 love:text-pink-600"
+              >
+                {allFilteredSelected
+                  ? `Bỏ chọn (${filteredQuizzes.length})`
+                  : `Chọn tất cả đang lọc (${filteredQuizzes.length})`}
+              </button>
+            )}
+            {selectedIds.size > 0 && (
+              <button
+                type="button"
+                onClick={clearSelection}
+                className="font-bold text-slate-500 hover:underline dark:text-slate-300"
+              >
+                Bỏ chọn tất cả
+              </button>
+            )}
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="font-bold text-indigo-600 hover:underline dark:text-indigo-400 love:text-pink-600"
+              >
+                Xóa bộ lọc
+              </button>
+            )}
+          </div>
         </div>
       </div>
+
+      {/* Bulk Action Toolbar */}
+      {(selectedIds.size > 0 || bulkFeedback) && (
+        <div className="space-y-3 rounded-2xl border border-indigo-200 bg-indigo-50/75 p-3.5 shadow-xs dark:border-indigo-800/70 dark:bg-indigo-950/35 love:border-pink-200 love:bg-pink-50/70">
+          {selectedIds.size > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-extrabold text-white love:bg-pink-500">
+                  Đã chọn {selectedIds.size} bộ đề
+                </span>
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  onClick={clearSelection}
+                  className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                >
+                  Bỏ chọn
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  onClick={() => void runBulkPatch({ visibility: 'public' }, 'Công khai')}
+                  className="rounded-xl border border-emerald-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-emerald-700 hover:bg-emerald-50 disabled:opacity-50 dark:border-emerald-800 dark:bg-slate-900 dark:text-emerald-300"
+                >
+                  Công khai
+                </button>
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  onClick={() => void runBulkPatch({ visibility: 'unlisted' }, 'Qua link')}
+                  className="rounded-xl border border-sky-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-sky-700 hover:bg-sky-50 disabled:opacity-50 dark:border-sky-800 dark:bg-slate-900 dark:text-sky-300"
+                >
+                  Qua link
+                </button>
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  onClick={() => void runBulkPatch({ visibility: 'private' }, 'Riêng tư')}
+                  className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                >
+                  Riêng tư
+                </button>
+
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  onClick={() => void runBulkPatch({ is_archived: true }, 'Lưu trữ (Form cũ)')}
+                  className="rounded-xl border border-amber-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-amber-800 hover:bg-amber-50 disabled:opacity-50 dark:border-amber-800 dark:bg-slate-900 dark:text-amber-300"
+                >
+                  Bật lưu trữ
+                </button>
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  onClick={() => void runBulkPatch({ is_archived: false }, 'Bỏ lưu trữ')}
+                  className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                >
+                  Bỏ lưu trữ
+                </button>
+
+                <div className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-900">
+                  <input
+                    type="number"
+                    min={1}
+                    max={300}
+                    value={bulkMinutes}
+                    onChange={(e) => setBulkMinutes(e.target.value)}
+                    placeholder="Phút"
+                    className="w-14 bg-transparent px-2 py-1 text-[11px] font-semibold text-slate-900 outline-none dark:text-white"
+                  />
+                  <button
+                    type="button"
+                    disabled={bulkBusy || !bulkMinutes}
+                    onClick={() => void handleApplyBulkMinutes()}
+                    className="rounded-lg bg-indigo-600 px-2 py-1 text-[11px] font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
+                  >
+                    Áp dụng
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  onClick={() => setBulkCommonOpen((v) => !v)}
+                  className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-[11px] font-bold transition ${
+                    bulkCommonOpen
+                      ? 'border-indigo-500 bg-indigo-600 text-white'
+                      : 'border-indigo-200 bg-white text-indigo-700 hover:bg-indigo-50 dark:border-indigo-800 dark:bg-slate-900 dark:text-indigo-300'
+                  }`}
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                  Sửa chung...
+                </button>
+
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  onClick={() => void handleBulkDelete()}
+                  className="inline-flex items-center gap-1 rounded-xl border border-rose-300 bg-rose-50 px-2.5 py-1.5 text-[11px] font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-50 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-300"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Xóa ({selectedIds.size})
+                </button>
+              </div>
+            </div>
+          )}
+
+          {bulkCommonOpen && selectedIds.size > 0 && (
+            <div className="grid gap-2.5 rounded-2xl border border-indigo-200/80 bg-white p-3.5 sm:grid-cols-2 lg:grid-cols-5 dark:border-slate-700 dark:bg-slate-900">
+              <div>
+                <label className="mb-1 block text-[10px] font-bold text-slate-500 uppercase">
+                  Chuyển học phần
+                </label>
+                <CustomSelect<string>
+                  value={bulkCourseId}
+                  onChange={setBulkCourseId}
+                  searchable
+                  searchPlaceholder="Tìm mã/tên môn..."
+                  size="sm"
+                  options={[
+                    { value: '__keep__', label: 'Giữ nguyên' },
+                    ...allCoursesList.map((c) => ({
+                      value: c.id,
+                      label: `${c.code} — ${c.name}`,
+                    })),
+                  ]}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[10px] font-bold text-slate-500 uppercase">
+                  Độ khó
+                </label>
+                <CustomSelect<'__keep__' | Difficulty>
+                  value={bulkDifficulty}
+                  onChange={setBulkDifficulty}
+                  size="sm"
+                  options={[
+                    { value: '__keep__', label: 'Giữ nguyên' },
+                    { value: 'easy', label: 'Cơ bản' },
+                    { value: 'medium', label: 'Trung bình' },
+                    { value: 'hard', label: 'Nâng cao' },
+                  ]}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[10px] font-bold text-slate-500 uppercase">
+                  Mục đích
+                </label>
+                <CustomSelect<'__keep__' | QuizPurpose>
+                  value={bulkPurpose}
+                  onChange={setBulkPurpose}
+                  size="sm"
+                  options={[
+                    { value: '__keep__', label: 'Giữ nguyên' },
+                    { value: 'exam', label: 'Kiểm tra' },
+                    { value: 'learn_new', label: 'Ôn tập (Học bài mới)' },
+                  ]}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[10px] font-bold text-slate-500 uppercase">
+                  Trộn câu hỏi
+                </label>
+                <CustomSelect<'__keep__' | 'on' | 'off'>
+                  value={bulkShuffleQ}
+                  onChange={setBulkShuffleQ}
+                  size="sm"
+                  options={[
+                    { value: '__keep__', label: 'Giữ nguyên' },
+                    { value: 'on', label: 'Bật trộn câu' },
+                    { value: 'off', label: 'Tắt trộn câu' },
+                  ]}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[10px] font-bold text-slate-500 uppercase">
+                  Đảo đáp án
+                </label>
+                <CustomSelect<'__keep__' | 'on' | 'off'>
+                  value={bulkShuffleO}
+                  onChange={setBulkShuffleO}
+                  size="sm"
+                  options={[
+                    { value: '__keep__', label: 'Giữ nguyên' },
+                    { value: 'on', label: 'Bật đảo đáp án' },
+                    { value: 'off', label: 'Tắt đảo đáp án' },
+                  ]}
+                />
+              </div>
+              <div className="flex items-center justify-end gap-2 sm:col-span-2 lg:col-span-5">
+                <button
+                  type="button"
+                  onClick={() => setBulkCommonOpen(false)}
+                  className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300"
+                >
+                  Đóng
+                </button>
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  onClick={() => void handleApplyBulkCommon()}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
+                >
+                  {bulkBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  Áp dụng thay đổi
+                </button>
+              </div>
+            </div>
+          )}
+
+          {bulkFeedback && (
+            <div className="flex items-center justify-between gap-2 text-xs font-semibold text-indigo-800 dark:text-indigo-200">
+              <span>{bulkFeedback}</span>
+              <button
+                type="button"
+                onClick={() => setBulkFeedback(null)}
+                aria-label="Đóng thông báo"
+                className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* 3. Results: Empty / Grid / Table */}
       {filteredQuizzes.length === 0 ? (
@@ -481,22 +880,32 @@ export const DashboardMyQuizzesTab: React.FC<DashboardMyQuizzesTabProps> = ({
             const shortSchool = formatShortSchoolName(q.course?.school);
             const progress = progressByQuiz[q.id];
             const hasDone = Boolean(progress?.userAttempts);
+            const isSelected = selectedIds.has(q.id);
             return (
               <div
                 key={q.id}
                 className={`flex min-w-0 flex-col justify-between rounded-2xl border p-5 transition hover:shadow-md ${
-                  (q.open_reports_count ?? 0) > 0
-                    ? 'border-rose-300 bg-rose-50/40 dark:border-rose-900/60 dark:bg-rose-950/20'
-                    : isHyped
-                      ? 'border-rose-400 bg-gradient-to-b from-rose-50/45 via-white to-white ring-2 ring-rose-300/75 shadow-xs dark:border-orange-500/80 dark:bg-slate-900 dark:bg-none dark:ring-orange-700/50 love:border-pink-500 love:ring-pink-300/80'
-                      : hasDone
-                        ? 'border-emerald-300/85 bg-gradient-to-b from-emerald-50/35 via-white to-white dark:border-emerald-800/70 dark:bg-slate-900 dark:bg-none'
-                        : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 love:border-pink-200 love:bg-[#fffbfc]'
+                  isSelected
+                    ? 'border-indigo-500 bg-indigo-50/35 ring-2 ring-indigo-300/70 dark:border-indigo-500 dark:bg-indigo-950/25'
+                    : (q.open_reports_count ?? 0) > 0
+                      ? 'border-rose-300 bg-rose-50/40 dark:border-rose-900/60 dark:bg-rose-950/20'
+                      : isHyped
+                        ? 'border-rose-400 bg-gradient-to-b from-rose-50/45 via-white to-white ring-2 ring-rose-300/75 shadow-xs dark:border-orange-500/80 dark:bg-slate-900 dark:bg-none dark:ring-orange-700/50 love:border-pink-500 love:ring-pink-300/80'
+                        : hasDone
+                          ? 'border-emerald-300/85 bg-gradient-to-b from-emerald-50/35 via-white to-white dark:border-emerald-800/70 dark:bg-slate-900 dark:bg-none'
+                          : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 love:border-pink-200 love:bg-[#fffbfc]'
                 }`}
               >
                 <div className="min-w-0">
                   <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                      <input
+                        type="checkbox"
+                        checked={isSelected}
+                        onChange={() => toggleSelectId(q.id)}
+                        aria-label={`Chọn bộ đề ${q.title}`}
+                        className="h-4 w-4 shrink-0 cursor-pointer rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                      />
                       <span
                         className={`rounded-lg px-2.5 py-0.5 text-[11px] font-semibold ${
                           getCourseColor(q.course?.code, q.course?.category).badge
@@ -768,6 +1177,15 @@ export const DashboardMyQuizzesTab: React.FC<DashboardMyQuizzesTabProps> = ({
           <table className="w-full min-w-[780px] border-collapse text-left text-xs">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50/80 text-[11px] font-bold text-slate-500 uppercase dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-400 love:border-pink-100 love:bg-pink-50/40">
+                <th className="w-10 px-3 py-3">
+                  <input
+                    type="checkbox"
+                    checked={allFilteredSelected}
+                    onChange={toggleSelectAllFiltered}
+                    aria-label="Chọn tất cả (đang hiển thị)"
+                    className="h-4 w-4 cursor-pointer rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                  />
+                </th>
                 <th className="px-4 py-3">Bộ đề & Mã</th>
                 <th className="px-3 py-3">Học phần</th>
                 <th className="px-3 py-3">Số câu / Lượt làm</th>
@@ -781,17 +1199,29 @@ export const DashboardMyQuizzesTab: React.FC<DashboardMyQuizzesTabProps> = ({
                   q.visibility === 'public' && !q.is_archived && (q.question_count ?? 0) >= 10;
                 const isHyped = Boolean(q.is_author_featured && !q.is_archived);
                 const isCopied = copiedQuizId === q.id;
+                const isSelected = selectedIds.has(q.id);
                 return (
                   <tr
                     key={q.id}
                     className={`transition hover:bg-slate-50/70 dark:hover:bg-slate-800/40 love:hover:bg-pink-50/40 ${
-                      (q.open_reports_count ?? 0) > 0
-                        ? 'bg-rose-50/30 dark:bg-rose-950/10'
-                        : isHyped
-                          ? 'bg-orange-50/20 dark:bg-orange-950/10'
-                          : ''
+                      isSelected
+                        ? 'bg-indigo-50/50 dark:bg-indigo-950/25'
+                        : (q.open_reports_count ?? 0) > 0
+                          ? 'bg-rose-50/30 dark:bg-rose-950/10'
+                          : isHyped
+                            ? 'bg-orange-50/20 dark:bg-orange-950/10'
+                            : ''
                     }`}
                   >
+                    <td className="w-10 px-3 py-3">
+                      <input
+                        type="checkbox"
+                        checked={isSelected}
+                        onChange={() => toggleSelectId(q.id)}
+                        aria-label={`Chọn bộ đề ${q.title}`}
+                        className="h-4 w-4 cursor-pointer rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                      />
+                    </td>
                     <td className="max-w-[300px] px-4 py-3">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="font-bold text-emerald-600 dark:text-emerald-400">

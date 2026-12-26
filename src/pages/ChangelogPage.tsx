@@ -30,6 +30,10 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
     entries: [
       {
         tag: 'Tính năng mới',
+        text: 'Thêm tính năng Chọn nhiều & Sửa hàng loạt trong tab "Bộ đề tôi tạo" (hỗ trợ cả dạng Bảng và Thẻ: đổi trạng thái chia sẻ, lưu trữ, thời gian làm bài, học phần, độ khó, mục đích, trộn câu/đảo đáp án và xóa hàng loạt).',
+      },
+      {
+        tag: 'Tính năng mới',
         text: 'Nâng cấp Trang chủ với Mini Quiz thử tài 3 câu nhanh ngay trên Hero Banner, 3 Thẻ lật 3D "Bẫy mùa thi & Mẹo nhớ 5 giây", dải Nhận xét từ Cộng đồng và Phân tích điểm yếu kèm nút ôn nhanh trên Dashboard.',
       },
       {

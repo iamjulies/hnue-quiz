@@ -31,7 +31,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { supabase } from '../lib/supabase';
+import { supabase, syncRecordToD1 } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 import { getCached, invalidateCache, loadSWR } from '../lib/cache';
 import { applyQuizHypeState, canQuizBeHyped, toggleQuizAuthorHype } from '../lib/quizHype';
@@ -731,6 +731,73 @@ export const DashboardPage: React.FC = () => {
     } finally {
       setTogglingFeaturedQuizId(null);
     }
+  };
+
+  const handleBulkUpdateQuizzes = async (
+    quizIds: string[],
+    patch: Partial<Quiz> & { course?: Quiz['course'] },
+  ) => {
+    if (!user || quizIds.length === 0) return;
+    const { course: nextCourse, ...dbPatch } = patch;
+    const payload: Record<string, unknown> = {
+      ...dbPatch,
+      updated_at: new Date().toISOString(),
+    };
+    if (dbPatch.visibility && dbPatch.visibility !== 'public') {
+      payload.is_author_featured = false;
+    }
+
+    const { error } = await supabase
+      .from('quizzes')
+      .update(payload)
+      .in('id', quizIds)
+      .eq('author_id', user.id);
+
+    if (error) {
+      throw error;
+    }
+
+    const idSet = new Set(quizIds);
+    setMyQuizzes((prev) =>
+      prev.map((item) => {
+        if (!idSet.has(item.id)) return item;
+        return {
+          ...item,
+          ...dbPatch,
+          ...(nextCourse !== undefined ? { course: nextCourse } : {}),
+          ...(dbPatch.visibility && dbPatch.visibility !== 'public'
+            ? { is_author_featured: false }
+            : {}),
+        };
+      }),
+    );
+
+    void Promise.all(quizIds.map((id) => syncRecordToD1('quizzes', id)));
+    invalidateCache('dashboard:');
+    invalidateCache('quizzes:');
+    invalidateCache('courses:');
+  };
+
+  const handleBulkDeleteQuizzes = async (quizIds: string[]) => {
+    if (!user || quizIds.length === 0) return;
+    const { error } = await supabase
+      .from('quizzes')
+      .delete()
+      .in('id', quizIds)
+      .eq('author_id', user.id);
+
+    if (error) {
+      throw error;
+    }
+
+    const idSet = new Set(quizIds);
+    setMyQuizzes((prev) => prev.filter((item) => !idSet.has(item.id)));
+    void Promise.all(quizIds.map((id) => syncRecordToD1('quizzes', id)));
+    invalidateCache('dashboard:');
+    invalidateCache('quizzes:');
+    invalidateCache('courses:material-counts');
+    invalidateCache('omr:');
+    invalidateCache('leaderboard:');
   };
 
   const handleMasteredWrongQuestion = async (questionId: string) => {
@@ -2254,6 +2321,8 @@ export const DashboardPage: React.FC = () => {
             onChangeQuizVisibility={(q, v) => void handleChangeQuizVisibility(q, v)}
             visibilityNotice={visibilityNotice}
             onDismissVisibilityNotice={() => setVisibilityNotice(null)}
+            onBulkUpdateQuizzes={handleBulkUpdateQuizzes}
+            onBulkDeleteQuizzes={handleBulkDeleteQuizzes}
           />
         )}
       </div>
