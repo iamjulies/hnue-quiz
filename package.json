@@ -26,7 +26,8 @@
     "remark-breaks": "^4.0.0",
     "remark-gfm": "^4.0.1",
     "remark-math": "^6.0.0",
-    "smiles-drawer": "^2.4.2"
+    "smiles-drawer": "^2.4.2",
+    "workers-og": "^0.0.27"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.7",
