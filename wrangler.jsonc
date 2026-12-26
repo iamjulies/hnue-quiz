@@ -1,0 +1,18 @@
+{
+  "name": "hnue-quiz-cache",
+  "compatibility_date": "2026-12-17",
+  "main": "cloudflare/hnue-quiz-cache-worker.js",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "hnue-quiz-public",
+      "database_id": "8aa3cbeb-50f5-46f3-aaa7-d04524085c0e"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "R2_CDN",
+      "bucket_name": "hnue-quiz-cdn"
+    }
+  ]
+}
