@@ -1720,6 +1720,7 @@ export const QuizPage: React.FC = () => {
       fileTitle: omrOnly
         ? `HNUE Quiz - OMR - ${coursePart} - ${codePart}`
         : `HNUE Quiz - ${coursePart} - ${codePart}`,
+      printMode: omrOnly ? 'omr' : 'exam',
       onBefore: () => setPreparingPrint(true),
       onAfter: () => {
         setPreparingPrint(false);

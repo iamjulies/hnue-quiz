@@ -96,6 +96,7 @@ export const SavedQuestionsPanel: React.FC<SavedQuestionsPanelProps> = ({
     if (filteredItems.length === 0 || preparingPrint) return;
     await printWithKatexReady({
       fileTitle: 'HNUE Quiz - Cau hoi hoc thuoc',
+      printMode: 'wrong-bank',
       onBefore: () => setPreparingPrint(true),
       onAfter: () => setPreparingPrint(false),
     });

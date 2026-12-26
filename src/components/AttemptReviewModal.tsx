@@ -88,6 +88,7 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
   const [bookmarkedQuestionIds, setBookmarkedQuestionIds] = useState<Set<string>>(new Set());
   const [preparingPrint, setPreparingPrint] = useState(false);
   const [printIncludeExplanations, setPrintIncludeExplanations] = useState(true);
+  const [printWrongOnly, setPrintWrongOnly] = useState(false);
 
   useEffect(() => {
     if (!attempt) return;
@@ -389,12 +390,21 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
     [reviewItems],
   );
 
+  const effectivePrintItems = useMemo(
+    () =>
+      printWrongOnly
+        ? printableItems.filter((item) => !item.evaluation.isFullyCorrect)
+        : printableItems,
+    [printWrongOnly, printableItems],
+  );
+
   const handlePrintResult = async () => {
-    if (!attempt || preparingPrint || printableItems.length === 0) return;
+    if (!attempt || preparingPrint || effectivePrintItems.length === 0) return;
     const coursePart = sanitizeFileTitle(effectiveCourse.name || 'Tong hop') || 'Tong hop';
     const titlePart = sanitizeFileTitle(effectiveTitle) || 'Ket qua';
     await printWithKatexReady({
       fileTitle: `HNUE Quiz - Ket qua - ${coursePart} - ${titlePart}`,
+      printMode: 'result',
       onBefore: () => {
         document.body.classList.add('printing-result-sheet');
         setPreparingPrint(true);
@@ -916,10 +926,26 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
                   />
                   Kèm giải thích chi tiết
                 </label>
+                <label
+                  className={`inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold select-none dark:border-slate-700 dark:bg-slate-800/80 ${
+                    wrongCount === 0
+                      ? 'cursor-not-allowed text-slate-400 opacity-60 dark:text-slate-500'
+                      : 'cursor-pointer text-slate-700 dark:text-slate-300'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={printWrongOnly && wrongCount > 0}
+                    disabled={wrongCount === 0}
+                    onChange={(e) => setPrintWrongOnly(e.target.checked)}
+                    className="h-3.5 w-3.5 rounded border-slate-300 text-rose-600 focus:ring-rose-500 disabled:opacity-50"
+                  />
+                  Chỉ in các câu làm sai ({wrongCount})
+                </label>
                 <button
                   type="button"
                   onClick={() => void handlePrintResult()}
-                  disabled={preparingPrint}
+                  disabled={preparingPrint || effectivePrintItems.length === 0}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-700 transition hover:bg-indigo-100 disabled:opacity-60 dark:border-indigo-800/70 dark:bg-indigo-950/60 dark:text-indigo-300 dark:hover:bg-indigo-900/60"
                 >
                   <Printer className="h-3.5 w-3.5" />
@@ -969,8 +995,13 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
         correctCount={attempt.correct_count}
         totalQuestions={attempt.total_questions || reviewItems.length}
         includeExplanations={printIncludeExplanations}
+        printFilterNote={
+          printWrongOnly && wrongCount > 0
+            ? `Chỉ in ${effectivePrintItems.length} câu làm sai`
+            : undefined
+        }
         isCambridgeExam={isEnglish}
-        items={printableItems}
+        items={effectivePrintItems}
       />
     </div>
   );

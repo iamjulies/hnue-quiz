@@ -977,6 +977,7 @@ export const DashboardPage: React.FC = () => {
     const coursePart = sanitizeFileTitle(selectedWrongCourseFileName) || 'Tong hop';
     await printWithKatexReady({
       fileTitle: `HNUE Quiz - Ngan hang cau sai - ${coursePart}`,
+      printMode: 'wrong-bank',
       onBefore: () => setPreparingWrongPrint(true),
       onAfter: () => setPreparingWrongPrint(false),
     });

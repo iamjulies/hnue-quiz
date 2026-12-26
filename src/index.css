@@ -599,7 +599,27 @@
     font-family: 'Times New Roman', Times, serif !important;
   }
 
+  body[data-print-mode="result"] > *:not(.print-result-sheet),
   body.printing-result-sheet > *:not(.print-result-sheet) {
+    display: none !important;
+  }
+
+  body[data-print-mode="result"] .print-exam-sheet,
+  body[data-print-mode="result"] .print-note-sheet,
+  body[data-print-mode="result"] .print-omr-sheet {
+    display: none !important;
+  }
+
+  body[data-print-mode="exam"] .print-result-sheet,
+  body[data-print-mode="exam"] .print-note-sheet,
+  body[data-print-mode="wrong-bank"] .print-result-sheet,
+  body[data-print-mode="wrong-bank"] .print-note-sheet,
+  body[data-print-mode="note"] .print-result-sheet,
+  body[data-print-mode="note"] .print-exam-sheet,
+  body[data-print-mode="note"] .print-omr-sheet,
+  body[data-print-mode="omr"] .print-result-sheet,
+  body[data-print-mode="omr"] .print-exam-sheet,
+  body[data-print-mode="omr"] .print-note-sheet {
     display: none !important;
   }
 

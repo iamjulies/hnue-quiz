@@ -1,8 +1,12 @@
 import type { DropdownMatchItem } from '../types/database';
 
+export type PrintMode = 'result' | 'exam' | 'wrong-bank' | 'note' | 'omr';
+
 export interface PrintWithKatexReadyOptions {
   /** Tên file PDF gợi ý (trình duyệt lấy từ document.title). */
   fileTitle: string;
+  /** Chế độ in để cách ly phiếu in trong @media print (`data-print-mode` trên `document.body`). */
+  printMode?: PrintMode;
   /** Gọi trước khi chờ font (bật vùng in off-screen / trạng thái loading). */
   onBefore?: () => void;
   /** Gọi khi kết thúc in hoặc có lỗi (tắt vùng in / trạng thái loading). */
@@ -52,8 +56,9 @@ async function waitForImagesReady(timeoutMs = 3000): Promise<void> {
  * để trình duyệt điền tên file PDF chuẩn; khôi phục tiêu đề khi in xong.
  */
 export async function printWithKatexReady(options: PrintWithKatexReadyOptions): Promise<void> {
-  const { fileTitle, onBefore, onAfter } = options;
+  const { fileTitle, printMode, onBefore, onAfter } = options;
   const previousTitle = document.title;
+  const previousPrintMode = document.body.dataset.printMode;
   let cleanedUp = false;
 
   const cleanup = () => {
@@ -61,12 +66,20 @@ export async function printWithKatexReady(options: PrintWithKatexReadyOptions): 
     cleanedUp = true;
     window.removeEventListener('afterprint', cleanup);
     document.title = previousTitle;
+    if (previousPrintMode) {
+      document.body.dataset.printMode = previousPrintMode;
+    } else {
+      delete document.body.dataset.printMode;
+    }
     onAfter?.();
   };
 
   window.addEventListener('afterprint', cleanup);
 
   try {
+    if (printMode) {
+      document.body.dataset.printMode = printMode;
+    }
     onBefore?.();
 
     // Cho React render vùng in off-screen trước khi ép tải font.

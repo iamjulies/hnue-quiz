@@ -41,6 +41,7 @@ interface PrintableResultSheetProps {
   correctCount: number;
   totalQuestions: number;
   includeExplanations: boolean;
+  printFilterNote?: string;
   isCambridgeExam?: boolean;
   items: PrintableResultItem[];
 }
@@ -86,6 +87,7 @@ export const PrintableResultSheet: React.FC<PrintableResultSheetProps> = ({
   correctCount,
   totalQuestions,
   includeExplanations,
+  printFilterNote,
   isCambridgeExam = false,
   items,
 }) => {
@@ -150,6 +152,11 @@ export const PrintableResultSheet: React.FC<PrintableResultSheetProps> = ({
           <span>
             Thời lượng: <strong>{durationLabel}</strong>
           </span>
+          {printFilterNote && (
+            <span className="rounded border border-slate-400 px-1.5 py-0.5 text-[9.5pt] font-bold">
+              {printFilterNote}
+            </span>
+          )}
         </div>
       </header>
 

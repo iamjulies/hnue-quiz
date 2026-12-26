@@ -1377,6 +1377,7 @@ export const NotesPage: React.FC = () => {
     const titlePart = sanitizeFileTitle(activeNote.title) || 'Bai tom tat';
     await printWithKatexReady({
       fileTitle: `HNUE Quiz - Lý thuyết - ${coursePart} - ${titlePart}`,
+      printMode: 'note',
       onBefore: () => setPreparingPrint(true),
       onAfter: () => setPreparingPrint(false),
     });
