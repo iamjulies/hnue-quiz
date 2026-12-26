@@ -292,7 +292,8 @@ export type NotificationType =
   | 'app_review'
   | 'quiz_rated'
   | 'collection_order_pending'
-  | 'collection_unlocked';
+  | 'collection_unlocked'
+  | 'donation_received';
 
 export interface NotificationMetadata {
   quiz_title?: string;
@@ -319,6 +320,13 @@ export interface NotificationMetadata {
   amount_vnd?: number;
   collection_id?: string;
   collection_title?: string;
+  donation_id?: string;
+  donor_name?: string;
+  is_anonymous?: boolean;
+  amount?: number;
+  transfer_code?: string;
+  status?: string;
+  package_code?: string;
 }
 
 export interface NotificationItem {

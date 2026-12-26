@@ -7,6 +7,7 @@ import {
   CheckCheck,
   CheckCircle2,
   Flag,
+  Heart,
   LockOpen,
   Receipt,
   Send,
@@ -38,6 +39,7 @@ import {
 } from '../lib/presetMessages';
 import type { NotificationItem } from '../types/database';
 import { openDirectChatWithUser } from './FloatingFriendChat';
+import { formatVnd } from '../lib/donations';
 import { formatPresenceLabel, usePresence } from '../lib/presence';
 import { UserAvatar } from './UserAvatar';
 import { AppReviewsModal } from './AppReviewsModal';
@@ -59,9 +61,14 @@ function formatRelativeTime(isoString: string): string {
 }
 
 function getNotificationDisplayInfo(item: NotificationItem) {
+  const donorLabel = item.metadata?.is_anonymous
+    ? 'Bạn ẩn danh'
+    : item.metadata?.donor_name?.trim() || item.actor?.full_name?.trim() || 'Một thành viên';
   const actorName =
-    item.actor?.full_name?.trim() ||
-    (item.type === 'collection_unlocked' ? 'HNUE Quiz' : 'Một thành viên');
+    item.type === 'donation_received'
+      ? donorLabel
+      : item.actor?.full_name?.trim() ||
+        (item.type === 'collection_unlocked' ? 'HNUE Quiz' : 'Một thành viên');
   const quizTitle =
     typeof item.metadata?.quiz_title === 'string' && item.metadata.quiz_title.trim()
       ? item.metadata.quiz_title
@@ -81,13 +88,15 @@ function renderNotificationTypeBadge(type: NotificationItem['type']) {
             ? 'bg-amber-500 text-white'
             : type === 'question_reported'
               ? 'bg-rose-500 text-white'
-              : type === 'collection_order_pending'
-                ? 'bg-amber-500 text-white'
-                : type === 'collection_unlocked'
-                  ? 'bg-emerald-500 text-white'
-                  : type === 'app_review' || type === 'quiz_rated'
-                    ? 'bg-amber-500 text-white'
-                    : 'bg-emerald-500 text-white';
+              : type === 'donation_received'
+                ? 'bg-rose-500 text-white'
+                : type === 'collection_order_pending'
+                  ? 'bg-amber-500 text-white'
+                  : type === 'collection_unlocked'
+                    ? 'bg-emerald-500 text-white'
+                    : type === 'app_review' || type === 'quiz_rated'
+                      ? 'bg-amber-500 text-white'
+                      : 'bg-emerald-500 text-white';
 
   return (
     <span
@@ -105,6 +114,8 @@ function renderNotificationTypeBadge(type: NotificationItem['type']) {
         <ShieldCheck className="h-2.5 w-2.5" />
       ) : type === 'question_reported' ? (
         <Flag className="h-2.5 w-2.5" />
+      ) : type === 'donation_received' ? (
+        <Heart className="h-2.5 w-2.5 fill-current" />
       ) : type === 'collection_order_pending' ? (
         <Receipt className="h-2.5 w-2.5" />
       ) : type === 'collection_unlocked' ? (
@@ -186,6 +197,42 @@ function renderNotificationMessage(
         trong{' '}
         <strong className="font-semibold text-indigo-700 dark:text-indigo-300">{quizTitle}</strong>
         {reason ? `: “${reason}”` : ''}
+      </>
+    );
+  }
+
+  if (item.type === 'donation_received') {
+    const amount = Number(item.metadata?.amount ?? 0);
+    const transferCode = item.metadata?.transfer_code?.trim();
+    const isPaid = item.metadata?.status === 'paid';
+    return (
+      <>
+        <strong className="font-bold text-slate-900 dark:text-white">{actorName}</strong> vừa gửi
+        lượt ủng hộ gói mì{' '}
+        <strong className="font-bold text-rose-600 dark:text-rose-400">
+          {amount > 0 ? formatVnd(amount) : 'mới'}
+        </strong>
+        {transferCode ? (
+          <>
+            {' '}
+            (mã{' '}
+            <strong className="font-mono font-bold text-slate-800 dark:text-slate-100">
+              {transferCode}
+            </strong>
+            )
+          </>
+        ) : null}{' '}
+        —{' '}
+        <span
+          className={
+            isPaid
+              ? 'font-semibold text-emerald-700 dark:text-emerald-300'
+              : 'font-semibold text-amber-700 dark:text-amber-300'
+          }
+        >
+          {isPaid ? 'Đã nhận' : 'Chờ duyệt'}
+        </span>
+        . Bấm để mở Bảng tiếp sức!
       </>
     );
   }
@@ -580,6 +627,11 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
         navigate(`/quiz/${item.quiz_id || item.metadata?.target_id}`);
         return;
       }
+    }
+
+    if (item.type === 'donation_received') {
+      navigate('/leaderboard?tab=donations');
+      return;
     }
 
     if (item.type === 'collection_order_pending') {
