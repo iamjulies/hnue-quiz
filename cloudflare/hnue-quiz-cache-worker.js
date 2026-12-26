@@ -702,27 +702,26 @@ async function rebuildR2LeaderboardAttempts(env) {
   }
 
   const profiles = {};
-  if (env.DB) {
-    const { results: pRows } = await env.DB.prepare(
-      'SELECT id, full_name, student_class, faculty, school, avatar_url, equipped_badge_id, last_seen_at, show_active_status FROM profiles_public',
-    ).all();
-    for (const p of pRows ?? []) {
-      if (p?.id) profiles[p.id] = p;
-    }
-  }
-
-  const missingIds = Array.from(profileIds).filter((id) => !profiles[id]);
-  for (let i = 0; i < missingIds.length; i += 150) {
-    const chunk = missingIds.slice(i, i + 150);
-    const inFilter = chunk.map((id) => `"${String(id).replace(/"/g, '')}"`).join(',');
-    const pUrl = `${supabaseOrigin}/rest/v1/profiles?select=id,full_name,student_class,faculty,school,avatar_url,equipped_badge_id,last_seen_at,show_active_status&id=in.(${inFilter})`;
-    const pRes = await fetch(pUrl, { headers });
-    if (pRes.ok) {
-      const pBatch = await pRes.json();
-      for (const p of pBatch ?? []) {
-        if (p?.id) profiles[p.id] = p;
+  for (let offset = 0; offset < 5000; offset += 1000) {
+    const pUrl = `${supabaseOrigin}/rest/v1/profiles?select=id,full_name,student_class,faculty,school,avatar_url,equipped_badge_id,last_seen_at,show_active_status&order=id.asc`;
+    const pRes = await fetch(pUrl, {
+      headers: {
+        ...headers,
+        Range: `${offset}-${offset + 999}`,
+      },
+    });
+    if (!pRes.ok) break;
+    const pBatch = await pRes.json();
+    if (!Array.isArray(pBatch) || pBatch.length === 0) break;
+    for (const p of pBatch) {
+      if (p?.id) {
+        profiles[p.id] = {
+          ...p,
+          show_active_status: Boolean(p.show_active_status ?? true),
+        };
       }
     }
+    if (pBatch.length < 1000) break;
   }
 
   const payload = {

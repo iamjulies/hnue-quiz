@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   Award,
@@ -336,6 +336,17 @@ export const LeaderboardPage: React.FC = () => {
   const [publicQuizzes, setPublicQuizzes] = useState<RawPublicQuiz[]>(
     () => initialDataCache?.data.publicQuizzes ?? [],
   );
+  const [liveProfilePatches, setLiveProfilePatches] = useState<
+    Record<
+      string,
+      {
+        last_seen_at: string | null;
+        show_active_status: boolean;
+        equipped_badge_id: string | null;
+      }
+    >
+  >({});
+  const livePatchedKeyRef = useRef('');
   const [quizTotalWeights, setQuizTotalWeights] = useState<Record<string, number>>(
     () => initialDataCache?.data.quizTotalWeights ?? {},
   );
@@ -515,14 +526,83 @@ export const LeaderboardPage: React.FC = () => {
     };
   }, [user?.id]);
 
+  useEffect(() => {
+    const targetIds = Array.from(
+      new Set(
+        [
+          ...attempts.map((a) => a.user_id),
+          ...publicQuizzes.map((q) => q.author_id || ''),
+        ].filter(Boolean),
+      ),
+    ).slice(0, 60);
+    if (targetIds.length === 0) return;
+
+    const batchKey = `${targetIds.length}:${targetIds[0]}:${targetIds[targetIds.length - 1]}`;
+    if (livePatchedKeyRef.current === batchKey) return;
+    livePatchedKeyRef.current = batchKey;
+
+    let active = true;
+    void supabase
+      .from('profiles')
+      .select('id, last_seen_at, show_active_status, equipped_badge_id')
+      .in('id', targetIds)
+      .then(({ data }) => {
+        if (!active || !data) return;
+        const next: Record<
+          string,
+          {
+            last_seen_at: string | null;
+            show_active_status: boolean;
+            equipped_badge_id: string | null;
+          }
+        > = {};
+        for (const p of data as Array<{
+          id: string;
+          last_seen_at: string | null;
+          show_active_status: boolean | null;
+          equipped_badge_id: string | null;
+        }>) {
+          next[p.id] = {
+            last_seen_at: p.last_seen_at ?? null,
+            show_active_status: Boolean(p.show_active_status ?? true),
+            equipped_badge_id: p.equipped_badge_id ?? null,
+          };
+        }
+        setLiveProfilePatches(next);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [attempts, publicQuizzes]);
+
+  const patchedAttempts = useMemo(() => {
+    if (Object.keys(liveProfilePatches).length === 0) return attempts;
+    return attempts.map((a) => {
+      const patch = liveProfilePatches[a.user_id];
+      if (!patch || !a.profile) return a;
+      return { ...a, profile: { ...a.profile, ...patch } };
+    });
+  }, [attempts, liveProfilePatches]);
+
+  const patchedPublicQuizzes = useMemo(() => {
+    if (Object.keys(liveProfilePatches).length === 0) return publicQuizzes;
+    return publicQuizzes.map((q) => {
+      if (!q.author_id || !q.profile) return q;
+      const patch = liveProfilePatches[q.author_id];
+      if (!patch) return q;
+      return { ...q, profile: { ...q.profile, ...patch } };
+    });
+  }, [publicQuizzes, liveProfilePatches]);
+
   const filteredAttemptsByTimeframe = useMemo(() => {
-    if (timeframe === 'all') return attempts;
+    if (timeframe === 'all') return patchedAttempts;
     const { currWeekStartMs } = getVietnamPeriodBounds();
-    return attempts.filter((row) => {
+    return patchedAttempts.filter((row) => {
       if (!row.completed_at) return false;
       return new Date(row.completed_at).getTime() >= currWeekStartMs;
     });
-  }, [attempts, timeframe]);
+  }, [patchedAttempts, timeframe]);
 
   const courseParticipantCounts = useMemo(() => {
     const map = new Map<string, Set<string>>();
@@ -572,12 +652,12 @@ export const LeaderboardPage: React.FC = () => {
   );
 
   const creatorEntries = useMemo(() => {
-    const list = buildCreatorLeaderboard(publicQuizzes, attempts, creatorCourseId || null);
+    const list = buildCreatorLeaderboard(patchedPublicQuizzes, patchedAttempts, creatorCourseId || null);
     if (friendsOnly && user?.id) {
       return list.filter((e) => e.authorId === user.id || followingIds.has(e.authorId));
     }
     return list;
-  }, [publicQuizzes, attempts, creatorCourseId, friendsOnly, user?.id, followingIds]);
+  }, [patchedPublicQuizzes, patchedAttempts, creatorCourseId, friendsOnly, user?.id, followingIds]);
 
   const dailyMilestoneMs = useMemo(
     () => getDailyComparisonMilestoneMs(),
