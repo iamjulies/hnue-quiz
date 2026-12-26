@@ -20,7 +20,7 @@ interface PublicAppReviewItem {
   } | null;
 }
 
-const HOME_REVIEWS_CACHE_KEY = 'home:app-reviews:v1';
+const HOME_REVIEWS_CACHE_KEY = 'home:app-reviews:v2';
 
 interface CommunityReviewsStripProps {
   onOpenReviewsModal: () => void;
@@ -42,8 +42,9 @@ export const CommunityReviewsStrip: React.FC<CommunityReviewsStripProps> = ({
             .select(
               'id, user_id, rating, tags, comment, updated_at, profile:profiles!app_reviews_user_id_fkey(id, full_name, avatar_url, student_class)',
             )
+            .gte('rating', 4)
             .order('updated_at', { ascending: false })
-            .limit(15),
+            .limit(30),
         );
         if (error || !Array.isArray(data)) return [];
         return data as unknown as PublicAppReviewItem[];
@@ -58,13 +59,19 @@ export const CommunityReviewsStrip: React.FC<CommunityReviewsStripProps> = ({
     };
   }, []);
 
-  const qualityReviews = reviews.filter(
-    (r) => Number(r.rating) >= 4 && (r.comment || '').trim().length >= 15,
-  );
-  if (qualityReviews.length === 0) return null;
+  const goodReviews = reviews.filter((r) => Number(r.rating) >= 4);
+  if (goodReviews.length === 0) return null;
 
-  const shouldMarquee = qualityReviews.length >= 3;
-  const displayItems = shouldMarquee ? [...qualityReviews, ...qualityReviews] : qualityReviews;
+  const visibleReviews =
+    goodReviews.length <= 15
+      ? goodReviews
+      : (() => {
+          const quality = goodReviews.filter((r) => (r.comment || '').trim().length >= 15);
+          return quality.length >= 3 ? quality : goodReviews.slice(0, 15);
+        })();
+
+  const shouldMarquee = visibleReviews.length >= 3;
+  const displayItems = shouldMarquee ? [...visibleReviews, ...visibleReviews] : visibleReviews;
 
   return (
     <section className="space-y-3">
