@@ -17,6 +17,60 @@ import { useAuth } from '../lib/auth';
 import { validateDisplayName } from '../lib/profile';
 import { supabase } from '../lib/supabase';
 
+const EMAIL_DOMAIN_TYPO_SUGGESTIONS: Record<string, string> = {
+  'gamil.com': 'gmail.com',
+  'gmial.com': 'gmail.com',
+  'gnail.com': 'gmail.com',
+  'gmai.com': 'gmail.com',
+  'gmal.com': 'gmail.com',
+  'gmail.co': 'gmail.com',
+  'yaho.com': 'yahoo.com',
+  'hotmal.com': 'hotmail.com',
+  'outlok.com': 'outlook.com',
+  'hnue.edu.com': 'hnue.edu.vn',
+};
+
+const BLOCKED_TEST_EMAIL_DOMAINS = new Set([
+  'test.com',
+  'example.com',
+  'mailinator.com',
+  'tempmail.com',
+  'yopmail.com',
+]);
+
+function validateOutboundEmail(rawEmail: string): {
+  error: string | null;
+  suggestedEmail?: string;
+} {
+  const trimmed = rawEmail.trim();
+  const atParts = trimmed.split('@');
+  if (atParts.length !== 2 || !atParts[0] || !atParts[1] || /\s/.test(trimmed)) {
+    return { error: 'Địa chỉ email không đúng định dạng. Vui lòng kiểm tra lại.' };
+  }
+  const [localPart, rawDomain] = atParts;
+  const domain = rawDomain.toLowerCase();
+  if (!domain.includes('.') || domain.startsWith('.') || domain.endsWith('.')) {
+    return { error: 'Tên miền email không hợp lệ. Vui lòng kiểm tra lại.' };
+  }
+
+  const suggestedDomain = EMAIL_DOMAIN_TYPO_SUGGESTIONS[domain];
+  if (suggestedDomain) {
+    return {
+      error: `Email có vẻ sai chính tả, có phải bạn định nhập @${suggestedDomain}?`,
+      suggestedEmail: `${localPart}@${suggestedDomain}`,
+    };
+  }
+
+  if (BLOCKED_TEST_EMAIL_DOMAINS.has(domain)) {
+    return {
+      error:
+        'Không hỗ trợ email thử nghiệm hoặc email ảo (tạm thời). Vui lòng dùng email thật hoặc Tiếp tục với Google.',
+    };
+  }
+
+  return { error: null };
+}
+
 function translateAuthError(message: string): string {
   const lower = message.toLowerCase();
   if (lower.includes('invalid login credentials')) {
@@ -87,6 +141,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ initialMode = 'login' }) => 
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState('');
+  const [suggestedEmail, setSuggestedEmail] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
   const isBusy = loading || googleLoading;
 
@@ -98,12 +153,14 @@ export const AuthPage: React.FC<AuthPageProps> = ({ initialMode = 'login' }) => 
     if (initialMode === 'reset' || isPasswordRecovery) {
       setMode('reset');
       setError('');
+      setSuggestedEmail(null);
     }
   }, [initialMode, isPasswordRecovery]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    setSuggestedEmail(null);
     setNotice('');
     setFullNameError('');
 
@@ -111,6 +168,15 @@ export const AuthPage: React.FC<AuthPageProps> = ({ initialMode = 'login' }) => 
       const nameErr = validateDisplayName(fullName);
       if (nameErr) {
         setFullNameError(nameErr);
+        return;
+      }
+    }
+
+    if (mode === 'register' || mode === 'forgot') {
+      const emailCheck = validateOutboundEmail(email);
+      if (emailCheck.error) {
+        setError(emailCheck.error);
+        setSuggestedEmail(emailCheck.suggestedEmail ?? null);
         return;
       }
     }
@@ -235,46 +301,88 @@ export const AuthPage: React.FC<AuthPageProps> = ({ initialMode = 'login' }) => 
         </div>
 
         {(mode === 'login' || mode === 'register') && (
-          <div className="mb-5 grid grid-cols-2 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
-            <button
-              type="button"
-              onClick={() => {
-                setMode('login');
-                setError('');
-                setNotice('');
-                setFullNameError('');
-              }}
-              className={`rounded-lg py-2 text-sm font-semibold transition ${
-                mode === 'login'
-                  ? 'bg-white text-indigo-600 shadow-xs dark:bg-slate-950 dark:text-indigo-400'
-                  : 'text-slate-600 dark:text-slate-400'
-              }`}
-            >
-              Đăng nhập
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMode('register');
-                setError('');
-                setNotice('');
-                setFullNameError('');
-              }}
-              className={`rounded-lg py-2 text-sm font-semibold transition ${
-                mode === 'register'
-                  ? 'bg-white text-indigo-600 shadow-xs dark:bg-slate-950 dark:text-indigo-400'
-                  : 'text-slate-600 dark:text-slate-400'
-              }`}
-            >
-              Đăng ký mới
-            </button>
+          <div className="mb-5">
+            <div className="rounded-2xl border border-indigo-200/80 bg-gradient-to-br from-indigo-50/75 via-white to-emerald-50/50 p-3 dark:border-indigo-900/60 dark:from-indigo-950/35 dark:via-slate-900 dark:to-emerald-950/20 love:border-pink-200 love:from-pink-50/80 love:via-white love:to-rose-50/60">
+              <button
+                type="button"
+                onClick={handleGoogleAuth}
+                disabled={isBusy}
+                className="hnue-spring-btn flex w-full items-center justify-center gap-2.5 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-800 shadow-sm hover:border-indigo-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:hover:bg-slate-800/90 love:border-pink-200 love:bg-white love:text-rose-950 love:hover:bg-pink-50/70"
+              >
+                <GoogleIcon className="h-4 w-4 shrink-0" />
+                <span>{googleLoading ? 'Đang chuyển hướng tới Google...' : 'Tiếp tục với Google'}</span>
+              </button>
+              <p className="mt-2 text-center text-[11px] font-medium text-emerald-700 dark:text-emerald-300 love:text-pink-700">
+                Khuyên dùng — đăng nhập 1 chạm không cần xác minh email
+              </p>
+            </div>
+
+            <div className="relative my-4 flex items-center">
+              <div className="flex-1 border-t border-slate-200 dark:border-slate-800 love:border-pink-200/80" />
+              <span className="px-3 text-xs font-medium text-slate-400 dark:text-slate-500 love:text-rose-400">
+                Hoặc dùng email &amp; mật khẩu
+              </span>
+              <div className="flex-1 border-t border-slate-200 dark:border-slate-800 love:border-pink-200/80" />
+            </div>
+
+            <div className="grid grid-cols-2 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('login');
+                  setError('');
+                  setSuggestedEmail(null);
+                  setNotice('');
+                  setFullNameError('');
+                }}
+                className={`rounded-lg py-2 text-sm font-semibold transition ${
+                  mode === 'login'
+                    ? 'bg-white text-indigo-600 shadow-xs dark:bg-slate-950 dark:text-indigo-400'
+                    : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                Đăng nhập
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('register');
+                  setError('');
+                  setSuggestedEmail(null);
+                  setNotice('');
+                  setFullNameError('');
+                }}
+                className={`rounded-lg py-2 text-sm font-semibold transition ${
+                  mode === 'register'
+                    ? 'bg-white text-indigo-600 shadow-xs dark:bg-slate-950 dark:text-indigo-400'
+                    : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                Đăng ký mới
+              </button>
+            </div>
           </div>
         )}
 
         {error && (
           <div className="mb-4 flex items-start gap-2 rounded-xl bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>{error}</span>
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <span className="block">{error}</span>
+              {suggestedEmail && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEmail(suggestedEmail);
+                    setError('');
+                    setSuggestedEmail(null);
+                  }}
+                  className="inline-flex items-center rounded-lg bg-white px-2.5 py-1 text-xs font-bold text-indigo-700 shadow-2xs ring-1 ring-indigo-200 hover:bg-indigo-50 dark:bg-slate-900 dark:text-indigo-300 dark:ring-indigo-800"
+                >
+                  Đổi nhanh thành {suggestedEmail}
+                </button>
+              )}
+            </div>
           </div>
         )}
 
@@ -282,28 +390,6 @@ export const AuthPage: React.FC<AuthPageProps> = ({ initialMode = 'login' }) => 
           <div className="mb-4 flex items-start gap-2 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
             <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
             <span>{notice}</span>
-          </div>
-        )}
-
-        {(mode === 'login' || mode === 'register') && (
-          <div className="mb-4">
-            <button
-              type="button"
-              onClick={handleGoogleAuth}
-              disabled={isBusy}
-              className="flex w-full items-center justify-center gap-2.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:hover:bg-slate-800/80 love:border-pink-200 love:bg-white love:text-rose-950 love:hover:bg-pink-50/70"
-            >
-              <GoogleIcon className="h-4 w-4 shrink-0" />
-              <span>{googleLoading ? 'Đang chuyển hướng tới Google...' : 'Tiếp tục với Google'}</span>
-            </button>
-
-            <div className="relative my-4 flex items-center">
-              <div className="flex-1 border-t border-slate-200 dark:border-slate-800 love:border-pink-200/80" />
-              <span className="px-3 text-xs font-medium text-slate-400 dark:text-slate-500 love:text-rose-400">
-                Hoặc
-              </span>
-              <div className="flex-1 border-t border-slate-200 dark:border-slate-800 love:border-pink-200/80" />
-            </div>
           </div>
         )}
 
@@ -387,8 +473,11 @@ export const AuthPage: React.FC<AuthPageProps> = ({ initialMode = 'login' }) => 
                   type="email"
                   required
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="email@example.com"
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (suggestedEmail) setSuggestedEmail(null);
+                  }}
+                  placeholder="name@gmail.com hoặc sv@hnue.edu.vn"
                   className="w-full rounded-xl border border-slate-300 bg-slate-50 py-2.5 pr-3 pl-9 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
                 />
               </div>
