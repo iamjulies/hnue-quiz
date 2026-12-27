@@ -733,32 +733,38 @@ export const QuizQuestionCard: React.FC<QuizQuestionCardProps> = ({
             if (showInstantFeedback) {
               if (isRight) {
                 cardStyle =
-                  'border-emerald-500 bg-emerald-50 text-emerald-950 dark:bg-emerald-950/40 dark:text-emerald-100';
+                  'border-emerald-500 bg-emerald-50 text-emerald-950 shadow-[0_0_16px_-4px_rgba(16,185,129,0.35)] dark:bg-emerald-950/40 dark:text-emerald-100';
               } else if (isSelected) {
                 cardStyle =
-                  'border-rose-500 bg-rose-50 text-rose-950 dark:bg-rose-950/40 dark:text-rose-100';
+                  'border-rose-500 bg-rose-50 text-rose-950 shadow-[0_0_16px_-4px_rgba(244,63,94,0.3)] dark:bg-rose-950/40 dark:text-rose-100';
               }
             } else if (isSelected) {
               cardStyle =
-                'border-indigo-600 bg-indigo-50/70 ring-1 ring-indigo-600 dark:border-indigo-500 dark:bg-indigo-950/40';
+                'hnue-option-selected border-indigo-500/90 bg-indigo-50/75 ring-1 ring-indigo-500/40 shadow-[0_0_18px_-4px_rgba(99,102,241,0.36)] dark:border-indigo-400/80 dark:bg-indigo-950/45 dark:shadow-[0_0_20px_-4px_rgba(129,140,248,0.36)] love:border-pink-400 love:bg-pink-50/75 love:ring-pink-400/40 love:shadow-[0_0_18px_-4px_rgba(236,72,153,0.32)] guts:border-rose-400 guts:bg-rose-950/40 guts:ring-rose-400/40 guts:shadow-[0_0_18px_-4px_rgba(244,63,94,0.38)] sos:border-sky-400 sos:bg-sky-950/40 sos:ring-sky-400/40 sos:shadow-[0_0_18px_-4px_rgba(56,189,248,0.36)]';
             } else if (isEliminated) {
               cardStyle =
                 'border-dashed border-slate-200 bg-slate-50/70 opacity-55 dark:border-slate-800 dark:bg-slate-950/60';
             }
+
+            const letterBadgeCls = showInstantFeedback
+              ? isRight
+                ? 'bg-emerald-600 text-white shadow-[0_0_12px_rgba(16,185,129,0.55)] ring-2 ring-emerald-300/60'
+                : isSelected
+                  ? 'bg-rose-600 text-white shadow-[0_0_12px_rgba(244,63,94,0.55)] ring-2 ring-rose-300/60'
+                  : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+              : isSelected
+                ? 'bg-indigo-600 text-white shadow-[0_0_14px_rgba(99,102,241,0.65)] ring-2 ring-indigo-300/60 dark:ring-indigo-400/40 love:bg-pink-500 love:shadow-[0_0_14px_rgba(236,72,153,0.6)] love:ring-pink-300/60 guts:bg-rose-600 guts:shadow-[0_0_14px_rgba(244,63,94,0.65)] guts:ring-rose-400/45 sos:bg-sky-500 sos:shadow-[0_0_14px_rgba(56,189,248,0.65)] sos:ring-sky-300/50'
+                : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300';
 
             return (
               <div key={dispIdx} className="flex items-stretch gap-2">
                 <button
                   type="button"
                   onClick={() => onSelectOption(activeQ.id, origIdx)}
-                  className={`cambridge-option flex min-w-0 flex-1 items-start gap-3 rounded-2xl border p-4 text-left text-sm transition active:scale-[0.99] ${cardStyle}`}
+                  className={`cambridge-option hnue-option-btn flex min-w-0 flex-1 items-start gap-3 rounded-2xl border p-4 text-left text-sm ${cardStyle}`}
                 >
                   <span
-                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-bold ${
-                      isSelected
-                        ? 'bg-indigo-600 text-white'
-                        : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                    }`}
+                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-bold transition-all duration-200 ${letterBadgeCls}`}
                   >
                     {String.fromCharCode(65 + dispIdx)}
                   </span>

@@ -2767,6 +2767,37 @@
   .hnue-flashcard-lift:active {
     transform: scale(0.985);
   }
+
+  @keyframes hnue-option-spring {
+    0% {
+      transform: scale(1);
+    }
+    40% {
+      transform: scale(0.985);
+    }
+    78% {
+      transform: scale(1.012);
+    }
+    100% {
+      transform: scale(1);
+    }
+  }
+
+  .hnue-option-btn {
+    transition:
+      transform 0.28s cubic-bezier(0.2, 0.85, 0.3, 1.22),
+      border-color 0.2s ease,
+      background-color 0.2s ease,
+      box-shadow 0.24s ease;
+  }
+
+  .hnue-option-btn:active:not(:disabled) {
+    transform: scale(0.985);
+  }
+
+  .hnue-option-selected {
+    animation: hnue-option-spring 0.32s cubic-bezier(0.2, 0.85, 0.3, 1.22);
+  }
 }
 
 .hnue-glass-surface,
@@ -3148,6 +3179,7 @@
   .hnue-cta-gloss::after,
   .hnue-spotlight-card::before,
   .hnue-shimmer::after,
+  .hnue-option-selected,
   .hnue-icon-wiggle {
     animation: none !important;
     transition: none !important;

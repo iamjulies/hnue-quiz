@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Atom,
@@ -13,6 +14,7 @@ import {
   FlaskConical,
   Loader2,
   Lock,
+  MoreHorizontal,
   Printer,
   QrCode,
   RotateCcw,
@@ -108,6 +110,68 @@ export const QuizCard: React.FC<QuizCardProps> = ({
 
   const [copiedCode, setCopiedCode] = useState(false);
   const [hypePulsing, setHypePulsing] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [menuPos, setMenuPos] = useState<{ top: number; left: number; openUp: boolean }>({
+    top: 0,
+    left: 0,
+    openUp: false,
+  });
+  const moreBtnRef = useRef<HTMLButtonElement | null>(null);
+  const moreMenuRef = useRef<HTMLDivElement | null>(null);
+
+  const hasSecondaryActions = Boolean(
+    onCopyShareLink || onOpenQr || onDelete || true,
+  );
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      const target = e.target as Node | null;
+      if (
+        (moreBtnRef.current && moreBtnRef.current.contains(target)) ||
+        (moreMenuRef.current && moreMenuRef.current.contains(target))
+      ) {
+        return;
+      }
+      setMoreOpen(false);
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMoreOpen(false);
+    };
+    const handleScrollOrResize = () => setMoreOpen(false);
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEsc);
+    window.addEventListener('scroll', handleScrollOrResize, true);
+    window.addEventListener('resize', handleScrollOrResize);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+      window.removeEventListener('scroll', handleScrollOrResize, true);
+      window.removeEventListener('resize', handleScrollOrResize);
+    };
+  }, [moreOpen]);
+
+  const handleToggleMoreMenu = () => {
+    playPop();
+    if (moreOpen) {
+      setMoreOpen(false);
+      return;
+    }
+    const btn = moreBtnRef.current;
+    if (btn) {
+      const rect = btn.getBoundingClientRect();
+      const estimatedMenuHeight = 200;
+      const menuWidth = 192;
+      const openUp = rect.bottom + estimatedMenuHeight > window.innerHeight - 16;
+      const top = openUp ? rect.top - 8 : rect.bottom + 8;
+      const left = Math.max(
+        12,
+        Math.min(rect.left, window.innerWidth - menuWidth - 12),
+      );
+      setMenuPos({ top, left, openUp });
+    }
+    setMoreOpen(true);
+  };
 
   const ambientGlowStyle =
     hasPaidCollection || isFeatured
@@ -136,14 +200,14 @@ export const QuizCard: React.FC<QuizCardProps> = ({
     if (!quiz.share_code) return;
     void navigator.clipboard?.writeText(quiz.share_code).then(() => {
       setCopiedCode(true);
-      window.setTimeout(() => setCopiedCode(false), 1800);
+      window.setTimeout(() => setCopiedCode(false), 1500);
     });
   };
 
   return (
     <div
       style={staggerStyle}
-      className={`hnue-glass-card hnue-spotlight-card ${staggerIndex !== undefined ? 'hnue-stagger-in' : ''} flex min-w-0 flex-col justify-between rounded-2xl border p-5 ${
+      className={`hnue-glass-card hnue-spotlight-card ${staggerIndex !== undefined ? 'hnue-stagger-in' : ''} flex h-full min-w-0 flex-col justify-between rounded-2xl border p-5 ${
         isFeatured
           ? 'border-rose-400/90 bg-gradient-to-b from-rose-50/60 via-white/90 to-white/85 ring-2 ring-rose-300/75 dark:border-orange-500/80 dark:bg-slate-900/85 dark:bg-none dark:ring-orange-700/50 love:border-pink-500 love:ring-pink-300/80'
           : hasDoneQuiz
@@ -156,8 +220,8 @@ export const QuizCard: React.FC<QuizCardProps> = ({
         className="pointer-events-none absolute inset-0 rounded-2xl"
         style={ambientGlowStyle}
       />
-      <div className="relative z-10">
-        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+      <div className="relative z-10 flex-1">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
             <span
               className={`rounded-lg px-2.5 py-0.5 text-[11px] font-semibold ${
@@ -185,16 +249,16 @@ export const QuizCard: React.FC<QuizCardProps> = ({
               type="button"
               onClick={handleCopyShareCode}
               title={copiedCode ? 'Đã sao chép mã đề!' : 'Bấm để sao chép mã đề'}
-              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-semibold transition ${
+              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums transition ${
                 copiedCode
-                  ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                  ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300'
                   : 'border-slate-200/80 bg-slate-100/70 text-slate-600 hover:bg-slate-200/75 dark:border-white/10 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10'
               }`}
             >
               {copiedCode ? (
                 <>
-                  <Check className="h-3 w-3" />
-                  <span>Đã sao chép mã</span>
+                  <Check className="h-3 w-3 shrink-0" />
+                  <span>Đã chép</span>
                 </>
               ) : (
                 <span>{quiz.share_code}</span>
@@ -386,46 +450,6 @@ export const QuizCard: React.FC<QuizCardProps> = ({
                 }`}
               />
             </button>
-            {onCopyShareLink && (
-              <button
-                type="button"
-                onClick={() => onCopyShareLink(quiz)}
-                title="Sao chép link chia sẻ"
-                className="rounded-lg border border-slate-200/75 bg-white/60 p-1.5 text-slate-400 transition hover:border-indigo-300/80 hover:bg-indigo-50/80 hover:text-indigo-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-400 dark:hover:border-indigo-500/40 dark:hover:bg-indigo-950/50 dark:hover:text-indigo-300"
-              >
-                {isCopied ? (
-                  <Check className="h-3.5 w-3.5 text-emerald-500" />
-                ) : (
-                  <Copy className="h-3.5 w-3.5" />
-                )}
-              </button>
-            )}
-            {onOpenQr && (
-              <button
-                type="button"
-                onClick={() => onOpenQr(quiz)}
-                title="Chia sẻ qua QR Code"
-                className="rounded-lg border border-slate-200/75 bg-white/60 p-1.5 text-slate-400 transition hover:border-indigo-300/80 hover:bg-indigo-50/80 hover:text-indigo-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-400 dark:hover:border-indigo-500/40 dark:hover:bg-indigo-950/50 dark:hover:text-indigo-300"
-              >
-                <QrCode className="h-3.5 w-3.5" />
-              </button>
-            )}
-            <Link
-              to={`/quiz/${quiz.id}?print=1`}
-              title="In / Xuất PDF đề"
-              aria-label="In / Xuất PDF đề"
-              className="rounded-lg border border-slate-200/75 bg-white/60 p-1.5 text-slate-400 transition hover:border-indigo-300/80 hover:bg-indigo-50/80 hover:text-indigo-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-400 dark:hover:border-indigo-500/40 dark:hover:bg-indigo-950/50 dark:hover:text-indigo-300"
-            >
-              <Printer className="h-3.5 w-3.5" />
-            </Link>
-            <Link
-              to={`/omr?quizId=${quiz.id}`}
-              title="Chấm / Tạo phiếu OMR"
-              aria-label="Chấm / Tạo phiếu OMR"
-              className="rounded-lg border border-slate-200/75 bg-white/60 p-1.5 text-slate-400 transition hover:border-indigo-300/80 hover:bg-indigo-50/80 hover:text-indigo-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-400 dark:hover:border-indigo-500/40 dark:hover:bg-indigo-950/50 dark:hover:text-indigo-300"
-            >
-              <ScanLine className="h-3.5 w-3.5" />
-            </Link>
             {isOwnQuiz && onToggleHype && (
               <button
                 type="button"
@@ -464,53 +488,130 @@ export const QuizCard: React.FC<QuizCardProps> = ({
               </button>
             )}
             {isAuthor && (
-              <>
-                <Link
-                  to={`/edit/${quiz.id}`}
-                  title="Chỉnh sửa bộ đề"
-                  className="hnue-wiggle-trigger rounded-lg border border-slate-200 p-1.5 text-slate-500 transition hover:bg-slate-100 dark:border-slate-800 dark:hover:bg-slate-800"
-                >
-                  <span className="hnue-icon-wiggle">
-                    <Edit3 className="h-3.5 w-3.5" />
-                  </span>
-                </Link>
-                {onDelete && (
-                  <button
-                    type="button"
-                    onClick={() => onDelete(quiz.id)}
-                    title="Xóa bộ đề"
-                    className="rounded-lg border border-slate-200 p-1.5 text-rose-500 hover:bg-rose-50 dark:border-slate-800 dark:hover:bg-rose-950/40"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                )}
-              </>
+              <Link
+                to={`/edit/${quiz.id}`}
+                title="Chỉnh sửa bộ đề"
+                className="hnue-wiggle-trigger rounded-lg border border-slate-200 p-1.5 text-slate-500 transition hover:bg-slate-100 dark:border-slate-800 dark:hover:bg-slate-800"
+              >
+                <span className="hnue-icon-wiggle">
+                  <Edit3 className="h-3.5 w-3.5" />
+                </span>
+              </Link>
             )}
             {canAdminEdit && (
-              <>
-                <Link
-                  to={`/edit/${quiz.id}`}
-                  title="Sửa bộ đề với quyền Admin"
-                  className="hnue-spring-btn hnue-wiggle-trigger inline-flex items-center gap-1 rounded-lg border border-violet-300 bg-violet-50 px-2 py-1 text-[11px] font-bold text-violet-700 hover:bg-violet-100 dark:border-violet-700/70 dark:bg-violet-950/50 dark:text-violet-300"
-                >
-                  <span className="hnue-icon-wiggle">
-                    <ShieldCheck className="h-3 w-3" />
-                  </span>
-                  Sửa (Admin)
-                </Link>
-                {onDelete && (
-                  <button
-                    type="button"
-                    onClick={() => onDelete(quiz.id)}
-                    title="Xóa bộ đề (Admin)"
-                    className="rounded-lg border border-slate-200 p-1.5 text-rose-500 hover:bg-rose-50 dark:border-slate-800 dark:hover:bg-rose-950/40"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                )}
-              </>
+              <Link
+                to={`/edit/${quiz.id}`}
+                title="Sửa bộ đề với quyền Admin"
+                className="hnue-spring-btn hnue-wiggle-trigger inline-flex items-center gap-1 rounded-lg border border-violet-300 bg-violet-50 px-2 py-1 text-[11px] font-bold text-violet-700 hover:bg-violet-100 dark:border-violet-700/70 dark:bg-violet-950/50 dark:text-violet-300"
+              >
+                <span className="hnue-icon-wiggle">
+                  <ShieldCheck className="h-3 w-3" />
+                </span>
+                Sửa (Admin)
+              </Link>
+            )}
+            {hasSecondaryActions && (
+              <button
+                ref={moreBtnRef}
+                type="button"
+                onClick={handleToggleMoreMenu}
+                aria-expanded={moreOpen}
+                aria-haspopup="menu"
+                title="Tùy chọn khác (In đề, OMR, QR / Chia sẻ...)"
+                className={`rounded-lg border p-1.5 transition ${
+                  moreOpen
+                    ? 'border-indigo-300 bg-indigo-50 text-indigo-600 dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
+                    : 'border-slate-200/75 bg-white/60 text-slate-400 hover:border-indigo-300/80 hover:bg-indigo-50/80 hover:text-indigo-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-400 dark:hover:border-indigo-500/40 dark:hover:bg-indigo-950/50 dark:hover:text-indigo-300'
+                }`}
+              >
+                <MoreHorizontal className="h-3.5 w-3.5" />
+              </button>
             )}
           </div>
+
+          {moreOpen &&
+            typeof document !== 'undefined' &&
+            createPortal(
+              <div
+                ref={moreMenuRef}
+                role="menu"
+                style={{
+                  top: menuPos.top,
+                  left: menuPos.left,
+                  transform: menuPos.openUp ? 'translateY(-100%)' : undefined,
+                }}
+                className="hnue-pop-in fixed z-50 w-48 rounded-2xl border border-slate-200/90 bg-white/95 p-1.5 shadow-xl backdrop-blur-xl dark:border-white/15 dark:bg-slate-900/95"
+              >
+                <Link
+                  to={`/quiz/${quiz.id}?print=1`}
+                  role="menuitem"
+                  onClick={() => setMoreOpen(false)}
+                  className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                >
+                  <Printer className="h-3.5 w-3.5 text-slate-500" />
+                  In đề / Xuất PDF
+                </Link>
+                <Link
+                  to={`/omr?quizId=${quiz.id}`}
+                  role="menuitem"
+                  onClick={() => setMoreOpen(false)}
+                  className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                >
+                  <ScanLine className="h-3.5 w-3.5 text-emerald-500" />
+                  Chấm / Tạo OMR
+                </Link>
+                {onCopyShareLink && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      onCopyShareLink(quiz);
+                      setMoreOpen(false);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                  >
+                    {isCopied ? (
+                      <Check className="h-3.5 w-3.5 text-emerald-500" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5 text-indigo-500" />
+                    )}
+                    {isCopied ? 'Đã sao chép link' : 'Sao chép link'}
+                  </button>
+                )}
+                {onOpenQr && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      onOpenQr(quiz);
+                      setMoreOpen(false);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                  >
+                    <QrCode className="h-3.5 w-3.5 text-violet-500" />
+                    Chia sẻ mã QR
+                  </button>
+                )}
+                {(isAuthor || canAdminEdit) && onDelete && (
+                  <>
+                    <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMoreOpen(false);
+                        onDelete(quiz.id);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-semibold text-rose-600 transition hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/40"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      {canAdminEdit ? 'Xóa bộ đề (Admin)' : 'Xóa bộ đề'}
+                    </button>
+                  </>
+                )}
+              </div>,
+              document.body,
+            )}
 
           <div className="flex flex-wrap items-center justify-end gap-1.5">
             <QuizAttemptedBadge progress={progress} />

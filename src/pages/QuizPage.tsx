@@ -2913,69 +2913,97 @@ export const QuizPage: React.FC = () => {
         }
       }}
     >
-      {/* Top Sticky Session Bar */}
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-        <div>
-          <span className="text-[11px] font-bold tracking-wide text-indigo-600 uppercase dark:text-indigo-400">
-            {mode === 'exam' ? 'Chế độ Thi thử' : mode === 'study' ? 'Chế độ Ôn tập' : 'Ôn lại câu sai'}
-          </span>
-          <h1 className="cambridge-title line-clamp-1 text-sm font-bold text-slate-900 dark:text-white">
-            {quiz.title}
-          </h1>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-          <div className="rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
-            Đã làm: {answeredCount}/{sessionQuestions.length}
+      {/* Top Sticky Session Bar + Focus Sanctuary Progress Bar */}
+      <div className="mb-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+          <div>
+            <span className="text-[11px] font-bold tracking-wide text-indigo-600 uppercase dark:text-indigo-400">
+              {mode === 'exam' ? 'Chế độ Thi thử' : mode === 'study' ? 'Chế độ Ôn tập' : 'Ôn lại câu sai'}
+            </span>
+            <h1 className="cambridge-title line-clamp-1 text-sm font-bold text-slate-900 dark:text-white">
+              {quiz.title}
+            </h1>
           </div>
-          {mode === 'exam' ? (
-            <>
-              <div
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 font-mono text-xs font-bold tabular-nums ${
-                  secondsLeft < 120
-                    ? 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300'
-                    : 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
-                }`}
-              >
-                <Clock className="h-3.5 w-3.5" />
-                {formatDuration(secondsLeft)}
-              </div>
-              {tabSwitchCount > 0 && (
-                <div
-                  title="Số lần chuyển tab hoặc ẩn cửa sổ trong bài thi"
-                  className="inline-flex items-center gap-1 rounded-xl bg-amber-100 px-2.5 py-1.5 text-xs font-bold text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
-                >
-                  <EyeOff className="h-3.5 w-3.5" /> {tabSwitchCount}
-                </div>
-              )}
-            </>
-          ) : (
-            <div
-              title="Không giới hạn thời gian — bạn có thể làm bài thoải mái"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 px-3 py-1.5 font-mono text-xs font-bold text-emerald-700 tabular-nums dark:bg-emerald-950/60 dark:text-emerald-300"
-            >
-              <span>∞ Không giới hạn</span>
-              <span className="opacity-60">•</span>
-              <span>{formatDuration(elapsedSeconds)}</span>
+
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+            <div className="rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-700 tabular-nums dark:bg-slate-800 dark:text-slate-200">
+              Đã làm: {answeredCount}/{sessionQuestions.length}
             </div>
-          )}
-          <button
-            type="button"
-            onClick={handlePauseAndExit}
-            title="Lưu nháp tiến độ hiện tại và quay lại sảnh bộ đề"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800"
-          >
-            <PauseCircle className="h-3.5 w-3.5" />
-            Tạm thoát
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowSubmitConfirm(true)}
-            className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700"
-          >
-            Nộp bài & Chấm điểm
-          </button>
+            {mode === 'exam' ? (
+              <>
+                <div
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 font-mono text-xs font-bold tabular-nums ${
+                    secondsLeft < 120
+                      ? 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300'
+                      : 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
+                  }`}
+                >
+                  <Clock className="h-3.5 w-3.5" />
+                  {formatDuration(secondsLeft)}
+                </div>
+                {tabSwitchCount > 0 && (
+                  <div
+                    title="Số lần chuyển tab hoặc ẩn cửa sổ trong bài thi"
+                    className="inline-flex items-center gap-1 rounded-xl bg-amber-100 px-2.5 py-1.5 text-xs font-bold text-amber-800 tabular-nums dark:bg-amber-950/60 dark:text-amber-300"
+                  >
+                    <EyeOff className="h-3.5 w-3.5" /> {tabSwitchCount}
+                  </div>
+                )}
+              </>
+            ) : (
+              <div
+                title="Không giới hạn thời gian — bạn có thể làm bài thoải mái"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 px-3 py-1.5 font-mono text-xs font-bold text-emerald-700 tabular-nums dark:bg-emerald-950/60 dark:text-emerald-300"
+              >
+                <span>∞ Không giới hạn</span>
+                <span className="opacity-60">•</span>
+                <span>{formatDuration(elapsedSeconds)}</span>
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={handlePauseAndExit}
+              title="Lưu nháp tiến độ hiện tại và quay lại sảnh bộ đề"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              <PauseCircle className="h-3.5 w-3.5" />
+              Tạm thoát
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowSubmitConfirm(true)}
+              className="hnue-spring-btn hnue-cta-gloss rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700"
+            >
+              Nộp bài & Chấm điểm
+            </button>
+          </div>
         </div>
+        {(() => {
+          const pct =
+            sessionQuestions.length > 0
+              ? Math.min(100, Math.max(0, (answeredCount / sessionQuestions.length) * 100))
+              : 0;
+          const isComplete = sessionQuestions.length > 0 && answeredCount >= sessionQuestions.length;
+          return (
+            <div
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(pct)}
+              aria-label="Tiến độ hoàn thành câu hỏi"
+              className="mt-2 h-[3px] w-full overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-800/80"
+            >
+              <div
+                style={{ width: `${pct}%` }}
+                className={`h-full rounded-full transition-all duration-500 ease-out ${
+                  isComplete
+                    ? 'bg-gradient-to-r from-emerald-400 via-teal-400 to-emerald-500 shadow-[0_0_10px_rgba(16,185,129,0.65)]'
+                    : 'bg-gradient-to-r from-indigo-500 via-violet-500 to-sky-400 shadow-[0_0_10px_rgba(99,102,241,0.58)] love:from-pink-400 love:via-rose-400 love:to-sky-400 love:shadow-[0_0_10px_rgba(236,72,153,0.55)] guts:from-rose-500 guts:via-fuchsia-500 guts:to-purple-400 guts:shadow-[0_0_10px_rgba(244,63,94,0.65)]'
+                }`}
+              />
+            </div>
+          );
+        })()}
       </div>
 
       {tabWarning && (

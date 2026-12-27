@@ -224,7 +224,52 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
   const scorePercent = Math.max(0, Math.min(100, (scoreOutOf10 / 10) * 100));
   const ringRadius = 52;
   const ringCircumference = 2 * Math.PI * ringRadius;
-  const ringOffset = ringCircumference * (1 - scorePercent / 100);
+
+  const [animState, setAnimState] = useState<{
+    score: number;
+    percent: number;
+    done: boolean;
+  }>(() => ({
+    score: 0,
+    percent: 0,
+    done: false,
+  }));
+
+  useEffect(() => {
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReduced) {
+      setAnimState({ score: scoreOutOf10, percent: scorePercent, done: true });
+      return;
+    }
+
+    let rafId = 0;
+    const durationMs = 700;
+    const startTs = performance.now();
+
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - startTs) / durationMs);
+      const eased = 1 - Math.pow(1 - t, 3);
+      setAnimState({
+        score: scoreOutOf10 * eased,
+        percent: scorePercent * eased,
+        done: t >= 1,
+      });
+      if (t < 1) {
+        rafId = window.requestAnimationFrame(tick);
+      }
+    };
+
+    setAnimState({ score: 0, percent: 0, done: false });
+    rafId = window.requestAnimationFrame(tick);
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [scoreOutOf10, scorePercent]);
+
+  const ringOffset = ringCircumference * (1 - animState.percent / 100);
+  const displayScoreText = animState.done ? scoreOutOf10 : animState.score.toFixed(2);
 
   const scoreTier =
     scoreOutOf10 === 10
@@ -233,6 +278,7 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
           badge:
             'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300',
           stroke: 'stroke-amber-500',
+          glow: 'bg-amber-400/25 dark:bg-amber-500/20',
         }
       : scoreOutOf10 >= 8.5
         ? {
@@ -240,6 +286,7 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
             badge:
               'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300',
             stroke: 'stroke-emerald-500',
+            glow: 'bg-emerald-400/25 dark:bg-emerald-500/20',
           }
         : scoreOutOf10 >= 8
           ? {
@@ -247,6 +294,7 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
               badge:
                 'border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300 love:border-pink-200 love:bg-pink-50 love:text-pink-700',
               stroke: 'stroke-indigo-500 love:stroke-pink-500',
+              glow: 'bg-indigo-400/25 dark:bg-indigo-500/20 love:bg-pink-400/25',
             }
           : scoreOutOf10 >= 6.5
             ? {
@@ -254,6 +302,7 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
                 badge:
                   'border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-500/30 dark:bg-sky-500/15 dark:text-sky-300',
                 stroke: 'stroke-sky-500',
+                glow: 'bg-sky-400/22 dark:bg-sky-500/20',
               }
             : scoreOutOf10 >= 5
               ? {
@@ -261,12 +310,14 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
                   badge:
                     'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300',
                   stroke: 'stroke-amber-500',
+                  glow: 'bg-amber-300/20 dark:bg-amber-500/15',
                 }
               : {
                   label: '💪 Cần ôn thêm',
                   badge:
                     'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300',
                   stroke: 'stroke-rose-500',
+                  glow: 'bg-rose-400/20 dark:bg-rose-500/15',
                 };
 
   const printableItems: PrintableResultItem[] = useMemo(
@@ -367,9 +418,13 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
       {/* Hero Result Summary Card */}
       <div className="rounded-3xl border border-slate-200 bg-white p-5 text-center shadow-sm sm:p-6 dark:border-slate-800 dark:bg-slate-900 love:border-pink-200 love:bg-[#fffbfc]">
         {/* Score Ring + Tier Badge */}
-        <div className="flex flex-col items-center">
+        <div className="relative flex flex-col items-center">
           <div className="relative flex h-28 w-28 items-center justify-center sm:h-32 sm:w-32">
-            <svg className="h-full w-full -rotate-90" viewBox="0 0 120 120" aria-hidden="true">
+            <div
+              aria-hidden="true"
+              className={`pointer-events-none absolute inset-2 rounded-full blur-xl ${scoreTier.glow}`}
+            />
+            <svg className="relative h-full w-full -rotate-90" viewBox="0 0 120 120" aria-hidden="true">
               <circle
                 cx="60"
                 cy="60"
@@ -387,12 +442,12 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
                 strokeLinecap="round"
                 strokeDasharray={ringCircumference}
                 strokeDashoffset={ringOffset}
-                className={`${scoreTier.stroke} transition-all duration-700`}
+                className={scoreTier.stroke}
               />
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center">
               <span className="text-3xl font-black tracking-tight text-slate-900 tabular-nums dark:text-white love:text-[#3b1d36]">
-                {scoreOutOf10}
+                {displayScoreText}
               </span>
               <span className="text-[11px] font-bold text-slate-400 dark:text-slate-400">
                 / 10 điểm
@@ -400,9 +455,13 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
             </div>
           </div>
 
-          <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2">
+          <div className="relative mt-2.5 flex flex-wrap items-center justify-center gap-2">
+            <div
+              aria-hidden="true"
+              className={`pointer-events-none absolute -bottom-1.5 h-3 w-28 rounded-full blur-md ${scoreTier.glow}`}
+            />
             <span
-              className={`inline-flex items-center gap-1 rounded-full border px-3 py-0.5 text-xs font-extrabold ${scoreTier.badge}`}
+              className={`relative inline-flex items-center gap-1 rounded-full border px-3 py-0.5 text-xs font-extrabold ${scoreTier.badge}`}
             >
               {scoreTier.label}
             </span>
