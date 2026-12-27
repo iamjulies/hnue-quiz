@@ -6,7 +6,6 @@ import {
   Flame,
   FlaskConical,
   Flower2,
-  Hash,
   Heart,
   Keyboard,
   Leaf,
@@ -32,7 +31,6 @@ import { playTap, useSfxEnabled } from '../lib/sfx';
 import { useAuth } from '../lib/auth';
 import { useQuizSession } from '../lib/quizSession';
 import { getPrefetchHandlers } from '../lib/routePrefetch';
-import { supabase } from '../lib/supabase';
 import { NotificationBell } from './NotificationBell';
 import { GirlInLoveDaisy } from './GirlInLoveDecor';
 import { SettingsModal } from './SettingsModal';
@@ -52,8 +50,6 @@ export const Navbar: React.FC = () => {
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
   const [loveLockToast, setLoveLockToast] = useState(false);
   const themeMenuRef = useRef<HTMLDivElement | null>(null);
-  const [shareCode, setShareCode] = useState('');
-  const [codeError, setCodeError] = useState('');
 
   useEffect(() => {
     if (!themeMenuOpen) return;
@@ -87,27 +83,6 @@ export const Navbar: React.FC = () => {
   const handleGuardedLinkClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
     if (!confirmLeaveExam()) {
       e.preventDefault();
-    }
-  };
-
-  const handleJoinCode = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const clean = shareCode.trim().toUpperCase();
-    if (!clean) return;
-    setCodeError('');
-
-    const { data } = await supabase
-      .from('quizzes')
-      .select('id')
-      .eq('share_code', clean)
-      .maybeSingle();
-
-    if (data?.id) {
-      setShareCode('');
-      navigate(`/quiz/${data.id}`);
-    } else {
-      setCodeError('Không tìm thấy mã đề');
-      setTimeout(() => setCodeError(''), 2500);
     }
   };
 
@@ -274,25 +249,6 @@ export const Navbar: React.FC = () => {
           )}
 
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-            {!isExamFocus && (
-              <form onSubmit={handleJoinCode} className="relative">
-                <Hash className="pointer-events-none absolute top-1/2 left-2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400 sm:left-2.5" />
-                <input
-                  type="text"
-                  value={shareCode}
-                  onChange={(e) => setShareCode(e.target.value)}
-                  placeholder="Mã đề"
-                  aria-label="Tìm theo mã đề"
-                  className="w-[78px] rounded-xl border border-slate-200 bg-slate-50 py-1.5 pr-2 pl-6 text-xs font-medium text-slate-900 uppercase outline-none transition-all focus:w-28 focus:border-indigo-500 focus:bg-white sm:w-28 sm:pr-2.5 sm:pl-7 sm:focus:w-32 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100 dark:focus:bg-slate-950"
-                />
-                {codeError && (
-                  <span className="absolute top-full right-0 z-50 mt-1 whitespace-nowrap rounded-lg bg-rose-600 px-2 py-1 text-[11px] text-white shadow">
-                    {codeError}
-                  </span>
-                )}
-              </form>
-            )}
-
             <div className="relative" ref={themeMenuRef}>
               <button
                 type="button"
