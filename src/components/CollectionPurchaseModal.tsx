@@ -7,7 +7,6 @@ import {
   Clock,
   Copy,
   Loader2,
-  LockOpen,
   QrCode,
   RefreshCw,
   ShieldCheck,
@@ -244,9 +243,13 @@ export const CollectionPurchaseModal: React.FC<CollectionPurchaseModalProps> = (
         <div className="flex-1 space-y-4 overflow-y-auto overscroll-contain p-5">
           {unlockedDone ? (
             <div className="space-y-4 py-4 text-center">
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-300">
-                <LockOpen className="h-7 w-7" />
-              </div>
+              <img
+                src={`${import.meta.env.BASE_URL}cute/donate-matcha.webp`}
+                alt="Mèo ôm ly matcha cảm ơn"
+                loading="lazy"
+                decoding="async"
+                className="hnue-pop-in mx-auto h-24 w-24 object-contain drop-shadow-[0_10px_18px_rgba(15,23,42,0.18)]"
+              />
               <div>
                 <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
                   Tuyển tập đã được mở khóa!
@@ -304,6 +307,18 @@ export const CollectionPurchaseModal: React.FC<CollectionPurchaseModalProps> = (
 
               {/* Right Column: Summary + Bank Info + Actions */}
               <div className="min-w-0 space-y-3">
+                <div className="flex items-center gap-2.5 rounded-2xl border border-amber-200/70 bg-gradient-to-r from-amber-50/75 via-white to-emerald-50/65 px-3 py-1.5 dark:border-amber-800/40 dark:from-amber-950/30 dark:via-slate-900 dark:to-emerald-950/25">
+                  <img
+                    src={`${import.meta.env.BASE_URL}cute/donate-matcha.webp`}
+                    alt="Mèo ôm ly matcha cảm ơn"
+                    loading="lazy"
+                    decoding="async"
+                    className="h-20 w-20 shrink-0 object-contain drop-shadow-[0_6px_12px_rgba(15,23,42,0.15)]"
+                  />
+                  <p className="text-[11px] leading-relaxed font-medium text-slate-600 dark:text-slate-300">
+                    Cảm ơn bạn đã ủng hộ bộ đề biên soạn tâm huyết! Hệ thống sẽ mở khóa trọn bộ ngay sau khi đối soát.
+                  </p>
+                </div>
                 {priceUpdatedAmount !== null && (
                   <div className="flex items-center gap-2 rounded-xl border border-amber-300/80 bg-amber-50 px-3 py-2 text-[11px] font-semibold text-amber-800 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200">
                     <AlertCircle className="h-3.5 w-3.5 shrink-0" />

@@ -1829,7 +1829,13 @@ export const CoursesPage: React.FC = () => {
             </div>
           ) : filteredCourseCards.length === 0 ? (
             <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-12 text-center dark:border-slate-700 dark:bg-slate-900">
-              <Layers className="mx-auto mb-3 h-10 w-10 text-slate-400" />
+              <img
+                src={`${import.meta.env.BASE_URL}cute/mascot-search.webp`}
+                alt="Mèo tìm kiếm"
+                loading="lazy"
+                decoding="async"
+                className="mx-auto mb-3 h-24 w-24 object-contain drop-shadow-[0_8px_16px_rgba(15,23,42,0.16)]"
+              />
               <h3 className="text-base font-bold text-slate-800 dark:text-slate-200">
                 Không tìm thấy học phần phù hợp
               </h3>
@@ -1924,7 +1930,13 @@ export const CoursesPage: React.FC = () => {
             </div>
           ) : filteredQuizzes.length === 0 ? (
             <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-12 text-center dark:border-slate-700 dark:bg-slate-900">
-              <BookOpen className="mx-auto mb-3 h-10 w-10 text-slate-400" />
+              <img
+                src={`${import.meta.env.BASE_URL}cute/mascot-search.webp`}
+                alt="Mèo tìm kiếm"
+                loading="lazy"
+                decoding="async"
+                className="mx-auto mb-3 h-24 w-24 object-contain drop-shadow-[0_8px_16px_rgba(15,23,42,0.16)]"
+              />
               <h3 className="text-base font-bold text-slate-800 dark:text-slate-200">
                 Chưa có bộ đề phù hợp
               </h3>

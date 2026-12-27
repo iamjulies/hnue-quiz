@@ -105,7 +105,13 @@ export const DashboardMistakesTab: React.FC<DashboardMistakesTabProps> = ({
         />
       ) : wrongItems.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center dark:border-slate-800 dark:bg-slate-900">
-          <CheckCircle2 className="mx-auto mb-2 h-8 w-8 text-emerald-500" />
+          <img
+            src={`${import.meta.env.BASE_URL}cute/mascot-boba.webp`}
+            alt="Mèo uống trà sữa chúc mừng"
+            loading="lazy"
+            decoding="async"
+            className="mx-auto mb-2.5 h-24 w-24 object-contain drop-shadow-[0_8px_16px_rgba(15,23,42,0.16)]"
+          />
           <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
             Tuyệt vời! Bạn không còn câu sai nào tồn đọng.
           </p>

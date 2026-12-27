@@ -298,6 +298,23 @@ export const DonateModal: React.FC<DonateModalProps> = ({ open, onClose }) => {
         <div className="flex-1 space-y-4 overflow-y-auto overscroll-contain p-5">
           {step === 'form' && (
             <form onSubmit={handleCreateQr} className="space-y-4">
+              <div className="flex items-center gap-3 rounded-2xl border border-amber-200/70 bg-gradient-to-r from-amber-50/80 via-white to-emerald-50/70 px-3.5 py-2.5 dark:border-amber-800/40 dark:from-amber-950/30 dark:via-slate-900 dark:to-emerald-950/25 love:border-pink-200 love:from-pink-50/80 love:to-rose-50/50">
+                <img
+                  src={`${import.meta.env.BASE_URL}cute/donate-matcha.webp`}
+                  alt="Mèo ôm ly matcha cảm ơn"
+                  loading="lazy"
+                  decoding="async"
+                  className="h-20 w-20 shrink-0 object-contain drop-shadow-[0_6px_14px_rgba(15,23,42,0.16)]"
+                />
+                <div className="min-w-0">
+                  <div className="text-xs font-extrabold text-slate-900 dark:text-white">
+                    Cảm ơn bạn đã tiếp sức cho HNUE Quiz!
+                  </div>
+                  <p className="mt-0.5 text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
+                    Mỗi đóng góp nhỏ giúp duy trì máy chủ, D1/R2 CDN và giữ kho đề luôn miễn phí.
+                  </p>
+                </div>
+              </div>
               <div>
                 <div className="mb-2 flex items-center justify-between text-xs font-bold text-slate-700 dark:text-slate-200">
                   <span>Chọn mức gói mì</span>
@@ -543,9 +560,13 @@ export const DonateModal: React.FC<DonateModalProps> = ({ open, onClose }) => {
 
           {step === 'thank_you' && pendingOrder && (
             <div className="space-y-4 py-3 text-center">
-              <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-3xl shadow-inner dark:bg-emerald-950/60">
-                🎉
-              </div>
+              <img
+                src={`${import.meta.env.BASE_URL}cute/donate-matcha.webp`}
+                alt="Mèo ôm ly matcha cảm ơn"
+                loading="lazy"
+                decoding="async"
+                className="hnue-pop-in mx-auto h-24 w-24 object-contain drop-shadow-[0_10px_18px_rgba(15,23,42,0.18)]"
+              />
               <div>
                 <div className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-3 py-1 text-xs font-extrabold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
                   <CheckCircle2 className="h-3.5 w-3.5" /> Đã nhận tiếp sức thành công!

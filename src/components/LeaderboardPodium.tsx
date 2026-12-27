@@ -132,6 +132,15 @@ export const LeaderboardPodium: React.FC<LeaderboardPodiumProps> = ({
                     )}
                   </div>
 
+                  <img
+                    src={`${import.meta.env.BASE_URL}cute/rank-${rank}.webp`}
+                    alt={`Huy hiệu Top ${rank}`}
+                    loading="lazy"
+                    decoding="async"
+                    className={`relative z-[4] -mb-2 object-contain drop-shadow-[0_6px_12px_rgba(15,23,42,0.28)] ${
+                      rank === 1 ? 'h-12 w-12 sm:h-14 sm:w-14' : 'h-10 w-10 sm:h-11 sm:w-11'
+                    }`}
+                  />
                   <div className="podium-hex-badge">{rank}</div>
                   <div className="podium-cylinder">
                     <div className="podium-cylinder-top" />
@@ -298,6 +307,15 @@ export const LeaderboardPodium: React.FC<LeaderboardPodiumProps> = ({
                   )}
                 </div>
 
+                <img
+                  src={`${import.meta.env.BASE_URL}cute/rank-${rank}.webp`}
+                  alt={`Huy hiệu Top ${rank}`}
+                  loading="lazy"
+                  decoding="async"
+                  className={`relative z-[4] -mb-2 object-contain drop-shadow-[0_6px_12px_rgba(15,23,42,0.28)] transition-transform duration-300 hover:-translate-y-1 ${
+                    rank === 1 ? 'h-12 w-12 sm:h-14 sm:w-14' : 'h-10 w-10 sm:h-11 sm:w-11'
+                  }`}
+                />
                 <div className="podium-hex-badge">{rank}</div>
                 <div className="podium-cylinder">
                   <div className="podium-cylinder-top" />

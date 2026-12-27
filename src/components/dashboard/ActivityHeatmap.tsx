@@ -224,8 +224,18 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({ data }) => {
       {/* Duolingo-style Streak Block */}
       <div className="mb-4 flex flex-col gap-3 rounded-2xl bg-slate-50/85 p-3.5 sm:flex-row sm:items-center sm:justify-between dark:bg-slate-950/60 love:bg-pink-50/45">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center gap-1.5 rounded-xl bg-amber-100/75 px-3 py-1.5 text-xs font-bold text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">
-            <Flame className="h-4 w-4 fill-amber-500 text-amber-500" />
+          <div className="inline-flex items-center gap-1.5 rounded-xl bg-amber-100/75 px-3 py-1.5 text-xs font-bold text-amber-800 tabular-nums dark:bg-amber-950/50 dark:text-amber-300">
+            {data.currentStreak > 0 ? (
+              <img
+                src={`${import.meta.env.BASE_URL}cute/streak-flame.webp`}
+                alt="Chuỗi ngày học"
+                loading="lazy"
+                decoding="async"
+                className="h-5 w-5 shrink-0 object-contain drop-shadow-[0_2px_4px_rgba(245,158,11,0.35)]"
+              />
+            ) : (
+              <Flame className="h-4 w-4 fill-amber-500 text-amber-500" />
+            )}
             <span>
               Chuỗi hiện tại: <strong>{data.currentStreak} ngày</strong>
             </span>

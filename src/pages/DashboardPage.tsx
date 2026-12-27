@@ -32,6 +32,7 @@ import {
   X,
 } from 'lucide-react';
 import { supabase, syncRecordToD1 } from '../lib/supabase';
+import { saveCachedUserStreak } from '../lib/streakStorage';
 import { useAuth } from '../lib/auth';
 import { isAdminEmail } from '../lib/admin';
 import { getCached, invalidateCache, loadSWR } from '../lib/cache';
@@ -1313,6 +1314,11 @@ export const DashboardPage: React.FC = () => {
       }),
     [attempts, profile?.streak_freeze_dates, myRankReward?.isPrevWeekTop5],
   );
+
+  useEffect(() => {
+    if (!user?.id || loading) return;
+    saveCachedUserStreak(user.id, streakHeatmap.currentStreak);
+  }, [user?.id, loading, streakHeatmap.currentStreak]);
 
   const lastPersistedFreezeKeyRef = useRef<string>('');
   useEffect(() => {

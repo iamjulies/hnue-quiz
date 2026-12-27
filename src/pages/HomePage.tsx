@@ -3,9 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
   Beaker,
-  BookmarkCheck,
   BookOpen,
-  Clock,
   Flower2,
   Heart,
   Keyboard,
@@ -13,15 +11,11 @@ import {
   Moon,
   Pin,
   PlayCircle,
-  Printer,
-  RotateCcw,
-  ScanLine,
   Search,
   Sparkles,
   Star,
   Sun,
   Sunrise,
-  Trophy,
   Users,
   Wand2,
   Waves,
@@ -1289,7 +1283,7 @@ export const HomePage: React.FC = () => {
 
             <Link
               to="/user/profile?tab=wrong-bank"
-              className="hnue-spotlight-card group relative flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 transition hover:-translate-y-0.5 hover:border-rose-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
+              className="hnue-spotlight-card hnue-wiggle-trigger group relative flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 transition hover:-translate-y-0.5 hover:border-rose-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
             >
               {isLoveTheme && (
                 <>
@@ -1307,8 +1301,14 @@ export const HomePage: React.FC = () => {
                 />
               )}
               <div className="relative z-10">
-                <div className="mb-2.5 inline-flex rounded-xl bg-rose-50 p-2.5 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400">
-                  <RotateCcw className="h-5 w-5" />
+                <div className="hnue-icon-wiggle mb-2.5 inline-flex">
+                  <img
+                    src={`${import.meta.env.BASE_URL}cute/shortcut-wrong-bank.webp`}
+                    alt=""
+                    aria-hidden="true"
+                    decoding="async"
+                    className="h-11 w-11 object-contain drop-shadow-[0_6px_12px_rgba(244,63,94,0.18)] transition-transform duration-300 group-hover:-translate-y-0.5 sm:h-12 sm:w-12"
+                  />
                 </div>
                 <h3 className="font-bold text-slate-900 dark:text-white">Ôn câu hay sai</h3>
                 <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
@@ -1321,8 +1321,8 @@ export const HomePage: React.FC = () => {
             </Link>
 
             <Link
-              to="/user/profile?tab=saved"
-              className="hnue-spotlight-card group relative flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 transition hover:-translate-y-0.5 hover:border-amber-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
+              to="/courses"
+              className="hnue-spotlight-card hnue-wiggle-trigger group relative flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 transition hover:-translate-y-0.5 hover:border-amber-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
             >
               {isLoveTheme && (
                 <>
@@ -1340,22 +1340,28 @@ export const HomePage: React.FC = () => {
                 <GutsSafetyPin className="absolute -bottom-2.5 right-3 h-4 w-10 rotate-12" />
               )}
               <div className="relative z-10">
-                <div className="mb-2.5 inline-flex rounded-xl bg-amber-50 p-2.5 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400">
-                  <BookmarkCheck className="h-5 w-5" />
+                <div className="hnue-icon-wiggle mb-2.5 inline-flex">
+                  <img
+                    src={`${import.meta.env.BASE_URL}cute/shortcut-courses.webp`}
+                    alt=""
+                    aria-hidden="true"
+                    decoding="async"
+                    className="h-11 w-11 object-contain drop-shadow-[0_6px_12px_rgba(245,158,11,0.18)] transition-transform duration-300 group-hover:-translate-y-0.5 sm:h-12 sm:w-12"
+                  />
                 </div>
-                <h3 className="font-bold text-slate-900 dark:text-white">Bộ đề đã lưu</h3>
+                <h3 className="font-bold text-slate-900 dark:text-white">Kho học phần</h3>
                 <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                  Tìm nhanh các bộ đề bạn đã đánh dấu và lọc theo mức độ, dạng đề.
+                  Khám phá học phần, tuyển tập và các bộ đề ôn thi KTHP mới nhất.
                 </p>
               </div>
               <span className="relative z-10 mt-3 inline-flex items-center gap-1 text-xs font-bold text-amber-600 group-hover:underline dark:text-amber-400">
-                Mở kho đề <ArrowRight className="h-3.5 w-3.5" />
+                Mở kho học phần <ArrowRight className="h-3.5 w-3.5" />
               </span>
             </Link>
 
             <Link
               to="/omr"
-              className="hnue-spotlight-card group relative flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 transition hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
+              className="hnue-spotlight-card hnue-wiggle-trigger group relative flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 transition hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
             >
               {isLoveTheme && (
                 <>
@@ -1370,8 +1376,14 @@ export const HomePage: React.FC = () => {
                 <GutsSafetyPin className="absolute -top-2 right-3 h-4 w-10 -rotate-12" />
               )}
               <div className="relative z-10">
-                <div className="mb-2.5 inline-flex rounded-xl bg-emerald-50 p-2.5 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400">
-                  <ScanLine className="h-5 w-5" />
+                <div className="hnue-icon-wiggle mb-2.5 inline-flex">
+                  <img
+                    src={`${import.meta.env.BASE_URL}cute/shortcut-omr.webp`}
+                    alt=""
+                    aria-hidden="true"
+                    decoding="async"
+                    className="h-11 w-11 object-contain drop-shadow-[0_6px_12px_rgba(16,185,129,0.18)] transition-transform duration-300 group-hover:-translate-y-0.5 sm:h-12 sm:w-12"
+                  />
                 </div>
                 <h3 className="font-bold text-slate-900 dark:text-white">Chấm phiếu OMR</h3>
                 <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
@@ -1386,7 +1398,7 @@ export const HomePage: React.FC = () => {
             {!inProgressDraft && (
               <Link
                 to="/create"
-                className="hnue-spotlight-card group relative flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 transition hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
+                className="hnue-spotlight-card hnue-wiggle-trigger group relative flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 transition hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
               >
                 {isLoveTheme && (
                   <>
@@ -1401,8 +1413,14 @@ export const HomePage: React.FC = () => {
                   <GutsWashiTape className="absolute -top-2 right-3 h-3.5 w-12 rotate-6" />
                 )}
                 <div className="relative z-10">
-                  <div className="mb-2.5 inline-flex rounded-xl bg-indigo-50 p-2.5 text-indigo-600 dark:bg-indigo-950/50 dark:text-indigo-400">
-                    <Wand2 className="h-5 w-5" />
+                  <div className="hnue-icon-wiggle mb-2.5 inline-flex">
+                    <img
+                      src={`${import.meta.env.BASE_URL}cute/shortcut-create.webp`}
+                      alt=""
+                      aria-hidden="true"
+                      decoding="async"
+                      className="h-11 w-11 object-contain drop-shadow-[0_6px_12px_rgba(99,102,241,0.18)] transition-transform duration-300 group-hover:-translate-y-0.5 sm:h-12 sm:w-12"
+                    />
                   </div>
                   <h3 className="font-bold text-slate-900 dark:text-white">Tạo đề mới</h3>
                   <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
@@ -1420,46 +1438,45 @@ export const HomePage: React.FC = () => {
         <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {[
             {
-              icon: Wand2,
-              color: 'text-indigo-600 bg-indigo-50 dark:bg-indigo-950/50 dark:text-indigo-400',
+              img: 'cute/shortcut-create.webp',
               title: 'AI tạo đề & Kho Lý thuyết',
               desc: 'Đọc PDF slide, DOCX bằng Gemini AI, dán đề thô miễn phí và tóm tắt lý thuyết chuẩn LaTeX.',
             },
             {
-              icon: Clock,
-              color: 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/50 dark:text-emerald-400',
+              img: 'cute/shortcut-courses.webp',
               title: 'Đủ 3 dạng câu hỏi THPT',
               desc: 'Hỗ trợ trắc nghiệm 4 lựa chọn, Đúng/Sai 4–10 ý (a–j) và Trả lời ngắn kèm chấm điểm chuẩn.',
             },
             {
-              icon: Printer,
-              color: 'text-amber-600 bg-amber-50 dark:bg-amber-950/50 dark:text-amber-400',
+              img: 'cute/shortcut-omr.webp',
               title: 'In đề PDF & Quét OMR',
               desc: 'Xuất đề PDF chuẩn + phiếu tô OMR riêng biệt, quét chấm điểm bằng camera điện thoại.',
             },
             {
-              icon: Trophy,
-              color: 'text-rose-600 bg-rose-50 dark:bg-rose-950/50 dark:text-rose-400',
+              img: 'cute/shortcut-wrong-bank.webp',
               title: 'Bảng xếp hạng & Ôn câu sai',
               desc: 'Đua top XP cùng bạn bè, lưu bộ đề hay và cày lại các câu từng làm sai trong Ngân hàng.',
             },
-          ].map((item) => {
-            const Icon = item.icon;
-            return (
-              <div
-                key={item.title}
-                className="hnue-spotlight-card rounded-2xl border border-slate-200 bg-white p-5 transition hover:-translate-y-0.5 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
-              >
-                <div className={`mb-3 inline-flex rounded-xl p-2.5 ${item.color}`}>
-                  <Icon className="h-5 w-5" />
-                </div>
-                <h3 className="font-bold text-slate-900 dark:text-white">{item.title}</h3>
-                <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                  {item.desc}
-                </p>
+          ].map((item) => (
+            <div
+              key={item.title}
+              className="hnue-spotlight-card hnue-wiggle-trigger group rounded-2xl border border-slate-200 bg-white p-5 transition hover:-translate-y-0.5 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
+            >
+              <div className="hnue-icon-wiggle mb-3 inline-flex">
+                <img
+                  src={`${import.meta.env.BASE_URL}${item.img}`}
+                  alt=""
+                  aria-hidden="true"
+                  decoding="async"
+                  className="h-11 w-11 object-contain drop-shadow-[0_6px_12px_rgba(15,23,42,0.14)] transition-transform duration-300 group-hover:-translate-y-0.5 sm:h-12 sm:w-12"
+                />
               </div>
-            );
-          })}
+              <h3 className="font-bold text-slate-900 dark:text-white">{item.title}</h3>
+              <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                {item.desc}
+              </p>
+            </div>
+          ))}
         </section>
       )}
 
@@ -1717,6 +1734,39 @@ export const HomePage: React.FC = () => {
             {[1, 2].map((n) => (
               <QuizCardSkeleton key={n} />
             ))}
+          </div>
+        ) : displayedHomeQuizzes.length === 0 ? (
+          <div className="rounded-3xl border border-dashed border-slate-300 bg-white/90 p-10 text-center dark:border-slate-700 dark:bg-slate-900/85">
+            <img
+              src={`${import.meta.env.BASE_URL}cute/mascot-search.webp`}
+              alt="Mèo tìm kiếm"
+              loading="lazy"
+              decoding="async"
+              className="mx-auto mb-3 h-24 w-24 object-contain drop-shadow-[0_8px_16px_rgba(15,23,42,0.16)]"
+            />
+            <h3 className="text-base font-bold text-slate-800 dark:text-slate-200">
+              Không tìm thấy bộ đề phù hợp
+            </h3>
+            <p className="mt-1 text-xs text-slate-500 sm:text-sm dark:text-slate-400">
+              Thử đổi từ khóa khác hoặc vào Kho học phần để xem tất cả bộ đề nhé.
+            </p>
+            <div className="mt-4 flex flex-wrap justify-center gap-2">
+              {search.trim() && (
+                <button
+                  type="button"
+                  onClick={() => setSearch('')}
+                  className="hnue-spring-btn rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                >
+                  Xóa bộ lọc tìm kiếm
+                </button>
+              )}
+              <Link
+                to="/courses"
+                className="hnue-spring-btn hnue-cta-gloss rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700"
+              >
+                Khám phá kho đề
+              </Link>
+            </div>
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">

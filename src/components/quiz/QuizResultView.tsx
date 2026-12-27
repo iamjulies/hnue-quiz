@@ -417,42 +417,63 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
     >
       {/* Hero Result Summary Card */}
       <div className="rounded-3xl border border-slate-200 bg-white p-5 text-center shadow-sm sm:p-6 dark:border-slate-800 dark:bg-slate-900 love:border-pink-200 love:bg-[#fffbfc]">
-        {/* Score Ring + Tier Badge */}
+        {/* Score Ring + Mood Mascot + Tier Badge */}
         <div className="relative flex flex-col items-center">
-          <div className="relative flex h-28 w-28 items-center justify-center sm:h-32 sm:w-32">
-            <div
-              aria-hidden="true"
-              className={`pointer-events-none absolute inset-2 rounded-full blur-xl ${scoreTier.glow}`}
-            />
-            <svg className="relative h-full w-full -rotate-90" viewBox="0 0 120 120" aria-hidden="true">
-              <circle
-                cx="60"
-                cy="60"
-                r={ringRadius}
-                fill="none"
-                strokeWidth="10"
-                className="stroke-slate-200 dark:stroke-slate-800 love:stroke-pink-100"
+          <div className="flex items-center justify-center gap-4 sm:gap-6">
+            <div className="relative flex h-28 w-28 items-center justify-center sm:h-32 sm:w-32">
+              <div
+                aria-hidden="true"
+                className={`pointer-events-none absolute inset-2 rounded-full blur-xl ${scoreTier.glow}`}
               />
-              <circle
-                cx="60"
-                cy="60"
-                r={ringRadius}
-                fill="none"
-                strokeWidth="10"
-                strokeLinecap="round"
-                strokeDasharray={ringCircumference}
-                strokeDashoffset={ringOffset}
-                className={scoreTier.stroke}
-              />
-            </svg>
-            <div className="absolute inset-0 flex flex-col items-center justify-center">
-              <span className="text-3xl font-black tracking-tight text-slate-900 tabular-nums dark:text-white love:text-[#3b1d36]">
-                {displayScoreText}
-              </span>
-              <span className="text-[11px] font-bold text-slate-400 dark:text-slate-400">
-                / 10 điểm
-              </span>
+              <svg className="relative h-full w-full -rotate-90" viewBox="0 0 120 120" aria-hidden="true">
+                <circle
+                  cx="60"
+                  cy="60"
+                  r={ringRadius}
+                  fill="none"
+                  strokeWidth="10"
+                  className="stroke-slate-200 dark:stroke-slate-800 love:stroke-pink-100"
+                />
+                <circle
+                  cx="60"
+                  cy="60"
+                  r={ringRadius}
+                  fill="none"
+                  strokeWidth="10"
+                  strokeLinecap="round"
+                  strokeDasharray={ringCircumference}
+                  strokeDashoffset={ringOffset}
+                  className={scoreTier.stroke}
+                />
+              </svg>
+              <div className="absolute inset-0 flex flex-col items-center justify-center">
+                <span className="text-3xl font-black tracking-tight text-slate-900 tabular-nums dark:text-white love:text-[#3b1d36]">
+                  {displayScoreText}
+                </span>
+                <span className="text-[11px] font-bold text-slate-400 dark:text-slate-400">
+                  / 10 điểm
+                </span>
+              </div>
             </div>
+            <img
+              src={`${import.meta.env.BASE_URL}cute/${
+                scoreOutOf10 >= 8.5
+                  ? 'mascot-crown.webp'
+                  : scoreOutOf10 >= 6.5
+                    ? 'mascot-boba.webp'
+                    : 'mascot-study.webp'
+              }`}
+              alt={
+                scoreOutOf10 >= 8.5
+                  ? 'Mèo chúc mừng điểm cao'
+                  : scoreOutOf10 >= 6.5
+                    ? 'Mèo uống trà sữa khích lệ'
+                    : 'Mèo đeo kính chăm chỉ ôn tập'
+              }
+              loading="lazy"
+              decoding="async"
+              className="hnue-pop-in h-24 w-24 shrink-0 object-contain drop-shadow-[0_10px_18px_rgba(15,23,42,0.18)] sm:h-28 sm:w-28"
+            />
           </div>
 
           <div className="relative mt-2.5 flex flex-wrap items-center justify-center gap-2">

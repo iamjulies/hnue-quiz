@@ -31,6 +31,7 @@ import { playTap, useSfxEnabled } from '../lib/sfx';
 import { useAuth } from '../lib/auth';
 import { useQuizSession } from '../lib/quizSession';
 import { getPrefetchHandlers } from '../lib/routePrefetch';
+import { HNUE_STREAK_UPDATED_EVENT, readCachedUserStreak } from '../lib/streakStorage';
 import { NotificationBell } from './NotificationBell';
 import { GirlInLoveDaisy } from './GirlInLoveDecor';
 import { SettingsModal } from './SettingsModal';
@@ -49,7 +50,21 @@ export const Navbar: React.FC = () => {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
   const [loveLockToast, setLoveLockToast] = useState(false);
+  const [cachedStreak, setCachedStreak] = useState<number>(() => readCachedUserStreak(user?.id));
   const themeMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setCachedStreak(readCachedUserStreak(user?.id));
+    if (!user?.id) return;
+    const onStreakUpdate = (e: Event) => {
+      const detail = (e as CustomEvent<{ userId?: string; streak?: number }> | undefined)?.detail;
+      if (!detail || detail.userId === user.id) {
+        setCachedStreak(typeof detail?.streak === 'number' ? detail.streak : readCachedUserStreak(user.id));
+      }
+    };
+    window.addEventListener(HNUE_STREAK_UPDATED_EVENT, onStreakUpdate);
+    return () => window.removeEventListener(HNUE_STREAK_UPDATED_EVENT, onStreakUpdate);
+  }, [user?.id]);
 
   useEffect(() => {
     if (!themeMenuOpen) return;
@@ -453,6 +468,24 @@ export const Navbar: React.FC = () => {
                 </div>
               )}
             </div>
+
+            {user && !isExamFocus && cachedStreak > 0 && (
+              <Link
+                to="/user/profile?tab=stats"
+                onClick={handleGuardedLinkClick}
+                title={`Chuỗi học tập hiện tại: ${cachedStreak} ngày liên tiếp`}
+                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-200/80 bg-amber-50/90 px-2 py-1 text-xs font-extrabold text-amber-700 tabular-nums transition hover:bg-amber-100 dark:border-amber-800/60 dark:bg-amber-950/50 dark:text-amber-300"
+              >
+                <img
+                  src={`${import.meta.env.BASE_URL}cute/streak-flame.webp`}
+                  alt=""
+                  aria-hidden="true"
+                  decoding="async"
+                  className="h-4 w-4 shrink-0 object-contain drop-shadow-[0_2px_4px_rgba(245,158,11,0.35)]"
+                />
+                <span>{cachedStreak}</span>
+              </Link>
+            )}
 
             {user && !isExamFocus && <NotificationBell userId={user.id} />}
 
