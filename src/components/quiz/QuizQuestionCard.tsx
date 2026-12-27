@@ -657,13 +657,22 @@ export const QuizQuestionCard: React.FC<QuizQuestionCardProps> = ({
                 'border-dashed border-slate-200 bg-slate-50/70 opacity-55 dark:border-slate-800 dark:bg-slate-950/60';
             }
 
+            let feedbackMotion = '';
+            if (showInstantFeedback) {
+              if (isRight) {
+                feedbackMotion = 'hnue-answer-pop';
+              } else if (isSelected) {
+                feedbackMotion = 'hnue-answer-shake';
+              }
+            }
+
             return (
-              <div key={dispIdx} className="flex items-stretch gap-2">
+              <div key={`${activeQ.id}-ms-${dispIdx}`} className="flex items-stretch gap-2">
                 <button
                   type="button"
                   disabled={showInstantFeedback}
                   onClick={() => onToggleMultiSelectOption?.(activeQ.id, origIdx)}
-                  className={`cambridge-option flex min-w-0 flex-1 items-start gap-3 rounded-2xl border p-4 text-left text-sm transition ${cardStyle}`}
+                  className={`cambridge-option flex min-w-0 flex-1 items-start gap-3 rounded-2xl border p-4 text-left text-sm transition-[transform,border-color,background-color] duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:-translate-y-0.5 active:scale-[0.985] ${cardStyle} ${feedbackMotion}`}
                 >
                   <span
                     className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border text-xs font-extrabold ${
@@ -713,7 +722,7 @@ export const QuizQuestionCard: React.FC<QuizQuestionCardProps> = ({
                 type="button"
                 disabled={activeMultiPicked.length === 0}
                 onClick={() => onCheckMultiSelectQuestion?.(activeQ.id)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-indigo-700 disabled:opacity-50"
+                className="hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-indigo-700 disabled:opacity-50"
               >
                 <CheckCircle2 className="h-3.5 w-3.5" />
                 Kiểm tra câu này
@@ -746,12 +755,21 @@ export const QuizQuestionCard: React.FC<QuizQuestionCardProps> = ({
                 'border-dashed border-slate-200 bg-slate-50/70 opacity-55 dark:border-slate-800 dark:bg-slate-950/60';
             }
 
+            let feedbackMotion = '';
+            if (showInstantFeedback) {
+              if (isRight) {
+                feedbackMotion = 'hnue-answer-pop';
+              } else if (isSelected) {
+                feedbackMotion = 'hnue-answer-shake';
+              }
+            }
+
             return (
-              <div key={dispIdx} className="flex items-stretch gap-2">
+              <div key={`${activeQ.id}-mcq-${dispIdx}`} className="flex items-stretch gap-2">
                 <button
                   type="button"
                   onClick={() => onSelectOption(activeQ.id, origIdx)}
-                  className={`cambridge-option flex min-w-0 flex-1 items-start gap-3 rounded-2xl border p-4 text-left text-sm transition ${cardStyle}`}
+                  className={`cambridge-option flex min-w-0 flex-1 items-start gap-3 rounded-2xl border p-4 text-left text-sm transition-[transform,border-color,background-color] duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:-translate-y-0.5 active:scale-[0.985] ${cardStyle} ${feedbackMotion}`}
                 >
                   <span
                     className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-bold ${

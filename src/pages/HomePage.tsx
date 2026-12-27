@@ -995,7 +995,7 @@ export const HomePage: React.FC = () => {
               </div>
               <button
                 type="submit"
-                className={`inline-flex shrink-0 items-center justify-center gap-2 rounded-2xl px-5 py-2.5 text-sm font-bold shadow-lg transition sm:py-3 ${
+                className={`hnue-spring-btn inline-flex shrink-0 items-center justify-center gap-2 rounded-2xl px-5 py-2.5 text-sm font-bold shadow-lg sm:py-3 ${
                   isLoveTheme
                     ? 'bg-pink-500 text-white hover:bg-pink-600'
                     : isSourTheme
@@ -1022,7 +1022,7 @@ export const HomePage: React.FC = () => {
             <div className="relative z-10 flex flex-wrap gap-2.5 pt-0.5">
               <Link
                 to="/courses"
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold shadow-xs transition sm:text-sm ${
+                className={`hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold shadow-xs sm:text-sm ${
                   isLoveTheme
                     ? 'border border-pink-200 bg-white text-pink-600 hover:bg-pink-50'
                     : isSourTheme
@@ -1037,7 +1037,7 @@ export const HomePage: React.FC = () => {
               </Link>
               <Link
                 to="/create"
-                className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold shadow-xs transition sm:text-sm ${
+                className={`hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold shadow-xs sm:text-sm ${
                   isLoveTheme
                     ? 'border-sky-200 bg-sky-50/90 text-sky-700 hover:bg-sky-100'
                     : isSourTheme
@@ -1060,7 +1060,7 @@ export const HomePage: React.FC = () => {
               </Link>
               <Link
                 to="/notes"
-                className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition sm:text-sm ${
+                className={`hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold sm:text-sm ${
                   isLightEraHero
                     ? 'border-pink-200 bg-white/80 text-[#3b1d36] hover:bg-white'
                     : 'border-white/20 bg-white/15 text-white backdrop-blur-xs hover:bg-white/25'
@@ -1076,7 +1076,7 @@ export const HomePage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setAppReviewsOpen(true)}
-                className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition sm:text-sm ${
+                className={`hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold sm:text-sm ${
                   isLightEraHero
                     ? 'border-amber-200 bg-amber-50/85 text-amber-900 hover:bg-amber-100/90'
                     : 'border-white/20 bg-white/15 text-white backdrop-blur-xs hover:bg-white/25'

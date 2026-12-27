@@ -117,7 +117,7 @@ export const QuizCard: React.FC<QuizCardProps> = ({
 
   return (
     <div
-      className={`flex min-w-0 flex-col justify-between rounded-2xl border p-5 transition hover:shadow-md ${
+      className={`hnue-spring-card flex min-w-0 flex-col justify-between rounded-2xl border p-5 hover:shadow-md ${
         isFeatured
           ? 'border-rose-400 bg-gradient-to-b from-rose-50/45 via-white to-white ring-2 ring-rose-300/75 shadow-xs dark:border-orange-500/80 dark:bg-slate-900 dark:bg-none dark:ring-orange-700/50 love:border-pink-500 love:ring-pink-300/80'
           : hasDoneQuiz
@@ -463,7 +463,7 @@ export const QuizCard: React.FC<QuizCardProps> = ({
                     navigate(`/courses?tab=collections&collection=${paidCollectionInfo.id}`);
                   }
                 }}
-                className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-gradient-to-r from-rose-600 to-amber-600 px-3 py-1.5 text-xs font-bold whitespace-nowrap text-white shadow-xs transition hover:from-rose-500 hover:to-amber-500"
+                className="hnue-spring-btn inline-flex shrink-0 items-center gap-1 rounded-xl bg-gradient-to-r from-rose-600 to-amber-600 px-3 py-1.5 text-xs font-bold whitespace-nowrap text-white shadow-xs hover:from-rose-500 hover:to-amber-500"
               >
                 <Lock className="h-3.5 w-3.5 shrink-0" />
                 Mở khóa ({formatVnd(paidCollectionInfo.price_vnd)})
@@ -471,7 +471,7 @@ export const QuizCard: React.FC<QuizCardProps> = ({
             ) : (
               <Link
                 to={`/quiz/${quiz.id}`}
-                className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-semibold whitespace-nowrap text-white hover:bg-indigo-700"
+                className="hnue-spring-btn inline-flex shrink-0 items-center gap-1 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-semibold whitespace-nowrap text-white hover:bg-indigo-700"
               >
                 {hasDoneQuiz ? (
                   <>

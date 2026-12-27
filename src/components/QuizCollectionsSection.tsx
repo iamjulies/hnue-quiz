@@ -705,7 +705,7 @@ export function QuizCollectionsSection({
                     setActiveCollection(col);
                   }
                 }}
-                className={`group relative flex cursor-pointer flex-col justify-between rounded-2xl border bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md dark:bg-slate-900/80 ${
+                className={`hnue-spring-card group relative flex cursor-pointer flex-col justify-between rounded-2xl border bg-white p-4 text-left shadow-sm hover:shadow-md dark:bg-slate-900/80 ${
                   isPaidCol
                     ? 'border-amber-300/90 ring-1 ring-amber-200/70 hover:border-amber-400 dark:border-amber-700/70 dark:ring-amber-900/40 dark:hover:border-amber-600'
                     : 'border-slate-200/90 hover:border-indigo-300 dark:border-slate-800 dark:hover:border-indigo-700'
@@ -819,7 +819,7 @@ export function QuizCollectionsSection({
           onClick={closeActiveCollection}
         >
           <div
-            className="flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+            className="hnue-modal-pop flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4 dark:border-slate-800">
@@ -896,7 +896,7 @@ export function QuizCollectionsSection({
                 <button
                   type="button"
                   onClick={() => handleRequestUnlock(activeCollection)}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-3.5 py-2 text-xs font-extrabold text-white shadow-sm transition hover:from-indigo-500 hover:to-violet-500"
+                  className="hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-3.5 py-2 text-xs font-extrabold text-white shadow-sm hover:from-indigo-500 hover:to-violet-500"
                 >
                   <LockOpen className="h-3.5 w-3.5" />
                   Mở khóa trọn bộ ({formatVnd(activePrice)})
@@ -1010,7 +1010,7 @@ export function QuizCollectionsSection({
                               <button
                                 type="button"
                                 onClick={() => handleRequestUnlock(activeCollection)}
-                                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-indigo-700"
+                                className="hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-indigo-700"
                               >
                                 <LockOpen className="h-3.5 w-3.5" />
                                 Mở khóa trọn bộ ({formatVnd(activePrice)})
