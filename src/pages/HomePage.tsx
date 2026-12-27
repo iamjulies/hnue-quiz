@@ -83,6 +83,7 @@ import { searchPublicProfiles, type PublicProfileSearchItem } from '../lib/profi
 import type { Course, QuestionType, Quiz, QuizCollection } from '../types/database';
 import { CollectionPurchaseModal } from '../components/CollectionPurchaseModal';
 import { CourseCard } from '../components/CourseCard';
+import { GlassCardSkeleton } from '../components/GlassCardSkeleton';
 import { HeroMiniQuizCard } from '../components/home/HeroMiniQuizCard';
 import { ExamTrapFlashcardsSection } from '../components/home/ExamTrapFlashcardsSection';
 import { CommunityReviewsStrip } from '../components/home/CommunityReviewsStrip';
@@ -597,7 +598,7 @@ export const HomePage: React.FC = () => {
         )}
 
       <section
-        className={`relative rounded-3xl border p-5 shadow-xl sm:p-8 ${
+        className={`hnue-spotlight-card relative rounded-3xl border p-5 shadow-xl sm:p-8 ${
           isLoveTheme ? 'overflow-visible pb-10 sm:pb-12' : 'overflow-hidden'
         } ${
           isLoveTheme
@@ -1250,7 +1251,7 @@ export const HomePage: React.FC = () => {
             {inProgressDraft && (
               <Link
                 to={`/quiz/${inProgressDraft.quizId}`}
-                className="group relative flex flex-col justify-between rounded-2xl border-2 border-indigo-400/80 bg-gradient-to-br from-indigo-50 via-white to-sky-50 p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md dark:border-indigo-700/80 dark:from-indigo-950/50 dark:via-slate-900 dark:to-slate-900"
+                className="hnue-spotlight-card group relative flex flex-col justify-between rounded-2xl border-2 border-indigo-400/80 bg-gradient-to-br from-indigo-50 via-white to-sky-50 p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md dark:border-indigo-700/80 dark:from-indigo-950/50 dark:via-slate-900 dark:to-slate-900"
               >
                 {isLoveTheme && (
                   <>
@@ -1288,7 +1289,7 @@ export const HomePage: React.FC = () => {
 
             <Link
               to="/user/profile?tab=wrong-bank"
-              className="group relative flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 transition hover:-translate-y-0.5 hover:border-rose-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
+              className="hnue-spotlight-card group relative flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 transition hover:-translate-y-0.5 hover:border-rose-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
             >
               {isLoveTheme && (
                 <>
@@ -1321,7 +1322,7 @@ export const HomePage: React.FC = () => {
 
             <Link
               to="/user/profile?tab=saved"
-              className="group relative flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 transition hover:-translate-y-0.5 hover:border-amber-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
+              className="hnue-spotlight-card group relative flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 transition hover:-translate-y-0.5 hover:border-amber-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
             >
               {isLoveTheme && (
                 <>
@@ -1354,7 +1355,7 @@ export const HomePage: React.FC = () => {
 
             <Link
               to="/omr"
-              className="group relative flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 transition hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
+              className="hnue-spotlight-card group relative flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 transition hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
             >
               {isLoveTheme && (
                 <>
@@ -1385,7 +1386,7 @@ export const HomePage: React.FC = () => {
             {!inProgressDraft && (
               <Link
                 to="/create"
-                className="group relative flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 transition hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
+                className="hnue-spotlight-card group relative flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 transition hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
               >
                 {isLoveTheme && (
                   <>
@@ -1447,7 +1448,7 @@ export const HomePage: React.FC = () => {
             return (
               <div
                 key={item.title}
-                className="rounded-2xl border border-slate-200 bg-white p-5 transition hover:-translate-y-0.5 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
+                className="hnue-spotlight-card rounded-2xl border border-slate-200 bg-white p-5 transition hover:-translate-y-0.5 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
               >
                 <div className={`mb-3 inline-flex rounded-xl p-2.5 ${item.color}`}>
                   <Icon className="h-5 w-5" />
@@ -1576,10 +1577,7 @@ export const HomePage: React.FC = () => {
         {loading ? (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {[1, 2, 3].map((n) => (
-              <div
-                key={n}
-                className="h-32 animate-pulse rounded-2xl bg-slate-200/70 dark:bg-slate-800/70"
-              />
+              <GlassCardSkeleton key={n} variant="course" />
             ))}
           </div>
         ) : (() => {

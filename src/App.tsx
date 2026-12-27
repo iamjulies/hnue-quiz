@@ -9,6 +9,7 @@ import { PresenceProvider } from './lib/presence';
 import { QuizSessionProvider, useQuizSession } from './lib/quizSession';
 import { setPageMeta } from './lib/pageMeta';
 import { routeLoaders, scheduleBackgroundPrefetch } from './lib/routePrefetch';
+import { initGlobalSpotlight } from './lib/spotlight';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { FloatingFriendChat } from './components/FloatingFriendChat';
@@ -382,6 +383,10 @@ function AppShell() {
 
   useEffect(() => {
     return scheduleBackgroundPrefetch();
+  }, []);
+
+  useEffect(() => {
+    return initGlobalSpotlight();
   }, []);
 
   useEffect(() => {

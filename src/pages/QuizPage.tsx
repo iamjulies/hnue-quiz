@@ -2931,7 +2931,7 @@ export const QuizPage: React.FC = () => {
           {mode === 'exam' ? (
             <>
               <div
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 font-mono text-xs font-bold ${
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 font-mono text-xs font-bold tabular-nums ${
                   secondsLeft < 120
                     ? 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300'
                     : 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
@@ -2952,7 +2952,7 @@ export const QuizPage: React.FC = () => {
           ) : (
             <div
               title="Không giới hạn thời gian — bạn có thể làm bài thoải mái"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 px-3 py-1.5 font-mono text-xs font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 px-3 py-1.5 font-mono text-xs font-bold text-emerald-700 tabular-nums dark:bg-emerald-950/60 dark:text-emerald-300"
             >
               <span>∞ Không giới hạn</span>
               <span className="opacity-60">•</span>
@@ -3087,7 +3087,7 @@ export const QuizPage: React.FC = () => {
                   <Clock className="h-3.5 w-3.5" />
                   {mode === 'exam' ? 'Thời gian còn lại' : 'Thời gian đã làm'}
                 </div>
-                <div className="font-mono text-base font-extrabold text-slate-900 dark:text-white">
+                <div className="font-mono text-base font-extrabold text-slate-900 tabular-nums dark:text-white">
                   {mode === 'exam' ? `Còn ${formatDuration(secondsLeft)}` : formatDuration(elapsedSeconds)}
                 </div>
               </div>
@@ -3097,7 +3097,7 @@ export const QuizPage: React.FC = () => {
                   <CheckCircle2 className="h-3.5 w-3.5" />
                   Số câu đã trả lời
                 </div>
-                <div className="text-base font-extrabold text-slate-900 dark:text-white">
+                <div className="text-base font-extrabold text-slate-900 tabular-nums dark:text-white">
                   {answeredCount} / {sessionQuestions.length}
                 </div>
               </div>

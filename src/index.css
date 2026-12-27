@@ -2944,6 +2944,194 @@
     0 8px 22px -8px rgba(15, 23, 42, 0.72);
 }
 
+/* Cursor Glass Spotlight (--spot-x / --spot-y updated via delegated pointermove) */
+:root {
+  --hnue-spotlight-color: rgba(99, 102, 241, 0.14);
+  --hnue-spotlight-accent: transparent;
+}
+
+.dark {
+  --hnue-spotlight-color: rgba(129, 140, 248, 0.18);
+  --hnue-spotlight-accent: rgba(56, 189, 248, 0.08);
+}
+
+.theme-guts {
+  --hnue-spotlight-color: rgba(244, 63, 94, 0.2);
+  --hnue-spotlight-accent: rgba(168, 85, 247, 0.16);
+}
+
+.theme-christmas {
+  --hnue-spotlight-color: rgba(16, 185, 129, 0.2);
+  --hnue-spotlight-accent: rgba(251, 191, 36, 0.14);
+}
+
+.theme-love {
+  --hnue-spotlight-color: rgba(244, 114, 182, 0.18);
+  --hnue-spotlight-accent: rgba(56, 189, 248, 0.09);
+}
+
+.theme-sos {
+  --hnue-spotlight-color: rgba(56, 189, 248, 0.2);
+  --hnue-spotlight-accent: rgba(14, 165, 233, 0.12);
+}
+
+.theme-sour {
+  --hnue-spotlight-color: rgba(139, 92, 246, 0.17);
+  --hnue-spotlight-accent: rgba(232, 121, 249, 0.1);
+}
+
+.theme-z {
+  --hnue-spotlight-color: rgba(157, 78, 99, 0.16);
+  --hnue-spotlight-accent: transparent;
+}
+
+.theme-ctrl {
+  --hnue-spotlight-color: rgba(22, 163, 74, 0.14);
+  --hnue-spotlight-accent: transparent;
+}
+
+.theme-petal {
+  --hnue-spotlight-color: rgba(217, 56, 112, 0.16);
+  --hnue-spotlight-accent: transparent;
+}
+
+.hnue-spotlight-card {
+  position: relative;
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .hnue-spotlight-card::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: radial-gradient(
+      210px circle at var(--spot-x, 50%) var(--spot-y, 50%),
+      var(--hnue-spotlight-color),
+      var(--hnue-spotlight-accent) 44%,
+      transparent 74%
+    );
+    opacity: 0;
+    transition: opacity 0.24s ease;
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  .hnue-spotlight-card:hover::before {
+    opacity: 1;
+  }
+}
+
+/* Navbar Glass Dock active pill (glossy inner top rim + theme-matched soft glow) */
+.hnue-dock-active-pill {
+  color: #ffffff;
+  background: linear-gradient(180deg, #6366f1 0%, #4f46e5 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 6px 16px -4px rgba(79, 70, 229, 0.45);
+}
+
+.dark .hnue-dock-active-pill {
+  background: linear-gradient(180deg, rgba(99, 102, 241, 0.94) 0%, rgba(79, 70, 229, 0.94) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 6px 18px -4px rgba(99, 102, 241, 0.55);
+}
+
+.theme-love .hnue-dock-active-pill {
+  background: linear-gradient(180deg, #f472b6 0%, #ec4899 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    0 6px 16px -4px rgba(236, 72, 153, 0.45);
+}
+
+.theme-sour .hnue-dock-active-pill {
+  background: linear-gradient(180deg, #8b5cf6 0%, #7c3aed 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    0 6px 16px -4px rgba(124, 58, 237, 0.45);
+}
+
+.theme-guts .hnue-dock-active-pill {
+  background: linear-gradient(180deg, #f43f5e 0%, #be123c 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 6px 18px -4px rgba(225, 29, 72, 0.52);
+}
+
+.theme-z .hnue-dock-active-pill {
+  background: linear-gradient(180deg, #b35c73 0%, #9d4e63 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 6px 16px -4px rgba(157, 78, 99, 0.45);
+}
+
+.theme-ctrl .hnue-dock-active-pill {
+  background: linear-gradient(180deg, #22c55e 0%, #16a34a 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 6px 16px -4px rgba(22, 163, 74, 0.42);
+}
+
+.theme-sos .hnue-dock-active-pill {
+  background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    0 6px 18px -4px rgba(56, 189, 248, 0.5);
+}
+
+.theme-petal .hnue-dock-active-pill {
+  background: linear-gradient(180deg, #e14980 0%, #d93870 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    0 6px 16px -4px rgba(217, 56, 112, 0.45);
+}
+
+.theme-christmas .hnue-dock-active-pill {
+  background: linear-gradient(180deg, #e11d48 0%, #be123c 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 6px 18px -4px rgba(225, 29, 72, 0.5);
+}
+
+/* Shimmer loading bar */
+@keyframes hnue-shimmer {
+  0% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(120%);
+  }
+}
+
+.hnue-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.hnue-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    105deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.48) 50%,
+    transparent 100%
+  );
+  animation: hnue-shimmer 1.55s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.dark .hnue-shimmer::after {
+  background: linear-gradient(
+    105deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.1) 50%,
+    transparent 100%
+  );
+}
+
 @media (prefers-reduced-motion: reduce) {
   .podium-slot,
   .podium-pentagon-wrap,
@@ -2958,6 +3146,8 @@
   .hnue-modal-pop,
   .hnue-glass-card::after,
   .hnue-cta-gloss::after,
+  .hnue-spotlight-card::before,
+  .hnue-shimmer::after,
   .hnue-icon-wiggle {
     animation: none !important;
     transition: none !important;

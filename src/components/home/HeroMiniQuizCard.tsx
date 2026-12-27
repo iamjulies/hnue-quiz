@@ -190,7 +190,7 @@ export const HeroMiniQuizCard: React.FC<HeroMiniQuizCardProps> = ({
                   key={q.id}
                   type="button"
                   onClick={() => handleSwitchQuestion(idx)}
-                  className={`h-6 min-w-[24px] rounded-lg px-1.5 text-[11px] font-extrabold transition ${
+                  className={`h-6 min-w-[24px] rounded-lg px-1.5 text-[11px] font-extrabold tabular-nums transition ${
                     isActive
                       ? isGutsTheme
                         ? 'bg-rose-500 text-white'

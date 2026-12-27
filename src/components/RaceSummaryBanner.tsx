@@ -64,12 +64,12 @@ export const RaceSummaryBanner: React.FC<RaceSummaryBannerProps> = ({
             <div className="text-[11px] font-bold tracking-wide text-slate-500 dark:text-slate-400">
               {metricLabel}
             </div>
-            <div className="truncate text-lg font-black tracking-tight text-amber-600 sm:text-xl dark:text-amber-400">
+            <div className="truncate text-lg font-black tracking-tight text-amber-600 tabular-nums sm:text-xl dark:text-amber-400">
               {metricValue}
             </div>
           </div>
         </div>
-        <div className="shrink-0 text-right text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+        <div className="shrink-0 text-right text-[11px] font-semibold text-slate-500 tabular-nums dark:text-slate-400">
           {metricSubtitle}
         </div>
       </div>

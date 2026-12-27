@@ -34,6 +34,7 @@ import { playPop } from '../lib/sfx';
 import type { UserQuizProgress } from '../lib/userQuizProgress';
 import type { Quiz } from '../types/database';
 import { CourseArtwork } from './CourseArtwork';
+import { GlassCardSkeleton } from './GlassCardSkeleton';
 import { MathChemRenderer } from './MathChemRenderer';
 import { QuizArchivedBadge } from './QuizArchivedBadge';
 import { QuizAttemptedBadge } from './QuizAttemptedBadge';
@@ -142,7 +143,7 @@ export const QuizCard: React.FC<QuizCardProps> = ({
   return (
     <div
       style={staggerStyle}
-      className={`hnue-glass-card ${staggerIndex !== undefined ? 'hnue-stagger-in' : ''} flex min-w-0 flex-col justify-between rounded-2xl border p-5 ${
+      className={`hnue-glass-card hnue-spotlight-card ${staggerIndex !== undefined ? 'hnue-stagger-in' : ''} flex min-w-0 flex-col justify-between rounded-2xl border p-5 ${
         isFeatured
           ? 'border-rose-400/90 bg-gradient-to-b from-rose-50/60 via-white/90 to-white/85 ring-2 ring-rose-300/75 dark:border-orange-500/80 dark:bg-slate-900/85 dark:bg-none dark:ring-orange-700/50 love:border-pink-500 love:ring-pink-300/80'
           : hasDoneQuiz
@@ -310,7 +311,7 @@ export const QuizCard: React.FC<QuizCardProps> = ({
       </div>
 
       <div className="relative z-10 mt-4 space-y-2.5 border-t border-slate-100 pt-3 dark:border-slate-800">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 tabular-nums dark:text-slate-400">
           <span className="inline-flex items-center gap-1 whitespace-nowrap">
             <Atom className="h-3.5 w-3.5 shrink-0 text-indigo-500" />
             {quiz.question_count ?? 0} câu
@@ -561,35 +562,5 @@ export const QuizCard: React.FC<QuizCardProps> = ({
 };
 
 export const QuizCardSkeleton: React.FC = () => {
-  return (
-    <div className="flex min-w-0 animate-pulse flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-      <div>
-        <div className="mb-3 flex items-center justify-between gap-2">
-          <div className="h-5 w-28 rounded-lg bg-slate-200 dark:bg-slate-800" />
-          <div className="flex gap-1.5">
-            <div className="h-5 w-14 rounded-lg bg-slate-200 dark:bg-slate-800" />
-            <div className="h-5 w-16 rounded-lg bg-slate-200 dark:bg-slate-800" />
-          </div>
-        </div>
-        <div className="h-5 w-4/5 rounded-md bg-slate-200 dark:bg-slate-800" />
-        <div className="mt-2 h-3.5 w-full rounded bg-slate-100 dark:bg-slate-800/70" />
-        <div className="mt-1.5 h-3.5 w-2/3 rounded bg-slate-100 dark:bg-slate-800/70" />
-        <div className="mt-3 h-3 w-32 rounded bg-slate-100 dark:bg-slate-800/70" />
-      </div>
-      <div className="relative z-10 mt-4 space-y-2.5 border-t border-slate-100 pt-3 dark:border-slate-800">
-        <div className="flex gap-3">
-          <div className="h-3.5 w-14 rounded bg-slate-200 dark:bg-slate-800" />
-          <div className="h-3.5 w-10 rounded bg-slate-200 dark:bg-slate-800" />
-          <div className="h-3.5 w-16 rounded bg-slate-200 dark:bg-slate-800" />
-        </div>
-        <div className="flex items-center justify-between">
-          <div className="flex gap-1.5">
-            <div className="h-7 w-7 rounded-lg bg-slate-200 dark:bg-slate-800" />
-            <div className="h-7 w-7 rounded-lg bg-slate-200 dark:bg-slate-800" />
-          </div>
-          <div className="h-7 w-20 rounded-xl bg-slate-200 dark:bg-slate-800" />
-        </div>
-      </div>
-    </div>
-  );
+  return <GlassCardSkeleton variant="quiz" />;
 };

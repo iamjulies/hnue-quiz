@@ -75,7 +75,7 @@ export const ExamTrapFlashcardsSection: React.FC<ExamTrapFlashcardsSectionProps>
             3 câu kinh điển sinh viên HNUE rất dễ mất điểm oan — bấm từng thẻ để lật xem bẫy
           </p>
         </div>
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-700 dark:border-indigo-800/70 dark:bg-indigo-950/50 dark:text-indigo-300 love:border-pink-200 love:bg-pink-50 love:text-pink-700">
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-700 tabular-nums dark:border-indigo-800/70 dark:bg-indigo-950/50 dark:text-indigo-300 love:border-pink-200 love:bg-pink-50 love:text-pink-700">
           Đã lật {flippedCount} / {cards.length} bẫy mùa thi
         </span>
       </div>
@@ -107,7 +107,7 @@ export const ExamTrapFlashcardsSection: React.FC<ExamTrapFlashcardsSectionProps>
                 }`}
               >
                 {/* Front Face */}
-                <div className="flashcard-face hnue-glass-surface absolute inset-0 flex flex-col justify-between rounded-2xl border border-slate-200/85 bg-white/90 p-5 transition hover:border-indigo-300 dark:border-white/12 dark:bg-slate-900/85 dark:hover:border-indigo-700 love:border-pink-200 love:bg-[#fffbfc]">
+                <div className="flashcard-face hnue-glass-surface hnue-spotlight-card absolute inset-0 flex flex-col justify-between rounded-2xl border border-slate-200/85 bg-white/90 p-5 transition hover:border-indigo-300 dark:border-white/12 dark:bg-slate-900/85 dark:hover:border-indigo-700 love:border-pink-200 love:bg-[#fffbfc]">
                   <div>
                     <span
                       className={`inline-flex rounded-lg border px-2.5 py-0.5 text-[11px] font-bold ${badgeCls}`}
@@ -125,7 +125,7 @@ export const ExamTrapFlashcardsSection: React.FC<ExamTrapFlashcardsSectionProps>
                 </div>
 
                 {/* Back Face */}
-                <div className="flashcard-face flashcard-face-back hnue-glass-surface absolute inset-0 flex flex-col justify-between rounded-2xl border border-amber-300 bg-gradient-to-br from-amber-50/95 via-white to-indigo-50/80 p-4 dark:border-amber-700/70 dark:from-amber-950/50 dark:via-slate-900 dark:to-indigo-950/45">
+                <div className="flashcard-face flashcard-face-back hnue-glass-surface hnue-spotlight-card absolute inset-0 flex flex-col justify-between rounded-2xl border border-amber-300 bg-gradient-to-br from-amber-50/95 via-white to-indigo-50/80 p-4 dark:border-amber-700/70 dark:from-amber-950/50 dark:via-slate-900 dark:to-indigo-950/45">
                   <div className="space-y-2 overflow-y-auto pr-1 text-xs leading-relaxed">
                     <div>
                       <span className="inline-block rounded-md bg-rose-100 px-1.5 py-0.5 text-[10px] font-black tracking-wide text-rose-700 uppercase dark:bg-rose-950/70 dark:text-rose-300">

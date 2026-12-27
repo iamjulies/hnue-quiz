@@ -41,7 +41,7 @@ export const CourseCard: React.FC<CourseCardProps> = ({
     <Link
       to={`/courses/${course.id}`}
       style={staggerStyle}
-      className={`hnue-glass-card ${staggerIndex !== undefined ? 'hnue-stagger-in' : ''} group flex min-w-0 flex-col justify-between rounded-2xl border border-slate-200/80 bg-white/85 p-5 dark:border-white/10 dark:bg-slate-900/80 ${color.cardAccent}`}
+      className={`hnue-glass-card hnue-spotlight-card ${staggerIndex !== undefined ? 'hnue-stagger-in' : ''} group flex min-w-0 flex-col justify-between rounded-2xl border border-slate-200/80 bg-white/85 p-5 dark:border-white/10 dark:bg-slate-900/80 ${color.cardAccent}`}
     >
       <div>
         <div className="mb-2.5 flex items-center justify-between gap-2">
@@ -129,7 +129,7 @@ export const CourseCard: React.FC<CourseCardProps> = ({
           {course.description}
         </p>
       </div>
-      <div className="mt-4 flex items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs dark:border-slate-800">
+      <div className="mt-4 flex items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs tabular-nums dark:border-slate-800">
         <span
           className={
             totalMaterials > 0

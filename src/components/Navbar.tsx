@@ -224,7 +224,7 @@ export const Navbar: React.FC = () => {
               <span>Chế độ tập trung • Đang làm bài thi thử</span>
             </div>
           ) : (
-            <nav className="hidden items-center gap-1 xl:flex">
+            <nav className="hidden items-center gap-1 rounded-full border border-slate-900/10 bg-slate-900/5 p-1 backdrop-blur-md xl:flex dark:border-white/15 dark:bg-white/[0.04]">
               {navItems.map((item) => {
                 const Icon = item.icon;
                 return (
@@ -233,10 +233,10 @@ export const Navbar: React.FC = () => {
                     to={item.to}
                     {...getPrefetchHandlers(item.to)}
                     className={({ isActive }) =>
-                      `hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-sm font-semibold ${
+                      `hnue-spring-btn inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-semibold ${
                         isActive
-                          ? 'hnue-tab-active bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
-                          : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-900 dark:hover:text-white'
+                          ? 'hnue-dock-active-pill text-white'
+                          : 'text-slate-600 hover:bg-white/60 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white'
                       }`
                     }
                   >

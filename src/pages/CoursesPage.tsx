@@ -80,6 +80,7 @@ import {
 import { normalizeVietnamese } from '../lib/vietnamese';
 import type { Course, Difficulty, QuestionType, Quiz, QuizCollection, QuizLanguage, QuizPurpose } from '../types/database';
 import { CourseCard } from '../components/CourseCard';
+import { GlassCardSkeleton } from '../components/GlassCardSkeleton';
 import { GuestNoticeBanner } from '../components/GuestNoticeBanner';
 import { QuizCard, QuizCardSkeleton, type QuizCardItem } from '../components/QuizCard';
 
@@ -1820,7 +1821,13 @@ export const CoursesPage: React.FC = () => {
               </button>
             </div>
           )}
-          {filteredCourseCards.length === 0 ? (
+          {loading && filteredCourseCards.length === 0 ? (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {[1, 2, 3, 4, 5, 6].map((n) => (
+                <GlassCardSkeleton key={n} variant="course" />
+              ))}
+            </div>
+          ) : filteredCourseCards.length === 0 ? (
             <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-12 text-center dark:border-slate-700 dark:bg-slate-900">
               <Layers className="mx-auto mb-3 h-10 w-10 text-slate-400" />
               <h3 className="text-base font-bold text-slate-800 dark:text-slate-200">

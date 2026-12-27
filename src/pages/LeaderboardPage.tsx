@@ -986,7 +986,7 @@ export const LeaderboardPage: React.FC = () => {
                         >
                           {champName}
                         </Link>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 tabular-nums dark:text-slate-400">
                           <span className="font-bold text-indigo-600 dark:text-indigo-400">
                             {champ.totalXp.toLocaleString('vi-VN')} XP
                           </span>
@@ -1214,7 +1214,7 @@ export const LeaderboardPage: React.FC = () => {
                       >
                         {champName}
                       </Link>
-                      <span className="ml-2 font-bold text-indigo-600 dark:text-indigo-400">
+                      <span className="ml-2 font-bold text-indigo-600 tabular-nums dark:text-indigo-400">
                         • {champ.totalXp.toLocaleString('vi-VN')} XP
                       </span>
                     </div>
@@ -1619,13 +1619,13 @@ export const LeaderboardPage: React.FC = () => {
                       suffix="so với hôm qua"
                     />
                   </div>
-                  <div className="text-xs text-indigo-700 dark:text-indigo-300">
+                  <div className="text-xs text-indigo-700 tabular-nums dark:text-indigo-300">
                     Đã hoàn thành <strong>{myEntry.quizzesCompleted}</strong> bộ đề • Điểm:{' '}
                     <strong>{myEntry.avgScore.toFixed(2)}/10</strong>
                   </div>
                 </div>
               </div>
-              <div className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-1.5 text-sm font-black text-indigo-600 shadow-xs dark:bg-slate-900 dark:text-indigo-400">
+              <div className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-1.5 text-sm font-black text-indigo-600 tabular-nums shadow-xs dark:bg-slate-900 dark:text-indigo-400">
                 <Flame className="h-4 w-4 text-amber-500" />
                 {myEntry.totalXp.toLocaleString('vi-VN')} XP
               </div>
@@ -1651,10 +1651,13 @@ export const LeaderboardPage: React.FC = () => {
         <div className="space-y-4">
           <div className="grid gap-4 md:grid-cols-3">
             {[1, 2, 3].map((n) => (
-              <div key={n} className="h-44 animate-pulse rounded-3xl bg-slate-200 dark:bg-slate-800" />
+              <div
+                key={n}
+                className="hnue-glass-surface hnue-shimmer h-44 rounded-3xl border border-slate-200/80 bg-white/80 dark:border-white/10 dark:bg-slate-900/75"
+              />
             ))}
           </div>
-          <div className="h-64 animate-pulse rounded-3xl bg-slate-200 dark:bg-slate-800" />
+          <div className="hnue-glass-surface hnue-shimmer h-64 rounded-3xl border border-slate-200/80 bg-white/80 dark:border-white/10 dark:bg-slate-900/75" />
         </div>
       ) : activeTotalCount === 0 ? (
         <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-12 text-center dark:border-slate-800 dark:bg-slate-900">
@@ -1845,7 +1848,7 @@ export const LeaderboardPage: React.FC = () => {
                       }`}
                     >
                       <div className="flex w-10 shrink-0 flex-col items-center justify-center gap-0.5 md:col-span-1 md:w-auto md:flex-row md:justify-start md:gap-1.5">
-                        <span className="inline-flex h-6 min-w-[26px] items-center justify-center rounded-lg bg-slate-200/70 px-1.5 text-xs font-extrabold text-slate-700 md:h-7 md:min-w-[28px] dark:bg-slate-800 dark:text-slate-300">
+                        <span className="inline-flex h-6 min-w-[26px] items-center justify-center rounded-lg bg-slate-200/70 px-1.5 text-xs font-extrabold text-slate-700 tabular-nums md:h-7 md:min-w-[28px] dark:bg-slate-800 dark:text-slate-300">
                           {rank}
                         </span>
                         <RankDeltaBadge delta={row.rankDelta} compact />
@@ -1893,15 +1896,15 @@ export const LeaderboardPage: React.FC = () => {
                         </Link>
                       </div>
 
-                      <div className="hidden text-xs font-semibold text-slate-600 md:col-span-2 md:block dark:text-slate-300">
+                      <div className="hidden text-xs font-semibold text-slate-600 tabular-nums md:col-span-2 md:block dark:text-slate-300">
                         {row.col1}
                       </div>
 
-                      <div className="hidden text-xs font-bold text-emerald-600 md:col-span-2 md:block dark:text-emerald-400">
+                      <div className="hidden text-xs font-bold text-emerald-600 tabular-nums md:col-span-2 md:block dark:text-emerald-400">
                         {row.col2}
                       </div>
 
-                      <div className="shrink-0 text-right md:col-span-2">
+                      <div className="shrink-0 text-right tabular-nums md:col-span-2">
                         <div className="text-xs font-black text-indigo-600 sm:text-sm dark:text-teal-400">
                           {row.col3}
                         </div>
