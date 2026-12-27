@@ -422,9 +422,9 @@
 @media print {
   .hnue-spring-card,
   .hnue-spring-btn,
+  .hnue-pop-in,
   .hnue-modal-pop,
-  .hnue-answer-pop,
-  .hnue-answer-shake {
+  .hnue-flashcard-lift {
     animation: none !important;
     transition: none !important;
     transform: none !important;
@@ -2637,62 +2637,26 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  @keyframes hnue-modal-pop {
+  @keyframes hnue-pop-in {
     0% {
       opacity: 0;
-      transform: scale(0.94) translateY(8px);
-    }
-    65% {
-      opacity: 1;
-      transform: scale(1.01) translateY(-1px);
+      transform: translateY(10px) scale(0.96);
     }
     100% {
       opacity: 1;
-      transform: scale(1) translateY(0);
-    }
-  }
-
-  @keyframes hnue-answer-pop {
-    0% {
-      transform: scale(0.975);
-    }
-    55% {
-      transform: scale(1.015);
-    }
-    100% {
-      transform: scale(1);
-    }
-  }
-
-  @keyframes hnue-answer-shake {
-    0%,
-    100% {
-      transform: translateX(0);
-    }
-    20% {
-      transform: translateX(-5px);
-    }
-    45% {
-      transform: translateX(4px);
-    }
-    70% {
-      transform: translateX(-3px);
-    }
-    88% {
-      transform: translateX(1.5px);
+      transform: translateY(0) scale(1);
     }
   }
 
   .hnue-spring-card {
     transition:
-      transform 280ms cubic-bezier(0.34, 1.56, 0.64, 1),
-      box-shadow 220ms ease,
-      border-color 200ms ease,
-      background-color 200ms ease;
+      transform 0.3s cubic-bezier(0.2, 0.75, 0.3, 1.15),
+      box-shadow 0.3s ease,
+      border-color 0.2s ease;
   }
 
   .hnue-spring-card:hover {
-    transform: translateY(-0.25rem);
+    transform: translateY(-0.25rem) scale(1.01);
   }
 
   .hnue-spring-card:active {
@@ -2701,32 +2665,39 @@
 
   .hnue-spring-btn {
     transition:
-      transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1),
-      box-shadow 200ms ease,
-      background-color 180ms ease,
-      border-color 180ms ease,
-      color 180ms ease,
-      opacity 180ms ease;
+      transform 0.28s cubic-bezier(0.2, 0.75, 0.3, 1.15),
+      box-shadow 0.2s ease,
+      background-color 0.18s ease,
+      border-color 0.18s ease,
+      color 0.18s ease,
+      opacity 0.18s ease;
   }
 
   .hnue-spring-btn:hover:not(:disabled) {
-    transform: scale(1.03);
+    transform: translateY(-0.125rem) scale(1.02);
   }
 
   .hnue-spring-btn:active:not(:disabled) {
-    transform: scale(0.95);
+    transform: translateY(1px) scale(0.96);
   }
 
+  .hnue-pop-in,
   .hnue-modal-pop {
-    animation: hnue-modal-pop 280ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+    animation: hnue-pop-in 0.28s cubic-bezier(0.22, 0.9, 0.32, 1) both;
   }
 
-  .hnue-answer-pop {
-    animation: hnue-answer-pop 320ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  .hnue-flashcard-lift {
+    transition: transform 0.3s cubic-bezier(0.2, 0.75, 0.3, 1.15);
   }
 
-  .hnue-answer-shake {
-    animation: hnue-answer-shake 250ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+  @media (min-width: 768px) {
+    .hnue-flashcard-lift:hover {
+      transform: translateY(-0.5rem) scale(1.02);
+    }
+  }
+
+  .hnue-flashcard-lift:active {
+    transform: scale(0.985);
   }
 }
 

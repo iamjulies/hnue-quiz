@@ -326,7 +326,7 @@ export const Navbar: React.FC = () => {
               </button>
 
               {themeMenuOpen && (
-                <div className="absolute right-0 z-50 mt-2 w-64 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-900">
+                <div className="hnue-pop-in absolute right-0 z-50 mt-2 w-64 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-900">
                   {(
                     [
                       { key: 'standard' as const, heading: 'Cơ bản' },

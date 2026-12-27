@@ -81,7 +81,7 @@ export const ExamTrapFlashcardsSection: React.FC = () => {
         {TRAP_CARDS.map((card) => {
           const isFlipped = Boolean(flippedMap[card.id]);
           return (
-            <div key={card.id} className="flashcard-perspective h-[248px]">
+            <div key={card.id} className="flashcard-perspective hnue-flashcard-lift h-[248px]">
               <div
                 role="button"
                 tabIndex={0}

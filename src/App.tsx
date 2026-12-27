@@ -223,7 +223,7 @@ function BackToTopButton({ isExamFocus }: { isExamFocus: boolean }) {
       onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
       aria-label="Lên đầu trang"
       title="Lên đầu trang"
-      className={`fixed right-4 z-30 inline-flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-white/90 text-slate-700 shadow-lg backdrop-blur-md transition hover:border-indigo-500 hover:bg-indigo-600 hover:text-white print:hidden dark:border-slate-700 dark:bg-slate-900/90 dark:text-slate-200 dark:hover:border-indigo-500 dark:hover:bg-indigo-600 ${
+      className={`hnue-spring-btn hnue-pop-in fixed right-4 z-30 inline-flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-white/90 text-slate-700 shadow-lg backdrop-blur-md hover:border-indigo-500 hover:bg-indigo-600 hover:text-white print:hidden dark:border-slate-700 dark:bg-slate-900/90 dark:text-slate-200 dark:hover:border-indigo-500 dark:hover:bg-indigo-600 ${
         !isExamFocus ? 'bottom-20 xl:bottom-6' : 'bottom-6'
       }`}
     >
