@@ -975,6 +975,7 @@ Deno.serve(async (req: Request) => {
             "- 4 options tương đương độ dài (chênh ≤ 20–30%), cùng từ loại/cấu trúc; KHÔNG chêm chú thích/dịch nghĩa trong (...) vào riêng đáp án đúng; CẤM phương án gộp (\"All/None of the above\", \"Both A and B\"); KHÔNG copy nguyên văn từ khóa câu dẫn vào riêng đáp án đúng (paraphrase ở B1).",
             "- CẤM TỪ TUYỆT ĐỐI làm lộ đáp án sai (only, never, always, every, completely, solely, exclusively, merely / chỉ, không bao giờ, luôn luôn, mọi, tất cả, hoàn toàn, duy nhất, tuyệt đối); giữ giọng trung tính ngang nhau.",
             "- CÂN BẰNG SẮC THÁI TÍCH CỰC/TIÊU CỰC: 4 options theo dạng 4 cùng sắc thái, 2–2, hoặc 3–1 (đáp án đúng phải nằm trong nhóm 3 câu cùng sắc thái, CẤM đứng lẻ loi 1 sắc thái).",
+            "- CẤM GẮN CHỮ CÁI ĐÁP ÁN TRONG \"explanation\": TUYỆT ĐỐI CẤM nhắc chữ cái vị trí (A, B, C, D, option A/B/C/D, answer C/D) trong \"explanation\" vì hệ thống sẽ đảo ngẫu nhiên thứ tự phương án khi thi; bắt buộc giải thích trực tiếp bằng nội dung/từ vựng cốt lõi của đáp án đúng và vì sao các nội dung nhiễu sai (CHỈ giữ (1)–(k) cho các nhận định cố định nằm trong đề bài \"content\").",
             "- Tránh lặp cùng \"correct_index\" liên tiếp; câu nhiều ý dùng \\n\\n tách câu dẫn và \\n từng ý.",
           ]
         : [
@@ -1126,6 +1127,7 @@ Deno.serve(async (req: Request) => {
                 ]
               : []),
             "- CẤM độc thoại nội tâm hay tự sửa đề trong \"explanation\" (\"Ồ khoan\", \"khoan đã\", \"Wait\", \"sửa đề\", \"đổi dữ kiện\", \"kiểm tra lại...\", \"correct_index\") — chỉ ghi lời giải cuối cùng sạch sẽ.",
+            "- CẤM GẮN CHỮ CÁI ĐÁP ÁN TRONG \"explanation\" (với \"mcq\" và \"multi_select\"): TUYỆT ĐỐI CẤM nhắc chữ cái vị trí (A, B, C, D, phương án A/B/C/D, đáp án C/D, câu A/B) trong \"explanation\", vì hệ thống sẽ đảo ngẫu nhiên thứ tự phương án khi thi. Bắt buộc giải thích trực tiếp bằng nội dung/thuật ngữ cốt lõi của phương án đúng và chỉ rõ vì sao nội dung nhiễu sai (CHỈ giữ ký hiệu a)–d) cho dạng \"true_false\" và (1)–(k) cho các nhận định cố định nằm trong đề bài \"content\").",
             ...getProfilePromptSection(
               profile,
               courseName,
@@ -1139,7 +1141,7 @@ Deno.serve(async (req: Request) => {
               isPhilosophyCourse,
             ),
             ...coreRules,
-            "- Định dạng \"explanation\" ở MỌI dạng câu: dùng \\n (KHÔNG xuống dòng vật lý trong chuỗi JSON) tách từng ý/bước rõ ràng — tính toán/short_answer tách `Bước 1: ...\\nBước 2: ...\\n→ Kết quả: ...`; câu nhiều nhận định/multi_select/dropdown_match mỗi ý xuống 1 dòng (`(1) Đúng vì ...\\n(2) Sai vì ...` hoặc `a) ...\\nb) ...`); mcq lý thuyết có loại trừ tách dòng giữa đáp án đúng và phần loại trừ.",
+            "- Định dạng \"explanation\" ở MỌI dạng câu: dùng \\n (KHÔNG xuống dòng vật lý trong chuỗi JSON) tách từng ý/bước rõ ràng — tính toán/short_answer tách `Bước 1: ...\\nBước 2: ...\\n→ Kết quả: ...`; câu nhiều nhận định cố định trong \"content\" dùng `(1) Đúng vì ...\\n(2) Sai vì ...`; câu \"true_false\" hoặc \"dropdown_match\" dùng `a) ...\\nb) ...`; câu \"mcq\" và \"multi_select\" TUYỆT ĐỐI KHÔNG nhắc chữ cái A/B/C/D mà giải thích thẳng bằng nội dung cốt lõi của phương án đúng và vì sao các nội dung nhiễu sai.",
             "KIỂM TRA CUỐI TRƯỚC KHI XUẤT JSON: rà lại mọi phương án sai của câu MCQ — nếu có từ tuyệt đối lộ liễu (chỉ, hoàn toàn, duy nhất, luôn luôn, không bao giờ, mọi, tất cả) không thuộc nguyên văn định nghĩa, BẮT BUỘC viết lại phương án sai đó ngay bằng lỗi sai cơ chế/khái niệm tự nhiên.",
           ]
             .filter(Boolean)

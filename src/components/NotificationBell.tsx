@@ -173,6 +173,7 @@ function renderNotificationMessage(
       typeof item.metadata?.question_order === 'number'
         ? ` (Câu ${item.metadata.question_order + 1})`
         : '';
+    const resolutionNote = item.metadata?.resolution_note?.trim();
     return (
       <>
         <strong className="font-bold text-slate-900 dark:text-white">{actorName}</strong> đã kiểm
@@ -180,6 +181,11 @@ function renderNotificationMessage(
         <strong className="font-semibold text-emerald-700 dark:text-emerald-300">
           {quizTitle}
         </strong>
+        {resolutionNote ? (
+          <span className="mt-1 block rounded-lg bg-emerald-50/90 px-2 py-1 text-[11px] font-medium text-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200">
+            Phản hồi: “{resolutionNote}”
+          </span>
+        ) : null}
       </>
     );
   }
@@ -514,7 +520,8 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
             } else if (enriched.type === 'mutual_attempt') {
               body = `vừa hoàn thành đề ${quizTitle}`;
             } else if (enriched.type === 'report_resolved') {
-              body = `đã kiểm tra và cập nhật câu hỏi theo góp ý của bạn trong ${quizTitle}`;
+              const resNote = enriched.metadata?.resolution_note?.trim();
+              body = `đã kiểm tra và cập nhật câu hỏi theo góp ý của bạn trong ${quizTitle}${resNote ? `: “${resNote}”` : ''}`;
             }
             showBrowserNotification({
               title: `${actorName} • HNUE Quiz`,

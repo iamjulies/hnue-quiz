@@ -485,6 +485,7 @@ export const CreateQuizPage: React.FC = () => {
   // Author question reports inbox
   const [quizReports, setQuizReports] = useState<QuestionReport[]>([]);
   const [resolvingReportId, setResolvingReportId] = useState<string | null>(null);
+  const [reportResolutionNotes, setReportResolutionNotes] = useState<Record<string, string>>({});
   const [showResolvedReports, setShowResolvedReports] = useState(false);
 
   // Quick-select recent courses & input history (create mode only)
@@ -954,7 +955,11 @@ export const CreateQuizPage: React.FC = () => {
           }),
         );
 
-        if (user?.id && qRes.data?.author_id === user.id && qsRes.data.length > 0) {
+        if (
+          user?.id &&
+          (qRes.data?.author_id === user.id || isAdminEmail(user.email)) &&
+          qsRes.data.length > 0
+        ) {
           const qIds = qsRes.data.map((item) => item.id);
           const { data: repData } = await supabase
             .from('question_reports')
@@ -971,19 +976,32 @@ export const CreateQuizPage: React.FC = () => {
     return () => {
       active = false;
     };
-  }, [quizId, user?.id]);
+  }, [quizId, user?.id, user?.email]);
 
   const handleResolveReport = async (reportId: string) => {
     setResolvingReportId(reportId);
+    const noteClean = (reportResolutionNotes[reportId] ?? '').trim();
     const { error: uErr } = await supabase
       .from('question_reports')
-      .update({ status: 'resolved' })
+      .update({
+        status: 'resolved',
+        resolution_note: noteClean || null,
+      })
       .eq('id', reportId);
     setResolvingReportId(null);
     if (!uErr) {
       setQuizReports((prev) =>
-        prev.map((r) => (r.id === reportId ? { ...r, status: 'resolved' } : r)),
+        prev.map((r) =>
+          r.id === reportId
+            ? { ...r, status: 'resolved', resolution_note: noteClean || null }
+            : r,
+        ),
       );
+      setReportResolutionNotes((prev) => {
+        const next = { ...prev };
+        delete next[reportId];
+        return next;
+      });
     }
   };
 
@@ -2409,6 +2427,28 @@ export const CreateQuizPage: React.FC = () => {
                         <p className="rounded-lg bg-amber-50/80 px-2.5 py-1.5 text-xs font-medium text-amber-950 dark:bg-amber-950/40 dark:text-amber-200">
                           Lý do: {rep.reason}
                         </p>
+                        {!isOpen && rep.resolution_note && (
+                          <p className="rounded-lg bg-emerald-50/90 px-2.5 py-1.5 text-xs font-medium text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200">
+                            Phản hồi đã gửi: {rep.resolution_note}
+                          </p>
+                        )}
+                        {isOpen && (
+                          <div className="pt-1">
+                            <input
+                              type="text"
+                              maxLength={280}
+                              value={reportResolutionNotes[rep.id] ?? ''}
+                              onChange={(e) =>
+                                setReportResolutionNotes((prev) => ({
+                                  ...prev,
+                                  [rep.id]: e.target.value,
+                                }))
+                              }
+                              placeholder="Lời nhắn gửi người báo lỗi (VD: Đã sửa sang C / Giải thích thêm...)"
+                              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-800 placeholder:text-slate-400 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                            />
+                          </div>
+                        )}
                       </div>
 
                       <div className="flex shrink-0 items-center gap-2">

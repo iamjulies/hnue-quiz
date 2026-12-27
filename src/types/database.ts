@@ -275,6 +275,7 @@ export interface QuestionReport {
   question_id: string;
   reporter_id: string;
   reason: string;
+  resolution_note?: string | null;
   status: 'open' | 'resolved';
   created_at: string;
   question?: Pick<Question, 'id' | 'content' | 'order_index' | 'quiz_id'> | null;
@@ -311,6 +312,7 @@ export interface NotificationMetadata {
   target_title?: string;
   edit_note?: string;
   report_reason?: string;
+  resolution_note?: string;
   question_id?: string;
   rating?: number;
   comment?: string;

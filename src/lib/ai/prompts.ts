@@ -604,6 +604,7 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
           '- 4 options tương đương độ dài (chênh ≤ 20–30%), cùng từ loại/cấu trúc; KHÔNG chêm chú thích/dịch nghĩa trong (...) vào riêng đáp án đúng; CẤM phương án gộp ("All/None of the above", "Both A and B"); KHÔNG copy nguyên văn từ khóa câu dẫn vào riêng đáp án đúng (paraphrase ở B1).',
           '- CẤM TỪ TUYỆT ĐỐI làm lộ đáp án sai (only, never, always, every, completely, solely, exclusively, merely / chỉ, không bao giờ, luôn luôn, mọi, tất cả, hoàn toàn, duy nhất, tuyệt đối); giữ giọng trung tính ngang nhau.',
           '- CÂN BẰNG SẮC THÁI TÍCH CỰC/TIÊU CỰC: 4 options theo dạng 4 cùng sắc thái, 2–2, hoặc 3–1 (đáp án đúng phải nằm trong nhóm 3 câu cùng sắc thái, CẤM đứng lẻ loi 1 sắc thái).',
+          '- CẤM GẮN CHỮ CÁI ĐÁP ÁN TRONG "explanation": TUYỆT ĐỐI CẤM nhắc chữ cái vị trí (A, B, C, D, option A/B/C/D, answer C/D) trong "explanation" vì hệ thống sẽ đảo ngẫu nhiên thứ tự phương án khi thi; bắt buộc giải thích trực tiếp bằng nội dung/từ vựng cốt lõi của đáp án đúng và vì sao các nội dung nhiễu sai (CHỈ giữ (1)–(k) cho các nhận định cố định nằm trong đề bài "content").',
           '- Tránh lặp cùng "correct_index" liên tiếp; câu nhiều ý dùng \\n\\n tách câu dẫn và \\n từng ý.',
         ]
       : [
@@ -731,6 +732,7 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
         ]
       : []),
     '- CẤM độc thoại nội tâm hay tự sửa đề trong "explanation" ("Ồ khoan", "khoan đã", "Wait", "sửa đề", "đổi dữ kiện", "kiểm tra lại...", "correct_index") — chỉ ghi lời giải cuối cùng sạch sẽ.',
+    '- CẤM GẮN CHỮ CÁI ĐÁP ÁN TRONG "explanation" (với "mcq" và "multi_select"): TUYỆT ĐỐI CẤM nhắc chữ cái vị trí (A, B, C, D, phương án A/B/C/D, đáp án C/D, câu A/B) trong "explanation", vì hệ thống sẽ đảo ngẫu nhiên thứ tự phương án khi thi. Bắt buộc giải thích trực tiếp bằng nội dung/thuật ngữ cốt lõi của phương án đúng và chỉ rõ vì sao nội dung nhiễu sai (CHỈ giữ ký hiệu a)–d) cho dạng "true_false" và (1)–(k) cho các nhận định cố định nằm trong đề bài "content").',
     ...getProfilePromptSection(
       profile,
       courseLabel,
@@ -803,6 +805,7 @@ export function buildConvertRawQuizPrompt(params: ConvertRawQuizPromptParams): s
     params.explanationMode === 'generate'
       ? `- GIẢI THÍCH ("explanation"): Tự viết giải thích ngắn gọn, rõ ý bằng ${language === 'en' ? 'Tiếng Anh học thuật' : 'Tiếng Việt'} (viết "explanation" trước khi chốt đáp án để đảm bảo khớp 100%; nếu đề gốc đã có lời giải thì giữ và tinh gọn lại).`
       : '- GIẢI THÍCH ("explanation"): CHỈ giữ lại lời giải thích đã có sẵn trong đề gốc; nếu câu nào không có lời giải thì để "explanation": "".',
+    '- CẤM GẮN CHỮ CÁI ĐÁP ÁN TRONG "explanation" (với "mcq" và "multi_select"): TUYỆT ĐỐI CẤM nhắc chữ cái vị trí (A, B, C, D, phương án A/B/C/D, đáp án C/D, câu A/B) trong "explanation", vì hệ thống sẽ đảo ngẫu nhiên thứ tự phương án khi thi. Bắt buộc giải thích trực tiếp bằng nội dung/thuật ngữ cốt lõi của phương án đúng và chỉ rõ vì sao nội dung nhiễu sai (CHỈ giữ ký hiệu a)–d) cho dạng "true_false" và (1)–(k) cho các nhận định cố định nằm trong đề bài "content").',
     ...subjectHints,
     '- CHUẨN ESCAPE JSON: Trong chuỗi JSON, MỌI dấu gạch chéo ngược của LaTeX (\\\\frac, \\\\ce, \\\\text, \\\\nu, \\\\rightarrow, \\\\beta, \\\\alpha, \\\\sigma, \\\\{, \\\\}...) đều BẮT BUỘC escape thành \\\\ (2 gạch chéo) và xuống dòng trong chuỗi dùng \\n (KHÔNG xuống dòng vật lý bên trong chuỗi JSON) để JSON.parse() chạy sạch không lỗi.',
     '',
@@ -875,10 +878,10 @@ export function buildCopyPastePrompt(params: GenerateQuizParams): string {
 
   const explanationSample =
     params.language === 'en'
-      ? 'Concise explanation for why the correct option holds.\\nElimination: B, C, D are incorrect because ...'
+      ? 'Concise explanation for the core concept/rule of the correct option.\\nElimination: the other distractors are incorrect because ...'
       : profile === 'english'
         ? 'Giải thích ngắn gọn đáp án đúng (cấu trúc/collocation/dẫn chứng).\\nLoại trừ: các phương án nhiễu sai vì ...'
-        : 'Giải thích ngắn gọn vì sao đáp án đúng.\\nLoại trừ: B, C, D sai vì ...';
+        : 'Giải thích ngắn gọn nội dung/bản chất đáp án đúng.\\nLoại trừ: các nội dung nhiễu sai vì ...';
 
   const isEducationPsych = isEducationPsychCourseContext({
     courseName: params.courseName,
@@ -931,7 +934,7 @@ export function buildCopyPastePrompt(params: GenerateQuizParams): string {
   const jsonRules = [
     '- Xuất TOÀN BỘ kết quả vào DUY NHẤT 1 khối ```json ... ``` (KHÔNG văn bản ngoài code block).',
     `- Luôn viết "explanation" TRƯỚC khi chốt ${answerFieldsSummary} để lời giải và đáp án khớp 100%.`,
-    '- Định dạng "explanation" ở MỌI dạng câu: dùng `\\n` (KHÔNG xuống dòng vật lý trong chuỗi JSON) tách từng ý/bước rõ ràng — tính toán/short_answer tách `Bước 1: ...\\nBước 2: ...\\n→ Kết quả: ...`; câu nhiều nhận định/multi_select/dropdown_match mỗi ý xuống 1 dòng (`(1) Đúng vì ...\\n(2) Sai vì ...` hoặc `a) ...\\nb) ...`); mcq lý thuyết có loại trừ tách dòng giữa đáp án đúng và phần loại trừ.',
+    '- Định dạng "explanation" ở MỌI dạng câu: dùng `\\n` (KHÔNG xuống dòng vật lý trong chuỗi JSON) tách từng ý/bước rõ ràng — tính toán/short_answer tách `Bước 1: ...\\nBước 2: ...\\n→ Kết quả: ...`; câu nhiều nhận định cố định trong "content" dùng `(1) Đúng vì ...\\n(2) Sai vì ...`; câu "true_false" hoặc "dropdown_match" dùng `a) ...\\nb) ...`; câu "mcq" và "multi_select" TUYỆT ĐỐI KHÔNG nhắc chữ cái A/B/C/D mà giải thích thẳng bằng nội dung cốt lõi của phương án đúng và vì sao các nội dung nhiễu sai.',
     tfJsonConstraint,
     shortJsonConstraint,
     multiSelectJsonConstraint,
@@ -993,8 +996,8 @@ ${sampleOptsJson}
     "question_type": "multi_select",
     "passage": "",
     "content": "Chọn TẤT CẢ các phát biểu đúng về ...",
-    "options": ["Phương án A", "Phương án B", "Phương án C", "Phương án D"],
-    "explanation": "A) Đúng vì ...\\nB) Sai vì ...\\nC) Đúng vì ...\\nD) Sai vì ...",
+    "options": ["Phương án thứ nhất", "Phương án thứ hai", "Phương án thứ ba", "Phương án thứ tư"],
+    "explanation": "- Phương án thứ nhất: đúng vì ...\\n- Phương án thứ ba: đúng vì ...\\n- Các nội dung nhiễu còn lại: sai vì ...",
     "correct_indices": [0, 2],
     "difficulty": "medium"
   }`;
