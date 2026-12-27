@@ -145,11 +145,33 @@ const BOOLEAN_COLUMNS = new Set([
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, HEAD, POST, OPTIONS',
+  'Access-Control-Allow-Methods': 'GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS',
   'Access-Control-Allow-Headers':
     'apikey, authorization, content-type, x-client-info, prefer, range, accept-profile, x-d1-bypass, x-sync-secret',
   'Access-Control-Expose-Headers': 'content-range, x-cache, x-data-source',
 };
+
+const APP_ADMIN_EMAILS = new Set([
+  'duwchao@gmail.com',
+  'stu765211004@hnue.edu.vn',
+]);
+
+const USER_JSON_COLUMNS = new Set([
+  'streak_freeze_dates',
+  'social_links',
+  'selected_indices',
+  'tf_selected',
+  'match_answers',
+  'draft_payload',
+  'metadata',
+]);
+
+const USER_BOOLEAN_COLUMNS = new Set([
+  'show_active_status',
+  'is_correct',
+  'is_mastered',
+  'is_read',
+]);
 
 function withCors(response, extraHeaders = {}) {
   const headers = new Headers(response.headers);
@@ -947,6 +969,7 @@ async function rebuildR2LeaderboardAttempts(env, options = {}) {
   const maxPages = 10;
 
   let existingAttempts = [];
+  let existingProfiles = {};
   let sinceIso = null;
 
   if (!forceFull) {
@@ -954,6 +977,13 @@ async function rebuildR2LeaderboardAttempts(env, options = {}) {
       const existingObj = await env.R2_CDN.get('catalog/leaderboard-attempts.json');
       if (existingObj) {
         const existingData = await existingObj.json();
+        if (
+          existingData?.profiles &&
+          typeof existingData.profiles === 'object' &&
+          !Array.isArray(existingData.profiles)
+        ) {
+          existingProfiles = existingData.profiles;
+        }
         if (
           existingData?.generatedAt &&
           Array.isArray(existingData?.attempts) &&
@@ -968,6 +998,7 @@ async function rebuildR2LeaderboardAttempts(env, options = {}) {
       }
     } catch {
       existingAttempts = [];
+      existingProfiles = {};
       sinceIso = null;
     }
   }
@@ -1017,27 +1048,97 @@ async function rebuildR2LeaderboardAttempts(env, options = {}) {
     if (a.quiz?.author_id) profileIds.add(a.quiz.author_id);
   }
 
-  const profiles = {};
-  for (let offset = 0; offset < 5000; offset += 1000) {
-    const pUrl = `${supabaseOrigin}/rest/v1/profiles?select=id,full_name,student_class,faculty,school,avatar_url,equipped_badge_id,last_seen_at,show_active_status&order=id.asc`;
-    const pRes = await fetch(pUrl, {
-      headers: {
-        ...headers,
-        Range: `${offset}-${offset + 999}`,
-      },
-    });
-    if (!pRes.ok) break;
-    const pBatch = await pRes.json();
-    if (!Array.isArray(pBatch) || pBatch.length === 0) break;
-    for (const p of pBatch) {
-      if (p?.id) {
-        profiles[p.id] = {
-          ...p,
-          show_active_status: Boolean(p.show_active_status ?? true),
-        };
+  const PROFILE_SELECT =
+    'id,full_name,student_class,faculty,school,avatar_url,equipped_badge_id,last_seen_at,show_active_status';
+  const profiles = { ...existingProfiles };
+  const hasCachedProfiles = !forceFull && Object.keys(profiles).length > 0;
+
+  if (hasCachedProfiles) {
+    // Incremental profile refresh: only fetch missing IDs + users active in newly fetched attempts
+    const idsToFetchSet = new Set();
+    for (const pid of profileIds) {
+      if (!profiles[pid]) idsToFetchSet.add(pid);
+    }
+    for (const a of fetchedAttempts) {
+      if (a?.user_id) idsToFetchSet.add(a.user_id);
+      if (a?.quiz?.author_id && !profiles[a.quiz.author_id]) {
+        idsToFetchSet.add(a.quiz.author_id);
       }
     }
-    if (pBatch.length < 1000) break;
+
+    const idsToFetch = Array.from(idsToFetchSet);
+    const batchSize = 80;
+    for (let i = 0; i < idsToFetch.length; i += batchSize) {
+      const chunk = idsToFetch.slice(i, i + batchSize);
+      const pUrl = `${supabaseOrigin}/rest/v1/profiles?id=in.(${chunk.map((id) => encodeURIComponent(id)).join(',')})&select=${PROFILE_SELECT}`;
+      const pRes = await fetch(pUrl, { headers });
+      if (!pRes.ok) continue;
+      const pBatch = await pRes.json();
+      if (!Array.isArray(pBatch)) continue;
+      for (const p of pBatch) {
+        if (p?.id) {
+          profiles[p.id] = {
+            ...p,
+            show_active_status: Boolean(p.show_active_status ?? true),
+          };
+        }
+      }
+    }
+
+    // Fallback to D1 profiles_public for any still-missing profile IDs
+    if (env.DB) {
+      const stillMissing = Array.from(profileIds).filter((pid) => !profiles[pid]);
+      for (let i = 0; i < stillMissing.length; i += 80) {
+        const chunk = stillMissing.slice(i, i + 80);
+        const placeholders = chunk.map(() => '?').join(',');
+        try {
+          const { results: d1Profs } = await env.DB.prepare(
+            `SELECT id, full_name, student_class, school, avatar_url FROM profiles_public WHERE id IN (${placeholders})`,
+          )
+            .bind(...chunk)
+            .all();
+          for (const dp of d1Profs ?? []) {
+            if (dp?.id && !profiles[dp.id]) {
+              profiles[dp.id] = {
+                id: dp.id,
+                full_name: dp.full_name || '',
+                student_class: dp.student_class || '',
+                faculty: '',
+                school: dp.school || '',
+                avatar_url: dp.avatar_url || '',
+                equipped_badge_id: null,
+                last_seen_at: null,
+                show_active_status: true,
+              };
+            }
+          }
+        } catch {
+          // Ignore D1 fallback errors
+        }
+      }
+    }
+  } else {
+    for (let offset = 0; offset < 5000; offset += 1000) {
+      const pUrl = `${supabaseOrigin}/rest/v1/profiles?select=${PROFILE_SELECT}&order=id.asc`;
+      const pRes = await fetch(pUrl, {
+        headers: {
+          ...headers,
+          Range: `${offset}-${offset + 999}`,
+        },
+      });
+      if (!pRes.ok) break;
+      const pBatch = await pRes.json();
+      if (!Array.isArray(pBatch) || pBatch.length === 0) break;
+      for (const p of pBatch) {
+        if (p?.id) {
+          profiles[p.id] = {
+            ...p,
+            show_active_status: Boolean(p.show_active_status ?? true),
+          };
+        }
+      }
+      if (pBatch.length < 1000) break;
+    }
   }
 
   const payload = {
@@ -1741,6 +1842,1066 @@ async function upsertRowToD1(env, table, id, supabaseOrigin) {
   return { skipped: true };
 }
 
+// ============================================================================
+// 5. AUTHENTICATED USER D1 API (/api/cf/*) — JWT-Verified Personal Data Layer
+// ============================================================================
+
+let jwksCache = { keys: null, origin: '', fetchedAt: 0 };
+
+function base64UrlToUint8Array(str) {
+  const normalized = str.replace(/-/g, '+').replace(/_/g, '/');
+  const pad = normalized.length % 4 === 0 ? '' : '='.repeat(4 - (normalized.length % 4));
+  const binary = atob(normalized + pad);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+function decodeJwtJsonPart(segment) {
+  const bytes = base64UrlToUint8Array(segment);
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+
+async function getSupabaseJwksKeys(supabaseOrigin, forceRefresh = false) {
+  const now = Date.now();
+  if (
+    !forceRefresh &&
+    jwksCache.keys &&
+    jwksCache.origin === supabaseOrigin &&
+    now - jwksCache.fetchedAt < 15 * 60 * 1000
+  ) {
+    return jwksCache.keys;
+  }
+  const res = await fetch(`${supabaseOrigin}/auth/v1/.well-known/jwks.json`, {
+    headers: { Accept: 'application/json' },
+  });
+  if (!res.ok) return null;
+  const json = await res.json();
+  const keys = Array.isArray(json?.keys) ? json.keys : [];
+  jwksCache = { keys, origin: supabaseOrigin, fetchedAt: now };
+  return keys;
+}
+
+async function verifySupabaseJwt(request, env) {
+  const authHeader = request.headers.get('authorization') || '';
+  if (!authHeader.startsWith('Bearer ')) return null;
+  const token = authHeader.slice(7).trim();
+  if (!token) return null;
+
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+
+  let header;
+  let payload;
+  try {
+    header = decodeJwtJsonPart(parts[0]);
+    payload = decodeJwtJsonPart(parts[1]);
+  } catch {
+    return null;
+  }
+
+  if (!payload || typeof payload.sub !== 'string' || !payload.sub) {
+    return null;
+  }
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (typeof payload.exp === 'number' && nowSec > payload.exp + 30) {
+    return null;
+  }
+  if (typeof payload.nbf === 'number' && nowSec + 30 < payload.nbf) {
+    return null;
+  }
+
+  const signingInput = new TextEncoder().encode(`${parts[0]}.${parts[1]}`);
+  let sigBytes;
+  try {
+    sigBytes = base64UrlToUint8Array(parts[2]);
+  } catch {
+    return null;
+  }
+
+  const alg = String(header?.alg || '').toUpperCase();
+  let verified = false;
+
+  if (alg === 'HS256') {
+    const secret = typeof env.SUPABASE_JWT_SECRET === 'string' ? env.SUPABASE_JWT_SECRET : '';
+    if (!secret) return null;
+    try {
+      const key = await crypto.subtle.importKey(
+        'raw',
+        new TextEncoder().encode(secret),
+        { name: 'HMAC', hash: 'SHA-256' },
+        false,
+        ['verify'],
+      );
+      verified = await crypto.subtle.verify('HMAC', key, sigBytes, signingInput);
+    } catch {
+      return null;
+    }
+  } else if (alg === 'ES256' || alg === 'RS256') {
+    const supabaseOrigin = (env.SUPABASE_ORIGIN || DEFAULT_SUPABASE_ORIGIN).replace(/\/+$/, '');
+    let keys = await getSupabaseJwksKeys(supabaseOrigin, false);
+    const pickKey = (list) => {
+      if (!Array.isArray(list) || list.length === 0) return null;
+      if (header?.kid) {
+        const byKid = list.find((k) => k.kid === header.kid);
+        if (byKid) return byKid;
+      }
+      const wantedKty = alg === 'ES256' ? 'EC' : 'RSA';
+      return list.find((k) => k.kty === wantedKty) ?? null;
+    };
+
+    let jwk = pickKey(keys);
+    if (!jwk) {
+      keys = await getSupabaseJwksKeys(supabaseOrigin, true);
+      jwk = pickKey(keys);
+    }
+    if (!jwk) return null;
+
+    try {
+      if (alg === 'ES256') {
+        const key = await crypto.subtle.importKey(
+          'jwk',
+          jwk,
+          { name: 'ECDSA', namedCurve: 'P-256' },
+          false,
+          ['verify'],
+        );
+        verified = await crypto.subtle.verify(
+          { name: 'ECDSA', hash: 'SHA-256' },
+          key,
+          sigBytes,
+          signingInput,
+        );
+      } else {
+        const key = await crypto.subtle.importKey(
+          'jwk',
+          jwk,
+          { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+          false,
+          ['verify'],
+        );
+        verified = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, sigBytes, signingInput);
+      }
+    } catch {
+      return null;
+    }
+  } else {
+    return null;
+  }
+
+  if (!verified) return null;
+
+  return {
+    userId: String(payload.sub),
+    email: typeof payload.email === 'string' ? payload.email : '',
+    role: typeof payload.role === 'string' ? payload.role : '',
+  };
+}
+
+function isAdminUser(authUser) {
+  return Boolean(authUser?.email && APP_ADMIN_EMAILS.has(authUser.email.trim().toLowerCase()));
+}
+
+function parseUserRowFields(row) {
+  if (!row || typeof row !== 'object') return row;
+  const out = {};
+  for (const [k, v] of Object.entries(row)) {
+    if (USER_JSON_COLUMNS.has(k)) {
+      if (typeof v === 'string') {
+        try {
+          out[k] = JSON.parse(v);
+        } catch {
+          out[k] = v;
+        }
+      } else {
+        out[k] = v;
+      }
+    } else if (USER_BOOLEAN_COLUMNS.has(k)) {
+      out[k] = Boolean(v);
+    } else {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
+async function readJsonBodySafe(request) {
+  try {
+    return await request.json();
+  } catch {
+    return null;
+  }
+}
+
+async function appendAttemptToR2Leaderboard(env, attemptRow, quizMeta, userId) {
+  if (!env.R2_CDN || !quizMeta || quizMeta.visibility !== 'public') return;
+  if (attemptRow.mode !== 'exam' && attemptRow.mode !== 'study') return;
+  try {
+    const obj = await env.R2_CDN.get('catalog/leaderboard-attempts.json');
+    if (!obj) return;
+    const data = await obj.json();
+    if (!Array.isArray(data?.attempts)) return;
+    const entry = {
+      id: attemptRow.id,
+      quiz_id: attemptRow.quiz_id,
+      user_id: userId,
+      mode: attemptRow.mode,
+      score: Number(attemptRow.score ?? 0),
+      correct_count: Number(attemptRow.correct_count ?? 0),
+      total_questions: Number(attemptRow.total_questions ?? 0),
+      duration_seconds: Number(attemptRow.duration_seconds ?? 0),
+      completed_at: attemptRow.completed_at,
+      quiz: {
+        id: quizMeta.id,
+        course_id: quizMeta.course_id || null,
+        visibility: quizMeta.visibility,
+        author_id: quizMeta.author_id || null,
+      },
+    };
+    const filtered = data.attempts.filter((a) => a?.id !== entry.id);
+    const profiles = data.profiles && typeof data.profiles === 'object' ? { ...data.profiles } : {};
+    if (!profiles[userId] && env.DB) {
+      const pRow = await env.DB.prepare(
+        'SELECT id, full_name, student_class, faculty, school, avatar_url, equipped_badge_id, last_seen_at, show_active_status FROM profiles WHERE id = ?',
+      )
+        .bind(userId)
+        .first()
+        .catch(() => null);
+      if (pRow) {
+        profiles[userId] = parseUserRowFields(pRow);
+      }
+    }
+    await env.R2_CDN.put(
+      'catalog/leaderboard-attempts.json',
+      JSON.stringify({
+        generatedAt: data.generatedAt || new Date().toISOString(),
+        attempts: [entry, ...filtered],
+        profiles,
+      }),
+      {
+        httpMetadata: {
+          contentType: 'application/json; charset=utf-8',
+          cacheControl: 'public, max-age=60, s-maxage=300',
+        },
+      },
+    );
+  } catch {
+    // Cron rebuild remains the authoritative fallback
+  }
+}
+
+async function handleCfUserApi(request, env, ctx, url, authUser) {
+  if (!env.DB) {
+    return jsonResponse({ error: 'D1 database binding missing' }, 500);
+  }
+
+  const subPath = url.pathname.replace(/^\/api\/cf/, '').replace(/\/+$/, '') || '/';
+  const userId = authUser.userId;
+  const method = request.method.toUpperCase();
+
+  // --- 1. /api/cf/drafts (GET, PUT/POST, DELETE) ---
+  if (subPath === '/drafts') {
+    if (method === 'GET') {
+      const quizId = url.searchParams.get('quiz_id');
+      if (quizId) {
+        const row = await env.DB.prepare(
+          'SELECT * FROM quiz_drafts WHERE user_id = ? AND quiz_id = ?',
+        )
+          .bind(userId, quizId)
+          .first();
+        return jsonResponse({ draft: row ? parseUserRowFields(row) : null });
+      }
+      const limit = Math.min(50, Math.max(1, Number(url.searchParams.get('limit') || 20) || 20));
+      const { results } = await env.DB.prepare(
+        'SELECT * FROM quiz_drafts WHERE user_id = ? ORDER BY updated_at DESC LIMIT ?',
+      )
+        .bind(userId, limit)
+        .all();
+      return jsonResponse({ drafts: (results ?? []).map(parseUserRowFields) });
+    }
+
+    if (method === 'PUT' || method === 'POST') {
+      const body = await readJsonBodySafe(request);
+      const quizId = typeof body?.quiz_id === 'string' ? body.quiz_id.trim() : '';
+      if (!quizId || !body?.draft_payload) {
+        return jsonResponse({ error: 'Missing quiz_id or draft_payload' }, 400);
+      }
+      const mode = typeof body.mode === 'string' && body.mode.trim() ? body.mode.trim() : 'study';
+      const updatedAt =
+        typeof body.updated_at === 'string' && body.updated_at.trim()
+          ? body.updated_at.trim()
+          : new Date().toISOString();
+      const payloadStr =
+        typeof body.draft_payload === 'string'
+          ? body.draft_payload
+          : JSON.stringify(body.draft_payload);
+      const answeredCount = Math.max(0, Number(body.answered_count ?? 0) || 0);
+      const totalQuestions = Math.max(0, Number(body.total_questions ?? 0) || 0);
+
+      await env.DB.prepare(
+        `INSERT OR REPLACE INTO quiz_drafts (user_id, quiz_id, mode, draft_payload, answered_count, total_questions, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      )
+        .bind(userId, quizId, mode, payloadStr, answeredCount, totalQuestions, updatedAt)
+        .run();
+      return jsonResponse({
+        ok: true,
+        draft: {
+          user_id: userId,
+          quiz_id: quizId,
+          mode,
+          answered_count: answeredCount,
+          total_questions: totalQuestions,
+          updated_at: updatedAt,
+        },
+      });
+    }
+
+    if (method === 'DELETE') {
+      const body = await readJsonBodySafe(request);
+      const quizId = (url.searchParams.get('quiz_id') || body?.quiz_id || '').trim();
+      if (quizId) {
+        await env.DB.prepare('DELETE FROM quiz_drafts WHERE user_id = ? AND quiz_id = ?')
+          .bind(userId, quizId)
+          .run();
+        return jsonResponse({ ok: true, deleted: quizId });
+      }
+      if (url.searchParams.get('all') === '1') {
+        await env.DB.prepare('DELETE FROM quiz_drafts WHERE user_id = ?').bind(userId).run();
+        return jsonResponse({ ok: true, cleared: true });
+      }
+      return jsonResponse({ error: 'Missing quiz_id' }, 400);
+    }
+
+    return jsonResponse({ error: 'Method not allowed' }, 405);
+  }
+
+  // --- 2. /api/cf/wrong-bank (GET, POST, DELETE) ---
+  if (subPath === '/wrong-bank') {
+    if (method === 'GET') {
+      const quizId = (url.searchParams.get('quiz_id') || '').trim();
+      const includeMastered = url.searchParams.get('include_mastered') === '1';
+      const limit = Math.min(1000, Math.max(1, Number(url.searchParams.get('limit') || 500) || 500));
+      const offset = Math.max(0, Number(url.searchParams.get('offset') || 0) || 0);
+
+      let sql = 'SELECT * FROM wrong_bank WHERE user_id = ?';
+      const bindings = [userId];
+      if (!includeMastered) {
+        sql += ' AND is_mastered = 0';
+      }
+      if (quizId) {
+        sql += ' AND quiz_id = ?';
+        bindings.push(quizId);
+      }
+      sql += ' ORDER BY last_wrong_at DESC LIMIT ? OFFSET ?';
+      bindings.push(limit, offset);
+
+      const { results } = await env.DB.prepare(sql).bind(...bindings).all();
+      return jsonResponse({ items: (results ?? []).map(parseUserRowFields) });
+    }
+
+    if (method === 'POST') {
+      const body = await readJsonBodySafe(request);
+      if (!body || typeof body !== 'object') {
+        return jsonResponse({ error: 'Invalid JSON body' }, 400);
+      }
+      const mode = typeof body.mode === 'string' ? body.mode : 'exam';
+      const entries = Array.isArray(body.entries)
+        ? body.entries
+        : body.question_id && body.quiz_id
+          ? [
+              {
+                questionId: body.question_id,
+                quizId: body.quiz_id,
+                isCorrect: body.action === 'master' || Boolean(body.is_correct),
+                isAnswered: body.is_answered ?? true,
+              },
+            ]
+          : [];
+
+      const deduped = new Map();
+      for (const e of entries) {
+        const qid = e?.questionId || e?.question_id;
+        const qzId = e?.quizId || e?.quiz_id;
+        if (qid && qzId) {
+          deduped.set(String(qid), {
+            questionId: String(qid),
+            quizId: String(qzId),
+            isCorrect: Boolean(e.isCorrect ?? e.is_correct),
+            isAnswered: e.isAnswered ?? e.is_answered ?? true,
+          });
+        }
+      }
+
+      if (deduped.size === 0) {
+        return jsonResponse({ ok: true, wrongAddedCount: 0, masteredCount: 0 });
+      }
+
+      const wrongEntries = [];
+      const masterIds = [];
+      for (const e of deduped.values()) {
+        if (e.isCorrect) {
+          masterIds.push(e.questionId);
+        } else if (mode === 'exam' || mode === 'omr' || e.isAnswered) {
+          wrongEntries.push(e);
+        }
+      }
+
+      const allIds = Array.from(deduped.keys());
+      const existingByQid = new Map();
+      for (let i = 0; i < allIds.length; i += 80) {
+        const chunk = allIds.slice(i, i + 80);
+        const placeholders = chunk.map(() => '?').join(',');
+        const { results } = await env.DB.prepare(
+          `SELECT id, question_id, wrong_count, is_mastered FROM wrong_bank WHERE user_id = ? AND question_id IN (${placeholders})`,
+        )
+          .bind(userId, ...chunk)
+          .all();
+        for (const r of results ?? []) {
+          existingByQid.set(r.question_id, {
+            id: r.id,
+            wrong_count: Number(r.wrong_count) || 1,
+            is_mastered: Boolean(r.is_mastered),
+          });
+        }
+      }
+
+      const nowIso = new Date().toISOString();
+      const statements = [];
+
+      for (const e of wrongEntries) {
+        const prev = existingByQid.get(e.questionId);
+        const rowId = prev?.id || crypto.randomUUID();
+        const nextWrongCount = prev ? prev.wrong_count + 1 : 1;
+        statements.push(
+          env.DB.prepare(
+            `INSERT INTO wrong_bank (id, user_id, question_id, quiz_id, wrong_count, is_mastered, last_wrong_at, last_practiced_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)
+             ON CONFLICT(user_id, question_id) DO UPDATE SET
+               quiz_id = excluded.quiz_id,
+               wrong_count = excluded.wrong_count,
+               is_mastered = 0,
+               last_wrong_at = excluded.last_wrong_at,
+               last_practiced_at = excluded.last_practiced_at,
+               updated_at = excluded.updated_at`,
+          ).bind(rowId, userId, e.questionId, e.quizId, nextWrongCount, nowIso, nowIso, nowIso),
+        );
+      }
+
+      const idsToMaster = masterIds.filter((qid) => {
+        const prev = existingByQid.get(qid);
+        return Boolean(prev && !prev.is_mastered);
+      });
+      for (const qid of idsToMaster) {
+        statements.push(
+          env.DB.prepare(
+            'UPDATE wrong_bank SET is_mastered = 1, last_practiced_at = ?, updated_at = ? WHERE user_id = ? AND question_id = ?',
+          ).bind(nowIso, nowIso, userId, qid),
+        );
+      }
+
+      for (let i = 0; i < statements.length; i += 50) {
+        await env.DB.batch(statements.slice(i, i + 50));
+      }
+
+      return jsonResponse({
+        ok: true,
+        wrongAddedCount: wrongEntries.length,
+        masteredCount: idsToMaster.length,
+      });
+    }
+
+    if (method === 'DELETE') {
+      const body = await readJsonBodySafe(request);
+      const questionId = (url.searchParams.get('question_id') || body?.question_id || '').trim();
+      const quizId = (url.searchParams.get('quiz_id') || body?.quiz_id || '').trim();
+      if (questionId) {
+        await env.DB.prepare('DELETE FROM wrong_bank WHERE user_id = ? AND question_id = ?')
+          .bind(userId, questionId)
+          .run();
+        return jsonResponse({ ok: true, deletedQuestionId: questionId });
+      }
+      if (quizId) {
+        await env.DB.prepare('DELETE FROM wrong_bank WHERE user_id = ? AND quiz_id = ?')
+          .bind(userId, quizId)
+          .run();
+        return jsonResponse({ ok: true, deletedQuizId: quizId });
+      }
+      return jsonResponse({ error: 'Missing question_id or quiz_id' }, 400);
+    }
+
+    return jsonResponse({ error: 'Method not allowed' }, 405);
+  }
+
+  // --- 3. /api/cf/notifications (GET, PATCH) ---
+  if (subPath === '/notifications') {
+    if (method === 'GET') {
+      const limit = Math.min(100, Math.max(1, Number(url.searchParams.get('limit') || 30) || 30));
+      const offset = Math.max(0, Number(url.searchParams.get('offset') || 0) || 0);
+      const unreadOnly = url.searchParams.get('unread_only') === '1';
+
+      const whereUnread = unreadOnly ? ' AND n.is_read = 0' : '';
+      const [{ results }, unreadRow] = await Promise.all([
+        env.DB.prepare(
+          `SELECT n.*, p.full_name AS actor_full_name, p.avatar_url AS actor_avatar_url
+           FROM notifications n
+           LEFT JOIN profiles_public p ON p.id = n.actor_id
+           WHERE n.user_id = ?${whereUnread}
+           ORDER BY n.created_at DESC
+           LIMIT ? OFFSET ?`,
+        )
+          .bind(userId, limit, offset)
+          .all(),
+        env.DB.prepare(
+          'SELECT COUNT(*) AS cnt FROM notifications WHERE user_id = ? AND is_read = 0',
+        )
+          .bind(userId)
+          .first(),
+      ]);
+
+      const items = (results ?? []).map((row) => {
+        const { actor_full_name, actor_avatar_url, ...rest } = row;
+        const parsed = parseUserRowFields(rest);
+        parsed.actor = parsed.actor_id
+          ? {
+              id: parsed.actor_id,
+              full_name: actor_full_name || '',
+              avatar_url: actor_avatar_url || '',
+            }
+          : null;
+        return parsed;
+      });
+
+      return jsonResponse({
+        items,
+        unreadCount: Number(unreadRow?.cnt ?? 0),
+      });
+    }
+
+    if (method === 'PATCH' || method === 'POST') {
+      const body = await readJsonBodySafe(request);
+      const isReadVal = body?.is_read === false ? 0 : 1;
+      if (body?.mark_all) {
+        await env.DB.prepare('UPDATE notifications SET is_read = ? WHERE user_id = ? AND is_read != ?')
+          .bind(isReadVal, userId, isReadVal)
+          .run();
+        return jsonResponse({ ok: true, markAll: true });
+      }
+      const ids = Array.isArray(body?.ids)
+        ? body.ids.filter((x) => typeof x === 'string' && x.trim())
+        : typeof body?.id === 'string' && body.id.trim()
+          ? [body.id.trim()]
+          : [];
+      if (ids.length === 0) {
+        return jsonResponse({ error: 'Missing ids or mark_all' }, 400);
+      }
+      for (let i = 0; i < ids.length; i += 80) {
+        const chunk = ids.slice(i, i + 80);
+        const placeholders = chunk.map(() => '?').join(',');
+        await env.DB.prepare(
+          `UPDATE notifications SET is_read = ? WHERE user_id = ? AND id IN (${placeholders})`,
+        )
+          .bind(isReadVal, userId, ...chunk)
+          .run();
+      }
+      return jsonResponse({ ok: true, updatedCount: ids.length });
+    }
+
+    return jsonResponse({ error: 'Method not allowed' }, 405);
+  }
+
+  // --- 4. /api/cf/bookmarks (GET, POST, DELETE) — quiz_bookmarks & question_bookmarks ---
+  if (subPath === '/bookmarks') {
+    if (method === 'GET') {
+      const kind = (url.searchParams.get('type') || 'all').toLowerCase();
+      const quizIdFilter = (url.searchParams.get('quiz_id') || '').trim();
+
+      if (kind === 'quiz') {
+        const { results } = await env.DB.prepare(
+          'SELECT * FROM quiz_bookmarks WHERE user_id = ? ORDER BY created_at DESC',
+        )
+          .bind(userId)
+          .all();
+        return jsonResponse({ quizBookmarks: results ?? [] });
+      }
+
+      if (kind === 'question') {
+        const { results } = quizIdFilter
+          ? await env.DB.prepare(
+              'SELECT * FROM question_bookmarks WHERE user_id = ? AND quiz_id = ? ORDER BY created_at DESC',
+            )
+              .bind(userId, quizIdFilter)
+              .all()
+          : await env.DB.prepare(
+              'SELECT * FROM question_bookmarks WHERE user_id = ? ORDER BY created_at DESC',
+            )
+              .bind(userId)
+              .all();
+        return jsonResponse({ questionBookmarks: results ?? [] });
+      }
+
+      const [qzRes, qsRes] = await Promise.all([
+        env.DB.prepare(
+          'SELECT * FROM quiz_bookmarks WHERE user_id = ? ORDER BY created_at DESC',
+        )
+          .bind(userId)
+          .all(),
+        env.DB.prepare(
+          'SELECT * FROM question_bookmarks WHERE user_id = ? ORDER BY created_at DESC',
+        )
+          .bind(userId)
+          .all(),
+      ]);
+      return jsonResponse({
+        quizBookmarks: qzRes.results ?? [],
+        questionBookmarks: qsRes.results ?? [],
+      });
+    }
+
+    if (method === 'POST') {
+      const body = await readJsonBodySafe(request);
+      const kind = String(body?.type || (body?.question_id ? 'question' : 'quiz')).toLowerCase();
+      const nowIso = new Date().toISOString();
+
+      if (kind === 'question') {
+        const questionId = typeof body?.question_id === 'string' ? body.question_id.trim() : '';
+        const quizId = typeof body?.quiz_id === 'string' ? body.quiz_id.trim() : '';
+        if (!questionId || !quizId) {
+          return jsonResponse({ error: 'Missing question_id or quiz_id' }, 400);
+        }
+        const rowId = typeof body?.id === 'string' && body.id.trim() ? body.id.trim() : crypto.randomUUID();
+        await env.DB.prepare(
+          `INSERT INTO question_bookmarks (id, user_id, question_id, quiz_id, created_at)
+           VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT(user_id, question_id) DO NOTHING`,
+        )
+          .bind(rowId, userId, questionId, quizId, nowIso)
+          .run();
+        return jsonResponse({ ok: true, type: 'question', question_id: questionId, quiz_id: quizId });
+      }
+
+      const quizId = typeof body?.quiz_id === 'string' ? body.quiz_id.trim() : '';
+      if (!quizId) {
+        return jsonResponse({ error: 'Missing quiz_id' }, 400);
+      }
+      await env.DB.prepare(
+        `INSERT INTO quiz_bookmarks (user_id, quiz_id, created_at)
+         VALUES (?, ?, ?)
+         ON CONFLICT(user_id, quiz_id) DO NOTHING`,
+      )
+        .bind(userId, quizId, nowIso)
+        .run();
+      return jsonResponse({ ok: true, type: 'quiz', quiz_id: quizId });
+    }
+
+    if (method === 'DELETE') {
+      const body = await readJsonBodySafe(request);
+      const questionId = (url.searchParams.get('question_id') || body?.question_id || '').trim();
+      const quizId = (url.searchParams.get('quiz_id') || body?.quiz_id || '').trim();
+      const kind = (url.searchParams.get('type') || body?.type || (questionId ? 'question' : 'quiz')).toLowerCase();
+
+      if (kind === 'question' || questionId) {
+        if (!questionId) return jsonResponse({ error: 'Missing question_id' }, 400);
+        await env.DB.prepare('DELETE FROM question_bookmarks WHERE user_id = ? AND question_id = ?')
+          .bind(userId, questionId)
+          .run();
+        return jsonResponse({ ok: true, type: 'question', deleted: questionId });
+      }
+
+      if (!quizId) return jsonResponse({ error: 'Missing quiz_id' }, 400);
+      await env.DB.prepare('DELETE FROM quiz_bookmarks WHERE user_id = ? AND quiz_id = ?')
+        .bind(userId, quizId)
+        .run();
+      return jsonResponse({ ok: true, type: 'quiz', deleted: quizId });
+    }
+
+    return jsonResponse({ error: 'Method not allowed' }, 405);
+  }
+
+  // --- 5. /api/cf/profile (GET, PATCH/PUT) ---
+  if (subPath === '/profile') {
+    if (method === 'GET') {
+      const requestedId = (url.searchParams.get('id') || userId).trim();
+      const isSelfOrAdmin = requestedId === userId || isAdminUser(authUser);
+
+      const row = await env.DB.prepare('SELECT * FROM profiles WHERE id = ?')
+        .bind(requestedId)
+        .first();
+      if (!row) {
+        const pub = await env.DB.prepare('SELECT * FROM profiles_public WHERE id = ?')
+          .bind(requestedId)
+          .first();
+        return jsonResponse({ profile: pub ?? null });
+      }
+      const parsed = parseUserRowFields(row);
+      if (!isSelfOrAdmin) {
+        const {
+          weekly_goal: _wg,
+          streak_freeze_dates: _sfd,
+          study_note_code: _snc,
+          ...publicSafe
+        } = parsed;
+        return jsonResponse({ profile: publicSafe });
+      }
+      return jsonResponse({ profile: parsed });
+    }
+
+    if (method === 'PATCH' || method === 'PUT') {
+      const body = await readJsonBodySafe(request);
+      if (!body || typeof body !== 'object') {
+        return jsonResponse({ error: 'Invalid JSON body' }, 400);
+      }
+
+      const existing = await env.DB.prepare('SELECT * FROM profiles WHERE id = ?')
+        .bind(userId)
+        .first();
+
+      const ALLOWED_STRING_FIELDS = [
+        'full_name',
+        'student_class',
+        'faculty',
+        'school',
+        'bio',
+        'avatar_url',
+        'equipped_badge_id',
+        'last_seen_at',
+      ];
+      const next = {
+        id: userId,
+        full_name: existing?.full_name ?? '',
+        student_class: existing?.student_class ?? '',
+        faculty: existing?.faculty ?? '',
+        school: existing?.school ?? 'Trường Đại học Sư phạm Hà Nội',
+        bio: existing?.bio ?? '',
+        avatar_url: existing?.avatar_url ?? '',
+        equipped_badge_id: existing?.equipped_badge_id ?? null,
+        weekly_goal: Number(existing?.weekly_goal ?? 7) || 7,
+        streak_freeze_dates: existing?.streak_freeze_dates ?? '[]',
+        study_note_code: existing?.study_note_code ?? null,
+        last_seen_at: existing?.last_seen_at ?? null,
+        show_active_status: existing ? Number(existing.show_active_status ?? 1) : 1,
+        social_links: existing?.social_links ?? '{}',
+        created_at: existing?.created_at ?? new Date().toISOString(),
+      };
+
+      for (const field of ALLOWED_STRING_FIELDS) {
+        if (field in body) {
+          if (body[field] === null && (field === 'equipped_badge_id' || field === 'last_seen_at')) {
+            next[field] = null;
+          } else if (typeof body[field] === 'string') {
+            next[field] = body[field];
+          }
+        }
+      }
+      if ('weekly_goal' in body && body.weekly_goal !== undefined) {
+        const wg = Number(body.weekly_goal);
+        if (Number.isFinite(wg) && wg >= 1 && wg <= 100) {
+          next.weekly_goal = Math.round(wg);
+        }
+      }
+      if ('study_note_code' in body) {
+        next.study_note_code =
+          body.study_note_code === null ? null : Number(body.study_note_code) || null;
+      }
+      if ('show_active_status' in body) {
+        next.show_active_status = body.show_active_status ? 1 : 0;
+      }
+      if ('streak_freeze_dates' in body) {
+        next.streak_freeze_dates = Array.isArray(body.streak_freeze_dates)
+          ? JSON.stringify(body.streak_freeze_dates)
+          : typeof body.streak_freeze_dates === 'string'
+            ? body.streak_freeze_dates
+            : '[]';
+      }
+      if ('social_links' in body) {
+        next.social_links =
+          body.social_links && typeof body.social_links === 'object'
+            ? JSON.stringify(body.social_links)
+            : typeof body.social_links === 'string'
+              ? body.social_links
+              : '{}';
+      }
+
+      const nowIso = new Date().toISOString();
+      await env.DB.batch([
+        env.DB.prepare(
+          `INSERT OR REPLACE INTO profiles (
+             id, full_name, student_class, faculty, school, bio, avatar_url,
+             equipped_badge_id, weekly_goal, streak_freeze_dates, study_note_code,
+             last_seen_at, show_active_status, social_links, created_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ).bind(
+          next.id,
+          next.full_name,
+          next.student_class,
+          next.faculty,
+          next.school,
+          next.bio,
+          next.avatar_url,
+          next.equipped_badge_id,
+          next.weekly_goal,
+          next.streak_freeze_dates,
+          next.study_note_code,
+          next.last_seen_at,
+          next.show_active_status,
+          next.social_links,
+          next.created_at,
+        ),
+        env.DB.prepare(
+          `INSERT OR REPLACE INTO profiles_public (id, full_name, student_class, school, avatar_url, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+        ).bind(userId, next.full_name, next.student_class, next.school, next.avatar_url, nowIso),
+      ]);
+
+      return jsonResponse({ ok: true, profile: parseUserRowFields(next) });
+    }
+
+    return jsonResponse({ error: 'Method not allowed' }, 405);
+  }
+
+  // --- 6. /api/cf/attempts (GET, POST, DELETE) ---
+  if (subPath === '/attempts') {
+    if (method === 'GET') {
+      const attemptId = (url.searchParams.get('attempt_id') || '').trim();
+      const quizId = (url.searchParams.get('quiz_id') || '').trim();
+      const includeAnswers = url.searchParams.get('include_answers') === '1';
+
+      if (attemptId) {
+        const attempt = await env.DB.prepare('SELECT * FROM attempts WHERE id = ?')
+          .bind(attemptId)
+          .first();
+        if (!attempt) return jsonResponse({ error: 'Attempt not found' }, 404);
+        if (attempt.user_id !== userId && !isAdminUser(authUser)) {
+          return jsonResponse({ error: 'Forbidden' }, 403);
+        }
+        const { results: answers } = await env.DB.prepare(
+          'SELECT * FROM attempt_answers WHERE attempt_id = ? ORDER BY created_at ASC',
+        )
+          .bind(attemptId)
+          .all();
+        return jsonResponse({
+          attempt,
+          answers: (answers ?? []).map(parseUserRowFields),
+        });
+      }
+
+      const limit = Math.min(200, Math.max(1, Number(url.searchParams.get('limit') || 50) || 50));
+      const offset = Math.max(0, Number(url.searchParams.get('offset') || 0) || 0);
+      const { results } = quizId
+        ? await env.DB.prepare(
+            'SELECT * FROM attempts WHERE user_id = ? AND quiz_id = ? ORDER BY completed_at DESC LIMIT ? OFFSET ?',
+          )
+            .bind(userId, quizId, limit, offset)
+            .all()
+        : await env.DB.prepare(
+            'SELECT * FROM attempts WHERE user_id = ? ORDER BY completed_at DESC LIMIT ? OFFSET ?',
+          )
+            .bind(userId, limit, offset)
+            .all();
+
+      const attemptsList = results ?? [];
+      if (includeAnswers && attemptsList.length > 0 && attemptsList.length <= 20) {
+        const aIds = attemptsList.map((a) => a.id);
+        const placeholders = aIds.map(() => '?').join(',');
+        const { results: ansRows } = await env.DB.prepare(
+          `SELECT * FROM attempt_answers WHERE attempt_id IN (${placeholders})`,
+        )
+          .bind(...aIds)
+          .all();
+        const byAttempt = new Map();
+        for (const row of ansRows ?? []) {
+          const parsed = parseUserRowFields(row);
+          const list = byAttempt.get(parsed.attempt_id) ?? [];
+          list.push(parsed);
+          byAttempt.set(parsed.attempt_id, list);
+        }
+        return jsonResponse({
+          attempts: attemptsList.map((a) => ({
+            ...a,
+            answers: byAttempt.get(a.id) ?? [],
+          })),
+        });
+      }
+
+      return jsonResponse({ attempts: attemptsList });
+    }
+
+    if (method === 'POST') {
+      const body = await readJsonBodySafe(request);
+      const quizId = typeof body?.quiz_id === 'string' ? body.quiz_id.trim() : '';
+      if (!quizId) {
+        return jsonResponse({ error: 'Missing quiz_id' }, 400);
+      }
+      const attemptId =
+        typeof body?.id === 'string' && body.id.trim() ? body.id.trim() : crypto.randomUUID();
+      const mode =
+        body.mode === 'study' || body.mode === 'mistakes' || body.mode === 'exam'
+          ? body.mode
+          : 'exam';
+      const score = Number(body.score ?? 0) || 0;
+      const correctCount = Math.max(0, Number(body.correct_count ?? 0) || 0);
+      const totalQuestions = Math.max(0, Number(body.total_questions ?? 0) || 0);
+      const durationSeconds = Math.max(0, Number(body.duration_seconds ?? 0) || 0);
+      const tabSwitchCount = Math.max(0, Number(body.tab_switch_count ?? 0) || 0);
+      const omrImagePath =
+        typeof body.omr_image_path === 'string' && body.omr_image_path.trim()
+          ? body.omr_image_path.trim()
+          : null;
+      const completedAt =
+        typeof body.completed_at === 'string' && body.completed_at.trim()
+          ? body.completed_at.trim()
+          : new Date().toISOString();
+
+      const statements = [
+        env.DB.prepare(
+          `INSERT OR REPLACE INTO attempts (
+             id, quiz_id, user_id, mode, score, correct_count,
+             total_questions, duration_seconds, tab_switch_count, omr_image_path, completed_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ).bind(
+          attemptId,
+          quizId,
+          userId,
+          mode,
+          score,
+          correctCount,
+          totalQuestions,
+          durationSeconds,
+          tabSwitchCount,
+          omrImagePath,
+          completedAt,
+        ),
+      ];
+
+      const answers = Array.isArray(body.answers) ? body.answers : [];
+      if (answers.length > 0) {
+        statements.push(
+          env.DB.prepare('DELETE FROM attempt_answers WHERE attempt_id = ?').bind(attemptId),
+        );
+        for (const ans of answers) {
+          if (!ans?.question_id) continue;
+          const ansId =
+            typeof ans.id === 'string' && ans.id.trim() ? ans.id.trim() : crypto.randomUUID();
+          const selectedIndex =
+            ans.selected_index === null || ans.selected_index === undefined
+              ? null
+              : Number(ans.selected_index);
+          const selectedIndices = Array.isArray(ans.selected_indices)
+            ? JSON.stringify(ans.selected_indices)
+            : typeof ans.selected_indices === 'string'
+              ? ans.selected_indices
+              : null;
+          const tfSelected =
+            ans.tf_selected !== null && ans.tf_selected !== undefined
+              ? typeof ans.tf_selected === 'string'
+                ? ans.tf_selected
+                : JSON.stringify(ans.tf_selected)
+              : null;
+          const shortAnswerText =
+            typeof ans.short_answer_text === 'string' ? ans.short_answer_text : null;
+          const matchAnswers =
+            ans.match_answers !== null && ans.match_answers !== undefined
+              ? typeof ans.match_answers === 'string'
+                ? ans.match_answers
+                : JSON.stringify(ans.match_answers)
+              : null;
+          const earnedRatio = Number(ans.earned_ratio ?? (ans.is_correct ? 1 : 0)) || 0;
+          const isCorrect = ans.is_correct ? 1 : 0;
+          const createdAt =
+            typeof ans.created_at === 'string' && ans.created_at.trim()
+              ? ans.created_at.trim()
+              : completedAt;
+
+          statements.push(
+            env.DB.prepare(
+              `INSERT OR REPLACE INTO attempt_answers (
+                 id, attempt_id, question_id, selected_index, selected_indices,
+                 tf_selected, short_answer_text, match_answers, earned_ratio, is_correct, created_at
+               ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            ).bind(
+              ansId,
+              attemptId,
+              String(ans.question_id),
+              selectedIndex,
+              selectedIndices,
+              tfSelected,
+              shortAnswerText,
+              matchAnswers,
+              earnedRatio,
+              isCorrect,
+              createdAt,
+            ),
+          );
+        }
+      }
+
+      for (let i = 0; i < statements.length; i += 50) {
+        await env.DB.batch(statements.slice(i, i + 50));
+      }
+
+      // Fast D1 + R2 leaderboard update if attempt belongs to a public quiz in exam/study mode
+      if (mode === 'exam' || mode === 'study') {
+        const quizMeta = await env.DB.prepare(
+          'SELECT id, course_id, visibility, author_id FROM quizzes WHERE id = ?',
+        )
+          .bind(quizId)
+          .first()
+          .catch(() => null);
+        if (quizMeta && quizMeta.visibility === 'public') {
+          await env.DB.prepare(
+            'UPDATE quizzes SET attempt_count = COALESCE(attempt_count, 0) + 1 WHERE id = ?',
+          )
+            .bind(quizId)
+            .run()
+            .catch(() => {});
+          ctx.waitUntil(
+            appendAttemptToR2Leaderboard(
+              env,
+              {
+                id: attemptId,
+                quiz_id: quizId,
+                mode,
+                score,
+                correct_count: correctCount,
+                total_questions: totalQuestions,
+                duration_seconds: durationSeconds,
+                completed_at: completedAt,
+              },
+              quizMeta,
+              userId,
+            ),
+          );
+        }
+      }
+
+      return jsonResponse({ ok: true, id: attemptId, answersSaved: answers.length }, 201);
+    }
+
+    if (method === 'DELETE') {
+      const attemptId = (url.searchParams.get('id') || '').trim();
+      if (!attemptId) return jsonResponse({ error: 'Missing id' }, 400);
+      const existing = await env.DB.prepare('SELECT user_id FROM attempts WHERE id = ?')
+        .bind(attemptId)
+        .first();
+      if (!existing) return jsonResponse({ ok: true, deleted: false });
+      if (existing.user_id !== userId && !isAdminUser(authUser)) {
+        return jsonResponse({ error: 'Forbidden' }, 403);
+      }
+      await env.DB.batch([
+        env.DB.prepare('DELETE FROM attempt_answers WHERE attempt_id = ?').bind(attemptId),
+        env.DB.prepare('DELETE FROM attempts WHERE id = ?').bind(attemptId),
+      ]);
+      return jsonResponse({ ok: true, deleted: attemptId });
+    }
+
+    return jsonResponse({ error: 'Method not allowed' }, 405);
+  }
+
+  return jsonResponse({ error: 'Unknown /api/cf route' }, 404);
+}
+
 export default {
   async fetch(request, env, ctx) {
     if (request.method === 'OPTIONS') {
@@ -1956,6 +3117,19 @@ export default {
       }
       const result = await ensureDailyContent(env, { force: true });
       return jsonResponse(result, result.ok ? 200 : 500);
+    }
+
+    // 3d. Authenticated User D1 API (/api/cf/*)
+    if (url.pathname.startsWith('/api/cf/')) {
+      const authUser = await verifySupabaseJwt(request, env);
+      if (!authUser) {
+        return jsonResponse({ error: 'Unauthorized: invalid or missing Supabase JWT' }, 401);
+      }
+      try {
+        return await handleCfUserApi(request, env, ctx, url, authUser);
+      } catch (err) {
+        return jsonResponse({ error: err instanceof Error ? err.message : String(err) }, 500);
+      }
     }
 
     // 4. Public PostgREST Read Cache + D1 Read-Replica (/rest/v1/<table>)
