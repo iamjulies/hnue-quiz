@@ -115,7 +115,7 @@ export const Navbar: React.FC = () => {
   return (
     <>
       <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/88 backdrop-blur-xl saturate-150 transition-shadow print:hidden md:top-2.5 md:mx-4 md:rounded-2xl md:border md:border-white/70 md:bg-white/75 md:shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_12px_32px_-12px_rgba(15,23,42,0.14)] xl:mx-auto xl:max-w-7xl dark:border-slate-800/80 dark:bg-slate-950/88 dark:md:border-white/12 dark:md:bg-slate-900/75 dark:md:shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_14px_34px_-12px_rgba(2,6,23,0.55)]">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2.5 sm:gap-3 sm:px-6">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-1.5 px-3 py-2.5 sm:gap-2 sm:px-5">
           <Link
             to="/homepage"
             onClick={handleGuardedLinkClick}
@@ -239,16 +239,18 @@ export const Navbar: React.FC = () => {
               <span>Chế độ tập trung • Đang làm bài thi thử</span>
             </div>
           ) : (
-            <nav className="hidden items-center gap-1 rounded-full border border-slate-900/10 bg-slate-900/5 p-1 backdrop-blur-md xl:flex dark:border-white/15 dark:bg-white/[0.04]">
+            <nav className="hidden items-center gap-0.5 rounded-full border border-slate-900/10 bg-slate-900/5 p-1 backdrop-blur-md xl:flex 2xl:gap-1 dark:border-white/15 dark:bg-white/[0.04]">
               {navItems.map((item) => {
                 const Icon = item.icon;
+                const desktopVisibilityCls =
+                  item.to === '/user/profile' ? 'hidden 2xl:inline-flex' : 'inline-flex';
                 return (
                   <NavLink
                     key={item.to}
                     to={item.to}
                     {...getPrefetchHandlers(item.to)}
                     className={({ isActive }) =>
-                      `hnue-spring-btn inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-semibold ${
+                      `hnue-spring-btn ${desktopVisibilityCls} items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[13px] font-semibold 2xl:px-3 2xl:text-sm ${
                         isActive
                           ? 'hnue-dock-active-pill text-white'
                           : 'text-slate-600 hover:bg-white/60 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white'
@@ -530,7 +532,7 @@ export const Navbar: React.FC = () => {
                       rankFrame={myRankFrame}
                       isOnline={profile?.show_active_status !== false}
                     />
-                    <span className="max-w-[115px] truncate">{displayName}</span>
+                    <span className="max-w-[96px] truncate 2xl:max-w-[120px]">{displayName}</span>
                   </Link>
                   <button
                     type="button"
