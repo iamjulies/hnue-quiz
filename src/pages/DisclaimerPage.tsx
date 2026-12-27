@@ -7,6 +7,10 @@ import {
   Bot,
   Database,
   FileWarning,
+  GraduationCap,
+  Info,
+  Receipt,
+  Scale,
   ShieldAlert,
   Users,
 } from 'lucide-react';
@@ -32,17 +36,25 @@ export const DisclaimerPage: React.FC = () => {
       {/* Header Banner */}
       <section className="rounded-3xl border border-slate-200 bg-gradient-to-br from-indigo-600 via-blue-700 to-emerald-600 p-6 text-white shadow-lg sm:p-8 dark:border-slate-800">
         <div className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold backdrop-blur-xs">
-          <ShieldAlert className="h-3.5 w-3.5 text-amber-300" /> Thông tin minh bạch & Pháp lý dự án
+          <ShieldAlert className="h-3.5 w-3.5 text-amber-300" /> Thông tin minh bạch &amp; Pháp lý dự án
         </div>
         <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
           Miễn Trừ Trách Nhiệm
         </h1>
         <p className="mt-2 max-w-2xl text-xs leading-relaxed text-blue-100 sm:text-sm">
-          Tài liệu giải thích rõ phạm vi hoạt động, nguồn gốc học liệu, trách nhiệm sử dụng và cách
-          vận hành dữ liệu của nền tảng cộng đồng phi lợi nhuận <strong>HNUE Quiz</strong> (phát
-          triển bởi <strong>@iamjulies</strong>).
+          Tài liệu giải thích rõ phạm vi hoạt động, nguồn gốc học liệu, trách nhiệm sử dụng, giao
+          dịch mở khóa tuyển tập và cách vận hành dữ liệu của nền tảng ôn tập cộng đồng độc lập{' '}
+          <strong>HNUE Quiz</strong> (phát triển bởi <strong>@iamjulies</strong> — giữ kho ôn
+          luyện cốt lõi miễn phí, có tùy chọn ủng hộ duy trì hạ tầng và một số Tuyển tập bộ đề
+          biên soạn trả phí).
         </p>
       </section>
+
+      {/* General Legal Notice Callout */}
+      <div className="flex items-center gap-2.5 rounded-2xl border border-sky-200/90 bg-sky-50/80 px-4 py-3 text-xs font-semibold text-sky-900 dark:border-sky-900/60 dark:bg-sky-950/40 dark:text-sky-200">
+        <Info className="h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" />
+        <span>Thông tin chung, không cấu thành tư vấn pháp lý.</span>
+      </div>
 
       {/* Main Content Sections */}
       <div className="space-y-5">
@@ -53,14 +65,15 @@ export const DisclaimerPage: React.FC = () => {
               <ShieldAlert className="h-5 w-5" />
             </div>
             <h2 className="text-base font-extrabold text-slate-900 sm:text-lg dark:text-white">
-              I. Phạm vi & Bản chất nền tảng
+              I. Phạm vi &amp; Bản chất nền tảng
             </h2>
           </div>
           <div className="space-y-2.5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
             <p>
-              <strong>HNUE Quiz</strong> là công cụ web hỗ trợ tự ôn luyện trắc nghiệm miễn phí,
-              phi lợi nhuận và mã nguồn mở do cá nhân <strong>@iamjulies</strong> xây dựng phục vụ
-              cộng đồng sinh viên học tập.
+              <strong>HNUE Quiz</strong> là nền tảng ôn tập cộng đồng độc lập và mã nguồn mở do cá
+              nhân <strong>@iamjulies</strong> xây dựng phục vụ cộng đồng sinh viên tự ôn luyện
+              trắc nghiệm. Nền tảng duy trì kho ôn luyện cốt lõi miễn phí, kết hợp tùy chọn ủng hộ
+              duy trì hạ tầng và một số Tuyển tập bộ đề biên soạn trả phí.
             </p>
             <p>
               Nền tảng này <strong>không phải</strong> cổng thông tin, hệ thống khảo thí hay dịch vụ
@@ -98,12 +111,35 @@ export const DisclaimerPage: React.FC = () => {
 
         {/* Section III */}
         <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+          <div className="mb-3 flex items-center gap-2.5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-600 dark:bg-sky-950/60 dark:text-sky-400">
+              <GraduationCap className="h-5 w-5" />
+            </div>
+            <h2 className="text-base font-extrabold text-slate-900 sm:text-lg dark:text-white">
+              III. Không bảo đảm kết quả học tập
+            </h2>
+          </div>
+          <div className="space-y-2.5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+            <p>
+              Điểm số thử nghiệm, tỷ lệ hoàn thành, chuỗi ngày học tập hay thứ hạng trên Bảng xếp
+              hạng của HNUE Quiz chỉ phản ánh quá trình tự luyện tập trên nền tảng.
+            </p>
+            <p>
+              HNUE Quiz <strong>không cam kết hoặc bảo đảm</strong> mức điểm số thực tế, khả năng
+              qua môn, tỷ lệ trùng đề hay việc công nhận tín chỉ, kết quả học phần tại bất kỳ
+              trường đại học hoặc kỳ thi chính thức nào.
+            </p>
+          </div>
+        </section>
+
+        {/* Section IV */}
+        <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900">
           <div className="mb-4 flex items-center gap-2.5">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400">
               <FileWarning className="h-5 w-5" />
             </div>
             <h2 className="text-base font-extrabold text-slate-900 sm:text-lg dark:text-white">
-              III. Nguồn gốc nội dung (Người dùng & AI)
+              IV. Nguồn gốc nội dung (Người dùng &amp; AI)
             </h2>
           </div>
 
@@ -136,29 +172,86 @@ export const DisclaimerPage: React.FC = () => {
           </div>
         </section>
 
-        {/* Section IV */}
+        {/* Section V */}
+        <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+          <div className="mb-3 flex items-center gap-2.5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-violet-50 text-violet-600 dark:bg-violet-950/60 dark:text-violet-400">
+              <Scale className="h-5 w-5" />
+            </div>
+            <h2 className="text-base font-extrabold text-slate-900 sm:text-lg dark:text-white">
+              V. Quyền kiểm duyệt &amp; Sở hữu trí tuệ
+            </h2>
+          </div>
+          <div className="space-y-2.5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+            <p>
+              <strong>Kiểm duyệt &amp; xử lý vi phạm:</strong> Quản trị viên HNUE Quiz có quyền ẩn,
+              tạm khóa hoặc xóa bỏ bất kỳ bộ đề, bài lý thuyết, nhận xét hay tài liệu nào bị báo
+              cáo vi phạm bản quyền, quy chế thi cử hoặc chứa nội dung không phù hợp; đồng thời có
+              quyền hạn chế quyền truy cập hoặc khóa tài khoản có hành vi phá hoại, spam hay lạm
+              dụng tài nguyên hệ thống.
+            </p>
+            <p>
+              <strong>Bảo vệ nội dung &amp; Tuyển tập trả phí:</strong> Nghiêm cấm các hành vi tự
+              động thu thập dữ liệu, sao chép hàng loạt, trích xuất trái phép hoặc mua bán, chia sẻ
+              lại các Tuyển tập bộ đề trả phí ra bên ngoài dưới mọi hình thức khi chưa có sự đồng ý
+              của tác giả/quản trị viên.
+            </p>
+          </div>
+        </section>
+
+        {/* Section VI */}
+        <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+          <div className="mb-3 flex items-center gap-2.5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-orange-50 text-orange-600 dark:bg-orange-950/60 dark:text-orange-400">
+              <Receipt className="h-5 w-5" />
+            </div>
+            <h2 className="text-base font-extrabold text-slate-900 sm:text-lg dark:text-white">
+              VI. Giao dịch mở khóa Tuyển tập &amp; Ủng hộ
+            </h2>
+          </div>
+          <div className="space-y-2.5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+            <p>
+              Các khoản ủng hộ tự nguyện (tiếp sức hạ tầng) và khoản phí mở khóa Tuyển tập bộ đề
+              được dùng để chi trả cho công sức biên soạn, rà soát chuyên môn và duy trì/nâng cấp
+              máy chủ vận hành nền tảng.
+            </p>
+            <p>
+              Sau khi giao dịch được đối soát thành công, quyền mở khóa Tuyển tập sẽ được{' '}
+              <strong>kích hoạt vĩnh viễn gắn với tài khoản đã mua</strong>. Do đặc thù học liệu số
+              được cấp quyền truy cập ngay lập tức, mọi giao dịch đã mở khóa thành công{' '}
+              <strong>không hỗ trợ hoàn tiền</strong> (trừ trường hợp phát sinh lỗi kỹ thuật xác
+              thực từ hệ thống hoặc chuyển khoản trùng lặp được đối soát).
+            </p>
+          </div>
+        </section>
+
+        {/* Section VII */}
         <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900">
           <div className="mb-3 flex items-center gap-2.5">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400">
               <Database className="h-5 w-5" />
             </div>
             <h2 className="text-base font-extrabold text-slate-900 sm:text-lg dark:text-white">
-              IV. Dữ liệu & Vận hành
+              VII. Dữ liệu, Tính sẵn sàng &amp; An toàn hệ thống
             </h2>
           </div>
           <div className="space-y-2.5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
             <p>
               <strong>Bảo mật Gemini API Key cá nhân:</strong> Khi người dùng nhập API Key cá nhân
               trong mục Cài đặt để chạy trực tiếp với Google Gemini, khóa này chỉ được lưu cục bộ
-              trên trình duyệt của chính bạn (<code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs dark:bg-slate-800">localStorage</code>)
-              và hoàn toàn không được lưu trữ vào cơ sở dữ liệu máy chủ.
+              trên trình duyệt của chính bạn (
+              <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs dark:bg-slate-800">
+                localStorage
+              </code>
+              ) và hoàn toàn không được lưu trữ vào cơ sở dữ liệu máy chủ.
             </p>
             <p>
-              <strong>Hạ tầng vận hành miễn phí:</strong> Hệ thống được triển khai và duy trì miễn
-              phí trên nền tảng tĩnh <strong>Cloudflare Pages</strong> kết hợp backend{' '}
-              <strong>Supabase</strong>. Dự án không thu phí người dùng và không chịu trách nhiệm
-              về các gián đoạn dịch vụ khách quan từ nhà cung cấp hạ tầng hoặc hạn mức API bên thứ
-              ba.
+              <strong>Tính sẵn sàng &amp; Vận hành hệ thống:</strong> Hệ thống được triển khai trên
+              hạ tầng <strong>Cloudflare (Pages, Workers, R2, D1)</strong> kết hợp{' '}
+              <strong>Supabase</strong>. Nền tảng <strong>không bảo đảm vận hành liên tục, không gián đoạn 100%</strong>;
+              quản trị viên có quyền bảo trì, nâng cấp hoặc tạm ngưng một phần hay toàn bộ hệ thống
+              khi cần xử lý sự cố kỹ thuật, bảo mật hoặc chịu ảnh hưởng gián đoạn/giới hạn hạn mức
+              từ nhà cung cấp hạ tầng bên thứ ba.
             </p>
           </div>
         </section>
@@ -173,7 +266,7 @@ export const DisclaimerPage: React.FC = () => {
               <strong>Liên hệ &amp; Góp ý</strong> hoặc mở Issue tại kho mã nguồn GitHub của dự án.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
             <Link
               to="/contact"
               className="inline-flex shrink-0 items-center justify-center rounded-xl border border-amber-300 bg-white px-3.5 py-2 font-bold text-amber-900 transition hover:bg-amber-100 dark:border-amber-800 dark:bg-slate-900 dark:text-amber-200 dark:hover:bg-amber-950/60"
