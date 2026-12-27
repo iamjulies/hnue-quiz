@@ -2902,6 +2902,96 @@ async function handleCfUserApi(request, env, ctx, url, authUser) {
   return jsonResponse({ error: 'Unknown /api/cf route' }, 404);
 }
 
+const SITE_STATUS_R2_KEY = 'config/site-status.json';
+const ALLOWED_SITE_NOTICE_TONES = new Set(['emerald', 'amber', 'rose', 'indigo']);
+
+function normalizeSiteStatusPayload(raw) {
+  const obj = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const message = typeof obj.message === 'string' ? obj.message : '';
+  const enabled = typeof obj.enabled === 'boolean' ? obj.enabled : Boolean(message.trim());
+  const tone =
+    typeof obj.tone === 'string' && ALLOWED_SITE_NOTICE_TONES.has(obj.tone) ? obj.tone : 'emerald';
+  const id = typeof obj.id === 'string' && obj.id.trim() ? obj.id.trim() : undefined;
+  const maintenance = Boolean(obj.maintenance);
+  const maintenanceMessage =
+    typeof obj.maintenanceMessage === 'string' ? obj.maintenanceMessage : '';
+  const estRaw = obj.estimatedMinutes;
+  const estimatedMinutes =
+    estRaw === null || estRaw === undefined || estRaw === ''
+      ? null
+      : Number.isFinite(Number(estRaw))
+        ? Math.max(1, Math.min(1440, Math.round(Number(estRaw))))
+        : null;
+  const updatedAt =
+    typeof obj.updatedAt === 'string' && obj.updatedAt.trim() ? obj.updatedAt.trim() : null;
+
+  return {
+    enabled,
+    message,
+    tone,
+    ...(id ? { id } : {}),
+    maintenance,
+    maintenanceMessage,
+    estimatedMinutes,
+    updatedAt,
+  };
+}
+
+async function readSiteStatusFromR2(env) {
+  if (!env.R2_CDN) return normalizeSiteStatusPayload(null);
+  try {
+    const obj = await env.R2_CDN.get(SITE_STATUS_R2_KEY);
+    if (!obj) return normalizeSiteStatusPayload(null);
+    const json = await obj.json();
+    return normalizeSiteStatusPayload(json);
+  } catch {
+    return normalizeSiteStatusPayload(null);
+  }
+}
+
+async function verifySiteStatusAdmin(request, env, supabaseOrigin) {
+  const secretHeader = request.headers.get('x-sync-secret');
+  if (
+    secretHeader &&
+    ((env.ADMIN_SYNC_SECRET && secretHeader === env.ADMIN_SYNC_SECRET) ||
+      (env.SYNC_SECRET && secretHeader === env.SYNC_SECRET))
+  ) {
+    return { ok: true, method: 'secret' };
+  }
+
+  const jwtUser = await verifySupabaseJwt(request, env);
+  if (jwtUser) {
+    return isAdminUser(jwtUser) ? { ok: true, user: jwtUser } : { ok: false, status: 403 };
+  }
+
+  // Fallback to Supabase Auth user lookup when HS256 secret is not configured yet
+  const authHeader = request.headers.get('authorization') || '';
+  if (authHeader.startsWith('Bearer ')) {
+    try {
+      const userRes = await fetch(`${supabaseOrigin}/auth/v1/user`, {
+        headers: {
+          apikey: env.SUPABASE_ANON_KEY || request.headers.get('apikey') || DEFAULT_SUPABASE_ANON_KEY,
+          Authorization: authHeader,
+        },
+      });
+      if (userRes.ok) {
+        const supaUser = await userRes.json();
+        if (supaUser?.email && APP_ADMIN_EMAILS.has(String(supaUser.email).trim().toLowerCase())) {
+          return {
+            ok: true,
+            user: { userId: String(supaUser.id || ''), email: String(supaUser.email) },
+          };
+        }
+        return { ok: false, status: 403 };
+      }
+    } catch {
+      // Ignore upstream errors and fall through to 401
+    }
+  }
+
+  return { ok: false, status: 401 };
+}
+
 export default {
   async fetch(request, env, ctx) {
     if (request.method === 'OPTIONS') {
@@ -2929,19 +3019,87 @@ export default {
       }
     }
 
-    // 2. Site-wide Notice (/site-notice)
-    if (url.pathname === '/site-notice') {
+    // 2. Site-wide Notice & Maintenance Status (GET/POST /site-notice | /site-status)
+    if (url.pathname === '/site-notice' || url.pathname === '/site-status') {
       const cache = caches.default;
-      const cacheKey = new Request(url.toString(), { method: 'GET' });
-      const cached = await cache.match(cacheKey);
-      if (cached) return withCors(cached, { 'X-Cache': 'HIT' });
-      const res = jsonResponse(
-        { enabled: false, message: '' },
-        200,
-        { 'Cache-Control': 'public, s-maxage=60' },
-      );
-      ctx.waitUntil(cache.put(cacheKey, res.clone()));
-      return res;
+      const canonicalNoticeKey = new Request(`${url.origin}/site-notice`, { method: 'GET' });
+      const canonicalStatusKey = new Request(`${url.origin}/site-status`, { method: 'GET' });
+
+      if (request.method === 'POST') {
+        const authCheck = await verifySiteStatusAdmin(request, env, supabaseOrigin);
+        if (!authCheck.ok) {
+          return jsonResponse(
+            {
+              error:
+                authCheck.status === 403
+                  ? 'Forbidden: chỉ Admin mới có quyền cập nhật trạng thái bảo trì'
+                  : 'Unauthorized',
+            },
+            authCheck.status || 401,
+          );
+        }
+        if (!env.R2_CDN) {
+          return jsonResponse({ error: 'Missing R2_CDN binding' }, 500);
+        }
+        const body = await readJsonBodySafe(request);
+        if (!body || typeof body !== 'object') {
+          return jsonResponse({ error: 'Invalid JSON body' }, 400);
+        }
+
+        const current = await readSiteStatusFromR2(env);
+        const nextStatus = normalizeSiteStatusPayload({
+          ...current,
+          ...(typeof body.enabled === 'boolean' ? { enabled: body.enabled } : {}),
+          ...(typeof body.message === 'string' ? { message: body.message } : {}),
+          ...(typeof body.tone === 'string' && ALLOWED_SITE_NOTICE_TONES.has(body.tone)
+            ? { tone: body.tone }
+            : {}),
+          ...(typeof body.id === 'string' ? { id: body.id } : {}),
+          ...(typeof body.maintenance === 'boolean' ? { maintenance: body.maintenance } : {}),
+          ...(typeof body.maintenanceMessage === 'string'
+            ? { maintenanceMessage: body.maintenanceMessage.trim() }
+            : {}),
+          ...('estimatedMinutes' in body ? { estimatedMinutes: body.estimatedMinutes } : {}),
+          updatedAt: new Date().toISOString(),
+        });
+
+        await env.R2_CDN.put(SITE_STATUS_R2_KEY, JSON.stringify(nextStatus), {
+          httpMetadata: {
+            contentType: 'application/json; charset=utf-8',
+            cacheControl: 'no-store',
+          },
+        });
+
+        await Promise.all([
+          cache.delete(canonicalNoticeKey),
+          cache.delete(canonicalStatusKey),
+        ]);
+
+        return jsonResponse({ ok: true, status: nextStatus }, 200, {
+          'Cache-Control': 'no-store',
+        });
+      }
+
+      if (request.method === 'GET' || request.method === 'HEAD') {
+        const bypassEdgeCache = url.searchParams.has('t') || url.searchParams.get('refresh') === '1';
+        const cacheKey = url.pathname === '/site-status' ? canonicalStatusKey : canonicalNoticeKey;
+        if (!bypassEdgeCache) {
+          const cached = await cache.match(cacheKey);
+          if (cached) return withCors(cached, { 'X-Cache': 'HIT' });
+        }
+
+        const statusPayload = await readSiteStatusFromR2(env);
+        const res = jsonResponse(statusPayload, 200, {
+          'Cache-Control': bypassEdgeCache ? 'no-store' : 'public, max-age=0, s-maxage=10',
+          'X-Cache': 'MISS',
+        });
+        if (!bypassEdgeCache && request.method === 'GET') {
+          ctx.waitUntil(cache.put(cacheKey, res.clone()));
+        }
+        return res;
+      }
+
+      return jsonResponse({ error: 'Method not allowed' }, 405);
     }
 
     // 2b. Cached Paid Collection Unlock Counts (/paid-collection-counts, s-maxage=300)

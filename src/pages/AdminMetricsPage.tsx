@@ -6,10 +6,12 @@ import {
   ArrowLeft,
   BarChart3,
   BookOpen,
+  CheckCircle2,
   Clock,
   Download,
   ExternalLink,
   Flame,
+  Globe,
   Info,
   Layers,
   Loader2,
@@ -18,11 +20,19 @@ import {
   Sparkles,
   TrendingUp,
   Users,
+  Wrench,
   X,
   Zap,
 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { isAdminEmail } from '../lib/admin';
+import {
+  DEFAULT_MAINTENANCE_MESSAGE,
+  SITE_STATUS_CHANGED_EVENT,
+  fetchSiteStatus,
+  updateSiteStatus,
+  type SiteStatusPayload,
+} from '../lib/siteStatus';
 import { formatVnd } from '../lib/donations';
 import {
   fetchAllPublicAttemptsPaged,
@@ -148,6 +158,81 @@ export const AdminMetricsPage: React.FC = () => {
   const [activeDrafts, setActiveDrafts] = useState<AdminDraftRow[]>([]);
   const [rpcActiveDraftsCount, setRpcActiveDraftsCount] = useState<number | null>(null);
   const [donations, setDonations] = useState<AdminDonationRow[]>([]);
+  const [siteStatus, setSiteStatus] = useState<SiteStatusPayload | null>(null);
+  const [maintModalOpen, setMaintModalOpen] = useState(false);
+  const [maintDraftMsg, setMaintDraftMsg] = useState(DEFAULT_MAINTENANCE_MESSAGE);
+  const [maintEstMinutes, setMaintEstMinutes] = useState('10');
+  const [maintSaving, setMaintSaving] = useState(false);
+  const [maintError, setMaintError] = useState('');
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    let active = true;
+    void fetchSiteStatus({ bypassCache: true }).then(({ ok, status }) => {
+      if (!active || !ok) return;
+      setSiteStatus(status);
+      if (status.maintenanceMessage?.trim()) {
+        setMaintDraftMsg(status.maintenanceMessage);
+      }
+      if (status.estimatedMinutes) {
+        setMaintEstMinutes(String(status.estimatedMinutes));
+      }
+    });
+
+    const onChanged = (ev: Event) => {
+      const detail = (ev as CustomEvent<SiteStatusPayload>).detail;
+      if (detail) setSiteStatus(detail);
+    };
+    window.addEventListener(SITE_STATUS_CHANGED_EVENT, onChanged);
+    return () => {
+      active = false;
+      window.removeEventListener(SITE_STATUS_CHANGED_EVENT, onChanged);
+    };
+  }, [isAdmin]);
+
+  const handleOpenMaintModal = () => {
+    setMaintError('');
+    setMaintDraftMsg(siteStatus?.maintenanceMessage?.trim() || DEFAULT_MAINTENANCE_MESSAGE);
+    setMaintEstMinutes(
+      siteStatus?.estimatedMinutes ? String(siteStatus.estimatedMinutes) : '10',
+    );
+    setMaintModalOpen(true);
+  };
+
+  const handleSubmitMaintenanceToggle = async (targetMaintenance: boolean) => {
+    if (maintSaving) return;
+    setMaintSaving(true);
+    setMaintError('');
+    try {
+      const parsedMinutes = Number(maintEstMinutes);
+      const estimatedMinutes =
+        targetMaintenance && Number.isFinite(parsedMinutes) && parsedMinutes > 0
+          ? Math.round(parsedMinutes)
+          : targetMaintenance
+            ? null
+            : siteStatus?.estimatedMinutes ?? null;
+
+      const updated = await updateSiteStatus(
+        targetMaintenance
+          ? {
+              maintenance: true,
+              maintenanceMessage: maintDraftMsg.trim() || DEFAULT_MAINTENANCE_MESSAGE,
+              estimatedMinutes,
+            }
+          : { maintenance: false },
+      );
+      setSiteStatus(updated);
+      setMaintModalOpen(false);
+    } catch (err) {
+      setMaintError(
+        err instanceof Error
+          ? err.message
+          : 'Không thể cập nhật trạng thái bảo trì. Kiểm tra lại Worker / quyền Admin.',
+      );
+    } finally {
+      setMaintSaving(false);
+    }
+  };
   const [reports, setReports] = useState<AdminReportRow[]>([]);
   const [showReportsModal, setShowReportsModal] = useState(false);
 
@@ -876,6 +961,29 @@ export const AdminMetricsPage: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleOpenMaintModal}
+            className={`hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold text-white shadow-xs transition ${
+              siteStatus?.maintenance
+                ? 'bg-emerald-600 hover:bg-emerald-700'
+                : 'bg-gradient-to-r from-amber-500 to-rose-600 hover:from-amber-600 hover:to-rose-700'
+            }`}
+          >
+            {siteStatus?.maintenance ? (
+              <>
+                <span className="h-2 w-2 animate-pulse rounded-full bg-white" />
+                <Globe className="h-3.5 w-3.5" />
+                Mở lại web ngay
+              </>
+            ) : (
+              <>
+                <Wrench className="h-3.5 w-3.5" />
+                Đóng web bảo trì
+              </>
+            )}
+          </button>
+
           <button
             type="button"
             disabled={loading || exportingExcel}
@@ -1838,6 +1946,152 @@ export const AdminMetricsPage: React.FC = () => {
                   );
                 })
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {maintModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
+          <div className="hnue-pop-in w-full max-w-lg rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div
+                  className={`flex h-10 w-10 items-center justify-center rounded-2xl ${
+                    siteStatus?.maintenance
+                      ? 'bg-emerald-100 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400'
+                      : 'bg-amber-100 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400'
+                  }`}
+                >
+                  {siteStatus?.maintenance ? (
+                    <CheckCircle2 className="h-5 w-5" />
+                  ) : (
+                    <Wrench className="h-5 w-5" />
+                  )}
+                </div>
+                <div>
+                  <h2 className="text-base font-black text-slate-900 dark:text-white">
+                    {siteStatus?.maintenance
+                      ? 'Mở lại HNUE Quiz cho cộng đồng?'
+                      : 'Bật chế độ Đóng web bảo trì?'}
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {siteStatus?.maintenance
+                      ? 'Trang web sẽ hoạt động bình thường trở lại chỉ sau vài giây.'
+                      : 'Hiệu lực toàn site trên Cloudflare Worker + R2 (0 Egress Supabase).'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={maintSaving}
+                onClick={() => setMaintModalOpen(false)}
+                className="rounded-xl p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {siteStatus?.maintenance ? (
+              <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50/80 p-3.5 text-xs leading-relaxed text-emerald-900 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-200">
+                Hiện tại mọi sinh viên & khách đang thấy màn hình bảo trì. Bấm{' '}
+                <strong>Xác nhận mở lại web ngay</strong> để tắt màn hình bảo trì và xóa Edge Cache
+                ngay lập tức.
+              </div>
+            ) : (
+              <div className="mt-4 space-y-3.5">
+                <div className="rounded-2xl border border-amber-200 bg-amber-50/80 p-3 text-xs leading-relaxed text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200">
+                  Sinh viên & khách truy cập sẽ thấy màn hình Bảo trì. Tài khoản{' '}
+                  <strong>Admin</strong> và trang <code>/login</code> vẫn vào bình thường để kiểm
+                  tra trước khi mở lại.
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-slate-700 dark:text-slate-200">
+                    Thời gian dự kiến (phút)
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      min={1}
+                      max={1440}
+                      value={maintEstMinutes}
+                      onChange={(e) => setMaintEstMinutes(e.target.value)}
+                      className="w-28 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                    />
+                    <div className="flex flex-wrap gap-1.5">
+                      {[5, 10, 15, 30].map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => setMaintEstMinutes(String(m))}
+                          className={`rounded-lg border px-2 py-1 text-[11px] font-bold transition ${
+                            maintEstMinutes === String(m)
+                              ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
+                              : 'border-slate-200 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800'
+                          }`}
+                        >
+                          {m}p
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <div className="mb-1 flex items-center justify-between gap-2">
+                    <label className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                      Lời nhắn hiển thị trên màn hình bảo trì
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setMaintDraftMsg(DEFAULT_MAINTENANCE_MESSAGE)}
+                      className="text-[11px] font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
+                    >
+                      Dùng mẫu mặc định
+                    </button>
+                  </div>
+                  <textarea
+                    rows={3}
+                    value={maintDraftMsg}
+                    onChange={(e) => setMaintDraftMsg(e.target.value)}
+                    placeholder={DEFAULT_MAINTENANCE_MESSAGE}
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs leading-relaxed text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                  />
+                </div>
+              </div>
+            )}
+
+            {maintError && (
+              <p className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300">
+                {maintError}
+              </p>
+            )}
+
+            <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={maintSaving}
+                onClick={() => setMaintModalOpen(false)}
+                className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                disabled={maintSaving}
+                onClick={() => void handleSubmitMaintenanceToggle(!siteStatus?.maintenance)}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-extrabold text-white shadow-sm transition disabled:opacity-60 ${
+                  siteStatus?.maintenance
+                    ? 'bg-emerald-600 hover:bg-emerald-700'
+                    : 'bg-gradient-to-r from-amber-500 to-rose-600 hover:from-amber-600 hover:to-rose-700'
+                }`}
+              >
+                {maintSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+                {siteStatus?.maintenance
+                  ? 'Xác nhận mở lại web ngay'
+                  : 'Xác nhận đóng bảo trì'}
+              </button>
             </div>
           </div>
         </div>

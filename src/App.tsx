@@ -14,7 +14,15 @@ import { AlertTriangle, ArrowUp, Home, Loader2, Megaphone, RotateCcw, X } from '
 import { ThemeProvider } from './lib/theme';
 import { AuthProvider, useAuth } from './lib/auth';
 import { isAdminEmail } from './lib/admin';
-import { PUBLIC_CACHE_URL } from './lib/supabase';
+import {
+  EMPTY_SITE_STATUS,
+  SITE_STATUS_CHANGED_EVENT,
+  fetchSiteStatus,
+  updateSiteStatus,
+  type SiteNoticeTone,
+  type SiteStatusPayload,
+} from './lib/siteStatus';
+import { MaintenanceScreen } from './components/MaintenanceScreen';
 import { PresenceProvider } from './lib/presence';
 import { QuizSessionProvider, useQuizSession } from './lib/quizSession';
 import { setPageMeta } from './lib/pageMeta';
@@ -243,8 +251,6 @@ function BackToTopButton({ isExamFocus }: { isExamFocus: boolean }) {
   );
 }
 
-type SiteNoticeTone = 'emerald' | 'amber' | 'rose' | 'indigo';
-
 interface SiteNoticePayload {
   message: string;
   tone?: SiteNoticeTone;
@@ -293,65 +299,48 @@ function getNoticeStorageKey(notice: SiteNoticePayload): string {
   return `hnue-notice-dismissed:${hash.toString(36)}`;
 }
 
-function SiteNoticeBanner() {
-  const [notice, setNotice] = useState<SiteNoticePayload | null>(null);
-  const [dismissed, setDismissed] = useState(false);
+function SiteNoticeBanner({
+  siteStatus,
+  fetchFailed,
+}: {
+  siteStatus: SiteStatusPayload | null;
+  fetchFailed: boolean;
+}) {
+  const [dismissedKey, setDismissedKey] = useState<string | null>(null);
 
-  useEffect(() => {
-    let active = true;
-    const baseUrl = PUBLIC_CACHE_URL.replace(/\/+$/, '');
-    fetch(`${baseUrl}/site-notice`, { method: 'GET' })
-      .then(async (res) => {
-        if (!res.ok) {
-          throw new Error(`HTTP ${res.status}`);
-        }
-        return (await res.json()) as SiteNoticePayload;
-      })
-      .then((payload) => {
-        if (!active) return;
-        const msg = payload?.message?.trim() || '';
-        if (!msg) {
-          setNotice(null);
-          return;
-        }
-        const normalized: SiteNoticePayload = {
-          message: msg,
-          tone: payload.tone && payload.tone in SITE_NOTICE_TONE_CLS ? payload.tone : 'emerald',
-          id: payload.id,
-        };
-        try {
-          if (window.localStorage.getItem(getNoticeStorageKey(normalized)) === '1') {
-            setDismissed(true);
-          }
-        } catch {
-          // ignore storage errors
-        }
-        setNotice(normalized);
-      })
-      .catch(() => {
-        if (!active) return;
-        try {
-          if (window.localStorage.getItem(getNoticeStorageKey(DEFAULT_FALLBACK_NOTICE)) === '1') {
-            setDismissed(true);
-          }
-        } catch {
-          // ignore storage errors
-        }
-        setNotice(DEFAULT_FALLBACK_NOTICE);
-      });
-    return () => {
-      active = false;
+  let notice: SiteNoticePayload | null = null;
+  if (fetchFailed) {
+    notice = DEFAULT_FALLBACK_NOTICE;
+  } else if (siteStatus && siteStatus.enabled && siteStatus.message.trim()) {
+    notice = {
+      message: siteStatus.message.trim(),
+      tone:
+        siteStatus.tone && siteStatus.tone in SITE_NOTICE_TONE_CLS
+          ? siteStatus.tone
+          : 'emerald',
+      id: siteStatus.id,
     };
-  }, []);
+  }
 
-  if (!notice || dismissed) return null;
+  if (!notice) return null;
+
+  const storageKey = getNoticeStorageKey(notice);
+  let isAlreadyDismissed = dismissedKey === storageKey;
+  if (!isAlreadyDismissed) {
+    try {
+      isAlreadyDismissed = window.localStorage.getItem(storageKey) === '1';
+    } catch {
+      // ignore storage errors
+    }
+  }
+  if (isAlreadyDismissed) return null;
 
   const toneCls = SITE_NOTICE_TONE_CLS[notice.tone ?? 'emerald'];
 
   const handleDismiss = () => {
-    setDismissed(true);
+    setDismissedKey(storageKey);
     try {
-      window.localStorage.setItem(getNoticeStorageKey(notice), '1');
+      window.localStorage.setItem(storageKey, '1');
     } catch {
       // ignore storage errors
     }
@@ -383,7 +372,55 @@ function AppShell() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const { isExamFocus } = useQuizSession();
-  const { isPasswordRecovery } = useAuth();
+  const { user, loading: authLoading, isPasswordRecovery } = useAuth();
+  const [siteStatus, setSiteStatus] = useState<SiteStatusPayload | null>(null);
+  const [siteStatusFetchFailed, setSiteStatusFetchFailed] = useState(false);
+  const [togglingMaintenance, setTogglingMaintenance] = useState(false);
+
+  const isAdmin = isAdminEmail(user?.email);
+  const isLoginRoute = pathname === '/login' || pathname.startsWith('/reset-password');
+  const isMaintenanceActive = Boolean(siteStatus?.maintenance);
+
+  useEffect(() => {
+    let active = true;
+    void fetchSiteStatus().then(({ ok, status }) => {
+      if (!active) return;
+      setSiteStatusFetchFailed(!ok);
+      setSiteStatus(ok ? status : { ...EMPTY_SITE_STATUS });
+    });
+
+    const handleStatusChanged = (ev: Event) => {
+      const detail = (ev as CustomEvent<SiteStatusPayload>).detail;
+      if (detail) {
+        setSiteStatusFetchFailed(false);
+        setSiteStatus(detail);
+      }
+    };
+    window.addEventListener(SITE_STATUS_CHANGED_EVENT, handleStatusChanged);
+    return () => {
+      active = false;
+      window.removeEventListener(SITE_STATUS_CHANGED_EVENT, handleStatusChanged);
+    };
+  }, []);
+
+  const handleRecheckSiteStatus = async (): Promise<boolean> => {
+    const { ok, status } = await fetchSiteStatus({ bypassCache: true });
+    setSiteStatusFetchFailed(!ok);
+    setSiteStatus(ok ? status : { ...EMPTY_SITE_STATUS });
+    return Boolean(ok && status.maintenance);
+  };
+
+  const handleAdminTurnOffMaintenance = async () => {
+    if (togglingMaintenance) return;
+    setTogglingMaintenance(true);
+    try {
+      await updateSiteStatus({ maintenance: false });
+    } catch {
+      // AdminMetricsPage provides detailed error modal if session expired
+    } finally {
+      setTogglingMaintenance(false);
+    }
+  };
 
   useEffect(() => {
     if (isPasswordRecovery && pathname !== '/reset-password') {
@@ -424,6 +461,28 @@ function AppShell() {
     }
   }, [pathname]);
 
+  if (isMaintenanceActive && !isLoginRoute && authLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-50 dark:bg-slate-950">
+        <PageFallback />
+      </div>
+    );
+  }
+
+  if (isMaintenanceActive && !isAdmin && !isLoginRoute) {
+    return (
+      <>
+        <ScrollToTop />
+        <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+          <MaintenanceScreen
+            siteStatus={siteStatus ?? EMPTY_SITE_STATUS}
+            onRecheck={handleRecheckSiteStatus}
+          />
+        </div>
+      </>
+    );
+  }
+
   return (
     <>
       <ScrollToTop />
@@ -432,8 +491,39 @@ function AppShell() {
           !isExamFocus ? 'pb-20 xl:pb-0 print:pb-0' : ''
         }`}
       >
+        {isMaintenanceActive && isAdmin && (
+          <div className="sticky top-0 z-50 border-b border-amber-600/30 bg-gradient-to-r from-amber-500 via-amber-400 to-orange-400 px-3 py-2 text-xs font-bold text-slate-950 shadow-sm print:hidden sm:px-4">
+            <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="h-4 w-4 shrink-0" />
+                <span>⚠️ Web đang ở chế độ BẢO TRÌ (chỉ Admin xem được)</span>
+              </div>
+              <div className="flex items-center gap-2">
+                {pathname !== '/admin/metrics' && (
+                  <Link
+                    to="/admin/metrics"
+                    className="rounded-lg bg-slate-950/15 px-2.5 py-1 text-[11px] font-extrabold text-slate-950 transition hover:bg-slate-950/25"
+                  >
+                    Về Metrics Admin
+                  </Link>
+                )}
+                <button
+                  type="button"
+                  disabled={togglingMaintenance}
+                  onClick={() => void handleAdminTurnOffMaintenance()}
+                  className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-2.5 py-1 text-[11px] font-extrabold text-white shadow-xs transition hover:bg-emerald-800 disabled:opacity-60"
+                >
+                  {togglingMaintenance ? <Loader2 className="h-3 w-3 animate-spin" /> : null}
+                  Tắt bảo trì ngay
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
         <Navbar />
-        {!isExamFocus && <SiteNoticeBanner />}
+        {!isExamFocus && (
+          <SiteNoticeBanner siteStatus={siteStatus} fetchFailed={siteStatusFetchFailed} />
+        )}
         <main className="flex-1">
           <RouteErrorBoundary resetKey={pathname}>
             <Suspense fallback={<PageFallback />}>
