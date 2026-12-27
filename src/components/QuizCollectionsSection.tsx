@@ -705,7 +705,7 @@ export function QuizCollectionsSection({
                     setActiveCollection(col);
                   }
                 }}
-                className={`hnue-spring-card group relative flex cursor-pointer flex-col justify-between rounded-2xl border bg-white p-4 text-left shadow-sm hover:shadow-md dark:bg-slate-900/80 ${
+                className={`hnue-glass-card group relative flex cursor-pointer flex-col justify-between rounded-2xl border bg-white/85 p-4 text-left dark:bg-slate-900/80 ${
                   isPaidCol
                     ? 'border-amber-300/90 ring-1 ring-amber-200/70 hover:border-amber-400 dark:border-amber-700/70 dark:ring-amber-900/40 dark:hover:border-amber-600'
                     : 'border-slate-200/90 hover:border-indigo-300 dark:border-slate-800 dark:hover:border-indigo-700'

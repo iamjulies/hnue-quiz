@@ -1081,7 +1081,7 @@ export const CoursesPage: React.FC = () => {
           </Link>
           <Link
             to="/create"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-indigo-700"
+            className="hnue-spring-btn hnue-cta-gloss inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700"
           >
             <Plus className="h-4 w-4" /> Tạo bộ đề mới
           </Link>
@@ -1091,8 +1091,8 @@ export const CoursesPage: React.FC = () => {
       {!user && <GuestNoticeBanner />}
 
       {/* 4-Tab Switcher: Đề thi -> Tuyển tập -> Học phần -> Lý thuyết */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3 dark:border-slate-800">
-        <div className="inline-flex max-w-full flex-wrap gap-1 rounded-2xl border border-slate-200 bg-white p-1 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 pb-3 dark:border-slate-800/80">
+        <div className="hnue-glass-surface inline-flex max-w-full flex-wrap gap-1 rounded-2xl border border-white/75 bg-white/75 p-1.5 dark:border-white/12 dark:bg-slate-900/75">
           <button
             type="button"
             onClick={() => setActiveContentTab('quizzes')}
@@ -1899,7 +1899,7 @@ export const CoursesPage: React.FC = () => {
                   if (!picked) return;
                   setRouletteState({ open: true, picked, pool: basePool });
                 }}
-                className="hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-sm hover:from-indigo-500 hover:to-violet-500 disabled:opacity-70"
+                className="hnue-spring-btn hnue-cta-gloss inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-3.5 py-1.5 text-xs font-bold text-white hover:from-indigo-500 hover:to-violet-500 disabled:opacity-70"
               >
                 <Dices className="h-4 w-4" />
                 Chọn đề ngẫu nhiên

@@ -124,7 +124,7 @@ export const Navbar: React.FC = () => {
 
   return (
     <>
-      <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/90 backdrop-blur-md print:hidden dark:border-slate-800/80 dark:bg-slate-950/90">
+      <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/88 backdrop-blur-xl saturate-150 transition-shadow print:hidden md:top-2.5 md:mx-4 md:rounded-2xl md:border md:border-white/70 md:bg-white/75 md:shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_12px_32px_-12px_rgba(15,23,42,0.14)] xl:mx-auto xl:max-w-7xl dark:border-slate-800/80 dark:bg-slate-950/88 dark:md:border-white/12 dark:md:bg-slate-900/75 dark:md:shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_14px_34px_-12px_rgba(2,6,23,0.55)]">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2.5 sm:gap-3 sm:px-6">
           <Link
             to="/homepage"

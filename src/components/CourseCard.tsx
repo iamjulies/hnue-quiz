@@ -34,7 +34,7 @@ export const CourseCard: React.FC<CourseCardProps> = ({
   return (
     <Link
       to={`/courses/${course.id}`}
-      className={`hnue-spring-card group flex min-w-0 flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-5 hover:shadow-md dark:border-white/10 dark:bg-slate-900 ${color.cardAccent}`}
+      className={`hnue-glass-card group flex min-w-0 flex-col justify-between rounded-2xl border border-slate-200/80 bg-white/85 p-5 dark:border-white/10 dark:bg-slate-900/80 ${color.cardAccent}`}
     >
       <div>
         <div className="mb-2.5 flex items-center justify-between gap-2">

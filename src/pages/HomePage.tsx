@@ -996,7 +996,7 @@ export const HomePage: React.FC = () => {
               </div>
               <button
                 type="submit"
-                className={`hnue-spring-btn inline-flex shrink-0 items-center justify-center gap-2 rounded-2xl px-5 py-2.5 text-sm font-bold shadow-lg sm:py-3 ${
+                className={`hnue-spring-btn hnue-cta-gloss inline-flex shrink-0 items-center justify-center gap-2 rounded-2xl px-5 py-2.5 text-sm font-bold sm:py-3 ${
                   isLoveTheme
                     ? 'bg-pink-500 text-white hover:bg-pink-600'
                     : isSourTheme
@@ -1023,7 +1023,7 @@ export const HomePage: React.FC = () => {
             <div className="relative z-10 flex flex-wrap gap-2.5 pt-0.5">
               <Link
                 to="/courses"
-                className={`hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold shadow-xs sm:text-sm ${
+                className={`hnue-spring-btn hnue-cta-gloss inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold sm:text-sm ${
                   isLoveTheme
                     ? 'border border-pink-200 bg-white text-pink-600 hover:bg-pink-50'
                     : isSourTheme
@@ -1038,7 +1038,7 @@ export const HomePage: React.FC = () => {
               </Link>
               <Link
                 to="/create"
-                className={`hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold shadow-xs sm:text-sm ${
+                className={`hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.28)] sm:text-sm ${
                   isLoveTheme
                     ? 'border-sky-200 bg-sky-50/90 text-sky-700 hover:bg-sky-100'
                     : isSourTheme
@@ -1515,10 +1515,10 @@ export const HomePage: React.FC = () => {
                   setSelectedCategory(cat);
                   setShowAllCourses(false);
                 }}
-                className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                className={`hnue-spring-btn rounded-full px-3.5 py-1.5 text-xs font-semibold ${
                   active
-                    ? 'bg-indigo-600 text-white shadow-xs'
-                    : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+                    ? 'hnue-cta-gloss bg-indigo-600 text-white'
+                    : 'hnue-glass-surface border border-white/75 bg-white/75 text-slate-600 hover:bg-white/95 dark:border-white/10 dark:bg-slate-900/75 dark:text-slate-300 dark:hover:bg-slate-800/80'
                 }`}
               >
                 {cat} ({count})

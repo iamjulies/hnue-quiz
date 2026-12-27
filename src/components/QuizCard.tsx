@@ -117,12 +117,12 @@ export const QuizCard: React.FC<QuizCardProps> = ({
 
   return (
     <div
-      className={`hnue-spring-card flex min-w-0 flex-col justify-between rounded-2xl border p-5 hover:shadow-md ${
+      className={`hnue-glass-card flex min-w-0 flex-col justify-between rounded-2xl border p-5 ${
         isFeatured
-          ? 'border-rose-400 bg-gradient-to-b from-rose-50/45 via-white to-white ring-2 ring-rose-300/75 shadow-xs dark:border-orange-500/80 dark:bg-slate-900 dark:bg-none dark:ring-orange-700/50 love:border-pink-500 love:ring-pink-300/80'
+          ? 'border-rose-400/90 bg-gradient-to-b from-rose-50/60 via-white/90 to-white/85 ring-2 ring-rose-300/75 dark:border-orange-500/80 dark:bg-slate-900/85 dark:bg-none dark:ring-orange-700/50 love:border-pink-500 love:ring-pink-300/80'
           : hasDoneQuiz
-            ? 'border-emerald-300/85 bg-gradient-to-b from-emerald-50/35 via-white to-white dark:border-emerald-800/70 dark:bg-slate-900 dark:bg-none'
-            : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900'
+            ? 'border-emerald-300/85 bg-gradient-to-b from-emerald-50/50 via-white/90 to-white/85 dark:border-emerald-800/70 dark:bg-slate-900/85 dark:bg-none'
+            : 'border-slate-200/85 bg-white/85 dark:border-white/10 dark:bg-slate-900/80'
       }`}
     >
       <div>
@@ -154,7 +154,11 @@ export const QuizCard: React.FC<QuizCardProps> = ({
               type="button"
               onClick={handleCopyShareCode}
               title={copiedCode ? 'Đã sao chép mã đề!' : 'Bấm để sao chép mã đề'}
-              className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 transition hover:bg-emerald-100 dark:bg-emerald-950/60 dark:text-emerald-300 dark:hover:bg-emerald-950"
+              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-semibold transition ${
+                copiedCode
+                  ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                  : 'border-slate-200/80 bg-slate-100/70 text-slate-600 hover:bg-slate-200/75 dark:border-white/10 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10'
+              }`}
             >
               {copiedCode ? (
                 <>
@@ -166,13 +170,7 @@ export const QuizCard: React.FC<QuizCardProps> = ({
               )}
             </button>
             <QuizDifficultyBadge difficulty={quiz.difficulty} />
-            <span
-              className={`inline-flex items-center gap-0.5 rounded-lg border px-2 py-0.5 text-[11px] font-bold ${
-                quiz.purpose === 'learn_new'
-                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/60 dark:text-emerald-300'
-                  : 'border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300'
-              }`}
-            >
+            <span className="inline-flex items-center gap-0.5 rounded-lg border border-slate-200/80 bg-slate-100/65 px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-300">
               {quiz.purpose === 'learn_new' ? '🌱 Học bài mới' : '📝 Kiểm tra'}
             </span>
             {quiz.language === 'en' && (
@@ -347,8 +345,8 @@ export const QuizCard: React.FC<QuizCardProps> = ({
               aria-label={isBookmarked ? 'Bỏ lưu đề' : 'Lưu đề yêu thích'}
               className={`rounded-lg border p-1.5 transition ${
                 isBookmarked
-                  ? 'border-amber-300 bg-amber-50 text-amber-500 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-400'
-                  : 'border-slate-200 text-slate-500 hover:bg-slate-100 dark:border-slate-800 dark:hover:bg-slate-800'
+                  ? 'border-amber-300 bg-amber-50/90 text-amber-500 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-400'
+                  : 'border-slate-200/75 bg-white/60 text-slate-400 hover:border-indigo-300/80 hover:bg-indigo-50/80 hover:text-indigo-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-400 dark:hover:border-indigo-500/40 dark:hover:bg-indigo-950/50 dark:hover:text-indigo-300'
               }`}
             >
               <Bookmark
@@ -362,7 +360,7 @@ export const QuizCard: React.FC<QuizCardProps> = ({
                 type="button"
                 onClick={() => onCopyShareLink(quiz)}
                 title="Sao chép link chia sẻ"
-                className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-100 dark:border-slate-800 dark:hover:bg-slate-800"
+                className="rounded-lg border border-slate-200/75 bg-white/60 p-1.5 text-slate-400 transition hover:border-indigo-300/80 hover:bg-indigo-50/80 hover:text-indigo-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-400 dark:hover:border-indigo-500/40 dark:hover:bg-indigo-950/50 dark:hover:text-indigo-300"
               >
                 {isCopied ? (
                   <Check className="h-3.5 w-3.5 text-emerald-500" />
@@ -376,7 +374,7 @@ export const QuizCard: React.FC<QuizCardProps> = ({
                 type="button"
                 onClick={() => onOpenQr(quiz)}
                 title="Chia sẻ qua QR Code"
-                className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-100 dark:border-slate-800 dark:hover:bg-slate-800"
+                className="rounded-lg border border-slate-200/75 bg-white/60 p-1.5 text-slate-400 transition hover:border-indigo-300/80 hover:bg-indigo-50/80 hover:text-indigo-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-400 dark:hover:border-indigo-500/40 dark:hover:bg-indigo-950/50 dark:hover:text-indigo-300"
               >
                 <QrCode className="h-3.5 w-3.5" />
               </button>
@@ -385,7 +383,7 @@ export const QuizCard: React.FC<QuizCardProps> = ({
               to={`/quiz/${quiz.id}?print=1`}
               title="In / Xuất PDF đề"
               aria-label="In / Xuất PDF đề"
-              className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-100 dark:border-slate-800 dark:hover:bg-slate-800"
+              className="rounded-lg border border-slate-200/75 bg-white/60 p-1.5 text-slate-400 transition hover:border-indigo-300/80 hover:bg-indigo-50/80 hover:text-indigo-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-400 dark:hover:border-indigo-500/40 dark:hover:bg-indigo-950/50 dark:hover:text-indigo-300"
             >
               <Printer className="h-3.5 w-3.5" />
             </Link>
@@ -393,7 +391,7 @@ export const QuizCard: React.FC<QuizCardProps> = ({
               to={`/omr?quizId=${quiz.id}`}
               title="Chấm / Tạo phiếu OMR"
               aria-label="Chấm / Tạo phiếu OMR"
-              className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-100 dark:border-slate-800 dark:hover:bg-slate-800"
+              className="rounded-lg border border-slate-200/75 bg-white/60 p-1.5 text-slate-400 transition hover:border-indigo-300/80 hover:bg-indigo-50/80 hover:text-indigo-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-400 dark:hover:border-indigo-500/40 dark:hover:bg-indigo-950/50 dark:hover:text-indigo-300"
             >
               <ScanLine className="h-3.5 w-3.5" />
             </Link>
@@ -484,7 +482,7 @@ export const QuizCard: React.FC<QuizCardProps> = ({
                     navigate(`/courses?tab=collections&collection=${paidCollectionInfo.id}`);
                   }
                 }}
-                className="hnue-spring-btn inline-flex shrink-0 items-center gap-1 rounded-xl bg-gradient-to-r from-rose-600 to-amber-600 px-3 py-1.5 text-xs font-bold whitespace-nowrap text-white shadow-xs hover:from-rose-500 hover:to-amber-500"
+                className="hnue-spring-btn hnue-cta-gloss inline-flex shrink-0 items-center gap-1 rounded-xl bg-gradient-to-r from-rose-600 to-amber-600 px-3 py-1.5 text-xs font-bold whitespace-nowrap text-white hover:from-rose-500 hover:to-amber-500"
               >
                 <Lock className="h-3.5 w-3.5 shrink-0" />
                 Mở khóa ({formatVnd(paidCollectionInfo.price_vnd)})
@@ -492,7 +490,7 @@ export const QuizCard: React.FC<QuizCardProps> = ({
             ) : (
               <Link
                 to={`/quiz/${quiz.id}`}
-                className="hnue-spring-btn inline-flex shrink-0 items-center gap-1 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-semibold whitespace-nowrap text-white hover:bg-indigo-700"
+                className="hnue-spring-btn hnue-cta-gloss inline-flex shrink-0 items-center gap-1 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-semibold whitespace-nowrap text-white hover:bg-indigo-700"
               >
                 {hasDoneQuiz ? (
                   <>
