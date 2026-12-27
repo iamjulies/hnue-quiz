@@ -662,10 +662,7 @@ export const LeaderboardPage: React.FC = () => {
     followingIds,
   ]);
 
-  const entries = useMemo(
-    () => (timeframe === 'all' ? allEntries.slice(0, 100) : allEntries),
-    [allEntries, timeframe],
-  );
+  const entries = useMemo(() => allEntries.slice(0, 100), [allEntries]);
 
   const creatorEntries = useMemo(() => {
     const list = buildCreatorLeaderboard(patchedPublicQuizzes, patchedAttempts, creatorCourseId || null);
@@ -888,7 +885,7 @@ export const LeaderboardPage: React.FC = () => {
 
   const displayedListEntries = useMemo(() => {
     const ranked = entries.map((entry, idx) => ({ entry, rank: idx + 1 }));
-    if (!isSearching) return ranked.slice(3);
+    if (!isSearching) return ranked.slice(3, 100);
     return ranked.filter(({ entry }) =>
       normalizeVietnamese(
         `${sanitizeDisplayName(entry.profile?.full_name, 'Thành viên')} ${entry.profile?.student_class || ''} ${entry.profile?.school || ''}`,
@@ -897,8 +894,8 @@ export const LeaderboardPage: React.FC = () => {
   }, [entries, isSearching, normalizedSearch]);
 
   const displayedListCreatorEntries = useMemo(() => {
-    const ranked = creatorEntries.map((entry, idx) => ({ entry, rank: idx + 1 }));
-    if (!isSearching) return ranked.slice(3);
+    const ranked = creatorEntries.slice(0, 100).map((entry, idx) => ({ entry, rank: idx + 1 }));
+    if (!isSearching) return ranked.slice(3, 100);
     return ranked.filter(({ entry }) =>
       normalizeVietnamese(
         `${sanitizeDisplayName(entry.profile?.full_name, 'Thành viên')} ${entry.profile?.student_class || ''} ${entry.profile?.school || ''}`,
@@ -1706,8 +1703,10 @@ export const LeaderboardPage: React.FC = () => {
             }
             metricSubtitle={
               tab === 'creators'
-                ? `${creatorEntries.length} tác giả chia sẻ`
-                : timeframe === 'all' && allEntries.length > 100
+                ? creatorEntries.length > 100
+                  ? `Top 100 / ${creatorEntries.length} tác giả chia sẻ`
+                  : `${creatorEntries.length} tác giả chia sẻ`
+                : allEntries.length > 100
                   ? `Top 100 / ${allEntries.length} thành viên • ${allEntries
                       .reduce((sum, e) => sum + e.quizzesCompleted, 0)
                       .toLocaleString('vi-VN')} lượt`

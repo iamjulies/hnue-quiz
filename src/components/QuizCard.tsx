@@ -228,9 +228,30 @@ export const QuizCard: React.FC<QuizCardProps> = ({
             className="mt-0.5"
           />
           <div className="min-w-0 flex-1">
-            <h3 className="text-base font-bold leading-snug text-slate-900 dark:text-white">
-              {quiz.title}
-            </h3>
+            {isPaidLocked && paidCollectionInfo ? (
+              <button
+                type="button"
+                onClick={() => {
+                  playPop();
+                  if (onOpenUnlockCollection) {
+                    onOpenUnlockCollection(paidCollectionInfo.id);
+                  } else {
+                    navigate(`/courses?tab=collections&collection=${paidCollectionInfo.id}`);
+                  }
+                }}
+                className="block w-full text-left"
+              >
+                <h3 className="text-base font-bold leading-snug text-slate-900 transition-colors hover:text-indigo-600 dark:text-white dark:hover:text-indigo-400">
+                  {quiz.title}
+                </h3>
+              </button>
+            ) : (
+              <Link to={`/quiz/${quiz.id}`} className="block">
+                <h3 className="text-base font-bold leading-snug text-slate-900 transition-colors hover:text-indigo-600 dark:text-white dark:hover:text-indigo-400">
+                  {quiz.title}
+                </h3>
+              </Link>
+            )}
             {quiz.description && (
               <div className="mt-1.5 line-clamp-2 text-xs text-slate-500 dark:text-slate-400">
                 <MathChemRenderer content={quiz.description} />
@@ -431,7 +452,7 @@ export const QuizCard: React.FC<QuizCardProps> = ({
                 <Link
                   to={`/edit/${quiz.id}`}
                   title="Sửa bộ đề với quyền Admin"
-                  className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2 py-1 text-[11px] font-bold text-amber-800 transition hover:bg-amber-100 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-200"
+                  className="inline-flex items-center gap-1 rounded-lg border border-violet-300 bg-violet-50 px-2 py-1 text-[11px] font-bold text-violet-700 transition hover:bg-violet-100 dark:border-violet-700/70 dark:bg-violet-950/50 dark:text-violet-300"
                 >
                   <ShieldCheck className="h-3 w-3" />
                   Sửa (Admin)

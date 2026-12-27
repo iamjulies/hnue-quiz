@@ -169,6 +169,7 @@ export const HomePage: React.FC = () => {
   );
   const [selectedCategory, setSelectedCategory] = useState<string>('Tất cả');
   const [showAllCourses, setShowAllCourses] = useState(false);
+  const [showEmptyCourses, setShowEmptyCourses] = useState(false);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState<boolean>(() => !initialCoursesCache);
   const [loadingQuizzes, setLoadingQuizzes] = useState<boolean>(() => !initialQuizzesCache);
@@ -1537,24 +1538,42 @@ export const HomePage: React.FC = () => {
           </div>
         ) : (() => {
           const sortedCourses = sortCoursesByMaterials(courses, materialCounts);
-          const matching = sortedCourses.filter((c) => {
+          const categoryMatched = sortedCourses.filter((c) => {
             if (normalizedSearch) {
               const hay = normalizeVietnamese(`${c.code} ${c.name} ${c.description} ${c.category}`);
               if (!hay.includes(normalizedSearch)) return false;
             }
-            const counts = getCourseMaterialCount(materialCounts, c.id);
-            const hasMaterials = counts.quizzesCount + counts.notesCount > 0;
-            return selectedCategory === 'Tất cả'
-              ? showAllCourses || Boolean(normalizedSearch) || c.is_official || hasMaterials
-              : c.category === selectedCategory;
+            return selectedCategory === 'Tất cả' ? true : c.category === selectedCategory;
           });
+          let emptyCoursesCount = 0;
+          for (const c of categoryMatched) {
+            const counts = getCourseMaterialCount(materialCounts, c.id);
+            if (counts.quizzesCount + counts.notesCount === 0) emptyCoursesCount += 1;
+          }
+          const matching =
+            showEmptyCourses || Boolean(normalizedSearch)
+              ? categoryMatched
+              : categoryMatched.filter((c) => {
+                  const counts = getCourseMaterialCount(materialCounts, c.id);
+                  return counts.quizzesCount + counts.notesCount > 0;
+                });
           const displayed = showAllCourses ? matching : matching.slice(0, 9);
           return matching.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400">
-              Chưa có học phần nào trong nhóm này.{' '}
-              <Link to="/courses" className="font-semibold text-indigo-600 hover:underline dark:text-indigo-400">
-                Vào Kho đề để thêm môn học mới →
-              </Link>
+              <span>Chưa có học phần nào có đề trong nhóm này. </span>
+              {emptyCoursesCount > 0 && !showEmptyCourses ? (
+                <button
+                  type="button"
+                  onClick={() => setShowEmptyCourses(true)}
+                  className="font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
+                >
+                  Hiện cả {emptyCoursesCount} môn chưa có đề →
+                </button>
+              ) : (
+                <Link to="/courses" className="font-semibold text-indigo-600 hover:underline dark:text-indigo-400">
+                  Vào Kho đề để thêm môn học mới →
+                </Link>
+              )}
             </div>
           ) : (
             <div className="space-y-4">
@@ -1569,17 +1588,30 @@ export const HomePage: React.FC = () => {
                   />
                 ))}
               </div>
-              {matching.length > 9 && (
-                <div className="flex justify-center">
-                  <button
-                    type="button"
-                    onClick={() => setShowAllCourses((v) => !v)}
-                    className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
-                  >
-                    {showAllCourses
-                      ? 'Thu gọn danh sách'
-                      : `Xem thêm ${matching.length - 9} học phần khác`}
-                  </button>
+              {(matching.length > 9 || (emptyCoursesCount > 0 && !normalizedSearch)) && (
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  {matching.length > 9 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAllCourses((v) => !v)}
+                      className="hnue-spring-btn rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                    >
+                      {showAllCourses
+                        ? 'Thu gọn danh sách'
+                        : `Xem thêm ${matching.length - 9} học phần khác`}
+                    </button>
+                  )}
+                  {emptyCoursesCount > 0 && !normalizedSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setShowEmptyCourses((v) => !v)}
+                      className="hnue-spring-btn rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                    >
+                      {showEmptyCourses
+                        ? 'Ẩn môn chưa có đề'
+                        : `Hiện cả môn chưa có đề (${emptyCoursesCount})`}
+                    </button>
+                  )}
                 </div>
               )}
             </div>

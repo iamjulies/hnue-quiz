@@ -91,6 +91,7 @@ import {
   QUIZ_DIFFICULTY_OPTIONS,
 } from '../components/QuizDifficultyBadge';
 import { QuizQrModal } from '../components/QuizQrModal';
+import { RandomQuizRouletteModal } from '../components/RandomQuizRouletteModal';
 import { SchoolSelect } from '../components/SchoolSelect';
 
 interface CourseQuizItem extends QuizCardItem {
@@ -152,8 +153,12 @@ export const CoursesPage: React.FC = () => {
       return next;
     });
   };
-  const [isRollingRandom, setIsRollingRandom] = useState(false);
-  const [randomPickedTitle, setRandomPickedTitle] = useState<string | null>(null);
+  const [rouletteState, setRouletteState] = useState<{
+    open: boolean;
+    picked: CourseQuizItem | null;
+    pool: CourseQuizItem[];
+  }>({ open: false, picked: null, pool: [] });
+  const [showEmptyCourses, setShowEmptyCourses] = useState(false);
   const [quizzes, setQuizzes] = useState<CourseQuizItem[]>(() => initialQuizzesCache?.data.quizzes ?? []);
   const [selectedCategory, setSelectedCategory] = useState<string>('Tất cả');
   const [selectedCourseId, setSelectedCourseId] = useState<string>(courseId || 'all');
@@ -718,9 +723,9 @@ export const CoursesPage: React.FC = () => {
     [allCourses, selectedCourseId, materialCounts],
   );
 
-  const filteredCourseCards = useMemo(() => {
+  const { filteredCourseCards, emptyCourseCardsCount } = useMemo(() => {
     const qNorm = normalizeVietnamese(query);
-    return courses.filter((c) => {
+    const matching = courses.filter((c) => {
       if (!matchesCourseSchoolScope(c.school, schoolScope, profile?.school)) return false;
       if (selectedCategory !== 'Tất cả' && c.category !== selectedCategory) return false;
       if (!qNorm) return true;
@@ -728,7 +733,20 @@ export const CoursesPage: React.FC = () => {
         `${c.code} ${c.name} ${c.description} ${c.category} ${c.school || ''}`,
       ).includes(qNorm);
     });
-  }, [courses, selectedCategory, query, schoolScope, profile?.school]);
+    let emptyCount = 0;
+    for (const c of matching) {
+      const cnt = getCourseMaterialCount(materialCounts, c.id);
+      if (cnt.quizzesCount + cnt.notesCount === 0) emptyCount += 1;
+    }
+    const visible =
+      showEmptyCourses || Boolean(qNorm)
+        ? matching
+        : matching.filter((c) => {
+            const cnt = getCourseMaterialCount(materialCounts, c.id);
+            return cnt.quizzesCount + cnt.notesCount > 0;
+          });
+    return { filteredCourseCards: visible, emptyCourseCardsCount: emptyCount };
+  }, [courses, selectedCategory, query, schoolScope, profile?.school, materialCounts, showEmptyCourses]);
 
   const customCoursesCount = useMemo(
     () => allCourses.filter((c) => !c.is_official && c.created_by === user?.id).length,
@@ -1781,6 +1799,27 @@ export const CoursesPage: React.FC = () => {
         />
       ) : activeContentTab === 'courses' ? (
         <section className="space-y-4">
+          {emptyCourseCardsCount > 0 && !query.trim() && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200/80 bg-white/80 px-4 py-2.5 text-xs dark:border-slate-800 dark:bg-slate-900/70">
+              <span className="text-slate-600 dark:text-slate-300">
+                Đang hiển thị{' '}
+                <strong className="text-slate-900 dark:text-white">
+                  {filteredCourseCards.length}
+                </strong>{' '}
+                học phần
+                {!showEmptyCourses ? ` (đã ẩn ${emptyCourseCardsCount} môn chưa có đề)` : ''}
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowEmptyCourses((v) => !v)}
+                className="hnue-spring-btn rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+              >
+                {showEmptyCourses
+                  ? 'Ẩn môn chưa có đề'
+                  : `Hiện cả môn chưa có đề (${emptyCourseCardsCount})`}
+              </button>
+            </div>
+          )}
           {filteredCourseCards.length === 0 ? (
             <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-12 text-center dark:border-slate-700 dark:bg-slate-900">
               <Layers className="mx-auto mb-3 h-10 w-10 text-slate-400" />
@@ -1788,8 +1827,17 @@ export const CoursesPage: React.FC = () => {
                 Không tìm thấy học phần phù hợp
               </h3>
               <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                Thử đổi nhóm môn hoặc từ khóa tìm kiếm khác nhé.
+                Thử đổi nhóm môn, từ khóa hoặc bật hiển thị cả các môn chưa có đề nhé.
               </p>
+              {emptyCourseCardsCount > 0 && !showEmptyCourses && (
+                <button
+                  type="button"
+                  onClick={() => setShowEmptyCourses(true)}
+                  className="hnue-spring-btn mt-4 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2 text-xs font-bold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-300"
+                >
+                  Hiện cả môn chưa có đề ({emptyCourseCardsCount})
+                </button>
+              )}
             </div>
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -1826,34 +1874,35 @@ export const CoursesPage: React.FC = () => {
                   <strong className="text-slate-900 dark:text-white">{filteredQuizzes.length}</strong>{' '}
                   bộ đề
                 </span>
-                {randomPickedTitle && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
-                    Đang mở: {randomPickedTitle}
-                  </span>
-                )}
               </div>
               <button
                 type="button"
-                disabled={isRollingRandom}
+                disabled={rouletteState.open}
                 onClick={() => {
-                  if (filteredQuizzes.length === 0 || isRollingRandom) return;
+                  if (filteredQuizzes.length === 0 || rouletteState.open) return;
+                  const playable = filteredQuizzes.filter((q) => {
+                    const paidInfo = paidCollectionInfoByQuiz.get(q.id);
+                    return (
+                      !paidInfo ||
+                      paidInfo.isUnlocked ||
+                      paidInfo.isPreview ||
+                      isAdmin ||
+                      q.author_id === user?.id
+                    );
+                  });
+                  const basePool = playable.length > 0 ? playable : filteredQuizzes;
                   const unattempted = user
-                    ? filteredQuizzes.filter((q) => !progressByQuiz[q.id])
+                    ? basePool.filter((q) => !progressByQuiz[q.id])
                     : [];
-                  const pool = unattempted.length > 0 ? unattempted : filteredQuizzes;
+                  const pool = unattempted.length > 0 ? unattempted : basePool;
                   const picked = pool[Math.floor(Math.random() * pool.length)];
                   if (!picked) return;
-                  setIsRollingRandom(true);
-                  setRandomPickedTitle(picked.title);
-                  window.setTimeout(() => {
-                    setIsRollingRandom(false);
-                    navigate(`/quiz/${picked.id}`);
-                  }, 350);
+                  setRouletteState({ open: true, picked, pool: basePool });
                 }}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-sm transition hover:from-indigo-500 hover:to-violet-500 disabled:opacity-70"
+                className="hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-sm hover:from-indigo-500 hover:to-violet-500 disabled:opacity-70"
               >
-                <Dices className={`h-4 w-4 ${isRollingRandom ? 'animate-spin' : ''}`} />
-                {isRollingRandom ? 'Đang chọn đề...' : 'Chọn đề ngẫu nhiên'}
+                <Dices className="h-4 w-4" />
+                Chọn đề ngẫu nhiên
               </button>
             </div>
           )}
@@ -1917,6 +1966,16 @@ export const CoursesPage: React.FC = () => {
         </>
       )}
       <QuizQrModal open={Boolean(qrQuiz)} onClose={() => setQrQuiz(null)} quiz={qrQuiz} />
+      <RandomQuizRouletteModal
+        open={rouletteState.open}
+        picked={rouletteState.picked}
+        pool={rouletteState.pool}
+        onClose={() => setRouletteState((prev) => ({ ...prev, open: false }))}
+        onConfirmNavigate={(id) => {
+          setRouletteState({ open: false, picked: null, pool: [] });
+          navigate(`/quiz/${id}`);
+        }}
+      />
       {user?.id && (
         <CollectionPurchaseModal
           open={Boolean(unlockCollectionTarget)}
