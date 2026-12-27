@@ -1237,10 +1237,10 @@ export const LeaderboardPage: React.FC = () => {
           <button
             type="button"
             onClick={() => setTab('global')}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
+            className={`hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold ${
               tab === 'global'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+                ? 'hnue-tab-active bg-indigo-600 text-white'
+                : 'hnue-glass-surface border border-white/75 bg-white/80 text-slate-600 hover:bg-white dark:border-white/12 dark:bg-slate-900/80 dark:text-slate-300 dark:hover:bg-slate-800'
             }`}
           >
             <Crown className="h-4 w-4" /> BXH Toàn Server
@@ -1248,10 +1248,10 @@ export const LeaderboardPage: React.FC = () => {
           <button
             type="button"
             onClick={() => setTab('course')}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
+            className={`hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold ${
               tab === 'course'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+                ? 'hnue-tab-active bg-indigo-600 text-white'
+                : 'hnue-glass-surface border border-white/75 bg-white/80 text-slate-600 hover:bg-white dark:border-white/12 dark:bg-slate-900/80 dark:text-slate-300 dark:hover:bg-slate-800'
             }`}
           >
             <BookOpen className="h-4 w-4" /> BXH Theo Học phần
@@ -1259,10 +1259,10 @@ export const LeaderboardPage: React.FC = () => {
           <button
             type="button"
             onClick={() => setTab('creators')}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
+            className={`hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold ${
               tab === 'creators'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+                ? 'hnue-tab-active bg-indigo-600 text-white'
+                : 'hnue-glass-surface border border-white/75 bg-white/80 text-slate-600 hover:bg-white dark:border-white/12 dark:bg-slate-900/80 dark:text-slate-300 dark:hover:bg-slate-800'
             }`}
           >
             <PenLine className="h-4 w-4" /> Top Người soạn đề
@@ -1270,9 +1270,9 @@ export const LeaderboardPage: React.FC = () => {
           <button
             type="button"
             onClick={() => setTab('donations')}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
+            className={`hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold ${
               tab === 'donations'
-                ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-sm love:from-pink-500 love:to-rose-500'
+                ? 'hnue-tab-active bg-gradient-to-r from-amber-500 to-orange-500 text-white love:from-pink-500 love:to-rose-500'
                 : 'border border-amber-200/80 bg-amber-50/70 text-amber-800 hover:bg-amber-100/70 dark:border-amber-800/50 dark:bg-amber-950/30 dark:text-amber-300 dark:hover:bg-amber-950/50 love:border-pink-200 love:bg-pink-50/70 love:text-pink-700'
             }`}
           >

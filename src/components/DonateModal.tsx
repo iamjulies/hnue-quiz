@@ -266,9 +266,9 @@ export const DonateModal: React.FC<DonateModalProps> = ({ open, onClose }) => {
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm print:hidden"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-xl print:hidden"
     >
-      <div className="hnue-pop-in relative flex max-h-[92vh] w-full max-w-md flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900 love:border-pink-200 love:bg-[#fffbfc]">
+      <div className="hnue-modal-pop relative flex max-h-[92vh] w-full max-w-md flex-col overflow-hidden rounded-3xl border border-slate-200/90 bg-white/95 shadow-2xl dark:border-white/12 dark:bg-slate-900/95 love:border-pink-200 love:bg-[#fffbfc]">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-100 bg-gradient-to-r from-amber-50/90 via-orange-50/70 to-rose-50/70 px-5 py-3.5 dark:border-slate-800 dark:from-amber-950/30 dark:via-slate-900 dark:to-slate-900 love:border-pink-100 love:from-pink-50 love:to-rose-50">
           <div className="flex items-center gap-2">

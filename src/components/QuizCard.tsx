@@ -67,6 +67,7 @@ interface QuizCardProps {
   showOfficialAuthor?: boolean;
   paidCollectionInfo?: PaidCollectionCardInfo;
   onOpenUnlockCollection?: (collectionId: string) => void;
+  staggerIndex?: number;
 }
 
 export const QuizCard: React.FC<QuizCardProps> = ({
@@ -84,6 +85,7 @@ export const QuizCard: React.FC<QuizCardProps> = ({
   showOfficialAuthor = true,
   paidCollectionInfo,
   onOpenUnlockCollection,
+  staggerIndex,
 }) => {
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -104,6 +106,28 @@ export const QuizCard: React.FC<QuizCardProps> = ({
   );
 
   const [copiedCode, setCopiedCode] = useState(false);
+  const [hypePulsing, setHypePulsing] = useState(false);
+
+  const ambientGlowStyle =
+    hasPaidCollection || isFeatured
+      ? {
+          backgroundImage:
+            'radial-gradient(circle at 92% 8%, rgba(245, 158, 11, 0.14), transparent 56%)',
+        }
+      : hasDoneQuiz
+        ? {
+            backgroundImage:
+              'radial-gradient(circle at 92% 8%, rgba(16, 185, 129, 0.14), transparent 56%)',
+          }
+        : {
+            backgroundImage:
+              'radial-gradient(circle at 92% 8%, rgba(99, 102, 241, 0.1), transparent 56%)',
+          };
+
+  const staggerStyle =
+    staggerIndex !== undefined
+      ? ({ '--stagger-i': staggerIndex } as React.CSSProperties)
+      : undefined;
 
   const handleCopyShareCode = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -117,7 +141,8 @@ export const QuizCard: React.FC<QuizCardProps> = ({
 
   return (
     <div
-      className={`hnue-glass-card flex min-w-0 flex-col justify-between rounded-2xl border p-5 ${
+      style={staggerStyle}
+      className={`hnue-glass-card ${staggerIndex !== undefined ? 'hnue-stagger-in' : ''} flex min-w-0 flex-col justify-between rounded-2xl border p-5 ${
         isFeatured
           ? 'border-rose-400/90 bg-gradient-to-b from-rose-50/60 via-white/90 to-white/85 ring-2 ring-rose-300/75 dark:border-orange-500/80 dark:bg-slate-900/85 dark:bg-none dark:ring-orange-700/50 love:border-pink-500 love:ring-pink-300/80'
           : hasDoneQuiz
@@ -125,7 +150,12 @@ export const QuizCard: React.FC<QuizCardProps> = ({
             : 'border-slate-200/85 bg-white/85 dark:border-white/10 dark:bg-slate-900/80'
       }`}
     >
-      <div>
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 rounded-2xl"
+        style={ambientGlowStyle}
+      />
+      <div className="relative z-10">
         <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
             <span
@@ -279,7 +309,7 @@ export const QuizCard: React.FC<QuizCardProps> = ({
         )}
       </div>
 
-      <div className="mt-4 space-y-2.5 border-t border-slate-100 pt-3 dark:border-slate-800">
+      <div className="relative z-10 mt-4 space-y-2.5 border-t border-slate-100 pt-3 dark:border-slate-800">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
           <span className="inline-flex items-center gap-1 whitespace-nowrap">
             <Atom className="h-3.5 w-3.5 shrink-0 text-indigo-500" />
@@ -400,6 +430,8 @@ export const QuizCard: React.FC<QuizCardProps> = ({
                 type="button"
                 onClick={() => {
                   playPop();
+                  setHypePulsing(true);
+                  window.setTimeout(() => setHypePulsing(false), 360);
                   onToggleHype(quiz);
                 }}
                 disabled={togglingHype || (!isFeatured && !canHype)}
@@ -410,7 +442,7 @@ export const QuizCard: React.FC<QuizCardProps> = ({
                       ? 'Hype bộ đề lên vị trí nổi bật trong học phần (tối đa 1 đề / môn)'
                       : 'Chỉ có thể Hype đề Công khai, chưa lưu trữ và có từ 10 câu trở lên'
                 }
-                className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-bold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                className={`hnue-spring-btn hnue-wiggle-trigger inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-bold disabled:cursor-not-allowed disabled:opacity-50 ${
                   isFeatured
                     ? 'border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-950/40 dark:text-amber-300'
                     : 'border-slate-200 text-slate-600 hover:border-amber-300 hover:bg-amber-50/70 hover:text-amber-700 dark:border-slate-700 dark:text-slate-300 dark:hover:border-amber-500/40 dark:hover:bg-amber-950/30 dark:hover:text-amber-300'
@@ -419,7 +451,13 @@ export const QuizCard: React.FC<QuizCardProps> = ({
                 {togglingHype ? (
                   <Loader2 className="h-3 w-3 animate-spin" />
                 ) : (
-                  <Flame className="h-3 w-3" />
+                  <span
+                    className={`hnue-icon-wiggle transition-transform duration-200 ${
+                      hypePulsing ? 'scale-125' : ''
+                    }`}
+                  >
+                    <Flame className="h-3 w-3" />
+                  </span>
                 )}
                 <span>{isFeatured ? 'Đang Hype ✓' : 'Hype'}</span>
               </button>
@@ -429,9 +467,11 @@ export const QuizCard: React.FC<QuizCardProps> = ({
                 <Link
                   to={`/edit/${quiz.id}`}
                   title="Chỉnh sửa bộ đề"
-                  className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-100 dark:border-slate-800 dark:hover:bg-slate-800"
+                  className="hnue-wiggle-trigger rounded-lg border border-slate-200 p-1.5 text-slate-500 transition hover:bg-slate-100 dark:border-slate-800 dark:hover:bg-slate-800"
                 >
-                  <Edit3 className="h-3.5 w-3.5" />
+                  <span className="hnue-icon-wiggle">
+                    <Edit3 className="h-3.5 w-3.5" />
+                  </span>
                 </Link>
                 {onDelete && (
                   <button
@@ -450,9 +490,11 @@ export const QuizCard: React.FC<QuizCardProps> = ({
                 <Link
                   to={`/edit/${quiz.id}`}
                   title="Sửa bộ đề với quyền Admin"
-                  className="inline-flex items-center gap-1 rounded-lg border border-violet-300 bg-violet-50 px-2 py-1 text-[11px] font-bold text-violet-700 transition hover:bg-violet-100 dark:border-violet-700/70 dark:bg-violet-950/50 dark:text-violet-300"
+                  className="hnue-spring-btn hnue-wiggle-trigger inline-flex items-center gap-1 rounded-lg border border-violet-300 bg-violet-50 px-2 py-1 text-[11px] font-bold text-violet-700 hover:bg-violet-100 dark:border-violet-700/70 dark:bg-violet-950/50 dark:text-violet-300"
                 >
-                  <ShieldCheck className="h-3 w-3" />
+                  <span className="hnue-icon-wiggle">
+                    <ShieldCheck className="h-3 w-3" />
+                  </span>
                   Sửa (Admin)
                 </Link>
                 {onDelete && (
@@ -482,23 +524,31 @@ export const QuizCard: React.FC<QuizCardProps> = ({
                     navigate(`/courses?tab=collections&collection=${paidCollectionInfo.id}`);
                   }
                 }}
-                className="hnue-spring-btn hnue-cta-gloss inline-flex shrink-0 items-center gap-1 rounded-xl bg-gradient-to-r from-rose-600 to-amber-600 px-3 py-1.5 text-xs font-bold whitespace-nowrap text-white hover:from-rose-500 hover:to-amber-500"
+                className="hnue-spring-btn hnue-cta-gloss hnue-wiggle-trigger inline-flex shrink-0 items-center gap-1 rounded-xl bg-gradient-to-r from-rose-600 to-amber-600 px-3 py-1.5 text-xs font-bold whitespace-nowrap text-white hover:from-rose-500 hover:to-amber-500"
               >
-                <Lock className="h-3.5 w-3.5 shrink-0" />
+                <span className="hnue-icon-wiggle">
+                  <Lock className="h-3.5 w-3.5 shrink-0" />
+                </span>
                 Mở khóa ({formatVnd(paidCollectionInfo.price_vnd)})
               </button>
             ) : (
               <Link
                 to={`/quiz/${quiz.id}`}
-                className="hnue-spring-btn hnue-cta-gloss inline-flex shrink-0 items-center gap-1 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-semibold whitespace-nowrap text-white hover:bg-indigo-700"
+                className="hnue-spring-btn hnue-cta-gloss hnue-wiggle-trigger inline-flex shrink-0 items-center gap-1 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-semibold whitespace-nowrap text-white hover:bg-indigo-700"
               >
                 {hasDoneQuiz ? (
                   <>
-                    <RotateCcw className="h-3.5 w-3.5 shrink-0" /> Làm lại
+                    <span className="hnue-icon-wiggle">
+                      <RotateCcw className="h-3.5 w-3.5 shrink-0" />
+                    </span>{' '}
+                    Làm lại
                   </>
                 ) : (
                   <>
-                    <FlaskConical className="h-3.5 w-3.5 shrink-0" /> Làm bài
+                    <span className="hnue-icon-wiggle">
+                      <FlaskConical className="h-3.5 w-3.5 shrink-0" />
+                    </span>{' '}
+                    Làm bài
                   </>
                 )}
               </Link>
@@ -526,7 +576,7 @@ export const QuizCardSkeleton: React.FC = () => {
         <div className="mt-1.5 h-3.5 w-2/3 rounded bg-slate-100 dark:bg-slate-800/70" />
         <div className="mt-3 h-3 w-32 rounded bg-slate-100 dark:bg-slate-800/70" />
       </div>
-      <div className="mt-4 space-y-2.5 border-t border-slate-100 pt-3 dark:border-slate-800">
+      <div className="relative z-10 mt-4 space-y-2.5 border-t border-slate-100 pt-3 dark:border-slate-800">
         <div className="flex gap-3">
           <div className="h-3.5 w-14 rounded bg-slate-200 dark:bg-slate-800" />
           <div className="h-3.5 w-10 rounded bg-slate-200 dark:bg-slate-800" />

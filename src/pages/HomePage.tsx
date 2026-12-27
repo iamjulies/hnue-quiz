@@ -1060,7 +1060,7 @@ export const HomePage: React.FC = () => {
             <div className="relative z-10 flex flex-wrap gap-2.5 pt-0.5">
               <Link
                 to="/courses"
-                className={`hnue-spring-btn hnue-cta-gloss inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold sm:text-sm ${
+                className={`hnue-spring-btn hnue-cta-gloss hnue-wiggle-trigger inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold sm:text-sm ${
                   isLoveTheme
                     ? 'border border-pink-200 bg-white text-pink-600 hover:bg-pink-50'
                     : isSourTheme
@@ -1071,11 +1071,13 @@ export const HomePage: React.FC = () => {
                 }`}
               >
                 Khám phá kho đề
-                <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+                <span className="hnue-icon-wiggle">
+                  <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+                </span>
               </Link>
               <Link
                 to="/create"
-                className={`hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.28)] sm:text-sm ${
+                className={`hnue-spring-btn hnue-wiggle-trigger inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.28)] sm:text-sm ${
                   isLoveTheme
                     ? 'border-sky-200 bg-sky-50/90 text-sky-700 hover:bg-sky-100'
                     : isSourTheme
@@ -1083,44 +1085,50 @@ export const HomePage: React.FC = () => {
                       : 'border-white/25 bg-white/20 text-white backdrop-blur-xs hover:bg-white/30'
                 }`}
               >
-                <Wand2
-                  className={`h-3.5 w-3.5 shrink-0 ${
-                    isLoveTheme
-                      ? 'text-sky-600'
-                      : isSourTheme
-                        ? 'text-violet-600'
-                        : isGutsTheme
-                          ? 'text-rose-300'
-                          : 'text-emerald-200'
-                  }`}
-                />
+                <span className="hnue-icon-wiggle">
+                  <Wand2
+                    className={`h-3.5 w-3.5 shrink-0 ${
+                      isLoveTheme
+                        ? 'text-sky-600'
+                        : isSourTheme
+                          ? 'text-violet-600'
+                          : isGutsTheme
+                            ? 'text-rose-300'
+                            : 'text-emerald-200'
+                    }`}
+                  />
+                </span>
                 Soạn đề AI
               </Link>
               <Link
                 to="/notes"
-                className={`hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold sm:text-sm ${
+                className={`hnue-spring-btn hnue-wiggle-trigger inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold sm:text-sm ${
                   isLightEraHero
                     ? 'border-pink-200 bg-white/80 text-[#3b1d36] hover:bg-white'
                     : 'border-white/20 bg-white/15 text-white backdrop-blur-xs hover:bg-white/25'
                 }`}
               >
-                <BookOpen
-                  className={`h-3.5 w-3.5 shrink-0 ${
-                    isLoveTheme ? 'text-pink-500' : isSourTheme ? 'text-violet-600' : 'text-amber-200'
-                  }`}
-                />
+                <span className="hnue-icon-wiggle">
+                  <BookOpen
+                    className={`h-3.5 w-3.5 shrink-0 ${
+                      isLoveTheme ? 'text-pink-500' : isSourTheme ? 'text-violet-600' : 'text-amber-200'
+                    }`}
+                  />
+                </span>
                 Lý thuyết
               </Link>
               <button
                 type="button"
                 onClick={() => setAppReviewsOpen(true)}
-                className={`hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold sm:text-sm ${
+                className={`hnue-spring-btn hnue-wiggle-trigger inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold sm:text-sm ${
                   isLightEraHero
                     ? 'border-amber-200 bg-amber-50/85 text-amber-900 hover:bg-amber-100/90'
                     : 'border-white/20 bg-white/15 text-white backdrop-blur-xs hover:bg-white/25'
                 }`}
               >
-                <Star className="h-3.5 w-3.5 shrink-0 fill-amber-400 text-amber-400" />
+                <span className="hnue-icon-wiggle">
+                  <Star className="h-3.5 w-3.5 shrink-0 fill-amber-400 text-amber-400" />
+                </span>
                 Đánh giá &amp; Góp ý
               </button>
             </div>
@@ -1555,7 +1563,7 @@ export const HomePage: React.FC = () => {
                 }}
                 className={`hnue-spring-btn rounded-full px-3.5 py-1.5 text-xs font-semibold ${
                   active
-                    ? 'hnue-cta-gloss bg-indigo-600 text-white'
+                    ? 'hnue-cta-gloss hnue-tab-active bg-indigo-600 text-white'
                     : 'hnue-glass-surface border border-white/75 bg-white/75 text-slate-600 hover:bg-white/95 dark:border-white/10 dark:bg-slate-900/75 dark:text-slate-300 dark:hover:bg-slate-800/80'
                 }`}
               >
@@ -1616,13 +1624,14 @@ export const HomePage: React.FC = () => {
           ) : (
             <div className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {displayed.map((course) => (
+                {displayed.map((course, idx) => (
                   <CourseCard
                     key={course.id}
                     course={course}
                     counts={getCourseMaterialCount(materialCounts, course.id)}
                     isPinned={isPinned(course.id)}
                     onTogglePin={(c) => togglePin(c.id)}
+                    staggerIndex={idx < 12 ? idx : undefined}
                   />
                 ))}
               </div>
@@ -1669,13 +1678,13 @@ export const HomePage: React.FC = () => {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-xl border border-slate-200 bg-white p-0.5 text-xs font-bold dark:border-slate-800 dark:bg-slate-900">
+            <div className="hnue-glass-surface inline-flex rounded-xl border border-white/75 bg-white/80 p-1 text-xs font-bold dark:border-white/12 dark:bg-slate-900/80">
               <button
                 type="button"
                 onClick={() => setHomeQuizSort('popular')}
-                className={`rounded-lg px-2.5 py-1.5 transition ${
+                className={`hnue-spring-btn rounded-lg px-2.5 py-1.5 ${
                   homeQuizSort === 'popular'
-                    ? 'bg-indigo-600 text-white'
+                    ? 'hnue-tab-active bg-indigo-600 text-white'
                     : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
                 }`}
               >
@@ -1684,9 +1693,9 @@ export const HomePage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setHomeQuizSort('newest')}
-                className={`rounded-lg px-2.5 py-1.5 transition ${
+                className={`hnue-spring-btn rounded-lg px-2.5 py-1.5 ${
                   homeQuizSort === 'newest'
-                    ? 'bg-indigo-600 text-white'
+                    ? 'hnue-tab-active bg-indigo-600 text-white'
                     : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
                 }`}
               >
@@ -1695,9 +1704,12 @@ export const HomePage: React.FC = () => {
             </div>
             <Link
               to="/create"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+              className="hnue-spring-btn hnue-cta-gloss hnue-wiggle-trigger inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
             >
-              <Beaker className="h-3.5 w-3.5" /> Đóng góp đề mới
+              <span className="hnue-icon-wiggle">
+                <Beaker className="h-3.5 w-3.5" />
+              </span>
+              Đóng góp đề mới
             </Link>
           </div>
         </div>
@@ -1710,7 +1722,7 @@ export const HomePage: React.FC = () => {
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {displayedHomeQuizzes.map((quiz) => (
+            {displayedHomeQuizzes.map((quiz, idx) => (
               <QuizCard
                 key={quiz.id}
                 quiz={quiz}
@@ -1722,6 +1734,7 @@ export const HomePage: React.FC = () => {
                 showOfficialAuthor={false}
                 paidCollectionInfo={paidCollectionInfoByQuiz.get(quiz.id)}
                 onOpenUnlockCollection={handleOpenUnlockCollection}
+                staggerIndex={idx < 12 ? idx : undefined}
               />
             ))}
           </div>

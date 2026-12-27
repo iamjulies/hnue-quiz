@@ -209,10 +209,10 @@ export const CollectionPurchaseModal: React.FC<CollectionPurchaseModalProps> = (
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-3 backdrop-blur-sm sm:p-5 print:hidden"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-3 backdrop-blur-xl sm:p-5 print:hidden"
     >
       <div
-        className={`hnue-pop-in relative flex max-h-[92vh] w-full flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900 ${
+        className={`hnue-modal-pop relative flex max-h-[92vh] w-full flex-col overflow-hidden rounded-3xl border border-slate-200/90 bg-white/95 shadow-2xl dark:border-white/12 dark:bg-slate-900/95 ${
           isPaymentView ? 'max-w-md md:max-w-2xl' : 'max-w-md'
         }`}
       >

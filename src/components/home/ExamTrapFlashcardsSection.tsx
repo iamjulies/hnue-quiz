@@ -81,12 +81,16 @@ export const ExamTrapFlashcardsSection: React.FC<ExamTrapFlashcardsSectionProps>
       </div>
 
       <div className="grid gap-4 md:grid-cols-3">
-        {cards.map((card) => {
+        {cards.map((card, idx) => {
           const isFlipped = Boolean(flippedMap[card.id]);
           const badgeCls =
             COLOR_TONE_BADGE_MAP[card.colorTone] ?? COLOR_TONE_BADGE_MAP.indigo;
           return (
-            <div key={card.id} className="flashcard-perspective hnue-flashcard-lift h-[248px]">
+            <div
+              key={card.id}
+              style={{ '--stagger-i': idx } as React.CSSProperties}
+              className="flashcard-perspective hnue-flashcard-lift hnue-stagger-in h-[248px]"
+            >
               <div
                 role="button"
                 tabIndex={0}
@@ -103,7 +107,7 @@ export const ExamTrapFlashcardsSection: React.FC<ExamTrapFlashcardsSectionProps>
                 }`}
               >
                 {/* Front Face */}
-                <div className="flashcard-face absolute inset-0 flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition hover:border-indigo-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900 dark:hover:border-indigo-700 love:border-pink-200 love:bg-[#fffbfc]">
+                <div className="flashcard-face hnue-glass-surface absolute inset-0 flex flex-col justify-between rounded-2xl border border-slate-200/85 bg-white/90 p-5 transition hover:border-indigo-300 dark:border-white/12 dark:bg-slate-900/85 dark:hover:border-indigo-700 love:border-pink-200 love:bg-[#fffbfc]">
                   <div>
                     <span
                       className={`inline-flex rounded-lg border px-2.5 py-0.5 text-[11px] font-bold ${badgeCls}`}
@@ -121,7 +125,7 @@ export const ExamTrapFlashcardsSection: React.FC<ExamTrapFlashcardsSectionProps>
                 </div>
 
                 {/* Back Face */}
-                <div className="flashcard-face flashcard-face-back absolute inset-0 flex flex-col justify-between rounded-2xl border border-amber-300 bg-gradient-to-br from-amber-50/90 via-white to-indigo-50/70 p-4 shadow-sm dark:border-amber-700/70 dark:from-amber-950/35 dark:via-slate-900 dark:to-indigo-950/35">
+                <div className="flashcard-face flashcard-face-back hnue-glass-surface absolute inset-0 flex flex-col justify-between rounded-2xl border border-amber-300 bg-gradient-to-br from-amber-50/95 via-white to-indigo-50/80 p-4 dark:border-amber-700/70 dark:from-amber-950/50 dark:via-slate-900 dark:to-indigo-950/45">
                   <div className="space-y-2 overflow-y-auto pr-1 text-xs leading-relaxed">
                     <div>
                       <span className="inline-block rounded-md bg-rose-100 px-1.5 py-0.5 text-[10px] font-black tracking-wide text-rose-700 uppercase dark:bg-rose-950/70 dark:text-rose-300">

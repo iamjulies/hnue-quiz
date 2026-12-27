@@ -131,12 +131,12 @@ export const QuizQrModal: React.FC<QuizQrModalProps> = ({ open, onClose, quiz })
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-xl"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm overflow-hidden rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+        className="hnue-modal-pop w-full max-w-sm overflow-hidden rounded-3xl border border-slate-200/90 bg-white/95 p-6 shadow-2xl dark:border-white/12 dark:bg-slate-900/95"
       >
         <div className="mb-4 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">

@@ -15,6 +15,7 @@ interface CourseCardProps {
   onTogglePin?: (course: Course) => void;
   onEdit?: (course: Course) => void;
   onDelete?: (course: Course) => void;
+  staggerIndex?: number;
 }
 
 export const CourseCard: React.FC<CourseCardProps> = ({
@@ -26,15 +27,21 @@ export const CourseCard: React.FC<CourseCardProps> = ({
   onTogglePin,
   onEdit,
   onDelete,
+  staggerIndex,
 }) => {
   const color = getCourseColor(course.code, course.category);
   const totalMaterials = counts.quizzesCount + counts.notesCount;
   const shortSchool = formatShortSchoolName(course.school);
+  const staggerStyle =
+    staggerIndex !== undefined
+      ? ({ '--stagger-i': staggerIndex } as React.CSSProperties)
+      : undefined;
 
   return (
     <Link
       to={`/courses/${course.id}`}
-      className={`hnue-glass-card group flex min-w-0 flex-col justify-between rounded-2xl border border-slate-200/80 bg-white/85 p-5 dark:border-white/10 dark:bg-slate-900/80 ${color.cardAccent}`}
+      style={staggerStyle}
+      className={`hnue-glass-card ${staggerIndex !== undefined ? 'hnue-stagger-in' : ''} group flex min-w-0 flex-col justify-between rounded-2xl border border-slate-200/80 bg-white/85 p-5 dark:border-white/10 dark:bg-slate-900/80 ${color.cardAccent}`}
     >
       <div>
         <div className="mb-2.5 flex items-center justify-between gap-2">

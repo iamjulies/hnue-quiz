@@ -1098,7 +1098,7 @@ export const CoursesPage: React.FC = () => {
             onClick={() => setActiveContentTab('quizzes')}
             className={`hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold sm:text-sm ${
               activeContentTab === 'quizzes'
-                ? 'bg-indigo-600 text-white shadow-xs'
+                ? 'hnue-tab-active bg-indigo-600 text-white'
                 : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
             }`}
           >
@@ -1110,7 +1110,7 @@ export const CoursesPage: React.FC = () => {
             onClick={() => setActiveContentTab('collections')}
             className={`hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold sm:text-sm ${
               activeContentTab === 'collections'
-                ? 'bg-violet-600 text-white shadow-xs'
+                ? 'hnue-tab-active bg-violet-600 text-white'
                 : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
             }`}
           >
@@ -1122,7 +1122,7 @@ export const CoursesPage: React.FC = () => {
             onClick={() => setActiveContentTab('courses')}
             className={`hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold sm:text-sm ${
               activeContentTab === 'courses'
-                ? 'bg-amber-600 text-white shadow-xs'
+                ? 'hnue-tab-active bg-amber-600 text-white'
                 : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
             }`}
           >
@@ -1134,7 +1134,7 @@ export const CoursesPage: React.FC = () => {
             onClick={() => setActiveContentTab('notes')}
             className={`hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold sm:text-sm ${
               activeContentTab === 'notes'
-                ? 'bg-emerald-600 text-white shadow-xs'
+                ? 'hnue-tab-active bg-emerald-600 text-white'
                 : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
             }`}
           >
@@ -1841,7 +1841,7 @@ export const CoursesPage: React.FC = () => {
             </div>
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {filteredCourseCards.map((course) => (
+              {filteredCourseCards.map((course, idx) => (
                 <CourseCard
                   key={course.id}
                   course={course}
@@ -1849,6 +1849,7 @@ export const CoursesPage: React.FC = () => {
                   actionLabel="Xem kho đề"
                   isPinned={isPinned(course.id)}
                   onTogglePin={(c) => togglePin(c.id)}
+                  staggerIndex={idx < 12 ? idx : undefined}
                   canManage={
                     isAdmin ||
                     (!course.is_official && Boolean(user?.id) && course.created_by === user?.id)
@@ -1943,7 +1944,7 @@ export const CoursesPage: React.FC = () => {
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              {filteredQuizzes.map((quiz) => (
+              {filteredQuizzes.map((quiz, idx) => (
                 <QuizCard
                   key={quiz.id}
                   quiz={quiz}
@@ -1959,6 +1960,7 @@ export const CoursesPage: React.FC = () => {
                   togglingHype={togglingHypeQuizId === quiz.id}
                   paidCollectionInfo={paidCollectionInfoByQuiz.get(quiz.id)}
                   onOpenUnlockCollection={handleOpenUnlockCollection}
+                  staggerIndex={idx < 12 ? idx : undefined}
                 />
               ))}
             </div>

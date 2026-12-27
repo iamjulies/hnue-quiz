@@ -399,9 +399,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
   const previewName = fullName.trim() || user?.email?.split('@')[0] || 'Thành viên';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 sm:p-4 backdrop-blur-xs">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 backdrop-blur-xl sm:p-4">
       <div
-        className={`flex max-h-[92vh] w-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900 ${
+        className={`hnue-modal-pop flex max-h-[92vh] w-full flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-2xl dark:border-white/12 dark:bg-slate-900/95 ${
           user ? 'max-w-5xl' : 'max-w-2xl'
         }`}
       >

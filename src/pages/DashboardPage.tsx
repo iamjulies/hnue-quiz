@@ -1797,10 +1797,10 @@ export const DashboardPage: React.FC = () => {
           <button
             type="button"
             onClick={() => setTab('stats')}
-            className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-4 py-2 text-xs font-bold transition ${
+            className={`hnue-spring-btn inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-4 py-2 text-xs font-bold ${
               tab === 'stats'
-                ? 'bg-indigo-600 text-white'
-                : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+                ? 'hnue-tab-active bg-indigo-600 text-white'
+                : 'hnue-glass-surface border border-white/75 bg-white/80 text-slate-600 hover:bg-white dark:border-white/12 dark:bg-slate-900/80 dark:text-slate-300 dark:hover:bg-slate-800'
             }`}
           >
             <BarChart3 className="h-3.5 w-3.5" /> Thống kê chi tiết
@@ -1808,10 +1808,10 @@ export const DashboardPage: React.FC = () => {
           <button
             type="button"
             onClick={() => setTab('drafts')}
-            className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-4 py-2 text-xs font-bold transition ${
+            className={`hnue-spring-btn inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-4 py-2 text-xs font-bold ${
               tab === 'drafts'
-                ? 'bg-indigo-600 text-white'
-                : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+                ? 'hnue-tab-active bg-indigo-600 text-white'
+                : 'hnue-glass-surface border border-white/75 bg-white/80 text-slate-600 hover:bg-white dark:border-white/12 dark:bg-slate-900/80 dark:text-slate-300 dark:hover:bg-slate-800'
             }`}
           >
             <PlayCircle className="h-3.5 w-3.5" /> Đang làm dở ({drafts.length})
@@ -1819,10 +1819,10 @@ export const DashboardPage: React.FC = () => {
           <button
             type="button"
             onClick={() => setTab('saved')}
-            className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-4 py-2 text-xs font-bold transition ${
+            className={`hnue-spring-btn inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-4 py-2 text-xs font-bold ${
               tab === 'saved'
-                ? 'bg-amber-500 text-white'
-                : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+                ? 'hnue-tab-active bg-amber-500 text-white'
+                : 'hnue-glass-surface border border-white/75 bg-white/80 text-slate-600 hover:bg-white dark:border-white/12 dark:bg-slate-900/80 dark:text-slate-300 dark:hover:bg-slate-800'
             }`}
           >
             <Bookmark className="h-3.5 w-3.5" /> Đã lưu ({bookmarkedQuizzes.length + bookmarkedQuestions.length})
@@ -1831,10 +1831,10 @@ export const DashboardPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setTab('my-quizzes')}
-              className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-4 py-2 text-xs font-bold transition ${
+              className={`hnue-spring-btn inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-4 py-2 text-xs font-bold ${
                 tab === 'my-quizzes'
-                  ? 'bg-indigo-600 text-white'
-                  : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+                  ? 'hnue-tab-active bg-indigo-600 text-white'
+                  : 'hnue-glass-surface border border-white/75 bg-white/80 text-slate-600 hover:bg-white dark:border-white/12 dark:bg-slate-900/80 dark:text-slate-300 dark:hover:bg-slate-800'
               }`}
             >
               <BookOpen className="h-3.5 w-3.5" /> Bộ đề tôi tạo ({myQuizzes.length})
