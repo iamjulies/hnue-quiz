@@ -406,8 +406,9 @@ export const CollectionPurchaseModal: React.FC<CollectionPurchaseModalProps> = (
                     <div className="flex items-start gap-2 font-semibold">
                       <Clock className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
                       <span>
-                        Đã gửi xác nhận chuyển khoản tới Admin! Hệ thống sẽ tự động mở khóa và
-                        gửi thông báo chuông ngay khi Admin đối soát xong.
+                        Đã gửi xác nhận chuyển khoản tới Admin! Admin duyệt thủ công nên có thể
+                        chậm một chút, bạn yên tâm nhaa! Hệ thống sẽ tự động mở khóa và gửi
+                        thông báo chuông ngay khi đối soát xong.
                       </span>
                     </div>
                     <div className="flex items-center justify-between gap-2 pt-0.5">
