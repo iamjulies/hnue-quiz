@@ -462,7 +462,7 @@ async function handleD1PostgrestGet(request, env, table, url) {
       for (const r of parsedRows) {
         r[embed.alias] = r.course_id ? (courseMap.get(r.course_id) ?? null) : null;
       }
-    } else if (embed.targetTable === 'profiles') {
+    } else if (embed.targetTable === 'profiles' || embed.targetTable === 'profiles_public') {
       const fkCol =
         table === 'donations' || table === 'quiz_ratings' || table === 'app_reviews'
           ? 'user_id'
@@ -647,49 +647,44 @@ async function rebuildR2QuizzesCatalog(env) {
   if (!env.DB || !env.R2_CDN) {
     return { count: 0, statsSynced: false, quizzesWithAttempts: 0, quizzesWithRatings: 0 };
   }
-  const [{ results: qzRows }, { results: cRows }, { results: pRows }] = await Promise.all([
-    env.DB.prepare(
-      "SELECT * FROM quizzes WHERE visibility = 'public' ORDER BY is_official DESC, created_at DESC",
-    ).all(),
-    env.DB.prepare('SELECT * FROM courses').all(),
-    env.DB.prepare('SELECT id, full_name, student_class, school, avatar_url FROM profiles_public').all(),
-  ]);
+  const [{ results: qzRows }, { results: cRows }, { results: pRows }, { results: d1RatingRows }] =
+    await Promise.all([
+      env.DB.prepare(
+        "SELECT * FROM quizzes WHERE visibility = 'public' ORDER BY is_official DESC, created_at DESC",
+      ).all(),
+      env.DB.prepare('SELECT * FROM courses').all(),
+      env.DB.prepare('SELECT id, full_name, student_class, school, avatar_url FROM profiles_public').all(),
+      env.DB.prepare(
+        'SELECT quiz_id, COUNT(*) AS cnt, AVG(rating) AS avg_rating FROM quiz_ratings GROUP BY quiz_id',
+      ).all(),
+    ]);
 
   const attemptCountMap = new Map();
   const ratingMap = new Map();
+  for (const r of d1RatingRows ?? []) {
+    if (!r?.quiz_id) continue;
+    const count = Number(r.cnt ?? 0);
+    const avg = count > 0 ? Math.round(Number(r.avg_rating ?? 0) * 10) / 10 : 0;
+    ratingMap.set(r.quiz_id, { avg, count });
+  }
+
   let statsSynced = false;
   const supaKey = env.SUPABASE_SERVICE_ROLE_KEY || env.SUPABASE_ANON_KEY || DEFAULT_SUPABASE_ANON_KEY;
   if (supaKey) {
     const supabaseOrigin = (env.SUPABASE_ORIGIN || DEFAULT_SUPABASE_ORIGIN).replace(/\/+$/, '');
     const headers = buildSupabaseHeaders(supaKey);
     try {
-      const [attRes, ratRes] = await Promise.all([
-        fetch(`${supabaseOrigin}/rest/v1/quizzes?visibility=eq.public&select=id,attempts(count)&limit=1000`, { headers }),
-        fetch(`${supabaseOrigin}/rest/v1/quiz_ratings?select=quiz_id,rating&limit=5000`, { headers }),
-      ]);
+      const attRes = await fetch(
+        `${supabaseOrigin}/rest/v1/quizzes?visibility=eq.public&select=id,attempts(count)&limit=1000`,
+        { headers },
+      );
       if (attRes.ok) {
         const attRows = await attRes.json();
         for (const item of attRows ?? []) {
           attemptCountMap.set(item.id, Number(item.attempts?.[0]?.count ?? 0));
         }
       }
-      if (ratRes.ok) {
-        const ratRows = await ratRes.json();
-        const agg = new Map();
-        for (const r of ratRows ?? []) {
-          const cur = agg.get(r.quiz_id) ?? { sum: 0, count: 0 };
-          cur.sum += Number(r.rating ?? 0);
-          cur.count += 1;
-          agg.set(r.quiz_id, cur);
-        }
-        for (const [qid, cur] of agg.entries()) {
-          ratingMap.set(qid, {
-            avg: cur.count > 0 ? Math.round((cur.sum / cur.count) * 10) / 10 : 0,
-            count: cur.count,
-          });
-        }
-      }
-      statsSynced = attRes.ok && ratRes.ok;
+      statsSynced = attRes.ok;
     } catch {
       // Fallback to D1 attempt_count if Supabase stats fetch fails
     }
@@ -1049,37 +1044,30 @@ async function rebuildR2CollectionsCatalog(env) {
   const referencedQuizIds = Array.from(
     new Set((itemRows ?? []).map((it) => it?.quiz_id).filter(Boolean)),
   );
-  const liveMetaMap = new Map();
-  const supaKey = env.SUPABASE_SERVICE_ROLE_KEY || env.SUPABASE_ANON_KEY || DEFAULT_SUPABASE_ANON_KEY;
-  if (supaKey && referencedQuizIds.length > 0) {
-    const supabaseOrigin = (env.SUPABASE_ORIGIN || DEFAULT_SUPABASE_ORIGIN).replace(/\/+$/, '');
-    const headers = buildSupabaseHeaders(supaKey);
+  const d1MetaMap = new Map();
+  if (referencedQuizIds.length > 0) {
     try {
-      for (let i = 0; i < referencedQuizIds.length; i += 50) {
-        const chunk = referencedQuizIds.slice(i, i + 50);
-        const idList = chunk.map((id) => `"${id}"`).join(',');
-        const res = await fetch(
-          `${supabaseOrigin}/rest/v1/quizzes?id=in.(${encodeURIComponent(idList)})&select=id,attempts(count),questions(question_type)`,
-          { headers },
-        );
-        if (!res.ok) continue;
-        const rows = await res.json();
-        for (const item of rows ?? []) {
-          const qList = Array.isArray(item.questions) ? item.questions : [];
-          const summary = {};
-          for (const q of qList) {
-            const t = q?.question_type || 'mcq';
-            summary[t] = (summary[t] ?? 0) + 1;
+      for (let i = 0; i < referencedQuizIds.length; i += 80) {
+        const chunk = referencedQuizIds.slice(i, i + 80);
+        const { results: qTypeRows } = await env.DB.prepare(
+          `SELECT quiz_id, question_type FROM questions WHERE quiz_id IN (${chunk.map(() => '?').join(',')})`,
+        )
+          .bind(...chunk)
+          .all();
+        for (const row of qTypeRows ?? []) {
+          if (!row?.quiz_id) continue;
+          let entry = d1MetaMap.get(row.quiz_id);
+          if (!entry) {
+            entry = { questionCount: 0, qTypesSummary: {} };
+            d1MetaMap.set(row.quiz_id, entry);
           }
-          liveMetaMap.set(item.id, {
-            questionCount: qList.length,
-            qTypesSummary: summary,
-            attemptCount: Number(item.attempts?.[0]?.count ?? 0),
-          });
+          entry.questionCount += 1;
+          const t = row.question_type || 'mcq';
+          entry.qTypesSummary[t] = (entry.qTypesSummary[t] ?? 0) + 1;
         }
       }
     } catch {
-      // Fallback to D1 stored question_count / attempt_count
+      // Fallback to D1 stored question_count / question_types_summary
     }
   }
 
@@ -1090,19 +1078,22 @@ async function rebuildR2CollectionsCatalog(env) {
   const qzMap = new Map();
   for (const raw of qzRows ?? []) {
     const qz = parseRowFields(raw);
-    const live = liveMetaMap.get(qz.id);
-    if (live) {
-      if (live.questionCount > 0 && Number(qz.question_count ?? 0) !== live.questionCount) {
-        qz.question_count = live.questionCount;
-        qz.question_types_summary = live.qTypesSummary;
+    const d1Meta = d1MetaMap.get(qz.id);
+    if (d1Meta && d1Meta.questionCount > 0) {
+      if (Number(qz.question_count ?? 0) !== d1Meta.questionCount) {
+        qz.question_count = d1Meta.questionCount;
+        qz.question_types_summary = d1Meta.qTypesSummary;
         await env.DB.prepare(
           'UPDATE quizzes SET question_count = ?, question_types_summary = ? WHERE id = ?',
         )
-          .bind(live.questionCount, JSON.stringify(live.qTypesSummary), qz.id)
+          .bind(d1Meta.questionCount, JSON.stringify(d1Meta.qTypesSummary), qz.id)
           .run();
-      }
-      if (live.attemptCount > Number(qz.attempt_count ?? 0)) {
-        qz.attempt_count = live.attemptCount;
+      } else if (
+        !qz.question_types_summary ||
+        typeof qz.question_types_summary !== 'object' ||
+        Object.keys(qz.question_types_summary).length === 0
+      ) {
+        qz.question_types_summary = d1Meta.qTypesSummary;
       }
     }
     qz.course = qz.course_id ? (cMap.get(qz.course_id) ?? null) : null;

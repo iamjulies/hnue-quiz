@@ -124,8 +124,8 @@ export async function fetchCloudQuizDraft(
   }
 }
 
-const CLOUD_DRAFT_THROTTLE_MS = 60_000;
-const CLOUD_DRAFT_MIN_STEP_MS = 90_000;
+const CLOUD_DRAFT_THROTTLE_MS = 180_000;
+const CLOUD_DRAFT_MIN_STEP_MS = 300_000;
 const lastCloudSyncByQuiz = new Map<string, { syncedAt: number; answeredCount: number }>();
 
 export async function upsertCloudQuizDraft(
