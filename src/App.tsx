@@ -1,5 +1,15 @@
 import { Component, Suspense, lazy, useEffect, useState, type ComponentType, type ErrorInfo, type ReactNode } from 'react';
-import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import {
+  Link,
+  Navigate,
+  Outlet,
+  Route,
+  RouterProvider,
+  createBrowserRouter,
+  createRoutesFromElements,
+  useLocation,
+  useNavigate,
+} from 'react-router-dom';
 import { AlertTriangle, ArrowUp, Home, Loader2, Megaphone, RotateCcw, X } from 'lucide-react';
 import { ThemeProvider } from './lib/theme';
 import { AuthProvider, useAuth } from './lib/auth';
@@ -427,48 +437,7 @@ function AppShell() {
         <main className="flex-1">
           <RouteErrorBoundary resetKey={pathname}>
             <Suspense fallback={<PageFallback />}>
-              <Routes>
-                <Route path="/" element={<HomePage />} />
-                <Route path="/homepage" element={<HomePage />} />
-                <Route path="/courses" element={<CoursesPage />} />
-                <Route path="/courses/:courseId" element={<CoursesPage />} />
-                <Route path="/notes" element={<Navigate to="/courses?tab=notes" replace />} />
-                <Route path="/notes/:noteId" element={<NotesPage />} />
-                <Route path="/create" element={<CreateQuizPage />} />
-                <Route path="/edit/:quizId" element={<CreateQuizPage />} />
-                <Route path="/quiz/:quizId" element={<QuizPage />} />
-                <Route path="/omr" element={<OmrScanPage />} />
-                <Route path="/omr/:quizId" element={<OmrScanPage />} />
-                <Route path="/dashboard" element={<DashboardPage />} />
-                <Route path="/user/profile" element={<DashboardPage />} />
-                <Route path="/user/:userId" element={<PublicProfilePage />} />
-                <Route path="/leaderboard" element={<LeaderboardPage />} />
-                <Route path="/gpa" element={<GpaCalculatorPage />} />
-                <Route path="/login" element={<AuthPage />} />
-                <Route path="/reset-password" element={<AuthPage initialMode="reset" />} />
-                <Route path="/about" element={<AboutPage />} />
-                <Route path="/privacy" element={<PrivacyPage />} />
-                <Route path="/contact" element={<ContactPage />} />
-                <Route path="/changelog" element={<ChangelogPage />} />
-                <Route path="/disclaimer" element={<DisclaimerPage />} />
-                <Route
-                  path="/admin/metrics"
-                  element={
-                    <AdminProtectedRoute>
-                      <AdminMetricsPage />
-                    </AdminProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/admin/orders"
-                  element={
-                    <AdminProtectedRoute>
-                      <AdminOrdersPage />
-                    </AdminProtectedRoute>
-                  }
-                />
-                <Route path="*" element={<Navigate to="/homepage" replace />} />
-              </Routes>
+              <Outlet />
             </Suspense>
           </RouteErrorBoundary>
         </main>
@@ -482,16 +451,68 @@ function AppShell() {
   );
 }
 
+function RouterRootLayout() {
+  return (
+    <PresenceProvider>
+      <AppShell />
+    </PresenceProvider>
+  );
+}
+
+const appRouter = createBrowserRouter(
+  createRoutesFromElements(
+    <Route element={<RouterRootLayout />}>
+      <Route path="/" element={<HomePage />} />
+      <Route path="/homepage" element={<HomePage />} />
+      <Route path="/courses" element={<CoursesPage />} />
+      <Route path="/courses/:courseId" element={<CoursesPage />} />
+      <Route path="/notes" element={<Navigate to="/courses?tab=notes" replace />} />
+      <Route path="/notes/:noteId" element={<NotesPage />} />
+      <Route path="/create" element={<CreateQuizPage />} />
+      <Route path="/edit/:quizId" element={<CreateQuizPage />} />
+      <Route path="/quiz/:quizId" element={<QuizPage />} />
+      <Route path="/omr" element={<OmrScanPage />} />
+      <Route path="/omr/:quizId" element={<OmrScanPage />} />
+      <Route path="/dashboard" element={<DashboardPage />} />
+      <Route path="/user/profile" element={<DashboardPage />} />
+      <Route path="/user/:userId" element={<PublicProfilePage />} />
+      <Route path="/leaderboard" element={<LeaderboardPage />} />
+      <Route path="/gpa" element={<GpaCalculatorPage />} />
+      <Route path="/login" element={<AuthPage />} />
+      <Route path="/reset-password" element={<AuthPage initialMode="reset" />} />
+      <Route path="/about" element={<AboutPage />} />
+      <Route path="/privacy" element={<PrivacyPage />} />
+      <Route path="/contact" element={<ContactPage />} />
+      <Route path="/changelog" element={<ChangelogPage />} />
+      <Route path="/disclaimer" element={<DisclaimerPage />} />
+      <Route
+        path="/admin/metrics"
+        element={
+          <AdminProtectedRoute>
+            <AdminMetricsPage />
+          </AdminProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/orders"
+        element={
+          <AdminProtectedRoute>
+            <AdminOrdersPage />
+          </AdminProtectedRoute>
+        }
+      />
+      <Route path="*" element={<Navigate to="/homepage" replace />} />
+    </Route>,
+  ),
+  { basename: import.meta.env.BASE_URL },
+);
+
 export function App() {
   return (
     <AuthProvider>
       <ThemeProvider>
         <QuizSessionProvider>
-          <BrowserRouter basename={import.meta.env.BASE_URL}>
-            <PresenceProvider>
-              <AppShell />
-            </PresenceProvider>
-          </BrowserRouter>
+          <RouterProvider router={appRouter} />
         </QuizSessionProvider>
       </ThemeProvider>
     </AuthProvider>

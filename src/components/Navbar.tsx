@@ -44,7 +44,7 @@ export const Navbar: React.FC = () => {
   const { user, profile, signOut } = useAuth();
   const rewards = useLeaderboardRewards(Boolean(user));
   const myRankFrame = user ? rewards?.rewardsByUser[user.id]?.frame ?? null : null;
-  const { isExamFocus } = useQuizSession();
+  const { session, isExamFocus, editorDirty } = useQuizSession();
   const navigate = useNavigate();
   const location = useLocation();
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -90,15 +90,14 @@ export const Navbar: React.FC = () => {
     return () => window.clearTimeout(t);
   }, [loveLockToast]);
 
-  const confirmLeaveExam = (): boolean => {
-    if (!isExamFocus) return true;
-    return window.confirm('Bài thi đang chạy (đã lưu nháp). Bạn muốn tạm rời khỏi bài thi?');
-  };
-
-  const handleGuardedLinkClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
-    if (!confirmLeaveExam()) {
-      e.preventDefault();
+  const confirmLeaveOnSignOut = (): boolean => {
+    if (session.active) {
+      return window.confirm('Bài thi đang chạy (đã lưu nháp tiến độ). Bạn muốn đăng xuất và rời khỏi bài thi?');
     }
+    if (editorDirty) {
+      return window.confirm('Bạn đang có thay đổi chưa lưu ở trang soạn/chỉnh sửa đề. Bạn chắc chắn muốn đăng xuất?');
+    }
+    return true;
   };
 
   const navItems = [
@@ -114,11 +113,14 @@ export const Navbar: React.FC = () => {
 
   return (
     <>
-      <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/88 backdrop-blur-xl saturate-150 transition-shadow print:hidden md:top-2.5 md:mx-4 md:rounded-2xl md:border md:border-white/70 md:bg-white/75 md:shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_12px_32px_-12px_rgba(15,23,42,0.14)] xl:mx-auto xl:max-w-7xl dark:border-slate-800/80 dark:bg-slate-950/88 dark:md:border-white/12 dark:md:bg-slate-900/75 dark:md:shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_14px_34px_-12px_rgba(2,6,23,0.55)]">
+      <header
+        className={`${
+          session.active ? 'relative' : 'sticky top-0 md:top-2.5'
+        } z-40 border-b border-slate-200/80 bg-white/88 backdrop-blur-xl saturate-150 transition-shadow print:hidden md:mx-4 md:rounded-2xl md:border md:border-white/70 md:bg-white/75 md:shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_12px_32px_-12px_rgba(15,23,42,0.14)] xl:mx-auto xl:max-w-7xl dark:border-slate-800/80 dark:bg-slate-950/88 dark:md:border-white/12 dark:md:bg-slate-900/75 dark:md:shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_14px_34px_-12px_rgba(2,6,23,0.55)]`}
+      >
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-1.5 px-3 py-2 sm:gap-2 sm:px-5">
           <Link
             to="/homepage"
-            onClick={handleGuardedLinkClick}
             className="flex min-w-0 items-center gap-2 sm:shrink-0 sm:gap-2.5"
           >
             <div className="relative h-8 w-8 shrink-0 sm:h-10 sm:w-10">
@@ -472,7 +474,6 @@ export const Navbar: React.FC = () => {
             {user && !isExamFocus && cachedStreak > 0 && (
               <Link
                 to="/user/profile?tab=stats"
-                onClick={handleGuardedLinkClick}
                 title={`Chuỗi học tập hiện tại: ${cachedStreak} ngày liên tiếp`}
                 className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-200/80 bg-amber-50/90 px-2 py-1 text-xs font-extrabold text-amber-700 tabular-nums transition hover:bg-amber-100 dark:border-amber-800/60 dark:bg-amber-950/50 dark:text-amber-300"
               >
@@ -502,7 +503,6 @@ export const Navbar: React.FC = () => {
               <>
                 <Link
                   to="/user/profile"
-                  onClick={handleGuardedLinkClick}
                   {...getPrefetchHandlers('/user/profile')}
                   title="Hồ sơ & Thống kê"
                   aria-label="Hồ sơ cá nhân"
@@ -519,7 +519,6 @@ export const Navbar: React.FC = () => {
                 <div className="hidden items-center gap-1.5 sm:flex">
                   <Link
                     to="/user/profile"
-                    onClick={handleGuardedLinkClick}
                     {...getPrefetchHandlers('/user/profile')}
                     className="inline-flex items-center gap-2 rounded-xl border border-slate-200/80 bg-slate-50 py-1 pr-3 pl-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
                   >
@@ -535,7 +534,7 @@ export const Navbar: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => {
-                      if (!confirmLeaveExam()) return;
+                      if (!confirmLeaveOnSignOut()) return;
                       signOut();
                     }}
                     title="Đăng xuất"
@@ -549,7 +548,6 @@ export const Navbar: React.FC = () => {
               <>
                 <Link
                   to="/login"
-                  onClick={handleGuardedLinkClick}
                   title="Đăng nhập"
                   aria-label="Đăng nhập"
                   className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-600 text-white shadow-sm transition hover:bg-indigo-700 sm:hidden"
@@ -558,7 +556,6 @@ export const Navbar: React.FC = () => {
                 </Link>
                 <Link
                   to="/login"
-                  onClick={handleGuardedLinkClick}
                   className="hidden shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700 sm:inline-flex"
                 >
                   <LogIn className="h-3.5 w-3.5" />
@@ -600,7 +597,6 @@ export const Navbar: React.FC = () => {
                 <NavLink
                   key={item.to}
                   to={item.to}
-                  onClick={handleGuardedLinkClick}
                   {...getPrefetchHandlers(item.to)}
                   className={({ isActive }) =>
                     `flex min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 py-2 transition ${

@@ -1,5 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import {
+  Link,
+  useBlocker,
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from 'react-router-dom';
 import {
   AlertTriangle,
   BookOpen,
@@ -692,13 +699,36 @@ export const QuizPage: React.FC = () => {
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, [phase]);
 
-  // Auto-save progress draft to localStorage (instant) and keep latestDraftRef updated
+  const allowRouteLeaveRef = useRef(false);
   useEffect(() => {
-    if (phase !== 'running' || isSubmittedRef.current || !quizId || sessionQuestions.length === 0) {
-      latestDraftRef.current = null;
-      return;
+    if (phase !== 'running') {
+      allowRouteLeaveRef.current = false;
     }
-    const snapshot: QuizDraft = {
+  }, [phase]);
+
+  const leaveBlocker = useBlocker(({ currentLocation, nextLocation }) => {
+    if (allowRouteLeaveRef.current) return false;
+    if (phase !== 'running') return false;
+    return (
+      currentLocation.pathname !== nextLocation.pathname ||
+      currentLocation.search !== nextLocation.search
+    );
+  });
+
+  useEffect(() => {
+    if (leaveBlocker.state !== 'blocked') return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        leaveBlocker.reset();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [leaveBlocker]);
+
+  const buildCurrentDraftSnapshot = (): QuizDraft | null => {
+    if (!quizId || sessionQuestions.length === 0) return null;
+    return {
       quizId,
       mode,
       questionOrders: sessionQuestions.map((q) => ({ id: q.id, optionOrder: q.optionOrder })),
@@ -718,7 +748,16 @@ export const QuizPage: React.FC = () => {
       tabSwitchCount,
       savedAt: new Date().toISOString(),
     };
-    if (countDraftAnswered(snapshot) <= 0) {
+  };
+
+  // Auto-save progress draft to localStorage (instant) and keep latestDraftRef updated
+  useEffect(() => {
+    if (phase !== 'running' || isSubmittedRef.current || !quizId || sessionQuestions.length === 0) {
+      latestDraftRef.current = null;
+      return;
+    }
+    const snapshot = buildCurrentDraftSnapshot();
+    if (!snapshot || countDraftAnswered(snapshot) <= 0) {
       latestDraftRef.current = null;
       return;
     }
@@ -867,40 +906,35 @@ export const QuizPage: React.FC = () => {
     };
   }, [clearSession, setActiveQuizActivity]);
 
-  const handlePauseAndExit = () => {
-    if (phase !== 'running' || !quizId || sessionQuestions.length === 0) return;
-    const snapshot: QuizDraft = {
-      quizId,
-      mode,
-      questionOrders: sessionQuestions.map((q) => ({ id: q.id, optionOrder: q.optionOrder })),
-      currentIndex,
-      answers,
-      tfAnswers,
-      checkedTfIds: Object.keys(checkedTfMap).filter((id) => checkedTfMap[id]),
-      shortAnswers,
-      checkedShortIds: Object.keys(checkedShortMap).filter((id) => checkedShortMap[id]),
-      multiSelectAnswers,
-      checkedMultiIds: Object.keys(checkedMultiMap).filter((id) => checkedMultiMap[id]),
-      dropdownMatchAnswers,
-      checkedDropdownIds: Object.keys(checkedDropdownMap).filter((id) => checkedDropdownMap[id]),
-      flagged,
-      secondsLeft,
-      elapsedSeconds,
-      tabSwitchCount,
-      savedAt: new Date().toISOString(),
-    };
-    if (countDraftAnswered(snapshot) > 0) {
+  const flushCurrentQuizDraft = (): QuizDraft | null => {
+    if (phase !== 'running') return null;
+    const snapshot = buildCurrentDraftSnapshot();
+    if (snapshot && countDraftAnswered(snapshot) > 0) {
+      latestDraftRef.current = snapshot;
       saveLocalQuizDraft(snapshot);
       if (user?.id) {
         void upsertCloudQuizDraft(user.id, snapshot, { force: true });
       }
-      setPendingDraft(snapshot);
-    } else {
-      latestDraftRef.current = null;
-      setPendingDraft(null);
+      return snapshot;
     }
+    latestDraftRef.current = null;
+    return null;
+  };
+
+  const handlePauseAndExit = () => {
+    if (phase !== 'running' || !quizId || sessionQuestions.length === 0) return;
+    const saved = flushCurrentQuizDraft();
+    setPendingDraft(saved);
     setTabWarning(null);
     setPhase('lobby');
+  };
+
+  const handleConfirmLeaveRoute = () => {
+    flushCurrentQuizDraft();
+    allowRouteLeaveRef.current = true;
+    if (leaveBlocker.state === 'blocked') {
+      leaveBlocker.proceed();
+    }
   };
 
   const restoreSavedDraft = () => {
@@ -2875,7 +2909,6 @@ export const QuizPage: React.FC = () => {
       sessionQuestions={sessionQuestions}
       currentIndex={currentIndex}
       onSelectIndex={setCurrentIndex}
-      hasActivePassage={Boolean(activePassage)}
       mode={mode}
       answers={answers}
       tfAnswers={tfAnswers}
@@ -2914,8 +2947,8 @@ export const QuizPage: React.FC = () => {
       }}
     >
       {/* Top Sticky Session Bar + Focus Sanctuary Progress Bar */}
-      <div className="mb-5">
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+      <div className="sticky top-2 z-30 -mx-1 mb-5 rounded-2xl bg-slate-50/90 px-1 pt-0.5 pb-1 backdrop-blur-md dark:bg-slate-950/90">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white/95 px-4 py-3 shadow-xs dark:border-slate-800 dark:bg-slate-900/95">
           <div>
             <span className="text-[11px] font-bold tracking-wide text-indigo-600 uppercase dark:text-indigo-400">
               {mode === 'exam' ? 'Chế độ Thi thử' : mode === 'study' ? 'Chế độ Ôn tập' : 'Ôn lại câu sai'}
@@ -3023,9 +3056,9 @@ export const QuizPage: React.FC = () => {
         </div>
       )}
 
-      {activePassage ? (
-        <div className="grid items-start gap-6 lg:grid-cols-12">
-          <aside className="min-w-0 lg:sticky lg:top-24 lg:col-span-6">
+      <div className="grid scroll-mt-24 items-start gap-6 lg:grid-cols-12">
+        <div className="min-w-0 space-y-4 lg:col-span-8">
+          {activePassage && (
             <div className="rounded-3xl border border-indigo-200/80 bg-white p-5 shadow-xs sm:p-6 dark:border-indigo-900/60 dark:bg-slate-900">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
                 <span className="cambridge-label inline-flex items-center gap-2 text-xs font-extrabold tracking-wide text-indigo-700 uppercase dark:text-indigo-300">
@@ -3037,12 +3070,12 @@ export const QuizPage: React.FC = () => {
                     {formatPassageScope(
                       activePassageRange.startNum,
                       activePassageRange.endNum,
-                      isCambridgeExam
+                      isCambridgeExam,
                     )}
                   </span>
                 )}
               </div>
-              <div className="cambridge-reading pr-1 text-sm leading-relaxed text-slate-800 lg:max-h-[calc(100vh-11rem)] lg:overflow-y-auto dark:text-slate-200">
+              <div className="cambridge-reading max-h-[42vh] overflow-y-auto pr-1 text-sm leading-relaxed text-slate-800 dark:text-slate-200">
                 <HighlightableContent
                   targetKey={`passage:${activePassage}`}
                   content={activePassage}
@@ -3056,17 +3089,86 @@ export const QuizPage: React.FC = () => {
                 />
               </div>
             </div>
-          </aside>
-
-          <div className="min-w-0 space-y-4 lg:col-span-6">
-            {questionCard}
-            {paletteCard}
-          </div>
+          )}
+          {questionCard}
         </div>
-      ) : (
-        <div className="grid gap-6 lg:grid-cols-12">
-          <div className="min-w-0 space-y-4 lg:col-span-8">{questionCard}</div>
-          <aside className="min-w-0 lg:col-span-4">{paletteCard}</aside>
+        <aside className="min-w-0 lg:sticky lg:top-24 lg:col-span-4">{paletteCard}</aside>
+      </div>
+
+      {leaveBlocker.state === 'blocked' && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+          onClick={() => leaveBlocker.reset()}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="leave-quiz-title"
+            className="hnue-pop-in w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-4 flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-amber-100 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300">
+                  <AlertTriangle className="h-5 w-5" />
+                </div>
+                <div>
+                  <h2
+                    id="leave-quiz-title"
+                    className="text-base font-extrabold text-slate-900 dark:text-white"
+                  >
+                    Tạm rời khỏi bài thi?
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Bài thi đang chạy — tiến độ đã được tự động lưu nháp
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => leaveBlocker.reset()}
+                aria-label="Đóng hộp thoại"
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300">
+              <p className="line-clamp-1 font-bold text-slate-900 dark:text-white">{quiz.title}</p>
+              <div className="mt-1.5 flex flex-wrap items-center gap-3 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                <span>
+                  Đã trả lời: <strong className="text-slate-800 dark:text-slate-200">{answeredCount}/{sessionQuestions.length}</strong> câu
+                </span>
+                {mode === 'exam' && (
+                  <span>
+                    Thời gian còn: <strong className="font-mono text-indigo-600 dark:text-indigo-400">{formatDuration(secondsLeft)}</strong>
+                  </span>
+                )}
+              </div>
+              <p className="mt-2 leading-relaxed">
+                Bạn có thể quay lại sảnh đề hoặc khôi phục bản nháp này bất kỳ lúc nào. Bạn chắc chắn muốn rời trang làm bài?
+              </p>
+            </div>
+
+            <div className="mt-5 flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                onClick={handleConfirmLeaveRoute}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-bold text-amber-800 transition hover:bg-amber-100 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200 dark:hover:bg-amber-900/50"
+              >
+                <PauseCircle className="h-3.5 w-3.5" />
+                Lưu nháp & Rời trang
+              </button>
+              <button
+                type="button"
+                onClick={() => leaveBlocker.reset()}
+                className="hnue-spring-btn inline-flex items-center justify-center rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-indigo-700"
+              >
+                Ở lại làm tiếp
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

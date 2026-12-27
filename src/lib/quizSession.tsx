@@ -12,6 +12,8 @@ interface QuizSessionContextValue {
   setSession: (next: ActiveQuizSession) => void;
   clearSession: () => void;
   isExamFocus: boolean;
+  editorDirty: boolean;
+  setEditorDirty: (dirty: boolean) => void;
 }
 
 const DEFAULT_SESSION: ActiveQuizSession = {
@@ -24,10 +26,13 @@ const QuizSessionContext = createContext<QuizSessionContextValue>({
   setSession: () => {},
   clearSession: () => {},
   isExamFocus: false,
+  editorDirty: false,
+  setEditorDirty: () => {},
 });
 
 export const QuizSessionProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [session, setSessionState] = useState<ActiveQuizSession>(DEFAULT_SESSION);
+  const [editorDirty, setEditorDirty] = useState(false);
 
   const setSession = useCallback((next: ActiveQuizSession) => {
     setSessionState((prev) => {
@@ -49,7 +54,9 @@ export const QuizSessionProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const isExamFocus = session.active && session.mode === 'exam';
 
   return (
-    <QuizSessionContext.Provider value={{ session, setSession, clearSession, isExamFocus }}>
+    <QuizSessionContext.Provider
+      value={{ session, setSession, clearSession, isExamFocus, editorDirty, setEditorDirty }}
+    >
       {children}
     </QuizSessionContext.Provider>
   );

@@ -35,6 +35,10 @@ export const CREATE_HISTORY_KEY = 'hnue-create-history';
 export const CREATE_DRAFT_KEY = 'hnue-create-draft';
 export const MAX_HISTORY_ITEMS = 5;
 
+export function getEditDraftKey(quizId: string): string {
+  return `hnue-edit-draft:${quizId}`;
+}
+
 export interface CreatePrefs {
   courseId: string;
   activeTab: 'ai' | 'prompt' | 'manual';
@@ -67,6 +71,20 @@ export interface CreateDraft {
   topic: string;
   sourceText: string;
   questions: DraftQuestion[];
+}
+
+export interface EditQuizDraft extends CreateDraft {
+  courseId: string;
+  visibility: Visibility;
+  quizDifficulty: Difficulty;
+  isArchived: boolean;
+  quizLanguage: 'vi' | 'en';
+  quizPurpose: 'exam' | 'learn_new';
+  timeLimit: number;
+  shuffleQuestions: boolean;
+  shuffleOptions: boolean;
+  adminEditNote?: string;
+  savedAt: string;
 }
 
 export interface UploadedFileItem {
@@ -257,33 +275,112 @@ export function loadCreateHistory(): CreateHistory {
   };
 }
 
+function sanitizeStoredDraftQuestions(rawQuestions: unknown): DraftQuestion[] {
+  if (!Array.isArray(rawQuestions)) return [];
+  return rawQuestions.filter((q): q is DraftQuestion => {
+    if (!q || typeof q.content !== 'string') return false;
+    if (q.question_type === 'short_answer') {
+      return Array.isArray(q.short_answers) && q.short_answers.length >= 1;
+    }
+    if (q.question_type === 'dropdown_match') {
+      return Array.isArray(q.match_items) && q.match_items.length >= 2;
+    }
+    if (q.question_type === 'multi_select') {
+      return Array.isArray(q.options) && q.options.length >= 2;
+    }
+    if (q.question_type === 'true_false') {
+      return Array.isArray(q.options) && q.options.length >= TRUE_FALSE_MIN_SUB_ITEMS;
+    }
+    return Array.isArray(q.options) && q.options.length === 4;
+  });
+}
+
 export function loadCreateDraft(): CreateDraft {
   const raw = readStorageJson<Partial<CreateDraft>>(CREATE_DRAFT_KEY, {});
-  const draftQuestions = Array.isArray(raw.questions)
-    ? raw.questions.filter((q): q is DraftQuestion => {
-        if (!q || typeof q.content !== 'string') return false;
-        if (q.question_type === 'short_answer') {
-          return Array.isArray(q.short_answers) && q.short_answers.length >= 1;
-        }
-        if (q.question_type === 'dropdown_match') {
-          return Array.isArray(q.match_items) && q.match_items.length >= 2;
-        }
-        if (q.question_type === 'multi_select') {
-          return Array.isArray(q.options) && q.options.length >= 2;
-        }
-        if (q.question_type === 'true_false') {
-          return Array.isArray(q.options) && q.options.length >= TRUE_FALSE_MIN_SUB_ITEMS;
-        }
-        return Array.isArray(q.options) && q.options.length === 4;
-      })
-    : [];
   return {
     title: typeof raw.title === 'string' ? raw.title : '',
     description: typeof raw.description === 'string' ? raw.description : '',
     topic: typeof raw.topic === 'string' ? raw.topic : '',
     sourceText: typeof raw.sourceText === 'string' ? raw.sourceText : '',
-    questions: draftQuestions,
+    questions: sanitizeStoredDraftQuestions(raw.questions),
   };
+}
+
+export function loadEditDraft(quizId: string): EditQuizDraft | null {
+  if (!quizId) return null;
+  const raw = readStorageJson<Partial<EditQuizDraft> | null>(getEditDraftKey(quizId), null);
+  if (!raw || typeof raw !== 'object') return null;
+  const parsedTime = Number(raw.timeLimit);
+  return {
+    title: typeof raw.title === 'string' ? raw.title : '',
+    description: typeof raw.description === 'string' ? raw.description : '',
+    topic: typeof raw.topic === 'string' ? raw.topic : '',
+    sourceText: typeof raw.sourceText === 'string' ? raw.sourceText : '',
+    questions: sanitizeStoredDraftQuestions(raw.questions),
+    courseId: typeof raw.courseId === 'string' ? raw.courseId : '',
+    visibility:
+      raw.visibility === 'public' || raw.visibility === 'unlisted' || raw.visibility === 'private'
+        ? raw.visibility
+        : 'public',
+    quizDifficulty: raw.quizDifficulty ? normalizeQuizDifficulty(raw.quizDifficulty) : 'medium',
+    isArchived: Boolean(raw.isArchived),
+    quizLanguage: raw.quizLanguage === 'en' ? 'en' : 'vi',
+    quizPurpose: raw.quizPurpose === 'learn_new' ? 'learn_new' : 'exam',
+    timeLimit: Number.isFinite(parsedTime) && parsedTime >= 1 && parsedTime <= 180 ? parsedTime : 25,
+    shuffleQuestions: typeof raw.shuffleQuestions === 'boolean' ? raw.shuffleQuestions : true,
+    shuffleOptions: typeof raw.shuffleOptions === 'boolean' ? raw.shuffleOptions : true,
+    adminEditNote: typeof raw.adminEditNote === 'string' ? raw.adminEditNote : '',
+    savedAt: typeof raw.savedAt === 'string' ? raw.savedAt : new Date().toISOString(),
+  };
+}
+
+export function saveEditDraft(quizId: string, draft: EditQuizDraft): void {
+  if (!quizId) return;
+  writeStorageJson(getEditDraftKey(quizId), draft);
+}
+
+export function clearEditDraft(quizId: string): void {
+  if (!quizId) return;
+  try {
+    localStorage.removeItem(getEditDraftKey(quizId));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function buildEditQuizSnapshot(input: {
+  title: string;
+  description: string;
+  courseId: string;
+  visibility: Visibility;
+  quizDifficulty: Difficulty;
+  isArchived: boolean;
+  quizLanguage: 'vi' | 'en';
+  quizPurpose: 'exam' | 'learn_new';
+  timeLimit: number;
+  shuffleQuestions: boolean;
+  shuffleOptions: boolean;
+  adminEditNote?: string;
+  questions: DraftQuestion[];
+}): string {
+  return JSON.stringify({
+    title: input.title,
+    description: input.description,
+    courseId: input.courseId,
+    visibility: input.visibility,
+    quizDifficulty: input.quizDifficulty,
+    isArchived: input.isArchived,
+    quizLanguage: input.quizLanguage,
+    quizPurpose: input.quizPurpose,
+    timeLimit: input.timeLimit,
+    shuffleQuestions: input.shuffleQuestions,
+    shuffleOptions: input.shuffleOptions,
+    adminEditNote: input.adminEditNote ?? '',
+    questions: input.questions.map((q) => ({
+      tempId: q.tempId,
+      ...serializeDraftQuestionForJson(q),
+    })),
+  });
 }
 
 export function serializeDraftQuestionForJson(q: DraftQuestion) {

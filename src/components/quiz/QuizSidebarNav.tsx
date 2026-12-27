@@ -14,7 +14,6 @@ interface QuizSidebarNavProps {
   sessionQuestions: PreparedQuestion[];
   currentIndex: number;
   onSelectIndex: (idx: number) => void;
-  hasActivePassage: boolean;
   mode: QuizMode;
   answers: Record<string, number>;
   tfAnswers: Record<string, TrueFalseSelectionTuple>;
@@ -34,7 +33,6 @@ export const QuizSidebarNav: React.FC<QuizSidebarNavProps> = ({
   sessionQuestions,
   currentIndex,
   onSelectIndex,
-  hasActivePassage,
   mode,
   answers,
   tfAnswers,
@@ -63,11 +61,7 @@ export const QuizSidebarNav: React.FC<QuizSidebarNavProps> = ({
     });
 
   return (
-    <div
-      className={`rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 ${
-        hasActivePassage ? '' : 'sticky top-24'
-      }`}
-    >
+    <div className="rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
       <h3 className="mb-2.5 text-sm font-extrabold text-slate-900 dark:text-white">
         Bảng câu hỏi
       </h3>
@@ -115,13 +109,7 @@ export const QuizSidebarNav: React.FC<QuizSidebarNavProps> = ({
             : 'Chưa có câu nào được gắn cờ.'}
         </div>
       ) : (
-        <div
-          className={`grid gap-2 ${
-            hasActivePassage
-              ? 'grid-cols-6 sm:grid-cols-8 lg:grid-cols-8'
-              : 'grid-cols-5 sm:grid-cols-6 lg:grid-cols-5'
-          }`}
-        >
+        <div className="grid grid-cols-5 gap-2 sm:grid-cols-6 lg:grid-cols-5">
           {visibleItems.map(({ q, idx }) => {
           const isCurr = idx === currentIndex;
           const isTf = isTrueFalseQuestion(q);
