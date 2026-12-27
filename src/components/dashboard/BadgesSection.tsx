@@ -51,7 +51,7 @@ export const BadgesSection: React.FC<BadgesSectionProps> = ({
   }, [badges, categoryFilter]);
 
   return (
-    <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+    <div className="hnue-glass-surface hnue-spotlight-card rounded-3xl border border-slate-200 bg-white/95 p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900/95">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
@@ -77,9 +77,9 @@ export const BadgesSection: React.FC<BadgesSectionProps> = ({
               key={t.id}
               type="button"
               onClick={() => setCategoryFilter(t.id)}
-              className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold whitespace-nowrap transition ${
+              className={`hnue-spring-btn shrink-0 rounded-full px-3 py-1 text-xs font-bold whitespace-nowrap ${
                 active
-                  ? 'bg-indigo-600 text-white shadow-xs'
+                  ? 'hnue-tab-active bg-indigo-600 text-white'
                   : 'border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300'
               }`}
             >
@@ -90,7 +90,7 @@ export const BadgesSection: React.FC<BadgesSectionProps> = ({
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {visibleBadges.map((badge) => {
+        {visibleBadges.map((badge, badgeIdx) => {
           const isEquipped = equippedBadgeId === badge.id;
           const isBusy = equippingBadgeId === badge.id;
           const isHiddenSecret = Boolean(badge.isSecret && !badge.unlocked);
@@ -98,11 +98,12 @@ export const BadgesSection: React.FC<BadgesSectionProps> = ({
           return (
             <div
               key={badge.id}
-              className={`flex flex-col justify-between rounded-2xl border p-3.5 transition ${
+              style={{ '--stagger-i': badgeIdx } as React.CSSProperties}
+              className={`hnue-glass-card hnue-spotlight-card hnue-stagger-in flex flex-col justify-between rounded-2xl border p-3.5 ${
                 badge.unlocked
                   ? `${badge.accentCls} ${
-                      isEquipped ? 'ring-2 ring-indigo-500 ring-offset-1 dark:ring-offset-slate-900' : ''
-                    } shadow-xs`
+                      isEquipped ? 'ring-2 ring-inset ring-indigo-500 dark:ring-indigo-400' : ''
+                    }`
                   : 'border-slate-200 bg-slate-50/70 opacity-75 dark:border-slate-800 dark:bg-slate-950/60'
               }`}
             >

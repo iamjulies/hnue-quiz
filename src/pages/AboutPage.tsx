@@ -121,7 +121,7 @@ export const AboutPage: React.FC = () => {
       </section>
 
       {/* Mission */}
-      <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+      <section className="hnue-glass-surface hnue-spotlight-card rounded-3xl border border-slate-200 bg-white/95 p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900/95">
         <div className="mb-3 flex items-center gap-2.5">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400">
             <BookOpen className="h-5 w-5" />
@@ -149,12 +149,13 @@ export const AboutPage: React.FC = () => {
           Các công cụ cốt lõi
         </h2>
         <div className="grid gap-4 sm:grid-cols-2">
-          {CORE_TOOLS.map((tool) => {
+          {CORE_TOOLS.map((tool, idx) => {
             const Icon = tool.icon;
             return (
               <div
                 key={tool.title}
-                className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900"
+                style={{ '--stagger-i': idx } as React.CSSProperties}
+                className="hnue-glass-card hnue-spotlight-card hnue-stagger-in rounded-3xl border border-slate-200 bg-white/95 p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900/95"
               >
                 <div className={`mb-3 inline-flex h-10 w-10 items-center justify-center rounded-xl ${tool.color}`}>
                   <Icon className="h-5 w-5" />
@@ -172,7 +173,7 @@ export const AboutPage: React.FC = () => {
       </section>
 
       {/* FAQ */}
-      <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+      <section className="hnue-glass-surface hnue-spotlight-card rounded-3xl border border-slate-200 bg-white/95 p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900/95">
         <div className="mb-4 flex items-center gap-2.5">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400">
             <HelpCircle className="h-5 w-5" />
@@ -215,7 +216,7 @@ export const AboutPage: React.FC = () => {
           </Link>
           <Link
             to="/contact"
-            className="rounded-xl bg-indigo-600 px-3.5 py-1.5 font-bold text-white transition hover:bg-indigo-700"
+            className="hnue-cta-gloss hnue-spring-btn rounded-xl bg-indigo-600 px-3.5 py-1.5 font-bold text-white hover:bg-indigo-700"
           >
             Liên hệ & Góp ý
           </Link>

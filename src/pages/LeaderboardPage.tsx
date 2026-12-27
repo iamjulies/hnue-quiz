@@ -678,11 +678,19 @@ export const LeaderboardPage: React.FC = () => {
   );
 
   const learnerRankDeltas = useMemo(() => {
-    const prevAttempts = filteredAttemptsByTimeframe.filter((row) => {
-      if (!row.completed_at) return false;
-      const ts = new Date(row.completed_at).getTime();
-      return Number.isFinite(ts) && ts <= dailyMilestoneMs;
-    });
+    const { currWeekStartMs, prevWeekStartMs } = getVietnamPeriodBounds();
+    const isWeekMondayComparison = timeframe === 'week' && dailyMilestoneMs <= currWeekStartMs;
+    const prevAttempts = isWeekMondayComparison
+      ? patchedAttempts.filter((row) => {
+          if (!row.completed_at) return false;
+          const ts = new Date(row.completed_at).getTime();
+          return Number.isFinite(ts) && ts >= prevWeekStartMs && ts < currWeekStartMs;
+        })
+      : filteredAttemptsByTimeframe.filter((row) => {
+          if (!row.completed_at) return false;
+          const ts = new Date(row.completed_at).getTime();
+          return Number.isFinite(ts) && ts <= dailyMilestoneMs;
+        });
     let prevList = buildLeaderboard(
       prevAttempts,
       tab === 'course' ? selectedCourseId || null : null,
@@ -697,6 +705,8 @@ export const LeaderboardPage: React.FC = () => {
       prevList.map((e) => e.userId),
     );
   }, [
+    timeframe,
+    patchedAttempts,
     filteredAttemptsByTimeframe,
     dailyMilestoneMs,
     tab,
@@ -1295,9 +1305,9 @@ export const LeaderboardPage: React.FC = () => {
                   key={tf.id}
                   type="button"
                   onClick={() => setTimeframe(tf.id)}
-                  className={`rounded-lg px-2.5 py-1.5 transition ${
+                  className={`hnue-spring-btn rounded-lg px-2.5 py-1.5 ${
                     timeframe === tf.id
-                      ? 'bg-indigo-600 text-white'
+                      ? 'hnue-tab-active bg-indigo-600 text-white'
                       : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
                   }`}
                 >
@@ -1364,7 +1374,7 @@ export const LeaderboardPage: React.FC = () => {
 
       {/* Course Selector for Tab 2 */}
       {tab === 'course' && (
-        <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+        <div className="hnue-glass-surface hnue-spotlight-card space-y-3 rounded-2xl border border-slate-200 bg-white/95 p-4 dark:border-slate-800 dark:bg-slate-900/95">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <label className="text-xs font-bold text-slate-700 dark:text-slate-200">
               Chọn học phần để xem bảng xếp hạng:
@@ -1427,7 +1437,7 @@ export const LeaderboardPage: React.FC = () => {
 
       {/* Course Selector for Creator Tab */}
       {tab === 'creators' && (
-        <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+        <div className="hnue-glass-surface hnue-spotlight-card space-y-3 rounded-2xl border border-slate-200 bg-white/95 p-4 dark:border-slate-800 dark:bg-slate-900/95">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <label className="text-xs font-bold text-slate-700 dark:text-slate-200">
               Lọc Top Người soạn đề theo phạm vi:
@@ -1541,7 +1551,7 @@ export const LeaderboardPage: React.FC = () => {
 
       {/* Self Rank Highlight */}
       {tab !== 'donations' && user && !loading && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200 bg-indigo-50/70 px-5 py-3.5 dark:border-indigo-900/60 dark:bg-indigo-950/30">
+        <div className="hnue-glass-surface hnue-spotlight-card flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200 bg-indigo-50/70 px-5 py-3.5 dark:border-indigo-900/60 dark:bg-indigo-950/30">
           {tab === 'creators' ? (
             myCreatorEntry ? (
               <>
@@ -1588,7 +1598,7 @@ export const LeaderboardPage: React.FC = () => {
                 </span>
                 <Link
                   to="/create"
-                  className="rounded-xl bg-indigo-600 px-3.5 py-1.5 font-bold text-white hover:bg-indigo-700"
+                  className="hnue-cta-gloss hnue-spring-btn rounded-xl bg-indigo-600 px-3.5 py-1.5 font-bold text-white hover:bg-indigo-700"
                 >
                   Tạo đề ngay
                 </Link>
@@ -1638,7 +1648,7 @@ export const LeaderboardPage: React.FC = () => {
               </span>
               <Link
                 to={tab === 'course' && selectedCourseId ? `/courses/${selectedCourseId}` : '/courses'}
-                className="rounded-xl bg-indigo-600 px-3.5 py-1.5 font-bold text-white hover:bg-indigo-700"
+                className="hnue-cta-gloss hnue-spring-btn rounded-xl bg-indigo-600 px-3.5 py-1.5 font-bold text-white hover:bg-indigo-700"
               >
                 Vào làm đề ngay
               </Link>
@@ -1682,7 +1692,7 @@ export const LeaderboardPage: React.FC = () => {
                   ? `/courses/${selectedCourseId}`
                   : '/courses'
             }
-            className="mt-4 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700"
+            className="hnue-cta-gloss hnue-spring-btn mt-4 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700"
           >
             {tab === 'creators' ? 'Tạo đề chia sẻ ngay' : 'Khám phá kho đề'}
           </Link>
@@ -1748,7 +1758,7 @@ export const LeaderboardPage: React.FC = () => {
           )}
 
           {/* Detail List (Rank #4+ or Search Results) */}
-          <div className="rounded-3xl border border-slate-200/90 bg-white/95 p-4 shadow-xs sm:p-6 dark:border-slate-800 dark:bg-slate-900/95">
+          <div className="hnue-glass-surface hnue-spotlight-card rounded-3xl border border-slate-200/90 bg-white/95 p-4 shadow-xs sm:p-6 dark:border-slate-800 dark:bg-slate-900/95">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
                 <Medal className="h-5 w-5 text-indigo-500" />

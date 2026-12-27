@@ -1713,10 +1713,10 @@ export const NotesPage: React.FC<NotesPageProps> = ({
                   key={note.id}
                   type="button"
                   onClick={() => handleSelectNote(note, true)}
-                  className={`w-full rounded-2xl border p-4 text-left transition ${
+                  className={`hnue-glass-card hnue-spotlight-card w-full rounded-2xl border p-4 text-left ${
                     activeNote?.id === note.id
                       ? 'border-indigo-500 bg-indigo-50/70 shadow-sm dark:border-indigo-500 dark:bg-indigo-950/30'
-                      : 'border-slate-200 bg-white hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900'
+                      : 'border-slate-200 bg-white/95 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/95'
                   }`}
                 >
                   <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px]">
@@ -1792,7 +1792,7 @@ export const NotesPage: React.FC<NotesPageProps> = ({
           )}
 
           {activeNote ? (
-            <article className="min-w-0 overflow-hidden rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8 dark:border-slate-800 dark:bg-slate-900">
+            <article className="hnue-glass-surface hnue-spotlight-card min-w-0 overflow-hidden rounded-3xl border border-slate-200 bg-white/95 p-5 shadow-sm sm:p-8 dark:border-slate-800 dark:bg-slate-900/95">
               <div className="mb-5 flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-4 dark:border-slate-800">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">

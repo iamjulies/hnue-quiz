@@ -463,7 +463,7 @@ export const ChangelogPage: React.FC = () => {
       </section>
 
       {/* Timeline */}
-      <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs sm:p-7 dark:border-slate-800 dark:bg-slate-900 love:border-pink-200 love:bg-[#fffbfc]">
+      <section className="hnue-glass-surface hnue-spotlight-card rounded-3xl border border-slate-200 bg-white/95 p-6 shadow-xs sm:p-7 dark:border-slate-800 dark:bg-slate-900/95 love:border-pink-200 love:bg-[#fffbfc]">
         <div className="relative space-y-8 before:absolute before:top-2 before:bottom-2 before:left-[7px] before:w-0.5 before:bg-slate-200 dark:before:bg-slate-800 love:before:bg-pink-200">
           {CHANGELOG_RELEASES.map((release, idx) => (
             <div key={release.date} className="relative pl-7">

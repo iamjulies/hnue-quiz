@@ -1464,7 +1464,7 @@ export const DashboardPage: React.FC = () => {
         )}
 
         {/* Profile Header */}
-        <div className="rounded-3xl border border-slate-200/80 bg-white/95 p-5 shadow-xs sm:p-6 dark:border-white/10 dark:bg-slate-900/95">
+        <div className="hnue-glass-surface hnue-spotlight-card rounded-3xl border border-slate-200/80 bg-white/95 p-5 shadow-xs sm:p-6 dark:border-white/10 dark:bg-slate-900/95">
           {!isGuestMode && (
             <div className="mb-3 flex justify-end">
               <button
@@ -1598,7 +1598,7 @@ export const DashboardPage: React.FC = () => {
                   <Link
                     to="/login"
                     state={{ from: '/user/profile' }}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-indigo-700"
+                    className="hnue-cta-gloss hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-indigo-700"
                   >
                     <CloudUpload className="h-4 w-4" /> Đăng nhập đồng bộ
                   </Link>
@@ -1613,7 +1613,7 @@ export const DashboardPage: React.FC = () => {
                 <div className="grid grid-cols-2 gap-2">
                   <Link
                     to="/create"
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-indigo-700 love:bg-pink-500 love:hover:bg-pink-600"
+                    className="hnue-cta-gloss hnue-spring-btn inline-flex items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-indigo-700 love:bg-pink-500 love:hover:bg-pink-600"
                   >
                     <Plus className="h-4 w-4" /> Tạo bộ đề mới
                   </Link>
@@ -1731,7 +1731,8 @@ export const DashboardPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setTab('mistakes')}
-                className="min-w-0 w-full cursor-pointer rounded-2xl bg-amber-50/70 p-4 text-left transition hover:ring-2 hover:ring-amber-400/60 dark:bg-amber-950/30"
+                style={{ '--stagger-i': 3 } as React.CSSProperties}
+                className="hnue-glass-card hnue-spotlight-card hnue-stagger-in min-w-0 w-full cursor-pointer rounded-2xl border border-amber-200/70 bg-amber-50/70 p-4 text-left hover:ring-2 hover:ring-amber-400/60 dark:border-amber-900/50 dark:bg-amber-950/30"
               >
                 <div className="flex items-center justify-between gap-2 text-xs font-semibold text-amber-600 dark:text-amber-400">
                   <span className="inline-flex items-center gap-2">
@@ -1755,7 +1756,7 @@ export const DashboardPage: React.FC = () => {
 
         {/* Top Resume Banner for In-Progress Drafts */}
         {drafts.length > 0 && (
-          <div className="flex flex-col justify-between gap-3 rounded-2xl border border-indigo-300/80 bg-gradient-to-r from-indigo-50 via-white to-sky-50 px-5 py-3.5 shadow-xs sm:flex-row sm:items-center dark:border-indigo-800/70 dark:from-indigo-950/50 dark:via-slate-900 dark:to-slate-900">
+          <div className="hnue-glass-surface hnue-spotlight-card flex flex-col justify-between gap-3 rounded-2xl border border-indigo-300/80 bg-gradient-to-r from-indigo-50 via-white to-sky-50 px-5 py-3.5 shadow-xs sm:flex-row sm:items-center dark:border-indigo-800/70 dark:from-indigo-950/50 dark:via-slate-900 dark:to-slate-900">
             <div className="min-w-0 space-y-0.5">
               <div className="flex items-center gap-2 text-xs font-extrabold text-indigo-700 dark:text-indigo-300">
                 <PlayCircle className="h-4 w-4 shrink-0" />
@@ -1790,7 +1791,7 @@ export const DashboardPage: React.FC = () => {
               )}
               <Link
                 to={`/quiz/${drafts[0].quizId}`}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-indigo-700"
+                className="hnue-cta-gloss hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-indigo-700"
               >
                 <PlayCircle className="h-4 w-4" /> Làm tiếp ngay
               </Link>
@@ -1879,7 +1880,7 @@ export const DashboardPage: React.FC = () => {
 
             {(weaknessAnalysis.weakCourses.length > 0 ||
               weaknessAnalysis.weakQuizzes.length > 0) && (
-              <section className="rounded-3xl border border-rose-200/85 bg-gradient-to-br from-rose-50/60 via-white to-amber-50/50 p-5 shadow-xs sm:p-6 dark:border-rose-900/50 dark:from-rose-950/25 dark:via-slate-900 dark:to-amber-950/20">
+              <section className="hnue-glass-surface hnue-spotlight-card rounded-3xl border border-rose-200/85 bg-gradient-to-br from-rose-50/60 via-white to-amber-50/50 p-5 shadow-xs sm:p-6 dark:border-rose-900/50 dark:from-rose-950/25 dark:via-slate-900 dark:to-amber-950/20">
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
@@ -2006,7 +2007,7 @@ export const DashboardPage: React.FC = () => {
                 Bạn không có bộ đề nào đang làm dở. Khi thoát giữa chừng lúc làm bài, tiến độ sẽ tự động lưu tại đây (đồng bộ xuyên thiết bị khi đã đăng nhập).
               </div>
             ) : (
-              drafts.map((d) => {
+              drafts.map((d, draftIdx) => {
                 const pct =
                   d.totalQuestions > 0
                     ? Math.min(100, Math.round((d.answeredCount / d.totalQuestions) * 100))
@@ -2014,7 +2015,8 @@ export const DashboardPage: React.FC = () => {
                 return (
                   <div
                     key={d.quizId}
-                    className="flex min-w-0 flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 transition hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
+                    style={{ '--stagger-i': draftIdx } as React.CSSProperties}
+                    className="hnue-glass-card hnue-spotlight-card hnue-stagger-in flex min-w-0 flex-col justify-between rounded-2xl border border-slate-200 bg-white/95 p-5 dark:border-slate-800 dark:bg-slate-900/95"
                   >
                     <div>
                       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
@@ -2173,13 +2175,13 @@ export const DashboardPage: React.FC = () => {
           </div>
         ) : tab === 'saved' ? (
           <div className="space-y-4">
-            <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-2 dark:border-slate-800 dark:bg-slate-900">
+            <div className="hnue-glass-surface flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white/95 p-2 dark:border-slate-800 dark:bg-slate-900/95">
               <button
                 type="button"
                 onClick={() => setSavedSubTab('quizzes')}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+                className={`hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold ${
                   savedSubTab === 'quizzes'
-                    ? 'bg-amber-500 text-white shadow-xs'
+                    ? 'hnue-tab-active bg-amber-500 text-white'
                     : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
                 }`}
               >
@@ -2188,9 +2190,9 @@ export const DashboardPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setSavedSubTab('questions')}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+                className={`hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold ${
                   savedSubTab === 'questions'
-                    ? 'bg-indigo-600 text-white shadow-xs'
+                    ? 'hnue-tab-active bg-indigo-600 text-white'
                     : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
                 }`}
               >
@@ -2211,7 +2213,7 @@ export const DashboardPage: React.FC = () => {
                     Bạn chưa lưu bộ đề nào. Hãy bấm biểu tượng Bookmark trên thẻ đề để lưu lại ôn tập sau!
                   </div>
                 ) : (
-              bookmarkedQuizzes.map((q) => {
+              bookmarkedQuizzes.map((q, savedIdx) => {
                 const isFeatured = Boolean(q.is_author_featured && !q.is_archived);
                 const shortSchool = formatShortSchoolName(q.course?.school);
                 const progress = progressByQuiz[q.id];
@@ -2219,12 +2221,13 @@ export const DashboardPage: React.FC = () => {
                 return (
                   <div
                     key={q.id}
-                    className={`flex min-w-0 flex-col justify-between rounded-2xl border p-5 transition hover:shadow-md ${
+                    style={{ '--stagger-i': savedIdx } as React.CSSProperties}
+                    className={`hnue-glass-card hnue-spotlight-card hnue-stagger-in flex min-w-0 flex-col justify-between rounded-2xl border p-5 ${
                       isFeatured
                         ? 'border-rose-400 bg-gradient-to-b from-rose-50/45 via-white to-white ring-2 ring-rose-300/75 shadow-xs dark:border-orange-500/80 dark:bg-slate-900 dark:bg-none dark:ring-orange-700/50 love:border-pink-500 love:ring-pink-300/80'
                         : hasDone
                           ? 'border-emerald-300/85 bg-gradient-to-b from-emerald-50/35 via-white to-white dark:border-emerald-800/70 dark:bg-slate-900 dark:bg-none'
-                          : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900'
+                          : 'border-slate-200 bg-white/95 dark:border-slate-800 dark:bg-slate-900/95'
                     }`}
                   >
                     <div>

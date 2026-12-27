@@ -79,7 +79,7 @@ export const LeaderboardPodium: React.FC<LeaderboardPodiumProps> = ({
   ];
 
   return (
-    <section className="podium-stage" aria-label="Bảng xếp hạng Top 3">
+    <section className="podium-stage hnue-glass-surface hnue-spotlight-card" aria-label="Bảng xếp hạng Top 3">
       <div className="podium-grid">
         {desktopOrderedSlots.map(
           ({

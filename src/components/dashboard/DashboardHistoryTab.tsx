@@ -128,14 +128,15 @@ export const DashboardHistoryTab: React.FC<DashboardHistoryTabProps> = ({
           </Link>
         </div>
       ) : (
-        attempts.map((a) => {
+        attempts.map((a, idx) => {
           const isConfirming = confirmDeleteAttemptId === a.id;
           const isDeleting = deletingAttemptId === a.id;
 
           return (
             <div
               key={a.id}
-              className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:bg-slate-900"
+              style={{ '--stagger-i': idx } as React.CSSProperties}
+              className="hnue-glass-card hnue-spotlight-card hnue-stagger-in flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white/95 p-4 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:bg-slate-900/95"
             >
               <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">

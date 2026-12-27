@@ -55,7 +55,7 @@ export const RaceSummaryBanner: React.FC<RaceSummaryBannerProps> = ({
   return (
     <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
       {/* Left Card: Warm Amber Summary */}
-      <div className="flex items-center justify-between gap-4 rounded-2xl border border-amber-300/70 bg-gradient-to-r from-amber-50/95 via-white to-amber-50/50 px-5 py-4 shadow-xs dark:border-amber-500/30 dark:from-amber-950/35 dark:via-slate-900/95 dark:to-slate-900/95 love:border-pink-200 love:from-pink-50/90 love:via-[#fffbfc] love:to-amber-50/60">
+      <div className="hnue-glass-surface hnue-spotlight-card flex items-center justify-between gap-4 rounded-2xl border border-amber-300/70 bg-gradient-to-r from-amber-50/95 via-white to-amber-50/50 px-5 py-4 shadow-xs dark:border-amber-500/30 dark:from-amber-950/35 dark:via-slate-900/95 dark:to-slate-900/95 love:border-pink-200 love:from-pink-50/90 love:via-[#fffbfc] love:to-amber-50/60">
         <div className="flex min-w-0 items-center gap-3.5">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-md shadow-amber-500/25">
             {icon ?? <Trophy className="h-5 w-5" />}
@@ -75,7 +75,7 @@ export const RaceSummaryBanner: React.FC<RaceSummaryBannerProps> = ({
       </div>
 
       {/* Right Card: Emerald/Teal Live Countdown */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-teal-300/70 bg-gradient-to-r from-teal-50/90 via-white to-emerald-50/60 px-5 py-3.5 shadow-xs dark:border-teal-500/30 dark:from-teal-950/40 dark:via-slate-900/95 dark:to-slate-900/95 love:border-sky-200 love:from-sky-50/80 love:via-[#fffbfc] love:to-teal-50/60">
+      <div className="hnue-glass-surface hnue-spotlight-card flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-teal-300/70 bg-gradient-to-r from-teal-50/90 via-white to-emerald-50/60 px-5 py-3.5 shadow-xs dark:border-teal-500/30 dark:from-teal-950/40 dark:via-slate-900/95 dark:to-slate-900/95 love:border-sky-200 love:from-sky-50/80 love:via-[#fffbfc] love:to-teal-50/60">
         <div className="flex items-center gap-2 text-xs font-extrabold tracking-wider text-teal-800 uppercase dark:text-teal-200">
           <Clock className="h-4 w-4 text-teal-600 dark:text-teal-400" />
           <span>{countdownLabel}</span>

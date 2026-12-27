@@ -2507,7 +2507,7 @@ export const OmrScanPage: React.FC = () => {
 
         {/* Manual Quiz Picker Drawer */}
         {showQuizPicker && (
-          <div className="rounded-3xl border border-indigo-200 bg-white p-5 shadow-sm dark:border-indigo-900/60 dark:bg-slate-900">
+          <div className="hnue-glass-surface hnue-spotlight-card rounded-3xl border border-indigo-200 bg-white/95 p-5 shadow-sm dark:border-indigo-900/60 dark:bg-slate-900/95">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">
@@ -2723,7 +2723,7 @@ export const OmrScanPage: React.FC = () => {
                   type="button"
                   disabled={!selectedQuiz || gradedQuestions.length === 0}
                   onClick={handleProceedToGrade}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-50"
+                  className="hnue-cta-gloss hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50"
                 >
                   <CheckCircle2 className="h-4 w-4" /> Chốt &amp; Chấm điểm ngay
                 </button>
@@ -2748,7 +2748,7 @@ export const OmrScanPage: React.FC = () => {
             <div className="grid items-start gap-6 lg:grid-cols-12">
               {/* Left: Interactive Canvas Preview with draggable corners */}
               <div className="min-w-0 space-y-2 lg:col-span-6">
-                <div className="rounded-3xl border border-slate-200 bg-white p-3 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+                <div className="hnue-glass-surface hnue-spotlight-card rounded-3xl border border-slate-200 bg-white/95 p-3 shadow-xs dark:border-slate-800 dark:bg-slate-900/95">
                   <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1">
                     <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
                       Ảnh phiếu &amp; tọa độ nhận diện
@@ -2810,7 +2810,7 @@ export const OmrScanPage: React.FC = () => {
         {/* ==================== STAGE 3: GRADED RESULTS & EXPLANATIONS ==================== */}
         {stage === 'graded' && selectedQuiz && (
           <div className={`space-y-6 ${isCambridgeExam ? 'cambridge-exam' : ''}`}>
-            <div className="rounded-3xl border border-slate-200 bg-white p-6 text-center shadow-sm sm:p-8 dark:border-slate-800 dark:bg-slate-900">
+            <div className="hnue-glass-surface hnue-spotlight-card rounded-3xl border border-slate-200 bg-white/95 p-6 text-center shadow-sm sm:p-8 dark:border-slate-800 dark:bg-slate-900/95">
               <div
                 className={`mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl text-white shadow-lg ${
                   gradingSummary.scoreOutOf10 >= 8.5
@@ -3006,7 +3006,7 @@ export const OmrScanPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleScanNextSheetSameQuiz}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-700"
+                  className="hnue-cta-gloss hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-emerald-700"
                 >
                   <ScanLine className="h-4 w-4" /> Quét tờ tiếp theo (giữ nguyên mã đề)
                 </button>
@@ -3054,7 +3054,7 @@ export const OmrScanPage: React.FC = () => {
             </div>
 
             {sessionResults.length > 0 && (
-              <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+              <div className="hnue-glass-surface hnue-spotlight-card rounded-3xl border border-slate-200 bg-white/95 p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900/95">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h3 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">

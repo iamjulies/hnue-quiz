@@ -2807,7 +2807,7 @@ export const CreateQuizPage: React.FC = () => {
       })()}
 
       {/* Quiz Metadata Card */}
-      <div className="grid gap-4 rounded-2xl border border-slate-200 bg-white p-5 sm:grid-cols-12 dark:border-slate-800 dark:bg-slate-900">
+      <div className="hnue-glass-surface hnue-spotlight-card grid gap-4 rounded-2xl border border-slate-200 bg-white/95 p-5 sm:grid-cols-12 dark:border-slate-800 dark:bg-slate-900/95">
         {!isEditing && (
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3 sm:col-span-12 dark:border-slate-800">
             <div className="flex flex-wrap items-center gap-2">
@@ -3467,7 +3467,7 @@ export const CreateQuizPage: React.FC = () => {
                 type="button"
                 disabled={saving || questions.length === 0}
                 onClick={handleSaveQuiz}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-1.5 text-xs font-bold text-white shadow-md hover:bg-indigo-700 disabled:opacity-50"
+                className="hnue-cta-gloss hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-1.5 text-xs font-bold text-white shadow-md hover:bg-indigo-700 disabled:opacity-50"
               >
                 <Save className="h-3.5 w-3.5" />
                 {saving ? 'Đang lưu...' : isEditing ? 'Cập nhật bộ đề' : 'Lưu / Xuất bản'}

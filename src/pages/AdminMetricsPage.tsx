@@ -920,7 +920,10 @@ export const AdminMetricsPage: React.FC = () => {
         <>
           {/* KPI Cards */}
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-2xl border border-emerald-200/80 bg-white p-4 shadow-2xs dark:border-emerald-900/60 dark:bg-slate-900">
+            <div
+              style={{ '--stagger-i': 0 } as React.CSSProperties}
+              className="hnue-glass-card hnue-spotlight-card hnue-stagger-in rounded-2xl border border-emerald-200/80 bg-white/95 p-4 shadow-2xs dark:border-emerald-900/60 dark:bg-slate-900/95"
+            >
               <div className="flex items-center justify-between text-xs font-bold text-emerald-700 dark:text-emerald-400">
                 <span>Đang Online</span>
                 <Activity className="h-4 w-4" />
@@ -937,7 +940,10 @@ export const AdminMetricsPage: React.FC = () => {
               </p>
             </div>
 
-            <div className="rounded-2xl border border-indigo-200/80 bg-white p-4 shadow-2xs dark:border-indigo-900/60 dark:bg-slate-900">
+            <div
+              style={{ '--stagger-i': 1 } as React.CSSProperties}
+              className="hnue-glass-card hnue-spotlight-card hnue-stagger-in rounded-2xl border border-indigo-200/80 bg-white/95 p-4 shadow-2xs dark:border-indigo-900/60 dark:bg-slate-900/95"
+            >
               <div className="flex items-center justify-between text-xs font-bold text-indigo-700 dark:text-indigo-400">
                 <span>Đang trong phòng thi</span>
                 <Clock className="h-4 w-4" />
@@ -950,7 +956,10 @@ export const AdminMetricsPage: React.FC = () => {
               </p>
             </div>
 
-            <div className="rounded-2xl border border-amber-200/80 bg-white p-4 shadow-2xs dark:border-amber-900/60 dark:bg-slate-900">
+            <div
+              style={{ '--stagger-i': 2 } as React.CSSProperties}
+              className="hnue-glass-card hnue-spotlight-card hnue-stagger-in rounded-2xl border border-amber-200/80 bg-white/95 p-4 shadow-2xs dark:border-amber-900/60 dark:bg-slate-900/95"
+            >
               <div className="flex items-center justify-between text-xs font-bold text-amber-700 dark:text-amber-400">
                 <span>Lượt làm &amp; XP hôm nay</span>
                 <Zap className="h-4 w-4" />
@@ -969,7 +978,10 @@ export const AdminMetricsPage: React.FC = () => {
               </p>
             </div>
 
-            <div className="rounded-2xl border border-sky-200/80 bg-white p-4 shadow-2xs dark:border-sky-900/60 dark:bg-slate-900">
+            <div
+              style={{ '--stagger-i': 3 } as React.CSSProperties}
+              className="hnue-glass-card hnue-spotlight-card hnue-stagger-in rounded-2xl border border-sky-200/80 bg-white/95 p-4 shadow-2xs dark:border-sky-900/60 dark:bg-slate-900/95"
+            >
               <div className="flex items-center justify-between text-xs font-bold text-sky-700 dark:text-sky-400">
                 <span>Thành viên &amp; Kích hoạt</span>
                 <Users className="h-4 w-4" />
@@ -996,7 +1008,7 @@ export const AdminMetricsPage: React.FC = () => {
           </div>
 
           {/* Content Scale Summary */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white px-4 py-3 text-xs shadow-2xs dark:border-slate-800 dark:bg-slate-900">
+          <div className="hnue-glass-surface hnue-spotlight-card flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white/95 px-4 py-3 text-xs shadow-2xs dark:border-slate-800 dark:bg-slate-900/95">
             <div className="flex items-center gap-2 font-bold text-slate-700 dark:text-slate-200">
               <Layers className="h-4 w-4 text-indigo-500" />
               <span>Quy mô nội dung công khai:</span>
@@ -1024,7 +1036,7 @@ export const AdminMetricsPage: React.FC = () => {
           </div>
 
           {/* Chart 1: Hourly Learning Rhythm (Rolling 24h Histogram) */}
-          <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-2xs sm:p-6 dark:border-slate-800 dark:bg-slate-900">
+          <section className="hnue-glass-surface hnue-spotlight-card rounded-3xl border border-slate-200 bg-white/95 p-5 shadow-2xs sm:p-6 dark:border-slate-800 dark:bg-slate-900/95">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
@@ -1194,7 +1206,7 @@ export const AdminMetricsPage: React.FC = () => {
           </section>
 
           {/* Chart 2: 7 / 14 / 30 Days Growth (Area Line Chart) */}
-          <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-2xs sm:p-6 dark:border-slate-800 dark:bg-slate-900">
+          <section className="hnue-glass-surface hnue-spotlight-card rounded-3xl border border-slate-200 bg-white/95 p-5 shadow-2xs sm:p-6 dark:border-slate-800 dark:bg-slate-900/95">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
@@ -1452,7 +1464,7 @@ export const AdminMetricsPage: React.FC = () => {
 
           {/* Chart 3: Top Courses & Top Quizzes this week */}
           <div className="grid gap-6 lg:grid-cols-2">
-            <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
+            <section className="hnue-glass-surface hnue-spotlight-card rounded-3xl border border-slate-200 bg-white/95 p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900/95">
               <div className="mb-3 flex items-center justify-between gap-2">
                 <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
                   <BookOpen className="h-4 w-4 text-indigo-500" />
@@ -1532,7 +1544,7 @@ export const AdminMetricsPage: React.FC = () => {
               )}
             </section>
 
-            <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
+            <section className="hnue-glass-surface hnue-spotlight-card rounded-3xl border border-slate-200 bg-white/95 p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900/95">
               <div className="mb-3 flex items-center justify-between gap-2">
                 <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
                   <Flame className="h-4 w-4 text-orange-500" />
@@ -1609,7 +1621,7 @@ export const AdminMetricsPage: React.FC = () => {
 
           {/* Study Mode Distribution & Moderation / Support */}
           <div className="grid gap-6 md:grid-cols-2">
-            <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
+            <section className="hnue-glass-surface hnue-spotlight-card rounded-3xl border border-slate-200 bg-white/95 p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900/95">
               <h2 className="mb-3 flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
                 <Sparkles className="h-4 w-4 text-emerald-500" />
                 Phân bổ chế độ học &amp; Điểm trung bình
@@ -1667,7 +1679,7 @@ export const AdminMetricsPage: React.FC = () => {
               </div>
             </section>
 
-            <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
+            <section className="hnue-glass-surface hnue-spotlight-card rounded-3xl border border-slate-200 bg-white/95 p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900/95">
               <h2 className="mb-3 flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
                 <AlertTriangle className="h-4 w-4 text-rose-500" />
                 Kiểm duyệt &amp; Tiếp sức

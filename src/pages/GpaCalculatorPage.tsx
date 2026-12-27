@@ -373,7 +373,7 @@ export const GpaCalculatorPage: React.FC = () => {
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-slate-200/80 bg-white/95 p-5 shadow-xs sm:p-6 dark:border-white/10 dark:bg-slate-900/95">
+      <div className="hnue-glass-surface hnue-spotlight-card flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-slate-200/80 bg-white/95 p-5 shadow-xs sm:p-6 dark:border-white/10 dark:bg-slate-900/95">
         <div className="space-y-1.5">
           <div className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-[11px] font-bold text-indigo-700 dark:border-indigo-800/60 dark:bg-indigo-950/60 dark:text-indigo-300">
             <Calculator className="h-3.5 w-3.5" /> Công thức chuẩn ĐHSP Hà Nội (0.1 • 0.3 • 0.6)
@@ -397,7 +397,7 @@ export const GpaCalculatorPage: React.FC = () => {
       {/* 3-Column Calculator */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         {/* Column 1: Inputs & Goal Seek (5 cols) */}
-        <div className="space-y-4 rounded-3xl border border-slate-200/80 bg-white/95 p-5 shadow-xs lg:col-span-5 dark:border-white/10 dark:bg-slate-900/95">
+        <div className="hnue-glass-surface hnue-spotlight-card space-y-4 rounded-3xl border border-slate-200/80 bg-white/95 p-5 shadow-xs lg:col-span-5 dark:border-white/10 dark:bg-slate-900/95">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">
               1. Nhập điểm thành phần
@@ -576,7 +576,7 @@ export const GpaCalculatorPage: React.FC = () => {
           <button
             type="button"
             onClick={handleSaveToGpaTable}
-            className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-indigo-700 love:bg-pink-500 love:hover:bg-pink-600"
+            className="hnue-cta-gloss hnue-spring-btn inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-indigo-700 love:bg-pink-500 love:hover:bg-pink-600"
           >
             {savedToast ? (
               <>
@@ -591,7 +591,7 @@ export const GpaCalculatorPage: React.FC = () => {
         </div>
 
         {/* Column 2: Arc Gauge & Grade Conversion (4 cols) */}
-        <div className="flex flex-col justify-between space-y-4 rounded-3xl border border-slate-200/80 bg-white/95 p-5 shadow-xs lg:col-span-4 dark:border-white/10 dark:bg-slate-900/95">
+        <div className="hnue-glass-surface hnue-spotlight-card flex flex-col justify-between space-y-4 rounded-3xl border border-slate-200/80 bg-white/95 p-5 shadow-xs lg:col-span-4 dark:border-white/10 dark:bg-slate-900/95">
           <div className="text-center">
             <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">
               2. Kết quả &amp; Quy đổi hệ 4
@@ -687,7 +687,7 @@ export const GpaCalculatorPage: React.FC = () => {
         </div>
 
         {/* Column 3: Suggested Quizzes to Hit Grade A (3 cols) */}
-        <div className="flex flex-col space-y-3.5 rounded-3xl border border-slate-200/80 bg-white/95 p-5 shadow-xs lg:col-span-3 dark:border-white/10 dark:bg-slate-900/95">
+        <div className="hnue-glass-surface hnue-spotlight-card flex flex-col space-y-3.5 rounded-3xl border border-slate-200/80 bg-white/95 p-5 shadow-xs lg:col-span-3 dark:border-white/10 dark:bg-slate-900/95">
           <div>
             <div className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-600 uppercase dark:text-amber-400">
               <Flame className="h-3.5 w-3.5" /> Ôn thi ngay — Chạm điểm A
@@ -740,7 +740,7 @@ export const GpaCalculatorPage: React.FC = () => {
                   </div>
                   <Link
                     to={`/quiz/${q.id}`}
-                    className="inline-flex items-center justify-center gap-1 rounded-xl bg-indigo-600 px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-indigo-700"
+                    className="hnue-cta-gloss hnue-spring-btn inline-flex items-center justify-center gap-1 rounded-xl bg-indigo-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-indigo-700"
                   >
                     Làm đề ngay <ArrowRight className="h-3 w-3" />
                   </Link>
@@ -759,7 +759,7 @@ export const GpaCalculatorPage: React.FC = () => {
       </div>
 
       {/* Semester GPA Table */}
-      <div className="space-y-4 rounded-3xl border border-slate-200/80 bg-white/95 p-5 shadow-xs sm:p-6 dark:border-white/10 dark:bg-slate-900/95">
+      <div className="hnue-glass-surface hnue-spotlight-card space-y-4 rounded-3xl border border-slate-200/80 bg-white/95 p-5 shadow-xs sm:p-6 dark:border-white/10 dark:bg-slate-900/95">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <span className="flex h-9 w-9 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400">

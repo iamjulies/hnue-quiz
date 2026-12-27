@@ -264,7 +264,7 @@ export const DashboardMistakesTab: React.FC<DashboardMistakesTabProps> = ({
             return (
               <div
                 key={question.id}
-                className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"
+                className="hnue-glass-surface hnue-spotlight-card rounded-2xl border border-slate-200 bg-white/95 p-5 dark:border-slate-800 dark:bg-slate-900/95"
               >
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
                   <div className="flex flex-wrap items-center gap-2">

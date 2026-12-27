@@ -325,7 +325,7 @@ export const PublicProfilePage: React.FC = () => {
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
       {/* Public Profile Header */}
-      <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs sm:p-8 dark:border-slate-800 dark:bg-slate-900">
+      <div className="hnue-glass-surface hnue-spotlight-card rounded-3xl border border-slate-200 bg-white/95 p-6 shadow-xs sm:p-8 dark:border-slate-800 dark:bg-slate-900/95">
         <div className="flex flex-col justify-between gap-5 md:flex-row md:items-center">
           <div className="flex items-start gap-4">
             {(() => {
@@ -522,10 +522,10 @@ export const PublicProfilePage: React.FC = () => {
         <button
           type="button"
           onClick={() => setTab('quizzes')}
-          className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
+          className={`hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold ${
             tab === 'quizzes'
-              ? 'bg-indigo-600 text-white'
-              : 'border border-slate-200 bg-white text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'
+              ? 'hnue-tab-active bg-indigo-600 text-white'
+              : 'hnue-glass-surface border border-white/75 bg-white/80 text-slate-600 hover:bg-white dark:border-white/12 dark:bg-slate-900/80 dark:text-slate-300 dark:hover:bg-slate-800'
           }`}
         >
           <BookOpen className="h-3.5 w-3.5" /> Bộ đề công khai ({quizzes.length})
@@ -533,10 +533,10 @@ export const PublicProfilePage: React.FC = () => {
         <button
           type="button"
           onClick={() => setTab('notes')}
-          className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
+          className={`hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold ${
             tab === 'notes'
-              ? 'bg-indigo-600 text-white'
-              : 'border border-slate-200 bg-white text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'
+              ? 'hnue-tab-active bg-indigo-600 text-white'
+              : 'hnue-glass-surface border border-white/75 bg-white/80 text-slate-600 hover:bg-white dark:border-white/12 dark:bg-slate-900/80 dark:text-slate-300 dark:hover:bg-slate-800'
           }`}
         >
           <Sparkles className="h-3.5 w-3.5" /> Tóm tắt lý thuyết ({notes.length})
@@ -545,10 +545,10 @@ export const PublicProfilePage: React.FC = () => {
           <button
             type="button"
             onClick={() => setTab('stats')}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
+            className={`hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold ${
               tab === 'stats'
-                ? 'bg-indigo-600 text-white'
-                : 'border border-slate-200 bg-white text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'
+                ? 'hnue-tab-active bg-indigo-600 text-white'
+                : 'hnue-glass-surface border border-white/75 bg-white/80 text-slate-600 hover:bg-white dark:border-white/12 dark:bg-slate-900/80 dark:text-slate-300 dark:hover:bg-slate-800'
             }`}
           >
             {isMutualFriend ? (
@@ -610,7 +610,7 @@ export const PublicProfilePage: React.FC = () => {
           </div>
         ) : friendStats ? (
           <div className="space-y-6">
-            <div className="rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900">
+            <div className="hnue-glass-surface hnue-spotlight-card rounded-3xl border border-slate-200 bg-white/95 p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900/95">
               <StudyOverviewCards stats={friendStats.overview} />
             </div>
             <StudyTrendAndCourses
@@ -640,12 +640,13 @@ export const PublicProfilePage: React.FC = () => {
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              {quizzes.map((quiz) => {
+              {quizzes.map((quiz, qIdx) => {
                 const isFeatured = Boolean(quiz.is_author_featured && !quiz.is_archived);
                 return (
                 <div
                   key={quiz.id}
-                  className={`flex min-w-0 flex-col justify-between rounded-2xl border bg-white p-5 transition hover:shadow-md dark:bg-slate-900 ${
+                  style={{ '--stagger-i': qIdx } as React.CSSProperties}
+                  className={`hnue-glass-card hnue-spotlight-card hnue-stagger-in flex min-w-0 flex-col justify-between rounded-2xl border bg-white/95 p-5 dark:bg-slate-900/95 ${
                     isFeatured
                       ? 'border-orange-300/90 ring-1 ring-orange-200/70 dark:border-orange-700/70 dark:ring-orange-900/40 love:border-pink-400 love:ring-pink-200/70'
                       : 'border-slate-200 dark:border-slate-800'
@@ -705,7 +706,7 @@ export const PublicProfilePage: React.FC = () => {
                   </div>
                   <Link
                     to={`/quiz/${quiz.id}`}
-                    className="inline-flex items-center gap-1 rounded-xl bg-indigo-600 px-3 py-1.5 font-semibold text-white hover:bg-indigo-700"
+                    className="hnue-cta-gloss hnue-spring-btn inline-flex items-center gap-1 rounded-xl bg-indigo-600 px-3 py-1.5 font-semibold text-white hover:bg-indigo-700"
                   >
                     <FlaskConical className="h-3.5 w-3.5" /> Vào thi
                   </Link>
@@ -722,10 +723,11 @@ export const PublicProfilePage: React.FC = () => {
         </div>
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
-          {notes.map((note) => (
+          {notes.map((note, noteIdx) => (
             <div
               key={note.id}
-              className="flex min-w-0 flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"
+              style={{ '--stagger-i': noteIdx } as React.CSSProperties}
+              className="hnue-glass-card hnue-spotlight-card hnue-stagger-in flex min-w-0 flex-col justify-between rounded-2xl border border-slate-200 bg-white/95 p-5 dark:border-slate-800 dark:bg-slate-900/95"
             >
               <div>
                 <span

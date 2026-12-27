@@ -67,7 +67,8 @@ export const StudyOverviewCards: React.FC<StudyOverviewCardsProps> = ({
             onAttemptsClick();
           }
         }}
-        className={`min-w-0 rounded-2xl bg-indigo-50/70 p-4 dark:bg-indigo-950/30 ${
+        style={{ '--stagger-i': 0 } as React.CSSProperties}
+        className={`hnue-glass-card hnue-spotlight-card hnue-stagger-in min-w-0 rounded-2xl border border-indigo-200/70 bg-indigo-50/70 p-4 dark:border-indigo-900/50 dark:bg-indigo-950/30 ${
           onAttemptsClick
             ? 'cursor-pointer transition hover:ring-2 hover:ring-indigo-400/60 dark:hover:ring-indigo-500/50'
             : ''
@@ -92,7 +93,10 @@ export const StudyOverviewCards: React.FC<StudyOverviewCardsProps> = ({
         </div>
       </div>
 
-      <div className="min-w-0 rounded-2xl bg-emerald-50/70 p-4 dark:bg-emerald-950/30">
+      <div
+        style={{ '--stagger-i': 1 } as React.CSSProperties}
+        className="hnue-glass-card hnue-spotlight-card hnue-stagger-in min-w-0 rounded-2xl border border-emerald-200/70 bg-emerald-50/70 p-4 dark:border-emerald-900/50 dark:bg-emerald-950/30"
+      >
         <div className="flex items-center gap-2 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
           <Award className="h-4 w-4 shrink-0" /> Điểm trung bình
         </div>
@@ -106,7 +110,10 @@ export const StudyOverviewCards: React.FC<StudyOverviewCardsProps> = ({
         </div>
       </div>
 
-      <div className="min-w-0 rounded-2xl bg-sky-50/70 p-4 dark:bg-sky-950/30">
+      <div
+        style={{ '--stagger-i': 2 } as React.CSSProperties}
+        className="hnue-glass-card hnue-spotlight-card hnue-stagger-in min-w-0 rounded-2xl border border-sky-200/70 bg-sky-50/70 p-4 dark:border-sky-900/50 dark:bg-sky-950/30"
+      >
         <div className="flex items-center gap-2 text-xs font-semibold text-sky-600 dark:text-sky-400">
           <Target className="h-4 w-4 shrink-0" /> Tỷ lệ trả lời đúng
         </div>
@@ -193,7 +200,7 @@ export const StudyTrendAndCourses: React.FC<StudyTrendAndCoursesProps> = ({
   return (
     <div className="grid items-start gap-6 lg:grid-cols-12">
       {/* Score Trend SVG Chart */}
-      <div className="min-w-0 rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 lg:col-span-7 dark:border-slate-800 dark:bg-slate-900 love:border-pink-200 love:bg-[#fffbfc]">
+      <div className="hnue-glass-surface hnue-spotlight-card min-w-0 rounded-3xl border border-slate-200 bg-white/95 p-5 sm:p-6 lg:col-span-7 dark:border-slate-800 dark:bg-slate-900/95 love:border-pink-200 love:bg-[#fffbfc]">
         <div className="mb-4 flex min-h-[44px] items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
             <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
@@ -353,7 +360,7 @@ export const StudyTrendAndCourses: React.FC<StudyTrendAndCoursesProps> = ({
       </div>
 
       {/* Per-Course Breakdown */}
-      <div className="min-w-0 rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 lg:col-span-5 dark:border-slate-800 dark:bg-slate-900 love:border-pink-200 love:bg-[#fffbfc]">
+      <div className="hnue-glass-surface hnue-spotlight-card min-w-0 rounded-3xl border border-slate-200 bg-white/95 p-5 sm:p-6 lg:col-span-5 dark:border-slate-800 dark:bg-slate-900/95 love:border-pink-200 love:bg-[#fffbfc]">
         <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
           <div>
             <h2 className="mb-1 flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">

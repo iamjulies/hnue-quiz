@@ -297,7 +297,10 @@ export const AdminOrdersPage: React.FC = () => {
 
       {/* KPI Cards */}
       <div className="grid gap-4 sm:grid-cols-3">
-        <div className="rounded-2xl border border-emerald-200/80 bg-gradient-to-br from-emerald-50/90 to-white p-5 shadow-xs dark:border-emerald-900/50 dark:from-emerald-950/30 dark:to-slate-900">
+        <div
+          style={{ '--stagger-i': 0 } as React.CSSProperties}
+          className="hnue-glass-card hnue-spotlight-card hnue-stagger-in rounded-2xl border border-emerald-200/80 bg-gradient-to-br from-emerald-50/90 to-white p-5 shadow-xs dark:border-emerald-900/50 dark:from-emerald-950/30 dark:to-slate-900"
+        >
           <div className="flex items-center justify-between text-xs font-bold text-emerald-700 dark:text-emerald-300">
             <span>Tổng doanh thu (Đã thanh toán)</span>
             <BadgeDollarSign className="h-4 w-4" />
@@ -310,7 +313,10 @@ export const AdminOrdersPage: React.FC = () => {
           </p>
         </div>
 
-        <div className="rounded-2xl border border-amber-200/80 bg-gradient-to-br from-amber-50/90 to-white p-5 shadow-xs dark:border-amber-900/50 dark:from-amber-950/30 dark:to-slate-900">
+        <div
+          style={{ '--stagger-i': 1 } as React.CSSProperties}
+          className="hnue-glass-card hnue-spotlight-card hnue-stagger-in rounded-2xl border border-amber-200/80 bg-gradient-to-br from-amber-50/90 to-white p-5 shadow-xs dark:border-amber-900/50 dark:from-amber-950/30 dark:to-slate-900"
+        >
           <div className="flex items-center justify-between text-xs font-bold text-amber-700 dark:text-amber-300">
             <span>Đơn chờ đối soát</span>
             <Clock className="h-4 w-4" />
@@ -325,7 +331,10 @@ export const AdminOrdersPage: React.FC = () => {
           </p>
         </div>
 
-        <div className="rounded-2xl border border-indigo-200/80 bg-gradient-to-br from-indigo-50/90 to-white p-5 shadow-xs dark:border-indigo-900/50 dark:from-indigo-950/30 dark:to-slate-900">
+        <div
+          style={{ '--stagger-i': 2 } as React.CSSProperties}
+          className="hnue-glass-card hnue-spotlight-card hnue-stagger-in rounded-2xl border border-indigo-200/80 bg-gradient-to-br from-indigo-50/90 to-white p-5 shadow-xs dark:border-indigo-900/50 dark:from-indigo-950/30 dark:to-slate-900"
+        >
           <div className="flex items-center justify-between text-xs font-bold text-indigo-700 dark:text-indigo-300">
             <span>Tổng lượt mở khóa</span>
             <LockOpen className="h-4 w-4" />
@@ -367,7 +376,7 @@ export const AdminOrdersPage: React.FC = () => {
       {/* Manual Gift / Unlock Form */}
       <form
         onSubmit={handleGrantSubmit}
-        className="rounded-3xl border border-indigo-200/80 bg-indigo-50/40 p-5 dark:border-indigo-900/50 dark:bg-indigo-950/20"
+        className="hnue-glass-surface hnue-spotlight-card rounded-3xl border border-indigo-200/80 bg-indigo-50/40 p-5 dark:border-indigo-900/50 dark:bg-indigo-950/20"
       >
         <div className="mb-3 flex items-center gap-2 text-sm font-extrabold text-slate-900 dark:text-white">
           <Gift className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
@@ -394,7 +403,7 @@ export const AdminOrdersPage: React.FC = () => {
           <button
             type="submit"
             disabled={giftBusy || !giftEmail.trim() || !giftCollectionId}
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-indigo-700 disabled:opacity-60"
+            className="hnue-cta-gloss hnue-spring-btn inline-flex items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-60"
           >
             {giftBusy ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -407,7 +416,7 @@ export const AdminOrdersPage: React.FC = () => {
       </form>
 
       {/* Filter & Search Bar */}
-      <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:bg-slate-900">
+      <div className="hnue-glass-surface flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white/95 p-4 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:bg-slate-900/95">
         <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1 text-xs font-bold dark:border-slate-800 dark:bg-slate-950">
           {(
             [
@@ -421,9 +430,9 @@ export const AdminOrdersPage: React.FC = () => {
               key={item.id}
               type="button"
               onClick={() => setTab(item.id)}
-              className={`rounded-lg px-3 py-1.5 transition ${
+              className={`hnue-spring-btn rounded-lg px-3 py-1.5 ${
                 tab === item.id
-                  ? 'bg-indigo-600 text-white shadow-2xs'
+                  ? 'hnue-tab-active bg-indigo-600 text-white'
                   : 'text-slate-600 hover:bg-slate-200/60 dark:text-slate-300 dark:hover:bg-slate-800'
               }`}
             >
@@ -454,7 +463,7 @@ export const AdminOrdersPage: React.FC = () => {
       </div>
 
       {/* Orders List */}
-      <div className="rounded-3xl border border-slate-200 bg-white p-4 shadow-xs sm:p-6 dark:border-slate-800 dark:bg-slate-900">
+      <div className="hnue-glass-surface hnue-spotlight-card rounded-3xl border border-slate-200 bg-white/95 p-4 shadow-xs sm:p-6 dark:border-slate-800 dark:bg-slate-900/95">
         {loading ? (
           <div className="flex items-center justify-center gap-2 py-12 text-xs text-slate-400">
             <Loader2 className="h-5 w-5 animate-spin" /> Đang tải danh sách đơn hàng...
@@ -474,7 +483,7 @@ export const AdminOrdersPage: React.FC = () => {
               return (
                 <div
                   key={order.id}
-                  className={`flex flex-col justify-between gap-4 rounded-2xl border p-4 transition lg:flex-row lg:items-center ${
+                  className={`hnue-glass-card hnue-spotlight-card flex flex-col justify-between gap-4 rounded-2xl border p-4 lg:flex-row lg:items-center ${
                     isPending && order.buyer_confirmed_at
                       ? 'border-amber-300 bg-amber-50/45 dark:border-amber-800/70 dark:bg-amber-950/20'
                       : 'border-slate-200/80 bg-slate-50/50 dark:border-slate-800 dark:bg-slate-950/40'

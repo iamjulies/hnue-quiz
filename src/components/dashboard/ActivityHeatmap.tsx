@@ -154,7 +154,7 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({ data }) => {
     <div
       ref={cardRef}
       onMouseLeave={() => setHovered(null)}
-      className="relative rounded-3xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900 love:border-pink-200 love:bg-[#fffbfc]"
+      className="hnue-glass-surface hnue-spotlight-card relative rounded-3xl border border-slate-200 bg-white/95 p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900/95 love:border-pink-200 love:bg-[#fffbfc]"
     >
       {/* Floating Custom Tooltip */}
       {hovered && (
@@ -329,7 +329,7 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({ data }) => {
           <div className="overflow-x-auto pb-1">
             <div
               style={{ minWidth: `${minGridWidth}px` }}
-              className="flex w-full items-start gap-2"
+              className="flex w-full items-start gap-2 px-1.5 py-1.5"
             >
               {/* Left weekday labels */}
               <div
@@ -395,7 +395,7 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({ data }) => {
                               cell.isFuture ? 'opacity-45' : ''
                             } ${
                               isHovered
-                                ? 'relative z-10 scale-115 ring-2 ring-indigo-500 ring-offset-1 dark:ring-emerald-400 dark:ring-offset-slate-900 love:ring-pink-500'
+                                ? 'relative z-10 scale-110 ring-2 ring-inset ring-indigo-500 dark:ring-emerald-400 love:ring-pink-500'
                                 : ''
                             }`}
                           />

@@ -273,7 +273,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ initialMode = 'login' }) => 
 
   return (
     <div className="mx-auto flex min-h-[calc(100vh-140px)] max-w-md items-center px-4 py-10">
-      <div className="w-full rounded-3xl border border-slate-200 bg-white p-7 shadow-xl shadow-slate-200/40 dark:border-slate-800 dark:bg-slate-900 dark:shadow-none">
+      <div className="hnue-glass-surface hnue-spotlight-card w-full rounded-3xl border border-slate-200 bg-white/95 p-7 shadow-xl shadow-slate-200/40 dark:border-slate-800 dark:bg-slate-900/95 dark:shadow-none">
         <div className="mb-6 text-center">
           <div className="mx-auto mb-3 h-12 w-12 overflow-hidden rounded-2xl shadow-lg shadow-indigo-500/20 ring-1 ring-slate-200/70 dark:ring-slate-800">
             <img
@@ -560,7 +560,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ initialMode = 'login' }) => 
           <button
             type="submit"
             disabled={isBusy}
-            className="w-full rounded-xl bg-indigo-600 py-2.5 text-sm font-bold text-white shadow-md shadow-indigo-500/20 transition hover:bg-indigo-700 disabled:opacity-60"
+            className="hnue-cta-gloss hnue-spring-btn w-full rounded-xl bg-indigo-600 py-2.5 text-sm font-bold text-white shadow-md shadow-indigo-500/20 hover:bg-indigo-700 disabled:opacity-60"
           >
             {loading
               ? 'Đang xử lý...'
