@@ -1,23 +1,20 @@
 import React, { useState } from 'react';
 import { RotateCcw, Sparkles } from 'lucide-react';
+import type { DailyTrapCard, DailyTrapColorTone } from '../../lib/dailyContent';
 import { playFlip } from '../../lib/sfx';
 import { MathChemRenderer } from '../MathChemRenderer';
 
-interface TrapCardItem {
-  id: string;
-  subject: string;
-  badgeCls: string;
-  question: string;
-  trapBreakdown: string;
-  fiveSecTip: string;
-}
+const COLOR_TONE_BADGE_MAP: Record<DailyTrapColorTone, string> = {
+  rose: 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-800/70 dark:bg-rose-950/50 dark:text-rose-300',
+  indigo: 'border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-800/70 dark:bg-indigo-950/50 dark:text-indigo-300',
+  emerald: 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/50 dark:text-emerald-300',
+};
 
-const TRAP_CARDS: TrapCardItem[] = [
+const DEFAULT_TRAP_CARDS: DailyTrapCard[] = [
   {
     id: 'trap-philosophy',
     subject: 'Triết học Mác – Lênin',
-    badgeCls:
-      'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-800/70 dark:bg-rose-950/50 dark:text-rose-300',
+    colorTone: 'rose',
     question:
       'Theo chủ nghĩa duy vật biện chứng, trạng thái "đứng im" của sự vật có phải là ngừng vận động hoàn toàn không?',
     trapBreakdown:
@@ -27,8 +24,7 @@ const TRAP_CARDS: TrapCardItem[] = [
   {
     id: 'trap-psychology',
     subject: 'Tâm lí học giáo dục',
-    badgeCls:
-      'border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-800/70 dark:bg-indigo-950/50 dark:text-indigo-300',
+    colorTone: 'indigo',
     question:
       'Yếu tố nào giữ vai trò **quyết định trực tiếp** đến sự hình thành và phát triển nhân cách học sinh?',
     trapBreakdown:
@@ -38,8 +34,7 @@ const TRAP_CARDS: TrapCardItem[] = [
   {
     id: 'trap-chemistry',
     subject: 'Hóa học • Dung dịch',
-    badgeCls:
-      'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/50 dark:text-emerald-300',
+    colorTone: 'emerald',
     question:
       'Nước nguyên chất có luôn có $\\mathrm{pH} = 7$ ở mọi nhiệt độ hay không?',
     trapBreakdown:
@@ -48,11 +43,19 @@ const TRAP_CARDS: TrapCardItem[] = [
   },
 ];
 
-export const ExamTrapFlashcardsSection: React.FC = () => {
+interface ExamTrapFlashcardsSectionProps {
+  dailyTrapCards?: DailyTrapCard[] | null;
+}
+
+export const ExamTrapFlashcardsSection: React.FC<ExamTrapFlashcardsSectionProps> = ({
+  dailyTrapCards,
+}) => {
   const [flippedMap, setFlippedMap] = useState<Record<string, boolean>>({});
   const [seenMap, setSeenMap] = useState<Record<string, boolean>>({});
 
-  const flippedCount = Object.values(seenMap).filter(Boolean).length;
+  const cards =
+    dailyTrapCards && dailyTrapCards.length > 0 ? dailyTrapCards : DEFAULT_TRAP_CARDS;
+  const flippedCount = cards.filter((c) => Boolean(seenMap[c.id])).length;
 
   const handleToggleFlip = (id: string) => {
     playFlip();
@@ -73,13 +76,15 @@ export const ExamTrapFlashcardsSection: React.FC = () => {
           </p>
         </div>
         <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-700 dark:border-indigo-800/70 dark:bg-indigo-950/50 dark:text-indigo-300 love:border-pink-200 love:bg-pink-50 love:text-pink-700">
-          Đã lật {flippedCount} / {TRAP_CARDS.length} bẫy mùa thi
+          Đã lật {flippedCount} / {cards.length} bẫy mùa thi
         </span>
       </div>
 
       <div className="grid gap-4 md:grid-cols-3">
-        {TRAP_CARDS.map((card) => {
+        {cards.map((card) => {
           const isFlipped = Boolean(flippedMap[card.id]);
+          const badgeCls =
+            COLOR_TONE_BADGE_MAP[card.colorTone] ?? COLOR_TONE_BADGE_MAP.indigo;
           return (
             <div key={card.id} className="flashcard-perspective hnue-flashcard-lift h-[248px]">
               <div
@@ -101,7 +106,7 @@ export const ExamTrapFlashcardsSection: React.FC = () => {
                 <div className="flashcard-face absolute inset-0 flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition hover:border-indigo-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900 dark:hover:border-indigo-700 love:border-pink-200 love:bg-[#fffbfc]">
                   <div>
                     <span
-                      className={`inline-flex rounded-lg border px-2.5 py-0.5 text-[11px] font-bold ${card.badgeCls}`}
+                      className={`inline-flex rounded-lg border px-2.5 py-0.5 text-[11px] font-bold ${badgeCls}`}
                     >
                       {card.subject}
                     </span>

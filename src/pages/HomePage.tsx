@@ -65,6 +65,11 @@ import {
   type CourseMaterialCountsMap,
 } from '../lib/courses';
 import { GUEST_SYNCED_EVENT } from '../lib/guestStorage';
+import {
+  fetchDailyContent,
+  getCachedDailyContent,
+  type DailyContentPayload,
+} from '../lib/dailyContent';
 import { fetchUserQuizDraftSummaries, type QuizDraftSummary } from '../lib/quizDrafts';
 import { aggregateRatingsByQuiz } from '../lib/ratings';
 import { getQuestionMaxWeight } from '../lib/scoring';
@@ -198,7 +203,22 @@ export const HomePage: React.FC = () => {
       )?.data ?? {},
   );
   const [unlockCollectionTarget, setUnlockCollectionTarget] = useState<QuizCollection | null>(null);
+  const [dailyContent, setDailyContent] = useState<DailyContentPayload | null>(() =>
+    getCachedDailyContent(),
+  );
   const navigate = useNavigate();
+
+  useEffect(() => {
+    let active = true;
+    void fetchDailyContent().then((payload) => {
+      if (active && payload) {
+        setDailyContent(payload);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -521,6 +541,9 @@ export const HomePage: React.FC = () => {
           };
   const GreetingIcon = greetingMeta.Icon;
   const welcomeName = profile?.full_name?.trim() || user?.email?.split('@')[0] || 'bạn';
+  const dailyQuote = dailyContent?.daily_quote?.trim() || null;
+  const dailyQuestions = dailyContent?.mini_questions ?? null;
+  const dailyTrapCards = dailyContent?.trap_cards ?? null;
 
   const paidCollectionInfoByQuiz = useMemo(
     () =>
@@ -859,7 +882,7 @@ export const HomePage: React.FC = () => {
                   ôn thi trắc nghiệm <del className="opacity-55">căng thẳng</del> nhẹ nhàng hơn xíu 💗
                 </p>
                 <p className="love-diary-note text-xs text-pink-600/90 sm:text-[13px]">
-                  pink moon • hanging upside down on a swing, still memorizing flashcards
+                  {dailyQuote || 'pink moon • hanging upside down on a swing, still memorizing flashcards'}
                 </p>
                 <h1 className="font-editorial text-2xl leading-tight font-bold tracking-tight text-[#3b1d2e] sm:text-3xl lg:text-4xl">
                   Chúc {welcomeName} ôn tập thật chill hôm nay!{' '}
@@ -869,7 +892,7 @@ export const HomePage: React.FC = () => {
             ) : isSourTheme ? (
               <div className="space-y-2">
                 <p className="sour-diary-note text-xs text-violet-800/90 sm:text-[13px]">
-                  {sourDiaryQuote}
+                  {dailyQuote || sourDiaryQuote}
                 </p>
                 <h1 className="font-editorial text-2xl leading-tight font-bold tracking-tight text-[#2e1065] sm:text-3xl lg:text-4xl">
                   Chúc {welcomeName} ôn tập thật tập trung hôm nay!{' '}
@@ -879,7 +902,7 @@ export const HomePage: React.FC = () => {
             ) : isGutsTheme ? (
               <div className="space-y-2">
                 <p className="guts-diary-note text-xs text-rose-200/90 sm:text-[13px]">
-                  {gutsDiaryQuote}
+                  {dailyQuote || gutsDiaryQuote}
                 </p>
                 <h1 className="font-editorial text-2xl leading-tight font-bold tracking-tight sm:text-3xl lg:text-4xl">
                   Chúc {welcomeName} bứt phá hết mình hôm nay!{' '}
@@ -889,7 +912,7 @@ export const HomePage: React.FC = () => {
             ) : isZTheme ? (
               <div className="space-y-2">
                 <p className="font-serif text-xs italic text-[#9d4e63] sm:text-[13px]">
-                  {zDiaryQuote}
+                  {dailyQuote || zDiaryQuote}
                 </p>
                 <h1 className="font-editorial text-2xl leading-tight font-bold tracking-tight text-[#2b1d22] sm:text-3xl lg:text-4xl">
                   Chúc {welcomeName} giữ nhịp ôn tập thật êm hôm nay!{' '}
@@ -899,7 +922,7 @@ export const HomePage: React.FC = () => {
             ) : isCtrlTheme ? (
               <div className="space-y-2">
                 <p className="font-mono text-xs text-[#15803d] sm:text-[13px]">
-                  {ctrlDiaryQuote}
+                  {dailyQuote || ctrlDiaryQuote}
                 </p>
                 <h1 className="font-editorial text-2xl leading-tight font-bold tracking-tight text-[#1c2419] sm:text-3xl lg:text-4xl">
                   Làm chủ kỳ thi cùng {welcomeName} hôm nay!{' '}
@@ -909,7 +932,7 @@ export const HomePage: React.FC = () => {
             ) : isSosTheme ? (
               <div className="space-y-2">
                 <p className="font-mono text-xs text-sky-300/90 sm:text-[13px]">
-                  {sosDiaryQuote}
+                  {dailyQuote || sosDiaryQuote}
                 </p>
                 <h1 className="font-editorial text-2xl leading-tight font-bold tracking-tight sm:text-3xl lg:text-4xl">
                   Chúc {welcomeName} vượt mọi con sóng đề thi!{' '}
@@ -919,7 +942,7 @@ export const HomePage: React.FC = () => {
             ) : isPetalTheme ? (
               <div className="space-y-2">
                 <p className="font-serif text-xs italic text-pink-200/90 sm:text-[13px]">
-                  a petal in the pavement • kiên trì giữa áp lực, bông hoa sẽ nở
+                  {dailyQuote || 'a petal in the pavement • kiên trì giữa áp lực, bông hoa sẽ nở'}
                 </p>
                 <h1 className="font-editorial text-2xl leading-tight font-bold tracking-tight sm:text-3xl lg:text-4xl">
                   Chúc {welcomeName} bứt phá rực rỡ hôm nay!{' '}
@@ -929,7 +952,7 @@ export const HomePage: React.FC = () => {
             ) : isChristmasTheme ? (
               <div className="space-y-2">
                 <p className="font-serif text-xs italic text-amber-200/90 sm:text-[13px]">
-                  {christmasDiaryQuote}
+                  {dailyQuote || christmasDiaryQuote}
                 </p>
                 <h1 className="font-editorial text-2xl leading-tight font-bold tracking-tight sm:text-3xl lg:text-4xl">
                   Chúc {welcomeName} mùa thi thật ấm áp &amp; rực rỡ!{' '}
@@ -937,15 +960,29 @@ export const HomePage: React.FC = () => {
                 </h1>
               </div>
             ) : user ? (
-              <h1 className="font-editorial text-2xl leading-tight font-bold tracking-tight sm:text-3xl lg:text-4xl">
-                Chúc bạn ôn tập hiệu quả hôm nay!{' '}
-                <span className="text-emerald-200">Chọn học phần hoặc đề mới nhất</span>
-              </h1>
+              <div className="space-y-2">
+                {dailyQuote && (
+                  <p className="text-xs font-medium text-emerald-100/95 sm:text-[13px]">
+                    {dailyQuote}
+                  </p>
+                )}
+                <h1 className="font-editorial text-2xl leading-tight font-bold tracking-tight sm:text-3xl lg:text-4xl">
+                  Chúc bạn ôn tập hiệu quả hôm nay!{' '}
+                  <span className="text-emerald-200">Chọn học phần hoặc đề mới nhất</span>
+                </h1>
+              </div>
             ) : (
-              <h1 className="font-editorial text-2xl leading-tight font-bold tracking-tight sm:text-4xl lg:text-5xl">
-                Ôn Thi Trắc Nghiệm ĐHSP Hà Nội{' '}
-                <span className="text-emerald-200">Miễn Phí &amp; Không Giới Hạn</span>
-              </h1>
+              <div className="space-y-2">
+                {dailyQuote && (
+                  <p className="text-xs font-medium text-emerald-100/95 sm:text-[13px]">
+                    {dailyQuote}
+                  </p>
+                )}
+                <h1 className="font-editorial text-2xl leading-tight font-bold tracking-tight sm:text-4xl lg:text-5xl">
+                  Ôn Thi Trắc Nghiệm ĐHSP Hà Nội{' '}
+                  <span className="text-emerald-200">Miễn Phí &amp; Không Giới Hạn</span>
+                </h1>
+              </div>
             )}
 
             <p
@@ -1096,6 +1133,7 @@ export const HomePage: React.FC = () => {
             isSosTheme={isSosTheme}
             isPetalTheme={isPetalTheme}
             isChristmasTheme={isChristmasTheme}
+            dailyQuestions={dailyQuestions}
           />
           {isGutsTheme && (
             <img
@@ -1471,7 +1509,7 @@ export const HomePage: React.FC = () => {
       })()}
 
       {/* 3D Flip Trap Cards & Community Reviews */}
-      <ExamTrapFlashcardsSection />
+      <ExamTrapFlashcardsSection dailyTrapCards={dailyTrapCards} />
       <CommunityReviewsStrip onOpenReviewsModal={() => setAppReviewsOpen(true)} />
 
       {/* HNUE Chemistry Courses Grid */}

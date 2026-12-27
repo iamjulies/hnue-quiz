@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ArrowRight, CheckCircle2, Sparkles, XCircle } from 'lucide-react';
+import type { DailyMiniQuestion } from '../../lib/dailyContent';
 import { playCorrect, playTap, playWrong } from '../../lib/sfx';
 import { MathChemRenderer } from '../MathChemRenderer';
 import {
@@ -8,16 +9,7 @@ import {
 } from '../GirlInLoveDecor';
 import { GutsPaperclip } from '../GutsDecor';
 
-interface MiniQuestion {
-  id: string;
-  subject: string;
-  prompt: string;
-  options: string[];
-  correctIndex: number;
-  trapHint: string;
-}
-
-const MINI_QUESTIONS: MiniQuestion[] = [
+const DEFAULT_MINI_QUESTIONS: DailyMiniQuestion[] = [
   {
     id: 'chem-redox',
     subject: 'Hóa học • Cân bằng oxi hóa - khử',
@@ -61,6 +53,7 @@ interface HeroMiniQuizCardProps {
   isSosTheme: boolean;
   isPetalTheme: boolean;
   isChristmasTheme: boolean;
+  dailyQuestions?: DailyMiniQuestion[] | null;
 }
 
 export const HeroMiniQuizCard: React.FC<HeroMiniQuizCardProps> = ({
@@ -69,19 +62,29 @@ export const HeroMiniQuizCard: React.FC<HeroMiniQuizCardProps> = ({
   isSosTheme,
   isPetalTheme,
   isChristmasTheme,
+  dailyQuestions,
 }) => {
+  const questions =
+    dailyQuestions && dailyQuestions.length > 0 ? dailyQuestions : DEFAULT_MINI_QUESTIONS;
+  const questionSetKey = questions.map((q) => q.id).join('|');
   const [activeIdx, setActiveIdx] = useState(0);
   const [selectedByIdx, setSelectedByIdx] = useState<Record<number, number>>({});
 
-  const currentQ = MINI_QUESTIONS[activeIdx];
-  const selected = selectedByIdx[activeIdx];
+  useEffect(() => {
+    setActiveIdx(0);
+    setSelectedByIdx({});
+  }, [questionSetKey]);
+
+  const safeIdx = activeIdx < questions.length ? activeIdx : 0;
+  const currentQ = questions[safeIdx];
+  const selected = selectedByIdx[safeIdx];
   const isAnswered = selected !== undefined;
   const isCorrect = isAnswered && selected === currentQ.correctIndex;
   const isDarkCard = isGutsTheme || isSosTheme || isChristmasTheme;
 
   const handleSelectOption = (optIdx: number) => {
     if (isAnswered) return;
-    setSelectedByIdx((prev) => ({ ...prev, [activeIdx]: optIdx }));
+    setSelectedByIdx((prev) => ({ ...prev, [safeIdx]: optIdx }));
     if (optIdx === currentQ.correctIndex) playCorrect();
     else playWrong();
   };
@@ -177,11 +180,11 @@ export const HeroMiniQuizCard: React.FC<HeroMiniQuizCardProps> = ({
           </div>
 
           <div className="flex items-center gap-1">
-            {MINI_QUESTIONS.map((q, idx) => {
+            {questions.map((q, idx) => {
               const qSel = selectedByIdx[idx];
               const qDone = qSel !== undefined;
               const qOk = qDone && qSel === q.correctIndex;
-              const isActive = idx === activeIdx;
+              const isActive = idx === safeIdx;
               return (
                 <button
                   key={q.id}
@@ -271,7 +274,9 @@ export const HeroMiniQuizCard: React.FC<HeroMiniQuizCardProps> = ({
               >
                 <span className="flex min-w-0 items-center gap-2">
                   <span className="font-extrabold opacity-75">{letter}.</span>
-                  <span className="truncate">{opt}</span>
+                  <span className="min-w-0 leading-snug">
+                    <MathChemRenderer content={opt} inline />
+                  </span>
                 </span>
                 {isAnswered && correctOpt && (
                   <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
@@ -304,7 +309,7 @@ export const HeroMiniQuizCard: React.FC<HeroMiniQuizCardProps> = ({
             <div className="mt-2 flex justify-end">
               <button
                 type="button"
-                onClick={() => handleSwitchQuestion((activeIdx + 1) % MINI_QUESTIONS.length)}
+                onClick={() => handleSwitchQuestion((safeIdx + 1) % questions.length)}
                 className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
                   isDarkCard
                     ? 'bg-white/15 text-white hover:bg-white/25'

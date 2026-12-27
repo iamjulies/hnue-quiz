@@ -633,6 +633,213 @@ async function putR2Json(env, key, data) {
   });
 }
 
+function getTodayVietnamDateStr() {
+  const vnNow = new Date(Date.now() + 7 * 60 * 60 * 1000);
+  return vnNow.toISOString().slice(0, 10);
+}
+
+function stripJsonFence(text) {
+  const trimmed = String(text || '').trim();
+  const match = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  return match ? match[1].trim() : trimmed;
+}
+
+function validateDailyContentPayload(raw, todayVN) {
+  if (!raw || typeof raw !== 'object') {
+    throw new Error('Daily content is not an object');
+  }
+
+  const dailyQuote = typeof raw.daily_quote === 'string' ? raw.daily_quote.trim() : '';
+  if (!dailyQuote || dailyQuote.length > 85) {
+    throw new Error(`Invalid daily_quote length: ${dailyQuote.length}`);
+  }
+
+  if (!Array.isArray(raw.mini_questions) || raw.mini_questions.length !== 3) {
+    throw new Error('mini_questions must have exactly 3 items');
+  }
+  const miniQuestions = raw.mini_questions.map((item, idx) => {
+    if (!item || typeof item !== 'object') {
+      throw new Error(`mini_questions[${idx}] is not an object`);
+    }
+    const subject = typeof item.subject === 'string' ? item.subject.trim() : '';
+    const prompt = typeof item.prompt === 'string' ? item.prompt.trim() : '';
+    const trapHint = typeof item.trapHint === 'string' ? item.trapHint.trim() : '';
+    const options = Array.isArray(item.options)
+      ? item.options.map((o) => (typeof o === 'string' ? o.trim() : ''))
+      : [];
+    const correctIndex = Number(item.correctIndex);
+
+    if (!subject || !prompt || !trapHint) {
+      throw new Error(`mini_questions[${idx}] missing subject/prompt/trapHint`);
+    }
+    if (options.length !== 4 || options.some((o) => !o)) {
+      throw new Error(`mini_questions[${idx}] must have 4 non-empty options`);
+    }
+    if (!Number.isInteger(correctIndex) || correctIndex < 0 || correctIndex > 3) {
+      throw new Error(`mini_questions[${idx}] invalid correctIndex: ${item.correctIndex}`);
+    }
+    const rawId = typeof item.id === 'string' ? item.id.trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 28) : '';
+    const id = rawId ? `${todayVN}-${rawId}-${idx + 1}` : `daily-q-${todayVN}-${idx + 1}`;
+    return {
+      id,
+      subject,
+      prompt,
+      options,
+      correctIndex,
+      trapHint,
+    };
+  });
+
+  if (!Array.isArray(raw.trap_cards) || raw.trap_cards.length !== 3) {
+    throw new Error('trap_cards must have exactly 3 items');
+  }
+  const defaultTones = ['rose', 'indigo', 'emerald'];
+  const allowedTones = new Set(defaultTones);
+  const trapCards = raw.trap_cards.map((item, idx) => {
+    if (!item || typeof item !== 'object') {
+      throw new Error(`trap_cards[${idx}] is not an object`);
+    }
+    const subject = typeof item.subject === 'string' ? item.subject.trim() : '';
+    const question = typeof item.question === 'string' ? item.question.trim() : '';
+    const trapBreakdown = typeof item.trapBreakdown === 'string' ? item.trapBreakdown.trim() : '';
+    const fiveSecTip = typeof item.fiveSecTip === 'string' ? item.fiveSecTip.trim() : '';
+    const rawTone = typeof item.colorTone === 'string' ? item.colorTone.trim().toLowerCase() : '';
+    const colorTone = allowedTones.has(rawTone) ? rawTone : defaultTones[idx];
+
+    if (!subject || !question || !trapBreakdown || !fiveSecTip) {
+      throw new Error(`trap_cards[${idx}] missing required fields`);
+    }
+    const rawId = typeof item.id === 'string' ? item.id.trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 28) : '';
+    const id = rawId ? `${todayVN}-${rawId}-${idx + 1}` : `daily-trap-${todayVN}-${idx + 1}`;
+    return {
+      id,
+      subject,
+      colorTone,
+      question,
+      trapBreakdown,
+      fiveSecTip,
+    };
+  });
+
+  return {
+    date: todayVN,
+    generatedAt: new Date().toISOString(),
+    daily_quote: dailyQuote,
+    mini_questions: miniQuestions,
+    trap_cards: trapCards,
+  };
+}
+
+async function ensureDailyContent(env, options = {}) {
+  if (!env.R2_CDN) {
+    return { ok: false, skipped: true, reason: 'missing_r2_binding' };
+  }
+  const todayVN = getTodayVietnamDateStr();
+  const force = Boolean(options.force);
+
+  if (!force) {
+    try {
+      const existingObj = await env.R2_CDN.get('catalog/daily-content.json');
+      if (existingObj) {
+        const existingData = await existingObj.json();
+        if (existingData?.date === todayVN) {
+          return { ok: true, skipped: true, reason: 'already_up_to_date', date: todayVN };
+        }
+      }
+    } catch {
+      // Proceed to regenerate if existing object cannot be read/parsed
+    }
+  }
+
+  const apiKey = typeof env.GEMINI_API_KEY === 'string' ? env.GEMINI_API_KEY.trim() : '';
+  if (!apiKey) {
+    return { ok: false, skipped: true, reason: 'missing_gemini_api_key', date: todayVN };
+  }
+
+  const geminiPrompt = `Bạn là giảng viên Đại học Sư phạm Hà Nội (HNUE). Hôm nay là ngày ${todayVN} (giờ Việt Nam). Hãy tạo bộ nội dung ôn tập hằng ngày (Daily Content) cho trang chủ HNUE Quiz ở định dạng JSON thuần theo đúng schema sau:
+{
+  "daily_quote": "string (1 câu thông điệp ngắn gọn, ấm áp/truyền cảm hứng mùa thi cho subtitle hero, kiểu 'cozy study nights • ...', độ dài dưới 85 ký tự)",
+  "mini_questions": [
+    {
+      "id": "string-slug-ngan",
+      "subject": "Tên môn • Chủ đề ngắn",
+      "prompt": "Câu hỏi súc tích bằng tiếng Việt, hỗ trợ LaTeX $...$ và $\\\\ce{...}$ khi phù hợp",
+      "options": ["Phương án 1", "Phương án 2", "Phương án 3", "Phương án 4"],
+      "correctIndex": 0,
+      "trapHint": "Bẫy nhiễu cần tránh: giải thích ngắn gọn vì sao đáp án đúng và bẫy ở các phương án nhiễu (không dùng chữ cái A/B/C/D cố định)"
+    }
+  ],
+  "trap_cards": [
+    {
+      "id": "string-slug-ngan",
+      "subject": "Tên môn học",
+      "colorTone": "rose",
+      "question": "Câu hỏi bẫy kinh điển mà sinh viên dễ nhầm lẫn",
+      "trapBreakdown": "Bóc tách ngắn gọn lý do mất điểm oan và kiến thức chuẩn",
+      "fiveSecTip": "Mẹo nhớ nhanh trong 5 giây"
+    }
+  ]
+}
+Yêu cầu bắt buộc:
+- mini_questions: ĐÚNG 3 câu trắc nghiệm kiến thức đại cương / khoa học HNUE đa dạng (Triết học Mác - Lênin, Tâm lí học giáo dục, Xác suất thống kê, Cơ sở văn hóa VN, Hóa học, Sinh học, Toán cao cấp...), trong đó có ít nhất 1 câu sử dụng công thức LaTeX $...$ hoặc $\\\\ce{...}$. Mỗi câu phải có ĐÚNG 4 phương án trong "options" và "correctIndex" là số nguyên từ 0 đến 3.
+- trap_cards: ĐÚNG 3 thẻ có "colorTone" lần lượt là "rose", "indigo", "emerald". Nội dung thực chất, chính xác học thuật, không trùng ý với mini_questions.
+- daily_quote: dưới 85 ký tự, nhẹ nhàng, hợp sinh viên ôn thi.
+- Chỉ trả về JSON hợp lệ.`;
+
+  try {
+    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const res = await fetch(geminiUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts: [{ text: geminiPrompt }] }],
+        generationConfig: {
+          responseMimeType: 'application/json',
+          temperature: 0.9,
+        },
+      }),
+    });
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      console.error(`Gemini daily content HTTP ${res.status}:`, errText.slice(0, 300));
+      return { ok: false, error: `Gemini HTTP ${res.status}`, date: todayVN };
+    }
+
+    const body = await res.json();
+    const rawText = body?.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!rawText) {
+      console.error('Gemini daily content returned empty text');
+      return { ok: false, error: 'Empty Gemini response', date: todayVN };
+    }
+
+    const parsed = JSON.parse(stripJsonFence(rawText));
+    const validated = validateDailyContentPayload(parsed, todayVN);
+
+    await env.R2_CDN.put('catalog/daily-content.json', JSON.stringify(validated), {
+      httpMetadata: {
+        contentType: 'application/json; charset=utf-8',
+        cacheControl: 'public, max-age=3600',
+      },
+    });
+
+    return {
+      ok: true,
+      regenerated: true,
+      date: todayVN,
+      dailyQuote: validated.daily_quote,
+      questionsCount: validated.mini_questions.length,
+      trapCardsCount: validated.trap_cards.length,
+    };
+  } catch (err) {
+    console.error('ensureDailyContent failed:', err);
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : String(err),
+      date: todayVN,
+    };
+  }
+}
+
 async function rebuildR2CoursesCatalog(env) {
   if (!env.DB || !env.R2_CDN) return 0;
   const { results } = await env.DB.prepare(
@@ -1736,6 +1943,21 @@ export default {
       }
     }
 
+    // 3c. Manual Daily Content Refresh endpoint (POST /daily-content/refresh)
+    if (url.pathname === '/daily-content/refresh' && request.method === 'POST') {
+      const secretHeader = request.headers.get('x-sync-secret');
+      const expectedSecret =
+        env.ADMIN_SYNC_SECRET || env.SYNC_SECRET || env.SUPABASE_SERVICE_ROLE_KEY;
+      if (expectedSecret && secretHeader !== expectedSecret) {
+        return jsonResponse({ error: 'Unauthorized' }, 401);
+      }
+      if (!env.R2_CDN) {
+        return jsonResponse({ error: 'Missing R2_CDN binding' }, 500);
+      }
+      const result = await ensureDailyContent(env, { force: true });
+      return jsonResponse(result, result.ok ? 200 : 500);
+    }
+
     // 4. Public PostgREST Read Cache + D1 Read-Replica (/rest/v1/<table>)
     if (url.pathname.startsWith('/rest/v1/') && (request.method === 'GET' || request.method === 'HEAD')) {
       const table = url.pathname.replace('/rest/v1/', '').split('/')[0];
@@ -1821,6 +2043,10 @@ export default {
             rebuildR2StudyNotesCatalog(env),
             rebuildR2CollectionsCatalog(env),
             rebuildR2LeaderboardAttempts(env),
+            ensureDailyContent(env).catch((err) => {
+              console.error('Scheduled ensureDailyContent failed:', err);
+              return null;
+            }),
           ]);
           await purgeEdgeCacheForTable('quizzes');
         } catch (err) {
