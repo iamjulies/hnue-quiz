@@ -1042,19 +1042,73 @@ async function rebuildR2CollectionsCatalog(env) {
     env.DB.prepare("SELECT * FROM quiz_collections WHERE visibility = 'public' ORDER BY is_official DESC, updated_at DESC").all(),
     env.DB.prepare('SELECT * FROM quiz_collection_items ORDER BY sort_order ASC, added_at ASC').all(),
     env.DB.prepare('SELECT * FROM quizzes').all(),
-    env.DB.prepare('SELECT id, code, name, category, icon, color FROM courses').all(),
+    env.DB.prepare('SELECT id, code, name, category, icon, color, school FROM courses').all(),
     env.DB.prepare('SELECT id, full_name, student_class, school, avatar_url FROM profiles_public').all(),
   ]);
 
+  const referencedQuizIds = Array.from(
+    new Set((itemRows ?? []).map((it) => it?.quiz_id).filter(Boolean)),
+  );
+  const liveMetaMap = new Map();
+  const supaKey = env.SUPABASE_SERVICE_ROLE_KEY || env.SUPABASE_ANON_KEY || DEFAULT_SUPABASE_ANON_KEY;
+  if (supaKey && referencedQuizIds.length > 0) {
+    const supabaseOrigin = (env.SUPABASE_ORIGIN || DEFAULT_SUPABASE_ORIGIN).replace(/\/+$/, '');
+    const headers = buildSupabaseHeaders(supaKey);
+    try {
+      for (let i = 0; i < referencedQuizIds.length; i += 50) {
+        const chunk = referencedQuizIds.slice(i, i + 50);
+        const idList = chunk.map((id) => `"${id}"`).join(',');
+        const res = await fetch(
+          `${supabaseOrigin}/rest/v1/quizzes?id=in.(${encodeURIComponent(idList)})&select=id,attempts(count),questions(question_type)`,
+          { headers },
+        );
+        if (!res.ok) continue;
+        const rows = await res.json();
+        for (const item of rows ?? []) {
+          const qList = Array.isArray(item.questions) ? item.questions : [];
+          const summary = {};
+          for (const q of qList) {
+            const t = q?.question_type || 'mcq';
+            summary[t] = (summary[t] ?? 0) + 1;
+          }
+          liveMetaMap.set(item.id, {
+            questionCount: qList.length,
+            qTypesSummary: summary,
+            attemptCount: Number(item.attempts?.[0]?.count ?? 0),
+          });
+        }
+      }
+    } catch {
+      // Fallback to D1 stored question_count / attempt_count
+    }
+  }
+
   const cMap = new Map();
-  for (const c of cRows ?? []) cMap.set(c.id, c);
+  for (const c of cRows ?? []) cMap.set(c.id, parseRowFields(c));
   const pMap = new Map();
   for (const p of pRows ?? []) pMap.set(p.id, p);
   const qzMap = new Map();
   for (const raw of qzRows ?? []) {
     const qz = parseRowFields(raw);
+    const live = liveMetaMap.get(qz.id);
+    if (live) {
+      if (live.questionCount > 0 && Number(qz.question_count ?? 0) !== live.questionCount) {
+        qz.question_count = live.questionCount;
+        qz.question_types_summary = live.qTypesSummary;
+        await env.DB.prepare(
+          'UPDATE quizzes SET question_count = ?, question_types_summary = ? WHERE id = ?',
+        )
+          .bind(live.questionCount, JSON.stringify(live.qTypesSummary), qz.id)
+          .run();
+      }
+      if (live.attemptCount > Number(qz.attempt_count ?? 0)) {
+        qz.attempt_count = live.attemptCount;
+      }
+    }
     qz.course = qz.course_id ? (cMap.get(qz.course_id) ?? null) : null;
     qz.author = qz.author_id ? (pMap.get(qz.author_id) ?? null) : null;
+    qz.questions = expandQuestionTypesSummary(qz.question_types_summary, Number(qz.question_count ?? 0));
+    qz.attempts = [{ count: Number(qz.attempt_count ?? 0) }];
     qzMap.set(qz.id, qz);
   }
 
@@ -1212,6 +1266,13 @@ async function upsertRowToD1(env, table, id, supabaseOrigin) {
       : await fetchSupa(
           `questions?quiz_id=eq.${encodeURIComponent(id)}&select=*&order=order_index.asc`,
         );
+    // Keep question_count and question_types_summary accurate even when paid-locked
+    // without storing any question body/answers in D1 or R2.
+    const qMetaRows = isPaidLocked
+      ? await fetchSupa(
+          `questions?quiz_id=eq.${encodeURIComponent(id)}&select=question_type`,
+        ).catch(() => [])
+      : qRows;
 
     if (r.author_id) {
       const profs = await fetchSupa(
@@ -1229,7 +1290,7 @@ async function upsertRowToD1(env, table, id, supabaseOrigin) {
     }
 
     const qTypesSummary = {};
-    for (const q of qRows) {
+    for (const q of qMetaRows) {
       const t = q.question_type || 'mcq';
       qTypesSummary[t] = (qTypesSummary[t] ?? 0) + 1;
     }
@@ -1256,7 +1317,7 @@ async function upsertRowToD1(env, table, id, supabaseOrigin) {
         r.is_official ? 1 : 0,
         r.is_archived ? 1 : 0,
         r.is_author_featured ? 1 : 0,
-        qRows.length,
+        qMetaRows.length,
         attemptCount,
         JSON.stringify(qTypesSummary),
         r.created_at || new Date().toISOString(),

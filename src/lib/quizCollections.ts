@@ -1,6 +1,14 @@
 import { invalidateCache, setCached } from './cache';
+import { getQuestionMaxWeight } from './scoring';
 import { fetchFromR2Cdn, queryPublicWithFallback, supabase, syncRecordToD1 } from './supabase';
-import type { CollectionVisibility, Quiz, QuizCollection, QuizCollectionItem } from '../types/database';
+import type {
+  CollectionVisibility,
+  Course,
+  QuestionType,
+  Quiz,
+  QuizCollection,
+  QuizCollectionItem,
+} from '../types/database';
 
 export const PUBLIC_COLLECTIONS_CACHE_KEY = 'collections:public';
 export const PUBLIC_COLLECTIONS_CACHE_TTL_MS = 5 * 60 * 1000;
@@ -44,7 +52,91 @@ const COLLECTION_SELECT =
   'id, title, description, course_id, author_id, visibility, is_official, price_vnd, preview_quiz_count, created_at, updated_at, course:courses(id, code, name, category, icon, color, school), author:profiles(id, full_name, student_class, school, avatar_url)';
 
 const COLLECTION_ITEM_SELECT =
-  'collection_id, quiz_id, sort_order, added_at, quiz:quizzes(id, title, description, course_id, author_id, visibility, share_code, time_limit_minutes, difficulty, language, purpose, is_official, is_archived, created_at, updated_at, course:courses(id, code, name, category, icon, color, school), author:profiles!quizzes_author_id_fkey(id, full_name, student_class, school, avatar_url))';
+  'collection_id, quiz_id, sort_order, added_at, quiz:quizzes(id, title, description, course_id, author_id, visibility, share_code, time_limit_minutes, difficulty, language, purpose, is_official, is_archived, is_author_featured, created_at, updated_at, course:courses(id, code, name, category, icon, color, school), author:profiles!quizzes_author_id_fkey(id, full_name, student_class, school, avatar_url), questions(question_type), attempts(count))';
+
+export interface EnrichedCollectionQuiz extends Quiz {
+  total_weight?: number;
+  has_mcq?: boolean;
+  has_true_false?: boolean;
+  has_short_answer?: boolean;
+}
+
+/**
+ * Normalizes a collection item's quiz metadata (`question_count`, `total_weight`,
+ * `attempt_count`, question type flags, and resolved course metadata).
+ */
+export function enrichCollectionQuiz(
+  rawQuiz: Quiz,
+  allCourses?: Course[],
+): EnrichedCollectionQuiz {
+  const qWithMeta = rawQuiz as Quiz & {
+    questions?: Array<{ question_type?: QuestionType | null }>;
+    question_types_summary?: Record<string, number> | null;
+    attempts?: Array<{ count: number }>;
+    total_weight?: number;
+    has_mcq?: boolean;
+    has_true_false?: boolean;
+    has_short_answer?: boolean;
+  };
+  const qRows = Array.isArray(qWithMeta.questions) ? qWithMeta.questions : [];
+  const summary = qWithMeta.question_types_summary;
+  let qCount = Number(qWithMeta.question_count ?? 0);
+  let totalWeight = Number(qWithMeta.total_weight ?? 0);
+  let hasMcq = Boolean(qWithMeta.has_mcq);
+  let hasTf = Boolean(qWithMeta.has_true_false);
+  let hasShort = Boolean(qWithMeta.has_short_answer);
+
+  if (qRows.length > 0) {
+    let computedWeight = 0;
+    for (const qItem of qRows) {
+      computedWeight += getQuestionMaxWeight({
+        question_type: qItem?.question_type ?? undefined,
+      });
+      if (qItem?.question_type === 'true_false') hasTf = true;
+      else if (qItem?.question_type === 'short_answer') hasShort = true;
+      else hasMcq = true;
+    }
+    if (qRows.length > qCount) qCount = qRows.length;
+    if (computedWeight > totalWeight) totalWeight = computedWeight;
+  } else if (summary && typeof summary === 'object') {
+    let summaryTotal = 0;
+    let computedWeight = 0;
+    for (const [qType, rawCnt] of Object.entries(summary)) {
+      const cnt = Number(rawCnt ?? 0);
+      if (cnt <= 0) continue;
+      summaryTotal += cnt;
+      computedWeight += cnt * getQuestionMaxWeight({ question_type: qType as QuestionType });
+      if (qType === 'true_false') hasTf = true;
+      else if (qType === 'short_answer') hasShort = true;
+      else hasMcq = true;
+    }
+    if (summaryTotal > qCount) qCount = summaryTotal;
+    if (computedWeight > totalWeight) totalWeight = computedWeight;
+  }
+
+  const resolvedCourse =
+    (rawQuiz.course_id && allCourses?.length
+      ? allCourses.find((c) => c.id === rawQuiz.course_id)
+      : undefined) ?? rawQuiz.course;
+
+  const attemptCount = Math.max(
+    Number(qWithMeta.attempt_count ?? 0),
+    Number(qWithMeta.attempts?.[0]?.count ?? 0),
+  );
+
+  return {
+    ...rawQuiz,
+    course: resolvedCourse,
+    question_count: qCount,
+    total_weight: totalWeight || qCount,
+    has_mcq: hasMcq,
+    has_true_false: hasTf,
+    has_short_answer: hasShort,
+    attempt_count: attemptCount,
+    rating_avg: Number(rawQuiz.rating_avg ?? 0),
+    rating_count: Number(rawQuiz.rating_count ?? 0),
+  };
+}
 
 function normalizeCollectionRows(
   collectionsRaw: unknown[],
@@ -59,7 +151,7 @@ function normalizeCollectionRows(
       quiz_id: row.quiz_id,
       sort_order: Number(row.sort_order ?? 0),
       added_at: row.added_at,
-      quiz: row.quiz ?? null,
+      quiz: row.quiz ? enrichCollectionQuiz(row.quiz) : null,
     });
     itemsByCollection.set(row.collection_id, list);
   }
@@ -100,6 +192,20 @@ async function fetchCollectionItemsForIds(
   return (data as unknown as QuizCollectionItem[]) ?? [];
 }
 
+/** Normalize CDN-loaded collections so every nested item.quiz carries question/attempt counts. */
+function normalizeCdnCollections(cols: QuizCollection[]): QuizCollection[] {
+  return cols.map((col) => ({
+    ...col,
+    description: col.description ?? '',
+    price_vnd: Math.max(0, Number(col.price_vnd ?? 0)),
+    preview_quiz_count: Math.max(0, Number(col.preview_quiz_count ?? 1)),
+    items: (col.items ?? []).map((it) => ({
+      ...it,
+      quiz: it.quiz ? enrichCollectionQuiz(it.quiz) : null,
+    })),
+  }));
+}
+
 /** Fetch all public quiz collections via R2 CDN -> Cloudflare D1/Worker cache -> Supabase. */
 export async function fetchPublicCollections(options?: {
   bypassCache?: boolean;
@@ -107,7 +213,7 @@ export async function fetchPublicCollections(options?: {
   if (!options?.bypassCache) {
     const cdnCollections = await fetchFromR2Cdn<QuizCollection[]>('catalog/collections.json');
     if (Array.isArray(cdnCollections)) {
-      return cdnCollections;
+      return normalizeCdnCollections(cdnCollections);
     }
   }
 
@@ -155,7 +261,7 @@ export async function fetchUserCollections(userId: string): Promise<QuizCollecti
 export async function fetchAuthorPublicCollections(authorId: string): Promise<QuizCollection[]> {
   const cdnCollections = await fetchFromR2Cdn<QuizCollection[]>('catalog/collections.json');
   if (Array.isArray(cdnCollections)) {
-    return cdnCollections.filter((c) => c.author_id === authorId);
+    return normalizeCdnCollections(cdnCollections.filter((c) => c.author_id === authorId));
   }
 
   const { data, error } = await queryPublicWithFallback((client) =>

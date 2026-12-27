@@ -21,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
+import { supabase } from '../lib/supabase';
 import { normalizeVietnamese } from '../lib/vietnamese';
 import { formatVnd } from '../lib/donations';
 import {
@@ -37,6 +38,7 @@ import { isAdminEmail } from '../lib/admin';
 import { getCached, invalidateCache, loadSWR } from '../lib/cache';
 import {
   deleteQuizCollection,
+  enrichCollectionQuiz,
   fetchMyQuizzesForCollection,
   fetchPublicCollections,
   fetchUserCollections,
@@ -47,7 +49,13 @@ import {
   saveQuizCollection,
   searchPublicQuizzesForCollection,
 } from '../lib/quizCollections';
-import type { CollectionVisibility, Course, Quiz, QuizCollection } from '../types/database';
+import type {
+  CollectionVisibility,
+  Course,
+  QuestionType,
+  Quiz,
+  QuizCollection,
+} from '../types/database';
 
 interface QuizCollectionsSectionProps {
   courses?: Course[];
@@ -118,6 +126,8 @@ export function QuizCollectionsSection({
   const [loading, setLoading] = useState(!preloadedCollections);
   const [collapsed, setCollapsed] = useState(false);
   const [activeCollection, setActiveCollection] = useState<QuizCollection | null>(null);
+  const [hydratedQuizMeta, setHydratedQuizMeta] = useState<Record<string, Partial<QuizCardItem>>>({});
+  const attemptedHydrateIdsRef = useRef<Set<string>>(new Set());
   const [purchaseTarget, setPurchaseTarget] = useState<QuizCollection | null>(null);
   const handledUrlColRef = useRef<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -218,6 +228,56 @@ export function QuizCollectionsSection({
       active = false;
     };
   }, [preloadedCollections, profileAuthorId, user?.id]);
+
+  // Backfill question_count & attempt_count when opening a collection whose cached items still show 0 câu
+  useEffect(() => {
+    if (!activeCollection?.items?.length) return;
+    const missingIds = activeCollection.items
+      .filter((it) => {
+        if (attemptedHydrateIdsRef.current.has(it.quiz_id)) return false;
+        const cachedFull = quizzesById?.[it.quiz_id];
+        const hydrated = hydratedQuizMeta[it.quiz_id];
+        const bestCount = Math.max(
+          Number(it.quiz?.question_count ?? 0),
+          Number(cachedFull?.question_count ?? 0),
+          Number(hydrated?.question_count ?? 0),
+        );
+        return bestCount === 0;
+      })
+      .map((it) => it.quiz_id);
+
+    if (missingIds.length === 0) return;
+    for (const id of missingIds) attemptedHydrateIdsRef.current.add(id);
+
+    let active = true;
+    void supabase
+      .from('quizzes')
+      .select('id, questions(question_type), attempts(count)')
+      .in('id', missingIds)
+      .then(({ data }) => {
+        if (!active || !Array.isArray(data) || data.length === 0) return;
+        const patch: Record<string, Partial<QuizCardItem>> = {};
+        for (const row of data as Array<
+          Quiz & { questions?: Array<{ question_type?: QuestionType | null }>; attempts?: Array<{ count: number }> }
+        >) {
+          const enriched = enrichCollectionQuiz(row);
+          if ((enriched.question_count ?? 0) > 0 || (enriched.attempt_count ?? 0) > 0) {
+            patch[row.id] = {
+              question_count: enriched.question_count,
+              total_weight: enriched.total_weight,
+              attempt_count: enriched.attempt_count,
+            };
+          }
+        }
+        if (Object.keys(patch).length > 0) {
+          setHydratedQuizMeta((prev) => ({ ...prev, ...patch }));
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [activeCollection, quizzesById, hydratedQuizMeta]);
 
   // Merge public + user's private collections without duplicates
   const mergedCollections = useMemo(() => {
@@ -854,10 +914,29 @@ export function QuizCollectionsSection({
                   {activeItems.map((item, idx) => {
                     const baseQuiz = item.quiz;
                     if (!baseQuiz) return null;
+                    const normalizedBase = enrichCollectionQuiz(baseQuiz, courses);
                     const cachedFull = quizzesById?.[item.quiz_id];
-                    const fullQuiz: QuizCardItem = cachedFull
-                      ? { ...baseQuiz, ...cachedFull }
-                      : baseQuiz;
+                    const hydrated = hydratedQuizMeta[item.quiz_id];
+                    const fullQuiz: QuizCardItem = {
+                      ...normalizedBase,
+                      ...(cachedFull ?? {}),
+                      ...(hydrated ?? {}),
+                      question_count: Math.max(
+                        Number(normalizedBase.question_count ?? 0),
+                        Number(cachedFull?.question_count ?? 0),
+                        Number(hydrated?.question_count ?? 0),
+                      ),
+                      total_weight: Math.max(
+                        Number(normalizedBase.total_weight ?? 0),
+                        Number(cachedFull?.total_weight ?? 0),
+                        Number(hydrated?.total_weight ?? 0),
+                      ),
+                      attempt_count: Math.max(
+                        Number(normalizedBase.attempt_count ?? 0),
+                        Number(cachedFull?.attempt_count ?? 0),
+                        Number(hydrated?.attempt_count ?? 0),
+                      ),
+                    };
                     const fallbackScore = bestScoreByQuiz[fullQuiz.id];
                     const itemProgress: UserQuizProgress | undefined =
                       progressByQuiz?.[fullQuiz.id] ??

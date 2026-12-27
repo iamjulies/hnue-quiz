@@ -39,6 +39,7 @@ import {
 import {
   buildPaidCollectionInfoMap,
   COLLECTIONS_CHANGED_EVENT,
+  enrichCollectionQuiz,
   fetchPublicCollections,
   PUBLIC_COLLECTIONS_CACHE_KEY,
   PUBLIC_COLLECTIONS_CACHE_TTL_MS,
@@ -525,61 +526,7 @@ export const CoursesPage: React.FC = () => {
         const rawQuiz = item?.quiz;
         if (!rawQuiz?.id || rawQuiz.is_archived || seenIds.has(rawQuiz.id)) continue;
         seenIds.add(rawQuiz.id);
-
-        const qWithMeta = rawQuiz as Quiz & {
-          questions?: RawQuizQuestionMeta[];
-          question_types_summary?: Record<string, number> | null;
-          attempts?: Array<{ count: number }>;
-        };
-        const qRows = Array.isArray(qWithMeta.questions) ? qWithMeta.questions : [];
-        const summary = qWithMeta.question_types_summary;
-        let qCount = Number(qWithMeta.question_count ?? qRows.length ?? 0);
-        let totalWeight = 0;
-        let hasMcq = false;
-        let hasTf = false;
-        let hasShort = false;
-
-        if (qRows.length > 0) {
-          for (const qItem of qRows) {
-            totalWeight += getQuestionMaxWeight({
-              question_type: qItem.question_type ?? undefined,
-            });
-            if (qItem.question_type === 'true_false') hasTf = true;
-            else if (qItem.question_type === 'short_answer') hasShort = true;
-            else hasMcq = true;
-          }
-          if (!qCount) qCount = qRows.length;
-        } else if (summary && typeof summary === 'object') {
-          let summaryTotal = 0;
-          for (const [qType, rawCnt] of Object.entries(summary)) {
-            const cnt = Number(rawCnt ?? 0);
-            if (cnt <= 0) continue;
-            summaryTotal += cnt;
-            totalWeight += cnt * getQuestionMaxWeight({ question_type: qType as QuestionType });
-            if (qType === 'true_false') hasTf = true;
-            else if (qType === 'short_answer') hasShort = true;
-            else hasMcq = true;
-          }
-          if (!qCount) qCount = summaryTotal;
-        }
-
-        const resolvedCourse =
-          (rawQuiz.course_id
-            ? allCourses.find((c) => c.id === rawQuiz.course_id)
-            : undefined) ?? rawQuiz.course;
-
-        extraFromCollections.push({
-          ...rawQuiz,
-          course: resolvedCourse,
-          question_count: qCount,
-          total_weight: totalWeight || qCount,
-          has_mcq: hasMcq,
-          has_true_false: hasTf,
-          has_short_answer: hasShort,
-          attempt_count: rawQuiz.attempt_count ?? qWithMeta.attempts?.[0]?.count ?? 0,
-          rating_avg: rawQuiz.rating_avg ?? 0,
-          rating_count: rawQuiz.rating_count ?? 0,
-        });
+        extraFromCollections.push(enrichCollectionQuiz(rawQuiz, allCourses));
       }
     }
 
@@ -1821,7 +1768,7 @@ export const CoursesPage: React.FC = () => {
           bestScoreByQuiz={Object.fromEntries(
             Object.entries(progressByQuiz).map(([k, v]) => [k, v.bestScore]),
           )}
-          quizzesById={Object.fromEntries(quizzes.map((q) => [q.id, q]))}
+          quizzesById={Object.fromEntries(mergedQuizzes.map((q) => [q.id, q]))}
           progressByQuiz={progressByQuiz}
           bookmarkedIds={bookmarkedIds}
           onToggleBookmark={handleToggleBookmark}
