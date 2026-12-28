@@ -61,9 +61,8 @@ export const Navbar: React.FC = () => {
   const [loveLockToast, setLoveLockToast] = useState(false);
   const [cachedStreak, setCachedStreak] = useState<number>(() => readCachedUserStreak(user?.id));
   const themeMenuRef = useRef<HTMLDivElement | null>(null);
-  const desktopMoreRef = useRef<HTMLDivElement | null>(null);
+  const desktopNavRef = useRef<HTMLElement | null>(null);
   const desktopMoreCloseTimerRef = useRef<number | null>(null);
-  const isPointerInDesktopNavRef = useRef<boolean>(false);
   const mobileMoreRef = useRef<HTMLDivElement | null>(null);
   const mobileMoreCloseTimerRef = useRef<number | null>(null);
 
@@ -100,16 +99,13 @@ export const Navbar: React.FC = () => {
 
   useEffect(() => {
     setMobileMoreOpen(false);
-    if (!isPointerInDesktopNavRef.current) {
-      setDesktopMoreOpen(false);
-    }
   }, [location.pathname]);
 
   useEffect(() => {
     if (!desktopMoreOpen && !mobileMoreOpen) return;
     const handleOutside = (e: MouseEvent | TouchEvent) => {
       const target = e.target as Node | null;
-      if (desktopMoreOpen && desktopMoreRef.current && !desktopMoreRef.current.contains(target)) {
+      if (desktopMoreOpen && !desktopNavRef.current?.contains(target)) {
         setDesktopMoreOpen(false);
       }
       if (mobileMoreOpen && mobileMoreRef.current && !mobileMoreRef.current.contains(target)) {
@@ -381,14 +377,9 @@ export const Navbar: React.FC = () => {
             </div>
           ) : (
             <nav
-              onMouseEnter={() => {
-                isPointerInDesktopNavRef.current = true;
-                openDesktopMore();
-              }}
-              onMouseLeave={() => {
-                isPointerInDesktopNavRef.current = false;
-                scheduleCloseDesktopMore();
-              }}
+              ref={desktopNavRef}
+              onMouseEnter={openDesktopMore}
+              onMouseLeave={scheduleCloseDesktopMore}
               className="hidden items-center gap-0.5 rounded-2xl border border-slate-900/10 bg-slate-900/5 p-1 backdrop-blur-md xl:flex 2xl:gap-1 dark:border-white/15 dark:bg-white/[0.04]"
             >
               {primaryNavItems.map((item) => {
@@ -421,7 +412,6 @@ export const Navbar: React.FC = () => {
               })}
 
               <div
-                ref={desktopMoreRef}
                 data-expanded={desktopMoreExpanded ? 'true' : 'false'}
                 className="hnue-liquid-more-slot"
               >
