@@ -1,0 +1,304 @@
+import { isAdminUser } from '../lib/auth.js';
+import { CORS_HEADERS } from '../lib/constants.js';
+import { jsonResponse, randomHex32, readJsonBodySafe } from '../lib/http.js';
+import { checkKvRateLimit, rateLimitResponse } from '../lib/siteStatus.js';
+
+// ============================================================================
+// 5b. R2 MEDIA STORAGE (/api/cf/media/* + signed /media/view)
+// ============================================================================
+
+const MEDIA_MAX_BYTES = 5 * 1024 * 1024;
+
+const ALLOWED_MEDIA_BUCKETS = new Set(['question-images', 'omr-scans']);
+
+const ALLOWED_MEDIA_MIME = new Map([
+  ['image/webp', { contentType: 'image/webp', ext: 'webp' }],
+  ['image/png', { contentType: 'image/png', ext: 'png' }],
+  ['image/jpeg', { contentType: 'image/jpeg', ext: 'jpg' }],
+  ['image/jpg', { contentType: 'image/jpeg', ext: 'jpg' }],
+]);
+
+const ALLOWED_MEDIA_EXT = new Map([
+  ['webp', { contentType: 'image/webp', ext: 'webp' }],
+  ['png', { contentType: 'image/png', ext: 'png' }],
+  ['jpg', { contentType: 'image/jpeg', ext: 'jpg' }],
+  ['jpeg', { contentType: 'image/jpeg', ext: 'jpg' }],
+]);
+
+function getMediaSigningSecret(env) {
+  return String(
+    env.MEDIA_SIGNING_SECRET ||
+      env.SUPABASE_JWT_SECRET ||
+      env.ADMIN_SYNC_SECRET ||
+      env.SYNC_SECRET ||
+      env.SUPABASE_SERVICE_ROLE_KEY ||
+      '',
+  ).trim();
+}
+
+async function importMediaHmacKey(secret, usage) {
+  return await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    [usage],
+  );
+}
+
+async function signMediaViewParams(env, key, expSec) {
+  const secret = getMediaSigningSecret(env);
+  if (!secret) throw new Error('Missing server signing secret for R2 media view');
+  const cryptoKey = await importMediaHmacKey(secret, 'sign');
+  const sigBuf = await crypto.subtle.sign(
+    'HMAC',
+    cryptoKey,
+    new TextEncoder().encode(`${key}|${expSec}`),
+  );
+  return Array.from(new Uint8Array(sigBuf), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function verifyMediaViewSignature(env, key, expStr, sigHex) {
+  const secret = getMediaSigningSecret(env);
+  if (!secret || !key || !expStr || !sigHex) return false;
+  const expNum = Number(expStr);
+  if (!Number.isFinite(expNum) || expNum < Math.floor(Date.now() / 1000)) return false;
+  if (!/^[0-9a-f]{64}$/i.test(sigHex)) return false;
+  const sigBytes = new Uint8Array(32);
+  for (let i = 0; i < 32; i += 1) {
+    sigBytes[i] = parseInt(sigHex.slice(i * 2, i * 2 + 2), 16);
+  }
+  const cryptoKey = await importMediaHmacKey(secret, 'verify');
+  return await crypto.subtle.verify(
+    'HMAC',
+    cryptoKey,
+    sigBytes,
+    new TextEncoder().encode(`${key}|${Math.trunc(expNum)}`),
+  );
+}
+
+function normalizeIncomingMediaKey(rawInput) {
+  let s = String(rawInput || '').trim();
+  if (!s) return '';
+  if (s.startsWith('https://') || s.startsWith('http://')) {
+    try {
+      s = new URL(s).pathname;
+    } catch {
+      return '';
+    }
+  }
+  s = s.replace(/^r2:/i, '').replace(/^\/+/, '');
+  try {
+    s = decodeURIComponent(s);
+  } catch {
+    // keep raw if malformed escape
+  }
+  return s;
+}
+
+function resolveMediaFormat(rawMime, rawExtOrFilename) {
+  const cleanMime = String(rawMime || '').split(';')[0].trim().toLowerCase();
+  if (ALLOWED_MEDIA_MIME.has(cleanMime)) {
+    return ALLOWED_MEDIA_MIME.get(cleanMime);
+  }
+  const candidate = String(rawExtOrFilename || '').trim().toLowerCase();
+  const dotIdx = candidate.lastIndexOf('.');
+  const ext = (dotIdx !== -1 ? candidate.slice(dotIdx + 1) : candidate).replace(/[^a-z0-9]/g, '');
+  if (ALLOWED_MEDIA_EXT.has(ext)) {
+    return ALLOWED_MEDIA_EXT.get(ext);
+  }
+  return null;
+}
+
+export async function handleCfMedia(request, env, url, subPath, userId, authUser, method) {
+  if (!env.R2_CDN) {
+    return jsonResponse({ error: 'R2_CDN binding missing' }, 500);
+  }
+  const isAdm = isAdminUser(authUser);
+
+  if (subPath === '/media/upload' && (method === 'POST' || method === 'PUT')) {
+    const rl = await checkKvRateLimit(env, {
+      scope: 'media_upload',
+      key: userId,
+      limit: 25,
+      windowSeconds: 300,
+      message: 'Bạn tải ảnh lên quá nhiều lần trong thời gian ngắn. Vui lòng đợi vài phút.',
+    });
+    if (!rl.allowed) return rateLimitResponse(rl);
+
+    const contentTypeHeader = (request.headers.get('content-type') || '').toLowerCase();
+    let bucket = (url.searchParams.get('bucket') || '').trim();
+    let attemptId = (url.searchParams.get('attempt_id') || url.searchParams.get('attemptId') || '').trim();
+    let extHint = (url.searchParams.get('ext') || url.searchParams.get('filename') || '').trim();
+    let mimeHint = '';
+    let bytes = null;
+
+    if (contentTypeHeader.includes('multipart/form-data')) {
+      let formData;
+      try {
+        formData = await request.formData();
+      } catch {
+        return jsonResponse({ error: 'Invalid multipart/form-data payload' }, 400);
+      }
+      const file = formData.get('file');
+      if (!file || typeof file.arrayBuffer !== 'function') {
+        return jsonResponse({ error: 'Missing file field in FormData' }, 400);
+      }
+      if (!bucket) bucket = String(formData.get('bucket') || '').trim();
+      if (!attemptId) {
+        attemptId = String(formData.get('attempt_id') || formData.get('attemptId') || '').trim();
+      }
+      if (!extHint) {
+        extHint = String(formData.get('ext') || formData.get('filename') || file.name || '').trim();
+      }
+      mimeHint = file.type || '';
+      bytes = new Uint8Array(await file.arrayBuffer());
+    } else {
+      mimeHint = contentTypeHeader;
+      bytes = new Uint8Array(await request.arrayBuffer());
+    }
+
+    if (!ALLOWED_MEDIA_BUCKETS.has(bucket)) {
+      return jsonResponse({ error: 'Invalid bucket (must be question-images or omr-scans)' }, 400);
+    }
+
+    const fmt = resolveMediaFormat(mimeHint, extHint);
+    if (!fmt) {
+      return jsonResponse({ error: 'Unsupported image format (only webp, png, jpeg allowed)' }, 400);
+    }
+
+    if (!bytes || bytes.byteLength === 0) {
+      return jsonResponse({ error: 'Empty image payload' }, 400);
+    }
+    if (bytes.byteLength > MEDIA_MAX_BYTES) {
+      return jsonResponse({ error: 'Image too large (max 5MB after compression)' }, 413);
+    }
+
+    const safeAttemptId = attemptId.replace(/[^a-zA-Z0-9_-]/g, '');
+    const key =
+      bucket === 'question-images'
+        ? `media/question-images/${userId}/${Date.now()}-${randomHex32().slice(0, 8)}.${fmt.ext}`
+        : `media/omr-scans/${userId}/${safeAttemptId || Date.now()}.${fmt.ext}`;
+
+    await env.R2_CDN.put(key, bytes, {
+      httpMetadata: {
+        contentType: fmt.contentType,
+        cacheControl:
+          bucket === 'question-images'
+            ? 'public, max-age=31536000, immutable'
+            : 'private, max-age=3600',
+      },
+    });
+
+    if (bucket === 'question-images') {
+      return jsonResponse({
+        ok: true,
+        key,
+        publicUrl: `https://cdn.iamjulies.id.vn/${key}`,
+      });
+    }
+
+    return jsonResponse({
+      ok: true,
+      key,
+      storagePath: `r2:${key}`,
+    });
+  }
+
+  if (subPath === '/media/view' && (method === 'GET' || method === 'HEAD')) {
+    const key = normalizeIncomingMediaKey(url.searchParams.get('key'));
+    if (!key) return jsonResponse({ error: 'Missing key' }, 400);
+
+    const canAccess =
+      isAdm ||
+      key.startsWith(`media/omr-scans/${userId}/`) ||
+      key.startsWith(`media/question-images/${userId}/`);
+    if (!canAccess) {
+      return jsonResponse({ error: 'Forbidden' }, 403);
+    }
+
+    if (url.searchParams.get('sign') === '1') {
+      const head = await env.R2_CDN.head(key);
+      if (!head) return jsonResponse({ error: 'Object not found' }, 404);
+      const expSec = Math.floor(Date.now() / 1000) + 300;
+      const sig = await signMediaViewParams(env, key, expSec);
+      const signedUrl =
+        `${url.origin}/media/view?key=${encodeURIComponent(key)}` +
+        `&exp=${expSec}&sig=${sig}`;
+      return jsonResponse({ ok: true, key, signedUrl, expiresIn: 300 });
+    }
+
+    const obj = await env.R2_CDN.get(key);
+    if (!obj) return jsonResponse({ error: 'Object not found' }, 404);
+    return new Response(method === 'HEAD' ? null : obj.body, {
+      status: 200,
+      headers: {
+        ...CORS_HEADERS,
+        'Content-Type': obj.httpMetadata?.contentType || 'application/octet-stream',
+        'Cache-Control': 'private, max-age=300',
+      },
+    });
+  }
+
+  if ((subPath === '/media' || subPath === '/media/delete') && method === 'DELETE') {
+    const body = await readJsonBodySafe(request);
+    const rawKeys = [];
+    const qKey = url.searchParams.get('key');
+    if (qKey) rawKeys.push(qKey);
+    if (typeof body?.key === 'string') rawKeys.push(body.key);
+    if (Array.isArray(body?.keys)) rawKeys.push(...body.keys);
+
+    const normalizedKeys = Array.from(
+      new Set(rawKeys.map((k) => normalizeIncomingMediaKey(k)).filter(Boolean)),
+    );
+    if (normalizedKeys.length === 0) {
+      return jsonResponse({ ok: true, deleted: 0 });
+    }
+
+    const authorizedKeys = normalizedKeys.filter((k) => {
+      if (isAdm) return k.startsWith('media/');
+      return (
+        k.startsWith(`media/question-images/${userId}/`) ||
+        k.startsWith(`media/omr-scans/${userId}/`)
+      );
+    });
+    if (authorizedKeys.length === 0) {
+      return jsonResponse({ error: 'Forbidden' }, 403);
+    }
+
+    await env.R2_CDN.delete(authorizedKeys);
+    return jsonResponse({ ok: true, deleted: authorizedKeys.length });
+  }
+
+  return jsonResponse({ error: 'Method not allowed or unknown media route' }, 405);
+}
+
+export async function handlePublicMediaSignedView(request, env, url) {
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    return jsonResponse({ error: 'Method not allowed' }, 405);
+  }
+  if (!env.R2_CDN) {
+    return jsonResponse({ error: 'R2_CDN binding missing' }, 500);
+  }
+  const key = normalizeIncomingMediaKey(url.searchParams.get('key'));
+  const expStr = (url.searchParams.get('exp') || '').trim();
+  const sigHex = (url.searchParams.get('sig') || '').trim();
+
+  const valid = await verifyMediaViewSignature(env, key, expStr, sigHex);
+  if (!valid) {
+    return jsonResponse({ error: 'Invalid or expired media signature' }, 403);
+  }
+
+  const obj = await env.R2_CDN.get(key);
+  if (!obj) {
+    return jsonResponse({ error: 'Object not found' }, 404);
+  }
+  return new Response(request.method === 'HEAD' ? null : obj.body, {
+    status: 200,
+    headers: {
+      ...CORS_HEADERS,
+      'Content-Type': obj.httpMetadata?.contentType || 'image/webp',
+      'Cache-Control': 'private, max-age=60',
+    },
+  });
+}
