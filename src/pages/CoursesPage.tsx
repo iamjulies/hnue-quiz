@@ -22,7 +22,14 @@ import {
   X,
 } from 'lucide-react';
 import { fetchFromR2Cdn, queryPublicWithFallback, supabase, syncRecordToD1 } from '../lib/supabase';
-import { cfContent, cfFollows, isCfPrimaryActive } from '../lib/cfDataApi';
+import {
+  cfContent,
+  cfFollows,
+  fetchLiveQuizCounts,
+  isCfPrimaryActive,
+  LIVE_QUIZ_COUNTS_CACHE_KEY,
+  type LiveQuizCountsPayload,
+} from '../lib/cfDataApi';
 import {
   SemanticSearchPanel,
   useSemanticSearch,
@@ -230,6 +237,27 @@ export const CoursesPage: React.FC = () => {
       )?.data ?? {},
   );
   const [unlockCollectionTarget, setUnlockCollectionTarget] = useState<QuizCollection | null>(null);
+  const [liveQuizCounts, setLiveQuizCounts] = useState<Record<string, number>>(
+    () =>
+      getCached<LiveQuizCountsPayload>(LIVE_QUIZ_COUNTS_CACHE_KEY, 30_000, {
+        persist: false,
+      })?.data?.counts ?? {},
+  );
+
+  useEffect(() => {
+    let active = true;
+    void loadSWR<LiveQuizCountsPayload>(
+      LIVE_QUIZ_COUNTS_CACHE_KEY,
+      fetchLiveQuizCounts,
+      (payload) => {
+        if (active && payload?.counts) setLiveQuizCounts(payload.counts);
+      },
+      { ttlMs: 30_000, isActive: () => active },
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Add custom course modal
   const [showAddCourse, setShowAddCourse] = useState(false);
@@ -2109,6 +2137,7 @@ export const CoursesPage: React.FC = () => {
                   togglingHype={togglingHypeQuizId === quiz.id}
                   paidCollectionInfo={paidCollectionInfoByQuiz.get(quiz.id)}
                   onOpenUnlockCollection={handleOpenUnlockCollection}
+                  liveLearnerCount={liveQuizCounts[quiz.id]}
                   staggerIndex={idx < 12 ? idx : undefined}
                 />
               ))}

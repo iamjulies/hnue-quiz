@@ -3540,7 +3540,7 @@ async function handleCfUserApi(request, env, ctx, url, authUser) {
 
   // --- 15. /api/cf/ai/generate-quiz (POST) ---
   if (subPath === '/ai/generate-quiz') {
-    return await handleCfGenerateQuiz(request, env);
+    return await handleCfGenerateQuiz(request, env, userId);
   }
 
   // --- 16. /api/cf/semantic-recommend (POST, JWT required) ---
@@ -4108,6 +4108,15 @@ async function handleCfReports(request, env, url, userId, authUser, method) {
   }
 
   if (method === 'POST') {
+    const rl = await checkKvRateLimit(env, {
+      scope: 'reports',
+      key: userId,
+      limit: 15,
+      windowSeconds: 600,
+      message: 'Bạn gửi báo lỗi câu hỏi quá nhanh. Vui lòng thử lại sau ít phút.',
+    });
+    if (!rl.allowed) return rateLimitResponse(rl);
+
     const body = await readJsonBodySafe(request);
     const questionId = typeof body?.question_id === 'string' ? body.question_id.trim() : '';
     const reason = typeof body?.reason === 'string' ? body.reason.trim() : '';
@@ -4291,6 +4300,17 @@ async function handleCfOrders(request, env, ctx, url, userId, authUser, method) 
   if (method === 'POST') {
     const body = await readJsonBodySafe(request);
     const action = typeof body?.action === 'string' ? body.action.trim() : 'create_or_reuse';
+
+    if (action !== 'admin_grant_unlock') {
+      const rl = await checkKvRateLimit(env, {
+        scope: 'orders',
+        key: userId,
+        limit: 10,
+        windowSeconds: 600,
+        message: 'Bạn tạo đơn quá nhanh. Vui lòng thử lại sau ít phút.',
+      });
+      if (!rl.allowed) return rateLimitResponse(rl);
+    }
 
     if (action === 'admin_grant_unlock') {
       if (!isAdm) return jsonResponse({ error: 'Forbidden' }, 403);
@@ -5936,6 +5956,15 @@ async function handleCfMedia(request, env, url, subPath, userId, authUser, metho
   const isAdm = isAdminUser(authUser);
 
   if (subPath === '/media/upload' && (method === 'POST' || method === 'PUT')) {
+    const rl = await checkKvRateLimit(env, {
+      scope: 'media_upload',
+      key: userId,
+      limit: 25,
+      windowSeconds: 300,
+      message: 'Bạn tải ảnh lên quá nhiều lần trong thời gian ngắn. Vui lòng đợi vài phút.',
+    });
+    if (!rl.allowed) return rateLimitResponse(rl);
+
     const contentTypeHeader = (request.headers.get('content-type') || '').toLowerCase();
     let bucket = (url.searchParams.get('bucket') || '').trim();
     let attemptId = (url.searchParams.get('attempt_id') || url.searchParams.get('attemptId') || '').trim();
@@ -6745,10 +6774,20 @@ function aiBuildServerKeyPool(env) {
   return Array.from(unique);
 }
 
-async function handleCfGenerateQuiz(request, env) {
+async function handleCfGenerateQuiz(request, env, userId = '') {
   if (request.method.toUpperCase() !== 'POST') {
     return jsonResponse({ error: 'Method not allowed' }, 405);
   }
+
+  const rlKey = userId || request.headers.get('cf-connecting-ip') || 'anon';
+  const rl = await checkKvRateLimit(env, {
+    scope: 'ai_generate_quiz',
+    key: rlKey,
+    limit: 12,
+    windowSeconds: 600,
+    message: 'Bạn đã tạo đề bằng AI quá 12 lần trong 10 phút. Vui lòng nghỉ tay vài phút trước khi tạo tiếp.',
+  });
+  if (!rl.allowed) return rateLimitResponse(rl);
 
   const requestStartedAt = Date.now();
 
@@ -7335,6 +7374,47 @@ async function handleCfGenerateQuiz(request, env) {
 }
 
 const SITE_STATUS_R2_KEY = 'config/site-status.json';
+const SITE_STATUS_KV_KEY = 'config:site-status';
+
+async function checkKvRateLimit(env, { scope, key, limit, windowSeconds, message }) {
+  if (!env?.HNUE_KV || !key) return { allowed: true, retryAfter: 0 };
+  try {
+    const bucket = Math.floor(Date.now() / (windowSeconds * 1000));
+    const kvKey = `rl:${scope}:${key}:${bucket}`;
+    const raw = await env.HNUE_KV.get(kvKey);
+    const count = raw ? Number(raw) || 0 : 0;
+    if (count >= limit) {
+      const windowEndMs = (bucket + 1) * windowSeconds * 1000;
+      const retryAfter = Math.max(1, Math.ceil((windowEndMs - Date.now()) / 1000));
+      return {
+        allowed: false,
+        retryAfter,
+        message:
+          message ||
+          `Bạn thao tác quá nhanh. Vui lòng thử lại sau ${retryAfter} giây.`,
+      };
+    }
+    await env.HNUE_KV.put(kvKey, String(count + 1), {
+      expirationTtl: Math.max(60, windowSeconds + 30),
+    });
+    return { allowed: true, retryAfter: 0 };
+  } catch {
+    return { allowed: true, retryAfter: 0 };
+  }
+}
+
+function rateLimitResponse(rl) {
+  return jsonResponse(
+    {
+      error: rl.message || 'Quá nhiều yêu cầu, vui lòng thử lại sau.',
+      retryAfter: rl.retryAfter || 60,
+    },
+    429,
+    {
+      'Retry-After': String(rl.retryAfter || 60),
+    },
+  );
+}
 const ALLOWED_SITE_NOTICE_TONES = new Set(['emerald', 'amber', 'rose', 'indigo']);
 
 function normalizeSiteStatusPayload(raw) {
@@ -7370,12 +7450,26 @@ function normalizeSiteStatusPayload(raw) {
 }
 
 async function readSiteStatusFromR2(env) {
+  if (env?.HNUE_KV) {
+    try {
+      const kvData = await env.HNUE_KV.get(SITE_STATUS_KV_KEY, 'json');
+      if (kvData && typeof kvData === 'object') {
+        return normalizeSiteStatusPayload(kvData);
+      }
+    } catch {
+      // Fallback to R2 on KV read error
+    }
+  }
   if (!env.R2_CDN) return normalizeSiteStatusPayload(null);
   try {
     const obj = await env.R2_CDN.get(SITE_STATUS_R2_KEY);
     if (!obj) return normalizeSiteStatusPayload(null);
     const json = await obj.json();
-    return normalizeSiteStatusPayload(json);
+    const normalized = normalizeSiteStatusPayload(json);
+    if (env?.HNUE_KV) {
+      await env.HNUE_KV.put(SITE_STATUS_KV_KEY, JSON.stringify(normalized)).catch(() => {});
+    }
+    return normalized;
   } catch {
     return normalizeSiteStatusPayload(null);
   }
@@ -8032,8 +8126,8 @@ export default {
             authCheck.status || 401,
           );
         }
-        if (!env.R2_CDN) {
-          return jsonResponse({ error: 'Missing R2_CDN binding' }, 500);
+        if (!env.R2_CDN && !env.HNUE_KV) {
+          return jsonResponse({ error: 'Missing R2_CDN and HNUE_KV bindings' }, 500);
         }
         const body = await readJsonBodySafe(request);
         if (!body || typeof body !== 'object') {
@@ -8057,12 +8151,20 @@ export default {
           updatedAt: new Date().toISOString(),
         });
 
-        await env.R2_CDN.put(SITE_STATUS_R2_KEY, JSON.stringify(nextStatus), {
-          httpMetadata: {
-            contentType: 'application/json; charset=utf-8',
-            cacheControl: 'no-store',
-          },
-        });
+        const nextStatusJson = JSON.stringify(nextStatus);
+        await Promise.all([
+          env.HNUE_KV
+            ? env.HNUE_KV.put(SITE_STATUS_KV_KEY, nextStatusJson)
+            : Promise.resolve(),
+          env.R2_CDN
+            ? env.R2_CDN.put(SITE_STATUS_R2_KEY, nextStatusJson, {
+                httpMetadata: {
+                  contentType: 'application/json; charset=utf-8',
+                  cacheControl: 'no-store',
+                },
+              })
+            : Promise.resolve(),
+        ]);
 
         await Promise.all([
           cache.delete(canonicalNoticeKey),
@@ -8094,6 +8196,72 @@ export default {
       }
 
       return jsonResponse({ error: 'Method not allowed' }, 405);
+    }
+
+    // 2c. Live Active Quiz Counts (GET /live-quiz-counts) & Guest/Session Ping (POST /live-quiz-ping)
+    if (url.pathname === '/live-quiz-counts' && (request.method === 'GET' || request.method === 'HEAD')) {
+      const cache = caches.default;
+      const cacheKey = new Request(`${url.origin}/live-quiz-counts`, { method: 'GET' });
+      const cached = await cache.match(cacheKey);
+      if (cached) return withCors(cached, { 'X-Cache': 'HIT' });
+
+      let payload = null;
+      if (env.HNUE_KV) {
+        try {
+          const kvData = await env.HNUE_KV.get('live:quiz-counts', 'json');
+          if (kvData && typeof kvData === 'object' && kvData.counts) {
+            payload = kvData;
+          }
+        } catch {
+          // fallback to RealtimeHub DO
+        }
+      }
+      if (!payload && env.REALTIME_HUB) {
+        try {
+          const stub = env.REALTIME_HUB.get(env.REALTIME_HUB.idFromName('main'));
+          const doRes = await stub.fetch(new Request('https://do.internal/live-counts'));
+          if (doRes.ok) {
+            payload = await doRes.json();
+          }
+        } catch {
+          // fallback to empty counts
+        }
+      }
+
+      const finalPayload = payload || { counts: {}, totalOnline: 0 };
+      const res = jsonResponse(finalPayload, 200, {
+        'Cache-Control': 'public, max-age=10, s-maxage=25, stale-while-revalidate=30',
+        'X-Cache': 'MISS',
+      });
+      if (request.method === 'GET') {
+        ctx.waitUntil(cache.put(cacheKey, res.clone()));
+      }
+      return res;
+    }
+
+    if (url.pathname === '/live-quiz-ping' && request.method === 'POST') {
+      if (!env.REALTIME_HUB) {
+        return jsonResponse({ ok: false }, 200);
+      }
+      const body = await readJsonBodySafe(request);
+      const sessionId = typeof body?.sessionId === 'string' ? body.sessionId.trim().slice(0, 64) : '';
+      const quizId = typeof body?.quizId === 'string' && body.quizId.trim() ? body.quizId.trim().slice(0, 80) : null;
+      if (!sessionId || sessionId.length < 6) {
+        return jsonResponse({ error: 'Invalid sessionId' }, 400);
+      }
+      try {
+        const stub = env.REALTIME_HUB.get(env.REALTIME_HUB.idFromName('main'));
+        await stub.fetch(
+          new Request('https://do.internal/live-ping', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ sessionId, quizId }),
+          }),
+        );
+      } catch {
+        // non-fatal live ping failure
+      }
+      return jsonResponse({ ok: true }, 200, { 'Cache-Control': 'no-store' });
     }
 
     // 2b. Cached Paid Collection Unlock Counts (/paid-collection-counts, s-maxage=300)
@@ -8599,7 +8767,69 @@ export default {
 export class RealtimeHub extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
+    this.guestPings = new Map();
+    this.lastKvSyncAt = 0;
     this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
+  }
+
+  computeLiveQuizCounts() {
+    const now = Date.now();
+    for (const [sid, info] of this.guestPings.entries()) {
+      if (!info || info.expiresAt <= now) {
+        this.guestPings.delete(sid);
+      }
+    }
+
+    const counts = {};
+    const onlineUsers = new Set();
+    const countedUserQuiz = new Set();
+
+    for (const ws of this.ctx.getWebSockets()) {
+      let att = null;
+      try {
+        att = ws.deserializeAttachment();
+      } catch {
+        att = null;
+      }
+      if (!att || !att.userId) continue;
+      onlineUsers.add(String(att.userId));
+      const qid = att.activeQuiz?.id ? String(att.activeQuiz.id) : null;
+      if (qid) {
+        const pairKey = `${att.userId}:${qid}`;
+        if (!countedUserQuiz.has(pairKey)) {
+          countedUserQuiz.add(pairKey);
+          counts[qid] = (counts[qid] ?? 0) + 1;
+        }
+      }
+    }
+
+    for (const info of this.guestPings.values()) {
+      if (info?.quizId) {
+        counts[info.quizId] = (counts[info.quizId] ?? 0) + 1;
+      }
+    }
+
+    return {
+      counts,
+      totalOnline: onlineUsers.size + this.guestPings.size,
+      updatedAt: new Date(now).toISOString(),
+    };
+  }
+
+  async maybeFlushLiveCountsToKv(force = false) {
+    if (!this.env?.HNUE_KV) return null;
+    const now = Date.now();
+    if (!force && now - this.lastKvSyncAt < 60_000) return null;
+    this.lastKvSyncAt = now;
+    const snapshot = this.computeLiveQuizCounts();
+    try {
+      await this.env.HNUE_KV.put('live:quiz-counts', JSON.stringify(snapshot), {
+        expirationTtl: 600,
+      });
+    } catch {
+      // non-fatal KV write error
+    }
+    return snapshot;
   }
 
   getPresenceSnapshot(excludeWs = null) {
@@ -8701,6 +8931,37 @@ export class RealtimeHub extends DurableObject {
       return new Response('ok');
     }
 
+    if (reqUrl.pathname === '/live-ping' && request.method === 'POST') {
+      let body = null;
+      try {
+        body = await request.json();
+      } catch {
+        return new Response('Bad JSON', { status: 400 });
+      }
+      const sessionId = typeof body?.sessionId === 'string' ? body.sessionId.trim() : '';
+      const quizId = typeof body?.quizId === 'string' && body.quizId.trim() ? body.quizId.trim() : null;
+      if (sessionId) {
+        if (quizId) {
+          this.guestPings.set(sessionId, {
+            quizId,
+            expiresAt: Date.now() + 4 * 60 * 1000,
+          });
+        } else {
+          this.guestPings.delete(sessionId);
+        }
+        await this.maybeFlushLiveCountsToKv(false);
+      }
+      return new Response('ok');
+    }
+
+    if (reqUrl.pathname === '/live-counts' && request.method === 'GET') {
+      const snapshot = this.computeLiveQuizCounts();
+      await this.maybeFlushLiveCountsToKv(false);
+      return new Response(JSON.stringify(snapshot), {
+        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+      });
+    }
+
     if ((request.headers.get('Upgrade') || '').toLowerCase() === 'websocket') {
       const userId = (request.headers.get('x-ws-user-id') || '').trim();
       if (!userId) return new Response('Unauthorized', { status: 401 });
@@ -8795,6 +9056,9 @@ export class RealtimeHub extends DurableObject {
 
       if (visibilityChanged) {
         this.broadcastPresence();
+        if (prevQuizKey !== nextQuizKey) {
+          await this.maybeFlushLiveCountsToKv(false);
+        }
       } else if (newlySubscribed) {
         try {
           ws.send(JSON.stringify(this.getPresenceSnapshot()));
@@ -9436,6 +9700,19 @@ async function handleSemanticSearch(request, env, ctx, url) {
   if (cached) {
     return withCors(cached, { 'X-Cache': 'HIT' });
   }
+
+  const rlKey =
+    (request.headers.get('cf-connecting-ip') || '').trim() ||
+    (request.headers.get('x-forwarded-for') || '').split(',')[0].trim() ||
+    'anon';
+  const rl = await checkKvRateLimit(env, {
+    scope: 'semantic_search',
+    key: rlKey,
+    limit: 30,
+    windowSeconds: 60,
+    message: 'Bạn đang tìm kiếm AI quá nhanh. Vui lòng đợi 1 phút rồi thử lại.',
+  });
+  if (!rl.allowed) return rateLimitResponse(rl);
 
   try {
     const [queryVector] = await embedTextsWithWorkersAI(env, [cleanQ.slice(0, 500)]);

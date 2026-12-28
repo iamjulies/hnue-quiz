@@ -1240,3 +1240,56 @@ export const cfSemantic = {
     });
   },
 };
+
+export const LIVE_QUIZ_COUNTS_CACHE_KEY = 'live:quiz-counts:v1';
+
+export interface LiveQuizCountsPayload {
+  counts: Record<string, number>;
+  totalOnline: number;
+  updatedAt?: string;
+}
+
+export async function fetchLiveQuizCounts(): Promise<LiveQuizCountsPayload> {
+  try {
+    const res = await fetch(`${PUBLIC_CACHE_URL}/live-quiz-counts`, { method: 'GET' });
+    if (!res.ok) return { counts: {}, totalOnline: 0 };
+    const json = (await res.json()) as Partial<LiveQuizCountsPayload> | null;
+    return {
+      counts: json?.counts && typeof json.counts === 'object' ? json.counts : {},
+      totalOnline: Number(json?.totalOnline ?? 0),
+      updatedAt: json?.updatedAt,
+    };
+  } catch {
+    return { counts: {}, totalOnline: 0 };
+  }
+}
+
+export function getOrCreateLiveQuizSessionId(): string {
+  const key = 'hnue:live-quiz-session-id';
+  try {
+    const existing = sessionStorage.getItem(key);
+    if (existing && existing.length >= 6) return existing;
+    const generated = crypto.randomUUID();
+    sessionStorage.setItem(key, generated);
+    return generated;
+  } catch {
+    return `sess-${Math.random().toString(36).slice(2, 12)}`;
+  }
+}
+
+export async function pingLiveQuizActivity(
+  sessionId: string,
+  quizId: string | null,
+): Promise<void> {
+  if (!sessionId) return;
+  try {
+    await fetch(`${PUBLIC_CACHE_URL}/live-quiz-ping`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionId, quizId }),
+      keepalive: true,
+    });
+  } catch {
+    // non-fatal live activity ping failure
+  }
+}

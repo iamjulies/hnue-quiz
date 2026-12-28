@@ -70,6 +70,7 @@ interface QuizCardProps {
   showOfficialAuthor?: boolean;
   paidCollectionInfo?: PaidCollectionCardInfo;
   onOpenUnlockCollection?: (collectionId: string) => void;
+  liveLearnerCount?: number;
   staggerIndex?: number;
 }
 
@@ -88,6 +89,7 @@ export const QuizCard: React.FC<QuizCardProps> = ({
   showOfficialAuthor = true,
   paidCollectionInfo,
   onOpenUnlockCollection,
+  liveLearnerCount,
   staggerIndex,
 }) => {
   const navigate = useNavigate();
@@ -394,6 +396,15 @@ export const QuizCard: React.FC<QuizCardProps> = ({
             <Users className="h-3.5 w-3.5 shrink-0 text-sky-500" />
             {(quiz.attempt_count ?? 0).toLocaleString('vi-VN')} lượt làm
           </span>
+          {typeof liveLearnerCount === 'number' && liveLearnerCount > 0 && (
+            <span
+              title={`${liveLearnerCount} người đang làm đề này ngay lúc này`}
+              className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200/90 bg-emerald-50/90 px-2 py-0.5 text-[11px] font-bold whitespace-nowrap text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/60 dark:text-emerald-300"
+            >
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
+              {liveLearnerCount} đang ôn
+            </span>
+          )}
           {hasPaidCollection && typeof paidCollectionInfo?.ownerCount === 'number' && (
             <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-1.5 py-0.5 font-bold whitespace-nowrap text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">
               👥 Đã sở hữu: {paidCollectionInfo.ownerCount.toLocaleString('vi-VN')}

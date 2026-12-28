@@ -23,6 +23,11 @@ import {
 } from 'lucide-react';
 import { fetchFromR2Cdn, queryPublicWithFallback } from '../lib/supabase';
 import {
+  fetchLiveQuizCounts,
+  LIVE_QUIZ_COUNTS_CACHE_KEY,
+  type LiveQuizCountsPayload,
+} from '../lib/cfDataApi';
+import {
   SemanticSearchPanel,
   useSemanticSearch,
 } from '../components/SemanticSearchPanel';
@@ -207,7 +212,28 @@ export const HomePage: React.FC = () => {
   const [dailyContent, setDailyContent] = useState<DailyContentPayload | null>(() =>
     getCachedDailyContent(),
   );
+  const [liveQuizCounts, setLiveQuizCounts] = useState<Record<string, number>>(
+    () =>
+      getCached<LiveQuizCountsPayload>(LIVE_QUIZ_COUNTS_CACHE_KEY, 30_000, {
+        persist: false,
+      })?.data?.counts ?? {},
+  );
   const navigate = useNavigate();
+
+  useEffect(() => {
+    let active = true;
+    void loadSWR<LiveQuizCountsPayload>(
+      LIVE_QUIZ_COUNTS_CACHE_KEY,
+      fetchLiveQuizCounts,
+      (payload) => {
+        if (active && payload?.counts) setLiveQuizCounts(payload.counts);
+      },
+      { ttlMs: 30_000, isActive: () => active },
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -1840,6 +1866,7 @@ export const HomePage: React.FC = () => {
                 showOfficialAuthor={false}
                 paidCollectionInfo={paidCollectionInfoByQuiz.get(quiz.id)}
                 onOpenUnlockCollection={handleOpenUnlockCollection}
+                liveLearnerCount={liveQuizCounts[quiz.id]}
                 staggerIndex={idx < 12 ? idx : undefined}
               />
             ))}

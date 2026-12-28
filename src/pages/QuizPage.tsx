@@ -25,7 +25,14 @@ import {
   X,
 } from 'lucide-react';
 import { fetchFromR2Cdn, queryPublicWithFallback, supabase, syncRecordToD1 } from '../lib/supabase';
-import { cfAttempts, cfContent, cfReports, isCfPrimaryActive } from '../lib/cfDataApi';
+import {
+  cfAttempts,
+  cfContent,
+  cfReports,
+  getOrCreateLiveQuizSessionId,
+  isCfPrimaryActive,
+  pingLiveQuizActivity,
+} from '../lib/cfDataApi';
 import { useAuth } from '../lib/auth';
 import { isAdminEmail } from '../lib/admin';
 import { formatVnd } from '../lib/donations';
@@ -913,6 +920,19 @@ export const QuizPage: React.FC = () => {
         title: quiz.title,
         courseCode: quiz.course?.code ?? null,
       });
+
+      const sessionId = getOrCreateLiveQuizSessionId();
+      void pingLiveQuizActivity(sessionId, quiz.id);
+      const pingTimer = window.setInterval(() => {
+        if (document.visibilityState === 'visible') {
+          void pingLiveQuizActivity(sessionId, quiz.id);
+        }
+      }, 180_000);
+
+      return () => {
+        window.clearInterval(pingTimer);
+        void pingLiveQuizActivity(sessionId, null);
+      };
     } else {
       setActiveQuizActivity(null);
     }
