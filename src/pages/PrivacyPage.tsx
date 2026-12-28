@@ -99,18 +99,16 @@ export const PrivacyPage: React.FC = () => {
           <div className="space-y-2.5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
             <p>
               <strong>Supabase Auth</strong> chỉ đảm nhiệm khâu xác thực tài khoản và cấp phát
-              token phiên (JWT) khi bạn đăng ký hoặc đăng nhập. Thông tin hồ sơ hiển thị công khai
-              tối giản (<code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs dark:bg-slate-800">profiles_public</code>
-              : tên, lớp, trường, ảnh đại diện) được tách riêng khỏi thông tin tài khoản riêng tư (
-              <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs dark:bg-slate-800">profiles</code>
-              , email).
+              token phiên đăng nhập khi bạn đăng ký hoặc đăng nhập. Thông tin hồ sơ hiển thị công
+              khai tối giản (tên, lớp, trường, ảnh đại diện) được tách riêng khỏi thông tin tài
+              khoản riêng tư (như địa chỉ email).
             </p>
             <p>
               Toàn bộ dữ liệu học tập — gồm lịch sử làm bài, đáp án chi tiết, ngân hàng câu sai, bộ
               đề/câu hỏi đã lưu, bản nháp làm dở, tin nhắn Direct Ôn Thi và quyền mở khóa Tuyển tập
-              — vận hành trực tiếp trên hạ tầng <strong>Cloudflare (D1, R2, KV, Durable Objects)</strong>{' '}
-              với lớp kiểm tra JWT chính chủ nghiêm ngặt tại API Worker. Học liệu và tệp âm thanh
-              công khai được phân phối qua <strong>Cloudflare R2 CDN</strong>. Chúng tôi tuyệt đối
+              — vận hành trực tiếp trên hạ tầng máy chủ đám mây <strong>Cloudflare</strong> với lớp
+              kiểm tra quyền truy cập nghiêm ngặt. Học liệu và tệp âm thanh công khai được phân phối
+              qua mạng tăng tốc tải trang của <strong>Cloudflare</strong>. Chúng tôi tuyệt đối
               không bán hoặc chia sẻ email cá nhân cho bên thứ ba.
             </p>
           </div>
@@ -143,23 +141,19 @@ export const PrivacyPage: React.FC = () => {
               <li>
                 Tùy chọn giao diện trong bộ <strong>10 Themes</strong> (Light, Dark, SOUR, GUTS,{' '}
                 <em>a girl so in love</em>, Z, Ctrl, SOS, Petal, Noel &apos;26) và trạng thái bật/tắt
-                hiệu ứng âm thanh (micro-SFX).
+                âm thanh phản hồi.
               </li>
               <li>
                 Bản nháp bài thi đang làm dở và lịch sử tạm ở chế độ Khách (sẽ tự động đồng bộ lên
                 tài khoản khi bạn đăng nhập).
               </li>
               <li>
-                <strong>Gemini API Key cá nhân</strong> (nếu bạn tự nhập trong Cài đặt): chỉ lưu
-                duy nhất trên trình duyệt của bạn, tuyệt đối không lưu vào cơ sở dữ liệu máy chủ.
+                <strong>Google Gemini API Key cá nhân</strong> (nếu bạn tự nhập trong Cài đặt): chỉ
+                lưu duy nhất trên trình duyệt của bạn, tuyệt đối không lưu vào cơ sở dữ liệu máy chủ.
               </li>
               <li>
-                <strong>Biệt danh và ID phiên tạm ở chế độ Khách</strong> khi tham gia phòng{' '}
-                <strong>Đấu Trường Live</strong> (lưu ngắn hạn trong{' '}
-                <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs dark:bg-slate-800">
-                  sessionStorage
-                </code>
-                ).
+                <strong>Biệt danh và thông tin phiên tạm ở chế độ Khách</strong> khi tham gia phòng{' '}
+                <strong>Đấu Trường Live</strong> (lưu ngắn hạn trong bộ nhớ phiên trình duyệt).
               </li>
             </ul>
           </div>
@@ -183,8 +177,8 @@ export const PrivacyPage: React.FC = () => {
             </p>
             <p>
               Ảnh phiếu tô <strong>không tự động tải lên máy chủ</strong> trong lúc quét. Ảnh chỉ
-              được lưu trữ vào bộ nhớ riêng tư trên <strong>Cloudflare R2</strong> khi bạn đã đăng
-              nhập và chủ động bấm nút lưu kết quả bài làm vào lịch sử.
+              được lưu trữ vào bộ nhớ đám mây riêng tư trên <strong>Cloudflare</strong> khi bạn đã
+              đăng nhập và chủ động bấm nút lưu kết quả bài làm vào lịch sử.
             </p>
           </div>
         </section>
@@ -201,19 +195,17 @@ export const PrivacyPage: React.FC = () => {
           </div>
           <div className="space-y-2.5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
             <p>
-              Tin nhắn Direct Ôn Thi, thông báo chuông và trạng thái chấm xanh online được truyền
-              tải tức thì qua kết nối WebSocket trên <strong>RealtimeHub</strong> (Cloudflare Durable
-              Objects với cơ chế Hibernation).
+              Tin nhắn Direct Ôn Thi, thông báo chuông và trạng thái chấm xanh Online được truyền
+              tải tức thì qua <strong>hệ thống chat thời gian thực</strong> trên hạ tầng{' '}
+              <strong>Cloudflare</strong>.
             </p>
             <p>
-              Các phòng thi <strong>Đấu Trường Live</strong> chạy trên{' '}
-              <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs dark:bg-slate-800">
-                QuizRoomDO
-              </code>{' '}
-              chỉ lưu giữ dữ liệu tạm thời phục vụ trận đấu (tên hiển thị, điểm số, thứ tự câu hỏi)
-              và <strong>tự động dọn dẹp sau khoảng 2 giờ kể từ khi trận kết thúc</strong>. Tính
-              năng thông báo đẩy (<strong>Web Push</strong>) chỉ kích hoạt khi bạn chủ động bấm cho
-              phép trong trình duyệt và có thể tắt bất kỳ lúc nào.
+              Các phòng thi <strong>Đấu Trường Live</strong> vận hành bằng{' '}
+              <strong>phòng Đấu Trường tạm thời</strong> trên <strong>Cloudflare</strong>, chỉ lưu
+              giữ dữ liệu tạm thời phục vụ trận đấu (tên hiển thị, điểm số, thứ tự câu hỏi) và{' '}
+              <strong>tự động dọn dẹp sau khoảng 2 giờ kể từ khi trận kết thúc</strong>. Tính năng
+              thông báo đẩy chỉ kích hoạt khi bạn chủ động bấm cho phép trong trình duyệt và có thể
+              tắt bất kỳ lúc nào.
             </p>
           </div>
         </section>
@@ -230,11 +222,11 @@ export const PrivacyPage: React.FC = () => {
           </div>
           <div className="space-y-2.5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
             <p>
-              Tài liệu (PDF/Word/Text) bạn gửi để tạo bộ đề AI hoặc từ khóa bạn nhập vào công cụ{' '}
-              <strong>Tìm kiếm Ngữ nghĩa AI (Cloudflare Workers AI + Vectorize)</strong> chỉ được sử
-              dụng trực tiếp cho mục đích trích xuất câu hỏi, tạo tóm tắt, đọc giọng nói TTS và tìm
-              kiếm học liệu liên quan. Chúng tôi không dùng dữ liệu riêng tư của bạn để bán hay
-              chia sẻ cho bên quảng cáo.
+              Tài liệu (PDF/Word/Text) bạn gửi để tạo bộ đề với <strong>Google Gemini</strong> hoặc
+              từ khóa bạn nhập vào <strong>công cụ AI &amp; tìm kiếm thông minh</strong> trên{' '}
+              <strong>Cloudflare</strong> chỉ được sử dụng trực tiếp cho mục đích trích xuất câu
+              hỏi, tạo tóm tắt, đọc giọng nói lý thuyết và tìm kiếm học liệu liên quan. Chúng tôi
+              không dùng dữ liệu riêng tư của bạn để bán hay chia sẻ cho bên quảng cáo.
             </p>
           </div>
         </section>
@@ -252,13 +244,10 @@ export const PrivacyPage: React.FC = () => {
           <div className="space-y-2.5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
             <p>
               Khi mua Tuyển tập bộ đề hoặc ủng hộ duy trì hạ tầng qua VietQR, hệ thống chỉ ghi nhận{' '}
-              <strong>mã đối soát giao dịch</strong> (ví dụ{' '}
-              <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs dark:bg-slate-800">
-                MUA-XXXX
-              </code>
-              ), số tiền, trạng thái đối soát và quyền mở khóa gắn với tài khoản của bạn. HNUE Quiz
-              không yêu cầu, không thu thập và không lưu trữ số thẻ ngân hàng, mã CVV hay thông tin
-              đăng nhập ngân hàng nhạy cảm.
+              <strong>mã đối soát giao dịch</strong> hiển thị trên phiếu chuyển khoản, số tiền,
+              trạng thái đối soát và quyền mở khóa gắn với tài khoản của bạn. HNUE Quiz không yêu
+              cầu, không thu thập và không lưu trữ số thẻ ngân hàng, mã CVV hay thông tin đăng nhập
+              ngân hàng nhạy cảm.
             </p>
           </div>
         </section>

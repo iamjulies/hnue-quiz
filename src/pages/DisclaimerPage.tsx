@@ -190,11 +190,11 @@ export const DisclaimerPage: React.FC = () => {
               </div>
               <p className="text-xs leading-relaxed text-slate-600 sm:text-sm dark:text-slate-300">
                 Các công cụ AI trên nền tảng — gồm <strong>Google Gemini</strong> và{' '}
-                <strong>Cloudflare Workers AI</strong> (tạo bộ đề, tóm tắt lý thuyết, tìm kiếm ngữ
-                nghĩa Vectorize, giọng đọc TTS) — có thể phát sinh sai sót học thuật hoặc nhầm lẫn
-                chi tiết. Người học cần chủ động đối chiếu lại với giáo trình gốc và bấm nút{' '}
-                <strong>Báo lỗi</strong> ngay trong bài thi để tác giả rà soát, chỉnh sửa kịp
-                thời.
+                <strong>công cụ AI &amp; tìm kiếm thông minh của Cloudflare</strong> (tạo bộ đề, tóm
+                tắt lý thuyết, tìm kiếm theo ngữ nghĩa, giọng đọc lý thuyết) — có thể phát sinh sai
+                sót học thuật hoặc nhầm lẫn chi tiết. Người học cần chủ động đối chiếu lại với giáo
+                trình gốc và bấm nút <strong>Báo lỗi</strong> ngay trong bài thi để tác giả rà soát,
+                chỉnh sửa kịp thời.
               </p>
             </div>
           </div>
@@ -265,24 +265,21 @@ export const DisclaimerPage: React.FC = () => {
           </div>
           <div className="space-y-2.5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
             <p>
-              <strong>Bảo mật Gemini API Key cá nhân:</strong> Khi người dùng nhập API Key cá nhân
-              trong mục Cài đặt để chạy trực tiếp với Google Gemini, khóa này chỉ được lưu cục bộ
-              trên trình duyệt của chính bạn (
-              <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs dark:bg-slate-800">
-                localStorage
-              </code>
-              ) và hoàn toàn không được lưu trữ vào cơ sở dữ liệu máy chủ.
+              <strong>Bảo mật Google Gemini API Key cá nhân:</strong> Khi người dùng nhập API Key
+              cá nhân trong mục Cài đặt để chạy trực tiếp với <strong>Google Gemini</strong>, khóa
+              này chỉ được lưu cục bộ trên trình duyệt của chính bạn và hoàn toàn không được lưu trữ
+              vào cơ sở dữ liệu máy chủ.
             </p>
             <p>
               <strong>Tính sẵn sàng, Đấu Trường Live &amp; Vận hành hệ thống:</strong> Hệ thống được
-              triển khai trên hạ tầng{' '}
-              <strong>Cloudflare (Pages, Workers, D1, R2, Durable Objects, Vectorize, KV)</strong>{' '}
-              kết hợp <strong>Supabase Auth</strong>. Nền tảng{' '}
-              <strong>không bảo đảm vận hành liên tục, không gián đoạn 100%</strong>; quản trị viên
+              triển khai trên hạ tầng máy chủ đám mây <strong>Cloudflare</strong> kết hợp{' '}
+              <strong>Supabase Auth</strong> (và có thể hiển thị quảng cáo từ{' '}
+              <strong>Google AdSense</strong> để duy trì chi phí vận hành). Nền tảng{' '}
+              <strong>không bảo đảm vận hành liên tục, không gián đoạn 100%</strong>; ban quản trị
               có quyền bảo trì, nâng cấp hoặc tạm ngưng một phần hay toàn bộ hệ thống khi cần xử lý
               sự cố kỹ thuật, bảo mật hoặc chịu ảnh hưởng gián đoạn/giới hạn hạn mức từ nhà cung
-              cấp hạ tầng bên thứ ba. Ngoài ra, các phòng <strong>Đấu Trường Live (/arena)</strong>{' '}
-              chỉ mang tính luyện tập nhanh theo trận và dữ liệu phòng tạm sẽ tự động bị xóa sau{' '}
+              cấp hạ tầng bên thứ ba. Ngoài ra, các <strong>phòng Đấu Trường Live tạm thời</strong>{' '}
+              chỉ mang tính luyện tập nhanh theo trận và dữ liệu phòng sẽ tự động bị xóa sau{' '}
               <strong>~2 giờ</strong> kể từ khi kết thúc.
             </p>
           </div>

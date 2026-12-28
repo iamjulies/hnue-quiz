@@ -20,25 +20,25 @@ const CORE_TOOLS = [
   {
     icon: GraduationCap,
     title: 'Kho học phần, Tuyển tập & 5 dạng câu hỏi chuẩn',
-    desc: 'Hỗ trợ Trắc nghiệm 1 lựa chọn, Chọn nhiều đáp án, Đúng/Sai 2–10 ý, Trả lời ngắn và Ghép nối Dropdown kèm công thức Toán (LaTeX) & Hóa học (mhchem), In kết quả PDF và Tuyển tập có học thử miễn phí.',
+    desc: 'Hỗ trợ Trắc nghiệm 1 lựa chọn, Chọn nhiều đáp án, Đúng/Sai 2–10 ý, Trả lời ngắn và Ghép nối Dropdown kèm công thức Toán (LaTeX) & Hóa học, In kết quả PDF và Tuyển tập có học thử miễn phí.',
     color: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400',
   },
   {
     icon: Swords,
-    title: 'Đấu Trường Live (/arena) qua Durable Objects',
-    desc: 'Phòng thi đấu Realtime với 2 chế độ: Đấu từng câu (Kahoot — tính thưởng tốc độ, trừ điểm câu sai, tự động đảo đáp án từng người, mở đáp án đồng thuận/hết 12s) và Đua cả đề qua Cloudflare Durable Objects (QuizRoomDO).',
+    title: 'Đấu Trường Live thi đấu trực tiếp',
+    desc: 'Phòng thi đấu thời gian thực với 2 chế độ: Đấu từng câu (kiểu Kahoot — tính thưởng tốc độ, trừ điểm câu sai, tự động đảo đáp án theo từng người, mở đáp án đồng thuận/hết 12 giây) và Đua cả đề (kiểu Quizizz) đồng bộ qua máy chủ đám mây Cloudflare.',
     color: 'bg-rose-50 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400',
   },
   {
     icon: Bot,
-    title: 'AI & Tìm kiếm Ngữ nghĩa (Workers AI + Vectorize)',
-    desc: 'Tạo đề tự động từ PDF/Word/Text; tìm kiếm câu hỏi & lý thuyết theo ngữ nghĩa hỗ trợ LaTeX (Cloudflare Vectorize) và nghe Tóm tắt lý thuyết bằng giọng AI mượt mà nhờ R2 TTS Cache.',
+    title: 'AI & Tìm kiếm thông minh theo ngữ nghĩa',
+    desc: 'Tạo đề tự động từ PDF/Word/Text; tìm kiếm câu hỏi & lý thuyết thông minh theo ngữ nghĩa (hỗ trợ đầy đủ công thức Toán/Hóa) và nghe Tóm tắt lý thuyết bằng giọng AI mượt mà.',
     color: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400',
   },
   {
     icon: Camera,
-    title: 'Chấm phiếu OMR, Direct Realtime & 10 Themes + Wrapped',
-    desc: 'Quét phiếu tô A4 mã QR ngay trên trình duyệt; nhắn tin Direct Ôn Thi, báo lỗi/phản hồi và chấm xanh online tức thì qua RealtimeHub WebSocket, Web Push, BXH Tuần/Học phần và HNUE Quiz Wrapped.',
+    title: 'Chấm phiếu OMR, Direct Ôn Thi & 10 Themes + Wrapped',
+    desc: 'Quét phiếu tô A4 mã QR ngay trên trình duyệt; nhắn tin Direct Ôn Thi, báo lỗi/phản hồi và chấm xanh Online tức thì, cùng thông báo đẩy, BXH Tuần/Học phần và HNUE Quiz Wrapped.',
     color: 'bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400',
   },
 ] as const;
@@ -49,12 +49,12 @@ const FAQS = [
     a: 'Kho ôn luyện cốt lõi hoàn toàn miễn phí 100%. Đây là nền tảng ôn tập cộng đồng độc lập do @iamjulies xây dựng nhằm phục vụ sinh viên HNUE và người tự học, kết hợp tùy chọn ủng hộ ("Mời dev gói mì") và một số Tuyển tập bộ đề biên soạn trả phí để duy trì hạ tầng.',
   },
   {
-    q: 'Đấu Trường Live (/arena) có cần đăng nhập để vào phòng không?',
+    q: 'Đấu Trường Live có cần đăng nhập để vào phòng không?',
     a: 'Chủ phòng tạo trận cần đăng nhập tài khoản để mở phòng. Còn người tham gia (bạn bè nhận link hoặc mã phòng) có thể nhập tên ở chế độ Khách nếu chủ phòng bật cho phép khách, hoặc đăng nhập để hiển thị đầy đủ hồ sơ và khung hạng.',
   },
   {
     q: 'Tuyển tập bộ đề trả phí & học thử miễn phí hoạt động thế nào?',
-    a: 'Các Tuyển tập trả phí đều mở sẵn những đề đầu tiên cho bạn học thử miễn phí. Nếu thấy phù hợp, bạn có thể quét mã VietQR kèm mã đối soát MUA-XXXX để mở khóa vĩnh viễn toàn bộ các đề còn lại gắn với tài khoản của mình.',
+    a: 'Các Tuyển tập trả phí đều mở sẵn những đề đầu tiên cho bạn học thử miễn phí. Nếu thấy phù hợp, bạn có thể quét mã VietQR kèm mã đối soát giao dịch để mở khóa vĩnh viễn toàn bộ các đề còn lại gắn với tài khoản của mình.',
   },
   {
     q: 'Không đăng nhập tài khoản có làm bài được không?',
@@ -66,7 +66,7 @@ const FAQS = [
   },
   {
     q: 'Làm sao để báo lỗi câu hỏi sai hoặc đóng góp đề thi mới?',
-    a: 'Bạn bấm nút "Báo lỗi" ngay trong bài thi hoặc màn hình xem lại đáp án; tác giả/Admin sau khi rà soát có thể sửa và gửi tin nhắn phản hồi giải thích trực tiếp tới chuông thông báo của bạn. Bạn cũng có thể tự soạn đề hoặc gửi qua trang Liên hệ / GitHub Issues.',
+    a: 'Bạn bấm nút "Báo lỗi" ngay trong bài thi hoặc màn hình xem lại đáp án; tác giả hoặc ban quản trị sau khi rà soát có thể sửa và gửi tin nhắn phản hồi giải thích trực tiếp tới chuông thông báo của bạn. Bạn cũng có thể tự soạn đề hoặc gửi qua trang Liên hệ / GitHub Issues.',
   },
 ] as const;
 
@@ -147,7 +147,7 @@ export const AboutPage: React.FC = () => {
           </p>
           <p>
             Toàn bộ hệ thống được thiết kế nhẹ, ưu tiên trải nghiệm trên cả điện thoại và máy tính,
-            hỗ trợ cài đặt như ứng dụng (PWA) và đồng bộ tiến độ xuyên suốt các thiết bị.
+            hỗ trợ cài đặt như ứng dụng và đồng bộ tiến độ xuyên suốt các thiết bị.
           </p>
         </div>
       </section>

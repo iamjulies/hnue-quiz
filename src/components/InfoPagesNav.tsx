@@ -31,7 +31,7 @@ export const InfoPagesNav: React.FC<InfoPagesNavProps> = ({ currentPath }) => {
   return (
     <nav
       aria-label="Điều hướng các trang thông tin"
-      className="hnue-glass-surface space-y-3 rounded-2xl border border-slate-200 bg-white/90 p-4 dark:border-slate-800 dark:bg-slate-900/90"
+      className="hnue-glass-surface space-y-3 rounded-2xl border border-slate-200 bg-white/90 p-4 print:hidden dark:border-slate-800 dark:bg-slate-900/90"
     >
       <div className="flex justify-center">
         <LiquidSegmentedTabs
