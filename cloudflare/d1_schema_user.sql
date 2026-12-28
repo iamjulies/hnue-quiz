@@ -30,13 +30,7 @@ CREATE TABLE IF NOT EXISTS profiles (
 CREATE INDEX IF NOT EXISTS idx_profiles_last_seen_at
   ON profiles (last_seen_at DESC);
 
-CREATE INDEX IF NOT EXISTS idx_profiles_student_class
-  ON profiles (student_class);
-
-CREATE INDEX IF NOT EXISTS idx_profiles_faculty
-  ON profiles (faculty);
-
--- 2. Quiz Attempts
+-- 2. Quiz Attempts (stores per-question answers inline in `answers_json` to avoid ~80-100x row writes)
 CREATE TABLE IF NOT EXISTS attempts (
   id TEXT PRIMARY KEY,
   quiz_id TEXT NOT NULL,
@@ -48,19 +42,17 @@ CREATE TABLE IF NOT EXISTS attempts (
   duration_seconds INTEGER NOT NULL DEFAULT 0,
   tab_switch_count INTEGER NOT NULL DEFAULT 0,
   omr_image_path TEXT,
-  completed_at TEXT NOT NULL DEFAULT (datetime('now'))
+  completed_at TEXT NOT NULL DEFAULT (datetime('now')),
+  answers_json TEXT -- JSON array of per-question attempt answers
 );
 
 CREATE INDEX IF NOT EXISTS idx_attempts_user_completed
   ON attempts (user_id, completed_at DESC);
 
-CREATE INDEX IF NOT EXISTS idx_attempts_completed_at
-  ON attempts (completed_at DESC);
-
 CREATE INDEX IF NOT EXISTS idx_attempts_quiz_mode_completed
   ON attempts (quiz_id, mode, completed_at DESC);
 
--- 3. Per-question Attempt Answers
+-- 3. Per-question Attempt Answers (legacy read-only fallback for historical rows)
 CREATE TABLE IF NOT EXISTS attempt_answers (
   id TEXT PRIMARY KEY,
   attempt_id TEXT NOT NULL,
@@ -77,9 +69,6 @@ CREATE TABLE IF NOT EXISTS attempt_answers (
 
 CREATE INDEX IF NOT EXISTS idx_attempt_answers_attempt
   ON attempt_answers (attempt_id);
-
-CREATE INDEX IF NOT EXISTS idx_attempt_answers_question
-  ON attempt_answers (question_id);
 
 -- 4. Wrong Bank (spaced-repetition / mistake tracking)
 CREATE TABLE IF NOT EXISTS wrong_bank (
@@ -98,9 +87,6 @@ CREATE TABLE IF NOT EXISTS wrong_bank (
 CREATE INDEX IF NOT EXISTS idx_wrong_bank_user_active
   ON wrong_bank (user_id, is_mastered, last_wrong_at DESC);
 
-CREATE INDEX IF NOT EXISTS idx_wrong_bank_user_quiz_active
-  ON wrong_bank (user_id, quiz_id, is_mastered);
-
 -- 5. Quiz Drafts (in-progress exam/study state)
 CREATE TABLE IF NOT EXISTS quiz_drafts (
   user_id TEXT NOT NULL,
@@ -116,9 +102,6 @@ CREATE TABLE IF NOT EXISTS quiz_drafts (
 CREATE INDEX IF NOT EXISTS idx_quiz_drafts_user_updated
   ON quiz_drafts (user_id, updated_at DESC);
 
-CREATE INDEX IF NOT EXISTS idx_quiz_drafts_updated_at
-  ON quiz_drafts (updated_at DESC);
-
 -- 6. Notifications
 CREATE TABLE IF NOT EXISTS notifications (
   id TEXT PRIMARY KEY,
@@ -133,12 +116,6 @@ CREATE TABLE IF NOT EXISTS notifications (
 
 CREATE INDEX IF NOT EXISTS idx_notifications_user_created
   ON notifications (user_id, created_at DESC);
-
-CREATE INDEX IF NOT EXISTS idx_notifications_user_unread
-  ON notifications (user_id, is_read, created_at DESC);
-
-CREATE INDEX IF NOT EXISTS idx_notifications_antispam
-  ON notifications (user_id, actor_id, quiz_id, type, created_at DESC);
 
 -- 7. Quiz Bookmarks
 CREATE TABLE IF NOT EXISTS quiz_bookmarks (

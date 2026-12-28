@@ -164,6 +164,7 @@ const USER_JSON_COLUMNS = new Set([
   'match_answers',
   'draft_payload',
   'metadata',
+  'answers_json',
 ]);
 
 const USER_BOOLEAN_COLUMNS = new Set([
@@ -2177,6 +2178,99 @@ function parseUserRowFields(row) {
   return out;
 }
 
+function normalizeJsonSubfield(val) {
+  if (val === null || val === undefined) return null;
+  if (typeof val === 'string') {
+    const trimmed = val.trim();
+    if (!trimmed) return null;
+    try {
+      return JSON.parse(trimmed);
+    } catch {
+      return val;
+    }
+  }
+  return val;
+}
+
+function normalizeCompactAttemptAnswers(rawAnswers, attemptId, fallbackCreatedAt) {
+  if (!Array.isArray(rawAnswers) || rawAnswers.length === 0) return [];
+  const out = [];
+  for (const ans of rawAnswers) {
+    if (!ans?.question_id) continue;
+    const ansId =
+      typeof ans.id === 'string' && ans.id.trim() ? ans.id.trim() : crypto.randomUUID();
+    const selectedIndex =
+      ans.selected_index === null || ans.selected_index === undefined
+        ? null
+        : Number(ans.selected_index);
+    const selectedIndices = Array.isArray(ans.selected_indices)
+      ? ans.selected_indices
+      : typeof ans.selected_indices === 'string'
+        ? normalizeJsonSubfield(ans.selected_indices)
+        : null;
+    const tfSelected =
+      ans.tf_selected !== null && ans.tf_selected !== undefined
+        ? Array.isArray(ans.tf_selected)
+          ? ans.tf_selected
+          : normalizeJsonSubfield(ans.tf_selected)
+        : null;
+    const shortAnswerText =
+      typeof ans.short_answer_text === 'string' ? ans.short_answer_text : null;
+    const matchAnswers =
+      ans.match_answers !== null && ans.match_answers !== undefined
+        ? typeof ans.match_answers === 'object'
+          ? ans.match_answers
+          : normalizeJsonSubfield(ans.match_answers)
+        : null;
+    const earnedRatio = Number(ans.earned_ratio ?? (ans.is_correct ? 1 : 0)) || 0;
+    const isCorrect = Boolean(ans.is_correct);
+    const createdAt =
+      typeof ans.created_at === 'string' && ans.created_at.trim()
+        ? ans.created_at.trim()
+        : fallbackCreatedAt;
+
+    out.push({
+      id: ansId,
+      attempt_id: attemptId,
+      question_id: String(ans.question_id),
+      selected_index: Number.isFinite(selectedIndex) ? selectedIndex : null,
+      selected_indices: Array.isArray(selectedIndices) ? selectedIndices : null,
+      tf_selected: Array.isArray(tfSelected) ? tfSelected : null,
+      short_answer_text: shortAnswerText,
+      match_answers: matchAnswers && typeof matchAnswers === 'object' ? matchAnswers : null,
+      earned_ratio: earnedRatio,
+      is_correct: isCorrect,
+      created_at: createdAt,
+    });
+  }
+  return out;
+}
+
+function parseAttemptAnswersJson(rawAnswersJson, fallbackAttemptId = '') {
+  const parsed =
+    typeof rawAnswersJson === 'string' ? normalizeJsonSubfield(rawAnswersJson) : rawAnswersJson;
+  if (!Array.isArray(parsed) || parsed.length === 0) return [];
+  return parsed
+    .filter((ans) => ans && ans.question_id)
+    .map((ans) => ({
+      id: ans.id || '',
+      attempt_id: ans.attempt_id || fallbackAttemptId,
+      question_id: String(ans.question_id),
+      selected_index:
+        ans.selected_index === null || ans.selected_index === undefined
+          ? null
+          : Number(ans.selected_index),
+      selected_indices: normalizeJsonSubfield(ans.selected_indices),
+      tf_selected: normalizeJsonSubfield(ans.tf_selected),
+      short_answer_text:
+        typeof ans.short_answer_text === 'string' ? ans.short_answer_text : null,
+      match_answers: normalizeJsonSubfield(ans.match_answers),
+      earned_ratio: Number(ans.earned_ratio ?? (ans.is_correct ? 1 : 0)) || 0,
+      is_correct: Boolean(ans.is_correct),
+      created_at: ans.created_at || '',
+    }));
+}
+
 async function readJsonBodySafe(request) {
   try {
     return await request.json();
@@ -2274,6 +2368,44 @@ async function handleCfUserApi(request, env, ctx, url, authUser) {
     return jsonResponse({
       count: Number(countRow?.cnt ?? (results ?? []).length),
       drafts: results ?? [],
+    });
+  }
+
+  // --- 0b. /api/cf/admin/metrics-summary (Admin-only D1 profiles + donations + drafts summary) ---
+  if (subPath === '/admin/metrics-summary') {
+    if (!isAdminUser(authUser)) {
+      return jsonResponse({ error: 'Forbidden' }, 403);
+    }
+    if (method !== 'GET') {
+      return jsonResponse({ error: 'Method not allowed' }, 405);
+    }
+    const thirtyMinAgoIso = new Date(Date.now() - 30 * 60 * 1000).toISOString();
+    const [profRes, donRes, draftRes, countRow] = await Promise.all([
+      env.DB.prepare(
+        'SELECT id, created_at, last_seen_at FROM profiles ORDER BY created_at DESC LIMIT 5000',
+      ).all(),
+      env.DB.prepare(
+        'SELECT amount, status, created_at FROM donations ORDER BY created_at DESC LIMIT 1000',
+      ).all(),
+      env.DB.prepare(
+        'SELECT user_id, updated_at FROM quiz_drafts WHERE updated_at >= ? ORDER BY updated_at DESC LIMIT 500',
+      )
+        .bind(thirtyMinAgoIso)
+        .all(),
+      env.DB.prepare('SELECT COUNT(*) AS cnt FROM quiz_drafts WHERE updated_at >= ?')
+        .bind(thirtyMinAgoIso)
+        .first(),
+    ]);
+    const drafts = draftRes?.results ?? [];
+    return jsonResponse({
+      profiles: profRes?.results ?? [],
+      donations: (donRes?.results ?? []).map((d) => ({
+        amount: Number(d.amount ?? 0),
+        status: d.status || 'pending',
+        created_at: d.created_at,
+      })),
+      activeDraftsCount: Number(countRow?.cnt ?? drafts.length),
+      activeDrafts: drafts,
     });
   }
 
@@ -2920,21 +3052,32 @@ async function handleCfUserApi(request, env, ctx, url, authUser) {
         if (attempt.user_id !== userId && !isAdminUser(authUser)) {
           return jsonResponse({ error: 'Forbidden' }, 403);
         }
-        const { results: answers } = await env.DB.prepare(
-          'SELECT * FROM attempt_answers WHERE attempt_id = ? ORDER BY created_at ASC',
-        )
-          .bind(attemptId)
-          .all();
+        const { answers_json: rawAnswersJson, ...cleanAttempt } = attempt;
+        let resolvedAnswers = parseAttemptAnswersJson(rawAnswersJson, attemptId);
+        if (resolvedAnswers.length === 0) {
+          const { results: legacyAnswers } = await env.DB.prepare(
+            'SELECT * FROM attempt_answers WHERE attempt_id = ? ORDER BY created_at ASC',
+          )
+            .bind(attemptId)
+            .all();
+          resolvedAnswers = (legacyAnswers ?? []).map(parseUserRowFields);
+        }
         return jsonResponse({
-          attempt,
-          answers: (answers ?? []).map(parseUserRowFields),
+          attempt: cleanAttempt,
+          answers: resolvedAnswers,
         });
       }
 
       const limit = Math.min(500, Math.max(1, Number(url.searchParams.get('limit') || 50) || 50));
       const offset = Math.max(0, Number(url.searchParams.get('offset') || 0) || 0);
 
-      let sql = `SELECT a.*,
+      const attemptColumns = includeAnswers
+        ? `a.id, a.quiz_id, a.user_id, a.mode, a.score, a.correct_count, a.total_questions,
+           a.duration_seconds, a.tab_switch_count, a.omr_image_path, a.completed_at, a.answers_json`
+        : `a.id, a.quiz_id, a.user_id, a.mode, a.score, a.correct_count, a.total_questions,
+           a.duration_seconds, a.tab_switch_count, a.omr_image_path, a.completed_at`;
+
+      let sql = `SELECT ${attemptColumns},
                         qz.title AS qz_title, qz.share_code AS qz_share_code,
                         qz.time_limit_minutes AS qz_time_limit_minutes, qz.visibility AS qz_visibility,
                         c.id AS c_id, c.code AS c_code, c.name AS c_name, c.category AS c_category
@@ -3005,22 +3148,36 @@ async function handleCfUserApi(request, env, ctx, url, authUser) {
       });
 
       if (includeAnswers && attemptsList.length > 0 && attemptsList.length <= 20) {
-        const aIds = attemptsList.map((a) => a.id);
-        const placeholders = aIds.map(() => '?').join(',');
-        const { results: ansRows } = await env.DB.prepare(
-          `SELECT * FROM attempt_answers WHERE attempt_id IN (${placeholders})`,
-        )
-          .bind(...aIds)
-          .all();
         const byAttempt = new Map();
-        for (const row of ansRows ?? []) {
-          const parsed = parseUserRowFields(row);
-          const list = byAttempt.get(parsed.attempt_id) ?? [];
-          list.push(parsed);
-          byAttempt.set(parsed.attempt_id, list);
+        const missingIds = [];
+        const cleanAttempts = attemptsList.map((a) => {
+          const { answers_json: rawAnswersJson, ...cleanAttempt } = a;
+          const inlineAnswers = parseAttemptAnswersJson(rawAnswersJson, a.id);
+          if (inlineAnswers.length > 0) {
+            byAttempt.set(a.id, inlineAnswers);
+          } else {
+            missingIds.push(a.id);
+          }
+          return cleanAttempt;
+        });
+
+        if (missingIds.length > 0) {
+          const placeholders = missingIds.map(() => '?').join(',');
+          const { results: ansRows } = await env.DB.prepare(
+            `SELECT * FROM attempt_answers WHERE attempt_id IN (${placeholders})`,
+          )
+            .bind(...missingIds)
+            .all();
+          for (const row of ansRows ?? []) {
+            const parsed = parseUserRowFields(row);
+            const list = byAttempt.get(parsed.attempt_id) ?? [];
+            list.push(parsed);
+            byAttempt.set(parsed.attempt_id, list);
+          }
         }
+
         return jsonResponse({
-          attempts: attemptsList.map((a) => ({
+          attempts: cleanAttempts.map((a) => ({
             ...a,
             answers: byAttempt.get(a.id) ?? [],
           })),
@@ -3056,13 +3213,16 @@ async function handleCfUserApi(request, env, ctx, url, authUser) {
           ? body.completed_at.trim()
           : new Date().toISOString();
 
-      const statements = [
-        env.DB.prepare(
-          `INSERT OR REPLACE INTO attempts (
-             id, quiz_id, user_id, mode, score, correct_count,
-             total_questions, duration_seconds, tab_switch_count, omr_image_path, completed_at
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        ).bind(
+      const compactAnswers = normalizeCompactAttemptAnswers(body.answers, attemptId, completedAt);
+      const answersJson = compactAnswers.length > 0 ? JSON.stringify(compactAnswers) : null;
+
+      await env.DB.prepare(
+        `INSERT OR REPLACE INTO attempts (
+           id, quiz_id, user_id, mode, score, correct_count,
+           total_questions, duration_seconds, tab_switch_count, omr_image_path, completed_at, answers_json
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+        .bind(
           attemptId,
           quizId,
           userId,
@@ -3074,74 +3234,9 @@ async function handleCfUserApi(request, env, ctx, url, authUser) {
           tabSwitchCount,
           omrImagePath,
           completedAt,
-        ),
-      ];
-
-      const answers = Array.isArray(body.answers) ? body.answers : [];
-      if (answers.length > 0) {
-        statements.push(
-          env.DB.prepare('DELETE FROM attempt_answers WHERE attempt_id = ?').bind(attemptId),
-        );
-        for (const ans of answers) {
-          if (!ans?.question_id) continue;
-          const ansId =
-            typeof ans.id === 'string' && ans.id.trim() ? ans.id.trim() : crypto.randomUUID();
-          const selectedIndex =
-            ans.selected_index === null || ans.selected_index === undefined
-              ? null
-              : Number(ans.selected_index);
-          const selectedIndices = Array.isArray(ans.selected_indices)
-            ? JSON.stringify(ans.selected_indices)
-            : typeof ans.selected_indices === 'string'
-              ? ans.selected_indices
-              : null;
-          const tfSelected =
-            ans.tf_selected !== null && ans.tf_selected !== undefined
-              ? typeof ans.tf_selected === 'string'
-                ? ans.tf_selected
-                : JSON.stringify(ans.tf_selected)
-              : null;
-          const shortAnswerText =
-            typeof ans.short_answer_text === 'string' ? ans.short_answer_text : null;
-          const matchAnswers =
-            ans.match_answers !== null && ans.match_answers !== undefined
-              ? typeof ans.match_answers === 'string'
-                ? ans.match_answers
-                : JSON.stringify(ans.match_answers)
-              : null;
-          const earnedRatio = Number(ans.earned_ratio ?? (ans.is_correct ? 1 : 0)) || 0;
-          const isCorrect = ans.is_correct ? 1 : 0;
-          const createdAt =
-            typeof ans.created_at === 'string' && ans.created_at.trim()
-              ? ans.created_at.trim()
-              : completedAt;
-
-          statements.push(
-            env.DB.prepare(
-              `INSERT OR REPLACE INTO attempt_answers (
-                 id, attempt_id, question_id, selected_index, selected_indices,
-                 tf_selected, short_answer_text, match_answers, earned_ratio, is_correct, created_at
-               ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            ).bind(
-              ansId,
-              attemptId,
-              String(ans.question_id),
-              selectedIndex,
-              selectedIndices,
-              tfSelected,
-              shortAnswerText,
-              matchAnswers,
-              earnedRatio,
-              isCorrect,
-              createdAt,
-            ),
-          );
-        }
-      }
-
-      for (let i = 0; i < statements.length; i += 50) {
-        await env.DB.batch(statements.slice(i, i + 50));
-      }
+          answersJson,
+        )
+        .run();
 
       // Fast D1 + R2 leaderboard update if attempt belongs to a public quiz in exam/study mode
       if (mode === 'exam' || mode === 'study') {
@@ -3188,7 +3283,7 @@ async function handleCfUserApi(request, env, ctx, url, authUser) {
         }
       }
 
-      return jsonResponse({ ok: true, id: attemptId, answersSaved: answers.length }, 201);
+      return jsonResponse({ ok: true, id: attemptId, answersSaved: compactAnswers.length }, 201);
     }
 
     if (method === 'PATCH') {
@@ -3246,78 +3341,26 @@ async function handleCfUserApi(request, env, ctx, url, authUser) {
             : null
           : existing.omr_image_path;
 
-      const statements = [
-        env.DB.prepare(
-          `UPDATE attempts
-           SET score = ?, correct_count = ?, total_questions = ?, completed_at = ?, omr_image_path = ?
-           WHERE id = ?`,
-        ).bind(nextScore, nextCorrect, nextTotal, nextCompletedAt, nextOmrImagePath, attemptId),
-      ];
+      const hasNewAnswers = Array.isArray(body.answers);
+      const nextAnswersJson = hasNewAnswers
+        ? JSON.stringify(normalizeCompactAttemptAnswers(body.answers, attemptId, nextCompletedAt))
+        : existing.answers_json ?? null;
 
-      if (Array.isArray(body.answers)) {
-        statements.push(
-          env.DB.prepare('DELETE FROM attempt_answers WHERE attempt_id = ?').bind(attemptId),
-        );
-        for (const ans of body.answers) {
-          if (!ans?.question_id) continue;
-          const ansId =
-            typeof ans.id === 'string' && ans.id.trim() ? ans.id.trim() : crypto.randomUUID();
-          const selectedIndex =
-            ans.selected_index === null || ans.selected_index === undefined
-              ? null
-              : Number(ans.selected_index);
-          const selectedIndices = Array.isArray(ans.selected_indices)
-            ? JSON.stringify(ans.selected_indices)
-            : typeof ans.selected_indices === 'string'
-              ? ans.selected_indices
-              : null;
-          const tfSelected =
-            ans.tf_selected !== null && ans.tf_selected !== undefined
-              ? typeof ans.tf_selected === 'string'
-                ? ans.tf_selected
-                : JSON.stringify(ans.tf_selected)
-              : null;
-          const shortAnswerText =
-            typeof ans.short_answer_text === 'string' ? ans.short_answer_text : null;
-          const matchAnswers =
-            ans.match_answers !== null && ans.match_answers !== undefined
-              ? typeof ans.match_answers === 'string'
-                ? ans.match_answers
-                : JSON.stringify(ans.match_answers)
-              : null;
-          const earnedRatio = Number(ans.earned_ratio ?? (ans.is_correct ? 1 : 0)) || 0;
-          const isCorrect = ans.is_correct ? 1 : 0;
-          const createdAt =
-            typeof ans.created_at === 'string' && ans.created_at.trim()
-              ? ans.created_at.trim()
-              : nextCompletedAt;
-
-          statements.push(
-            env.DB.prepare(
-              `INSERT OR REPLACE INTO attempt_answers (
-                 id, attempt_id, question_id, selected_index, selected_indices,
-                 tf_selected, short_answer_text, match_answers, earned_ratio, is_correct, created_at
-               ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            ).bind(
-              ansId,
-              attemptId,
-              String(ans.question_id),
-              selectedIndex,
-              selectedIndices,
-              tfSelected,
-              shortAnswerText,
-              matchAnswers,
-              earnedRatio,
-              isCorrect,
-              createdAt,
-            ),
-          );
-        }
-      }
-
-      for (let i = 0; i < statements.length; i += 50) {
-        await env.DB.batch(statements.slice(i, i + 50));
-      }
+      await env.DB.prepare(
+        `UPDATE attempts
+         SET score = ?, correct_count = ?, total_questions = ?, completed_at = ?, omr_image_path = ?, answers_json = ?
+         WHERE id = ?`,
+      )
+        .bind(
+          nextScore,
+          nextCorrect,
+          nextTotal,
+          nextCompletedAt,
+          nextOmrImagePath,
+          nextAnswersJson,
+          attemptId,
+        )
+        .run();
 
       return jsonResponse({ ok: true, id: attemptId });
     }
@@ -3737,9 +3780,15 @@ async function handleCfReports(request, env, url, userId, authUser, method) {
         return jsonResponse({ error: 'Forbidden' }, 403);
       }
 
-      const [{ results: qRows }, { results: ansRows }, { results: repRows }] = await Promise.all([
+      const [{ results: qRows }, { results: attemptInlineRows }, { results: ansRows }, { results: repRows }] = await Promise.all([
         env.DB.prepare(
           'SELECT id, order_index, question_type, content, options FROM questions WHERE quiz_id = ? ORDER BY order_index ASC',
+        )
+          .bind(quizId)
+          .all(),
+        env.DB.prepare(
+          `SELECT id, answers_json FROM attempts
+           WHERE quiz_id = ? AND mode != 'mistakes' AND answers_json IS NOT NULL AND answers_json != ''`,
         )
           .bind(quizId)
           .all(),
@@ -3749,7 +3798,8 @@ async function handleCfReports(request, env, url, userId, authUser, method) {
            FROM attempt_answers aa
            INNER JOIN attempts a ON a.id = aa.attempt_id
            INNER JOIN questions q ON q.id = aa.question_id
-           WHERE q.quiz_id = ? AND a.quiz_id = ? AND a.mode != 'mistakes'`,
+           WHERE q.quiz_id = ? AND a.quiz_id = ? AND a.mode != 'mistakes'
+             AND (a.answers_json IS NULL OR a.answers_json = '')`,
         )
           .bind(quizId, quizId)
           .all(),
@@ -3773,11 +3823,10 @@ async function handleCfReports(request, env, url, userId, authUser, method) {
         statsByQ.set(q.id, { total: 0, wrong: 0, wrongFreq: new Map() });
       }
 
-      for (const rawAns of ansRows ?? []) {
-        const ans = parseUserRowFields(rawAns);
+      const tallyAnswer = (ans) => {
         const st = statsByQ.get(ans.question_id);
         const q = qMap.get(ans.question_id);
-        if (!st || !q) continue;
+        if (!st || !q) return;
         st.total += 1;
         if (!ans.is_correct) {
           st.wrong += 1;
@@ -3786,6 +3835,15 @@ async function handleCfReports(request, env, url, userId, authUser, method) {
             st.wrongFreq.set(lbl, (st.wrongFreq.get(lbl) ?? 0) + 1);
           }
         }
+      };
+
+      for (const attRow of attemptInlineRows ?? []) {
+        const inlineList = parseAttemptAnswersJson(attRow.answers_json, attRow.id);
+        for (const ans of inlineList) tallyAnswer(ans);
+      }
+
+      for (const rawAns of ansRows ?? []) {
+        tallyAnswer(parseUserRowFields(rawAns));
       }
 
       const stats = parsedQuestions

@@ -93,6 +93,15 @@ export const cfAdmin = {
   }> {
     return await cfRequest('/api/cf/admin/active-drafts', { method: 'GET' });
   },
+
+  async getMetricsSummary(): Promise<{
+    profiles: Array<{ id: string; created_at: string; last_seen_at: string | null }>;
+    donations: Array<{ amount: number; status: string; created_at: string }>;
+    activeDraftsCount: number;
+    activeDrafts: Array<{ user_id: string; updated_at: string }>;
+  }> {
+    return await cfRequest('/api/cf/admin/metrics-summary', { method: 'GET' });
+  },
 };
 
 export interface CfQuizDraftRecord {

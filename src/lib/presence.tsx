@@ -189,8 +189,9 @@ export const PresenceProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       } catch {
         // ignore storage errors
       }
-      // Patch profiles.last_seen_at at most once every 3 minutes (or 60s if forced on unload)
-      const minGap = force ? 60_000 : 180_000;
+      // Patch profiles.last_seen_at at most once every 15 minutes under D1 primary (or 3m / 60s under Supabase)
+      const cfPrimary = isCfPrimaryActive();
+      const minGap = cfPrimary ? 900_000 : force ? 60_000 : 180_000;
       if (now - persistedTs < minGap) return;
       lastTouchRef.current = now;
       try {
@@ -199,7 +200,7 @@ export const PresenceProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         // ignore storage errors
       }
       const nextSeenIso = new Date(now).toISOString();
-      if (isCfPrimaryActive()) {
+      if (cfPrimary) {
         await cfProfile.update({ last_seen_at: nextSeenIso }).catch(() => {});
         return;
       }

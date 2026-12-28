@@ -257,13 +257,15 @@ export const AdminMetricsPage: React.FC = () => {
       const useCfPrimary = isCfPrimaryActive();
       const thirtyMinAgoIso = new Date(Date.now() - 30 * 60 * 1000).toISOString();
 
-      const [r2Lb, r2Quizzes, r2Courses, profRes, d1DraftRes, rpcDraftRes, draftRes, donRes, repRes] =
+      const [r2Lb, r2Quizzes, r2Courses, d1MetricsRes, profRes, rpcDraftRes, draftRes, donRes, repRes] =
         await Promise.all([
           fetchLeaderboardAttemptsFromR2(),
           fetchFromR2Cdn<Quiz[]>('catalog/quizzes.json'),
           fetchFromR2Cdn<Course[]>('catalog/courses.json'),
-          supabase.from('profiles').select('id, created_at, last_seen_at').limit(5000),
-          useCfPrimary ? cfAdmin.getActiveDrafts().catch(() => null) : Promise.resolve(null),
+          useCfPrimary ? cfAdmin.getMetricsSummary().catch(() => null) : Promise.resolve(null),
+          useCfPrimary
+            ? Promise.resolve({ data: null, error: null })
+            : supabase.from('profiles').select('id, created_at, last_seen_at').limit(5000),
           useCfPrimary
             ? Promise.resolve({ data: null, error: null })
             : supabase.rpc('count_active_quiz_drafts'),
@@ -274,7 +276,9 @@ export const AdminMetricsPage: React.FC = () => {
                 .select('user_id, updated_at')
                 .gte('updated_at', thirtyMinAgoIso)
                 .limit(500),
-          supabase.from('donations').select('amount, status, created_at').limit(1000),
+          useCfPrimary
+            ? Promise.resolve({ data: null, error: null })
+            : supabase.from('donations').select('amount, status, created_at').limit(1000),
           useCfPrimary
             ? Promise.resolve({ data: null, error: null })
             : supabase
@@ -311,20 +315,28 @@ export const AdminMetricsPage: React.FC = () => {
       setAttempts(nextAttempts);
       setQuizzesMap(qMap);
       setTotalCoursesCount(Array.isArray(r2Courses) ? r2Courses.length : 0);
-      setProfiles((profRes.data as AdminProfileRow[] | null) ?? []);
+      setProfiles(
+        d1MetricsRes
+          ? (d1MetricsRes.profiles as AdminProfileRow[])
+          : ((profRes.data as AdminProfileRow[] | null) ?? []),
+      );
       setRpcActiveDraftsCount(
-        d1DraftRes
-          ? d1DraftRes.count
+        d1MetricsRes
+          ? d1MetricsRes.activeDraftsCount
           : !rpcDraftRes.error && typeof rpcDraftRes.data === 'number'
             ? rpcDraftRes.data
             : null,
       );
       setActiveDrafts(
-        d1DraftRes
-          ? d1DraftRes.drafts
+        d1MetricsRes
+          ? d1MetricsRes.activeDrafts
           : ((draftRes.data as AdminDraftRow[] | null) ?? []),
       );
-      setDonations((donRes.data as AdminDonationRow[] | null) ?? []);
+      setDonations(
+        d1MetricsRes
+          ? (d1MetricsRes.donations as AdminDonationRow[])
+          : ((donRes.data as AdminDonationRow[] | null) ?? []),
+      );
       setReports(resolvedReports);
       setLastUpdatedAt(new Date().toLocaleTimeString('vi-VN'));
     } finally {

@@ -137,6 +137,7 @@ export async function fetchCloudQuizDraft(
 }
 
 const CLOUD_DRAFT_THROTTLE_MS = 180_000;
+const CLOUD_DRAFT_D1_THROTTLE_MS = 300_000;
 const CLOUD_DRAFT_MIN_STEP_MS = 300_000;
 const lastCloudSyncByQuiz = new Map<string, { syncedAt: number; answeredCount: number }>();
 
@@ -149,11 +150,13 @@ export async function upsertCloudQuizDraft(
   if (answeredCount <= 0 || !userId || !draft.quizId) return;
   const now = Date.now();
   const prev = lastCloudSyncByQuiz.get(draft.quizId);
+  const useCfPrimary = isCfPrimaryActive();
+  const minThrottleMs = useCfPrimary ? CLOUD_DRAFT_D1_THROTTLE_MS : CLOUD_DRAFT_THROTTLE_MS;
   if (!options?.force && prev) {
     const elapsed = now - prev.syncedAt;
     const delta = Math.abs(answeredCount - prev.answeredCount);
-    if (elapsed < CLOUD_DRAFT_THROTTLE_MS) return;
-    if (delta < 5 && elapsed < CLOUD_DRAFT_MIN_STEP_MS) return;
+    if (elapsed < minThrottleMs) return;
+    if (!useCfPrimary && delta < 5 && elapsed < CLOUD_DRAFT_MIN_STEP_MS) return;
   }
   // Deduplicate immediate back-to-back forced flushes (e.g. handlePauseAndExit + unmount cleanup)
   if (options?.force && prev && now - prev.syncedAt < 2000 && prev.answeredCount === answeredCount) {
@@ -161,7 +164,7 @@ export async function upsertCloudQuizDraft(
   }
   lastCloudSyncByQuiz.set(draft.quizId, { syncedAt: now, answeredCount });
   try {
-    if (isCfPrimaryActive()) {
+    if (useCfPrimary) {
       await cfDrafts.upsert({
         quiz_id: draft.quizId,
         mode: draft.mode,
