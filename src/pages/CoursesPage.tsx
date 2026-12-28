@@ -155,16 +155,22 @@ export const CoursesPage: React.FC = () => {
     () => initialCountsCache?.data ?? {},
   );
   const { pinnedIds, isPinned, togglePin } = usePinnedCourses(user?.id);
-  type CoursesTab = 'quizzes' | 'collections' | 'courses' | 'notes';
+  type CoursesTab = 'courses' | 'quizzes' | 'notes' | 'collections';
   const rawTabParam = searchParams.get('tab');
   const activeContentTab: CoursesTab =
-    rawTabParam === 'collections' || rawTabParam === 'courses' || rawTabParam === 'notes'
+    rawTabParam === 'quizzes' ||
+    rawTabParam === 'collections' ||
+    rawTabParam === 'courses' ||
+    rawTabParam === 'notes'
       ? rawTabParam
-      : 'quizzes';
+      : courseId
+        ? 'quizzes'
+        : 'courses';
   const setActiveContentTab = (nextTab: CoursesTab) => {
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
-      if (nextTab === 'quizzes') next.delete('tab');
+      const defaultTabForRoute: CoursesTab = courseId ? 'quizzes' : 'courses';
+      if (nextTab === defaultTabForRoute) next.delete('tab');
       else next.set('tab', nextTab);
       return next;
     });
@@ -1136,6 +1142,14 @@ export const CoursesPage: React.FC = () => {
     return Object.values(materialCounts).reduce((sum, item) => sum + item.notesCount, 0);
   }, [materialCounts, selectedCourseId]);
 
+  const tabCollectionsCount = useMemo(() => {
+    const pub = publicCollections.filter((c) => c.visibility === 'public');
+    if (selectedCourseId !== 'all') {
+      return pub.filter((c) => c.course_id === selectedCourseId).length;
+    }
+    return pub.length;
+  }, [publicCollections, selectedCourseId]);
+
   const paidCollectionInfoByQuiz = useMemo(
     () =>
       buildPaidCollectionInfoMap(
@@ -1238,8 +1252,8 @@ export const CoursesPage: React.FC = () => {
 
       {!user && <GuestNoticeBanner />}
 
-      {/* 4-Tab Switcher: Đề thi -> Tuyển tập -> Học phần -> Lý thuyết */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 pb-3 dark:border-slate-800/80">
+      {/* 4-Tab Switcher: Học phần -> Đề thi -> Lý thuyết -> Tuyển tập */}
+      <div className="flex justify-center border-b border-slate-200/80 pb-3 dark:border-slate-800/80">
         <LiquidSegmentedTabs
           value={activeContentTab}
           onChange={setActiveContentTab}
@@ -1247,27 +1261,27 @@ export const CoursesPage: React.FC = () => {
           ariaLabel="Danh mục kho học liệu"
           items={[
             {
-              id: 'quizzes',
-              label: `Đề thi (${filteredQuizzes.length})`,
-              icon: <BookOpen className="h-4 w-4" />,
-            },
-            {
-              id: 'collections',
-              label: 'Tuyển tập',
-              icon: <FolderKanban className="h-4 w-4" />,
-              capsuleClassName: 'bg-gradient-to-b from-violet-500 to-violet-600',
-            },
-            {
               id: 'courses',
               label: `Học phần (${filteredCourseCards.length})`,
               icon: <Layers className="h-4 w-4" />,
               capsuleClassName: 'bg-gradient-to-b from-amber-500 to-amber-600',
             },
             {
+              id: 'quizzes',
+              label: `Đề thi (${filteredQuizzes.length})`,
+              icon: <BookOpen className="h-4 w-4" />,
+            },
+            {
               id: 'notes',
               label: `Lý thuyết (${tabNotesCount})`,
               icon: <FileText className="h-4 w-4" />,
               capsuleClassName: 'bg-gradient-to-b from-emerald-500 to-emerald-600',
+            },
+            {
+              id: 'collections',
+              label: `Tuyển tập (${tabCollectionsCount})`,
+              icon: <FolderKanban className="h-4 w-4" />,
+              capsuleClassName: 'bg-gradient-to-b from-violet-500 to-violet-600',
             },
           ]}
         />
@@ -1432,7 +1446,7 @@ export const CoursesPage: React.FC = () => {
       {(activeContentTab === 'quizzes' || activeContentTab === 'courses') && (
         <>
           {/* School Scope Filter */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center justify-center gap-2">
         <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-500 dark:text-slate-400">
           <Building2 className="h-3.5 w-3.5" /> Phạm vi trường:
         </span>
@@ -1447,10 +1461,10 @@ export const CoursesPage: React.FC = () => {
             key={item.id}
             type="button"
             onClick={() => setSchoolScope(item.id)}
-            className={`rounded-full px-3 py-1 text-xs font-bold transition ${
+            className={`hnue-spring-btn rounded-full px-3.5 py-1.5 text-xs font-bold ${
               schoolScope === item.id
-                ? 'bg-sky-600 text-white shadow-xs'
-                : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'
+                ? 'hnue-tab-active bg-gradient-to-b from-sky-500 to-sky-600 text-white'
+                : 'hnue-glass-surface border border-white/75 bg-white/80 text-slate-600 hover:bg-white dark:border-white/12 dark:bg-slate-900/80 dark:text-slate-300 dark:hover:bg-slate-800'
             }`}
           >
             {item.label}
@@ -1459,7 +1473,7 @@ export const CoursesPage: React.FC = () => {
       </div>
 
       {/* Category Pills */}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap justify-center gap-2">
         {COURSE_FILTER_TABS.map((cat) => {
           const active = selectedCategory === cat;
           const count =
@@ -1480,10 +1494,10 @@ export const CoursesPage: React.FC = () => {
                   setSelectedCourseId('all');
                 }
               }}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+              className={`hnue-spring-btn rounded-full px-3.5 py-1.5 text-xs font-semibold ${
                 active
-                  ? 'bg-indigo-600 text-white shadow-xs'
-                  : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+                  ? 'hnue-dock-active-pill text-white'
+                  : 'hnue-glass-surface border border-white/75 bg-white/80 text-slate-600 hover:bg-white dark:border-white/12 dark:bg-slate-900/80 dark:text-slate-300 dark:hover:bg-slate-800'
               }`}
             >
               {cat} ({count})

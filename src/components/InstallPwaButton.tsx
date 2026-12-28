@@ -101,7 +101,7 @@ export function usePwaInstall() {
 }
 
 interface InstallPwaButtonProps {
-  variant?: 'footer' | 'welcome';
+  variant?: 'footer' | 'welcome' | 'hero';
   onlyWhenDirectlyInstallable?: boolean;
 }
 
@@ -112,6 +112,8 @@ export const InstallPwaButton: React.FC<InstallPwaButtonProps> = ({
   const { isExamFocus } = useQuizSession();
   const { theme } = useTheme();
   const isLoveTheme = theme === 'girl_in_love';
+  const isLightEraHero =
+    isLoveTheme || theme === 'sour' || theme === 'z' || theme === 'ctrl';
   const { isStandalone, isIos, canPromptNative, promptNativeInstall } = usePwaInstall();
   const [guideOpen, setGuideOpen] = useState(false);
 
@@ -136,22 +138,28 @@ export const InstallPwaButton: React.FC<InstallPwaButtonProps> = ({
   };
 
   const buttonClass =
-    variant === 'welcome'
-      ? isLoveTheme
-        ? 'inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full border border-pink-200 bg-white/85 px-3.5 py-1 text-xs font-semibold text-pink-700 shadow-xs transition hover:bg-white'
-        : 'inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full border border-white/25 bg-white/15 px-3.5 py-1 text-xs font-semibold text-white backdrop-blur-xs transition hover:bg-white/25'
-      : 'inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/80 px-3 py-1.5 font-semibold text-emerald-700 transition hover:bg-emerald-100 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300 dark:hover:bg-emerald-950/70 petal:border-[#b7cbbd] petal:bg-[#e8f0eb]/90 petal:text-[#2c4a34] petal:backdrop-blur-md petal:hover:bg-[#dce8e0] love:border-emerald-200/90 love:bg-emerald-50/80 love:text-emerald-700 love:backdrop-blur-md love:hover:bg-emerald-100/90';
+    variant === 'hero'
+      ? isLightEraHero
+        ? 'hnue-spring-btn hnue-wiggle-trigger inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/75 bg-emerald-50/90 px-3.5 py-2 text-xs font-bold text-emerald-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.8)] hover:bg-emerald-100 sm:text-sm'
+        : 'hnue-spring-btn hnue-wiggle-trigger inline-flex items-center gap-1.5 rounded-xl border border-emerald-300/60 bg-emerald-500/28 px-3.5 py-2 text-xs font-bold text-emerald-50 shadow-[inset_0_1px_0_rgba(255,255,255,0.28)] backdrop-blur-xs hover:bg-emerald-500/40 sm:text-sm'
+      : variant === 'welcome'
+        ? isLoveTheme
+          ? 'inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full border border-pink-200 bg-white/85 px-3.5 py-1 text-xs font-semibold text-pink-700 shadow-xs transition hover:bg-white'
+          : 'inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full border border-white/25 bg-white/15 px-3.5 py-1 text-xs font-semibold text-white backdrop-blur-xs transition hover:bg-white/25'
+        : 'inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/80 px-3 py-1.5 font-semibold text-emerald-700 transition hover:bg-emerald-100 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300 dark:hover:bg-emerald-950/70 petal:border-[#b7cbbd] petal:bg-[#e8f0eb]/90 petal:text-[#2c4a34] petal:backdrop-blur-md petal:hover:bg-[#dce8e0] love:border-emerald-200/90 love:bg-emerald-50/80 love:text-emerald-700 love:backdrop-blur-md love:hover:bg-emerald-100/90';
 
   return (
     <>
       <button type="button" onClick={() => void handleClick()} className={buttonClass}>
-        <Download className="h-3.5 w-3.5 shrink-0" />
+        <span className={variant === 'hero' ? 'hnue-icon-wiggle' : undefined}>
+          <Download className="h-3.5 w-3.5 shrink-0" />
+        </span>
         <span>Cài đặt App</span>
       </button>
 
       {guideOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-xs print:hidden"
+          className="hnue-liquid-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 print:hidden"
           onClick={() => setGuideOpen(false)}
         >
           <div
@@ -159,7 +167,7 @@ export const InstallPwaButton: React.FC<InstallPwaButtonProps> = ({
             aria-modal="true"
             aria-label="Hướng dẫn cài đặt ứng dụng HNUE Quiz"
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md min-w-0 overflow-hidden rounded-3xl border border-slate-200 bg-white p-5 shadow-2xl sm:p-6 dark:border-slate-800 dark:bg-slate-900"
+            className="hnue-liquid-modal w-full max-w-md min-w-0 overflow-hidden rounded-3xl border p-5 sm:p-6"
           >
             <div className="flex items-start justify-between gap-3">
               <div className="flex min-w-0 items-center gap-3">

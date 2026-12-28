@@ -63,6 +63,7 @@ export const Navbar: React.FC = () => {
   const themeMenuRef = useRef<HTMLDivElement | null>(null);
   const desktopMoreRef = useRef<HTMLDivElement | null>(null);
   const desktopMoreCloseTimerRef = useRef<number | null>(null);
+  const isPointerInDesktopNavRef = useRef<boolean>(false);
   const mobileMoreRef = useRef<HTMLDivElement | null>(null);
   const mobileMoreCloseTimerRef = useRef<number | null>(null);
 
@@ -98,8 +99,10 @@ export const Navbar: React.FC = () => {
   }, [themeMenuOpen]);
 
   useEffect(() => {
-    setDesktopMoreOpen(false);
     setMobileMoreOpen(false);
+    if (!isPointerInDesktopNavRef.current) {
+      setDesktopMoreOpen(false);
+    }
   }, [location.pathname]);
 
   useEffect(() => {
@@ -378,8 +381,14 @@ export const Navbar: React.FC = () => {
             </div>
           ) : (
             <nav
-              onMouseEnter={openDesktopMore}
-              onMouseLeave={scheduleCloseDesktopMore}
+              onMouseEnter={() => {
+                isPointerInDesktopNavRef.current = true;
+                openDesktopMore();
+              }}
+              onMouseLeave={() => {
+                isPointerInDesktopNavRef.current = false;
+                scheduleCloseDesktopMore();
+              }}
               className="hidden items-center gap-0.5 rounded-2xl border border-slate-900/10 bg-slate-900/5 p-1 backdrop-blur-md xl:flex 2xl:gap-1 dark:border-white/15 dark:bg-white/[0.04]"
             >
               {primaryNavItems.map((item) => {
@@ -794,7 +803,7 @@ export const Navbar: React.FC = () => {
         >
           <div
             ref={mobileMoreRef}
-            className="pointer-events-auto relative mx-auto grid max-w-xl grid-cols-6 gap-0.5 rounded-2xl border border-white/75 bg-white/78 p-1 backdrop-blur-xl saturate-150 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_12px_32px_-8px_rgba(15,23,42,0.2)] dark:border-white/15 dark:bg-slate-900/78 dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_16px_36px_-10px_rgba(2,6,23,0.65)]"
+            className="hnue-mobile-liquid-dock pointer-events-auto relative mx-auto grid max-w-xl grid-cols-6 gap-0.5 rounded-2xl border p-1"
           >
             {primaryNavItems.map((item) => {
               const Icon = item.icon;
@@ -833,7 +842,7 @@ export const Navbar: React.FC = () => {
               {mobileMoreOpen && (
                 <div
                   role="menu"
-                  className="hnue-pop-in absolute right-0 bottom-full z-50 pb-2"
+                  className="hnue-mobile-more-pop absolute right-0 bottom-full z-50 pb-2"
                 >
                   <div className="hnue-liquid-popover w-60 rounded-2xl border p-1.5">
                     {moreNavItems.map((m) => {

@@ -932,7 +932,6 @@ export const HomePage: React.FC = () => {
                   </span>
                 )}
               </div>
-              <InstallPwaButton variant="welcome" onlyWhenDirectlyInstallable />
             </div>
 
             {isLoveTheme ? (
@@ -1225,6 +1224,7 @@ export const HomePage: React.FC = () => {
                 </span>
                 Đánh giá &amp; Góp ý
               </button>
+              <InstallPwaButton variant="hero" />
             </div>
           </div>
 

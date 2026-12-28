@@ -30,6 +30,14 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
     date: '28/12/2026',
     entries: [
       {
+        tag: 'Tính năng mới',
+        text: 'Đấu Trường Live hỗ trợ phòng Công khai / Riêng tư, danh sách "Phòng Đấu Trường đang Live", tùy chọn cho phép vào muộn và hộp thoại cảnh báo rõ thời gian/câu bỏ lỡ khi vào trận đang diễn ra.',
+      },
+      {
+        tag: 'Giao diện',
+        text: 'Đặt tab Học phần làm mặc định tại Kho Học Liệu (kèm số đếm Tuyển tập), nâng cấp dock mobile Liquid Glass, sửa tràn nội dung Flashcard dài và đưa nút Cài đặt App vào thanh lối tắt Hero.',
+      },
+      {
         tag: 'Giao diện',
         text: 'Mở rộng hệ thống chất liệu iOS 26 Liquid Glass 2 tầng Zero-Lag (kính thật cho Modal/Popover/Floating Tab trượt mượt cho 10 Themes, không làm mờ nặng khi cuộn danh sách dài) và thêm công tắc "Giảm hiệu ứng kính (Chế độ siêu mượt)" trong Cài đặt.',
       },

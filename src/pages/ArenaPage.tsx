@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   Check,
@@ -9,12 +10,14 @@ import {
   Copy,
   Crown,
   Flame,
+  Globe,
   Loader2,
   Lock,
   LogOut,
   Medal,
   Play,
   Power,
+  RefreshCw,
   Search,
   Send,
   Settings,
@@ -34,8 +37,10 @@ import {
   isCfPrimaryActive,
   type ArenaMode,
   type ArenaPlayer,
+  type ArenaPublicRoomItem,
   type ArenaQuestion,
   type ArenaRoomState,
+  type ArenaVisibility,
   type CfFollowMember,
 } from '../lib/cfDataApi';
 import { normalizeVietnamese } from '../lib/vietnamese';
@@ -107,6 +112,13 @@ function formatCountdown(ms: number): string {
   const m = Math.floor(sec / 60);
   const s = sec % 60;
   return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+function formatMmSs(ms: number): string {
+  const totalSec = Math.max(0, Math.ceil(ms / 1000));
+  const m = Math.floor(totalSec / 60);
+  const s = totalSec % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
 export interface ArenaQuestionInputState {
@@ -498,27 +510,35 @@ const ArenaQuestionInteractive: React.FC<{
 
 const ArenaSettingsControls: React.FC<{
   mode: ArenaMode;
+  visibility?: ArenaVisibility;
   timePerQuestionSec: number;
   raceMinutes: number;
   questionLimit: number;
   totalQuestions: number;
   guestAllowed: boolean;
+  allowLateJoin: boolean;
   showModeSwitch?: boolean;
+  showVisibilitySwitch?: boolean;
   onChange: (patch: {
     mode?: ArenaMode;
+    visibility?: ArenaVisibility;
     timePerQuestionSec?: number;
     raceMinutes?: number;
     questionLimit?: number;
     guestAllowed?: boolean;
+    allowLateJoin?: boolean;
   }) => void;
 }> = ({
   mode,
+  visibility = 'private',
   timePerQuestionSec,
   raceMinutes,
   questionLimit,
   totalQuestions,
   guestAllowed,
+  allowLateJoin,
   showModeSwitch = false,
+  showVisibilitySwitch = false,
   onChange,
 }) => {
   const maxQ = Math.max(3, totalQuestions || 500);
@@ -726,15 +746,50 @@ const ArenaSettingsControls: React.FC<{
         </label>
       </div>
 
-      <label className="inline-flex cursor-pointer items-center gap-2 font-semibold text-slate-700 dark:text-slate-300">
-        <input
-          type="checkbox"
-          checked={guestAllowed}
-          onChange={(e) => onChange({ guestAllowed: e.target.checked })}
-          className="h-4 w-4 rounded border-slate-300 text-indigo-600"
-        />
-        Cho phép khách nhập tên tham gia
-      </label>
+      {showVisibilitySwitch && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-bold text-slate-700 dark:text-slate-200">Hiển thị phòng:</span>
+          <LiquidSegmentedTabs
+            value={visibility}
+            onChange={(v) => onChange({ visibility: v })}
+            variant="compact"
+            ariaLabel="Chế độ hiển thị phòng"
+            items={[
+              {
+                id: 'private',
+                label: '🔒 Riêng tư (chỉ mã/link)',
+              },
+              {
+                id: 'public',
+                label: '🌍 Công khai (hiện danh sách Live)',
+                capsuleClassName: 'bg-gradient-to-b from-emerald-500 to-teal-600',
+              },
+            ]}
+          />
+        </div>
+      )}
+
+      <div className="flex flex-col gap-2 pt-0.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-4">
+        <label className="inline-flex cursor-pointer items-center gap-2 font-semibold text-slate-700 dark:text-slate-300">
+          <input
+            type="checkbox"
+            checked={guestAllowed}
+            onChange={(e) => onChange({ guestAllowed: e.target.checked })}
+            className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+          />
+          Cho phép khách nhập tên tham gia
+        </label>
+
+        <label className="inline-flex cursor-pointer items-center gap-2 font-semibold text-slate-700 dark:text-slate-300">
+          <input
+            type="checkbox"
+            checked={allowLateJoin}
+            onChange={(e) => onChange({ allowLateJoin: e.target.checked })}
+            className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+          />
+          Cho phép vào muộn sau khi trận bắt đầu
+        </label>
+      </div>
     </div>
   );
 };
@@ -759,12 +814,18 @@ export const ArenaPage: React.FC = () => {
   const [quizSearch, setQuizSearch] = useState('');
   const [selectedQuizId, setSelectedQuizId] = useState<string>(() => searchParams.get('createQuizId') || '');
   const [createMode, setCreateMode] = useState<ArenaMode>('kahoot');
+  const [createVisibility, setCreateVisibility] = useState<ArenaVisibility>('public');
   const [timePerQuestionSec, setTimePerQuestionSec] = useState<number>(20);
   const [raceMinutes, setRaceMinutes] = useState<number>(15);
   const [maxQuestions, setMaxQuestions] = useState<number>(0);
   const [guestAllowed, setGuestAllowed] = useState<boolean>(true);
+  const [allowLateJoin, setAllowLateJoin] = useState<boolean>(true);
   const [creatingRoom, setCreatingRoom] = useState(false);
   const [createError, setCreateError] = useState('');
+  const [publicRooms, setPublicRooms] = useState<ArenaPublicRoomItem[]>([]);
+  const [loadingPublicRooms, setLoadingPublicRooms] = useState(false);
+  const [hubNowTick, setHubNowTick] = useState(() => Date.now());
+  const [pendingPublicLateRoom, setPendingPublicLateRoom] = useState<ArenaPublicRoomItem | null>(null);
 
   // Active Room state (when /arena/:code)
   const [roomLoading, setRoomLoading] = useState<boolean>(() => Boolean(roomCodeParam));
@@ -774,6 +835,9 @@ export const ArenaPage: React.FC = () => {
   const [roomState, setRoomState] = useState<ArenaRoomState | null>(null);
   const [myPid, setMyPid] = useState<string>('');
   const [isHost, setIsHost] = useState<boolean>(false);
+  const [lateJoinConfirmed, setLateJoinConfirmed] = useState<boolean>(() =>
+    searchParams.get('lateOk') === '1',
+  );
   const [guestNameInput, setGuestNameInput] = useState<string>(() => {
     try {
       return sessionStorage.getItem(GUEST_NICKNAME_KEY) || '';
@@ -810,7 +874,21 @@ export const ArenaPage: React.FC = () => {
   const heartbeatRef = useRef<number | null>(null);
   const reconnectTimerRef = useRef<number | null>(null);
 
-  // Load quizzes when on Arena Hub
+  const loadPublicRooms = useCallback(async (showSpinner = false) => {
+    if (showSpinner) setLoadingPublicRooms(true);
+    try {
+      const res = await cfArena.listPublicRooms();
+      setPublicRooms(Array.isArray(res.rooms) ? res.rooms : []);
+      if (res.serverNowMs) {
+        setServerOffsetMs(res.serverNowMs - Date.now());
+      }
+      setHubNowTick(Date.now());
+    } finally {
+      if (showSpinner) setLoadingPublicRooms(false);
+    }
+  }, []);
+
+  // Load quizzes & public Live rooms when on Arena Hub
   useEffect(() => {
     if (roomCodeParam) return;
     let active = true;
@@ -829,10 +907,21 @@ export const ArenaPage: React.FC = () => {
       .finally(() => {
         if (active) setLoadingQuizzes(false);
       });
+
+    void loadPublicRooms(true);
+    const poll = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void loadPublicRooms(false);
+      }
+    }, 15_000);
+    const tick = window.setInterval(() => setHubNowTick(Date.now()), 1000);
+
     return () => {
       active = false;
+      window.clearInterval(poll);
+      window.clearInterval(tick);
     };
-  }, [roomCodeParam]);
+  }, [roomCodeParam, loadPublicRooms]);
 
   const filteredHubQuizzes = useMemo(() => {
     const norm = normalizeVietnamese(quizSearch);
@@ -849,6 +938,45 @@ export const ArenaPage: React.FC = () => {
   const selectedQuizObj = useMemo(
     () => quizzes.find((q) => q.id === selectedQuizId) ?? null,
     [quizzes, selectedQuizId],
+  );
+
+  const myCandidatePid = useMemo(
+    () => (user?.id ? user.id : `guest:${getOrCreateArenaGuestId()}`),
+    [user?.id],
+  );
+
+  useEffect(() => {
+    setLateJoinConfirmed(searchParams.get('lateOk') === '1');
+  }, [roomCodeParam, searchParams]);
+
+  const amIAlreadyInRoom = useMemo(
+    () => Boolean(roomState && myCandidatePid && roomState.players.some((p) => p.id === myCandidatePid)),
+    [roomState, myCandidatePid],
+  );
+
+  const needsLateJoinBlock = Boolean(
+    roomCodeParam &&
+      !roomLoading &&
+      roomState &&
+      !wsConnected &&
+      !myPid &&
+      roomState.status !== 'lobby' &&
+      roomState.status !== 'finished' &&
+      !amIAlreadyInRoom &&
+      roomState.allowLateJoin === false,
+  );
+
+  const needsLateJoinConfirm = Boolean(
+    roomCodeParam &&
+      !roomLoading &&
+      roomState &&
+      !wsConnected &&
+      !myPid &&
+      roomState.status !== 'lobby' &&
+      roomState.status !== 'finished' &&
+      !amIAlreadyInRoom &&
+      roomState.allowLateJoin !== false &&
+      !lateJoinConfirmed,
   );
 
   // Pre-fetch room HTTP state when entering /arena/:code
@@ -886,7 +1014,9 @@ export const ArenaPage: React.FC = () => {
 
   // WebSocket connection for active room
   useEffect(() => {
-    if (!roomCodeParam || roomNotFound) return;
+    if (!roomCodeParam || roomNotFound || roomLoading || !roomState) return;
+    if (roomState.status === 'finished' && !amIAlreadyInRoom) return;
+    if (needsLateJoinBlock || needsLateJoinConfirm) return;
     const effectiveGuestName = !user?.id ? joinedNickname.trim() : '';
     if (!user?.id && effectiveGuestName.length < 2) return;
 
@@ -1053,6 +1183,10 @@ export const ArenaPage: React.FC = () => {
           setRoomNotFound(true);
           return;
         }
+        if (roomState?.status !== 'lobby' && !roomState?.allowLateJoin && !amIAlreadyInRoom) {
+          setWsError('Phòng đã bắt đầu và chủ phòng không cho phép vào muộn.');
+          return;
+        }
         const delay = Math.min(12_000, 1000 * Math.pow(2, attempts));
         attempts = Math.min(attempts + 1, 4);
         reconnectTimerRef.current = window.setTimeout(() => {
@@ -1076,7 +1210,20 @@ export const ArenaPage: React.FC = () => {
         }
       }
     };
-  }, [roomCodeParam, roomNotFound, user?.id, profile?.full_name, joinedNickname, myPid]);
+  }, [
+    roomCodeParam,
+    roomNotFound,
+    roomLoading,
+    Boolean(roomState),
+    roomState?.status,
+    needsLateJoinBlock,
+    needsLateJoinConfirm,
+    amIAlreadyInRoom,
+    user?.id,
+    profile?.full_name,
+    joinedNickname,
+    myPid,
+  ]);
 
   // Smooth countdown ticker during active question / reveal / racing
   useEffect(() => {
@@ -1127,9 +1274,11 @@ export const ArenaPage: React.FC = () => {
       const res = await cfArena.createRoom({
         quizId: selectedQuizId,
         mode: createMode,
+        visibility: createVisibility,
         timePerQuestionSec,
         raceMinutes,
         guestAllowed,
+        allowLateJoin,
         questionLimit: maxQuestions,
       });
       navigate(`/arena/${res.roomCode}`);
@@ -1411,6 +1560,30 @@ export const ArenaPage: React.FC = () => {
                 </div>
               </div>
 
+              {/* Visibility (Public vs Private) */}
+              <div>
+                <label className="mb-1.5 block text-xs font-bold text-slate-700 dark:text-slate-200">
+                  3. Hiển thị phòng
+                </label>
+                <LiquidSegmentedTabs
+                  value={createVisibility}
+                  onChange={setCreateVisibility}
+                  variant="compact"
+                  ariaLabel="Hiển thị phòng"
+                  items={[
+                    {
+                      id: 'public',
+                      label: '🌍 Công khai (hiện danh sách Live)',
+                      capsuleClassName: 'bg-gradient-to-b from-emerald-500 to-teal-600',
+                    },
+                    {
+                      id: 'private',
+                      label: '🔒 Riêng tư (chỉ mã / link)',
+                    },
+                  ]}
+                />
+              </div>
+
               {/* Time & Question Count */}
               <ArenaSettingsControls
                 mode={createMode}
@@ -1419,6 +1592,7 @@ export const ArenaPage: React.FC = () => {
                 questionLimit={maxQuestions}
                 totalQuestions={Number(selectedQuizObj?.question_count ?? 0)}
                 guestAllowed={guestAllowed}
+                allowLateJoin={allowLateJoin}
                 onChange={(patch) => {
                   if (patch.mode !== undefined) setCreateMode(patch.mode);
                   if (patch.timePerQuestionSec !== undefined) {
@@ -1427,6 +1601,7 @@ export const ArenaPage: React.FC = () => {
                   if (patch.raceMinutes !== undefined) setRaceMinutes(patch.raceMinutes);
                   if (patch.questionLimit !== undefined) setMaxQuestions(patch.questionLimit);
                   if (patch.guestAllowed !== undefined) setGuestAllowed(patch.guestAllowed);
+                  if (patch.allowLateJoin !== undefined) setAllowLateJoin(patch.allowLateJoin);
                 }}
               />
 
@@ -1456,6 +1631,209 @@ export const ArenaPage: React.FC = () => {
             </div>
           </div>
         </div>
+
+        {/* Public Active Live Rooms Directory */}
+        <section className="hnue-glass-surface rounded-3xl border border-slate-200/90 bg-white/90 p-5 sm:p-6 dark:border-white/10 dark:bg-slate-900/85">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                <Globe className="h-4.5 w-4.5" />
+              </div>
+              <div>
+                <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
+                  Phòng Đấu Trường đang Live ({publicRooms.length})
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Tự động làm mới mỗi 15 giây — bấm Tham gia để vào đấu ngay cùng cộng đồng
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => void loadPublicRooms(true)}
+              disabled={loadingPublicRooms}
+              className="hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loadingPublicRooms ? 'animate-spin' : ''}`} />
+              Làm mới
+            </button>
+          </div>
+
+          {loadingPublicRooms && publicRooms.length === 0 ? (
+            <div className="flex items-center gap-2 py-8 text-xs text-slate-500 dark:text-slate-400">
+              <Loader2 className="h-4 w-4 animate-spin" /> Đang tải các phòng Đấu Trường công khai...
+            </div>
+          ) : publicRooms.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/60 px-4 py-8 text-center text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-950/40 dark:text-slate-400">
+              Hiện chưa có phòng công khai nào đang mở. Hãy mở một phòng <strong>Công khai</strong> ở trên để mời mọi người cùng thi đấu!
+            </div>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {publicRooms.map((room, idx) => {
+                const isLobby = room.status === 'lobby';
+                const blockedLate = !isLobby && !room.allowLateJoin;
+                const liveNow = hubNowTick + serverOffsetMs;
+                const raceRemLabel =
+                  room.mode === 'race' && !isLobby && room.raceEndsAtMs > 0
+                    ? formatMmSs(Math.max(0, room.raceEndsAtMs - liveNow))
+                    : null;
+                return (
+                  <div
+                    key={room.roomCode}
+                    style={{ '--stagger-i': idx } as React.CSSProperties}
+                    className="hnue-glass-card hnue-spotlight-card hnue-stagger-in flex flex-col justify-between gap-3 rounded-2xl border border-slate-200/85 bg-white/95 p-4 dark:border-white/10 dark:bg-slate-950/75"
+                  >
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="rounded-lg bg-indigo-600 px-2 py-0.5 font-mono text-[11px] font-black text-white">
+                            #{room.roomCode}
+                          </span>
+                          <span className="rounded-lg bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                            {room.mode === 'race' ? '🏃 Đua cả đề' : '⚡ Kahoot'}
+                          </span>
+                          {room.courseCode && (
+                            <span className="rounded-lg bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">
+                              {room.courseCode}
+                            </span>
+                          )}
+                        </div>
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                            isLobby
+                              ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                              : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                          }`}
+                        >
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full ${
+                              isLobby ? 'animate-pulse bg-emerald-500' : 'bg-amber-500'
+                            }`}
+                          />
+                          {isLobby
+                            ? 'Đang chờ ở sảnh'
+                            : room.mode === 'kahoot'
+                              ? `Đang đấu câu ${room.currentIndex + 1}/${room.questionCount}`
+                              : raceRemLabel
+                                ? `Đang đua • còn ${raceRemLabel}`
+                                : 'Đang đua'}
+                        </span>
+                      </div>
+
+                      <div>
+                        <h3 className="line-clamp-2 text-sm font-extrabold text-slate-900 dark:text-white">
+                          {room.quizTitle}
+                        </h3>
+                        <p className="mt-1 truncate text-[11px] text-slate-500 dark:text-slate-400">
+                          Chủ phòng: <strong className="text-slate-700 dark:text-slate-200">{room.hostName}</strong> • {room.questionCount} câu
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5 dark:border-slate-800">
+                      <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-600 dark:text-slate-300">
+                        <Users className="h-3.5 w-3.5 text-indigo-500" />
+                        {room.playerCount} người
+                      </span>
+
+                      {blockedLate ? (
+                        <span className="rounded-xl border border-slate-200 bg-slate-100 px-3 py-1.5 text-[11px] font-bold text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
+                          Không nhận vào muộn
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!isLobby && room.allowLateJoin) {
+                              setPendingPublicLateRoom(room);
+                            } else {
+                              navigate(`/arena/${room.roomCode}`);
+                            }
+                          }}
+                          className="hnue-spring-btn hnue-cta-gloss inline-flex items-center gap-1 rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-extrabold text-white hover:bg-indigo-700"
+                        >
+                          Tham gia <ArrowRight className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        {/* Confirm Late-Join Modal when clicking an active public room in Hub */}
+        {pendingPublicLateRoom && (
+          <div
+            className="hnue-liquid-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
+            onClick={() => setPendingPublicLateRoom(null)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="hnue-liquid-modal w-full max-w-md rounded-3xl border p-6"
+            >
+              <div className="mb-3 flex items-center gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-amber-100 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400">
+                  <AlertTriangle className="h-5 w-5" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
+                    Xác nhận vào phòng đang đấu?
+                  </h3>
+                  <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+                    #{pendingPublicLateRoom.roomCode} • {pendingPublicLateRoom.quizTitle}
+                  </p>
+                </div>
+              </div>
+              <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                {pendingPublicLateRoom.mode === 'kahoot' ? (
+                  <>
+                    Trận đấu đã bắt đầu (hiện đang ở câu{' '}
+                    <strong>
+                      {pendingPublicLateRoom.currentIndex + 1}/{pendingPublicLateRoom.questionCount}
+                    </strong>
+                    ). Bạn sẽ bỏ lỡ các câu trước đó và không thể gỡ điểm những câu đã qua.
+                  </>
+                ) : (
+                  <>
+                    Trận Đua cả đề đã bắt đầu! Bạn vẫn làm đủ{' '}
+                    <strong>{pendingPublicLateRoom.questionCount} câu</strong> nhưng chỉ còn{' '}
+                    <strong>
+                      {formatMmSs(
+                        Math.max(
+                          0,
+                          pendingPublicLateRoom.raceEndsAtMs - (hubNowTick + serverOffsetMs),
+                        ),
+                      )}
+                    </strong>{' '}
+                    (giới hạn thời gian hơn các bạn vào từ đầu). Bạn có chắc chắn muốn vào đua?
+                  </>
+                )}
+              </p>
+              <div className="mt-5 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPendingPublicLateRoom(null)}
+                  className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = pendingPublicLateRoom.roomCode;
+                    setPendingPublicLateRoom(null);
+                    navigate(`/arena/${target}?lateOk=1`);
+                  }}
+                  className="hnue-spring-btn hnue-cta-gloss rounded-xl bg-indigo-600 px-4 py-2 text-xs font-extrabold text-white hover:bg-indigo-700"
+                >
+                  Vẫn tham gia ngay
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     );
   }
@@ -1513,6 +1891,88 @@ export const ArenaPage: React.FC = () => {
           >
             Đăng nhập tham gia <ArrowRight className="h-3.5 w-3.5" />
           </Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (needsLateJoinBlock) {
+    return (
+      <div className="mx-auto max-w-lg px-4 py-16 text-center">
+        <div className="hnue-glass-surface rounded-3xl border border-rose-200/80 bg-white p-8 shadow-sm dark:border-rose-900/60 dark:bg-slate-900">
+          <Lock className="mx-auto mb-3 h-10 w-10 text-rose-500" />
+          <h1 className="text-lg font-extrabold text-slate-900 dark:text-white">
+            Phòng #{roomCodeParam} đã đóng nhận thêm người
+          </h1>
+          <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+            Phòng đã bắt đầu và chủ phòng không cho phép vào muộn.
+          </p>
+          <Link
+            to="/arena"
+            className="hnue-spring-btn mt-5 inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-indigo-700"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" /> Về Sảnh Đấu Trường
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (needsLateJoinConfirm) {
+    const raceRemLabel =
+      roomState.mode === 'race' && roomState.raceEndsAtMs > 0
+        ? formatMmSs(Math.max(0, roomState.raceEndsAtMs - (Date.now() + serverOffsetMs)))
+        : '--:--';
+    return (
+      <div className="hnue-liquid-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
+        <div className="hnue-liquid-modal w-full max-w-md rounded-3xl border p-6">
+          <div className="mb-3 flex items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-amber-100 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400">
+              <AlertTriangle className="h-5 w-5" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
+                Cảnh báo vào trận muộn
+              </h2>
+              <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+                Phòng #{roomState.roomCode} • {roomState.quizTitle}
+              </p>
+            </div>
+          </div>
+          <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+            {roomState.mode === 'kahoot' ? (
+              <>
+                Trận đấu đã bắt đầu (hiện đang ở câu{' '}
+                <strong>
+                  {(roomState.currentIndex ?? 0) + 1}/{roomState.questionCount}
+                </strong>
+                ). Bạn sẽ bỏ lỡ các câu trước đó và không thể gỡ điểm những câu đã qua.
+              </>
+            ) : (
+              <>
+                Trận Đua cả đề đã bắt đầu! Bạn vẫn làm đủ{' '}
+                <strong>{roomState.questionCount} câu</strong> nhưng chỉ còn{' '}
+                <strong>{raceRemLabel}</strong> (giới hạn thời gian hơn các bạn vào từ đầu). Bạn có
+                chắc chắn muốn vào đua?
+              </>
+            )}
+          </p>
+          <div className="mt-5 flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => navigate('/arena')}
+              className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              Hủy / Về sảnh
+            </button>
+            <button
+              type="button"
+              onClick={() => setLateJoinConfirmed(true)}
+              className="hnue-spring-btn hnue-cta-gloss rounded-xl bg-indigo-600 px-4 py-2 text-xs font-extrabold text-white hover:bg-indigo-700"
+            >
+              Vẫn tham gia ngay
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -1696,6 +2156,14 @@ export const ArenaPage: React.FC = () => {
                   ? `Đấu từng câu • ${roomState.timePerQuestionSec}s/câu`
                   : `Đua cả đề • ${roomState.raceMinutes} phút`}
               </p>
+              <div className="mt-2 flex flex-wrap items-center justify-center gap-1.5 text-[11px] font-bold">
+                <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-white">
+                  {roomState.visibility === 'public' ? '🌍 Công khai' : '🔒 Riêng tư'}
+                </span>
+                <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-white">
+                  {roomState.allowLateJoin !== false ? '🚪 Cho vào muộn' : '⛔ Chặn vào muộn'}
+                </span>
+              </div>
               {isHost && (
                 <button
                   type="button"
@@ -1714,7 +2182,9 @@ export const ArenaPage: React.FC = () => {
                   <div className="hnue-pop-in">
                     <ArenaSettingsControls
                       showModeSwitch
+                      showVisibilitySwitch
                       mode={roomState.mode}
+                      visibility={roomState.visibility ?? 'private'}
                       timePerQuestionSec={roomState.timePerQuestionSec}
                       raceMinutes={roomState.raceMinutes}
                       questionLimit={Number(roomState.questionLimit ?? 0)}
@@ -1722,6 +2192,7 @@ export const ArenaPage: React.FC = () => {
                         roomState.totalQuestionCount ?? roomState.questionCount,
                       )}
                       guestAllowed={roomState.guestAllowed}
+                      allowLateJoin={roomState.allowLateJoin !== false}
                       onChange={(patch) => sendWs({ type: 'update_settings', ...patch })}
                     />
                   </div>

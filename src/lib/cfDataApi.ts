@@ -1385,10 +1385,13 @@ export interface ArenaPlayer {
   joinedAtMs: number;
 }
 
+export type ArenaVisibility = 'public' | 'private';
+
 export interface ArenaRoomState {
   roomCode: string;
   status: ArenaRoomStatus;
   mode: ArenaMode;
+  visibility: ArenaVisibility;
   quizId: string;
   quizTitle: string;
   courseCode: string;
@@ -1397,6 +1400,7 @@ export interface ArenaRoomState {
   hostName: string;
   hostAvatar: string | null;
   guestAllowed: boolean;
+  allowLateJoin: boolean;
   timePerQuestionSec: number;
   raceMinutes: number;
   questionCount: number;
@@ -1419,6 +1423,25 @@ export interface ArenaRoomState {
   reviewQuestions: ArenaQuestion[] | null;
 }
 
+export interface ArenaPublicRoomItem {
+  roomCode: string;
+  quizId: string;
+  quizTitle: string;
+  courseCode: string;
+  courseName: string;
+  hostName: string;
+  mode: ArenaMode;
+  status: ArenaRoomStatus;
+  currentIndex: number;
+  questionCount: number;
+  playerCount: number;
+  guestAllowed: boolean;
+  allowLateJoin: boolean;
+  questionEndsAtMs: number;
+  raceEndsAtMs: number;
+  updatedAtMs: number;
+}
+
 export interface ArenaCreateResponse {
   ok: boolean;
   roomCode: string;
@@ -1432,9 +1455,11 @@ export const cfArena = {
   async createRoom(payload: {
     quizId: string;
     mode?: ArenaMode;
+    visibility?: ArenaVisibility;
     timePerQuestionSec?: number;
     raceMinutes?: number;
     guestAllowed?: boolean;
+    allowLateJoin?: boolean;
     questionLimit?: number;
     maxQuestions?: number;
   }): Promise<ArenaCreateResponse> {
@@ -1442,6 +1467,19 @@ export const cfArena = {
       method: 'POST',
       body: JSON.stringify(payload),
     });
+  },
+
+  async listPublicRooms(): Promise<{ rooms: ArenaPublicRoomItem[]; serverNowMs: number }> {
+    try {
+      const res = await fetch(`${PUBLIC_CACHE_URL}/api/cf/arena/public`, {
+        method: 'GET',
+        cache: 'no-store',
+      });
+      if (!res.ok) return { rooms: [], serverNowMs: Date.now() };
+      return (await res.json()) as { rooms: ArenaPublicRoomItem[]; serverNowMs: number };
+    } catch {
+      return { rooms: [], serverNowMs: Date.now() };
+    }
   },
 
   async getRoomState(roomCode: string): Promise<ArenaRoomState | null> {

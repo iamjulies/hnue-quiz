@@ -2638,11 +2638,13 @@ async function handleCfUserApi(request, env, ctx, url, authUser) {
     }
 
     const mode = body?.mode === 'race' ? 'race' : 'kahoot';
+    const visibility = body?.visibility === 'public' ? 'public' : 'private';
     const timePerQuestionSec = Math.min(
       180,
       Math.max(5, Math.trunc(Number(body?.timePerQuestionSec) || 20)),
     );
     const guestAllowed = body?.guestAllowed !== false;
+    const allowLateJoin = body?.allowLateJoin !== false;
     const rawQuestionLimit = Math.trunc(Number(body?.questionLimit ?? body?.maxQuestions ?? 0) || 0);
 
     const quizRow = await env.DB.prepare(
@@ -2732,6 +2734,7 @@ async function handleCfUserApi(request, env, ctx, url, authUser) {
 
     const roomPayloadBase = {
       mode,
+      visibility,
       quizId: String(quizRow.id),
       quizTitle: String(quizRow.title || 'Đấu Trường HNUE Quiz'),
       courseCode: quizRow.course_code ? String(quizRow.course_code) : '',
@@ -2740,6 +2743,7 @@ async function handleCfUserApi(request, env, ctx, url, authUser) {
       hostName,
       hostAvatar,
       guestAllowed,
+      allowLateJoin,
       timePerQuestionSec,
       raceMinutes,
       questionLimit,
@@ -9496,6 +9500,52 @@ export default {
       return await handleAdminVectorizeSync(request, env);
     }
 
+    // 3c-5b. Public Active Arena Rooms Directory (GET /api/cf/arena/public)
+    if (url.pathname === '/api/cf/arena/public' && (request.method === 'GET' || request.method === 'HEAD')) {
+      if (!env.DB) {
+        return jsonResponse({ rooms: [], serverNowMs: Date.now() }, 200, { 'Cache-Control': 'no-store' });
+      }
+      try {
+        await ensureArenaPublicRoomsTable(env);
+        await cleanupExpiredArenaPublicRooms(env);
+        const cutoffMs = Date.now() - 2 * 60 * 60 * 1000;
+        const { results } = await env.DB.prepare(
+          `SELECT room_code, quiz_id, quiz_title, course_code, course_name, host_name,
+                  mode, status, current_index, question_count, player_count,
+                  guest_allowed, allow_late_join, question_ends_at_ms, race_ends_at_ms, updated_at_ms
+           FROM arena_public_rooms
+           WHERE status != 'finished' AND updated_at_ms >= ?
+           ORDER BY CASE WHEN status = 'lobby' THEN 0 ELSE 1 END ASC, player_count DESC, updated_at_ms DESC
+           LIMIT 40`,
+        )
+          .bind(cutoffMs)
+          .all();
+
+        const rooms = (results ?? []).map((r) => ({
+          roomCode: String(r.room_code),
+          quizId: String(r.quiz_id),
+          quizTitle: String(r.quiz_title),
+          courseCode: String(r.course_code || ''),
+          courseName: String(r.course_name || ''),
+          hostName: String(r.host_name || 'Chủ phòng'),
+          mode: r.mode === 'race' ? 'race' : 'kahoot',
+          status: String(r.status || 'lobby'),
+          currentIndex: Number(r.current_index ?? 0),
+          questionCount: Number(r.question_count ?? 0),
+          playerCount: Number(r.player_count ?? 0),
+          guestAllowed: Number(r.guest_allowed ?? 1) !== 0,
+          allowLateJoin: Number(r.allow_late_join ?? 1) !== 0,
+          questionEndsAtMs: Number(r.question_ends_at_ms ?? 0),
+          raceEndsAtMs: Number(r.race_ends_at_ms ?? 0),
+          updatedAtMs: Number(r.updated_at_ms ?? 0),
+        }));
+
+        return jsonResponse({ rooms, serverNowMs: Date.now() }, 200, { 'Cache-Control': 'no-store' });
+      } catch (err) {
+        return jsonResponse({ error: String(err), rooms: [], serverNowMs: Date.now() }, 500);
+      }
+    }
+
     // 3c-6. Arena Live Room Lobby & WebSocket (/api/cf/arena/:code & /api/cf/arena/:code/ws)
     const arenaWsMatch = url.pathname.match(/^\/api\/cf\/arena\/([A-Za-z0-9]{6})\/ws$/);
     if (arenaWsMatch) {
@@ -11916,6 +11966,98 @@ function stripArenaQuestion(q, includeSecrets = false) {
   return base;
 }
 
+async function ensureArenaPublicRoomsTable(env) {
+  if (!env?.DB) return;
+  await env.DB.prepare(
+    `CREATE TABLE IF NOT EXISTS arena_public_rooms (
+       room_code TEXT PRIMARY KEY,
+       quiz_id TEXT NOT NULL,
+       quiz_title TEXT NOT NULL,
+       course_code TEXT NOT NULL DEFAULT '',
+       course_name TEXT NOT NULL DEFAULT '',
+       host_name TEXT NOT NULL DEFAULT 'Chủ phòng',
+       mode TEXT NOT NULL DEFAULT 'kahoot',
+       status TEXT NOT NULL DEFAULT 'lobby',
+       current_index INTEGER NOT NULL DEFAULT 0,
+       question_count INTEGER NOT NULL DEFAULT 0,
+       player_count INTEGER NOT NULL DEFAULT 0,
+       guest_allowed INTEGER NOT NULL DEFAULT 1,
+       allow_late_join INTEGER NOT NULL DEFAULT 1,
+       question_ends_at_ms INTEGER NOT NULL DEFAULT 0,
+       race_ends_at_ms INTEGER NOT NULL DEFAULT 0,
+       updated_at_ms INTEGER NOT NULL DEFAULT 0
+     )`,
+  ).run();
+}
+
+async function cleanupExpiredArenaPublicRooms(env) {
+  if (!env?.DB) return;
+  const cutoffMs = Date.now() - 2 * 60 * 60 * 1000;
+  await env.DB.prepare(
+    "DELETE FROM arena_public_rooms WHERE status = 'finished' OR updated_at_ms < ?",
+  )
+    .bind(cutoffMs)
+    .run()
+    .catch(() => {});
+}
+
+async function deletePublicArenaRoomFromD1(env, roomCode) {
+  if (!env?.DB || !roomCode) return;
+  try {
+    await ensureArenaPublicRoomsTable(env);
+    await env.DB.prepare('DELETE FROM arena_public_rooms WHERE room_code = ?')
+      .bind(String(roomCode).toUpperCase())
+      .run();
+  } catch {
+    // non-fatal directory cleanup
+  }
+}
+
+async function syncPublicArenaRoomToD1(env, meta, playerCount = 0) {
+  if (!env?.DB || !meta?.roomCode) return;
+  try {
+    await ensureArenaPublicRoomsTable(env);
+    if (
+      meta.visibility !== 'public' ||
+      meta.status === 'finished' ||
+      (meta.cleanupAtMs && Date.now() >= meta.cleanupAtMs)
+    ) {
+      await env.DB.prepare('DELETE FROM arena_public_rooms WHERE room_code = ?')
+        .bind(String(meta.roomCode).toUpperCase())
+        .run();
+      return;
+    }
+    await env.DB.prepare(
+      `INSERT OR REPLACE INTO arena_public_rooms (
+         room_code, quiz_id, quiz_title, course_code, course_name, host_name,
+         mode, status, current_index, question_count, player_count,
+         guest_allowed, allow_late_join, question_ends_at_ms, race_ends_at_ms, updated_at_ms
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+      .bind(
+        String(meta.roomCode).toUpperCase(),
+        String(meta.quizId || ''),
+        String(meta.quizTitle || 'Đấu Trường HNUE Quiz'),
+        String(meta.courseCode || ''),
+        String(meta.courseName || ''),
+        String(meta.hostName || 'Chủ phòng'),
+        meta.mode === 'race' ? 'race' : 'kahoot',
+        String(meta.status || 'lobby'),
+        Number(meta.currentIndex ?? 0),
+        Number(meta.questionCount ?? 0),
+        Math.max(0, Number(playerCount ?? 0)),
+        meta.guestAllowed !== false ? 1 : 0,
+        meta.allowLateJoin !== false ? 1 : 0,
+        Number(meta.questionEndsAtMs ?? 0),
+        Number(meta.raceEndsAtMs ?? 0),
+        Date.now(),
+      )
+      .run();
+  } catch {
+    // non-fatal directory sync
+  }
+}
+
 export class QuizRoomDO extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
@@ -12189,6 +12331,7 @@ export class QuizRoomDO extends DurableObject {
       roomCode: meta.roomCode,
       status: meta.status,
       mode: meta.mode,
+      visibility: meta.visibility === 'public' ? 'public' : 'private',
       quizId: meta.quizId,
       quizTitle: meta.quizTitle,
       courseCode: meta.courseCode,
@@ -12197,6 +12340,7 @@ export class QuizRoomDO extends DurableObject {
       hostName: meta.hostName,
       hostAvatar: meta.hostAvatar,
       guestAllowed: Boolean(meta.guestAllowed),
+      allowLateJoin: meta.allowLateJoin !== false,
       timePerQuestionSec: meta.timePerQuestionSec,
       raceMinutes: meta.raceMinutes,
       questionCount: meta.questionCount,
@@ -12251,6 +12395,12 @@ export class QuizRoomDO extends DurableObject {
     );
   }
 
+  async syncDirectory(meta) {
+    if (!meta?.roomCode) return;
+    const playerCount = this.getAllPlayers().length;
+    await syncPublicArenaRoomToD1(this.env, meta, playerCount);
+  }
+
   async revealKahootRound(meta) {
     if (!meta || meta.mode !== 'kahoot' || meta.status !== 'question') return meta;
     const now = Date.now();
@@ -12271,6 +12421,7 @@ export class QuizRoomDO extends DurableObject {
 
     this.saveMeta(meta);
     await this.scheduleNextAlarm(meta);
+    this.ctx.waitUntil(this.syncDirectory(meta));
     this.broadcastState(meta);
     return meta;
   }
@@ -12290,6 +12441,7 @@ export class QuizRoomDO extends DurableObject {
     meta.readyNextPids = [];
     this.saveMeta(meta);
     await this.scheduleNextAlarm(meta);
+    this.ctx.waitUntil(this.syncDirectory(meta));
     this.broadcastState(meta);
     return meta;
   }
@@ -12315,15 +12467,31 @@ export class QuizRoomDO extends DurableObject {
     meta.readyNextPids = [];
     meta.cleanupAtMs = now + 2 * 60 * 60 * 1000;
     this.saveMeta(meta);
-    await this.scheduleNextAlarm(meta);
+    await Promise.all([
+      this.scheduleNextAlarm(meta),
+      deletePublicArenaRoomFromD1(this.env, meta.roomCode),
+    ]);
     this.broadcastState(meta);
     return meta;
   }
 
   async alarm() {
+    this.ensureTables();
+    let rawRoomCode = '';
+    try {
+      const rawRows = this.ctx.storage.sql
+        .exec("SELECT v FROM arena_kv WHERE k = 'meta' LIMIT 1")
+        .toArray();
+      if (rawRows?.[0]?.v) {
+        rawRoomCode = String(JSON.parse(String(rawRows[0].v))?.roomCode || '');
+      }
+    } catch {
+      rawRoomCode = '';
+    }
     const meta = this.getMeta();
     const now = Date.now();
     if (!meta || (meta.cleanupAtMs && now >= meta.cleanupAtMs)) {
+      await deletePublicArenaRoomFromD1(this.env, meta?.roomCode || rawRoomCode);
       for (const ws of this.ctx.getWebSockets()) {
         try {
           ws.close(1000, 'Arena room expired');
@@ -12410,6 +12578,7 @@ export class QuizRoomDO extends DurableObject {
         roomCode: String(body.roomCode).toUpperCase(),
         status: 'lobby',
         mode: body.mode === 'race' ? 'race' : 'kahoot',
+        visibility: body.visibility === 'public' ? 'public' : 'private',
         quizId: String(body.quizId),
         quizTitle: String(body.quizTitle || 'Đấu Trường HNUE Quiz'),
         courseCode: String(body.courseCode || ''),
@@ -12418,6 +12587,7 @@ export class QuizRoomDO extends DurableObject {
         hostName: String(body.hostName || 'Chủ phòng'),
         hostAvatar: body.hostAvatar ? String(body.hostAvatar) : null,
         guestAllowed: body.guestAllowed !== false,
+        allowLateJoin: body.allowLateJoin !== false,
         timePerQuestionSec: Math.min(180, Math.max(5, Number(body.timePerQuestionSec) || 20)),
         raceMinutes: Math.min(180, Math.max(1, Number(body.raceMinutes) || 15)),
         totalQuestionCount,
@@ -12434,7 +12604,7 @@ export class QuizRoomDO extends DurableObject {
         cleanupAtMs: now + 2 * 60 * 60 * 1000,
       };
       this.saveMeta(meta);
-      await this.scheduleNextAlarm(meta);
+      await Promise.all([this.scheduleNextAlarm(meta), this.syncDirectory(meta)]);
 
       return new Response(JSON.stringify({ ok: true, roomCode: meta.roomCode }), {
         headers: { 'Content-Type': 'application/json; charset=utf-8' },
@@ -12479,6 +12649,16 @@ export class QuizRoomDO extends DurableObject {
       const isHost = Boolean(userId && userId === meta.hostId);
       const displayName = (decodedName || (isHost ? meta.hostName : 'Sinh viên HNUE')).slice(0, 48);
 
+      const existingPlayer = this.getPlayer(pid);
+      if (meta.status === 'finished' && !existingPlayer) {
+        return new Response('Trận đấu đã kết thúc.', { status: 410 });
+      }
+      if (meta.status !== 'lobby' && !existingPlayer && meta.allowLateJoin === false) {
+        return new Response('Phòng đã bắt đầu và chủ phòng không cho phép vào muộn.', {
+          status: 403,
+        });
+      }
+
       const pair = new WebSocketPair();
       const [client, server] = Object.values(pair);
       this.ctx.acceptWebSocket(server, [`pid:${pid}`]);
@@ -12488,7 +12668,6 @@ export class QuizRoomDO extends DurableObject {
         userId: userId || null,
       });
 
-      const existingPlayer = this.getPlayer(pid);
       const now = Date.now();
       const player = existingPlayer
         ? {
@@ -12513,6 +12692,7 @@ export class QuizRoomDO extends DurableObject {
             joinedAtMs: now,
           };
       this.savePlayer(player);
+      this.ctx.waitUntil(this.syncDirectory(meta));
 
       const fullState = this.buildPublicState(meta, { includeRaceQuestions: true });
       const myAnswers = this.getPlayerAnswers(pid);
@@ -12602,7 +12782,14 @@ export class QuizRoomDO extends DurableObject {
       if (typeof data.guestAllowed === 'boolean') {
         meta.guestAllowed = data.guestAllowed;
       }
+      if (data.visibility === 'public' || data.visibility === 'private') {
+        meta.visibility = data.visibility;
+      }
+      if (typeof data.allowLateJoin === 'boolean') {
+        meta.allowLateJoin = data.allowLateJoin;
+      }
       this.saveMeta(meta);
+      await this.syncDirectory(meta);
       this.broadcastState(meta);
       return;
     }
@@ -12617,7 +12804,7 @@ export class QuizRoomDO extends DurableObject {
         meta.revealEndsAtMs = 0;
         meta.readyNextPids = [];
         this.saveMeta(meta);
-        await this.scheduleNextAlarm(meta);
+        await Promise.all([this.scheduleNextAlarm(meta), this.syncDirectory(meta)]);
         this.broadcastState(meta);
       } else {
         meta.status = 'racing';
@@ -12626,7 +12813,7 @@ export class QuizRoomDO extends DurableObject {
         meta.revealEndsAtMs = 0;
         meta.readyNextPids = [];
         this.saveMeta(meta);
-        await this.scheduleNextAlarm(meta);
+        await Promise.all([this.scheduleNextAlarm(meta), this.syncDirectory(meta)]);
         this.broadcastState(meta, { includeRaceQuestions: true });
       }
       return;
@@ -12691,6 +12878,7 @@ export class QuizRoomDO extends DurableObject {
       player.lastDeltaPoints = earnedPoints;
       player.lastCorrect = earnedPoints > 0;
       this.savePlayer(player);
+      this.ctx.waitUntil(this.syncDirectory(meta));
 
       this.saveAnswer(qIdx, pid, {
         response: data.response || {},
@@ -12752,6 +12940,7 @@ export class QuizRoomDO extends DurableObject {
       player.correctCount = raceScore.correctCount;
       player.score = raceScore.score;
       this.savePlayer(player);
+      this.ctx.waitUntil(this.syncDirectory(meta));
 
       this.broadcastPlayers(meta);
       return;
@@ -12800,6 +12989,7 @@ export class QuizRoomDO extends DurableObject {
       player.score = raceScore.score;
       player.finishedAtMs = now;
       this.savePlayer(player);
+      this.ctx.waitUntil(this.syncDirectory(meta));
 
       try {
         ws.send(
@@ -12860,6 +13050,7 @@ export class QuizRoomDO extends DurableObject {
       }
     }
 
+    this.ctx.waitUntil(this.syncDirectory(meta));
     this.broadcastPlayers(meta, ws);
   }
 

@@ -198,18 +198,18 @@ export const QuestionFlashcardModal: React.FC<QuestionFlashcardModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-3 backdrop-blur-sm sm:p-5"
+      className="hnue-liquid-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-3 sm:p-5"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label="Học Flashcard câu hỏi đã lưu"
     >
       <div
-        className="flex max-h-[94vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-2xl dark:border-white/10 dark:bg-slate-900 love:border-pink-200 love:bg-[#fffafb]"
+        className="hnue-liquid-modal flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}
-        <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-3.5 dark:border-white/10 love:border-pink-100">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-100 px-5 py-3.5 dark:border-white/10 love:border-pink-100">
           <div className="flex items-center gap-2.5 min-w-0">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-300 love:bg-pink-100 love:text-pink-600">
               <Layers className="h-4.5 w-4.5" />
@@ -235,7 +235,7 @@ export const QuestionFlashcardModal: React.FC<QuestionFlashcardModalProps> = ({
         </div>
 
         {/* Progress Bar */}
-        <div className="border-b border-slate-100 bg-slate-50/70 px-5 py-2.5 dark:border-white/10 dark:bg-slate-950/50 love:border-pink-100 love:bg-pink-50/40">
+        <div className="shrink-0 border-b border-slate-100 bg-slate-50/70 px-5 py-2.5 dark:border-white/10 dark:bg-slate-950/50 love:border-pink-100 love:bg-pink-50/40">
           <div className="mb-1.5 flex items-center justify-between text-xs font-bold">
             <span className="text-emerald-700 dark:text-emerald-300">
               Đã nhớ {rememberedCount} / {totalCount} thẻ
@@ -253,7 +253,11 @@ export const QuestionFlashcardModal: React.FC<QuestionFlashcardModalProps> = ({
         </div>
 
         {/* Main Content */}
-        <div className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
+        <div
+          className={`min-h-0 flex-1 p-4 sm:p-5 ${
+            isCompleted ? 'overflow-y-auto overscroll-contain' : 'flex flex-col justify-center overflow-hidden'
+          }`}
+        >
           {isCompleted ? (
             <div className="mx-auto max-w-md py-8 text-center">
               <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-300">
@@ -283,259 +287,265 @@ export const QuestionFlashcardModal: React.FC<QuestionFlashcardModalProps> = ({
               </div>
             </div>
           ) : activeCard && q ? (
-            <div className="space-y-4">
-              {/* 3D Flip Card */}
+            <div
+              className="flashcard-perspective cursor-pointer select-none"
+              onClick={() => {
+                playFlip();
+                setFlipped((f) => !f);
+              }}
+            >
               <div
-                className="flashcard-perspective cursor-pointer select-none"
-                onClick={() => {
-                  playFlip();
-                  setFlipped((f) => !f);
-                }}
+                className={`flashcard-inner relative h-[min(52vh,430px)] min-h-[300px] w-full ${
+                  flipped ? 'is-flipped' : ''
+                }`}
               >
-                <div
-                  className={`flashcard-inner relative min-h-[310px] w-full sm:min-h-[340px] ${
-                    flipped ? 'is-flipped' : ''
-                  }`}
-                >
-                  {/* Front Face */}
-                  <div className="flashcard-face flex min-h-[310px] w-full flex-col justify-between rounded-2xl border border-slate-200/90 bg-gradient-to-br from-white to-slate-50/80 p-5 shadow-sm sm:min-h-[340px] sm:p-6 dark:border-white/10 dark:from-slate-900 dark:to-slate-950 love:border-pink-200 love:from-white love:to-pink-50/50">
-                    <div>
-                      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="rounded-lg bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 love:bg-pink-100 love:text-pink-700">
-                            {activeCard.courseCode || activeCard.courseName || emptyCourseLabel}
-                          </span>
-                          <span className="rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
-                            {questionTypeBadge}
-                          </span>
-                          {typeof activeCard.wrongCount === 'number' && activeCard.wrongCount > 0 && (
-                            <span className="rounded-lg bg-rose-100 px-2 py-0.5 text-[11px] font-bold text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
-                              Sai {activeCard.wrongCount} lần
-                            </span>
-                          )}
-                        </div>
-                        <span className="text-xs font-bold text-slate-400">
-                          Thẻ {currentIndex + 1} / {queue.length}
-                        </span>
-                      </div>
-
-                      {q.passage && (
-                        <div className="mb-3 max-h-28 overflow-y-auto rounded-xl border border-slate-200/80 bg-slate-50 p-3 text-xs leading-relaxed text-slate-700 dark:border-white/10 dark:bg-slate-950/70 dark:text-slate-300">
-                          <MathChemRenderer content={q.passage} />
-                        </div>
-                      )}
-
-                      <div className="text-sm font-semibold leading-relaxed text-slate-900 sm:text-base dark:text-slate-100">
-                        <MathChemRenderer content={q.content} />
-                      </div>
-
-                      {q.image_url && (
-                        <div
-                          className="mt-3"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <QuestionImageViewer src={q.image_url} />
-                        </div>
-                      )}
-
-                      {(q.options?.length ?? 0) > 0 && !isTF && !isShort && !isDropdown && (
-                        <div className="mt-4" onClick={(e) => e.stopPropagation()}>
-                          <button
-                            type="button"
-                            onClick={() => setShowMcqHints((v) => !v)}
-                            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-600 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
-                          >
-                            {showMcqHints ? (
-                              <>
-                                <EyeOff className="h-3.5 w-3.5" /> Ẩn gợi ý phương án
-                              </>
-                            ) : (
-                              <>
-                                <Eye className="h-3.5 w-3.5" /> Hiện gợi ý A/B/C/D
-                              </>
-                            )}
-                          </button>
-
-                          {showMcqHints && (
-                            <div className="mt-2.5 grid gap-1.5 sm:grid-cols-2">
-                              {q.options.map((opt, idx) => (
-                                <div
-                                  key={idx}
-                                  className="flex items-start gap-2 rounded-xl border border-slate-200/80 bg-white/90 px-3 py-2 text-xs text-slate-700 dark:border-white/10 dark:bg-slate-950/60 dark:text-slate-300"
-                                >
-                                  <span className="font-bold text-slate-500">
-                                    {String.fromCharCode(65 + idx)}.
-                                  </span>
-                                  <span className="min-w-0 flex-1">
-                                    <MathChemRenderer content={opt} inline />
-                                  </span>
-                                </div>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs font-medium text-slate-400 dark:border-white/10">
-                      <span className="inline-flex items-center gap-1">
-                        <Sparkles className="h-3.5 w-3.5 text-indigo-400" /> Mặt trước — Câu hỏi
+                {/* Front Face */}
+                <div className="flashcard-face flex h-full w-full flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-gradient-to-br from-white to-slate-50/80 p-4 shadow-sm sm:p-6 dark:border-white/10 dark:from-slate-900 dark:to-slate-950 love:border-pink-200 love:from-white love:to-pink-50/50">
+                  <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="rounded-lg bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 love:bg-pink-100 love:text-pink-700">
+                        {activeCard.courseCode || activeCard.courseName || emptyCourseLabel}
                       </span>
-                      <span>Nhấn thẻ hoặc Space để lật</span>
+                      <span className="rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
+                        {questionTypeBadge}
+                      </span>
+                      {typeof activeCard.wrongCount === 'number' && activeCard.wrongCount > 0 && (
+                        <span className="rounded-lg bg-rose-100 px-2 py-0.5 text-[11px] font-bold text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
+                          Sai {activeCard.wrongCount} lần
+                        </span>
+                      )}
                     </div>
+                    <span className="text-xs font-bold text-slate-400">
+                      Thẻ {currentIndex + 1} / {queue.length}
+                    </span>
                   </div>
 
-                  {/* Back Face */}
                   <div
-                    className={`flashcard-face flashcard-face-back absolute inset-0 flex min-h-[310px] w-full flex-col justify-between overflow-y-auto rounded-2xl border border-emerald-200/90 bg-gradient-to-br from-emerald-50/70 via-white to-white p-5 shadow-sm sm:min-h-[340px] sm:p-6 dark:border-emerald-800/60 dark:from-emerald-950/35 dark:via-slate-900 dark:to-slate-950 ${
-                      flipped ? 'pointer-events-auto' : 'pointer-events-none'
-                    }`}
+                    className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1"
+                    onClick={(e) => {
+                      if ((e.target as HTMLElement).closest('button, a, img')) {
+                        e.stopPropagation();
+                      }
+                    }}
                   >
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between">
-                        <span className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-100 px-2.5 py-1 text-xs font-extrabold text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-200">
-                          <CheckCircle2 className="h-3.5 w-3.5" /> Đáp án đúng
-                        </span>
-                        <span className="text-xs font-bold text-slate-400">
-                          Thẻ {currentIndex + 1} / {queue.length}
-                        </span>
+                    {q.passage && (
+                      <div className="mb-3 rounded-xl border border-slate-200/80 bg-slate-50 p-3 text-xs leading-relaxed text-slate-700 dark:border-white/10 dark:bg-slate-950/70 dark:text-slate-300">
+                        <MathChemRenderer content={q.passage} />
                       </div>
+                    )}
 
-                      {/* Answer Display by Question Type */}
-                      {isTF ? (
-                        <div className="space-y-1.5">
-                          {(q.options ?? []).map((stmt, idx) => {
-                            const ans = tfAnswers[idx];
-                            return (
+                    <div className="text-sm font-semibold leading-relaxed text-slate-900 sm:text-base dark:text-slate-100">
+                      <MathChemRenderer content={q.content} />
+                    </div>
+
+                    {q.image_url && (
+                      <div
+                        className="mt-3"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <QuestionImageViewer src={q.image_url} />
+                      </div>
+                    )}
+
+                    {(q.options?.length ?? 0) > 0 && !isTF && !isShort && !isDropdown && (
+                      <div className="mt-4" onClick={(e) => e.stopPropagation()}>
+                        <button
+                          type="button"
+                          onClick={() => setShowMcqHints((v) => !v)}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-600 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                        >
+                          {showMcqHints ? (
+                            <>
+                              <EyeOff className="h-3.5 w-3.5" /> Ẩn gợi ý phương án
+                            </>
+                          ) : (
+                            <>
+                              <Eye className="h-3.5 w-3.5" /> Hiện gợi ý A/B/C/D
+                            </>
+                          )}
+                        </button>
+
+                        {showMcqHints && (
+                          <div className="mt-2.5 grid gap-1.5 sm:grid-cols-2">
+                            {q.options.map((opt, idx) => (
                               <div
                                 key={idx}
-                                className="flex items-start gap-2 rounded-xl border border-emerald-200/80 bg-white/90 px-3 py-2 text-xs dark:border-emerald-800/50 dark:bg-slate-950/60"
+                                className="flex items-start gap-2 rounded-xl border border-slate-200/80 bg-white/90 px-3 py-2 text-xs text-slate-700 dark:border-white/10 dark:bg-slate-950/60 dark:text-slate-300"
                               >
                                 <span className="font-bold text-slate-500">
-                                  {getTrueFalseSubLabel(idx)})
+                                  {String.fromCharCode(65 + idx)}.
                                 </span>
-                                <span className="min-w-0 flex-1 text-slate-800 dark:text-slate-200">
-                                  <MathChemRenderer content={stmt} inline />
-                                </span>
-                                <span
-                                  className={`shrink-0 rounded-md px-2 py-0.5 text-[11px] font-bold ${
-                                    ans
-                                      ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-200'
-                                      : 'bg-rose-100 text-rose-700 dark:bg-rose-900/60 dark:text-rose-200'
-                                  }`}
-                                >
-                                  {ans ? 'Đúng' : 'Sai'}
+                                <span className="min-w-0 flex-1">
+                                  <MathChemRenderer content={opt} inline />
                                 </span>
                               </div>
-                            );
-                          })}
-                        </div>
-                      ) : isShort ? (
-                        <div className="rounded-xl border border-emerald-200 bg-emerald-50/90 px-4 py-3 text-sm font-bold text-emerald-900 dark:border-emerald-800/60 dark:bg-emerald-950/50 dark:text-emerald-200">
-                          {formatShortAnswerKey(q)}
-                        </div>
-                      ) : isDropdown ? (
-                        <div className="space-y-1.5">
-                          {matchItems.map((item, idx) => (
-                            <div
-                              key={idx}
-                              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200/80 bg-white/90 px-3 py-2 text-xs dark:border-emerald-800/50 dark:bg-slate-950/60"
-                            >
-                              <span className="font-medium text-slate-700 dark:text-slate-300">
-                                <MathChemRenderer content={item.label} inline />
-                              </span>
-                              <span className="rounded-lg bg-emerald-100 px-2.5 py-0.5 font-bold text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-200">
-                                <MathChemRenderer content={item.answer} inline />
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      ) : isMulti ? (
-                        <div className="space-y-1.5">
-                          {multiIndices.map((idx) => (
-                            <div
-                              key={idx}
-                              className="flex items-start gap-2 rounded-xl border border-emerald-300 bg-emerald-50/90 px-3.5 py-2.5 text-sm font-semibold text-emerald-900 dark:border-emerald-800/70 dark:bg-emerald-950/50 dark:text-emerald-100"
-                            >
-                              <span className="font-bold">{String.fromCharCode(65 + idx)}.</span>
-                              <span className="min-w-0 flex-1">
-                                <MathChemRenderer content={q.options?.[idx] ?? ''} inline />
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      ) : (
-                        <div className="flex items-start gap-2.5 rounded-xl border border-emerald-300 bg-emerald-50/90 px-4 py-3 text-sm font-semibold text-emerald-900 dark:border-emerald-800/70 dark:bg-emerald-950/50 dark:text-emerald-100">
-                          <span className="font-bold">
-                            {String.fromCharCode(65 + (q.correct_index ?? 0))}.
-                          </span>
-                          <span className="min-w-0 flex-1">
-                            <MathChemRenderer
-                              content={q.options?.[q.correct_index ?? 0] ?? ''}
-                              inline
-                            />
-                          </span>
-                        </div>
-                      )}
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
 
-                      {q.explanation && (
-                        <div className="rounded-xl border border-slate-200/80 bg-white/90 p-3.5 text-xs leading-relaxed text-slate-700 dark:border-white/10 dark:bg-slate-950/60 dark:text-slate-300">
-                          <p className="mb-1 text-[11px] font-bold uppercase tracking-wide text-slate-400">
-                            Giải thích chi tiết
-                          </p>
-                          <MathChemRenderer content={q.explanation} />
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="mt-4 flex items-center justify-between border-t border-emerald-100 pt-3 text-xs font-medium text-slate-400 dark:border-emerald-900/40">
-                      <span>Mặt sau — Đáp án &amp; Giải thích</span>
-                      <span>Nhấn thẻ để quay lại</span>
-                    </div>
+                  <div className="mt-3 flex shrink-0 items-center justify-between border-t border-slate-100 pt-2.5 text-xs font-medium text-slate-400 dark:border-white/10">
+                    <span className="inline-flex items-center gap-1">
+                      <Sparkles className="h-3.5 w-3.5 text-indigo-400" /> Mặt trước — Câu hỏi
+                    </span>
+                    <span>Nhấn thẻ hoặc Space để lật</span>
                   </div>
                 </div>
-              </div>
 
-              {/* Action Controls */}
-              <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
-                <button
-                  type="button"
-                  onClick={handlePrev}
-                  disabled={queue.length <= 1}
-                  className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                {/* Back Face */}
+                <div
+                  className={`flashcard-face flashcard-face-back flex h-full w-full flex-col overflow-hidden rounded-2xl border border-emerald-200/90 bg-gradient-to-br from-emerald-50/70 via-white to-white p-4 shadow-sm sm:p-6 dark:border-emerald-800/60 dark:from-emerald-950/35 dark:via-slate-900 dark:to-slate-950 ${
+                    flipped ? 'pointer-events-auto' : 'pointer-events-none'
+                  }`}
                 >
-                  <ArrowLeft className="h-3.5 w-3.5" /> Trước
-                </button>
+                  <div className="mb-3 flex shrink-0 items-center justify-between">
+                    <span className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-100 px-2.5 py-1 text-xs font-extrabold text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-200">
+                      <CheckCircle2 className="h-3.5 w-3.5" /> Đáp án đúng
+                    </span>
+                    <span className="text-xs font-bold text-slate-400">
+                      Thẻ {currentIndex + 1} / {queue.length}
+                    </span>
+                  </div>
 
-                <div className="flex flex-wrap items-center justify-center gap-2">
-                  <button
-                    type="button"
-                    onClick={handleNotYet}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-bold text-amber-800 transition hover:bg-amber-100 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-200"
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" /> {notYetButtonLabel}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleRemembered}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-700"
-                  >
-                    <CheckCircle2 className="h-3.5 w-3.5" /> {rememberedButtonLabel}
-                  </button>
+                  <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain pr-1">
+                    {/* Answer Display by Question Type */}
+                    {isTF ? (
+                      <div className="space-y-1.5">
+                        {(q.options ?? []).map((stmt, idx) => {
+                          const ans = tfAnswers[idx];
+                          return (
+                            <div
+                              key={idx}
+                              className="flex items-start gap-2 rounded-xl border border-emerald-200/80 bg-white/90 px-3 py-2 text-xs dark:border-emerald-800/50 dark:bg-slate-950/60"
+                            >
+                              <span className="font-bold text-slate-500">
+                                {getTrueFalseSubLabel(idx)})
+                              </span>
+                              <span className="min-w-0 flex-1 text-slate-800 dark:text-slate-200">
+                                <MathChemRenderer content={stmt} inline />
+                              </span>
+                              <span
+                                className={`shrink-0 rounded-md px-2 py-0.5 text-[11px] font-bold ${
+                                  ans
+                                    ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-200'
+                                    : 'bg-rose-100 text-rose-700 dark:bg-rose-900/60 dark:text-rose-200'
+                                }`}
+                              >
+                                {ans ? 'Đúng' : 'Sai'}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : isShort ? (
+                      <div className="rounded-xl border border-emerald-200 bg-emerald-50/90 px-4 py-3 text-sm font-bold text-emerald-900 dark:border-emerald-800/60 dark:bg-emerald-950/50 dark:text-emerald-200">
+                        {formatShortAnswerKey(q)}
+                      </div>
+                    ) : isDropdown ? (
+                      <div className="space-y-1.5">
+                        {matchItems.map((item, idx) => (
+                          <div
+                            key={idx}
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200/80 bg-white/90 px-3 py-2 text-xs dark:border-emerald-800/50 dark:bg-slate-950/60"
+                          >
+                            <span className="font-medium text-slate-700 dark:text-slate-300">
+                              <MathChemRenderer content={item.label} inline />
+                            </span>
+                            <span className="rounded-lg bg-emerald-100 px-2.5 py-0.5 font-bold text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-200">
+                              <MathChemRenderer content={item.answer} inline />
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : isMulti ? (
+                      <div className="space-y-1.5">
+                        {multiIndices.map((idx) => (
+                          <div
+                            key={idx}
+                            className="flex items-start gap-2 rounded-xl border border-emerald-300 bg-emerald-50/90 px-3.5 py-2.5 text-sm font-semibold text-emerald-900 dark:border-emerald-800/70 dark:bg-emerald-950/50 dark:text-emerald-100"
+                          >
+                            <span className="font-bold">{String.fromCharCode(65 + idx)}.</span>
+                            <span className="min-w-0 flex-1">
+                              <MathChemRenderer content={q.options?.[idx] ?? ''} inline />
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="flex items-start gap-2.5 rounded-xl border border-emerald-300 bg-emerald-50/90 px-4 py-3 text-sm font-semibold text-emerald-900 dark:border-emerald-800/70 dark:bg-emerald-950/50 dark:text-emerald-100">
+                        <span className="font-bold">
+                          {String.fromCharCode(65 + (q.correct_index ?? 0))}.
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <MathChemRenderer
+                            content={q.options?.[q.correct_index ?? 0] ?? ''}
+                            inline
+                          />
+                        </span>
+                      </div>
+                    )}
+
+                    {q.explanation && (
+                      <div className="rounded-xl border border-slate-200/80 bg-white/90 p-3.5 text-xs leading-relaxed text-slate-700 dark:border-white/10 dark:bg-slate-950/60 dark:text-slate-300">
+                        <p className="mb-1 text-[11px] font-bold uppercase tracking-wide text-slate-400">
+                          Giải thích chi tiết
+                        </p>
+                        <MathChemRenderer content={q.explanation} />
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="mt-3 flex shrink-0 items-center justify-between border-t border-emerald-100 pt-2.5 text-xs font-medium text-slate-400 dark:border-emerald-900/40">
+                    <span>Mặt sau — Đáp án &amp; Giải thích</span>
+                    <span>Nhấn thẻ để quay lại</span>
+                  </div>
                 </div>
-
-                <button
-                  type="button"
-                  onClick={handleNext}
-                  disabled={queue.length <= 1}
-                  className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                >
-                  Sau <ArrowRight className="h-3.5 w-3.5" />
-                </button>
               </div>
             </div>
           ) : null}
         </div>
+
+        {/* Fixed Bottom Action Controls Bar */}
+        {!isCompleted && activeCard && q && (
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-t border-slate-100 bg-slate-50/85 px-4 py-3 sm:px-6 dark:border-white/10 dark:bg-slate-950/65 love:border-pink-100 love:bg-pink-50/40">
+            <button
+              type="button"
+              onClick={handlePrev}
+              disabled={queue.length <= 1}
+              className="hnue-spring-btn inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" /> Trước
+            </button>
+
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={handleNotYet}
+                className="hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-bold text-amber-800 hover:bg-amber-100 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-200"
+              >
+                <RotateCcw className="h-3.5 w-3.5" /> {notYetButtonLabel}
+              </button>
+              <button
+                type="button"
+                onClick={handleRemembered}
+                className="hnue-spring-btn hnue-cta-gloss inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" /> {rememberedButtonLabel}
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleNext}
+              disabled={queue.length <= 1}
+              className="hnue-spring-btn inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+            >
+              Sau <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
