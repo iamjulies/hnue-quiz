@@ -74,12 +74,12 @@ export const StudyOverviewCards: React.FC<StudyOverviewCardsProps> = ({
             : ''
         }`}
       >
-        <div className="flex items-center justify-between gap-2 text-xs font-semibold text-indigo-600 dark:text-indigo-400">
-          <span className="inline-flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs font-semibold text-indigo-600 dark:text-indigo-400">
+          <span className="inline-flex min-w-0 items-center gap-2">
             <History className="h-4 w-4 shrink-0" /> Tổng lượt làm bài
           </span>
           {onAttemptsClick && (
-            <span className="rounded-full bg-indigo-600 px-2 py-0.5 text-[10px] font-bold text-white shadow-xs dark:bg-indigo-500">
+            <span className="shrink-0 whitespace-nowrap rounded-full bg-indigo-600 px-2 py-0.5 text-[10px] font-bold text-white shadow-xs dark:bg-indigo-500">
               Xem lịch sử →
             </span>
           )}
@@ -200,7 +200,7 @@ export const StudyTrendAndCourses: React.FC<StudyTrendAndCoursesProps> = ({
   return (
     <div className="grid items-start gap-6 lg:grid-cols-12">
       {/* Score Trend SVG Chart */}
-      <div className="hnue-glass-surface hnue-spotlight-card min-w-0 rounded-3xl border border-slate-200 bg-white/95 p-5 sm:p-6 lg:col-span-7 dark:border-slate-800 dark:bg-slate-900/95 love:border-pink-200 love:bg-[#fffbfc]">
+      <div className="hnue-glass-surface hnue-spotlight-card min-w-0 overflow-hidden rounded-3xl border border-slate-200 bg-white/95 p-5 sm:p-6 lg:col-span-7 dark:border-slate-800 dark:bg-slate-900/95 love:border-pink-200 love:bg-[#fffbfc]">
         <div className="mb-4 flex min-h-[44px] items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
             <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
@@ -360,7 +360,7 @@ export const StudyTrendAndCourses: React.FC<StudyTrendAndCoursesProps> = ({
       </div>
 
       {/* Per-Course Breakdown */}
-      <div className="hnue-glass-surface hnue-spotlight-card min-w-0 rounded-3xl border border-slate-200 bg-white/95 p-5 sm:p-6 lg:col-span-5 dark:border-slate-800 dark:bg-slate-900/95 love:border-pink-200 love:bg-[#fffbfc]">
+      <div className="hnue-glass-surface hnue-spotlight-card min-w-0 overflow-hidden rounded-3xl border border-slate-200 bg-white/95 p-5 sm:p-6 lg:col-span-5 dark:border-slate-800 dark:bg-slate-900/95 love:border-pink-200 love:bg-[#fffbfc]">
         <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
           <div>
             <h2 className="mb-1 flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">

@@ -1577,7 +1577,7 @@ export const DashboardPage: React.FC = () => {
             </div>
           )}
           <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-start">
-            <div className="flex items-start gap-3.5">
+            <div className="flex min-w-0 items-start gap-3.5">
               {isGuestMode ? (
                 <div className="shrink-0 rounded-full">
                   <UserAvatar
@@ -1830,11 +1830,11 @@ export const DashboardPage: React.FC = () => {
                 style={{ '--stagger-i': 3 } as React.CSSProperties}
                 className="hnue-glass-card hnue-spotlight-card hnue-stagger-in min-w-0 w-full cursor-pointer rounded-2xl border border-amber-200/70 bg-amber-50/70 p-4 text-left hover:ring-2 hover:ring-amber-400/60 dark:border-amber-900/50 dark:bg-amber-950/30"
               >
-                <div className="flex items-center justify-between gap-2 text-xs font-semibold text-amber-600 dark:text-amber-400">
-                  <span className="inline-flex items-center gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs font-semibold text-amber-600 dark:text-amber-400">
+                  <span className="inline-flex min-w-0 items-center gap-2">
                     <Flame className="h-4 w-4 shrink-0" /> Ngân hàng câu sai
                   </span>
-                  <span className="rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-bold text-white shadow-xs">
+                  <span className="shrink-0 whitespace-nowrap rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-bold text-white shadow-xs">
                     Ôn lại ngay →
                   </span>
                 </div>
@@ -1976,11 +1976,11 @@ export const DashboardPage: React.FC = () => {
 
             {(weaknessAnalysis.weakCourses.length > 0 ||
               weaknessAnalysis.weakQuizzes.length > 0) && (
-              <section className="hnue-glass-surface hnue-spotlight-card rounded-3xl border border-rose-200/85 bg-gradient-to-br from-rose-50/60 via-white to-amber-50/50 p-5 shadow-xs sm:p-6 dark:border-rose-900/50 dark:from-rose-950/25 dark:via-slate-900 dark:to-amber-950/20">
+              <section className="hnue-glass-surface hnue-spotlight-card min-w-0 overflow-hidden rounded-3xl border border-rose-200/85 bg-gradient-to-br from-rose-50/60 via-white to-amber-50/50 p-5 shadow-xs sm:p-6 dark:border-rose-900/50 dark:from-rose-950/25 dark:via-slate-900 dark:to-amber-950/20">
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                  <div>
+                  <div className="min-w-0">
                     <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
-                      <Target className="h-4 w-4 text-rose-500" />
+                      <Target className="h-4 w-4 shrink-0 text-rose-500" />
                       Phân tích điểm yếu theo Học phần &amp; Bộ đề
                     </h2>
                     <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -1991,7 +1991,7 @@ export const DashboardPage: React.FC = () => {
 
                 <div className="grid gap-4 lg:grid-cols-2">
                   {weaknessAnalysis.weakCourses.length > 0 && (
-                    <div className="space-y-2.5">
+                    <div className="min-w-0 space-y-2.5">
                       <div className="text-[11px] font-bold tracking-wide text-slate-500 uppercase dark:text-slate-400">
                         Học phần cần củng cố
                       </div>
@@ -2000,7 +2000,7 @@ export const DashboardPage: React.FC = () => {
                         return (
                           <div
                             key={c.key}
-                            className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200/90 bg-white px-3.5 py-2.5 dark:border-slate-800 dark:bg-slate-900/90"
+                            className="flex flex-col items-stretch justify-between gap-2 rounded-2xl border border-slate-200/90 bg-white px-3.5 py-2.5 sm:flex-row sm:items-center dark:border-slate-800 dark:bg-slate-900/90"
                           >
                             <div className="min-w-0 flex-1">
                               <p className="truncate text-xs font-bold text-slate-900 dark:text-white">
@@ -2028,15 +2028,15 @@ export const DashboardPage: React.FC = () => {
                                   setTab('mistakes');
                                   setPracticingWrongItems(c.wrongItemsList);
                                 }}
-                                className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-rose-600 px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-rose-700"
+                                className="inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-xl bg-rose-600 px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-rose-700"
                               >
-                                <RotateCcw className="h-3 w-3" />
+                                <RotateCcw className="h-3 w-3 shrink-0" />
                                 Ôn ngay {wrongCount} câu yếu
                               </button>
                             ) : (
                               <Link
                                 to="/courses"
-                                className="shrink-0 rounded-xl border border-slate-200 px-3 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200"
+                                className="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-xl border border-slate-200 px-3 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200"
                               >
                                 Luyện thêm
                               </Link>
@@ -2048,14 +2048,14 @@ export const DashboardPage: React.FC = () => {
                   )}
 
                   {weaknessAnalysis.weakQuizzes.length > 0 && (
-                    <div className="space-y-2.5">
+                    <div className="min-w-0 space-y-2.5">
                       <div className="text-[11px] font-bold tracking-wide text-slate-500 uppercase dark:text-slate-400">
                         Bộ đề nhiều câu sai nhất
                       </div>
                       {weaknessAnalysis.weakQuizzes.map((qz) => (
                         <div
                           key={qz.quizId}
-                          className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200/90 bg-white px-3.5 py-2.5 dark:border-slate-800 dark:bg-slate-900/90"
+                          className="flex flex-col items-stretch justify-between gap-2 rounded-2xl border border-slate-200/90 bg-white px-3.5 py-2.5 sm:flex-row sm:items-center dark:border-slate-800 dark:bg-slate-900/90"
                         >
                           <div className="min-w-0 flex-1">
                             <p className="truncate text-xs font-bold text-slate-900 dark:text-white">
@@ -2074,9 +2074,9 @@ export const DashboardPage: React.FC = () => {
                               setTab('mistakes');
                               setPracticingWrongItems(qz.items);
                             }}
-                            className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-amber-500 px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-amber-600"
+                            className="inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-xl bg-amber-500 px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-amber-600"
                           >
-                            <RotateCcw className="h-3 w-3" />
+                            <RotateCcw className="h-3 w-3 shrink-0" />
                             Ôn ngay {qz.items.length} câu yếu
                           </button>
                         </div>

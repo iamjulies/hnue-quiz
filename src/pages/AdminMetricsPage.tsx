@@ -1222,7 +1222,7 @@ export const AdminMetricsPage: React.FC = () => {
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div
               style={{ '--stagger-i': 0 } as React.CSSProperties}
-              className="hnue-glass-card hnue-spotlight-card hnue-stagger-in rounded-2xl border border-emerald-200/80 bg-white/95 p-4 shadow-2xs dark:border-emerald-900/60 dark:bg-slate-900/95"
+              className="hnue-glass-card hnue-spotlight-card hnue-stagger-in min-w-0 rounded-2xl border border-emerald-200/80 bg-white/95 p-4 shadow-2xs dark:border-emerald-900/60 dark:bg-slate-900/95"
             >
               <div className="flex items-center justify-between text-xs font-bold text-emerald-700 dark:text-emerald-400">
                 <span>Đang Online</span>
@@ -1242,7 +1242,7 @@ export const AdminMetricsPage: React.FC = () => {
 
             <div
               style={{ '--stagger-i': 1 } as React.CSSProperties}
-              className="hnue-glass-card hnue-spotlight-card hnue-stagger-in rounded-2xl border border-indigo-200/80 bg-white/95 p-4 shadow-2xs dark:border-indigo-900/60 dark:bg-slate-900/95"
+              className="hnue-glass-card hnue-spotlight-card hnue-stagger-in min-w-0 rounded-2xl border border-indigo-200/80 bg-white/95 p-4 shadow-2xs dark:border-indigo-900/60 dark:bg-slate-900/95"
             >
               <div className="flex items-center justify-between text-xs font-bold text-indigo-700 dark:text-indigo-400">
                 <span>Đang trong phòng thi</span>
@@ -1258,7 +1258,7 @@ export const AdminMetricsPage: React.FC = () => {
 
             <div
               style={{ '--stagger-i': 2 } as React.CSSProperties}
-              className="hnue-glass-card hnue-spotlight-card hnue-stagger-in rounded-2xl border border-amber-200/80 bg-white/95 p-4 shadow-2xs dark:border-amber-900/60 dark:bg-slate-900/95"
+              className="hnue-glass-card hnue-spotlight-card hnue-stagger-in min-w-0 rounded-2xl border border-amber-200/80 bg-white/95 p-4 shadow-2xs dark:border-amber-900/60 dark:bg-slate-900/95"
             >
               <div className="flex items-center justify-between text-xs font-bold text-amber-700 dark:text-amber-400">
                 <span>Lượt làm &amp; XP hôm nay</span>
@@ -1280,7 +1280,7 @@ export const AdminMetricsPage: React.FC = () => {
 
             <div
               style={{ '--stagger-i': 3 } as React.CSSProperties}
-              className="hnue-glass-card hnue-spotlight-card hnue-stagger-in rounded-2xl border border-sky-200/80 bg-white/95 p-4 shadow-2xs dark:border-sky-900/60 dark:bg-slate-900/95"
+              className="hnue-glass-card hnue-spotlight-card hnue-stagger-in min-w-0 rounded-2xl border border-sky-200/80 bg-white/95 p-4 shadow-2xs dark:border-sky-900/60 dark:bg-slate-900/95"
             >
               <div className="flex items-center justify-between text-xs font-bold text-sky-700 dark:text-sky-400">
                 <span>Thành viên &amp; Kích hoạt</span>
@@ -1336,7 +1336,7 @@ export const AdminMetricsPage: React.FC = () => {
           </div>
 
           {/* Chart 1: Hourly Learning Rhythm (Rolling 24h Histogram) */}
-          <section className="hnue-glass-surface hnue-spotlight-card rounded-3xl border border-slate-200 bg-white/95 p-5 shadow-2xs sm:p-6 dark:border-slate-800 dark:bg-slate-900/95">
+          <section className="hnue-glass-surface hnue-spotlight-card min-w-0 overflow-hidden rounded-3xl border border-slate-200 bg-white/95 p-5 shadow-2xs sm:p-6 dark:border-slate-800 dark:bg-slate-900/95">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
@@ -1506,7 +1506,7 @@ export const AdminMetricsPage: React.FC = () => {
           </section>
 
           {/* Chart 2: 7 / 14 / 30 Days Growth (Area Line Chart) */}
-          <section className="hnue-glass-surface hnue-spotlight-card rounded-3xl border border-slate-200 bg-white/95 p-5 shadow-2xs sm:p-6 dark:border-slate-800 dark:bg-slate-900/95">
+          <section className="hnue-glass-surface hnue-spotlight-card min-w-0 overflow-hidden rounded-3xl border border-slate-200 bg-white/95 p-5 shadow-2xs sm:p-6 dark:border-slate-800 dark:bg-slate-900/95">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
@@ -1764,17 +1764,17 @@ export const AdminMetricsPage: React.FC = () => {
 
           {/* Chart 3: Top Courses & Top Quizzes this week */}
           <div className="grid gap-6 lg:grid-cols-2">
-            <section className="hnue-glass-surface hnue-spotlight-card rounded-3xl border border-slate-200 bg-white/95 p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900/95">
-              <div className="mb-3 flex items-center justify-between gap-2">
-                <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
-                  <BookOpen className="h-4 w-4 text-indigo-500" />
-                  Top Học phần Hot nhất tuần
+            <section className="hnue-glass-surface hnue-spotlight-card min-w-0 overflow-hidden rounded-3xl border border-slate-200 bg-white/95 p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900/95">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <h2 className="flex min-w-0 items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
+                  <BookOpen className="h-4 w-4 shrink-0 text-indigo-500" />
+                  <span className="truncate">Top Học phần Hot nhất tuần</span>
                 </h2>
                 {metrics.allCoursesWeek.length > 5 && (
                   <button
                     type="button"
                     onClick={() => setShowAllCourses((v) => !v)}
-                    className="text-xs font-bold text-indigo-600 hover:underline dark:text-indigo-400"
+                    className="shrink-0 whitespace-nowrap text-xs font-bold text-indigo-600 hover:underline dark:text-indigo-400"
                   >
                     {showAllCourses
                       ? 'Thu gọn Top 5'
@@ -1792,13 +1792,13 @@ export const AdminMetricsPage: React.FC = () => {
                       <Link
                         key={c.courseId}
                         to={`/courses/${c.courseId}`}
-                        className="flex items-center justify-between gap-2 rounded-2xl border border-slate-100 bg-slate-50/70 px-3.5 py-2.5 transition hover:border-indigo-300 hover:bg-indigo-50/40 dark:border-slate-800 dark:bg-slate-950/60 dark:hover:border-indigo-700"
+                        className="flex min-w-0 items-center justify-between gap-2 rounded-2xl border border-slate-100 bg-slate-50/70 px-3.5 py-2.5 transition hover:border-indigo-300 hover:bg-indigo-50/40 dark:border-slate-800 dark:bg-slate-950/60 dark:hover:border-indigo-700"
                       >
-                        <div className="flex min-w-0 items-center gap-2.5">
+                        <div className="flex min-w-0 flex-1 items-center gap-2.5">
                           <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-indigo-100 text-xs font-black text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
                             {idx + 1}
                           </span>
-                          <div className="min-w-0">
+                          <div className="min-w-0 flex-1">
                             <p
                               title={`${c.code} — ${c.name}`}
                               className="truncate text-xs font-bold text-slate-900 dark:text-white"
@@ -1826,16 +1826,16 @@ export const AdminMetricsPage: React.FC = () => {
                             </div>
                           </div>
                         </div>
-                        <span className="shrink-0 text-xs font-black text-indigo-600 dark:text-indigo-400">
+                        <span className="shrink-0 whitespace-nowrap text-xs font-black text-indigo-600 dark:text-indigo-400">
                           {c.attempts.toLocaleString('vi-VN')} lượt làm
                         </span>
                       </Link>
                     );
                   })}
                   {remainingCourseAttempts > 0 && (
-                    <div className="flex items-center justify-between rounded-xl border border-dashed border-slate-200 px-3.5 py-2 text-[11px] text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                      <span>Khác / Đã ẩn (ngoài danh sách hiển thị)</span>
-                      <strong className="text-slate-700 dark:text-slate-300">
+                    <div className="flex min-w-0 items-center justify-between gap-2 rounded-xl border border-dashed border-slate-200 px-3.5 py-2 text-[11px] text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                      <span className="min-w-0 truncate">Khác / Đã ẩn (ngoài danh sách hiển thị)</span>
+                      <strong className="shrink-0 whitespace-nowrap text-slate-700 dark:text-slate-300">
                         {remainingCourseAttempts.toLocaleString('vi-VN')} lượt làm
                       </strong>
                     </div>
@@ -1844,17 +1844,17 @@ export const AdminMetricsPage: React.FC = () => {
               )}
             </section>
 
-            <section className="hnue-glass-surface hnue-spotlight-card rounded-3xl border border-slate-200 bg-white/95 p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900/95">
-              <div className="mb-3 flex items-center justify-between gap-2">
-                <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
-                  <Flame className="h-4 w-4 text-orange-500" />
-                  Top Bộ đề Hot nhất tuần
+            <section className="hnue-glass-surface hnue-spotlight-card min-w-0 overflow-hidden rounded-3xl border border-slate-200 bg-white/95 p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900/95">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <h2 className="flex min-w-0 items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
+                  <Flame className="h-4 w-4 shrink-0 text-orange-500" />
+                  <span className="truncate">Top Bộ đề Hot nhất tuần</span>
                 </h2>
                 {metrics.allQuizzesWeek.length > 5 && (
                   <button
                     type="button"
                     onClick={() => setShowAllQuizzes((v) => !v)}
-                    className="text-xs font-bold text-orange-600 hover:underline dark:text-orange-400"
+                    className="shrink-0 whitespace-nowrap text-xs font-bold text-orange-600 hover:underline dark:text-orange-400"
                   >
                     {showAllQuizzes
                       ? 'Thu gọn Top 5'
@@ -1872,13 +1872,13 @@ export const AdminMetricsPage: React.FC = () => {
                       <Link
                         key={q.quizId}
                         to={`/quiz/${q.quizId}`}
-                        className="flex items-center justify-between gap-2 rounded-2xl border border-slate-100 bg-slate-50/70 px-3.5 py-2.5 transition hover:border-orange-300 hover:bg-orange-50/40 dark:border-slate-800 dark:bg-slate-950/60 dark:hover:border-orange-700"
+                        className="flex min-w-0 items-center justify-between gap-2 rounded-2xl border border-slate-100 bg-slate-50/70 px-3.5 py-2.5 transition hover:border-orange-300 hover:bg-orange-50/40 dark:border-slate-800 dark:bg-slate-950/60 dark:hover:border-orange-700"
                       >
-                        <div className="flex min-w-0 items-center gap-2.5">
+                        <div className="flex min-w-0 flex-1 items-center gap-2.5">
                           <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-orange-100 text-xs font-black text-orange-700 dark:bg-orange-950 dark:text-orange-300">
                             {idx + 1}
                           </span>
-                          <div className="min-w-0">
+                          <div className="min-w-0 flex-1">
                             <p
                               title={q.title}
                               className="truncate text-xs font-bold text-slate-900 dark:text-white"
@@ -1908,7 +1908,7 @@ export const AdminMetricsPage: React.FC = () => {
                             </div>
                           </div>
                         </div>
-                        <span className="shrink-0 text-xs font-black text-orange-600 dark:text-orange-400">
+                        <span className="shrink-0 whitespace-nowrap text-xs font-black text-orange-600 dark:text-orange-400">
                           {q.attempts.toLocaleString('vi-VN')} lượt làm
                         </span>
                       </Link>
@@ -1921,7 +1921,7 @@ export const AdminMetricsPage: React.FC = () => {
 
           {/* Study Mode Distribution & Moderation / Support */}
           <div className="grid gap-6 md:grid-cols-2">
-            <section className="hnue-glass-surface hnue-spotlight-card rounded-3xl border border-slate-200 bg-white/95 p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900/95">
+            <section className="hnue-glass-surface hnue-spotlight-card min-w-0 overflow-hidden rounded-3xl border border-slate-200 bg-white/95 p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900/95">
               <h2 className="mb-3 flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
                 <Sparkles className="h-4 w-4 text-emerald-500" />
                 Phân bổ chế độ học &amp; Điểm trung bình
@@ -1979,9 +1979,9 @@ export const AdminMetricsPage: React.FC = () => {
               </div>
             </section>
 
-            <section className="hnue-glass-surface hnue-spotlight-card rounded-3xl border border-slate-200 bg-white/95 p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900/95">
+            <section className="hnue-glass-surface hnue-spotlight-card min-w-0 overflow-hidden rounded-3xl border border-slate-200 bg-white/95 p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900/95">
               <h2 className="mb-3 flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
-                <AlertTriangle className="h-4 w-4 text-rose-500" />
+                <AlertTriangle className="h-4 w-4 shrink-0 text-rose-500" />
                 Kiểm duyệt &amp; Tiếp sức
               </h2>
               <div className="grid gap-3 sm:grid-cols-2">
