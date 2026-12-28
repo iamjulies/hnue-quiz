@@ -9284,6 +9284,80 @@ async function handleAdminVectorizeSync(request, env) {
   }
 }
 
+function formatSnippetKeepLatex(raw, maxLen = 240) {
+  if (typeof raw !== 'string' || !raw) return '';
+  const wellFormed =
+    typeof raw.toWellFormed === 'function'
+      ? raw.toWellFormed()
+      : raw.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '');
+  const cleaned = wellFormed
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g, ' ')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+    .replace(/\r\n/g, '\n')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  if (!cleaned) return '';
+  if (!maxLen) return cleaned;
+
+  const cps = Array.from(cleaned);
+  if (cps.length <= maxLen) return cleaned;
+
+  // Locate $...$ and $$...$$ spans so we never slice inside a LaTeX math block
+  const spans = [];
+  let idx = 0;
+  while (idx < cps.length) {
+    if (cps[idx] === '\\') {
+      idx += 2;
+      continue;
+    }
+    if (cps[idx] === '$') {
+      const isDisplay = idx + 1 < cps.length && cps[idx + 1] === '$';
+      const delimLen = isDisplay ? 2 : 1;
+      let j = idx + delimLen;
+      let foundClose = -1;
+      while (j < cps.length) {
+        if (cps[j] === '\\') {
+          j += 2;
+          continue;
+        }
+        if (isDisplay) {
+          if (cps[j] === '$' && j + 1 < cps.length && cps[j + 1] === '$') {
+            foundClose = j + 2;
+            break;
+          }
+        } else if (cps[j] === '$') {
+          foundClose = j + 1;
+          break;
+        }
+        j += 1;
+      }
+      if (foundClose !== -1) {
+        spans.push([idx, foundClose]);
+        idx = foundClose;
+        continue;
+      }
+    }
+    idx += 1;
+  }
+
+  let cut = maxLen;
+  for (const [start, end] of spans) {
+    if (cut > start && cut < end) {
+      if (end <= maxLen + 70) {
+        cut = end;
+      } else if (start >= Math.floor(maxLen * 0.35)) {
+        cut = start;
+      } else {
+        cut = end;
+      }
+      break;
+    }
+  }
+
+  return `${cps.slice(0, cut).join('').trim()}…`;
+}
+
 async function handleSemanticSearch(request, env, ctx, url) {
   if (!env?.DB) return jsonResponse({ error: 'D1 database binding missing' }, 500);
   if (!env?.AI || !env?.VECTORIZE) {
@@ -9356,10 +9430,15 @@ async function handleSemanticSearch(request, env, ctx, url) {
         if (unique.length === 0) return map;
         const ph = unique.map(() => '?').join(',');
         const { results } = await env.DB.prepare(
-          `SELECT q.id, q.title, q.description, q.share_code, q.course_id, q.question_count, q.time_limit_minutes, q.is_official,
-                  c.code AS c_code, c.name AS c_name
+          `SELECT q.id, q.title, q.description, q.share_code, q.course_id, q.author_id,
+                  q.difficulty, q.purpose, q.language, q.question_count, q.time_limit_minutes,
+                  q.attempt_count, q.rating_avg, q.rating_count, q.is_official,
+                  c.code AS c_code, c.name AS c_name, c.category AS c_category,
+                  COALESCE(pr.full_name, pp.full_name, '') AS author_name
            FROM quizzes q
            LEFT JOIN courses c ON c.id = q.course_id
+           LEFT JOIN profiles pr ON pr.id = q.author_id
+           LEFT JOIN profiles_public pp ON pp.id = q.author_id
            WHERE q.id IN (${ph}) AND q.visibility = 'public' AND q.is_archived = 0`,
         )
           .bind(...unique)
@@ -9373,10 +9452,13 @@ async function handleSemanticSearch(request, env, ctx, url) {
         if (unique.length === 0) return map;
         const ph = unique.map(() => '?').join(',');
         const { results } = await env.DB.prepare(
-          `SELECT n.id, n.title, n.summary, n.course_id, n.is_official,
-                  c.code AS c_code, c.name AS c_name
+          `SELECT n.id, n.title, n.summary, n.course_id, n.author_id, n.language, n.is_official,
+                  c.code AS c_code, c.name AS c_name, c.category AS c_category,
+                  COALESCE(pr.full_name, pp.full_name, '') AS author_name
            FROM study_notes n
            LEFT JOIN courses c ON c.id = n.course_id
+           LEFT JOIN profiles pr ON pr.id = n.author_id
+           LEFT JOIN profiles_public pp ON pp.id = n.author_id
            WHERE n.id IN (${ph})`,
         )
           .bind(...unique)
@@ -9390,13 +9472,21 @@ async function handleSemanticSearch(request, env, ctx, url) {
         if (unique.length === 0) return map;
         const ph = unique.map(() => '?').join(',');
         const { results } = await env.DB.prepare(
-          `SELECT qs.id, qs.quiz_id, qs.content,
-                  qz.title AS qz_title, qz.share_code AS qz_share_code, qz.course_id AS qz_course_id,
+          `SELECT qs.id, qs.quiz_id, qs.content, qs.passage, qs.options, qs.question_type,
+                  qz.title AS qz_title, qz.description AS qz_description,
+                  qz.share_code AS qz_share_code, qz.course_id AS qz_course_id,
+                  qz.author_id AS qz_author_id, qz.difficulty AS qz_difficulty,
+                  qz.purpose AS qz_purpose, qz.language AS qz_language,
                   qz.question_count AS qz_question_count, qz.time_limit_minutes AS qz_time_limit_minutes,
-                  c.code AS c_code, c.name AS c_name
+                  qz.attempt_count AS qz_attempt_count, qz.rating_avg AS qz_rating_avg,
+                  qz.rating_count AS qz_rating_count, qz.is_official AS qz_is_official,
+                  c.code AS c_code, c.name AS c_name, c.category AS c_category,
+                  COALESCE(pr.full_name, pp.full_name, '') AS author_name
            FROM questions qs
            JOIN quizzes qz ON qz.id = qs.quiz_id
            LEFT JOIN courses c ON c.id = qz.course_id
+           LEFT JOIN profiles pr ON pr.id = qz.author_id
+           LEFT JOIN profiles_public pp ON pp.id = qz.author_id
            WHERE qs.id IN (${ph}) AND qz.visibility = 'public' AND qz.is_archived = 0`,
         )
           .bind(...unique)
@@ -9423,12 +9513,22 @@ async function handleSemanticSearch(request, env, ctx, url) {
           quizId: q.id,
           score,
           title: q.title,
-          snippet: stripVectorText(q.description || '', 180),
+          snippet: formatSnippetKeepLatex(q.description || '', 220),
+          description: formatSnippetKeepLatex(q.description || '', 800),
           courseId: q.course_id || null,
           courseCode: q.c_code || null,
           courseName: q.c_name || null,
+          courseCategory: q.c_category || null,
+          authorId: q.author_id || null,
+          authorName: q.author_name || null,
+          difficulty: q.difficulty || 'medium',
+          purpose: q.purpose || 'exam',
+          language: q.language || 'vi',
           questionCount: Number(q.question_count ?? 0),
           timeLimitMinutes: Number(q.time_limit_minutes ?? 0),
+          attemptCount: Number(q.attempt_count ?? 0),
+          ratingAvg: Number(q.rating_avg ?? 0),
+          ratingCount: Number(q.rating_count ?? 0),
           shareCode: q.share_code || null,
           isOfficial: Boolean(q.is_official),
         });
@@ -9441,28 +9541,55 @@ async function handleSemanticSearch(request, env, ctx, url) {
           noteId: n.id,
           score,
           title: n.title,
-          snippet: stripVectorText(n.summary || '', 200),
+          snippet: formatSnippetKeepLatex(n.summary || '', 240),
+          fullContent: formatSnippetKeepLatex(n.summary || '', 1000),
           courseId: n.course_id || null,
           courseCode: n.c_code || null,
           courseName: n.c_name || null,
+          courseCategory: n.c_category || null,
+          authorId: n.author_id || null,
+          authorName: n.author_name || null,
+          language: n.language || 'vi',
           isOfficial: Boolean(n.is_official),
         });
       } else if (metaKind === 'question' || rawId.startsWith('q:')) {
         const qr = questionMap.get(id);
         if (!qr || lockedQuizIds.has(qr.quiz_id)) continue;
+        let parsedOptions = [];
+        try {
+          const rawOpts = typeof qr.options === 'string' ? JSON.parse(qr.options) : qr.options;
+          if (Array.isArray(rawOpts)) {
+            parsedOptions = rawOpts.slice(0, 6).map((opt) => formatSnippetKeepLatex(String(opt ?? ''), 160));
+          }
+        } catch {
+          parsedOptions = [];
+        }
         items.push({
           kind: 'question',
           id: qr.id,
           quizId: qr.quiz_id,
           score,
           title: qr.qz_title,
-          snippet: stripVectorText(qr.content || '', 220),
+          snippet: formatSnippetKeepLatex(qr.content || '', 240),
+          fullContent: formatSnippetKeepLatex(qr.content || '', 1800),
+          description: formatSnippetKeepLatex(qr.qz_description || '', 600),
+          options: parsedOptions,
           courseId: qr.qz_course_id || null,
           courseCode: qr.c_code || null,
           courseName: qr.c_name || null,
+          courseCategory: qr.c_category || null,
+          authorId: qr.qz_author_id || null,
+          authorName: qr.author_name || null,
+          difficulty: qr.qz_difficulty || 'medium',
+          purpose: qr.qz_purpose || 'exam',
+          language: qr.qz_language || 'vi',
           questionCount: Number(qr.qz_question_count ?? 0),
           timeLimitMinutes: Number(qr.qz_time_limit_minutes ?? 0),
+          attemptCount: Number(qr.qz_attempt_count ?? 0),
+          ratingAvg: Number(qr.qz_rating_avg ?? 0),
+          ratingCount: Number(qr.qz_rating_count ?? 0),
           shareCode: qr.qz_share_code || null,
+          isOfficial: Boolean(qr.qz_is_official),
         });
       }
     }

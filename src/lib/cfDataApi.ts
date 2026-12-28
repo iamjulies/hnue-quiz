@@ -1064,11 +1064,23 @@ export interface SemanticSearchHit {
   score: number;
   title: string;
   snippet: string;
+  description?: string;
+  fullContent?: string;
+  options?: string[];
   courseId: string | null;
   courseCode: string | null;
   courseName: string | null;
+  courseCategory?: string | null;
+  authorId?: string | null;
+  authorName?: string | null;
+  difficulty?: 'easy' | 'medium' | 'hard' | string;
+  purpose?: 'exam' | 'learn_new' | string;
+  language?: 'vi' | 'en' | string;
   questionCount?: number;
   timeLimitMinutes?: number;
+  attemptCount?: number;
+  ratingAvg?: number;
+  ratingCount?: number;
   shareCode?: string | null;
   isOfficial?: boolean;
 }
