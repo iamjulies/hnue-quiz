@@ -32,7 +32,7 @@ import {
   X,
 } from 'lucide-react';
 import { supabase, syncRecordToD1 } from '../lib/supabase';
-import { cfAttempts, cfContent, cfFollows, cfProfile, cfReports, isCfPrimaryActive } from '../lib/cfDataApi';
+import { cfAttempts, cfContent, cfFollows, cfMedia, cfProfile, cfReports, isCfPrimaryActive } from '../lib/cfDataApi';
 import { saveCachedUserStreak } from '../lib/streakStorage';
 import { useAuth } from '../lib/auth';
 import { isAdminEmail } from '../lib/admin';
@@ -1209,6 +1209,17 @@ export const DashboardPage: React.FC = () => {
     return () => document.removeEventListener('keydown', handleEsc);
   }, [omrPreviewAttempt]);
 
+  const removeOmrScanPaths = async (rawPaths: string[]) => {
+    const clean = rawPaths.filter(Boolean);
+    if (clean.length === 0) return;
+    const r2Paths = clean.filter((p) => p.startsWith('r2:'));
+    const supaPaths = clean.filter((p) => !p.startsWith('r2:'));
+    await Promise.all([
+      r2Paths.length > 0 ? cfMedia.removeKeys(r2Paths).catch(() => {}) : Promise.resolve(),
+      supaPaths.length > 0 ? supabase.storage.from('omr-scans').remove(supaPaths) : Promise.resolve(),
+    ]);
+  };
+
   const handleOpenOmrPreview = async (attempt: Attempt) => {
     if (!attempt.omr_image_path) return;
     setOmrPreviewAttempt(attempt);
@@ -1216,6 +1227,11 @@ export const DashboardPage: React.FC = () => {
     setOmrPreviewError('');
     setLoadingOmrPreview(true);
     try {
+      if (attempt.omr_image_path.startsWith('r2:')) {
+        const signedUrl = await cfMedia.getSignedViewUrl(attempt.omr_image_path);
+        setOmrPreviewUrl(signedUrl);
+        return;
+      }
       const { data, error } = await supabase.storage
         .from('omr-scans')
         .createSignedUrl(attempt.omr_image_path, 300);
@@ -1239,7 +1255,7 @@ export const DashboardPage: React.FC = () => {
     try {
       if (user) {
         if (attempt.omr_image_path) {
-          await supabase.storage.from('omr-scans').remove([attempt.omr_image_path]);
+          await removeOmrScanPaths([attempt.omr_image_path]);
         }
 
         if (isCfPrimaryActive()) {
@@ -1317,7 +1333,7 @@ export const DashboardPage: React.FC = () => {
 
         const paths = Array.from(pathSet);
         if (paths.length > 0) {
-          await supabase.storage.from('omr-scans').remove(paths);
+          await removeOmrScanPaths(paths);
         }
 
         if (isCfPrimaryActive()) {

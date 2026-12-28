@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { cfMedia, isCfPrimaryActive } from './cfDataApi';
 
 export const QUESTION_IMAGES_BUCKET = 'question-images';
 const DEFAULT_MAX_WIDTH = 1200;
@@ -93,6 +94,18 @@ export async function uploadQuestionImage(file: File | Blob, userId: string): Pr
     quality: DEFAULT_QUALITY,
   });
 
+  if (isCfPrimaryActive()) {
+    const uploaded = await cfMedia.upload({
+      bucket: 'question-images',
+      blob,
+      ext,
+    });
+    if (!uploaded.publicUrl) {
+      throw new Error('Không nhận được URL ảnh sau khi tải lên R2.');
+    }
+    return uploaded.publicUrl;
+  }
+
   const randomSuffix =
     typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
       ? crypto.randomUUID().slice(0, 8)
@@ -117,6 +130,20 @@ export async function uploadQuestionImage(file: File | Blob, userId: string): Pr
 
 export async function deleteQuestionImageByUrl(publicUrl: string, userId?: string): Promise<void> {
   if (!publicUrl || !userId) return;
+
+  const r2Marker = '/media/question-images/';
+  const r2Idx = publicUrl.indexOf(r2Marker);
+  if (r2Idx !== -1) {
+    const r2Key = decodeURIComponent(publicUrl.slice(r2Idx + 1).split('?')[0] || '');
+    if (!r2Key.startsWith(`media/question-images/${userId}/`)) return;
+    try {
+      await cfMedia.removeKeys([r2Key]);
+    } catch {
+      // Non-blocking cleanup
+    }
+    return;
+  }
+
   const marker = `/object/public/${QUESTION_IMAGES_BUCKET}/`;
   const idx = publicUrl.indexOf(marker);
   if (idx === -1) return;

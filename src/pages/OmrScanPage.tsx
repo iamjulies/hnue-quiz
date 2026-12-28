@@ -26,7 +26,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { queryPublicWithFallback, supabase } from '../lib/supabase';
-import { cfAttempts, cfReports, isCfPrimaryActive } from '../lib/cfDataApi';
+import { cfAttempts, cfMedia, cfReports, isCfPrimaryActive } from '../lib/cfDataApi';
 import { isAdminEmail } from '../lib/admin';
 import { useAuth } from '../lib/auth';
 import { getCached, invalidateCache, loadSWR, setCached } from '../lib/cache';
@@ -112,6 +112,37 @@ async function uploadAndPruneOmrScanImage(params: {
       maxWidth: 1100,
       quality: 0.65,
     });
+    if (isCfPrimaryActive()) {
+      const r2Uploaded = await cfMedia.upload({
+        bucket: 'omr-scans',
+        blob,
+        ext,
+        attemptId,
+      });
+      const r2StoragePath = r2Uploaded.storagePath || `r2:${r2Uploaded.key}`;
+      await cfAttempts.update(attemptId, { omr_image_path: r2StoragePath });
+      const rowsWithImages = await cfAttempts.list({ hasOmrImage: true, limit: 50 });
+      if (rowsWithImages.length > MAX_STORED_OMR_IMAGES_PER_USER) {
+        const staleRows = rowsWithImages.slice(MAX_STORED_OMR_IMAGES_PER_USER);
+        const stalePaths = staleRows
+          .map((r) => r.omr_image_path)
+          .filter((p): p is string => typeof p === 'string' && p.length > 0 && p !== r2StoragePath);
+        const staleIds = staleRows.map((r) => r.id).filter((id) => id !== attemptId);
+        const staleR2Paths = stalePaths.filter((p) => p.startsWith('r2:'));
+        const staleSupaPaths = stalePaths.filter((p) => !p.startsWith('r2:'));
+        if (staleR2Paths.length > 0) {
+          await cfMedia.removeKeys(staleR2Paths).catch(() => {});
+        }
+        if (staleSupaPaths.length > 0) {
+          await supabase.storage.from(OMR_SCAN_BUCKET).remove(staleSupaPaths);
+        }
+        if (staleIds.length > 0) {
+          await cfAttempts.clearOmrImagePaths(staleIds);
+        }
+      }
+      return r2StoragePath;
+    }
+
     const storagePath = `${userId}/${attemptId}.${ext}`;
 
     const { error: uploadErr } = await supabase.storage
@@ -124,25 +155,6 @@ async function uploadAndPruneOmrScanImage(params: {
     if (uploadErr) {
       console.warn('[OMR] Không thể tải ảnh phiếu lên Storage:', uploadErr.message);
       return null;
-    }
-
-    if (isCfPrimaryActive()) {
-      await cfAttempts.update(attemptId, { omr_image_path: storagePath });
-      const rowsWithImages = await cfAttempts.list({ hasOmrImage: true, limit: 50 });
-      if (rowsWithImages.length > MAX_STORED_OMR_IMAGES_PER_USER) {
-        const staleRows = rowsWithImages.slice(MAX_STORED_OMR_IMAGES_PER_USER);
-        const stalePaths = staleRows
-          .map((r) => r.omr_image_path)
-          .filter((p): p is string => typeof p === 'string' && p.length > 0 && p !== storagePath);
-        const staleIds = staleRows.map((r) => r.id).filter((id) => id !== attemptId);
-        if (stalePaths.length > 0) {
-          await supabase.storage.from(OMR_SCAN_BUCKET).remove(stalePaths);
-        }
-        if (staleIds.length > 0) {
-          await cfAttempts.clearOmrImagePaths(staleIds);
-        }
-      }
-      return storagePath;
     }
 
     const { error: pathUpdateErr } = await supabase

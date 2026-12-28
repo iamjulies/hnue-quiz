@@ -980,3 +980,78 @@ export const cfContent = {
     });
   },
 };
+
+export const cfMedia = {
+  async upload(params: {
+    bucket: 'question-images' | 'omr-scans';
+    blob: Blob;
+    ext: string;
+    attemptId?: string;
+  }): Promise<{
+    ok: boolean;
+    key: string;
+    publicUrl?: string;
+    storagePath?: string;
+  }> {
+    if (!isCfUserApiConfigured()) {
+      throw new Error('Cloudflare Worker URL (VITE_SUPABASE_PUBLIC_CACHE_URL) is not configured.');
+    }
+    const token = await getSupabaseAccessToken();
+    if (!token) {
+      throw new Error('Vui lòng đăng nhập để tải ảnh lên.');
+    }
+
+    const qs = new URLSearchParams({
+      bucket: params.bucket,
+      ext: params.ext,
+    });
+    if (params.attemptId) {
+      qs.set('attempt_id', params.attemptId);
+    }
+
+    const res = await fetch(`${PUBLIC_CACHE_URL}/api/cf/media/upload?${qs.toString()}`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': params.blob.type || 'application/octet-stream',
+      },
+      body: params.blob,
+    });
+
+    const payload = await res.json().catch(() => null);
+    if (!res.ok) {
+      const msg =
+        payload && typeof payload === 'object' && 'error' in payload
+          ? String((payload as { error: unknown }).error)
+          : `Upload R2 lỗi (HTTP ${res.status})`;
+      throw new Error(msg);
+    }
+    return payload as {
+      ok: boolean;
+      key: string;
+      publicUrl?: string;
+      storagePath?: string;
+    };
+  },
+
+  async getSignedViewUrl(storagePathOrKey: string): Promise<string> {
+    const cleanKey = storagePathOrKey.replace(/^r2:/i, '').replace(/^\/+/, '');
+    const data = await cfRequest<{ ok: boolean; signedUrl: string }>(
+      `/api/cf/media/view?key=${encodeURIComponent(cleanKey)}&sign=1`,
+      { method: 'GET' },
+    );
+    if (!data?.signedUrl) {
+      throw new Error('Không thể tạo liên kết xem ảnh từ R2.');
+    }
+    return data.signedUrl;
+  },
+
+  async removeKeys(keysOrUrls: string[]): Promise<void> {
+    const clean = Array.from(new Set(keysOrUrls.map((k) => k?.trim()).filter(Boolean) as string[]));
+    if (clean.length === 0) return;
+    await cfRequest('/api/cf/media', {
+      method: 'DELETE',
+      body: JSON.stringify({ keys: clean }),
+    });
+  },
+};

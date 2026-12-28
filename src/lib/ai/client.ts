@@ -1,4 +1,4 @@
-import { supabase } from '../supabase';
+import { PUBLIC_CACHE_URL, supabase } from '../supabase';
 import { cfAiSettings, isCfPrimaryActive } from '../cfDataApi';
 import { stripCitationTags } from '../text';
 import {
@@ -1126,6 +1126,47 @@ export async function extractInvokeErrorMessage(error: unknown): Promise<string>
 async function invokeGenerateQuizEdge(
   body: Record<string, unknown>,
 ): Promise<{ rawText: string; model?: string }> {
+  if (isCfPrimaryActive() && PUBLIC_CACHE_URL) {
+    const { data: sessionData } = await supabase.auth.getSession();
+    const token = sessionData.session?.access_token;
+    if (!token) {
+      throw new Error('Vui lòng đăng nhập để sử dụng AI tạo đề.');
+    }
+
+    const res = await fetch(`${PUBLIC_CACHE_URL}/api/cf/ai/generate-quiz`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(body),
+    });
+
+    if (!res.ok) {
+      const realMessage = await extractInvokeErrorMessage({
+        context: res,
+        message: `Worker AI lỗi (HTTP ${res.status})`,
+      });
+      throw new Error(realMessage);
+    }
+
+    const data = await res.json().catch(() => null);
+    if (!data) {
+      throw new Error('Worker AI trả về dữ liệu trống hoặc không phải JSON.');
+    }
+    if (typeof data === 'object' && 'error' in data && data.error) {
+      throw new Error(String((data as { error: unknown }).error));
+    }
+
+    const model =
+      typeof data === 'object' && 'model' in data && typeof (data as { model?: unknown }).model === 'string'
+        ? (data as { model: string }).model
+        : undefined;
+
+    const rawText = typeof data === 'string' ? data : JSON.stringify(data);
+    return { rawText, model };
+  }
+
   const { data, error } = await supabase.functions.invoke('generate-quiz', { body });
 
   if (error) {
