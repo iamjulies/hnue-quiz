@@ -827,6 +827,7 @@ export const StudyNoteEditorPanel: React.FC<StudyNoteEditorPanelProps> = ({
         redoCount={redoCount}
         onUndo={handleUndo}
         onRedo={handleRedo}
+        onBeforeDiscreteEdit={() => pushInstantCheckpoint(latestSnapRef.current)}
       />
     </div>
   );

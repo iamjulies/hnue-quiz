@@ -768,6 +768,7 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
                 </div>
               </div>
               <textarea
+                data-field="passage"
                 rows={q.passage?.trim() ? 4 : 2}
                 value={q.passage || ''}
                 onFocus={(e) => handleFieldFocus({ kind: 'passage', el: e.currentTarget })}
@@ -817,6 +818,7 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
 
           <textarea
             ref={contentTextareaRef}
+            data-field="content"
             rows={2}
             value={q.content}
             onFocus={(e) => handleFieldFocus({ kind: 'content', el: e.currentTarget })}
@@ -1074,6 +1076,7 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
                       <div className="min-w-0 flex-1 space-y-1">
                         <input
                           type="text"
+                          data-field={`option-${oIdx}`}
                           value={opt}
                           onFocus={(e) => {
                             activeFieldRef.current = { kind: 'option', index: oIdx, el: e.currentTarget };
@@ -1148,6 +1151,7 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
                     </span>
                     <input
                       type="text"
+                      data-field={`short-${ansIdx}`}
                       value={ansVal}
                       onFocus={(e) => handleFieldFocus({ kind: 'short', index: ansIdx, el: e.currentTarget })}
                       onBlur={handleFieldBlur}
@@ -1186,6 +1190,7 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
                     <div className="min-w-0 flex-1 space-y-1">
                       <input
                         type="text"
+                        data-field={`option-${oIdx}`}
                         value={opt}
                         onFocus={(e) => handleFieldFocus({ kind: 'option', index: oIdx, el: e.currentTarget })}
                         onBlur={handleFieldBlur}
@@ -1273,6 +1278,7 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
                     </span>
                     <input
                       type="text"
+                      data-field={`option-${oIdx}`}
                       value={opt}
                       onFocus={(e) => {
                         activeFieldRef.current = { kind: 'option', index: oIdx, el: e.currentTarget };
@@ -1299,6 +1305,7 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
           )}
 
           <textarea
+            data-field="explanation"
             rows={2}
             value={q.explanation}
             onFocus={(e) => handleFieldFocus({ kind: 'explanation', el: e.currentTarget })}

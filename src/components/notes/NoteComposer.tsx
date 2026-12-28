@@ -16,6 +16,7 @@ import {
   Pencil,
   Redo2,
   RotateCcw,
+  ShieldAlert,
   Sparkles,
   Undo2,
   Upload,
@@ -31,6 +32,11 @@ import {
 import { useAuth } from '../../lib/auth';
 import { uploadQuestionImage } from '../../lib/imageCompression';
 import type { Course, QuizLanguage } from '../../types/database';
+import {
+  autoFixMarkdownNoteSafe,
+  lintMarkdownNoteDetailed,
+  type NoteTroubleshootIssue,
+} from '../../lib/editorTroubleshoot';
 import { MathChemRenderer } from '../MathChemRenderer';
 import { SearchableCombobox, type ComboboxOption } from '../SearchableCombobox';
 
@@ -81,13 +87,6 @@ export function clearNoteComposerDraft(): void {
   }
 }
 
-function hasOddLatexDollars(text: string): boolean {
-  const withoutEscaped = text.replace(/\\\$/g, '');
-  const withoutDouble = withoutEscaped.replace(/\$\$/g, '');
-  const singleCount = (withoutDouble.match(/\$/g) || []).length;
-  return singleCount % 2 !== 0;
-}
-
 interface NoteComposerProps {
   editingNoteId: string | null;
   onCancelEdit: () => void;
@@ -135,6 +134,7 @@ interface NoteComposerProps {
   redoCount?: number;
   onUndo?: () => void;
   onRedo?: () => void;
+  onBeforeDiscreteEdit?: () => void;
 }
 
 interface ToolbarSnippet {
@@ -235,13 +235,16 @@ export const NoteComposer: React.FC<NoteComposerProps> = ({
   redoCount = 0,
   onUndo,
   onRedo,
+  onBeforeDiscreteEdit,
 }) => {
   const { user } = useAuth();
+  const summaryInputRef = useRef<HTMLInputElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const noteImageInputRef = useRef<HTMLInputElement | null>(null);
   const [uploadingNoteImage, setUploadingNoteImage] = useState(false);
   const [noteImageError, setNoteImageError] = useState<string | null>(null);
   const [importingFile, setImportingFile] = useState(false);
+  const [noteIssues, setNoteIssues] = useState<NoteTroubleshootIssue[] | null>(null);
 
   const courseOptions = useMemo<ComboboxOption[]>(
     () =>
@@ -271,7 +274,60 @@ export const NoteComposer: React.FC<NoteComposerProps> = ({
     return { words, readMinutes };
   }, [content]);
 
-  const oddDollarWarning = useMemo(() => hasOddLatexDollars(content), [content]);
+  const handleRunNoteTroubleshoot = () => {
+    const found = lintMarkdownNoteDetailed({ summary, content });
+    setNoteIssues(found);
+    if (composerTab !== 'manual') {
+      setComposerTab('manual');
+    }
+  };
+
+  const handleJumpToNoteIssue = (issue: NoteTroubleshootIssue) => {
+    if (issue.target === 'summary') {
+      const inp = summaryInputRef.current;
+      if (!inp) return;
+      inp.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      requestAnimationFrame(() => {
+        inp.focus();
+        const s = Math.max(0, Math.min(inp.value.length, issue.startOffset));
+        const e = Math.max(s, Math.min(inp.value.length, issue.endOffset));
+        inp.setSelectionRange(s, e);
+      });
+      return;
+    }
+
+    if (composerTab !== 'manual') setComposerTab('manual');
+    if (editorLayout === 'preview') setEditorLayout('split');
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        const ta = textareaRef.current;
+        if (!ta) return;
+        ta.focus();
+        const s = Math.max(0, Math.min(ta.value.length, issue.startOffset));
+        const e = Math.max(s, Math.min(ta.value.length, issue.endOffset));
+        ta.setSelectionRange(s, e);
+        const totalLines = Math.max(1, ta.value.split('\n').length);
+        const ratio = Math.max(0, Math.min(1, (issue.line - 3) / totalLines));
+        ta.scrollTop = ratio * ta.scrollHeight;
+        ta.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 40);
+    });
+  };
+
+  const handleAutoFixNote = () => {
+    onBeforeDiscreteEdit?.();
+    const result = autoFixMarkdownNoteSafe({ summary, content });
+    if (result.fixCount === 0) {
+      setAiStatus('Không có lỗi định dạng cơ học nào cần sửa tự động.');
+      return;
+    }
+    setSummary(result.summary);
+    setContent(result.content);
+    setNoteIssues(lintMarkdownNoteDetailed({ summary: result.summary, content: result.content }));
+    setAiStatus(
+      `Đã tự sửa ${result.fixCount} lỗi định dạng an toàn (có thể bấm Hoàn tác Ctrl+Z nếu muốn quay lại).`,
+    );
+  };
 
   const insertSnippet = (snippet: ToolbarSnippet) => {
     const el = textareaRef.current;
@@ -417,6 +473,24 @@ export const NoteComposer: React.FC<NoteComposerProps> = ({
               <Redo2 className="h-3.5 w-3.5" />
             </button>
           )}
+          <button
+            type="button"
+            onClick={handleRunNoteTroubleshoot}
+            title="Kiểm tra lỗi KaTeX, \ce{}, bảng Markdown và cấu trúc"
+            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-bold transition ${
+              noteIssues && noteIssues.some((it) => it.severity === 'error')
+                ? 'border-rose-300 bg-rose-50 text-rose-700 hover:bg-rose-100 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-300'
+                : 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-300'
+            }`}
+          >
+            <ShieldAlert className="h-3.5 w-3.5" />
+            <span>Kiểm tra lỗi</span>
+            {noteIssues && noteIssues.length > 0 && (
+              <span className="rounded-full bg-rose-600 px-1.5 py-0.2 text-[10px] font-extrabold text-white">
+                {noteIssues.length}
+              </span>
+            )}
+          </button>
           {hasLocalDraft && (
             <button
               type="button"
@@ -465,6 +539,7 @@ export const NoteComposer: React.FC<NoteComposerProps> = ({
 
       <div className="grid gap-3 sm:grid-cols-3">
         <input
+          ref={summaryInputRef}
           value={summary}
           onChange={(e) => setSummary(e.target.value)}
           placeholder="Mô tả ngắn 1–2 câu (hỗ trợ $\ce{...}$ và LaTeX)"
@@ -823,14 +898,101 @@ export const NoteComposer: React.FC<NoteComposerProps> = ({
             </div>
           )}
 
-          {oddDollarWarning && (
-            <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300">
-              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              <span>
-                Phát hiện dấu <code>$</code> bị lẻ chưa đóng cặp trong nội dung — công thức LaTeX phía sau có thể hiển thị sai.
-              </span>
-            </div>
-          )}
+          {noteIssues !== null && (() => {
+            const errCount = noteIssues.filter((it) => it.severity === 'error').length;
+            const warnCount = noteIssues.filter((it) => it.severity === 'warning').length;
+            const fixableCount = noteIssues.filter((it) => it.autoFixable).length;
+            return (
+              <div
+                className={`rounded-xl border p-3 text-xs ${
+                  noteIssues.length === 0
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/35 dark:text-emerald-200'
+                    : errCount > 0
+                      ? 'border-rose-300 bg-rose-50/90 text-rose-950 dark:border-rose-900/70 dark:bg-rose-950/35 dark:text-rose-100'
+                      : 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 font-extrabold">
+                    {noteIssues.length === 0 ? (
+                      <>
+                        <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                        <span>Không phát hiện lỗi KaTeX, bảng Markdown hay khối chưa đóng nào!</span>
+                      </>
+                    ) : (
+                      <>
+                        <AlertTriangle
+                          className={`h-4 w-4 shrink-0 ${
+                            errCount > 0
+                              ? 'text-rose-600 dark:text-rose-400'
+                              : 'text-amber-600 dark:text-amber-400'
+                          }`}
+                        />
+                        <span>
+                          {errCount} Lỗi nghiêm trọng • {warnCount} Cảnh báo (bấm vào để bôi chọn
+                          dòng lỗi)
+                        </span>
+                      </>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {fixableCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleAutoFixNote}
+                        className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-700"
+                      >
+                        <Wand2 className="h-3 w-3" /> Sửa nhanh tự động ({fixableCount})
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setNoteIssues(null)}
+                      aria-label="Đóng kiểm tra lỗi lý thuyết"
+                      className="rounded-lg p-1 hover:bg-black/5 dark:hover:bg-white/10"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+                {noteIssues.length > 0 && (
+                  <ul className="mt-2 max-h-48 space-y-1.5 overflow-y-auto">
+                    {noteIssues.map((issue) => (
+                      <li key={issue.id}>
+                        <button
+                          type="button"
+                          onClick={() => handleJumpToNoteIssue(issue)}
+                          className={`flex w-full items-start gap-2 rounded-lg border px-2.5 py-1.5 text-left transition ${
+                            issue.severity === 'error'
+                              ? 'border-rose-200 bg-white/90 text-rose-900 hover:bg-white dark:border-rose-900/60 dark:bg-slate-900/80 dark:text-rose-200'
+                              : 'border-amber-200 bg-white/90 text-amber-900 hover:bg-white dark:border-amber-800/60 dark:bg-slate-900/80 dark:text-amber-200'
+                          }`}
+                        >
+                          <span
+                            className={`mt-0.5 shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
+                              issue.severity === 'error'
+                                ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300'
+                                : 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300'
+                            }`}
+                          >
+                            {issue.severity === 'error' ? 'Lỗi' : 'Cảnh báo'}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="font-semibold hover:underline">{issue.message}</div>
+                            {issue.excerpt && (
+                              <code className="mt-0.5 block truncate rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                                {issue.excerpt}
+                              </code>
+                            )}
+                          </div>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            );
+          })()}
 
           {/* Editor & Live Preview Grid */}
           <div

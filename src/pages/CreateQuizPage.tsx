@@ -14,6 +14,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  ClipboardCopy,
   ClipboardPaste,
   Download,
   ExternalLink,
@@ -35,6 +36,12 @@ import {
   X,
 } from 'lucide-react';
 import { CustomSelect } from '../components/CustomSelect';
+import {
+  autoFixQuizQuestionsSafe,
+  formatQuizIssuePromptForAI,
+  lintQuizDraftDetailed,
+  type QuizTroubleshootIssue,
+} from '../lib/editorTroubleshoot';
 import { LiquidSegmentedTabs } from '../components/LiquidSegmentedTabs';
 import { SearchableCombobox } from '../components/SearchableCombobox';
 import { StudyNoteEditorPanel } from '../components/notes/StudyNoteEditorPanel';
@@ -127,9 +134,7 @@ import {
   DEFAULT_CREATE_PREFS,
   EDGE_BINARY_LIMIT_BYTES,
   fileToBase64,
-  findGiveawayAbsoluteWords,
   formatBytes,
-  hasGiveawayAbsoluteWord,
   loadCreateDraft,
   loadCreateHistory,
   loadCreatePrefs,
@@ -153,13 +158,6 @@ import {
   type UploadedFileItem,
 } from '../components/create-quiz/quizDraftHelpers';
 import { useQuizSession } from '../lib/quizSession';
-
-interface QuizLintIssue {
-  tempId: string;
-  qIndex: number;
-  kind: 'latex' | 'duplicate_option' | 'omr_short' | 'absolute_word' | 'ai_self_edit';
-  message: string;
-}
 
 const MAX_QUIZ_UNDO_STEPS = 40;
 
@@ -228,183 +226,6 @@ function isTextEditableEventTarget(target: EventTarget | null): boolean {
     );
   }
   return target.isContentEditable;
-}
-
-const AI_SELF_EDIT_EXPLANATION_RE =
-  /ồ khoan|khoan đã|sửa đề|đổi dữ kiện|thay đổi dữ kiện|chọn lại đề|viết lại đề/i;
-
-function hasOddLatexDollars(text: string | undefined | null): boolean {
-  if (!text) return false;
-  const unescaped = text.replace(/\\\$/g, '');
-  const doubleCount = (unescaped.match(/\$\$/g) || []).length;
-  if (doubleCount % 2 !== 0) return true;
-  const remaining = unescaped.replace(/\$\$/g, '');
-  const singleCount = (remaining.match(/\$/g) || []).length;
-  return singleCount % 2 !== 0;
-}
-
-function lintDraftQuestions(questions: DraftQuestion[]): QuizLintIssue[] {
-  const issues: QuizLintIssue[] = [];
-
-  questions.forEach((q, idx) => {
-    const qNum = idx + 1;
-    if (hasOddLatexDollars(q.passage)) {
-      issues.push({
-        tempId: q.tempId,
-        qIndex: idx,
-        kind: 'latex',
-        message: `Câu ${qNum} (Đoạn văn / Tình huống): Lẻ dấu $ LaTeX (chưa đóng cặp $...$ hoặc $$...$$).`,
-      });
-    }
-    if (hasOddLatexDollars(q.content)) {
-      issues.push({
-        tempId: q.tempId,
-        qIndex: idx,
-        kind: 'latex',
-        message: `Câu ${qNum} (Nội dung câu hỏi): Lẻ dấu $ LaTeX (chưa đóng cặp $...$ hoặc $$...$$).`,
-      });
-    }
-    q.options.forEach((opt, oIdx) => {
-      if (hasOddLatexDollars(opt)) {
-        const lbl =
-          q.question_type === 'true_false'
-            ? `ý ${getTrueFalseSubLabel(oIdx)})`
-            : `đáp án ${String.fromCharCode(65 + oIdx)}`;
-        issues.push({
-          tempId: q.tempId,
-          qIndex: idx,
-          kind: 'latex',
-          message: `Câu ${qNum} (${lbl}): Lẻ dấu $ LaTeX (chưa đóng cặp $...$ hoặc $$...$$).`,
-        });
-      }
-    });
-    if (hasOddLatexDollars(q.explanation)) {
-      issues.push({
-        tempId: q.tempId,
-        qIndex: idx,
-        kind: 'latex',
-        message: `Câu ${qNum} (Giải thích): Lẻ dấu $ LaTeX (chưa đóng cặp $...$ hoặc $$...$$).`,
-      });
-    }
-    const aiSelfEditMatch = q.explanation?.match(AI_SELF_EDIT_EXPLANATION_RE);
-    if (aiSelfEditMatch) {
-      issues.push({
-        tempId: q.tempId,
-        qIndex: idx,
-        kind: 'ai_self_edit',
-        message: `Câu ${qNum} (Giải thích): Phát hiện dấu hiệu AI tự sửa đề ("${aiSelfEditMatch[0]}") — hãy kiểm tra lại đề bài và viết lại lời giải sạch sẽ.`,
-      });
-    }
-
-    if (!q.question_type || q.question_type === 'mcq' || q.question_type === 'multi_select') {
-      const seen = new Map<string, number>();
-      q.options.forEach((opt, oIdx) => {
-        const norm = opt.trim().replace(/\s+/g, ' ').toLowerCase();
-        if (!norm) return;
-        const prevIdx = seen.get(norm);
-        if (prevIdx !== undefined) {
-          issues.push({
-            tempId: q.tempId,
-            qIndex: idx,
-            kind: 'duplicate_option',
-            message: `Câu ${qNum}: Phương án ${String.fromCharCode(65 + prevIdx)} và ${String.fromCharCode(65 + oIdx)} bị trùng nội dung.`,
-          });
-        } else {
-          seen.set(norm, oIdx);
-        }
-      });
-      if (q.question_type === 'multi_select') {
-        const nonEmptyCount = q.options.filter((o) => o.trim().length > 0).length;
-        if (nonEmptyCount < 2) {
-          issues.push({
-            tempId: q.tempId,
-            qIndex: idx,
-            kind: 'duplicate_option',
-            message: `Câu ${qNum} (Chọn nhiều): Cần ít nhất 2 phương án có nội dung.`,
-          });
-        }
-        const validCorrect = getNormalizedCorrectIndices({
-          correct_indices: q.correct_indices,
-          options: q.options,
-        });
-        if (validCorrect.length === 0) {
-          issues.push({
-            tempId: q.tempId,
-            qIndex: idx,
-            kind: 'duplicate_option',
-            message: `Câu ${qNum} (Chọn nhiều): Chưa tích chọn đáp án đúng nào.`,
-          });
-        }
-      } else {
-        const correctOpt = q.options[q.correct_index] ?? '';
-        const correctHasAbsolute = hasGiveawayAbsoluteWord(correctOpt);
-        if (!correctHasAbsolute) {
-          q.options.forEach((opt, oIdx) => {
-            if (oIdx === q.correct_index) return;
-            const matchedWords = findGiveawayAbsoluteWords(opt);
-            if (matchedWords.length > 0) {
-              issues.push({
-                tempId: q.tempId,
-                qIndex: idx,
-                kind: 'absolute_word',
-                message: `Câu ${qNum}: Phương án ${String.fromCharCode(65 + oIdx)} có từ tuyệt đối ("${matchedWords.join('", "')}") dễ lộ đáp án sai — cân nhắc viết lại tự nhiên hơn.`,
-              });
-            }
-          });
-        }
-      }
-    }
-
-    if (q.question_type === 'dropdown_match') {
-      const items = q.match_items ?? [];
-      if (items.length < 2) {
-        issues.push({
-          tempId: q.tempId,
-          qIndex: idx,
-          kind: 'duplicate_option',
-          message: `Câu ${qNum} (Dropdown): Cần ít nhất 2 dòng trong danh sách ghép.`,
-        });
-      }
-      items.forEach((m, mIdx) => {
-        if (hasOddLatexDollars(m.label)) {
-          issues.push({
-            tempId: q.tempId,
-            qIndex: idx,
-            kind: 'latex',
-            message: `Câu ${qNum} (Dropdown dòng ${mIdx + 1}): Lẻ dấu $ LaTeX.`,
-          });
-        }
-        const cleanChoices = Array.isArray(m.choices)
-          ? m.choices.map((c) => c.trim()).filter(Boolean)
-          : [];
-        if (!m.label.trim() || cleanChoices.length < 2 || !cleanChoices.includes(m.answer.trim())) {
-          issues.push({
-            tempId: q.tempId,
-            qIndex: idx,
-            kind: 'duplicate_option',
-            message: `Câu ${qNum} (Dropdown dòng ${mIdx + 1}): Thiếu nhãn, có ít hơn 2 lựa chọn hoặc đáp án đúng không nằm trong choices.`,
-          });
-        }
-      });
-    }
-
-    if (q.question_type === 'short_answer') {
-      const normalizedList = getNormalizedShortAnswers({
-        short_answers: q.short_answers,
-      });
-      const canonical = normalizedList[0] || '';
-      if (canonical && (canonical.length > 4 || !/^-?[0-9]+(?:,[0-9]+)?$/.test(canonical))) {
-        issues.push({
-          tempId: q.tempId,
-          qIndex: idx,
-          kind: 'omr_short',
-          message: `Câu ${qNum} (Trả lời ngắn): Đáp án "${canonical}" vượt quá 4 ký tự hoặc chứa ký tự ngoài {0..9, -, ,} (không tô được trên phiếu OMR).`,
-        });
-      }
-    }
-  });
-
-  return issues;
 }
 
 export const CreateQuizPage: React.FC = () => {
@@ -566,8 +387,10 @@ export const CreateQuizPage: React.FC = () => {
   const [questionJsonDrafts, setQuestionJsonDrafts] = useState<Record<string, string>>({});
   const [questionJsonErrors, setQuestionJsonErrors] = useState<Record<string, string>>({});
   const [copiedQuestionJsonId, setCopiedQuestionJsonId] = useState<string | null>(null);
-  const [lintIssues, setLintIssues] = useState<QuizLintIssue[] | null>(null);
+  const [lintIssues, setLintIssues] = useState<QuizTroubleshootIssue[] | null>(null);
   const [inspectIssuesMode, setInspectIssuesMode] = useState(false);
+  const [lintFilter, setLintFilter] = useState<'all' | 'error' | 'warning' | 'latex'>('all');
+  const [copiedIssuePromptId, setCopiedIssuePromptId] = useState<string | null>(null);
   const [moderationBanner, setModerationBanner] = useState<{
     reason: string;
     issues: ModerationIssue[];
@@ -2032,7 +1855,12 @@ export const CreateQuizPage: React.FC = () => {
       pushDiscreteUndoCheckpoint();
       const nextQuestions = [...questions, ...balancedParsed];
       setQuestions(nextQuestions);
-      const detectedIssues = lintDraftQuestions(nextQuestions);
+      const detectedIssues = lintQuizDraftDetailed({
+        title,
+        courseId,
+        questions: nextQuestions,
+        visibility,
+      });
       if (detectedIssues.length > 0) {
         setLintIssues(detectedIssues);
         setInspectIssuesMode(true);
@@ -2064,33 +1892,119 @@ export const CreateQuizPage: React.FC = () => {
   const buildBulkJsonString = (list: DraftQuestion[] = questions): string =>
     JSON.stringify({ questions: list.map(serializeDraftQuestionForJson) }, null, 2);
 
-  const handleRunQuizLint = () => {
-    const baseIssues = lintDraftQuestions(questions);
-    const mod = moderateQuizForPublish({
-      title,
-      description,
-      questions,
+  const handleRunQuizLint = (
+    overrideQuestions: DraftQuestion[] = questions,
+    overrideTitle: string = title,
+    overrideCourseId: string = courseId,
+  ) => {
+    const baseIssues = lintQuizDraftDetailed({
+      title: overrideTitle,
+      courseId: overrideCourseId,
+      questions: overrideQuestions,
       visibility,
     });
-    const merged = [...baseIssues];
-    for (const mIssue of mod.issues) {
+    const mod = moderateQuizForPublish({
+      title: overrideTitle,
+      description,
+      questions: overrideQuestions,
+      visibility,
+    });
+    const merged: QuizTroubleshootIssue[] = [...baseIssues];
+    mod.issues.forEach((mIssue, mIdx) => {
+      const mTempId = mIssue.tempId || 'quiz';
       const alreadyListed = merged.some(
         (b) =>
-          b.tempId === (mIssue.tempId || 'quiz') &&
+          b.tempId === mTempId &&
           (b.message === mIssue.message ||
             (mIssue.category === 'structure' &&
-              (b.kind === 'latex' || b.kind === 'duplicate_option'))),
+              (b.kind === 'latex' || b.kind === 'duplicate_option' || b.kind === 'structure'))),
       );
       if (!alreadyListed) {
         merged.push({
-          tempId: mIssue.tempId || 'quiz',
+          id: `mod-${mTempId}-${mIdx}`,
+          tempId: mTempId,
           qIndex: Math.max(0, (mIssue.questionNumber ?? 1) - 1),
-          kind: mIssue.category === 'structure' ? 'duplicate_option' : 'latex',
+          severity: mIssue.category === 'structure' ? 'error' : 'warning',
+          kind: mIssue.category === 'structure' ? 'structure' : 'metadata',
           message: mIssue.message,
         });
       }
-    }
+    });
+    merged.sort((a, b) => {
+      if (a.severity !== b.severity) return a.severity === 'error' ? -1 : 1;
+      return a.qIndex - b.qIndex;
+    });
     setLintIssues(merged);
+  };
+
+  const handleAutoFixQuizSafe = (targetTempId?: string) => {
+    pushDiscreteUndoCheckpoint();
+    const { questions: fixedQuestions, fixCount } = autoFixQuizQuestionsSafe(
+      questions,
+      targetTempId,
+    );
+    if (fixCount === 0) {
+      setAiStatus('Không còn lỗi cơ học nào có thể tự sửa an toàn.');
+      return;
+    }
+    setQuestions(fixedQuestions);
+    handleRunQuizLint(fixedQuestions);
+    setAiStatus(
+      `Đã tự sửa an toàn ${fixCount} lỗi định dạng (bấm Hoàn tác Ctrl+Z nếu muốn quay lại).`,
+    );
+  };
+
+  const handleRemoveDuplicateQuizQuestion = (issue: QuizTroubleshootIssue) => {
+    if (
+      !window.confirm(
+        `Xóa Câu ${issue.qIndex + 1} bị trùng lặp? Bạn vẫn có thể bấm Hoàn tác (Ctrl+Z) nếu đổi ý.`,
+      )
+    ) {
+      return;
+    }
+    pushDiscreteUndoCheckpoint();
+    const nextQuestions = questions.filter((q) => q.tempId !== issue.tempId);
+    setQuestions(nextQuestions);
+    handleRunQuizLint(nextQuestions);
+    setAiStatus(`Đã xóa Câu ${issue.qIndex + 1} bị trùng (có thể bấm Hoàn tác Ctrl+Z).`);
+  };
+
+  const handleJumpAndFocusIssue = (issue: QuizTroubleshootIssue) => {
+    setInspectIssuesMode(true);
+    if (issue.tempId === 'quiz') {
+      const targetSelector =
+        issue.targetField === 'title' ? '[data-quiz-field="title"]' : '#quiz-metadata-card';
+      const el = document.querySelector<HTMLElement>(targetSelector);
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (issue.targetField === 'title') {
+        setTimeout(() => el?.focus({ preventScroll: true }), 120);
+      }
+      return;
+    }
+    setCollapsedIds((prev) => ({ ...prev, [issue.tempId]: false }));
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        const card = document.getElementById(`draft-q-${issue.tempId}`);
+        card?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        if (issue.targetField && card) {
+          const fieldEl = card.querySelector<HTMLElement>(
+            `[data-field="${issue.targetField}"]`,
+          );
+          fieldEl?.focus({ preventScroll: true });
+        }
+      }, 70);
+    });
+  };
+
+  const handleCopyQuizIssueForAI = (issue: QuizTroubleshootIssue) => {
+    const qItem = questions.find((q) => q.tempId === issue.tempId);
+    if (!qItem) return;
+    const text = formatQuizIssuePromptForAI(qItem, issue.qIndex, issue);
+    navigator.clipboard.writeText(text);
+    setCopiedIssuePromptId(issue.id);
+    window.setTimeout(() => {
+      setCopiedIssuePromptId((curr) => (curr === issue.id ? null : curr));
+    }, 1800);
   };
 
   const lintHighlightsByTempId = useMemo(() => {
@@ -2103,6 +2017,14 @@ export const CreateQuizPage: React.FC = () => {
       entry.hasIssue = true;
 
       const cleanMsg = issue.message.replace(/^Câu\s+\d+\s*:\s*/i, '');
+      if (
+        typeof issue.optionIndex === 'number' &&
+        issue.optionIndex >= 0 &&
+        issue.optionIndex < 10 &&
+        !entry.optionWarnings[issue.optionIndex]
+      ) {
+        entry.optionWarnings[issue.optionIndex] = cleanMsg;
+      }
       const optMatches = [...issue.message.matchAll(/Phương\s+án\s+([A-F])\b/gi)];
       for (const m of optMatches) {
         const idx = m[1].toUpperCase().charCodeAt(0) - 65;
@@ -2110,10 +2032,10 @@ export const CreateQuizPage: React.FC = () => {
           entry.optionWarnings[idx] = cleanMsg;
         }
       }
-      const tfMatches = [...issue.message.matchAll(/(?:Ý|Mệnh\s+đề)\s+([a-f])\)?/gi)];
+      const tfMatches = [...issue.message.matchAll(/(?:Ý|Mệnh\s+đề)\s+([a-j])\)?/gi)];
       for (const m of tfMatches) {
         const idx = m[1].toLowerCase().charCodeAt(0) - 97;
-        if (idx >= 0 && idx < 6 && !entry.optionWarnings[idx]) {
+        if (idx >= 0 && idx < 10 && !entry.optionWarnings[idx]) {
           entry.optionWarnings[idx] = cleanMsg;
         }
       }
@@ -3275,7 +3197,10 @@ export const CreateQuizPage: React.FC = () => {
       })()}
 
       {/* Quiz Metadata Card */}
-      <div className="hnue-glass-surface hnue-spotlight-card grid gap-4 rounded-2xl border border-slate-200 bg-white/95 p-5 sm:grid-cols-12 dark:border-slate-800 dark:bg-slate-900/95">
+      <div
+        id="quiz-metadata-card"
+        className="hnue-glass-surface hnue-spotlight-card grid gap-4 rounded-2xl border border-slate-200 bg-white/95 p-5 sm:grid-cols-12 dark:border-slate-800 dark:bg-slate-900/95"
+      >
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3 sm:col-span-12 dark:border-slate-800">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-bold tracking-wide text-slate-500 uppercase dark:text-slate-400">
@@ -3323,6 +3248,7 @@ export const CreateQuizPage: React.FC = () => {
             </label>
             <input
               type="text"
+              data-quiz-field="title"
               list={!isEditing ? 'hnue-title-history' : undefined}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
@@ -3942,7 +3868,7 @@ export const CreateQuizPage: React.FC = () => {
               <button
                 type="button"
                 disabled={questions.length === 0}
-                onClick={handleRunQuizLint}
+                onClick={() => handleRunQuizLint()}
                 className="inline-flex items-center gap-1 rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800 hover:bg-amber-100 disabled:opacity-50 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-300"
               >
                 <ShieldAlert className="h-3.5 w-3.5" /> Kiểm tra lỗi
@@ -4120,94 +4046,215 @@ export const CreateQuizPage: React.FC = () => {
           </div>
         )}
 
-        {lintIssues !== null && (
-          <div
-            className={`rounded-2xl border p-4 text-xs ${
-              lintIssues.length === 0
-                ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-200'
-                : 'border-amber-300 bg-amber-50/90 text-amber-950 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200'
-            }`}
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 font-extrabold">
-                {lintIssues.length === 0 ? (
-                  <>
-                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                    <span>Không phát hiện lỗi LaTeX, phương án trùng hay giới hạn OMR nào!</span>
-                  </>
-                ) : (
-                  <>
-                    <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
-                    <span>Phát hiện {lintIssues.length} cảnh báo cần kiểm tra (bấm vào để nhảy tới câu):</span>
-                  </>
-                )}
-              </div>
-              <div className="flex items-center gap-1.5">
-                {lintIssues.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const next = !inspectIssuesMode;
-                      setInspectIssuesMode(next);
-                      if (next) {
-                        setCollapsedIds((prev) => {
-                          const updated = { ...prev };
-                          for (const issue of lintIssues) {
-                            if (issue.tempId) updated[issue.tempId] = false;
-                          }
-                          return updated;
-                        });
-                      }
-                    }}
-                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
-                      inspectIssuesMode
-                        ? 'border-indigo-500 bg-indigo-600 text-white shadow-xs'
-                        : 'border-amber-300 bg-white/80 text-amber-900 hover:bg-white dark:border-amber-700 dark:bg-slate-900 dark:text-amber-200'
-                    }`}
-                  >
-                    <Eye className="h-3.5 w-3.5" />
-                    {inspectIssuesMode ? 'Đang bật Mode soi lỗi' : 'Mode soi lỗi'}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setLintIssues(null);
-                    setInspectIssuesMode(false);
-                  }}
-                  className="rounded-lg p-1 hover:bg-black/5 dark:hover:bg-white/10"
-                  aria-label="Đóng kết quả kiểm tra"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            </div>
-            {lintIssues.length > 0 && (
-              <ul className="mt-2.5 max-h-48 space-y-1.5 overflow-y-auto">
-                {lintIssues.map((issue, i) => (
-                  <li key={`${issue.tempId}-${issue.kind}-${i}`}>
+        {lintIssues !== null && (() => {
+          const errCount = lintIssues.filter((it) => it.severity === 'error').length;
+          const warnCount = lintIssues.filter((it) => it.severity === 'warning').length;
+          const latexCount = lintIssues.filter((it) => it.kind === 'latex').length;
+          const autoFixableCount = lintIssues.filter((it) => it.autoFixable).length;
+          const visibleIssues = lintIssues.filter((it) => {
+            if (lintFilter === 'error') return it.severity === 'error';
+            if (lintFilter === 'warning') return it.severity === 'warning';
+            if (lintFilter === 'latex') return it.kind === 'latex';
+            return true;
+          });
+
+          return (
+            <div
+              className={`rounded-2xl border p-4 text-xs ${
+                lintIssues.length === 0
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-200'
+                  : errCount > 0
+                    ? 'border-rose-300 bg-rose-50/85 text-rose-950 dark:border-rose-900/70 dark:bg-rose-950/35 dark:text-rose-100'
+                    : 'border-amber-300 bg-amber-50/90 text-amber-950 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200'
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2 font-extrabold">
+                  {lintIssues.length === 0 ? (
+                    <>
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                      <span>
+                        Không phát hiện lỗi KaTeX/mhchem, trùng lặp câu hay sai cấu trúc nào!
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <AlertTriangle
+                        className={`h-4 w-4 shrink-0 ${
+                          errCount > 0
+                            ? 'text-rose-600 dark:text-rose-400'
+                            : 'text-amber-600 dark:text-amber-400'
+                        }`}
+                      />
+                      <span>
+                        {errCount} Lỗi nghiêm trọng • {warnCount} Cảnh báo (bấm để nhảy &amp; focus
+                        ô lỗi)
+                      </span>
+                    </>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {autoFixableCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => handleAutoFixQuizSafe()}
+                      className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white shadow-xs transition hover:bg-emerald-700"
+                    >
+                      <Wand2 className="h-3.5 w-3.5" />
+                      Sửa nhanh an toàn ({autoFixableCount})
+                    </button>
+                  )}
+                  {lintIssues.length > 0 && (
                     <button
                       type="button"
                       onClick={() => {
-                        setInspectIssuesMode(true);
-                        setCollapsedIds((prev) => ({ ...prev, [issue.tempId]: false }));
-                        setTimeout(() => {
-                          document.getElementById(`draft-q-${issue.tempId}`)?.scrollIntoView({
-                            behavior: 'smooth',
-                            block: 'center',
+                        const next = !inspectIssuesMode;
+                        setInspectIssuesMode(next);
+                        if (next) {
+                          setCollapsedIds((prev) => {
+                            const updated = { ...prev };
+                            for (const issue of lintIssues) {
+                              if (issue.tempId && issue.tempId !== 'quiz') {
+                                updated[issue.tempId] = false;
+                              }
+                            }
+                            return updated;
                           });
-                        }, 60);
+                        }
                       }}
-                      className="w-full rounded-xl border border-amber-200/80 bg-white/80 px-3 py-1.5 text-left font-medium text-amber-900 transition hover:bg-white dark:border-amber-800/60 dark:bg-slate-900/80 dark:text-amber-200 dark:hover:bg-slate-900"
+                      className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                        inspectIssuesMode
+                          ? 'border-indigo-500 bg-indigo-600 text-white shadow-xs'
+                          : 'border-slate-300 bg-white/85 text-slate-800 hover:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
+                      }`}
                     >
-                      {issue.message}
+                      <Eye className="h-3.5 w-3.5" />
+                      {inspectIssuesMode ? 'Đang bật Mode soi lỗi' : 'Mode soi lỗi'}
                     </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLintIssues(null);
+                      setInspectIssuesMode(false);
+                    }}
+                    className="rounded-lg p-1 hover:bg-black/5 dark:hover:bg-white/10"
+                    aria-label="Đóng kết quả kiểm tra"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              {lintIssues.length > 0 && (
+                <>
+                  <div className="mt-2.5 flex flex-wrap gap-1.5">
+                    {(
+                      [
+                        { id: 'all' as const, label: `Tất cả (${lintIssues.length})` },
+                        { id: 'error' as const, label: `Chỉ Lỗi đỏ (${errCount})` },
+                        { id: 'warning' as const, label: `Cảnh báo (${warnCount})` },
+                        { id: 'latex' as const, label: `LaTeX (${latexCount})` },
+                      ] as const
+                    ).map((fOpt) => (
+                      <button
+                        key={fOpt.id}
+                        type="button"
+                        onClick={() => setLintFilter(fOpt.id)}
+                        className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold transition ${
+                          lintFilter === fOpt.id
+                            ? 'border-indigo-600 bg-indigo-600 text-white'
+                            : 'border-slate-300/80 bg-white/80 text-slate-700 hover:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
+                        }`}
+                      >
+                        {fOpt.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <ul className="mt-2.5 max-h-60 space-y-1.5 overflow-y-auto pr-0.5">
+                    {visibleIssues.map((issue) => (
+                      <li
+                        key={issue.id}
+                        className={`flex flex-col gap-2 rounded-xl border px-3 py-2 sm:flex-row sm:items-center sm:justify-between ${
+                          issue.severity === 'error'
+                            ? 'border-rose-200/90 bg-white/90 text-rose-900 dark:border-rose-900/60 dark:bg-slate-900/85 dark:text-rose-200'
+                            : 'border-amber-200/90 bg-white/90 text-amber-900 dark:border-amber-800/60 dark:bg-slate-900/85 dark:text-amber-200'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleJumpAndFocusIssue(issue)}
+                          className="min-w-0 flex-1 text-left"
+                        >
+                          <div className="flex items-start gap-2">
+                            <span
+                              className={`mt-0.5 shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
+                                issue.severity === 'error'
+                                  ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300'
+                                  : 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300'
+                              }`}
+                            >
+                              {issue.severity === 'error' ? 'Lỗi' : 'Cảnh báo'}
+                            </span>
+                            <div className="min-w-0">
+                              <div className="font-semibold hover:underline">{issue.message}</div>
+                              {issue.excerpt && (
+                                <code className="mt-0.5 block truncate rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                                  {issue.excerpt}
+                                </code>
+                              )}
+                            </div>
+                          </div>
+                        </button>
+
+                        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                          {issue.autoFixable && issue.tempId !== 'quiz' && (
+                            <button
+                              type="button"
+                              onClick={() => handleAutoFixQuizSafe(issue.tempId)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2 py-1 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300"
+                            >
+                              <Wand2 className="h-3 w-3" /> Sửa nhanh
+                            </button>
+                          )}
+                          {issue.autoFixType === 'remove_duplicate_question' && (
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveDuplicateQuizQuestion(issue)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-rose-300 bg-rose-50 px-2 py-1 text-[11px] font-bold text-rose-700 hover:bg-rose-100 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-300"
+                            >
+                              Xóa câu trùng
+                            </button>
+                          )}
+                          {issue.tempId !== 'quiz' && (
+                            <button
+                              type="button"
+                              onClick={() => handleCopyQuizIssueForAI(issue)}
+                              title="Chép lỗi kèm JSON câu hỏi này để gửi AI sửa nhanh"
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                            >
+                              {copiedIssuePromptId === issue.id ? (
+                                <>
+                                  <Check className="h-3 w-3 text-emerald-500" /> Đã chép
+                                </>
+                              ) : (
+                                <>
+                                  <ClipboardCopy className="h-3 w-3" /> Chép lỗi hỏi AI
+                                </>
+                              )}
+                            </button>
+                          )}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </div>
+          );
+        })()}
 
         {showBulkJsonEditor && (
           <JsonBatchModal

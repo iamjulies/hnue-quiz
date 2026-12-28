@@ -33,6 +33,15 @@ const TAG_STYLE: Record<ChangelogTag, string> = {
 
 const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
+    date: '29/12/2026',
+    entries: [
+      {
+        tag: 'Tính năng mới',
+        text: 'Nâng cấp công cụ Kiểm tra & Sửa lỗi thông minh cho cả Soạn đề và Chia sẻ Lý thuyết: phát hiện lỗi công thức Toán/Hóa thực tế, bảng Markdown lệch cột, khối chưa đóng, câu hỏi trùng lặp, kèm nút Sửa nhanh tự động (hỗ trợ Hoàn tác Ctrl+Z) và nhảy thẳng tới ô cần sửa.',
+      },
+    ],
+  },
+  {
     date: '28/12/2026',
     entries: [
       {
