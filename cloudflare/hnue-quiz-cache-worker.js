@@ -150,7 +150,7 @@ const CORS_HEADERS = {
   'Access-Control-Allow-Methods': 'GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS',
   'Access-Control-Allow-Headers':
     'apikey, authorization, content-type, x-client-info, prefer, range, accept-profile, x-d1-bypass, x-sync-secret, x-gemini-api-key',
-  'Access-Control-Expose-Headers': 'content-range, x-cache, x-data-source',
+  'Access-Control-Expose-Headers': 'content-range, x-cache, x-data-source, x-tts-provider',
 };
 
 const APP_ADMIN_EMAILS = new Set([
@@ -7674,8 +7674,8 @@ async function verifySiteStatusAdmin(request, env, supabaseOrigin) {
 // Edge Neural TTS (Direct Microsoft Edge Read Aloud WebSocket)
 // ============================================================
 const EDGE_TTS_TRUSTED_CLIENT_TOKEN = '6A5AA1D4EAFF4E9FB37E23D68491D6F4';
-const EDGE_TTS_CHROMIUM_FULL_VERSION = '143.0.3650.75';
-const EDGE_TTS_CHROMIUM_MAJOR = '143';
+const EDGE_TTS_CHROMIUM_FULL_VERSION = '155.0.4283.45';
+const EDGE_TTS_CHROMIUM_MAJOR = '155';
 const EDGE_TTS_SEC_MS_GEC_VERSION = `2-${EDGE_TTS_CHROMIUM_FULL_VERSION}`;
 const EDGE_TTS_WIN_EPOCH = 11644473600;
 const EDGE_TTS_MAX_TEXT_LEN = 2500;
@@ -7980,8 +7980,27 @@ function randomHex32() {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+function resolveTtsLang(rawVoice) {
+  const v = String(rawVoice || '').trim().toLowerCase();
+  if (v.startsWith('en-')) return 'en-US';
+  if (v.startsWith('vi-')) return 'vi-VN';
+  const match = String(rawVoice || '').match(/\(([a-z]{2}-[A-Z]{2}),/);
+  if (match?.[1]) return match[1];
+  return 'vi-VN';
+}
+
+function normalizeShortVoiceName(rawVoice) {
+  const v = String(rawVoice || 'vi-VN-HoaiMyNeural').trim();
+  const longMatch = v.match(/\(([a-z]{2}-[A-Z]{2}),\s*([^)]+)\)/);
+  if (longMatch?.[1] && longMatch?.[2]) {
+    return `${longMatch[1]}-${longMatch[2].trim()}`;
+  }
+  return v || 'vi-VN-HoaiMyNeural';
+}
+
 async function synthesizeEdgeTtsViaWebSocket({ text, voice, rate, timeoutMs = 14000 }) {
   const ssmlVoice = normalizeEdgeVoiceName(voice);
+  const xmlLang = resolveTtsLang(voice);
   const safeRate = /^[+-]\d+%$/.test(String(rate || '').trim()) ? String(rate).trim() : '+0%';
   const safeText = sanitizeEdgeTtsText(text);
   if (!safeText) throw new Error('Empty speakable text after sanitization');
@@ -8109,14 +8128,14 @@ async function synthesizeEdgeTtsViaWebSocket({ text, voice, rate, timeoutMs = 14
           '{"context":{"synthesis":{"audio":{"metadataoptions":{"sentenceBoundaryEnabled":"false","wordBoundaryEnabled":"false"},"outputFormat":"audio-24khz-48kbitrate-mono-mp3"}}}}\r\n',
       );
       const ssml =
-        `<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='en-US'>` +
+        `<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='${xmlLang}'>` +
         `<voice name='${ssmlVoice}'>` +
         `<prosody pitch='+0Hz' rate='${safeRate}' volume='+0%'>${safeText}</prosody>` +
         `</voice></speak>`;
       ws.send(
         `X-RequestId:${reqId}\r\n` +
           'Content-Type:application/ssml+xml\r\n' +
-          `X-Timestamp:${ts}Z\r\n` +
+          `X-Timestamp:${ts}\r\n` +
           'Path:ssml\r\n\r\n' +
           ssml,
       );
@@ -8126,37 +8145,249 @@ async function synthesizeEdgeTtsViaWebSocket({ text, voice, rate, timeoutMs = 14
   });
 }
 
+async function synthesizeAzureSpeechRest({ text, voice, rate, env, timeoutMs = 12000 }) {
+  const azureKey = String(env.AZURE_SPEECH_KEY || '').trim();
+  const azureRegion = String(env.AZURE_SPEECH_REGION || '').trim();
+  if (!azureKey || !azureRegion) return null;
+
+  const shortVoice = normalizeShortVoiceName(voice);
+  const xmlLang = resolveTtsLang(shortVoice);
+  const safeRate = /^[+-]\d+%$/.test(String(rate || '').trim()) ? String(rate).trim() : '+0%';
+  const safeText = sanitizeEdgeTtsText(text);
+  if (!safeText) throw new Error('Empty speakable text after sanitization');
+
+  const ssml =
+    `<speak version='1.0' xml:lang='${xmlLang}'>` +
+    `<voice name='${shortVoice}'>` +
+    `<prosody rate='${safeRate}'>${safeText}</prosody>` +
+    `</voice></speak>`;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(
+      `https://${encodeURIComponent(azureRegion)}.tts.speech.microsoft.com/cognitiveservices/v1`,
+      {
+        method: 'POST',
+        headers: {
+          'Ocp-Apim-Subscription-Key': azureKey,
+          'Content-Type': 'application/ssml+xml',
+          'X-Microsoft-OutputFormat': 'audio-24khz-48kbitrate-mono-mp3',
+          'User-Agent': 'hnue-quiz-tts',
+        },
+        body: ssml,
+        signal: controller.signal,
+      },
+    );
+    if (!res.ok) {
+      throw new Error(`Azure TTS HTTP ${res.status}`);
+    }
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    if (bytes.byteLength <= 256) {
+      throw new Error(`Azure TTS returned insufficient bytes (${bytes.byteLength})`);
+    }
+    return bytes;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function splitGoogleTtsChunks(rawText, maxLen = 180) {
+  const clean = String(rawText || '').replace(/\s+/g, ' ').trim();
+  if (!clean) return [];
+
+  const sentenceParts = clean
+    .split(/(?<=[.?!;:\n…])\s+/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  const chunks = [];
+  let current = '';
+
+  const flush = () => {
+    if (current.trim()) {
+      chunks.push(current.trim());
+      current = '';
+    }
+  };
+
+  const pushLongPart = (part) => {
+    const subParts = part
+      .split(/(?<=,)\s+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    for (const sub of subParts) {
+      if (sub.length <= maxLen) {
+        if (!current) {
+          current = sub;
+        } else if (current.length + 1 + sub.length <= maxLen) {
+          current += ` ${sub}`;
+        } else {
+          flush();
+          current = sub;
+        }
+        continue;
+      }
+      const words = sub.split(/\s+/).filter(Boolean);
+      for (const word of words) {
+        if (word.length > maxLen) {
+          flush();
+          for (let i = 0; i < word.length; i += maxLen) {
+            chunks.push(word.slice(i, i + maxLen));
+          }
+          continue;
+        }
+        if (!current) {
+          current = word;
+        } else if (current.length + 1 + word.length <= maxLen) {
+          current += ` ${word}`;
+        } else {
+          flush();
+          current = word;
+        }
+      }
+    }
+  };
+
+  for (const part of sentenceParts) {
+    if (part.length <= maxLen) {
+      if (!current) {
+        current = part;
+      } else if (current.length + 1 + part.length <= maxLen) {
+        current += ` ${part}`;
+      } else {
+        flush();
+        current = part;
+      }
+    } else {
+      flush();
+      pushLongPart(part);
+    }
+  }
+  flush();
+  return chunks;
+}
+
+async function fetchGoogleTtsChunk(chunkText, tl, timeoutMs = 8000) {
+  const endpoint = `https://translate.google.com/translate_tts?ie=UTF-8&tl=${encodeURIComponent(tl)}&client=tw-ob&q=${encodeURIComponent(chunkText)}`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(endpoint, {
+      method: 'GET',
+      headers: {
+        'User-Agent':
+          `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 ` +
+          `(KHTML, like Gecko) Chrome/${EDGE_TTS_CHROMIUM_MAJOR}.0.0.0 Safari/537.36`,
+        Referer: 'https://translate.google.com/',
+      },
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      throw new Error(`Google TTS HTTP ${res.status}`);
+    }
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    if (bytes.byteLength <= 64) {
+      throw new Error(`Google TTS empty chunk (${bytes.byteLength} bytes)`);
+    }
+    return bytes;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function synthesizeGoogleTtsFallback({ text, voice, timeoutMs = 8000 }) {
+  const lang = resolveTtsLang(voice);
+  const tl = lang.startsWith('en') ? 'en' : 'vi';
+  const chunks = splitGoogleTtsChunks(text, 180);
+  if (chunks.length === 0) {
+    throw new Error('Empty text for Google TTS');
+  }
+
+  const audioParts = new Array(chunks.length);
+  for (let i = 0; i < chunks.length; i += 3) {
+    const batch = chunks.slice(i, i + 3);
+    const results = await Promise.all(
+      batch.map((c) => fetchGoogleTtsChunk(c, tl, timeoutMs)),
+    );
+    for (let j = 0; j < results.length; j += 1) {
+      audioParts[i + j] = results[j];
+    }
+  }
+
+  const totalBytes = audioParts.reduce((sum, p) => sum + (p?.byteLength || 0), 0);
+  if (totalBytes <= 256) {
+    throw new Error(`Google TTS returned insufficient bytes (${totalBytes})`);
+  }
+  const combined = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const part of audioParts) {
+    combined.set(part, offset);
+    offset += part.byteLength;
+  }
+  return combined;
+}
+
 async function synthesizeEdgeTtsWithFallback({ text, voice, rate, env }) {
-  let lastError = null;
-  for (let attempt = 1; attempt <= 2; attempt += 1) {
+  const errors = [];
+
+  // Source 1: Official Azure Speech REST API (if configured via secrets)
+  if (env.AZURE_SPEECH_KEY && env.AZURE_SPEECH_REGION) {
     try {
-      const audioBytes = await synthesizeEdgeTtsViaWebSocket({ text, voice, rate });
-      if (audioBytes && audioBytes.byteLength > 0) {
-        return audioBytes;
+      const azureBytes = await synthesizeAzureSpeechRest({ text, voice, rate, env });
+      if (azureBytes && azureBytes.byteLength > 256) {
+        return { audioBytes: azureBytes, provider: 'azure' };
       }
     } catch (err) {
-      lastError = err;
+      errors.push(`azure: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 
+  // Source 2: Microsoft Edge TTS WebSocket
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    try {
+      const edgeBytes = await synthesizeEdgeTtsViaWebSocket({ text, voice, rate });
+      if (edgeBytes && edgeBytes.byteLength > 256) {
+        return { audioBytes: edgeBytes, provider: 'edge' };
+      }
+    } catch (err) {
+      errors.push(`edge#${attempt}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  // Source 3: Google Translate TTS chunked MP3 fallback
+  try {
+    const googleBytes = await synthesizeGoogleTtsFallback({ text, voice });
+    if (googleBytes && googleBytes.byteLength > 256) {
+      return { audioBytes: googleBytes, provider: 'google' };
+    }
+  } catch (err) {
+    errors.push(`google: ${err instanceof Error ? err.message : String(err)}`);
+  }
+
+  // Source 4: Optional custom TTS upstream URL
   const customUpstream = String(env.EDGE_TTS_UPSTREAM_URL || '').trim().replace(/\/+$/, '');
   if (customUpstream) {
-    const res = await fetch(customUpstream, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: 'tts-1', input: text, text, voice, rate }),
-    });
-    const ct = (res.headers.get('content-type') || '').toLowerCase();
-    if (res.ok && ct.startsWith('audio/')) {
-      const buf = new Uint8Array(await res.arrayBuffer());
-      if (buf.byteLength > 0) return buf;
+    try {
+      const res = await fetch(customUpstream, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: 'tts-1', input: text, text, voice, rate }),
+      });
+      const ct = (res.headers.get('content-type') || '').toLowerCase();
+      if (res.ok && ct.startsWith('audio/')) {
+        const buf = new Uint8Array(await res.arrayBuffer());
+        if (buf.byteLength > 256) {
+          return { audioBytes: buf, provider: 'custom' };
+        }
+      }
+      errors.push(`custom: HTTP ${res.status}`);
+    } catch (err) {
+      errors.push(`custom: ${err instanceof Error ? err.message : String(err)}`);
     }
-    throw new Error(
-      `Edge TTS failed (${lastError instanceof Error ? lastError.message : String(lastError || 'unknown')}); custom upstream HTTP ${res.status}`,
-    );
   }
 
-  throw lastError instanceof Error ? lastError : new Error(String(lastError || 'Edge TTS failed'));
+  throw new Error(`All TTS providers failed (${errors.join('; ') || 'unknown'})`);
 }
 
 async function handleTtsRequest(request, env, ctx) {
@@ -8214,6 +8445,7 @@ async function handleTtsRequest(request, env, ctx) {
         'Content-Type': 'audio/mpeg',
         'Cache-Control': 'public, max-age=2592000, immutable',
         'X-Cache': 'EDGE-HIT',
+        'X-TTS-Provider': 'edge-cache',
       });
       return request.method === 'HEAD'
         ? new Response(null, { status: 200, headers: edgeRes.headers })
@@ -8236,6 +8468,7 @@ async function handleTtsRequest(request, env, ctx) {
               'Content-Length': String(audioBytes.byteLength),
               'Cache-Control': 'public, max-age=2592000, immutable',
               'X-Cache': 'R2-HIT',
+              'X-TTS-Provider': 'r2',
             },
           });
           if (ctx && typeof ctx.waitUntil === 'function') {
@@ -8247,18 +8480,21 @@ async function handleTtsRequest(request, env, ctx) {
         }
       }
     } catch {
-      // fallback to Edge TTS synthesis
+      // fallback to multi-provider TTS synthesis
     }
   }
 
-  // Layer 3: Synthesize & persist in background
+  // Layer 3: Synthesize & persist in background (only if > 256 bytes)
   try {
-    const audioBytes = await synthesizeEdgeTtsWithFallback({
+    const { audioBytes, provider } = await synthesizeEdgeTtsWithFallback({
       text,
       voice,
       rate: safeRate,
       env,
     });
+    if (!audioBytes || audioBytes.byteLength <= 256) {
+      return jsonResponse({ error: 'TTS audio payload too small' }, 502);
+    }
     const audioRes = new Response(audioBytes, {
       status: 200,
       headers: {
@@ -8267,9 +8503,10 @@ async function handleTtsRequest(request, env, ctx) {
         'Content-Length': String(audioBytes.byteLength),
         'Cache-Control': 'public, max-age=2592000, immutable',
         'X-Cache': 'MISS',
+        'X-TTS-Provider': provider,
       },
     });
-    if (ctx && typeof ctx.waitUntil === 'function' && audioBytes.byteLength > 256) {
+    if (ctx && typeof ctx.waitUntil === 'function') {
       if (env.R2_CDN) {
         ctx.waitUntil(
           env.R2_CDN.put(r2Key, audioBytes, {
