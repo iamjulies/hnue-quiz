@@ -160,7 +160,14 @@ function pickTopUniqueLeaderboard(
 async function fetchQuizLeaderboardRaw(
   quizId: string,
   usePublicCache = false,
+  bypassCfCache = false,
 ): Promise<Attempt[]> {
+  if (isCfPrimaryActive()) {
+    return await cfAttempts
+      .getQuizLeaderboard(quizId, { bypassCache: bypassCfCache })
+      .catch(() => []);
+  }
+
   const run = (client: typeof supabase) =>
     client
       .from('attempts')
@@ -185,8 +192,9 @@ async function fetchQuizLeaderboard(
   quizId: string,
   minTotalQuestions = 0,
   usePublicCache = false,
+  bypassCfCache = false,
 ): Promise<Attempt[]> {
-  const rows = await fetchQuizLeaderboardRaw(quizId, usePublicCache);
+  const rows = await fetchQuizLeaderboardRaw(quizId, usePublicCache, bypassCfCache);
   return pickTopUniqueLeaderboard(rows, 15, minTotalQuestions);
 }
 
@@ -1737,7 +1745,12 @@ export const QuizPage: React.FC = () => {
         invalidateCache('leaderboard:');
         invalidateCache('dashboard:');
         invalidateCache('user-progress:');
-        const lbRows = await fetchQuizLeaderboard(quiz.id, rawQuestions.length).catch(
+        const lbRows = await fetchQuizLeaderboard(
+          quiz.id,
+          rawQuestions.length,
+          quiz.visibility === 'public',
+          true,
+        ).catch(
           () => leaderboard,
         );
         setLeaderboard(lbRows);

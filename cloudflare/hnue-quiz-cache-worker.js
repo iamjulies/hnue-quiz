@@ -3159,6 +3159,16 @@ async function handleCfUserApi(request, env, ctx, url, authUser) {
             .run()
             .catch(() => {});
           ctx.waitUntil(
+            caches.default
+              .delete(
+                new Request(
+                  `${url.origin}/quiz-leaderboard?quiz_id=${encodeURIComponent(quizId)}`,
+                  { method: 'GET' },
+                ),
+              )
+              .catch(() => {}),
+          );
+          ctx.waitUntil(
             appendAttemptToR2Leaderboard(
               env,
               {
@@ -6207,6 +6217,113 @@ export default {
         });
         ctx.waitUntil(cache.put(cacheKey, res.clone()));
         return res;
+      } catch (err) {
+        return jsonResponse({ error: String(err) }, 502);
+      }
+    }
+
+    // 2c. Cached Per-Quiz Leaderboard (/quiz-leaderboard?quiz_id=..., s-maxage=30)
+    if (url.pathname === '/quiz-leaderboard' && (request.method === 'GET' || request.method === 'HEAD')) {
+      const quizId = (url.searchParams.get('quiz_id') || '').trim();
+      if (!quizId || !/^[0-9a-f-]{8,}$/i.test(quizId)) {
+        return jsonResponse({ error: 'Invalid or missing quiz_id' }, 400);
+      }
+      const bypassCache =
+        url.searchParams.get('fresh') === '1' || request.headers.get('x-d1-bypass') === '1';
+      const canonicalUrl = `${url.origin}/quiz-leaderboard?quiz_id=${encodeURIComponent(quizId)}`;
+      const cache = caches.default;
+      const cacheKey = new Request(canonicalUrl, { method: 'GET' });
+      if (!bypassCache) {
+        const cached = await cache.match(cacheKey);
+        if (cached) {
+          return request.method === 'HEAD'
+            ? new Response(null, { status: 200, headers: withCors(cached, { 'X-Cache': 'HIT' }).headers })
+            : withCors(cached, { 'X-Cache': 'HIT' });
+        }
+      }
+
+      if (env.DB && (await isD1LeaderboardSourceEnabled(env))) {
+        try {
+          const { results } = await env.DB.prepare(
+            `SELECT a.id, a.quiz_id, a.user_id, a.mode, a.score, a.correct_count,
+                    a.total_questions, a.duration_seconds, a.completed_at,
+                    COALESCE(pr.full_name, pp.full_name, '') AS p_full_name,
+                    COALESCE(pr.student_class, pp.student_class, '') AS p_student_class,
+                    COALESCE(pr.avatar_url, pp.avatar_url, '') AS p_avatar_url,
+                    pr.equipped_badge_id AS p_equipped_badge_id
+             FROM attempts a
+             INNER JOIN quizzes q ON q.id = a.quiz_id
+             LEFT JOIN profiles pr ON pr.id = a.user_id
+             LEFT JOIN profiles_public pp ON pp.id = a.user_id
+             WHERE a.quiz_id = ?
+               AND q.visibility = 'public'
+               AND a.mode IN ('exam', 'study')
+               AND a.score >= 4
+             ORDER BY a.score DESC, a.duration_seconds ASC, a.completed_at DESC
+             LIMIT 45`,
+          )
+            .bind(quizId)
+            .all();
+
+          const mapped = (results ?? []).map((r) => ({
+            id: r.id,
+            quiz_id: r.quiz_id,
+            user_id: r.user_id,
+            mode: r.mode,
+            score: Number(r.score ?? 0),
+            correct_count: Number(r.correct_count ?? 0),
+            total_questions: Number(r.total_questions ?? 0),
+            duration_seconds: Number(r.duration_seconds ?? 0),
+            completed_at: r.completed_at,
+            profile: {
+              id: r.user_id,
+              full_name: r.p_full_name || '',
+              student_class: r.p_student_class || '',
+              avatar_url: r.p_avatar_url || '',
+              equipped_badge_id: r.p_equipped_badge_id ?? null,
+            },
+          }));
+
+          const res = jsonResponse(mapped, 200, {
+            'Cache-Control': 'public, max-age=15, s-maxage=30, stale-while-revalidate=30',
+            'X-Data-Source': 'd1',
+            'X-Cache': 'MISS',
+          });
+          ctx.waitUntil(cache.put(cacheKey, res.clone()));
+          return request.method === 'HEAD'
+            ? new Response(null, { status: 200, headers: res.headers })
+            : res;
+        } catch {
+          // Fall back to Supabase below if D1 user tables are not yet ready
+        }
+      }
+
+      const supaKey =
+        env.SUPABASE_ANON_KEY || request.headers.get('apikey') || DEFAULT_SUPABASE_ANON_KEY;
+      const supaHeaders = buildSupabaseHeaders(supaKey);
+      try {
+        const selectCols = encodeURIComponent(
+          'id,quiz_id,user_id,mode,score,correct_count,total_questions,duration_seconds,completed_at,profile:profiles(id,full_name,student_class,avatar_url,equipped_badge_id)',
+        );
+        const supaUrl =
+          `${supabaseOrigin}/rest/v1/attempts?select=${selectCols}` +
+          `&quiz_id=eq.${encodeURIComponent(quizId)}` +
+          `&mode=in.(exam,study)&score=gte.4` +
+          `&order=score.desc,duration_seconds.asc,completed_at.desc&limit=45`;
+        const upRes = await fetch(supaUrl, { headers: supaHeaders });
+        if (!upRes.ok) {
+          return jsonResponse({ error: `Supabase error ${upRes.status}` }, upRes.status);
+        }
+        const data = await upRes.json();
+        const res = jsonResponse(Array.isArray(data) ? data : [], 200, {
+          'Cache-Control': 'public, max-age=15, s-maxage=30, stale-while-revalidate=30',
+          'X-Data-Source': 'supabase',
+          'X-Cache': 'MISS',
+        });
+        ctx.waitUntil(cache.put(cacheKey, res.clone()));
+        return request.method === 'HEAD'
+          ? new Response(null, { status: 200, headers: res.headers })
+          : res;
       } catch (err) {
         return jsonResponse({ error: String(err) }, 502);
       }

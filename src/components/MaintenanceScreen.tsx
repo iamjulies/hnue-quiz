@@ -67,7 +67,7 @@ export const MaintenanceScreen: React.FC<MaintenanceScreenProps> = ({
 
         <div className="mx-auto my-3 flex h-32 w-32 items-center justify-center sm:h-36 sm:w-36">
           <img
-            src="/cute/mascot-study.webp"
+            src={`${import.meta.env.BASE_URL}cute/mascot-study.webp`}
             alt="Mèo HNUE Quiz đang nâng cấp hệ thống"
             className="h-full w-full object-contain drop-shadow-lg"
           />

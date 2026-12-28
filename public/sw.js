@@ -66,7 +66,10 @@ self.addEventListener('fetch', (event) => {
     url.origin !== self.location.origin ||
     url.hostname.endsWith('supabase.co') ||
     !url.pathname.startsWith(SCOPE_PREFIX) ||
-    url.pathname === `${SCOPE_PREFIX}sw.js`
+    url.pathname === `${SCOPE_PREFIX}sw.js` ||
+    url.pathname.includes('/@vite/') ||
+    url.pathname.includes('/@react-refresh') ||
+    url.pathname.includes('/node_modules/')
   ) {
     return;
   }
@@ -91,7 +94,8 @@ self.addEventListener('fetch', (event) => {
           return (
             (await caches.match(request)) ||
             (await caches.match(`${SCOPE_PREFIX}index.html`)) ||
-            (await caches.match(SCOPE_PREFIX))
+            (await caches.match(SCOPE_PREFIX)) ||
+            Response.error()
           );
         }),
     );
@@ -125,7 +129,7 @@ self.addEventListener('fetch', (event) => {
         }
         return response;
       })
-      .catch(() => caches.match(request)),
+      .catch(async () => (await caches.match(request)) || Response.error()),
   );
 });
 

@@ -36,12 +36,12 @@
         } catch (e) {}
       })();
     </script>
-    <link rel="manifest" href="%BASE_URL%manifest.webmanifest" />
-    <link rel="icon" type="image/png" sizes="32x32" href="%BASE_URL%favicon-32x32-v2.png" />
-    <link rel="icon" type="image/png" sizes="48x48" href="%BASE_URL%favicon-48x48-v2.png" />
-    <link rel="icon" type="image/png" sizes="96x96" href="%BASE_URL%favicon-96x96-v2.png" />
-    <link rel="icon" type="image/png" sizes="192x192" href="%BASE_URL%pwa-192x192-v2.png" />
-    <link rel="apple-touch-icon" sizes="180x180" href="%BASE_URL%apple-touch-icon-v2.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32-v2.png" />
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48-v2.png" />
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96-v2.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/pwa-192x192-v2.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon-v2.png" />
     <meta name="theme-color" content="#0f172a" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -106,6 +106,28 @@
       (function () {
         try {
           if (!('serviceWorker' in navigator)) return;
+          var host = window.location.hostname;
+          if (host === 'localhost' || host === '127.0.0.1' || host === '[::1]') {
+            navigator.serviceWorker
+              .getRegistrations()
+              .then(function (regs) {
+                for (var i = 0; i < regs.length; i++) {
+                  regs[i].unregister().catch(function () {});
+                }
+              })
+              .catch(function () {});
+            if ('caches' in window) {
+              caches
+                .keys()
+                .then(function (keys) {
+                  for (var j = 0; j < keys.length; j++) {
+                    if (keys[j].indexOf('hnue-quiz-') === 0) caches.delete(keys[j]);
+                  }
+                })
+                .catch(function () {});
+            }
+            return;
+          }
           var basePath = '%BASE_URL%';
           if (!basePath || basePath.charAt(0) !== '/') basePath = '/';
           var expectedScopePrefix = window.location.origin + basePath;

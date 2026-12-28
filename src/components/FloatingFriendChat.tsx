@@ -134,7 +134,7 @@ const CHAT_STICKERS: Array<{ id: string; label: string; src: string }> = Object.
 ).map(([id, label]) => ({
   id,
   label,
-  src: `/stickers/${id}.webp`,
+  src: `${import.meta.env.BASE_URL}stickers/${id}.webp`,
 }));
 
 const STUDY_NOTES: Array<{ code: number; short: string; full: string }> = [
@@ -2408,7 +2408,7 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                                   title={CHAT_STICKER_LABELS[stickerId]}
                                 >
                                   <img
-                                    src={`/stickers/${stickerId}.webp`}
+                                    src={`${import.meta.env.BASE_URL}stickers/${stickerId}.webp`}
                                     alt={CHAT_STICKER_LABELS[stickerId]}
                                     className="h-28 w-28 sm:h-32 sm:w-32 object-contain drop-shadow-sm transition-transform hover:scale-105"
                                     loading="lazy"

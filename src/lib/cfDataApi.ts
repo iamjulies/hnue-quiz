@@ -444,6 +444,22 @@ export const cfAttempts = {
       method: 'DELETE',
     });
   },
+
+  async getQuizLeaderboard(
+    quizId: string,
+    options?: { bypassCache?: boolean },
+  ): Promise<Attempt[]> {
+    if (!isCfUserApiConfigured() || !quizId) return [];
+    const qs = new URLSearchParams({ quiz_id: quizId });
+    if (options?.bypassCache) qs.set('fresh', '1');
+    const res = await fetch(`${PUBLIC_CACHE_URL}/quiz-leaderboard?${qs.toString()}`, {
+      method: 'GET',
+      cache: options?.bypassCache ? 'no-store' : 'default',
+    });
+    if (!res.ok) return [];
+    const data = await res.json().catch(() => []);
+    return Array.isArray(data) ? (data as Attempt[]) : [];
+  },
 };
 
 export interface CfFollowMember {
