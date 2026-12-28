@@ -167,11 +167,11 @@ export const AppReviewsModal: React.FC<AppReviewsModalProps> = ({ open, onClose 
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 backdrop-blur-xl sm:p-5"
+      className="hnue-liquid-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 sm:p-5"
       onClick={onClose}
     >
       <div
-        className="hnue-modal-pop relative flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-slate-200/90 bg-white/95 shadow-2xl dark:border-white/12 dark:bg-slate-900/95"
+        className="hnue-liquid-modal relative flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

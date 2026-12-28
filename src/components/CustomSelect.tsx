@@ -308,7 +308,7 @@ export function CustomSelect<T extends string = string>({
             role="listbox"
             aria-label={ariaLabel}
             style={menuStyle}
-            className={`custom-select-menu overflow-hidden rounded-2xl border border-slate-200 bg-white p-1.5 shadow-2xl dark:border-slate-700 dark:bg-slate-900 love:border-pink-200 love:bg-[#fffbfc] ${
+            className={`custom-select-menu hnue-liquid-popover overflow-hidden rounded-2xl border p-1.5 ${
               menuClassName || ''
             }`}
           >

@@ -38,6 +38,7 @@ import { RankDeltaBadge } from '../components/RankDeltaBadge';
 import { SearchableCombobox } from '../components/SearchableCombobox';
 import { DonationsLeaderboardTab } from '../components/DonationsLeaderboardTab';
 import { DonateModal } from '../components/DonateModal';
+import { LiquidSegmentedTabs } from '../components/LiquidSegmentedTabs';
 import { formatNoodlePacks, formatVnd } from '../lib/donations';
 import {
   computeLeaderboardRewards,
@@ -1278,51 +1279,38 @@ export const LeaderboardPage: React.FC = () => {
 
       {/* Tabs */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => setTab('global')}
-            className={`hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold ${
-              tab === 'global'
-                ? 'hnue-tab-active bg-indigo-600 text-white'
-                : 'hnue-glass-surface border border-white/75 bg-white/80 text-slate-600 hover:bg-white dark:border-white/12 dark:bg-slate-900/80 dark:text-slate-300 dark:hover:bg-slate-800'
-            }`}
-          >
-            <Crown className="h-4 w-4" /> BXH Toàn Server
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('course')}
-            className={`hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold ${
-              tab === 'course'
-                ? 'hnue-tab-active bg-indigo-600 text-white'
-                : 'hnue-glass-surface border border-white/75 bg-white/80 text-slate-600 hover:bg-white dark:border-white/12 dark:bg-slate-900/80 dark:text-slate-300 dark:hover:bg-slate-800'
-            }`}
-          >
-            <BookOpen className="h-4 w-4" /> BXH Theo Học phần
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('creators')}
-            className={`hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold ${
-              tab === 'creators'
-                ? 'hnue-tab-active bg-indigo-600 text-white'
-                : 'hnue-glass-surface border border-white/75 bg-white/80 text-slate-600 hover:bg-white dark:border-white/12 dark:bg-slate-900/80 dark:text-slate-300 dark:hover:bg-slate-800'
-            }`}
-          >
-            <PenLine className="h-4 w-4" /> Top Người soạn đề
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('donations')}
-            className={`hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold ${
-              tab === 'donations'
-                ? 'hnue-tab-active bg-gradient-to-r from-amber-500 to-orange-500 text-white love:from-pink-500 love:to-rose-500'
-                : 'border border-amber-200/80 bg-amber-50/70 text-amber-800 hover:bg-amber-100/70 dark:border-amber-800/50 dark:bg-amber-950/30 dark:text-amber-300 dark:hover:bg-amber-950/50 love:border-pink-200 love:bg-pink-50/70 love:text-pink-700'
-            }`}
-          >
-            <span>🍜</span> Bảng Vàng Tiếp Sức
-          </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <LiquidSegmentedTabs
+            value={tab}
+            onChange={setTab}
+            scrollable
+            ariaLabel="Danh mục bảng xếp hạng"
+            itemClassName="text-xs px-3.5 py-2"
+            items={[
+              {
+                id: 'global',
+                label: 'BXH Toàn Server',
+                icon: <Crown className="h-4 w-4" />,
+              },
+              {
+                id: 'course',
+                label: 'BXH Theo Học phần',
+                icon: <BookOpen className="h-4 w-4" />,
+              },
+              {
+                id: 'creators',
+                label: 'Top Người soạn đề',
+                icon: <PenLine className="h-4 w-4" />,
+              },
+              {
+                id: 'donations',
+                label: 'Bảng Vàng Tiếp Sức',
+                icon: <span>🍜</span>,
+                capsuleClassName:
+                  'bg-gradient-to-r from-amber-500 to-orange-500 love:from-pink-500 love:to-rose-500',
+              },
+            ]}
+          />
           {weeklySnapshots.length > 0 && (
             <button
               type="button"
@@ -1343,28 +1331,23 @@ export const LeaderboardPage: React.FC = () => {
         {tab !== 'donations' && (
           <div className="flex flex-wrap items-center gap-2">
           {tab !== 'creators' && (
-            <div className="inline-flex items-center overflow-hidden rounded-xl border border-slate-200 bg-white p-0.5 text-xs font-bold dark:border-slate-800 dark:bg-slate-900">
-              <Calendar className="mr-1 ml-2 h-3.5 w-3.5 text-slate-400" />
-              {(
-                [
-                  { id: 'week', label: 'Tuần này' },
-                  { id: 'all', label: 'Toàn thời gian' },
-                ] as const
-              ).map((tf) => (
-                <button
-                  key={tf.id}
-                  type="button"
-                  onClick={() => setTimeframe(tf.id)}
-                  className={`hnue-spring-btn rounded-lg px-2.5 py-1.5 ${
-                    timeframe === tf.id
-                      ? 'hnue-tab-active bg-indigo-600 text-white'
-                      : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  {tf.label}
-                </button>
-              ))}
-            </div>
+            <LiquidSegmentedTabs
+              value={timeframe}
+              onChange={setTimeframe}
+              variant="compact"
+              ariaLabel="Khoảng thời gian xếp hạng"
+              items={[
+                {
+                  id: 'week',
+                  label: 'Tuần này',
+                  icon: <Calendar className="h-3.5 w-3.5" />,
+                },
+                {
+                  id: 'all',
+                  label: 'Toàn thời gian',
+                },
+              ]}
+            />
           )}
 
           {user && (

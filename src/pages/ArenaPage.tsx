@@ -45,6 +45,7 @@ import { playPop } from '../lib/sfx';
 import { fetchFromR2Cdn, supabase } from '../lib/supabase';
 import { MathChemRenderer } from '../components/MathChemRenderer';
 import { UserAvatar } from '../components/UserAvatar';
+import { LiquidSegmentedTabs } from '../components/LiquidSegmentedTabs';
 import type { Quiz } from '../types/database';
 
 const GUEST_NICKNAME_KEY = 'hnue:arena-guest-name';
@@ -580,24 +581,25 @@ const ArenaSettingsControls: React.FC<{
   return (
     <div className="space-y-3 rounded-2xl border border-slate-200/80 bg-slate-50/75 p-3.5 text-xs dark:border-slate-800 dark:bg-slate-950/60">
       {showModeSwitch && (
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-2">
           <span className="font-bold text-slate-700 dark:text-slate-200">Chế độ:</span>
-          {(['kahoot', 'race'] as ArenaMode[]).map((m) => (
-            <button
-              key={m}
-              type="button"
-              onClick={() => onChange({ mode: m })}
-              className={`rounded-lg px-3 py-1.5 font-bold transition ${
-                mode === m
-                  ? m === 'kahoot'
-                    ? 'bg-indigo-600 text-white'
-                    : 'bg-amber-500 text-slate-950'
-                  : 'bg-white text-slate-600 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-300'
-              }`}
-            >
-              {m === 'kahoot' ? '⚡ Đấu từng câu' : '🏃 Đua cả đề'}
-            </button>
-          ))}
+          <LiquidSegmentedTabs
+            value={mode}
+            onChange={(m) => onChange({ mode: m })}
+            variant="compact"
+            ariaLabel="Chế độ Đấu Trường Live"
+            items={[
+              {
+                id: 'kahoot',
+                label: '⚡ Đấu từng câu',
+              },
+              {
+                id: 'race',
+                label: '🏃 Đua cả đề',
+                capsuleClassName: 'bg-gradient-to-b from-amber-500 to-orange-500',
+              },
+            ]}
+          />
         </div>
       )}
 
@@ -2422,12 +2424,12 @@ export const ArenaPage: React.FC = () => {
       {/* Confirm End Match Modal (Host Only) */}
       {confirmEndOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+          className="hnue-liquid-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
           onClick={() => setConfirmEndOpen(false)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="hnue-pop-in w-full max-w-md rounded-3xl border border-rose-200 bg-white p-6 shadow-2xl dark:border-rose-900/60 dark:bg-slate-900"
+            className="hnue-liquid-modal w-full max-w-md rounded-3xl border border-rose-200/80 p-6 dark:border-rose-900/60"
           >
             <div className="mb-3 flex items-center gap-3">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-rose-100 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400">
@@ -2473,12 +2475,12 @@ export const ArenaPage: React.FC = () => {
       {/* Invite Friends Modal */}
       {inviteOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+          className="hnue-liquid-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
           onClick={() => setInviteOpen(false)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="hnue-pop-in w-full max-w-md rounded-3xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+            className="hnue-liquid-modal w-full max-w-md rounded-3xl border p-5"
           >
             <div className="mb-3 flex items-center justify-between">
               <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">

@@ -501,7 +501,7 @@ export const Navbar: React.FC = () => {
               </button>
 
               {themeMenuOpen && (
-                <div className="hnue-pop-in absolute right-0 z-50 mt-2 w-64 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-900">
+                <div className="hnue-pop-in hnue-liquid-popover absolute right-0 z-50 mt-2 w-64 rounded-2xl border p-2">
                   {(
                     [
                       { key: 'standard' as const, heading: 'Cơ bản' },
@@ -835,7 +835,7 @@ export const Navbar: React.FC = () => {
                   role="menu"
                   className="hnue-pop-in absolute right-0 bottom-full z-50 pb-2"
                 >
-                  <div className="w-60 rounded-2xl border border-slate-200/90 bg-white/98 p-1.5 shadow-2xl backdrop-blur-xl dark:border-white/15 dark:bg-slate-900/98">
+                  <div className="hnue-liquid-popover w-60 rounded-2xl border p-1.5">
                     {moreNavItems.map((m) => {
                       const MIcon = m.icon;
                       return (

@@ -523,11 +523,11 @@ export const SemanticSearchPanel: React.FC<SemanticSearchPanelProps> = ({
             return (
               <div
                 onClick={() => setPreviewHit(null)}
-                className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+                className="hnue-liquid-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
               >
                 <div
                   onClick={(e) => e.stopPropagation()}
-                  className="hnue-modal-pop flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+                  className="hnue-liquid-modal flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border"
                 >
                   {/* Modal Header */}
                   <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4 sm:px-6 dark:border-slate-800">

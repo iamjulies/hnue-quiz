@@ -38,6 +38,7 @@ import {
 import { DEFAULT_ADMIN_EDIT_NOTE, isAdminEmail, sendAdminEditNotification } from '../lib/admin';
 import { usePinnedCourses } from '../lib/pinnedCourses';
 import { CustomSelect } from '../components/CustomSelect';
+import { LiquidSegmentedTabs } from '../components/LiquidSegmentedTabs';
 import { CollectionPurchaseModal } from '../components/CollectionPurchaseModal';
 import { QuizCollectionsSection } from '../components/QuizCollectionsSection';
 import { SearchableCombobox } from '../components/SearchableCombobox';
@@ -1239,56 +1240,37 @@ export const CoursesPage: React.FC = () => {
 
       {/* 4-Tab Switcher: Đề thi -> Tuyển tập -> Học phần -> Lý thuyết */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 pb-3 dark:border-slate-800/80">
-        <div className="hnue-glass-surface inline-flex max-w-full flex-wrap gap-1 rounded-2xl border border-white/75 bg-white/75 p-1.5 dark:border-white/12 dark:bg-slate-900/75">
-          <button
-            type="button"
-            onClick={() => setActiveContentTab('quizzes')}
-            className={`hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold sm:text-sm ${
-              activeContentTab === 'quizzes'
-                ? 'hnue-tab-active bg-indigo-600 text-white'
-                : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
-            }`}
-          >
-            <BookOpen className="h-4 w-4" />
-            Đề thi ({filteredQuizzes.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveContentTab('collections')}
-            className={`hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold sm:text-sm ${
-              activeContentTab === 'collections'
-                ? 'hnue-tab-active bg-violet-600 text-white'
-                : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
-            }`}
-          >
-            <FolderKanban className="h-4 w-4" />
-            Tuyển tập
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveContentTab('courses')}
-            className={`hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold sm:text-sm ${
-              activeContentTab === 'courses'
-                ? 'hnue-tab-active bg-amber-600 text-white'
-                : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
-            }`}
-          >
-            <Layers className="h-4 w-4" />
-            Học phần ({filteredCourseCards.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveContentTab('notes')}
-            className={`hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold sm:text-sm ${
-              activeContentTab === 'notes'
-                ? 'hnue-tab-active bg-emerald-600 text-white'
-                : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
-            }`}
-          >
-            <FileText className="h-4 w-4" />
-            Lý thuyết ({tabNotesCount})
-          </button>
-        </div>
+        <LiquidSegmentedTabs
+          value={activeContentTab}
+          onChange={setActiveContentTab}
+          scrollable
+          ariaLabel="Danh mục kho học liệu"
+          items={[
+            {
+              id: 'quizzes',
+              label: `Đề thi (${filteredQuizzes.length})`,
+              icon: <BookOpen className="h-4 w-4" />,
+            },
+            {
+              id: 'collections',
+              label: 'Tuyển tập',
+              icon: <FolderKanban className="h-4 w-4" />,
+              capsuleClassName: 'bg-gradient-to-b from-violet-500 to-violet-600',
+            },
+            {
+              id: 'courses',
+              label: `Học phần (${filteredCourseCards.length})`,
+              icon: <Layers className="h-4 w-4" />,
+              capsuleClassName: 'bg-gradient-to-b from-amber-500 to-amber-600',
+            },
+            {
+              id: 'notes',
+              label: `Lý thuyết (${tabNotesCount})`,
+              icon: <FileText className="h-4 w-4" />,
+              capsuleClassName: 'bg-gradient-to-b from-emerald-500 to-emerald-600',
+            },
+          ]}
+        />
       </div>
 
       {/* Pinned courses strip (in Học phần tab, or compact bar when browsing quizzes) */}
@@ -2200,10 +2182,10 @@ export const CoursesPage: React.FC = () => {
 
       {/* Edit Custom Course Modal */}
       {editingCourse && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
+        <div className="hnue-liquid-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
           <form
             onSubmit={handleSaveEditCourse}
-            className="w-full max-w-lg space-y-3.5 rounded-2xl border border-slate-200 bg-white p-5 shadow-xl dark:border-slate-800 dark:bg-slate-900 love:border-pink-200 love:bg-[#fffbfc]"
+            className="hnue-liquid-modal w-full max-w-lg space-y-3.5 rounded-2xl border p-5"
           >
             <div className="flex items-center justify-between border-b border-slate-100 pb-3 dark:border-slate-800">
               <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
@@ -2349,8 +2331,8 @@ export const CoursesPage: React.FC = () => {
 
       {/* Delete Custom Course Confirm Modal */}
       {deletingCourse && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-md space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xl dark:border-slate-800 dark:bg-slate-900 love:border-pink-200 love:bg-[#fffbfc]">
+        <div className="hnue-liquid-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
+          <div className="hnue-liquid-modal w-full max-w-md space-y-4 rounded-2xl border p-5">
             <div className="flex items-start gap-3">
               <div className="rounded-xl bg-rose-100 p-2 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400">
                 <AlertTriangle className="h-5 w-5" />

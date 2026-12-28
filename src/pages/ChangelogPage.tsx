@@ -31,6 +31,10 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
     entries: [
       {
         tag: 'Giao diện',
+        text: 'Mở rộng hệ thống chất liệu iOS 26 Liquid Glass 2 tầng Zero-Lag (kính thật cho Modal/Popover/Floating Tab trượt mượt cho 10 Themes, không làm mờ nặng khi cuộn danh sách dài) và thêm công tắc "Giảm hiệu ứng kính (Chế độ siêu mượt)" trong Cài đặt.',
+      },
+      {
+        tag: 'Giao diện',
         text: 'Nâng cấp thanh điều hướng Desktop với hiệu ứng tách/hợp giọt nước Liquid Glass khi rê chuột qua Navbar (Chấm OMR & Xếp hạng), cùng đồng bộ khung focus Dark mode.',
       },
       {

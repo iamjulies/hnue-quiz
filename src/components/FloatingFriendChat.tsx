@@ -1910,9 +1910,9 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
               setActiveReactionMsgId(null);
             }
           }}
-          className="fixed inset-0 z-50 flex items-end justify-center p-3 pb-24 sm:p-4 md:items-center md:bg-slate-950/60 md:backdrop-blur-sm"
+          className="hnue-liquid-backdrop fixed inset-0 z-50 flex items-end justify-center p-3 pb-24 sm:p-4 md:items-center md:bg-slate-950/60"
         >
-          <div className="flex h-[min(82vh,620px)] w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-3xl border border-slate-300 bg-white shadow-[0_24px_70px_-12px_rgba(15,23,42,0.45)] ring-1 ring-slate-900/10 md:h-[88vh] md:w-[95vw] md:max-w-6xl md:flex-row dark:border-indigo-400/30 dark:bg-slate-900 dark:ring-white/15 dark:shadow-[0_24px_80px_-12px_rgba(0,0,0,0.85)] love:border-pink-300 love:bg-[#fffbfc] love:ring-pink-400/20">
+          <div className="hnue-liquid-modal flex h-[min(82vh,620px)] w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-3xl border border-slate-300 ring-1 ring-slate-900/10 md:h-[88vh] md:w-[95vw] md:max-w-6xl md:flex-row dark:border-indigo-400/30 dark:ring-white/15 love:border-pink-300 love:bg-[#fffbfc] love:ring-pink-400/20">
             {/* LEFT COLUMN: Conversation List + IG Notes */}
             <aside
               className={`flex h-full flex-col border-slate-200 bg-slate-50/90 md:w-[330px] lg:w-[360px] md:shrink-0 md:border-r dark:border-slate-800 dark:bg-slate-950/75 love:border-pink-200/80 love:bg-pink-50/50 ${

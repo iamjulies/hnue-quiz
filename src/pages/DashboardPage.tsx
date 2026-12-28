@@ -39,6 +39,7 @@ import { isAdminEmail } from '../lib/admin';
 import { getCached, invalidateCache, loadSWR } from '../lib/cache';
 import { applyQuizHypeState, canQuizBeHyped, toggleQuizAuthorHype } from '../lib/quizHype';
 import { AppReviewsModal } from '../components/AppReviewsModal';
+import { LiquidSegmentedTabs } from '../components/LiquidSegmentedTabs';
 import {
   BOOKMARKS_CHANGED_EVENT,
   fetchBookmarkedQuizzes,
@@ -1896,68 +1897,62 @@ export const DashboardPage: React.FC = () => {
         )}
 
         {/* Navigation Tabs (4 Core Tabs) */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          <button
-            type="button"
-            onClick={() => setTab('stats')}
-            className={`hnue-spring-btn inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-4 py-2 text-xs font-bold ${
-              tab === 'stats'
-                ? 'hnue-tab-active bg-indigo-600 text-white'
-                : 'hnue-glass-surface border border-white/75 bg-white/80 text-slate-600 hover:bg-white dark:border-white/12 dark:bg-slate-900/80 dark:text-slate-300 dark:hover:bg-slate-800'
-            }`}
-          >
-            <BarChart3 className="h-3.5 w-3.5" /> Thống kê chi tiết
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('drafts')}
-            className={`hnue-spring-btn inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-4 py-2 text-xs font-bold ${
-              tab === 'drafts'
-                ? 'hnue-tab-active bg-indigo-600 text-white'
-                : 'hnue-glass-surface border border-white/75 bg-white/80 text-slate-600 hover:bg-white dark:border-white/12 dark:bg-slate-900/80 dark:text-slate-300 dark:hover:bg-slate-800'
-            }`}
-          >
-            <PlayCircle className="h-3.5 w-3.5" /> Đang làm dở ({drafts.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('saved')}
-            className={`hnue-spring-btn inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-4 py-2 text-xs font-bold ${
-              tab === 'saved'
-                ? 'hnue-tab-active bg-amber-500 text-white'
-                : 'hnue-glass-surface border border-white/75 bg-white/80 text-slate-600 hover:bg-white dark:border-white/12 dark:bg-slate-900/80 dark:text-slate-300 dark:hover:bg-slate-800'
-            }`}
-          >
-            <Bookmark className="h-3.5 w-3.5" /> Đã lưu ({bookmarkedQuizzes.length + bookmarkedQuestions.length})
-          </button>
-          {!isGuestMode && (
-            <button
-              type="button"
-              onClick={() => setTab('my-quizzes')}
-              className={`hnue-spring-btn inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-4 py-2 text-xs font-bold ${
-                tab === 'my-quizzes'
-                  ? 'hnue-tab-active bg-indigo-600 text-white'
-                  : 'hnue-glass-surface border border-white/75 bg-white/80 text-slate-600 hover:bg-white dark:border-white/12 dark:bg-slate-900/80 dark:text-slate-300 dark:hover:bg-slate-800'
-              }`}
-            >
-              <BookOpen className="h-3.5 w-3.5" /> Bộ đề tôi tạo ({myQuizzes.length})
-              {(() => {
-                const totalOpen = myQuizzes.reduce(
-                  (sum, q) => sum + (q.open_reports_count ?? 0),
-                  0,
-                );
-                return totalOpen > 0 ? (
-                  <span
-                    title={`${totalOpen} báo lỗi chưa xử lý`}
-                    className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] leading-none font-extrabold text-white"
-                  >
-                    {totalOpen}
-                  </span>
-                ) : null;
-              })()}
-            </button>
-          )}
-        </div>
+        {(() => {
+          const totalOpenReports = myQuizzes.reduce(
+            (sum, q) => sum + (q.open_reports_count ?? 0),
+            0,
+          );
+          const activeSegTab =
+            tab === 'stats' || tab === 'drafts' || tab === 'saved' || tab === 'my-quizzes'
+              ? tab
+              : 'stats';
+          const items = [
+            {
+              id: 'stats' as const,
+              label: 'Thống kê chi tiết',
+              icon: <BarChart3 className="h-3.5 w-3.5" />,
+            },
+            {
+              id: 'drafts' as const,
+              label: `Đang làm dở (${drafts.length})`,
+              icon: <PlayCircle className="h-3.5 w-3.5" />,
+            },
+            {
+              id: 'saved' as const,
+              label: `Đã lưu (${bookmarkedQuizzes.length + bookmarkedQuestions.length})`,
+              icon: <Bookmark className="h-3.5 w-3.5" />,
+              capsuleClassName: 'bg-gradient-to-b from-amber-500 to-amber-600',
+            },
+            ...(isGuestMode
+              ? []
+              : [
+                  {
+                    id: 'my-quizzes' as const,
+                    label: `Bộ đề tôi tạo (${myQuizzes.length})`,
+                    icon: <BookOpen className="h-3.5 w-3.5" />,
+                    badge:
+                      totalOpenReports > 0 ? (
+                        <span
+                          title={`${totalOpenReports} báo lỗi chưa xử lý`}
+                          className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] leading-none font-extrabold text-white"
+                        >
+                          {totalOpenReports}
+                        </span>
+                      ) : null,
+                  },
+                ]),
+          ];
+          return (
+            <LiquidSegmentedTabs
+              value={activeSegTab}
+              onChange={(nextId) => setTab(nextId)}
+              scrollable
+              ariaLabel="Chuyển mục hồ sơ cá nhân"
+              itemClassName="text-xs px-3.5 py-2"
+              items={items}
+            />
+          );
+        })()}
 
         {/* Tab Content */}
         {loading ? (
@@ -2812,11 +2807,11 @@ export const DashboardPage: React.FC = () => {
 
       {omrPreviewAttempt && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-xs print:hidden"
+          className="hnue-liquid-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4 print:hidden"
           onClick={() => setOmrPreviewAttempt(null)}
         >
           <div
-            className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+            className="hnue-liquid-modal flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">

@@ -457,14 +457,14 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-2 backdrop-blur-xl sm:p-4 print:hidden"
+      className="hnue-liquid-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-2 sm:p-4 print:hidden"
       onClick={onClose}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-label={`Xem lại bài: ${effectiveTitle}`}
-        className="hnue-modal-pop flex max-h-[94vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-slate-200/90 bg-slate-50/95 shadow-2xl dark:border-white/12 dark:bg-slate-950/95"
+        className="hnue-liquid-modal flex max-h-[94vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}

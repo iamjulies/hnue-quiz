@@ -578,7 +578,7 @@ export const QuizCard: React.FC<QuizCardProps> = ({
                   left: menuPos.left,
                   transform: menuPos.openUp ? 'translateY(-100%)' : undefined,
                 }}
-                className="hnue-pop-in fixed z-50 w-48 rounded-2xl border border-slate-200/90 bg-white/95 p-1.5 shadow-xl backdrop-blur-xl dark:border-white/15 dark:bg-slate-900/95"
+                className="hnue-pop-in hnue-liquid-popover fixed z-50 w-48 rounded-2xl border p-1.5"
               >
                 <Link
                   to={`/quiz/${quiz.id}?print=1`}

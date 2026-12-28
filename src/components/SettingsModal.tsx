@@ -90,7 +90,7 @@ interface AvatarCropSession {
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) => {
   const { user, profile, refreshProfile, signOut } = useAuth();
-  const { theme, setTheme } = useTheme();
+  const { theme, setTheme, reduceGlass, setReduceGlass } = useTheme();
   const [apiKey, setApiKey] = useState('');
   const [checkingKey, setCheckingKey] = useState(false);
   const [keyVerifyError, setKeyVerifyError] = useState<string | null>(null);
@@ -407,9 +407,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
   const previewName = fullName.trim() || user?.email?.split('@')[0] || 'Thành viên';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 backdrop-blur-xl sm:p-4">
+    <div className="hnue-liquid-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 sm:p-4">
       <div
-        className={`hnue-modal-pop flex max-h-[92vh] w-full flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-2xl dark:border-white/12 dark:bg-slate-900/95 ${
+        className={`hnue-liquid-modal flex max-h-[92vh] w-full flex-col overflow-hidden rounded-2xl border shadow-2xl ${
           user ? 'max-w-5xl' : 'max-w-2xl'
         }`}
       >
@@ -827,6 +827,33 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
                 </Link>
               </div>
             )}
+
+            <div className="flex items-center justify-between gap-3 border-t border-slate-200/70 pt-3 dark:border-slate-800">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-200">
+                  <Sparkles className="h-3.5 w-3.5 text-indigo-500" />
+                  <span>Giảm hiệu ứng kính (Chế độ siêu mượt)</span>
+                </div>
+                <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                  Tắt làm mờ nền (backdrop blur) &amp; ánh lướt cho máy cấu hình yếu hoặc tiết kiệm pin.
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={reduceGlass}
+                onClick={() => setReduceGlass(!reduceGlass)}
+                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                  reduceGlass ? 'bg-indigo-600' : 'bg-slate-300 dark:bg-slate-700'
+                }`}
+              >
+                <span
+                  className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${
+                    reduceGlass ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </div>
           </div>
 
           <div className="space-y-2.5 rounded-xl border border-slate-200/80 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-950/40">

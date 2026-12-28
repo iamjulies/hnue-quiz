@@ -122,11 +122,23 @@ interface ThemeContextValue {
   theme: Theme;
   toggleTheme: () => void;
   setTheme: (theme: Theme) => boolean;
+  reduceGlass: boolean;
+  setReduceGlass: (enabled: boolean) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
 
 const STORAGE_KEY = 'hnue-theme';
+const REDUCE_GLASS_STORAGE_KEY = 'hnue-reduce-glass';
+
+export function readReduceGlassSetting(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return localStorage.getItem(REDUCE_GLASS_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const { user, loading: authLoading } = useAuth();
@@ -231,8 +243,26 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       return order[(idx + 1) % order.length];
     });
 
+  const [reduceGlass, setReduceGlassState] = useState<boolean>(() => readReduceGlassSetting());
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.documentElement.classList.toggle('hnue-reduce-glass', reduceGlass);
+    try {
+      localStorage.setItem(REDUCE_GLASS_STORAGE_KEY, reduceGlass ? '1' : '0');
+    } catch {
+      // ignore storage errors
+    }
+  }, [reduceGlass]);
+
+  const setReduceGlass = (enabled: boolean) => {
+    setReduceGlassState(Boolean(enabled));
+  };
+
   return (
-    <ThemeContext.Provider value={{ theme, toggleTheme, setTheme }}>
+    <ThemeContext.Provider
+      value={{ theme, toggleTheme, setTheme, reduceGlass, setReduceGlass }}
+    >
       {children}
     </ThemeContext.Provider>
   );

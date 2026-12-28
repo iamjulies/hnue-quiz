@@ -3217,14 +3217,14 @@ export const QuizPage: React.FC = () => {
 
       {leaveBlocker.state === 'blocked' && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+          className="hnue-liquid-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
           onClick={() => leaveBlocker.reset()}
         >
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="leave-quiz-title"
-            className="hnue-pop-in w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+            className="hnue-liquid-modal w-full max-w-md rounded-3xl border p-6"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-4 flex items-start justify-between gap-3">
@@ -3294,14 +3294,14 @@ export const QuizPage: React.FC = () => {
 
       {showSubmitConfirm && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+          className="hnue-liquid-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
           onClick={() => setShowSubmitConfirm(false)}
         >
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="submit-confirm-title"
-            className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+            className="hnue-liquid-modal w-full max-w-md rounded-3xl border p-6"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-4 flex items-start justify-between gap-3">
