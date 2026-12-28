@@ -63,6 +63,19 @@
     color: inherit;
   }
 
+  .dark input:-webkit-autofill,
+  .dark input:-webkit-autofill:hover,
+  .dark input:-webkit-autofill:focus,
+  .dark textarea:-webkit-autofill,
+  .dark textarea:-webkit-autofill:focus,
+  .dark select:-webkit-autofill,
+  .dark select:-webkit-autofill:focus {
+    -webkit-text-fill-color: #f1f5f9;
+    -webkit-box-shadow: 0 0 0 1000px #020617 inset;
+    caret-color: #f1f5f9;
+    transition: background-color 9999s ease-out 0s;
+  }
+
   .dark select option,
   .dark select optgroup {
     background-color: #020617;

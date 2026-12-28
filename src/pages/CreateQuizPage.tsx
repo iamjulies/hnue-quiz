@@ -2861,7 +2861,7 @@ export const CreateQuizPage: React.FC = () => {
                                 }))
                               }
                               placeholder="Lời nhắn gửi người báo lỗi (VD: Đã sửa sang C / Giải thích thêm...)"
-                              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-800 placeholder:text-slate-400 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-800 placeholder:text-slate-400 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
                             />
                           </div>
                         )}
@@ -3221,7 +3221,7 @@ export const CreateQuizPage: React.FC = () => {
                 { value: 'unlisted', label: 'Chỉ ai có link / mã đề' },
                 { value: 'private', label: 'Riêng tư (Chỉ mình tôi)' },
               ]}
-              triggerClassName="rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 love:border-pink-200 love:bg-white love:text-rose-950"
+              triggerClassName="rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950 love:border-pink-200 love:bg-white love:text-rose-950"
             />
           </div>
 

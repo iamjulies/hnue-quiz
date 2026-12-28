@@ -11638,6 +11638,94 @@ function evaluateArenaQuestionResponse(question, response) {
   };
 }
 
+function shuffleArenaQuestionOptions(q) {
+  const qType = String(q?.question_type || 'mcq');
+  const opts = Array.isArray(q?.options) ? [...q.options] : [];
+  if ((qType !== 'mcq' && qType !== 'multi_select') || opts.length <= 1) {
+    return q;
+  }
+
+  const n = opts.length;
+  const order = Array.from({ length: n }, (_, i) => i);
+  const rand = new Uint32Array(n);
+  crypto.getRandomValues(rand);
+  for (let i = n - 1; i > 0; i -= 1) {
+    const j = rand[i] % (i + 1);
+    const tmp = order[i];
+    order[i] = order[j];
+    order[j] = tmp;
+  }
+
+  const oldToNew = new Map();
+  const shuffledOptions = order.map((oldIdx, newIdx) => {
+    oldToNew.set(oldIdx, newIdx);
+    return opts[oldIdx];
+  });
+
+  const nextQuestion = {
+    ...q,
+    options: shuffledOptions,
+  };
+
+  if (qType === 'mcq') {
+    const oldCorrect = Number(q.correct_index ?? 0);
+    nextQuestion.correct_index = oldToNew.get(oldCorrect) ?? 0;
+  } else if (qType === 'multi_select') {
+    const oldIndices = Array.isArray(q.correct_indices) ? q.correct_indices : [];
+    nextQuestion.correct_indices = Array.from(
+      new Set(
+        oldIndices
+          .map((oldIdx) => oldToNew.get(Number(oldIdx)))
+          .filter((val) => Number.isInteger(val)),
+      ),
+    ).sort((a, b) => a - b);
+  }
+
+  return nextQuestion;
+}
+
+function computeArenaRaceScore(allMyAns, questionCount, timing = null) {
+  const n = Math.max(1, Number(questionCount) || 1);
+  const perQ = 10000 / n;
+  let scoreSum = 0;
+  let correctCount = 0;
+  let answeredCount = 0;
+
+  for (const a of Object.values(allMyAns || {})) {
+    if (!a || typeof a !== 'object') continue;
+    const answered = a.isAnswered !== undefined ? Boolean(a.isAnswered) : true;
+    if (!answered) continue;
+    answeredCount += 1;
+    const ratio = Number(a.earnedRatio || 0);
+    if (ratio > 0) {
+      scoreSum += perQ * ratio;
+    } else {
+      scoreSum -= perQ * 0.25;
+    }
+    if (a.isFullyCorrect) correctCount += 1;
+  }
+
+  const baseScore = Math.round(scoreSum);
+  let speedBonus = 0;
+  if (timing && baseScore > 0 && timing.finishedAtMs) {
+    const totalDur = Math.max(1000, timing.raceEndsAtMs - timing.raceStartedAtMs);
+    const remainingRatio = Math.max(
+      0,
+      Math.min(1, (timing.raceEndsAtMs - timing.finishedAtMs) / totalDur),
+    );
+    speedBonus = Math.round(
+      remainingRatio * 1000 * Math.min(1, Math.max(0, scoreSum / 10000)),
+    );
+  }
+
+  return {
+    answeredCount,
+    correctCount,
+    baseScore,
+    score: baseScore + speedBonus,
+  };
+}
+
 function stripArenaQuestion(q, includeSecrets = false) {
   if (!q) return null;
   const matchItems = Array.isArray(q.match_items) ? q.match_items : [];
@@ -11873,6 +11961,9 @@ export class QuizRoomDO extends DurableObject {
     if (meta.status === 'question' && meta.questionEndsAtMs > 0) {
       candidates.push(meta.questionEndsAtMs);
     }
+    if (meta.status === 'reveal' && meta.revealEndsAtMs > 0) {
+      candidates.push(meta.revealEndsAtMs);
+    }
     if (meta.status === 'racing' && meta.raceEndsAtMs > 0) {
       candidates.push(meta.raceEndsAtMs);
     }
@@ -11960,6 +12051,7 @@ export class QuizRoomDO extends DurableObject {
       currentIndex: meta.currentIndex,
       questionStartedAtMs: meta.questionStartedAtMs || 0,
       questionEndsAtMs: meta.questionEndsAtMs || 0,
+      revealEndsAtMs: meta.revealEndsAtMs || 0,
       raceStartedAtMs: meta.raceStartedAtMs || 0,
       raceEndsAtMs: meta.raceEndsAtMs || 0,
       createdAtMs: meta.createdAtMs,
@@ -11967,6 +12059,7 @@ export class QuizRoomDO extends DurableObject {
       players,
       currentQuestion,
       lockedPlayerIds,
+      readyPlayerIds: Array.isArray(meta.readyNextPids) ? meta.readyNextPids : [],
       roundDistribution,
       raceQuestions,
       reviewQuestions,
@@ -12006,18 +12099,66 @@ export class QuizRoomDO extends DurableObject {
 
   async revealKahootRound(meta) {
     if (!meta || meta.mode !== 'kahoot' || meta.status !== 'question') return meta;
+    const now = Date.now();
     meta.status = 'reveal';
-    meta.questionEndsAtMs = Date.now();
+    meta.questionEndsAtMs = now;
+    meta.revealEndsAtMs = now + 12_000;
+    meta.readyNextPids = [];
+
+    const roundAns = this.getAnswersForQuestion(meta.currentIndex);
+    for (const p of this.getAllPlayers()) {
+      if (!roundAns[p.id]) {
+        p.lastDeltaPoints = 0;
+        p.lastCorrect = null;
+        p.streak = 0;
+        this.savePlayer(p);
+      }
+    }
+
     this.saveMeta(meta);
     await this.scheduleNextAlarm(meta);
     this.broadcastState(meta);
     return meta;
   }
 
+  async advanceKahootNextOrFinish(meta) {
+    if (!meta || meta.mode !== 'kahoot' || meta.status !== 'reveal') return meta;
+    const nextIdx = (meta.currentIndex || 0) + 1;
+    if (nextIdx >= meta.questionCount) {
+      return await this.finishArena(meta);
+    }
+    const now = Date.now();
+    meta.status = 'question';
+    meta.currentIndex = nextIdx;
+    meta.questionStartedAtMs = now;
+    meta.questionEndsAtMs = now + meta.timePerQuestionSec * 1000;
+    meta.revealEndsAtMs = 0;
+    meta.readyNextPids = [];
+    this.saveMeta(meta);
+    await this.scheduleNextAlarm(meta);
+    this.broadcastState(meta);
+    return meta;
+  }
+
+  async checkReadyConsensus(meta, excludeWs = null) {
+    if (!meta || meta.mode !== 'kahoot' || meta.status !== 'reveal') return false;
+    const connectedPids = this.getConnectedPidSet(excludeWs);
+    if (connectedPids.size === 0) return false;
+    const readySet = new Set(Array.isArray(meta.readyNextPids) ? meta.readyNextPids : []);
+    const allReady = Array.from(connectedPids).every((pid) => readySet.has(pid));
+    if (allReady) {
+      await this.advanceKahootNextOrFinish(meta);
+      return true;
+    }
+    return false;
+  }
+
   async finishArena(meta) {
     if (!meta || meta.status === 'finished') return meta;
     const now = Date.now();
     meta.status = 'finished';
+    meta.revealEndsAtMs = 0;
+    meta.readyNextPids = [];
     meta.cleanupAtMs = now + 2 * 60 * 60 * 1000;
     this.saveMeta(meta);
     await this.scheduleNextAlarm(meta);
@@ -12051,6 +12192,16 @@ export class QuizRoomDO extends DurableObject {
 
     if (meta.mode === 'kahoot' && meta.status === 'question' && meta.questionEndsAtMs <= now) {
       await this.revealKahootRound(meta);
+      return;
+    }
+
+    if (
+      meta.mode === 'kahoot' &&
+      meta.status === 'reveal' &&
+      meta.revealEndsAtMs > 0 &&
+      meta.revealEndsAtMs <= now
+    ) {
+      await this.advanceKahootNextOrFinish(meta);
       return;
     }
 
@@ -12089,7 +12240,7 @@ export class QuizRoomDO extends DurableObject {
       this.ctx.storage.sql.exec('DELETE FROM arena_answers');
 
       for (let i = 0; i < questions.length; i += 1) {
-        const q = { ...questions[i], index: i };
+        const q = shuffleArenaQuestionOptions({ ...questions[i], index: i });
         this.ctx.storage.sql.exec(
           'INSERT INTO arena_questions (idx, payload) VALUES (?, ?)',
           i,
@@ -12121,6 +12272,8 @@ export class QuizRoomDO extends DurableObject {
         currentIndex: 0,
         questionStartedAtMs: 0,
         questionEndsAtMs: 0,
+        revealEndsAtMs: 0,
+        readyNextPids: [],
         raceStartedAtMs: 0,
         raceEndsAtMs: 0,
         createdAtMs: now,
@@ -12307,6 +12460,8 @@ export class QuizRoomDO extends DurableObject {
         meta.currentIndex = 0;
         meta.questionStartedAtMs = now;
         meta.questionEndsAtMs = now + meta.timePerQuestionSec * 1000;
+        meta.revealEndsAtMs = 0;
+        meta.readyNextPids = [];
         this.saveMeta(meta);
         await this.scheduleNextAlarm(meta);
         this.broadcastState(meta);
@@ -12314,6 +12469,8 @@ export class QuizRoomDO extends DurableObject {
         meta.status = 'racing';
         meta.raceStartedAtMs = now;
         meta.raceEndsAtMs = now + meta.raceMinutes * 60_000;
+        meta.revealEndsAtMs = 0;
+        meta.readyNextPids = [];
         this.saveMeta(meta);
         await this.scheduleNextAlarm(meta);
         this.broadcastState(meta, { includeRaceQuestions: true });
@@ -12321,27 +12478,21 @@ export class QuizRoomDO extends DurableObject {
       return;
     }
 
-    if (data.type === 'reveal') {
-      if (!isHost || meta.mode !== 'kahoot' || meta.status !== 'question') return;
-      await this.revealKahootRound(meta);
-      return;
-    }
-
-    if (data.type === 'next') {
-      if (!isHost || meta.mode !== 'kahoot') return;
-      if (meta.status !== 'reveal' && meta.status !== 'question') return;
-      const nextIdx = meta.currentIndex + 1;
-      if (nextIdx >= meta.questionCount) {
-        await this.finishArena(meta);
-        return;
+    if (data.type === 'ready_next') {
+      if (meta.mode !== 'kahoot' || meta.status !== 'reveal') return;
+      const readySet = new Set(Array.isArray(meta.readyNextPids) ? meta.readyNextPids : []);
+      if (!readySet.has(pid)) {
+        readySet.add(pid);
+        meta.readyNextPids = Array.from(readySet);
+        this.saveMeta(meta);
       }
-      meta.status = 'question';
-      meta.currentIndex = nextIdx;
-      meta.questionStartedAtMs = now;
-      meta.questionEndsAtMs = now + meta.timePerQuestionSec * 1000;
-      this.saveMeta(meta);
-      await this.scheduleNextAlarm(meta);
-      this.broadcastState(meta);
+      const advanced = await this.checkReadyConsensus(meta);
+      if (!advanced) {
+        this.broadcastEvent({
+          type: 'arena_ready_ack',
+          readyPlayerIds: meta.readyNextPids,
+        });
+      }
       return;
     }
 
@@ -12363,24 +12514,28 @@ export class QuizRoomDO extends DurableObject {
       if (!q || !player) return;
 
       const evalRes = evaluateArenaQuestionResponse(q, data.response);
+      if (!evalRes.isAnswered) return;
+
       const durationMs = Math.max(1000, meta.questionEndsAtMs - meta.questionStartedAtMs);
       const remainingMs = Math.max(0, meta.questionEndsAtMs - now);
       const remainingRatio = Math.min(1, Math.max(0, remainingMs / durationMs));
       const earnedPoints =
         evalRes.earnedRatio > 0
           ? Math.round((500 + 500 * remainingRatio) * evalRes.earnedRatio)
-          : 0;
+          : -250;
 
       player.score = (player.score || 0) + earnedPoints;
       player.answeredCount = (player.answeredCount || 0) + 1;
       if (evalRes.isFullyCorrect) {
         player.correctCount = (player.correctCount || 0) + 1;
         player.streak = (player.streak || 0) + 1;
+      } else if (earnedPoints > 0) {
+        player.streak = 0;
       } else {
         player.streak = 0;
       }
       player.lastDeltaPoints = earnedPoints;
-      player.lastCorrect = evalRes.isFullyCorrect;
+      player.lastCorrect = earnedPoints > 0;
       this.savePlayer(player);
 
       this.saveAnswer(qIdx, pid, {
@@ -12388,6 +12543,7 @@ export class QuizRoomDO extends DurableObject {
         earnedPoints,
         isFullyCorrect: evalRes.isFullyCorrect,
         earnedRatio: evalRes.earnedRatio,
+        isAnswered: true,
         answeredAtMs: now,
       });
 
@@ -12419,28 +12575,28 @@ export class QuizRoomDO extends DurableObject {
       if (!player || !q || player.finishedAtMs) return;
 
       const evalRes = evaluateArenaQuestionResponse(q, data.response);
-      this.saveAnswer(qIdx, pid, {
-        response: data.response || {},
-        earnedRatio: evalRes.earnedRatio,
-        isFullyCorrect: evalRes.isFullyCorrect,
-        answeredAtMs: now,
-      });
+      if (evalRes.isAnswered) {
+        this.saveAnswer(qIdx, pid, {
+          response: data.response || {},
+          earnedRatio: evalRes.earnedRatio,
+          isFullyCorrect: evalRes.isFullyCorrect,
+          isAnswered: true,
+          answeredAtMs: now,
+        });
+      } else {
+        this.ensureTables();
+        this.ctx.storage.sql.exec(
+          'DELETE FROM arena_answers WHERE q_idx = ? AND pid = ?',
+          qIdx,
+          pid,
+        );
+      }
 
       const allMyAns = this.getPlayerAnswers(pid);
-      let ratioSum = 0;
-      let correctCount = 0;
-      let answeredCount = 0;
-      for (const a of Object.values(allMyAns)) {
-        if (a && typeof a === 'object') {
-          answeredCount += 1;
-          ratioSum += Number(a.earnedRatio || 0);
-          if (a.isFullyCorrect) correctCount += 1;
-        }
-      }
-      player.answeredCount = answeredCount;
-      player.correctCount = correctCount;
-      player.score =
-        meta.questionCount > 0 ? Math.round((ratioSum / meta.questionCount) * 10000) : 0;
+      const raceScore = computeArenaRaceScore(allMyAns, meta.questionCount);
+      player.answeredCount = raceScore.answeredCount;
+      player.correctCount = raceScore.correctCount;
+      player.score = raceScore.score;
       this.savePlayer(player);
 
       this.broadcastPlayers(meta);
@@ -12464,30 +12620,30 @@ export class QuizRoomDO extends DurableObject {
               response: resp,
               earnedRatio: evalRes.earnedRatio,
               isFullyCorrect: evalRes.isFullyCorrect,
+              isAnswered: true,
               answeredAtMs: now,
             });
+          } else {
+            this.ensureTables();
+            this.ctx.storage.sql.exec(
+              'DELETE FROM arena_answers WHERE q_idx = ? AND pid = ?',
+              qIdx,
+              pid,
+            );
           }
         }
       }
 
       const allMyAns = this.getPlayerAnswers(pid);
-      let ratioSum = 0;
-      let correctCount = 0;
-      let answeredCount = 0;
-      for (const a of Object.values(allMyAns)) {
-        answeredCount += 1;
-        ratioSum += Number(a.earnedRatio || 0);
-        if (a.isFullyCorrect) correctCount += 1;
-      }
-      const totalDurationMs = Math.max(1000, meta.raceEndsAtMs - meta.raceStartedAtMs);
-      const remainingRatio = Math.max(0, Math.min(1, (meta.raceEndsAtMs - now) / totalDurationMs));
-      const baseScore =
-        meta.questionCount > 0 ? Math.round((ratioSum / meta.questionCount) * 10000) : 0;
-      const speedBonus = baseScore > 0 ? Math.round(remainingRatio * 1000 * (ratioSum / Math.max(1, meta.questionCount))) : 0;
+      const raceScore = computeArenaRaceScore(allMyAns, meta.questionCount, {
+        raceStartedAtMs: meta.raceStartedAtMs,
+        raceEndsAtMs: meta.raceEndsAtMs,
+        finishedAtMs: now,
+      });
 
-      player.answeredCount = answeredCount;
-      player.correctCount = correctCount;
-      player.score = baseScore + speedBonus;
+      player.answeredCount = raceScore.answeredCount;
+      player.correctCount = raceScore.correctCount;
+      player.score = raceScore.score;
       player.finishedAtMs = now;
       this.savePlayer(player);
 
@@ -12519,16 +12675,47 @@ export class QuizRoomDO extends DurableObject {
     }
   }
 
+  async handleDisconnectCheck(ws) {
+    const meta = this.getMeta();
+    if (!meta) return;
+    const connectedPids = this.getConnectedPidSet(ws);
+
+    if (meta.mode === 'kahoot' && meta.status === 'question' && connectedPids.size > 0) {
+      const roundAns = this.getAnswersForQuestion(meta.currentIndex);
+      const allAnswered = Array.from(connectedPids).every((cpid) => Boolean(roundAns[cpid]));
+      if (allAnswered) {
+        await this.revealKahootRound(meta);
+        return;
+      }
+    }
+
+    if (meta.mode === 'kahoot' && meta.status === 'reveal') {
+      const advanced = await this.checkReadyConsensus(meta, ws);
+      if (advanced) return;
+    }
+
+    if (meta.mode === 'race' && meta.status === 'racing' && connectedPids.size > 0) {
+      const allPlayers = this.getAllPlayers();
+      const playerById = new Map(allPlayers.map((p) => [p.id, p]));
+      const allFinished = Array.from(connectedPids).every((cpid) =>
+        Boolean(playerById.get(cpid)?.finishedAtMs),
+      );
+      if (allFinished) {
+        await this.finishArena(meta);
+        return;
+      }
+    }
+
+    this.broadcastPlayers(meta, ws);
+  }
+
   async webSocketClose(ws, code, reason) {
     try {
       ws.close(code, reason);
     } catch {
       // ignore
     }
-    const meta = this.getMeta();
-    if (meta) {
-      this.broadcastPlayers(meta, ws);
-    }
+    await this.handleDisconnectCheck(ws);
   }
 
   async webSocketError(ws) {
@@ -12537,9 +12724,6 @@ export class QuizRoomDO extends DurableObject {
     } catch {
       // ignore
     }
-    const meta = this.getMeta();
-    if (meta) {
-      this.broadcastPlayers(meta, ws);
-    }
+    await this.handleDisconnectCheck(ws);
   }
 }

@@ -11,12 +11,13 @@ import {
   Flame,
   Loader2,
   Lock,
+  LogOut,
   Medal,
   Play,
+  Power,
   Search,
   Send,
   Settings,
-  SkipForward,
   Sparkles,
   Swords,
   Timer,
@@ -113,6 +114,25 @@ export interface ArenaQuestionInputState {
   tfSelected?: Array<boolean | null>;
   shortAnswerText?: string;
   matchAnswers?: Record<string, string>;
+}
+
+function isArenaInputAnswered(resp?: ArenaQuestionInputState | null): boolean {
+  if (!resp) return false;
+  if (typeof resp.selectedIndex === 'number' && resp.selectedIndex >= 0) return true;
+  if (Array.isArray(resp.selectedIndices) && resp.selectedIndices.length > 0) return true;
+  if (Array.isArray(resp.tfSelected) && resp.tfSelected.some((v) => v === true || v === false)) {
+    return true;
+  }
+  if (typeof resp.shortAnswerText === 'string' && resp.shortAnswerText.trim().length > 0) {
+    return true;
+  }
+  if (
+    resp.matchAnswers &&
+    Object.values(resp.matchAnswers).some((v) => typeof v === 'string' && v.trim().length > 0)
+  ) {
+    return true;
+  }
+  return false;
 }
 
 const ArenaQuestionInteractive: React.FC<{
@@ -774,6 +794,7 @@ export const ArenaPage: React.FC = () => {
   const [raceCursor, setRaceCursor] = useState(0);
   const [showReviewInFinished, setShowReviewInFinished] = useState(false);
   const [lobbySettingsOpen, setLobbySettingsOpen] = useState(false);
+  const [confirmEndOpen, setConfirmEndOpen] = useState(false);
   const [copiedType, setCopiedType] = useState<'code' | 'link' | null>(null);
 
   // Invite friends via Chat modal inside Lobby
@@ -991,6 +1012,14 @@ export const ArenaPage: React.FC = () => {
           return;
         }
 
+        if (msg.type === 'arena_ready_ack') {
+          const readyIds = Array.isArray(msg.readyPlayerIds)
+            ? (msg.readyPlayerIds as string[])
+            : [];
+          setRoomState((prev) => (prev ? { ...prev, readyPlayerIds: readyIds } : prev));
+          return;
+        }
+
         if (msg.type === 'arena_personal_submitted') {
           const finAt = Number(msg.finishedAtMs || Date.now());
           const sc = Number(msg.score || 0);
@@ -1047,10 +1076,16 @@ export const ArenaPage: React.FC = () => {
     };
   }, [roomCodeParam, roomNotFound, user?.id, profile?.full_name, joinedNickname, myPid]);
 
-  // Smooth countdown ticker during active question / racing
+  // Smooth countdown ticker during active question / reveal / racing
   useEffect(() => {
     if (!roomState) return;
-    if (roomState.status !== 'question' && roomState.status !== 'racing') return;
+    if (
+      roomState.status !== 'question' &&
+      roomState.status !== 'reveal' &&
+      roomState.status !== 'racing'
+    ) {
+      return;
+    }
     const timer = window.setInterval(() => {
       setNowTick(Date.now());
     }, 150);
@@ -1224,7 +1259,7 @@ export const ArenaPage: React.FC = () => {
                   setJoinCodeInput(e.target.value.replace(/[^A-Za-z0-9]/g, '').toUpperCase());
                 }}
                 placeholder="VD: K9M4P2"
-                className="w-full rounded-2xl border-2 border-slate-200 bg-slate-50 px-4 py-3.5 text-center font-mono text-2xl font-black tracking-[0.28em] text-slate-900 uppercase outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-white dark:focus:border-indigo-400"
+                className="w-full rounded-2xl border-2 border-slate-200 bg-slate-50 px-4 py-3.5 text-center font-mono text-2xl font-black tracking-[0.28em] text-slate-900 uppercase outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-white dark:focus:border-indigo-400 dark:focus:bg-slate-950"
               />
               {joinError && (
                 <p className="text-xs font-bold text-rose-600 dark:text-rose-400">{joinError}</p>
@@ -1532,13 +1567,6 @@ export const ArenaPage: React.FC = () => {
       {/* Top Room Header Bar */}
       <div className="hnue-glass-surface flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white/90 px-4 py-3 shadow-2xs dark:border-white/10 dark:bg-slate-900/85">
         <div className="flex min-w-0 items-center gap-3">
-          <Link
-            to="/arena"
-            title="Rời phòng về Sảnh"
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
-          >
-            <ArrowLeft className="h-4 w-4" />
-          </Link>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="rounded-lg bg-indigo-600 px-2 py-0.5 font-mono text-xs font-black text-white">
@@ -1608,6 +1636,24 @@ export const ArenaPage: React.FC = () => {
               className="hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300"
             >
               <Send className="h-3.5 w-3.5" /> Mời bạn qua Chat
+            </button>
+          )}
+
+          <Link
+            to="/arena"
+            title="Chỉ rời phòng của bạn, phòng vẫn chạy cho những người khác"
+            className="hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+          >
+            <LogOut className="h-3.5 w-3.5" /> Rời phòng
+          </Link>
+
+          {isHost && roomState.status !== 'finished' && (
+            <button
+              type="button"
+              onClick={() => setConfirmEndOpen(true)}
+              className="hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100 dark:border-rose-800/80 dark:bg-rose-950/50 dark:text-rose-300 dark:hover:bg-rose-900/50"
+            >
+              <Power className="h-3.5 w-3.5" /> Kết thúc ngay
             </button>
           )}
         </div>
@@ -1862,20 +1908,26 @@ export const ArenaPage: React.FC = () => {
                         {mePlayer && (
                           <div
                             className={`flex items-center justify-between rounded-2xl border px-4 py-3 text-sm font-extrabold ${
-                              mePlayer.lastCorrect
+                              mePlayer.lastDeltaPoints > 0
                                 ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200'
-                                : 'border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-200'
+                                : mePlayer.lastDeltaPoints < 0
+                                  ? 'border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-200'
+                                  : 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200'
                             }`}
                           >
                             <span>
-                              {mePlayer.lastCorrect
+                              {mePlayer.lastDeltaPoints > 0
                                 ? '🎉 Chính xác! Tuyệt vời!'
-                                : '💡 Rất tiếc, xem lại lời giải bên dưới nhé!'}
+                                : mePlayer.lastDeltaPoints < 0
+                                  ? '💡 Sai rồi — bị trừ điểm! Xem giải thích nhé'
+                                  : '⏱️ Bạn chưa chọn đáp án'}
                             </span>
                             <span>
                               {mePlayer.lastDeltaPoints > 0
                                 ? `+${mePlayer.lastDeltaPoints.toLocaleString('vi-VN')} điểm`
-                                : '+0 điểm'}
+                                : mePlayer.lastDeltaPoints < 0
+                                  ? `${mePlayer.lastDeltaPoints.toLocaleString('vi-VN')} điểm`
+                                  : '+0 điểm'}
                             </span>
                           </div>
                         )}
@@ -1916,36 +1968,77 @@ export const ArenaPage: React.FC = () => {
                             ))}
                           </div>
                         </div>
-                      </div>
-                    )}
 
-                    {isHost && (
-                      <div className="mt-4 flex flex-wrap justify-end gap-2">
-                        {roomState.status === 'question' ? (
-                          <button
-                            type="button"
-                            onClick={() => sendWs({ type: 'reveal' })}
-                            className="hnue-spring-btn rounded-xl border border-amber-300 bg-amber-50 px-4 py-2 text-xs font-bold text-amber-800 hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-200"
-                          >
-                            Chốt câu &amp; Mở đáp án
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => sendWs({ type: 'next' })}
-                            className="hnue-spring-btn hnue-cta-gloss inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-extrabold text-white shadow-md hover:bg-indigo-700"
-                          >
-                            {qIdx + 1 >= roomState.questionCount ? (
-                              <>
-                                <Trophy className="h-4 w-4" /> Xem Podium Tổng Kết
-                              </>
-                            ) : (
-                              <>
-                                Câu tiếp theo <SkipForward className="h-4 w-4" />
-                              </>
-                            )}
-                          </button>
-                        )}
+                        {/* Fair Consensus Next Question Bar (for ALL online players) */}
+                        {(() => {
+                          const onlinePlayers = roomState.players.filter((p) => p.connected);
+                          const onlineCount = Math.max(1, onlinePlayers.length || roomState.players.length);
+                          const onlinePidSet = new Set(
+                            (onlinePlayers.length > 0 ? onlinePlayers : roomState.players).map((p) => p.id),
+                          );
+                          const readyIds = Array.isArray(roomState.readyPlayerIds)
+                            ? roomState.readyPlayerIds
+                            : [];
+                          const readyOnlineCount = readyIds.filter((id) => onlinePidSet.has(id)).length;
+                          const isReadyMe = readyIds.includes(myPid);
+                          const revealLeftMs = Math.max(0, (roomState.revealEndsAtMs || 0) - syncedNow);
+                          const revealPct = Math.min(
+                            100,
+                            Math.max(0, Math.round((revealLeftMs / 12_000) * 100)),
+                          );
+
+                          return (
+                            <div className="rounded-2xl border border-indigo-200/80 bg-indigo-50/70 p-3.5 dark:border-indigo-900/60 dark:bg-indigo-950/35">
+                              <div className="flex flex-wrap items-center justify-between gap-3">
+                                <div className="space-y-0.5 text-xs">
+                                  <div className="font-extrabold text-indigo-950 dark:text-indigo-100">
+                                    {qIdx + 1 >= roomState.questionCount
+                                      ? `Tự động mở Podium sau ${Math.ceil(revealLeftMs / 1000)}s`
+                                      : `Tự động sang câu tiếp sau ${Math.ceil(revealLeftMs / 1000)}s`}
+                                  </div>
+                                  <div className="text-[11px] font-semibold text-indigo-700/90 dark:text-indigo-300">
+                                    Đã sẵn sàng: <strong>{readyOnlineCount}/{onlineCount}</strong>{' '}
+                                    người đang online (đủ 100% sẽ chuyển ngay)
+                                  </div>
+                                </div>
+
+                                <button
+                                  type="button"
+                                  disabled={isReadyMe}
+                                  onClick={() => sendWs({ type: 'ready_next' })}
+                                  className={`hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-extrabold transition ${
+                                    isReadyMe
+                                      ? 'border border-emerald-300 bg-emerald-100 text-emerald-800 dark:border-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-200'
+                                      : 'hnue-cta-gloss bg-indigo-600 text-white shadow-sm hover:bg-indigo-700'
+                                  }`}
+                                >
+                                  {isReadyMe ? (
+                                    <>
+                                      <CheckCircle2 className="h-4 w-4" />
+                                      Đã sẵn sàng ({readyOnlineCount}/{onlineCount})
+                                    </>
+                                  ) : qIdx + 1 >= roomState.questionCount ? (
+                                    <>
+                                      <Trophy className="h-4 w-4" />
+                                      Sẵn sàng xem Podium ({readyOnlineCount}/{onlineCount})
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Zap className="h-4 w-4" />
+                                      Sẵn sàng câu tiếp ({readyOnlineCount}/{onlineCount})
+                                    </>
+                                  )}
+                                </button>
+                              </div>
+                              <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-indigo-200/70 dark:bg-indigo-900/50">
+                                <div
+                                  className="h-full rounded-full bg-indigo-600 transition-all duration-150 dark:bg-indigo-400"
+                                  style={{ width: `${revealPct}%` }}
+                                />
+                              </div>
+                            </div>
+                          );
+                        })()}
                       </div>
                     )}
                   </div>
@@ -1963,7 +2056,7 @@ export const ArenaPage: React.FC = () => {
             const activeQ = raceQuestions[raceCursor] ?? null;
             const remainingMs = Math.max(0, roomState.raceEndsAtMs - syncedNow);
             const isFinishedMe = Boolean(mePlayer?.finishedAtMs);
-            const myAnsweredCount = Object.keys(answersByIdx).length;
+            const myAnsweredCount = Object.values(answersByIdx).filter(isArenaInputAnswered).length;
 
             return (
               <>
@@ -2083,7 +2176,7 @@ export const ArenaPage: React.FC = () => {
                       </div>
                       <div className="flex flex-wrap gap-1.5">
                         {raceQuestions.map((_, i) => {
-                          const answered = Boolean(answersByIdx[i]);
+                          const answered = isArenaInputAnswered(answersByIdx[i]);
                           const current = i === raceCursor;
                           return (
                             <button
@@ -2117,10 +2210,10 @@ export const ArenaPage: React.FC = () => {
                       {isHost && (
                         <button
                           type="button"
-                          onClick={() => sendWs({ type: 'finish' })}
+                          onClick={() => setConfirmEndOpen(true)}
                           className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-700 hover:bg-rose-100 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-300"
                         >
-                          Kết thúc trận
+                          Kết thúc ngay
                         </button>
                       )}
                     </div>
@@ -2323,6 +2416,57 @@ export const ArenaPage: React.FC = () => {
               ))}
             </div>
           )}
+        </div>
+      )}
+
+      {/* Confirm End Match Modal (Host Only) */}
+      {confirmEndOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+          onClick={() => setConfirmEndOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="hnue-pop-in w-full max-w-md rounded-3xl border border-rose-200 bg-white p-6 shadow-2xl dark:border-rose-900/60 dark:bg-slate-900"
+          >
+            <div className="mb-3 flex items-center gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-rose-100 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400">
+                <Power className="h-5 w-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
+                  Kết thúc Đấu Trường ngay?
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Phòng #{roomState.roomCode}
+                </p>
+              </div>
+            </div>
+            <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+              Bạn có chắc chắn muốn kết thúc trận đấu ngay cho <strong>TẤT CẢ</strong> mọi người
+              không? Nếu chỉ muốn thoát riêng bạn mà vẫn để lớp thi tiếp, hãy chọn{' '}
+              <strong>Rời phòng</strong>.
+            </p>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmEndOpen(false)}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmEndOpen(false);
+                  sendWs({ type: 'finish' });
+                }}
+                className="hnue-spring-btn rounded-xl bg-rose-600 px-4 py-2 text-xs font-extrabold text-white shadow-sm hover:bg-rose-700"
+              >
+                Xác nhận kết thúc ngay
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

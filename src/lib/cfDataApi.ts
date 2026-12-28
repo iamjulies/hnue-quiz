@@ -1405,6 +1405,7 @@ export interface ArenaRoomState {
   currentIndex: number;
   questionStartedAtMs: number;
   questionEndsAtMs: number;
+  revealEndsAtMs: number;
   raceStartedAtMs: number;
   raceEndsAtMs: number;
   createdAtMs: number;
@@ -1412,6 +1413,7 @@ export interface ArenaRoomState {
   players: ArenaPlayer[];
   currentQuestion: ArenaQuestion | null;
   lockedPlayerIds: string[];
+  readyPlayerIds: string[];
   roundDistribution: number[] | null;
   raceQuestions: ArenaQuestion[] | null;
   reviewQuestions: ArenaQuestion[] | null;
