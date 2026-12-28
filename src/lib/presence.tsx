@@ -13,6 +13,7 @@ import { useAuth } from './auth';
 import { useRealtimeIdleSuspend } from './realtimeIdle';
 import { supabase } from './supabase';
 import { cfProfile, isCfPrimaryActive } from './cfDataApi';
+import { cfRealtime } from './cfRealtime';
 
 export interface PresenceLabelResult {
   isOnline: boolean;
@@ -142,8 +143,7 @@ export const PresenceProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const trackSelf = useCallback(
     (targetUserId?: string | null) => {
       const uid = targetUserId ?? user?.id;
-      const channel = channelRef.current;
-      if (!channel || !subscribedRef.current || !shouldTrackRef.current || !uid) return;
+      if (!shouldTrackRef.current || !uid) return;
       const compactQuiz = selfActiveQuizRef.current
         ? {
             id: selfActiveQuizRef.current.id,
@@ -151,6 +151,15 @@ export const PresenceProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             courseCode: selfActiveQuizRef.current.courseCode ?? null,
           }
         : null;
+      if (isCfPrimaryActive()) {
+        cfRealtime.updatePresence({
+          track: true,
+          activeQuiz: compactQuiz,
+        });
+        return;
+      }
+      const channel = channelRef.current;
+      if (!channel || !subscribedRef.current) return;
       void channel
         .track({
           user_id: uid,
@@ -222,6 +231,29 @@ export const PresenceProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return;
     }
 
+    if (isCfPrimaryActive()) {
+      const compactQuiz =
+        shouldTrackRef.current && selfActiveQuizRef.current
+          ? {
+              id: selfActiveQuizRef.current.id,
+              title: selfActiveQuizRef.current.title.slice(0, 60),
+              courseCode: selfActiveQuizRef.current.courseCode ?? null,
+            }
+          : null;
+      cfRealtime.updatePresence({
+        subscribe: true,
+        track: shouldTrackRef.current,
+        activeQuiz: compactQuiz,
+      });
+      const unsub = cfRealtime.subscribePresence((state) => {
+        setOnlineUserIds(new Set(Array.isArray(state.onlineUserIds) ? state.onlineUserIds : []));
+        setActiveQuizByUser(state.activeQuizByUser ?? {});
+      });
+      return () => {
+        unsub();
+      };
+    }
+
     let active = true;
     subscribedRef.current = false;
     const channel = supabase.channel(PRESENCE_CHANNEL_NAME, {
@@ -287,6 +319,15 @@ export const PresenceProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   // React to user toggling show_active_status on/off or profile loading after SUBSCRIBED
   useEffect(() => {
+    if (isCfPrimaryActive()) {
+      if (!shouldConnectPresence || !user?.id) return;
+      if (shouldTrackSelf) {
+        trackSelf(user.id);
+      } else {
+        cfRealtime.updatePresence({ track: false, activeQuiz: null });
+      }
+      return;
+    }
     const channel = channelRef.current;
     if (!channel || !subscribedRef.current) return;
     if (shouldTrackSelf && user?.id) {
@@ -294,7 +335,7 @@ export const PresenceProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     } else {
       void channel.untrack().catch(() => {});
     }
-  }, [shouldTrackSelf, trackSelf, user?.id]);
+  }, [shouldConnectPresence, shouldTrackSelf, trackSelf, user?.id]);
 
   // Sync profiles.last_seen_at (throttled >= 3m) & re-track presence every 45s when visible
   useEffect(() => {

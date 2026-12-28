@@ -28,6 +28,7 @@ import { formatPresenceLabel, usePresence } from '../lib/presence';
 import { fetchPublicProfilesWithFallback, searchPublicProfiles } from '../lib/profile';
 import { fetchFromR2Cdn, queryPublicWithFallback, supabase, syncRecordToD1 } from '../lib/supabase';
 import { cfContent, isCfPrimaryActive } from '../lib/cfDataApi';
+import { cfRealtime } from '../lib/cfRealtime';
 import { normalizeVietnamese } from '../lib/vietnamese';
 import type { Donation, Profile } from '../types/database';
 import { CustomSelect } from './CustomSelect';
@@ -196,18 +197,30 @@ export const DonationsLeaderboardTab: React.FC<DonationsLeaderboardTabProps> = (
   useEffect(() => {
     if (isRealtimeSuspended) return;
     let reloadTimer: number | null = null;
+    const scheduleReload = () => {
+      if (reloadTimer !== null) return;
+      reloadTimer = window.setTimeout(() => {
+        reloadTimer = null;
+        void loadDonations(true);
+      }, 3000);
+    };
+
+    if (isCfPrimaryActive()) {
+      const unsub = cfRealtime.subscribeDonations(() => {
+        scheduleReload();
+      });
+      return () => {
+        if (reloadTimer !== null) window.clearTimeout(reloadTimer);
+        unsub();
+      };
+    }
+
     const channel = supabase
       .channel('donations-hall-of-fame')
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'donations' },
-        () => {
-          if (reloadTimer !== null) return;
-          reloadTimer = window.setTimeout(() => {
-            reloadTimer = null;
-            void loadDonations(true);
-          }, 3000);
-        },
+        scheduleReload,
       )
       .subscribe();
 

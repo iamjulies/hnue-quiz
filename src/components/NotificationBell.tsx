@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { cfNotifications, isCfPrimaryActive } from '../lib/cfDataApi';
+import { cfRealtime } from '../lib/cfRealtime';
 import { fetchPublicProfilesWithFallback } from '../lib/profile';
 import { useRealtimeIdleSuspend } from '../lib/realtimeIdle';
 import { useQuizSession } from '../lib/quizSession';
@@ -463,6 +464,157 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
 
     let active = true;
 
+    const handleDeletedNotification = (deletedId?: string | null, clearAll?: boolean) => {
+      if (!active) return;
+      if (clearAll) {
+        setItems([]);
+        setUnreadCount(0);
+        return;
+      }
+      if (deletedId) {
+        setItems((prev) => {
+          const target = prev.find((x) => x.id === deletedId);
+          if (target && !target.is_read) {
+            setUnreadCount((c) => Math.max(0, c - 1));
+          }
+          return prev.filter((x) => x.id !== deletedId);
+        });
+      }
+    };
+
+    const handleUpdatedNotification = (updated: Partial<NotificationItem> | undefined) => {
+      if (!active || !updated?.id) return;
+      setItems((prev) => {
+        const oldItem = prev.find((x) => x.id === updated.id);
+        if (oldItem && !oldItem.is_read && updated.is_read) {
+          setUnreadCount((c) => Math.max(0, c - 1));
+        }
+        return prev.map((x) => (x.id === updated.id ? { ...x, ...updated } : x));
+      });
+    };
+
+    const handleInsertedNotification = async (inserted: NotificationItem | undefined) => {
+      if (!inserted?.id || !active) return;
+
+      let enriched: NotificationItem = {
+        ...inserted,
+        metadata: inserted.metadata ?? {},
+      };
+
+      if (inserted.actor_id && !enriched.actor) {
+        if (isCfPrimaryActive()) {
+          const pMap = await fetchPublicProfilesWithFallback([inserted.actor_id]);
+          if (!active) return;
+          const p = pMap.get(inserted.actor_id);
+          if (p) {
+            enriched = {
+              ...enriched,
+              actor: {
+                id: p.id,
+                full_name: p.full_name,
+                avatar_url: p.avatar_url,
+              },
+            };
+          }
+        } else {
+          const { data: actorProfile } = await supabase
+            .from('profiles')
+            .select('id, full_name, avatar_url, last_seen_at, show_active_status')
+            .eq('id', inserted.actor_id)
+            .maybeSingle();
+
+          if (!active) return;
+          if (actorProfile) {
+            enriched = { ...enriched, actor: actorProfile };
+          }
+        }
+      }
+
+      if (knownNotificationIdsRef.current.has(enriched.id)) {
+        return;
+      }
+      knownNotificationIdsRef.current.add(enriched.id);
+
+      setItems((prev) => [enriched, ...prev.filter((x) => x.id !== enriched.id)].slice(0, 20));
+      if (!enriched.is_read) {
+        setUnreadCount((prev) => prev + 1);
+      }
+
+      if (!isExamFocusRef.current && enriched.type !== 'friend_ping') {
+        setToastItem(enriched);
+        playNotificationChime();
+        const { actorName, quizTitle } = getNotificationDisplayInfo(enriched);
+        let body = `vừa chia sẻ đề công khai mới: ${quizTitle}`;
+        if (enriched.type === 'new_follower') {
+          body = enriched.metadata?.is_mutual
+            ? 'vừa theo dõi lại bạn — hai bạn đã là bạn bè'
+            : 'vừa bắt đầu theo dõi bạn';
+        } else if (enriched.type === 'mutual_attempt') {
+          body = `vừa hoàn thành đề ${quizTitle}`;
+        } else if (enriched.type === 'report_resolved') {
+          const resNote = enriched.metadata?.resolution_note?.trim();
+          body = `đã kiểm tra và cập nhật câu hỏi theo góp ý của bạn trong ${quizTitle}${resNote ? `: “${resNote}”` : ''}`;
+        }
+        showBrowserNotification({
+          title: `${actorName} • HNUE Quiz`,
+          body,
+          tag: `notif-${enriched.id}`,
+          onClick: () => {
+            if (enriched.type === 'new_follower' && enriched.actor_id) {
+              navigate(`/user/${enriched.actor_id}`);
+            } else if (enriched.quiz_id) {
+              navigate(`/quiz/${enriched.quiz_id}`);
+            } else if (enriched.actor_id) {
+              navigate(`/user/${enriched.actor_id}`);
+            }
+          },
+        });
+      }
+    };
+
+    if (isCfPrimaryActive()) {
+      const unsub = cfRealtime.subscribeNotifications((ev) => {
+        if (!active) return;
+        if (ev.event === 'DELETE') {
+          handleDeletedNotification(ev.id, ev.all);
+          return;
+        }
+        if (ev.event === 'UPDATE') {
+          if (ev.markAll) {
+            const readFlag = ev.is_read !== false;
+            setItems((prev) => prev.map((x) => ({ ...x, is_read: readFlag })));
+            if (readFlag) setUnreadCount(0);
+            return;
+          }
+          if (Array.isArray(ev.ids) && ev.ids.length > 0) {
+            const idSet = new Set(ev.ids);
+            const readFlag = ev.is_read !== false;
+            setItems((prev) => {
+              let newlyRead = 0;
+              const next = prev.map((x) => {
+                if (!idSet.has(x.id)) return x;
+                if (!x.is_read && readFlag) newlyRead += 1;
+                return { ...x, is_read: readFlag };
+              });
+              if (newlyRead > 0) {
+                setUnreadCount((c) => Math.max(0, c - newlyRead));
+              }
+              return next;
+            });
+          }
+          return;
+        }
+        if (ev.event === 'INSERT' && ev.notification) {
+          void handleInsertedNotification(ev.notification as unknown as NotificationItem);
+        }
+      });
+
+      return () => {
+        active = false;
+        unsub();
+      };
+    }
+
     const channel = supabase
       .channel(`notifications:${userId}`)
       .on(
@@ -478,124 +630,23 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
 
           if (payload.eventType === 'DELETE') {
             const deletedId = (payload.old as { id?: string } | undefined)?.id;
-            if (deletedId) {
-              setItems((prev) => {
-                const target = prev.find((x) => x.id === deletedId);
-                if (target && !target.is_read) {
-                  setUnreadCount((c) => Math.max(0, c - 1));
-                }
-                return prev.filter((x) => x.id !== deletedId);
-              });
-            }
+            handleDeletedNotification(deletedId, false);
             return;
           }
 
           if (payload.eventType === 'UPDATE') {
-            const updated = payload.new as NotificationItem | undefined;
-            if (!updated?.id) return;
-            setItems((prev) => {
-              const oldItem = prev.find((x) => x.id === updated.id);
-              if (oldItem && !oldItem.is_read && updated.is_read) {
-                setUnreadCount((c) => Math.max(0, c - 1));
-              }
-              return prev.map((x) => (x.id === updated.id ? { ...x, ...updated } : x));
-            });
+            handleUpdatedNotification(payload.new as NotificationItem | undefined);
             return;
           }
 
           if (payload.eventType !== 'INSERT') return;
-          const inserted = payload.new as NotificationItem | undefined;
-          if (!inserted?.id || !active) return;
-
-          let enriched: NotificationItem = {
-            ...inserted,
-            metadata: inserted.metadata ?? {},
-          };
-
-          if (inserted.actor_id) {
-            if (isCfPrimaryActive()) {
-              const pMap = await fetchPublicProfilesWithFallback([inserted.actor_id]);
-              if (!active) return;
-              const p = pMap.get(inserted.actor_id);
-              if (p) {
-                enriched = {
-                  ...enriched,
-                  actor: {
-                    id: p.id,
-                    full_name: p.full_name,
-                    avatar_url: p.avatar_url,
-                  },
-                };
-              }
-            } else {
-              const { data: actorProfile } = await supabase
-                .from('profiles')
-                .select('id, full_name, avatar_url, last_seen_at, show_active_status')
-                .eq('id', inserted.actor_id)
-                .maybeSingle();
-
-              if (!active) return;
-              if (actorProfile) {
-                enriched = { ...enriched, actor: actorProfile };
-              }
-            }
-          }
-
-          if (knownNotificationIdsRef.current.has(enriched.id)) {
-            return;
-          }
-          knownNotificationIdsRef.current.add(enriched.id);
-
-          setItems((prev) => [enriched, ...prev.filter((x) => x.id !== enriched.id)].slice(0, 20));
-          if (!enriched.is_read) {
-            setUnreadCount((prev) => prev + 1);
-          }
-
-          if (!isExamFocusRef.current && enriched.type !== 'friend_ping') {
-            setToastItem(enriched);
-            playNotificationChime();
-            const { actorName, quizTitle } = getNotificationDisplayInfo(enriched);
-            let body = `vừa chia sẻ đề công khai mới: ${quizTitle}`;
-            if (enriched.type === 'new_follower') {
-              body = enriched.metadata?.is_mutual
-                ? 'vừa theo dõi lại bạn — hai bạn đã là bạn bè'
-                : 'vừa bắt đầu theo dõi bạn';
-            } else if (enriched.type === 'mutual_attempt') {
-              body = `vừa hoàn thành đề ${quizTitle}`;
-            } else if (enriched.type === 'report_resolved') {
-              const resNote = enriched.metadata?.resolution_note?.trim();
-              body = `đã kiểm tra và cập nhật câu hỏi theo góp ý của bạn trong ${quizTitle}${resNote ? `: “${resNote}”` : ''}`;
-            }
-            showBrowserNotification({
-              title: `${actorName} • HNUE Quiz`,
-              body,
-              tag: `notif-${enriched.id}`,
-              onClick: () => {
-                if (enriched.type === 'new_follower' && enriched.actor_id) {
-                  navigate(`/user/${enriched.actor_id}`);
-                } else if (enriched.quiz_id) {
-                  navigate(`/quiz/${enriched.quiz_id}`);
-                } else if (enriched.actor_id) {
-                  navigate(`/user/${enriched.actor_id}`);
-                }
-              },
-            });
-          }
+          await handleInsertedNotification(payload.new as NotificationItem | undefined);
         },
       )
       .subscribe();
 
-    const pollTimer = isCfPrimaryActive()
-      ? window.setInterval(() => {
-          if (document.visibilityState === 'visible') {
-            void fetchNotifications({ checkToastOnPoll: true });
-          }
-        }, 60_000)
-      : null;
-
     return () => {
       active = false;
-      if (pollTimer !== null) window.clearInterval(pollTimer);
       void supabase.removeChannel(channel);
     };
   }, [fetchNotifications, isRealtimeSuspended, userId]);

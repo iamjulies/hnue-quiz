@@ -27,6 +27,7 @@ import {
 } from '../lib/donations';
 import { supabase, syncRecordToD1 } from '../lib/supabase';
 import { cfContent, isCfPrimaryActive } from '../lib/cfDataApi';
+import { cfRealtime } from '../lib/cfRealtime';
 
 interface DonateModalProps {
   open: boolean;
@@ -124,24 +125,35 @@ export const DonateModal: React.FC<DonateModalProps> = ({ open, onClose }) => {
       setStep('thank_you');
     };
 
-    const channel = supabase
-      .channel(`donation-watch-${pendingOrder.id}`)
-      .on(
-        'postgres_changes',
-        {
-          event: 'UPDATE',
-          schema: 'public',
-          table: 'donations',
-          filter: `id=eq.${pendingOrder.id}`,
-        },
-        (payload) => {
-          const row = payload.new as { status?: string; amount?: number } | null;
-          if (row?.status === 'paid') {
-            markPaid(row.amount);
-          }
-        },
-      )
-      .subscribe();
+    const unsubCfDonation =
+      isCfPrimaryActive() && user?.id
+        ? cfRealtime.subscribeDonations((ev) => {
+            if (ev.donation?.id === pendingOrder.id && ev.donation?.status === 'paid') {
+              markPaid(Number(ev.donation?.amount ?? 0));
+            }
+          })
+        : null;
+
+    const channel = isCfPrimaryActive()
+      ? null
+      : supabase
+          .channel(`donation-watch-${pendingOrder.id}`)
+          .on(
+            'postgres_changes',
+            {
+              event: 'UPDATE',
+              schema: 'public',
+              table: 'donations',
+              filter: `id=eq.${pendingOrder.id}`,
+            },
+            (payload) => {
+              const row = payload.new as { status?: string; amount?: number } | null;
+              if (row?.status === 'paid') {
+                markPaid(row.amount);
+              }
+            },
+          )
+          .subscribe();
 
     const checkPaidStatus = async () => {
       try {
@@ -166,9 +178,10 @@ export const DonateModal: React.FC<DonateModalProps> = ({ open, onClose }) => {
     return () => {
       active = false;
       window.clearInterval(pollTimer);
-      void supabase.removeChannel(channel);
+      if (unsubCfDonation) unsubCfDonation();
+      if (channel) void supabase.removeChannel(channel);
     };
-  }, [open, pendingOrder, step]);
+  }, [open, pendingOrder, step, user?.id]);
 
   // Fire celebration fireworks once on thank_you step
   useEffect(() => {

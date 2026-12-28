@@ -21,6 +21,7 @@ import {
 import { refreshPublicCollectionsCache } from '../lib/quizCollections';
 import { supabase } from '../lib/supabase';
 import { cfOrders, isCfPrimaryActive } from '../lib/cfDataApi';
+import { cfRealtime } from '../lib/cfRealtime';
 import type { CollectionOrder, QuizCollection } from '../types/database';
 
 interface CollectionPurchaseModalProps {
@@ -112,24 +113,37 @@ export const CollectionPurchaseModal: React.FC<CollectionPurchaseModalProps> = (
       onUnlockedRef.current(collection.id);
     };
 
-    const channel = supabase
-      .channel(`collection-order-${order.id}`)
-      .on(
-        'postgres_changes',
-        {
-          event: 'UPDATE',
-          schema: 'public',
-          table: 'collection_orders',
-          filter: `id=eq.${order.id}`,
-        },
-        (payload) => {
-          const row = payload.new as { status?: string } | null;
-          if (row?.status === 'paid') {
+    const unsubCfOrder = isCfPrimaryActive()
+      ? cfRealtime.subscribeOrders((ev) => {
+          if (
+            ev.order?.status === 'paid' &&
+            (ev.order.id === order.id || ev.order.collection_id === collection.id)
+          ) {
             markUnlocked();
           }
-        },
-      )
-      .subscribe();
+        })
+      : null;
+
+    const channel = isCfPrimaryActive()
+      ? null
+      : supabase
+          .channel(`collection-order-${order.id}`)
+          .on(
+            'postgres_changes',
+            {
+              event: 'UPDATE',
+              schema: 'public',
+              table: 'collection_orders',
+              filter: `id=eq.${order.id}`,
+            },
+            (payload) => {
+              const row = payload.new as { status?: string } | null;
+              if (row?.status === 'paid') {
+                markUnlocked();
+              }
+            },
+          )
+          .subscribe();
 
     const poll = order.buyer_confirmed_at
       ? window.setInterval(async () => {
@@ -155,7 +169,8 @@ export const CollectionPurchaseModal: React.FC<CollectionPurchaseModalProps> = (
     return () => {
       active = false;
       if (poll !== null) window.clearInterval(poll);
-      void supabase.removeChannel(channel);
+      if (unsubCfOrder) unsubCfOrder();
+      if (channel) void supabase.removeChannel(channel);
     };
   }, [open, order?.id, order?.buyer_confirmed_at, collection?.id, userId, unlockedDone]);
 

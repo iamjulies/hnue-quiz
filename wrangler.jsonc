@@ -15,6 +15,20 @@
       "bucket_name": "hnue-quiz-cdn"
     }
   ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "REALTIME_HUB",
+        "class_name": "RealtimeHub"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["RealtimeHub"]
+    }
+  ],
   "triggers": {
     "crons": ["*/5 * * * *"]
   },

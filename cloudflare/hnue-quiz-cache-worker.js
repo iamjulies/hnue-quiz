@@ -1,5 +1,7 @@
+import { DurableObject } from 'cloudflare:workers';
+
 /**
- * Cloudflare Worker: hnue-quiz-cache (D1 Read-Replica + R2 JSON CDN Sync + PostgREST Edge Cache + Edge TTS + Site Notice)
+ * Cloudflare Worker: hnue-quiz-cache (D1 Read-Replica + R2 JSON CDN Sync + PostgREST Edge Cache + Edge TTS + Site Notice + RealtimeHub DO)
  * Bindings expected in Cloudflare Dashboard:
  *   - D1 Database binding: DB (pointing to `hnue-quiz-public`)
  *   - R2 Bucket binding: R2_CDN (pointing to `hnue-quiz-cdn`, custom domain: https://cdn.iamjulies.id.vn)
@@ -1921,6 +1923,27 @@ async function upsertRowToD1(env, table, id, supabaseOrigin) {
         r.paid_at || null,
       )
       .run();
+    await pushRealtimeEvent(
+      env,
+      { userIds: r.user_id ? [r.user_id] : [], broadcastDonations: true },
+      {
+        type: 'donation_update',
+        event: 'UPDATE',
+        donation: {
+          id: r.id,
+          user_id: r.user_id || null,
+          donor_name: r.donor_name || '',
+          is_anonymous: Boolean(r.is_anonymous),
+          amount: Number(r.amount ?? 0),
+          package_code: r.package_code || 'mi_tre_em',
+          transfer_code: r.transfer_code || '',
+          status: r.status || 'paid',
+          source: r.source || 'sepay',
+          created_at: r.created_at || null,
+          paid_at: r.paid_at || null,
+        },
+      },
+    );
     return { synced: 'donation', id: r.id };
   }
 
@@ -2035,10 +2058,7 @@ async function getSupabaseJwksKeys(supabaseOrigin, forceRefresh = false) {
   return keys;
 }
 
-async function verifySupabaseJwt(request, env) {
-  const authHeader = request.headers.get('authorization') || '';
-  if (!authHeader.startsWith('Bearer ')) return null;
-  const token = authHeader.slice(7).trim();
+async function verifySupabaseJwtToken(token, env) {
   if (!token) return null;
 
   const parts = token.split('.');
@@ -2149,6 +2169,13 @@ async function verifySupabaseJwt(request, env) {
     email: typeof payload.email === 'string' ? payload.email : '',
     role: typeof payload.role === 'string' ? payload.role : '',
   };
+}
+
+async function verifySupabaseJwt(request, env) {
+  const authHeader = request.headers.get('authorization') || '';
+  if (!authHeader.startsWith('Bearer ')) return null;
+  const token = authHeader.slice(7).trim();
+  return await verifySupabaseJwtToken(token, env);
 }
 
 function isAdminUser(authUser) {
@@ -2744,6 +2771,12 @@ async function handleCfUserApi(request, env, ctx, url, authUser) {
         await env.DB.prepare('UPDATE notifications SET is_read = ? WHERE user_id = ? AND is_read != ?')
           .bind(isReadVal, userId, isReadVal)
           .run();
+        pushRealtimeEvent(
+          env,
+          { userIds: [userId] },
+          { type: 'notification', event: 'UPDATE', markAll: true, is_read: Boolean(isReadVal) },
+          ctx,
+        );
         return jsonResponse({ ok: true, markAll: true });
       }
       const ids = Array.isArray(body?.ids)
@@ -2763,6 +2796,12 @@ async function handleCfUserApi(request, env, ctx, url, authUser) {
           .bind(isReadVal, userId, ...chunk)
           .run();
       }
+      pushRealtimeEvent(
+        env,
+        { userIds: [userId] },
+        { type: 'notification', event: 'UPDATE', ids, is_read: Boolean(isReadVal) },
+        ctx,
+      );
       return jsonResponse({ ok: true, updatedCount: ids.length });
     }
 
@@ -2772,10 +2811,22 @@ async function handleCfUserApi(request, env, ctx, url, authUser) {
         await env.DB.prepare('DELETE FROM notifications WHERE id = ? AND user_id = ?')
           .bind(notifId, userId)
           .run();
+        pushRealtimeEvent(
+          env,
+          { userIds: [userId] },
+          { type: 'notification', event: 'DELETE', id: notifId },
+          ctx,
+        );
         return jsonResponse({ ok: true, deleted: notifId });
       }
       if (url.searchParams.get('all') === '1') {
         await env.DB.prepare('DELETE FROM notifications WHERE user_id = ?').bind(userId).run();
+        pushRealtimeEvent(
+          env,
+          { userIds: [userId] },
+          { type: 'notification', event: 'DELETE', all: true },
+          ctx,
+        );
         return jsonResponse({ ok: true, cleared: true });
       }
       return jsonResponse({ error: 'Missing id' }, 400);
@@ -3406,7 +3457,7 @@ async function handleCfUserApi(request, env, ctx, url, authUser) {
 
   // --- 9. /api/cf/orders (GET, POST, PATCH) ---
   if (subPath === '/orders') {
-    return await handleCfOrders(request, env, url, userId, authUser, method);
+    return await handleCfOrders(request, env, ctx, url, userId, authUser, method);
   }
 
   // --- 10. /api/cf/ai-settings (GET, PUT/POST) ---
@@ -3444,7 +3495,7 @@ async function handleCfUserApi(request, env, ctx, url, authUser) {
 
   // --- 12. /api/cf/messages (GET, POST, PATCH) ---
   if (subPath === '/messages') {
-    return await handleCfMessages(request, env, url, userId, method);
+    return await handleCfMessages(request, env, ctx, url, userId, method);
   }
 
   // --- 13. /api/cf/content (GET, POST, PATCH, DELETE) ---
@@ -3494,23 +3545,112 @@ async function resolveAdminUserIdsForD1(env) {
   return out;
 }
 
-async function insertD1Notification(env, { targetUserId, actorId = null, type, quizId = null, metadata = {} }) {
+async function pushRealtimeEvent(env, { userIds = [], broadcastDonations = false } = {}, event, ctx = null) {
+  if (!env?.REALTIME_HUB || !event) return;
+  const run = async () => {
+    try {
+      const cleanUserIds = Array.isArray(userIds)
+        ? Array.from(new Set(userIds.filter((x) => typeof x === 'string' && x.trim())))
+        : [];
+      if (cleanUserIds.length === 0 && !broadcastDonations) return;
+      const stub = env.REALTIME_HUB.get(env.REALTIME_HUB.idFromName('main'));
+      await stub.fetch('https://do.internal/push', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userIds: cleanUserIds,
+          broadcastDonations: Boolean(broadcastDonations),
+          event,
+        }),
+      });
+    } catch {
+      // non-fatal realtime push failure
+    }
+  };
+  if (ctx && typeof ctx.waitUntil === 'function') {
+    ctx.waitUntil(run());
+  } else {
+    await run();
+  }
+}
+
+async function insertD1Notification(
+  env,
+  { targetUserId, actorId = null, type, quizId = null, metadata = {} },
+  ctx = null,
+) {
   if (!env.DB || !targetUserId) return;
+  const id = crypto.randomUUID();
+  const createdAt = new Date().toISOString();
+  const metaObj = metadata ?? {};
   try {
     await env.DB.prepare(
       `INSERT INTO notifications (id, user_id, actor_id, type, quiz_id, metadata, is_read, created_at)
        VALUES (?, ?, ?, ?, ?, ?, 0, ?)`,
     )
       .bind(
-        crypto.randomUUID(),
+        id,
         targetUserId,
         actorId,
         type,
         quizId,
-        JSON.stringify(metadata ?? {}),
-        new Date().toISOString(),
+        JSON.stringify(metaObj),
+        createdAt,
       )
       .run();
+
+    let actor = null;
+    if (actorId && env.REALTIME_HUB) {
+      try {
+        const actorRow = await env.DB.prepare(
+          `SELECT COALESCE(pr.id, pp.id) AS id,
+                  COALESCE(pr.full_name, pp.full_name) AS full_name,
+                  COALESCE(pr.avatar_url, pp.avatar_url) AS avatar_url,
+                  pr.last_seen_at AS last_seen_at,
+                  pr.show_active_status AS show_active_status
+           FROM (SELECT ? AS uid) u
+           LEFT JOIN profiles pr ON pr.id = u.uid
+           LEFT JOIN profiles_public pp ON pp.id = u.uid`,
+        )
+          .bind(actorId)
+          .first();
+        if (actorRow?.id) {
+          actor = {
+            id: String(actorRow.id),
+            full_name: actorRow.full_name || '',
+            avatar_url: actorRow.avatar_url || '',
+            last_seen_at: actorRow.last_seen_at ?? null,
+            show_active_status:
+              actorRow.show_active_status === null || actorRow.show_active_status === undefined
+                ? true
+                : Boolean(actorRow.show_active_status),
+          };
+        }
+      } catch {
+        // ignore optional actor enrichment error
+      }
+    }
+
+    await pushRealtimeEvent(
+      env,
+      { userIds: [targetUserId] },
+      {
+        type: 'notification',
+        event: 'INSERT',
+        notification: {
+          id,
+          user_id: targetUserId,
+          actor_id: actorId,
+          type,
+          quiz_id: quizId,
+          metadata: metaObj,
+          is_read: false,
+          created_at: createdAt,
+          actor,
+        },
+      },
+      ctx,
+    );
   } catch {
     // non-fatal
   }
@@ -4037,7 +4177,7 @@ function generateOrderCodeD1() {
   return `MUA-${suffix}`;
 }
 
-async function handleCfOrders(request, env, url, userId, authUser, method) {
+async function handleCfOrders(request, env, ctx, url, userId, authUser, method) {
   const isAdm = isAdminUser(authUser);
 
   if (method === 'GET') {
@@ -4164,7 +4304,22 @@ async function handleCfOrders(request, env, url, userId, authUser, method) {
             collection_id: collectionId,
             collection_title: col?.title || 'Tuyển tập bộ đề',
           },
-        });
+        }, ctx);
+        pushRealtimeEvent(
+          env,
+          { userIds: [targetUserId] },
+          {
+            type: 'order_update',
+            event: 'UPDATE',
+            order: {
+              id: null,
+              collection_id: collectionId,
+              user_id: targetUserId,
+              status: 'paid',
+            },
+          },
+          ctx,
+        );
       }
       const prof = await env.DB.prepare('SELECT full_name FROM profiles WHERE id = ?')
         .bind(targetUserId)
@@ -4299,7 +4454,22 @@ async function handleCfOrders(request, env, url, userId, authUser, method) {
           collection_title: col?.title || 'Tuyển tập bộ đề',
           order_id: orderId,
         },
-      });
+      }, ctx);
+      pushRealtimeEvent(
+        env,
+        { userIds: [existing.user_id] },
+        {
+          type: 'order_update',
+          event: 'UPDATE',
+          order: {
+            id: orderId,
+            collection_id: existing.collection_id,
+            user_id: existing.user_id,
+            status: 'paid',
+          },
+        },
+        ctx,
+      );
       return jsonResponse({ ok: true });
     }
 
@@ -4446,7 +4616,7 @@ async function handleCfFriendStats(env, url, viewerId) {
   });
 }
 
-async function handleCfMessages(request, env, url, userId, method) {
+async function handleCfMessages(request, env, ctx, url, userId, method) {
   if (method === 'GET') {
     const friendId = (url.searchParams.get('friend_id') || '').trim();
     const before = (url.searchParams.get('before') || '').trim();
@@ -4537,7 +4707,16 @@ async function handleCfMessages(request, env, url, userId, method) {
     });
 
     const created = await env.DB.prepare('SELECT * FROM friend_messages WHERE id = ?').bind(id).first();
-    return jsonResponse({ ok: true, message: created ? { ...created, is_read: Boolean(created.is_read) } : null }, 201);
+    const normalizedCreated = created ? { ...created, is_read: Boolean(created.is_read) } : null;
+    if (normalizedCreated) {
+      pushRealtimeEvent(
+        env,
+        { userIds: [userId, targetUserId] },
+        { type: 'friend_message', event: 'INSERT', message: normalizedCreated },
+        ctx,
+      );
+    }
+    return jsonResponse({ ok: true, message: normalizedCreated }, 201);
   }
 
   if (method === 'PATCH') {
@@ -4555,6 +4734,12 @@ async function handleCfMessages(request, env, url, userId, method) {
           "DELETE FROM notifications WHERE user_id = ? AND actor_id = ? AND type = 'friend_ping'",
         ).bind(userId, senderId),
       ]);
+      pushRealtimeEvent(
+        env,
+        { userIds: [senderId, userId] },
+        { type: 'friend_message', event: 'MARK_READ', senderId, readerId: userId },
+        ctx,
+      );
       return jsonResponse({ ok: true });
     }
 
@@ -4568,6 +4753,21 @@ async function handleCfMessages(request, env, url, userId, method) {
       await env.DB.prepare('UPDATE friend_messages SET reaction = ? WHERE id = ? AND recipient_id = ?')
         .bind(reaction, msgId, userId)
         .run();
+      const updated = await env.DB.prepare('SELECT * FROM friend_messages WHERE id = ? AND recipient_id = ?')
+        .bind(msgId, userId)
+        .first();
+      if (updated) {
+        pushRealtimeEvent(
+          env,
+          { userIds: [updated.sender_id, updated.recipient_id] },
+          {
+            type: 'friend_message',
+            event: 'UPDATE',
+            message: { ...updated, is_read: Boolean(updated.is_read) },
+          },
+          ctx,
+        );
+      }
       return jsonResponse({ ok: true });
     }
 
@@ -4586,6 +4786,23 @@ async function handleCfMessages(request, env, url, userId, method) {
       )
         .bind(nowIso, msgId, userId)
         .run();
+      pushRealtimeEvent(
+        env,
+        { userIds: [existing.sender_id, existing.recipient_id] },
+        {
+          type: 'friend_message',
+          event: 'UPDATE',
+          message: {
+            ...existing,
+            recalled_at: nowIso,
+            custom_text: null,
+            quiz_id: null,
+            reaction: null,
+            is_read: Boolean(existing.is_read),
+          },
+        },
+        ctx,
+      );
       return jsonResponse({ ok: true, id: msgId, recalled_at: nowIso });
     }
 
@@ -4612,6 +4829,21 @@ async function handleCfMessages(request, env, url, userId, method) {
       )
         .bind(clean, nowIso, msgId, userId)
         .run();
+      pushRealtimeEvent(
+        env,
+        { userIds: [existing.sender_id, existing.recipient_id] },
+        {
+          type: 'friend_message',
+          event: 'UPDATE',
+          message: {
+            ...existing,
+            custom_text: clean,
+            edited_at: nowIso,
+            is_read: Boolean(existing.is_read),
+          },
+        },
+        ctx,
+      );
       return jsonResponse({ ok: true, id: msgId, edited_at: nowIso, custom_text: clean });
     }
 
@@ -5411,6 +5643,11 @@ async function handleCfContent(request, env, ctx, url, userId, authUser, method)
         : userId;
       const nowIso = new Date().toISOString();
       const status = isManualAdmin ? 'paid' : 'pending';
+      const amountVal = Math.max(0, Math.round(Number(body?.amount ?? 0)));
+      const donorNameVal = String(body?.donor_name || 'Bạn ẩn danh');
+      const pkgVal = String(body?.package_code || 'mi_tre_em');
+      const transferVal = String(body?.transfer_code || '');
+      const sourceVal = isManualAdmin ? 'manual' : 'sepay';
       await env.DB.prepare(
         `INSERT INTO donations (
            id, user_id, donor_name, is_anonymous, amount, package_code,
@@ -5420,19 +5657,41 @@ async function handleCfContent(request, env, ctx, url, userId, authUser, method)
         .bind(
           id,
           targetUid,
-          String(body?.donor_name || 'Bạn ẩn danh'),
+          donorNameVal,
           body?.is_anonymous ? 1 : 0,
-          Math.max(0, Math.round(Number(body?.amount ?? 0))),
-          String(body?.package_code || 'mi_tre_em'),
-          String(body?.transfer_code || ''),
+          amountVal,
+          pkgVal,
+          transferVal,
           status,
-          isManualAdmin ? 'manual' : 'sepay',
+          sourceVal,
           String(body?.note || ''),
           nowIso,
           isManualAdmin ? nowIso : null,
         )
         .run();
       ctx.waitUntil(purgeEdgeCacheForTable('donations').catch(() => {}));
+      pushRealtimeEvent(
+        env,
+        { userIds: targetUid ? [targetUid] : [], broadcastDonations: true },
+        {
+          type: 'donation_update',
+          event: 'INSERT',
+          donation: {
+            id,
+            user_id: targetUid,
+            donor_name: donorNameVal,
+            is_anonymous: Boolean(body?.is_anonymous),
+            amount: amountVal,
+            package_code: pkgVal,
+            transfer_code: transferVal,
+            status,
+            source: sourceVal,
+            created_at: nowIso,
+            paid_at: isManualAdmin ? nowIso : null,
+          },
+        },
+        ctx,
+      );
       return jsonResponse({ ok: true, id }, 201);
     }
 
@@ -5446,6 +5705,26 @@ async function handleCfContent(request, env, ctx, url, userId, authUser, method)
         .bind(new Date().toISOString(), id)
         .run();
       ctx.waitUntil(purgeEdgeCacheForTable('donations').catch(() => {}));
+      const updated = await env.DB.prepare(
+        'SELECT id, user_id, donor_name, is_anonymous, amount, package_code, transfer_code, status, source, created_at, paid_at FROM donations WHERE id = ?',
+      )
+        .bind(id)
+        .first();
+      if (updated) {
+        pushRealtimeEvent(
+          env,
+          { userIds: updated.user_id ? [updated.user_id] : [], broadcastDonations: true },
+          {
+            type: 'donation_update',
+            event: 'UPDATE',
+            donation: {
+              ...updated,
+              is_anonymous: Boolean(updated.is_anonymous),
+            },
+          },
+          ctx,
+        );
+      }
       return jsonResponse({ ok: true });
     }
 
@@ -5455,6 +5734,16 @@ async function handleCfContent(request, env, ctx, url, userId, authUser, method)
       if (!id) return jsonResponse({ error: 'Missing donation id' }, 400);
       await env.DB.prepare('DELETE FROM donations WHERE id = ?').bind(id).run();
       ctx.waitUntil(purgeEdgeCacheForTable('donations').catch(() => {}));
+      pushRealtimeEvent(
+        env,
+        { broadcastDonations: true },
+        {
+          type: 'donation_update',
+          event: 'DELETE',
+          donation: { id },
+        },
+        ctx,
+      );
       return jsonResponse({ ok: true });
     }
   }
@@ -8053,6 +8342,27 @@ export default {
       return await handlePublicMediaSignedView(request, env, url);
     }
 
+    // 3c-3. WebSocket Realtime Hub (/api/cf/ws?token=<jwt>)
+    if (url.pathname === '/api/cf/ws') {
+      if (!env.REALTIME_HUB) {
+        return jsonResponse({ error: 'REALTIME_HUB Durable Object binding missing' }, 500);
+      }
+      if ((request.headers.get('Upgrade') || '').toLowerCase() !== 'websocket') {
+        return jsonResponse({ error: 'Expected WebSocket upgrade' }, 426);
+      }
+      const authHeader = request.headers.get('authorization') || '';
+      const queryToken = url.searchParams.get('token') || '';
+      const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : queryToken.trim();
+      const authUser = await verifySupabaseJwtToken(token, env);
+      if (!authUser) {
+        return jsonResponse({ error: 'Unauthorized: invalid or missing Supabase JWT' }, 401);
+      }
+      const headers = new Headers(request.headers);
+      headers.set('x-ws-user-id', authUser.userId);
+      const hubStub = env.REALTIME_HUB.get(env.REALTIME_HUB.idFromName('main'));
+      return await hubStub.fetch(new Request('https://do.internal/ws', { headers }));
+    }
+
     // 3d. Authenticated User D1 API (/api/cf/*)
     if (url.pathname.startsWith('/api/cf/')) {
       const authUser = await verifySupabaseJwt(request, env);
@@ -8164,3 +8474,278 @@ export default {
     );
   },
 };
+
+// ============================================================================
+// 6. DURABLE OBJECT WEBSOCKET HIBERNATION HUB (RealtimeHub)
+// ============================================================================
+
+export class RealtimeHub extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
+  }
+
+  getPresenceSnapshot(excludeWs = null) {
+    const onlineSet = new Set();
+    const activeQuizByUser = {};
+    for (const ws of this.ctx.getWebSockets()) {
+      if (excludeWs && ws === excludeWs) continue;
+      let att = null;
+      try {
+        att = ws.deserializeAttachment();
+      } catch {
+        att = null;
+      }
+      if (!att || !att.userId || !att.trackPresence) continue;
+      const uid = String(att.userId);
+      onlineSet.add(uid);
+      if (att.activeQuiz && att.activeQuiz.id && att.activeQuiz.title) {
+        activeQuizByUser[uid] = {
+          id: String(att.activeQuiz.id),
+          title: String(att.activeQuiz.title),
+          courseCode: att.activeQuiz.courseCode ? String(att.activeQuiz.courseCode) : null,
+        };
+      }
+    }
+    return {
+      type: 'presence_state',
+      onlineUserIds: Array.from(onlineSet),
+      activeQuizByUser,
+    };
+  }
+
+  broadcastPresence(excludeWs = null) {
+    const payloadStr = JSON.stringify(this.getPresenceSnapshot(excludeWs));
+    for (const ws of this.ctx.getWebSockets()) {
+      if (excludeWs && ws === excludeWs) continue;
+      let att = null;
+      try {
+        att = ws.deserializeAttachment();
+      } catch {
+        att = null;
+      }
+      if (!att?.subscribePresence) continue;
+      try {
+        ws.send(payloadStr);
+      } catch {
+        // ignore stale socket
+      }
+    }
+  }
+
+  async fetch(request) {
+    const reqUrl = new URL(request.url);
+
+    if (reqUrl.pathname === '/push' && request.method === 'POST') {
+      let body = null;
+      try {
+        body = await request.json();
+      } catch {
+        return new Response('Bad JSON', { status: 400 });
+      }
+      if (!body?.event) return new Response('Missing event', { status: 400 });
+      const payloadStr = JSON.stringify(body.event);
+      const sentSockets = new Set();
+
+      if (Array.isArray(body.userIds)) {
+        for (const uid of body.userIds) {
+          if (typeof uid !== 'string' || !uid.trim()) continue;
+          for (const ws of this.ctx.getWebSockets(`user:${uid.trim()}`)) {
+            if (sentSockets.has(ws)) continue;
+            sentSockets.add(ws);
+            try {
+              ws.send(payloadStr);
+            } catch {
+              // ignore stale socket
+            }
+          }
+        }
+      }
+
+      if (body.broadcastDonations) {
+        for (const ws of this.ctx.getWebSockets()) {
+          if (sentSockets.has(ws)) continue;
+          let att = null;
+          try {
+            att = ws.deserializeAttachment();
+          } catch {
+            att = null;
+          }
+          if (!att?.subscribeDonations) continue;
+          sentSockets.add(ws);
+          try {
+            ws.send(payloadStr);
+          } catch {
+            // ignore stale socket
+          }
+        }
+      }
+
+      return new Response('ok');
+    }
+
+    if ((request.headers.get('Upgrade') || '').toLowerCase() === 'websocket') {
+      const userId = (request.headers.get('x-ws-user-id') || '').trim();
+      if (!userId) return new Response('Unauthorized', { status: 401 });
+      const pair = new WebSocketPair();
+      const [client, server] = Object.values(pair);
+      this.ctx.acceptWebSocket(server, [`user:${userId}`]);
+      server.serializeAttachment({
+        userId,
+        trackPresence: false,
+        subscribePresence: false,
+        subscribeDonations: false,
+        activeQuiz: null,
+      });
+      return new Response(null, { status: 101, webSocket: client });
+    }
+
+    return new Response('Not found', { status: 404 });
+  }
+
+  async webSocketMessage(ws, message) {
+    if (typeof message !== 'string') return;
+    if (message === 'ping') {
+      try {
+        ws.send('pong');
+      } catch {
+        // ignore
+      }
+      return;
+    }
+
+    let data = null;
+    try {
+      data = JSON.parse(message);
+    } catch {
+      return;
+    }
+    if (!data || typeof data !== 'object') return;
+
+    let att = null;
+    try {
+      att = ws.deserializeAttachment();
+    } catch {
+      att = null;
+    }
+    const userId = typeof att?.userId === 'string' ? att.userId : '';
+    if (!userId) return;
+
+    if (data.type === 'presence') {
+      const nextTrack =
+        typeof data.track === 'boolean' ? data.track : Boolean(att.trackPresence);
+      const nextSubscribe =
+        typeof data.subscribe === 'boolean' ? data.subscribe : Boolean(att.subscribePresence);
+
+      let nextQuiz = att.activeQuiz || null;
+      if (data.activeQuiz !== undefined) {
+        if (
+          data.activeQuiz &&
+          typeof data.activeQuiz === 'object' &&
+          typeof data.activeQuiz.id === 'string' &&
+          typeof data.activeQuiz.title === 'string'
+        ) {
+          nextQuiz = {
+            id: data.activeQuiz.id.slice(0, 80),
+            title: data.activeQuiz.title.slice(0, 60),
+            courseCode:
+              typeof data.activeQuiz.courseCode === 'string'
+                ? data.activeQuiz.courseCode.slice(0, 24)
+                : null,
+          };
+        } else {
+          nextQuiz = null;
+        }
+      }
+
+      const prevQuizKey = att.activeQuiz
+        ? `${att.activeQuiz.id}|${att.activeQuiz.title}|${att.activeQuiz.courseCode || ''}`
+        : '';
+      const nextQuizKey = nextQuiz
+        ? `${nextQuiz.id}|${nextQuiz.title}|${nextQuiz.courseCode || ''}`
+        : '';
+
+      const visibilityChanged =
+        nextTrack !== Boolean(att.trackPresence) || prevQuizKey !== nextQuizKey;
+      const newlySubscribed = !att.subscribePresence && nextSubscribe;
+
+      ws.serializeAttachment({
+        ...att,
+        trackPresence: nextTrack,
+        subscribePresence: nextSubscribe,
+        activeQuiz: nextQuiz,
+      });
+
+      if (visibilityChanged) {
+        this.broadcastPresence();
+      } else if (newlySubscribed) {
+        try {
+          ws.send(JSON.stringify(this.getPresenceSnapshot()));
+        } catch {
+          // ignore
+        }
+      }
+      return;
+    }
+
+    if (data.type === 'donations') {
+      ws.serializeAttachment({
+        ...att,
+        subscribeDonations: Boolean(data.subscribe),
+      });
+      return;
+    }
+
+    if (data.type === 'typing') {
+      const toUserId = typeof data.toUserId === 'string' ? data.toUserId.trim() : '';
+      if (!toUserId || toUserId === userId) return;
+      const payloadStr = JSON.stringify({
+        type: 'typing',
+        fromUserId: userId,
+        toUserId,
+        isTyping: Boolean(data.isTyping),
+      });
+      for (const targetWs of this.ctx.getWebSockets(`user:${toUserId}`)) {
+        try {
+          targetWs.send(payloadStr);
+        } catch {
+          // ignore stale socket
+        }
+      }
+    }
+  }
+
+  async webSocketClose(ws, code, reason) {
+    let att = null;
+    try {
+      att = ws.deserializeAttachment();
+    } catch {
+      att = null;
+    }
+    try {
+      ws.close(code, reason);
+    } catch {
+      // ignore
+    }
+    if (att?.trackPresence) {
+      this.broadcastPresence(ws);
+    }
+  }
+
+  async webSocketError(ws) {
+    let att = null;
+    try {
+      att = ws.deserializeAttachment();
+    } catch {
+      att = null;
+    }
+    try {
+      ws.close(1011, 'WebSocket error');
+    } catch {
+      // ignore
+    }
+    if (att?.trackPresence) {
+      this.broadcastPresence(ws);
+    }
+  }
+}

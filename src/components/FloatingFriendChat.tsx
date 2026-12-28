@@ -45,15 +45,25 @@ import {
   playNotificationChime,
   showBrowserNotification,
 } from '../lib/notifyAlert';
-import { supabase } from '../lib/supabase';
+import {
+  fetchFromR2Cdn,
+  queryPublicWithFallback,
+  supabase,
+} from '../lib/supabase';
 import {
   cfAttempts,
+  cfContent,
   cfFollows,
   cfMessages,
   cfProfile,
   isCfPrimaryActive,
 } from '../lib/cfDataApi';
-import { searchPublicProfiles, type PublicProfileSearchItem } from '../lib/profile';
+import { cfRealtime } from '../lib/cfRealtime';
+import {
+  fetchPublicProfilesWithFallback,
+  searchPublicProfiles,
+  type PublicProfileSearchItem,
+} from '../lib/profile';
 import type {
   Course,
   FriendMessage,
@@ -401,6 +411,80 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
   const fetchQuizMetaByIds = useCallback(async (ids: string[]) => {
     const unique = Array.from(new Set(ids.filter(Boolean)));
     if (unique.length === 0) return;
+
+    if (isCfPrimaryActive()) {
+      const idSet = new Set(unique);
+      const foundMap = new Map<string, QuizMiniMeta>();
+      const cdnQuizzes = await fetchFromR2Cdn<
+        Array<{
+          id: string;
+          title: string;
+          share_code?: string | null;
+          course_id?: string | null;
+          author_id?: string | null;
+          time_limit_minutes?: number;
+          question_count?: number;
+        }>
+      >('catalog/quizzes.json').catch(() => null);
+      if (Array.isArray(cdnQuizzes)) {
+        for (const q of cdnQuizzes) {
+          if (idSet.has(q.id)) {
+            foundMap.set(q.id, {
+              id: q.id,
+              title: q.title,
+              share_code: q.share_code ?? null,
+              course_id: q.course_id ?? null,
+              author_id: q.author_id ?? null,
+              time_limit_minutes: Number(q.time_limit_minutes ?? 0),
+              question_count: Number(q.question_count ?? 0),
+            });
+          }
+        }
+      }
+      const missing = unique.filter((id) => !foundMap.has(id));
+      if (missing.length > 0) {
+        const { data } = await queryPublicWithFallback((db) =>
+          db
+            .from('quizzes')
+            .select('id, title, share_code, course_id, author_id, time_limit_minutes, questions(count)')
+            .in('id', missing),
+        );
+        for (const row of (data as Array<{
+          id: string;
+          title: string;
+          share_code: string | null;
+          course_id: string | null;
+          author_id: string | null;
+          time_limit_minutes: number;
+          questions?: Array<{ count: number }>;
+        }>) ?? []) {
+          foundMap.set(row.id, {
+            id: row.id,
+            title: row.title,
+            share_code: row.share_code,
+            course_id: row.course_id,
+            author_id: row.author_id,
+            time_limit_minutes: row.time_limit_minutes,
+            question_count: row.questions?.[0]?.count ?? 0,
+          });
+        }
+      }
+      if (foundMap.size > 0) {
+        setQuizMetaMap((prev) => {
+          const next = { ...prev };
+          for (const [id, meta] of foundMap.entries()) {
+            next[id] = {
+              ...(prev[id] ?? {}),
+              ...meta,
+              question_count: meta.question_count || prev[id]?.question_count || 0,
+            };
+          }
+          return next;
+        });
+      }
+      return;
+    }
+
     const { data, error } = await supabase
       .from('quizzes')
       .select('id, title, share_code, course_id, author_id, time_limit_minutes, questions(count)')
@@ -573,38 +657,55 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
   // Inbox Broadcast listener for incoming typing indicators (only active while chat drawer is open)
   useEffect(() => {
     if (!open || !user?.id || shouldHide || isRealtimeSuspended) return;
-    const channel = supabase
-      .channel(`direct-typing:${user.id}`)
-      .on('broadcast', { event: 'typing' }, ({ payload }) => {
-        const data = payload as {
-          fromUserId?: string;
-          toUserId?: string;
-          isTyping?: boolean;
-        } | null;
-        if (!data || data.toUserId !== user.id || !data.fromUserId) return;
-        const fromId = data.fromUserId;
-        if (data.isTyping) {
-          if (typingTimersRef.current[fromId]) {
-            window.clearTimeout(typingTimersRef.current[fromId]);
-          }
-          setTypingByFriend((prev) => (prev[fromId] ? prev : { ...prev, [fromId]: true }));
-          typingTimersRef.current[fromId] = window.setTimeout(() => {
-            delete typingTimersRef.current[fromId];
-            setTypingByFriend((prev) => {
-              if (!prev[fromId]) return prev;
-              const next = { ...prev };
-              delete next[fromId];
-              return next;
-            });
-          }, 2800);
-        } else {
-          clearFriendTyping(fromId);
+
+    const handleTypingData = (data: {
+      fromUserId?: string;
+      toUserId?: string;
+      isTyping?: boolean;
+    } | null) => {
+      if (!data || data.toUserId !== user.id || !data.fromUserId) return;
+      const fromId = data.fromUserId;
+      if (data.isTyping) {
+        if (typingTimersRef.current[fromId]) {
+          window.clearTimeout(typingTimersRef.current[fromId]);
         }
-      })
-      .subscribe();
+        setTypingByFriend((prev) => (prev[fromId] ? prev : { ...prev, [fromId]: true }));
+        typingTimersRef.current[fromId] = window.setTimeout(() => {
+          delete typingTimersRef.current[fromId];
+          setTypingByFriend((prev) => {
+            if (!prev[fromId]) return prev;
+            const next = { ...prev };
+            delete next[fromId];
+            return next;
+          });
+        }, 2800);
+      } else {
+        clearFriendTyping(fromId);
+      }
+    };
+
+    const unsubCfTyping = isCfPrimaryActive()
+      ? cfRealtime.subscribeTyping((ev) => handleTypingData(ev))
+      : null;
+
+    const channel = isCfPrimaryActive()
+      ? null
+      : supabase
+          .channel(`direct-typing:${user.id}`)
+          .on('broadcast', { event: 'typing' }, ({ payload }) => {
+            handleTypingData(
+              payload as {
+                fromUserId?: string;
+                toUserId?: string;
+                isTyping?: boolean;
+              } | null,
+            );
+          })
+          .subscribe();
 
     return () => {
-      void supabase.removeChannel(channel);
+      if (unsubCfTyping) unsubCfTyping();
+      if (channel) void supabase.removeChannel(channel);
       for (const key of Object.keys(typingTimersRef.current)) {
         window.clearTimeout(typingTimersRef.current[key]);
       }
@@ -615,6 +716,26 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
 
   // Outbound Broadcast channel for active conversation
   useEffect(() => {
+    if (isCfPrimaryActive()) {
+      if (!open || !selectedFriendId || !user?.id || shouldHide || isRealtimeSuspended) {
+        return;
+      }
+      return () => {
+        if (
+          lastTypingEmitRef.current.isTyping &&
+          lastTypingEmitRef.current.targetId === selectedFriendId &&
+          profile?.show_active_status !== false
+        ) {
+          cfRealtime.sendTyping(selectedFriendId, false);
+          lastTypingEmitRef.current = {
+            targetId: selectedFriendId,
+            ts: Date.now(),
+            isTyping: false,
+          };
+        }
+      };
+    }
+
     if (!open || !selectedFriendId || !user?.id || shouldHide || isRealtimeSuspended) {
       if (typingSendChannelRef.current) {
         void supabase.removeChannel(typingSendChannelRef.current);
@@ -661,8 +782,10 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
     (isTyping: boolean) => {
       if (!user?.id || !selectedFriendId) return;
       if (profile?.show_active_status === false) return;
-      const ch = typingSendChannelRef.current;
-      if (!ch || typingSendTargetRef.current !== selectedFriendId) return;
+
+      const cfPrimary = isCfPrimaryActive();
+      const ch = cfPrimary ? null : typingSendChannelRef.current;
+      if (!cfPrimary && (!ch || typingSendTargetRef.current !== selectedFriendId)) return;
 
       const now = Date.now();
       if (isTyping) {
@@ -681,7 +804,11 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
       }
 
       lastTypingEmitRef.current = { targetId: selectedFriendId, ts: now, isTyping };
-      void ch.send({
+      if (cfPrimary) {
+        cfRealtime.sendTyping(selectedFriendId, isTyping);
+        return;
+      }
+      void ch!.send({
         type: 'broadcast',
         event: 'typing',
         payload: {
@@ -757,17 +884,29 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
             void (async () => {
               let sender = friendsRef.current.find((f) => f.id === row.sender_id);
               if (!sender) {
-                const { data: prof } = await supabase
-                  .from('profiles')
-                  .select('id, full_name, avatar_url')
-                  .eq('id', row.sender_id)
-                  .maybeSingle();
-                if (prof && active) {
-                  sender = {
-                    id: prof.id,
-                    full_name: prof.full_name || 'Bạn bè',
-                    avatar_url: prof.avatar_url || '',
-                  };
+                if (isCfPrimaryActive()) {
+                  const pMap = await fetchPublicProfilesWithFallback([row.sender_id]);
+                  const prof = pMap.get(row.sender_id);
+                  if (prof && active) {
+                    sender = {
+                      id: prof.id,
+                      full_name: prof.full_name || 'Bạn bè',
+                      avatar_url: prof.avatar_url || '',
+                    };
+                  }
+                } else {
+                  const { data: prof } = await supabase
+                    .from('profiles')
+                    .select('id, full_name, avatar_url')
+                    .eq('id', row.sender_id)
+                    .maybeSingle();
+                  if (prof && active) {
+                    sender = {
+                      id: prof.id,
+                      full_name: prof.full_name || 'Bạn bè',
+                      avatar_url: prof.avatar_url || '',
+                    };
+                  }
                 }
               }
 
@@ -775,11 +914,15 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                 ? quizMetaMapRef.current[row.quiz_id]?.title ?? null
                 : null;
               if (row.quiz_id && !quizTitle) {
-                const { data: qData } = await supabase
-                  .from('quizzes')
-                  .select('title')
-                  .eq('id', row.quiz_id)
-                  .maybeSingle();
+                const { data: qData } = isCfPrimaryActive()
+                  ? await queryPublicWithFallback((db) =>
+                      db.from('quizzes').select('title').eq('id', row.quiz_id!).maybeSingle(),
+                    )
+                  : await supabase
+                      .from('quizzes')
+                      .select('title')
+                      .eq('id', row.quiz_id)
+                      .maybeSingle();
                 if (qData?.title) quizTitle = qData.title;
               }
 
@@ -816,6 +959,30 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
         setMessages((prev) => prev.map((m) => (m.id === row.id ? { ...m, ...row } : m)));
       }
     };
+
+    if (isCfPrimaryActive()) {
+      const unsub = cfRealtime.subscribeFriendMessages((ev) => {
+        if (!active) return;
+        if (ev.event === 'MARK_READ' && ev.senderId && ev.readerId) {
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.sender_id === ev.senderId && m.recipient_id === ev.readerId && !m.is_read
+                ? { ...m, is_read: true }
+                : m,
+            ),
+          );
+          return;
+        }
+        if ((ev.event === 'INSERT' || ev.event === 'UPDATE') && ev.message) {
+          handleMessageEvent({ eventType: ev.event, new: ev.message });
+        }
+      });
+
+      return () => {
+        active = false;
+        unsub();
+      };
+    }
 
     const channel = supabase
       .channel(`friend-messages-rt:${user.id}`)
@@ -947,15 +1114,70 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
             .eq('user_id', user.id)
             .order('completed_at', { ascending: false })
             .limit(30),
-      supabase
-        .from('quizzes')
-        .select(
-          'id, title, share_code, course_id, author_id, time_limit_minutes, visibility, questions(count)',
-        )
-        .or(`visibility.eq.public,author_id.eq.${user.id}`)
-        .eq('is_archived', false)
-        .order('created_at', { ascending: false })
-        .limit(80),
+      isCfPrimaryActive()
+        ? Promise.all([
+            fetchFromR2Cdn<
+              Array<{
+                id: string;
+                title: string;
+                share_code?: string | null;
+                course_id?: string | null;
+                author_id?: string | null;
+                time_limit_minutes?: number;
+                question_count?: number;
+                questions?: Array<{ count: number }>;
+                is_archived?: boolean;
+                created_at?: string;
+              }>
+            >('catalog/quizzes.json').catch(() => null),
+            cfContent.listMyQuizzes(80).catch(() => []),
+          ]).then(([cdnQuizzes, myQuizzes]) => {
+            const byId = new Map<
+              string,
+              {
+                id: string;
+                title: string;
+                share_code: string | null;
+                course_id: string | null;
+                author_id: string | null;
+                time_limit_minutes: number;
+                questions?: Array<{ count: number }>;
+                created_at?: string;
+              }
+            >();
+            for (const q of [...(myQuizzes ?? []), ...(Array.isArray(cdnQuizzes) ? cdnQuizzes : [])]) {
+              if (!q?.id || q.is_archived || byId.has(q.id)) continue;
+              const rawCount = (q as { question_count?: number }).question_count;
+              const nestedCount = (q as { questions?: Array<{ count: number }> }).questions?.[0]
+                ?.count;
+              const qCount = typeof rawCount === 'number' ? rawCount : nestedCount ?? 0;
+              byId.set(q.id, {
+                id: q.id,
+                title: q.title,
+                share_code: q.share_code ?? null,
+                course_id: q.course_id ?? null,
+                author_id: q.author_id ?? null,
+                time_limit_minutes: Number(q.time_limit_minutes ?? 0),
+                questions: [{ count: qCount }],
+                created_at: q.created_at,
+              });
+            }
+            const merged = Array.from(byId.values())
+              .sort((a, b) =>
+                String(b.created_at || '').localeCompare(String(a.created_at || '')),
+              )
+              .slice(0, 80);
+            return { data: merged };
+          })
+        : supabase
+            .from('quizzes')
+            .select(
+              'id, title, share_code, course_id, author_id, time_limit_minutes, visibility, questions(count)',
+            )
+            .or(`visibility.eq.public,author_id.eq.${user.id}`)
+            .eq('is_archived', false)
+            .order('created_at', { ascending: false })
+            .limit(80),
     ])
       .then(([bookmarkedIds, recentAttemptsRes, quizzesRes]) => {
         if (!active) return;
@@ -1151,18 +1373,29 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
     const targetId = params.get('openChatWith');
     if (!targetId || targetId === user.id) return;
 
-    supabase
-      .from('profiles')
-      .select('id, full_name, avatar_url')
-      .eq('id', targetId)
-      .maybeSingle()
-      .then(({ data }) => {
+    if (isCfPrimaryActive()) {
+      void fetchPublicProfilesWithFallback([targetId]).then((pMap) => {
+        const data = pMap.get(targetId);
         openDirectChatWithUser({
           id: targetId,
-          full_name: (data as { full_name?: string | null } | null)?.full_name ?? null,
-          avatar_url: (data as { avatar_url?: string | null } | null)?.avatar_url ?? null,
+          full_name: data?.full_name ?? null,
+          avatar_url: data?.avatar_url ?? null,
         });
       });
+    } else {
+      supabase
+        .from('profiles')
+        .select('id, full_name, avatar_url')
+        .eq('id', targetId)
+        .maybeSingle()
+        .then(({ data }) => {
+          openDirectChatWithUser({
+            id: targetId,
+            full_name: (data as { full_name?: string | null } | null)?.full_name ?? null,
+            avatar_url: (data as { avatar_url?: string | null } | null)?.avatar_url ?? null,
+          });
+        });
+    }
 
     params.delete('openChatWith');
     const nextSearch = params.toString();
