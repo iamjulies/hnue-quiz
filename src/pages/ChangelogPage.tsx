@@ -27,6 +27,19 @@ const TAG_STYLE: Record<ChangelogTag, string> = {
 
 const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
+    date: '28/12/2026',
+    entries: [
+      {
+        tag: 'Giao diện',
+        text: 'Nâng cấp thanh điều hướng Desktop với hiệu ứng tách/hợp giọt nước Liquid Glass khi rê chuột qua Navbar (Chấm OMR & Xếp hạng), cùng đồng bộ khung focus Dark mode.',
+      },
+      {
+        tag: 'Tính năng mới',
+        text: 'Cân bằng luật chơi Đấu Trường Live: tự động đảo thứ tự đáp án theo từng thí sinh, mở đáp án công bằng theo đồng thuận hoặc hết 12s, và trừ điểm khi chọn sai trong Kahoot/Race.',
+      },
+    ],
+  },
+  {
     date: '27/12/2026',
     entries: [
       {

@@ -209,7 +209,7 @@ export const Navbar: React.FC = () => {
     desktopMoreCloseTimerRef.current = window.setTimeout(() => {
       setDesktopMoreOpen(false);
       desktopMoreCloseTimerRef.current = null;
-    }, 150);
+    }, 180);
   };
 
   const openMobileMore = () => {
@@ -234,6 +234,21 @@ export const Navbar: React.FC = () => {
 
   return (
     <>
+      <svg className="sr-only" aria-hidden="true" focusable="false" width="0" height="0">
+        <defs>
+          <filter id="hnue-liquid-goo">
+            <feGaussianBlur in="SourceGraphic" stdDeviation="6" result="blur" />
+            <feColorMatrix
+              in="blur"
+              mode="matrix"
+              values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9"
+              result="goo"
+            />
+            <feComposite in="SourceGraphic" in2="goo" operator="atop" />
+          </filter>
+        </defs>
+      </svg>
+
       <header
         className={`${
           session.active ? 'relative' : 'sticky top-0 md:top-2.5'
@@ -362,7 +377,11 @@ export const Navbar: React.FC = () => {
               <span>Chế độ tập trung • Đang làm bài thi thử</span>
             </div>
           ) : (
-            <nav className="hidden items-center gap-0.5 rounded-2xl border border-slate-900/10 bg-slate-900/5 p-1 backdrop-blur-md xl:flex 2xl:gap-1 dark:border-white/15 dark:bg-white/[0.04]">
+            <nav
+              onMouseEnter={openDesktopMore}
+              onMouseLeave={scheduleCloseDesktopMore}
+              className="hidden items-center gap-0.5 rounded-2xl border border-slate-900/10 bg-slate-900/5 p-1 backdrop-blur-md xl:flex 2xl:gap-1 dark:border-white/15 dark:bg-white/[0.04]"
+            >
               {primaryNavItems.map((item) => {
                 const Icon = item.icon;
                 return (
@@ -394,41 +413,44 @@ export const Navbar: React.FC = () => {
 
               <div
                 ref={desktopMoreRef}
-                className="flex items-center"
-                onMouseEnter={openDesktopMore}
-                onMouseLeave={scheduleCloseDesktopMore}
+                data-expanded={desktopMoreExpanded ? 'true' : 'false'}
+                className="hnue-liquid-more-slot"
               >
+                <div aria-hidden="true" className="hnue-liquid-goo-tint">
+                  <div className="hnue-liquid-goo-stage">
+                    <div className="hnue-liquid-goo-track">
+                      <span className="hnue-liquid-drop hnue-liquid-drop-main" />
+                      <span className="hnue-liquid-drop hnue-liquid-drop-left" />
+                      <span className="hnue-liquid-drop hnue-liquid-drop-right" />
+                    </div>
+                  </div>
+                </div>
+
                 <button
                   type="button"
                   onClick={() => setDesktopMoreOpen((v) => !v)}
                   aria-expanded={desktopMoreExpanded}
                   aria-label="Mở rộng Chấm OMR và Xếp hạng"
-                  className={`hnue-spring-btn inline-flex flex-col items-center justify-center gap-0.5 overflow-hidden rounded-xl text-[11px] leading-tight font-semibold transition-all duration-200 ${
-                    desktopMoreExpanded
-                      ? 'pointer-events-none max-w-0 px-0 py-1.5 opacity-0'
-                      : 'max-w-[84px] min-w-[68px] px-2.5 py-1.5 text-slate-600 opacity-100 hover:bg-white/60 hover:text-slate-900 2xl:min-w-[74px] dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white'
-                  }`}
+                  className="hnue-liquid-more-trigger hnue-spring-btn relative z-10 inline-flex w-full flex-col items-center justify-center gap-0.5 rounded-xl px-2.5 py-1.5 text-[11px] leading-tight font-semibold text-slate-600 hover:bg-white/60 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white"
                 >
                   <MoreHorizontal className="h-4 w-4 shrink-0" />
                   <span className="whitespace-nowrap">Thêm</span>
                 </button>
 
-                <div
-                  className={`flex items-center overflow-hidden transition-all duration-200 ${
-                    desktopMoreExpanded
-                      ? 'max-w-[180px] gap-0.5 opacity-100 2xl:gap-1'
-                      : 'pointer-events-none max-w-0 gap-0 opacity-0'
-                  }`}
-                >
-                  {moreNavItems.map((m) => {
+                <div className="hnue-liquid-more-items">
+                  {moreNavItems.map((m, idx) => {
                     const MIcon = m.icon;
+                    const itemMotionClass = idx === 0 ? 'hnue-liquid-item-left' : 'hnue-liquid-item-right';
+                    const slotWidthClass =
+                      idx === 0 ? 'w-[76px] 2xl:w-[78px]' : 'w-[74px] 2xl:w-[78px]';
                     return (
                       <NavLink
                         key={m.to}
                         to={m.to}
+                        tabIndex={desktopMoreExpanded ? 0 : -1}
                         {...getPrefetchHandlers(m.to)}
                         className={({ isActive }) =>
-                          `hnue-spring-btn inline-flex min-w-[68px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl px-2.5 py-1.5 text-[11px] leading-tight font-semibold 2xl:min-w-[74px] ${
+                          `${itemMotionClass} ${slotWidthClass} hnue-spring-btn inline-flex shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1.5 text-[11px] leading-tight font-semibold ${
                             isActive
                               ? 'hnue-dock-active-pill text-white'
                               : 'text-slate-600 hover:bg-white/60 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white'
