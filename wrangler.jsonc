@@ -17,5 +17,8 @@
   ],
   "triggers": {
     "crons": ["0 * * * *"]
+  },
+  "vars": {
+    "CF_D1_LEADERBOARD_SOURCE": "true"
   }
 }
