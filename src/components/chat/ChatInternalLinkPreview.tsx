@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, BookOpen, Clock, FileText, User } from 'lucide-react';
+import { ArrowRight, BookOpen, Clock, FileText, Swords, User } from 'lucide-react';
+import { cfArena } from '../../lib/cfDataApi';
 import { fetchPublicProfilesWithFallback } from '../../lib/profile';
 import { fetchFromR2Cdn, queryPublicWithFallback } from '../../lib/supabase';
 import { UserAvatar } from '../UserAvatar';
 import type { Profile, Quiz, StudyNote } from '../../types/database';
 
-export type InternalLinkKind = 'quiz' | 'user' | 'notes';
+export type InternalLinkKind = 'quiz' | 'user' | 'notes' | 'arena';
 
 export interface ParsedInternalLink {
   kind: InternalLinkKind;
@@ -14,7 +15,7 @@ export interface ParsedInternalLink {
 }
 
 const INTERNAL_LINK_REGEX =
-  /(?:https?:\/\/(?:hnue-quiz\.iamjulies\.id\.vn|iamjulies\.id\.vn|hnue-quiz\.pages\.dev|localhost(?::\d+)?))?\/(quiz|user|notes)\/([0-9a-f]{8}-[0-9a-f-]{27}|[A-Za-z0-9_-]{6,})/gi;
+  /(?:https?:\/\/(?:hnue-quiz\.iamjulies\.id\.vn|iamjulies\.id\.vn|hnue-quiz\.pages\.dev|localhost(?::\d+)?))?\/(quiz|user|notes|arena)\/([0-9a-f]{8}-[0-9a-f-]{27}|[A-Za-z0-9_-]{6,})|\[arena:([A-Za-z0-9]{6})\]/gi;
 
 export function extractInternalLinks(text?: string | null): ParsedInternalLink[] {
   if (!text) return [];
@@ -23,8 +24,9 @@ export function extractInternalLinks(text?: string | null): ParsedInternalLink[]
   let match: RegExpExecArray | null;
   INTERNAL_LINK_REGEX.lastIndex = 0;
   while ((match = INTERNAL_LINK_REGEX.exec(text)) !== null) {
-    const kind = match[1].toLowerCase() as InternalLinkKind;
-    const id = match[2];
+    const kind = (match[3] ? 'arena' : match[1].toLowerCase()) as InternalLinkKind;
+    const rawId = match[3] || match[2];
+    const id = kind === 'arena' ? rawId.toUpperCase() : rawId;
     const key = `${kind}:${id}`;
     if (!seen.has(key)) {
       seen.add(key);
@@ -103,6 +105,25 @@ async function loadInternalLinkPreview(link: ParsedInternalLink): Promise<Previe
           subtitle: courseLabel,
           badge: quiz.course?.code || 'Bộ đề',
           meta: metaParts.join(' • '),
+        };
+      }
+
+      if (link.kind === 'arena') {
+        const room = await cfArena.getRoomState(link.id);
+        if (!room) return null;
+        const modeLabel = room.mode === 'race' ? 'Đua cả đề' : 'Đấu từng câu (Kahoot)';
+        const statusLabel =
+          room.status === 'finished'
+            ? 'Đã kết thúc'
+            : room.status === 'lobby'
+              ? 'Đang mở sảnh chờ'
+              : 'Đang diễn ra';
+        return {
+          kind: 'arena',
+          title: room.quizTitle,
+          subtitle: `Chủ phòng: ${room.hostName} • ${modeLabel}`,
+          badge: `⚔️ Phòng #${room.roomCode}`,
+          meta: `${statusLabel} • ${room.players.length} người tham gia`,
         };
       }
 
@@ -226,11 +247,15 @@ export const ChatInternalLinkPreview: React.FC<ChatInternalLinkPreviewProps> = (
                 ? 'bg-white/20 text-white'
                 : data.kind === 'notes'
                   ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-300'
-                  : 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-300'
+                  : data.kind === 'arena'
+                    ? 'bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-300'
+                    : 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-300'
             }`}
           >
             {data.kind === 'notes' ? (
               <FileText className="h-3.5 w-3.5" />
+            ) : data.kind === 'arena' ? (
+              <Swords className="h-3.5 w-3.5" />
             ) : (
               <BookOpen className="h-3.5 w-3.5" />
             )}

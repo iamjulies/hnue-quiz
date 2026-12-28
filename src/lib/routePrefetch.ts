@@ -2,6 +2,7 @@ export const routeLoaders = {
   notes: () => import('../pages/NotesPage'),
   create: () => import('../pages/CreateQuizPage'),
   quiz: () => import('../pages/QuizPage'),
+  arena: () => import('../pages/ArenaPage'),
   omr: () => import('../pages/OmrScanPage'),
   dashboard: () => import('../pages/DashboardPage'),
   publicProfile: () => import('../pages/PublicProfilePage'),
@@ -44,6 +45,8 @@ export function prefetchRoute(path: string): void {
     prefetchByKey('publicProfile');
   } else if (clean.startsWith('/quiz')) {
     prefetchByKey('quiz');
+  } else if (clean.startsWith('/arena')) {
+    prefetchByKey('arena');
   } else if (clean.startsWith('/disclaimer')) {
     prefetchByKey('disclaimer');
   } else if (clean.startsWith('/about')) {

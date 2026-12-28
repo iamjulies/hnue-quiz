@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   Atom,
   BookOpen,
@@ -15,6 +15,7 @@ import {
   Loader2,
   Sparkles,
   Star,
+  Swords,
   Users,
   X,
 } from 'lucide-react';
@@ -24,7 +25,7 @@ import {
   fetchBookmarkIds,
   toggleQuizBookmark,
 } from '../lib/bookmarks';
-import { cfSemantic, type SemanticSearchHit } from '../lib/cfDataApi';
+import { cfArena, cfSemantic, type SemanticSearchHit } from '../lib/cfDataApi';
 import { getCourseColor } from '../lib/courseColors';
 import type { Difficulty } from '../types/database';
 import { CourseArtwork } from './CourseArtwork';
@@ -109,9 +110,31 @@ export const SemanticSearchPanel: React.FC<SemanticSearchPanelProps> = ({
   onDisableAiSearch,
 }) => {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [bookmarkedIds, setBookmarkedIds] = useState<Set<string>>(() => new Set());
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [previewHit, setPreviewHit] = useState<SemanticSearchHit | null>(null);
+  const [startingArena, setStartingArena] = useState(false);
+
+  const handleOpenArenaFromHit = async (quizId: string) => {
+    if (startingArena) return;
+    if (!user?.id) {
+      setPreviewHit(null);
+      navigate(`/login?redirect=${encodeURIComponent(`/arena?createQuizId=${quizId}`)}`);
+      return;
+    }
+    setStartingArena(true);
+    try {
+      const res = await cfArena.createRoom({ quizId, mode: 'kahoot' });
+      setPreviewHit(null);
+      navigate(`/arena/${res.roomCode}`);
+    } catch {
+      setPreviewHit(null);
+      navigate(`/arena?createQuizId=${quizId}`);
+    } finally {
+      setStartingArena(false);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -732,13 +755,28 @@ export const SemanticSearchPanel: React.FC<SemanticSearchPanelProps> = ({
                           </Link>
                         )
                       ) : (
-                        <Link
-                          to={`/quiz/${targetQuizId}`}
-                          onClick={() => setPreviewHit(null)}
-                          className="hnue-spring-btn hnue-cta-gloss inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-indigo-700 love:bg-pink-500 love:hover:bg-pink-600"
-                        >
-                          <FlaskConical className="h-3.5 w-3.5" /> Vào làm bài ngay
-                        </Link>
+                        <>
+                          <button
+                            type="button"
+                            disabled={startingArena}
+                            onClick={() => void handleOpenArenaFromHit(targetQuizId)}
+                            className="hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-bold text-amber-800 shadow-xs hover:bg-amber-100 disabled:opacity-60 dark:border-amber-700/70 dark:bg-amber-950/60 dark:text-amber-300"
+                          >
+                            {startingArena ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Swords className="h-3.5 w-3.5" />
+                            )}
+                            ⚔️ Đấu Trường
+                          </button>
+                          <Link
+                            to={`/quiz/${targetQuizId}`}
+                            onClick={() => setPreviewHit(null)}
+                            className="hnue-spring-btn hnue-cta-gloss inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-indigo-700 love:bg-pink-500 love:hover:bg-pink-600"
+                          >
+                            <FlaskConical className="h-3.5 w-3.5" /> Vào làm bài ngay
+                          </Link>
+                        </>
                       )}
                     </div>
                   </div>

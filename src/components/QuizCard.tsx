@@ -22,6 +22,7 @@ import {
   ShieldCheck,
   Sparkles,
   Star,
+  Swords,
   Tag,
   Trash2,
   Users,
@@ -29,6 +30,7 @@ import {
 import { getCourseColor } from '../lib/courseColors';
 import { isAdminEmail } from '../lib/admin';
 import { useAuth } from '../lib/auth';
+import { cfArena } from '../lib/cfDataApi';
 import { formatShortSchoolName } from '../lib/courses';
 import { formatVnd } from '../lib/donations';
 import { canQuizBeHyped } from '../lib/quizHype';
@@ -112,6 +114,7 @@ export const QuizCard: React.FC<QuizCardProps> = ({
 
   const [copiedCode, setCopiedCode] = useState(false);
   const [hypePulsing, setHypePulsing] = useState(false);
+  const [startingArena, setStartingArena] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [menuPos, setMenuPos] = useState<{ top: number; left: number; openUp: boolean }>({
     top: 0,
@@ -173,6 +176,30 @@ export const QuizCard: React.FC<QuizCardProps> = ({
       setMenuPos({ top, left, openUp });
     }
     setMoreOpen(true);
+  };
+
+  const canStartArena =
+    !isPaidLocked &&
+    !quiz.is_archived &&
+    quiz.visibility === 'public' &&
+    Number(quiz.question_count ?? 0) >= 3;
+
+  const handleCreateArenaFromCard = async () => {
+    if (startingArena) return;
+    setMoreOpen(false);
+    if (!user?.id) {
+      navigate(`/login?redirect=${encodeURIComponent(`/arena?createQuizId=${quiz.id}`)}`);
+      return;
+    }
+    setStartingArena(true);
+    try {
+      const res = await cfArena.createRoom({ quizId: quiz.id, mode: 'kahoot' });
+      navigate(`/arena/${res.roomCode}`);
+    } catch {
+      navigate(`/arena?createQuizId=${quiz.id}`);
+    } finally {
+      setStartingArena(false);
+    }
   };
 
   const ambientGlowStyle =
@@ -571,6 +598,18 @@ export const QuizCard: React.FC<QuizCardProps> = ({
                   <ScanLine className="h-3.5 w-3.5 text-emerald-500" />
                   Chấm / Tạo OMR
                 </Link>
+                {canStartArena && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={startingArena}
+                    onClick={() => void handleCreateArenaFromCard()}
+                    className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-bold text-amber-700 transition hover:bg-amber-50 disabled:opacity-60 dark:text-amber-300 dark:hover:bg-amber-950/40"
+                  >
+                    <Swords className="h-3.5 w-3.5 text-amber-500" />
+                    {startingArena ? 'Đang mở phòng...' : '⚔️ Đấu Trường Live'}
+                  </button>
+                )}
                 {onCopyShareLink && (
                   <button
                     type="button"

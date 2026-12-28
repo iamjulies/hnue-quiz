@@ -16,6 +16,7 @@ import {
   Star,
   Sun,
   Sunrise,
+  Swords,
   Users,
   Wand2,
   Waves,
@@ -1196,6 +1197,19 @@ export const HomePage: React.FC = () => {
                   />
                 </span>
                 Lý thuyết
+              </Link>
+              <Link
+                to="/arena"
+                className={`hnue-spring-btn hnue-wiggle-trigger inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold sm:text-sm ${
+                  isLightEraHero
+                    ? 'border-violet-200 bg-violet-50/90 text-violet-800 hover:bg-violet-100'
+                    : 'border-amber-300/40 bg-amber-400/20 text-amber-100 backdrop-blur-xs hover:bg-amber-400/30'
+                }`}
+              >
+                <span className="hnue-icon-wiggle">
+                  <Swords className="h-3.5 w-3.5 shrink-0" />
+                </span>
+                ⚔️ Đấu Trường Live
               </Link>
               <button
                 type="button"

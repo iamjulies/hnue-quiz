@@ -2466,6 +2466,178 @@ async function handleCfUserApi(request, env, ctx, url, authUser) {
     return jsonResponse({ ok: true, ...result });
   }
 
+  // --- 0f. /api/cf/arena/create (Authenticated user creates live Arena room from public non-paid quiz) ---
+  if (subPath === '/arena/create') {
+    if (method !== 'POST') {
+      return jsonResponse({ error: 'Method not allowed' }, 405);
+    }
+    if (!env.QUIZ_ROOM) {
+      return jsonResponse({ error: 'QUIZ_ROOM Durable Object binding missing' }, 500);
+    }
+
+    const rl = await checkKvRateLimit(env, {
+      scope: 'arena_create',
+      key: userId,
+      limit: 10,
+      windowSeconds: 600,
+      message: 'Bạn đã tạo quá nhiều phòng Đấu Trường trong 10 phút. Vui lòng thử lại sau.',
+    });
+    if (!rl.allowed) {
+      return rateLimitResponse(rl);
+    }
+
+    const body = await readJsonBodySafe(request);
+    const quizId = typeof body?.quizId === 'string' ? body.quizId.trim() : '';
+    if (!quizId) {
+      return jsonResponse({ error: 'Thiếu quizId' }, 400);
+    }
+
+    const mode = body?.mode === 'race' ? 'race' : 'kahoot';
+    const timePerQuestionSec = Math.min(
+      90,
+      Math.max(10, Math.trunc(Number(body?.timePerQuestionSec) || 20)),
+    );
+    const guestAllowed = body?.guestAllowed !== false;
+    const maxQuestions = Math.max(0, Math.trunc(Number(body?.maxQuestions) || 0));
+
+    const quizRow = await env.DB.prepare(
+      `SELECT q.id, q.title, q.visibility, q.is_archived, q.time_limit_minutes, q.course_id,
+              c.code AS course_code, c.name AS course_name
+       FROM quizzes q
+       LEFT JOIN courses c ON c.id = q.course_id
+       WHERE q.id = ?`,
+    )
+      .bind(quizId)
+      .first();
+
+    if (!quizRow || quizRow.visibility !== 'public' || Boolean(quizRow.is_archived)) {
+      return jsonResponse({ error: 'Chỉ hỗ trợ mở Đấu Trường cho bộ đề công khai đang hoạt động.' }, 400);
+    }
+
+    const lockedIds = await getPaidLockedQuizIdsFromD1(env);
+    if (lockedIds.has(quizId)) {
+      return jsonResponse(
+        { error: 'Bộ đề thuộc Tuyển tập trả phí, chưa hỗ trợ mở Đấu Trường Live.' },
+        403,
+      );
+    }
+
+    const { results: qRows } = await env.DB.prepare(
+      `SELECT id, question_type, passage, content, options, correct_index, correct_indices,
+              tf_answers, short_answers, match_items, explanation, difficulty, image_url, order_index
+       FROM questions
+       WHERE quiz_id = ?
+       ORDER BY order_index ASC`,
+    )
+      .bind(quizId)
+      .all();
+
+    let rawQuestions = Array.isArray(qRows) ? qRows : [];
+    if (rawQuestions.length < 3) {
+      return jsonResponse(
+        { error: `Bộ đề cần có ít nhất 3 câu hỏi để mở Đấu Trường (hiện có ${rawQuestions.length} câu).` },
+        400,
+      );
+    }
+    if (maxQuestions >= 3 && rawQuestions.length > maxQuestions) {
+      rawQuestions = rawQuestions.slice(0, maxQuestions);
+    }
+
+    const parsedQuestions = rawQuestions.map((q, idx) => {
+      const parseJson = (val, fallback) => {
+        if (typeof val !== 'string') return val ?? fallback;
+        try {
+          return JSON.parse(val);
+        } catch {
+          return fallback;
+        }
+      };
+      return {
+        index: idx,
+        id: String(q.id),
+        question_type: String(q.question_type || 'mcq'),
+        passage: String(q.passage || ''),
+        content: String(q.content || ''),
+        options: Array.isArray(parseJson(q.options, [])) ? parseJson(q.options, []) : [],
+        correct_index: Number(q.correct_index ?? 0),
+        correct_indices: parseJson(q.correct_indices, null),
+        tf_answers: parseJson(q.tf_answers, null),
+        short_answers: parseJson(q.short_answers, null),
+        match_items: parseJson(q.match_items, null),
+        explanation: String(q.explanation || ''),
+        difficulty: String(q.difficulty || 'medium'),
+        image_url: q.image_url ? String(q.image_url) : null,
+      };
+    });
+
+    const hostProf = await env.DB.prepare(
+      'SELECT full_name, avatar_url FROM profiles WHERE id = ?',
+    )
+      .bind(userId)
+      .first()
+      .catch(() => null);
+
+    const fallbackName = authUser.email ? authUser.email.split('@')[0] : 'Chủ phòng';
+    const hostName = String(hostProf?.full_name || '').trim() || fallbackName;
+    const hostAvatar = hostProf?.avatar_url ? String(hostProf.avatar_url) : null;
+    const defaultRaceMin = Math.max(3, Math.min(120, Number(quizRow.time_limit_minutes) || 15));
+    const raceMinutes = Math.min(
+      120,
+      Math.max(1, Math.trunc(Number(body?.raceMinutes) || defaultRaceMin)),
+    );
+
+    const roomPayloadBase = {
+      mode,
+      quizId: String(quizRow.id),
+      quizTitle: String(quizRow.title || 'Đấu Trường HNUE Quiz'),
+      courseCode: quizRow.course_code ? String(quizRow.course_code) : '',
+      courseName: quizRow.course_name ? String(quizRow.course_name) : '',
+      hostId: userId,
+      hostName,
+      hostAvatar,
+      guestAllowed,
+      timePerQuestionSec,
+      raceMinutes,
+      questions: parsedQuestions,
+    };
+
+    const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let createdCode = null;
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      const rand = new Uint8Array(6);
+      crypto.getRandomValues(rand);
+      let code = '';
+      for (let i = 0; i < 6; i += 1) {
+        code += ALPHABET[rand[i] % ALPHABET.length];
+      }
+      const stub = env.QUIZ_ROOM.get(env.QUIZ_ROOM.idFromName(code));
+      const initRes = await stub.fetch(
+        new Request('https://do.internal/init', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...roomPayloadBase, roomCode: code }),
+        }),
+      );
+      if (initRes.ok) {
+        createdCode = code;
+        break;
+      }
+    }
+
+    if (!createdCode) {
+      return jsonResponse({ error: 'Không thể khởi tạo mã phòng lúc này, vui lòng thử lại.' }, 500);
+    }
+
+    return jsonResponse({
+      ok: true,
+      roomCode: createdCode,
+      mode,
+      quizId: roomPayloadBase.quizId,
+      quizTitle: roomPayloadBase.quizTitle,
+      questionCount: parsedQuestions.length,
+    });
+  }
+
   // --- 0e. /api/cf/admin/realtime-pulse (Admin-only 5s live pulse: DO sockets + today/24h D1) ---
   if (subPath === '/admin/realtime-pulse') {
     if (!isAdminUser(authUser)) {
@@ -9181,6 +9353,76 @@ export default {
       return await handleAdminVectorizeSync(request, env);
     }
 
+    // 3c-6. Arena Live Room Lobby & WebSocket (/api/cf/arena/:code & /api/cf/arena/:code/ws)
+    const arenaWsMatch = url.pathname.match(/^\/api\/cf\/arena\/([A-Za-z0-9]{6})\/ws$/);
+    if (arenaWsMatch) {
+      if ((request.headers.get('Upgrade') || '').toLowerCase() !== 'websocket') {
+        return jsonResponse({ error: 'Expected WebSocket upgrade' }, 426);
+      }
+      if (!env.QUIZ_ROOM) {
+        return jsonResponse({ error: 'QUIZ_ROOM Durable Object binding missing' }, 500);
+      }
+      const roomCode = arenaWsMatch[1].toUpperCase();
+      const tokenParam = url.searchParams.get('token') || '';
+      const authUser = tokenParam
+        ? await verifySupabaseJwtToken(tokenParam, env)
+        : await verifySupabaseJwt(request, env);
+
+      const headers = new Headers(request.headers);
+      headers.delete('x-arena-user-id');
+      headers.delete('x-arena-user-name');
+      headers.delete('x-arena-avatar');
+      headers.delete('x-arena-guest-id');
+
+      if (authUser?.userId) {
+        let profileName = authUser.email ? authUser.email.split('@')[0] : 'Thành viên';
+        let profileAvatar = '';
+        if (env.DB) {
+          try {
+            const pRow = await env.DB.prepare(
+              'SELECT full_name, avatar_url FROM profiles WHERE id = ?',
+            )
+              .bind(authUser.userId)
+              .first();
+            if (pRow?.full_name) profileName = String(pRow.full_name).trim();
+            if (pRow?.avatar_url) profileAvatar = String(pRow.avatar_url).trim();
+          } catch {
+            // non-fatal profile lookup fallback
+          }
+        }
+        headers.set('x-arena-user-id', authUser.userId);
+        headers.set('x-arena-user-name', encodeURIComponent(profileName.slice(0, 48)));
+        if (profileAvatar) headers.set('x-arena-avatar', profileAvatar.slice(0, 400));
+      } else {
+        const guestName = String(url.searchParams.get('name') || 'Khách')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 32);
+        const guestId = String(url.searchParams.get('guestId') || '')
+          .replace(/[^A-Za-z0-9_-]/g, '')
+          .slice(0, 48);
+        if (guestName) headers.set('x-arena-user-name', encodeURIComponent(guestName));
+        if (guestId) headers.set('x-arena-guest-id', guestId);
+      }
+
+      const stub = env.QUIZ_ROOM.get(env.QUIZ_ROOM.idFromName(roomCode));
+      return await stub.fetch(new Request('https://do.internal/ws', { headers }));
+    }
+
+    const arenaStateMatch = url.pathname.match(/^\/api\/cf\/arena\/([A-Za-z0-9]{6})$/);
+    if (arenaStateMatch && (request.method === 'GET' || request.method === 'HEAD')) {
+      if (!env.QUIZ_ROOM) {
+        return jsonResponse({ error: 'QUIZ_ROOM Durable Object binding missing' }, 500);
+      }
+      const roomCode = arenaStateMatch[1].toUpperCase();
+      const stub = env.QUIZ_ROOM.get(env.QUIZ_ROOM.idFromName(roomCode));
+      const doRes = await stub.fetch(new Request('https://do.internal/state'));
+      if (!doRes.ok) {
+        return jsonResponse({ error: 'Phòng không tồn tại hoặc đã kết thúc' }, doRes.status);
+      }
+      return withCors(doRes, { 'Cache-Control': 'no-store' });
+    }
+
     // 3d. Authenticated User D1 API (/api/cf/*)
     if (url.pathname.startsWith('/api/cf/')) {
       const authUser = await verifySupabaseJwt(request, env);
@@ -11253,4 +11495,1030 @@ async function captureWeeklyLeaderboardSnapshot(
     already_existed: Boolean(existingSnap),
     notificationsSent,
   };
+}
+
+// ============================================================================
+// 9. PHASE 6: ARENA LIVE ROOM DURABLE OBJECT (QuizRoomDO - Hibernation API)
+// ============================================================================
+
+function arenaNormalizeShortAnswer(raw) {
+  return String(raw ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, '')
+    .replace(',', '.');
+}
+
+function arenaShortAnswerMatch(userInput, acceptedList) {
+  const norm = arenaNormalizeShortAnswer(userInput);
+  if (!norm) return false;
+  for (const acc of acceptedList) {
+    const normAcc = arenaNormalizeShortAnswer(acc);
+    if (!normAcc) continue;
+    if (norm === normAcc) return true;
+    const uNum = Number(norm);
+    const aNum = Number(normAcc);
+    if (Number.isFinite(uNum) && Number.isFinite(aNum) && Math.abs(uNum - aNum) <= 1e-6) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function arenaTrueFalseRatioByCount(matched) {
+  if (matched >= 4) return 1;
+  if (matched === 3) return 0.5;
+  if (matched === 2) return 0.25;
+  if (matched === 1) return 0.1;
+  return 0;
+}
+
+function evaluateArenaQuestionResponse(question, response) {
+  const qType = String(question?.question_type || 'mcq');
+  const resp = response && typeof response === 'object' ? response : {};
+
+  if (qType === 'true_false') {
+    const expected = Array.isArray(question.tf_answers)
+      ? question.tf_answers.map((v) => Boolean(v))
+      : [];
+    const totalSub = expected.length;
+    const picked = Array.isArray(resp.tfSelected) ? resp.tfSelected : [];
+    let matched = 0;
+    let answered = 0;
+    for (let i = 0; i < totalSub; i += 1) {
+      const val = picked[i];
+      if (val === true || val === false) {
+        answered += 1;
+        if (val === expected[i]) matched += 1;
+      }
+    }
+    const earnedRatio =
+      totalSub === 4
+        ? arenaTrueFalseRatioByCount(matched)
+        : totalSub > 0
+          ? Number((matched / totalSub).toFixed(4))
+          : 0;
+    return {
+      questionType: 'true_false',
+      earnedRatio,
+      isFullyCorrect: totalSub > 0 && matched === totalSub,
+      isAnswered: answered > 0,
+    };
+  }
+
+  if (qType === 'short_answer') {
+    const accepted = Array.isArray(question.short_answers) ? question.short_answers : [];
+    const text = String(resp.shortAnswerText ?? '').trim();
+    const isRight = text.length > 0 && arenaShortAnswerMatch(text, accepted);
+    return {
+      questionType: 'short_answer',
+      earnedRatio: isRight ? 1 : 0,
+      isFullyCorrect: isRight,
+      isAnswered: text.length > 0,
+    };
+  }
+
+  if (qType === 'multi_select') {
+    const expected = Array.isArray(question.correct_indices)
+      ? Array.from(new Set(question.correct_indices.map((n) => Number(n)).filter(Number.isInteger)))
+      : [];
+    const pickedSet = new Set(
+      (Array.isArray(resp.selectedIndices) ? resp.selectedIndices : [])
+        .map((n) => Number(n))
+        .filter((n) => Number.isInteger(n) && n >= 0),
+    );
+    const isRight =
+      expected.length > 0 &&
+      pickedSet.size === expected.length &&
+      expected.every((idx) => pickedSet.has(idx));
+    return {
+      questionType: 'multi_select',
+      earnedRatio: isRight ? 1 : 0,
+      isFullyCorrect: isRight,
+      isAnswered: pickedSet.size > 0,
+    };
+  }
+
+  if (qType === 'dropdown_match') {
+    const items = Array.isArray(question.match_items) ? question.match_items : [];
+    const totalSub = items.length;
+    const rawMap = resp.matchAnswers;
+    let matched = 0;
+    let answered = 0;
+    for (let i = 0; i < totalSub; i += 1) {
+      const item = items[i] || {};
+      const pickedRaw = Array.isArray(rawMap)
+        ? rawMap[i]
+        : rawMap && typeof rawMap === 'object'
+          ? rawMap[String(i)] ?? rawMap[item.label]
+          : '';
+      const picked = String(pickedRaw ?? '').trim();
+      if (picked.length > 0) {
+        answered += 1;
+        if (picked === String(item.answer ?? '').trim()) matched += 1;
+      }
+    }
+    const isRight = totalSub > 0 && matched === totalSub && answered === totalSub;
+    return {
+      questionType: 'dropdown_match',
+      earnedRatio: isRight ? 1 : 0,
+      isFullyCorrect: isRight,
+      isAnswered: answered > 0,
+    };
+  }
+
+  const sel = resp.selectedIndex;
+  const hasPicked = sel !== null && sel !== undefined && Number.isInteger(Number(sel)) && Number(sel) >= 0;
+  const isRight = hasPicked && Number(sel) === Number(question.correct_index ?? 0);
+  return {
+    questionType: 'mcq',
+    earnedRatio: isRight ? 1 : 0,
+    isFullyCorrect: isRight,
+    isAnswered: hasPicked,
+  };
+}
+
+function stripArenaQuestion(q, includeSecrets = false) {
+  if (!q) return null;
+  const matchItems = Array.isArray(q.match_items) ? q.match_items : [];
+  const tfList = Array.isArray(q.tf_answers) ? q.tf_answers : [];
+  const base = {
+    index: q.index,
+    id: q.id,
+    question_type: q.question_type || 'mcq',
+    passage: q.passage || '',
+    content: q.content || '',
+    options: Array.isArray(q.options) ? q.options : [],
+    tf_count: tfList.length,
+    match_prompts: matchItems.map((m, idx) => ({
+      key: String(idx),
+      label: String(m?.label || `Ý ${idx + 1}`),
+    })),
+    match_choices: Array.from(
+      new Set(matchItems.map((m) => String(m?.answer || '').trim()).filter(Boolean)),
+    ).sort((a, b) => a.localeCompare(b, 'vi')),
+    image_url: q.image_url || null,
+    difficulty: q.difficulty || 'medium',
+  };
+  if (includeSecrets) {
+    return {
+      ...base,
+      correct_index: Number(q.correct_index ?? 0),
+      correct_indices: Array.isArray(q.correct_indices) ? q.correct_indices : [],
+      tf_answers: tfList,
+      short_answers: Array.isArray(q.short_answers) ? q.short_answers : [],
+      match_items: matchItems,
+      explanation: q.explanation || '',
+    };
+  }
+  return base;
+}
+
+export class QuizRoomDO extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.tablesReady = false;
+    this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
+  }
+
+  ensureTables() {
+    if (this.tablesReady) return;
+    this.ctx.storage.sql.exec(`
+      CREATE TABLE IF NOT EXISTS arena_kv (
+        k TEXT PRIMARY KEY,
+        v TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS arena_questions (
+        idx INTEGER PRIMARY KEY,
+        payload TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS arena_players (
+        pid TEXT PRIMARY KEY,
+        payload TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS arena_answers (
+        q_idx INTEGER NOT NULL,
+        pid TEXT NOT NULL,
+        payload TEXT NOT NULL,
+        PRIMARY KEY (q_idx, pid)
+      );
+    `);
+    this.tablesReady = true;
+  }
+
+  getMeta() {
+    this.ensureTables();
+    const rows = this.ctx.storage.sql
+      .exec("SELECT v FROM arena_kv WHERE k = 'meta' LIMIT 1")
+      .toArray();
+    if (!rows || rows.length === 0) return null;
+    try {
+      const meta = JSON.parse(String(rows[0].v));
+      if (!meta || (meta.cleanupAtMs && Date.now() >= meta.cleanupAtMs)) {
+        return null;
+      }
+      return meta;
+    } catch {
+      return null;
+    }
+  }
+
+  saveMeta(meta) {
+    this.ensureTables();
+    this.ctx.storage.sql.exec(
+      "INSERT OR REPLACE INTO arena_kv (k, v) VALUES ('meta', ?)",
+      JSON.stringify(meta),
+    );
+  }
+
+  getQuestion(idx) {
+    this.ensureTables();
+    const rows = this.ctx.storage.sql
+      .exec('SELECT payload FROM arena_questions WHERE idx = ? LIMIT 1', idx)
+      .toArray();
+    if (!rows || rows.length === 0) return null;
+    try {
+      return JSON.parse(String(rows[0].payload));
+    } catch {
+      return null;
+    }
+  }
+
+  getAllQuestions() {
+    this.ensureTables();
+    const rows = this.ctx.storage.sql
+      .exec('SELECT payload FROM arena_questions ORDER BY idx ASC')
+      .toArray();
+    const list = [];
+    for (const r of rows) {
+      try {
+        list.push(JSON.parse(String(r.payload)));
+      } catch {
+        // skip corrupted row
+      }
+    }
+    return list;
+  }
+
+  getPlayer(pid) {
+    this.ensureTables();
+    const rows = this.ctx.storage.sql
+      .exec('SELECT payload FROM arena_players WHERE pid = ? LIMIT 1', pid)
+      .toArray();
+    if (!rows || rows.length === 0) return null;
+    try {
+      return JSON.parse(String(rows[0].payload));
+    } catch {
+      return null;
+    }
+  }
+
+  savePlayer(player) {
+    this.ensureTables();
+    this.ctx.storage.sql.exec(
+      'INSERT OR REPLACE INTO arena_players (pid, payload) VALUES (?, ?)',
+      player.id,
+      JSON.stringify(player),
+    );
+  }
+
+  getAllPlayers() {
+    this.ensureTables();
+    const rows = this.ctx.storage.sql.exec('SELECT payload FROM arena_players').toArray();
+    const list = [];
+    for (const r of rows) {
+      try {
+        list.push(JSON.parse(String(r.payload)));
+      } catch {
+        // ignore
+      }
+    }
+    return list;
+  }
+
+  getConnectedPidSet(excludeWs = null) {
+    const set = new Set();
+    for (const ws of this.ctx.getWebSockets()) {
+      if (excludeWs && ws === excludeWs) continue;
+      let att = null;
+      try {
+        att = ws.deserializeAttachment();
+      } catch {
+        att = null;
+      }
+      if (att?.pid) set.add(String(att.pid));
+    }
+    return set;
+  }
+
+  getAnswersForQuestion(qIdx) {
+    this.ensureTables();
+    const rows = this.ctx.storage.sql
+      .exec('SELECT pid, payload FROM arena_answers WHERE q_idx = ?', qIdx)
+      .toArray();
+    const map = {};
+    for (const r of rows) {
+      try {
+        map[String(r.pid)] = JSON.parse(String(r.payload));
+      } catch {
+        // ignore
+      }
+    }
+    return map;
+  }
+
+  getAnswer(qIdx, pid) {
+    this.ensureTables();
+    const rows = this.ctx.storage.sql
+      .exec('SELECT payload FROM arena_answers WHERE q_idx = ? AND pid = ? LIMIT 1', qIdx, pid)
+      .toArray();
+    if (!rows || rows.length === 0) return null;
+    try {
+      return JSON.parse(String(rows[0].payload));
+    } catch {
+      return null;
+    }
+  }
+
+  getPlayerAnswers(pid) {
+    this.ensureTables();
+    const rows = this.ctx.storage.sql
+      .exec('SELECT q_idx, payload FROM arena_answers WHERE pid = ? ORDER BY q_idx ASC', pid)
+      .toArray();
+    const out = {};
+    for (const r of rows) {
+      try {
+        out[Number(r.q_idx)] = JSON.parse(String(r.payload));
+      } catch {
+        // ignore
+      }
+    }
+    return out;
+  }
+
+  saveAnswer(qIdx, pid, payload) {
+    this.ensureTables();
+    this.ctx.storage.sql.exec(
+      'INSERT OR REPLACE INTO arena_answers (q_idx, pid, payload) VALUES (?, ?, ?)',
+      qIdx,
+      pid,
+      JSON.stringify(payload),
+    );
+  }
+
+  async scheduleNextAlarm(meta) {
+    if (!meta) return;
+    const candidates = [];
+    if (meta.cleanupAtMs > 0) candidates.push(meta.cleanupAtMs);
+    if (meta.status === 'question' && meta.questionEndsAtMs > 0) {
+      candidates.push(meta.questionEndsAtMs);
+    }
+    if (meta.status === 'racing' && meta.raceEndsAtMs > 0) {
+      candidates.push(meta.raceEndsAtMs);
+    }
+    const valid = candidates.filter((t) => Number.isFinite(t) && t > 0);
+    if (valid.length === 0) return;
+    const nextAt = Math.min(...valid);
+    await this.ctx.storage.setAlarm(nextAt);
+  }
+
+  buildRankedPlayers(connectedSet) {
+    const players = this.getAllPlayers().map((p) => ({
+      ...p,
+      connected: connectedSet.has(p.id),
+    }));
+    players.sort((a, b) => {
+      if ((b.score || 0) !== (a.score || 0)) return (b.score || 0) - (a.score || 0);
+      if ((b.correctCount || 0) !== (a.correctCount || 0)) {
+        return (b.correctCount || 0) - (a.correctCount || 0);
+      }
+      const aFin = a.finishedAtMs ?? Number.MAX_SAFE_INTEGER;
+      const bFin = b.finishedAtMs ?? Number.MAX_SAFE_INTEGER;
+      if (aFin !== bFin) return aFin - bFin;
+      return (a.joinedAtMs || 0) - (b.joinedAtMs || 0);
+    });
+    return players;
+  }
+
+  buildPublicState(meta, { includeRaceQuestions = false, excludeWs = null } = {}) {
+    const connectedSet = this.getConnectedPidSet(excludeWs);
+    const players = this.buildRankedPlayers(connectedSet);
+
+    let currentQuestion = null;
+    let lockedPlayerIds = [];
+    let roundDistribution = null;
+
+    if (meta.mode === 'kahoot' && (meta.status === 'question' || meta.status === 'reveal')) {
+      const q = this.getQuestion(meta.currentIndex);
+      currentQuestion = stripArenaQuestion(q, meta.status === 'reveal');
+      const roundAns = this.getAnswersForQuestion(meta.currentIndex);
+      lockedPlayerIds = Object.keys(roundAns);
+      if (meta.status === 'reveal' && q && (q.question_type === 'mcq' || !q.question_type)) {
+        const optLen = Array.isArray(q.options) ? q.options.length : 4;
+        const counts = new Array(optLen).fill(0);
+        for (const ans of Object.values(roundAns)) {
+          const sel = Number(ans?.response?.selectedIndex);
+          if (Number.isInteger(sel) && sel >= 0 && sel < optLen) {
+            counts[sel] += 1;
+          }
+        }
+        roundDistribution = counts;
+      }
+    }
+
+    let raceQuestions = null;
+    if (includeRaceQuestions && meta.mode === 'race' && meta.status === 'racing') {
+      raceQuestions = this.getAllQuestions().map((q) => stripArenaQuestion(q, false));
+    }
+
+    let reviewQuestions = null;
+    if (meta.status === 'finished') {
+      reviewQuestions = this.getAllQuestions().map((q) => stripArenaQuestion(q, true));
+    }
+
+    return {
+      roomCode: meta.roomCode,
+      status: meta.status,
+      mode: meta.mode,
+      quizId: meta.quizId,
+      quizTitle: meta.quizTitle,
+      courseCode: meta.courseCode,
+      courseName: meta.courseName,
+      hostId: meta.hostId,
+      hostName: meta.hostName,
+      hostAvatar: meta.hostAvatar,
+      guestAllowed: Boolean(meta.guestAllowed),
+      timePerQuestionSec: meta.timePerQuestionSec,
+      raceMinutes: meta.raceMinutes,
+      questionCount: meta.questionCount,
+      currentIndex: meta.currentIndex,
+      questionStartedAtMs: meta.questionStartedAtMs || 0,
+      questionEndsAtMs: meta.questionEndsAtMs || 0,
+      raceStartedAtMs: meta.raceStartedAtMs || 0,
+      raceEndsAtMs: meta.raceEndsAtMs || 0,
+      createdAtMs: meta.createdAtMs,
+      serverNowMs: Date.now(),
+      players,
+      currentQuestion,
+      lockedPlayerIds,
+      roundDistribution,
+      raceQuestions,
+      reviewQuestions,
+    };
+  }
+
+  broadcastEvent(eventObj, excludeWs = null) {
+    const str = JSON.stringify(eventObj);
+    for (const ws of this.ctx.getWebSockets()) {
+      if (excludeWs && ws === excludeWs) continue;
+      try {
+        ws.send(str);
+      } catch {
+        // ignore closed socket
+      }
+    }
+  }
+
+  broadcastState(meta, options = {}) {
+    const state = this.buildPublicState(meta, options);
+    this.broadcastEvent({ type: 'arena_state', state }, options.excludeWs || null);
+  }
+
+  broadcastPlayers(meta, excludeWs = null) {
+    const connectedSet = this.getConnectedPidSet(excludeWs);
+    const players = this.buildRankedPlayers(connectedSet);
+    this.broadcastEvent(
+      {
+        type: 'arena_players',
+        status: meta.status,
+        serverNowMs: Date.now(),
+        players,
+      },
+      excludeWs,
+    );
+  }
+
+  async revealKahootRound(meta) {
+    if (!meta || meta.mode !== 'kahoot' || meta.status !== 'question') return meta;
+    meta.status = 'reveal';
+    meta.questionEndsAtMs = Date.now();
+    this.saveMeta(meta);
+    await this.scheduleNextAlarm(meta);
+    this.broadcastState(meta);
+    return meta;
+  }
+
+  async finishArena(meta) {
+    if (!meta || meta.status === 'finished') return meta;
+    const now = Date.now();
+    meta.status = 'finished';
+    meta.cleanupAtMs = now + 2 * 60 * 60 * 1000;
+    this.saveMeta(meta);
+    await this.scheduleNextAlarm(meta);
+    this.broadcastState(meta);
+    return meta;
+  }
+
+  async alarm() {
+    const meta = this.getMeta();
+    const now = Date.now();
+    if (!meta || (meta.cleanupAtMs && now >= meta.cleanupAtMs)) {
+      for (const ws of this.ctx.getWebSockets()) {
+        try {
+          ws.close(1000, 'Arena room expired');
+        } catch {
+          // ignore
+        }
+      }
+      try {
+        this.ctx.storage.sql.exec('DROP TABLE IF EXISTS arena_kv');
+        this.ctx.storage.sql.exec('DROP TABLE IF EXISTS arena_questions');
+        this.ctx.storage.sql.exec('DROP TABLE IF EXISTS arena_players');
+        this.ctx.storage.sql.exec('DROP TABLE IF EXISTS arena_answers');
+      } catch {
+        // ignore
+      }
+      this.tablesReady = false;
+      await this.ctx.storage.deleteAll();
+      return;
+    }
+
+    if (meta.mode === 'kahoot' && meta.status === 'question' && meta.questionEndsAtMs <= now) {
+      await this.revealKahootRound(meta);
+      return;
+    }
+
+    if (meta.mode === 'race' && meta.status === 'racing' && meta.raceEndsAtMs <= now) {
+      await this.finishArena(meta);
+      return;
+    }
+
+    await this.scheduleNextAlarm(meta);
+  }
+
+  async fetch(request) {
+    const reqUrl = new URL(request.url);
+
+    if (reqUrl.pathname === '/init' && request.method === 'POST') {
+      const existing = this.getMeta();
+      if (existing && existing.status !== 'finished') {
+        return new Response(JSON.stringify({ error: 'Room code already active' }), {
+          status: 409,
+          headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        });
+      }
+
+      const body = await request.json();
+      const questions = Array.isArray(body?.questions) ? body.questions : [];
+      if (!body?.roomCode || !body?.quizId || questions.length < 3) {
+        return new Response(JSON.stringify({ error: 'Invalid room init payload' }), {
+          status: 400,
+          headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        });
+      }
+
+      this.ensureTables();
+      this.ctx.storage.sql.exec('DELETE FROM arena_questions');
+      this.ctx.storage.sql.exec('DELETE FROM arena_players');
+      this.ctx.storage.sql.exec('DELETE FROM arena_answers');
+
+      for (let i = 0; i < questions.length; i += 1) {
+        const q = { ...questions[i], index: i };
+        this.ctx.storage.sql.exec(
+          'INSERT INTO arena_questions (idx, payload) VALUES (?, ?)',
+          i,
+          JSON.stringify(q),
+        );
+      }
+
+      const now = Date.now();
+      const meta = {
+        roomCode: String(body.roomCode).toUpperCase(),
+        status: 'lobby',
+        mode: body.mode === 'race' ? 'race' : 'kahoot',
+        quizId: String(body.quizId),
+        quizTitle: String(body.quizTitle || 'Đấu Trường HNUE Quiz'),
+        courseCode: String(body.courseCode || ''),
+        courseName: String(body.courseName || ''),
+        hostId: String(body.hostId),
+        hostName: String(body.hostName || 'Chủ phòng'),
+        hostAvatar: body.hostAvatar ? String(body.hostAvatar) : null,
+        guestAllowed: body.guestAllowed !== false,
+        timePerQuestionSec: Math.min(90, Math.max(10, Number(body.timePerQuestionSec) || 20)),
+        raceMinutes: Math.min(120, Math.max(1, Number(body.raceMinutes) || 15)),
+        questionCount: questions.length,
+        currentIndex: 0,
+        questionStartedAtMs: 0,
+        questionEndsAtMs: 0,
+        raceStartedAtMs: 0,
+        raceEndsAtMs: 0,
+        createdAtMs: now,
+        cleanupAtMs: now + 2 * 60 * 60 * 1000,
+      };
+      this.saveMeta(meta);
+      await this.scheduleNextAlarm(meta);
+
+      return new Response(JSON.stringify({ ok: true, roomCode: meta.roomCode }), {
+        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+      });
+    }
+
+    if (reqUrl.pathname === '/state' && request.method === 'GET') {
+      const meta = this.getMeta();
+      if (!meta) {
+        return new Response(JSON.stringify({ error: 'Room not found' }), {
+          status: 404,
+          headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        });
+      }
+      const state = this.buildPublicState(meta, { includeRaceQuestions: false });
+      return new Response(JSON.stringify(state), {
+        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+      });
+    }
+
+    if ((request.headers.get('Upgrade') || '').toLowerCase() === 'websocket') {
+      const meta = this.getMeta();
+      if (!meta) {
+        return new Response('Room not found', { status: 404 });
+      }
+      const userId = (request.headers.get('x-arena-user-id') || '').trim();
+      const rawName = request.headers.get('x-arena-user-name') || '';
+      let decodedName = '';
+      try {
+        decodedName = decodeURIComponent(rawName).trim();
+      } catch {
+        decodedName = rawName.trim();
+      }
+      const avatarUrl = (request.headers.get('x-arena-avatar') || '').trim() || null;
+      const guestId = (request.headers.get('x-arena-guest-id') || '').trim();
+
+      if (!userId && !meta.guestAllowed) {
+        return new Response('Room requires signed-in account', { status: 401 });
+      }
+
+      const pid = userId || (guestId ? `guest:${guestId}` : `guest:${randomHex32().slice(0, 12)}`);
+      const isHost = Boolean(userId && userId === meta.hostId);
+      const displayName = (decodedName || (isHost ? meta.hostName : 'Sinh viên HNUE')).slice(0, 48);
+
+      const pair = new WebSocketPair();
+      const [client, server] = Object.values(pair);
+      this.ctx.acceptWebSocket(server, [`pid:${pid}`]);
+      server.serializeAttachment({
+        pid,
+        isHost,
+        userId: userId || null,
+      });
+
+      const existingPlayer = this.getPlayer(pid);
+      const now = Date.now();
+      const player = existingPlayer
+        ? {
+            ...existingPlayer,
+            name: displayName,
+            avatarUrl: avatarUrl || existingPlayer.avatarUrl || null,
+            isHost,
+          }
+        : {
+            id: pid,
+            name: displayName,
+            avatarUrl,
+            isGuest: !userId,
+            isHost,
+            score: 0,
+            correctCount: 0,
+            answeredCount: 0,
+            streak: 0,
+            lastDeltaPoints: 0,
+            lastCorrect: null,
+            finishedAtMs: null,
+            joinedAtMs: now,
+          };
+      this.savePlayer(player);
+
+      const fullState = this.buildPublicState(meta, { includeRaceQuestions: true });
+      const myAnswers = this.getPlayerAnswers(pid);
+      try {
+        server.send(
+          JSON.stringify({
+            type: 'arena_welcome',
+            pid,
+            isHost,
+            state: fullState,
+            myAnswers,
+          }),
+        );
+      } catch {
+        // ignore
+      }
+
+      this.broadcastPlayers(meta, server);
+      return new Response(null, { status: 101, webSocket: client });
+    }
+
+    return new Response('Not found', { status: 404 });
+  }
+
+  async webSocketMessage(ws, message) {
+    if (typeof message !== 'string') return;
+    if (message === 'ping') {
+      try {
+        ws.send('pong');
+      } catch {
+        // ignore
+      }
+      return;
+    }
+
+    let data = null;
+    try {
+      data = JSON.parse(message);
+    } catch {
+      return;
+    }
+    if (!data || typeof data.type !== 'string') return;
+
+    let att = null;
+    try {
+      att = ws.deserializeAttachment();
+    } catch {
+      att = null;
+    }
+    const pid = typeof att?.pid === 'string' ? att.pid : '';
+    if (!pid) return;
+
+    const meta = this.getMeta();
+    if (!meta) {
+      try {
+        ws.close(1000, 'Room expired');
+      } catch {
+        // ignore
+      }
+      return;
+    }
+
+    const isHost = pid === meta.hostId;
+    const now = Date.now();
+
+    if (data.type === 'update_settings') {
+      if (!isHost || meta.status !== 'lobby') return;
+      if (data.mode === 'kahoot' || data.mode === 'race') {
+        meta.mode = data.mode;
+      }
+      if (Number.isFinite(Number(data.timePerQuestionSec))) {
+        meta.timePerQuestionSec = Math.min(90, Math.max(10, Math.trunc(Number(data.timePerQuestionSec))));
+      }
+      if (Number.isFinite(Number(data.raceMinutes))) {
+        meta.raceMinutes = Math.min(120, Math.max(1, Math.trunc(Number(data.raceMinutes))));
+      }
+      if (typeof data.guestAllowed === 'boolean') {
+        meta.guestAllowed = data.guestAllowed;
+      }
+      this.saveMeta(meta);
+      this.broadcastState(meta);
+      return;
+    }
+
+    if (data.type === 'start') {
+      if (!isHost || meta.status !== 'lobby') return;
+      if (meta.mode === 'kahoot') {
+        meta.status = 'question';
+        meta.currentIndex = 0;
+        meta.questionStartedAtMs = now;
+        meta.questionEndsAtMs = now + meta.timePerQuestionSec * 1000;
+        this.saveMeta(meta);
+        await this.scheduleNextAlarm(meta);
+        this.broadcastState(meta);
+      } else {
+        meta.status = 'racing';
+        meta.raceStartedAtMs = now;
+        meta.raceEndsAtMs = now + meta.raceMinutes * 60_000;
+        this.saveMeta(meta);
+        await this.scheduleNextAlarm(meta);
+        this.broadcastState(meta, { includeRaceQuestions: true });
+      }
+      return;
+    }
+
+    if (data.type === 'reveal') {
+      if (!isHost || meta.mode !== 'kahoot' || meta.status !== 'question') return;
+      await this.revealKahootRound(meta);
+      return;
+    }
+
+    if (data.type === 'next') {
+      if (!isHost || meta.mode !== 'kahoot') return;
+      if (meta.status !== 'reveal' && meta.status !== 'question') return;
+      const nextIdx = meta.currentIndex + 1;
+      if (nextIdx >= meta.questionCount) {
+        await this.finishArena(meta);
+        return;
+      }
+      meta.status = 'question';
+      meta.currentIndex = nextIdx;
+      meta.questionStartedAtMs = now;
+      meta.questionEndsAtMs = now + meta.timePerQuestionSec * 1000;
+      this.saveMeta(meta);
+      await this.scheduleNextAlarm(meta);
+      this.broadcastState(meta);
+      return;
+    }
+
+    if (data.type === 'finish') {
+      if (!isHost) return;
+      await this.finishArena(meta);
+      return;
+    }
+
+    if (data.type === 'answer') {
+      if (meta.mode !== 'kahoot' || meta.status !== 'question') return;
+      const qIdx = Number(data.questionIndex);
+      if (qIdx !== meta.currentIndex) return;
+      const existingAns = this.getAnswer(qIdx, pid);
+      if (existingAns) return;
+
+      const q = this.getQuestion(qIdx);
+      const player = this.getPlayer(pid);
+      if (!q || !player) return;
+
+      const evalRes = evaluateArenaQuestionResponse(q, data.response);
+      const durationMs = Math.max(1000, meta.questionEndsAtMs - meta.questionStartedAtMs);
+      const remainingMs = Math.max(0, meta.questionEndsAtMs - now);
+      const remainingRatio = Math.min(1, Math.max(0, remainingMs / durationMs));
+      const earnedPoints =
+        evalRes.earnedRatio > 0
+          ? Math.round((500 + 500 * remainingRatio) * evalRes.earnedRatio)
+          : 0;
+
+      player.score = (player.score || 0) + earnedPoints;
+      player.answeredCount = (player.answeredCount || 0) + 1;
+      if (evalRes.isFullyCorrect) {
+        player.correctCount = (player.correctCount || 0) + 1;
+        player.streak = (player.streak || 0) + 1;
+      } else {
+        player.streak = 0;
+      }
+      player.lastDeltaPoints = earnedPoints;
+      player.lastCorrect = evalRes.isFullyCorrect;
+      this.savePlayer(player);
+
+      this.saveAnswer(qIdx, pid, {
+        response: data.response || {},
+        earnedPoints,
+        isFullyCorrect: evalRes.isFullyCorrect,
+        earnedRatio: evalRes.earnedRatio,
+        answeredAtMs: now,
+      });
+
+      const roundAns = this.getAnswersForQuestion(qIdx);
+      const lockedPlayerIds = Object.keys(roundAns);
+      const connectedPids = this.getConnectedPidSet();
+      const allConnectedAnswered =
+        connectedPids.size > 0 &&
+        Array.from(connectedPids).every((connectedPid) => Boolean(roundAns[connectedPid]));
+
+      if (allConnectedAnswered) {
+        await this.revealKahootRound(meta);
+      } else {
+        this.broadcastEvent({
+          type: 'arena_round_ack',
+          qIdx,
+          lockedPlayerIds,
+        });
+      }
+      return;
+    }
+
+    if (data.type === 'race_progress') {
+      if (meta.mode !== 'race' || meta.status !== 'racing') return;
+      const qIdx = Number(data.questionIndex);
+      if (!Number.isInteger(qIdx) || qIdx < 0 || qIdx >= meta.questionCount) return;
+      const player = this.getPlayer(pid);
+      const q = this.getQuestion(qIdx);
+      if (!player || !q || player.finishedAtMs) return;
+
+      const evalRes = evaluateArenaQuestionResponse(q, data.response);
+      this.saveAnswer(qIdx, pid, {
+        response: data.response || {},
+        earnedRatio: evalRes.earnedRatio,
+        isFullyCorrect: evalRes.isFullyCorrect,
+        answeredAtMs: now,
+      });
+
+      const allMyAns = this.getPlayerAnswers(pid);
+      let ratioSum = 0;
+      let correctCount = 0;
+      let answeredCount = 0;
+      for (const a of Object.values(allMyAns)) {
+        if (a && typeof a === 'object') {
+          answeredCount += 1;
+          ratioSum += Number(a.earnedRatio || 0);
+          if (a.isFullyCorrect) correctCount += 1;
+        }
+      }
+      player.answeredCount = answeredCount;
+      player.correctCount = correctCount;
+      player.score =
+        meta.questionCount > 0 ? Math.round((ratioSum / meta.questionCount) * 10000) : 0;
+      this.savePlayer(player);
+
+      this.broadcastPlayers(meta);
+      return;
+    }
+
+    if (data.type === 'race_submit') {
+      if (meta.mode !== 'race' || meta.status !== 'racing') return;
+      const player = this.getPlayer(pid);
+      if (!player || player.finishedAtMs) return;
+
+      if (data.answers && typeof data.answers === 'object') {
+        const questions = this.getAllQuestions();
+        for (const [k, resp] of Object.entries(data.answers)) {
+          const qIdx = Number(k);
+          const q = questions[qIdx];
+          if (!q) continue;
+          const evalRes = evaluateArenaQuestionResponse(q, resp);
+          if (evalRes.isAnswered) {
+            this.saveAnswer(qIdx, pid, {
+              response: resp,
+              earnedRatio: evalRes.earnedRatio,
+              isFullyCorrect: evalRes.isFullyCorrect,
+              answeredAtMs: now,
+            });
+          }
+        }
+      }
+
+      const allMyAns = this.getPlayerAnswers(pid);
+      let ratioSum = 0;
+      let correctCount = 0;
+      let answeredCount = 0;
+      for (const a of Object.values(allMyAns)) {
+        answeredCount += 1;
+        ratioSum += Number(a.earnedRatio || 0);
+        if (a.isFullyCorrect) correctCount += 1;
+      }
+      const totalDurationMs = Math.max(1000, meta.raceEndsAtMs - meta.raceStartedAtMs);
+      const remainingRatio = Math.max(0, Math.min(1, (meta.raceEndsAtMs - now) / totalDurationMs));
+      const baseScore =
+        meta.questionCount > 0 ? Math.round((ratioSum / meta.questionCount) * 10000) : 0;
+      const speedBonus = baseScore > 0 ? Math.round(remainingRatio * 1000 * (ratioSum / Math.max(1, meta.questionCount))) : 0;
+
+      player.answeredCount = answeredCount;
+      player.correctCount = correctCount;
+      player.score = baseScore + speedBonus;
+      player.finishedAtMs = now;
+      this.savePlayer(player);
+
+      try {
+        ws.send(
+          JSON.stringify({
+            type: 'arena_personal_submitted',
+            score: player.score,
+            correctCount: player.correctCount,
+            finishedAtMs: player.finishedAtMs,
+          }),
+        );
+      } catch {
+        // ignore
+      }
+
+      const connectedPids = this.getConnectedPidSet();
+      const allPlayers = this.getAllPlayers();
+      const playerById = new Map(allPlayers.map((p) => [p.id, p]));
+      const allConnectedFinished =
+        connectedPids.size > 0 &&
+        Array.from(connectedPids).every((cpid) => Boolean(playerById.get(cpid)?.finishedAtMs));
+
+      if (allConnectedFinished) {
+        await this.finishArena(meta);
+      } else {
+        this.broadcastPlayers(meta);
+      }
+    }
+  }
+
+  async webSocketClose(ws, code, reason) {
+    try {
+      ws.close(code, reason);
+    } catch {
+      // ignore
+    }
+    const meta = this.getMeta();
+    if (meta) {
+      this.broadcastPlayers(meta, ws);
+    }
+  }
+
+  async webSocketError(ws) {
+    try {
+      ws.close(1011, 'WebSocket error');
+    } catch {
+      // ignore
+    }
+    const meta = this.getMeta();
+    if (meta) {
+      this.broadcastPlayers(meta, ws);
+    }
+  }
 }

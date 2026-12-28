@@ -40,6 +40,10 @@
 			{
 				"name": "REALTIME_HUB",
 				"class_name": "RealtimeHub"
+			},
+			{
+				"name": "QUIZ_ROOM",
+				"class_name": "QuizRoomDO"
 			}
 		]
 	},
@@ -48,6 +52,12 @@
 			"tag": "v1",
 			"new_sqlite_classes": [
 				"RealtimeHub"
+			]
+		},
+		{
+			"tag": "v2",
+			"new_sqlite_classes": [
+				"QuizRoomDO"
 			]
 		}
 	],

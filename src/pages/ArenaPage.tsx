@@ -1,0 +1,2251 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  CheckCircle2,
+  Clock,
+  Copy,
+  Crown,
+  Flame,
+  Loader2,
+  Lock,
+  Medal,
+  Play,
+  Search,
+  Send,
+  SkipForward,
+  Sparkles,
+  Swords,
+  Timer,
+  Trophy,
+  Users,
+  X,
+  XCircle,
+  Zap,
+} from 'lucide-react';
+import { useAuth } from '../lib/auth';
+import {
+  cfArena,
+  cfFollows,
+  isCfPrimaryActive,
+  type ArenaMode,
+  type ArenaPlayer,
+  type ArenaQuestion,
+  type ArenaRoomState,
+  type CfFollowMember,
+} from '../lib/cfDataApi';
+import { normalizeVietnamese } from '../lib/vietnamese';
+import { usePageMeta } from '../lib/pageMeta';
+import { sendFriendPing } from '../lib/presetMessages';
+import { playPop } from '../lib/sfx';
+import { fetchFromR2Cdn, supabase } from '../lib/supabase';
+import { MathChemRenderer } from '../components/MathChemRenderer';
+import { UserAvatar } from '../components/UserAvatar';
+import type { Quiz } from '../types/database';
+
+const GUEST_NICKNAME_KEY = 'hnue:arena-guest-name';
+const GUEST_ID_KEY = 'hnue:arena-guest-id';
+
+function getOrCreateArenaGuestId(): string {
+  try {
+    const existing = sessionStorage.getItem(GUEST_ID_KEY);
+    if (existing && existing.length >= 6) return existing;
+    const generated =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID().replace(/-/g, '').slice(0, 16)
+        : `g${Math.random().toString(36).slice(2, 14)}`;
+    sessionStorage.setItem(GUEST_ID_KEY, generated);
+    return generated;
+  } catch {
+    return `g${Math.random().toString(36).slice(2, 12)}`;
+  }
+}
+
+const KAHOOT_OPTION_THEMES = [
+  {
+    symbol: '▲',
+    idle: 'border-rose-300/80 bg-rose-50/90 text-rose-950 hover:border-rose-400 hover:bg-rose-100/90 dark:border-rose-700/70 dark:bg-rose-950/45 dark:text-rose-100 dark:hover:border-rose-500',
+    picked:
+      'border-rose-500 bg-rose-600 text-white ring-2 ring-rose-300 shadow-lg dark:border-rose-400 dark:bg-rose-600 dark:ring-rose-500/40',
+    badge: 'bg-rose-500 text-white',
+    bar: 'bg-rose-500',
+  },
+  {
+    symbol: '◆',
+    idle: 'border-sky-300/80 bg-sky-50/90 text-sky-950 hover:border-sky-400 hover:bg-sky-100/90 dark:border-sky-700/70 dark:bg-sky-950/45 dark:text-sky-100 dark:hover:border-sky-500',
+    picked:
+      'border-sky-500 bg-sky-600 text-white ring-2 ring-sky-300 shadow-lg dark:border-sky-400 dark:bg-sky-600 dark:ring-sky-500/40',
+    badge: 'bg-sky-500 text-white',
+    bar: 'bg-sky-500',
+  },
+  {
+    symbol: '●',
+    idle: 'border-amber-300/80 bg-amber-50/90 text-amber-950 hover:border-amber-400 hover:bg-amber-100/90 dark:border-amber-700/70 dark:bg-amber-950/45 dark:text-amber-100 dark:hover:border-amber-500',
+    picked:
+      'border-amber-500 bg-amber-500 text-slate-950 ring-2 ring-amber-300 shadow-lg dark:border-amber-400 dark:bg-amber-500 dark:text-slate-950 dark:ring-amber-500/40',
+    badge: 'bg-amber-500 text-slate-950',
+    bar: 'bg-amber-500',
+  },
+  {
+    symbol: '■',
+    idle: 'border-emerald-300/80 bg-emerald-50/90 text-emerald-950 hover:border-emerald-400 hover:bg-emerald-100/90 dark:border-emerald-700/70 dark:bg-emerald-950/45 dark:text-emerald-100 dark:hover:border-emerald-500',
+    picked:
+      'border-emerald-500 bg-emerald-600 text-white ring-2 ring-emerald-300 shadow-lg dark:border-emerald-400 dark:bg-emerald-600 dark:ring-emerald-500/40',
+    badge: 'bg-emerald-500 text-white',
+    bar: 'bg-emerald-500',
+  },
+];
+
+function formatCountdown(ms: number): string {
+  const sec = Math.max(0, Math.ceil(ms / 1000));
+  if (sec < 60) return `${sec}s`;
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+export interface ArenaQuestionInputState {
+  selectedIndex?: number;
+  selectedIndices?: number[];
+  tfSelected?: Array<boolean | null>;
+  shortAnswerText?: string;
+  matchAnswers?: Record<string, string>;
+}
+
+const ArenaQuestionInteractive: React.FC<{
+  question: ArenaQuestion;
+  value: ArenaQuestionInputState;
+  locked: boolean;
+  revealMode: boolean;
+  roundDistribution?: number[] | null;
+  kahootCards?: boolean;
+  onChange: (next: ArenaQuestionInputState) => void;
+  onQuickSubmitMcq?: (selectedIndex: number) => void;
+  onSubmitComplex?: () => void;
+}> = ({
+  question,
+  value,
+  locked,
+  revealMode,
+  roundDistribution,
+  kahootCards = false,
+  onChange,
+  onQuickSubmitMcq,
+  onSubmitComplex,
+}) => {
+  const qType = question.question_type || 'mcq';
+  const totalVotes = Array.isArray(roundDistribution)
+    ? roundDistribution.reduce((s, n) => s + Number(n || 0), 0)
+    : 0;
+
+  if (qType === 'true_false') {
+    const subCount = Math.max(
+      question.tf_count || 0,
+      Array.isArray(question.tf_answers) ? question.tf_answers.length : 0,
+      Array.isArray(question.options) ? question.options.length : 4,
+    );
+    const currentTf = Array.from({ length: subCount }, (_, i) =>
+      value.tfSelected?.[i] === true ? true : value.tfSelected?.[i] === false ? false : null,
+    );
+    const canSubmit = currentTf.some((v) => v !== null);
+
+    return (
+      <div className="space-y-2.5">
+        {Array.from({ length: subCount }, (_, idx) => {
+          const pickedVal = currentTf[idx];
+          const expectedVal = revealMode ? question.tf_answers?.[idx] : undefined;
+          const label = question.options?.[idx] || `Ý ${String.fromCharCode(97 + idx)}`;
+          return (
+            <div
+              key={idx}
+              className="flex flex-col justify-between gap-2 rounded-2xl border border-slate-200/80 bg-white/80 p-3 sm:flex-row sm:items-center dark:border-slate-700/80 dark:bg-slate-900/75"
+            >
+              <div className="min-w-0 flex-1 text-sm text-slate-800 dark:text-slate-100">
+                <span className="mr-1.5 font-extrabold text-indigo-600 dark:text-indigo-400">
+                  {String.fromCharCode(97 + idx)})
+                </span>
+                <MathChemRenderer content={label} inline />
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5">
+                {[true, false].map((choice) => {
+                  const isPicked = pickedVal === choice;
+                  const isExpected = revealMode && expectedVal === choice;
+                  return (
+                    <button
+                      key={String(choice)}
+                      type="button"
+                      disabled={locked}
+                      onClick={() => {
+                        const next = [...currentTf];
+                        next[idx] = choice;
+                        onChange({ ...value, tfSelected: next });
+                      }}
+                      className={`hnue-spring-btn rounded-xl border px-3.5 py-1.5 text-xs font-extrabold transition ${
+                        isExpected
+                          ? 'border-emerald-500 bg-emerald-600 text-white'
+                          : isPicked
+                            ? revealMode && expectedVal !== choice
+                              ? 'border-rose-500 bg-rose-600 text-white'
+                              : 'border-indigo-500 bg-indigo-600 text-white'
+                            : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
+                      }`}
+                    >
+                      {choice ? 'Đúng' : 'Sai'}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
+
+        {onSubmitComplex && !locked && !revealMode && (
+          <button
+            type="button"
+            disabled={!canSubmit}
+            onClick={onSubmitComplex}
+            className="hnue-spring-btn hnue-cta-gloss inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-5 py-3 text-sm font-extrabold text-white shadow-md hover:bg-indigo-700 disabled:opacity-50"
+          >
+            <Zap className="h-4 w-4" /> Chốt đáp án Đúng/Sai
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  if (qType === 'short_answer') {
+    const val = value.shortAnswerText ?? '';
+    return (
+      <div className="space-y-3">
+        <input
+          type="text"
+          disabled={locked}
+          value={val}
+          onChange={(e) => onChange({ ...value, shortAnswerText: e.target.value })}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && onSubmitComplex && !locked && val.trim()) {
+              e.preventDefault();
+              onSubmitComplex();
+            }
+          }}
+          placeholder="Nhập đáp án ngắn (VD: 12,5 hoặc đáp số chính xác)..."
+          className="w-full rounded-2xl border border-slate-300 bg-white px-4 py-3 text-sm font-bold text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 disabled:opacity-75 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+        />
+        {revealMode && Array.isArray(question.short_answers) && question.short_answers.length > 0 && (
+          <div className="rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+            Đáp án đúng: {question.short_answers.join(' | ')}
+          </div>
+        )}
+        {onSubmitComplex && !locked && !revealMode && (
+          <button
+            type="button"
+            disabled={!val.trim()}
+            onClick={onSubmitComplex}
+            className="hnue-spring-btn hnue-cta-gloss inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-5 py-3 text-sm font-extrabold text-white shadow-md hover:bg-indigo-700 disabled:opacity-50"
+          >
+            <Zap className="h-4 w-4" /> Gửi đáp án ngay
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  if (qType === 'dropdown_match') {
+    const prompts = question.match_prompts ?? [];
+    const choices = question.match_choices ?? [];
+    const map = value.matchAnswers ?? {};
+    const allPicked =
+      prompts.length > 0 && prompts.every((p) => String(map[p.key] || '').trim().length > 0);
+    return (
+      <div className="space-y-2.5">
+        {prompts.map((p, idx) => {
+          const expected = revealMode ? question.match_items?.[idx]?.answer : undefined;
+          const picked = map[p.key] || '';
+          const isMatch = revealMode && expected !== undefined && picked === expected;
+          return (
+            <div
+              key={p.key}
+              className="flex flex-col gap-2 rounded-2xl border border-slate-200/80 bg-white/85 p-3 sm:flex-row sm:items-center sm:justify-between dark:border-slate-700/80 dark:bg-slate-900/75"
+            >
+              <div className="min-w-0 flex-1 text-sm font-medium text-slate-800 dark:text-slate-100">
+                <MathChemRenderer content={p.label} inline />
+              </div>
+              <div className="flex flex-col items-end gap-1 sm:w-64">
+                <select
+                  disabled={locked}
+                  value={picked}
+                  onChange={(e) =>
+                    onChange({
+                      ...value,
+                      matchAnswers: { ...map, [p.key]: e.target.value },
+                    })
+                  }
+                  className={`w-full rounded-xl border px-3 py-2 text-xs font-bold outline-none ${
+                    revealMode
+                      ? isMatch
+                        ? 'border-emerald-500 bg-emerald-50 text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200'
+                        : 'border-rose-400 bg-rose-50 text-rose-900 dark:bg-rose-950/60 dark:text-rose-200'
+                      : 'border-slate-300 bg-white text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white'
+                  }`}
+                >
+                  <option value="">-- Chọn đáp án --</option>
+                  {choices.map((ch) => (
+                    <option key={ch} value={ch}>
+                      {ch}
+                    </option>
+                  ))}
+                </select>
+                {revealMode && expected && !isMatch && (
+                  <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+                    Đúng: {expected}
+                  </span>
+                )}
+              </div>
+            </div>
+          );
+        })}
+        {onSubmitComplex && !locked && !revealMode && (
+          <button
+            type="button"
+            disabled={!allPicked}
+            onClick={onSubmitComplex}
+            className="hnue-spring-btn hnue-cta-gloss inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-5 py-3 text-sm font-extrabold text-white shadow-md hover:bg-indigo-700 disabled:opacity-50"
+          >
+            <Zap className="h-4 w-4" /> Chốt đáp án ghép nối
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  if (qType === 'multi_select') {
+    const picked = new Set(value.selectedIndices ?? []);
+    const expectedSet = new Set(revealMode ? question.correct_indices ?? [] : []);
+    return (
+      <div className="space-y-2.5">
+        <div className="grid gap-2.5 sm:grid-cols-2">
+          {question.options.map((opt, idx) => {
+            const isPicked = picked.has(idx);
+            const isCorrectOpt = revealMode && expectedSet.has(idx);
+            return (
+              <button
+                key={idx}
+                type="button"
+                disabled={locked}
+                onClick={() => {
+                  const next = new Set(picked);
+                  if (next.has(idx)) next.delete(idx);
+                  else next.add(idx);
+                  onChange({ ...value, selectedIndices: Array.from(next).sort((a, b) => a - b) });
+                }}
+                className={`hnue-spring-btn flex items-start gap-2.5 rounded-2xl border p-3.5 text-left text-sm transition ${
+                  revealMode
+                    ? isCorrectOpt
+                      ? 'border-emerald-500 bg-emerald-50 text-emerald-950 ring-2 ring-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-100'
+                      : isPicked
+                        ? 'border-rose-400 bg-rose-50 text-rose-950 dark:bg-rose-950/50 dark:text-rose-100'
+                        : 'border-slate-200 bg-white/70 opacity-65 dark:border-slate-800 dark:bg-slate-900/60'
+                    : isPicked
+                      ? 'border-indigo-500 bg-indigo-50 font-semibold text-indigo-950 ring-2 ring-indigo-300 dark:border-indigo-400 dark:bg-indigo-950/60 dark:text-indigo-100'
+                      : 'border-slate-200/90 bg-white/85 text-slate-800 hover:border-indigo-300 dark:border-slate-700/80 dark:bg-slate-900/75 dark:text-slate-100'
+                }`}
+              >
+                <span
+                  className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border text-xs font-extrabold ${
+                    isPicked
+                      ? 'border-indigo-600 bg-indigo-600 text-white'
+                      : 'border-slate-300 bg-white text-slate-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                  }`}
+                >
+                  {isPicked ? '✓' : String.fromCharCode(65 + idx)}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <MathChemRenderer content={opt} inline />
+                </div>
+              </button>
+            );
+          })}
+        </div>
+        {onSubmitComplex && !locked && !revealMode && (
+          <button
+            type="button"
+            disabled={picked.size === 0}
+            onClick={onSubmitComplex}
+            className="hnue-spring-btn hnue-cta-gloss inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-5 py-3 text-sm font-extrabold text-white shadow-md hover:bg-indigo-700 disabled:opacity-50"
+          >
+            <Zap className="h-4 w-4" /> Chốt {picked.size} đáp án đã chọn
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  // Default: MCQ (with Kahoot colorful tiles in Kahoot mode!)
+  const selectedIdx = typeof value.selectedIndex === 'number' ? value.selectedIndex : null;
+  const correctIdx = revealMode ? Number(question.correct_index ?? 0) : null;
+
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      {question.options.map((opt, idx) => {
+        const theme = KAHOOT_OPTION_THEMES[idx % KAHOOT_OPTION_THEMES.length];
+        const isPicked = selectedIdx === idx;
+        const isCorrect = revealMode && correctIdx === idx;
+        const votes = Array.isArray(roundDistribution) ? Number(roundDistribution[idx] ?? 0) : 0;
+        const votePct = totalVotes > 0 ? Math.round((votes / totalVotes) * 100) : 0;
+
+        let cardCls = kahootCards
+          ? theme.idle
+          : 'border-slate-200/90 bg-white/85 text-slate-800 hover:border-indigo-300 hover:bg-indigo-50/40 dark:border-slate-700/80 dark:bg-slate-900/75 dark:text-slate-100';
+        if (revealMode) {
+          if (isCorrect) {
+            cardCls =
+              'border-emerald-500 bg-emerald-50 text-emerald-950 ring-2 ring-emerald-400 shadow-md dark:border-emerald-400 dark:bg-emerald-950/70 dark:text-emerald-100';
+          } else if (isPicked) {
+            cardCls =
+              'border-rose-500 bg-rose-50 text-rose-950 ring-2 ring-rose-300 dark:border-rose-500 dark:bg-rose-950/60 dark:text-rose-100';
+          } else {
+            cardCls =
+              'border-slate-200/70 bg-white/55 text-slate-500 opacity-65 dark:border-slate-800 dark:bg-slate-900/45 dark:text-slate-400';
+          }
+        } else if (isPicked) {
+          cardCls = kahootCards
+            ? theme.picked
+            : 'border-indigo-500 bg-indigo-50 text-indigo-950 ring-2 ring-indigo-300 shadow-xs dark:border-indigo-400 dark:bg-indigo-950/70 dark:text-indigo-100';
+        }
+
+        return (
+          <button
+            key={idx}
+            type="button"
+            disabled={locked}
+            onClick={() => {
+              playPop();
+              onChange({ ...value, selectedIndex: idx });
+              if (onQuickSubmitMcq) {
+                onQuickSubmitMcq(idx);
+              }
+            }}
+            className={`hnue-spring-btn relative flex flex-col justify-between gap-2 overflow-hidden rounded-2xl border p-4 text-left transition ${cardCls}`}
+          >
+            <div className="flex items-start gap-3">
+              <span
+                className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-xl text-xs font-black shadow-2xs ${
+                  kahootCards
+                    ? isPicked && !revealMode
+                      ? 'bg-white/25 text-current'
+                      : theme.badge
+                    : isPicked && !revealMode
+                      ? 'bg-indigo-600 text-white'
+                      : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200'
+                }`}
+              >
+                {kahootCards ? theme.symbol : String.fromCharCode(65 + idx)}
+              </span>
+              <div className="min-w-0 flex-1 text-sm leading-relaxed font-semibold">
+                <MathChemRenderer content={opt} inline />
+              </div>
+              {revealMode && isCorrect && (
+                <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+              )}
+              {revealMode && isPicked && !isCorrect && (
+                <XCircle className="h-5 w-5 shrink-0 text-rose-600 dark:text-rose-400" />
+              )}
+            </div>
+            {revealMode && roundDistribution && (
+              <div className="mt-1 space-y-1">
+                <div className="flex items-center justify-between text-[11px] font-bold opacity-80">
+                  <span>{votes} lượt chọn</span>
+                  <span>{votePct}%</span>
+                </div>
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200/70 dark:bg-slate-800">
+                  <div
+                    className={`h-full rounded-full ${isCorrect ? 'bg-emerald-500' : theme.bar}`}
+                    style={{ width: `${votePct}%` }}
+                  />
+                </div>
+              </div>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+};
+
+export const ArenaPage: React.FC = () => {
+  const { code } = useParams<{ code?: string }>();
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const { user, profile } = useAuth();
+
+  const roomCodeParam = code ? code.trim().toUpperCase() : '';
+  usePageMeta(
+    roomCodeParam ? `Đấu Trường #${roomCodeParam} — HNUE Quiz` : 'Đấu Trường Live — HNUE Quiz',
+    'Phòng thi đấu trắc nghiệm trực tiếp kiểu Kahoot & Đua tốc độ trên HNUE Quiz.',
+  );
+
+  // Hub state (when /arena without :code)
+  const [joinCodeInput, setJoinCodeInput] = useState('');
+  const [joinError, setJoinError] = useState('');
+  const [quizzes, setQuizzes] = useState<Quiz[]>([]);
+  const [loadingQuizzes, setLoadingQuizzes] = useState(false);
+  const [quizSearch, setQuizSearch] = useState('');
+  const [selectedQuizId, setSelectedQuizId] = useState<string>(() => searchParams.get('createQuizId') || '');
+  const [createMode, setCreateMode] = useState<ArenaMode>('kahoot');
+  const [timePerQuestionSec, setTimePerQuestionSec] = useState<number>(20);
+  const [raceMinutes, setRaceMinutes] = useState<number>(15);
+  const [maxQuestions, setMaxQuestions] = useState<number>(0);
+  const [guestAllowed, setGuestAllowed] = useState<boolean>(true);
+  const [creatingRoom, setCreatingRoom] = useState(false);
+  const [createError, setCreateError] = useState('');
+
+  // Active Room state (when /arena/:code)
+  const [roomLoading, setRoomLoading] = useState<boolean>(() => Boolean(roomCodeParam));
+  const [roomNotFound, setRoomNotFound] = useState(false);
+  const [wsConnected, setWsConnected] = useState(false);
+  const [wsError, setWsError] = useState('');
+  const [roomState, setRoomState] = useState<ArenaRoomState | null>(null);
+  const [myPid, setMyPid] = useState<string>('');
+  const [isHost, setIsHost] = useState<boolean>(false);
+  const [guestNameInput, setGuestNameInput] = useState<string>(() => {
+    try {
+      return sessionStorage.getItem(GUEST_NICKNAME_KEY) || '';
+    } catch {
+      return '';
+    }
+  });
+  const [joinedNickname, setJoinedNickname] = useState<string>(() => {
+    try {
+      return sessionStorage.getItem(GUEST_NICKNAME_KEY) || '';
+    } catch {
+      return '';
+    }
+  });
+
+  // Gameplay local state
+  const [serverOffsetMs, setServerOffsetMs] = useState(0);
+  const [nowTick, setNowTick] = useState(() => Date.now());
+  const [answersByIdx, setAnswersByIdx] = useState<Record<number, ArenaQuestionInputState>>({});
+  const [raceCursor, setRaceCursor] = useState(0);
+  const [showReviewInFinished, setShowReviewInFinished] = useState(false);
+  const [copiedType, setCopiedType] = useState<'code' | 'link' | null>(null);
+
+  // Invite friends via Chat modal inside Lobby
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [friendsList, setFriendsList] = useState<CfFollowMember[]>([]);
+  const [loadingFriends, setLoadingFriends] = useState(false);
+  const [invitedUserIds, setInvitedUserIds] = useState<Set<string>>(() => new Set());
+  const [invitingUid, setInvitingUid] = useState<string | null>(null);
+
+  const wsRef = useRef<WebSocket | null>(null);
+  const heartbeatRef = useRef<number | null>(null);
+  const reconnectTimerRef = useRef<number | null>(null);
+
+  // Load quizzes when on Arena Hub
+  useEffect(() => {
+    if (roomCodeParam) return;
+    let active = true;
+    setLoadingQuizzes(true);
+    void fetchFromR2Cdn<Quiz[]>('catalog/quizzes.json')
+      .then((rows) => {
+        if (!active || !Array.isArray(rows)) return;
+        const valid = rows
+          .filter(
+            (q) => q.visibility === 'public' && !q.is_archived && Number(q.question_count ?? 0) >= 3,
+          )
+          .sort((a, b) => (b.attempt_count ?? 0) - (a.attempt_count ?? 0));
+        setQuizzes(valid);
+        setSelectedQuizId((prev) => prev || valid[0]?.id || '');
+      })
+      .finally(() => {
+        if (active) setLoadingQuizzes(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [roomCodeParam]);
+
+  const filteredHubQuizzes = useMemo(() => {
+    const norm = normalizeVietnamese(quizSearch);
+    if (!norm) return quizzes.slice(0, 24);
+    return quizzes
+      .filter((q) =>
+        normalizeVietnamese(
+          `${q.title} ${q.share_code || ''} ${q.course?.name || ''} ${q.course?.code || ''}`,
+        ).includes(norm),
+      )
+      .slice(0, 24);
+  }, [quizSearch, quizzes]);
+
+  const selectedQuizObj = useMemo(
+    () => quizzes.find((q) => q.id === selectedQuizId) ?? null,
+    [quizzes, selectedQuizId],
+  );
+
+  // Pre-fetch room HTTP state when entering /arena/:code
+  useEffect(() => {
+    if (!roomCodeParam) {
+      setRoomState(null);
+      setRoomNotFound(false);
+      setRoomLoading(false);
+      return;
+    }
+    let active = true;
+    setRoomLoading(true);
+    setRoomNotFound(false);
+    setWsError('');
+    void cfArena
+      .getRoomState(roomCodeParam)
+      .then((state) => {
+        if (!active) return;
+        if (!state) {
+          setRoomNotFound(true);
+          return;
+        }
+        setRoomState(state);
+        if (state.serverNowMs) {
+          setServerOffsetMs(state.serverNowMs - Date.now());
+        }
+      })
+      .finally(() => {
+        if (active) setRoomLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [roomCodeParam]);
+
+  // WebSocket connection for active room
+  useEffect(() => {
+    if (!roomCodeParam || roomNotFound) return;
+    const effectiveGuestName = !user?.id ? joinedNickname.trim() : '';
+    if (!user?.id && effectiveGuestName.length < 2) return;
+
+    let active = true;
+    let attempts = 0;
+
+    const cleanupTimers = () => {
+      if (heartbeatRef.current !== null) {
+        window.clearInterval(heartbeatRef.current);
+        heartbeatRef.current = null;
+      }
+      if (reconnectTimerRef.current !== null) {
+        window.clearTimeout(reconnectTimerRef.current);
+        reconnectTimerRef.current = null;
+      }
+    };
+
+    const connect = async () => {
+      if (!active) return;
+      cleanupTimers();
+
+      let token: string | null = null;
+      if (user?.id) {
+        try {
+          const {
+            data: { session },
+          } = await supabase.auth.getSession();
+          token = session?.access_token ?? null;
+        } catch {
+          token = null;
+        }
+      }
+
+      const wsUrl = cfArena.buildWsUrl(roomCodeParam, {
+        token,
+        name: user?.id ? profile?.full_name || undefined : effectiveGuestName,
+        guestId: user?.id ? undefined : getOrCreateArenaGuestId(),
+      });
+
+      const sock = new WebSocket(wsUrl);
+      wsRef.current = sock;
+
+      sock.onopen = () => {
+        if (!active || wsRef.current !== sock) return;
+        attempts = 0;
+        setWsConnected(true);
+        setWsError('');
+        heartbeatRef.current = window.setInterval(() => {
+          if (sock.readyState === WebSocket.OPEN) {
+            try {
+              sock.send('ping');
+            } catch {
+              // ignore
+            }
+          }
+        }, 28_000);
+      };
+
+      sock.onmessage = (ev) => {
+        if (!active || typeof ev.data !== 'string' || ev.data === 'pong') return;
+        let msg: Record<string, unknown> | null = null;
+        try {
+          msg = JSON.parse(ev.data) as Record<string, unknown>;
+        } catch {
+          return;
+        }
+        if (!msg || typeof msg.type !== 'string') return;
+
+        if (msg.type === 'arena_welcome') {
+          const st = msg.state as ArenaRoomState;
+          setMyPid(String(msg.pid || ''));
+          setIsHost(Boolean(msg.isHost));
+          setRoomState(st);
+          if (st?.serverNowMs) {
+            setServerOffsetMs(st.serverNowMs - Date.now());
+          }
+          const myAns = msg.myAnswers as Record<string, { response?: ArenaQuestionInputState }> | undefined;
+          if (myAns && typeof myAns === 'object') {
+            const restored: Record<number, ArenaQuestionInputState> = {};
+            for (const [k, v] of Object.entries(myAns)) {
+              const qIdx = Number(k);
+              if (Number.isInteger(qIdx) && v?.response) {
+                restored[qIdx] = v.response;
+              }
+            }
+            setAnswersByIdx(restored);
+          }
+          return;
+        }
+
+        if (msg.type === 'arena_state') {
+          const st = msg.state as ArenaRoomState;
+          setRoomState((prev) => ({
+            ...st,
+            raceQuestions: st.raceQuestions ?? prev?.raceQuestions ?? null,
+          }));
+          if (st?.serverNowMs) {
+            setServerOffsetMs(st.serverNowMs - Date.now());
+          }
+          return;
+        }
+
+        if (msg.type === 'arena_players') {
+          const nextPlayers = msg.players as ArenaPlayer[];
+          const nextStatus = msg.status as ArenaRoomState['status'];
+          const srvNow = Number(msg.serverNowMs || 0);
+          if (srvNow) setServerOffsetMs(srvNow - Date.now());
+          setRoomState((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  status: nextStatus || prev.status,
+                  players: Array.isArray(nextPlayers) ? nextPlayers : prev.players,
+                }
+              : prev,
+          );
+          return;
+        }
+
+        if (msg.type === 'arena_round_ack') {
+          const locked = Array.isArray(msg.lockedPlayerIds)
+            ? (msg.lockedPlayerIds as string[])
+            : [];
+          setRoomState((prev) => (prev ? { ...prev, lockedPlayerIds: locked } : prev));
+          return;
+        }
+
+        if (msg.type === 'arena_personal_submitted') {
+          const finAt = Number(msg.finishedAtMs || Date.now());
+          const sc = Number(msg.score || 0);
+          const cc = Number(msg.correctCount || 0);
+          setRoomState((prev) => {
+            if (!prev) return prev;
+            return {
+              ...prev,
+              players: prev.players.map((p) =>
+                p.id === myPid
+                  ? { ...p, finishedAtMs: finAt, score: sc, correctCount: cc }
+                  : p,
+              ),
+            };
+          });
+        }
+      };
+
+      sock.onerror = () => {
+        if (!active || wsRef.current !== sock) return;
+        setWsConnected(false);
+      };
+
+      sock.onclose = (ev) => {
+        if (!active || wsRef.current !== sock) return;
+        cleanupTimers();
+        setWsConnected(false);
+        if (ev.code === 1000 && ev.reason === 'Arena room expired') {
+          setRoomNotFound(true);
+          return;
+        }
+        const delay = Math.min(12_000, 1000 * Math.pow(2, attempts));
+        attempts = Math.min(attempts + 1, 4);
+        reconnectTimerRef.current = window.setTimeout(() => {
+          void connect();
+        }, delay);
+      };
+    };
+
+    void connect();
+
+    return () => {
+      active = false;
+      cleanupTimers();
+      const sock = wsRef.current;
+      wsRef.current = null;
+      if (sock) {
+        try {
+          sock.close(1000, 'Left arena');
+        } catch {
+          // ignore
+        }
+      }
+    };
+  }, [roomCodeParam, roomNotFound, user?.id, profile?.full_name, joinedNickname, myPid]);
+
+  // Smooth countdown ticker during active question / racing
+  useEffect(() => {
+    if (!roomState) return;
+    if (roomState.status !== 'question' && roomState.status !== 'racing') return;
+    const timer = window.setInterval(() => {
+      setNowTick(Date.now());
+    }, 150);
+    return () => window.clearInterval(timer);
+  }, [roomState?.status]);
+
+  const sendWs = useCallback((payload: Record<string, unknown>) => {
+    const sock = wsRef.current;
+    if (!sock || sock.readyState !== WebSocket.OPEN) return;
+    try {
+      sock.send(JSON.stringify(payload));
+    } catch {
+      // ignore send errors
+    }
+  }, []);
+
+  const handleJoinByCode = (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = joinCodeInput.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+    if (clean.length !== 6) {
+      setJoinError('Mã phòng Đấu Trường gồm đúng 6 ký tự.');
+      return;
+    }
+    setJoinError('');
+    navigate(`/arena/${clean}`);
+  };
+
+  const handleCreateRoom = async () => {
+    if (!user?.id) {
+      navigate(`/login?redirect=${encodeURIComponent('/arena')}`);
+      return;
+    }
+    if (!selectedQuizId || creatingRoom) return;
+    setCreatingRoom(true);
+    setCreateError('');
+    try {
+      const res = await cfArena.createRoom({
+        quizId: selectedQuizId,
+        mode: createMode,
+        timePerQuestionSec,
+        raceMinutes,
+        guestAllowed,
+        maxQuestions,
+      });
+      navigate(`/arena/${res.roomCode}`);
+    } catch (err) {
+      setCreateError(err instanceof Error ? err.message : 'Không thể tạo phòng lúc này.');
+    } finally {
+      setCreatingRoom(false);
+    }
+  };
+
+  const handleSaveGuestName = (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = guestNameInput.replace(/\s+/g, ' ').trim().slice(0, 32);
+    if (clean.length < 2) return;
+    try {
+      sessionStorage.setItem(GUEST_NICKNAME_KEY, clean);
+    } catch {
+      // ignore
+    }
+    setJoinedNickname(clean);
+  };
+
+  const handleCopy = (kind: 'code' | 'link', text: string) => {
+    void navigator.clipboard?.writeText(text).then(() => {
+      setCopiedType(kind);
+      window.setTimeout(() => setCopiedType(null), 1600);
+    });
+  };
+
+  const handleOpenInviteFriends = async () => {
+    setInviteOpen(true);
+    if (!user?.id || friendsList.length > 0 || loadingFriends) return;
+    setLoadingFriends(true);
+    try {
+      if (isCfPrimaryActive()) {
+        const res = await cfFollows.getFull(user.id);
+        const map = new Map<string, CfFollowMember>();
+        for (const f of [...(res.following ?? []), ...(res.followers ?? [])]) {
+          if (f.id !== user.id && !map.has(f.id)) map.set(f.id, f);
+        }
+        setFriendsList(Array.from(map.values()));
+      }
+    } catch {
+      setFriendsList([]);
+    } finally {
+      setLoadingFriends(false);
+    }
+  };
+
+  const handleSendArenaInvite = async (friendId: string) => {
+    if (!roomState || invitingUid) return;
+    setInvitingUid(friendId);
+    try {
+      await sendFriendPing({
+        targetUserId: friendId,
+        quizId: roomState.quizId,
+        customText: `⚔️ Mời bạn vào Đấu Trường Live (${roomState.quizTitle})! Tham gia ngay: /arena/${roomState.roomCode}`,
+      });
+      setInvitedUserIds((prev) => new Set(prev).add(friendId));
+    } finally {
+      setInvitingUid(null);
+    }
+  };
+
+  const mePlayer = useMemo(
+    () => roomState?.players.find((p) => p.id === myPid) ?? null,
+    [roomState?.players, myPid],
+  );
+  const myRank = useMemo(() => {
+    if (!roomState || !myPid) return 0;
+    const idx = roomState.players.findIndex((p) => p.id === myPid);
+    return idx >= 0 ? idx + 1 : 0;
+  }, [roomState, myPid]);
+
+  // ---------------------------------------------------------------------------
+  // VIEW 1: ARENA HUB (/arena)
+  // ---------------------------------------------------------------------------
+  if (!roomCodeParam) {
+    return (
+      <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 lg:py-8">
+        <div className="hnue-glass-surface hnue-spotlight-card relative overflow-hidden rounded-3xl border border-indigo-200/80 bg-gradient-to-br from-indigo-600 via-violet-600 to-purple-700 p-6 text-white shadow-lg sm:p-8">
+          <div className="relative z-10 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+            <div className="space-y-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/15 px-3 py-1 text-xs font-extrabold backdrop-blur-xs">
+                <Swords className="h-3.5 w-3.5 text-amber-300" />
+                Đấu Trường Live • Kahoot &amp; Race
+              </span>
+              <h1 className="font-editorial text-2xl font-black tracking-tight sm:text-3xl">
+                Phòng Thi Đấu Trực Tiếp Cùng Lớp
+              </h1>
+              <p className="max-w-2xl text-xs leading-relaxed text-indigo-100 sm:text-sm">
+                Tạo phòng đấu từng câu kiểu Kahoot (chấm điểm tốc độ 500–1000đ) hoặc Đua cả đề dài
+                40–80 câu với bảng xếp hạng nhảy trực tiếp theo thời gian thực.
+              </p>
+            </div>
+            <Link
+              to="/courses"
+              className="hnue-spring-btn inline-flex shrink-0 items-center gap-1.5 self-start rounded-xl border border-white/25 bg-white/15 px-4 py-2 text-xs font-bold text-white backdrop-blur-xs hover:bg-white/25"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" /> Về kho đề
+            </Link>
+          </div>
+        </div>
+
+        <div className="grid gap-6 lg:grid-cols-12">
+          {/* Left: Join with 6-char room code */}
+          <div className="hnue-glass-surface hnue-spotlight-card rounded-3xl border border-slate-200/90 bg-white/90 p-5 shadow-xs sm:p-6 lg:col-span-5 dark:border-white/10 dark:bg-slate-900/85">
+            <div className="mb-4 flex items-center gap-2.5">
+              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                <Zap className="h-5 w-5" />
+              </div>
+              <div>
+                <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
+                  Tham gia bằng mã phòng
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Nhập mã 6 ký tự từ chủ phòng hoặc link mời
+                </p>
+              </div>
+            </div>
+
+            <form onSubmit={handleJoinByCode} className="space-y-3">
+              <input
+                type="text"
+                maxLength={6}
+                value={joinCodeInput}
+                onChange={(e) => {
+                  setJoinError('');
+                  setJoinCodeInput(e.target.value.replace(/[^A-Za-z0-9]/g, '').toUpperCase());
+                }}
+                placeholder="VD: K9M4P2"
+                className="w-full rounded-2xl border-2 border-slate-200 bg-slate-50 px-4 py-3.5 text-center font-mono text-2xl font-black tracking-[0.28em] text-slate-900 uppercase outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-white dark:focus:border-indigo-400"
+              />
+              {joinError && (
+                <p className="text-xs font-bold text-rose-600 dark:text-rose-400">{joinError}</p>
+              )}
+              <button
+                type="submit"
+                className="hnue-spring-btn hnue-cta-gloss inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-5 py-3 text-sm font-extrabold text-white shadow-md hover:bg-emerald-700"
+              >
+                Vào phòng ngay <ArrowRight className="h-4 w-4" />
+              </button>
+            </form>
+
+            <div className="mt-6 rounded-2xl border border-slate-200/80 bg-slate-50/75 p-4 text-xs leading-relaxed text-slate-600 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-300">
+              <p className="font-bold text-slate-800 dark:text-slate-100">Mẹo thi đấu nhanh:</p>
+              <ul className="mt-1.5 list-disc space-y-1 pl-4">
+                <li>
+                  <strong>Đấu từng câu (Kahoot):</strong> Trả lời đúng càng nhanh điểm càng cao
+                  (500–1000đ/câu), hiện giải thích LaTeX ngay sau mỗi câu.
+                </li>
+                <li>
+                  <strong>Đua cả đề:</strong> Phù hợp đề dài 40–80 câu, tự do chuyển câu và xem
+                  thanh tiến độ bạn bè nhảy realtime.
+                </li>
+              </ul>
+            </div>
+          </div>
+
+          {/* Right: Create new Arena room */}
+          <div className="hnue-glass-surface hnue-spotlight-card rounded-3xl border border-slate-200/90 bg-white/90 p-5 shadow-xs sm:p-6 lg:col-span-7 dark:border-white/10 dark:bg-slate-900/85">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+                  <Crown className="h-5 w-5" />
+                </div>
+                <div>
+                  <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
+                    Mở phòng Đấu Trường mới
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Chọn bộ đề công khai bất kỳ (từ 3 câu trở lên)
+                  </p>
+                </div>
+              </div>
+              {!user && (
+                <Link
+                  to="/login?redirect=/arena"
+                  className="rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300"
+                >
+                  Đăng nhập để làm chủ phòng
+                </Link>
+              )}
+            </div>
+
+            <div className="space-y-4">
+              {/* Search & Select Quiz */}
+              <div>
+                <label className="mb-1.5 block text-xs font-bold text-slate-700 dark:text-slate-200">
+                  1. Chọn bộ đề thi đấu
+                </label>
+                <div className="relative mb-2">
+                  <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    value={quizSearch}
+                    onChange={(e) => setQuizSearch(e.target.value)}
+                    placeholder="Tìm tên đề, mã đề, học phần..."
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pr-3 pl-9 text-xs text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                  />
+                </div>
+                {loadingQuizzes ? (
+                  <div className="flex items-center gap-2 py-4 text-xs text-slate-500">
+                    <Loader2 className="h-4 w-4 animate-spin" /> Đang tải kho đề...
+                  </div>
+                ) : (
+                  <div className="max-h-48 space-y-1.5 overflow-y-auto rounded-2xl border border-slate-200/80 bg-slate-50/70 p-2 dark:border-slate-800 dark:bg-slate-950/50">
+                    {filteredHubQuizzes.map((q) => {
+                      const active = q.id === selectedQuizId;
+                      return (
+                        <button
+                          key={q.id}
+                          type="button"
+                          onClick={() => setSelectedQuizId(q.id)}
+                          className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-xs transition ${
+                            active
+                              ? 'border-indigo-500 bg-indigo-50 font-bold text-indigo-950 dark:border-indigo-400 dark:bg-indigo-950/70 dark:text-indigo-100'
+                              : 'border-transparent bg-white/80 text-slate-700 hover:border-slate-200 dark:bg-slate-900/70 dark:text-slate-200 dark:hover:border-slate-700'
+                          }`}
+                        >
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate font-semibold">{q.title}</p>
+                            <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                              {q.course?.name || 'Học phần chung'} • {q.question_count ?? 0} câu
+                              {q.share_code ? ` • #${q.share_code}` : ''}
+                            </p>
+                          </div>
+                          {active && <CheckCircle2 className="h-4 w-4 shrink-0 text-indigo-600" />}
+                        </button>
+                      );
+                    })}
+                    {filteredHubQuizzes.length === 0 && (
+                      <p className="py-4 text-center text-xs text-slate-400">
+                        Không tìm thấy bộ đề phù hợp.
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Mode Selection */}
+              <div>
+                <label className="mb-1.5 block text-xs font-bold text-slate-700 dark:text-slate-200">
+                  2. Chế độ đấu
+                </label>
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    onClick={() => setCreateMode('kahoot')}
+                    className={`rounded-2xl border p-3 text-left transition ${
+                      createMode === 'kahoot'
+                        ? 'border-indigo-500 bg-indigo-50/90 ring-2 ring-indigo-300 dark:border-indigo-400 dark:bg-indigo-950/60 dark:ring-indigo-500/30'
+                        : 'border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-950'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5 text-xs font-extrabold text-indigo-700 dark:text-indigo-300">
+                      <Zap className="h-4 w-4" /> Đấu từng câu (Kahoot)
+                    </div>
+                    <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                      Đếm ngược mỗi câu, cộng điểm theo tốc độ phản xạ.
+                    </p>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCreateMode('race')}
+                    className={`rounded-2xl border p-3 text-left transition ${
+                      createMode === 'race'
+                        ? 'border-amber-500 bg-amber-50/90 ring-2 ring-amber-300 dark:border-amber-400 dark:bg-amber-950/50 dark:ring-amber-500/30'
+                        : 'border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-950'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5 text-xs font-extrabold text-amber-700 dark:text-amber-300">
+                      <Sparkles className="h-4 w-4" /> Đua cả đề (Quizizz)
+                    </div>
+                    <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                      Hợp đề dài 40–80 câu, tự làm theo nhịp riêng &amp; đua tiến độ.
+                    </p>
+                  </button>
+                </div>
+              </div>
+
+              {/* Time & Question Count */}
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/75 p-3 text-xs dark:border-slate-800 dark:bg-slate-950/60">
+                {createMode === 'kahoot' ? (
+                  <>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-bold text-slate-700 dark:text-slate-200">
+                        Thời gian/câu:
+                      </span>
+                      {[15, 20, 30, 45].map((sec) => (
+                        <button
+                          key={sec}
+                          type="button"
+                          onClick={() => setTimePerQuestionSec(sec)}
+                          className={`rounded-lg px-2.5 py-1 font-bold transition ${
+                            timePerQuestionSec === sec
+                              ? 'bg-indigo-600 text-white'
+                              : 'bg-white text-slate-600 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-300'
+                          }`}
+                        >
+                          {sec}s
+                        </button>
+                      ))}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-bold text-slate-700 dark:text-slate-200">Số câu:</span>
+                      {[
+                        { label: 'Tất cả', val: 0 },
+                        { label: '10', val: 10 },
+                        { label: '20', val: 20 },
+                        { label: '30', val: 30 },
+                      ].map((opt) => (
+                        <button
+                          key={opt.val}
+                          type="button"
+                          onClick={() => setMaxQuestions(opt.val)}
+                          className={`rounded-lg px-2.5 py-1 font-bold transition ${
+                            maxQuestions === opt.val
+                              ? 'bg-indigo-600 text-white'
+                              : 'bg-white text-slate-600 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-300'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-bold text-slate-700 dark:text-slate-200">
+                      Tổng thời gian đua:
+                    </span>
+                    {[10, 15, 30, 45, 60].map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => setRaceMinutes(m)}
+                        className={`rounded-lg px-2.5 py-1 font-bold transition ${
+                          raceMinutes === m
+                            ? 'bg-amber-500 text-slate-950'
+                            : 'bg-white text-slate-600 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-300'
+                        }`}
+                      >
+                        {m} phút
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <label className="inline-flex cursor-pointer items-center gap-2 font-semibold text-slate-700 dark:text-slate-300">
+                  <input
+                    type="checkbox"
+                    checked={guestAllowed}
+                    onChange={(e) => setGuestAllowed(e.target.checked)}
+                    className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                  />
+                  Cho phép khách nhập tên tham gia
+                </label>
+              </div>
+
+              {createError && (
+                <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300">
+                  {createError}
+                </p>
+              )}
+
+              <button
+                type="button"
+                disabled={creatingRoom || !selectedQuizId}
+                onClick={() => void handleCreateRoom()}
+                className="hnue-spring-btn hnue-cta-gloss inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 px-6 py-3.5 text-sm font-extrabold text-white shadow-lg hover:from-indigo-500 hover:to-violet-500 disabled:opacity-50"
+              >
+                {creatingRoom ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" /> Đang tạo phòng Đấu Trường...
+                  </>
+                ) : (
+                  <>
+                    <Swords className="h-4 w-4" /> Mở phòng Đấu Trường Live{' '}
+                    {selectedQuizObj ? `(${selectedQuizObj.question_count ?? 0} câu)` : ''}
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // LOADING / 404 / GUEST GATE STATES FOR /arena/:code
+  // ---------------------------------------------------------------------------
+  if (roomLoading && !roomState) {
+    return (
+      <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3 px-4">
+        <Loader2 className="h-8 w-8 animate-spin text-indigo-600" />
+        <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">
+          Đang vào phòng Đấu Trường #{roomCodeParam}...
+        </p>
+      </div>
+    );
+  }
+
+  if (roomNotFound || !roomState) {
+    return (
+      <div className="mx-auto max-w-lg px-4 py-16 text-center">
+        <div className="hnue-glass-surface rounded-3xl border border-slate-200 bg-white p-8 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          <Swords className="mx-auto mb-3 h-10 w-10 text-slate-400" />
+          <h1 className="text-lg font-extrabold text-slate-900 dark:text-white">
+            Phòng #{roomCodeParam} không tồn tại hoặc đã hết hạn
+          </h1>
+          <p className="mt-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+            Mỗi phòng Đấu Trường Live tự động dọn dẹp sau 2 giờ kể từ khi tạo hoặc kết thúc.
+          </p>
+          <Link
+            to="/arena"
+            className="hnue-spring-btn mt-5 inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-indigo-700"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" /> Về Sảnh Đấu Trường
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (!user?.id && !roomState.guestAllowed) {
+    return (
+      <div className="mx-auto max-w-lg px-4 py-16 text-center">
+        <div className="hnue-glass-surface rounded-3xl border border-slate-200 bg-white p-8 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          <Lock className="mx-auto mb-3 h-10 w-10 text-amber-500" />
+          <h1 className="text-lg font-extrabold text-slate-900 dark:text-white">
+            Phòng #{roomCodeParam} yêu cầu đăng nhập
+          </h1>
+          <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+            Chủ phòng đã tắt chế độ khách. Đăng nhập tài khoản HNUE Quiz để tham gia ngay!
+          </p>
+          <Link
+            to={`/login?redirect=${encodeURIComponent(`/arena/${roomCodeParam}`)}`}
+            className="hnue-spring-btn mt-5 inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-indigo-700"
+          >
+            Đăng nhập tham gia <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (!user?.id && joinedNickname.trim().length < 2) {
+    return (
+      <div className="mx-auto max-w-md px-4 py-16">
+        <div className="hnue-glass-surface rounded-3xl border border-slate-200 bg-white p-6 shadow-md sm:p-8 dark:border-slate-800 dark:bg-slate-900">
+          <div className="mb-4 text-center">
+            <span className="inline-flex items-center gap-1 rounded-full bg-indigo-100 px-3 py-1 font-mono text-xs font-extrabold text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300">
+              Phòng #{roomState.roomCode}
+            </span>
+            <h1 className="mt-2 text-lg font-extrabold text-slate-900 dark:text-white">
+              {roomState.quizTitle}
+            </h1>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              Chủ phòng: {roomState.hostName} • {roomState.players.length} người đang chờ
+            </p>
+          </div>
+          <form onSubmit={handleSaveGuestName} className="space-y-3">
+            <label className="block text-xs font-bold text-slate-700 dark:text-slate-200">
+              Nhập tên hiển thị của bạn để vào đấu:
+            </label>
+            <input
+              type="text"
+              maxLength={32}
+              autoFocus
+              value={guestNameInput}
+              onChange={(e) => setGuestNameInput(e.target.value)}
+              placeholder="VD: Minh Anh K73..."
+              className="w-full rounded-2xl border border-slate-300 bg-slate-50 px-4 py-3 text-sm font-bold text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+            />
+            <button
+              type="submit"
+              disabled={guestNameInput.trim().length < 2}
+              className="hnue-spring-btn hnue-cta-gloss inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-5 py-3 text-sm font-extrabold text-white hover:bg-indigo-700 disabled:opacity-50"
+            >
+              Vào Đấu Trường ngay <ArrowRight className="h-4 w-4" />
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  const syncedNow = nowTick + serverOffsetMs;
+
+  // ---------------------------------------------------------------------------
+  // RENDER ACTIVE ROOM PHASES
+  // ---------------------------------------------------------------------------
+  return (
+    <div className="mx-auto max-w-6xl space-y-5 px-4 py-5 sm:px-6">
+      {/* Top Room Header Bar */}
+      <div className="hnue-glass-surface flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white/90 px-4 py-3 shadow-2xs dark:border-white/10 dark:bg-slate-900/85">
+        <div className="flex min-w-0 items-center gap-3">
+          <Link
+            to="/arena"
+            title="Rời phòng về Sảnh"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </Link>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="rounded-lg bg-indigo-600 px-2 py-0.5 font-mono text-xs font-black text-white">
+                #{roomState.roomCode}
+              </span>
+              <span className="rounded-lg bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                {roomState.mode === 'race' ? '🏃 Đua cả đề' : '⚡ Đấu từng câu'}
+              </span>
+              <span
+                className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-bold ${
+                  wsConnected
+                    ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                    : 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
+                }`}
+              >
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    wsConnected ? 'animate-pulse bg-emerald-500' : 'bg-amber-500'
+                  }`}
+                />
+                {wsConnected ? 'Đã kết nối Live' : 'Đang kết nối lại...'}
+              </span>
+            </div>
+            <h1 className="mt-0.5 truncate text-sm font-extrabold text-slate-900 sm:text-base dark:text-white">
+              {roomState.quizTitle}
+            </h1>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {mePlayer && roomState.status !== 'lobby' && (
+            <div className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-extrabold text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-200">
+              <Trophy className="h-3.5 w-3.5 text-amber-500" />
+              <span>{mePlayer.score.toLocaleString('vi-VN')}đ</span>
+              {myRank > 0 && <span className="opacity-75">• Hạng #{myRank}</span>}
+              {mePlayer.streak >= 2 && (
+                <span className="inline-flex items-center gap-0.5 text-rose-600 dark:text-rose-400">
+                  <Flame className="h-3.5 w-3.5 fill-current" />
+                  {mePlayer.streak}
+                </span>
+              )}
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() =>
+              handleCopy('link', `${window.location.origin}/arena/${roomState.roomCode}`)
+            }
+            className="hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+          >
+            {copiedType === 'link' ? (
+              <>
+                <Check className="h-3.5 w-3.5 text-emerald-500" /> Đã chép link mời
+              </>
+            ) : (
+              <>
+                <Copy className="h-3.5 w-3.5" /> Chép link mời
+              </>
+            )}
+          </button>
+
+          {user?.id && roomState.status === 'lobby' && (
+            <button
+              type="button"
+              onClick={() => void handleOpenInviteFriends()}
+              className="hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300"
+            >
+              <Send className="h-3.5 w-3.5" /> Mời bạn qua Chat
+            </button>
+          )}
+        </div>
+      </div>
+
+      {wsError && (
+        <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-bold text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300">
+          {wsError}
+        </div>
+      )}
+
+      {/* PHASE A: LOBBY */}
+      {roomState.status === 'lobby' && (
+        <div className="grid gap-5 lg:grid-cols-12">
+          <div className="hnue-glass-surface rounded-3xl border border-slate-200/90 bg-white/90 p-5 shadow-xs sm:p-6 lg:col-span-5 dark:border-white/10 dark:bg-slate-900/85">
+            <div className="rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-700 p-5 text-center text-white shadow-md">
+              <p className="text-xs font-semibold text-indigo-100">MÃ PHÒNG ĐẤU TRƯỜNG</p>
+              <div className="mt-1.5 flex items-center justify-center gap-2">
+                <span className="font-mono text-3xl font-black tracking-[0.22em] sm:text-4xl">
+                  {roomState.roomCode}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleCopy('code', roomState.roomCode)}
+                  title="Sao chép mã phòng"
+                  className="rounded-xl bg-white/20 p-2 hover:bg-white/30"
+                >
+                  {copiedType === 'code' ? (
+                    <Check className="h-4 w-4 text-emerald-300" />
+                  ) : (
+                    <Copy className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
+              <p className="mt-2 text-[11px] text-indigo-100">
+                {roomState.questionCount} câu •{' '}
+                {roomState.mode === 'kahoot'
+                  ? `Đấu từng câu (${roomState.timePerQuestionSec}s/câu)`
+                  : `Đua cả đề (${roomState.raceMinutes} phút)`}
+              </p>
+            </div>
+
+            {isHost ? (
+              <div className="mt-5 space-y-4">
+                <div className="space-y-2 rounded-2xl border border-slate-200/80 bg-slate-50/75 p-3.5 text-xs dark:border-slate-800 dark:bg-slate-950/60">
+                  <div className="font-bold text-slate-700 dark:text-slate-200">
+                    Tùy chỉnh nhanh trước khi đấu:
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(['kahoot', 'race'] as ArenaMode[]).map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => sendWs({ type: 'update_settings', mode: m })}
+                        className={`rounded-lg px-3 py-1.5 font-bold transition ${
+                          roomState.mode === m
+                            ? 'bg-indigo-600 text-white'
+                            : 'bg-white text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                        }`}
+                      >
+                        {m === 'kahoot' ? '⚡ Đấu từng câu' : '🏃 Đua cả đề'}
+                      </button>
+                    ))}
+                  </div>
+                  {roomState.mode === 'kahoot' ? (
+                    <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                      <span className="text-slate-500">Giây/câu:</span>
+                      {[15, 20, 30, 45].map((sec) => (
+                        <button
+                          key={sec}
+                          type="button"
+                          onClick={() =>
+                            sendWs({ type: 'update_settings', timePerQuestionSec: sec })
+                          }
+                          className={`rounded-lg px-2.5 py-1 font-bold ${
+                            roomState.timePerQuestionSec === sec
+                              ? 'bg-emerald-600 text-white'
+                              : 'bg-white text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                          }`}
+                        >
+                          {sec}s
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                      <span className="text-slate-500">Phút:</span>
+                      {[10, 15, 30, 45].map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => sendWs({ type: 'update_settings', raceMinutes: m })}
+                          className={`rounded-lg px-2.5 py-1 font-bold ${
+                            roomState.raceMinutes === m
+                              ? 'bg-amber-500 text-slate-950'
+                              : 'bg-white text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                          }`}
+                        >
+                          {m}p
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  disabled={!wsConnected}
+                  onClick={() => sendWs({ type: 'start' })}
+                  className="hnue-spring-btn hnue-cta-gloss inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 px-6 py-4 text-base font-black text-white shadow-lg hover:from-emerald-400 hover:to-teal-500 disabled:opacity-50"
+                >
+                  <Play className="h-5 w-5 fill-current" /> Bắt đầu trận đấu ngay!
+                </button>
+              </div>
+            ) : (
+              <div className="mt-5 rounded-2xl border border-indigo-200/80 bg-indigo-50/70 p-4 text-center dark:border-indigo-900/60 dark:bg-indigo-950/40">
+                <Loader2 className="mx-auto mb-2 h-5 w-5 animate-spin text-indigo-600 dark:text-indigo-400" />
+                <p className="text-xs font-bold text-indigo-900 dark:text-indigo-200">
+                  Đang chờ chủ phòng ({roomState.hostName}) bấm Bắt đầu...
+                </p>
+              </div>
+            )}
+          </div>
+
+          {/* Lobby Participants */}
+          <div className="hnue-glass-surface rounded-3xl border border-slate-200/90 bg-white/90 p-5 shadow-xs sm:p-6 lg:col-span-7 dark:border-white/10 dark:bg-slate-900/85">
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
+                <Users className="h-5 w-5 text-indigo-500" />
+                Người chơi trong phòng ({roomState.players.length})
+              </h2>
+              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                {roomState.players.filter((p) => p.connected).length} đang trực tuyến
+              </span>
+            </div>
+
+            <div className="grid gap-2.5 sm:grid-cols-2 md:grid-cols-3">
+              {roomState.players.map((p) => (
+                <div
+                  key={p.id}
+                  className="hnue-pop-in flex items-center gap-2.5 rounded-2xl border border-slate-200/80 bg-slate-50/80 p-3 dark:border-slate-800 dark:bg-slate-950/70"
+                >
+                  <UserAvatar src={p.avatarUrl} name={p.name} size="sm" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1">
+                      <span className="truncate text-xs font-extrabold text-slate-900 dark:text-white">
+                        {p.name}
+                      </span>
+                      {p.isHost && (
+                        <span title="Chủ phòng" className="inline-flex shrink-0">
+                          <Crown className="h-3.5 w-3.5 fill-amber-400 text-amber-500" />
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400">
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          p.connected ? 'bg-emerald-500' : 'bg-slate-400'
+                        }`}
+                      />
+                      <span>{p.id === myPid ? 'Bạn' : p.connected ? 'Sẵn sàng' : 'Tạm rời'}</span>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* PHASE B: KAHOOT QUESTION / REVEAL */}
+      {(roomState.status === 'question' || roomState.status === 'reveal') &&
+        roomState.currentQuestion && (
+          <div className="space-y-4">
+            {/* Progress & Timer */}
+            {(() => {
+              const qIdx = roomState.currentIndex;
+              const q = roomState.currentQuestion!;
+              const durationMs = Math.max(
+                1000,
+                roomState.questionEndsAtMs - roomState.questionStartedAtMs,
+              );
+              const remainingMs =
+                roomState.status === 'question'
+                  ? Math.max(0, roomState.questionEndsAtMs - syncedNow)
+                  : 0;
+              const timePct =
+                roomState.status === 'question'
+                  ? Math.min(100, Math.max(0, Math.round((remainingMs / durationMs) * 100)))
+                  : 0;
+              const hasLocked = roomState.lockedPlayerIds.includes(myPid);
+              const isReveal = roomState.status === 'reveal';
+
+              return (
+                <>
+                  <div className="hnue-glass-surface rounded-2xl border border-slate-200/90 bg-white/95 p-4 dark:border-white/10 dark:bg-slate-900/90">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
+                      <span className="inline-flex items-center gap-1.5 text-indigo-600 dark:text-indigo-400">
+                        <Zap className="h-4 w-4" />
+                        Câu {qIdx + 1} / {roomState.questionCount}
+                      </span>
+                      <div className="flex items-center gap-3">
+                        <span className="text-slate-500 dark:text-slate-400">
+                          Đã trả lời:{' '}
+                          <strong>
+                            {roomState.lockedPlayerIds.length}/{roomState.players.length}
+                          </strong>
+                        </span>
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1 font-mono text-sm font-black ${
+                            remainingMs <= 5000 && roomState.status === 'question'
+                              ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300'
+                              : 'bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-100'
+                          }`}
+                        >
+                          <Timer className="h-3.5 w-3.5" />
+                          {isReveal ? 'Hết giờ' : formatCountdown(remainingMs)}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-800">
+                      <div
+                        className={`h-full rounded-full transition-all duration-150 ${
+                          remainingMs <= 5000 ? 'bg-rose-500' : 'bg-indigo-600'
+                        }`}
+                        style={{ width: `${timePct}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Question Card */}
+                  <div className="hnue-glass-surface rounded-3xl border border-slate-200/90 bg-white/95 p-5 shadow-sm sm:p-6 dark:border-white/10 dark:bg-slate-900/90">
+                    {q.passage && (
+                      <div className="mb-4 max-h-48 overflow-y-auto rounded-2xl border border-indigo-200/70 bg-indigo-50/50 p-3.5 text-xs leading-relaxed text-slate-700 dark:border-indigo-900/60 dark:bg-indigo-950/30 dark:text-slate-200">
+                        <MathChemRenderer content={q.passage} />
+                      </div>
+                    )}
+
+                    <div className="mb-4 text-base leading-relaxed font-bold text-slate-900 sm:text-lg dark:text-white">
+                      <MathChemRenderer content={q.content} />
+                    </div>
+
+                    {q.image_url && (
+                      <div className="mb-4 overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800">
+                        <img
+                          src={q.image_url}
+                          alt="Hình minh họa câu hỏi"
+                          className="mx-auto max-h-72 object-contain"
+                        />
+                      </div>
+                    )}
+
+                    <ArenaQuestionInteractive
+                      question={q}
+                      value={answersByIdx[qIdx] ?? {}}
+                      locked={hasLocked || isReveal}
+                      revealMode={isReveal}
+                      roundDistribution={roomState.roundDistribution}
+                      kahootCards
+                      onChange={(nextVal) =>
+                        setAnswersByIdx((prev) => ({ ...prev, [qIdx]: nextVal }))
+                      }
+                      onQuickSubmitMcq={(selectedIndex) => {
+                        const resp = { selectedIndex };
+                        setAnswersByIdx((prev) => ({ ...prev, [qIdx]: resp }));
+                        sendWs({ type: 'answer', questionIndex: qIdx, response: resp });
+                      }}
+                      onSubmitComplex={() => {
+                        sendWs({
+                          type: 'answer',
+                          questionIndex: qIdx,
+                          response: answersByIdx[qIdx] ?? {},
+                        });
+                      }}
+                    />
+
+                    {hasLocked && !isReveal && (
+                      <div className="mt-4 flex items-center justify-center gap-2 rounded-2xl border border-indigo-200 bg-indigo-50/80 py-3 text-xs font-bold text-indigo-800 dark:border-indigo-800/70 dark:bg-indigo-950/50 dark:text-indigo-200">
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        Đã chốt đáp án! Chờ những bạn khác hoặc hết giờ để mở kết quả...
+                      </div>
+                    )}
+
+                    {isReveal && (
+                      <div className="mt-5 space-y-4 border-t border-slate-200/80 pt-4 dark:border-slate-800">
+                        {mePlayer && (
+                          <div
+                            className={`flex items-center justify-between rounded-2xl border px-4 py-3 text-sm font-extrabold ${
+                              mePlayer.lastCorrect
+                                ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200'
+                                : 'border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-200'
+                            }`}
+                          >
+                            <span>
+                              {mePlayer.lastCorrect
+                                ? '🎉 Chính xác! Tuyệt vời!'
+                                : '💡 Rất tiếc, xem lại lời giải bên dưới nhé!'}
+                            </span>
+                            <span>
+                              {mePlayer.lastDeltaPoints > 0
+                                ? `+${mePlayer.lastDeltaPoints.toLocaleString('vi-VN')} điểm`
+                                : '+0 điểm'}
+                            </span>
+                          </div>
+                        )}
+
+                        {q.explanation && (
+                          <div className="rounded-2xl border border-sky-200/80 bg-sky-50/70 p-4 text-xs leading-relaxed text-slate-800 dark:border-sky-900/60 dark:bg-sky-950/35 dark:text-slate-200">
+                            <span className="mb-1 block font-extrabold text-sky-800 dark:text-sky-300">
+                              Giải thích:
+                            </span>
+                            <MathChemRenderer content={q.explanation} />
+                          </div>
+                        )}
+
+                        {/* Top 5 Round Leaderboard */}
+                        <div className="rounded-2xl border border-slate-200/80 bg-slate-50/80 p-3.5 dark:border-slate-800 dark:bg-slate-950/60">
+                          <div className="mb-2 text-xs font-extrabold text-slate-700 dark:text-slate-200">
+                            Top 5 tạm dẫn đầu
+                          </div>
+                          <div className="space-y-1.5">
+                            {roomState.players.slice(0, 5).map((p, idx) => (
+                              <div
+                                key={p.id}
+                                className={`flex items-center justify-between rounded-xl px-3 py-1.5 text-xs ${
+                                  p.id === myPid
+                                    ? 'bg-indigo-100/90 font-extrabold text-indigo-950 dark:bg-indigo-950/70 dark:text-indigo-100'
+                                    : 'bg-white/80 font-semibold text-slate-700 dark:bg-slate-900/70 dark:text-slate-200'
+                                }`}
+                              >
+                                <div className="flex min-w-0 items-center gap-2">
+                                  <span className="w-5 font-black text-slate-400">#{idx + 1}</span>
+                                  <UserAvatar src={p.avatarUrl} name={p.name} size="xs" />
+                                  <span className="truncate">{p.name}</span>
+                                </div>
+                                <span className="font-mono font-extrabold text-indigo-600 dark:text-indigo-400">
+                                  {p.score.toLocaleString('vi-VN')}đ
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {isHost && (
+                      <div className="mt-4 flex flex-wrap justify-end gap-2">
+                        {roomState.status === 'question' ? (
+                          <button
+                            type="button"
+                            onClick={() => sendWs({ type: 'reveal' })}
+                            className="hnue-spring-btn rounded-xl border border-amber-300 bg-amber-50 px-4 py-2 text-xs font-bold text-amber-800 hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-200"
+                          >
+                            Chốt câu &amp; Mở đáp án
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => sendWs({ type: 'next' })}
+                            className="hnue-spring-btn hnue-cta-gloss inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-extrabold text-white shadow-md hover:bg-indigo-700"
+                          >
+                            {qIdx + 1 >= roomState.questionCount ? (
+                              <>
+                                <Trophy className="h-4 w-4" /> Xem Podium Tổng Kết
+                              </>
+                            ) : (
+                              <>
+                                Câu tiếp theo <SkipForward className="h-4 w-4" />
+                              </>
+                            )}
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </>
+              );
+            })()}
+          </div>
+        )}
+
+      {/* PHASE C: RACE MODE */}
+      {roomState.status === 'racing' && (
+        <div className="grid gap-5 lg:grid-cols-12">
+          {(() => {
+            const raceQuestions = roomState.raceQuestions ?? [];
+            const activeQ = raceQuestions[raceCursor] ?? null;
+            const remainingMs = Math.max(0, roomState.raceEndsAtMs - syncedNow);
+            const isFinishedMe = Boolean(mePlayer?.finishedAtMs);
+            const myAnsweredCount = Object.keys(answersByIdx).length;
+
+            return (
+              <>
+                <div className="space-y-4 lg:col-span-8">
+                  <div className="hnue-glass-surface flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200/90 bg-white/95 px-4 py-3 dark:border-white/10 dark:bg-slate-900/90">
+                    <span className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
+                      Đã trả lời: <strong>{myAnsweredCount}</strong> / {roomState.questionCount} câu
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-xl px-3 py-1 font-mono text-xs font-black ${
+                          remainingMs <= 60_000
+                            ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
+                            : 'bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-100'
+                        }`}
+                      >
+                        <Clock className="h-3.5 w-3.5" /> {formatCountdown(remainingMs)}
+                      </span>
+                      {!isFinishedMe && (
+                        <button
+                          type="button"
+                          onClick={() => sendWs({ type: 'race_submit', answers: answersByIdx })}
+                          className="hnue-spring-btn rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-extrabold text-white hover:bg-emerald-700"
+                        >
+                          Nộp bài 🏁
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {isFinishedMe ? (
+                    <div className="hnue-glass-surface rounded-3xl border border-emerald-300 bg-emerald-50/70 p-8 text-center dark:border-emerald-800/70 dark:bg-emerald-950/40">
+                      <CheckCircle2 className="mx-auto mb-3 h-10 w-10 text-emerald-600 dark:text-emerald-400" />
+                      <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">
+                        Bạn đã hoàn thành bài đua!
+                      </h2>
+                      <p className="mt-1 text-sm font-bold text-emerald-700 dark:text-emerald-300">
+                        Điểm hiện tại: {mePlayer?.score.toLocaleString('vi-VN')}đ • Đúng{' '}
+                        {mePlayer?.correctCount}/{roomState.questionCount} câu
+                      </p>
+                      <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+                        Theo dõi bảng đua bên cạnh hoặc chờ mọi người hoàn tất để mở Podium &amp;
+                        lời giải chi tiết.
+                      </p>
+                    </div>
+                  ) : activeQ ? (
+                    <div className="hnue-glass-surface rounded-3xl border border-slate-200/90 bg-white/95 p-5 shadow-sm sm:p-6 dark:border-white/10 dark:bg-slate-900/90">
+                      <div className="mb-3 flex items-center justify-between text-xs font-bold text-indigo-600 dark:text-indigo-400">
+                        <span>
+                          Câu {raceCursor + 1} / {raceQuestions.length}
+                        </span>
+                      </div>
+
+                      {activeQ.passage && (
+                        <div className="mb-4 max-h-44 overflow-y-auto rounded-2xl border border-indigo-200/70 bg-indigo-50/50 p-3.5 text-xs leading-relaxed text-slate-700 dark:border-indigo-900/60 dark:bg-indigo-950/30 dark:text-slate-200">
+                          <MathChemRenderer content={activeQ.passage} />
+                        </div>
+                      )}
+
+                      <div className="mb-4 text-base leading-relaxed font-bold text-slate-900 dark:text-white">
+                        <MathChemRenderer content={activeQ.content} />
+                      </div>
+
+                      {activeQ.image_url && (
+                        <div className="mb-4 overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800">
+                          <img
+                            src={activeQ.image_url}
+                            alt="Hình minh họa"
+                            className="mx-auto max-h-64 object-contain"
+                          />
+                        </div>
+                      )}
+
+                      <ArenaQuestionInteractive
+                        question={activeQ}
+                        value={answersByIdx[raceCursor] ?? {}}
+                        locked={false}
+                        revealMode={false}
+                        onChange={(nextVal) => {
+                          setAnswersByIdx((prev) => ({ ...prev, [raceCursor]: nextVal }));
+                          sendWs({
+                            type: 'race_progress',
+                            questionIndex: raceCursor,
+                            response: nextVal,
+                          });
+                        }}
+                      />
+
+                      <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4 dark:border-slate-800">
+                        <button
+                          type="button"
+                          disabled={raceCursor <= 0}
+                          onClick={() => setRaceCursor((c) => Math.max(0, c - 1))}
+                          className="rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                        >
+                          ← Câu trước
+                        </button>
+                        <button
+                          type="button"
+                          disabled={raceCursor >= raceQuestions.length - 1}
+                          onClick={() =>
+                            setRaceCursor((c) => Math.min(raceQuestions.length - 1, c + 1))
+                          }
+                          className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-40"
+                        >
+                          Câu tiếp →
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {/* Quick Question Palette */}
+                  {!isFinishedMe && raceQuestions.length > 0 && (
+                    <div className="hnue-glass-surface rounded-2xl border border-slate-200/90 bg-white/95 p-4 dark:border-white/10 dark:bg-slate-900/90">
+                      <div className="mb-2 text-xs font-bold text-slate-500 dark:text-slate-400">
+                        Chuyển câu nhanh
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {raceQuestions.map((_, i) => {
+                          const answered = Boolean(answersByIdx[i]);
+                          const current = i === raceCursor;
+                          return (
+                            <button
+                              key={i}
+                              type="button"
+                              onClick={() => setRaceCursor(i)}
+                              className={`h-8 w-8 rounded-lg text-xs font-bold transition ${
+                                current
+                                  ? 'bg-indigo-600 text-white ring-2 ring-indigo-300'
+                                  : answered
+                                    ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
+                                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'
+                              }`}
+                            >
+                              {i + 1}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Live Race Leaderboard */}
+                <div className="space-y-3 lg:col-span-4">
+                  <div className="hnue-glass-surface sticky top-24 rounded-3xl border border-slate-200/90 bg-white/95 p-4 shadow-xs dark:border-white/10 dark:bg-slate-900/90">
+                    <div className="mb-3 flex items-center justify-between">
+                      <h2 className="flex items-center gap-1.5 text-sm font-extrabold text-slate-900 dark:text-white">
+                        <Trophy className="h-4 w-4 text-amber-500" /> Bảng Đua Live
+                      </h2>
+                      {isHost && (
+                        <button
+                          type="button"
+                          onClick={() => sendWs({ type: 'finish' })}
+                          className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-700 hover:bg-rose-100 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-300"
+                        >
+                          Kết thúc trận
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="max-h-[60vh] space-y-2 overflow-y-auto pr-1">
+                      {roomState.players.map((p, idx) => {
+                        const pct = Math.min(
+                          100,
+                          Math.round((p.answeredCount / Math.max(1, roomState.questionCount)) * 100),
+                        );
+                        return (
+                          <div
+                            key={p.id}
+                            className={`rounded-2xl border p-2.5 text-xs ${
+                              p.id === myPid
+                                ? 'border-indigo-400 bg-indigo-50/75 dark:border-indigo-600 dark:bg-indigo-950/50'
+                                : 'border-slate-200/80 bg-slate-50/70 dark:border-slate-800 dark:bg-slate-950/60'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex min-w-0 items-center gap-2">
+                                <span className="w-4 font-black text-slate-400">#{idx + 1}</span>
+                                <UserAvatar src={p.avatarUrl} name={p.name} size="xs" />
+                                <span className="truncate font-bold text-slate-900 dark:text-white">
+                                  {p.name}
+                                </span>
+                                {p.finishedAtMs && (
+                                  <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-extrabold text-emerald-700 dark:text-emerald-300">
+                                    ✓ Xong
+                                  </span>
+                                )}
+                              </div>
+                              <span className="font-mono font-black text-indigo-600 dark:text-indigo-400">
+                                {p.score.toLocaleString('vi-VN')}
+                              </span>
+                            </div>
+                            <div className="mt-1.5 flex items-center gap-2">
+                              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                                <div
+                                  className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-emerald-500 transition-all duration-300"
+                                  style={{ width: `${pct}%` }}
+                                />
+                              </div>
+                              <span className="w-10 text-right text-[10px] font-bold text-slate-500">
+                                {p.answeredCount}/{roomState.questionCount}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              </>
+            );
+          })()}
+        </div>
+      )}
+
+      {/* PHASE D: PODIUM FINISHED */}
+      {roomState.status === 'finished' && (
+        <div className="space-y-6">
+          <div className="hnue-glass-surface rounded-3xl border border-amber-200/80 bg-gradient-to-b from-amber-50/70 via-white/95 to-white p-6 text-center shadow-lg sm:p-8 dark:border-amber-900/50 dark:from-amber-950/30 dark:via-slate-900 dark:to-slate-900">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3.5 py-1 text-xs font-extrabold text-amber-800 dark:bg-amber-950/70 dark:text-amber-300">
+              <Trophy className="h-3.5 w-3.5 text-amber-500" /> Kết thúc Đấu Trường #{roomState.roomCode}
+            </span>
+            <h2 className="mt-2 font-editorial text-2xl font-black text-slate-900 sm:text-3xl dark:text-white">
+              Bảng Vàng Chung Cuộc
+            </h2>
+
+            {/* Podium Top 3 */}
+            <div className="mx-auto mt-8 grid max-w-2xl grid-cols-3 items-end gap-3 sm:gap-5">
+              {[1, 0, 2].map((rankIdx) => {
+                const p = roomState.players[rankIdx];
+                if (!p) {
+                  return <div key={rankIdx} className="h-24" />;
+                }
+                const isFirst = rankIdx === 0;
+                const isSecond = rankIdx === 1;
+                const barCls = isFirst
+                  ? 'h-36 bg-gradient-to-t from-amber-500 to-yellow-400 text-slate-950 shadow-xl'
+                  : isSecond
+                    ? 'h-28 bg-gradient-to-t from-slate-400 to-slate-300 text-slate-950 shadow-md'
+                    : 'h-22 bg-gradient-to-t from-amber-700 to-orange-500 text-white shadow-md';
+
+                return (
+                  <div key={p.id} className="hnue-pop-in flex flex-col items-center">
+                    <div className="relative mb-2">
+                      {isFirst && (
+                        <Crown className="mx-auto mb-1 h-7 w-7 fill-amber-400 text-amber-500 drop-shadow-sm" />
+                      )}
+                      <UserAvatar src={p.avatarUrl} name={p.name} size={isFirst ? 'lg' : 'md'} />
+                    </div>
+                    <p className="max-w-full truncate text-xs font-extrabold text-slate-900 sm:text-sm dark:text-white">
+                      {p.name}
+                    </p>
+                    <p className="mb-2 font-mono text-xs font-black text-indigo-600 dark:text-indigo-400">
+                      {p.score.toLocaleString('vi-VN')}đ
+                    </p>
+                    <div
+                      className={`flex w-full flex-col items-center justify-center rounded-t-2xl px-2 font-black ${barCls}`}
+                    >
+                      <span className="text-xl sm:text-2xl">#{rankIdx + 1}</span>
+                      <span className="text-[11px] font-bold opacity-85">
+                        {p.correctCount}/{roomState.questionCount} đúng
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="mt-8 flex flex-wrap justify-center gap-3">
+              {Array.isArray(roomState.reviewQuestions) && roomState.reviewQuestions.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowReviewInFinished((v) => !v)}
+                  className="hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl border border-indigo-300 bg-indigo-50 px-4 py-2.5 text-xs font-bold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300"
+                >
+                  {showReviewInFinished ? 'Ẩn lời giải chi tiết' : 'Xem lại đáp án & giải thích'}
+                </button>
+              )}
+              <Link
+                to={`/arena?createQuizId=${roomState.quizId}`}
+                className="hnue-spring-btn hnue-cta-gloss inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-indigo-700"
+              >
+                <Swords className="h-3.5 w-3.5" /> Chơi lại / Mở phòng mới
+              </Link>
+              <Link
+                to={`/quiz/${roomState.quizId}`}
+                className="hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+              >
+                Tự ôn lại bộ đề này
+              </Link>
+            </div>
+          </div>
+
+          {/* Full Ranking List */}
+          <div className="hnue-glass-surface rounded-3xl border border-slate-200/90 bg-white/95 p-5 shadow-xs dark:border-white/10 dark:bg-slate-900/90">
+            <h3 className="mb-3 flex items-center gap-2 text-sm font-extrabold text-slate-900 dark:text-white">
+              <Medal className="h-4 w-4 text-indigo-500" /> Bảng xếp hạng đầy đủ (
+              {roomState.players.length})
+            </h3>
+            <div className="space-y-1.5">
+              {roomState.players.map((p, idx) => (
+                <div
+                  key={p.id}
+                  className={`flex items-center justify-between rounded-xl px-3.5 py-2 text-xs ${
+                    p.id === myPid
+                      ? 'border border-indigo-300 bg-indigo-50 font-bold text-indigo-950 dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-100'
+                      : 'bg-slate-50/75 text-slate-700 dark:bg-slate-950/60 dark:text-slate-200'
+                  }`}
+                >
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span className="w-6 font-black text-slate-400">#{idx + 1}</span>
+                    <UserAvatar src={p.avatarUrl} name={p.name} size="xs" />
+                    <span className="truncate font-bold">{p.name}</span>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-3">
+                    <span className="text-slate-500 dark:text-slate-400">
+                      {p.correctCount}/{roomState.questionCount} đúng
+                    </span>
+                    <span className="font-mono font-black text-indigo-600 dark:text-indigo-400">
+                      {p.score.toLocaleString('vi-VN')}đ
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Review All Questions & Explanations */}
+          {showReviewInFinished && Array.isArray(roomState.reviewQuestions) && (
+            <div className="space-y-4">
+              {roomState.reviewQuestions.map((rq, idx) => (
+                <div
+                  key={rq.id}
+                  className="hnue-glass-surface rounded-3xl border border-slate-200/90 bg-white/95 p-5 shadow-xs dark:border-white/10 dark:bg-slate-900/90"
+                >
+                  <div className="mb-2 text-xs font-extrabold text-indigo-600 dark:text-indigo-400">
+                    Câu {idx + 1}
+                  </div>
+                  <div className="mb-3 text-sm font-bold text-slate-900 dark:text-white">
+                    <MathChemRenderer content={rq.content} />
+                  </div>
+                  <ArenaQuestionInteractive
+                    question={rq}
+                    value={answersByIdx[idx] ?? {}}
+                    locked
+                    revealMode
+                    onChange={() => {}}
+                  />
+                  {rq.explanation && (
+                    <div className="mt-3 rounded-2xl border border-sky-200/80 bg-sky-50/70 p-3.5 text-xs leading-relaxed text-slate-800 dark:border-sky-900/60 dark:bg-sky-950/35 dark:text-slate-200">
+                      <strong className="text-sky-800 dark:text-sky-300">Giải thích: </strong>
+                      <MathChemRenderer content={rq.explanation} inline />
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Invite Friends Modal */}
+      {inviteOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+          onClick={() => setInviteOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="hnue-pop-in w-full max-w-md rounded-3xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+          >
+            <div className="mb-3 flex items-center justify-between">
+              <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                Mời bạn bè vào phòng #{roomState.roomCode}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setInviteOpen(false)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            {loadingFriends ? (
+              <div className="flex items-center justify-center py-8 text-xs text-slate-500">
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Đang tải danh sách bạn bè...
+              </div>
+            ) : friendsList.length === 0 ? (
+              <div className="py-6 text-center text-xs text-slate-500 dark:text-slate-400">
+                Bạn chưa theo dõi ai. Hãy bấm <strong>Chép link mời</strong> rồi gửi cho lớp nhé!
+              </div>
+            ) : (
+              <div className="max-h-72 space-y-2 overflow-y-auto">
+                {friendsList.map((f) => {
+                  const invited = invitedUserIds.has(f.id);
+                  return (
+                    <div
+                      key={f.id}
+                      className="flex items-center justify-between gap-2 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-2.5 dark:border-slate-800 dark:bg-slate-950/60"
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <UserAvatar src={f.avatar_url} name={f.full_name} size="sm" />
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-bold text-slate-900 dark:text-white">
+                            {f.full_name}
+                          </p>
+                          {f.student_class && (
+                            <p className="truncate text-[11px] text-slate-500">{f.student_class}</p>
+                          )}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={invited || invitingUid === f.id}
+                        onClick={() => void handleSendArenaInvite(f.id)}
+                        className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                          invited
+                            ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                            : 'bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50'
+                        }`}
+                      >
+                        {invited ? 'Đã mời ✓' : invitingUid === f.id ? 'Đang gửi...' : 'Mời'}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

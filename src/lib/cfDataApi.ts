@@ -1344,3 +1344,129 @@ export function beaconLeaveLiveQuiz(sessionId: string): void {
     keepalive: true,
   }).catch(() => {});
 }
+
+export type ArenaMode = 'kahoot' | 'race';
+export type ArenaRoomStatus = 'lobby' | 'question' | 'reveal' | 'racing' | 'finished';
+
+export interface ArenaQuestion {
+  index: number;
+  id: string;
+  question_type: 'mcq' | 'true_false' | 'short_answer' | 'multi_select' | 'dropdown_match' | string;
+  passage: string;
+  content: string;
+  options: string[];
+  tf_count: number;
+  match_prompts: Array<{ key: string; label: string }>;
+  match_choices: string[];
+  image_url: string | null;
+  difficulty: string;
+  correct_index?: number;
+  correct_indices?: number[];
+  tf_answers?: boolean[];
+  short_answers?: string[];
+  match_items?: Array<{ label: string; answer: string }>;
+  explanation?: string;
+}
+
+export interface ArenaPlayer {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+  isGuest: boolean;
+  isHost: boolean;
+  connected: boolean;
+  score: number;
+  correctCount: number;
+  answeredCount: number;
+  streak: number;
+  lastDeltaPoints: number;
+  lastCorrect: boolean | null;
+  finishedAtMs: number | null;
+  joinedAtMs: number;
+}
+
+export interface ArenaRoomState {
+  roomCode: string;
+  status: ArenaRoomStatus;
+  mode: ArenaMode;
+  quizId: string;
+  quizTitle: string;
+  courseCode: string;
+  courseName: string;
+  hostId: string;
+  hostName: string;
+  hostAvatar: string | null;
+  guestAllowed: boolean;
+  timePerQuestionSec: number;
+  raceMinutes: number;
+  questionCount: number;
+  currentIndex: number;
+  questionStartedAtMs: number;
+  questionEndsAtMs: number;
+  raceStartedAtMs: number;
+  raceEndsAtMs: number;
+  createdAtMs: number;
+  serverNowMs: number;
+  players: ArenaPlayer[];
+  currentQuestion: ArenaQuestion | null;
+  lockedPlayerIds: string[];
+  roundDistribution: number[] | null;
+  raceQuestions: ArenaQuestion[] | null;
+  reviewQuestions: ArenaQuestion[] | null;
+}
+
+export interface ArenaCreateResponse {
+  ok: boolean;
+  roomCode: string;
+  mode: ArenaMode;
+  quizId: string;
+  quizTitle: string;
+  questionCount: number;
+}
+
+export const cfArena = {
+  async createRoom(payload: {
+    quizId: string;
+    mode?: ArenaMode;
+    timePerQuestionSec?: number;
+    raceMinutes?: number;
+    guestAllowed?: boolean;
+    maxQuestions?: number;
+  }): Promise<ArenaCreateResponse> {
+    return await cfRequest('/api/cf/arena/create', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async getRoomState(roomCode: string): Promise<ArenaRoomState | null> {
+    const clean = roomCode.trim().toUpperCase();
+    if (!/^[A-Z0-9]{6}$/.test(clean)) return null;
+    try {
+      const res = await fetch(`${PUBLIC_CACHE_URL}/api/cf/arena/${encodeURIComponent(clean)}`, {
+        method: 'GET',
+        cache: 'no-store',
+      });
+      if (!res.ok) return null;
+      return (await res.json()) as ArenaRoomState;
+    } catch {
+      return null;
+    }
+  },
+
+  buildWsUrl(
+    roomCode: string,
+    opts: { token?: string | null; name?: string | null; guestId?: string | null },
+  ): string {
+    const wsBase = PUBLIC_CACHE_URL.replace(/^https:\/\//i, 'wss://').replace(
+      /^http:\/\//i,
+      'ws://',
+    );
+    const params = new URLSearchParams();
+    if (opts.token) params.set('token', opts.token);
+    if (opts.name) params.set('name', opts.name.trim().slice(0, 32));
+    if (opts.guestId) params.set('guestId', opts.guestId.trim().slice(0, 48));
+    const qs = params.toString();
+    return `${wsBase}/api/cf/arena/${encodeURIComponent(roomCode.trim().toUpperCase())}/ws${qs ? `?${qs}` : ''}`;
+  },
+};

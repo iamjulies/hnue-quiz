@@ -175,6 +175,7 @@ class RouteErrorBoundary extends Component<RouteErrorBoundaryProps, RouteErrorBo
 const NotesPage = lazyPage(routeLoaders.notes, 'NotesPage');
 const CreateQuizPage = lazyPage(routeLoaders.create, 'CreateQuizPage');
 const QuizPage = lazyPage(routeLoaders.quiz, 'QuizPage');
+const ArenaPage = lazyPage(routeLoaders.arena, 'ArenaPage');
 const OmrScanPage = lazyPage(routeLoaders.omr, 'OmrScanPage');
 const DashboardPage = lazyPage(routeLoaders.dashboard, 'DashboardPage');
 const PublicProfilePage = lazyPage(routeLoaders.publicProfile, 'PublicProfilePage');
@@ -561,6 +562,8 @@ const appRouter = createBrowserRouter(
       <Route path="/create" element={<CreateQuizPage />} />
       <Route path="/edit/:quizId" element={<CreateQuizPage />} />
       <Route path="/quiz/:quizId" element={<QuizPage />} />
+      <Route path="/arena" element={<ArenaPage />} />
+      <Route path="/arena/:code" element={<ArenaPage />} />
       <Route path="/omr" element={<OmrScanPage />} />
       <Route path="/omr/:quizId" element={<OmrScanPage />} />
       <Route path="/dashboard" element={<DashboardPage />} />
