@@ -1580,7 +1580,7 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
         }}
         aria-label="Nhắn tin nhanh bạn bè"
         title="Nhắn tin nhanh bạn bè"
-        className="fixed bottom-20 left-4 z-40 inline-flex h-12 w-12 items-center justify-center rounded-full bg-indigo-600 text-white shadow-lg shadow-indigo-500/30 transition hover:scale-105 hover:bg-indigo-700 xl:bottom-6 xl:left-6 dark:bg-indigo-500 dark:hover:bg-indigo-400 love:bg-pink-500 love:shadow-pink-500/30 love:hover:bg-pink-600"
+        className="fixed bottom-[5.25rem] left-4 z-40 inline-flex h-12 w-12 items-center justify-center rounded-full bg-indigo-600 text-white shadow-lg shadow-indigo-500/30 transition hover:scale-105 hover:bg-indigo-700 xl:bottom-6 xl:left-6 dark:bg-indigo-500 dark:hover:bg-indigo-400 love:bg-pink-500 love:shadow-pink-500/30 love:hover:bg-pink-600"
       >
         {open ? <X className="h-5 w-5" /> : <MessageCircle className="h-5 w-5" />}
         {unreadCount > 0 && (

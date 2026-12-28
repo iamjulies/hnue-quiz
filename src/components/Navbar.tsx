@@ -587,10 +587,10 @@ export const Navbar: React.FC = () => {
       {!isExamFocus && (
         <nav
           aria-label="Thanh điều hướng nhanh"
-          style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
-          className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200/80 bg-white/90 backdrop-blur-md xl:hidden print:hidden dark:border-slate-800/80 dark:bg-slate-950/90"
+          style={{ paddingBottom: 'calc(0.625rem + env(safe-area-inset-bottom, 0px))' }}
+          className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-3 pt-1 sm:px-4 xl:hidden print:hidden"
         >
-          <div className="mx-auto grid max-w-2xl grid-cols-6">
+          <div className="pointer-events-auto mx-auto grid max-w-xl grid-cols-6 gap-0.5 rounded-2xl border border-white/75 bg-white/78 p-1 backdrop-blur-xl saturate-150 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_12px_32px_-8px_rgba(15,23,42,0.2)] dark:border-white/15 dark:bg-slate-900/78 dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_16px_36px_-10px_rgba(2,6,23,0.65)]">
             {navItems.map((item) => {
               const Icon = item.icon;
               return (
@@ -599,27 +599,15 @@ export const Navbar: React.FC = () => {
                   to={item.to}
                   {...getPrefetchHandlers(item.to)}
                   className={({ isActive }) =>
-                    `flex min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 py-2 transition ${
+                    `hnue-spring-btn flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-[10px] leading-tight font-semibold sm:text-[11px] ${
                       isActive
-                        ? 'text-indigo-600 dark:text-indigo-400'
-                        : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+                        ? 'hnue-dock-active-pill text-white'
+                        : 'text-slate-600 hover:bg-white/60 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white'
                     }`
                   }
                 >
-                  {({ isActive }) => (
-                    <>
-                      <span
-                        className={`flex h-6 w-9 items-center justify-center rounded-full transition ${
-                          isActive ? 'bg-indigo-50 dark:bg-indigo-950/70' : ''
-                        }`}
-                      >
-                        <Icon className="h-4 w-4 shrink-0" />
-                      </span>
-                      <span className="max-w-full truncate text-[10px] leading-tight font-semibold whitespace-nowrap">
-                        {item.label}
-                      </span>
-                    </>
-                  )}
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span className="max-w-full truncate whitespace-nowrap">{item.label}</span>
                 </NavLink>
               );
             })}
