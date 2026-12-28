@@ -97,6 +97,11 @@ function snapshotsEqual(a: NoteUndoSnapshot, b: NoteUndoSnapshot): boolean {
 interface StudyNoteEditorPanelProps {
   noteId?: string | null;
   courses: Course[];
+  allCourses?: Course[];
+  recentCourses?: Course[];
+  customCoursesCount?: number;
+  onRecordRecentCourse?: (courseId: string) => void;
+  onCourseCreated?: (course: Course) => void;
   initialCourseId?: string;
   onBusyChange?: (busy: boolean) => void;
 }
@@ -104,6 +109,11 @@ interface StudyNoteEditorPanelProps {
 export const StudyNoteEditorPanel: React.FC<StudyNoteEditorPanelProps> = ({
   noteId = null,
   courses,
+  allCourses = courses,
+  recentCourses = [],
+  customCoursesCount = 0,
+  onRecordRecentCourse,
+  onCourseCreated,
   initialCourseId = '',
   onBusyChange,
 }) => {
@@ -138,7 +148,7 @@ export const StudyNoteEditorPanel: React.FC<StudyNoteEditorPanelProps> = ({
     noteId ||
     (!noteId && initialCreateDraft?.content && initialCreateDraft.content !== DEFAULT_NOTE_TEMPLATE)
       ? 'manual'
-      : 'ai',
+      : 'prompt',
   );
   const [editorLayout, setEditorLayout] = useState<NoteEditorLayout>('split');
   const [aiTopic, setAiTopic] = useState('');
@@ -781,9 +791,14 @@ export const StudyNoteEditorPanel: React.FC<StudyNoteEditorPanelProps> = ({
         editingNoteId={editingNoteId}
         onCancelEdit={() => navigate(editingNoteId ? `/notes/${editingNoteId}` : '/courses?tab=notes')}
         courses={courses}
+        allCourses={allCourses}
+        recentCourses={recentCourses}
+        customCoursesCount={customCoursesCount}
+        onCourseCreated={onCourseCreated}
         courseId={courseId}
         setCourseId={(nextCid) => {
           setCourseId(nextCid);
+          onRecordRecentCourse?.(nextCid);
           if (!editingNoteId) applyDefaultLanguageForCourse(nextCid);
         }}
         title={title}

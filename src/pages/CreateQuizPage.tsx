@@ -2936,6 +2936,14 @@ export const CreateQuizPage: React.FC = () => {
         <StudyNoteEditorPanel
           noteId={urlNoteId}
           courses={courses}
+          allCourses={allCourses}
+          recentCourses={recentCourses}
+          customCoursesCount={customCoursesCount}
+          onRecordRecentCourse={recordRecentCourse}
+          onCourseCreated={(created) => {
+            setAllCourses((prev) => [...prev, created]);
+            invalidateCache('courses:');
+          }}
           initialCourseId={urlCourseId || courseId}
           onBusyChange={setNotePanelBusy}
         />
