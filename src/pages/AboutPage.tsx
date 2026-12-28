@@ -6,11 +6,11 @@ import {
   Bot,
   Camera,
   CheckCircle2,
-  FileText,
   GraduationCap,
   HelpCircle,
   Heart,
   Sparkles,
+  Swords,
 } from 'lucide-react';
 import { useTheme } from '../lib/theme';
 import { DonateModal } from '../components/DonateModal';
@@ -19,46 +19,54 @@ import { InfoPagesNav } from '../components/InfoPagesNav';
 const CORE_TOOLS = [
   {
     icon: GraduationCap,
-    title: 'Kho học phần, Tuyển tập & đề thi 5 dạng câu hỏi',
-    desc: 'Hỗ trợ đầy đủ Trắc nghiệm 1 lựa chọn (MCQ), Chọn nhiều đáp án, Đúng/Sai 2–10 ý, Trả lời ngắn và Ghép nối Dropdown kèm công thức Toán (LaTeX) & Hóa học (mhchem), kèm In kết quả PDF chi tiết.',
+    title: 'Kho học phần, Tuyển tập & 5 dạng câu hỏi chuẩn',
+    desc: 'Hỗ trợ Trắc nghiệm 1 lựa chọn, Chọn nhiều đáp án, Đúng/Sai 2–10 ý, Trả lời ngắn và Ghép nối Dropdown kèm công thức Toán (LaTeX) & Hóa học (mhchem), In kết quả PDF và Tuyển tập có học thử miễn phí.',
     color: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400',
   },
   {
+    icon: Swords,
+    title: 'Đấu Trường Live (/arena) qua Durable Objects',
+    desc: 'Phòng thi đấu Realtime với 2 chế độ: Đấu từng câu (Kahoot — tính thưởng tốc độ, trừ điểm câu sai, tự động đảo đáp án từng người, mở đáp án đồng thuận/hết 12s) và Đua cả đề qua Cloudflare Durable Objects (QuizRoomDO).',
+    color: 'bg-rose-50 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400',
+  },
+  {
     icon: Bot,
-    title: 'Tạo đề AI từ tài liệu PDF / Word / Text & R2 CDN',
-    desc: 'Tải lên giáo trình hoặc đề cương để AI tự động trích xuất câu hỏi, đáp án và giải thích chi tiết; học liệu công khai được phân phối siêu tốc qua Cloudflare R2 CDN & D1.',
+    title: 'AI & Tìm kiếm Ngữ nghĩa (Workers AI + Vectorize)',
+    desc: 'Tạo đề tự động từ PDF/Word/Text; tìm kiếm câu hỏi & lý thuyết theo ngữ nghĩa hỗ trợ LaTeX (Cloudflare Vectorize) và nghe Tóm tắt lý thuyết bằng giọng AI mượt mà nhờ R2 TTS Cache.',
     color: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400',
   },
   {
     icon: Camera,
-    title: 'Chấm phiếu tô OMR & Direct Ôn Thi',
-    desc: 'In phiếu tô A4 có mã QR định danh, quét chấm điểm tự động bằng camera; đồng thời nhắn tin Direct Ôn Thi (hỗ trợ sửa/thu hồi tin nhắn, gửi sticker, chia sẻ đề & xem trước link trực tiếp).',
+    title: 'Chấm phiếu OMR, Direct Realtime & 10 Themes + Wrapped',
+    desc: 'Quét phiếu tô A4 mã QR ngay trên trình duyệt; nhắn tin Direct Ôn Thi, báo lỗi/phản hồi và chấm xanh online tức thì qua RealtimeHub WebSocket, Web Push, BXH Tuần/Học phần và HNUE Quiz Wrapped.',
     color: 'bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400',
-  },
-  {
-    icon: FileText,
-    title: 'Tóm tắt Lý thuyết, 10 Themes & HNUE Quiz Wrapped',
-    desc: 'Kho tóm tắt lý thuyết chuẩn giáo trình, ghim học phần yêu thích, giao diện tùy biến với 10 Themes độc đáo, Bảng xếp hạng tuần/học phần và tổng kết cuối kỳ HNUE Quiz Wrapped.',
-    color: 'bg-sky-50 text-sky-600 dark:bg-sky-950/60 dark:text-sky-400',
   },
 ] as const;
 
 const FAQS = [
   {
-    q: 'HNUE Quiz có hoàn toàn miễn phí không?',
-    a: 'Có. Đây là dự án cộng đồng phi lợi nhuận do @iamjulies phát triển nhằm hỗ trợ sinh viên Đại học Sư phạm Hà Nội và người tự học ôn thi trực tuyến miễn phí.',
+    q: 'HNUE Quiz có miễn phí không?',
+    a: 'Kho ôn luyện cốt lõi hoàn toàn miễn phí 100%. Đây là nền tảng ôn tập cộng đồng độc lập do @iamjulies xây dựng nhằm phục vụ sinh viên HNUE và người tự học, kết hợp tùy chọn ủng hộ ("Mời dev gói mì") và một số Tuyển tập bộ đề biên soạn trả phí để duy trì hạ tầng.',
+  },
+  {
+    q: 'Đấu Trường Live (/arena) có cần đăng nhập để vào phòng không?',
+    a: 'Chủ phòng tạo trận cần đăng nhập tài khoản để mở phòng. Còn người tham gia (bạn bè nhận link hoặc mã phòng) có thể nhập tên ở chế độ Khách nếu chủ phòng bật cho phép khách, hoặc đăng nhập để hiển thị đầy đủ hồ sơ và khung hạng.',
+  },
+  {
+    q: 'Tuyển tập bộ đề trả phí & học thử miễn phí hoạt động thế nào?',
+    a: 'Các Tuyển tập trả phí đều mở sẵn những đề đầu tiên cho bạn học thử miễn phí. Nếu thấy phù hợp, bạn có thể quét mã VietQR kèm mã đối soát MUA-XXXX để mở khóa vĩnh viễn toàn bộ các đề còn lại gắn với tài khoản của mình.',
   },
   {
     q: 'Không đăng nhập tài khoản có làm bài được không?',
-    a: 'Có. Bạn có thể làm đề ở chế độ Khách (tiến độ và câu sai lưu tạm trên trình duyệt). Tuy nhiên, khi đăng nhập bạn sẽ được đồng bộ nháp làm dở, câu hỏi học thuộc, mục tiêu tuần xuyên thiết bị và ghi danh lên Bảng xếp hạng.',
+    a: 'Có. Bạn có thể làm đề ở chế độ Khách (tiến độ và câu sai lưu tạm trên trình duyệt). Khi đăng nhập, bạn sẽ được đồng bộ nháp làm dở, câu hỏi đã lưu, mục tiêu tuần xuyên thiết bị và ghi danh lên Bảng xếp hạng.',
   },
   {
     q: 'Tính năng chấm phiếu OMR có gửi ảnh của tôi lên máy chủ không?',
-    a: 'Ảnh chụp phiếu tô OMR được xử lý trực tiếp ngay trên trình duyệt của bạn. Ảnh chỉ được tải lên lưu trữ khi bạn chủ động bấm nút lưu kết quả vào lịch sử tài khoản.',
+    a: 'Ảnh chụp phiếu tô OMR được xử lý trực tiếp ngay trên trình duyệt của bạn. Ảnh chỉ được tải lên bộ nhớ đám mây riêng tư khi bạn đã đăng nhập và chủ động bấm lưu kết quả vào lịch sử tài khoản.',
   },
   {
     q: 'Làm sao để báo lỗi câu hỏi sai hoặc đóng góp đề thi mới?',
-    a: 'Bạn có thể bấm nút "Báo lỗi câu hỏi" ngay trong màn hình làm bài hoặc xem lại kết quả, hoặc liên hệ trực tiếp qua trang Liên hệ / GitHub Issues.',
+    a: 'Bạn bấm nút "Báo lỗi" ngay trong bài thi hoặc màn hình xem lại đáp án; tác giả/Admin sau khi rà soát có thể sửa và gửi tin nhắn phản hồi giải thích trực tiếp tới chuông thông báo của bạn. Bạn cũng có thể tự soạn đề hoặc gửi qua trang Liên hệ / GitHub Issues.',
   },
 ] as const;
 
@@ -113,10 +121,11 @@ export const AboutPage: React.FC = () => {
             isLoveTheme ? 'text-[#6d4c64]' : 'text-blue-100'
           }`}
         >
-          <strong>HNUE Quiz</strong> là dự án cộng đồng phi lợi nhuận do{' '}
-          <strong>@iamjulies</strong> xây dựng và duy trì, hướng tới mục tiêu giúp sinh viên
-          Đại học Sư phạm Hà Nội (HNUE) và cộng đồng tự học có một không gian ôn tập trắc nghiệm
-          hiện đại, trực quan và miễn phí.
+          <strong>HNUE Quiz</strong> là nền tảng ôn tập cộng đồng độc lập do{' '}
+          <strong>@iamjulies</strong> xây dựng và duy trì, giữ{' '}
+          <strong>kho ôn luyện cốt lõi 100% miễn phí</strong> cho sinh viên Đại học Sư phạm Hà
+          Nội (HNUE) và cộng đồng tự học, kết hợp tùy chọn ủng hộ ("Mời dev gói mì") và một số
+          Tuyển tập bộ đề biên soạn trả phí (có học thử miễn phí các đề đầu).
         </p>
       </section>
 

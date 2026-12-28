@@ -10,7 +10,9 @@ import {
   Heart,
   Mail,
   MessageCircle,
+  QrCode,
   Send,
+  Star,
 } from 'lucide-react';
 import { useTheme } from '../lib/theme';
 import { DonateModal } from '../components/DonateModal';
@@ -226,7 +228,9 @@ export const ContactPage: React.FC = () => {
             </li>
             <li>
               Chọn lý do (sai đáp án, lỗi công thức LaTeX, thiếu dữ kiện...) và mô tả ngắn gọn để
-              tác giả bộ đề nhận thông báo sửa ngay.
+              tác giả bộ đề nhận thông báo xử lý ngay. Khi tác giả hoặc Admin đánh dấu đã sửa, bạn
+              sẽ nhận <strong>tin nhắn phản hồi giải thích trực tiếp</strong> qua chuông thông báo
+              của web.
             </li>
             <li>
               Nếu phát hiện lỗi hệ thống chung, hãy chụp màn hình và gửi qua Facebook hoặc GitHub
@@ -256,6 +260,55 @@ export const ContactPage: React.FC = () => {
             <p>
               Nếu muốn đề xuất thêm mã học phần mới hoặc gửi file tài liệu tổng hợp nhờ đưa lên
               hệ thống, hãy nhắn qua Facebook hoặc Email ở trên.
+            </p>
+          </div>
+        </section>
+
+        <section className="hnue-glass-surface hnue-spotlight-card rounded-3xl border border-slate-200 bg-white/95 p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900/95">
+          <div className="mb-3 flex items-center gap-2.5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-orange-50 text-orange-600 dark:bg-orange-950/60 dark:text-orange-400">
+              <QrCode className="h-5 w-5" />
+            </div>
+            <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
+              Hỗ trợ giao dịch VietQR / Tuyển tập
+            </h2>
+          </div>
+          <div className="space-y-2 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+            <p>
+              Thông thường quyền mở khóa Tuyển tập được kích hoạt ngay sau khi đối soát chuyển khoản.
+              Nếu hệ thống kích hoạt chậm hoặc cần đối soát lại, bạn hãy gửi kèm{' '}
+              <strong className="text-slate-900 dark:text-white">mã đối soát MUA-XXXX</strong> cùng
+              ảnh biên lai chuyển khoản qua{' '}
+              <a
+                href="https://www.facebook.com/iamjulies.artist"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-bold text-indigo-600 hover:underline dark:text-indigo-400"
+              >
+                Facebook
+              </a>{' '}
+              hoặc Email để Admin kiểm tra và kích hoạt nhanh.
+            </p>
+          </div>
+        </section>
+
+        <section className="hnue-glass-surface hnue-spotlight-card rounded-3xl border border-slate-200 bg-white/95 p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900/95">
+          <div className="mb-3 flex items-center gap-2.5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-pink-50 text-pink-600 dark:bg-pink-950/60 dark:text-pink-400">
+              <Star className="h-5 w-5" />
+            </div>
+            <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
+              Đánh giá &amp; Góp ý ngay trong ứng dụng
+            </h2>
+          </div>
+          <div className="space-y-2 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+            <p>
+              Ngoài email và mạng xã hội, bạn có thể gửi đánh giá sao và nhận xét nhanh ngay tại mục{' '}
+              <strong>Đánh giá Web</strong> ở cuối{' '}
+              <Link to="/homepage" className="font-bold text-indigo-600 hover:underline dark:text-indigo-400">
+                Trang chủ
+              </Link>
+              , thanh Footer hoặc trong Chuông thông báo để góp ý cho phiên bản mới.
             </p>
           </div>
         </section>

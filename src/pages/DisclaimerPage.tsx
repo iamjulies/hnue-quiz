@@ -8,15 +8,20 @@ import {
   Database,
   FileWarning,
   GraduationCap,
+  Heart,
   Info,
   Receipt,
   Scale,
   ShieldAlert,
   Users,
 } from 'lucide-react';
+import { useTheme } from '../lib/theme';
 import { InfoPagesNav } from '../components/InfoPagesNav';
 
 export const DisclaimerPage: React.FC = () => {
+  const { theme } = useTheme();
+  const isLoveTheme = theme === 'girl_in_love';
+
   useEffect(() => {
     window.scrollTo(0, 0);
   }, []);
@@ -34,14 +39,35 @@ export const DisclaimerPage: React.FC = () => {
       </div>
 
       {/* Header Banner */}
-      <section className="rounded-3xl border border-slate-200 bg-gradient-to-br from-indigo-600 via-blue-700 to-emerald-600 p-6 text-white shadow-lg sm:p-8 dark:border-slate-800">
-        <div className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold backdrop-blur-xs">
-          <ShieldAlert className="h-3.5 w-3.5 text-amber-300" /> Thông tin minh bạch &amp; Pháp lý dự án
+      <section
+        className={`rounded-3xl border p-6 shadow-lg sm:p-8 ${
+          isLoveTheme
+            ? 'border-pink-200 bg-gradient-to-br from-pink-100 via-rose-50 to-sky-100 text-[#3b1d36]'
+            : 'border-slate-200 bg-gradient-to-br from-indigo-600 via-blue-700 to-emerald-600 text-white dark:border-slate-800'
+        }`}
+      >
+        <div
+          className={`mb-3 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${
+            isLoveTheme
+              ? 'border border-pink-200 bg-white/85 text-pink-700'
+              : 'bg-white/15 text-white backdrop-blur-xs'
+          }`}
+        >
+          {isLoveTheme ? (
+            <Heart className="h-3.5 w-3.5 fill-pink-500 text-pink-500" />
+          ) : (
+            <ShieldAlert className="h-3.5 w-3.5 text-amber-300" />
+          )}{' '}
+          Thông tin minh bạch &amp; Pháp lý dự án
         </div>
         <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
           Miễn Trừ Trách Nhiệm
         </h1>
-        <p className="mt-2 max-w-2xl text-xs leading-relaxed text-blue-100 sm:text-sm">
+        <p
+          className={`mt-2 max-w-2xl text-xs leading-relaxed sm:text-sm ${
+            isLoveTheme ? 'text-[#6d4c64]' : 'text-blue-100'
+          }`}
+        >
           Tài liệu giải thích rõ phạm vi hoạt động, nguồn gốc học liệu, trách nhiệm sử dụng, giao
           dịch mở khóa tuyển tập và cách vận hành dữ liệu của nền tảng ôn tập cộng đồng độc lập{' '}
           <strong>HNUE Quiz</strong> (phát triển bởi <strong>@iamjulies</strong> — giữ kho ôn
@@ -160,13 +186,15 @@ export const DisclaimerPage: React.FC = () => {
             <div className="rounded-2xl border border-slate-200 bg-slate-50/80 p-4 dark:border-slate-800 dark:bg-slate-950/60">
               <div className="mb-2 flex items-center gap-2 text-xs font-extrabold tracking-wide text-slate-900 uppercase dark:text-white">
                 <Bot className="h-4 w-4 text-emerald-500" />
-                Nội dung có hỗ trợ AI (Gemini)
+                Nội dung &amp; Công cụ AI (Google Gemini &amp; Cloudflare Workers AI)
               </div>
               <p className="text-xs leading-relaxed text-slate-600 sm:text-sm dark:text-slate-300">
-                Câu hỏi, phương án nhiễu, giải thích hoặc bản tóm tắt có sự hỗ trợ của AI tạo sinh
-                có thể phát sinh sai sót học thuật hoặc nhầm lẫn chi tiết. Người học cần chủ động
-                đối chiếu lại với giáo trình gốc và bấm nút <strong>Báo lỗi</strong> ngay trong bài
-                thi để tác giả rà soát, chỉnh sửa kịp thời.
+                Các công cụ AI trên nền tảng — gồm <strong>Google Gemini</strong> và{' '}
+                <strong>Cloudflare Workers AI</strong> (tạo bộ đề, tóm tắt lý thuyết, tìm kiếm ngữ
+                nghĩa Vectorize, giọng đọc TTS) — có thể phát sinh sai sót học thuật hoặc nhầm lẫn
+                chi tiết. Người học cần chủ động đối chiếu lại với giáo trình gốc và bấm nút{' '}
+                <strong>Báo lỗi</strong> ngay trong bài thi để tác giả rà soát, chỉnh sửa kịp
+                thời.
               </p>
             </div>
           </div>
@@ -246,12 +274,16 @@ export const DisclaimerPage: React.FC = () => {
               ) và hoàn toàn không được lưu trữ vào cơ sở dữ liệu máy chủ.
             </p>
             <p>
-              <strong>Tính sẵn sàng &amp; Vận hành hệ thống:</strong> Hệ thống được triển khai trên
-              hạ tầng <strong>Cloudflare (Pages, Workers, R2, D1)</strong> kết hợp{' '}
-              <strong>Supabase</strong>. Nền tảng <strong>không bảo đảm vận hành liên tục, không gián đoạn 100%</strong>;
-              quản trị viên có quyền bảo trì, nâng cấp hoặc tạm ngưng một phần hay toàn bộ hệ thống
-              khi cần xử lý sự cố kỹ thuật, bảo mật hoặc chịu ảnh hưởng gián đoạn/giới hạn hạn mức
-              từ nhà cung cấp hạ tầng bên thứ ba.
+              <strong>Tính sẵn sàng, Đấu Trường Live &amp; Vận hành hệ thống:</strong> Hệ thống được
+              triển khai trên hạ tầng{' '}
+              <strong>Cloudflare (Pages, Workers, D1, R2, Durable Objects, Vectorize, KV)</strong>{' '}
+              kết hợp <strong>Supabase Auth</strong>. Nền tảng{' '}
+              <strong>không bảo đảm vận hành liên tục, không gián đoạn 100%</strong>; quản trị viên
+              có quyền bảo trì, nâng cấp hoặc tạm ngưng một phần hay toàn bộ hệ thống khi cần xử lý
+              sự cố kỹ thuật, bảo mật hoặc chịu ảnh hưởng gián đoạn/giới hạn hạn mức từ nhà cung
+              cấp hạ tầng bên thứ ba. Ngoài ra, các phòng <strong>Đấu Trường Live (/arena)</strong>{' '}
+              chỉ mang tính luyện tập nhanh theo trận và dữ liệu phòng tạm sẽ tự động bị xóa sau{' '}
+              <strong>~2 giờ</strong> kể từ khi kết thúc.
             </p>
           </div>
         </section>

@@ -37,6 +37,26 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
         tag: 'Tính năng mới',
         text: 'Cân bằng luật chơi Đấu Trường Live: tự động đảo thứ tự đáp án theo từng thí sinh, mở đáp án công bằng theo đồng thuận hoặc hết 12s, và trừ điểm khi chọn sai trong Kahoot/Race.',
       },
+      {
+        tag: 'Tính năng mới',
+        text: 'Ra mắt Đấu Trường Live (/arena) chạy trên Cloudflare Durable Object (QuizRoomDO WebSocket) với 2 chế độ Đấu từng câu (Kahoot) và Đua cả đề (Quizizz), hỗ trợ mời bạn qua Direct và khách nhập tên.',
+      },
+      {
+        tag: 'Tính năng mới',
+        text: 'Ra mắt Tìm kiếm Ngữ nghĩa AI (Cloudflare Vectorize) giúp tìm kiếm câu hỏi & lý thuyết theo ý nghĩa với giao diện kết xuất LaTeX/Hóa học mượt mà.',
+      },
+      {
+        tag: 'Tính năng mới',
+        text: 'Ra mắt R2 TTS Audio Cache & OpenGraph Link Preview (/og) cho link chia sẻ bộ đề đẹp mắt và nghe lý thuyết nhanh chóng hơn.',
+      },
+      {
+        tag: 'Nâng cấp',
+        text: 'Nâng cấp Direct Ôn Thi & Chấm xanh Online Realtime qua Durable Object (RealtimeHub WebSocket + Hibernation) kèm chuông thông báo tức thì và Web Push ổn định.',
+      },
+      {
+        tag: 'Nâng cấp',
+        text: 'Chuyển đổi toàn diện hạ tầng dữ liệu sang Cloudflare Paid Stack (D1, R2 CDN, KV, Cron Triggers), giảm độ trễ cache giúp BXH/lượt làm cập nhật gần như tức thì và bổ sung nút Đóng web bảo trì nhanh trong Cổng Metrics Admin.',
+      },
     ],
   },
   {
