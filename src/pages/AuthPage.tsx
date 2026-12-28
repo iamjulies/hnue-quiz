@@ -17,7 +17,7 @@ import { SchoolSelect } from '../components/SchoolSelect';
 import { useAuth } from '../lib/auth';
 import { THPT_SCHOOL_NAME } from '../lib/courses';
 import { validateDisplayName } from '../lib/profile';
-import { setStudyTrack, type StudyTrack } from '../lib/studyTrack';
+import { setStudyTrack, useStudyTrack, type StudyTrack } from '../lib/studyTrack';
 import { supabase } from '../lib/supabase';
 
 const EMAIL_DOMAIN_TYPO_SUGGESTIONS: Record<string, string> = {
@@ -130,6 +130,7 @@ interface AuthPageProps {
 
 export const AuthPage: React.FC<AuthPageProps> = ({ initialMode = 'login' }) => {
   const { user, isPasswordRecovery, clearPasswordRecovery } = useAuth();
+  const { brand } = useStudyTrack();
   const [mode, setMode] = useState<'login' | 'register' | 'forgot' | 'reset'>(initialMode);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -282,14 +283,14 @@ export const AuthPage: React.FC<AuthPageProps> = ({ initialMode = 'login' }) => 
         <div className="mb-6 text-center">
           <div className="mx-auto mb-3 h-12 w-12 overflow-hidden rounded-2xl shadow-lg shadow-indigo-500/20 ring-1 ring-slate-200/70 dark:ring-slate-800">
             <img
-              src={`${import.meta.env.BASE_URL}logo.jpg`}
-              alt="HNUE Quiz"
+              src={`${import.meta.env.BASE_URL}${brand.logoFile}`}
+              alt={brand.name}
               className="h-full w-full object-cover"
             />
           </div>
           <h1 className="text-xl font-extrabold text-slate-900 dark:text-white">
             {mode === 'login'
-              ? 'Đăng nhập HNUE Quiz'
+              ? `Đăng nhập ${brand.name}`
               : mode === 'register'
                 ? 'Tạo tài khoản mới'
                 : mode === 'forgot'
@@ -300,7 +301,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ initialMode = 'login' }) => 
             {mode === 'forgot'
               ? 'Nhập email tài khoản để nhận liên kết đặt lại mật khẩu'
               : mode === 'reset'
-                ? 'Nhập mật khẩu mới cho tài khoản HNUE Quiz của bạn'
+                ? `Nhập mật khẩu mới cho tài khoản ${brand.name} của bạn`
                 : 'Lưu tiến độ thi thử, thống kê kết quả & chia sẻ bộ đề cùng bạn bè'}
           </p>
         </div>

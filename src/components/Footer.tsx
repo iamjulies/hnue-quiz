@@ -402,7 +402,7 @@ export const Footer: React.FC = () => {
             <Link to="/homepage" className="inline-flex items-center gap-2.5">
               <div className="h-9 w-9 overflow-hidden rounded-xl shadow-sm ring-1 ring-slate-200/70 dark:ring-slate-800">
                 <img
-                  src={`${import.meta.env.BASE_URL}logo.jpg`}
+                  src={`${import.meta.env.BASE_URL}${brand.logoFile}`}
                   alt={brand.name}
                   className="h-full w-full object-cover"
                 />

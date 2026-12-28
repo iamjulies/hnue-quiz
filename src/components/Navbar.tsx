@@ -28,7 +28,7 @@ import {
   VolumeX,
   Waves,
 } from 'lucide-react';
-import { THEME_DEFINITIONS, useTheme } from '../lib/theme';
+import { getThemePreviewDots, THEME_DEFINITIONS, useTheme } from '../lib/theme';
 import { playTap, useSfxEnabled } from '../lib/sfx';
 import { useAuth } from '../lib/auth';
 import { useQuizSession } from '../lib/quizSession';
@@ -266,7 +266,7 @@ export const Navbar: React.FC = () => {
             <div className="relative h-8 w-8 shrink-0 sm:h-10 sm:w-10">
               <div className="h-full w-full overflow-hidden rounded-xl shadow-md shadow-indigo-500/20 ring-1 ring-slate-200/70 dark:ring-slate-800">
                 <img
-                  src={`${import.meta.env.BASE_URL}logo.jpg`}
+                  src={`${import.meta.env.BASE_URL}${brand.logoFile}`}
                   alt={brand.name}
                   className="h-full w-full object-cover"
                 />
@@ -292,7 +292,7 @@ export const Navbar: React.FC = () => {
                 <span
                   className={`hidden rounded-md px-1.5 py-0.5 text-[10px] font-bold sm:inline-block ${
                     isThpt
-                      ? 'bg-emerald-500/15 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
+                      ? 'border border-amber-400/40 bg-amber-100/80 text-amber-800 dark:border-amber-300/35 dark:bg-amber-400/15 dark:text-amber-200'
                       : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
                   }`}
                 >
@@ -606,14 +606,21 @@ export const Navbar: React.FC = () => {
                                 )}
                               </span>
                               <span className="flex shrink-0 items-center gap-1">
-                                <span
-                                  className="h-2.5 w-2.5 rounded-full border border-slate-300 dark:border-slate-600"
-                                  style={{ backgroundColor: opt.dots[0] }}
-                                />
-                                <span
-                                  className="h-2.5 w-2.5 rounded-full border border-slate-300 dark:border-slate-600"
-                                  style={{ backgroundColor: opt.dots[1] }}
-                                />
+                                {(() => {
+                                  const [dot0, dot1] = getThemePreviewDots(opt, isThpt);
+                                  return (
+                                    <>
+                                      <span
+                                        className="h-2.5 w-2.5 rounded-full border border-slate-300 dark:border-slate-600"
+                                        style={{ backgroundColor: dot0 }}
+                                      />
+                                      <span
+                                        className="h-2.5 w-2.5 rounded-full border border-slate-300 dark:border-slate-600"
+                                        style={{ backgroundColor: dot1 }}
+                                      />
+                                    </>
+                                  );
+                                })()}
                                 {active && <Check className="ml-0.5 h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />}
                               </span>
                             </button>

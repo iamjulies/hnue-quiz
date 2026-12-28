@@ -14,6 +14,7 @@ import {
   normalizeTrueFalseSelection,
   type QuestionEvaluationResult,
 } from '../../lib/scoring';
+import { getBrandConfig, resolveEffectiveStudyTrack } from '../../lib/studyTrack';
 import type { Question } from '../../types/database';
 import { MathChemRenderer } from '../MathChemRenderer';
 
@@ -105,13 +106,13 @@ export const PrintableResultSheet: React.FC<PrintableResultSheetProps> = ({
         <div className="flex items-start justify-between gap-4">
           <div className="flex min-w-0 flex-1 items-start gap-3">
             <img
-              src={`${import.meta.env.BASE_URL}logo.jpg`}
-              alt="HNUE Quiz"
+              src={`${import.meta.env.BASE_URL}${getBrandConfig(resolveEffectiveStudyTrack()).logoFile}`}
+              alt={getBrandConfig(resolveEffectiveStudyTrack()).name}
               className="h-11 w-11 shrink-0 rounded-lg border border-slate-400 object-cover"
             />
             <div className="min-w-0 flex-1">
               <div className="cambridge-label text-[10pt] font-bold uppercase tracking-wider text-slate-700">
-                HNUE Quiz • Phiếu Kết Quả Bài Làm
+                {getBrandConfig(resolveEffectiveStudyTrack()).name} • Phiếu Kết Quả Bài Làm
               </div>
               <h1 className="cambridge-title mt-0.5 text-[14pt] font-bold leading-snug text-black">
                 {quizTitle.normalize('NFC')}

@@ -51,6 +51,8 @@ export interface BrandConfig {
   subtitle: string;
   domainHost: string;
   siteOrigin: string;
+  logoFile: string;
+  faviconPath: string;
   defaultTitle: string;
   defaultDescription: string;
 }
@@ -64,6 +66,8 @@ export function getBrandConfig(track: StudyTrack): BrandConfig {
       subtitle: 'Ôn thi Tốt nghiệp THPT • GDPT 2018',
       domainHost: 'thpt-quiz.iamjulies.id.vn',
       siteOrigin: THPT_ORIGIN,
+      logoFile: 'logo-thpt.jpg',
+      faviconPath: '/favicon-thpt.png',
       defaultTitle: 'THPT Quiz — Ôn Thi Tốt Nghiệp THPT 2025+ (GDPT 2018)',
       defaultDescription:
         'Nền tảng ôn thi Tốt nghiệp THPT Quốc gia 2025+ miễn phí. 11 môn GDPT 2018 (Lớp 10, 11, 12 & THPTQG), đề minh họa 3 phần chuẩn Bộ GD&ĐT, tính điểm Tốt nghiệp 50/50 & Tổ hợp Đại học.',
@@ -76,6 +80,8 @@ export function getBrandConfig(track: StudyTrack): BrandConfig {
     subtitle: 'Ôn thi trắc nghiệm • ĐHSP Hà Nội',
     domainHost: 'hnue-quiz.iamjulies.id.vn',
     siteOrigin: UNIVERSITY_ORIGIN,
+    logoFile: 'logo.jpg',
+    faviconPath: '/favicon-32x32-v2.png',
     defaultTitle: 'HNUE Quiz — Ôn Thi Trắc Nghiệm Trực Tuyến (ĐHSP Hà Nội)',
     defaultDescription:
       'Nền tảng ôn thi trắc nghiệm online miễn phí dành cho sinh viên ĐHSP Hà Nội. Tạo đề AI từ tài liệu, hiển thị công thức Toán/Hóa LaTeX, xuất đề PDF chuẩn A4 và chấm phiếu OMR.',

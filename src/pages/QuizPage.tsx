@@ -42,6 +42,7 @@ import {
 } from '../lib/cfDataApi';
 import { useAuth } from '../lib/auth';
 import { isAdminEmail } from '../lib/admin';
+import { getBrandConfig, resolveEffectiveStudyTrack } from '../lib/studyTrack';
 import { formatVnd } from '../lib/donations';
 import { fetchMyUnlockedCollectionIds } from '../lib/collectionOrders';
 import { fetchPublicCollections, isCollectionQuizLocked } from '../lib/quizCollections';
@@ -2255,8 +2256,8 @@ export const QuizPage: React.FC = () => {
         <header className="mb-5 grid grid-cols-2 items-start gap-6 border-b-2 border-black pb-3">
           <div className="flex items-start gap-3 text-left">
             <img
-              src={`${import.meta.env.BASE_URL}logo.jpg`}
-              alt="HNUE Quiz"
+              src={`${import.meta.env.BASE_URL}${getBrandConfig(resolveEffectiveStudyTrack()).logoFile}`}
+              alt={getBrandConfig(resolveEffectiveStudyTrack()).name}
               className="h-10 w-10 shrink-0 rounded-lg border border-slate-300 object-cover"
             />
             <div className="min-w-0 flex-1">

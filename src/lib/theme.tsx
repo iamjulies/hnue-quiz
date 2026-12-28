@@ -1,5 +1,7 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { useAuth } from './auth';
+import { syncBrandDocumentAssets } from './pageMeta';
+import { useStudyTrack } from './studyTrack';
 
 export type Theme =
   | 'light'
@@ -114,6 +116,19 @@ export function isDarkTheme(theme: Theme): boolean {
   return theme === 'dark' || theme === 'guts' || theme === 'sos' || theme === 'christmas';
 }
 
+export function getThemePreviewDots(
+  opt: ThemeDefinition,
+  isThpt: boolean,
+): [string, string] {
+  if (isThpt && opt.id === 'light') {
+    return ['#6d28d9', '#f5b963'];
+  }
+  if (isThpt && opt.id === 'dark') {
+    return ['#1b0b4f', '#fcd38d'];
+  }
+  return opt.dots;
+}
+
 function isValidTheme(value: string | null): value is Theme {
   return Boolean(value && THEME_DEFINITIONS.some((item) => item.id === value));
 }
@@ -141,7 +156,8 @@ export function readReduceGlassSetting(): boolean {
 }
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const { user, loading: authLoading } = useAuth();
+  const { user, profile, loading: authLoading } = useAuth();
+  const { studyTrack } = useStudyTrack(profile?.school);
 
   const [theme, setThemeState] = useState<Theme>(() => {
     if (typeof window === 'undefined') return 'light';
@@ -171,6 +187,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
     root.classList.remove(
       'dark',
+      'brand-thpt',
+      'brand-thpt-standard',
       'theme-love',
       'theme-love-entering',
       'theme-sour',
@@ -182,6 +200,13 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       'theme-christmas',
     );
     let washTimer: number | undefined;
+
+    if (studyTrack === 'thpt') {
+      root.classList.add('brand-thpt');
+      if (effectiveTheme === 'light' || effectiveTheme === 'dark') {
+        root.classList.add('brand-thpt-standard');
+      }
+    }
 
     if (effectiveTheme === 'dark') {
       root.classList.add('dark');
@@ -208,11 +233,12 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         }, 950);
       }
     }
+    syncBrandDocumentAssets(studyTrack, isDarkTheme(effectiveTheme));
     localStorage.setItem(STORAGE_KEY, effectiveTheme);
     return () => {
       if (washTimer) window.clearTimeout(washTimer);
     };
-  }, [theme, user, authLoading]);
+  }, [theme, user, authLoading, studyTrack]);
 
   const setTheme = (next: Theme): boolean => {
     if (isMembersOnlyTheme(next) && !user) {

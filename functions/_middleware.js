@@ -22,6 +22,7 @@ export async function onRequest(context) {
     if (!isDynamicShareRoute && context.request.method === 'GET') {
       const normalizedPath = p === '/' || p === '/homepage' ? '' : p;
       return rewriteHtmlMeta(context, {
+        brand: 'thpt',
         title: 'THPT Quiz — Ôn Thi Tốt Nghiệp THPT 2025+ (GDPT 2018)',
         description:
           'Nền tảng ôn thi Tốt nghiệp THPT Quốc gia 2025+ miễn phí. 11 môn GDPT 2018 (Lớp 10, 11, 12 & THPTQG), đề minh họa 3 phần chuẩn Bộ GD&ĐT, tính điểm Tốt nghiệp 50/50 & Tổ hợp Đại học.',

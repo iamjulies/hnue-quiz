@@ -9053,7 +9053,7 @@ async function computeOgCanonicalAndHash(searchParams) {
   const grade = normalizeOgCleanText(searchParams.get('grade'), 24);
 
   const canonicalParams = new URLSearchParams();
-  canonicalParams.set('v', '1');
+  canonicalParams.set('v', brand === 'thpt' ? '2' : '1');
   canonicalParams.set('type', type);
   if (brand === 'thpt') canonicalParams.set('brand', 'thpt');
 

@@ -8,6 +8,7 @@ import {
   OMR_MAX_QUESTIONS,
   type OmrDropdownShapeSpec,
 } from '../lib/omrSpec';
+import { getBrandConfig, resolveEffectiveStudyTrack } from '../lib/studyTrack';
 import type { Quiz } from '../types/database';
 
 export async function generateOmrQrDataUrl(params: {
@@ -189,8 +190,8 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-x-4 border-b border-slate-300 pb-0.5">
               <div className="flex min-w-0 items-center gap-1.5">
                 <img
-                  src={`${import.meta.env.BASE_URL}logo.jpg`}
-                  alt="HNUE Quiz"
+                  src={`${import.meta.env.BASE_URL}${getBrandConfig(resolveEffectiveStudyTrack()).logoFile}`}
+                  alt={getBrandConfig(resolveEffectiveStudyTrack()).name}
                   className="h-6 w-6 shrink-0 rounded-md border border-slate-300 object-cover"
                 />
                 <span className="truncate text-[9pt] font-bold uppercase tracking-wide text-black">
@@ -198,7 +199,7 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
                 </span>
               </div>
               <span className="shrink-0 text-[8.5pt] text-slate-700">
-                HNUE Quiz OMR
+                {getBrandConfig(resolveEffectiveStudyTrack()).name} OMR
               </span>
             </div>
 

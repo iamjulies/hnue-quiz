@@ -138,6 +138,8 @@ export const HomePage: React.FC = () => {
   const isPetalTheme = theme === 'petal';
   const isChristmasTheme = theme === 'christmas';
   const isLightEraHero = isLoveTheme || isSourTheme || isZTheme || isCtrlTheme;
+  const isStandardTheme = theme === 'light' || theme === 'dark';
+  const isThptStandardHero = isThpt && isStandardTheme;
   const eraQuoteIndex = useMemo(() => Math.floor(Date.now() / 60_000) % 2, []);
   const sourDiaryQuote =
     eraQuoteIndex === 0
@@ -688,7 +690,9 @@ export const HomePage: React.FC = () => {
                         ? 'border border-zinc-400/35 bg-gradient-to-br from-[#111113] via-[#1d1a1f] to-[#2a1c23] text-white shadow-[0_18px_45px_-14px_rgba(17,17,19,0.55)]'
                         : isChristmasTheme
                           ? 'border border-amber-300/25 bg-gradient-to-br from-[#0e2a24] via-[#10232b] to-[#3b1220] text-white shadow-[0_18px_50px_-18px_rgba(225,29,72,0.35)]'
-                          : 'border-slate-200/80 bg-gradient-to-br from-indigo-600 via-blue-700 to-emerald-600 text-white dark:border-slate-800'
+                          : isThptStandardHero
+                            ? 'border-violet-300/30 bg-gradient-to-br from-[#1b0b4f] via-[#3b1785] to-[#5e28b8] text-white shadow-[0_20px_50px_-14px_rgba(59,23,133,0.55)] dark:border-violet-300/25'
+                            : 'border-slate-200/80 bg-gradient-to-br from-indigo-600 via-blue-700 to-emerald-600 text-white dark:border-slate-800'
         }`}
       >
         {isLoveTheme ? (
@@ -846,6 +850,40 @@ export const HomePage: React.FC = () => {
             <div className="pointer-events-none absolute -top-20 -right-16 h-72 w-72 rounded-full bg-amber-200/12 blur-3xl" />
             <div className="pointer-events-none absolute -bottom-24 left-1/3 h-64 w-64 rounded-full bg-rose-500/15 blur-3xl" />
           </>
+        ) : isThptStandardHero ? (
+          <>
+            <div className="pointer-events-none absolute -top-20 -left-12 h-64 w-64 rounded-full bg-violet-400/20 blur-3xl" />
+            <div className="pointer-events-none absolute -right-16 -bottom-24 h-72 w-72 rounded-full bg-[#fcd38d]/18 blur-3xl" />
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 600 260"
+              className="pointer-events-none absolute inset-0 h-full w-full select-none opacity-65"
+              fill="none"
+            >
+              <path
+                d="M-30,220 C120,250 470,185 570,55"
+                stroke="#fcd38d"
+                strokeOpacity="0.22"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+              />
+              <path
+                d="M320,16 L325,30 L339,35 L325,40 L320,54 L315,40 L301,35 L315,30 Z"
+                fill="#fcd38d"
+                fillOpacity="0.45"
+              />
+              <path
+                d="M526,188 L529,197 L538,200 L529,203 L526,212 L523,203 L514,200 L523,197 Z"
+                fill="#fcd38d"
+                fillOpacity="0.4"
+              />
+              <path
+                d="M92,46 L94,52 L100,54 L94,56 L92,62 L90,56 L84,54 L90,52 Z"
+                fill="#ddd6fe"
+                fillOpacity="0.4"
+              />
+            </svg>
+          </>
         ) : (
           <>
             <div className="pointer-events-none absolute -top-20 -right-20 h-72 w-72 rounded-full bg-white/10 blur-3xl" />
@@ -888,12 +926,14 @@ export const HomePage: React.FC = () => {
                                     ? 'text-[#f9a8d4]'
                                     : isChristmasTheme
                                       ? 'text-amber-300'
-                                      : 'text-amber-200'
+                                      : isThptStandardHero
+                                        ? 'text-[#fcd38d]'
+                                        : 'text-amber-200'
                     }`}
                   />
                   <span className="truncate">
                     {greetingMeta.label},{' '}
-                    {user ? welcomeName : 'Chào mừng đến với HNUE Quiz'}
+                    {user ? welcomeName : `Chào mừng đến với ${brand.name}`}
                   </span>
                 </div>
                 {isSourTheme && (
@@ -1033,25 +1073,37 @@ export const HomePage: React.FC = () => {
             ) : user ? (
               <div className="space-y-2">
                 {dailyQuote && (
-                  <p className="text-xs font-medium text-emerald-100/95 sm:text-[13px]">
+                  <p
+                    className={`text-xs font-medium sm:text-[13px] ${
+                      isThptStandardHero ? 'text-violet-100/95' : 'text-emerald-100/95'
+                    }`}
+                  >
                     {dailyQuote}
                   </p>
                 )}
                 <h1 className="font-editorial text-2xl leading-tight font-bold tracking-tight sm:text-3xl lg:text-4xl">
                   Chúc bạn ôn tập hiệu quả hôm nay!{' '}
-                  <span className="text-emerald-200">Chọn học phần hoặc đề mới nhất</span>
+                  <span className={isThptStandardHero ? 'text-[#fcd38d]' : 'text-emerald-200'}>
+                    Chọn học phần hoặc đề mới nhất
+                  </span>
                 </h1>
               </div>
             ) : isThpt ? (
               <div className="space-y-2">
                 {dailyQuote && (
-                  <p className="text-xs font-medium text-emerald-100/95 sm:text-[13px]">
+                  <p
+                    className={`text-xs font-medium sm:text-[13px] ${
+                      isThptStandardHero ? 'text-violet-100/95' : 'text-emerald-100/95'
+                    }`}
+                  >
                     {dailyQuote}
                   </p>
                 )}
                 <h1 className="font-editorial text-2xl leading-tight font-bold tracking-tight sm:text-4xl lg:text-5xl">
                   Ôn Thi Tốt Nghiệp THPT 2025+{' '}
-                  <span className="text-emerald-200">11 Môn GDPT 2018 &amp; Chuẩn BGD</span>
+                  <span className={isThptStandardHero ? 'text-[#fcd38d]' : 'text-emerald-200'}>
+                    11 Môn GDPT 2018 &amp; Chuẩn BGD
+                  </span>
                 </h1>
               </div>
             ) : (
@@ -1086,7 +1138,9 @@ export const HomePage: React.FC = () => {
                               ? 'text-zinc-200/90'
                               : isChristmasTheme
                                 ? 'text-amber-50/85'
-                                : 'text-blue-100'
+                                : isThptStandardHero
+                                  ? 'text-violet-100/90'
+                                  : 'text-blue-100'
               }`}
             >
               {isThpt
@@ -1117,7 +1171,9 @@ export const HomePage: React.FC = () => {
                           ? 'border border-[#d8bec4] shadow-xs focus:ring-2 focus:ring-[#9d4e63]/35'
                           : isCtrlTheme
                             ? 'border border-[#16a34a]/35 shadow-xs focus:ring-2 focus:ring-[#16a34a]/40'
-                            : 'shadow-lg focus:ring-2 focus:ring-emerald-300'
+                            : isThptStandardHero
+                              ? 'shadow-lg focus:ring-2 focus:ring-[#fcd38d]'
+                              : 'shadow-lg focus:ring-2 focus:ring-emerald-300'
                   }`}
                 />
               </div>
@@ -1140,7 +1196,9 @@ export const HomePage: React.FC = () => {
                                 ? 'bg-[#d93870] text-white hover:bg-[#be185d]'
                                 : isChristmasTheme
                                   ? 'bg-rose-600 text-white hover:bg-rose-500'
-                                  : 'bg-emerald-400 text-slate-950 hover:bg-emerald-300'
+                                  : isThptStandardHero
+                                    ? 'bg-[#fcd38d] text-[#1b0b4f] hover:bg-[#fde68a]'
+                                    : 'bg-emerald-400 text-slate-950 hover:bg-emerald-300'
                 }`}
               >
                 {aiSearchMode ? 'Tìm bằng AI' : 'Tìm kiếm'} <ArrowRight className="h-4 w-4" />
@@ -1177,7 +1235,9 @@ export const HomePage: React.FC = () => {
                       ? 'border border-violet-300 bg-white text-violet-700 hover:bg-violet-50'
                       : isPetalTheme
                         ? 'bg-white text-[#111113] hover:bg-zinc-100'
-                        : 'bg-white text-indigo-700 hover:bg-blue-50'
+                        : isThptStandardHero
+                          ? 'bg-white text-[#4c1d95] hover:bg-violet-50'
+                          : 'bg-white text-indigo-700 hover:bg-blue-50'
                 }`}
               >
                 Khám phá kho đề
@@ -1204,7 +1264,9 @@ export const HomePage: React.FC = () => {
                           ? 'text-violet-600'
                           : isGutsTheme
                             ? 'text-rose-300'
-                            : 'text-emerald-200'
+                            : isThptStandardHero
+                              ? 'text-[#fcd38d]'
+                              : 'text-emerald-200'
                     }`}
                   />
                 </span>

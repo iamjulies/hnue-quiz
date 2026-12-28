@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { getBrandConfig, resolveEffectiveStudyTrack } from './studyTrack';
+import { getBrandConfig, resolveEffectiveStudyTrack, type StudyTrack } from './studyTrack';
 
 export const SITE_ORIGIN =
   typeof window !== 'undefined' && window.location?.origin
@@ -54,13 +54,52 @@ export function upsertCanonical(url: string): void {
   upsertMeta('property', 'og:url', url);
 }
 
+export function syncBrandDocumentAssets(
+  track: StudyTrack = resolveEffectiveStudyTrack(),
+  isDark?: boolean,
+): void {
+  if (typeof document === 'undefined') return;
+  const brand = getBrandConfig(track);
+  const iconLinks = document.querySelectorAll<HTMLLinkElement>(
+    'link[rel="icon"], link[rel="apple-touch-icon"]',
+  );
+  iconLinks.forEach((link) => {
+    if (!link.dataset.hnueHref) {
+      link.dataset.hnueHref = link.getAttribute('href') || '';
+    }
+    if (track === 'thpt') {
+      link.setAttribute('href', brand.faviconPath);
+    } else if (link.dataset.hnueHref) {
+      link.setAttribute('href', link.dataset.hnueHref);
+    }
+  });
+
+  upsertMeta('name', 'apple-mobile-web-app-title', brand.name);
+  upsertMeta('property', 'og:site_name', brand.name);
+
+  const darkActive =
+    typeof isDark === 'boolean'
+      ? isDark
+      : document.documentElement.classList.contains('dark');
+  const themeColor =
+    track === 'thpt'
+      ? darkActive
+        ? '#110733'
+        : '#5b21b6'
+      : darkActive
+        ? '#0f172a'
+        : '#4f46e5';
+  upsertMeta('name', 'theme-color', themeColor);
+}
+
 export function setPageMeta(
   title?: string,
   description?: string,
   options?: { pathname?: string; noIndex?: boolean },
 ): void {
   if (typeof document === 'undefined') return;
-  const brand = getBrandConfig(resolveEffectiveStudyTrack());
+  const track = resolveEffectiveStudyTrack();
+  const brand = getBrandConfig(track);
   const resolvedTitle = title?.trim() || brand.defaultTitle;
   const resolvedDesc = description?.trim() || brand.defaultDescription;
   const currentPathname = options?.pathname ?? window.location.pathname;
@@ -72,6 +111,7 @@ export function setPageMeta(
   upsertMeta('property', 'og:description', resolvedDesc);
   upsertMeta('name', 'robots', noIndex ? 'noindex, nofollow' : 'index, follow');
   upsertCanonical(buildCanonicalUrl(currentPathname));
+  syncBrandDocumentAssets(track);
 }
 
 export function usePageMeta(title?: string, description?: string): void {

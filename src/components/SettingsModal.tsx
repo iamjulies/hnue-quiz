@@ -64,7 +64,7 @@ import {
   normalizeSocialLinksMap,
   type SocialPlatform,
 } from '../lib/socialLinks';
-import { THEME_DEFINITIONS, useTheme } from '../lib/theme';
+import { getThemePreviewDots, THEME_DEFINITIONS, useTheme } from '../lib/theme';
 import { FacultySelect } from './FacultySelect';
 import { LiquidSegmentedTabs } from './LiquidSegmentedTabs';
 import { SchoolSelect } from './SchoolSelect';
@@ -832,14 +832,24 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
                             <Icon className={`h-4 w-4 shrink-0 ${iconCls}`} />
                             <span className="flex items-center gap-1">
                               {locked && <Lock className="h-3 w-3 text-pink-500" />}
-                              <span
-                                className="h-2.5 w-2.5 rounded-full border border-slate-300 dark:border-slate-600"
-                                style={{ backgroundColor: opt.dots[0] }}
-                              />
-                              <span
-                                className="h-2.5 w-2.5 rounded-full border border-slate-300 dark:border-slate-600"
-                                style={{ backgroundColor: opt.dots[1] }}
-                              />
+                              {(() => {
+                                const [dot0, dot1] = getThemePreviewDots(
+                                  opt,
+                                  studyTrack === 'thpt',
+                                );
+                                return (
+                                  <>
+                                    <span
+                                      className="h-2.5 w-2.5 rounded-full border border-slate-300 dark:border-slate-600"
+                                      style={{ backgroundColor: dot0 }}
+                                    />
+                                    <span
+                                      className="h-2.5 w-2.5 rounded-full border border-slate-300 dark:border-slate-600"
+                                      style={{ backgroundColor: dot1 }}
+                                    />
+                                  </>
+                                );
+                              })()}
                             </span>
                           </div>
                           <div className="flex w-full items-center justify-between gap-1">

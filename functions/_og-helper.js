@@ -81,7 +81,7 @@ export async function computeOgCanonicalAndHash(searchParams) {
   const grade = normalizeOgCleanText(searchParams.get('grade'), 24);
 
   const canonicalParams = new URLSearchParams();
-  canonicalParams.set('v', '1');
+  canonicalParams.set('v', brand === 'thpt' ? '2' : '1');
   canonicalParams.set('type', type);
   if (brand === 'thpt') canonicalParams.set('brand', 'thpt');
 
@@ -223,8 +223,11 @@ export async function rewriteHtmlMeta(context, meta) {
     'Nền tảng ôn thi trắc nghiệm online miễn phí dành cho sinh viên ĐHSP Hà Nội.';
   const url = meta.url || UNIVERSITY_ORIGIN;
   const imageUrl = meta.imageUrl || `${UNIVERSITY_ORIGIN}/og-cover.jpg`;
+  const isThptMeta = meta.brand === 'thpt' || isThptHost(new URL(url).hostname);
+  const siteName = isThptMeta ? 'THPT Quiz' : 'HNUE Quiz';
+  const faviconHref = isThptMeta ? '/favicon-thpt.png' : null;
 
-  const rewriter = new HTMLRewriter()
+  let rewriter = new HTMLRewriter()
     .on('title', {
       element(el) {
         el.setInnerContent(title);
@@ -238,6 +241,16 @@ export async function rewriteHtmlMeta(context, meta) {
     .on('link[rel="canonical"]', {
       element(el) {
         el.setAttribute('href', url);
+      },
+    })
+    .on('meta[property="og:site_name"]', {
+      element(el) {
+        el.setAttribute('content', siteName);
+      },
+    })
+    .on('meta[name="apple-mobile-web-app-title"]', {
+      element(el) {
+        el.setAttribute('content', siteName);
       },
     })
     .on('meta[property="og:url"]', {
@@ -290,6 +303,20 @@ export async function rewriteHtmlMeta(context, meta) {
         el.setAttribute('content', imageUrl);
       },
     });
+
+  if (faviconHref) {
+    rewriter = rewriter
+      .on('link[rel="icon"], link[rel="apple-touch-icon"]', {
+        element(el) {
+          el.setAttribute('href', faviconHref);
+        },
+      })
+      .on('meta[name="theme-color"]', {
+        element(el) {
+          el.setAttribute('content', '#1b0b4f');
+        },
+      });
+  }
 
   const transformed = rewriter.transform(response);
   const headers = new Headers(transformed.headers);

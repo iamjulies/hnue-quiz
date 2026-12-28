@@ -36,6 +36,7 @@ import { cfAttempts, cfContent, cfFollows, cfMedia, cfProfile, cfReports, isCfPr
 import { saveCachedUserStreak } from '../lib/streakStorage';
 import { useAuth } from '../lib/auth';
 import { isAdminEmail } from '../lib/admin';
+import { getBrandConfig, resolveEffectiveStudyTrack } from '../lib/studyTrack';
 import { getCached, invalidateCache, loadSWR } from '../lib/cache';
 import { applyQuizHypeState, canQuizBeHyped, toggleQuizAuthorHype } from '../lib/quizHype';
 import { AppReviewsModal } from '../components/AppReviewsModal';
@@ -2491,8 +2492,8 @@ export const DashboardPage: React.FC = () => {
           <header className="mb-5 grid grid-cols-2 items-start gap-6 border-b-2 border-black pb-3">
             <div className="flex items-start gap-3 text-left">
               <img
-                src={`${import.meta.env.BASE_URL}logo.jpg`}
-                alt="HNUE Quiz"
+                src={`${import.meta.env.BASE_URL}${getBrandConfig(resolveEffectiveStudyTrack()).logoFile}`}
+                alt={getBrandConfig(resolveEffectiveStudyTrack()).name}
                 className="h-10 w-10 shrink-0 rounded-lg border border-slate-300 object-cover"
               />
               <div className="min-w-0 flex-1">

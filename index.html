@@ -98,8 +98,40 @@
         try {
           var saved = localStorage.getItem('hnue-theme');
           var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-          if (saved === 'dark' || (!saved && prefersDark)) {
+          var effective = saved || (prefersDark ? 'dark' : 'light');
+          if (
+            effective === 'dark' ||
+            effective === 'guts' ||
+            effective === 'sos' ||
+            effective === 'christmas'
+          ) {
             document.documentElement.classList.add('dark');
+          }
+          var host = (window.location.hostname || '').toLowerCase();
+          var isThptHost =
+            host === 'thpt-quiz.iamjulies.id.vn' || host === 'thpt.iamjulies.id.vn';
+          var isUniHost = host === 'hnue-quiz.iamjulies.id.vn';
+          var storedTrack = localStorage.getItem('hnue:study-track');
+          var isThpt = isThptHost || (!isUniHost && storedTrack === 'thpt');
+          if (isThpt) {
+            document.documentElement.classList.add('brand-thpt');
+            if (effective === 'light' || effective === 'dark') {
+              document.documentElement.classList.add('brand-thpt-standard');
+            }
+            var iconLinks = document.querySelectorAll('link[rel="icon"], link[rel="apple-touch-icon"]');
+            for (var k = 0; k < iconLinks.length; k++) {
+              var el = iconLinks[k];
+              if (!el.getAttribute('data-hnue-href')) {
+                el.setAttribute('data-hnue-href', el.getAttribute('href') || '');
+              }
+              el.setAttribute('href', '/favicon-thpt.png');
+            }
+            var appTitleMeta = document.querySelector('meta[name="apple-mobile-web-app-title"]');
+            if (appTitleMeta) appTitleMeta.setAttribute('content', 'THPT Quiz');
+            var themeColorMeta = document.querySelector('meta[name="theme-color"]');
+            if (themeColorMeta) {
+              themeColorMeta.setAttribute('content', effective === 'dark' ? '#110733' : '#5b21b6');
+            }
           }
         } catch (e) {}
       })();
