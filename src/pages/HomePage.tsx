@@ -22,6 +22,10 @@ import {
   X,
 } from 'lucide-react';
 import { fetchFromR2Cdn, queryPublicWithFallback } from '../lib/supabase';
+import {
+  SemanticSearchPanel,
+  useSemanticSearch,
+} from '../components/SemanticSearchPanel';
 import { useAuth } from '../lib/auth';
 import { usePinnedCourses } from '../lib/pinnedCourses';
 import { useTheme } from '../lib/theme';
@@ -171,6 +175,8 @@ export const HomePage: React.FC = () => {
   const [showAllCourses, setShowAllCourses] = useState(false);
   const [showEmptyCourses, setShowEmptyCourses] = useState(false);
   const [search, setSearch] = useState('');
+  const [aiSearchMode, setAiSearchMode] = useState(false);
+  const semanticSearch = useSemanticSearch(search, aiSearchMode, 'all', 12);
   const [loading, setLoading] = useState<boolean>(() => !initialCoursesCache);
   const [loadingQuizzes, setLoadingQuizzes] = useState<boolean>(() => !initialQuizzesCache);
   const [publicCollections, setPublicCollections] = useState<QuizCollection[]>(
@@ -512,6 +518,13 @@ export const HomePage: React.FC = () => {
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (aiSearchMode) {
+      document.getElementById('home-semantic-results')?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start',
+      });
+      return;
+    }
     navigate(`/courses${search.trim() ? `?q=${encodeURIComponent(search.trim())}` : ''}`);
   };
 
@@ -1012,7 +1025,11 @@ export const HomePage: React.FC = () => {
                   type="text"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Tìm học phần, bộ đề (Hóa hữu cơ, Hóa lý, Tâm lý học...)"
+                  placeholder={
+                    aiSearchMode
+                      ? 'Mô tả ý hoặc câu hỏi cần tìm bằng AI (VD: cân bằng hóa học)...'
+                      : 'Tìm học phần, bộ đề (Hóa hữu cơ, Hóa lý, Tâm lý học...)'
+                  }
                   className={`w-full rounded-2xl bg-white py-2.5 pr-4 pl-10 text-sm text-slate-900 placeholder:text-slate-400 outline-none sm:py-3 ${
                     isLoveTheme
                       ? 'border border-pink-200 shadow-xs focus:ring-2 focus:ring-pink-300'
@@ -1048,9 +1065,27 @@ export const HomePage: React.FC = () => {
                                   : 'bg-emerald-400 text-slate-950 hover:bg-emerald-300'
                 }`}
               >
-                Tìm kiếm <ArrowRight className="h-4 w-4" />
+                {aiSearchMode ? 'Tìm bằng AI' : 'Tìm kiếm'} <ArrowRight className="h-4 w-4" />
               </button>
             </form>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setAiSearchMode((v) => !v)}
+                aria-pressed={aiSearchMode}
+                className={`hnue-spring-btn inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold transition ${
+                  aiSearchMode
+                    ? 'border-amber-300 bg-amber-300 text-slate-950 shadow-sm'
+                    : isLoveTheme || isSourTheme || isZTheme || isCtrlTheme
+                      ? 'border-slate-300/80 bg-white/80 text-slate-700 hover:bg-white'
+                      : 'border-white/25 bg-white/10 text-white/90 hover:bg-white/20'
+                }`}
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                ✨ Tìm theo ý AI {aiSearchMode ? '(Đang bật)' : ''}
+              </button>
+            </div>
 
             <div className="relative z-10 flex flex-wrap gap-2.5 pt-0.5">
               <Link
@@ -1681,6 +1716,19 @@ export const HomePage: React.FC = () => {
         })()}
       </section>
 
+      {aiSearchMode && (
+        <section id="home-semantic-results" className="scroll-mt-20 space-y-3">
+          <SemanticSearchPanel
+            query={search}
+            loading={semanticSearch.loading}
+            error={semanticSearch.error}
+            results={semanticSearch.results}
+            unavailable={semanticSearch.unavailable}
+            onDisableAiSearch={() => setAiSearchMode(false)}
+          />
+        </section>
+      )}
+
       {/* Featured Quizzes */}
       <section className="space-y-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
@@ -1751,6 +1799,16 @@ export const HomePage: React.FC = () => {
               Thử đổi từ khóa khác hoặc vào Kho học phần để xem tất cả bộ đề nhé.
             </p>
             <div className="mt-4 flex flex-wrap justify-center gap-2">
+              {!aiSearchMode && search.trim().length >= 3 && (
+                <button
+                  type="button"
+                  onClick={() => setAiSearchMode(true)}
+                  className="hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:brightness-105"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Không thấy từ khóa khớp? Tìm theo ý nghĩa bằng AI ✨
+                </button>
+              )}
               {search.trim() && (
                 <button
                   type="button"

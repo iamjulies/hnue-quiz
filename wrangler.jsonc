@@ -15,6 +15,15 @@
       "bucket_name": "hnue-quiz-cdn"
     }
   ],
+  "ai": {
+    "binding": "AI"
+  },
+  "vectorize": [
+    {
+      "binding": "VECTORIZE",
+      "index_name": "hnue-quiz-vec"
+    }
+  ],
   "durable_objects": {
     "bindings": [
       {

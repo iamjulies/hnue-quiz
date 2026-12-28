@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import {
   Activity,
@@ -26,7 +26,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { isAdminEmail } from '../lib/admin';
-import { cfAdmin, cfReports, isCfPrimaryActive } from '../lib/cfDataApi';
+import { cfAdmin, cfReports, cfSemantic, isCfPrimaryActive } from '../lib/cfDataApi';
 import {
   DEFAULT_MAINTENANCE_MESSAGE,
   SITE_STATUS_CHANGED_EVENT,
@@ -165,6 +165,88 @@ export const AdminMetricsPage: React.FC = () => {
   const [maintEstMinutes, setMaintEstMinutes] = useState('10');
   const [maintSaving, setMaintSaving] = useState(false);
   const [maintError, setMaintError] = useState('');
+
+  const stopVectorSyncRef = useRef(false);
+  const [vectorSyncState, setVectorSyncState] = useState<{
+    open: boolean;
+    running: boolean;
+    scopeLabel: string;
+    scopeDone: number;
+    scopeTotal: number;
+    totalProcessed: number;
+    summary: string;
+    error: string;
+  }>({
+    open: false,
+    running: false,
+    scopeLabel: '',
+    scopeDone: 0,
+    scopeTotal: 0,
+    totalProcessed: 0,
+    summary: '',
+    error: '',
+  });
+
+  const handleRunVectorizeSync = async () => {
+    if (vectorSyncState.running) return;
+    stopVectorSyncRef.current = false;
+    setVectorSyncState({
+      open: true,
+      running: true,
+      scopeLabel: '1/3 Bộ đề công khai',
+      scopeDone: 0,
+      scopeTotal: 0,
+      totalProcessed: 0,
+      summary: 'Đang khởi tạo đồng bộ Vectorize...',
+      error: '',
+    });
+
+    const steps: Array<{ scope: 'quizzes' | 'notes' | 'questions'; label: string; limit: number }> = [
+      { scope: 'quizzes', label: '1/3 Bộ đề công khai', limit: 25 },
+      { scope: 'notes', label: '2/3 Tóm tắt lý thuyết', limit: 25 },
+      { scope: 'questions', label: '3/3 Câu hỏi trắc nghiệm', limit: 35 },
+    ];
+
+    let totalIndexed = 0;
+    try {
+      for (const step of steps) {
+        if (stopVectorSyncRef.current) break;
+        let offset = 0;
+        let hasMore = true;
+        while (hasMore && !stopVectorSyncRef.current) {
+          const res = await cfSemantic.adminVectorizeSync(step.scope, offset, step.limit);
+          totalIndexed += Number(res.processed ?? 0);
+          const scopeDone = res.nextOffset !== null ? res.nextOffset : res.total;
+          setVectorSyncState({
+            open: true,
+            running: true,
+            scopeLabel: step.label,
+            scopeDone,
+            scopeTotal: res.total,
+            totalProcessed: totalIndexed,
+            summary: `${step.label}: đã xử lý ${scopeDone}/${res.total} • Tổng vector đã nạp: ${totalIndexed}`,
+            error: '',
+          });
+          hasMore = Boolean(res.hasMore && res.nextOffset !== null);
+          offset = res.nextOffset ?? 0;
+        }
+      }
+
+      setVectorSyncState((prev) => ({
+        ...prev,
+        running: false,
+        summary: stopVectorSyncRef.current
+          ? `Đã tạm dừng an toàn. Đã nạp ${totalIndexed} vector vào Vectorize.`
+          : `Hoàn tất đồng bộ AI Search! Đã nạp ${totalIndexed} vector vào hnue-quiz-vec.`,
+      }));
+    } catch (err) {
+      setVectorSyncState((prev) => ({
+        ...prev,
+        running: false,
+        error: err instanceof Error ? err.message : 'Đồng bộ Vectorize thất bại.',
+      }));
+    }
+  };
 
   useEffect(() => {
     if (!isAdmin) return;
@@ -1017,6 +1099,20 @@ export const AdminMetricsPage: React.FC = () => {
 
           <button
             type="button"
+            disabled={vectorSyncState.running}
+            onClick={() => void handleRunVectorizeSync()}
+            className="hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl border border-violet-300 bg-violet-50 px-4 py-2 text-xs font-bold text-violet-700 shadow-xs transition hover:bg-violet-100 disabled:opacity-50 dark:border-violet-800/70 dark:bg-violet-950/50 dark:text-violet-300 dark:hover:bg-violet-900/50"
+          >
+            {vectorSyncState.running ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Sparkles className="h-3.5 w-3.5" />
+            )}
+            {vectorSyncState.running ? 'Đang đồng bộ Vectorize...' : 'Đồng bộ AI Search (Vectorize)'}
+          </button>
+
+          <button
+            type="button"
             disabled={loading || exportingExcel}
             onClick={async () => {
               if (exportingExcel || loading) return;
@@ -1048,6 +1144,71 @@ export const AdminMetricsPage: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {vectorSyncState.open && (
+        <div className="rounded-2xl border border-violet-200 bg-violet-50/70 p-4 shadow-2xs dark:border-violet-900/60 dark:bg-violet-950/30">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-extrabold text-violet-900 dark:text-violet-200">
+              {vectorSyncState.running ? (
+                <Loader2 className="h-4 w-4 animate-spin text-violet-600 dark:text-violet-400" />
+              ) : (
+                <Sparkles className="h-4 w-4 text-violet-600 dark:text-violet-400" />
+              )}
+              <span>Đồng bộ Vectorize (hnue-quiz-vec • @cf/baai/bge-m3)</span>
+              {vectorSyncState.scopeLabel && (
+                <span className="rounded-full bg-violet-200/80 px-2 py-0.5 text-[10px] font-bold text-violet-800 dark:bg-violet-900 dark:text-violet-200">
+                  {vectorSyncState.scopeLabel}
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              {vectorSyncState.running ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    stopVectorSyncRef.current = true;
+                  }}
+                  className="rounded-xl border border-rose-300 bg-rose-50 px-3 py-1 text-xs font-bold text-rose-700 hover:bg-rose-100 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-300"
+                >
+                  Dừng an toàn
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setVectorSyncState((prev) => ({ ...prev, open: false }))}
+                  className="rounded-lg p-1 text-slate-400 hover:bg-slate-200/60 hover:text-slate-600 dark:hover:bg-slate-800"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          <p className="mt-1.5 text-xs font-medium text-violet-800/90 dark:text-violet-300">
+            {vectorSyncState.summary}
+          </p>
+
+          {vectorSyncState.scopeTotal > 0 && (
+            <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-violet-200/70 dark:bg-violet-900/50">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-violet-600 transition-all duration-300"
+                style={{
+                  width: `${Math.min(
+                    100,
+                    Math.round((vectorSyncState.scopeDone / Math.max(1, vectorSyncState.scopeTotal)) * 100),
+                  )}%`,
+                }}
+              />
+            </div>
+          )}
+
+          {vectorSyncState.error && (
+            <p className="mt-2 text-xs font-bold text-rose-600 dark:text-rose-400">
+              Lỗi: {vectorSyncState.error}
+            </p>
+          )}
+        </div>
+      )}
 
       {loading ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

@@ -23,6 +23,7 @@ import { WrongBankPractice } from '../WrongBankPractice';
 import { CustomSelect } from '../CustomSelect';
 import { SearchableCombobox } from '../SearchableCombobox';
 import { QuestionFlashcardModal } from './SavedFlashcardModal';
+import { SemanticRecommendPanel } from '../SemanticRecommendPanel';
 
 export interface WrongCourseOption {
   id: string;
@@ -253,6 +254,14 @@ export const DashboardMistakesTab: React.FC<DashboardMistakesTabProps> = ({
               </button>
             </div>
           </div>
+
+          <SemanticRecommendPanel
+            questionIds={wrongPracticePool.map((w) => w.question.id)}
+            texts={wrongPracticePool.map((w) => w.question.content)}
+            excludeQuizIds={Array.from(new Set(wrongPracticePool.map((w) => w.quizId)))}
+            courseId={wrongCourseFilter !== 'all' ? wrongCourseFilter : null}
+            limit={3}
+          />
 
           {filteredWrongItems.map(({ question, quizTitle, quizId, courseCode, wrongCount }) => {
             const picked = revealedIds[question.id];

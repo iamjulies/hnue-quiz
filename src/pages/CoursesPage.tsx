@@ -18,10 +18,15 @@ import {
   ScanLine,
   Search,
   ShieldCheck,
+  Sparkles,
   X,
 } from 'lucide-react';
 import { fetchFromR2Cdn, queryPublicWithFallback, supabase, syncRecordToD1 } from '../lib/supabase';
 import { cfContent, cfFollows, isCfPrimaryActive } from '../lib/cfDataApi';
+import {
+  SemanticSearchPanel,
+  useSemanticSearch,
+} from '../components/SemanticSearchPanel';
 import { DEFAULT_ADMIN_EDIT_NOTE, isAdminEmail, sendAdminEditNotification } from '../lib/admin';
 import { usePinnedCourses } from '../lib/pinnedCourses';
 import { CustomSelect } from '../components/CustomSelect';
@@ -173,6 +178,13 @@ export const CoursesPage: React.FC = () => {
   const [completionFilter, setCompletionFilter] = useState<'all' | 'todo' | 'done' | 'improve'>('all');
   const [formatFilter, setFormatFilter] = useState<'all' | 'tf' | 'short' | 'full_3'>('all');
   const [query, setQuery] = useState(searchParams.get('q') || '');
+  const [aiSearchMode, setAiSearchMode] = useState(false);
+  const semanticSearch = useSemanticSearch(
+    query,
+    aiSearchMode && activeContentTab !== 'notes',
+    'all',
+    12,
+  );
   const [onlyMine, setOnlyMine] = useState(false);
   const [onlyFollowing, setOnlyFollowing] = useState(false);
   const [onlyBookmarked, setOnlyBookmarked] = useState(false);
@@ -1468,11 +1480,26 @@ export const CoursesPage: React.FC = () => {
               placeholder={
                 activeContentTab === 'courses'
                   ? 'Tìm theo mã môn (PHIS105), tên học phần, mô tả...'
-                  : 'Tìm theo tên đề, mã đề (CHEM01), học phần...'
+                  : aiSearchMode
+                    ? 'Nhập ý tưởng hoặc nội dung câu hỏi để tìm bằng AI...'
+                    : 'Tìm theo tên đề, mã đề (CHEM01), học phần...'
               }
               className="w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50 py-2 pr-3 pl-9 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
             />
           </div>
+          <button
+            type="button"
+            onClick={() => setAiSearchMode((v) => !v)}
+            aria-pressed={aiSearchMode}
+            className={`hnue-spring-btn inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition ${
+              aiSearchMode
+                ? 'border-indigo-600 bg-indigo-600 text-white shadow-sm love:border-pink-500 love:bg-pink-500'
+                : 'border-indigo-200 bg-indigo-50/70 text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800/70 dark:bg-indigo-950/50 dark:text-indigo-300 dark:hover:bg-indigo-900/50'
+            }`}
+          >
+            <Sparkles className="h-3.5 w-3.5 shrink-0" />
+            ✨ Tìm theo ý AI
+          </button>
           {activeContentTab === 'quizzes' && (
             <div className="flex items-center gap-2">
               <div className="min-w-0 flex-1 sm:w-56 sm:flex-initial">
@@ -1849,6 +1876,17 @@ export const CoursesPage: React.FC = () => {
         </>
       )}
 
+      {activeContentTab !== 'notes' && aiSearchMode && (
+        <SemanticSearchPanel
+          query={query}
+          loading={semanticSearch.loading}
+          error={semanticSearch.error}
+          results={semanticSearch.results}
+          unavailable={semanticSearch.unavailable}
+          onDisableAiSearch={() => setAiSearchMode(false)}
+        />
+      )}
+
       {activeContentTab === 'notes' ? (
         <Suspense
           fallback={
@@ -2027,6 +2065,15 @@ export const CoursesPage: React.FC = () => {
                 Hãy thử bộ lọc khác hoặc dùng AI tạo bộ đề đầu tiên cho học phần này!
               </p>
               <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                {!aiSearchMode && query.trim().length >= 3 && (
+                  <button
+                    type="button"
+                    onClick={() => setAiSearchMode(true)}
+                    className="hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2 text-sm font-bold text-white shadow-sm hover:brightness-105"
+                  >
+                    <Sparkles className="h-4 w-4" /> Không thấy từ khóa khớp? Tìm theo ý nghĩa bằng AI ✨
+                  </button>
+                )}
                 {!showArchived && archivedCount > 0 && (
                   <button
                     type="button"

@@ -1055,3 +1055,112 @@ export const cfMedia = {
     });
   },
 };
+
+export interface SemanticSearchHit {
+  kind: 'quiz' | 'note' | 'question';
+  id: string;
+  quizId?: string;
+  noteId?: string;
+  score: number;
+  title: string;
+  snippet: string;
+  courseId: string | null;
+  courseCode: string | null;
+  courseName: string | null;
+  questionCount?: number;
+  timeLimitMinutes?: number;
+  shareCode?: string | null;
+  isOfficial?: boolean;
+}
+
+export interface SemanticSearchResponse {
+  ok: boolean;
+  query: string;
+  type: 'all' | 'quiz' | 'note' | 'question';
+  results: SemanticSearchHit[];
+  unavailable?: boolean;
+}
+
+export interface SemanticRecommendQuiz {
+  id: string;
+  title: string;
+  description: string;
+  share_code: string | null;
+  course_id: string | null;
+  course_code: string | null;
+  course_name: string | null;
+  question_count: number;
+  time_limit_minutes: number;
+  difficulty: string;
+  is_official: boolean;
+  score: number;
+  matchedSnippet?: string;
+}
+
+export interface VectorizeSyncBatchResult {
+  ok: boolean;
+  scope: 'quizzes' | 'notes' | 'questions';
+  offset: number;
+  limit: number;
+  fetched: number;
+  processed: number;
+  nextOffset: number | null;
+  hasMore: boolean;
+  total: number;
+}
+
+export const cfSemantic = {
+  async search(
+    q: string,
+    type: 'all' | 'quiz' | 'note' | 'question' = 'all',
+    topK = 12,
+    signal?: AbortSignal,
+  ): Promise<SemanticSearchResponse> {
+    const cleanQ = q.trim();
+    if (cleanQ.length < 3) {
+      return { ok: true, query: cleanQ, type, results: [] };
+    }
+    const qs = new URLSearchParams({
+      q: cleanQ,
+      type,
+      topK: String(topK),
+    });
+    const res = await fetch(`${PUBLIC_CACHE_URL}/api/cf/semantic-search?${qs.toString()}`, {
+      method: 'GET',
+      signal,
+    });
+    const payload = await res.json().catch(() => null);
+    if (!res.ok) {
+      const msg =
+        payload && typeof payload === 'object' && 'error' in payload
+          ? String((payload as { error: unknown }).error)
+          : `Semantic search HTTP ${res.status}`;
+      throw new Error(msg);
+    }
+    return payload as SemanticSearchResponse;
+  },
+
+  async recommend(payload: {
+    texts?: string[];
+    questionIds?: string[];
+    excludeQuizIds?: string[];
+    courseId?: string | null;
+    limit?: number;
+  }): Promise<{ ok: boolean; recommendations: SemanticRecommendQuiz[]; unavailable?: boolean }> {
+    return await cfRequest('/api/cf/semantic-recommend', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async adminVectorizeSync(
+    scope: 'quizzes' | 'notes' | 'questions',
+    offset = 0,
+    limit = 25,
+  ): Promise<VectorizeSyncBatchResult> {
+    return await cfRequest('/api/cf/admin/vectorize-sync', {
+      method: 'POST',
+      body: JSON.stringify({ scope, offset, limit }),
+    });
+  },
+};

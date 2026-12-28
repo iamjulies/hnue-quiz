@@ -46,6 +46,7 @@ import {
 } from '../AppReviewsModal';
 import { QuizDiagnosticCard } from './QuizDiagnosticCard';
 import { QuestionReportModal } from './QuestionReportModal';
+import { SemanticRecommendPanel } from '../SemanticRecommendPanel';
 import {
   DifficultyBadge,
   formatDuration,
@@ -671,6 +672,17 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
           diagnostics.totalUnanswered > 0 ? () => scrollToReview('unanswered') : undefined
         }
       />
+
+      {wrongOnes.length > 0 && (
+        <SemanticRecommendPanel
+          questionIds={wrongOnes.map((q) => q.id)}
+          texts={wrongOnes.map((q) => q.content)}
+          excludeQuizIds={[quiz.id]}
+          courseId={quiz.course_id ?? null}
+          limit={3}
+          disabled={!userId}
+        />
+      )}
 
       {/* Subtle App Review Invitation Banner */}
       {Boolean(userId) && !reviewPromptDismissed && scoreOutOf10 >= 6.5 && (

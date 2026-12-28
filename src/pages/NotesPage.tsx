@@ -31,6 +31,10 @@ import {
 } from 'lucide-react';
 import { fetchFromR2Cdn, queryPublicWithFallback, supabase, syncRecordToD1 } from '../lib/supabase';
 import { cfContent, isCfPrimaryActive } from '../lib/cfDataApi';
+import {
+  SemanticSearchPanel,
+  useSemanticSearch,
+} from '../components/SemanticSearchPanel';
 import { DEFAULT_ADMIN_EDIT_NOTE, isAdminEmail, sendAdminEditNotification } from '../lib/admin';
 import { SearchableCombobox } from '../components/SearchableCombobox';
 import { useAuth } from '../lib/auth';
@@ -206,6 +210,8 @@ export const NotesPage: React.FC<NotesPageProps> = ({
   const [searchQuery, setSearchQuery] = useState(
     embedded && externalSearchQuery !== undefined ? externalSearchQuery : '',
   );
+  const [aiSearchMode, setAiSearchMode] = useState(false);
+  const semanticNoteSearch = useSemanticSearch(searchQuery, aiSearchMode, 'note', 10);
   const [preparingPrint, setPreparingPrint] = useState(false);
   const [loadingNoteContent, setLoadingNoteContent] = useState(false);
   const noteContentCacheRef = useRef<Map<string, string>>(new Map());
@@ -1792,7 +1798,11 @@ export const NotesPage: React.FC<NotesPageProps> = ({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Tìm kiếm nhanh tiêu đề, nội dung..."
+                placeholder={
+                  aiSearchMode
+                    ? 'Mô tả kiến thức cần tìm lý thuyết bằng AI...'
+                    : 'Tìm kiếm nhanh tiêu đề, nội dung...'
+                }
                 className="w-full rounded-xl border border-slate-200 bg-white py-2 pr-8 pl-9 text-xs text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100"
               />
               {searchQuery && (
@@ -1805,6 +1815,21 @@ export const NotesPage: React.FC<NotesPageProps> = ({
                   <X className="h-3.5 w-3.5" />
                 </button>
               )}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-1.5">
+              <button
+                type="button"
+                onClick={() => setAiSearchMode((v) => !v)}
+                aria-pressed={aiSearchMode}
+                className={`hnue-spring-btn inline-flex items-center gap-1 rounded-xl border px-2.5 py-1 text-[11px] font-bold transition ${
+                  aiSearchMode
+                    ? 'border-indigo-600 bg-indigo-600 text-white shadow-xs love:border-pink-500 love:bg-pink-500'
+                    : 'border-indigo-200 bg-indigo-50/70 text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800/70 dark:bg-indigo-950/50 dark:text-indigo-300'
+                }`}
+              >
+                <Sparkles className="h-3 w-3" /> ✨ Tìm theo ý AI
+              </button>
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5">
@@ -1835,13 +1860,42 @@ export const NotesPage: React.FC<NotesPageProps> = ({
               })}
             </div>
 
-            {loading ? (
+            {aiSearchMode ? (
+              <SemanticSearchPanel
+                query={searchQuery}
+                loading={semanticNoteSearch.loading}
+                error={semanticNoteSearch.error}
+                results={semanticNoteSearch.results}
+                unavailable={semanticNoteSearch.unavailable}
+                onSelectNote={(noteId) => {
+                  const found = notes.find((n) => n.id === noteId);
+                  if (found) {
+                    handleSelectNote(found, true);
+                  } else {
+                    navigate(`/notes/${noteId}`);
+                  }
+                }}
+                onDisableAiSearch={() => setAiSearchMode(false)}
+              />
+            ) : loading ? (
               <div className="h-40 animate-pulse rounded-2xl bg-slate-200 dark:bg-slate-800" />
             ) : filteredNotes.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-900">
-                {searchQuery
-                  ? 'Không tìm thấy bài tóm tắt phù hợp.'
-                  : 'Chưa có tài liệu tóm tắt nào cho mục này.'}
+              <div className="space-y-3 rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-900">
+                <p>
+                  {searchQuery
+                    ? 'Không tìm thấy bài tóm tắt phù hợp.'
+                    : 'Chưa có tài liệu tóm tắt nào cho mục này.'}
+                </p>
+                {searchQuery.trim().length >= 3 && (
+                  <button
+                    type="button"
+                    onClick={() => setAiSearchMode(true)}
+                    className="hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-xs hover:brightness-105"
+                  >
+                    <Sparkles className="h-3.5 w-3.5" />
+                    Không thấy từ khóa khớp? Tìm theo ý nghĩa bằng AI ✨
+                  </button>
+                )}
               </div>
             ) : (
               <div className="max-h-[42vh] space-y-2.5 overflow-y-auto pr-1 lg:max-h-none lg:overflow-visible lg:pr-0">
