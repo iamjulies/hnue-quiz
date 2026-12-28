@@ -8562,7 +8562,7 @@ export default {
             return;
           }
 
-          if (cron === '1 17 * * 0') {
+          if (cron === '1 17 * * SUN' || cron === '1 17 * * 1' || cron === '1 17 * * 0') {
             await captureWeeklyLeaderboardSnapshot(
               env,
               { targetWeekOffset: -1, sendNotifications: true },
