@@ -4,8 +4,10 @@ import {
   parseQuestionsFromRawJson,
   sanitizeAiExplanation,
   sanitizeEnglishParts,
+  type DifficultyRatios,
   type EnglishPartsSelection,
   type PromptDifficulty,
+  type QuizPurpose,
   type TrueFalseSubItemOption,
 } from '../../lib/ai';
 import {
@@ -52,7 +54,10 @@ export interface CreatePrefs {
   dropdownMatchPartCount: number;
   tfSubItemCount: TrueFalseSubItemOption;
   difficulty: PromptDifficulty;
+  customDifficultyRatios: DifficultyRatios;
   quizDifficulty: Difficulty;
+  quizPurpose: QuizPurpose;
+  promptMode: 'generate' | 'convert';
   visibility: Visibility;
   shuffleQuestions: boolean;
   shuffleOptions: boolean;
@@ -110,7 +115,10 @@ export const DEFAULT_CREATE_PREFS: CreatePrefs = {
   dropdownMatchPartCount: 0,
   tfSubItemCount: 4,
   difficulty: 'mixed',
+  customDifficultyRatios: { easy: 30, medium: 50, hard: 20 },
   quizDifficulty: 'medium',
+  quizPurpose: 'exam',
+  promptMode: 'generate',
   visibility: 'public',
   shuffleQuestions: true,
   shuffleOptions: true,
@@ -219,6 +227,34 @@ export function loadCreatePrefs(): CreatePrefs {
       ? Math.round(parsedDropdownPart)
       : DEFAULT_CREATE_PREFS.dropdownMatchPartCount;
 
+  const rawRatios = raw.customDifficultyRatios as Partial<DifficultyRatios> | undefined;
+  let validCustomRatios: DifficultyRatios = { ...DEFAULT_CREATE_PREFS.customDifficultyRatios };
+  if (rawRatios && typeof rawRatios === 'object') {
+    const e = Number(rawRatios.easy);
+    const m = Number(rawRatios.medium);
+    const h = Number(rawRatios.hard);
+    if (
+      Number.isFinite(e) &&
+      Number.isFinite(m) &&
+      Number.isFinite(h) &&
+      e >= 0 &&
+      m >= 0 &&
+      h >= 0
+    ) {
+      const easy = Math.min(100, Math.round(e));
+      const medium = Math.min(100, Math.round(m));
+      const hard = Math.min(100, Math.round(h));
+      if (easy + medium + hard > 0) {
+        validCustomRatios = { easy, medium, hard };
+      }
+    }
+  }
+
+  const validPurpose: QuizPurpose =
+    raw.quizPurpose === 'learn_new' ? 'learn_new' : DEFAULT_CREATE_PREFS.quizPurpose;
+  const validPromptMode: 'generate' | 'convert' =
+    raw.promptMode === 'convert' ? 'convert' : DEFAULT_CREATE_PREFS.promptMode;
+
   return {
     courseId: typeof raw.courseId === 'string' ? raw.courseId : '',
     activeTab: validTab,
@@ -250,9 +286,12 @@ export function loadCreatePrefs(): CreatePrefs {
         : DEFAULT_CREATE_PREFS.dropdownMatchPartCount,
     tfSubItemCount: validTfSubItemCount,
     difficulty: validDiff,
+    customDifficultyRatios: validCustomRatios,
     quizDifficulty: raw.quizDifficulty
       ? normalizeQuizDifficulty(raw.quizDifficulty)
       : DEFAULT_CREATE_PREFS.quizDifficulty,
+    quizPurpose: validPurpose,
+    promptMode: validPromptMode,
     visibility: validVisibility,
     shuffleQuestions:
       typeof raw.shuffleQuestions === 'boolean'

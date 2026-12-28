@@ -508,14 +508,12 @@ export const CreateQuizPage: React.FC = () => {
     initialPrefs.tfSubItemCount,
   );
   const [difficulty, setDifficulty] = useState<PromptDifficulty>(initialPrefs.difficulty);
-  const [customDifficultyRatios, setCustomDifficultyRatios] = useState<DifficultyRatios>({
-    easy: 30,
-    medium: 50,
-    hard: 20,
-  });
+  const [customDifficultyRatios, setCustomDifficultyRatios] = useState<DifficultyRatios>(
+    () => ({ ...initialPrefs.customDifficultyRatios }),
+  );
   const [quizDifficulty, setQuizDifficulty] = useState<Difficulty>(initialPrefs.quizDifficulty);
   const [isQuizDifficultyManualOverride, setIsQuizDifficultyManualOverride] = useState(false);
-  const [quizPurpose, setQuizPurpose] = useState<QuizPurpose>('exam');
+  const [quizPurpose, setQuizPurpose] = useState<QuizPurpose>(initialPrefs.quizPurpose);
   const [quizLanguage, setQuizLanguage] = useState<QuizLanguage>('vi');
   const [isArchived, setIsArchived] = useState(false);
   const [sourceText, setSourceText] = useState(initialDraft.sourceText);
@@ -555,7 +553,7 @@ export const CreateQuizPage: React.FC = () => {
   const [jumpToInput, setJumpToInput] = useState('');
   const [showJumpGrid, setShowJumpGrid] = useState(false);
   const [showSmartPaste, setShowSmartPaste] = useState(false);
-  const [promptMode, setPromptMode] = useState<'generate' | 'convert'>('generate');
+  const [promptMode, setPromptMode] = useState<'generate' | 'convert'>(initialPrefs.promptMode);
   const [convertHasAnswers, setConvertHasAnswers] = useState(true);
   const [convertExplanationMode, setConvertExplanationMode] = useState<'generate' | 'keep_existing'>('generate');
   const [showImportFromQuiz, setShowImportFromQuiz] = useState(false);
@@ -636,7 +634,10 @@ export const CreateQuizPage: React.FC = () => {
       setDropdownMatchPartCount(prefs.dropdownMatchPartCount);
       setTfSubItemCount(prefs.tfSubItemCount);
       setDifficulty(prefs.difficulty);
+      setCustomDifficultyRatios({ ...prefs.customDifficultyRatios });
       setQuizDifficulty(prefs.quizDifficulty);
+      setQuizPurpose(prefs.quizPurpose);
+      setPromptMode(prefs.promptMode);
       setTitle(draft.title);
       setDescription(draft.description);
       setTopic(draft.topic);
@@ -669,7 +670,10 @@ export const CreateQuizPage: React.FC = () => {
       dropdownMatchPartCount,
       tfSubItemCount,
       difficulty,
+      customDifficultyRatios,
       quizDifficulty,
+      quizPurpose,
+      promptMode,
       visibility,
       shuffleQuestions,
       shuffleOptions,
@@ -689,7 +693,10 @@ export const CreateQuizPage: React.FC = () => {
     dropdownMatchPartCount,
     tfSubItemCount,
     difficulty,
+    customDifficultyRatios,
     quizDifficulty,
+    quizPurpose,
+    promptMode,
     visibility,
     shuffleQuestions,
     shuffleOptions,
