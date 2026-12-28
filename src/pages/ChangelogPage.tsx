@@ -36,6 +36,10 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
     date: '29/12/2026',
     entries: [
       {
+        tag: 'Tính năng mới',
+        text: 'Mở rộng hệ Ôn thi THPT Quốc gia (GDPT 2018 • Form 2025–2026) với 11 môn học chuẩn Bộ GD&ĐT, phạm vi lọc "🎒 Ôn thi THPTQG" tại Kho Học Liệu và bộ nút gợi ý ma trận 1 chạm chuẩn Đề Minh Họa (bao gồm Form Tiếng Anh THPT 40 câu).',
+      },
+      {
         tag: 'Sửa lỗi',
         text: 'Khắc phục tràn khung ngang trên màn hình điện thoại tại trang Đấu Trường Live và làm thoáng ô nhập tin nhắn trong Direct Ôn Thi.',
       },

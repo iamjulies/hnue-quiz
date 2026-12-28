@@ -6,11 +6,25 @@ export const COURSES_CACHE_TTL_MS = 60 * 1000;
 export const COURSE_MATERIAL_COUNTS_CACHE_KEY = 'courses:material-counts';
 export const COURSE_MATERIAL_COUNTS_CACHE_TTL_MS = 10 * 60 * 1000;
 export const HNUE_SCHOOL_NAME = 'Trường Đại học Sư phạm Hà Nội';
+export const THPT_SCHOOL_NAME = 'Ôn thi THPT Quốc gia';
 export const SHARED_OTHER_SCHOOL_NAME = 'Dùng chung / Trường khác';
+
+export type CourseSchoolScope = 'my_school' | 'hnue' | 'thpt' | 'all';
+
+export function isThptCourseContext(params?: {
+  courseCode?: string | null;
+  courseSchool?: string | null;
+} | null): boolean {
+  if (!params) return false;
+  const code = (params.courseCode || '').trim().toUpperCase();
+  const school = (params.courseSchool || '').trim();
+  return school === THPT_SCHOOL_NAME || code.startsWith('THPT-');
+}
 
 export function formatShortSchoolName(school?: string | null): string | null {
   const trimmed = school?.trim();
   if (!trimmed || trimmed === HNUE_SCHOOL_NAME) return null;
+  if (trimmed === THPT_SCHOOL_NAME) return 'THPT Quốc gia';
   return trimmed
     .replace(/^Trường Đại học\s+/i, 'ĐH ')
     .replace(/^Đại học\s+/i, 'ĐH ')
@@ -19,7 +33,7 @@ export function formatShortSchoolName(school?: string | null): string | null {
 
 export function matchesCourseSchoolScope(
   courseSchool: string | null | undefined,
-  scope: 'my_school' | 'hnue' | 'all',
+  scope: CourseSchoolScope,
   userSchool?: string | null,
 ): boolean {
   if (scope === 'all') return true;
@@ -27,6 +41,9 @@ export function matchesCourseSchoolScope(
   if (normalizedCourseSchool === SHARED_OTHER_SCHOOL_NAME) return true;
   if (scope === 'hnue') {
     return normalizedCourseSchool === HNUE_SCHOOL_NAME;
+  }
+  if (scope === 'thpt') {
+    return normalizedCourseSchool === THPT_SCHOOL_NAME;
   }
   const targetSchool = userSchool?.trim() || HNUE_SCHOOL_NAME;
   return normalizedCourseSchool === targetSchool;
@@ -144,6 +161,9 @@ export const COURSE_CATEGORIES = [
   'Lý luận & Môn chung',
   'Toán - Tin & Ngoại ngữ',
   'GD Quốc phòng',
+  'THPT • Toán & KHTN',
+  'THPT • Văn & KHXH',
+  'THPT • Ngoại ngữ - Tin - CN',
   'Tự chọn / Ngành & Trường khác',
 ] as const;
 

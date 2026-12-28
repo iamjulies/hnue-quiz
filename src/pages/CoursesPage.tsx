@@ -79,6 +79,8 @@ import {
   groupCoursesByCategory,
   HNUE_SCHOOL_NAME,
   matchesCourseSchoolScope,
+  THPT_SCHOOL_NAME,
+  type CourseSchoolScope,
   SHARED_OTHER_SCHOOL_NAME,
   sortCoursesByMaterials,
   validateNewCourse,
@@ -185,9 +187,19 @@ export const CoursesPage: React.FC = () => {
   const [quizzes, setQuizzes] = useState<CourseQuizItem[]>(() => initialQuizzesCache?.data.quizzes ?? []);
   const [selectedCategory, setSelectedCategory] = useState<string>('Tất cả');
   const [selectedCourseId, setSelectedCourseId] = useState<string>(courseId || 'all');
-  const [schoolScope, setSchoolScope] = useState<'my_school' | 'hnue' | 'all'>(() =>
-    profile?.school && profile.school !== HNUE_SCHOOL_NAME ? 'my_school' : 'hnue',
-  );
+  const [schoolScope, setSchoolScope] = useState<CourseSchoolScope>(() => {
+    const scopeParam = searchParams.get('scope');
+    if (
+      scopeParam === 'my_school' ||
+      scopeParam === 'hnue' ||
+      scopeParam === 'thpt' ||
+      scopeParam === 'all'
+    ) {
+      return scopeParam;
+    }
+    if (profile?.school === THPT_SCHOOL_NAME) return 'thpt';
+    return profile?.school && profile.school !== HNUE_SCHOOL_NAME ? 'my_school' : 'hnue';
+  });
   const [selectedDifficulty, setSelectedDifficulty] = useState<'all' | Difficulty>('all');
   const [languageFilter, setLanguageFilter] = useState<'all' | QuizLanguage>('all');
   const [purposeFilter, setPurposeFilter] = useState<'all' | QuizPurpose>('all');
@@ -1455,13 +1467,31 @@ export const CoursesPage: React.FC = () => {
           [
             ...(profile?.school ? [{ id: 'my_school' as const, label: 'Trường của tôi' }] : []),
             { id: 'hnue' as const, label: 'ĐHSP Hà Nội' },
+            { id: 'thpt' as const, label: '🎒 Ôn thi THPTQG' },
             { id: 'all' as const, label: 'Tất cả các trường' },
           ] as const
         ).map((item) => (
           <button
             key={item.id}
             type="button"
-            onClick={() => setSchoolScope(item.id)}
+            onClick={() => {
+              setSchoolScope(item.id);
+              setSearchParams((prev) => {
+                const next = new URLSearchParams(prev);
+                if (item.id === 'hnue') next.delete('scope');
+                else next.set('scope', item.id);
+                return next;
+              });
+              const nextScoped = courses.filter((c) =>
+                matchesCourseSchoolScope(c.school, item.id, profile?.school),
+              );
+              if (
+                selectedCategory !== 'Tất cả' &&
+                !nextScoped.some((c) => c.category === selectedCategory)
+              ) {
+                setSelectedCategory('Tất cả');
+              }
+            }}
             className={`hnue-spring-btn rounded-full px-3.5 py-1.5 text-xs font-bold ${
               schoolScope === item.id
                 ? 'hnue-tab-active bg-gradient-to-b from-sky-500 to-sky-600 text-white'
@@ -1473,38 +1503,47 @@ export const CoursesPage: React.FC = () => {
         ))}
       </div>
 
-      {/* Category Pills */}
+      {/* Category Pills (auto-hide empty categories inside the selected schoolScope) */}
       <div className="flex flex-wrap justify-center gap-2">
-        {COURSE_FILTER_TABS.map((cat) => {
-          const active = selectedCategory === cat;
-          const count =
-            cat === 'Tất cả'
-              ? courses.length
-              : courses.filter((c) => c.category === cat).length;
-          return (
-            <button
-              key={cat}
-              type="button"
-              onClick={() => {
-                setSelectedCategory(cat);
-                if (
-                  cat !== 'Tất cả' &&
-                  selectedCourseId !== 'all' &&
-                  courses.find((c) => c.id === selectedCourseId)?.category !== cat
-                ) {
-                  setSelectedCourseId('all');
-                }
-              }}
-              className={`hnue-spring-btn rounded-full px-3.5 py-1.5 text-xs font-semibold ${
-                active
-                  ? 'hnue-dock-active-pill text-white'
-                  : 'hnue-glass-surface border border-white/75 bg-white/80 text-slate-600 hover:bg-white dark:border-white/12 dark:bg-slate-900/80 dark:text-slate-300 dark:hover:bg-slate-800'
-              }`}
-            >
-              {cat} ({count})
-            </button>
+        {(() => {
+          const scopedCourses = courses.filter((c) =>
+            matchesCourseSchoolScope(c.school, schoolScope, profile?.school),
           );
-        })}
+          const visibleTabs = COURSE_FILTER_TABS.filter((cat) => {
+            if (cat === 'Tất cả') return true;
+            return scopedCourses.some((c) => c.category === cat);
+          });
+          return visibleTabs.map((cat) => {
+            const active = selectedCategory === cat;
+            const count =
+              cat === 'Tất cả'
+                ? scopedCourses.length
+                : scopedCourses.filter((c) => c.category === cat).length;
+            return (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => {
+                  setSelectedCategory(cat);
+                  if (
+                    cat !== 'Tất cả' &&
+                    selectedCourseId !== 'all' &&
+                    courses.find((c) => c.id === selectedCourseId)?.category !== cat
+                  ) {
+                    setSelectedCourseId('all');
+                  }
+                }}
+                className={`hnue-spring-btn rounded-full px-3.5 py-1.5 text-xs font-semibold ${
+                  active
+                    ? 'hnue-dock-active-pill text-white'
+                    : 'hnue-glass-surface border border-white/75 bg-white/80 text-slate-600 hover:bg-white dark:border-white/12 dark:bg-slate-900/80 dark:text-slate-300 dark:hover:bg-slate-800'
+                }`}
+              >
+                {cat} ({count})
+              </button>
+            );
+          });
+        })()}
       </div>
 
       {/* Compact Search, Sort & Collapsible Filter Bar */}

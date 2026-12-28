@@ -3,6 +3,7 @@ import { buildTopicDirectiveSection } from './prompts';
 import {
   detectPromptProfile,
   isStatisticsCourseContext,
+  isThptPromptContext,
   type GenerateStudyNoteParams,
   type PromptProfile,
 } from './courseProfiles';
@@ -93,14 +94,19 @@ export function buildStudyNoteInstruction(params: GenerateStudyNoteParams): stri
     courseCode: params.courseCode,
     topic: params.topic,
   });
+  const isThptCourse = isThptPromptContext({ courseCode: params.courseCode });
   const closingSectionHeading =
     params.language === 'en'
       ? '## Key Exam Focus & Common Pitfalls'
       : '## Điểm trọng tâm dễ ra thi';
 
   const lines = [
-    `Bạn là giảng viên đại học giàu kinh nghiệm, chuyên sâu về học phần: ${courseLabel}.`,
-    'Hãy biên soạn bản TÓM TẮT LÝ THUYẾT & CÔNG THỨC TRỌNG TÂM cô đọng, chuẩn sư phạm đại học, tối ưu để sinh viên ôn thi trắc nghiệm nhanh và chính xác.',
+    isThptCourse
+      ? `Bạn là giáo viên THPT giàu kinh nghiệm luyện thi Tốt nghiệp THPT Quốc gia theo Chương trình GDPT 2018 (Bộ GD&ĐT), chuyên sâu về môn: ${courseLabel}.`
+      : `Bạn là giảng viên đại học giàu kinh nghiệm, chuyên sâu về học phần: ${courseLabel}.`,
+    isThptCourse
+      ? 'Hãy biên soạn bản TÓM TẮT LÝ THUYẾT & CÔNG THỨC TRỌNG TÂM cô đọng, bám sát Chương trình GDPT 2018 (Bộ GD&ĐT), tối ưu để học sinh ôn thi Tốt nghiệp THPT nhanh và chính xác.'
+      : 'Hãy biên soạn bản TÓM TẮT LÝ THUYẾT & CÔNG THỨC TRỌNG TÂM cô đọng, chuẩn sư phạm đại học, tối ưu để sinh viên ôn thi trắc nghiệm nhanh và chính xác.',
     ...buildTopicDirectiveSection(params.topic || '', 'study_note'),
     hasSourceMaterial
       ? 'BÁM SÁT TÀI LIỆU (BẮT BUỘC): Tổng hợp trung thực và đầy đủ từ tệp đính kèm/nội dung được cung cấp; ưu tiên kiến thức cốt lõi, định nghĩa, định lý, công thức, phản ứng, bảng số liệu bài tập và lập luận trong tài liệu (tránh sa đà trích dẫn cỡ mẫu khảo sát minh họa vụn vặt).'

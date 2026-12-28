@@ -15,11 +15,15 @@ import {
   X,
 } from 'lucide-react';
 import {
+  DEFAULT_THPT_ENGLISH_PARTS,
   DIFFICULTY_OPTIONS,
   ENGLISH_PART_CONFIGS,
   findMatchingCourseExamPreset,
+  hasThptEnglishParts,
   QUIZ_PURPOSE_OPTIONS,
   resolveDifficultyDistribution,
+  THPT_ENGLISH_PART_CONFIGS,
+  THPT_STANDARD_PRESETS,
   type DifficultyRatios,
   type EnglishPartKey,
   type EnglishPartsSelection,
@@ -53,6 +57,7 @@ interface AiGeneratorPanelProps {
   isEnglishCourse: boolean;
   isEducationPsychCourse: boolean;
   isPhilosophyCourse?: boolean;
+  isThptCourse?: boolean;
   courseName?: string;
   courseCode?: string;
   timeLimit: number;
@@ -62,6 +67,7 @@ interface AiGeneratorPanelProps {
   englishTotalQuestions: number;
   onToggleEnglishPart: (key: EnglishPartKey) => void;
   onChangeEnglishPartCount: (key: EnglishPartKey, rawValue: number) => void;
+  onApplyThptEnglishPreset?: () => void;
   quizFormat: QuizFormat;
   setQuizFormat: (fmt: QuizFormat) => void;
   questionCount: number;
@@ -132,6 +138,7 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
   renderHistoryChips,
   isEnglishCourse,
   isEducationPsychCourse,
+  isThptCourse = false,
   courseName,
   courseCode,
   timeLimit,
@@ -141,6 +148,7 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
   englishTotalQuestions,
   onToggleEnglishPart,
   onChangeEnglishPartCount,
+  onApplyThptEnglishPreset,
   quizFormat,
   setQuizFormat,
   questionCount: _questionCount,
@@ -682,6 +690,78 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                   </div>
 
                   {(() => {
+                    if (isThptCourse) {
+                      const recommendedThpt = findMatchingCourseExamPreset({ courseCode, courseName });
+                      const thptButtons = [
+                        {
+                          preset: THPT_STANDARD_PRESETS[0],
+                          label: 'Toán THPT (12 ABCD + 4 Đ/S + 6 TLN • 90p)',
+                        },
+                        {
+                          preset: THPT_STANDARD_PRESETS[1],
+                          label: 'Lí / Hóa / Sinh / Tin / CN (18 ABCD + 4 Đ/S + 6 TLN • 50p)',
+                        },
+                        {
+                          preset: THPT_STANDARD_PRESETS[2],
+                          label: 'Sử / Địa / GDKT&PL (24 ABCD + 4 Đ/S • 50p)',
+                        },
+                      ];
+
+                      return (
+                        <div className="space-y-2 rounded-xl border border-amber-200/90 bg-gradient-to-br from-amber-50/85 to-orange-50/60 px-3 py-2.5 dark:border-amber-800/60 dark:from-amber-950/35 dark:to-orange-950/25">
+                          <div className="flex flex-wrap items-center justify-between gap-1.5">
+                            <span className="text-[11px] font-extrabold text-amber-950 dark:text-amber-200">
+                              🎯 Gợi ý nhanh Chuẩn Đề Minh Họa THPT 2025–2026 (Bộ GD&amp;ĐT)
+                            </span>
+                            {recommendedThpt && (
+                              <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold text-amber-900 dark:text-amber-200">
+                                Khuyên dùng: {recommendedThpt.courseLabel}
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {thptButtons.map(({ preset, label }) => {
+                              if (!preset) return null;
+                              const isActive =
+                                quizFormat === 'mixed_gdpt_2025' &&
+                                timeLimit === preset.durationMinutes &&
+                                mcqPartCount === preset.mcq &&
+                                tfQuestionCount === preset.tf &&
+                                shortAnswerPartCount === preset.short &&
+                                multiSelectPartCount === 0 &&
+                                dropdownMatchPartCount === 0;
+                              const isRecommended = recommendedThpt?.id === preset.id;
+                              return (
+                                <button
+                                  key={preset.id}
+                                  type="button"
+                                  onClick={() => {
+                                    setQuizFormat('mixed_gdpt_2025');
+                                    setMcqPartCount(preset.mcq);
+                                    setTfQuestionCount(preset.tf);
+                                    setShortAnswerPartCount(preset.short);
+                                    setMultiSelectPartCount(0);
+                                    setDropdownMatchPartCount(0);
+                                    setTfSubItemCount(4);
+                                    setTimeLimit(preset.durationMinutes);
+                                  }}
+                                  className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                                    isActive
+                                      ? 'border-amber-500 bg-amber-500 text-white shadow-xs'
+                                      : isRecommended
+                                        ? 'border-amber-400 bg-white text-amber-900 ring-1 ring-amber-300 hover:bg-amber-100 dark:border-amber-600 dark:bg-slate-900 dark:text-amber-200'
+                                        : 'border-amber-200 bg-white/80 text-slate-700 hover:bg-white dark:border-amber-800/60 dark:bg-slate-900/75 dark:text-slate-200'
+                                  }`}
+                                >
+                                  {label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    }
+
                     const matchedPreset = findMatchingCourseExamPreset({ courseCode, courseName });
                     if (!matchedPreset) return null;
 
@@ -1085,102 +1165,140 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                 </div>
               )}
 
-          {isEnglishCourse && (
-            <div className="space-y-3 rounded-2xl border border-sky-200 bg-sky-50/70 p-4 dark:border-sky-900/60 dark:bg-sky-950/25">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-sky-800 dark:text-sky-200">
-                  <Sparkles className="h-3.5 w-3.5" />
-                  Chế độ soạn đề Tiếng Anh chuẩn Cambridge B1 Preliminary (PET)
-                </span>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="rounded-full bg-indigo-600 px-2.5 py-0.5 text-[11px] font-bold text-white">
-                    Tổng: {englishTotalQuestions} câu
+          {isEnglishCourse && (() => {
+            const useThptEnglishUi = isThptCourse || hasThptEnglishParts(englishParts);
+            const activeConfigs = useThptEnglishUi
+              ? THPT_ENGLISH_PART_CONFIGS
+              : ENGLISH_PART_CONFIGS;
+            const isThpt40Active =
+              useThptEnglishUi &&
+              timeLimit === 50 &&
+              THPT_ENGLISH_PART_CONFIGS.every(
+                (cfg) =>
+                  Number(englishParts[cfg.key] || 0) ===
+                  DEFAULT_THPT_ENGLISH_PARTS[cfg.key as keyof typeof DEFAULT_THPT_ENGLISH_PARTS],
+              );
+
+            return (
+              <div className="space-y-3 rounded-2xl border border-sky-200 bg-sky-50/70 p-4 dark:border-sky-900/60 dark:bg-sky-950/25">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-sky-800 dark:text-sky-200">
+                    <Sparkles className="h-3.5 w-3.5" />
+                    {useThptEnglishUi
+                      ? 'Chế độ soạn đề Tiếng Anh chuẩn Đề Minh Họa THPT 2025–2026 (Bộ GD&ĐT)'
+                      : 'Chế độ soạn đề Tiếng Anh chuẩn Cambridge B1 Preliminary (PET)'}
                   </span>
-                  <span className="rounded-full bg-sky-100 px-2.5 py-0.5 text-[11px] font-bold text-sky-700 dark:bg-sky-900/60 dark:text-sky-300">
-                    CEFR A2–B1 • Giải thích Tiếng Việt
-                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="rounded-full bg-indigo-600 px-2.5 py-0.5 text-[11px] font-bold text-white">
+                      Tổng: {englishTotalQuestions} câu
+                    </span>
+                    <span className="rounded-full bg-sky-100 px-2.5 py-0.5 text-[11px] font-bold text-sky-700 dark:bg-sky-900/60 dark:text-sky-300">
+                      {useThptEnglishUi
+                        ? 'CEFR B1–B2 • Giải thích Tiếng Việt'
+                        : 'CEFR A2–B1 • Giải thích Tiếng Việt'}
+                    </span>
+                  </div>
                 </div>
-              </div>
 
-              <div className="grid gap-2.5 sm:grid-cols-2">
-                {ENGLISH_PART_CONFIGS.map((cfg) => {
-                  const rawCount = Number(englishParts[cfg.key]);
-                  const isEnabled = Number.isFinite(rawCount) && rawCount > 0;
-                  const isLastActive = isEnabled && activeEnglishPartsCount <= 1;
-
-                  return (
-                    <div
-                      key={cfg.key}
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => {
-                        if (!isLastActive) onToggleEnglishPart(cfg.key);
-                      }}
-                      onKeyDown={(e) => {
-                        if ((e.key === 'Enter' || e.key === ' ') && !isLastActive) {
-                          e.preventDefault();
-                          onToggleEnglishPart(cfg.key);
-                        }
-                      }}
-                      title={isLastActive ? 'Cần chọn ít nhất 1 dạng bài' : undefined}
-                      className={`flex cursor-pointer flex-col justify-between gap-2 rounded-xl border p-3 transition ${
-                        isEnabled
-                          ? 'border-sky-400 bg-white shadow-xs dark:border-sky-600 dark:bg-slate-900'
-                          : 'border-slate-200/90 bg-white/50 opacity-75 hover:opacity-100 dark:border-slate-800 dark:bg-slate-950/50'
+                {useThptEnglishUi && onApplyThptEnglishPreset && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-2 dark:border-amber-800/60 dark:bg-amber-950/35">
+                    <span className="text-[11px] font-extrabold text-amber-950 dark:text-amber-200">
+                      🎯 Gợi ý nhanh Chuẩn Đề Minh Họa THPT 2025–2026 (Bộ GD&amp;ĐT):
+                    </span>
+                    <button
+                      type="button"
+                      onClick={onApplyThptEnglishPreset}
+                      className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                        isThpt40Active
+                          ? 'border-amber-500 bg-amber-500 text-white shadow-xs'
+                          : 'border-amber-300 bg-white text-amber-900 hover:bg-amber-100 dark:border-amber-700 dark:bg-slate-900 dark:text-amber-200'
                       }`}
                     >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <span
-                            className={`flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded border text-[11px] transition ${
-                              isEnabled
-                                ? 'border-sky-600 bg-sky-600 text-white'
-                                : 'border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-900'
-                            }`}
-                          >
-                            {isEnabled && <Check className="h-3 w-3 stroke-[3]" />}
-                          </span>
-                          <span className="text-xs font-extrabold text-slate-900 dark:text-white">
-                            {cfg.shortTitle}
-                          </span>
-                        </div>
+                      Form THPT Tiếng Anh 2025 (40 câu • 50p)
+                    </button>
+                  </div>
+                )}
 
-                        {isEnabled && (
-                          <div
-                            className="flex items-center gap-1"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            <input
-                              type="number"
-                              min={1}
-                              max={cfg.maxCount}
-                              value={rawCount}
-                              onChange={(e) =>
-                                onChangeEnglishPartCount(cfg.key, Number(e.target.value))
-                              }
-                              aria-label={`Số câu ${cfg.shortTitle}`}
-                              className="w-14 rounded-lg border border-sky-300 bg-sky-50 px-2 py-1 text-center text-xs font-bold text-slate-900 outline-none focus:border-sky-500 focus:bg-white dark:border-sky-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
-                            />
-                            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                              câu
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  {activeConfigs.map((cfg) => {
+                    const rawCount = Number(englishParts[cfg.key]);
+                    const isEnabled = Number.isFinite(rawCount) && rawCount > 0;
+                    const isLastActive = isEnabled && activeEnglishPartsCount <= 1;
+
+                    return (
+                      <div
+                        key={cfg.key}
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => {
+                          if (!isLastActive) onToggleEnglishPart(cfg.key);
+                        }}
+                        onKeyDown={(e) => {
+                          if ((e.key === 'Enter' || e.key === ' ') && !isLastActive) {
+                            e.preventDefault();
+                            onToggleEnglishPart(cfg.key);
+                          }
+                        }}
+                        title={isLastActive ? 'Cần chọn ít nhất 1 dạng bài' : undefined}
+                        className={`flex cursor-pointer flex-col justify-between gap-2 rounded-xl border p-3 transition ${
+                          isEnabled
+                            ? 'border-sky-400 bg-white shadow-xs dark:border-sky-600 dark:bg-slate-900'
+                            : 'border-slate-200/90 bg-white/50 opacity-75 hover:opacity-100 dark:border-slate-800 dark:bg-slate-950/50'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span
+                              className={`flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded border text-[11px] transition ${
+                                isEnabled
+                                  ? 'border-sky-600 bg-sky-600 text-white'
+                                  : 'border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-900'
+                              }`}
+                            >
+                              {isEnabled && <Check className="h-3 w-3 stroke-[3]" />}
+                            </span>
+                            <span className="text-xs font-extrabold text-slate-900 dark:text-white">
+                              {cfg.shortTitle}
                             </span>
                           </div>
-                        )}
+
+                          {isEnabled && (
+                            <div
+                              className="flex items-center gap-1"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <input
+                                type="number"
+                                min={1}
+                                max={cfg.maxCount}
+                                value={rawCount}
+                                onChange={(e) =>
+                                  onChangeEnglishPartCount(cfg.key, Number(e.target.value))
+                                }
+                                aria-label={`Số câu ${cfg.shortTitle}`}
+                                className="w-14 rounded-lg border border-sky-300 bg-sky-50 px-2 py-1 text-center text-xs font-bold text-slate-900 outline-none focus:border-sky-500 focus:bg-white dark:border-sky-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
+                              />
+                              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                                câu
+                              </span>
+                            </div>
+                          )}
+                        </div>
+
+                        <p className="text-[11px] leading-snug text-slate-500 dark:text-slate-400">
+                          {cfg.hint}
+                        </p>
                       </div>
+                    );
+                  })}
+                </div>
 
-                      <p className="text-[11px] leading-snug text-slate-500 dark:text-slate-400">
-                        {cfg.hint}
-                      </p>
-                    </div>
-                  );
-                })}
+                <p className="text-[11px] font-medium text-sky-800/85 dark:text-sky-300/85">
+                  Tick chọn một hoặc nhiều phần và điều chỉnh số câu từng phần (luôn giữ tối thiểu 1 mục).
+                </p>
               </div>
-
-              <p className="text-[11px] font-medium text-sky-800/85 dark:text-sky-300/85">
-                Tick chọn một hoặc nhiều Part và điều chỉnh số câu từng phần (luôn giữ tối thiểu 1 mục).
-              </p>
-            </div>
-          )}
+            );
+          })()}
             </div>
           </div>
 

@@ -52,20 +52,26 @@ import { useAuth } from '../lib/auth';
 import { invalidateCache, loadSWR } from '../lib/cache';
 import { moderateQuizForPublish, type ModerationIssue } from '../lib/quizModeration';
 import {
+  ALL_ENGLISH_PART_CONFIGS,
   applyBatchToQuizParams,
   buildConvertRawQuizPrompt,
   buildCopyPastePrompt,
+  DEFAULT_ENGLISH_PARTS,
+  DEFAULT_THPT_ENGLISH_PARTS,
   ENGLISH_PART_CONFIGS,
   generateQuizWithAI,
   getEnglishPartsTotal,
   getPersonalGeminiKey,
+  hasThptEnglishParts,
   isEnglish1To5CourseContext,
   isEnglishContext,
   isPhilosophyCourseContext,
+  isThptPromptContext,
   parseQuestionsFromRawJson,
   planQuizBatches,
   rebalanceMcqCorrectIndices,
   repairJsonWithAI,
+  THPT_ENGLISH_PART_CONFIGS,
   type DifficultyRatios,
   type EnglishPartKey,
   type EnglishPartsSelection,
@@ -1523,6 +1529,23 @@ export const CreateQuizPage: React.FC = () => {
     courseName: selectedCourseName,
     topic: topic.trim() || title.trim(),
   });
+  const isThptCourse = isThptPromptContext({
+    courseCode: selectedCourse?.code,
+    courseSchool: selectedCourse?.school,
+  });
+
+  useEffect(() => {
+    if (!isEnglishCourse || isEditing) return;
+    if (isThptCourse && !hasThptEnglishParts(englishParts)) {
+      setEnglishParts({ ...DEFAULT_THPT_ENGLISH_PARTS });
+      setTimeLimit(50);
+    } else if (!isThptCourse && hasThptEnglishParts(englishParts)) {
+      const hasPet = ENGLISH_PART_CONFIGS.some((cfg) => Number(englishParts[cfg.key]) > 0);
+      if (!hasPet) {
+        setEnglishParts({ ...DEFAULT_ENGLISH_PARTS });
+      }
+    }
+  }, [isEnglishCourse, isThptCourse, isEditing, englishParts]);
 
   const totalUploadedSize = uploadedFiles.reduce((sum, f) => sum + f.size, 0);
   const binaryFiles = uploadedFiles.filter((f) => f.kind === 'binary' && f.base64);
@@ -1661,7 +1684,7 @@ export const CreateQuizPage: React.FC = () => {
         multiSelectCount: isEnglishCourse ? undefined : multiSelectPartCount,
         dropdownMatchCount: isEnglishCourse ? undefined : dropdownMatchPartCount,
         tfSubItemCount: !isEnglishCourse && isEducationPsychCourse ? tfSubItemCount : 4,
-        englishParts: isEnglishCourse ? englishParts : undefined,
+        englishParts: isEnglishCourse ? scopedEnglishParts : undefined,
         textContent: combinedTextContent,
         files: binaryFiles.map((f) => ({
           name: f.name,
@@ -1714,28 +1737,41 @@ export const CreateQuizPage: React.FC = () => {
     }
   };
 
+  const activeEnglishConfigs = isThptCourse ? THPT_ENGLISH_PART_CONFIGS : ENGLISH_PART_CONFIGS;
+
+  const scopedEnglishParts = useMemo(() => {
+    const out: EnglishPartsSelection = {};
+    for (const cfg of activeEnglishConfigs) {
+      const val = Number(englishParts[cfg.key]);
+      if (Number.isFinite(val) && val > 0) {
+        out[cfg.key] = Math.min(cfg.maxCount, Math.max(1, Math.round(val)));
+      }
+    }
+    return out;
+  }, [activeEnglishConfigs, englishParts]);
+
   const activeEnglishPartsCount = useMemo(
     () =>
-      ENGLISH_PART_CONFIGS.filter((cfg) => {
-        const val = Number(englishParts[cfg.key]);
+      activeEnglishConfigs.filter((cfg) => {
+        const val = Number(scopedEnglishParts[cfg.key]);
         return Number.isFinite(val) && val > 0;
       }).length,
-    [englishParts],
+    [activeEnglishConfigs, scopedEnglishParts],
   );
 
   const englishTotalQuestions = useMemo(
-    () => Math.max(1, getEnglishPartsTotal(englishParts)),
-    [englishParts],
+    () => Math.max(1, getEnglishPartsTotal(scopedEnglishParts, isThptCourse ? 'thpt' : 'pet')),
+    [scopedEnglishParts, isThptCourse],
   );
 
   const handleToggleEnglishPart = (key: EnglishPartKey) => {
-    const cfg = ENGLISH_PART_CONFIGS.find((c) => c.key === key);
+    const cfg = ALL_ENGLISH_PART_CONFIGS.find((c) => c.key === key);
     if (!cfg) return;
     setEnglishParts((prev) => {
       const current = Number(prev[key]);
       const isActive = Number.isFinite(current) && current > 0;
       if (isActive) {
-        const remainingCount = ENGLISH_PART_CONFIGS.filter((c) => {
+        const remainingCount = activeEnglishConfigs.filter((c) => {
           if (c.key === key) return false;
           const v = Number(prev[c.key]);
           return Number.isFinite(v) && v > 0;
@@ -1750,7 +1786,7 @@ export const CreateQuizPage: React.FC = () => {
   };
 
   const handleChangeEnglishPartCount = (key: EnglishPartKey, rawValue: number) => {
-    const cfg = ENGLISH_PART_CONFIGS.find((c) => c.key === key);
+    const cfg = ALL_ENGLISH_PART_CONFIGS.find((c) => c.key === key);
     if (!cfg) return;
     const clamped = Number.isFinite(rawValue)
       ? Math.min(cfg.maxCount, Math.max(1, Math.round(rawValue)))
@@ -1759,6 +1795,11 @@ export const CreateQuizPage: React.FC = () => {
       ...prev,
       [key]: clamped,
     }));
+  };
+
+  const handleApplyThptEnglishPreset = () => {
+    setEnglishParts({ ...DEFAULT_THPT_ENGLISH_PARTS });
+    setTimeLimit(50);
   };
 
   const totalRequestedQuestions = isEnglishCourse
@@ -1791,7 +1832,7 @@ export const CreateQuizPage: React.FC = () => {
     multiSelectCount: isEnglishCourse ? undefined : multiSelectPartCount,
     dropdownMatchCount: isEnglishCourse ? undefined : dropdownMatchPartCount,
     tfSubItemCount: !isEnglishCourse && isEducationPsychCourse ? tfSubItemCount : (4 as const),
-    englishParts: isEnglishCourse ? englishParts : undefined,
+    englishParts: isEnglishCourse ? scopedEnglishParts : undefined,
     textContent: combinedTextContent,
     attachedFileNames: binaryFiles.map((f) => f.name),
     questionCount: totalRequestedQuestions,
@@ -3628,15 +3669,17 @@ export const CreateQuizPage: React.FC = () => {
           isEnglishCourse={isEnglishCourse}
           isEducationPsychCourse={isEducationPsychCourse}
           isPhilosophyCourse={isPhilosophyCourse}
+          isThptCourse={isThptCourse}
           courseName={selectedCourseName}
           courseCode={selectedCourse?.code}
           timeLimit={timeLimit}
           setTimeLimit={setTimeLimit}
-          englishParts={englishParts}
+          englishParts={scopedEnglishParts}
           activeEnglishPartsCount={activeEnglishPartsCount}
           englishTotalQuestions={englishTotalQuestions}
           onToggleEnglishPart={handleToggleEnglishPart}
           onChangeEnglishPartCount={handleChangeEnglishPartCount}
+          onApplyThptEnglishPreset={handleApplyThptEnglishPreset}
           quizFormat={quizFormat}
           setQuizFormat={setQuizFormat}
           questionCount={questionCount}

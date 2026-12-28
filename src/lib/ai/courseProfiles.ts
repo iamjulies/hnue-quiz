@@ -6,24 +6,57 @@ export interface AttachedBinaryFile {
   base64: string;
 }
 
-export type EnglishPartKey = 'pet_part1' | 'pet_part3' | 'pet_part5' | 'vocab_grammar';
+export type EnglishPartKey =
+  | 'pet_part1'
+  | 'pet_part3'
+  | 'pet_part5'
+  | 'vocab_grammar'
+  | 'thpt_ad_cloze'
+  | 'thpt_leaflet_cloze'
+  | 'thpt_rearrange'
+  | 'thpt_clause_cloze'
+  | 'thpt_short_reading'
+  | 'thpt_long_reading';
 export type EnglishPartsSelection = Partial<Record<EnglishPartKey, number>>;
 
-export const DEFAULT_ENGLISH_PARTS: Required<EnglishPartsSelection> = {
+export const DEFAULT_ENGLISH_PARTS: Required<
+  Pick<EnglishPartsSelection, 'pet_part1' | 'pet_part3' | 'pet_part5' | 'vocab_grammar'>
+> = {
   pet_part1: 5,
   pet_part3: 5,
   pet_part5: 6,
   vocab_grammar: 10,
 };
 
-export const ENGLISH_PART_CONFIGS: Array<{
+export const DEFAULT_THPT_ENGLISH_PARTS: Required<
+  Pick<
+    EnglishPartsSelection,
+    | 'thpt_ad_cloze'
+    | 'thpt_leaflet_cloze'
+    | 'thpt_rearrange'
+    | 'thpt_clause_cloze'
+    | 'thpt_short_reading'
+    | 'thpt_long_reading'
+  >
+> = {
+  thpt_ad_cloze: 6,
+  thpt_leaflet_cloze: 6,
+  thpt_rearrange: 5,
+  thpt_clause_cloze: 5,
+  thpt_short_reading: 8,
+  thpt_long_reading: 10,
+};
+
+export interface EnglishPartConfigItem {
   key: EnglishPartKey;
   shortTitle: string;
   label: string;
   hint: string;
   defaultCount: number;
   maxCount: number;
-}> = [
+}
+
+export const ENGLISH_PART_CONFIGS: EnglishPartConfigItem[] = [
   {
     key: 'pet_part1',
     shortTitle: 'PET Part 1',
@@ -58,11 +91,75 @@ export const ENGLISH_PART_CONFIGS: Array<{
   },
 ];
 
+export const THPT_ENGLISH_PART_CONFIGS: EnglishPartConfigItem[] = [
+  {
+    key: 'thpt_ad_cloze',
+    shortTitle: 'Quảng cáo / Thông báo',
+    label: 'Đọc điền Quảng cáo / Thông báo (6 câu)',
+    hint: 'Đoạn quảng cáo/thông báo 100–130 từ có 6 chỗ trống kiểm tra trật tự từ, từ loại, Rút gọn MĐQH, Giới từ, Cụm động từ.',
+    defaultCount: 6,
+    maxCount: 15,
+  },
+  {
+    key: 'thpt_leaflet_cloze',
+    shortTitle: 'Tờ rơi / Hướng dẫn',
+    label: 'Đọc điền Tờ rơi / Hướng dẫn (6 câu)',
+    hint: 'Tờ rơi/hướng dẫn 110–140 từ có 6 chỗ trống kiểm tra từ vựng B1–B2, lượng từ, liên từ, cụm cố định.',
+    defaultCount: 6,
+    maxCount: 15,
+  },
+  {
+    key: 'thpt_rearrange',
+    shortTitle: 'Sắp xếp hội thoại / Thư / Đoạn',
+    label: 'Sắp xếp Hội thoại / Thư / Đoạn văn (5 câu)',
+    hint: '5 câu sắp xếp a-b-c / a-b-c-d-e (2 câu hội thoại, 1 câu thư, 2 câu đoạn văn mạch lạc).',
+    defaultCount: 5,
+    maxCount: 15,
+  },
+  {
+    key: 'thpt_clause_cloze',
+    shortTitle: 'Điền khuyết Mệnh đề / Cụm từ',
+    label: 'Đọc điền khuyết đoạn văn Mệnh đề / Cụm từ (5 câu)',
+    hint: 'Đoạn văn học thuật/đời sống 180–220 từ có 5 chỗ trống cấp độ mệnh đề, phân từ, cấu trúc câu.',
+    defaultCount: 5,
+    maxCount: 15,
+  },
+  {
+    key: 'thpt_short_reading',
+    shortTitle: 'Đọc hiểu ngắn (8 câu)',
+    label: 'Đọc hiểu đoạn văn ngắn (8 câu)',
+    hint: 'Bài đọc ~230–280 từ gồm 8 câu hỏi: NOT mentioned, opposite/closest, pronoun reference, paraphrase, TRUE, paragraph reference.',
+    defaultCount: 8,
+    maxCount: 15,
+  },
+  {
+    key: 'thpt_long_reading',
+    shortTitle: 'Đọc hiểu dài (10 câu)',
+    label: 'Đọc hiểu đoạn văn dài (10 câu)',
+    hint: 'Bài đọc ~320–400 từ gồm 10 câu hỏi phân hóa: sentence insertion ([I]..[IV]), closest/opposite, TRUE, NOT TRUE, paraphrase, best summary, inference.',
+    defaultCount: 10,
+    maxCount: 20,
+  },
+];
+
+export const ALL_ENGLISH_PART_CONFIGS: EnglishPartConfigItem[] = [
+  ...ENGLISH_PART_CONFIGS,
+  ...THPT_ENGLISH_PART_CONFIGS,
+];
+
+export function hasThptEnglishParts(parts?: EnglishPartsSelection): boolean {
+  if (!parts) return false;
+  return THPT_ENGLISH_PART_CONFIGS.some((cfg) => {
+    const val = Number(parts[cfg.key]);
+    return Number.isFinite(val) && val > 0;
+  });
+}
+
 export function sanitizeEnglishParts(raw?: unknown): EnglishPartsSelection {
   if (!raw || typeof raw !== 'object') return {};
   const input = raw as Record<string, unknown>;
   const cleaned: EnglishPartsSelection = {};
-  for (const cfg of ENGLISH_PART_CONFIGS) {
+  for (const cfg of ALL_ENGLISH_PART_CONFIGS) {
     const val = Number(input[cfg.key]);
     if (Number.isFinite(val) && val >= 1) {
       cleaned[cfg.key] = Math.min(cfg.maxCount, Math.max(1, Math.round(val)));
@@ -71,9 +168,18 @@ export function sanitizeEnglishParts(raw?: unknown): EnglishPartsSelection {
   return cleaned;
 }
 
-export function getEnglishPartsTotal(parts?: EnglishPartsSelection): number {
+export function getEnglishPartsTotal(
+  parts?: EnglishPartsSelection,
+  scope?: 'pet' | 'thpt',
+): number {
   if (!parts) return 0;
-  return ENGLISH_PART_CONFIGS.reduce((sum, cfg) => {
+  const list =
+    scope === 'thpt'
+      ? THPT_ENGLISH_PART_CONFIGS
+      : scope === 'pet'
+        ? ENGLISH_PART_CONFIGS
+        : ALL_ENGLISH_PART_CONFIGS;
+  return list.reduce((sum, cfg) => {
     const val = Number(parts[cfg.key]);
     return Number.isFinite(val) && val > 0 ? sum + Math.round(val) : sum;
   }, 0);
@@ -425,7 +531,71 @@ export const COURSE_EXAM_PRESETS: CourseExamPreset[] = [
     short: 8,
     durationMinutes: 60,
   },
+  {
+    id: 'thpt_toan',
+    courseLabel: 'Toán THPT 2025–2026',
+    buttonLabel: '12 MCQ + 4 Đ/S + 6 TLN • 90p',
+    codes: ['THPT-TOAN'],
+    nameKeywords: ['toán học thpt'],
+    formatMode: 'mixed_gdpt_2025',
+    mcq: 12,
+    tf: 4,
+    short: 6,
+    tfSubItemCount: 4,
+    durationMinutes: 90,
+  },
+  {
+    id: 'thpt_khtn_tech',
+    courseLabel: 'Lí / Hóa / Sinh / Tin / CN THPT',
+    buttonLabel: '18 MCQ + 4 Đ/S + 6 TLN • 50p',
+    codes: ['THPT-LY', 'THPT-HOA', 'THPT-SINH', 'THPT-TIN', 'THPT-CN'],
+    nameKeywords: [
+      'vật lí thpt',
+      'hóa học thpt',
+      'sinh học thpt',
+      'tin học thpt',
+      'công nghệ thpt',
+    ],
+    formatMode: 'mixed_gdpt_2025',
+    mcq: 18,
+    tf: 4,
+    short: 6,
+    tfSubItemCount: 4,
+    durationMinutes: 50,
+  },
+  {
+    id: 'thpt_khxh',
+    courseLabel: 'Sử / Địa / GDKT&PL THPT',
+    buttonLabel: '24 MCQ + 4 Đ/S • 50p',
+    codes: ['THPT-SU', 'THPT-DIA', 'THPT-GDKTPL', 'THPT-VAN'],
+    nameKeywords: [
+      'lịch sử thpt',
+      'địa lí thpt',
+      'giáo dục kt & pl thpt',
+      'ngữ văn thpt',
+    ],
+    formatMode: 'mixed_gdpt_2025',
+    mcq: 24,
+    tf: 4,
+    short: 0,
+    tfSubItemCount: 4,
+    durationMinutes: 50,
+  },
 ];
+
+export const THPT_STANDARD_PRESETS: CourseExamPreset[] = COURSE_EXAM_PRESETS.filter((p) =>
+  p.id.startsWith('thpt_'),
+);
+
+export function isThptPromptContext(params?: {
+  courseCode?: string | null;
+  courseSchool?: string | null;
+}): boolean {
+  if (!params) return false;
+  const code = (params.courseCode || '').trim().toUpperCase();
+  const school = (params.courseSchool || '').trim();
+  return school === 'Ôn thi THPT Quốc gia' || code.startsWith('THPT-');
+}
 
 export function findMatchingCourseExamPreset(params: {
   courseCode?: string | null;
@@ -457,7 +627,7 @@ export function isPhilosophyCourseContext(params: {
 }
 
 const POLITICS_LAW_PROFILE_REGEX =
-  /tri[eế]t\s*h[oọ]c|kinh\s*t[eế]|x[aã]\s*h[oộ]i\s*h[oọ]c|v[aă]n\s*h[oọ]c|ng[uữ]\s*v[aă]n|s[uử]\s*h[oọ]c|l[iị]ch\s*s[uử]|đ[iị]a\s*l[iíý]|\bktct\b|\bcnxhkh\b|ch[uủ]\s*ngh[iĩ]a\s*x[aã]\s*h[oộ]i|t[uư]\s*t[uư][oở]ng\s*h[oồ]\s*ch[ií]\s*minh|\btthcm\b|ph[aá]p\s*lu[aậ]t|lu[aậ]t\s*h[oọ]c|\blu[aậ]t\b|qu[oố]c\s*ph[oò]ng|\bgdqp\b|an\s*ninh|qu[aâ]n\s*s[uự]|chi[eế]n\s*đ[aấ]u|ch[ií]nh\s*tr[iị]|c[oô]ng\s*d[aâ]n/i;
+  /tri[eế]t\s*h[oọ]c|kinh\s*t[eế]|x[aã]\s*h[oộ]i\s*h[oọ]c|v[aă]n\s*h[oọ]c|ng[uữ]\s*v[aă]n|s[uử]\s*h[oọ]c|l[iị]ch\s*s[uử]|đ[iị]a\s*l[iíý]|\bktct\b|\bcnxhkh\b|ch[uủ]\s*ngh[iĩ]a\s*x[aã]\s*h[oộ]i|t[uư]\s*t[uư][oở]ng\s*h[oồ]\s*ch[ií]\s*minh|\btthcm\b|ph[aá]p\s*lu[aậ]t|lu[aậ]t\s*h[oọ]c|\blu[aậ]t\b|qu[oố]c\s*ph[oò]ng|\bgdqp\b|an\s*ninh|qu[aâ]n\s*s[uự]|chi[eế]n\s*đ[aấ]u|ch[ií]nh\s*tr[iị]|c[oô]ng\s*d[aâ]n|gdkt\s*&\s*pl|gi[aá]o\s*d[uụ]c\s*kt\s*&\s*pl/i;
 
 const CHEM_COURSE_TOPIC_REGEX =
   /\bchem(?:istry)?\b|\bbio(?:logy)?\b|sinh\s*h[oọ]c|sinh\s*th[aá]i|di\s*truy[eề]n|h[oó]a\s+(?:h[oọ]c|l[yý]|đ[aạ]i\s*c[uư][oơ]ng|v[oô]\s*c[oơ]|h[uữ]u\s*c[oơ]|ph[aâ]n\s*t[ií]ch|sinh|m[oô]i\s*tr[uư][oờ]ng|l[uư][oợ]ng\s*t[uử]|ch[aấ]t|tr[iị])|ho[aá]\s+(?:h[oọ]c|l[yý]|đ[aạ]i\s*c[uư][oơ]ng|v[oô]\s*c[oơ]|h[uữ]u\s*c[oơ]|ph[aâ]n\s*t[ií]ch|sinh|m[oô]i\s*tr[uư][oờ]ng|l[uư][oợ]ng\s*t[uử])|v[oô]\s*c[oơ]|h[uữ]u\s*c[oơ]|hidrocacbon|hydrocarbon|c[aâ]n\s*b[aằ]ng\s*ion|ph[aâ]n\s*t[ií]ch\s*th[eể]\s*t[ií]ch|ph[aâ]n\s*t[ií]ch\s*c[oô]ng\s*c[uụ]|th\s*ph[aâ]n\s*t[ií]ch|th\s*h[uữ]u\s*c[oơ]|pp\s*ph[oổ]|c[aấ]u\s*tr[uú]c\s*ho[aá]\s*h[oọ]c|c[aấ]u\s*tr[uú]c\s*h[oó]a\s*h[oọ]c|khtn|khoa\s*h[oọ]c\s*t[uự]\s*nhi[eê]n|đ[iị][eệ]n\s*ho[aá]|đ[iị][eệ]n\s*h[oó]a|nhi[eệ]t\s*đ[oộ]ng|đ[oộ]ng\s*h[oó]a|l[uư][oợ]ng\s*t[uử]|iupac/i;
@@ -471,11 +641,24 @@ export function detectPromptProfile(
   extra?: { courseCode?: string; courseCategory?: string; textContent?: string },
 ): PromptProfile {
   const code = extra?.courseCode?.trim() || '';
+  const upperCode = code.toUpperCase();
   const category = extra?.courseCategory?.trim() || '';
   const headerText = `${courseName} ${topic}`.trim();
 
-  if ((code && /^ENGL/i.test(code)) || ENGLISH_PROFILE_REGEX.test(headerText)) {
+  if (upperCode === 'THPT-ANH' || (code && /^ENGL/i.test(code)) || ENGLISH_PROFILE_REGEX.test(headerText)) {
     return 'english';
+  }
+  if (upperCode === 'THPT-GDKTPL' || upperCode === 'THPT-VAN' || upperCode === 'THPT-SU' || upperCode === 'THPT-DIA') {
+    return 'politics_law';
+  }
+  if (upperCode === 'THPT-TOAN' || upperCode === 'THPT-LY' || upperCode === 'THPT-TIN') {
+    return 'math_it';
+  }
+  if (upperCode === 'THPT-HOA' || upperCode === 'THPT-SINH') {
+    return 'chemistry';
+  }
+  if (upperCode === 'THPT-CN') {
+    return 'general';
   }
   if ((code && /^PSYC/i.test(code)) || PEDAGOGY_PROFILE_REGEX.test(headerText)) {
     return 'pedagogy_psych';
@@ -500,7 +683,9 @@ export function detectPromptProfile(
   // Fallback thông minh theo category khi mã/tên môn tự thêm không khớp regex
   if (category === 'Chuyên ngành Hóa học') return 'chemistry';
   if (category === 'Nghiệp vụ Sư phạm') return 'pedagogy_psych';
-  if (category === 'Lý luận & Môn chung' || category === 'GD Quốc phòng') return 'politics_law';
+  if (category === 'Lý luận & Môn chung' || category === 'GD Quốc phòng' || category === 'THPT • Văn & KHXH') {
+    return 'politics_law';
+  }
   if (category === 'Toán - Tin & Ngoại ngữ') return 'math_it';
 
   return 'general';

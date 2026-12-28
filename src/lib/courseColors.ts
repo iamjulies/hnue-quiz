@@ -219,7 +219,24 @@ const CATEGORY_DEFAULT_COLORS: Record<string, CourseColorKey> = {
   'Lý luận & Môn chung': 'amber',
   'Toán - Tin & Ngoại ngữ': 'blue',
   'GD Quốc phòng': 'rose',
+  'THPT • Toán & KHTN': 'sky',
+  'THPT • Văn & KHXH': 'rose',
+  'THPT • Ngoại ngữ - Tin - CN': 'blue',
   'Tự chọn / Ngành & Trường khác': 'violet',
+};
+
+const EXPLICIT_COURSE_COLORS: Record<string, CourseColorKey> = {
+  'THPT-TOAN': 'indigo',
+  'THPT-LY': 'sky',
+  'THPT-HOA': 'teal',
+  'THPT-SINH': 'emerald',
+  'THPT-VAN': 'rose',
+  'THPT-SU': 'amber',
+  'THPT-DIA': 'orange',
+  'THPT-GDKTPL': 'violet',
+  'THPT-ANH': 'blue',
+  'THPT-TIN': 'cyan',
+  'THPT-CN': 'lime',
 };
 
 /**
@@ -241,6 +258,9 @@ function fnv1aHash(input: string): number {
  */
 export function getCourseColor(code?: string, category?: string): CourseColorTheme {
   const cleanCode = (code || '').trim().toUpperCase();
+  if (cleanCode && EXPLICIT_COURSE_COLORS[cleanCode]) {
+    return COURSE_COLOR_THEMES[EXPLICIT_COURSE_COLORS[cleanCode]];
+  }
   if (!cleanCode) {
     const fallbackKey = (category && CATEGORY_DEFAULT_COLORS[category]) || 'indigo';
     return COURSE_COLOR_THEMES[fallbackKey];

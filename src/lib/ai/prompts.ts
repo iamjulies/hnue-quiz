@@ -7,9 +7,11 @@ import {
   buildDifficultyPromptLine,
   detectPromptProfile,
   getEnglishPartsTotal,
+  hasThptEnglishParts,
   isMatrixCourseContext,
   isPhilosophyCourseContext,
   isStatisticsCourseContext,
+  isThptPromptContext,
   resolveDifficultyDistribution,
   sanitizeEnglishParts,
   type EnglishFocus,
@@ -74,11 +76,79 @@ function buildEnglishPartsSummary(parts: EnglishPartsSelection): string {
   if (parts.vocab_grammar) {
     segments.push(`${parts.vocab_grammar} câu Vocabulary & Grammar in Context (Destination B1)`);
   }
+  if (parts.thpt_ad_cloze) {
+    segments.push(`${parts.thpt_ad_cloze} câu Đọc điền Quảng cáo/Thông báo`);
+  }
+  if (parts.thpt_leaflet_cloze) {
+    segments.push(`${parts.thpt_leaflet_cloze} câu Đọc điền Tờ rơi/Hướng dẫn`);
+  }
+  if (parts.thpt_rearrange) {
+    segments.push(`${parts.thpt_rearrange} câu Sắp xếp hội thoại/Thư/Đoạn văn`);
+  }
+  if (parts.thpt_clause_cloze) {
+    segments.push(`${parts.thpt_clause_cloze} câu Đọc điền khuyết Mệnh đề/Cụm từ`);
+  }
+  if (parts.thpt_short_reading) {
+    segments.push(`${parts.thpt_short_reading} câu Đọc hiểu ngắn`);
+  }
+  if (parts.thpt_long_reading) {
+    segments.push(`${parts.thpt_long_reading} câu Đọc hiểu dài`);
+  }
   return segments.join(' + ');
 }
 
 function getEnglishPartsPromptLines(parts: EnglishPartsSelection): string[] {
+  const isThptEng = hasThptEnglishParts(parts);
   const activeCount = getEnglishPartsTotal(parts);
+
+  if (isThptEng) {
+    const thptUnselected: string[] = [];
+    if (!parts.thpt_ad_cloze) thptUnselected.push('Đọc điền Quảng cáo/Thông báo');
+    if (!parts.thpt_leaflet_cloze) thptUnselected.push('Đọc điền Tờ rơi/Hướng dẫn');
+    if (!parts.thpt_rearrange) thptUnselected.push('Sắp xếp hội thoại/Thư/Đoạn văn');
+    if (!parts.thpt_clause_cloze) thptUnselected.push('Đọc điền khuyết Mệnh đề/Cụm từ');
+    if (!parts.thpt_short_reading) thptUnselected.push('Đọc hiểu ngắn');
+    if (!parts.thpt_long_reading) thptUnselected.push('Đọc hiểu dài');
+
+    const lines: string[] = [
+      `- PHÂN BỔ ĐÚNG ${activeCount} CÂU THEO CẤU TRÚC ĐỀ MINH HỌA TIẾNG ANH THPT 2025–2026 (BỘ GD&ĐT):`,
+    ];
+    if (parts.thpt_ad_cloze) {
+      lines.push(
+        `  1) Đọc điền Quảng cáo / Thông báo (${parts.thpt_ad_cloze} câu): đoạn quảng cáo/thông báo 100–130 từ đánh số (1)..(${parts.thpt_ad_cloze}) gán GIỐNG HỆT NHAU vào "passage" cho cả ${parts.thpt_ad_cloze} câu; kiểm tra trật tự cụm danh từ, từ loại, rút gọn mệnh đề quan hệ, giới từ, collocations, động từ nguyên mẫu/danh động từ.`,
+      );
+    }
+    if (parts.thpt_leaflet_cloze) {
+      lines.push(
+        `  2) Đọc điền Tờ rơi / Hướng dẫn (${parts.thpt_leaflet_cloze} câu): văn bản tờ rơi/hướng dẫn 110–140 từ đánh số chỗ trống gán GIỐNG HỆT NHAU vào "passage" cho cả ${parts.thpt_leaflet_cloze} câu; kiểm tra cụm động từ (phrasal verbs), liên từ/từ nối, lượng từ, từ vựng B1–B2 theo ngữ cảnh.`,
+      );
+    }
+    if (parts.thpt_rearrange) {
+      lines.push(
+        `  3) Sắp xếp Hội thoại / Thư / Đoạn văn (${parts.thpt_rearrange} câu): mỗi câu đặt các lượt lời/câu đánh nhãn a, b, c (, d, e) xuống dòng gọn trong "content" ("passage": ""); 4 options là các trật tự sắp xếp (VD: "b - a - c", "c - a - b - d - e"). Phối hợp hội thoại ngắn (3 câu), hội thoại dài (5 câu), thư điện tử và đoạn văn học thuật/đời sống.`,
+      );
+    }
+    if (parts.thpt_clause_cloze) {
+      lines.push(
+        `  4) Đọc điền khuyết Mệnh đề / Cụm từ (${parts.thpt_clause_cloze} câu): đoạn văn 180–220 từ đánh số chỗ trống dài (mệnh đề/cụm phân từ/câu bị động/quan hệ) gán GIỐNG HỆT NHAU vào "passage"; 4 options là các mệnh đề/cụm từ hoàn chỉnh tương đương độ dài & cấu trúc.`,
+      );
+    }
+    if (parts.thpt_short_reading) {
+      lines.push(
+        `  5) Đọc hiểu ngắn (${parts.thpt_short_reading} câu): bài đọc ~230–280 từ gán GIỐNG HỆT NHAU vào "passage"; hỏi đa dạng NOT mentioned, CLOSEST/OPPOSITE meaning, pronoun reference ("it/they/which" refers to), paraphrase best sentence, TRUE, và "In which paragraph...".`,
+      );
+    }
+    if (parts.thpt_long_reading) {
+      lines.push(
+        `  6) Đọc hiểu dài (${parts.thpt_long_reading} câu): bài đọc ~320–400 từ có gắn sẵn vị trí [I], [II], [III], [IV] nếu hỏi chèn câu, gán GIỐNG HỆT NHAU vào "passage"; hỏi sentence insertion, CLOSEST/OPPOSITE, TRUE / NOT TRUE, paraphrase, best summary của đoạn và suy luận (inferred from the passage).`,
+      );
+    }
+    if (thptUnselected.length > 0) {
+      lines.push(`- CẤM tạo dạng không chọn: ${thptUnselected.join(', ')}.`);
+    }
+    return lines;
+  }
+
   const unselectedLabels: string[] = [];
   if (!parts.pet_part1) unselectedLabels.push('PET Part 1');
   if (!parts.pet_part3) unselectedLabels.push('PET Part 3');
@@ -180,14 +250,23 @@ function getProfilePromptSection(
       ];
     case 'english': {
       const hasCustomParts = getEnglishPartsTotal(englishParts) > 0;
+      const isThptEng = hasThptEnglishParts(englishParts);
       const expLang =
         language === 'en'
           ? 'Tiếng Anh học thuật ngắn gọn (100% EN)'
           : 'Tiếng Việt ngắn gọn';
       return [
-        'ĐẶC THÙ TIẾNG ANH CAMBRIDGE B1 (PET) & DESTINATION B1:',
-        `- "passage" (nếu có), "content" và 4 "options" viết 100% Tiếng Anh CEFR A2–B1; riêng "explanation" viết bằng ${expLang}, chỉ rõ từ vựng/collocation/ngữ pháp hoặc dẫn chứng đoạn văn.`,
-        '- CHỐNG LỘ CHÉO: Câu Vocab & Grammar TUYỆT ĐỐI KHÔNG trích câu, tên nhân vật hay ngữ cảnh từ các đoạn Part 1, Part 3, Part 5.',
+        isThptEng
+          ? 'ĐẶC THÙ TIẾNG ANH ĐỀ MINH HỌA THPT 2025–2026 (BỘ GD&ĐT):'
+          : 'ĐẶC THÙ TIẾNG ANH CAMBRIDGE B1 (PET) & DESTINATION B1:',
+        `- "passage" (nếu có), "content" và 4 "options" viết 100% Tiếng Anh CEFR ${
+          isThptEng ? 'B1–B2 chuẩn Đề Minh Họa THPT Quốc gia' : 'A2–B1'
+        }; riêng "explanation" viết bằng ${expLang}, chỉ rõ từ vựng/collocation/ngữ pháp hoặc dẫn chứng đoạn văn.`,
+        ...(isThptEng
+          ? []
+          : [
+              '- CHỐNG LỘ CHÉO: Câu Vocab & Grammar TUYỆT ĐỐI KHÔNG trích câu, tên nhân vật hay ngữ cảnh từ các đoạn Part 1, Part 3, Part 5.',
+            ]),
         ...(hasCustomParts
           ? getEnglishPartsPromptLines(englishParts!)
           : getEnglishFocusLines(englishFocus)),
@@ -682,11 +761,24 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
     );
   }
 
+  const isThptCourse = isThptPromptContext({
+    courseCode: params.courseCode,
+    courseSchool: params.courseSchool,
+  });
+  const isThptEnglish = profile === 'english' && (isThptCourse || hasThptEnglishParts(sanitizedParts));
   const leadPromptLine =
     profile === 'english'
       ? englishBreakdown
-        ? `Hãy biên soạn đúng ${effectiveCount} câu hỏi trắc nghiệm khách quan (4 lựa chọn A, B, C, D, chỉ 1 đáp án đúng theo form Cambridge B1 Preliminary PET) gồm: ${englishBreakdown}.`
-        : `Hãy biên soạn đúng ${effectiveCount} câu hỏi trắc nghiệm khách quan (4 lựa chọn A, B, C, D, chỉ 1 đáp án đúng) theo form Cambridge B1 Preliminary (PET).`
+        ? `Hãy biên soạn đúng ${effectiveCount} câu hỏi trắc nghiệm khách quan (4 lựa chọn A, B, C, D, chỉ 1 đáp án đúng ${
+            isThptEnglish
+              ? 'theo Đề Minh Họa Tốt nghiệp THPT Quốc gia 2025–2026 của Bộ GD&ĐT'
+              : 'theo form Cambridge B1 Preliminary PET'
+          }) gồm: ${englishBreakdown}.`
+        : `Hãy biên soạn đúng ${effectiveCount} câu hỏi trắc nghiệm khách quan (4 lựa chọn A, B, C, D, chỉ 1 đáp án đúng) ${
+            isThptEnglish
+              ? 'theo Đề Minh Họa Tốt nghiệp THPT Quốc gia 2025–2026 (Bộ GD&ĐT)'
+              : 'theo form Cambridge B1 Preliminary (PET)'
+          }.`
       : resolvedFormat.format === 'true_false_only'
         ? `Hãy biên soạn đúng ${resolvedFormat.trueFalseCount} câu hỏi TRẮC NGHIỆM ĐÚNG / SAI (${
             isEducationPsych
@@ -702,14 +794,31 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
   const courseSchool = params.courseSchool?.trim();
   const isOtherSchool = Boolean(
     courseSchool &&
+      !isThptCourse &&
       courseSchool !== 'Trường Đại học Sư phạm Hà Nội' &&
       courseSchool !== 'Dùng chung / Trường khác',
   );
 
+  const thptGdpt2018Rules: string[] = isThptCourse
+    ? [
+        'CHUẨN GDPT 2018 (THI TỐT NGHIỆP THPT 2025–2026 — BỘ GD&ĐT):',
+        '- TĂNG CƯỜNG NGỮ CẢNH THỰC TẾ: ưu tiên câu hỏi gắn với số liệu thực nghiệm, bảng biểu, đồ thị, đoạn thông tin khoa học/báo chí hoặc tình huống đời sống, sản xuất, kinh tế – xã hội (hạn chế tối đa hỏi thuộc lòng định nghĩa rời rạc).',
+        '- PHÂN HÓA VẬN DỤNG / VẬN DỤNG CAO CHUẨN ĐỀ MINH HỌA: Phần II Đúng/Sai 4 ý (a–d) tăng dần từ Nhận biết → Thông hiểu → Vận dụng → Vận dụng cao cùng khai thác một bối cảnh/dữ kiện thống nhất; Phần III Trả lời ngắn ưu tiên bài toán định lượng có bối cảnh thực tế cho đáp số nguyên hoặc thập phân gọn ≤ 4 ký tự.',
+        '- Bám sát chuẩn kiến thức – kĩ năng Chương trình GDPT 2018 bậc THPT (trọng tâm lớp 11–12).',
+        ...(params.courseCode?.trim().toUpperCase() === 'THPT-SINH' || /sinh\s*h[oọ]c/i.test(courseLabel)
+          ? [
+              '- TRỌNG TÂM SINH HỌC THPT: tập trung Di truyền học phân tử & biến dị, Quy luật di truyền, Di truyền quần thể & người, Tiến hóa, Sinh thái học theo CT GDPT 2018 (chỉ dùng kí hiệu/phương trình sinh hóa khi thật sự cần).',
+            ]
+          : []),
+      ]
+    : [];
+
   const lines = [
-    `Bạn là giảng viên đại học giàu kinh nghiệm${
-      isOtherSchool ? ` tại ${courseSchool}` : ''
-    }, chuyên sâu về học phần: ${courseLabel}.`,
+    isThptCourse
+      ? `Bạn là giáo viên THPT giàu kinh nghiệm luyện thi Tốt nghiệp THPT Quốc gia theo Chương trình GDPT 2018 (Bộ GD&ĐT), chuyên sâu về môn: ${courseLabel}.`
+      : `Bạn là giảng viên đại học giàu kinh nghiệm${
+          isOtherSchool ? ` tại ${courseSchool}` : ''
+        }, chuyên sâu về học phần: ${courseLabel}.`,
     isOtherSchool
       ? `Bối cảnh đào tạo: Biên soạn theo chương trình và chuẩn đánh giá học phần "${courseLabel}" của ${courseSchool} (không áp đặt quy chuẩn riêng của ĐHSP Hà Nội).`
       : '',
@@ -721,7 +830,9 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
     ...buildLanguagePromptSection(params.language, profile),
     hasSourceMaterial
       ? 'BÁM SÁT TÀI LIỆU: Tôn trọng phạm vi tài liệu/đề cương đính kèm, KHÔNG tự ý ra thêm mục đã tinh giản; không hỏi cỡ mẫu khảo sát vụn vặt; CẤM cụm tự quy chiếu ("theo tài liệu/bảng trên").'
-      : 'NGUỒN KIẾN THỨC: Biên soạn chuẩn xác theo giáo trình đại học của học phần và chủ đề trên.',
+      : isThptCourse
+        ? `NGUỒN KIẾN THỨC: Biên soạn chuẩn xác theo Chương trình GDPT 2018 & Đề minh họa Bộ GD&ĐT cho môn ${courseLabel}.`
+        : 'NGUỒN KIẾN THỨC: Biên soạn chuẩn xác theo giáo trình đại học của học phần và chủ đề trên.',
     ...(hasSourceMaterial
       ? buildSourceVisualRules(profile, isMatrixCourse, isStatisticsCourse)
       : []),
@@ -744,6 +855,7 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
       params.language,
       isPhilosophyCourse,
     ),
+    ...thptGdpt2018Rules,
     ...mcqRules,
   ];
 
