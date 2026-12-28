@@ -1,4 +1,5 @@
 import { queryPublicWithFallback, supabase } from './supabase';
+import { cfWrongBank, isCfPrimaryActive } from './cfDataApi';
 import type { Question, QuizMode } from '../types/database';
 
 export type WrongBankSyncMode = QuizMode | 'omr';
@@ -88,6 +89,14 @@ export async function syncUserWrongBankBatch(params: {
   }
   if (deduped.size === 0) {
     return { wrongAddedCount: 0, masteredCount: 0 };
+  }
+
+  if (isCfPrimaryActive()) {
+    const res = await cfWrongBank.syncBatch(Array.from(deduped.values()), mode);
+    return {
+      wrongAddedCount: res.wrongAddedCount ?? 0,
+      masteredCount: res.masteredCount ?? 0,
+    };
   }
 
   const wrongEntries: WrongBankSyncEntry[] = [];
@@ -192,22 +201,34 @@ export async function syncUserWrongBankBatch(params: {
 export async function fetchUserWrongBankItems(userId: string): Promise<WrongQuestionItem[]> {
   if (!userId) return [];
 
-  const PAGE_SIZE = 500;
   const collected: RawWrongBankMetaRow[] = [];
 
-  for (let offset = 0; offset < 5000; offset += PAGE_SIZE) {
-    const { data, error } = await supabase
-      .from('wrong_bank')
-      .select('question_id, quiz_id, wrong_count, last_wrong_at')
-      .eq('user_id', userId)
-      .eq('is_mastered', false)
-      .order('last_wrong_at', { ascending: false })
-      .range(offset, offset + PAGE_SIZE - 1);
+  if (isCfPrimaryActive()) {
+    const cfRows = await cfWrongBank.list({ includeMastered: false, limit: 1000 });
+    for (const row of cfRows) {
+      collected.push({
+        question_id: row.question_id,
+        quiz_id: row.quiz_id,
+        wrong_count: Number(row.wrong_count) || 1,
+        last_wrong_at: row.last_wrong_at,
+      });
+    }
+  } else {
+    const PAGE_SIZE = 500;
+    for (let offset = 0; offset < 5000; offset += PAGE_SIZE) {
+      const { data, error } = await supabase
+        .from('wrong_bank')
+        .select('question_id, quiz_id, wrong_count, last_wrong_at')
+        .eq('user_id', userId)
+        .eq('is_mastered', false)
+        .order('last_wrong_at', { ascending: false })
+        .range(offset, offset + PAGE_SIZE - 1);
 
-    if (error) throw error;
-    const rows = (data as RawWrongBankMetaRow[] | null) ?? [];
-    collected.push(...rows);
-    if (rows.length < PAGE_SIZE) break;
+      if (error) throw error;
+      const rows = (data as RawWrongBankMetaRow[] | null) ?? [];
+      collected.push(...rows);
+      if (rows.length < PAGE_SIZE) break;
+    }
   }
 
   if (collected.length === 0) return [];
@@ -326,6 +347,11 @@ export async function fetchQuizWrongQuestionIds(
 ): Promise<Set<string>> {
   if (!userId || !quizId) return new Set();
 
+  if (isCfPrimaryActive()) {
+    const rows = await cfWrongBank.list({ quizId, includeMastered: false, limit: 500 });
+    return new Set(rows.map((r) => r.question_id).filter(Boolean));
+  }
+
   const { data, error } = await supabase
     .from('wrong_bank')
     .select('question_id')
@@ -346,6 +372,10 @@ export async function fetchQuizWrongQuestionIds(
 
 export async function markWrongBankMastered(userId: string, questionId: string): Promise<void> {
   if (!userId || !questionId) return;
+  if (isCfPrimaryActive()) {
+    await cfWrongBank.markMastered(questionId);
+    return;
+  }
   const nowIso = new Date().toISOString();
   const { error } = await supabase
     .from('wrong_bank')
@@ -362,6 +392,10 @@ export async function markWrongBankMastered(userId: string, questionId: string):
 
 export async function clearUserWrongBank(userId: string): Promise<void> {
   if (!userId) return;
+  if (isCfPrimaryActive()) {
+    await cfWrongBank.clearAll();
+    return;
+  }
   const { error } = await supabase.from('wrong_bank').delete().eq('user_id', userId);
   if (error) throw error;
 }

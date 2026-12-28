@@ -13,7 +13,8 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { supabase } from '../lib/supabase';
+import { queryPublicWithFallback, supabase } from '../lib/supabase';
+import { cfAttempts, isCfPrimaryActive } from '../lib/cfDataApi';
 import { useAuth } from '../lib/auth';
 import { getGuestAttempts, type GuestAnswerEntry } from '../lib/guestStorage';
 import {
@@ -177,27 +178,63 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
         const guestRecord = isGuestMode
           ? getGuestAttempts().find((g) => g.id === attempt.id) ?? null
           : null;
+        const useCfPrimary = !isGuestMode && isCfPrimaryActive();
 
         const [questionsRes, answersRes, quizMetaRes] = await Promise.all([
-          supabase
-            .from('questions')
-            .select('*')
-            .eq('quiz_id', attempt.quiz_id)
-            .order('order_index', { ascending: true }),
+          useCfPrimary
+            ? queryPublicWithFallback((client) =>
+                client
+                  .from('questions')
+                  .select('*')
+                  .eq('quiz_id', attempt.quiz_id)
+                  .order('order_index', { ascending: true }),
+              ).then(async (res) => {
+                if (!res.error && Array.isArray(res.data) && res.data.length > 0) return res;
+                return await supabase
+                  .from('questions')
+                  .select('*')
+                  .eq('quiz_id', attempt.quiz_id)
+                  .order('order_index', { ascending: true });
+              })
+            : supabase
+                .from('questions')
+                .select('*')
+                .eq('quiz_id', attempt.quiz_id)
+                .order('order_index', { ascending: true }),
           !isGuestMode
-            ? supabase
-                .from('attempt_answers')
-                .select(
-                  'question_id, selected_index, selected_indices, tf_selected, short_answer_text, match_answers, is_correct',
-                )
-                .eq('attempt_id', attempt.id)
+            ? useCfPrimary
+              ? cfAttempts
+                  .getWithAnswers(attempt.id)
+                  .then((cfRes) => ({ data: cfRes.answers, error: null }))
+                  .catch((err) => ({ data: null, error: err }))
+              : supabase
+                  .from('attempt_answers')
+                  .select(
+                    'question_id, selected_index, selected_indices, tf_selected, short_answer_text, match_answers, is_correct',
+                  )
+                  .eq('attempt_id', attempt.id)
             : Promise.resolve({ data: null, error: null }),
           !attempt.quiz?.title || !attempt.quiz?.course?.name
-            ? supabase
-                .from('quizzes')
-                .select('title, course:courses(code, name, category)')
-                .eq('id', attempt.quiz_id)
-                .maybeSingle()
+            ? useCfPrimary
+              ? queryPublicWithFallback((client) =>
+                  client
+                    .from('quizzes')
+                    .select('title, course:courses(code, name, category)')
+                    .eq('id', attempt.quiz_id)
+                    .maybeSingle(),
+                ).then(async (res) => {
+                  if (!res.error && res.data) return res;
+                  return await supabase
+                    .from('quizzes')
+                    .select('title, course:courses(code, name, category)')
+                    .eq('id', attempt.quiz_id)
+                    .maybeSingle();
+                })
+              : supabase
+                  .from('quizzes')
+                  .select('title, course:courses(code, name, category)')
+                  .eq('id', attempt.quiz_id)
+                  .maybeSingle()
             : Promise.resolve({ data: null, error: null }),
         ]);
 

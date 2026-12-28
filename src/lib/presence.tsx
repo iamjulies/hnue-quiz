@@ -12,6 +12,7 @@ import { useLocation } from 'react-router-dom';
 import { useAuth } from './auth';
 import { useRealtimeIdleSuspend } from './realtimeIdle';
 import { supabase } from './supabase';
+import { cfProfile, isCfPrimaryActive } from './cfDataApi';
 
 export interface PresenceLabelResult {
   isOnline: boolean;
@@ -197,9 +198,14 @@ export const PresenceProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       } catch {
         // ignore storage errors
       }
+      const nextSeenIso = new Date(now).toISOString();
+      if (isCfPrimaryActive()) {
+        await cfProfile.update({ last_seen_at: nextSeenIso }).catch(() => {});
+        return;
+      }
       await supabase
         .from('profiles')
-        .update({ last_seen_at: new Date(now).toISOString() })
+        .update({ last_seen_at: nextSeenIso })
         .eq('id', user.id);
     },
     [profile?.show_active_status, user?.id],

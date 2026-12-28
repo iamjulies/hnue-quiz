@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
 import { supabase } from './supabase';
+import { cfProfile, isCfPrimaryActive } from './cfDataApi';
 import { getCached, invalidateCache, setCached } from './cache';
 import { setPersonalGeminiKey, syncPersonalGeminiKeyFromCloud } from './ai/client';
 import { sanitizeDisplayName } from './profile';
@@ -64,6 +65,38 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       void syncGuestAttemptsToSupabase(uid);
       const googleAvatar = metadata?.avatar_url?.trim() || metadata?.picture?.trim() || '';
       const googleName = metadata?.full_name?.trim() || metadata?.name?.trim() || '';
+
+      if (isCfPrimaryActive()) {
+        try {
+          const existingProfile = await cfProfile.get(uid);
+          if (existingProfile && existingProfile.id) {
+            if (!existingProfile.avatar_url?.trim() && googleAvatar) {
+              const updated = await cfProfile.update({ avatar_url: googleAvatar }).catch(() => null);
+              const finalProfile = updated ?? { ...existingProfile, avatar_url: googleAvatar };
+              setCached(cacheKey, finalProfile, { persist: true });
+              setProfile(finalProfile);
+              return;
+            }
+            setCached(cacheKey, existingProfile, { persist: true });
+            setProfile(existingProfile);
+            return;
+          }
+          const defaultName = sanitizeDisplayName(googleName || fallbackName || '', 'Thành viên');
+          const created = await cfProfile.update({
+            full_name: defaultName,
+            avatar_url: googleAvatar,
+            student_class: metadata?.student_class?.trim() || '',
+            faculty: metadata?.faculty?.trim() || '',
+            school: metadata?.school?.trim() || '',
+            bio: '',
+          });
+          setCached(cacheKey, created, { persist: true });
+          setProfile(created);
+          return;
+        } catch {
+          // Fall back to Supabase below if D1 /api/cf/profile errors
+        }
+      }
 
       const { data, error } = await supabase
         .from('profiles')

@@ -872,10 +872,36 @@ async function rebuildR2CoursesCatalog(env) {
   return rows.length;
 }
 
+async function isD1LeaderboardSourceEnabled(env) {
+  const mode = String(env.CF_D1_LEADERBOARD_SOURCE || '').trim().toLowerCase();
+  if (mode === 'true' || mode === '1') return true;
+  if (mode === 'false' || mode === '0') return false;
+  if (mode === 'auto' && env.DB && env.R2_CDN) {
+    try {
+      const [d1Row, r2Obj] = await Promise.all([
+        env.DB.prepare(
+          "SELECT COUNT(*) AS cnt, MAX(completed_at) AS max_at FROM attempts WHERE mode IN ('exam', 'study')",
+        ).first(),
+        env.R2_CDN.get('catalog/leaderboard-attempts.json'),
+      ]);
+      const d1Count = Number(d1Row?.cnt ?? 0);
+      if (d1Count === 0) return false;
+      if (!r2Obj) return true;
+      const r2Json = await r2Obj.json().catch(() => null);
+      const r2Count = Array.isArray(r2Json?.attempts) ? r2Json.attempts.length : 0;
+      return d1Count >= r2Count;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
 async function rebuildR2QuizzesCatalog(env) {
   if (!env.DB || !env.R2_CDN) {
     return { count: 0, statsSynced: false, quizzesWithAttempts: 0, quizzesWithRatings: 0 };
   }
+  const useD1Stats = await isD1LeaderboardSourceEnabled(env);
   const [{ results: qzRows }, { results: cRows }, { results: pRows }, { results: d1RatingRows }] =
     await Promise.all([
       env.DB.prepare(
@@ -898,24 +924,40 @@ async function rebuildR2QuizzesCatalog(env) {
   }
 
   let statsSynced = false;
-  const supaKey = env.SUPABASE_SERVICE_ROLE_KEY || env.SUPABASE_ANON_KEY || DEFAULT_SUPABASE_ANON_KEY;
-  if (supaKey) {
-    const supabaseOrigin = (env.SUPABASE_ORIGIN || DEFAULT_SUPABASE_ORIGIN).replace(/\/+$/, '');
-    const headers = buildSupabaseHeaders(supaKey);
+  if (useD1Stats) {
     try {
-      const attRes = await fetch(
-        `${supabaseOrigin}/rest/v1/quizzes?visibility=eq.public&select=id,attempts(count)&limit=1000`,
-        { headers },
-      );
-      if (attRes.ok) {
-        const attRows = await attRes.json();
-        for (const item of attRows ?? []) {
-          attemptCountMap.set(item.id, Number(item.attempts?.[0]?.count ?? 0));
+      const { results: d1AttCounts } = await env.DB.prepare(
+        'SELECT quiz_id, COUNT(*) AS cnt FROM attempts GROUP BY quiz_id',
+      ).all();
+      for (const item of d1AttCounts ?? []) {
+        if (item?.quiz_id) {
+          attemptCountMap.set(item.quiz_id, Number(item.cnt ?? 0));
         }
       }
-      statsSynced = attRes.ok;
+      statsSynced = true;
     } catch {
-      // Fallback to D1 attempt_count if Supabase stats fetch fails
+      // Fall through to D1 cached attempt_count
+    }
+  } else {
+    const supaKey = env.SUPABASE_SERVICE_ROLE_KEY || env.SUPABASE_ANON_KEY || DEFAULT_SUPABASE_ANON_KEY;
+    if (supaKey) {
+      const supabaseOrigin = (env.SUPABASE_ORIGIN || DEFAULT_SUPABASE_ORIGIN).replace(/\/+$/, '');
+      const headers = buildSupabaseHeaders(supaKey);
+      try {
+        const attRes = await fetch(
+          `${supabaseOrigin}/rest/v1/quizzes?visibility=eq.public&select=id,attempts(count)&limit=1000`,
+          { headers },
+        );
+        if (attRes.ok) {
+          const attRows = await attRes.json();
+          for (const item of attRows ?? []) {
+            attemptCountMap.set(item.id, Number(item.attempts?.[0]?.count ?? 0));
+          }
+        }
+        statsSynced = attRes.ok;
+      } catch {
+        // Fallback to D1 attempt_count if Supabase stats fetch fails
+      }
     }
   }
 
@@ -957,8 +999,116 @@ async function rebuildR2QuizzesCatalog(env) {
   };
 }
 
+async function rebuildR2LeaderboardAttemptsFromD1(env) {
+  if (!env.DB || !env.R2_CDN) {
+    return { count: 0, profilesCount: 0, fetchedCount: 0, mode: 'd1-skipped' };
+  }
+
+  const { results: rows } = await env.DB.prepare(
+    `SELECT a.id, a.quiz_id, a.user_id, a.mode, a.score, a.correct_count,
+            a.total_questions, a.duration_seconds, a.completed_at,
+            q.id AS q_id, q.course_id AS q_course_id, q.visibility AS q_visibility, q.author_id AS q_author_id
+     FROM attempts a
+     INNER JOIN quizzes q ON q.id = a.quiz_id
+     WHERE q.visibility = 'public' AND a.mode IN ('exam', 'study')
+     ORDER BY a.completed_at DESC
+     LIMIT 10000`,
+  ).all();
+
+  const profileIds = new Set();
+  const attempts = (rows ?? []).map((r) => {
+    if (r.user_id) profileIds.add(r.user_id);
+    if (r.q_author_id) profileIds.add(r.q_author_id);
+    return {
+      id: r.id,
+      quiz_id: r.quiz_id,
+      user_id: r.user_id,
+      mode: r.mode,
+      score: Number(r.score ?? 0),
+      correct_count: Number(r.correct_count ?? 0),
+      total_questions: Number(r.total_questions ?? 0),
+      duration_seconds: Number(r.duration_seconds ?? 0),
+      completed_at: r.completed_at,
+      quiz: {
+        id: r.q_id,
+        course_id: r.q_course_id || null,
+        visibility: r.q_visibility || 'public',
+        author_id: r.q_author_id || null,
+      },
+    };
+  });
+
+  const profiles = {};
+  const idList = Array.from(profileIds);
+  for (let i = 0; i < idList.length; i += 80) {
+    const chunk = idList.slice(i, i + 80);
+    const placeholders = chunk.map(() => '?').join(',');
+    const { results: pRows } = await env.DB.prepare(
+      `SELECT id, full_name, student_class, faculty, school, avatar_url, equipped_badge_id, last_seen_at, show_active_status
+       FROM profiles WHERE id IN (${placeholders})`,
+    )
+      .bind(...chunk)
+      .all();
+    for (const p of pRows ?? []) {
+      if (p?.id) {
+        profiles[p.id] = {
+          ...p,
+          show_active_status: Boolean(p.show_active_status ?? 1),
+        };
+      }
+    }
+  }
+
+  const missingFromProfiles = idList.filter((pid) => !profiles[pid]);
+  for (let i = 0; i < missingFromProfiles.length; i += 80) {
+    const chunk = missingFromProfiles.slice(i, i + 80);
+    const placeholders = chunk.map(() => '?').join(',');
+    const { results: pubRows } = await env.DB.prepare(
+      `SELECT id, full_name, student_class, school, avatar_url FROM profiles_public WHERE id IN (${placeholders})`,
+    )
+      .bind(...chunk)
+      .all();
+    for (const dp of pubRows ?? []) {
+      if (dp?.id && !profiles[dp.id]) {
+        profiles[dp.id] = {
+          id: dp.id,
+          full_name: dp.full_name || '',
+          student_class: dp.student_class || '',
+          faculty: '',
+          school: dp.school || '',
+          avatar_url: dp.avatar_url || '',
+          equipped_badge_id: null,
+          last_seen_at: null,
+          show_active_status: true,
+        };
+      }
+    }
+  }
+
+  const payload = {
+    generatedAt: new Date().toISOString(),
+    attempts,
+    profiles,
+  };
+  await env.R2_CDN.put('catalog/leaderboard-attempts.json', JSON.stringify(payload), {
+    httpMetadata: {
+      contentType: 'application/json; charset=utf-8',
+      cacheControl: 'public, max-age=30, s-maxage=60',
+    },
+  });
+  return {
+    count: attempts.length,
+    profilesCount: Object.keys(profiles).length,
+    fetchedCount: attempts.length,
+    mode: 'd1',
+  };
+}
+
 async function rebuildR2LeaderboardAttempts(env, options = {}) {
   if (!env.R2_CDN) return { count: 0, profilesCount: 0, fetchedCount: 0, mode: 'skipped' };
+  if (options.source === 'd1' || (await isD1LeaderboardSourceEnabled(env))) {
+    return await rebuildR2LeaderboardAttemptsFromD1(env);
+  }
   const supaKey = env.SUPABASE_SERVICE_ROLE_KEY || env.SUPABASE_ANON_KEY || DEFAULT_SUPABASE_ANON_KEY;
   if (!supaKey) return { count: 0, profilesCount: 0, fetchedCount: 0, mode: 'skipped' };
 
@@ -2073,6 +2223,7 @@ async function appendAttemptToR2Leaderboard(env, attemptRow, quizMeta, userId) {
         profiles[userId] = parseUserRowFields(pRow);
       }
     }
+    const useShortCache = String(env.CF_D1_LEADERBOARD_SOURCE || '').trim().toLowerCase() === 'true';
     await env.R2_CDN.put(
       'catalog/leaderboard-attempts.json',
       JSON.stringify({
@@ -2083,7 +2234,7 @@ async function appendAttemptToR2Leaderboard(env, attemptRow, quizMeta, userId) {
       {
         httpMetadata: {
           contentType: 'application/json; charset=utf-8',
-          cacheControl: 'public, max-age=60, s-maxage=300',
+          cacheControl: useShortCache ? 'public, max-age=30, s-maxage=60' : 'public, max-age=60, s-maxage=300',
         },
       },
     );
@@ -2101,6 +2252,31 @@ async function handleCfUserApi(request, env, ctx, url, authUser) {
   const userId = authUser.userId;
   const method = request.method.toUpperCase();
 
+  // --- 0. /api/cf/admin/active-drafts (Admin-only D1 active drafts summary) ---
+  if (subPath === '/admin/active-drafts') {
+    if (!isAdminUser(authUser)) {
+      return jsonResponse({ error: 'Forbidden' }, 403);
+    }
+    if (method !== 'GET') {
+      return jsonResponse({ error: 'Method not allowed' }, 405);
+    }
+    const thirtyMinAgoIso = new Date(Date.now() - 30 * 60 * 1000).toISOString();
+    const [{ results }, countRow] = await Promise.all([
+      env.DB.prepare(
+        'SELECT user_id, updated_at FROM quiz_drafts WHERE updated_at >= ? ORDER BY updated_at DESC LIMIT 500',
+      )
+        .bind(thirtyMinAgoIso)
+        .all(),
+      env.DB.prepare('SELECT COUNT(*) AS cnt FROM quiz_drafts WHERE updated_at >= ?')
+        .bind(thirtyMinAgoIso)
+        .first(),
+    ]);
+    return jsonResponse({
+      count: Number(countRow?.cnt ?? (results ?? []).length),
+      drafts: results ?? [],
+    });
+  }
+
   // --- 1. /api/cf/drafts (GET, PUT/POST, DELETE) ---
   if (subPath === '/drafts') {
     if (method === 'GET') {
@@ -2115,11 +2291,29 @@ async function handleCfUserApi(request, env, ctx, url, authUser) {
       }
       const limit = Math.min(50, Math.max(1, Number(url.searchParams.get('limit') || 20) || 20));
       const { results } = await env.DB.prepare(
-        'SELECT * FROM quiz_drafts WHERE user_id = ? ORDER BY updated_at DESC LIMIT ?',
+        `SELECT d.*, q.title AS quiz_title, c.name AS course_name, c.code AS course_code
+         FROM quiz_drafts d
+         LEFT JOIN quizzes q ON q.id = d.quiz_id
+         LEFT JOIN courses c ON c.id = q.course_id
+         WHERE d.user_id = ?
+         ORDER BY d.updated_at DESC
+         LIMIT ?`,
       )
         .bind(userId, limit)
         .all();
-      return jsonResponse({ drafts: (results ?? []).map(parseUserRowFields) });
+      const drafts = (results ?? []).map((row) => {
+        const { quiz_title, course_name, course_code, ...rest } = row;
+        const parsed = parseUserRowFields(rest);
+        parsed.quiz = quiz_title
+          ? {
+              id: parsed.quiz_id,
+              title: quiz_title,
+              course: course_name || course_code ? { name: course_name || '', code: course_code || '' } : null,
+            }
+          : null;
+        return parsed;
+      });
+      return jsonResponse({ drafts });
     }
 
     if (method === 'PUT' || method === 'POST') {
@@ -2207,6 +2401,17 @@ async function handleCfUserApi(request, env, ctx, url, authUser) {
       if (!body || typeof body !== 'object') {
         return jsonResponse({ error: 'Invalid JSON body' }, 400);
       }
+      if (body.action === 'master' && typeof body.question_id === 'string' && body.question_id.trim()) {
+        const qid = body.question_id.trim();
+        const nowIso = new Date().toISOString();
+        await env.DB.prepare(
+          'UPDATE wrong_bank SET is_mastered = 1, last_practiced_at = ?, updated_at = ? WHERE user_id = ? AND question_id = ?',
+        )
+          .bind(nowIso, nowIso, userId, qid)
+          .run();
+        return jsonResponse({ ok: true, wrongAddedCount: 0, masteredCount: 1 });
+      }
+
       const mode = typeof body.mode === 'string' ? body.mode : 'exam';
       const entries = Array.isArray(body.entries)
         ? body.entries
@@ -2317,6 +2522,10 @@ async function handleCfUserApi(request, env, ctx, url, authUser) {
       const body = await readJsonBodySafe(request);
       const questionId = (url.searchParams.get('question_id') || body?.question_id || '').trim();
       const quizId = (url.searchParams.get('quiz_id') || body?.quiz_id || '').trim();
+      if (url.searchParams.get('all') === '1') {
+        await env.DB.prepare('DELETE FROM wrong_bank WHERE user_id = ?').bind(userId).run();
+        return jsonResponse({ ok: true, cleared: true });
+      }
       if (questionId) {
         await env.DB.prepare('DELETE FROM wrong_bank WHERE user_id = ? AND question_id = ?')
           .bind(userId, questionId)
@@ -2335,7 +2544,7 @@ async function handleCfUserApi(request, env, ctx, url, authUser) {
     return jsonResponse({ error: 'Method not allowed' }, 405);
   }
 
-  // --- 3. /api/cf/notifications (GET, PATCH) ---
+  // --- 3. /api/cf/notifications (GET, PATCH, DELETE) ---
   if (subPath === '/notifications') {
     if (method === 'GET') {
       const limit = Math.min(100, Math.max(1, Number(url.searchParams.get('limit') || 30) || 30));
@@ -2345,9 +2554,14 @@ async function handleCfUserApi(request, env, ctx, url, authUser) {
       const whereUnread = unreadOnly ? ' AND n.is_read = 0' : '';
       const [{ results }, unreadRow] = await Promise.all([
         env.DB.prepare(
-          `SELECT n.*, p.full_name AS actor_full_name, p.avatar_url AS actor_avatar_url
+          `SELECT n.*,
+                  COALESCE(pr.full_name, pp.full_name) AS actor_full_name,
+                  COALESCE(pr.avatar_url, pp.avatar_url) AS actor_avatar_url,
+                  pr.last_seen_at AS actor_last_seen_at,
+                  pr.show_active_status AS actor_show_active_status
            FROM notifications n
-           LEFT JOIN profiles_public p ON p.id = n.actor_id
+           LEFT JOIN profiles pr ON pr.id = n.actor_id
+           LEFT JOIN profiles_public pp ON pp.id = n.actor_id
            WHERE n.user_id = ?${whereUnread}
            ORDER BY n.created_at DESC
            LIMIT ? OFFSET ?`,
@@ -2362,13 +2576,24 @@ async function handleCfUserApi(request, env, ctx, url, authUser) {
       ]);
 
       const items = (results ?? []).map((row) => {
-        const { actor_full_name, actor_avatar_url, ...rest } = row;
+        const {
+          actor_full_name,
+          actor_avatar_url,
+          actor_last_seen_at,
+          actor_show_active_status,
+          ...rest
+        } = row;
         const parsed = parseUserRowFields(rest);
         parsed.actor = parsed.actor_id
           ? {
               id: parsed.actor_id,
               full_name: actor_full_name || '',
               avatar_url: actor_avatar_url || '',
+              last_seen_at: actor_last_seen_at ?? null,
+              show_active_status:
+                actor_show_active_status === null || actor_show_active_status === undefined
+                  ? true
+                  : Boolean(actor_show_active_status),
             }
           : null;
         return parsed;
@@ -2407,6 +2632,21 @@ async function handleCfUserApi(request, env, ctx, url, authUser) {
           .run();
       }
       return jsonResponse({ ok: true, updatedCount: ids.length });
+    }
+
+    if (method === 'DELETE') {
+      const notifId = (url.searchParams.get('id') || '').trim();
+      if (notifId) {
+        await env.DB.prepare('DELETE FROM notifications WHERE id = ? AND user_id = ?')
+          .bind(notifId, userId)
+          .run();
+        return jsonResponse({ ok: true, deleted: notifId });
+      }
+      if (url.searchParams.get('all') === '1') {
+        await env.DB.prepare('DELETE FROM notifications WHERE user_id = ?').bind(userId).run();
+        return jsonResponse({ ok: true, cleared: true });
+      }
+      return jsonResponse({ error: 'Missing id' }, 400);
     }
 
     return jsonResponse({ error: 'Method not allowed' }, 405);
@@ -2655,17 +2895,21 @@ async function handleCfUserApi(request, env, ctx, url, authUser) {
         ).bind(userId, next.full_name, next.student_class, next.school, next.avatar_url, nowIso),
       ]);
 
+      ctx.waitUntil(purgeEdgeCacheForTable('profiles_public').catch(() => {}));
       return jsonResponse({ ok: true, profile: parseUserRowFields(next) });
     }
 
     return jsonResponse({ error: 'Method not allowed' }, 405);
   }
 
-  // --- 6. /api/cf/attempts (GET, POST, DELETE) ---
+  // --- 6. /api/cf/attempts (GET, POST, PATCH, DELETE) ---
   if (subPath === '/attempts') {
     if (method === 'GET') {
       const attemptId = (url.searchParams.get('attempt_id') || '').trim();
       const quizId = (url.searchParams.get('quiz_id') || '').trim();
+      const excludeMode = (url.searchParams.get('exclude_mode') || '').trim();
+      const modesParam = (url.searchParams.get('modes') || '').trim();
+      const hasOmrImage = url.searchParams.get('has_omr_image') === '1';
       const includeAnswers = url.searchParams.get('include_answers') === '1';
 
       if (attemptId) {
@@ -2687,21 +2931,79 @@ async function handleCfUserApi(request, env, ctx, url, authUser) {
         });
       }
 
-      const limit = Math.min(200, Math.max(1, Number(url.searchParams.get('limit') || 50) || 50));
+      const limit = Math.min(500, Math.max(1, Number(url.searchParams.get('limit') || 50) || 50));
       const offset = Math.max(0, Number(url.searchParams.get('offset') || 0) || 0);
-      const { results } = quizId
-        ? await env.DB.prepare(
-            'SELECT * FROM attempts WHERE user_id = ? AND quiz_id = ? ORDER BY completed_at DESC LIMIT ? OFFSET ?',
-          )
-            .bind(userId, quizId, limit, offset)
-            .all()
-        : await env.DB.prepare(
-            'SELECT * FROM attempts WHERE user_id = ? ORDER BY completed_at DESC LIMIT ? OFFSET ?',
-          )
-            .bind(userId, limit, offset)
-            .all();
 
-      const attemptsList = results ?? [];
+      let sql = `SELECT a.*,
+                        qz.title AS qz_title, qz.share_code AS qz_share_code,
+                        qz.time_limit_minutes AS qz_time_limit_minutes, qz.visibility AS qz_visibility,
+                        c.id AS c_id, c.code AS c_code, c.name AS c_name, c.category AS c_category
+                 FROM attempts a
+                 LEFT JOIN quizzes qz ON qz.id = a.quiz_id
+                 LEFT JOIN courses c ON c.id = qz.course_id
+                 WHERE a.user_id = ?`;
+      const bindings = [userId];
+
+      if (quizId) {
+        sql += ' AND a.quiz_id = ?';
+        bindings.push(quizId);
+      }
+      if (excludeMode) {
+        sql += ' AND a.mode != ?';
+        bindings.push(excludeMode);
+      }
+      if (modesParam) {
+        const modeList = modesParam
+          .split(',')
+          .map((m) => m.trim())
+          .filter((m) => m === 'exam' || m === 'study' || m === 'mistakes');
+        if (modeList.length > 0) {
+          sql += ` AND a.mode IN (${modeList.map(() => '?').join(',')})`;
+          bindings.push(...modeList);
+        }
+      }
+      if (hasOmrImage) {
+        sql += ' AND a.omr_image_path IS NOT NULL';
+      }
+      sql += ' ORDER BY a.completed_at DESC LIMIT ? OFFSET ?';
+      bindings.push(limit, offset);
+
+      const { results } = await env.DB.prepare(sql).bind(...bindings).all();
+
+      const attemptsList = (results ?? []).map((row) => {
+        const {
+          qz_title,
+          qz_share_code,
+          qz_time_limit_minutes,
+          qz_visibility,
+          c_id,
+          c_code,
+          c_name,
+          c_category,
+          ...rest
+        } = row;
+        return {
+          ...rest,
+          quiz: qz_title
+            ? {
+                id: rest.quiz_id,
+                title: qz_title,
+                share_code: qz_share_code || null,
+                time_limit_minutes: Number(qz_time_limit_minutes ?? 15),
+                visibility: qz_visibility || 'public',
+                course: c_id
+                  ? {
+                      id: c_id,
+                      code: c_code || '',
+                      name: c_name || '',
+                      category: c_category || '',
+                    }
+                  : null,
+              }
+            : null,
+        };
+      });
+
       if (includeAnswers && attemptsList.length > 0 && attemptsList.length <= 20) {
         const aIds = attemptsList.map((a) => a.id);
         const placeholders = aIds.map(() => '?').join(',');
@@ -2879,7 +3181,147 @@ async function handleCfUserApi(request, env, ctx, url, authUser) {
       return jsonResponse({ ok: true, id: attemptId, answersSaved: answers.length }, 201);
     }
 
+    if (method === 'PATCH') {
+      const body = await readJsonBodySafe(request);
+      if (!body || typeof body !== 'object') {
+        return jsonResponse({ error: 'Invalid JSON body' }, 400);
+      }
+
+      if (Array.isArray(body.clear_omr_ids) && body.clear_omr_ids.length > 0) {
+        const ids = body.clear_omr_ids
+          .filter((x) => typeof x === 'string' && x.trim())
+          .slice(0, 80);
+        if (ids.length > 0) {
+          const placeholders = ids.map(() => '?').join(',');
+          await env.DB.prepare(
+            `UPDATE attempts SET omr_image_path = NULL WHERE user_id = ? AND id IN (${placeholders})`,
+          )
+            .bind(userId, ...ids)
+            .run();
+        }
+        return jsonResponse({ ok: true, cleared: ids.length });
+      }
+
+      const attemptId = typeof body.id === 'string' ? body.id.trim() : '';
+      if (!attemptId) {
+        return jsonResponse({ error: 'Missing attempt id' }, 400);
+      }
+      const existing = await env.DB.prepare('SELECT * FROM attempts WHERE id = ?')
+        .bind(attemptId)
+        .first();
+      if (!existing) {
+        return jsonResponse({ error: 'Attempt not found' }, 404);
+      }
+      if (existing.user_id !== userId && !isAdminUser(authUser)) {
+        return jsonResponse({ error: 'Forbidden' }, 403);
+      }
+
+      const nextScore = 'score' in body ? Number(body.score ?? 0) || 0 : Number(existing.score ?? 0);
+      const nextCorrect =
+        'correct_count' in body
+          ? Math.max(0, Number(body.correct_count ?? 0) || 0)
+          : Number(existing.correct_count ?? 0);
+      const nextTotal =
+        'total_questions' in body
+          ? Math.max(0, Number(body.total_questions ?? 0) || 0)
+          : Number(existing.total_questions ?? 0);
+      const nextCompletedAt =
+        typeof body.completed_at === 'string' && body.completed_at.trim()
+          ? body.completed_at.trim()
+          : existing.completed_at;
+      const nextOmrImagePath =
+        'omr_image_path' in body
+          ? typeof body.omr_image_path === 'string' && body.omr_image_path.trim()
+            ? body.omr_image_path.trim()
+            : null
+          : existing.omr_image_path;
+
+      const statements = [
+        env.DB.prepare(
+          `UPDATE attempts
+           SET score = ?, correct_count = ?, total_questions = ?, completed_at = ?, omr_image_path = ?
+           WHERE id = ?`,
+        ).bind(nextScore, nextCorrect, nextTotal, nextCompletedAt, nextOmrImagePath, attemptId),
+      ];
+
+      if (Array.isArray(body.answers)) {
+        statements.push(
+          env.DB.prepare('DELETE FROM attempt_answers WHERE attempt_id = ?').bind(attemptId),
+        );
+        for (const ans of body.answers) {
+          if (!ans?.question_id) continue;
+          const ansId =
+            typeof ans.id === 'string' && ans.id.trim() ? ans.id.trim() : crypto.randomUUID();
+          const selectedIndex =
+            ans.selected_index === null || ans.selected_index === undefined
+              ? null
+              : Number(ans.selected_index);
+          const selectedIndices = Array.isArray(ans.selected_indices)
+            ? JSON.stringify(ans.selected_indices)
+            : typeof ans.selected_indices === 'string'
+              ? ans.selected_indices
+              : null;
+          const tfSelected =
+            ans.tf_selected !== null && ans.tf_selected !== undefined
+              ? typeof ans.tf_selected === 'string'
+                ? ans.tf_selected
+                : JSON.stringify(ans.tf_selected)
+              : null;
+          const shortAnswerText =
+            typeof ans.short_answer_text === 'string' ? ans.short_answer_text : null;
+          const matchAnswers =
+            ans.match_answers !== null && ans.match_answers !== undefined
+              ? typeof ans.match_answers === 'string'
+                ? ans.match_answers
+                : JSON.stringify(ans.match_answers)
+              : null;
+          const earnedRatio = Number(ans.earned_ratio ?? (ans.is_correct ? 1 : 0)) || 0;
+          const isCorrect = ans.is_correct ? 1 : 0;
+          const createdAt =
+            typeof ans.created_at === 'string' && ans.created_at.trim()
+              ? ans.created_at.trim()
+              : nextCompletedAt;
+
+          statements.push(
+            env.DB.prepare(
+              `INSERT OR REPLACE INTO attempt_answers (
+                 id, attempt_id, question_id, selected_index, selected_indices,
+                 tf_selected, short_answer_text, match_answers, earned_ratio, is_correct, created_at
+               ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            ).bind(
+              ansId,
+              attemptId,
+              String(ans.question_id),
+              selectedIndex,
+              selectedIndices,
+              tfSelected,
+              shortAnswerText,
+              matchAnswers,
+              earnedRatio,
+              isCorrect,
+              createdAt,
+            ),
+          );
+        }
+      }
+
+      for (let i = 0; i < statements.length; i += 50) {
+        await env.DB.batch(statements.slice(i, i + 50));
+      }
+
+      return jsonResponse({ ok: true, id: attemptId });
+    }
+
     if (method === 'DELETE') {
+      if (url.searchParams.get('all') === '1') {
+        await env.DB.batch([
+          env.DB.prepare(
+            'DELETE FROM attempt_answers WHERE attempt_id IN (SELECT id FROM attempts WHERE user_id = ?)',
+          ).bind(userId),
+          env.DB.prepare('DELETE FROM attempts WHERE user_id = ?').bind(userId),
+        ]);
+        return jsonResponse({ ok: true, cleared: true });
+      }
       const attemptId = (url.searchParams.get('id') || '').trim();
       if (!attemptId) return jsonResponse({ error: 'Missing id' }, 400);
       const existing = await env.DB.prepare('SELECT user_id FROM attempts WHERE id = ?')

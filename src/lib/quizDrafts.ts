@@ -1,6 +1,7 @@
 import type { QuizDraft } from '../components/quiz/quizUtils';
 import type { QuizMode } from '../types/database';
-import { supabase } from './supabase';
+import { queryPublicWithFallback, supabase } from './supabase';
+import { cfAttempts, cfDrafts, isCfPrimaryActive } from './cfDataApi';
 
 export const QUIZ_DRAFT_PREFIX = 'hnue-quiz-draft-';
 
@@ -105,6 +106,17 @@ export async function fetchCloudQuizDraft(
   quizId: string,
 ): Promise<QuizDraft | null> {
   try {
+    if (isCfPrimaryActive()) {
+      const cfRow = await cfDrafts.get(quizId);
+      if (!cfRow || !cfRow.draft_payload) return null;
+      const payload = cfRow.draft_payload as unknown as QuizDraft;
+      if (!payload.quizId || !Array.isArray(payload.questionOrders)) return null;
+      return {
+        ...payload,
+        savedAt: payload.savedAt || cfRow.updated_at || new Date().toISOString(),
+      };
+    }
+
     const { data, error } = await supabase
       .from('quiz_drafts')
       .select('draft_payload, updated_at')
@@ -149,6 +161,18 @@ export async function upsertCloudQuizDraft(
   }
   lastCloudSyncByQuiz.set(draft.quizId, { syncedAt: now, answeredCount });
   try {
+    if (isCfPrimaryActive()) {
+      await cfDrafts.upsert({
+        quiz_id: draft.quizId,
+        mode: draft.mode,
+        draft_payload: draft,
+        answered_count: answeredCount,
+        total_questions: draft.questionOrders.length,
+        updated_at: draft.savedAt || new Date().toISOString(),
+      });
+      return;
+    }
+
     const { error } = await supabase.from('quiz_drafts').upsert(
       {
         user_id: userId,
@@ -178,6 +202,11 @@ export async function deleteCloudQuizDraft(
   quizId: string,
 ): Promise<void> {
   try {
+    if (isCfPrimaryActive()) {
+      await cfDrafts.remove(quizId);
+      return;
+    }
+
     await supabase
       .from('quiz_drafts')
       .delete()
@@ -195,6 +224,19 @@ async function fetchLatestSubmittedAtByQuiz(
   const result = new Map<string, number>();
   if (!userId || quizIds.length === 0) return result;
   try {
+    if (isCfPrimaryActive()) {
+      const targetSet = new Set(quizIds);
+      const rows = await cfAttempts.list({ limit: 200, excludeMode: 'mistakes' });
+      for (const row of rows) {
+        if (!row.quiz_id || !row.completed_at || !targetSet.has(row.quiz_id)) continue;
+        const ts = new Date(row.completed_at).getTime();
+        if (!Number.isFinite(ts)) continue;
+        const prev = result.get(row.quiz_id) ?? -1;
+        if (ts > prev) result.set(row.quiz_id, ts);
+      }
+      return result;
+    }
+
     const { data, error } = await supabase
       .from('attempts')
       .select('quiz_id, completed_at')
@@ -271,38 +313,55 @@ export async function fetchUserQuizDraftSummaries(
 
   if (userId) {
     try {
-      const { data, error } = await supabase
-        .from('quiz_drafts')
-        .select(
-          'quiz_id, mode, answered_count, total_questions, updated_at, quiz:quizzes(id, title, course:courses(name, code))',
-        )
-        .eq('user_id', userId)
-        .order('updated_at', { ascending: false });
-
-      if (!error && Array.isArray(data)) {
-        for (const row of data as unknown as Array<{
-          quiz_id: string;
-          mode: QuizMode;
-          answered_count: number;
-          total_questions: number;
-          updated_at: string;
-          quiz?: {
-            id: string;
-            title: string;
-            course?: { name?: string; code?: string } | null;
-          } | null;
-        }>) {
+      if (isCfPrimaryActive()) {
+        const cfRows = await cfDrafts.list(50);
+        for (const row of cfRows) {
           byQuizId.set(row.quiz_id, {
             quizId: row.quiz_id,
             title: row.quiz?.title || 'Đề thi đang làm dở',
             courseName: row.quiz?.course?.name || '',
             courseCode: row.quiz?.course?.code || '',
-            mode: row.mode || 'study',
+            mode: (row.mode as QuizMode) || 'study',
             answeredCount: row.answered_count ?? 0,
             totalQuestions: row.total_questions ?? 0,
             updatedAt: row.updated_at,
             source: 'cloud',
           });
+        }
+      } else {
+        const { data, error } = await supabase
+          .from('quiz_drafts')
+          .select(
+            'quiz_id, mode, answered_count, total_questions, updated_at, quiz:quizzes(id, title, course:courses(name, code))',
+          )
+          .eq('user_id', userId)
+          .order('updated_at', { ascending: false });
+
+        if (!error && Array.isArray(data)) {
+          for (const row of data as unknown as Array<{
+            quiz_id: string;
+            mode: QuizMode;
+            answered_count: number;
+            total_questions: number;
+            updated_at: string;
+            quiz?: {
+              id: string;
+              title: string;
+              course?: { name?: string; code?: string } | null;
+            } | null;
+          }>) {
+            byQuizId.set(row.quiz_id, {
+              quizId: row.quiz_id,
+              title: row.quiz?.title || 'Đề thi đang làm dở',
+              courseName: row.quiz?.course?.name || '',
+              courseCode: row.quiz?.course?.code || '',
+              mode: row.mode || 'study',
+              answeredCount: row.answered_count ?? 0,
+              totalQuestions: row.total_questions ?? 0,
+              updatedAt: row.updated_at,
+              source: 'cloud',
+            });
+          }
         }
       }
     } catch {
@@ -358,10 +417,18 @@ export async function fetchUserQuizDraftSummaries(
 
   if (missingMetaIds.length > 0) {
     try {
-      const { data, error } = await supabase
-        .from('quizzes')
-        .select('id, title, course:courses(name, code)')
-        .in('id', missingMetaIds);
+      const metaRes = isCfPrimaryActive()
+        ? await queryPublicWithFallback((client) =>
+            client
+              .from('quizzes')
+              .select('id, title, course:courses(name, code)')
+              .in('id', missingMetaIds),
+          )
+        : await supabase
+            .from('quizzes')
+            .select('id, title, course:courses(name, code)')
+            .in('id', missingMetaIds);
+      const { data, error } = metaRes;
       if (!error && Array.isArray(data)) {
         metaLookupSucceeded = true;
         for (const q of data as Array<{

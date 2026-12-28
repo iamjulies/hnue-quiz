@@ -1,4 +1,5 @@
 import { PUBLIC_CACHE_URL, SUPABASE_URL, USE_D1_READ, supabase, supabasePublic } from './supabase';
+import { isCfPrimaryActive } from './cfDataApi';
 
 export interface ProfileAffiliationLike {
   student_class?: string | null;
@@ -332,14 +333,45 @@ export async function searchPublicProfiles(
   if (trimmed.length < 2) return [];
 
   const escaped = trimmed.replace(/[\\%_]/g, (ch) => `\\${ch}`);
-  const { data, error } = await supabase
-    .from('profiles')
-    .select('id, full_name, student_class, school, avatar_url')
-    .ilike('full_name', `%${escaped}%`)
-    .limit(limit);
+  let rowsData: Array<{
+    id: string;
+    full_name?: string | null;
+    student_class?: string | null;
+    school?: string | null;
+    avatar_url?: string | null;
+  }> | null = null;
 
-  if (error || !Array.isArray(data)) return [];
-  return data.map((row) => ({
+  if (
+    isCfPrimaryActive() &&
+    USE_D1_READ &&
+    PUBLIC_CACHE_URL &&
+    PUBLIC_CACHE_URL !== SUPABASE_URL
+  ) {
+    try {
+      const { data: d1Data, error: d1Err } = await supabasePublic
+        .from('profiles_public')
+        .select('id, full_name, student_class, school, avatar_url')
+        .ilike('full_name', `%${escaped}%`)
+        .limit(limit);
+      if (!d1Err && Array.isArray(d1Data)) {
+        rowsData = d1Data as unknown as typeof rowsData;
+      }
+    } catch {
+      // fallback to Supabase below
+    }
+  }
+
+  if (!rowsData) {
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('id, full_name, student_class, school, avatar_url')
+      .ilike('full_name', `%${escaped}%`)
+      .limit(limit);
+    if (error || !Array.isArray(data)) return [];
+    rowsData = data;
+  }
+
+  return rowsData.map((row) => ({
     id: String(row.id),
     full_name: sanitizeDisplayName(row.full_name, 'Thành viên'),
     student_class: row.student_class ? String(row.student_class) : null,

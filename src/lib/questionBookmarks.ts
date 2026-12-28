@@ -1,6 +1,7 @@
 import type { Question } from '../types/database';
 import { invalidateCache, setCached } from './cache';
 import { queryPublicWithFallback, supabase } from './supabase';
+import { cfBookmarks, isCfPrimaryActive } from './cfDataApi';
 
 export const GUEST_QUESTION_BOOKMARKS_KEY = 'hnue-guest-question-bookmarks';
 export const QUESTION_BOOKMARKS_CHANGED_EVENT = 'hnue:question-bookmarks-changed';
@@ -71,6 +72,17 @@ function isMissingTableError(error: { code?: string; message?: string } | null):
 async function syncGuestQuestionBookmarksToCloud(userId: string): Promise<void> {
   const entries = getGuestQuestionBookmarkEntries();
   if (entries.length === 0) return;
+  if (isCfPrimaryActive()) {
+    await Promise.allSettled(
+      entries.map((e) => cfBookmarks.addQuestion(e.questionId, e.quizId)),
+    );
+    try {
+      localStorage.removeItem(GUEST_QUESTION_BOOKMARKS_KEY);
+    } catch {
+      // ignore storage errors
+    }
+    return;
+  }
   const rows = entries.map((e) => ({
     user_id: userId,
     question_id: e.questionId,
@@ -95,6 +107,10 @@ export async function fetchBookmarkedQuestionIds(
     return getGuestQuestionBookmarkEntries().map((e) => e.questionId);
   }
   await syncGuestQuestionBookmarksToCloud(userId).catch(() => {});
+  if (isCfPrimaryActive()) {
+    const rows = await cfBookmarks.listQuestions();
+    return rows.map((r) => r.question_id);
+  }
   const { data, error } = await supabase
     .from('question_bookmarks')
     .select('question_id')
@@ -135,7 +151,13 @@ export async function toggleQuestionBookmark(params: {
   };
 
   if (userId) {
-    if (nextState) {
+    if (isCfPrimaryActive()) {
+      if (nextState) {
+        await cfBookmarks.addQuestion(questionId, quizId);
+      } else {
+        await cfBookmarks.removeQuestion(questionId);
+      }
+    } else if (nextState) {
       const { error } = await supabase.from('question_bookmarks').upsert(
         {
           user_id: userId,
@@ -174,6 +196,87 @@ export async function fetchBookmarkedQuestionItems(
 ): Promise<BookmarkedQuestionItem[]> {
   if (userId) {
     await syncGuestQuestionBookmarksToCloud(userId).catch(() => {});
+    if (isCfPrimaryActive()) {
+      const bmRows = await cfBookmarks.listQuestions();
+      if (bmRows.length === 0) return [];
+      const qIds = Array.from(new Set(bmRows.map((e) => e.question_id).filter(Boolean)));
+      const quizIds = Array.from(new Set(bmRows.map((e) => e.quiz_id).filter(Boolean)));
+      const qSelect =
+        'id, quiz_id, question_type, passage, content, options, correct_index, correct_indices, tf_answers, short_answers, match_items, explanation, difficulty, image_url, order_index';
+      const [pubQRes, pubQuizRes] = await Promise.all([
+        queryPublicWithFallback((client) =>
+          client.from('questions').select(qSelect).in('id', qIds),
+        ),
+        queryPublicWithFallback((client) =>
+          client
+            .from('quizzes')
+            .select('id, title, course:courses(id, code, name, category)')
+            .in('id', quizIds),
+        ),
+      ]);
+      const qMap = new Map<string, Question>();
+      for (const q of ((pubQRes.data as Question[] | null) ?? [])) {
+        qMap.set(q.id, q);
+      }
+      const quizMap = new Map<
+        string,
+        {
+          id: string;
+          title: string;
+          course?: { id?: string; code?: string; name?: string; category?: string } | null;
+        }
+      >();
+      for (const qz of ((pubQuizRes.data as unknown as Array<{
+        id: string;
+        title: string;
+        course?: { id?: string; code?: string; name?: string; category?: string } | null;
+      }>) ?? [])) {
+        quizMap.set(qz.id, qz);
+      }
+      const missingQIds = qIds.filter((id) => !qMap.has(id));
+      const missingQuizIds = quizIds.filter((id) => !quizMap.has(id));
+      if (missingQIds.length > 0 || missingQuizIds.length > 0) {
+        const [privQRes, privQuizRes] = await Promise.all([
+          missingQIds.length > 0
+            ? supabase.from('questions').select(qSelect).in('id', missingQIds)
+            : Promise.resolve({ data: null }),
+          missingQuizIds.length > 0
+            ? supabase
+                .from('quizzes')
+                .select('id, title, course:courses(id, code, name, category)')
+                .in('id', missingQuizIds)
+            : Promise.resolve({ data: null }),
+        ]);
+        for (const q of ((privQRes.data as Question[] | null) ?? [])) {
+          qMap.set(q.id, q);
+        }
+        for (const qz of ((privQuizRes.data as unknown as Array<{
+          id: string;
+          title: string;
+          course?: { id?: string; code?: string; name?: string; category?: string } | null;
+        }>) ?? [])) {
+          quizMap.set(qz.id, qz);
+        }
+      }
+      const results: BookmarkedQuestionItem[] = [];
+      for (const row of bmRows) {
+        const q = qMap.get(row.question_id);
+        if (!q) continue;
+        const qz = quizMap.get(row.quiz_id);
+        results.push({
+          question: q,
+          quizId: row.quiz_id,
+          quizTitle: qz?.title || 'Bộ đề trắc nghiệm',
+          courseId: qz?.course?.id,
+          courseCode: qz?.course?.code,
+          courseName: qz?.course?.name,
+          courseCategory: qz?.course?.category,
+          createdAt: row.created_at,
+        });
+      }
+      return results;
+    }
+
     const { data, error } = await supabase
       .from('question_bookmarks')
       .select(

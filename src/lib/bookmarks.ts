@@ -1,4 +1,5 @@
-import { supabase } from './supabase';
+import { queryPublicWithFallback, supabase } from './supabase';
+import { cfBookmarks, isCfPrimaryActive } from './cfDataApi';
 import { invalidateCache, setCached } from './cache';
 import { aggregateRatingsByQuiz } from './ratings';
 import type { Quiz } from '../types/database';
@@ -43,6 +44,22 @@ async function syncGuestBookmarksToCloud(userId: string): Promise<void> {
   const guestIds = getGuestBookmarkIds();
   if (guestIds.length === 0) return;
 
+  if (isCfPrimaryActive()) {
+    const publicRes = await queryPublicWithFallback((client) =>
+      client.from('quizzes').select('id').in('id', guestIds),
+    );
+    const validIds = Array.isArray(publicRes.data)
+      ? (publicRes.data as Array<{ id: string }>).map((q) => q.id)
+      : guestIds;
+    await Promise.allSettled(validIds.map((quizId) => cfBookmarks.addQuiz(quizId)));
+    try {
+      localStorage.removeItem(GUEST_BOOKMARKS_KEY);
+    } catch {
+      // ignore storage errors
+    }
+    return;
+  }
+
   const { data: existingQuizzes, error: qErr } = await supabase
     .from('quizzes')
     .select('id')
@@ -80,6 +97,10 @@ export async function fetchBookmarkIds(userId?: string | null): Promise<string[]
     return getGuestBookmarkIds();
   }
   await syncGuestBookmarksToCloud(userId).catch(() => {});
+  if (isCfPrimaryActive()) {
+    const rows = await cfBookmarks.listQuizzes();
+    return rows.map((row) => row.quiz_id);
+  }
   const { data, error } = await supabase
     .from('quiz_bookmarks')
     .select('quiz_id')
@@ -116,7 +137,13 @@ export async function toggleQuizBookmark(
   };
 
   if (userId) {
-    if (nextState) {
+    if (isCfPrimaryActive()) {
+      if (nextState) {
+        await cfBookmarks.addQuiz(quizId);
+      } else {
+        await cfBookmarks.removeQuiz(quizId);
+      }
+    } else if (nextState) {
       const { error } = await supabase.from('quiz_bookmarks').upsert(
         {
           user_id: userId,
@@ -165,29 +192,38 @@ export async function fetchBookmarkedQuizzes(userId?: string | null): Promise<Qu
 
   if (userId) {
     await syncGuestBookmarksToCloud(userId).catch(() => {});
-    const { data, error } = await supabase
-      .from('quiz_bookmarks')
-      .select(
-        'quiz_id, created_at, quiz:quizzes(*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class), questions(count), attempts(count))',
-      )
-      .eq('user_id', userId)
-      .order('created_at', { ascending: false });
-
-    if (error) {
-      if (isMissingBookmarksTableError(error)) {
-        useLocalFallback = true;
-      } else {
-        throw error;
+    if (isCfPrimaryActive()) {
+      const bmRows = await cfBookmarks.listQuizzes();
+      const ids = bmRows.map((r) => r.quiz_id).filter(Boolean);
+      if (ids.length === 0) return [];
+      const selectCols =
+        '*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class), questions(count), attempts(count)';
+      const publicRes = await queryPublicWithFallback((client) =>
+        client.from('quizzes').select(selectCols).in('id', ids),
+      );
+      const byId = new Map<
+        string,
+        Quiz & { questions?: Array<{ count: number }>; attempts?: Array<{ count: number }> }
+      >();
+      for (const q of ((publicRes.data as unknown as Array<
+        Quiz & { questions?: Array<{ count: number }>; attempts?: Array<{ count: number }> }
+      >) ?? [])) {
+        byId.set(q.id, q);
       }
-    } else {
-      rawQuizzes = (
-        (data as unknown as Array<{
-          quiz:
-            | (Quiz & { questions?: Array<{ count: number }>; attempts?: Array<{ count: number }> })
-            | null;
-        }>) ?? []
-      )
-        .map((row) => row.quiz)
+      const missingIds = ids.filter((id) => !byId.has(id));
+      if (missingIds.length > 0) {
+        const { data: privData } = await supabase
+          .from('quizzes')
+          .select(selectCols)
+          .in('id', missingIds);
+        for (const q of ((privData as unknown as Array<
+          Quiz & { questions?: Array<{ count: number }>; attempts?: Array<{ count: number }> }
+        >) ?? [])) {
+          byId.set(q.id, q);
+        }
+      }
+      rawQuizzes = ids
+        .map((id) => byId.get(id))
         .filter(
           (
             q,
@@ -196,6 +232,39 @@ export async function fetchBookmarkedQuizzes(userId?: string | null): Promise<Qu
             attempts?: Array<{ count: number }>;
           } => Boolean(q),
         );
+    } else {
+      const { data, error } = await supabase
+        .from('quiz_bookmarks')
+        .select(
+          'quiz_id, created_at, quiz:quizzes(*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class), questions(count), attempts(count))',
+        )
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false });
+
+      if (error) {
+        if (isMissingBookmarksTableError(error)) {
+          useLocalFallback = true;
+        } else {
+          throw error;
+        }
+      } else {
+        rawQuizzes = (
+          (data as unknown as Array<{
+            quiz:
+              | (Quiz & { questions?: Array<{ count: number }>; attempts?: Array<{ count: number }> })
+              | null;
+          }>) ?? []
+        )
+          .map((row) => row.quiz)
+          .filter(
+            (
+              q,
+            ): q is Quiz & {
+              questions?: Array<{ count: number }>;
+              attempts?: Array<{ count: number }>;
+            } => Boolean(q),
+          );
+      }
     }
   }
 
@@ -232,12 +301,13 @@ export async function fetchBookmarkedQuizzes(userId?: string | null): Promise<Qu
   const quizIds = rawQuizzes.map((q) => q.id);
   let ratingMap = new Map<string, { avg: number; count: number }>();
   if (quizIds.length > 0) {
-    const { data: rData } = await supabase
-      .from('quiz_ratings')
-      .select('quiz_id, rating')
-      .in('quiz_id', quizIds);
-    if (rData) {
-      ratingMap = aggregateRatingsByQuiz(rData as Array<{ quiz_id: string; rating: number }>);
+    const ratingRes = isCfPrimaryActive()
+      ? await queryPublicWithFallback((client) =>
+          client.from('quiz_ratings').select('quiz_id, rating').in('quiz_id', quizIds),
+        )
+      : await supabase.from('quiz_ratings').select('quiz_id, rating').in('quiz_id', quizIds);
+    if (ratingRes.data) {
+      ratingMap = aggregateRatingsByQuiz(ratingRes.data as Array<{ quiz_id: string; rating: number }>);
     }
   }
 

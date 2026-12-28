@@ -32,6 +32,7 @@ import {
   X,
 } from 'lucide-react';
 import { supabase, syncRecordToD1 } from '../lib/supabase';
+import { cfAttempts, cfProfile, isCfPrimaryActive } from '../lib/cfDataApi';
 import { saveCachedUserStreak } from '../lib/streakStorage';
 import { useAuth } from '../lib/auth';
 import { isAdminEmail } from '../lib/admin';
@@ -441,12 +442,17 @@ export const DashboardPage: React.FC = () => {
     async function fetchDashboardPayload(): Promise<DashboardCachePayload> {
       const [attRes, myQRes, nextWrongItems, followersRes, followingRes, savedQuizzes] =
         await Promise.all([
-          supabase
-            .from('attempts')
-            .select(DASHBOARD_ATTEMPT_SELECT_COLS)
-            .eq('user_id', userId)
-            .order('completed_at', { ascending: false })
-            .limit(DASHBOARD_ATTEMPTS_PAGE_SIZE),
+          isCfPrimaryActive()
+            ? cfAttempts
+                .list({ limit: DASHBOARD_ATTEMPTS_PAGE_SIZE, offset: 0 })
+                .then((data) => ({ data, error: null }))
+                .catch((error) => ({ data: null, error }))
+            : supabase
+                .from('attempts')
+                .select(DASHBOARD_ATTEMPT_SELECT_COLS)
+                .eq('user_id', userId)
+                .order('completed_at', { ascending: false })
+                .limit(DASHBOARD_ATTEMPTS_PAGE_SIZE),
           supabase
             .from('quizzes')
             .select(DASHBOARD_MY_QUIZ_SELECT_COLS)
@@ -565,21 +571,23 @@ export const DashboardPage: React.FC = () => {
     setLoadingMoreAttempts(true);
     try {
       const from = attempts.length;
-      const to = from + DASHBOARD_ATTEMPTS_PAGE_SIZE - 1;
-      const { data, error } = await supabase
-        .from('attempts')
-        .select(DASHBOARD_ATTEMPT_SELECT_COLS)
-        .eq('user_id', user.id)
-        .order('completed_at', { ascending: false })
-        .range(from, to);
-      if (!error && Array.isArray(data)) {
-        const extra = data as unknown as Attempt[];
-        setAttempts((prev) => {
-          const seen = new Set(prev.map((item) => item.id));
-          return [...prev, ...extra.filter((item) => !seen.has(item.id))];
-        });
-        setHasMoreAttempts(extra.length >= DASHBOARD_ATTEMPTS_PAGE_SIZE);
-      }
+      const extra: Attempt[] = isCfPrimaryActive()
+        ? await cfAttempts.list({ limit: DASHBOARD_ATTEMPTS_PAGE_SIZE, offset: from })
+        : await (async () => {
+            const to = from + DASHBOARD_ATTEMPTS_PAGE_SIZE - 1;
+            const { data, error } = await supabase
+              .from('attempts')
+              .select(DASHBOARD_ATTEMPT_SELECT_COLS)
+              .eq('user_id', user.id)
+              .order('completed_at', { ascending: false })
+              .range(from, to);
+            return !error && Array.isArray(data) ? (data as unknown as Attempt[]) : [];
+          })();
+      setAttempts((prev) => {
+        const seen = new Set(prev.map((item) => item.id));
+        return [...prev, ...extra.filter((item) => !seen.has(item.id))];
+      });
+      setHasMoreAttempts(extra.length >= DASHBOARD_ATTEMPTS_PAGE_SIZE);
     } finally {
       setLoadingMoreAttempts(false);
     }
@@ -1194,15 +1202,19 @@ export const DashboardPage: React.FC = () => {
           await supabase.storage.from('omr-scans').remove([attempt.omr_image_path]);
         }
 
-        const { error: delErr } = await supabase
-          .from('attempts')
-          .delete()
-          .eq('id', attempt.id)
-          .eq('user_id', user.id);
+        if (isCfPrimaryActive()) {
+          await cfAttempts.remove(attempt.id);
+        } else {
+          const { error: delErr } = await supabase
+            .from('attempts')
+            .delete()
+            .eq('id', attempt.id)
+            .eq('user_id', user.id);
 
-        if (delErr) {
-          setHistoryActionError(`Không thể xóa lượt làm bài: ${delErr.message}`);
-          return;
+          if (delErr) {
+            setHistoryActionError(`Không thể xóa lượt làm bài: ${delErr.message}`);
+            return;
+          }
         }
 
         setAttempts((prev) => prev.filter((item) => item.id !== attempt.id));
@@ -1246,11 +1258,15 @@ export const DashboardPage: React.FC = () => {
             .map((a) => a.omr_image_path)
             .filter((p): p is string => Boolean(p)),
         );
-        const { data: extraImgRows } = await supabase
-          .from('attempts')
-          .select('omr_image_path')
-          .eq('user_id', user.id)
-          .not('omr_image_path', 'is', null);
+        const extraImgRows = isCfPrimaryActive()
+          ? await cfAttempts.list({ hasOmrImage: true, limit: 500 })
+          : ((
+              await supabase
+                .from('attempts')
+                .select('omr_image_path')
+                .eq('user_id', user.id)
+                .not('omr_image_path', 'is', null)
+            ).data ?? []);
         if (Array.isArray(extraImgRows)) {
           extraImgRows.forEach((row) => {
             if (typeof row.omr_image_path === 'string' && row.omr_image_path) {
@@ -1264,14 +1280,18 @@ export const DashboardPage: React.FC = () => {
           await supabase.storage.from('omr-scans').remove(paths);
         }
 
-        const { error: delErr } = await supabase
-          .from('attempts')
-          .delete()
-          .eq('user_id', user.id);
+        if (isCfPrimaryActive()) {
+          await cfAttempts.removeAll();
+        } else {
+          const { error: delErr } = await supabase
+            .from('attempts')
+            .delete()
+            .eq('user_id', user.id);
 
-        if (delErr) {
-          setHistoryActionError(`Không thể xóa toàn bộ lịch sử: ${delErr.message}`);
-          return;
+          if (delErr) {
+            setHistoryActionError(`Không thể xóa toàn bộ lịch sử: ${delErr.message}`);
+            return;
+          }
         }
         await clearUserWrongBank(user.id).catch(() => {});
       } else {
@@ -1327,13 +1347,20 @@ export const DashboardPage: React.FC = () => {
     if (lastPersistedFreezeKeyRef.current === signature) return;
     lastPersistedFreezeKeyRef.current = signature;
 
-    void supabase
-      .from('profiles')
-      .update({ streak_freeze_dates: streakHeatmap.freezeDateKeys })
-      .eq('id', user.id)
-      .then(({ error }) => {
-        if (!error) void refreshProfile();
-      });
+    if (isCfPrimaryActive()) {
+      void cfProfile
+        .update({ streak_freeze_dates: streakHeatmap.freezeDateKeys })
+        .then(() => refreshProfile())
+        .catch(() => {});
+    } else {
+      void supabase
+        .from('profiles')
+        .update({ streak_freeze_dates: streakHeatmap.freezeDateKeys })
+        .eq('id', user.id)
+        .then(({ error }) => {
+          if (!error) void refreshProfile();
+        });
+    }
   }, [user, streakHeatmap.newlyFrozenDates.length, streakHeatmap.freezeDateKeys, refreshProfile]);
   const wrappedAvailability = useMemo(() => getWrappedAvailability(), []);
   const userBadges = useMemo(
@@ -1363,13 +1390,20 @@ export const DashboardPage: React.FC = () => {
         // ignore
       }
       if (user?.id) {
-        void supabase
-          .from('profiles')
-          .update({ weekly_goal: next })
-          .eq('id', user.id)
-          .then(({ error }) => {
-            if (!error) void refreshProfile();
-          });
+        if (isCfPrimaryActive()) {
+          void cfProfile
+            .update({ weekly_goal: next })
+            .then(() => refreshProfile())
+            .catch(() => {});
+        } else {
+          void supabase
+            .from('profiles')
+            .update({ weekly_goal: next })
+            .eq('id', user.id)
+            .then(({ error }) => {
+              if (!error) void refreshProfile();
+            });
+        }
       }
       return next;
     });
@@ -1385,13 +1419,19 @@ export const DashboardPage: React.FC = () => {
     const nextId = profile?.equipped_badge_id === badgeId ? null : badgeId;
     setEquippingBadgeId(badgeId);
     try {
-      const { error } = await supabase
-        .from('profiles')
-        .update({ equipped_badge_id: nextId })
-        .eq('id', user.id);
-      if (!error) {
+      if (isCfPrimaryActive()) {
+        await cfProfile.update({ equipped_badge_id: nextId });
         await refreshProfile();
         invalidateCache('leaderboard:');
+      } else {
+        const { error } = await supabase
+          .from('profiles')
+          .update({ equipped_badge_id: nextId })
+          .eq('id', user.id);
+        if (!error) {
+          await refreshProfile();
+          invalidateCache('leaderboard:');
+        }
       }
     } finally {
       setEquippingBadgeId(null);

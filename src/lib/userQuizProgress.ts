@@ -1,5 +1,6 @@
 import { supabase } from './supabase';
 import { getGuestAttempts } from './guestStorage';
+import { cfAttempts, isCfPrimaryActive } from './cfDataApi';
 
 export interface UserQuizProgress {
   bestScore: number;
@@ -56,6 +57,15 @@ export async function fetchUserQuizProgress(
 ): Promise<Record<string, UserQuizProgress>> {
   if (!userId) {
     return aggregateUserQuizProgress(getGuestAttempts());
+  }
+
+  if (isCfPrimaryActive()) {
+    try {
+      const cfRows = await cfAttempts.list({ limit: 400, modes: ['exam', 'study'] });
+      return aggregateUserQuizProgress(cfRows);
+    } catch {
+      return {};
+    }
   }
 
   const { data, error } = await supabase

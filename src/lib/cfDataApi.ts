@@ -31,6 +31,10 @@ export function isCfUserApiActive(): boolean {
   return CF_MIGRATION_PHASE !== 'off' && isCfUserApiConfigured();
 }
 
+export function isCfPrimaryActive(): boolean {
+  return CF_MIGRATION_PHASE === 'd1_primary' && isCfUserApiConfigured();
+}
+
 async function getSupabaseAccessToken(): Promise<string | null> {
   const { data } = await supabase.auth.getSession();
   return data.session?.access_token ?? null;
@@ -71,6 +75,15 @@ async function cfRequest<T>(
   return payload as T;
 }
 
+export const cfAdmin = {
+  async getActiveDrafts(): Promise<{
+    count: number;
+    drafts: Array<{ user_id: string; updated_at: string }>;
+  }> {
+    return await cfRequest('/api/cf/admin/active-drafts', { method: 'GET' });
+  },
+};
+
 export interface CfQuizDraftRecord {
   user_id: string;
   quiz_id: string;
@@ -79,6 +92,11 @@ export interface CfQuizDraftRecord {
   answered_count: number;
   total_questions: number;
   updated_at: string;
+  quiz?: {
+    id: string;
+    title: string;
+    course?: { name?: string; code?: string } | null;
+  } | null;
 }
 
 export const cfDrafts = {
@@ -164,6 +182,13 @@ export const cfWrongBank = {
     );
   },
 
+  async markMastered(questionId: string): Promise<void> {
+    await cfRequest('/api/cf/wrong-bank', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'master', question_id: questionId }),
+    });
+  },
+
   async removeByQuestion(questionId: string): Promise<void> {
     await cfRequest(`/api/cf/wrong-bank?question_id=${encodeURIComponent(questionId)}`, {
       method: 'DELETE',
@@ -172,6 +197,12 @@ export const cfWrongBank = {
 
   async removeByQuiz(quizId: string): Promise<void> {
     await cfRequest(`/api/cf/wrong-bank?quiz_id=${encodeURIComponent(quizId)}`, {
+      method: 'DELETE',
+    });
+  },
+
+  async clearAll(): Promise<void> {
+    await cfRequest('/api/cf/wrong-bank?all=1', {
       method: 'DELETE',
     });
   },
@@ -206,6 +237,12 @@ export const cfNotifications = {
     await cfRequest('/api/cf/notifications', {
       method: 'PATCH',
       body: JSON.stringify({ mark_all: true, is_read: true }),
+    });
+  },
+
+  async remove(notificationId: string): Promise<void> {
+    await cfRequest(`/api/cf/notifications?id=${encodeURIComponent(notificationId)}`, {
+      method: 'DELETE',
     });
   },
 };
@@ -295,6 +332,11 @@ export const cfProfile = {
   },
 };
 
+export type CfAttemptAnswerInput = Omit<AttemptAnswer, 'id' | 'attempt_id' | 'created_at'> & {
+  id?: string;
+  created_at?: string;
+};
+
 export interface CfSaveAttemptPayload {
   id?: string;
   quiz_id: string;
@@ -306,12 +348,16 @@ export interface CfSaveAttemptPayload {
   tab_switch_count?: number;
   omr_image_path?: string | null;
   completed_at?: string;
-  answers?: Array<
-    Omit<AttemptAnswer, 'id' | 'attempt_id' | 'created_at'> & {
-      id?: string;
-      created_at?: string;
-    }
-  >;
+  answers?: CfAttemptAnswerInput[];
+}
+
+export interface CfUpdateAttemptPayload {
+  score?: number;
+  correct_count?: number;
+  total_questions?: number;
+  completed_at?: string;
+  omr_image_path?: string | null;
+  answers?: CfAttemptAnswerInput[];
 }
 
 export const cfAttempts = {
@@ -320,12 +366,18 @@ export const cfAttempts = {
     limit?: number;
     offset?: number;
     includeAnswers?: boolean;
+    excludeMode?: string;
+    modes?: QuizMode[];
+    hasOmrImage?: boolean;
   }): Promise<Array<Attempt & { answers?: AttemptAnswer[] }>> {
     const qs = new URLSearchParams();
     if (params?.quizId) qs.set('quiz_id', params.quizId);
     if (params?.limit) qs.set('limit', String(params.limit));
     if (params?.offset) qs.set('offset', String(params.offset));
     if (params?.includeAnswers) qs.set('include_answers', '1');
+    if (params?.excludeMode) qs.set('exclude_mode', params.excludeMode);
+    if (params?.modes && params.modes.length > 0) qs.set('modes', params.modes.join(','));
+    if (params?.hasOmrImage) qs.set('has_omr_image', '1');
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
     const data = await cfRequest<{ attempts: Array<Attempt & { answers?: AttemptAnswer[] }> }>(
       `/api/cf/attempts${suffix}`,
@@ -355,8 +407,29 @@ export const cfAttempts = {
     );
   },
 
+  async update(attemptId: string, payload: CfUpdateAttemptPayload): Promise<{ ok: boolean; id: string }> {
+    return await cfRequest<{ ok: boolean; id: string }>('/api/cf/attempts', {
+      method: 'PATCH',
+      body: JSON.stringify({ id: attemptId, ...payload }),
+    });
+  },
+
+  async clearOmrImagePaths(attemptIds: string[]): Promise<void> {
+    if (attemptIds.length === 0) return;
+    await cfRequest('/api/cf/attempts', {
+      method: 'PATCH',
+      body: JSON.stringify({ clear_omr_ids: attemptIds }),
+    });
+  },
+
   async remove(attemptId: string): Promise<void> {
     await cfRequest(`/api/cf/attempts?id=${encodeURIComponent(attemptId)}`, {
+      method: 'DELETE',
+    });
+  },
+
+  async removeAll(): Promise<void> {
+    await cfRequest('/api/cf/attempts?all=1', {
       method: 'DELETE',
     });
   },

@@ -56,6 +56,7 @@ import { useAuth } from '../lib/auth';
 import { invalidateCache } from '../lib/cache';
 import { validateDisplayName } from '../lib/profile';
 import { supabase, syncRecordToD1 } from '../lib/supabase';
+import { cfProfile, isCfPrimaryActive } from '../lib/cfDataApi';
 import {
   SOCIAL_PLATFORMS,
   normalizeSocialLinksMap,
@@ -362,24 +363,31 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
       setApiKey(cleanedKey);
       if (user) {
         await savePersonalGeminiKeyToCloud(user.id, cleanedKey);
-        const { error } = await supabase
-          .from('profiles')
-          .upsert(
-            {
-              id: user.id,
-              full_name: fullName.trim() || user.email?.split('@')[0] || 'Thành viên',
-              school: school.trim(),
-              faculty: faculty.trim(),
-              student_class: studentClass.trim(),
-              bio: bio.trim(),
-              avatar_url: avatarUrl.trim(),
-              show_active_status: showActiveStatus,
-              social_links: normalizedSocialLinks,
-            },
-            { onConflict: 'id' },
-          );
-        if (error) throw error;
-        syncRecordToD1('profiles_public', user.id);
+        const profilePayload = {
+          full_name: fullName.trim() || user.email?.split('@')[0] || 'Thành viên',
+          school: school.trim(),
+          faculty: faculty.trim(),
+          student_class: studentClass.trim(),
+          bio: bio.trim(),
+          avatar_url: avatarUrl.trim(),
+          show_active_status: showActiveStatus,
+          social_links: normalizedSocialLinks,
+        };
+        if (isCfPrimaryActive()) {
+          await cfProfile.update(profilePayload);
+        } else {
+          const { error } = await supabase
+            .from('profiles')
+            .upsert(
+              {
+                id: user.id,
+                ...profilePayload,
+              },
+              { onConflict: 'id' },
+            );
+          if (error) throw error;
+          syncRecordToD1('profiles_public', user.id);
+        }
         invalidateCache('leaderboard:');
         invalidateCache('quizzes:');
         invalidateCache('notes:');
@@ -975,10 +983,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
                   onClick={async () => {
                     const next = !showActiveStatus;
                     setShowActiveStatus(next);
-                    await supabase
-                      .from('profiles')
-                      .update({ show_active_status: next })
-                      .eq('id', user.id);
+                    if (isCfPrimaryActive()) {
+                      await cfProfile.update({ show_active_status: next }).catch(() => {});
+                    } else {
+                      await supabase
+                        .from('profiles')
+                        .update({ show_active_status: next })
+                        .eq('id', user.id);
+                    }
                     await refreshProfile();
                   }}
                   className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors ${

@@ -19,6 +19,8 @@ import {
   X,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { cfNotifications, isCfPrimaryActive } from '../lib/cfDataApi';
+import { fetchPublicProfilesWithFallback } from '../lib/profile';
 import { useRealtimeIdleSuspend } from '../lib/realtimeIdle';
 import { useQuizSession } from '../lib/quizSession';
 import {
@@ -366,39 +368,64 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
   }, [isExamFocus]);
 
   const lastFetchAtRef = useRef(0);
+  const hasLoadedOnceRef = useRef(false);
 
-  const fetchNotifications = useCallback(async () => {
-    lastFetchAtRef.current = Date.now();
-    setLoading(true);
-    try {
-      const [listRes, countRes] = await Promise.all([
-        supabase
-          .from('notifications')
-          .select(
-            'id, user_id, actor_id, type, quiz_id, metadata, is_read, created_at, actor:profiles!notifications_actor_id_fkey(id, full_name, avatar_url, last_seen_at, show_active_status)',
-          )
-          .eq('user_id', userId)
-          .order('created_at', { ascending: false })
-          .limit(20),
-        supabase
-          .from('notifications')
-          .select('id', { count: 'exact', head: true })
-          .eq('user_id', userId)
-          .eq('is_read', false),
-      ]);
+  const fetchNotifications = useCallback(
+    async (options?: { checkToastOnPoll?: boolean }) => {
+      lastFetchAtRef.current = Date.now();
+      setLoading(true);
+      try {
+        if (isCfPrimaryActive()) {
+          const { items: cfItems, unreadCount: cfUnread } = await cfNotifications.list({
+            limit: 20,
+          });
+          if (options?.checkToastOnPoll && hasLoadedOnceRef.current) {
+            const newlyArrived = cfItems.find(
+              (x) => !x.is_read && x.type !== 'friend_ping' && !knownNotificationIdsRef.current.has(x.id),
+            );
+            if (newlyArrived && !isExamFocusRef.current) {
+              setToastItem(newlyArrived);
+              playNotificationChime();
+            }
+          }
+          knownNotificationIdsRef.current = new Set(cfItems.map((x) => x.id));
+          hasLoadedOnceRef.current = true;
+          setItems(cfItems);
+          setUnreadCount(cfUnread);
+          return;
+        }
 
-      if (!listRes.error && listRes.data) {
-        const fetched = listRes.data as unknown as NotificationItem[];
-        knownNotificationIdsRef.current = new Set(fetched.map((x) => x.id));
-        setItems(fetched);
+        const [listRes, countRes] = await Promise.all([
+          supabase
+            .from('notifications')
+            .select(
+              'id, user_id, actor_id, type, quiz_id, metadata, is_read, created_at, actor:profiles!notifications_actor_id_fkey(id, full_name, avatar_url, last_seen_at, show_active_status)',
+            )
+            .eq('user_id', userId)
+            .order('created_at', { ascending: false })
+            .limit(20),
+          supabase
+            .from('notifications')
+            .select('id', { count: 'exact', head: true })
+            .eq('user_id', userId)
+            .eq('is_read', false),
+        ]);
+
+        if (!listRes.error && listRes.data) {
+          const fetched = listRes.data as unknown as NotificationItem[];
+          knownNotificationIdsRef.current = new Set(fetched.map((x) => x.id));
+          hasLoadedOnceRef.current = true;
+          setItems(fetched);
+        }
+        if (!countRes.error && typeof countRes.count === 'number') {
+          setUnreadCount(countRes.count);
+        }
+      } finally {
+        setLoading(false);
       }
-      if (!countRes.error && typeof countRes.count === 'number') {
-        setUnreadCount(countRes.count);
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, [userId]);
+    },
+    [userId],
+  );
 
   useEffect(() => {
     void fetchNotifications();
@@ -486,15 +513,31 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
           };
 
           if (inserted.actor_id) {
-            const { data: actorProfile } = await supabase
-              .from('profiles')
-              .select('id, full_name, avatar_url, last_seen_at, show_active_status')
-              .eq('id', inserted.actor_id)
-              .maybeSingle();
+            if (isCfPrimaryActive()) {
+              const pMap = await fetchPublicProfilesWithFallback([inserted.actor_id]);
+              if (!active) return;
+              const p = pMap.get(inserted.actor_id);
+              if (p) {
+                enriched = {
+                  ...enriched,
+                  actor: {
+                    id: p.id,
+                    full_name: p.full_name,
+                    avatar_url: p.avatar_url,
+                  },
+                };
+              }
+            } else {
+              const { data: actorProfile } = await supabase
+                .from('profiles')
+                .select('id, full_name, avatar_url, last_seen_at, show_active_status')
+                .eq('id', inserted.actor_id)
+                .maybeSingle();
 
-            if (!active) return;
-            if (actorProfile) {
-              enriched = { ...enriched, actor: actorProfile };
+              if (!active) return;
+              if (actorProfile) {
+                enriched = { ...enriched, actor: actorProfile };
+              }
             }
           }
 
@@ -542,8 +585,17 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
       )
       .subscribe();
 
+    const pollTimer = isCfPrimaryActive()
+      ? window.setInterval(() => {
+          if (document.visibilityState === 'visible') {
+            void fetchNotifications({ checkToastOnPoll: true });
+          }
+        }, 60_000)
+      : null;
+
     return () => {
       active = false;
+      if (pollTimer !== null) window.clearInterval(pollTimer);
       void supabase.removeChannel(channel);
     };
   }, [fetchNotifications, isRealtimeSuspended, userId]);
@@ -595,6 +647,10 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
     if (unreadCount === 0 && items.every((i) => i.is_read)) return;
     setItems((prev) => prev.map((item) => ({ ...item, is_read: true })));
     setUnreadCount(0);
+    if (isCfPrimaryActive()) {
+      await cfNotifications.markAllRead().catch(() => {});
+      return;
+    }
     await supabase
       .from('notifications')
       .update({ is_read: true })
@@ -619,7 +675,11 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
       setUnreadCount((prev) => Math.max(0, prev - 1));
     }
     setOpen(false);
-    void supabase.from('notifications').delete().eq('id', item.id).eq('user_id', userId);
+    if (isCfPrimaryActive()) {
+      void cfNotifications.remove(item.id).catch(() => {});
+    } else {
+      void supabase.from('notifications').delete().eq('id', item.id).eq('user_id', userId);
+    }
 
   if (item.type === 'admin_edited') {
       if (item.metadata?.target_type === 'study_note' && item.metadata?.target_id) {
@@ -696,6 +756,10 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
     setItems((prev) => prev.filter((x) => x.id !== item.id));
     if (!item.is_read) {
       setUnreadCount((prev) => Math.max(0, prev - 1));
+    }
+    if (isCfPrimaryActive()) {
+      await cfNotifications.remove(item.id).catch(() => {});
+      return;
     }
     await supabase.from('notifications').delete().eq('id', item.id).eq('user_id', userId);
   };

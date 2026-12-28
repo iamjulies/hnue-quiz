@@ -46,6 +46,7 @@ import {
   showBrowserNotification,
 } from '../lib/notifyAlert';
 import { supabase } from '../lib/supabase';
+import { cfNotifications, cfProfile, isCfPrimaryActive } from '../lib/cfDataApi';
 import { searchPublicProfiles, type PublicProfileSearchItem } from '../lib/profile';
 import type {
   Course,
@@ -1136,12 +1137,23 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
         .eq('recipient_id', user.id)
         .eq('sender_id', selectedFriendId)
         .eq('is_read', false),
-      supabase
-        .from('notifications')
-        .delete()
-        .eq('user_id', user.id)
-        .eq('actor_id', selectedFriendId)
-        .eq('type', 'friend_ping'),
+      isCfPrimaryActive()
+        ? cfNotifications
+            .list({ limit: 40 })
+            .then(({ items }) =>
+              Promise.all(
+                items
+                  .filter((n) => n.type === 'friend_ping' && n.actor_id === selectedFriendId)
+                  .map((n) => cfNotifications.remove(n.id)),
+              ),
+            )
+            .catch(() => {})
+        : supabase
+            .from('notifications')
+            .delete()
+            .eq('user_id', user.id)
+            .eq('actor_id', selectedFriendId)
+            .eq('type', 'friend_ping'),
     ]).then(() => {
       window.dispatchEvent(new CustomEvent(NOTIFICATIONS_SYNCED_EVENT));
     });
@@ -1499,7 +1511,11 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
     setSavingNote(true);
     setShowNotePicker(false);
     try {
-      await supabase.from('profiles').update({ study_note_code: code }).eq('id', user.id);
+      if (isCfPrimaryActive()) {
+        await cfProfile.update({ study_note_code: code });
+      } else {
+        await supabase.from('profiles').update({ study_note_code: code }).eq('id', user.id);
+      }
       await refreshProfile();
     } finally {
       setSavingNote(false);

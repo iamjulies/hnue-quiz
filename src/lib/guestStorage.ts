@@ -1,4 +1,5 @@
-import { supabase } from './supabase';
+import { queryPublicWithFallback, supabase } from './supabase';
+import { cfAttempts, cfWrongBank, isCfPrimaryActive } from './cfDataApi';
 import type { Attempt, Question, QuizMode } from '../types/database';
 import {
   resolveWrongBankTransition,
@@ -385,9 +386,42 @@ export async function syncGuestAttemptsToSupabase(userId: string): Promise<numbe
 
     let syncedCount = 0;
     const ordered = [...records].reverse();
+    const useCfPrimary = isCfPrimaryActive();
 
     for (const rec of ordered) {
       try {
+        if (useCfPrimary) {
+          await cfAttempts.saveWithAnswers({
+            quiz_id: rec.quiz_id,
+            mode: rec.mode,
+            score: rec.score,
+            correct_count: rec.correct_count,
+            total_questions: rec.total_questions,
+            duration_seconds: rec.duration_seconds,
+            tab_switch_count: rec.tab_switch_count,
+            completed_at: rec.completed_at,
+            answers: Array.isArray(rec.answers)
+              ? rec.answers.map((ans) => ({
+                  question_id: ans.question_id,
+                  selected_index: ans.selected_index,
+                  selected_indices: null,
+                  tf_selected: ans.tf_selected ?? null,
+                  short_answer_text: ans.short_answer_text ?? null,
+                  match_answers: null,
+                  earned_ratio:
+                    typeof ans.earned_ratio === 'number'
+                      ? ans.earned_ratio
+                      : ans.is_correct
+                        ? 1
+                        : 0,
+                  is_correct: ans.is_correct,
+                }))
+              : [],
+          });
+          syncedCount += 1;
+          continue;
+        }
+
         const { data: attemptRow, error: aErr } = await supabase
           .from('attempts')
           .insert({
@@ -436,32 +470,49 @@ export async function syncGuestAttemptsToSupabase(userId: string): Promise<numbe
     if (guestWrongRows.length > 0) {
       try {
         const qIds = guestWrongRows.map((item) => item.question_id);
-        const { data: validQuestions } = await supabase
-          .from('questions')
-          .select('id, quiz_id')
-          .in('id', qIds);
+        const validQRes = useCfPrimary
+          ? await queryPublicWithFallback((client) =>
+              client.from('questions').select('id, quiz_id').in('id', qIds),
+            )
+          : await supabase.from('questions').select('id, quiz_id').in('id', qIds);
+        const validQuestions = validQRes.data as Array<{ id: string; quiz_id: string }> | null;
         const validByQid = new Map(
           (validQuestions || []).map((q) => [q.id, q.quiz_id]),
         );
 
-        const wrongUpserts = guestWrongRows
-          .filter((item) => validByQid.has(item.question_id))
-          .map((item) => ({
-            user_id: userId,
-            question_id: item.question_id,
-            quiz_id: validByQid.get(item.question_id)!,
-            wrong_count: Math.max(1, item.wrong_count || 1),
-            is_mastered: Boolean(item.is_mastered),
-            last_wrong_at: item.last_wrong_at || new Date().toISOString(),
-            last_practiced_at: item.updated_at || item.last_wrong_at || new Date().toISOString(),
-            updated_at: new Date().toISOString(),
-          }));
+        if (useCfPrimary) {
+          const cfEntries = guestWrongRows
+            .filter((item) => validByQid.has(item.question_id))
+            .map((item) => ({
+              questionId: item.question_id,
+              quizId: validByQid.get(item.question_id)!,
+              isCorrect: Boolean(item.is_mastered),
+              isAnswered: true,
+            }));
+          if (cfEntries.length > 0) {
+            await cfWrongBank.syncBatch(cfEntries, 'study');
+            syncedCount = Math.max(syncedCount, 1);
+          }
+        } else {
+          const wrongUpserts = guestWrongRows
+            .filter((item) => validByQid.has(item.question_id))
+            .map((item) => ({
+              user_id: userId,
+              question_id: item.question_id,
+              quiz_id: validByQid.get(item.question_id)!,
+              wrong_count: Math.max(1, item.wrong_count || 1),
+              is_mastered: Boolean(item.is_mastered),
+              last_wrong_at: item.last_wrong_at || new Date().toISOString(),
+              last_practiced_at: item.updated_at || item.last_wrong_at || new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+            }));
 
-        if (wrongUpserts.length > 0) {
-          await supabase
-            .from('wrong_bank')
-            .upsert(wrongUpserts, { onConflict: 'user_id,question_id' });
-          syncedCount = Math.max(syncedCount, 1);
+          if (wrongUpserts.length > 0) {
+            await supabase
+              .from('wrong_bank')
+              .upsert(wrongUpserts, { onConflict: 'user_id,question_id' });
+            syncedCount = Math.max(syncedCount, 1);
+          }
         }
       } catch {
         // Ignore stale questions that may have been removed

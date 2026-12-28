@@ -26,6 +26,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { queryPublicWithFallback, supabase } from '../lib/supabase';
+import { cfAttempts, isCfPrimaryActive } from '../lib/cfDataApi';
 import { isAdminEmail } from '../lib/admin';
 import { useAuth } from '../lib/auth';
 import { getCached, invalidateCache, loadSWR, setCached } from '../lib/cache';
@@ -123,6 +124,25 @@ async function uploadAndPruneOmrScanImage(params: {
     if (uploadErr) {
       console.warn('[OMR] Không thể tải ảnh phiếu lên Storage:', uploadErr.message);
       return null;
+    }
+
+    if (isCfPrimaryActive()) {
+      await cfAttempts.update(attemptId, { omr_image_path: storagePath });
+      const rowsWithImages = await cfAttempts.list({ hasOmrImage: true, limit: 50 });
+      if (rowsWithImages.length > MAX_STORED_OMR_IMAGES_PER_USER) {
+        const staleRows = rowsWithImages.slice(MAX_STORED_OMR_IMAGES_PER_USER);
+        const stalePaths = staleRows
+          .map((r) => r.omr_image_path)
+          .filter((p): p is string => typeof p === 'string' && p.length > 0 && p !== storagePath);
+        const staleIds = staleRows.map((r) => r.id).filter((id) => id !== attemptId);
+        if (stalePaths.length > 0) {
+          await supabase.storage.from(OMR_SCAN_BUCKET).remove(stalePaths);
+        }
+        if (staleIds.length > 0) {
+          await cfAttempts.clearOmrImagePaths(staleIds);
+        }
+      }
+      return storagePath;
     }
 
     const { error: pathUpdateErr } = await supabase
@@ -1578,17 +1598,12 @@ export const OmrScanPage: React.FC = () => {
         if (!savedAttemptIdRef.current && !forceNew) {
           let isDuplicate = readLocalOmrFingerprints(user.id).includes(currentFingerprint);
           if (!isDuplicate) {
-            const { data: recentAttempts } = await supabase
-              .from('attempts')
-              .select('id, attempt_answers(question_id, selected_index, tf_selected, short_answer_text)')
-              .eq('user_id', user.id)
-              .eq('quiz_id', selectedQuiz.id)
-              .order('completed_at', { ascending: false })
-              .limit(3);
-
-            if (Array.isArray(recentAttempts)) {
+            if (isCfPrimaryActive()) {
+              const recentAttempts = await cfAttempts
+                .list({ quizId: selectedQuiz.id, limit: 3, includeAnswers: true })
+                .catch(() => []);
               for (const row of recentAttempts) {
-                const rowAnswers = Array.isArray(row.attempt_answers) ? row.attempt_answers : [];
+                const rowAnswers = Array.isArray(row.answers) ? row.answers : [];
                 if (
                   buildFingerprintFromAnswerPairs(selectedQuiz.id, gradedQuestions, rowAnswers) ===
                   currentFingerprint
@@ -1596,6 +1611,28 @@ export const OmrScanPage: React.FC = () => {
                   isDuplicate = true;
                   rememberLocalOmrFingerprint(user.id, currentFingerprint);
                   break;
+                }
+              }
+            } else {
+              const { data: recentAttempts } = await supabase
+                .from('attempts')
+                .select('id, attempt_answers(question_id, selected_index, tf_selected, short_answer_text)')
+                .eq('user_id', user.id)
+                .eq('quiz_id', selectedQuiz.id)
+                .order('completed_at', { ascending: false })
+                .limit(3);
+
+              if (Array.isArray(recentAttempts)) {
+                for (const row of recentAttempts) {
+                  const rowAnswers = Array.isArray(row.attempt_answers) ? row.attempt_answers : [];
+                  if (
+                    buildFingerprintFromAnswerPairs(selectedQuiz.id, gradedQuestions, rowAnswers) ===
+                    currentFingerprint
+                  ) {
+                    isDuplicate = true;
+                    rememberLocalOmrFingerprint(user.id, currentFingerprint);
+                    break;
+                  }
                 }
               }
             }
@@ -1615,57 +1652,7 @@ export const OmrScanPage: React.FC = () => {
         const nowIso = new Date().toISOString();
         let attemptId = savedAttemptIdRef.current;
 
-        if (attemptId) {
-          const { error: updateErr } = await supabase
-            .from('attempts')
-            .update({
-              score: gradingSummary.scoreOutOf10,
-              correct_count: gradingSummary.correct,
-              total_questions: gradedQuestions.length,
-              completed_at: nowIso,
-            })
-            .eq('id', attemptId)
-            .eq('user_id', user.id);
-
-          if (updateErr) {
-            setSaveError(`Không thể cập nhật điểm bài làm: ${updateErr.message}`);
-            return;
-          }
-
-          const { error: delErr } = await supabase
-            .from('attempt_answers')
-            .delete()
-            .eq('attempt_id', attemptId);
-
-          if (delErr) {
-            setSaveError(`Không thể cập nhật chi tiết câu trả lời: ${delErr.message}`);
-            return;
-          }
-        } else {
-          const { data: attemptRow, error: aErr } = await supabase
-            .from('attempts')
-            .insert({
-              quiz_id: selectedQuiz.id,
-              user_id: user.id,
-              mode: 'study',
-              score: gradingSummary.scoreOutOf10,
-              correct_count: gradingSummary.correct,
-              total_questions: gradedQuestions.length,
-              duration_seconds: estimatedSeconds,
-              tab_switch_count: 0,
-            })
-            .select('*')
-            .single();
-
-          if (aErr || !attemptRow) {
-            setSaveError(aErr?.message || 'Không thể lưu lượt làm bài lúc này.');
-            return;
-          }
-          attemptId = attemptRow.id;
-          savedAttemptIdRef.current = attemptId;
-        }
-
-        const answerRows = gradedQuestions.map((q, idx) => {
+        const answerPayloads = gradedQuestions.map((q, idx) => {
           const qNum = idx + 1;
           if (isTrueFalseQuestion(q)) {
             const tfSelected = normalizeTrueFalseSelection(
@@ -1678,7 +1665,6 @@ export const OmrScanPage: React.FC = () => {
               { isEducationPsych: isEducationPsychQuiz },
             );
             return {
-              attempt_id: attemptId!,
               question_id: q.id,
               selected_index: null,
               selected_indices: null,
@@ -1697,7 +1683,6 @@ export const OmrScanPage: React.FC = () => {
               { isEducationPsych: isEducationPsychQuiz },
             );
             return {
-              attempt_id: attemptId!,
               question_id: q.id,
               selected_index: null,
               selected_indices: null,
@@ -1712,7 +1697,6 @@ export const OmrScanPage: React.FC = () => {
             const pickedIndices = multiAnswersByQuestionNumber[qNum] ?? [];
             const evalRes = evaluateQuestionResult(q, { selectedIndices: pickedIndices });
             return {
-              attempt_id: attemptId!,
               question_id: q.id,
               selected_index: null,
               selected_indices: pickedIndices,
@@ -1727,7 +1711,6 @@ export const OmrScanPage: React.FC = () => {
             const matchMap = resolveDropdownAnswersMap(q, qNum);
             const evalRes = evaluateQuestionResult(q, { matchAnswers: matchMap });
             return {
-              attempt_id: attemptId!,
               question_id: q.id,
               selected_index: null,
               selected_indices: null,
@@ -1741,7 +1724,6 @@ export const OmrScanPage: React.FC = () => {
           const selected = answersByQuestionNumber[qNum] ?? null;
           const evalRes = evaluateQuestionResult(q, { selectedIndex: selected });
           return {
-            attempt_id: attemptId!,
             question_id: q.id,
             selected_index: selected,
             selected_indices: null,
@@ -1752,19 +1734,100 @@ export const OmrScanPage: React.FC = () => {
             is_correct: evalRes.isFullyCorrect,
           };
         });
-        const { error: ansErr } = await supabase.from('attempt_answers').insert(answerRows);
-        if (ansErr) {
-          setSaveError(
-            `Không thể ghi chi tiết câu trả lời vào Ngân hàng câu sai: ${ansErr.message}`,
-          );
-          return;
+
+        if (isCfPrimaryActive()) {
+          if (attemptId) {
+            await cfAttempts.update(attemptId, {
+              score: gradingSummary.scoreOutOf10,
+              correct_count: gradingSummary.correct,
+              total_questions: gradedQuestions.length,
+              completed_at: nowIso,
+              answers: answerPayloads,
+            });
+          } else {
+            const saved = await cfAttempts.saveWithAnswers({
+              quiz_id: selectedQuiz.id,
+              mode: 'study',
+              score: gradingSummary.scoreOutOf10,
+              correct_count: gradingSummary.correct,
+              total_questions: gradedQuestions.length,
+              duration_seconds: estimatedSeconds,
+              tab_switch_count: 0,
+              completed_at: nowIso,
+              answers: answerPayloads,
+            });
+            attemptId = saved.id;
+            savedAttemptIdRef.current = attemptId;
+          }
+        } else {
+          if (attemptId) {
+            const { error: updateErr } = await supabase
+              .from('attempts')
+              .update({
+                score: gradingSummary.scoreOutOf10,
+                correct_count: gradingSummary.correct,
+                total_questions: gradedQuestions.length,
+                completed_at: nowIso,
+              })
+              .eq('id', attemptId)
+              .eq('user_id', user.id);
+
+            if (updateErr) {
+              setSaveError(`Không thể cập nhật điểm bài làm: ${updateErr.message}`);
+              return;
+            }
+
+            const { error: delErr } = await supabase
+              .from('attempt_answers')
+              .delete()
+              .eq('attempt_id', attemptId);
+
+            if (delErr) {
+              setSaveError(`Không thể cập nhật chi tiết câu trả lời: ${delErr.message}`);
+              return;
+            }
+          } else {
+            const { data: attemptRow, error: aErr } = await supabase
+              .from('attempts')
+              .insert({
+                quiz_id: selectedQuiz.id,
+                user_id: user.id,
+                mode: 'study',
+                score: gradingSummary.scoreOutOf10,
+                correct_count: gradingSummary.correct,
+                total_questions: gradedQuestions.length,
+                duration_seconds: estimatedSeconds,
+                tab_switch_count: 0,
+              })
+              .select('*')
+              .single();
+
+            if (aErr || !attemptRow) {
+              setSaveError(aErr?.message || 'Không thể lưu lượt làm bài lúc này.');
+              return;
+            }
+            attemptId = attemptRow.id;
+            savedAttemptIdRef.current = attemptId;
+          }
+
+          const answerRows = answerPayloads.map((row) => ({
+            attempt_id: attemptId!,
+            ...row,
+          }));
+          const { error: ansErr } = await supabase.from('attempt_answers').insert(answerRows);
+          if (ansErr) {
+            setSaveError(
+              `Không thể ghi chi tiết câu trả lời vào Ngân hàng câu sai: ${ansErr.message}`,
+            );
+            return;
+          }
         }
 
         try {
           await syncUserWrongBankBatch({
             userId: user.id,
             mode: 'omr',
-            entries: answerRows.map((row) => ({
+            entries: answerPayloads.map((row) => ({
               questionId: row.question_id,
               quizId: selectedQuiz.id,
               isCorrect: row.is_correct,
@@ -1783,12 +1846,19 @@ export const OmrScanPage: React.FC = () => {
             attemptId,
           );
           if (mergeCandidate) {
-            const { data: existingTarget } = await supabase
-              .from('attempts')
-              .select('id')
-              .eq('id', mergeCandidate.id)
-              .eq('user_id', user.id)
-              .maybeSingle();
+            const existingTarget = isCfPrimaryActive()
+              ? await cfAttempts
+                  .getWithAnswers(mergeCandidate.id)
+                  .then((r) => ({ id: r.attempt.id }))
+                  .catch(() => null)
+              : (
+                  await supabase
+                    .from('attempts')
+                    .select('id')
+                    .eq('id', mergeCandidate.id)
+                    .eq('user_id', user.id)
+                    .maybeSingle()
+                ).data;
 
             if (existingTarget?.id) {
               setMergeTargetAttemptId(existingTarget.id);
@@ -1987,33 +2057,7 @@ export const OmrScanPage: React.FC = () => {
       savingAttemptRef.current = true;
       setSavingAttempt(true);
       try {
-        const { error: uErr } = await supabase
-          .from('attempts')
-          .update({
-            score: gradingSummary.scoreOutOf10,
-            correct_count: gradingSummary.correct,
-            total_questions: gradedQuestions.length,
-            completed_at: nowIso,
-          })
-          .eq('id', targetId)
-          .eq('user_id', user.id);
-
-        if (uErr) {
-          setSaveError(`Không thể ghi đè lên lượt chấm trước đó: ${uErr.message}`);
-          return;
-        }
-
-        const { error: delAnsErr } = await supabase
-          .from('attempt_answers')
-          .delete()
-          .eq('attempt_id', targetId);
-
-        if (delAnsErr) {
-          setSaveError(`Không thể cập nhật chi tiết câu trả lời: ${delAnsErr.message}`);
-          return;
-        }
-
-        const answerRows = gradedQuestions.map((q, idx) => {
+        const mergeAnswerPayloads = gradedQuestions.map((q, idx) => {
           const qNum = idx + 1;
           if (isTrueFalseQuestion(q)) {
             const tfSelected = normalizeTrueFalseSelection(
@@ -2026,11 +2070,12 @@ export const OmrScanPage: React.FC = () => {
               { isEducationPsych: isEducationPsychQuiz },
             );
             return {
-              attempt_id: targetId,
               question_id: q.id,
               selected_index: null,
+              selected_indices: null,
               tf_selected: tfSelected,
               short_answer_text: null,
+              match_answers: null,
               earned_ratio: evalRes.earnedRatio,
               is_correct: evalRes.isFullyCorrect,
             };
@@ -2043,11 +2088,40 @@ export const OmrScanPage: React.FC = () => {
               { isEducationPsych: isEducationPsychQuiz },
             );
             return {
-              attempt_id: targetId,
               question_id: q.id,
               selected_index: null,
+              selected_indices: null,
               tf_selected: null,
               short_answer_text: rawText || null,
+              match_answers: null,
+              earned_ratio: evalRes.earnedRatio,
+              is_correct: evalRes.isFullyCorrect,
+            };
+          }
+          if (isMultiSelectQuestion(q)) {
+            const pickedIndices = multiAnswersByQuestionNumber[qNum] ?? [];
+            const evalRes = evaluateQuestionResult(q, { selectedIndices: pickedIndices });
+            return {
+              question_id: q.id,
+              selected_index: null,
+              selected_indices: pickedIndices,
+              tf_selected: null,
+              short_answer_text: null,
+              match_answers: null,
+              earned_ratio: evalRes.earnedRatio,
+              is_correct: evalRes.isFullyCorrect,
+            };
+          }
+          if (isDropdownMatchQuestion(q)) {
+            const matchMap = resolveDropdownAnswersMap(q, qNum);
+            const evalRes = evaluateQuestionResult(q, { matchAnswers: matchMap });
+            return {
+              question_id: q.id,
+              selected_index: null,
+              selected_indices: null,
+              tf_selected: null,
+              short_answer_text: null,
+              match_answers: matchMap,
               earned_ratio: evalRes.earnedRatio,
               is_correct: evalRes.isFullyCorrect,
             };
@@ -2055,26 +2129,68 @@ export const OmrScanPage: React.FC = () => {
           const selected = answersByQuestionNumber[qNum] ?? null;
           const evalRes = evaluateQuestionResult(q, { selectedIndex: selected });
           return {
-            attempt_id: targetId,
             question_id: q.id,
             selected_index: selected,
+            selected_indices: null,
             tf_selected: null,
             short_answer_text: null,
+            match_answers: null,
             earned_ratio: evalRes.earnedRatio,
             is_correct: evalRes.isFullyCorrect,
           };
         });
-        const { error: insAnsErr } = await supabase.from('attempt_answers').insert(answerRows);
-        if (insAnsErr) {
-          setSaveError(`Không thể ghi chi tiết câu trả lời mới: ${insAnsErr.message}`);
-          return;
+
+        if (isCfPrimaryActive()) {
+          await cfAttempts.update(targetId, {
+            score: gradingSummary.scoreOutOf10,
+            correct_count: gradingSummary.correct,
+            total_questions: gradedQuestions.length,
+            completed_at: nowIso,
+            answers: mergeAnswerPayloads,
+          });
+        } else {
+          const { error: uErr } = await supabase
+            .from('attempts')
+            .update({
+              score: gradingSummary.scoreOutOf10,
+              correct_count: gradingSummary.correct,
+              total_questions: gradedQuestions.length,
+              completed_at: nowIso,
+            })
+            .eq('id', targetId)
+            .eq('user_id', user.id);
+
+          if (uErr) {
+            setSaveError(`Không thể ghi đè lên lượt chấm trước đó: ${uErr.message}`);
+            return;
+          }
+
+          const { error: delAnsErr } = await supabase
+            .from('attempt_answers')
+            .delete()
+            .eq('attempt_id', targetId);
+
+          if (delAnsErr) {
+            setSaveError(`Không thể cập nhật chi tiết câu trả lời: ${delAnsErr.message}`);
+            return;
+          }
+
+          const answerRows = mergeAnswerPayloads.map((row) => ({
+            attempt_id: targetId,
+            ...row,
+          }));
+          const { error: insAnsErr } = await supabase.from('attempt_answers').insert(answerRows);
+          if (insAnsErr) {
+            setSaveError(`Không thể ghi chi tiết câu trả lời mới: ${insAnsErr.message}`);
+            return;
+          }
         }
 
         try {
           await syncUserWrongBankBatch({
             userId: user.id,
             mode: 'omr',
-            entries: answerRows.map((row) => ({
+            entries: mergeAnswerPayloads.map((row) => ({
               questionId: row.question_id,
               quizId: selectedQuiz.id,
               isCorrect: row.is_correct,
@@ -2087,18 +2203,22 @@ export const OmrScanPage: React.FC = () => {
 
         if (duplicateNewId && duplicateNewId !== targetId) {
           const dupImgPath = uploadedImagePathRef.current;
-          await supabase.from('attempt_answers').delete().eq('attempt_id', duplicateNewId);
-          const { error: delDupErr } = await supabase
-            .from('attempts')
-            .delete()
-            .eq('id', duplicateNewId)
-            .eq('user_id', user.id);
+          if (isCfPrimaryActive()) {
+            await cfAttempts.remove(duplicateNewId);
+          } else {
+            await supabase.from('attempt_answers').delete().eq('attempt_id', duplicateNewId);
+            const { error: delDupErr } = await supabase
+              .from('attempts')
+              .delete()
+              .eq('id', duplicateNewId)
+              .eq('user_id', user.id);
 
-          if (delDupErr) {
-            setSaveError(
-              `Đã ghi đè lượt trước đó nhưng chưa xóa được bản sao mới: ${delDupErr.message}`,
-            );
-            return;
+            if (delDupErr) {
+              setSaveError(
+                `Đã ghi đè lượt trước đó nhưng chưa xóa được bản sao mới: ${delDupErr.message}`,
+              );
+              return;
+            }
           }
           if (dupImgPath) {
             await supabase.storage.from(OMR_SCAN_BUCKET).remove([dupImgPath]);

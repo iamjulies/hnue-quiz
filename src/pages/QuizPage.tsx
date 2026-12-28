@@ -25,6 +25,7 @@ import {
   X,
 } from 'lucide-react';
 import { fetchFromR2Cdn, queryPublicWithFallback, supabase, syncRecordToD1 } from '../lib/supabase';
+import { cfAttempts, isCfPrimaryActive } from '../lib/cfDataApi';
 import { useAuth } from '../lib/auth';
 import { isAdminEmail } from '../lib/admin';
 import { formatVnd } from '../lib/donations';
@@ -547,14 +548,19 @@ export const QuizPage: React.FC = () => {
         fetchQuizLeaderboardRaw(currentQuizId, usePublicCache),
         usePublicCache ? queryPublicWithFallback(runRatings) : runRatings(supabase),
         user
-          ? supabase
-              .from('attempts')
-              .select('quiz_id, score, mode, completed_at')
-              .eq('quiz_id', currentQuizId)
-              .eq('user_id', user.id)
-              .in('mode', ['exam', 'study'])
-              .order('completed_at', { ascending: false })
-              .limit(50)
+          ? isCfPrimaryActive()
+            ? cfAttempts
+                .list({ quizId: currentQuizId, limit: 50, modes: ['exam', 'study'] })
+                .then((data) => ({ data }))
+                .catch(() => ({ data: null }))
+            : supabase
+                .from('attempts')
+                .select('quiz_id, score, mode, completed_at')
+                .eq('quiz_id', currentQuizId)
+                .eq('user_id', user.id)
+                .in('mode', ['exam', 'study'])
+                .order('completed_at', { ascending: false })
+                .limit(50)
           : Promise.resolve({ data: null }),
       ]);
 
@@ -1610,60 +1616,90 @@ export const QuizPage: React.FC = () => {
           isAnswered: evalRes.isAnsweredAny,
         }));
 
-        const { data: attemptRow, error: aErr } = await supabase
-          .from('attempts')
-          .insert({
-            quiz_id: quiz.id,
-            user_id: user.id,
-            mode,
-            score: scoreOutOf10,
-            correct_count: correctCount,
-            total_questions: sessionQuestions.length,
-            duration_seconds: elapsedSeconds,
-            tab_switch_count: finalTabSwitches,
-          })
-          .select('id')
-          .single();
+        const answerPayloads = evaluatedList.map(({ q, evalRes }) => {
+          const isTf = isTrueFalseQuestion(q);
+          const isShort = isShortAnswerQuestion(q);
+          const isMulti = isMultiSelectQuestion(q);
+          const isDropdown = isDropdownMatchQuestion(q);
+          return {
+            question_id: q.id,
+            selected_index: isTf || isShort || isMulti || isDropdown ? null : (answers[q.id] ?? null),
+            selected_indices: isMulti ? (multiSelectAnswers[q.id] ?? []) : null,
+            tf_selected: isTf
+              ? normalizeTrueFalseSelection(tfAnswers[q.id], q.options.length)
+              : null,
+            short_answer_text: isShort ? (shortAnswers[q.id]?.trim() || null) : null,
+            match_answers: isDropdown ? (dropdownMatchAnswers[q.id] ?? {}) : null,
+            earned_ratio: evalRes.earnedRatio,
+            is_correct: evalRes.isFullyCorrect,
+          };
+        });
 
         let answersSaveFailed = false;
-        if (aErr || !attemptRow) {
-          answersSaveFailed = true;
-        } else {
-          setHasUserAttempted(true);
-          if (mode === 'exam' || mode === 'study') {
-            setUserQuizProgress((prev) => ({
-              bestScore: prev ? Math.max(prev.bestScore, scoreOutOf10) : scoreOutOf10,
-              latestScore: scoreOutOf10,
-              userAttempts: (prev?.userAttempts ?? 0) + 1,
-              latestAt: new Date().toISOString(),
-            }));
-          }
-          const answerRows = evaluatedList.map(({ q, evalRes }) => {
-            const isTf = isTrueFalseQuestion(q);
-            const isShort = isShortAnswerQuestion(q);
-            const isMulti = isMultiSelectQuestion(q);
-            const isDropdown = isDropdownMatchQuestion(q);
-            return {
-              attempt_id: attemptRow.id,
-              question_id: q.id,
-              selected_index: isTf || isShort || isMulti || isDropdown ? null : (answers[q.id] ?? null),
-              selected_indices: isMulti ? (multiSelectAnswers[q.id] ?? []) : null,
-              tf_selected: isTf
-                ? normalizeTrueFalseSelection(tfAnswers[q.id], q.options.length)
-                : null,
-              short_answer_text: isShort ? (shortAnswers[q.id]?.trim() || null) : null,
-              match_answers: isDropdown ? (dropdownMatchAnswers[q.id] ?? {}) : null,
-              earned_ratio: evalRes.earnedRatio,
-              is_correct: evalRes.isFullyCorrect,
-            };
-          });
-          let { error: ansErr } = await supabase.from('attempt_answers').insert(answerRows);
-          if (ansErr) {
-            const retryRes = await supabase.from('attempt_answers').insert(answerRows);
-            ansErr = retryRes.error;
-          }
-          if (ansErr) {
+        if (isCfPrimaryActive()) {
+          try {
+            await cfAttempts.saveWithAnswers({
+              quiz_id: quiz.id,
+              mode,
+              score: scoreOutOf10,
+              correct_count: correctCount,
+              total_questions: sessionQuestions.length,
+              duration_seconds: elapsedSeconds,
+              tab_switch_count: finalTabSwitches,
+              answers: answerPayloads,
+            });
+            setHasUserAttempted(true);
+            if (mode === 'exam' || mode === 'study') {
+              setUserQuizProgress((prev) => ({
+                bestScore: prev ? Math.max(prev.bestScore, scoreOutOf10) : scoreOutOf10,
+                latestScore: scoreOutOf10,
+                userAttempts: (prev?.userAttempts ?? 0) + 1,
+                latestAt: new Date().toISOString(),
+              }));
+            }
+          } catch {
             answersSaveFailed = true;
+          }
+        } else {
+          const { data: attemptRow, error: aErr } = await supabase
+            .from('attempts')
+            .insert({
+              quiz_id: quiz.id,
+              user_id: user.id,
+              mode,
+              score: scoreOutOf10,
+              correct_count: correctCount,
+              total_questions: sessionQuestions.length,
+              duration_seconds: elapsedSeconds,
+              tab_switch_count: finalTabSwitches,
+            })
+            .select('id')
+            .single();
+
+          if (aErr || !attemptRow) {
+            answersSaveFailed = true;
+          } else {
+            setHasUserAttempted(true);
+            if (mode === 'exam' || mode === 'study') {
+              setUserQuizProgress((prev) => ({
+                bestScore: prev ? Math.max(prev.bestScore, scoreOutOf10) : scoreOutOf10,
+                latestScore: scoreOutOf10,
+                userAttempts: (prev?.userAttempts ?? 0) + 1,
+                latestAt: new Date().toISOString(),
+              }));
+            }
+            const answerRows = answerPayloads.map((row) => ({
+              attempt_id: attemptRow.id,
+              ...row,
+            }));
+            let { error: ansErr } = await supabase.from('attempt_answers').insert(answerRows);
+            if (ansErr) {
+              const retryRes = await supabase.from('attempt_answers').insert(answerRows);
+              ansErr = retryRes.error;
+            }
+            if (ansErr) {
+              answersSaveFailed = true;
+            }
           }
         }
 
