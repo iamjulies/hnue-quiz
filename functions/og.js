@@ -286,6 +286,64 @@ function buildNoteHtml(params, logoDataUrl, brand) {
   `;
 }
 
+function buildCollectionHtml(params, logoDataUrl, brand) {
+  const isThpt = brand === 'thpt';
+  const brandName = isThpt ? 'THPT Quiz' : 'HNUE Quiz';
+  const title = escapeHtml(truncateText(params.get('title') || 'Tuyển tập bộ đề', 100));
+  const course = escapeHtml(
+    truncateText(params.get('course') || (isThpt ? 'Tổng hợp THPT' : 'Tổng hợp HNUE'), 48),
+  );
+  const count = Math.max(0, Math.trunc(Number(params.get('count')) || 0));
+  const priceVnd = Math.max(0, Math.trunc(Number(params.get('price')) || 0));
+  const isOfficial = params.get('official') === '1';
+  const priceText = priceVnd > 0 ? `${priceVnd.toLocaleString('vi-VN')}đ` : 'Miễn phí';
+  const author = escapeHtml(truncateText(params.get('author') || '', 40));
+
+  const badgeLabel = isOfficial
+    ? priceVnd > 0
+      ? 'TUYỂN TẬP CHÍNH THỨC • VIP'
+      : 'TUYỂN TẬP CHÍNH THỨC'
+    : priceVnd > 0
+      ? 'TUYỂN TẬP VIP'
+      : 'TUYỂN TẬP BỘ ĐỀ';
+
+  const bg = isThpt
+    ? 'linear-gradient(135deg,#1b0b4f 0%,#3b1785 52%,#4c1d95 100%)'
+    : 'linear-gradient(135deg,#0f172a 0%,#1e1b4b 50%,#4c1d95 100%)';
+
+  return `
+    <div style="display:flex;flex-direction:column;justify-content:space-between;width:1200px;height:630px;padding:56px 64px;background-color:${isThpt ? '#1b0b4f' : '#0f172a'};background-image:${bg};color:#ffffff;font-family:'Be Vietnam Pro',sans-serif;">
+      <div style="display:flex;align-items:center;justify-content:space-between;width:100%;">
+        <div style="display:flex;align-items:center;gap:14px;">
+          ${renderBrandLogoHtml(logoDataUrl, isThpt)}
+          <div style="display:flex;flex-direction:column;">
+            <span style="font-size:24px;font-weight:700;color:#ffffff;">${brandName}</span>
+            <span style="font-size:14px;font-weight:500;color:${isThpt ? '#ddd6fe' : '#c7d2fe'};">${badgeLabel}</span>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;">
+          <span style="display:flex;align-items:center;padding:8px 20px;border-radius:999px;background-color:${isThpt ? 'rgba(196,181,253,0.18)' : 'rgba(99,102,241,0.22)'};border:1px solid ${isThpt ? 'rgba(221,214,254,0.42)' : 'rgba(165,180,252,0.45)'};color:${isThpt ? '#f3e8ff' : '#e0e7ff'};font-size:18px;font-weight:700;">${course}</span>
+        </div>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:22px;">
+        <div style="display:flex;font-size:50px;font-weight:700;line-height:1.22;color:#ffffff;">
+          ${title}
+        </div>
+        <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+          <span style="display:flex;align-items:center;padding:10px 20px;border-radius:14px;background-color:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.2);font-size:20px;font-weight:700;color:#f8fafc;">📚 ${count > 0 ? `${count} đề thi` : 'Series luyện tập'}</span>
+          <span style="display:flex;align-items:center;gap:6px;padding:10px 22px;border-radius:14px;background-color:${priceVnd > 0 ? (isThpt ? 'rgba(252,211,141,0.22)' : 'rgba(245,158,11,0.22)') : 'rgba(16,185,129,0.22)'};border:1px solid ${priceVnd > 0 ? (isThpt ? 'rgba(252,211,141,0.55)' : 'rgba(251,191,36,0.5)') : 'rgba(110,231,183,0.48)'};font-size:20px;font-weight:700;color:${priceVnd > 0 ? (isThpt ? '#fcd38d' : '#fde68a') : '#a7f3d0'};">${priceVnd > 0 ? `${isThpt ? renderChampagneStarSvg(14) : ''}💎 ${priceText}` : '✓ Miễn phí'}</span>
+        </div>
+      </div>
+
+      <div style="display:flex;align-items:center;justify-content:space-between;width:100%;padding-top:24px;border-top:1px solid ${isThpt ? 'rgba(196,181,253,0.28)' : 'rgba(255,255,255,0.2)'};">
+        <span style="font-size:20px;font-weight:500;color:${isThpt ? '#ddd6fe' : '#cbd5e1'};">${author ? `Biên soạn: ${author}` : `Tuyển tập trên ${brandName}`}</span>
+        <span style="display:flex;align-items:center;padding:12px 24px;border-radius:14px;background-color:${isThpt ? '#fcd38d' : '#6366f1'};color:${isThpt ? '#1b0b4f' : '#ffffff'};font-size:20px;font-weight:700;">Mở tuyển tập →</span>
+      </div>
+    </div>
+  `;
+}
+
 function buildProfileHtml(params, avatarDataUrl, logoDataUrl, brand) {
   const isThpt = brand === 'thpt';
   const brandName = isThpt ? 'THPT Quiz' : 'HNUE Quiz';
@@ -384,11 +442,13 @@ export async function onRequest(context) {
     const html =
       type === 'home'
         ? buildHomeHtml(params, logoDataUrl, brand)
-        : type === 'note'
-          ? buildNoteHtml(params, logoDataUrl, brand)
-          : type === 'profile'
-            ? buildProfileHtml(params, avatarDataUrl, logoDataUrl, brand)
-            : buildQuizHtml(params, logoDataUrl, brand);
+        : type === 'collection'
+          ? buildCollectionHtml(params, logoDataUrl, brand)
+          : type === 'note'
+            ? buildNoteHtml(params, logoDataUrl, brand)
+            : type === 'profile'
+              ? buildProfileHtml(params, avatarDataUrl, logoDataUrl, brand)
+              : buildQuizHtml(params, logoDataUrl, brand);
 
     const rendered = new ImageResponse(html, {
       width: 1200,

@@ -69,11 +69,13 @@ export async function computeOgCanonicalAndHash(searchParams) {
   const type =
     rawType === 'note'
       ? 'note'
-      : rawType === 'profile'
-        ? 'profile'
-        : rawType === 'home'
-          ? 'home'
-          : 'quiz';
+      : rawType === 'collection'
+        ? 'collection'
+        : rawType === 'profile'
+          ? 'profile'
+          : rawType === 'home'
+            ? 'home'
+            : 'quiz';
   const brand =
     String(searchParams.get('brand') || 'hnue').trim().toLowerCase() === 'thpt'
       ? 'thpt'
@@ -88,6 +90,13 @@ export async function computeOgCanonicalAndHash(searchParams) {
   if (type === 'home') {
     canonicalParams.set('title', normalizeOgCleanText(searchParams.get('title'), 120));
     canonicalParams.set('summary', normalizeOgCleanText(searchParams.get('summary'), 180));
+  } else if (type === 'collection') {
+    canonicalParams.set('title', normalizeOgCleanText(searchParams.get('title'), 120));
+    canonicalParams.set('course', normalizeOgCleanText(searchParams.get('course'), 80));
+    canonicalParams.set('count', String(Math.max(0, Math.trunc(Number(searchParams.get('count')) || 0))));
+    canonicalParams.set('price', String(Math.max(0, Math.trunc(Number(searchParams.get('price')) || 0))));
+    canonicalParams.set('author', normalizeOgCleanText(searchParams.get('author'), 60));
+    canonicalParams.set('official', searchParams.get('official') === '1' ? '1' : '0');
   } else if (type === 'note') {
     canonicalParams.set('title', normalizeOgCleanText(searchParams.get('title'), 120));
     canonicalParams.set('course', normalizeOgCleanText(searchParams.get('course'), 80));

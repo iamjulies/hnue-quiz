@@ -4,6 +4,7 @@ import {
   ArrowDown,
   ArrowUp,
   Award,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -15,13 +16,15 @@ import {
   Pencil,
   Plus,
   Search,
+  Share2,
   Sparkles,
   Tag,
   Trash2,
   X,
 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
-import { matchesStudyTrackCourse, useStudyTrack } from '../lib/studyTrack';
+import { getBrandConfig, matchesStudyTrackCourse, useStudyTrack } from '../lib/studyTrack';
+import { setPageMeta } from '../lib/pageMeta';
 import { supabase } from '../lib/supabase';
 import { normalizeVietnamese } from '../lib/vietnamese';
 import { formatVnd } from '../lib/donations';
@@ -61,6 +64,7 @@ import type {
 interface QuizCollectionsSectionProps {
   courses?: Course[];
   selectedCourseId?: string | null;
+  initialCollectionId?: string | null;
   bestScoreByQuiz?: Record<string, number>;
   quizzesById?: Record<string, QuizCardItem>;
   progressByQuiz?: Record<string, UserQuizProgress>;
@@ -86,6 +90,7 @@ interface QuizCollectionsSectionProps {
 export function QuizCollectionsSection({
   courses = [],
   selectedCourseId = null,
+  initialCollectionId = null,
   bestScoreByQuiz = {},
   quizzesById,
   progressByQuiz,
@@ -130,7 +135,9 @@ export function QuizCollectionsSection({
   const [hydratedQuizMeta, setHydratedQuizMeta] = useState<Record<string, Partial<QuizCardItem>>>({});
   const attemptedHydrateIdsRef = useRef<Set<string>>(new Set());
   const [purchaseTarget, setPurchaseTarget] = useState<QuizCollection | null>(null);
+  const [copiedCollectionId, setCopiedCollectionId] = useState<string | null>(null);
   const handledUrlColRef = useRef<string | null>(null);
+  const didSetCollectionMetaRef = useRef(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterCourseId, setFilterCourseId] = useState<string>('all');
   const [officialFilter, setOfficialFilter] = useState<'all' | 'official' | 'community'>('all');
@@ -281,7 +288,8 @@ export function QuizCollectionsSection({
   }, [activeCollection, quizzesById, hydratedQuizMeta]);
 
   // Merge public + user's private collections without duplicates
-  const { studyTrack } = useStudyTrack();
+  const { studyTrack, isThpt } = useStudyTrack();
+  const brand = getBrandConfig(studyTrack);
   const mergedCollections = useMemo(() => {
     const courseById = new Map(courses.map((c) => [c.id, c]));
     const map = new Map<string, QuizCollection>();
@@ -323,7 +331,7 @@ export function QuizCollectionsSection({
     };
   }, [user?.id]);
 
-  const urlCollectionId = searchParams.get('collection');
+  const urlCollectionId = initialCollectionId || searchParams.get('collection');
   useEffect(() => {
     if (!urlCollectionId) {
       handledUrlColRef.current = null;
@@ -337,8 +345,47 @@ export function QuizCollectionsSection({
     }
   }, [urlCollectionId, mergedCollections]);
 
+  useEffect(() => {
+    if (activeCollection) {
+      didSetCollectionMetaRef.current = true;
+      const count = activeCollection.items?.length ?? 0;
+      const priceVnd = Math.max(0, Number(activeCollection.price_vnd ?? 0));
+      const priceText = priceVnd > 0 ? formatVnd(priceVnd) : 'Miễn phí';
+      const courseText = activeCollection.course?.name
+        ? `${activeCollection.course.code} — ${activeCollection.course.name}`
+        : isThpt
+          ? 'Tổng hợp THPT'
+          : 'Tổng hợp HNUE';
+      const authorText =
+        activeCollection.author?.full_name ||
+        (isThpt ? 'Thành viên THPT Quiz' : 'Thành viên HNUE');
+      setPageMeta(
+        `${activeCollection.title} — Tuyển tập ${brand.name}`,
+        activeCollection.description?.trim() ||
+          `Tuyển tập ${count} đề thi (${priceText}) • ${courseText} • Biên soạn bởi ${authorText} trên ${brand.name}.`,
+        { pathname: `/collection/${activeCollection.id}` },
+      );
+      return;
+    }
+    if (didSetCollectionMetaRef.current) {
+      didSetCollectionMetaRef.current = false;
+      setPageMeta(
+        isThpt
+          ? 'Kho Học Liệu & Đề Thi THPTQG 2025+ | THPT Quiz'
+          : 'Kho Học Phần & Đề Thi | HNUE Quiz',
+        isThpt
+          ? 'Khám phá 11 môn THPT GDPT 2018 (Lớp 10, 11, 12 & tổng ôn THPTQG), bộ đề 3 phần chuẩn Bộ GD&ĐT và tuyển tập luyện thi.'
+          : 'Khám phá học phần chuẩn ĐHSP Hà Nội, đề thi thử KTHP, tóm tắt lý thuyết và tuyển tập đề cương.',
+      );
+    }
+  }, [activeCollection, brand.name, isThpt]);
+
   const closeActiveCollection = () => {
     setActiveCollection(null);
+    if (initialCollectionId) {
+      navigate('/courses?tab=collections', { replace: true });
+      return;
+    }
     if (searchParams.has('collection')) {
       setSearchParams(
         (prev) => {
@@ -349,6 +396,16 @@ export function QuizCollectionsSection({
         { replace: true },
       );
     }
+  };
+
+  const handleCopyCollectionLink = (col: QuizCollection, e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    const url = `${window.location.origin}${import.meta.env.BASE_URL}collection/${col.id}`;
+    navigator.clipboard.writeText(url);
+    setCopiedCollectionId(col.id);
+    window.setTimeout(() => {
+      setCopiedCollectionId((prev) => (prev === col.id ? null : prev));
+    }, 2000);
   };
 
   const handleRequestUnlock = (col: QuizCollection) => {
@@ -798,13 +855,40 @@ export function QuizCollectionsSection({
                     </div>
                   )}
 
-                  <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
                     <span className="truncate">
-                      {col.author?.full_name || 'Thành viên HNUE'}
+                      {col.author?.full_name ||
+                        (isThpt ? 'Thành viên THPT Quiz' : 'Thành viên HNUE')}
                     </span>
-                    <span className="inline-flex items-center gap-0.5 font-semibold text-indigo-600 dark:text-indigo-300">
-                      Mở series <ChevronRight className="h-3.5 w-3.5" />
-                    </span>
+                    <div className="flex shrink-0 items-center gap-2">
+                      {col.visibility === 'public' && (
+                        <button
+                          type="button"
+                          onClick={(e) => handleCopyCollectionLink(col, e)}
+                          title="Sao chép link chia sẻ tuyển tập"
+                          className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-semibold transition ${
+                            copiedCollectionId === col.id
+                              ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                              : 'border-slate-200 bg-white/80 text-slate-600 hover:border-indigo-300 hover:text-indigo-600 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300 dark:hover:border-indigo-600 dark:hover:text-indigo-300'
+                          }`}
+                        >
+                          {copiedCollectionId === col.id ? (
+                            <>
+                              <Check className="h-3 w-3" />
+                              Đã copy link
+                            </>
+                          ) : (
+                            <>
+                              <Share2 className="h-3 w-3" />
+                              Chia sẻ
+                            </>
+                          )}
+                        </button>
+                      )}
+                      <span className="inline-flex items-center gap-0.5 font-semibold text-indigo-600 dark:text-indigo-300">
+                        Mở series <ChevronRight className="h-3.5 w-3.5" />
+                      </span>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1066,6 +1150,29 @@ export function QuizCollectionsSection({
 
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 bg-slate-50/70 px-5 py-3 dark:border-slate-800 dark:bg-slate-900/90">
               <div className="flex items-center gap-2">
+                {activeCollection.visibility === 'public' && (
+                  <button
+                    type="button"
+                    onClick={() => handleCopyCollectionLink(activeCollection)}
+                    className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                      copiedCollectionId === activeCollection.id
+                        ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                        : 'border-slate-200 bg-white text-slate-700 hover:border-indigo-300 hover:bg-indigo-50/60 hover:text-indigo-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-indigo-600 dark:hover:text-indigo-300'
+                    }`}
+                  >
+                    {copiedCollectionId === activeCollection.id ? (
+                      <>
+                        <Check className="h-3.5 w-3.5" />
+                        Đã copy link
+                      </>
+                    ) : (
+                      <>
+                        <Share2 className="h-3.5 w-3.5" />
+                        Chia sẻ link
+                      </>
+                    )}
+                  </button>
+                )}
                 {user &&
                   allowManage &&
                   (activeCollection.author_id === user.id || isAdmin) && (

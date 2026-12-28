@@ -1560,19 +1560,26 @@ export function isOmrEnglishQuiz(quiz: Pick<Quiz, 'title' | 'course'> | null | u
   });
 }
 
-export function getOmrSheetStrings(isEnglish: boolean): OmrSheetStrings {
+export function getOmrSheetStrings(
+  isEnglish: boolean,
+  options?: { isThpt?: boolean },
+): OmrSheetStrings {
+  const isThpt = Boolean(options?.isThpt);
+  const brandName = isThpt ? 'THPT Quiz' : 'HNUE Quiz';
+  const brandUpper = isThpt ? 'THPT QUIZ' : 'HNUE QUIZ';
+
   if (isEnglish) {
     return {
       sheetTitle: 'MULTIPLE CHOICE ANSWER SHEET',
-      universityName: 'HNUE QUIZ • COMMUNITY PRACTICE',
-      courseLabel: 'Course',
+      universityName: `${brandUpper} • COMMUNITY PRACTICE`,
+      courseLabel: isThpt ? 'Subject' : 'Course',
       examCodeLabel: 'Exam Code',
       questionsLabel: 'Questions',
       questionsUnit: 'items',
       durationLabel: 'Time',
       durationUnit: 'mins',
       fullNameLabel: 'Full Name',
-      classFacultyLabel: 'Class / Faculty',
+      classFacultyLabel: isThpt ? 'Class / School' : 'Class / Faculty',
       scoreLabel: 'Score',
       instructionsLabel: 'Instructions',
       instructionsBody:
@@ -1587,22 +1594,23 @@ export function getOmrSheetStrings(isEnglish: boolean): OmrSheetStrings {
       dropdownClusterPrefix: 'Match',
       multiSelectTag: '(multi)',
       tfBubbleLabels: ['T', 'F'],
-      footerNote:
-        'HNUE Quiz OMR Sheet — Scan the sheet directly in HNUE Quiz (Camera or Photo Upload) for instant automated grading.',
+      footerNote: `${brandName} OMR Sheet — Scan the sheet directly in ${brandName} (Camera or Photo Upload) for instant automated grading.`,
     };
   }
 
   return {
     sheetTitle: 'PHIẾU TRẢ LỜI TRẮC NGHIỆM',
-    universityName: 'HNUE QUIZ • ÔN THI CỘNG ĐỒNG',
-    courseLabel: 'Học phần',
+    universityName: isThpt
+      ? 'THPT QUIZ • ÔN THI THPT QUỐC GIA'
+      : 'HNUE QUIZ • ÔN THI CỘNG ĐỒNG',
+    courseLabel: isThpt ? 'Môn học' : 'Học phần',
     examCodeLabel: 'Mã đề',
     questionsLabel: 'Số câu',
     questionsUnit: 'câu',
     durationLabel: 'Thời gian',
     durationUnit: 'phút',
     fullNameLabel: 'Họ và tên',
-    classFacultyLabel: 'Lớp / Khoa',
+    classFacultyLabel: isThpt ? 'Lớp / Trường' : 'Lớp / Khoa',
     scoreLabel: 'Điểm',
     instructionsLabel: 'Hướng dẫn tô',
     instructionsBody:
@@ -1617,7 +1625,6 @@ export function getOmrSheetStrings(isEnglish: boolean): OmrSheetStrings {
     dropdownClusterPrefix: 'Ghép',
     multiSelectTag: '(tô nhiều)',
     tfBubbleLabels: ['Đ', 'S'],
-    footerNote:
-      'Phiếu OMR HNUE Quiz — Quét trực tiếp bằng camera hoặc tải ảnh lên HNUE Quiz để chấm điểm tức thì.',
+    footerNote: `Phiếu OMR ${brandName} — Quét trực tiếp bằng camera hoặc tải ảnh lên ${brandName} để chấm điểm tức thì.`,
   };
 }

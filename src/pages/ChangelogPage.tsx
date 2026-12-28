@@ -36,6 +36,14 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
     date: '29/12/2026',
     entries: [
       {
+        tag: 'Tính năng mới',
+        text: 'Hỗ trợ chia sẻ đường dẫn trực tiếp cho từng Tuyển tập bộ đề (/collection/:id) kèm nút Sao chép link trên thẻ tuyển tập, cửa sổ chi tiết và ảnh xem trước khi gửi qua mạng xã hội.',
+      },
+      {
+        tag: 'Sửa lỗi',
+        text: 'Đồng bộ trọn vẹn Mẫu in A4 (Đề thi, Phiếu tô OMR, Tóm tắt Lý thuyết và Ngân hàng câu sai) sang nhận diện THPT Quiz, hiển thị đúng nhãn Môn học & Khối lớp; khắc phục số lượng hiển thị tại các tab Môn học, Lý thuyết và Tuyển tập trên Kho Học Liệu.',
+      },
+      {
         tag: 'Giao diện',
         text: 'Ra mắt bộ nhận diện riêng cho THPT Quiz với logo mới, bảng màu Tím Hoàng Gia & Vàng Champagne ở chế độ Sáng/Tối mặc định, banner Đếm ngược ngày thi 2 tầng thoáng rộng và thẻ xem trước chia sẻ link đồng bộ thương hiệu.',
       },

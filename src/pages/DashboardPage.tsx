@@ -1128,7 +1128,7 @@ export const DashboardPage: React.FC = () => {
 
     const coursePart = sanitizeFileTitle(selectedWrongCourseFileName) || 'Tong hop';
     await printWithKatexReady({
-      fileTitle: `HNUE Quiz - Ngan hang cau sai - ${coursePart}`,
+      fileTitle: `${brand.name} - Ngan hang cau sai - ${coursePart}`,
       printMode: 'wrong-bank',
       onBefore: () => setPreparingWrongPrint(true),
       onAfter: () => setPreparingWrongPrint(false),
@@ -2624,7 +2624,10 @@ export const DashboardPage: React.FC = () => {
 
             <div className="text-center">
               <div className="cambridge-title font-bold uppercase leading-snug">
-                {'HNUE QUIZ • ÔN THI CỘNG ĐỒNG'.normalize('NFC')}
+                {(isThpt
+                  ? 'THPT QUIZ • ÔN THI THPT QUỐC GIA'
+                  : 'HNUE QUIZ • ÔN THI CỘNG ĐỒNG'
+                ).normalize('NFC')}
               </div>
               <div className="cambridge-label mt-0.5 text-[11pt]">
                 Người ôn:{' '}
@@ -2632,7 +2635,7 @@ export const DashboardPage: React.FC = () => {
                   {(
                     (!isGuestMode && profile?.full_name?.trim()) ||
                     (!isGuestMode && user?.email?.split('@')[0]) ||
-                    'Thành viên HNUE Quiz'
+                    `Thành viên ${brand.name}`
                   ).normalize('NFC')}
                 </strong>
               </div>
@@ -2799,7 +2802,7 @@ export const DashboardPage: React.FC = () => {
           <div className="mt-8 text-center print:break-inside-avoid">
             <div className="cambridge-label font-bold">--- HẾT ---</div>
             <p className="mt-1 italic">
-              Tổng hợp từ Ngân hàng câu sai trên HNUE Quiz • Chúc bạn ôn tập hiệu quả!
+              Tổng hợp từ Ngân hàng câu sai trên {brand.name} • Chúc bạn ôn tập hiệu quả!
             </p>
           </div>
 

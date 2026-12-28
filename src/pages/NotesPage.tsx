@@ -49,6 +49,7 @@ import {
 import { getCourseColor } from '../lib/courseColors';
 import {
   formatGradeLevelLabel,
+  getBrandConfig,
   GRADE_LEVEL_OPTIONS,
   isCourseThpt,
   matchesStudyTrackCourse,
@@ -1104,12 +1105,16 @@ export const NotesPage: React.FC<NotesPageProps> = ({
     }
   };
 
+  const noteIsThpt = isThpt || isCourseThpt(activeNote?.course);
+  const noteBrand = getBrandConfig(noteIsThpt ? 'thpt' : 'university');
+  const notePrintGradeLabel = formatGradeLevelLabel(activeNote?.grade_level);
+
   const handlePrintNote = async () => {
     if (!activeNote || preparingPrint) return;
     const coursePart = sanitizeFileTitle(activeNote.course?.name || 'Tong hop') || 'Tong hop';
     const titlePart = sanitizeFileTitle(activeNote.title) || 'Bai tom tat';
     await printWithKatexReady({
-      fileTitle: `HNUE Quiz - Lý thuyết - ${coursePart} - ${titlePart}`,
+      fileTitle: `${noteBrand.name} - Lý thuyết - ${coursePart} - ${titlePart}`,
       printMode: 'note',
       onBefore: () => setPreparingPrint(true),
       onAfter: () => setPreparingPrint(false),
@@ -1118,8 +1123,10 @@ export const NotesPage: React.FC<NotesPageProps> = ({
 
   const printSchoolLabel = (
     activeNote?.language === 'en'
-      ? 'HNUE QUIZ • COMMUNITY NOTES'
-      : 'HNUE QUIZ • ÔN THI CỘNG ĐỒNG'
+      ? `${noteIsThpt ? 'THPT QUIZ' : 'HNUE QUIZ'} • COMMUNITY NOTES`
+      : noteIsThpt
+        ? 'THPT QUIZ • ÔN THI THPT QUỐC GIA'
+        : 'HNUE QUIZ • ÔN THI CỘNG ĐỒNG'
   ).normalize('NFC');
   const printUpdatedAt = activeNote
     ? new Date(activeNote.updated_at || activeNote.created_at).toLocaleDateString('vi-VN', {
@@ -1169,7 +1176,7 @@ export const NotesPage: React.FC<NotesPageProps> = ({
                 Kho Tóm Tắt Lý Thuyết & Công Thức Trọng Tâm
               </h1>
               <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                Up slide/giáo trình để AI tổng hợp lý thuyết chuẩn học phần, ôn nhanh trước khi vào thi thử
+                Up slide/giáo trình để AI tổng hợp lý thuyết chuẩn {isThpt ? 'chương trình' : 'học phần'}, ôn nhanh trước khi vào thi thử
               </p>
             </div>
 
@@ -1428,7 +1435,7 @@ export const NotesPage: React.FC<NotesPageProps> = ({
                         getCourseColor(note.course?.code, note.course?.category).badge
                       }`}
                     >
-                      {note.course?.name || 'Học phần chung'}
+                      {note.course?.name || (isThpt ? 'Môn học chung' : 'Học phần chung')}
                     </span>
                     <div className="flex shrink-0 items-center gap-1">
                       {note.language === 'en' && (
@@ -1534,10 +1541,18 @@ export const NotesPage: React.FC<NotesPageProps> = ({
                         className="font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
                       >
                         {activeNote.author?.full_name ||
-                          (activeNote.is_official ? 'Tài liệu tổng hợp HNUE' : 'Thành viên')}
+                          (activeNote.is_official
+                            ? noteIsThpt
+                              ? 'Tài liệu tổng hợp THPT'
+                              : 'Tài liệu tổng hợp HNUE'
+                            : 'Thành viên')}
                       </Link>
                     ) : activeNote.is_official ? (
-                      'Tài liệu tổng hợp HNUE'
+                      noteIsThpt ? (
+                        'Tài liệu tổng hợp THPT'
+                      ) : (
+                        'Tài liệu tổng hợp HNUE'
+                      )
                     ) : (
                       'Thành viên'
                     )}
@@ -1943,13 +1958,16 @@ export const NotesPage: React.FC<NotesPageProps> = ({
           <div className="text-center">
             <div className="study-note-label font-bold uppercase leading-snug">{printSchoolLabel}</div>
             <div className="study-note-label mt-0.5 text-[11pt] text-balance">
-              Học phần:{' '}
+              {noteIsThpt ? 'Môn học:' : 'Học phần:'}{' '}
               <strong>
                 {(activeNote.course
                   ? `${activeNote.course.code} — ${activeNote.course.name}`
                   : 'Tổng hợp'
                 ).normalize('NFC')}
               </strong>
+              {notePrintGradeLabel && (
+                <span className="ml-1.5 text-[10pt] font-semibold">• {notePrintGradeLabel}</span>
+              )}
             </div>
             <div className="study-note-label mt-0.5 text-[11pt] italic">
               Cập nhật: {printUpdatedAt}

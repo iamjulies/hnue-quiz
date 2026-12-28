@@ -136,7 +136,10 @@ interface CoursesQuizzesCachePayload {
 }
 
 export const CoursesPage: React.FC = () => {
-  const { courseId } = useParams();
+  const { courseId, collectionId } = useParams<{
+    courseId?: string;
+    collectionId?: string;
+  }>();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { user, profile } = useAuth();
@@ -179,13 +182,19 @@ export const CoursesPage: React.FC = () => {
     rawTabParam === 'courses' ||
     rawTabParam === 'notes'
       ? rawTabParam
-      : courseId
-        ? 'quizzes'
-        : 'courses';
+      : collectionId
+        ? 'collections'
+        : courseId
+          ? 'quizzes'
+          : 'courses';
   const setActiveContentTab = (nextTab: CoursesTab) => {
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
-      const defaultTabForRoute: CoursesTab = courseId ? 'quizzes' : 'courses';
+      const defaultTabForRoute: CoursesTab = collectionId
+        ? 'collections'
+        : courseId
+          ? 'quizzes'
+          : 'courses';
       if (nextTab === defaultTabForRoute) next.delete('tab');
       else next.set('tab', nextTab);
       return next;
@@ -324,7 +333,7 @@ export const CoursesPage: React.FC = () => {
   const [newCourseCat, setNewCourseCat] = useState<string>(CUSTOM_COURSE_DEFAULT_CATEGORY);
   const [newCourseDesc, setNewCourseDesc] = useState('');
   const [newCourseSchool, setNewCourseSchool] = useState<string>(
-    () => profile?.school || HNUE_SCHOOL_NAME,
+    () => (studyTrack === 'thpt' ? THPT_SCHOOL_NAME : profile?.school || HNUE_SCHOOL_NAME),
   );
   const [creatingCourse, setCreatingCourse] = useState(false);
   const [courseError, setCourseError] = useState('');
@@ -889,14 +898,14 @@ export const CoursesPage: React.FC = () => {
       if (cnt.quizzesCount + cnt.notesCount === 0) emptyCount += 1;
     }
     const visible =
-      showEmptyCourses || Boolean(qNorm)
+      isThpt || showEmptyCourses || Boolean(qNorm)
         ? matching
         : matching.filter((c) => {
             const cnt = getCourseMaterialCount(materialCounts, c.id);
             return cnt.quizzesCount + cnt.notesCount > 0;
           });
     return { filteredCourseCards: visible, emptyCourseCardsCount: emptyCount };
-  }, [courses, selectedCategory, query, schoolScope, profile?.school, materialCounts, showEmptyCourses]);
+  }, [courses, selectedCategory, query, isThpt, schoolScope, profile?.school, materialCounts, showEmptyCourses]);
 
   const customCoursesCount = useMemo(
     () => allCourses.filter((c) => !c.is_official && c.created_by === user?.id).length,
@@ -1197,20 +1206,48 @@ export const CoursesPage: React.FC = () => {
         .filter((c): c is Course => Boolean(c)),
     [pinnedIds, allCourses],
   );
+  const scopedCourseIds = useMemo(
+    () =>
+      courses
+        .filter((c) => {
+          if (!isThpt && !matchesCourseSchoolScope(c.school, schoolScope, profile?.school)) {
+            return false;
+          }
+          if (selectedCategory !== 'Tất cả' && c.category !== selectedCategory) return false;
+          return true;
+        })
+        .map((c) => c.id),
+    [courses, isThpt, schoolScope, profile?.school, selectedCategory],
+  );
+
   const tabNotesCount = useMemo(() => {
     if (selectedCourseId !== 'all') {
       return getCourseMaterialCount(materialCounts, selectedCourseId).notesCount;
     }
-    return Object.values(materialCounts).reduce((sum, item) => sum + item.notesCount, 0);
-  }, [materialCounts, selectedCourseId]);
+    return scopedCourseIds.reduce(
+      (sum, id) => sum + getCourseMaterialCount(materialCounts, id).notesCount,
+      0,
+    );
+  }, [materialCounts, selectedCourseId, scopedCourseIds]);
 
   const tabCollectionsCount = useMemo(() => {
-    const pub = publicCollections.filter((c) => c.visibility === 'public');
+    const courseById = new Map(allCourses.map((c) => [c.id, c]));
+    const pub = publicCollections.filter((col) => {
+      if (col.visibility !== 'public') return false;
+      const resolvedCourse =
+        col.course ??
+        (col.course_id ? courseById.get(col.course_id) : undefined) ??
+        col.items?.find((it) => it.quiz?.course)?.quiz?.course;
+      return matchesStudyTrackCourse(resolvedCourse, studyTrack);
+    });
     if (selectedCourseId !== 'all') {
       return pub.filter((c) => c.course_id === selectedCourseId).length;
     }
     return pub.length;
-  }, [publicCollections, selectedCourseId]);
+  }, [publicCollections, allCourses, studyTrack, selectedCourseId]);
+
+  const courseTerm = isThpt ? 'môn học' : 'học phần';
+  const courseTermCap = isThpt ? 'Môn học' : 'Học phần';
 
   const paidCollectionInfoByQuiz = useMemo(
     () =>
@@ -1245,7 +1282,9 @@ export const CoursesPage: React.FC = () => {
             <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">
               {selectedCourse
                 ? `${selectedCourse.code} — ${selectedCourse.name}`
-                : 'Học Phần & Kho Tài Liệu'}
+                : isThpt
+                  ? 'Môn Học & Kho Tài Liệu THPT'
+                  : 'Học Phần & Kho Tài Liệu'}
             </h1>
             {selectedCourseCounts ? (
               <span
@@ -1270,7 +1309,9 @@ export const CoursesPage: React.FC = () => {
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             {selectedCourse
               ? selectedCourse.description
-              : 'Tìm kiếm và luyện tập theo từng học phần HNUE hoặc môn tự chọn từ ngành & trường khác'}
+              : isThpt
+                ? 'Tìm kiếm và luyện tập theo từng môn học chuẩn GDPT 2018 (Lớp 10–12 & Ôn thi THPTQG)'
+                : 'Tìm kiếm và luyện tập theo từng học phần HNUE hoặc môn tự chọn từ ngành & trường khác'}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -1285,7 +1326,7 @@ export const CoursesPage: React.FC = () => {
               }`}
             >
               <Pin className={`h-4 w-4 ${isPinned(selectedCourse.id) ? 'fill-current' : ''}`} />
-              {isPinned(selectedCourse.id) ? 'Đã ghim học phần' : 'Ghim học phần'}
+              {isPinned(selectedCourse.id) ? `Đã ghim ${courseTerm}` : `Ghim ${courseTerm}`}
             </button>
           )}
           {user && (
@@ -1294,7 +1335,7 @@ export const CoursesPage: React.FC = () => {
               onClick={() => setShowAddCourse((s) => !s)}
               className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
             >
-              <Plus className="h-4 w-4" /> Thêm học phần
+              <Plus className="h-4 w-4" /> Thêm {courseTerm}
             </button>
           )}
           <Link
@@ -1324,7 +1365,7 @@ export const CoursesPage: React.FC = () => {
           items={[
             {
               id: 'courses',
-              label: `Học phần (${filteredCourseCards.length})`,
+              label: `${courseTermCap} (${filteredCourseCards.length})`,
               icon: <Layers className="h-4 w-4" />,
               capsuleClassName: 'bg-gradient-to-b from-amber-500 to-amber-600',
             },
@@ -1355,7 +1396,7 @@ export const CoursesPage: React.FC = () => {
           <div className="mb-2.5 flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-xs font-extrabold tracking-wide text-amber-800 uppercase dark:text-amber-300">
               <Pin className="h-3.5 w-3.5 fill-current" />
-              Học phần đã ghim của tôi ({pinnedCourses.length})
+              {courseTermCap} đã ghim của tôi ({pinnedCourses.length})
             </span>
             {selectedCourseId !== 'all' && (
               <button
@@ -1424,10 +1465,10 @@ export const CoursesPage: React.FC = () => {
         >
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="font-bold text-indigo-800 dark:text-indigo-200">
-              Thêm học phần mới (Mã 3–15 ký tự, Tên 3–80 ký tự)
+              Thêm {courseTerm} mới (Mã 3–15 ký tự, Tên 3–80 ký tự)
             </span>
             <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 font-bold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
-              Đã tạo {customCoursesCount} học phần
+              Đã tạo {customCoursesCount} {courseTerm}
             </span>
           </div>
 
@@ -1438,7 +1479,7 @@ export const CoursesPage: React.FC = () => {
               maxLength={15}
               value={newCourseCode}
               onChange={(e) => setNewCourseCode(e.target.value)}
-              placeholder="Mã môn (VD: CHEM405)"
+              placeholder={isThpt ? 'Mã môn (VD: THPT-TOAN)' : 'Mã môn (VD: CHEM405)'}
               className="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 uppercase dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
             />
             <input
@@ -1447,7 +1488,7 @@ export const CoursesPage: React.FC = () => {
               maxLength={80}
               value={newCourseName}
               onChange={(e) => setNewCourseName(e.target.value)}
-              placeholder="Tên học phần"
+              placeholder={`Tên ${courseTerm}`}
               className="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
             />
             <input
@@ -1461,7 +1502,7 @@ export const CoursesPage: React.FC = () => {
               onChange={setNewCourseCat}
               options={COURSE_CATEGORIES.map((cat) => ({ value: cat, label: cat }))}
               size="sm"
-              ariaLabel="Nhóm học phần"
+              ariaLabel={`Nhóm ${courseTerm}`}
               triggerClassName="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 love:border-pink-200 love:bg-white love:text-rose-950"
             />
           </div>
@@ -1472,7 +1513,11 @@ export const CoursesPage: React.FC = () => {
                 value={newCourseSchool}
                 onChange={setNewCourseSchool}
                 showLeadingIcon
-                placeholder="Chọn trường đại học (hoặc để trống cho Dùng chung / Trường khác)"
+                placeholder={
+                  isThpt
+                    ? 'Chọn phạm vi trường / Ôn thi THPT Quốc gia'
+                    : 'Chọn trường đại học (hoặc để trống cho Dùng chung / Trường khác)'
+                }
                 triggerClassName="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
               />
             </div>
@@ -1492,7 +1537,7 @@ export const CoursesPage: React.FC = () => {
               disabled={creatingCourse}
               className="shrink-0 rounded-xl bg-indigo-600 px-5 py-2 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
             >
-              Lưu học phần
+              Lưu {courseTerm}
             </button>
           </div>
 
@@ -1645,10 +1690,10 @@ export const CoursesPage: React.FC = () => {
               }}
               placeholder={
                 activeContentTab === 'courses'
-                  ? 'Tìm theo mã môn (PHIS105), tên học phần, mô tả...'
+                  ? `Tìm theo mã môn (${isThpt ? 'THPT-TOAN' : 'PHIS105'}), tên ${courseTerm}, mô tả...`
                   : aiSearchMode
                     ? 'Nhập ý tưởng hoặc nội dung câu hỏi để tìm bằng AI...'
-                    : 'Tìm theo tên đề, mã đề (CHEM01), học phần...'
+                    : `Tìm theo tên đề, mã đề (${isThpt ? 'THPT01' : 'CHEM01'}), ${courseTerm}...`
               }
               className="w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50 py-2 pr-3 pl-9 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
             />
@@ -1785,7 +1830,7 @@ export const CoursesPage: React.FC = () => {
                 ).flatMap((g) => g.items);
                 const allLabel =
                   selectedCategory === 'Tất cả'
-                    ? 'Tất cả học phần'
+                    ? `Tất cả ${courseTerm}`
                     : `Tất cả môn (${selectedCategory})`;
                 const selectedCourseObj =
                   selectedCourseId === 'all'
@@ -1815,7 +1860,7 @@ export const CoursesPage: React.FC = () => {
                       abbr: c.code,
                     }))}
                     placeholder={allLabel}
-                    searchPlaceholder="Tìm mã hoặc tên học phần..."
+                    searchPlaceholder={`Tìm mã hoặc tên ${courseTerm}...`}
                     hideAnonymous
                     allOptionLabel={allLabel}
                     triggerClassName="flex w-full min-w-0 items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 py-2 pl-3 pr-8 text-left text-sm text-slate-900 outline-none transition focus:border-indigo-500 focus:bg-white dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950 love:border-pink-200 love:bg-white love:text-rose-950"
@@ -2071,6 +2116,7 @@ export const CoursesPage: React.FC = () => {
         <QuizCollectionsSection
           courses={courses}
           selectedCourseId={selectedCourseId !== 'all' ? selectedCourseId : null}
+          initialCollectionId={collectionId ?? null}
           bestScoreByQuiz={Object.fromEntries(
             Object.entries(progressByQuiz).map(([k, v]) => [k, v.bestScore]),
           )}
@@ -2087,14 +2133,14 @@ export const CoursesPage: React.FC = () => {
         />
       ) : activeContentTab === 'courses' ? (
         <section className="space-y-4">
-          {emptyCourseCardsCount > 0 && !query.trim() && (
+          {!isThpt && emptyCourseCardsCount > 0 && !query.trim() && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200/80 bg-white/80 px-4 py-2.5 text-xs dark:border-slate-800 dark:bg-slate-900/70">
               <span className="text-slate-600 dark:text-slate-300">
                 Đang hiển thị{' '}
                 <strong className="text-slate-900 dark:text-white">
                   {filteredCourseCards.length}
                 </strong>{' '}
-                học phần
+                {courseTerm}
                 {!showEmptyCourses ? ` (đã ẩn ${emptyCourseCardsCount} môn chưa có đề)` : ''}
               </span>
               <button
@@ -2124,12 +2170,12 @@ export const CoursesPage: React.FC = () => {
                 className="mx-auto mb-3 h-24 w-24 object-contain drop-shadow-[0_8px_16px_rgba(15,23,42,0.16)]"
               />
               <h3 className="text-base font-bold text-slate-800 dark:text-slate-200">
-                Không tìm thấy học phần phù hợp
+                Không tìm thấy {courseTerm} phù hợp
               </h3>
               <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
                 Thử đổi nhóm môn, từ khóa hoặc bật hiển thị cả các môn chưa có đề nhé.
               </p>
-              {emptyCourseCardsCount > 0 && !showEmptyCourses && (
+              {!isThpt && emptyCourseCardsCount > 0 && !showEmptyCourses && (
                 <button
                   type="button"
                   onClick={() => setShowEmptyCourses(true)}
@@ -2233,7 +2279,7 @@ export const CoursesPage: React.FC = () => {
                 Chưa có bộ đề phù hợp
               </h3>
               <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                Hãy thử bộ lọc khác hoặc dùng AI tạo bộ đề đầu tiên cho học phần này!
+                Hãy thử bộ lọc khác hoặc dùng AI tạo bộ đề đầu tiên cho {courseTerm} này!
               </p>
               <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
                 {!aiSearchMode && query.trim().length >= 3 && (
@@ -2344,7 +2390,7 @@ export const CoursesPage: React.FC = () => {
           >
             <div className="flex items-center justify-between border-b border-slate-100 pb-3 dark:border-slate-800">
               <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                Chỉnh sửa học phần tự thêm
+                Chỉnh sửa {courseTerm} tự thêm
               </h3>
               <button
                 type="button"
@@ -2371,14 +2417,14 @@ export const CoursesPage: React.FC = () => {
               </div>
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">
-                  Nhóm học phần
+                  Nhóm {courseTerm}
                 </label>
                 <CustomSelect
                   value={editCourseCat}
                   onChange={setEditCourseCat}
                   options={COURSE_CATEGORIES.map((cat) => ({ value: cat, label: cat }))}
                   size="sm"
-                  ariaLabel="Nhóm học phần"
+                  ariaLabel={`Nhóm ${courseTerm}`}
                   triggerClassName="rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 love:border-pink-200 love:bg-white love:text-rose-950"
                 />
               </div>
@@ -2386,7 +2432,7 @@ export const CoursesPage: React.FC = () => {
 
             <div>
               <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">
-                Tên học phần *
+                Tên {courseTerm} *
               </label>
               <input
                 required
@@ -2405,7 +2451,7 @@ export const CoursesPage: React.FC = () => {
               <input
                 value={editCourseDesc}
                 onChange={(e) => setEditCourseDesc(e.target.value)}
-                placeholder="Mô tả ngắn về học phần"
+                placeholder={`Mô tả ngắn về ${courseTerm}`}
                 className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               />
             </div>
@@ -2442,7 +2488,7 @@ export const CoursesPage: React.FC = () => {
               <div className="space-y-1.5 rounded-xl border border-amber-300 bg-amber-50/90 p-3 text-xs text-amber-950 dark:border-amber-800/70 dark:bg-amber-950/35 dark:text-amber-100">
                 <div className="flex items-center gap-1.5 font-extrabold">
                   <ShieldCheck className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
-                  <span>Đang chỉnh sửa học phần với quyền Admin</span>
+                  <span>Đang chỉnh sửa {courseTerm} với quyền Admin</span>
                 </div>
                 {editingCourse.created_by && (
                   <input
@@ -2494,10 +2540,10 @@ export const CoursesPage: React.FC = () => {
               </div>
               <div className="min-w-0 flex-1">
                 <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                  Xóa học phần "{deletingCourse.code} — {deletingCourse.name}"?
+                  Xóa {courseTerm} "{deletingCourse.code} — {deletingCourse.name}"?
                 </h3>
                 <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                  Thao tác này sẽ xóa học phần khỏi danh sách và trả lại 1 lượt trong giới hạn 5 học phần tự thêm.
+                  Thao tác này sẽ xóa {courseTerm} khỏi danh sách và trả lại 1 lượt trong giới hạn 5 {courseTerm} tự thêm.
                 </p>
               </div>
             </div>
@@ -2508,8 +2554,8 @@ export const CoursesPage: React.FC = () => {
               return (
                 <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300">
                   Đang có <strong>{counts.quizzesCount} bộ đề</strong> và{' '}
-                  <strong>{counts.notesCount} bài lý thuyết</strong> thuộc học phần này — khi xóa,
-                  chúng sẽ chuyển về <strong>Học phần chung</strong>.
+                  <strong>{counts.notesCount} bài lý thuyết</strong> thuộc {courseTerm} này — khi xóa,
+                  chúng sẽ chuyển về <strong>{courseTermCap} chung</strong>.
                 </div>
               );
             })()}

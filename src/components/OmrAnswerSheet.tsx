@@ -8,7 +8,7 @@ import {
   OMR_MAX_QUESTIONS,
   type OmrDropdownShapeSpec,
 } from '../lib/omrSpec';
-import { getBrandConfig, resolveEffectiveStudyTrack } from '../lib/studyTrack';
+import { getBrandConfig, isCourseThpt, resolveEffectiveStudyTrack } from '../lib/studyTrack';
 import type { Quiz } from '../types/database';
 
 export async function generateOmrQrDataUrl(params: {
@@ -51,6 +51,7 @@ interface OmrAnswerSheetProps {
   dropdownSpecs?: OmrDropdownShapeSpec[];
   qrDataUrl?: string;
   schoolLabel?: string;
+  isThpt?: boolean;
   breakBeforePage?: boolean;
   /** Optional interactive preview mode instead of print-only sheet */
   previewMode?: boolean;
@@ -70,6 +71,7 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
   dropdownSpecs,
   qrDataUrl: externalQrDataUrl,
   schoolLabel,
+  isThpt: isThptProp,
   breakBeforePage = false,
   previewMode = false,
 }) => {
@@ -108,7 +110,20 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
     [totalQuestions, mcqCount, multiCount, tfCount, shortCount, dropdownCount, multiCountsKey, tfCountsKey, msNumsKey, ddSpecsKey],
   );
   const isEnglish = useMemo(() => isOmrEnglishQuiz(quiz), [quiz]);
-  const t = useMemo(() => getOmrSheetStrings(isEnglish), [isEnglish]);
+  const effectiveIsThpt = useMemo(
+    () =>
+      isThptProp ??
+      (resolveEffectiveStudyTrack() === 'thpt' || isCourseThpt(quiz?.course)),
+    [isThptProp, quiz?.course],
+  );
+  const omrBrand = useMemo(
+    () => getBrandConfig(effectiveIsThpt ? 'thpt' : 'university'),
+    [effectiveIsThpt],
+  );
+  const t = useMemo(
+    () => getOmrSheetStrings(isEnglish, { isThpt: effectiveIsThpt }),
+    [isEnglish, effectiveIsThpt],
+  );
 
   const effectiveTotal = layout.effectiveQuestions;
   const qrUrl = externalQrDataUrl || internalQrUrl;
@@ -162,7 +177,7 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
       : 'Tổng hợp';
 
   const resolvedSchool = (
-    isEnglish ? t.universityName : schoolLabel || 'HNUE QUIZ • ÔN THI CỘNG ĐỒNG'
+    isEnglish ? t.universityName : schoolLabel || t.universityName
   ).normalize('NFC');
 
   const timesFontStyle: React.CSSProperties = {
@@ -190,8 +205,8 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-x-4 border-b border-slate-300 pb-0.5">
               <div className="flex min-w-0 items-center gap-1.5">
                 <img
-                  src={`${import.meta.env.BASE_URL}${getBrandConfig(resolveEffectiveStudyTrack()).logoFile}`}
-                  alt={getBrandConfig(resolveEffectiveStudyTrack()).name}
+                  src={`${import.meta.env.BASE_URL}${omrBrand.logoFile}`}
+                  alt={omrBrand.name}
                   className="h-6 w-6 shrink-0 rounded-md border border-slate-300 object-cover"
                 />
                 <span className="truncate text-[9pt] font-bold uppercase tracking-wide text-black">
@@ -199,7 +214,7 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
                 </span>
               </div>
               <span className="shrink-0 text-[8.5pt] text-slate-700">
-                {getBrandConfig(resolveEffectiveStudyTrack()).name} OMR
+                {omrBrand.name} OMR
               </span>
             </div>
 

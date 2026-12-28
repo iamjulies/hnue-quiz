@@ -14,6 +14,7 @@ export async function onRequest(context) {
     const isDynamicShareRoute =
       p.startsWith('/quiz/') ||
       p.startsWith('/notes/') ||
+      p.startsWith('/collection/') ||
       p.startsWith('/u/') ||
       p === '/og' ||
       p.startsWith('/assets/') ||

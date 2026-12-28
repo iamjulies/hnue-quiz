@@ -42,7 +42,12 @@ import {
 } from '../lib/cfDataApi';
 import { useAuth } from '../lib/auth';
 import { isAdminEmail } from '../lib/admin';
-import { getBrandConfig, resolveEffectiveStudyTrack } from '../lib/studyTrack';
+import {
+  formatGradeLevelLabel,
+  getBrandConfig,
+  isCourseThpt,
+  useStudyTrack,
+} from '../lib/studyTrack';
 import { formatVnd } from '../lib/donations';
 import { fetchMyUnlockedCollectionIds } from '../lib/collectionOrders';
 import { fetchPublicCollections, isCollectionQuizLocked } from '../lib/quizCollections';
@@ -288,11 +293,14 @@ export const QuizPage: React.FC = () => {
   const { setSession, clearSession } = useQuizSession();
   const { setActiveQuizActivity } = usePresence();
 
+  const { isThpt: trackIsThpt } = useStudyTrack();
   const [quiz, setQuiz] = useState<Quiz | null>(null);
+  const effectiveIsThpt = trackIsThpt || isCourseThpt(quiz?.course);
+  const activeBrand = getBrandConfig(effectiveIsThpt ? 'thpt' : 'university');
   usePageMeta(
-    quiz ? `${quiz.title} - HNUE Quiz` : undefined,
+    quiz ? `${quiz.title} - ${activeBrand.name}` : undefined,
     quiz
-      ? `Ôn thi và làm đề ${quiz.title}${quiz.course?.name ? ` (${quiz.course.name})` : ''} miễn phí trên HNUE Quiz.`
+      ? `Ôn thi và làm đề ${quiz.title}${quiz.course?.name ? ` (${quiz.course.name})` : ''} miễn phí trên ${activeBrand.name}.`
       : undefined,
   );
   const [rawQuestions, setRawQuestions] = useState<Question[]>([]);
@@ -2010,8 +2018,8 @@ export const QuizPage: React.FC = () => {
 
     await printWithKatexReady({
       fileTitle: omrOnly
-        ? `HNUE Quiz - OMR - ${coursePart} - ${codePart}`
-        : `HNUE Quiz - ${coursePart} - ${codePart}`,
+        ? `${activeBrand.name} - OMR - ${coursePart} - ${codePart}`
+        : `${activeBrand.name} - ${coursePart} - ${codePart}`,
       printMode: omrOnly ? 'omr' : 'exam',
       onBefore: () => setPreparingPrint(true),
       onAfter: () => {
@@ -2199,7 +2207,10 @@ export const QuizPage: React.FC = () => {
   }
 
   if (phase === 'lobby') {
-    const printSchoolLabel = 'HNUE QUIZ • ÔN THI CỘNG ĐỒNG';
+    const printSchoolLabel = effectiveIsThpt
+      ? 'THPT QUIZ • ÔN THI THPT QUỐC GIA'
+      : 'HNUE QUIZ • ÔN THI CỘNG ĐỒNG';
+    const printGradeLabel = formatGradeLevelLabel(quiz.grade_level);
 
     return (
       <>
@@ -2256,8 +2267,8 @@ export const QuizPage: React.FC = () => {
         <header className="mb-5 grid grid-cols-2 items-start gap-6 border-b-2 border-black pb-3">
           <div className="flex items-start gap-3 text-left">
             <img
-              src={`${import.meta.env.BASE_URL}${getBrandConfig(resolveEffectiveStudyTrack()).logoFile}`}
-              alt={getBrandConfig(resolveEffectiveStudyTrack()).name}
+              src={`${import.meta.env.BASE_URL}${activeBrand.logoFile}`}
+              alt={activeBrand.name}
               className="h-10 w-10 shrink-0 rounded-lg border border-slate-300 object-cover"
             />
             <div className="min-w-0 flex-1">
@@ -2276,12 +2287,15 @@ export const QuizPage: React.FC = () => {
               {printSchoolLabel.normalize('NFC')}
             </div>
             <div className="cambridge-label mt-0.5 text-[11pt] text-balance">
-              Học phần:{' '}
+              {effectiveIsThpt ? 'Môn học:' : 'Học phần:'}{' '}
               <strong>
                 {(quiz.course ? `${quiz.course.code} — ${quiz.course.name}` : 'Tổng hợp').normalize(
                   'NFC',
                 )}
               </strong>
+              {printGradeLabel && (
+                <span className="ml-1.5 text-[10pt] font-semibold">• {printGradeLabel}</span>
+              )}
             </div>
             <div className="cambridge-label mt-0.5 text-[11pt] italic">
               Thời gian làm bài: {quiz.time_limit_minutes} phút
@@ -2604,7 +2618,10 @@ export const QuizPage: React.FC = () => {
         <div className="mt-8 text-center print:break-inside-avoid">
           <div className="cambridge-label font-bold">--- HẾT ---</div>
           <p className="mt-1 italic">
-            Đề ôn tập mô phỏng miễn phí trên HNUE Quiz • Chỉ mang tính tham khảo học tập, không phải đề thi chính thức của nhà trường.
+            Đề ôn tập mô phỏng miễn phí trên {activeBrand.name} • Chỉ mang tính tham khảo học tập,{' '}
+            {effectiveIsThpt
+              ? 'không phải đề thi chính thức của Bộ GD&ĐT / nhà trường.'
+              : 'không phải đề thi chính thức của nhà trường.'}
           </p>
           {isMatrixExam && (
             <p className="mt-0.5 font-bold">
@@ -2619,7 +2636,7 @@ export const QuizPage: React.FC = () => {
                 className="h-[68px] w-[68px] shrink-0"
               />
               <p className="max-w-[340px] text-[9.5pt] leading-snug italic">
-                Quét mã QR để làm bài trực tuyến &amp; xem giải thích chi tiết trên HNUE Quiz (Mã đề:{' '}
+                Quét mã QR để làm bài trực tuyến &amp; xem giải thích chi tiết trên {activeBrand.name} (Mã đề:{' '}
                 <strong className="not-italic">{quiz.share_code}</strong>)
               </p>
             </div>
@@ -2740,6 +2757,7 @@ export const QuizPage: React.FC = () => {
             dropdownSpecs={omrDropdownSpecs}
             qrDataUrl={omrQrDataUrl}
             schoolLabel={printSchoolLabel}
+            isThpt={effectiveIsThpt}
             breakBeforePage={!printOmrOnly}
           />
         </div>
