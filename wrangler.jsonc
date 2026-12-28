@@ -16,9 +16,9 @@
     }
   ],
   "triggers": {
-    "crons": ["0 * * * *"]
+    "crons": ["*/5 * * * *"]
   },
   "vars": {
-    "CF_D1_LEADERBOARD_SOURCE": "false"
+    "CF_D1_LEADERBOARD_SOURCE": "true"
   }
 }

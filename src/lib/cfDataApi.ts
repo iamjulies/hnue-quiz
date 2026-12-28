@@ -21,18 +21,18 @@ import type { WrongBankSyncEntry, WrongBankSyncMode } from './wrongBank';
 
 export type CfMigrationPhase = 'off' | 'shadow' | 'd1_primary';
 
-const RAW_PHASE = String(import.meta.env.VITE_CF_MIGRATION_PHASE || 'off')
+const RAW_PHASE = String(import.meta.env.VITE_CF_MIGRATION_PHASE || 'd1_primary')
   .trim()
   .toLowerCase();
 
 /**
  * Feature flag controlling Cloudflare D1 user-data migration rollout:
- * - `'off'` (default): live app continues reading/writing directly with Supabase.
+ * - `'off'`: emergency kill-switch to read/write directly with Supabase.
  * - `'shadow'`: callers may mirror writes or verify reads against Worker `/api/cf/*` in background.
- * - `'d1_primary'`: Worker `/api/cf/*` becomes primary store for migrated user modules.
+ * - `'d1_primary'` (default): Worker `/api/cf/*` is the primary store for migrated user modules.
  */
 export const CF_MIGRATION_PHASE: CfMigrationPhase =
-  RAW_PHASE === 'shadow' || RAW_PHASE === 'd1_primary' ? RAW_PHASE : 'off';
+  RAW_PHASE === 'off' || RAW_PHASE === 'shadow' ? RAW_PHASE : 'd1_primary';
 
 export function isCfUserApiConfigured(): boolean {
   return Boolean(PUBLIC_CACHE_URL && PUBLIC_CACHE_URL !== SUPABASE_URL);
