@@ -1358,7 +1358,7 @@ async function syncSingleQuizR2(env, quizId, precomputedLockedIds = null) {
     return;
   }
   const quiz = parseRowFields(rawQuiz);
-  const [courseRow, authorRow, qRes] = await Promise.all([
+  const [courseRow, authorRow, qRes, attemptCountRow] = await Promise.all([
     quiz.course_id
       ? env.DB.prepare('SELECT id, code, name, category, icon, color, is_official, school FROM courses WHERE id = ?')
           .bind(quiz.course_id)
@@ -1372,10 +1372,15 @@ async function syncSingleQuizR2(env, quizId, precomputedLockedIds = null) {
     env.DB.prepare('SELECT * FROM questions WHERE quiz_id = ? ORDER BY order_index ASC')
       .bind(quizId)
       .all(),
+    env.DB.prepare('SELECT COUNT(*) AS cnt FROM attempts WHERE quiz_id = ?')
+      .bind(quizId)
+      .first()
+      .catch(() => null),
   ]);
 
   quiz.course = courseRow ? parseRowFields(courseRow) : null;
   quiz.author = authorRow ?? null;
+  quiz.attempt_count = Math.max(Number(quiz.attempt_count ?? 0), Number(attemptCountRow?.cnt ?? 0));
   let questions = (qRes.results ?? []).map(parseRowFields);
 
   // Guard against incomplete D1 questions seed: backfill from Supabase if D1 has 0 or fewer questions
@@ -1593,14 +1598,82 @@ async function rebuildR2CollectionsCatalog(env) {
   return catalog.length;
 }
 
+async function syncQuizBundlesInBatches(env, quizIds, precomputedLockedIds = null, chunkSize = 10) {
+  if (!Array.isArray(quizIds) || quizIds.length === 0) return 0;
+  const lockedIds = precomputedLockedIds ?? (await getPaidLockedQuizIdsFromD1(env));
+  let processed = 0;
+  for (let i = 0; i < quizIds.length; i += chunkSize) {
+    const chunk = quizIds.slice(i, i + chunkSize);
+    await Promise.all(chunk.map((qid) => syncSingleQuizR2(env, qid, lockedIds)));
+    processed += chunk.length;
+  }
+  return processed;
+}
+
+async function runR2QuizBundlesSync(
+  env,
+  { offset = 0, limit = 50, courseId = '', shareCode = '' } = {},
+) {
+  if (!env.DB || !env.R2_CDN) {
+    return { ok: false, error: 'Missing DB or R2_CDN binding', processed: 0 };
+  }
+  const safeOffset = Math.max(0, Math.trunc(Number(offset) || 0));
+  const safeLimit = Math.min(200, Math.max(1, Math.trunc(Number(limit) || 50)));
+  const cleanCourseId = typeof courseId === 'string' ? courseId.trim() : '';
+  const cleanShareCode = typeof shareCode === 'string' ? shareCode.trim().toUpperCase() : '';
+
+  const whereClauses = ["visibility = 'public'"];
+  const binds = [];
+  if (cleanCourseId) {
+    whereClauses.push('course_id = ?');
+    binds.push(cleanCourseId);
+  }
+  if (cleanShareCode) {
+    whereClauses.push('UPPER(share_code) = ?');
+    binds.push(cleanShareCode);
+  }
+
+  const sql = `SELECT id FROM quizzes WHERE ${whereClauses.join(' AND ')} ORDER BY created_at DESC LIMIT ? OFFSET ?`;
+  const { results: qzRows } = await env.DB.prepare(sql)
+    .bind(...binds, safeLimit, safeOffset)
+    .all();
+
+  const ids = (qzRows ?? []).map((r) => r.id).filter(Boolean);
+  const processed = await syncQuizBundlesInBatches(env, ids, null, 10);
+  const nextOffset = processed === safeLimit ? safeOffset + safeLimit : null;
+  return {
+    ok: true,
+    scope: 'quizzes',
+    offset: safeOffset,
+    limit: safeLimit,
+    processed,
+    hasMore: nextOffset !== null,
+    nextOffset,
+  };
+}
+
 async function syncR2AfterMutation(env, table, id) {
   if (!env.R2_CDN || !env.DB) return;
   if (table === 'courses') {
-    await Promise.all([
+    const syncTasks = [
       rebuildR2CoursesCatalog(env),
       rebuildR2QuizzesCatalog(env),
       rebuildR2CollectionsCatalog(env),
-    ]);
+    ];
+    if (id) {
+      syncTasks.push(
+        (async () => {
+          const { results: courseQuizRows } = await env.DB.prepare(
+            "SELECT id FROM quizzes WHERE course_id = ? AND visibility = 'public'",
+          )
+            .bind(id)
+            .all();
+          const courseQuizIds = (courseQuizRows ?? []).map((r) => r.id).filter(Boolean);
+          await syncQuizBundlesInBatches(env, courseQuizIds, null, 10);
+        })(),
+      );
+    }
+    await Promise.all(syncTasks);
   } else if (table === 'quizzes') {
     await Promise.all([
       syncSingleQuizR2(env, id),
@@ -2464,6 +2537,78 @@ async function handleCfUserApi(request, env, ctx, url, authUser) {
       ctx,
     );
     return jsonResponse({ ok: true, ...result });
+  }
+
+  // --- 0e. /api/cf/admin/r2-sync (Admin-only R2 quizzes/catalog resync from D1) ---
+  if (subPath === '/admin/r2-sync') {
+    if (!isAdminUser(authUser)) {
+      return jsonResponse({ error: 'Forbidden' }, 403);
+    }
+    if (method !== 'POST') {
+      return jsonResponse({ error: 'Method not allowed' }, 405);
+    }
+    if (!env.DB || !env.R2_CDN) {
+      return jsonResponse({ error: 'Missing DB or R2_CDN binding' }, 500);
+    }
+    const body = await readJsonBodySafe(request);
+    const scope = String(body?.scope || url.searchParams.get('scope') || 'quizzes').toLowerCase();
+    const offset = Number(body?.offset ?? url.searchParams.get('offset') ?? 0) || 0;
+    const limit = Number(body?.limit ?? url.searchParams.get('limit') ?? 50) || 50;
+    const courseId = String(body?.courseId ?? url.searchParams.get('courseId') ?? '').trim();
+    const shareCode = String(body?.shareCode ?? url.searchParams.get('shareCode') ?? '').trim();
+
+    if (scope === 'quizzes') {
+      const result = await runR2QuizBundlesSync(env, {
+        offset,
+        limit,
+        courseId,
+        shareCode,
+      });
+      return jsonResponse(result);
+    }
+
+    if (scope === 'notes') {
+      const safeOffset = Math.max(0, Math.trunc(offset));
+      const safeLimit = Math.min(200, Math.max(1, Math.trunc(limit)));
+      const { results: nIds } = await env.DB.prepare(
+        'SELECT id FROM study_notes ORDER BY created_at DESC LIMIT ? OFFSET ?',
+      )
+        .bind(safeLimit, safeOffset)
+        .all();
+      const ids = (nIds ?? []).map((r) => r.id).filter(Boolean);
+      for (let i = 0; i < ids.length; i += 10) {
+        await Promise.all(ids.slice(i, i + 10).map((nid) => syncSingleNoteR2(env, nid)));
+      }
+      const processed = ids.length;
+      return jsonResponse({
+        ok: true,
+        scope: 'notes',
+        offset: safeOffset,
+        limit: safeLimit,
+        processed,
+        hasMore: processed === safeLimit,
+        nextOffset: processed === safeLimit ? safeOffset + safeLimit : null,
+      });
+    }
+
+    const forceFull = Boolean(body?.full) || url.searchParams.get('full') === '1';
+    const [coursesCount, quizzesResult, notesCount, collectionsCount, lbResult] = await Promise.all([
+      rebuildR2CoursesCatalog(env),
+      rebuildR2QuizzesCatalog(env),
+      rebuildR2StudyNotesCatalog(env),
+      rebuildR2CollectionsCatalog(env),
+      rebuildR2LeaderboardAttempts(env, { full: forceFull }),
+    ]);
+    await purgeEdgeCacheForTable('quizzes');
+    return jsonResponse({
+      ok: true,
+      scope: 'catalog',
+      coursesCount,
+      quizzesCount: quizzesResult.count,
+      notesCount,
+      collectionsCount,
+      leaderboardAttemptsCount: lbResult.count,
+    });
   }
 
   // --- 0f. /api/cf/arena/create (Authenticated user creates live Arena room from public non-paid quiz) ---
@@ -9199,10 +9344,17 @@ export default {
     // 3b. Full R2 CDN Rebuild endpoint from D1 (POST /r2/rebuild)
     if (url.pathname === '/r2/rebuild' && request.method === 'POST') {
       const secretHeader = request.headers.get('x-sync-secret');
-      const authorized = Boolean(
+      let authorized = Boolean(
         (env.SYNC_SECRET && secretHeader === env.SYNC_SECRET) ||
+          (env.ADMIN_SYNC_SECRET && secretHeader === env.ADMIN_SYNC_SECRET) ||
           (env.SUPABASE_SERVICE_ROLE_KEY && secretHeader === env.SUPABASE_SERVICE_ROLE_KEY),
       );
+      if (!authorized) {
+        const authUser = await verifySupabaseJwt(request, env).catch(() => null);
+        if (authUser && isAdminUser(authUser)) {
+          authorized = true;
+        }
+      }
       if (!authorized) {
         return jsonResponse({ error: 'Unauthorized' }, 401);
       }
@@ -9213,27 +9365,18 @@ export default {
       try {
         const scope = (url.searchParams.get('scope') || 'catalog').toLowerCase();
         const offset = Math.max(0, Number(url.searchParams.get('offset') || 0) || 0);
-        const limit = Math.min(30, Math.max(1, Number(url.searchParams.get('limit') || 30) || 30));
+        const limit = Math.min(200, Math.max(1, Number(url.searchParams.get('limit') || 50) || 50));
+        const courseId = (url.searchParams.get('courseId') || '').trim();
+        const shareCode = (url.searchParams.get('shareCode') || '').trim();
 
         if (scope === 'quizzes') {
-          const lockedIds = await getPaidLockedQuizIdsFromD1(env);
-          const { results: qzIds } = await env.DB.prepare(
-            "SELECT id FROM quizzes WHERE visibility = 'public' ORDER BY created_at DESC LIMIT ? OFFSET ?",
-          )
-            .bind(limit, offset)
-            .all();
-          for (const row of qzIds ?? []) {
-            await syncSingleQuizR2(env, row.id, lockedIds);
-          }
-          const processed = (qzIds ?? []).length;
-          return jsonResponse({
-            ok: true,
-            scope: 'quizzes',
+          const result = await runR2QuizBundlesSync(env, {
             offset,
             limit,
-            processed,
-            nextOffset: processed === limit ? offset + limit : null,
+            courseId,
+            shareCode,
           });
+          return jsonResponse(result);
         }
 
         if (scope === 'notes') {
@@ -9556,6 +9699,17 @@ export default {
             ensureDailyContent(env).catch((err) => {
               console.error('Scheduled ensureDailyContent failed:', err);
               return null;
+            }),
+            (async () => {
+              if (!env.HNUE_KV || !env.DB || !env.R2_CDN) return;
+              const KV_KEY = 'r2:quiz-bundles-sync-offset:v1';
+              const rawOffset = await env.HNUE_KV.get(KV_KEY).catch(() => null);
+              const offset = Math.max(0, Number(rawOffset || 0) || 0);
+              const res = await runR2QuizBundlesSync(env, { offset, limit: 40 });
+              const nextVal = res?.nextOffset !== null && res?.nextOffset !== undefined ? res.nextOffset : 0;
+              await env.HNUE_KV.put(KV_KEY, String(nextVal)).catch(() => {});
+            })().catch((err) => {
+              console.error('Scheduled quiz bundles rotating resync failed:', err);
             }),
           ]);
           await purgeEdgeCacheForTable('quizzes');
