@@ -8201,21 +8201,57 @@ async function handleTtsRequest(request, env, ctx) {
     new TextEncoder().encode(`${voice}|${safeRate}|${text}`),
   );
   const hashHex = Array.from(new Uint8Array(digestBuf), (b) => b.toString(16).padStart(2, '0')).join('');
+  const r2Key = `tts/v1/${hashHex}.mp3`;
   const cacheKey = new Request(`https://edge-tts-cache.local/v1/${hashHex}`, { method: 'GET' });
   const cache = caches.default;
 
+  // Layer 1: Edge Cache
   const cached = await cache.match(cacheKey);
   if (cached) {
     const ct = (cached.headers.get('content-type') || '').toLowerCase();
     if (ct.startsWith('audio/')) {
-      return withCors(cached, {
+      const edgeRes = withCors(cached, {
         'Content-Type': 'audio/mpeg',
-        'Cache-Control': 'public, max-age=86400',
-        'X-Cache': 'HIT',
+        'Cache-Control': 'public, max-age=2592000, immutable',
+        'X-Cache': 'EDGE-HIT',
       });
+      return request.method === 'HEAD'
+        ? new Response(null, { status: 200, headers: edgeRes.headers })
+        : edgeRes;
     }
   }
 
+  // Layer 2: Persistent R2 Cache
+  if (env.R2_CDN) {
+    try {
+      const r2Obj = await env.R2_CDN.get(r2Key);
+      if (r2Obj && Number(r2Obj.size ?? 0) > 256) {
+        const audioBytes = new Uint8Array(await r2Obj.arrayBuffer());
+        if (audioBytes.byteLength > 256) {
+          const r2Res = new Response(audioBytes, {
+            status: 200,
+            headers: {
+              ...CORS_HEADERS,
+              'Content-Type': 'audio/mpeg',
+              'Content-Length': String(audioBytes.byteLength),
+              'Cache-Control': 'public, max-age=2592000, immutable',
+              'X-Cache': 'R2-HIT',
+            },
+          });
+          if (ctx && typeof ctx.waitUntil === 'function') {
+            ctx.waitUntil(cache.put(cacheKey, r2Res.clone()).catch(() => {}));
+          }
+          return request.method === 'HEAD'
+            ? new Response(null, { status: 200, headers: r2Res.headers })
+            : r2Res;
+        }
+      }
+    } catch {
+      // fallback to Edge TTS synthesis
+    }
+  }
+
+  // Layer 3: Synthesize & persist in background
   try {
     const audioBytes = await synthesizeEdgeTtsWithFallback({
       text,
@@ -8229,12 +8265,22 @@ async function handleTtsRequest(request, env, ctx) {
         ...CORS_HEADERS,
         'Content-Type': 'audio/mpeg',
         'Content-Length': String(audioBytes.byteLength),
-        'Cache-Control': 'public, max-age=86400',
+        'Cache-Control': 'public, max-age=2592000, immutable',
         'X-Cache': 'MISS',
       },
     });
-    if (ctx && typeof ctx.waitUntil === 'function') {
-      ctx.waitUntil(cache.put(cacheKey, audioRes.clone()));
+    if (ctx && typeof ctx.waitUntil === 'function' && audioBytes.byteLength > 256) {
+      if (env.R2_CDN) {
+        ctx.waitUntil(
+          env.R2_CDN.put(r2Key, audioBytes, {
+            httpMetadata: {
+              contentType: 'audio/mpeg',
+              cacheControl: 'public, max-age=2592000, immutable',
+            },
+          }).catch(() => {}),
+        );
+      }
+      ctx.waitUntil(cache.put(cacheKey, audioRes.clone()).catch(() => {}));
     }
     return request.method === 'HEAD'
       ? new Response(null, { status: 200, headers: audioRes.headers })
@@ -8243,6 +8289,118 @@ async function handleTtsRequest(request, env, ctx) {
     const msg = err instanceof Error ? err.message : String(err);
     return jsonResponse({ error: msg }, 502);
   }
+}
+
+const OG_CACHE_MAX_PNG_BYTES = 512 * 1024;
+
+function normalizeOgCleanText(value, maxLen = 180) {
+  return String(value || '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxLen);
+}
+
+async function computeOgCanonicalAndHash(searchParams) {
+  const rawType = String(searchParams.get('type') || 'quiz').trim().toLowerCase();
+  const type = rawType === 'note' ? 'note' : rawType === 'profile' ? 'profile' : 'quiz';
+
+  const canonicalParams = new URLSearchParams();
+  canonicalParams.set('v', '1');
+  canonicalParams.set('type', type);
+
+  if (type === 'note') {
+    canonicalParams.set('title', normalizeOgCleanText(searchParams.get('title'), 120));
+    canonicalParams.set('course', normalizeOgCleanText(searchParams.get('course'), 80));
+    canonicalParams.set('summary', normalizeOgCleanText(searchParams.get('summary'), 180));
+    canonicalParams.set('author', normalizeOgCleanText(searchParams.get('author'), 60));
+  } else if (type === 'profile') {
+    canonicalParams.set('name', normalizeOgCleanText(searchParams.get('name'), 80));
+    canonicalParams.set('sub', normalizeOgCleanText(searchParams.get('sub'), 120));
+    const rawAvatar = String(searchParams.get('avatar') || '').trim().slice(0, 320);
+    canonicalParams.set('avatar', /^https?:\/\//i.test(rawAvatar) ? rawAvatar : '');
+  } else {
+    canonicalParams.set('title', normalizeOgCleanText(searchParams.get('title'), 120));
+    canonicalParams.set('course', normalizeOgCleanText(searchParams.get('course'), 80));
+    canonicalParams.set('code', normalizeOgCleanText(searchParams.get('code'), 24));
+    canonicalParams.set('q', String(Math.max(0, Math.trunc(Number(searchParams.get('q')) || 0))));
+    canonicalParams.set('t', String(Math.max(0, Math.trunc(Number(searchParams.get('t')) || 0))));
+    canonicalParams.set('author', normalizeOgCleanText(searchParams.get('author'), 60));
+  }
+
+  const canonicalQuery = canonicalParams.toString();
+  const digestBuf = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(canonicalQuery),
+  );
+  const hashHex = Array.from(new Uint8Array(digestBuf), (b) => b.toString(16).padStart(2, '0')).join('');
+  return { canonicalQuery, hashHex };
+}
+
+function isValidPngMagicBytes(bytes) {
+  return (
+    bytes instanceof Uint8Array &&
+    bytes.byteLength >= 64 &&
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47
+  );
+}
+
+async function handleOgCachePut(request, env, url) {
+  if (request.method !== 'POST') {
+    return jsonResponse({ error: 'Method not allowed' }, 405);
+  }
+  if (!env.R2_CDN) {
+    return jsonResponse({ error: 'R2 binding missing' }, 500);
+  }
+
+  const clientIp = (
+    request.headers.get('cf-connecting-ip') ||
+    request.headers.get('x-forwarded-for') ||
+    'anon'
+  )
+    .split(',')[0]
+    .trim()
+    .slice(0, 64);
+  const rl = await checkKvRateLimit(env, {
+    scope: 'og_cache_put',
+    key: clientIp || 'anon',
+    limit: 60,
+    windowSeconds: 60,
+    message: 'Quá nhiều yêu cầu lưu cache ảnh OG. Vui lòng thử lại sau.',
+  });
+  if (!rl.allowed) {
+    return rateLimitResponse(rl);
+  }
+
+  const clHeader = Number(request.headers.get('content-length') || 0);
+  if (Number.isFinite(clHeader) && clHeader > OG_CACHE_MAX_PNG_BYTES) {
+    return jsonResponse({ error: 'PNG exceeds 512 KB limit' }, 413);
+  }
+
+  const bytes = new Uint8Array(await request.arrayBuffer());
+  if (bytes.byteLength > OG_CACHE_MAX_PNG_BYTES) {
+    return jsonResponse({ error: 'PNG exceeds 512 KB limit' }, 413);
+  }
+  if (!isValidPngMagicBytes(bytes)) {
+    return jsonResponse({ error: 'Invalid PNG payload' }, 400);
+  }
+
+  const { hashHex } = await computeOgCanonicalAndHash(url.searchParams);
+  const r2Key = `og-cache/v1/${hashHex}.png`;
+  await env.R2_CDN.put(r2Key, bytes, {
+    httpMetadata: {
+      contentType: 'image/png',
+      cacheControl: 'public, max-age=604800, immutable',
+    },
+  });
+
+  return jsonResponse({
+    ok: true,
+    key: r2Key,
+    url: `https://cdn.iamjulies.id.vn/${r2Key}`,
+  });
 }
 
 export default {
@@ -8257,6 +8415,11 @@ export default {
     // 1. Edge Neural TTS (POST JSON { text, voice, rate } or GET ?text=...&voice=...&rate=...)
     if (url.pathname === '/tts') {
       return await handleTtsRequest(request, env, ctx);
+    }
+
+    // 1b. Persistent R2 Cache Writer for Dynamic OG PNGs
+    if (url.pathname === '/og-cache/put') {
+      return await handleOgCachePut(request, env, url);
     }
 
     // 2. Site-wide Notice & Maintenance Status (GET/POST /site-notice | /site-status)

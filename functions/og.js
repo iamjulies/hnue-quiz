@@ -1,7 +1,16 @@
 import { ImageResponse } from 'workers-og';
-import { SITE_ORIGIN, truncateText } from './_og-helper.js';
+import {
+  R2_CDN_ORIGIN,
+  SITE_ORIGIN,
+  WORKER_CACHE_ORIGIN,
+  computeOgCanonicalAndHash,
+  fetchSafeImageDataUrl,
+  fetchWithTimeout,
+  truncateText,
+} from './_og-helper.js';
 
 let cachedFontsPromise = null;
+let cachedLogoPromise = null;
 
 function escapeHtml(str) {
   return String(str || '')
@@ -12,20 +21,48 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
+async function loadLogoDataUrl() {
+  if (!cachedLogoPromise) {
+    cachedLogoPromise = fetchSafeImageDataUrl(`${SITE_ORIGIN}/apple-touch-icon-v2.png`, {
+      maxBytes: 400 * 1024,
+      timeoutMs: 1200,
+    }).then((val) => {
+      if (!val) cachedLogoPromise = null;
+      return val;
+    });
+  }
+  return await cachedLogoPromise;
+}
+
+function renderBrandLogoHtml(logoDataUrl) {
+  if (logoDataUrl) {
+    return `<img src="${logoDataUrl}" width="38" height="38" style="width:38px;height:38px;border-radius:10px;object-fit:cover;" />`;
+  }
+  return `<div style="display:flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:10px;background-color:#4f46e5;color:#ffffff;font-size:20px;font-weight:700;">H</div>`;
+}
+
 async function fetchGoogleFontTtf(family, weight) {
   const cssUrl = `https://fonts.googleapis.com/css2?family=${encodeURIComponent(family)}:wght@${weight}&display=swap`;
   // Request without modern woff2 User-Agent so Google Fonts returns .ttf (required by Satori/workers-og)
-  const cssRes = await fetch(cssUrl, {
-    headers: { 'User-Agent': 'curl/7.64.1' },
-    cf: { cacheTtl: 86400, cacheEverything: true },
-  });
+  const cssRes = await fetchWithTimeout(
+    cssUrl,
+    {
+      headers: { 'User-Agent': 'curl/7.64.1' },
+      cf: { cacheTtl: 86400, cacheEverything: true },
+    },
+    1800,
+  );
   if (!cssRes.ok) return null;
   const cssText = await cssRes.text();
   const match = cssText.match(/src:\s*url\((https:\/\/[^)]+\.ttf)\)/i);
   if (!match?.[1]) return null;
-  const fontRes = await fetch(match[1], {
-    cf: { cacheTtl: 86400, cacheEverything: true },
-  });
+  const fontRes = await fetchWithTimeout(
+    match[1],
+    {
+      cf: { cacheTtl: 86400, cacheEverything: true },
+    },
+    2200,
+  );
   if (!fontRes.ok) return null;
   return await fontRes.arrayBuffer();
 }
@@ -55,7 +92,7 @@ async function loadVietnameseFonts() {
   return result || [];
 }
 
-function buildQuizHtml(params) {
+function buildQuizHtml(params, logoDataUrl) {
   const title = escapeHtml(truncateText(params.get('title') || 'Bộ đề ôn thi HNUE Quiz', 96));
   const course = escapeHtml(truncateText(params.get('course') || 'Ngân hàng đề HNUE', 56));
   const code = escapeHtml(truncateText(params.get('code') || '', 16));
@@ -72,7 +109,7 @@ function buildQuizHtml(params) {
     <div style="display:flex;flex-direction:column;justify-content:space-between;width:1200px;height:630px;padding:56px 64px;background-color:#0f172a;background-image:linear-gradient(135deg,#0f172a 0%,#1e1b4b 55%,#312e81 100%);color:#ffffff;font-family:'Be Vietnam Pro',sans-serif;">
       <div style="display:flex;align-items:center;justify-content:space-between;width:100%;">
         <div style="display:flex;align-items:center;gap:14px;">
-          <img src="${SITE_ORIGIN}/apple-touch-icon-v2.png" width="38" height="38" style="width:38px;height:38px;border-radius:10px;object-fit:cover;" />
+          ${renderBrandLogoHtml(logoDataUrl)}
           <div style="display:flex;flex-direction:column;">
             <span style="font-size:24px;font-weight:700;letter-spacing:-0.02em;color:#ffffff;">HNUE Quiz</span>
             <span style="font-size:14px;font-weight:500;color:#94a3b8;">Ôn thi trắc nghiệm ĐHSP Hà Nội</span>
@@ -105,7 +142,7 @@ function buildQuizHtml(params) {
   `;
 }
 
-function buildNoteHtml(params) {
+function buildNoteHtml(params, logoDataUrl) {
   const title = escapeHtml(truncateText(params.get('title') || 'Tóm tắt Lý thuyết HNUE', 92));
   const course = escapeHtml(truncateText(params.get('course') || 'Lý thuyết trọng tâm', 56));
   const summary = escapeHtml(
@@ -121,7 +158,7 @@ function buildNoteHtml(params) {
     <div style="display:flex;flex-direction:column;justify-content:space-between;width:1200px;height:630px;padding:56px 64px;background-color:#0f172a;background-image:linear-gradient(135deg,#0f172a 0%,#064e3b 55%,#0f766e 100%);color:#ffffff;font-family:'Be Vietnam Pro',sans-serif;">
       <div style="display:flex;align-items:center;justify-content:space-between;width:100%;">
         <div style="display:flex;align-items:center;gap:14px;">
-          <img src="${SITE_ORIGIN}/apple-touch-icon-v2.png" width="38" height="38" style="width:38px;height:38px;border-radius:10px;object-fit:cover;" />
+          ${renderBrandLogoHtml(logoDataUrl)}
           <div style="display:flex;flex-direction:column;">
             <span style="font-size:24px;font-weight:700;color:#ffffff;">HNUE Quiz</span>
             <span style="font-size:14px;font-weight:500;color:#a7f3d0;">Tóm tắt Lý thuyết</span>
@@ -147,20 +184,18 @@ function buildNoteHtml(params) {
   `;
 }
 
-function buildProfileHtml(params) {
+function buildProfileHtml(params, avatarDataUrl, logoDataUrl) {
   const name = escapeHtml(truncateText(params.get('name') || 'Thành viên HNUE Quiz', 56));
   const sub = escapeHtml(
     truncateText(params.get('sub') || 'Cộng đồng ôn thi ĐHSP Hà Nội', 90),
   );
-  const avatar = params.get('avatar') || '';
-  const safeAvatar = /^https?:\/\//i.test(avatar) ? escapeHtml(avatar) : '';
   const initial = escapeHtml((params.get('name') || 'H').trim().charAt(0).toUpperCase() || 'H');
 
   return `
     <div style="display:flex;flex-direction:column;justify-content:space-between;width:1200px;height:630px;padding:56px 64px;background-color:#0f172a;background-image:linear-gradient(135deg,#0f172a 0%,#1e1b4b 50%,#4c1d95 100%);color:#ffffff;font-family:'Be Vietnam Pro',sans-serif;">
       <div style="display:flex;align-items:center;justify-content:space-between;width:100%;">
         <div style="display:flex;align-items:center;gap:14px;">
-          <img src="${SITE_ORIGIN}/apple-touch-icon-v2.png" width="38" height="38" style="width:38px;height:38px;border-radius:10px;object-fit:cover;" />
+          ${renderBrandLogoHtml(logoDataUrl)}
           <span style="font-size:24px;font-weight:700;color:#ffffff;">HNUE Quiz • Hồ sơ thành viên</span>
         </div>
         <span style="display:flex;align-items:center;padding:8px 18px;border-radius:999px;background-color:rgba(245,158,11,0.2);border:1px solid rgba(251,191,36,0.45);color:#fde68a;font-size:18px;font-weight:700;">Thành viên cộng đồng</span>
@@ -168,8 +203,8 @@ function buildProfileHtml(params) {
 
       <div style="display:flex;align-items:center;gap:36px;">
         ${
-          safeAvatar
-            ? `<img src="${safeAvatar}" width="150" height="150" style="width:150px;height:150px;border-radius:999px;object-fit:cover;border:4px solid rgba(165,180,252,0.6);" />`
+          avatarDataUrl
+            ? `<img src="${avatarDataUrl}" width="150" height="150" style="width:150px;height:150px;border-radius:999px;object-fit:cover;border:4px solid rgba(165,180,252,0.6);" />`
             : `<div style="display:flex;align-items:center;justify-content:center;width:150px;height:150px;border-radius:999px;background-color:#4f46e5;border:4px solid rgba(165,180,252,0.6);color:#ffffff;font-size:64px;font-weight:700;">${initial}</div>`
         }
         <div style="display:flex;flex-direction:column;gap:12px;flex:1;">
@@ -195,25 +230,90 @@ export async function onRequest(context) {
     const url = new URL(context.request.url);
     const params = url.searchParams;
     const type = params.get('type') || 'quiz';
+    const isHead = context.request.method === 'HEAD';
+
+    const { canonicalQuery, hashHex } = await computeOgCanonicalAndHash(params);
+    const r2OgUrl = `${R2_CDN_ORIGIN}/og-cache/v1/${hashHex}.png`;
+
+    // 1. Fast R2 Cache lookup (< 30ms for preview bots)
+    try {
+      const r2Res = await fetchWithTimeout(
+        r2OgUrl,
+        {
+          method: isHead ? 'HEAD' : 'GET',
+          cf: { cacheTtl: 86400, cacheEverything: true },
+        },
+        1200,
+      );
+      const r2Ct = (r2Res.headers.get('content-type') || '').toLowerCase();
+      if (r2Res.ok && r2Ct.includes('image/png')) {
+        return new Response(isHead ? null : r2Res.body, {
+          status: 200,
+          headers: {
+            'Content-Type': 'image/png',
+            'Cache-Control': 'public, max-age=86400, s-maxage=604800',
+            'X-OG-Cache': 'R2-HIT',
+          },
+        });
+      }
+    } catch {
+      // Cache miss or timeout -> render dynamically below
+    }
+
+    // 2. Render OG image on miss (pre-resolving logo & profile avatar into safe PNG/JPEG data URLs)
+    const avatarUrl = type === 'profile' ? params.get('avatar') || '' : '';
+    const [fonts, logoDataUrl, avatarDataUrl] = await Promise.all([
+      loadVietnameseFonts(),
+      loadLogoDataUrl(),
+      avatarUrl
+        ? fetchSafeImageDataUrl(avatarUrl, { maxBytes: 400 * 1024, timeoutMs: 1200 })
+        : Promise.resolve(null),
+    ]);
 
     const html =
       type === 'note'
-        ? buildNoteHtml(params)
+        ? buildNoteHtml(params, logoDataUrl)
         : type === 'profile'
-          ? buildProfileHtml(params)
-          : buildQuizHtml(params);
+          ? buildProfileHtml(params, avatarDataUrl, logoDataUrl)
+          : buildQuizHtml(params, logoDataUrl);
 
-    const fonts = await loadVietnameseFonts();
-
-    const response = new ImageResponse(html, {
+    const rendered = new ImageResponse(html, {
       width: 1200,
       height: 630,
       fonts: fonts.length > 0 ? fonts : undefined,
+    });
+    const pngBytes = new Uint8Array(await rendered.arrayBuffer());
+
+    const isValidPng =
+      pngBytes.byteLength > 64 &&
+      pngBytes[0] === 0x89 &&
+      pngBytes[1] === 0x50 &&
+      pngBytes[2] === 0x4e &&
+      pngBytes[3] === 0x47;
+
+    if (
+      isValidPng &&
+      pngBytes.byteLength <= 512 * 1024 &&
+      typeof context.waitUntil === 'function'
+    ) {
+      context.waitUntil(
+        fetch(`${WORKER_CACHE_ORIGIN}/og-cache/put?${canonicalQuery}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'image/png' },
+          body: pngBytes,
+        }).catch(() => {}),
+      );
+    }
+
+    return new Response(isHead ? null : pngBytes, {
+      status: 200,
       headers: {
-        'Cache-Control': 'public, max-age=86400, s-maxage=86400',
+        'Content-Type': 'image/png',
+        'Content-Length': String(pngBytes.byteLength),
+        'Cache-Control': 'public, max-age=86400, s-maxage=604800',
+        'X-OG-Cache': 'MISS',
       },
     });
-    return response;
   } catch {
     return Response.redirect(`${SITE_ORIGIN}/og-cover.jpg`, 302);
   }
