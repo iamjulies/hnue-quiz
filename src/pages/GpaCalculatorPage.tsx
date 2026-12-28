@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   ArrowRight,
   Award,
@@ -9,13 +9,16 @@ import {
   Clock,
   FileText,
   Flame,
+  GraduationCap,
   Plus,
   RotateCcw,
   Sparkles,
   Target,
   Trash2,
 } from 'lucide-react';
+import { LiquidSegmentedTabs } from '../components/LiquidSegmentedTabs';
 import { SearchableCombobox } from '../components/SearchableCombobox';
+import { ThptGpaCalculatorSection } from '../components/gpa/ThptGpaCalculatorSection';
 import { loadSWR } from '../lib/cache';
 import { COURSES_CACHE_KEY, fetchAllCourses, filterVisibleCourses } from '../lib/courses';
 import { usePageMeta } from '../lib/pageMeta';
@@ -97,10 +100,41 @@ function getAcademicStanding(gpa4: number): string {
   return 'Yếu / Cần cải thiện';
 }
 
+type GpaCalcMode = 'hnue' | 'thpt';
+
 export const GpaCalculatorPage: React.FC = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialMode: GpaCalcMode =
+    searchParams.get('mode') === 'thpt' || searchParams.get('tab') === 'thpt'
+      ? 'thpt'
+      : 'hnue';
+  const [calcMode, setCalcMode] = useState<GpaCalcMode>(initialMode);
+
+  useEffect(() => {
+    const paramMode = searchParams.get('mode') || searchParams.get('tab');
+    if (paramMode === 'thpt') setCalcMode('thpt');
+    else if (paramMode === 'hnue') setCalcMode('hnue');
+  }, [searchParams]);
+
+  const handleModeChange = (nextMode: GpaCalcMode) => {
+    setCalcMode(nextMode);
+    const nextParams = new URLSearchParams(searchParams);
+    if (nextMode === 'thpt') {
+      nextParams.set('mode', 'thpt');
+    } else {
+      nextParams.delete('mode');
+      nextParams.delete('tab');
+    }
+    setSearchParams(nextParams, { replace: true });
+  };
+
   usePageMeta(
-    'Tính điểm Học phần & GPA chuẩn HNUE | HNUE Quiz',
-    'Công cụ tính điểm tổng kết học phần (0.1×CC + 0.3×GK + 0.6×CK), quy đổi hệ 4 chuẩn ĐHSP Hà Nội, tính điểm cuối kỳ mục tiêu và quản lý GPA học kỳ.',
+    calcMode === 'thpt'
+      ? 'Tính điểm Tốt nghiệp THPT 2025 & Tổ hợp ĐH | HNUE Quiz'
+      : 'Tính điểm Học phần & GPA chuẩn HNUE | HNUE Quiz',
+    calcMode === 'thpt'
+      ? 'Công cụ tính Điểm xét Tốt nghiệp THPT 2025+ (Thông tư 24/2024/TT-BGDĐT: 50% điểm thi + 50% học bạ), cảnh báo điểm liệt và quy đổi điểm tổ hợp xét tuyển Đại học.'
+      : 'Công cụ tính điểm tổng kết học phần (0.1×CC + 0.3×GK + 0.6×CK), quy đổi hệ 4 chuẩn ĐHSP Hà Nội, tính điểm cuối kỳ mục tiêu và quản lý GPA học kỳ.',
   );
 
   const [courses, setCourses] = useState<Course[]>([]);
@@ -376,25 +410,61 @@ export const GpaCalculatorPage: React.FC = () => {
       <div className="hnue-glass-surface hnue-spotlight-card flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-slate-200/80 bg-white/95 p-5 shadow-xs sm:p-6 dark:border-white/10 dark:bg-slate-900/95">
         <div className="space-y-1.5">
           <div className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-[11px] font-bold text-indigo-700 dark:border-indigo-800/60 dark:bg-indigo-950/60 dark:text-indigo-300">
-            <Calculator className="h-3.5 w-3.5" /> Công thức chuẩn ĐHSP Hà Nội (0.1 • 0.3 • 0.6)
+            <Calculator className="h-3.5 w-3.5" />{' '}
+            {calcMode === 'thpt'
+              ? 'Chuẩn Bộ GD&ĐT 2025+ (TT 24/2024 • 50% Thi + 50% Học bạ)'
+              : 'Công thức chuẩn ĐHSP Hà Nội (0.1 • 0.3 • 0.6)'}
           </div>
           <h1 className="font-editorial text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-white">
-            Tính điểm Học phần &amp; GPA chuẩn HNUE
+            {calcMode === 'thpt'
+              ? 'Tính điểm Tốt nghiệp THPT 2025+ & Tổ hợp ĐH'
+              : 'Tính điểm Học phần & GPA chuẩn HNUE'}
           </h1>
           <p className="max-w-2xl text-xs leading-relaxed text-slate-500 sm:text-sm dark:text-slate-400">
-            Ước tính nhanh điểm tổng kết hệ 10, quy đổi điểm chữ &amp; hệ 4, tính điểm Cuối kỳ tối thiểu cần đạt và lưu bảng GPA học kỳ.
+            {calcMode === 'thpt'
+              ? 'Tính nhanh điểm xét Tốt nghiệp THPT 4 môn (Toán, Văn + 2 môn tự chọn), kiểm tra điểm liệt và tự động quy đổi điểm các tổ hợp xét tuyển Đại học.'
+              : 'Ước tính nhanh điểm tổng kết hệ 10, quy đổi điểm chữ & hệ 4, tính điểm Cuối kỳ tối thiểu cần đạt và lưu bảng GPA học kỳ.'}
           </p>
         </div>
 
         <Link
-          to="/user/profile"
+          to={calcMode === 'thpt' ? '/courses?scope=thpt' : '/user/profile'}
           className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:bg-slate-800"
         >
-          ← Về Hồ sơ cá nhân
+          {calcMode === 'thpt' ? '← Về Kho đề THPTQG' : '← Về Hồ sơ cá nhân'}
         </Link>
       </div>
 
-      {/* 3-Column Calculator */}
+      {/* Centered Segmented Switcher: Đại học HNUE vs THPTQG 2025+ */}
+      <div className="flex justify-center">
+        <LiquidSegmentedTabs<GpaCalcMode>
+          value={calcMode}
+          onChange={handleModeChange}
+          justify="center"
+          wrap
+          ariaLabel="Chọn hệ tính điểm"
+          items={[
+            {
+              id: 'hnue',
+              label: 'Đại học (HNUE • CC/GK/CK)',
+              icon: <GraduationCap className="h-4 w-4" />,
+            },
+            {
+              id: 'thpt',
+              label: 'THPTQG 2025+ (Tốt nghiệp & Tổ hợp ĐH)',
+              icon: <Sparkles className="h-4 w-4" />,
+              capsuleClassName:
+                'bg-gradient-to-r from-emerald-500 via-teal-500 to-sky-500 shadow-emerald-500/25',
+            },
+          ]}
+        />
+      </div>
+
+      {calcMode === 'thpt' ? (
+        <ThptGpaCalculatorSection courses={courses} />
+      ) : (
+        <>
+          {/* 3-Column Calculator */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         {/* Column 1: Inputs & Goal Seek (5 cols) */}
         <div className="hnue-glass-surface hnue-spotlight-card space-y-4 rounded-3xl border border-slate-200/80 bg-white/95 p-5 shadow-xs lg:col-span-5 dark:border-white/10 dark:bg-slate-900/95">
@@ -914,6 +984,8 @@ export const GpaCalculatorPage: React.FC = () => {
           </div>
         )}
       </div>
+        </>
+      )}
     </div>
   );
 };

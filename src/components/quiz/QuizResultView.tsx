@@ -61,6 +61,8 @@ interface QuizResultViewProps {
   mode: QuizMode;
   isCambridgeExam: boolean;
   isEducationPsychQuiz: boolean;
+  isThptQuiz?: boolean;
+  shortAnswerWeight?: number;
   scoreOutOf10: number;
   correctCount: number;
   elapsedSeconds: number;
@@ -101,6 +103,8 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
   mode,
   isCambridgeExam,
   isEducationPsychQuiz,
+  isThptQuiz = false,
+  shortAnswerWeight = 1,
   scoreOutOf10,
   correctCount,
   elapsedSeconds,
@@ -165,6 +169,7 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
     () =>
       analyzeSessionDiagnostics(sessionQuestions, answers, tfAnswers, {
         isEducationPsych: isEducationPsychQuiz,
+        shortAnswerWeight,
         shortAnswers,
         multiSelectAnswers,
         dropdownMatchAnswers,
@@ -174,6 +179,7 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
       answers,
       tfAnswers,
       isEducationPsychQuiz,
+      shortAnswerWeight,
       shortAnswers,
       multiSelectAnswers,
       dropdownMatchAnswers,
@@ -197,7 +203,7 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
               shortAnswerText: shortAnswers[q.id] ?? null,
               matchAnswers: dropdownMatchAnswers[q.id] ?? null,
             },
-            { isEducationPsych: isEducationPsychQuiz },
+            { isEducationPsych: isEducationPsychQuiz, shortAnswerWeight },
           ).isFullyCorrect,
       )
       .map((q) => q.id),
@@ -347,7 +353,7 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
               shortAnswerText,
               matchAnswers,
             },
-            { isEducationPsych: isEducationPsychQuiz },
+            { isEducationPsych: isEducationPsychQuiz, shortAnswerWeight },
           ),
         };
       }),
@@ -359,6 +365,7 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
       shortAnswers,
       dropdownMatchAnswers,
       isEducationPsychQuiz,
+      shortAnswerWeight,
     ],
   );
 
@@ -581,6 +588,69 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
               </>
             )}
           </p>
+        )}
+
+        {isThptQuiz && (
+          <div className="mx-auto mt-4 max-w-2xl rounded-2xl border border-indigo-200/80 bg-gradient-to-br from-indigo-50/80 to-sky-50/60 p-3.5 text-left dark:border-indigo-800/60 dark:from-indigo-950/45 dark:to-sky-950/30">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs font-extrabold text-indigo-900 dark:text-indigo-200">
+              <span>🎒 Phân tích điểm theo cấu trúc Bộ GD&amp;ĐT 2025</span>
+              <span className="rounded-full bg-indigo-600 px-2.5 py-0.5 text-[11px] font-black text-white">
+                Tổng quy đổi: {scoreOutOf10.toFixed(2)}/10
+              </span>
+            </div>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              {scoreSummary.mcqCount + scoreSummary.multiSelectCount > 0 && (
+                <div className="rounded-xl border border-white/80 bg-white/85 px-3 py-2 dark:border-slate-800 dark:bg-slate-900/80">
+                  <div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                    Phần I • Trắc nghiệm
+                  </div>
+                  <div className="mt-0.5 text-sm font-black text-slate-900 dark:text-white">
+                    {scoreSummary.part1EarnedPoints.toFixed(2)} /{' '}
+                    <span className="text-xs font-bold text-slate-400">
+                      {sessionPartPoints.part1Points.toFixed(2)}đ
+                    </span>
+                  </div>
+                  <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                    Đúng {scoreSummary.mcqCorrectCount + scoreSummary.multiSelectCorrectCount}/
+                    {scoreSummary.mcqCount + scoreSummary.multiSelectCount} câu
+                  </div>
+                </div>
+              )}
+              {scoreSummary.tfCount > 0 && (
+                <div className="rounded-xl border border-white/80 bg-white/85 px-3 py-2 dark:border-slate-800 dark:bg-slate-900/80">
+                  <div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                    Phần II • Đúng/Sai
+                  </div>
+                  <div className="mt-0.5 text-sm font-black text-slate-900 dark:text-white">
+                    {scoreSummary.part2EarnedPoints.toFixed(2)} /{' '}
+                    <span className="text-xs font-bold text-slate-400">
+                      {sessionPartPoints.part2Points.toFixed(2)}đ
+                    </span>
+                  </div>
+                  <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                    {scoreSummary.tfFullCorrectCount}/{scoreSummary.tfCount} câu trọn vẹn ({scoreSummary.tfMatchedSubCount}/{scoreSummary.tfTotalSubCount} ý)
+                  </div>
+                </div>
+              )}
+              {scoreSummary.shortAnswerCount + scoreSummary.dropdownMatchCount > 0 && (
+                <div className="rounded-xl border border-white/80 bg-white/85 px-3 py-2 dark:border-slate-800 dark:bg-slate-900/80">
+                  <div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                    Phần III • Trả lời ngắn
+                  </div>
+                  <div className="mt-0.5 text-sm font-black text-slate-900 dark:text-white">
+                    {scoreSummary.part3EarnedPoints.toFixed(2)} /{' '}
+                    <span className="text-xs font-bold text-slate-400">
+                      {sessionPartPoints.part3Points.toFixed(2)}đ
+                    </span>
+                  </div>
+                  <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                    Đúng {scoreSummary.shortAnswerCorrectCount + scoreSummary.dropdownMatchCorrectCount}/
+                    {scoreSummary.shortAnswerCount + scoreSummary.dropdownMatchCount} câu
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
         )}
 
         {saveSyncWarning && (

@@ -37,6 +37,10 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
     entries: [
       {
         tag: 'Tính năng mới',
+        text: 'Nâng cấp chấm điểm chuẩn Quy chế Thi Tốt nghiệp THPT 2025+ (hiển thị chi tiết điểm Phần I • Phần II • Phần III, riêng Toán THPT tính 0,5đ/câu Trả lời ngắn) và ra mắt Không gian Tính điểm Tốt nghiệp THPT 2025+ & Quy đổi Tổ hợp Đại học ngay tại trang Tính điểm GPA (/gpa?mode=thpt).',
+      },
+      {
+        tag: 'Tính năng mới',
         text: 'Mở rộng hệ Ôn thi THPT Quốc gia (GDPT 2018 • Form 2025–2026) với 11 môn học chuẩn Bộ GD&ĐT, phạm vi lọc "🎒 Ôn thi THPTQG" tại Kho Học Liệu và bộ nút gợi ý ma trận 1 chạm chuẩn Đề Minh Họa (bao gồm Form Tiếng Anh THPT 40 câu).',
       },
       {

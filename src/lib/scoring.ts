@@ -45,6 +45,32 @@ export function isMatrixTheoryCourseContext(params: {
   return MATRIX_THEORY_REGEX.test(combined);
 }
 
+export const THPT_COURSE_SCHOOL_NAME = 'Ôn thi THPT Quốc gia';
+
+export function isThptCourseContext(params: {
+  courseCode?: string | null;
+  courseSchool?: string | null;
+  courseName?: string | null;
+  title?: string | null;
+}): boolean {
+  const code = (params.courseCode || '').trim().toUpperCase();
+  const school = (params.courseSchool || '').trim();
+  return school === THPT_COURSE_SCHOOL_NAME || code.startsWith('THPT-');
+}
+
+export function isThptMathCourseContext(params: {
+  courseCode?: string | null;
+  courseSchool?: string | null;
+  courseName?: string | null;
+  title?: string | null;
+}): boolean {
+  const code = (params.courseCode || '').trim().toUpperCase();
+  if (code === 'THPT-TOAN') return true;
+  if (!isThptCourseContext(params)) return false;
+  const name = (params.courseName || '').trim().toLowerCase();
+  return /\bto[aá]n\b/i.test(name);
+}
+
 /**
  * GDPT 2025 Decision 764/QD-BGDDT partial-credit curve for a 4-statement True/False item:
  * 0/4 -> 0%, 1/4 -> 10%, 2/4 -> 25%, 3/4 -> 50%, 4/4 -> 100%.
@@ -325,7 +351,9 @@ export interface ScoringEvaluationOptions {
   isEducationPsych?: boolean;
   /** Matrix Theory (MATH160) scores Short Answer with weight 2 (0.5pt vs 0.25pt MCQ in 24+8 KTHP). */
   isMatrixTheory?: boolean;
-  /** Optional explicit weight per short-answer question (defaults to 2 when `isMatrixTheory`, else 1). */
+  /** Toán THPT 2025+ scores Short Answer with weight 2 (0.5pt/câu vs 0.25pt MCQ). */
+  isThptMath?: boolean;
+  /** Optional explicit weight per short-answer question (defaults to 2 when `isMatrixTheory` or `isThptMath`, else 1). */
   shortAnswerWeight?: number;
   /** Optional map of short-answer responses keyed by question id when calling `summarizeSessionResults`. */
   shortAnswers?: Record<string, string | undefined>;
@@ -416,7 +444,7 @@ export function evaluateQuestionResult(
     const resolvedShortWeight =
       options?.shortAnswerWeight && options.shortAnswerWeight > 0
         ? options.shortAnswerWeight
-        : options?.isMatrixTheory
+        : options?.isMatrixTheory || options?.isThptMath
           ? 2
           : SHORT_ANSWER_QUESTION_WEIGHT;
 
@@ -542,6 +570,15 @@ export interface SessionScoreSummary {
   hasMultiSelect: boolean;
   hasDropdownMatch: boolean;
   usesLinearTrueFalse: boolean;
+  part1EarnedWeight: number;
+  part1MaxWeight: number;
+  part2EarnedWeight: number;
+  part2MaxWeight: number;
+  part3EarnedWeight: number;
+  part3MaxWeight: number;
+  part1EarnedPoints: number;
+  part2EarnedPoints: number;
+  part3EarnedPoints: number;
 }
 
 export function summarizeSessionResults(
@@ -559,6 +596,12 @@ export function summarizeSessionResults(
 ): SessionScoreSummary {
   let totalEarnedWeight = 0;
   let totalMaxWeight = 0;
+  let part1EarnedWeight = 0;
+  let part1MaxWeight = 0;
+  let part2EarnedWeight = 0;
+  let part2MaxWeight = 0;
+  let part3EarnedWeight = 0;
+  let part3MaxWeight = 0;
   let fullCorrectCount = 0;
   let mcqCount = 0;
   let mcqCorrectCount = 0;
@@ -597,27 +640,43 @@ export function summarizeSessionResults(
 
     if (res.questionType === 'true_false') {
       tfCount += 1;
+      part2EarnedWeight += res.earnedWeight;
+      part2MaxWeight += res.maxWeight;
       tfMatchedSubCount += res.matchedSubCount;
       tfTotalSubCount += res.totalSubCount;
       if (res.usesLinearTrueFalse) usesLinearTrueFalse = true;
       if (res.isFullyCorrect) tfFullCorrectCount += 1;
     } else if (res.questionType === 'short_answer') {
       shortAnswerCount += 1;
+      part3EarnedWeight += res.earnedWeight;
+      part3MaxWeight += res.maxWeight;
       if (res.isFullyCorrect) shortAnswerCorrectCount += 1;
     } else if (res.questionType === 'multi_select') {
       multiSelectCount += 1;
+      part1EarnedWeight += res.earnedWeight;
+      part1MaxWeight += res.maxWeight;
       if (res.isFullyCorrect) multiSelectCorrectCount += 1;
     } else if (res.questionType === 'dropdown_match') {
       dropdownMatchCount += 1;
+      part3EarnedWeight += res.earnedWeight;
+      part3MaxWeight += res.maxWeight;
       if (res.isFullyCorrect) dropdownMatchCorrectCount += 1;
     } else {
       mcqCount += 1;
+      part1EarnedWeight += res.earnedWeight;
+      part1MaxWeight += res.maxWeight;
       if (res.isFullyCorrect) mcqCorrectCount += 1;
     }
   }
 
   const scoreOutOf10 =
     totalMaxWeight > 0 ? Number(((totalEarnedWeight / totalMaxWeight) * 10).toFixed(2)) : 0;
+  const part1EarnedPoints =
+    totalMaxWeight > 0 ? Number(((part1EarnedWeight / totalMaxWeight) * 10).toFixed(2)) : 0;
+  const part2EarnedPoints =
+    totalMaxWeight > 0 ? Number(((part2EarnedWeight / totalMaxWeight) * 10).toFixed(2)) : 0;
+  const part3EarnedPoints =
+    totalMaxWeight > 0 ? Number(((part3EarnedWeight / totalMaxWeight) * 10).toFixed(2)) : 0;
 
   return {
     scoreOutOf10,
@@ -641,6 +700,15 @@ export function summarizeSessionResults(
     hasMultiSelect: multiSelectCount > 0,
     hasDropdownMatch: dropdownMatchCount > 0,
     usesLinearTrueFalse,
+    part1EarnedWeight: Number(part1EarnedWeight.toFixed(2)),
+    part1MaxWeight,
+    part2EarnedWeight: Number(part2EarnedWeight.toFixed(2)),
+    part2MaxWeight,
+    part3EarnedWeight: Number(part3EarnedWeight.toFixed(2)),
+    part3MaxWeight,
+    part1EarnedPoints,
+    part2EarnedPoints,
+    part3EarnedPoints,
   };
 }
 
@@ -667,13 +735,14 @@ export function computePartScalePoints(
   tfCount: number,
   tfTotalWeight?: number,
   shortCount = 0,
+  shortAnswerWeight = SHORT_ANSWER_QUESTION_WEIGHT,
 ): { part1Points: number; part2Points: number; part3Points: number } {
   const part1Weight = Math.max(0, mcqCount) * MCQ_QUESTION_WEIGHT;
   const part2Weight =
     tfTotalWeight !== undefined
       ? Math.max(0, tfTotalWeight)
       : Math.max(0, tfCount) * TRUE_FALSE_QUESTION_WEIGHT;
-  const part3Weight = Math.max(0, shortCount) * SHORT_ANSWER_QUESTION_WEIGHT;
+  const part3Weight = Math.max(0, shortCount) * Math.max(1, shortAnswerWeight);
   const totalWeight = part1Weight + part2Weight + part3Weight;
   if (totalWeight <= 0) {
     return { part1Points: 0, part2Points: 0, part3Points: 0 };

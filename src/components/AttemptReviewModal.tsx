@@ -33,6 +33,9 @@ import {
   getNormalizedTrueFalseAnswers,
   getTrueFalseSubLabel,
   isEducationPsychCourseContext,
+  isMatrixTheoryCourseContext,
+  isThptCourseContext,
+  isThptMathCourseContext,
   normalizeTrueFalseSelection,
   orderQuestionsByPartAndShuffle,
   type QuestionEvaluationResult,
@@ -144,6 +147,7 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
     code?: string | null;
     name?: string | null;
     category?: string | null;
+    school?: string | null;
   } | null>(null);
 
   useEffect(() => {
@@ -219,20 +223,20 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
               ? queryPublicWithFallback((client) =>
                   client
                     .from('quizzes')
-                    .select('title, course:courses(code, name, category)')
+                    .select('title, course:courses(code, name, category, school)')
                     .eq('id', attempt.quiz_id)
                     .maybeSingle(),
                 ).then(async (res) => {
                   if (!res.error && res.data) return res;
                   return await supabase
                     .from('quizzes')
-                    .select('title, course:courses(code, name, category)')
+                    .select('title, course:courses(code, name, category, school)')
                     .eq('id', attempt.quiz_id)
                     .maybeSingle();
                 })
               : supabase
                   .from('quizzes')
-                  .select('title, course:courses(code, name, category)')
+                  .select('title, course:courses(code, name, category, school)')
                   .eq('id', attempt.quiz_id)
                   .maybeSingle()
             : Promise.resolve({ data: null, error: null }),
@@ -253,7 +257,12 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
         if (quizMetaRes.data) {
           const meta = quizMetaRes.data as unknown as {
             title?: string;
-            course?: { code?: string | null; name?: string | null; category?: string | null } | null;
+            course?: {
+              code?: string | null;
+              name?: string | null;
+              category?: string | null;
+              school?: string | null;
+            } | null;
           };
           if (meta.title) setQuizTitleFallback(meta.title);
           if (meta.course) setCourseMetaFallback(meta.course);
@@ -336,6 +345,7 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
     code: attempt?.quiz?.course?.code ?? courseMetaFallback?.code ?? undefined,
     name: attempt?.quiz?.course?.name ?? courseMetaFallback?.name ?? undefined,
     category: attempt?.quiz?.course?.category ?? courseMetaFallback?.category ?? undefined,
+    school: attempt?.quiz?.course?.school ?? courseMetaFallback?.school ?? undefined,
   };
 
   const isEnglish = isEnglishQuizContext({
@@ -349,6 +359,24 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
     courseName: effectiveCourse.name,
     title: effectiveTitle,
   });
+  const isMatrixTheory = isMatrixTheoryCourseContext({
+    courseCode: effectiveCourse.code,
+    courseName: effectiveCourse.name,
+    title: effectiveTitle,
+  });
+  const isThptQuiz = isThptCourseContext({
+    courseCode: effectiveCourse.code,
+    courseSchool: effectiveCourse.school,
+    courseName: effectiveCourse.name,
+    title: effectiveTitle,
+  });
+  const isThptMath = isThptMathCourseContext({
+    courseCode: effectiveCourse.code,
+    courseSchool: effectiveCourse.school,
+    courseName: effectiveCourse.name,
+    title: effectiveTitle,
+  });
+  const shortAnswerWeight = isMatrixTheory || isThptMath ? 2 : 1;
 
   const orderedQuestions = useMemo(() => {
     if (questions.length === 0) return [];
@@ -382,7 +410,12 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
           shortAnswerText,
           matchAnswers,
         },
-        { isEducationPsych },
+        {
+          isEducationPsych,
+          isMatrixTheory,
+          isThptMath,
+          shortAnswerWeight,
+        },
       );
 
       return {
@@ -397,7 +430,64 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
         evaluation,
       };
     });
-  }, [orderedQuestions, answerMap, isEducationPsych]);
+  }, [orderedQuestions, answerMap, isEducationPsych, isMatrixTheory, isThptMath, shortAnswerWeight]);
+
+  const thptBreakdown = useMemo(() => {
+    if (!isThptQuiz || reviewItems.length === 0) return null;
+    let p1E = 0;
+    let p1M = 0;
+    let p1C = 0;
+    let p1T = 0;
+    let p2E = 0;
+    let p2M = 0;
+    let p2C = 0;
+    let p2T = 0;
+    let p2SubM = 0;
+    let p2SubT = 0;
+    let p3E = 0;
+    let p3M = 0;
+    let p3C = 0;
+    let p3T = 0;
+    for (const { evaluation } of reviewItems) {
+      if (evaluation.questionType === 'true_false') {
+        p2E += evaluation.earnedWeight;
+        p2M += evaluation.maxWeight;
+        p2T += 1;
+        p2SubM += evaluation.matchedSubCount;
+        p2SubT += evaluation.totalSubCount;
+        if (evaluation.isFullyCorrect) p2C += 1;
+      } else if (evaluation.questionType === 'short_answer' || evaluation.questionType === 'dropdown_match') {
+        p3E += evaluation.earnedWeight;
+        p3M += evaluation.maxWeight;
+        p3T += 1;
+        if (evaluation.isFullyCorrect) p3C += 1;
+      } else {
+        p1E += evaluation.earnedWeight;
+        p1M += evaluation.maxWeight;
+        p1T += 1;
+        if (evaluation.isFullyCorrect) p1C += 1;
+      }
+    }
+    const totalM = p1M + p2M + p3M;
+    if (totalM <= 0) return null;
+    const toPts = (w: number) => Number(((w / totalM) * 10).toFixed(2));
+    return {
+      p1EarnedPts: toPts(p1E),
+      p1MaxPts: toPts(p1M),
+      p1Correct: p1C,
+      p1Total: p1T,
+      p2EarnedPts: toPts(p2E),
+      p2MaxPts: toPts(p2M),
+      p2Correct: p2C,
+      p2Total: p2T,
+      p2SubMatched: p2SubM,
+      p2SubTotal: p2SubT,
+      p3EarnedPts: toPts(p3E),
+      p3MaxPts: toPts(p3M),
+      p3Correct: p3C,
+      p3Total: p3T,
+    };
+  }, [isThptQuiz, reviewItems]);
 
   const correctCount = useMemo(
     () => reviewItems.filter((item) => item.evaluation.isFullyCorrect).length,
@@ -575,6 +665,67 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
             </div>
           ) : (
             <>
+              {thptBreakdown && answerMap.size > 0 && (
+                <div className="rounded-2xl border border-indigo-200/80 bg-gradient-to-br from-indigo-50/80 to-sky-50/60 p-3.5 dark:border-indigo-800/60 dark:from-indigo-950/45 dark:to-sky-950/30">
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs font-extrabold text-indigo-900 dark:text-indigo-200">
+                    <span>🎒 Phân tích điểm theo cấu trúc Bộ GD&amp;ĐT 2025</span>
+                    <span className="rounded-full bg-indigo-600 px-2.5 py-0.5 text-[11px] font-black text-white">
+                      Tổng quy đổi: {Number(attempt.score).toFixed(2)}/10
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                    {thptBreakdown.p1Total > 0 && (
+                      <div className="rounded-xl border border-white/80 bg-white/85 px-3 py-2 dark:border-slate-800 dark:bg-slate-900/80">
+                        <div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                          Phần I • Trắc nghiệm
+                        </div>
+                        <div className="mt-0.5 text-sm font-black text-slate-900 dark:text-white">
+                          {thptBreakdown.p1EarnedPts.toFixed(2)} /{' '}
+                          <span className="text-xs font-bold text-slate-400">
+                            {thptBreakdown.p1MaxPts.toFixed(2)}đ
+                          </span>
+                        </div>
+                        <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                          Đúng {thptBreakdown.p1Correct}/{thptBreakdown.p1Total} câu
+                        </div>
+                      </div>
+                    )}
+                    {thptBreakdown.p2Total > 0 && (
+                      <div className="rounded-xl border border-white/80 bg-white/85 px-3 py-2 dark:border-slate-800 dark:bg-slate-900/80">
+                        <div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                          Phần II • Đúng/Sai
+                        </div>
+                        <div className="mt-0.5 text-sm font-black text-slate-900 dark:text-white">
+                          {thptBreakdown.p2EarnedPts.toFixed(2)} /{' '}
+                          <span className="text-xs font-bold text-slate-400">
+                            {thptBreakdown.p2MaxPts.toFixed(2)}đ
+                          </span>
+                        </div>
+                        <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                          {thptBreakdown.p2Correct}/{thptBreakdown.p2Total} câu ({thptBreakdown.p2SubMatched}/{thptBreakdown.p2SubTotal} ý)
+                        </div>
+                      </div>
+                    )}
+                    {thptBreakdown.p3Total > 0 && (
+                      <div className="rounded-xl border border-white/80 bg-white/85 px-3 py-2 dark:border-slate-800 dark:bg-slate-900/80">
+                        <div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                          Phần III • Trả lời ngắn
+                        </div>
+                        <div className="mt-0.5 text-sm font-black text-slate-900 dark:text-white">
+                          {thptBreakdown.p3EarnedPts.toFixed(2)} /{' '}
+                          <span className="text-xs font-bold text-slate-400">
+                            {thptBreakdown.p3MaxPts.toFixed(2)}đ
+                          </span>
+                        </div>
+                        <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                          Đúng {thptBreakdown.p3Correct}/{thptBreakdown.p3Total} câu
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
               {answerMap.size === 0 && (
                 <div className="flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300">
                   <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
