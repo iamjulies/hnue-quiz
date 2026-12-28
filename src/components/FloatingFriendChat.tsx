@@ -281,6 +281,11 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
   const [showQuickChips, setShowQuickChips] = useState(true);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState('');
+  const [isNarrowScreen, setIsNarrowScreen] = useState<boolean>(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(max-width: 639px)').matches
+      : false,
+  );
   const composerTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   // Realtime typing indicator states (zero DB writes)
@@ -402,10 +407,27 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
   }, [attachedQuizId, presetMessages]);
 
   useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(max-width: 639px)');
+    const sync = () => setIsNarrowScreen(mq.matches);
+    sync();
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', sync);
+      return () => mq.removeEventListener('change', sync);
+    }
+    mq.addListener(sync);
+    return () => mq.removeListener(sync);
+  }, []);
+
+  useEffect(() => {
     const el = composerTextareaRef.current;
     if (!el) return;
+    if (!messageText) {
+      el.style.height = '';
+      return;
+    }
     el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, 112)}px`;
+    el.style.height = `${Math.max(38, Math.min(el.scrollHeight, 112))}px`;
   }, [messageText, open, selectedFriendId]);
 
   const fetchQuizMetaByIds = useCallback(async (ids: string[]) => {
@@ -3286,68 +3308,70 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                     </div>
                   )}
 
-                  <form onSubmit={handleSend} className="flex items-end gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setShowQuizPicker((v) => !v)}
-                      title="Đính kèm bộ đề"
-                      className={`inline-flex h-9 shrink-0 items-center gap-1 rounded-xl border px-2.5 text-[11px] font-bold transition ${
-                        attachedQuizId || showQuizPicker
-                          ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:border-indigo-400 dark:bg-indigo-950/60 dark:text-indigo-200 love:border-pink-400 love:bg-pink-50 love:text-pink-700 sour:border-violet-500 sour:bg-violet-50 sour:text-violet-700'
-                          : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
-                      }`}
-                    >
-                      <Paperclip className="h-3.5 w-3.5" />
-                      <span className="hidden sm:inline">Đề</span>
-                    </button>
+                  <form onSubmit={handleSend} className="flex flex-wrap items-end gap-1.5 sm:flex-nowrap">
+                    <div className="flex w-full items-center gap-1.5 sm:w-auto sm:shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setShowQuizPicker((v) => !v)}
+                        title="Đính kèm bộ đề"
+                        className={`inline-flex h-8 shrink-0 items-center gap-1 rounded-xl border px-2.5 text-[11px] font-bold transition sm:h-9 ${
+                          attachedQuizId || showQuizPicker
+                            ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:border-indigo-400 dark:bg-indigo-950/60 dark:text-indigo-200 love:border-pink-400 love:bg-pink-50 love:text-pink-700 sour:border-violet-500 sour:bg-violet-50 sour:text-violet-700'
+                            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
+                        }`}
+                      >
+                        <Paperclip className="h-3.5 w-3.5" />
+                        <span>Đề</span>
+                      </button>
 
-                    <button
-                      type="button"
-                      onClick={() => setShowQuickChips((v) => !v)}
-                      title={showQuickChips ? 'Ẩn gợi ý nhanh' : 'Hiện gợi ý nhanh'}
-                      className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition ${
-                        showQuickChips
-                          ? 'border-indigo-400 bg-indigo-50 text-indigo-600 dark:border-indigo-500 dark:bg-indigo-950/60 dark:text-indigo-300 love:border-pink-400 love:bg-pink-50 love:text-pink-600 sour:border-violet-500 sour:bg-violet-50 sour:text-violet-700'
-                          : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400'
-                      }`}
-                      aria-label="Gợi ý nhanh"
-                    >
-                      <Sparkles className="h-3.5 w-3.5" />
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowQuickChips((v) => !v)}
+                        title={showQuickChips ? 'Ẩn gợi ý nhanh' : 'Hiện gợi ý nhanh'}
+                        className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border transition sm:h-9 sm:w-9 ${
+                          showQuickChips
+                            ? 'border-indigo-400 bg-indigo-50 text-indigo-600 dark:border-indigo-500 dark:bg-indigo-950/60 dark:text-indigo-300 love:border-pink-400 love:bg-pink-50 love:text-pink-600 sour:border-violet-500 sour:bg-violet-50 sour:text-violet-700'
+                            : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400'
+                        }`}
+                        aria-label="Gợi ý nhanh"
+                      >
+                        <Sparkles className="h-3.5 w-3.5" />
+                      </button>
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowComposerEmoji((v) => !v);
-                        setShowStickerPicker(false);
-                      }}
-                      title="Chèn Emoji"
-                      aria-label="Chèn Emoji"
-                      className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition ${
-                        showComposerEmoji
-                          ? 'border-amber-400 bg-amber-50 text-amber-600 dark:border-amber-500 dark:bg-amber-950/60 dark:text-amber-300'
-                          : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400'
-                      }`}
-                    >
-                      <Smile className="h-4 w-4" />
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowComposerEmoji((v) => !v);
+                          setShowStickerPicker(false);
+                        }}
+                        title="Chèn Emoji"
+                        aria-label="Chèn Emoji"
+                        className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border transition sm:h-9 sm:w-9 ${
+                          showComposerEmoji
+                            ? 'border-amber-400 bg-amber-50 text-amber-600 dark:border-amber-500 dark:bg-amber-950/60 dark:text-amber-300'
+                            : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400'
+                        }`}
+                      >
+                        <Smile className="h-4 w-4" />
+                      </button>
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowStickerPicker((v) => !v);
-                        setShowComposerEmoji(false);
-                      }}
-                      title="Gửi Sticker ôn thi"
-                      aria-label="Sticker"
-                      className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition ${
-                        showStickerPicker
-                          ? 'border-indigo-400 bg-indigo-50 text-indigo-600 dark:border-indigo-500 dark:bg-indigo-950/60 dark:text-indigo-300 love:border-pink-400 love:bg-pink-50 love:text-pink-600'
-                          : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400'
-                      }`}
-                    >
-                      <Sticker className="h-4 w-4" />
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowStickerPicker((v) => !v);
+                          setShowComposerEmoji(false);
+                        }}
+                        title="Gửi Sticker ôn thi"
+                        aria-label="Sticker"
+                        className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border transition sm:h-9 sm:w-9 ${
+                          showStickerPicker
+                            ? 'border-indigo-400 bg-indigo-50 text-indigo-600 dark:border-indigo-500 dark:bg-indigo-950/60 dark:text-indigo-300 love:border-pink-400 love:bg-pink-50 love:text-pink-600'
+                            : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400'
+                        }`}
+                      >
+                        <Sticker className="h-4 w-4" />
+                      </button>
+                    </div>
 
                     <div className="relative min-w-0 flex-1">
                       <textarea
@@ -3375,9 +3399,11 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                         placeholder={
                           activeConversation.sentLast24h
                             ? 'Đã gửi tin chờ hôm nay — đợi phản hồi...'
-                            : 'Nhắn tin ôn thi... (Enter gửi)'
+                            : isNarrowScreen
+                              ? 'Nhắn tin...'
+                              : 'Nhắn tin ôn thi... (Enter gửi)'
                         }
-                        className="block max-h-28 w-full resize-none rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[13px] sm:text-sm leading-relaxed text-slate-900 placeholder:text-slate-400 focus:border-indigo-400 focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:border-indigo-500 dark:focus:bg-slate-950 love:border-pink-200 love:bg-white love:text-rose-950 love:focus:border-pink-400 love:focus:bg-white sour:border-violet-300 sour:focus:border-violet-500 sour:focus:bg-white guts:border-purple-800/80 guts:bg-slate-950 guts:focus:bg-slate-950"
+                        className="block max-h-28 min-h-[38px] w-full resize-none rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[13px] leading-relaxed text-slate-900 placeholder:text-slate-400 focus:border-indigo-400 focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-[40px] sm:text-sm dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:border-indigo-500 dark:focus:bg-slate-950 love:border-pink-200 love:bg-white love:text-rose-950 love:focus:border-pink-400 love:focus:bg-white sour:border-violet-300 sour:focus:border-violet-500 sour:focus:bg-white guts:border-purple-800/80 guts:bg-slate-950 guts:focus:bg-slate-950"
                       />
                       {messageText.length > 280 && (
                         <span className="pointer-events-none absolute right-2 bottom-1 text-[9px] font-semibold text-slate-400">
@@ -3394,7 +3420,7 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
                         (!messageText.trim() && !attachedQuizId)
                       }
                       aria-label="Gửi"
-                      className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-xs transition hover:bg-indigo-700 disabled:opacity-50 love:bg-pink-500 love:hover:bg-pink-600 sour:bg-violet-600 sour:hover:bg-violet-700"
+                      className="inline-flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-xs transition hover:bg-indigo-700 disabled:opacity-50 sm:h-9 sm:w-9 love:bg-pink-500 love:hover:bg-pink-600 sour:bg-violet-600 sour:hover:bg-violet-700"
                     >
                       {sending ? (
                         <Loader2 className="h-4 w-4 animate-spin" />

@@ -714,6 +714,7 @@ const ArenaSettingsControls: React.FC<{
             value={mode}
             onChange={(m) => onChange({ mode: m })}
             variant="compact"
+            wrap
             ariaLabel="Chế độ Đấu Trường Live"
             items={[
               {
@@ -854,25 +855,33 @@ const ArenaSettingsControls: React.FC<{
       </div>
 
       {showVisibilitySwitch && (
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="font-bold text-slate-700 dark:text-slate-200">Hiển thị phòng:</span>
-          <LiquidSegmentedTabs
-            value={visibility}
-            onChange={(v) => onChange({ visibility: v })}
-            variant="compact"
-            ariaLabel="Chế độ hiển thị phòng"
-            items={[
-              {
-                id: 'private',
-                label: '🔒 Riêng tư (chỉ mã/link)',
-              },
-              {
-                id: 'public',
-                label: '🌍 Công khai (hiện danh sách Live)',
-                capsuleClassName: 'bg-gradient-to-b from-emerald-500 to-teal-600',
-              },
-            ]}
-          />
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-bold text-slate-700 dark:text-slate-200">Hiển thị phòng:</span>
+            <LiquidSegmentedTabs
+              value={visibility}
+              onChange={(v) => onChange({ visibility: v })}
+              variant="compact"
+              wrap
+              ariaLabel="Chế độ hiển thị phòng"
+              items={[
+                {
+                  id: 'private',
+                  label: '🔒 Riêng tư',
+                  title: 'Chỉ vào bằng mã phòng hoặc link mời',
+                },
+                {
+                  id: 'public',
+                  label: '🌍 Công khai',
+                  title: 'Hiện trên danh sách phòng đang Live',
+                  capsuleClassName: 'bg-gradient-to-b from-emerald-500 to-teal-600',
+                },
+              ]}
+            />
+          </div>
+          <p className="break-words text-[11px] text-slate-500 dark:text-slate-400">
+            Công khai: hiện trên danh sách Live • Riêng tư: chỉ vào bằng mã/link.
+          </p>
         </div>
       )}
 
@@ -1594,18 +1603,18 @@ export const ArenaPage: React.FC = () => {
   // ---------------------------------------------------------------------------
   if (!roomCodeParam) {
     return (
-      <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 lg:py-8">
+      <div className="mx-auto max-w-6xl space-y-6 overflow-x-hidden px-4 py-6 sm:px-6 lg:py-8">
         <div className="hnue-glass-surface hnue-spotlight-card relative overflow-hidden rounded-3xl border border-indigo-200/80 bg-gradient-to-br from-indigo-600 via-violet-600 to-purple-700 p-6 text-white shadow-lg sm:p-8">
           <div className="relative z-10 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-            <div className="space-y-2">
+            <div className="min-w-0 space-y-2">
               <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/15 px-3 py-1 text-xs font-extrabold backdrop-blur-xs">
                 <Swords className="h-3.5 w-3.5 text-amber-300" />
                 Đấu Trường Live • Kahoot &amp; Race
               </span>
-              <h1 className="font-editorial text-2xl font-black tracking-tight sm:text-3xl">
+              <h1 className="font-editorial break-words text-2xl font-black tracking-tight sm:text-3xl">
                 Phòng Thi Đấu Trực Tiếp Cùng Lớp
               </h1>
-              <p className="max-w-2xl text-xs leading-relaxed text-indigo-100 sm:text-sm">
+              <p className="max-w-2xl break-words text-xs leading-relaxed text-indigo-100 sm:text-sm">
                 Tạo phòng đấu từng câu kiểu Kahoot (chấm điểm tốc độ 500–1000đ) hoặc Đua cả đề dài
                 40–80 câu với bảng xếp hạng nhảy trực tiếp theo thời gian thực.
               </p>
@@ -1621,16 +1630,16 @@ export const ArenaPage: React.FC = () => {
 
         <div className="grid gap-6 lg:grid-cols-12">
           {/* Left: Join with 6-char room code */}
-          <div className="hnue-glass-surface hnue-spotlight-card rounded-3xl border border-slate-200/90 bg-white/90 p-5 shadow-xs sm:p-6 lg:col-span-5 dark:border-white/10 dark:bg-slate-900/85">
+          <div className="hnue-glass-surface hnue-spotlight-card min-w-0 max-w-full rounded-3xl border border-slate-200/90 bg-white/90 p-5 shadow-xs sm:p-6 lg:col-span-5 dark:border-white/10 dark:bg-slate-900/85">
             <div className="mb-4 flex items-center gap-2.5">
-              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
                 <Zap className="h-5 w-5" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
                   Tham gia bằng mã phòng
                 </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+                <p className="break-words text-xs text-slate-500 dark:text-slate-400">
                   Nhập mã 6 ký tự từ chủ phòng hoặc link mời
                 </p>
               </div>
@@ -1646,7 +1655,7 @@ export const ArenaPage: React.FC = () => {
                   setJoinCodeInput(e.target.value.replace(/[^A-Za-z0-9]/g, '').toUpperCase());
                 }}
                 placeholder="VD: K9M4P2"
-                className="w-full rounded-2xl border-2 border-slate-200 bg-slate-50 px-4 py-3.5 text-center font-mono text-2xl font-black tracking-[0.28em] text-slate-900 uppercase outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-white dark:focus:border-indigo-400 dark:focus:bg-slate-950"
+                className="w-full rounded-2xl border-2 border-slate-200 bg-slate-50 px-3 py-3.5 text-center font-mono text-xl font-black tracking-[0.18em] text-slate-900 uppercase outline-none focus:border-indigo-500 focus:bg-white sm:px-4 sm:text-2xl sm:tracking-[0.28em] dark:border-slate-700 dark:bg-slate-950 dark:text-white dark:focus:border-indigo-400 dark:focus:bg-slate-950"
               />
               {joinError && (
                 <p className="text-xs font-bold text-rose-600 dark:text-rose-400">{joinError}</p>
@@ -1661,7 +1670,7 @@ export const ArenaPage: React.FC = () => {
 
             <div className="mt-6 rounded-2xl border border-slate-200/80 bg-slate-50/75 p-4 text-xs leading-relaxed text-slate-600 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-300">
               <p className="font-bold text-slate-800 dark:text-slate-100">Mẹo thi đấu nhanh:</p>
-              <ul className="mt-1.5 list-disc space-y-1 pl-4">
+              <ul className="mt-1.5 list-disc space-y-1 break-words pl-4">
                 <li>
                   <strong>Đấu từng câu (Kahoot):</strong> Trả lời đúng càng nhanh điểm càng cao
                   (500–1000đ/câu), hiện giải thích LaTeX ngay sau mỗi câu.
@@ -1675,7 +1684,7 @@ export const ArenaPage: React.FC = () => {
           </div>
 
           {/* Right: Create new Arena room */}
-          <div className="hnue-glass-surface hnue-spotlight-card rounded-3xl border border-slate-200/90 bg-white/90 p-5 shadow-xs sm:p-6 lg:col-span-7 dark:border-white/10 dark:bg-slate-900/85">
+          <div className="hnue-glass-surface hnue-spotlight-card min-w-0 max-w-full rounded-3xl border border-slate-200/90 bg-white/90 p-5 shadow-xs sm:p-6 lg:col-span-7 dark:border-white/10 dark:bg-slate-900/85">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
                 <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
@@ -1805,19 +1814,25 @@ export const ArenaPage: React.FC = () => {
                   value={createVisibility}
                   onChange={setCreateVisibility}
                   variant="compact"
+                  wrap
                   ariaLabel="Hiển thị phòng"
                   items={[
                     {
                       id: 'public',
-                      label: '🌍 Công khai (hiện danh sách Live)',
+                      label: '🌍 Công khai',
+                      title: 'Hiện trên danh sách phòng Đấu Trường đang Live',
                       capsuleClassName: 'bg-gradient-to-b from-emerald-500 to-teal-600',
                     },
                     {
                       id: 'private',
-                      label: '🔒 Riêng tư (chỉ mã / link)',
+                      label: '🔒 Riêng tư',
+                      title: 'Chỉ tham gia qua mã phòng 6 ký tự hoặc link mời',
                     },
                   ]}
                 />
+                <p className="mt-1.5 break-words text-[11px] text-slate-500 dark:text-slate-400">
+                  Công khai: hiện ở danh sách Live • Riêng tư: chỉ vào qua mã/link mời.
+                </p>
               </div>
 
               {/* Time & Question Count */}
@@ -1919,7 +1934,7 @@ export const ArenaPage: React.FC = () => {
                   <div
                     key={room.roomCode}
                     style={{ '--stagger-i': idx } as React.CSSProperties}
-                    className="hnue-glass-card hnue-spotlight-card hnue-stagger-in flex flex-col justify-between gap-3 rounded-2xl border border-slate-200/85 bg-white/95 p-4 dark:border-white/10 dark:bg-slate-950/75"
+                    className="hnue-glass-card hnue-spotlight-card hnue-stagger-in min-w-0 max-w-full flex flex-col justify-between gap-3 rounded-2xl border border-slate-200/85 bg-white/95 p-4 dark:border-white/10 dark:bg-slate-950/75"
                   >
                     <div className="space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-1.5">
@@ -1963,8 +1978,8 @@ export const ArenaPage: React.FC = () => {
                         </span>
                       </div>
 
-                      <div>
-                        <h3 className="line-clamp-2 text-sm font-extrabold text-slate-900 dark:text-white">
+                      <div className="min-w-0">
+                        <h3 className="line-clamp-2 break-words text-sm font-extrabold text-slate-900 dark:text-white">
                           {room.quizTitle}
                         </h3>
                         <p className="mt-1 truncate text-[11px] text-slate-500 dark:text-slate-400">
@@ -2291,7 +2306,7 @@ export const ArenaPage: React.FC = () => {
   // RENDER ACTIVE ROOM PHASES
   // ---------------------------------------------------------------------------
   return (
-    <div className="mx-auto max-w-6xl space-y-5 px-4 py-5 sm:px-6">
+    <div className="mx-auto max-w-6xl space-y-5 overflow-x-hidden px-4 py-5 sm:px-6">
       {/* Floating Live Battle Feed & Personal Power-Up Notices */}
       {(battleFeed.length > 0 || powerNotice) && (
         <div className="pointer-events-none fixed top-20 right-4 z-40 flex max-w-xs flex-col gap-2 sm:max-w-sm">
@@ -2341,7 +2356,7 @@ export const ArenaPage: React.FC = () => {
                 {wsConnected ? 'Đã kết nối Live' : 'Đang kết nối lại...'}
               </span>
             </div>
-            <h1 className="mt-0.5 truncate text-sm font-extrabold text-slate-900 sm:text-base dark:text-white">
+            <h1 className="mt-0.5 break-words text-sm font-extrabold text-slate-900 sm:text-base dark:text-white">
               {roomState.quizTitle}
             </h1>
           </div>
@@ -2419,11 +2434,11 @@ export const ArenaPage: React.FC = () => {
       {/* PHASE A: LOBBY */}
       {roomState.status === 'lobby' && (
         <div className="grid gap-5 lg:grid-cols-12">
-          <div className="hnue-glass-surface rounded-3xl border border-slate-200/90 bg-white/90 p-5 shadow-xs sm:p-6 lg:col-span-5 dark:border-white/10 dark:bg-slate-900/85">
+          <div className="hnue-glass-surface min-w-0 max-w-full rounded-3xl border border-slate-200/90 bg-white/90 p-5 shadow-xs sm:p-6 lg:col-span-5 dark:border-white/10 dark:bg-slate-900/85">
             <div className="rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-700 p-5 text-center text-white shadow-md">
               <p className="text-xs font-semibold text-indigo-100">MÃ PHÒNG ĐẤU TRƯỜNG</p>
               <div className="mt-1.5 flex items-center justify-center gap-2">
-                <span className="font-mono text-3xl font-black tracking-[0.22em] sm:text-4xl">
+                <span className="font-mono text-2xl font-black tracking-[0.16em] sm:text-4xl sm:tracking-[0.22em]">
                   {roomState.roomCode}
                 </span>
                 <button
@@ -2511,7 +2526,7 @@ export const ArenaPage: React.FC = () => {
           </div>
 
           {/* Lobby Participants */}
-          <div className="hnue-glass-surface rounded-3xl border border-slate-200/90 bg-white/90 p-5 shadow-xs sm:p-6 lg:col-span-7 dark:border-white/10 dark:bg-slate-900/85">
+          <div className="hnue-glass-surface min-w-0 max-w-full rounded-3xl border border-slate-200/90 bg-white/90 p-5 shadow-xs sm:p-6 lg:col-span-7 dark:border-white/10 dark:bg-slate-900/85">
             <div className="mb-4 flex items-center justify-between">
               <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
                 <Users className="h-5 w-5 text-indigo-500" />
@@ -2980,7 +2995,7 @@ export const ArenaPage: React.FC = () => {
 
             return (
               <>
-                <div className="space-y-4 lg:col-span-8">
+                <div className="min-w-0 max-w-full space-y-4 lg:col-span-8">
                   <div className="hnue-glass-surface flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200/90 bg-white/95 px-4 py-3 dark:border-white/10 dark:bg-slate-900/90">
                     <span className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
                       Đã trả lời: <strong>{myAnsweredCount}</strong> / {roomState.questionCount} câu
@@ -3188,7 +3203,7 @@ export const ArenaPage: React.FC = () => {
                 </div>
 
                 {/* Live Race Leaderboard */}
-                <div className="space-y-3 lg:col-span-4">
+                <div className="min-w-0 max-w-full space-y-3 lg:col-span-4">
                   <div className="hnue-glass-surface sticky top-24 rounded-3xl border border-slate-200/90 bg-white/95 p-4 shadow-xs dark:border-white/10 dark:bg-slate-900/90">
                     <div className="mb-3 flex items-center justify-between">
                       <h2 className="flex items-center gap-1.5 text-sm font-extrabold text-slate-900 dark:text-white">

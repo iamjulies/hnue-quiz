@@ -36,6 +36,10 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
     date: '29/12/2026',
     entries: [
       {
+        tag: 'Sửa lỗi',
+        text: 'Khắc phục tràn khung ngang trên màn hình điện thoại tại trang Đấu Trường Live và làm thoáng ô nhập tin nhắn trong Direct Ôn Thi.',
+      },
+      {
         tag: 'Giao diện',
         text: 'Làm gọn Tủ Huy hiệu thành tích mặc định hiển thị 4 huy hiệu tiêu biểu nhất (huy hiệu đang đeo, đã mở khóa độ hiếm cao và huy hiệu sắp đạt), kèm nút Xem tất cả / Thu gọn và bộ lọc danh mục mượt mà.',
       },
