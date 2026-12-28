@@ -37,6 +37,10 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
     entries: [
       {
         tag: 'Tính năng mới',
+        text: 'Đấu Trường Live bổ sung Túi Bí Ẩn & 7 Thẻ Kỹ Năng kiểu Quizizz cho cả chế độ Đấu từng câu và Đua cả đề (Nhân đôi điểm, 50/50, Bảo vệ chuỗi, Khiên phản đòn "Gậy ông đập lưng ông", Đóng băng có gõ phá băng, Mực mù lau màn hình và Cướp 200đ), kèm công tắc bật/tắt cho chủ phòng.',
+      },
+      {
+        tag: 'Tính năng mới',
         text: 'Nâng cấp công cụ Kiểm tra & Sửa lỗi thông minh cho cả Soạn đề và Chia sẻ Lý thuyết: phát hiện lỗi công thức Toán/Hóa thực tế, bảng Markdown lệch cột, khối chưa đóng, câu hỏi trùng lặp, kèm nút Sửa nhanh tự động (hỗ trợ Hoàn tác Ctrl+Z) và nhảy thẳng tới ô cần sửa.',
       },
     ],

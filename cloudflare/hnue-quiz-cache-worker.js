@@ -2647,6 +2647,7 @@ async function handleCfUserApi(request, env, ctx, url, authUser) {
     );
     const guestAllowed = body?.guestAllowed !== false;
     const allowLateJoin = body?.allowLateJoin !== false;
+    const enablePowerUps = body?.enablePowerUps !== false;
     const rawQuestionLimit = Math.trunc(Number(body?.questionLimit ?? body?.maxQuestions ?? 0) || 0);
 
     const quizRow = await env.DB.prepare(
@@ -2746,6 +2747,7 @@ async function handleCfUserApi(request, env, ctx, url, authUser) {
       hostAvatar,
       guestAllowed,
       allowLateJoin,
+      enablePowerUps,
       timePerQuestionSec,
       raceMinutes,
       questionLimit,
@@ -9515,7 +9517,8 @@ export default {
         const { results } = await env.DB.prepare(
           `SELECT room_code, quiz_id, quiz_title, course_code, course_name, host_name,
                   mode, status, current_index, question_count, player_count,
-                  guest_allowed, allow_late_join, question_ends_at_ms, race_ends_at_ms, updated_at_ms
+                  guest_allowed, allow_late_join, enable_power_ups,
+                  question_ends_at_ms, race_ends_at_ms, updated_at_ms
            FROM arena_public_rooms
            WHERE status != 'finished' AND updated_at_ms >= ?
            ORDER BY CASE WHEN status = 'lobby' THEN 0 ELSE 1 END ASC, player_count DESC, updated_at_ms DESC
@@ -9538,6 +9541,7 @@ export default {
           playerCount: Number(r.player_count ?? 0),
           guestAllowed: Number(r.guest_allowed ?? 1) !== 0,
           allowLateJoin: Number(r.allow_late_join ?? 1) !== 0,
+          enablePowerUps: Number(r.enable_power_ups ?? 1) !== 0,
           questionEndsAtMs: Number(r.question_ends_at_ms ?? 0),
           raceEndsAtMs: Number(r.race_ends_at_ms ?? 0),
           updatedAtMs: Number(r.updated_at_ms ?? 0),
@@ -11914,8 +11918,9 @@ function computeArenaRaceScore(allMyAns, questionCount, timing = null) {
     answeredCount += 1;
     const ratio = Number(a.earnedRatio || 0);
     if (ratio > 0) {
-      scoreSum += perQ * ratio;
-    } else {
+      const mult = a.doubleApplied ? 2 : 1;
+      scoreSum += perQ * ratio * mult;
+    } else if (!a.forgiven) {
       scoreSum -= perQ * 0.25;
     }
     if (a.isFullyCorrect) correctCount += 1;
@@ -11978,8 +11983,32 @@ function stripArenaQuestion(q, includeSecrets = false) {
   return base;
 }
 
+const ARENA_POWER_UP_DEFS = [
+  { type: 'double_points', kind: 'buff', label: 'Nhân Đôi Điểm', weight: 16 },
+  { type: 'fifty_fifty', kind: 'buff', label: 'Loại Bỏ 50/50', weight: 16 },
+  { type: 'streak_saver', kind: 'buff', label: 'Bảo Vệ Chuỗi', weight: 14 },
+  { type: 'mirror_shield', kind: 'buff', label: 'Khiên Phản Đòn', weight: 14 },
+  { type: 'freeze', kind: 'attack', label: 'Đóng Băng', weight: 14 },
+  { type: 'ink_blur', kind: 'attack', label: 'Mực Mù', weight: 14 },
+  { type: 'steal_points', kind: 'attack', label: 'Cướp Điểm', weight: 12 },
+];
+
+function drawRandomArenaPowerUp() {
+  const totalWeight = ARENA_POWER_UP_DEFS.reduce((acc, item) => acc + item.weight, 0);
+  const randArr = new Uint32Array(1);
+  crypto.getRandomValues(randArr);
+  let pick = randArr[0] % Math.max(1, totalWeight);
+  for (const def of ARENA_POWER_UP_DEFS) {
+    if (pick < def.weight) return def;
+    pick -= def.weight;
+  }
+  return ARENA_POWER_UP_DEFS[0];
+}
+
+let arenaPublicTableReady = false;
+
 async function ensureArenaPublicRoomsTable(env) {
-  if (!env?.DB) return;
+  if (!env?.DB || arenaPublicTableReady) return;
   await env.DB.prepare(
     `CREATE TABLE IF NOT EXISTS arena_public_rooms (
        room_code TEXT PRIMARY KEY,
@@ -11995,11 +12024,18 @@ async function ensureArenaPublicRoomsTable(env) {
        player_count INTEGER NOT NULL DEFAULT 0,
        guest_allowed INTEGER NOT NULL DEFAULT 1,
        allow_late_join INTEGER NOT NULL DEFAULT 1,
+       enable_power_ups INTEGER NOT NULL DEFAULT 1,
        question_ends_at_ms INTEGER NOT NULL DEFAULT 0,
        race_ends_at_ms INTEGER NOT NULL DEFAULT 0,
        updated_at_ms INTEGER NOT NULL DEFAULT 0
      )`,
   ).run();
+  await env.DB.prepare(
+    'ALTER TABLE arena_public_rooms ADD COLUMN enable_power_ups INTEGER NOT NULL DEFAULT 1',
+  )
+    .run()
+    .catch(() => {});
+  arenaPublicTableReady = true;
 }
 
 async function cleanupExpiredArenaPublicRooms(env) {
@@ -12043,8 +12079,9 @@ async function syncPublicArenaRoomToD1(env, meta, playerCount = 0) {
       `INSERT OR REPLACE INTO arena_public_rooms (
          room_code, quiz_id, quiz_title, course_code, course_name, host_name,
          mode, status, current_index, question_count, player_count,
-         guest_allowed, allow_late_join, question_ends_at_ms, race_ends_at_ms, updated_at_ms
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         guest_allowed, allow_late_join, enable_power_ups,
+         question_ends_at_ms, race_ends_at_ms, updated_at_ms
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
       .bind(
         String(meta.roomCode).toUpperCase(),
@@ -12060,6 +12097,7 @@ async function syncPublicArenaRoomToD1(env, meta, playerCount = 0) {
         Math.max(0, Number(playerCount ?? 0)),
         meta.guestAllowed !== false ? 1 : 0,
         meta.allowLateJoin !== false ? 1 : 0,
+        meta.enablePowerUps !== false ? 1 : 0,
         Number(meta.questionEndsAtMs ?? 0),
         Number(meta.raceEndsAtMs ?? 0),
         Date.now(),
@@ -12281,10 +12319,69 @@ export class QuizRoomDO extends DurableObject {
     await this.ctx.storage.setAlarm(nextAt);
   }
 
+  buildPrivatePowerUpState(player) {
+    if (!player) {
+      return {
+        mysteryBoxes: 0,
+        powerUps: [],
+        doubleNextActive: false,
+        streakSaverActive: false,
+        shieldUntilMs: 0,
+        bonusScore: 0,
+      };
+    }
+    return {
+      mysteryBoxes: Number(player.mysteryBoxes || 0),
+      powerUps: Array.isArray(player.powerUps) ? player.powerUps : [],
+      doubleNextActive: Boolean(player.doubleNextActive),
+      streakSaverActive: Boolean(player.streakSaverActive),
+      shieldUntilMs: Number(player.shieldUntilMs || 0),
+      bonusScore: Number(player.bonusScore || 0),
+    };
+  }
+
+  sendToPlayer(pid, payload) {
+    if (!pid) return;
+    const str = JSON.stringify(payload);
+    for (const ws of this.ctx.getWebSockets(`pid:${pid}`)) {
+      try {
+        ws.send(str);
+      } catch {
+        // ignore closed socket
+      }
+    }
+  }
+
+  sendPrivatePowerUpState(pid) {
+    const player = this.getPlayer(pid);
+    if (!player) return;
+    this.sendToPlayer(pid, {
+      type: 'arena_my_powerups',
+      ...this.buildPrivatePowerUpState(player),
+    });
+  }
+
   buildRankedPlayers(connectedSet) {
     const players = this.getAllPlayers().map((p) => ({
-      ...p,
+      id: p.id,
+      name: p.name,
+      avatarUrl: p.avatarUrl || null,
+      isGuest: Boolean(p.isGuest),
+      isHost: Boolean(p.isHost),
       connected: connectedSet.has(p.id),
+      score: Number(p.score || 0),
+      bonusScore: Number(p.bonusScore || 0),
+      correctCount: Number(p.correctCount || 0),
+      answeredCount: Number(p.answeredCount || 0),
+      streak: Number(p.streak || 0),
+      lastDeltaPoints: Number(p.lastDeltaPoints || 0),
+      lastCorrect: p.lastCorrect ?? null,
+      mysteryBoxes: Number(p.mysteryBoxes || 0),
+      powerUpCount: Array.isArray(p.powerUps) ? p.powerUps.length : 0,
+      doubleNextActive: Boolean(p.doubleNextActive),
+      streakSaverActive: Boolean(p.streakSaverActive),
+      finishedAtMs: p.finishedAtMs ?? null,
+      joinedAtMs: Number(p.joinedAtMs || 0),
     }));
     players.sort((a, b) => {
       if ((b.score || 0) !== (a.score || 0)) return (b.score || 0) - (a.score || 0);
@@ -12353,6 +12450,7 @@ export class QuizRoomDO extends DurableObject {
       hostAvatar: meta.hostAvatar,
       guestAllowed: Boolean(meta.guestAllowed),
       allowLateJoin: meta.allowLateJoin !== false,
+      enablePowerUps: meta.enablePowerUps !== false,
       timePerQuestionSec: meta.timePerQuestionSec,
       raceMinutes: meta.raceMinutes,
       questionCount: meta.questionCount,
@@ -12600,6 +12698,7 @@ export class QuizRoomDO extends DurableObject {
         hostAvatar: body.hostAvatar ? String(body.hostAvatar) : null,
         guestAllowed: body.guestAllowed !== false,
         allowLateJoin: body.allowLateJoin !== false,
+        enablePowerUps: body.enablePowerUps !== false,
         timePerQuestionSec: Math.min(180, Math.max(5, Number(body.timePerQuestionSec) || 20)),
         raceMinutes: Math.min(180, Math.max(1, Number(body.raceMinutes) || 15)),
         totalQuestionCount,
@@ -12695,11 +12794,18 @@ export class QuizRoomDO extends DurableObject {
             isGuest: !userId,
             isHost,
             score: 0,
+            bonusScore: 0,
             correctCount: 0,
             answeredCount: 0,
             streak: 0,
             lastDeltaPoints: 0,
             lastCorrect: null,
+            mysteryBoxes: 0,
+            powerUps: [],
+            doubleNextActive: false,
+            streakSaverActive: false,
+            shieldUntilMs: 0,
+            raceEarnedBoxes: 0,
             finishedAtMs: null,
             joinedAtMs: now,
           };
@@ -12716,6 +12822,7 @@ export class QuizRoomDO extends DurableObject {
             isHost,
             state: fullState,
             myAnswers,
+            myPowerUps: this.buildPrivatePowerUpState(player),
           }),
         );
       } catch {
@@ -12800,9 +12907,261 @@ export class QuizRoomDO extends DurableObject {
       if (typeof data.allowLateJoin === 'boolean') {
         meta.allowLateJoin = data.allowLateJoin;
       }
+      if (typeof data.enablePowerUps === 'boolean') {
+        meta.enablePowerUps = data.enablePowerUps;
+      }
       this.saveMeta(meta);
       await this.syncDirectory(meta);
       this.broadcastState(meta);
+      return;
+    }
+
+    if (data.type === 'open_mystery_box') {
+      if (meta.enablePowerUps === false) return;
+      if (meta.status === 'lobby' || meta.status === 'finished') return;
+      const player = this.getPlayer(pid);
+      if (!player || player.finishedAtMs) return;
+      const boxes = Number(player.mysteryBoxes || 0);
+      if (boxes <= 0) return;
+
+      const hand = Array.isArray(player.powerUps) ? [...player.powerUps] : [];
+      if (hand.length >= 2) {
+        this.sendToPlayer(pid, {
+          type: 'arena_error',
+          message: 'Bạn đang giữ tối đa 2 thẻ kỹ năng. Hãy dùng bớt 1 thẻ trước khi mở túi mới!',
+        });
+        return;
+      }
+
+      const def = drawRandomArenaPowerUp();
+      const card = {
+        id: randomHex32().slice(0, 10),
+        type: def.type,
+        kind: def.kind,
+        label: def.label,
+      };
+      player.mysteryBoxes = Math.max(0, boxes - 1);
+      hand.push(card);
+      player.powerUps = hand;
+      this.savePlayer(player);
+
+      this.sendToPlayer(pid, {
+        type: 'arena_mystery_result',
+        card,
+        choiceIndex: Number(data.choiceIndex ?? 0),
+      });
+      this.sendPrivatePowerUpState(pid);
+      this.broadcastPlayers(meta);
+      return;
+    }
+
+    if (data.type === 'use_power_up') {
+      if (meta.enablePowerUps === false) return;
+      if (meta.status === 'lobby' || meta.status === 'finished') return;
+      const player = this.getPlayer(pid);
+      if (!player || player.finishedAtMs) return;
+
+      const hand = Array.isArray(player.powerUps) ? [...player.powerUps] : [];
+      const cardIdx = hand.findIndex((c) => c && c.id === String(data.powerUpId || ''));
+      if (cardIdx < 0) return;
+      const card = hand[cardIdx];
+
+      if (card.type === 'fifty_fifty') {
+        const targetQIdx = meta.mode === 'kahoot' ? meta.currentIndex : Number(data.qIdx);
+        if (meta.mode === 'kahoot') {
+          if (meta.status !== 'question' || this.getAnswer(targetQIdx, pid)) {
+            this.sendToPlayer(pid, {
+              type: 'arena_error',
+              message: 'Thẻ 50/50 chỉ dùng khi đang làm câu hiện tại!',
+            });
+            return;
+          }
+        } else if (!Number.isInteger(targetQIdx) || targetQIdx < 0 || targetQIdx >= meta.questionCount) {
+          return;
+        }
+        const q = this.getQuestion(targetQIdx);
+        const qType = q?.question_type || 'mcq';
+        const opts = Array.isArray(q?.options) ? q.options : [];
+        if (!q || qType !== 'mcq' || opts.length < 4) {
+          this.sendToPlayer(pid, {
+            type: 'arena_error',
+            message: 'Thẻ 50/50 chỉ dùng được cho câu trắc nghiệm 4 đáp án!',
+          });
+          return;
+        }
+        const correctIdx = Number(q.correct_index ?? 0);
+        const wrongIndices = [];
+        for (let i = 0; i < opts.length; i += 1) {
+          if (i !== correctIdx) wrongIndices.push(i);
+        }
+        for (let i = wrongIndices.length - 1; i > 0; i -= 1) {
+          const rArr = new Uint32Array(1);
+          crypto.getRandomValues(rArr);
+          const j = rArr[0] % (i + 1);
+          [wrongIndices[i], wrongIndices[j]] = [wrongIndices[j], wrongIndices[i]];
+        }
+        const eliminateIndices = wrongIndices.slice(0, 2);
+
+        hand.splice(cardIdx, 1);
+        player.powerUps = hand;
+        this.savePlayer(player);
+        this.sendToPlayer(pid, {
+          type: 'arena_powerup_hint',
+          qIdx: targetQIdx,
+          eliminateIndices,
+        });
+        this.sendPrivatePowerUpState(pid);
+        this.broadcastPlayers(meta);
+        this.broadcastEvent({
+          type: 'arena_powerup_event',
+          id: randomHex32().slice(0, 10),
+          skillType: 'fifty_fifty',
+          actorId: player.id,
+          actorName: player.name,
+          reflected: false,
+          atMs: now,
+        });
+        return;
+      }
+
+      if (card.type === 'double_points') {
+        hand.splice(cardIdx, 1);
+        player.powerUps = hand;
+        player.doubleNextActive = true;
+        this.savePlayer(player);
+        this.sendPrivatePowerUpState(pid);
+        this.broadcastPlayers(meta);
+        this.broadcastEvent({
+          type: 'arena_powerup_event',
+          id: randomHex32().slice(0, 10),
+          skillType: 'double_points',
+          actorId: player.id,
+          actorName: player.name,
+          reflected: false,
+          atMs: now,
+        });
+        return;
+      }
+
+      if (card.type === 'streak_saver') {
+        hand.splice(cardIdx, 1);
+        player.powerUps = hand;
+        player.streakSaverActive = true;
+        this.savePlayer(player);
+        this.sendPrivatePowerUpState(pid);
+        this.broadcastPlayers(meta);
+        this.broadcastEvent({
+          type: 'arena_powerup_event',
+          id: randomHex32().slice(0, 10),
+          skillType: 'streak_saver',
+          actorId: player.id,
+          actorName: player.name,
+          reflected: false,
+          atMs: now,
+        });
+        return;
+      }
+
+      if (card.type === 'mirror_shield') {
+        hand.splice(cardIdx, 1);
+        player.powerUps = hand;
+        player.shieldUntilMs = now + 25_000;
+        this.savePlayer(player);
+        this.sendPrivatePowerUpState(pid);
+        this.sendToPlayer(pid, {
+          type: 'arena_powerup_hint',
+          shieldActivated: true,
+          shieldUntilMs: player.shieldUntilMs,
+        });
+        this.broadcastPlayers(meta);
+        return;
+      }
+
+      if (card.type === 'freeze' || card.type === 'ink_blur' || card.type === 'steal_points') {
+        const targetPid = String(data.targetPid || '').trim();
+        const targetPlayer = targetPid ? this.getPlayer(targetPid) : null;
+        if (!targetPlayer || targetPid === pid) {
+          this.sendToPlayer(pid, {
+            type: 'arena_error',
+            message: 'Vui lòng chọn 1 đối thủ hợp lệ để tung chiêu!',
+          });
+          return;
+        }
+        if (meta.mode === 'race' && targetPlayer.finishedAtMs) {
+          this.sendToPlayer(pid, {
+            type: 'arena_error',
+            message: 'Đối thủ này đã nộp bài xong rồi, hãy chọn mục tiêu khác!',
+          });
+          return;
+        }
+
+        hand.splice(cardIdx, 1);
+        player.powerUps = hand;
+        this.savePlayer(player);
+
+        const reflected = Number(targetPlayer.shieldUntilMs || 0) > now;
+        let actualAttacker = player;
+        let actualVictim = targetPlayer;
+        if (reflected) {
+          targetPlayer.shieldUntilMs = 0;
+          this.savePlayer(targetPlayer);
+          this.sendPrivatePowerUpState(targetPid);
+          actualAttacker = targetPlayer;
+          actualVictim = player;
+        }
+
+        let stealAmt = 0;
+        if (card.type === 'freeze') {
+          this.sendToPlayer(actualVictim.id, {
+            type: 'arena_attack_effect',
+            skillType: 'freeze',
+            durationMs: 4000,
+            expiresAtMs: now + 4000,
+            fromName: actualAttacker.name,
+            reflected,
+          });
+        } else if (card.type === 'ink_blur') {
+          this.sendToPlayer(actualVictim.id, {
+            type: 'arena_attack_effect',
+            skillType: 'ink_blur',
+            durationMs: 5000,
+            expiresAtMs: now + 5000,
+            fromName: actualAttacker.name,
+            reflected,
+          });
+        } else if (card.type === 'steal_points') {
+          const freshVictim = this.getPlayer(actualVictim.id) || actualVictim;
+          const freshAttacker = this.getPlayer(actualAttacker.id) || actualAttacker;
+          stealAmt = Math.min(200, Math.max(0, Number(freshVictim.score || 0)));
+          if (stealAmt > 0) {
+            freshVictim.bonusScore = Number(freshVictim.bonusScore || 0) - stealAmt;
+            freshVictim.score = Number(freshVictim.score || 0) - stealAmt;
+            freshAttacker.bonusScore = Number(freshAttacker.bonusScore || 0) + stealAmt;
+            freshAttacker.score = Number(freshAttacker.score || 0) + stealAmt;
+            this.savePlayer(freshVictim);
+            this.savePlayer(freshAttacker);
+            this.sendPrivatePowerUpState(freshVictim.id);
+            this.sendPrivatePowerUpState(freshAttacker.id);
+            this.ctx.waitUntil(this.syncDirectory(meta));
+          }
+        }
+
+        this.broadcastEvent({
+          type: 'arena_powerup_event',
+          id: randomHex32().slice(0, 10),
+          skillType: card.type,
+          actorId: player.id,
+          actorName: player.name,
+          targetId: targetPlayer.id,
+          targetName: targetPlayer.name,
+          reflected,
+          amount: card.type === 'steal_points' ? stealAmt : undefined,
+          atMs: now,
+        });
+        this.sendPrivatePowerUpState(pid);
+        this.broadcastPlayers(meta);
+        return;
+      }
       return;
     }
 
@@ -12872,25 +13231,62 @@ export class QuizRoomDO extends DurableObject {
       const durationMs = Math.max(1000, meta.questionEndsAtMs - meta.questionStartedAtMs);
       const remainingMs = Math.max(0, meta.questionEndsAtMs - now);
       const remainingRatio = Math.min(1, Math.max(0, remainingMs / durationMs));
-      const earnedPoints =
+      const basePoints =
         evalRes.earnedRatio > 0
           ? Math.round((500 + 500 * remainingRatio) * evalRes.earnedRatio)
           : -250;
+
+      const powerEnabled = meta.enablePowerUps !== false;
+      let earnedPoints = basePoints;
+      let streakSaved = false;
+      let earnedBox = false;
+      let powerStateDirty = false;
+
+      if (powerEnabled && basePoints > 0 && player.doubleNextActive) {
+        earnedPoints = basePoints * 2;
+        player.doubleNextActive = false;
+        powerStateDirty = true;
+      } else if (powerEnabled && basePoints <= 0 && player.streakSaverActive) {
+        earnedPoints = 0;
+        player.streakSaverActive = false;
+        streakSaved = true;
+        powerStateDirty = true;
+      }
 
       player.score = (player.score || 0) + earnedPoints;
       player.answeredCount = (player.answeredCount || 0) + 1;
       if (evalRes.isFullyCorrect) {
         player.correctCount = (player.correctCount || 0) + 1;
         player.streak = (player.streak || 0) + 1;
+        if (powerEnabled && player.streak > 0 && player.streak % 2 === 0) {
+          const curBoxes = Number(player.mysteryBoxes || 0);
+          if (curBoxes < 2) {
+            player.mysteryBoxes = curBoxes + 1;
+            earnedBox = true;
+            powerStateDirty = true;
+          }
+        }
       } else if (earnedPoints > 0) {
         player.streak = 0;
-      } else {
+      } else if (!streakSaved) {
         player.streak = 0;
       }
       player.lastDeltaPoints = earnedPoints;
-      player.lastCorrect = earnedPoints > 0;
+      player.lastCorrect = streakSaved ? null : earnedPoints > 0;
       this.savePlayer(player);
       this.ctx.waitUntil(this.syncDirectory(meta));
+
+      if (powerStateDirty) {
+        this.sendPrivatePowerUpState(pid);
+        if (earnedBox) {
+          this.sendToPlayer(pid, {
+            type: 'arena_box_earned',
+            mysteryBoxes: player.mysteryBoxes,
+            reason: 'streak',
+            streak: player.streak,
+          });
+        }
+      }
 
       this.saveAnswer(qIdx, pid, {
         response: data.response || {},
@@ -12928,13 +13324,32 @@ export class QuizRoomDO extends DurableObject {
       const q = this.getQuestion(qIdx);
       if (!player || !q || player.finishedAtMs) return;
 
+      const powerEnabled = meta.enablePowerUps !== false;
+      const existingAns = this.getAnswer(qIdx, pid);
       const evalRes = evaluateArenaQuestionResponse(q, data.response);
+      let powerStateDirty = false;
       if (evalRes.isAnswered) {
+        let doubleApplied = Boolean(existingAns?.doubleApplied);
+        let forgiven = Boolean(existingAns?.forgiven);
+        if (powerEnabled) {
+          if (!doubleApplied && player.doubleNextActive) {
+            doubleApplied = true;
+            player.doubleNextActive = false;
+            powerStateDirty = true;
+          }
+          if (evalRes.earnedRatio <= 0 && !forgiven && player.streakSaverActive) {
+            forgiven = true;
+            player.streakSaverActive = false;
+            powerStateDirty = true;
+          }
+        }
         this.saveAnswer(qIdx, pid, {
           response: data.response || {},
           earnedRatio: evalRes.earnedRatio,
           isFullyCorrect: evalRes.isFullyCorrect,
           isAnswered: true,
+          doubleApplied,
+          forgiven,
           answeredAtMs: now,
         });
       } else {
@@ -12950,9 +13365,38 @@ export class QuizRoomDO extends DurableObject {
       const raceScore = computeArenaRaceScore(allMyAns, meta.questionCount);
       player.answeredCount = raceScore.answeredCount;
       player.correctCount = raceScore.correctCount;
-      player.score = raceScore.score;
+      player.score = raceScore.score + Number(player.bonusScore || 0);
+
+      let earnedBox = false;
+      if (powerEnabled) {
+        const milestones = Math.floor((raceScore.correctCount || 0) / 2);
+        const prevMilestones = Number(player.raceEarnedBoxes || 0);
+        if (milestones > prevMilestones) {
+          const gain = milestones - prevMilestones;
+          player.raceEarnedBoxes = milestones;
+          const curBoxes = Number(player.mysteryBoxes || 0);
+          if (curBoxes < 2) {
+            player.mysteryBoxes = Math.min(2, curBoxes + gain);
+            earnedBox = true;
+            powerStateDirty = true;
+          }
+        }
+      }
+
       this.savePlayer(player);
       this.ctx.waitUntil(this.syncDirectory(meta));
+
+      if (powerStateDirty) {
+        this.sendPrivatePowerUpState(pid);
+        if (earnedBox) {
+          this.sendToPlayer(pid, {
+            type: 'arena_box_earned',
+            mysteryBoxes: player.mysteryBoxes,
+            reason: 'race_correct',
+            correctCount: player.correctCount,
+          });
+        }
+      }
 
       this.broadcastPlayers(meta);
       return;
@@ -12963,19 +13407,38 @@ export class QuizRoomDO extends DurableObject {
       const player = this.getPlayer(pid);
       if (!player || player.finishedAtMs) return;
 
+      const powerEnabled = meta.enablePowerUps !== false;
+      let powerStateDirty = false;
       if (data.answers && typeof data.answers === 'object') {
         const questions = this.getAllQuestions().slice(0, meta.questionCount);
         for (const [k, resp] of Object.entries(data.answers)) {
           const qIdx = Number(k);
           const q = questions[qIdx];
           if (!q) continue;
+          const existingAns = this.getAnswer(qIdx, pid);
           const evalRes = evaluateArenaQuestionResponse(q, resp);
           if (evalRes.isAnswered) {
+            let doubleApplied = Boolean(existingAns?.doubleApplied);
+            let forgiven = Boolean(existingAns?.forgiven);
+            if (powerEnabled) {
+              if (!doubleApplied && player.doubleNextActive) {
+                doubleApplied = true;
+                player.doubleNextActive = false;
+                powerStateDirty = true;
+              }
+              if (evalRes.earnedRatio <= 0 && !forgiven && player.streakSaverActive) {
+                forgiven = true;
+                player.streakSaverActive = false;
+                powerStateDirty = true;
+              }
+            }
             this.saveAnswer(qIdx, pid, {
               response: resp,
               earnedRatio: evalRes.earnedRatio,
               isFullyCorrect: evalRes.isFullyCorrect,
               isAnswered: true,
+              doubleApplied,
+              forgiven,
               answeredAtMs: now,
             });
           } else {
@@ -12998,10 +13461,13 @@ export class QuizRoomDO extends DurableObject {
 
       player.answeredCount = raceScore.answeredCount;
       player.correctCount = raceScore.correctCount;
-      player.score = raceScore.score;
+      player.score = raceScore.score + Number(player.bonusScore || 0);
       player.finishedAtMs = now;
       this.savePlayer(player);
       this.ctx.waitUntil(this.syncDirectory(meta));
+      if (powerStateDirty) {
+        this.sendPrivatePowerUpState(pid);
+      }
 
       try {
         ws.send(

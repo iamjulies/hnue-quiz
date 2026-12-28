@@ -1368,6 +1368,53 @@ export interface ArenaQuestion {
   explanation?: string;
 }
 
+export type ArenaPowerUpType =
+  | 'double_points'
+  | 'fifty_fifty'
+  | 'streak_saver'
+  | 'mirror_shield'
+  | 'freeze'
+  | 'ink_blur'
+  | 'steal_points';
+
+export type ArenaPowerUpKind = 'buff' | 'attack';
+
+export interface ArenaPowerUpCard {
+  id: string;
+  type: ArenaPowerUpType;
+  kind: ArenaPowerUpKind;
+  label: string;
+}
+
+export interface ArenaPrivatePowerUpState {
+  mysteryBoxes: number;
+  powerUps: ArenaPowerUpCard[];
+  doubleNextActive: boolean;
+  streakSaverActive: boolean;
+  shieldUntilMs: number;
+  bonusScore: number;
+}
+
+export interface ArenaPowerUpEvent {
+  id: string;
+  skillType: ArenaPowerUpType;
+  actorId: string;
+  actorName: string;
+  targetId?: string;
+  targetName?: string;
+  reflected?: boolean;
+  amount?: number;
+  atMs: number;
+}
+
+export interface ArenaAttackEffect {
+  skillType: 'freeze' | 'ink_blur';
+  durationMs: number;
+  expiresAtMs: number;
+  fromName: string;
+  reflected?: boolean;
+}
+
 export interface ArenaPlayer {
   id: string;
   name: string;
@@ -1376,11 +1423,16 @@ export interface ArenaPlayer {
   isHost: boolean;
   connected: boolean;
   score: number;
+  bonusScore?: number;
   correctCount: number;
   answeredCount: number;
   streak: number;
   lastDeltaPoints: number;
   lastCorrect: boolean | null;
+  mysteryBoxes?: number;
+  powerUpCount?: number;
+  doubleNextActive?: boolean;
+  streakSaverActive?: boolean;
   finishedAtMs: number | null;
   joinedAtMs: number;
 }
@@ -1401,6 +1453,7 @@ export interface ArenaRoomState {
   hostAvatar: string | null;
   guestAllowed: boolean;
   allowLateJoin: boolean;
+  enablePowerUps?: boolean;
   timePerQuestionSec: number;
   raceMinutes: number;
   questionCount: number;
@@ -1437,6 +1490,7 @@ export interface ArenaPublicRoomItem {
   playerCount: number;
   guestAllowed: boolean;
   allowLateJoin: boolean;
+  enablePowerUps?: boolean;
   questionEndsAtMs: number;
   raceEndsAtMs: number;
   updatedAtMs: number;
@@ -1460,6 +1514,7 @@ export const cfArena = {
     raceMinutes?: number;
     guestAllowed?: boolean;
     allowLateJoin?: boolean;
+    enablePowerUps?: boolean;
     questionLimit?: number;
     maxQuestions?: number;
   }): Promise<ArenaCreateResponse> {

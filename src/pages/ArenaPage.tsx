@@ -8,9 +8,15 @@ import {
   CheckCircle2,
   Clock,
   Copy,
+  Crosshair,
   Crown,
+  Droplets,
+  Eraser,
   Flame,
+  Gift,
   Globe,
+  Hammer,
+  Heart,
   Loader2,
   Lock,
   LogOut,
@@ -21,6 +27,8 @@ import {
   Search,
   Send,
   Settings,
+  Shield,
+  Snowflake,
   Sparkles,
   Swords,
   Timer,
@@ -35,8 +43,13 @@ import {
   cfArena,
   cfFollows,
   isCfPrimaryActive,
+  type ArenaAttackEffect,
   type ArenaMode,
   type ArenaPlayer,
+  type ArenaPowerUpCard,
+  type ArenaPowerUpEvent,
+  type ArenaPowerUpType,
+  type ArenaPrivatePowerUpState,
   type ArenaPublicRoomItem,
   type ArenaQuestion,
   type ArenaRoomState,
@@ -46,12 +59,96 @@ import {
 import { normalizeVietnamese } from '../lib/vietnamese';
 import { usePageMeta } from '../lib/pageMeta';
 import { sendFriendPing } from '../lib/presetMessages';
-import { playPop } from '../lib/sfx';
+import { playCelebration, playPop, playTap, playWrong } from '../lib/sfx';
 import { fetchFromR2Cdn, supabase } from '../lib/supabase';
 import { MathChemRenderer } from '../components/MathChemRenderer';
 import { UserAvatar } from '../components/UserAvatar';
 import { LiquidSegmentedTabs } from '../components/LiquidSegmentedTabs';
 import type { Quiz } from '../types/database';
+
+const POWERUP_META: Record<
+  ArenaPowerUpType,
+  {
+    emoji: string;
+    shortTitle: string;
+    desc: string;
+    cardCls: string;
+  }
+> = {
+  double_points: {
+    emoji: '⚡',
+    shortTitle: 'x2 Điểm',
+    desc: 'Nhân đôi số điểm nhận được ở câu trả lời đúng tiếp theo.',
+    cardCls:
+      'border-amber-300/90 bg-gradient-to-br from-amber-50 to-orange-50 text-amber-950 dark:border-amber-700/70 dark:from-amber-950/60 dark:to-orange-950/50 dark:text-amber-100',
+  },
+  fifty_fifty: {
+    emoji: '✂️',
+    shortTitle: 'Loại 50/50',
+    desc: 'Gạch bỏ 2 đáp án sai trên câu trắc nghiệm 4 lựa chọn.',
+    cardCls:
+      'border-sky-300/90 bg-gradient-to-br from-sky-50 to-indigo-50 text-sky-950 dark:border-sky-700/70 dark:from-sky-950/60 dark:to-indigo-950/50 dark:text-sky-100',
+  },
+  streak_saver: {
+    emoji: '💖',
+    shortTitle: 'Bảo vệ chuỗi',
+    desc: 'Giữ nguyên chuỗi Streak và miễn -250đ nếu lỡ chọn sai 1 lần.',
+    cardCls:
+      'border-rose-300/90 bg-gradient-to-br from-rose-50 to-pink-50 text-rose-950 dark:border-rose-700/70 dark:from-rose-950/60 dark:to-pink-950/50 dark:text-rose-100',
+  },
+  mirror_shield: {
+    emoji: '🛡️',
+    shortTitle: 'Khiên phản đòn',
+    desc: 'Ẩn với đối thủ 25s! Ai tấn công bạn sẽ bị bật ngược đòn vào chính họ.',
+    cardCls:
+      'border-emerald-300/90 bg-gradient-to-br from-emerald-50 to-teal-50 text-emerald-950 dark:border-emerald-700/70 dark:from-emerald-950/60 dark:to-teal-950/50 dark:text-emerald-100',
+  },
+  freeze: {
+    emoji: '❄️',
+    shortTitle: 'Đóng băng 4s',
+    desc: 'Đóng băng nút chọn đáp án của 1 đối thủ trong 4 giây.',
+    cardCls:
+      'border-cyan-300/90 bg-gradient-to-br from-cyan-50 to-sky-100 text-cyan-950 dark:border-cyan-700/70 dark:from-cyan-950/65 dark:to-sky-950/60 dark:text-cyan-100',
+  },
+  ink_blur: {
+    emoji: '🐙',
+    shortTitle: 'Mực mù 5s',
+    desc: 'Phun mực làm mờ đề bài của 1 đối thủ trong 5 giây.',
+    cardCls:
+      'border-violet-300/90 bg-gradient-to-br from-violet-50 to-slate-100 text-violet-950 dark:border-violet-700/70 dark:from-violet-950/65 dark:to-slate-900/75 dark:text-violet-100',
+  },
+  steal_points: {
+    emoji: '💸',
+    shortTitle: 'Cướp 200đ',
+    desc: 'Lấy ngay tối đa 200 điểm từ 1 đối thủ cộng thẳng vào điểm của bạn!',
+    cardCls:
+      'border-fuchsia-300/90 bg-gradient-to-br from-fuchsia-50 to-amber-50 text-fuchsia-950 dark:border-fuchsia-700/70 dark:from-fuchsia-950/60 dark:to-amber-950/45 dark:text-fuchsia-100',
+  },
+};
+
+function formatPowerUpFeedText(ev: ArenaPowerUpEvent): string {
+  const skill = POWERUP_META[ev.skillType];
+  const label = skill ? `${skill.emoji} ${skill.shortTitle}` : ev.skillType;
+  if (ev.reflected) {
+    return `🛡️ GẬY ÔNG ĐẬP LƯNG ÔNG! ${ev.targetName || 'Đối thủ'} phản ngược ${label} vào ${ev.actorName}!`;
+  }
+  switch (ev.skillType) {
+    case 'steal_points':
+      return `💸 ${ev.actorName} vừa cướp ${Number(ev.amount || 0)}đ của ${ev.targetName || 'đối thủ'}!`;
+    case 'freeze':
+      return `❄️ ${ev.actorName} đóng băng ${ev.targetName || 'đối thủ'} 4 giây!`;
+    case 'ink_blur':
+      return `🐙 ${ev.actorName} thả Mực mù che đề của ${ev.targetName || 'đối thủ'}!`;
+    case 'double_points':
+      return `⚡ ${ev.actorName} kích hoạt x2 Điểm!`;
+    case 'fifty_fifty':
+      return `✂️ ${ev.actorName} vừa dùng thẻ 50/50!`;
+    case 'streak_saver':
+      return `💖 ${ev.actorName} bật Bảo vệ chuỗi!`;
+    default:
+      return `${label} — ${ev.actorName}`;
+  }
+}
 
 const GUEST_NICKNAME_KEY = 'hnue:arena-guest-name';
 const GUEST_ID_KEY = 'hnue:arena-guest-id';
@@ -155,6 +252,7 @@ const ArenaQuestionInteractive: React.FC<{
   revealMode: boolean;
   roundDistribution?: number[] | null;
   kahootCards?: boolean;
+  eliminatedIndices?: number[];
   onChange: (next: ArenaQuestionInputState) => void;
   onQuickSubmitMcq?: (selectedIndex: number) => void;
   onSubmitComplex?: () => void;
@@ -165,6 +263,7 @@ const ArenaQuestionInteractive: React.FC<{
   revealMode,
   roundDistribution,
   kahootCards = false,
+  eliminatedIndices,
   onChange,
   onQuickSubmitMcq,
   onSubmitComplex,
@@ -426,13 +525,18 @@ const ArenaQuestionInteractive: React.FC<{
         const theme = KAHOOT_OPTION_THEMES[idx % KAHOOT_OPTION_THEMES.length];
         const isPicked = selectedIdx === idx;
         const isCorrect = revealMode && correctIdx === idx;
+        const isEliminated =
+          !revealMode && Array.isArray(eliminatedIndices) && eliminatedIndices.includes(idx);
         const votes = Array.isArray(roundDistribution) ? Number(roundDistribution[idx] ?? 0) : 0;
         const votePct = totalVotes > 0 ? Math.round((votes / totalVotes) * 100) : 0;
 
         let cardCls = kahootCards
           ? theme.idle
           : 'border-slate-200/90 bg-white/85 text-slate-800 hover:border-indigo-300 hover:bg-indigo-50/40 dark:border-slate-700/80 dark:bg-slate-900/75 dark:text-slate-100';
-        if (revealMode) {
+        if (isEliminated) {
+          cardCls =
+            'border-slate-200/50 bg-slate-100/60 text-slate-400 opacity-35 line-through cursor-not-allowed dark:border-slate-800/60 dark:bg-slate-900/40 dark:text-slate-500';
+        } else if (revealMode) {
           if (isCorrect) {
             cardCls =
               'border-emerald-500 bg-emerald-50 text-emerald-950 ring-2 ring-emerald-400 shadow-md dark:border-emerald-400 dark:bg-emerald-950/70 dark:text-emerald-100';
@@ -453,7 +557,7 @@ const ArenaQuestionInteractive: React.FC<{
           <button
             key={idx}
             type="button"
-            disabled={locked}
+            disabled={locked || isEliminated}
             onClick={() => {
               playPop();
               onChange({ ...value, selectedIndex: idx });
@@ -517,6 +621,7 @@ const ArenaSettingsControls: React.FC<{
   totalQuestions: number;
   guestAllowed: boolean;
   allowLateJoin: boolean;
+  enablePowerUps?: boolean;
   showModeSwitch?: boolean;
   showVisibilitySwitch?: boolean;
   onChange: (patch: {
@@ -527,6 +632,7 @@ const ArenaSettingsControls: React.FC<{
     questionLimit?: number;
     guestAllowed?: boolean;
     allowLateJoin?: boolean;
+    enablePowerUps?: boolean;
   }) => void;
 }> = ({
   mode,
@@ -537,6 +643,7 @@ const ArenaSettingsControls: React.FC<{
   totalQuestions,
   guestAllowed,
   allowLateJoin,
+  enablePowerUps = true,
   showModeSwitch = false,
   showVisibilitySwitch = false,
   onChange,
@@ -789,6 +896,16 @@ const ArenaSettingsControls: React.FC<{
           />
           Cho phép vào muộn sau khi trận bắt đầu
         </label>
+
+        <label className="inline-flex cursor-pointer items-center gap-2 font-semibold text-slate-700 dark:text-slate-300">
+          <input
+            type="checkbox"
+            checked={enablePowerUps}
+            onChange={(e) => onChange({ enablePowerUps: e.target.checked })}
+            className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+          />
+          🃏 Bật Túi Bí Ẩn &amp; Thẻ Kỹ Năng (tăng điểm, đóng băng, khiên phản đòn)
+        </label>
       </div>
     </div>
   );
@@ -820,6 +937,7 @@ export const ArenaPage: React.FC = () => {
   const [maxQuestions, setMaxQuestions] = useState<number>(0);
   const [guestAllowed, setGuestAllowed] = useState<boolean>(true);
   const [allowLateJoin, setAllowLateJoin] = useState<boolean>(true);
+  const [enablePowerUps, setEnablePowerUps] = useState<boolean>(true);
   const [creatingRoom, setCreatingRoom] = useState(false);
   const [createError, setCreateError] = useState('');
   const [publicRooms, setPublicRooms] = useState<ArenaPublicRoomItem[]>([]);
@@ -862,6 +980,28 @@ export const ArenaPage: React.FC = () => {
   const [lobbySettingsOpen, setLobbySettingsOpen] = useState(false);
   const [confirmEndOpen, setConfirmEndOpen] = useState(false);
   const [copiedType, setCopiedType] = useState<'code' | 'link' | null>(null);
+
+  // Power-Ups & Mystery Boxes local state
+  const [myPowerUps, setMyPowerUps] = useState<ArenaPrivatePowerUpState>({
+    mysteryBoxes: 0,
+    powerUps: [],
+    doubleNextActive: false,
+    streakSaverActive: false,
+    shieldUntilMs: 0,
+    bonusScore: 0,
+  });
+  const [mysteryModalOpen, setMysteryModalOpen] = useState(false);
+  const [mysteryPickedBox, setMysteryPickedBox] = useState<number | null>(null);
+  const [mysteryRevealedCard, setMysteryRevealedCard] = useState<ArenaPowerUpCard | null>(null);
+  const [targetPickerCard, setTargetPickerCard] = useState<ArenaPowerUpCard | null>(null);
+  const [eliminatedByQIdx, setEliminatedByQIdx] = useState<Record<number, number[]>>({});
+  const [freezeEffect, setFreezeEffect] = useState<ArenaAttackEffect | null>(null);
+  const [freezeTapCount, setFreezeTapCount] = useState(0);
+  const [inkEffect, setInkEffect] = useState<ArenaAttackEffect | null>(null);
+  const [inkTapCount, setInkTapCount] = useState(0);
+  const [battleFeed, setBattleFeed] = useState<Array<{ id: string; text: string; reflected?: boolean }>>([]);
+  const [powerNotice, setPowerNotice] = useState<string>('');
+  const powerNoticeTimerRef = useRef<number | null>(null);
 
   // Invite friends via Chat modal inside Lobby
   const [inviteOpen, setInviteOpen] = useState(false);
@@ -1093,6 +1233,17 @@ export const ArenaPage: React.FC = () => {
           if (st?.serverNowMs) {
             setServerOffsetMs(st.serverNowMs - Date.now());
           }
+          if (msg.myPowerUps && typeof msg.myPowerUps === 'object') {
+            const mp = msg.myPowerUps as ArenaPrivatePowerUpState;
+            setMyPowerUps({
+              mysteryBoxes: Number(mp.mysteryBoxes || 0),
+              powerUps: Array.isArray(mp.powerUps) ? mp.powerUps : [],
+              doubleNextActive: Boolean(mp.doubleNextActive),
+              streakSaverActive: Boolean(mp.streakSaverActive),
+              shieldUntilMs: Number(mp.shieldUntilMs || 0),
+              bonusScore: Number(mp.bonusScore || 0),
+            });
+          }
           const myAns = msg.myAnswers as Record<string, { response?: ArenaQuestionInputState }> | undefined;
           if (myAns && typeof myAns === 'object') {
             const restored: Record<number, ArenaQuestionInputState> = {};
@@ -1115,6 +1266,90 @@ export const ArenaPage: React.FC = () => {
           }));
           if (st?.serverNowMs) {
             setServerOffsetMs(st.serverNowMs - Date.now());
+          }
+          if (st?.status === 'lobby' || st?.status === 'finished') {
+            setFreezeEffect(null);
+            setInkEffect(null);
+            setMysteryModalOpen(false);
+            setTargetPickerCard(null);
+          }
+          return;
+        }
+
+        if (msg.type === 'arena_my_powerups') {
+          setMyPowerUps({
+            mysteryBoxes: Number(msg.mysteryBoxes || 0),
+            powerUps: Array.isArray(msg.powerUps) ? (msg.powerUps as ArenaPowerUpCard[]) : [],
+            doubleNextActive: Boolean(msg.doubleNextActive),
+            streakSaverActive: Boolean(msg.streakSaverActive),
+            shieldUntilMs: Number(msg.shieldUntilMs || 0),
+            bonusScore: Number(msg.bonusScore || 0),
+          });
+          return;
+        }
+
+        if (msg.type === 'arena_box_earned') {
+          playCelebration();
+          if (powerNoticeTimerRef.current) window.clearTimeout(powerNoticeTimerRef.current);
+          setPowerNotice('🎁 Bạn vừa nhận được 1 Túi Bí Ẩn mới! Nhấn để mở thẻ kỹ năng!');
+          powerNoticeTimerRef.current = window.setTimeout(() => setPowerNotice(''), 3800);
+          return;
+        }
+
+        if (msg.type === 'arena_mystery_result') {
+          playPop();
+          setMysteryRevealedCard((msg.card as ArenaPowerUpCard) || null);
+          return;
+        }
+
+        if (msg.type === 'arena_powerup_hint') {
+          if (Array.isArray(msg.eliminateIndices) && Number.isInteger(Number(msg.qIdx))) {
+            playPop();
+            const qIdxHint = Number(msg.qIdx);
+            const indices = (msg.eliminateIndices as unknown[]).map((x) => Number(x));
+            setEliminatedByQIdx((prev) => ({ ...prev, [qIdxHint]: indices }));
+          } else if (msg.shieldActivated) {
+            playCelebration();
+            if (powerNoticeTimerRef.current) window.clearTimeout(powerNoticeTimerRef.current);
+            setPowerNotice('🛡️ Khiên Phản Đòn đã bật bí mật 25s — chờ địch tự sập bẫy!');
+            powerNoticeTimerRef.current = window.setTimeout(() => setPowerNotice(''), 3800);
+          }
+          return;
+        }
+
+        if (msg.type === 'arena_attack_effect') {
+          playWrong();
+          const eff = msg as unknown as ArenaAttackEffect;
+          if (eff.skillType === 'freeze') {
+            setFreezeEffect(eff);
+            setFreezeTapCount(0);
+          } else if (eff.skillType === 'ink_blur') {
+            setInkEffect(eff);
+            setInkTapCount(0);
+          }
+          return;
+        }
+
+        if (msg.type === 'arena_powerup_event') {
+          const ev = msg as unknown as ArenaPowerUpEvent;
+          if (ev.reflected && ev.targetId === myPid) {
+            playCelebration();
+          }
+          const fid = ev.id || `${Date.now()}-${Math.random()}`;
+          const text = formatPowerUpFeedText(ev);
+          setBattleFeed((prev) => [...prev.slice(-1), { id: fid, text, reflected: ev.reflected }]);
+          window.setTimeout(() => {
+            setBattleFeed((prev) => prev.filter((item) => item.id !== fid));
+          }, 4500);
+          return;
+        }
+
+        if (msg.type === 'arena_error') {
+          const message = String(msg.message || '');
+          if (message) {
+            if (powerNoticeTimerRef.current) window.clearTimeout(powerNoticeTimerRef.current);
+            setPowerNotice(`⚠️ ${message}`);
+            powerNoticeTimerRef.current = window.setTimeout(() => setPowerNotice(''), 3600);
           }
           return;
         }
@@ -1279,6 +1514,7 @@ export const ArenaPage: React.FC = () => {
         raceMinutes,
         guestAllowed,
         allowLateJoin,
+        enablePowerUps,
         questionLimit: maxQuestions,
       });
       navigate(`/arena/${res.roomCode}`);
@@ -1593,6 +1829,7 @@ export const ArenaPage: React.FC = () => {
                 totalQuestions={Number(selectedQuizObj?.question_count ?? 0)}
                 guestAllowed={guestAllowed}
                 allowLateJoin={allowLateJoin}
+                enablePowerUps={enablePowerUps}
                 onChange={(patch) => {
                   if (patch.mode !== undefined) setCreateMode(patch.mode);
                   if (patch.timePerQuestionSec !== undefined) {
@@ -1602,6 +1839,7 @@ export const ArenaPage: React.FC = () => {
                   if (patch.questionLimit !== undefined) setMaxQuestions(patch.questionLimit);
                   if (patch.guestAllowed !== undefined) setGuestAllowed(patch.guestAllowed);
                   if (patch.allowLateJoin !== undefined) setAllowLateJoin(patch.allowLateJoin);
+                  if (patch.enablePowerUps !== undefined) setEnablePowerUps(patch.enablePowerUps);
                 }}
               />
 
@@ -1695,6 +1933,11 @@ export const ArenaPage: React.FC = () => {
                           {room.courseCode && (
                             <span className="rounded-lg bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">
                               {room.courseCode}
+                            </span>
+                          )}
+                          {room.enablePowerUps !== false && (
+                            <span className="rounded-lg bg-violet-50 px-2 py-0.5 text-[11px] font-bold text-violet-700 dark:bg-violet-950/60 dark:text-violet-300">
+                              🃏 Kỹ năng
                             </span>
                           )}
                         </div>
@@ -2020,12 +2263,58 @@ export const ArenaPage: React.FC = () => {
   }
 
   const syncedNow = nowTick + serverOffsetMs;
+  const powerUpsEnabled = roomState.enablePowerUps !== false;
+  const shieldRemMs = Math.max(0, (myPowerUps.shieldUntilMs || 0) - syncedNow);
+  const freezeRemMs = freezeEffect ? Math.max(0, freezeEffect.expiresAtMs - syncedNow) : 0;
+  const inkRemMs = inkEffect ? Math.max(0, inkEffect.expiresAtMs - syncedNow) : 0;
+  const canUsePowerHud =
+    powerUpsEnabled &&
+    Boolean(mePlayer) &&
+    !mePlayer?.finishedAtMs &&
+    (roomState.status === 'question' || roomState.status === 'reveal' || roomState.status === 'racing');
+
+  const handleActivateCard = (card: ArenaPowerUpCard) => {
+    if (card.kind === 'attack') {
+      playTap();
+      setTargetPickerCard(card);
+      return;
+    }
+    playTap();
+    sendWs({
+      type: 'use_power_up',
+      powerUpId: card.id,
+      qIdx: roomState.mode === 'race' ? raceCursor : roomState.currentIndex,
+    });
+  };
 
   // ---------------------------------------------------------------------------
   // RENDER ACTIVE ROOM PHASES
   // ---------------------------------------------------------------------------
   return (
     <div className="mx-auto max-w-6xl space-y-5 px-4 py-5 sm:px-6">
+      {/* Floating Live Battle Feed & Personal Power-Up Notices */}
+      {(battleFeed.length > 0 || powerNotice) && (
+        <div className="pointer-events-none fixed top-20 right-4 z-40 flex max-w-xs flex-col gap-2 sm:max-w-sm">
+          {powerNotice && (
+            <div className="hnue-toast-slide rounded-2xl border border-amber-300/90 bg-amber-50/95 px-3.5 py-2.5 text-xs font-extrabold text-amber-950 shadow-lg backdrop-blur-md dark:border-amber-700/80 dark:bg-amber-950/90 dark:text-amber-100">
+              {powerNotice}
+            </div>
+          )}
+          {battleFeed.map((item) => (
+            <div
+              key={item.id}
+              className={`hnue-toast-slide rounded-2xl border px-3.5 py-2.5 text-xs font-extrabold shadow-lg backdrop-blur-md ${
+                item.reflected
+                  ? 'border-emerald-400 bg-gradient-to-r from-emerald-500/95 to-teal-600/95 text-white'
+                  : 'border-white/25 bg-slate-900/90 text-white dark:border-white/15 dark:bg-slate-950/90'
+              }`}
+            >
+              {item.text}
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* Top Room Header Bar */}
       <div className="hnue-glass-surface flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white/90 px-4 py-3 shadow-2xs dark:border-white/10 dark:bg-slate-900/85">
         <div className="flex min-w-0 items-center gap-3">
@@ -2163,6 +2452,9 @@ export const ArenaPage: React.FC = () => {
                 <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-white">
                   {roomState.allowLateJoin !== false ? '🚪 Cho vào muộn' : '⛔ Chặn vào muộn'}
                 </span>
+                <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-white">
+                  {roomState.enablePowerUps !== false ? '🃏 Kỹ năng Bật' : '🚫 Không kỹ năng'}
+                </span>
               </div>
               {isHost && (
                 <button
@@ -2193,6 +2485,7 @@ export const ArenaPage: React.FC = () => {
                       )}
                       guestAllowed={roomState.guestAllowed}
                       allowLateJoin={roomState.allowLateJoin !== false}
+                      enablePowerUps={roomState.enablePowerUps !== false}
                       onChange={(patch) => sendWs({ type: 'update_settings', ...patch })}
                     />
                   </div>
@@ -2263,6 +2556,93 @@ export const ArenaPage: React.FC = () => {
         </div>
       )}
 
+      {/* PERSONAL POWER-UP HUD BAR (Kahoot & Race) */}
+      {canUsePowerHud && (
+        <div
+          className={`hnue-glass-surface rounded-2xl border p-3 transition-all ${
+            shieldRemMs > 0
+              ? 'border-emerald-400 bg-emerald-50/60 ring-2 ring-emerald-400/50 dark:border-emerald-500/80 dark:bg-emerald-950/35'
+              : 'border-slate-200/90 bg-white/95 dark:border-white/10 dark:bg-slate-900/90'
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              {myPowerUps.mysteryBoxes > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    playPop();
+                    setMysteryPickedBox(null);
+                    setMysteryRevealedCard(null);
+                    setMysteryModalOpen(true);
+                  }}
+                  className="hnue-box-shake inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 px-3.5 py-2 text-xs font-black text-white shadow-md hover:brightness-105"
+                >
+                  <Gift className="h-4 w-4" />
+                  Mở Túi Bí Ẩn! ({myPowerUps.mysteryBoxes})
+                </button>
+              )}
+
+              {myPowerUps.powerUps.map((card) => {
+                const metaUi = POWERUP_META[card.type];
+                const isFiftyLocked =
+                  card.type === 'fifty_fifty' &&
+                  roomState.mode === 'kahoot' &&
+                  roomState.status !== 'question';
+                return (
+                  <button
+                    key={card.id}
+                    type="button"
+                    disabled={isFiftyLocked}
+                    title={metaUi.desc}
+                    onClick={() => handleActivateCard(card)}
+                    className={`hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-extrabold shadow-xs transition disabled:opacity-45 ${metaUi.cardCls}`}
+                  >
+                    <span className="text-sm">{metaUi.emoji}</span>
+                    <span>{metaUi.shortTitle}</span>
+                    <span className="rounded-md bg-black/10 px-1.5 py-0.5 text-[10px] font-black dark:bg-white/15">
+                      {card.kind === 'attack' ? 'Chọn địch' : 'Dùng'}
+                    </span>
+                  </button>
+                );
+              })}
+
+              {myPowerUps.mysteryBoxes === 0 &&
+                myPowerUps.powerUps.length === 0 &&
+                !myPowerUps.doubleNextActive &&
+                !myPowerUps.streakSaverActive &&
+                shieldRemMs <= 0 && (
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
+                    <Sparkles className="h-3.5 w-3.5 text-amber-500" />
+                    {roomState.mode === 'kahoot'
+                      ? 'Trả lời đúng 2 câu liên tiếp để mở Túi Bí Ẩn nhận Thẻ Kỹ Năng!'
+                      : 'Cứ mỗi 2 câu trả lời đúng sẽ nhận 1 Túi Bí Ẩn mở Thẻ Kỹ Năng!'}
+                  </span>
+                )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {shieldRemMs > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/80 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-black text-emerald-800 dark:text-emerald-200">
+                  <Shield className="h-3.5 w-3.5" />
+                  Khiên phản đòn • {Math.ceil(shieldRemMs / 1000)}s
+                </span>
+              )}
+              {myPowerUps.doubleNextActive && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/80 bg-amber-400/20 px-2.5 py-1 text-[11px] font-black text-amber-900 dark:text-amber-200">
+                  <Zap className="h-3.5 w-3.5" /> Đang bật x2 Điểm
+                </span>
+              )}
+              {myPowerUps.streakSaverActive && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-rose-400/80 bg-rose-400/20 px-2.5 py-1 text-[11px] font-black text-rose-900 dark:text-rose-200">
+                  <Heart className="h-3.5 w-3.5 fill-current" /> Đang bảo vệ chuỗi
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* PHASE B: KAHOOT QUESTION / REVEAL */}
       {(roomState.status === 'question' || roomState.status === 'reveal') &&
         roomState.currentQuestion && (
@@ -2325,49 +2705,116 @@ export const ArenaPage: React.FC = () => {
 
                   {/* Question Card */}
                   <div className="hnue-glass-surface rounded-3xl border border-slate-200/90 bg-white/95 p-5 shadow-sm sm:p-6 dark:border-white/10 dark:bg-slate-900/90">
-                    {q.passage && (
-                      <div className="mb-4 max-h-48 overflow-y-auto rounded-2xl border border-indigo-200/70 bg-indigo-50/50 p-3.5 text-xs leading-relaxed text-slate-700 dark:border-indigo-900/60 dark:bg-indigo-950/30 dark:text-slate-200">
-                        <MathChemRenderer content={q.passage} />
-                      </div>
-                    )}
+                    <div className="relative overflow-hidden rounded-2xl">
+                      <div className={inkRemMs > 0 ? 'pointer-events-none blur-[8px] select-none' : ''}>
+                        {q.passage && (
+                          <div className="mb-4 max-h-48 overflow-y-auto rounded-2xl border border-indigo-200/70 bg-indigo-50/50 p-3.5 text-xs leading-relaxed text-slate-700 dark:border-indigo-900/60 dark:bg-indigo-950/30 dark:text-slate-200">
+                            <MathChemRenderer content={q.passage} />
+                          </div>
+                        )}
 
-                    <div className="mb-4 text-base leading-relaxed font-bold text-slate-900 sm:text-lg dark:text-white">
-                      <MathChemRenderer content={q.content} />
+                        <div className="mb-4 text-base leading-relaxed font-bold text-slate-900 sm:text-lg dark:text-white">
+                          <MathChemRenderer content={q.content} />
+                        </div>
+
+                        {q.image_url && (
+                          <div className="mb-4 overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800">
+                            <img
+                              src={q.image_url}
+                              alt="Hình minh họa câu hỏi"
+                              className="mx-auto max-h-72 object-contain"
+                            />
+                          </div>
+                        )}
+                      </div>
+
+                      {inkRemMs > 0 && (
+                        <div className="hnue-arena-ink-overlay absolute inset-0 z-20 flex flex-col items-center justify-center gap-2.5 rounded-2xl p-4 text-center text-white">
+                          <div className="flex items-center gap-2 text-sm font-black">
+                            <Droplets className="h-5 w-5 text-violet-300" />
+                            <span>
+                              {inkEffect?.reflected
+                                ? `Bị phản đòn Mực mù! (${Math.ceil(inkRemMs / 1000)}s)`
+                                : `${inkEffect?.fromName || 'Đối thủ'} thả Mực mù! (${Math.ceil(inkRemMs / 1000)}s)`}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              playTap();
+                              const next = inkTapCount + 1;
+                              if (next >= 3) {
+                                setInkEffect(null);
+                                setInkTapCount(0);
+                              } else {
+                                setInkTapCount(next);
+                              }
+                            }}
+                            className="hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-black text-slate-900 shadow-lg hover:bg-slate-100"
+                          >
+                            <Eraser className="h-3.5 w-3.5 text-violet-600" />
+                            Lau sạch màn hình ({inkTapCount}/3)
+                          </button>
+                        </div>
+                      )}
                     </div>
 
-                    {q.image_url && (
-                      <div className="mb-4 overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800">
-                        <img
-                          src={q.image_url}
-                          alt="Hình minh họa câu hỏi"
-                          className="mx-auto max-h-72 object-contain"
-                        />
-                      </div>
-                    )}
+                    <div className="relative rounded-2xl">
+                      <ArenaQuestionInteractive
+                        question={q}
+                        value={answersByIdx[qIdx] ?? {}}
+                        locked={hasLocked || isReveal || freezeRemMs > 0}
+                        revealMode={isReveal}
+                        roundDistribution={roomState.roundDistribution}
+                        eliminatedIndices={eliminatedByQIdx[qIdx]}
+                        kahootCards
+                        onChange={(nextVal) =>
+                          setAnswersByIdx((prev) => ({ ...prev, [qIdx]: nextVal }))
+                        }
+                        onQuickSubmitMcq={(selectedIndex) => {
+                          const resp = { selectedIndex };
+                          setAnswersByIdx((prev) => ({ ...prev, [qIdx]: resp }));
+                          sendWs({ type: 'answer', questionIndex: qIdx, response: resp });
+                        }}
+                        onSubmitComplex={() => {
+                          sendWs({
+                            type: 'answer',
+                            questionIndex: qIdx,
+                            response: answersByIdx[qIdx] ?? {},
+                          });
+                        }}
+                      />
 
-                    <ArenaQuestionInteractive
-                      question={q}
-                      value={answersByIdx[qIdx] ?? {}}
-                      locked={hasLocked || isReveal}
-                      revealMode={isReveal}
-                      roundDistribution={roomState.roundDistribution}
-                      kahootCards
-                      onChange={(nextVal) =>
-                        setAnswersByIdx((prev) => ({ ...prev, [qIdx]: nextVal }))
-                      }
-                      onQuickSubmitMcq={(selectedIndex) => {
-                        const resp = { selectedIndex };
-                        setAnswersByIdx((prev) => ({ ...prev, [qIdx]: resp }));
-                        sendWs({ type: 'answer', questionIndex: qIdx, response: resp });
-                      }}
-                      onSubmitComplex={() => {
-                        sendWs({
-                          type: 'answer',
-                          questionIndex: qIdx,
-                          response: answersByIdx[qIdx] ?? {},
-                        });
-                      }}
-                    />
+                      {freezeRemMs > 0 && !isReveal && (
+                        <div className="hnue-arena-ice-overlay absolute inset-0 z-20 flex flex-col items-center justify-center gap-2.5 rounded-2xl p-4 text-center">
+                          <div className="flex items-center gap-2 text-sm font-black text-sky-950 dark:text-sky-100">
+                            <Snowflake className="h-5 w-5 animate-spin text-sky-600 dark:text-sky-300" />
+                            <span>
+                              {freezeEffect?.reflected
+                                ? `Bị phản đòn Đóng băng! (${Math.ceil(freezeRemMs / 1000)}s)`
+                                : `${freezeEffect?.fromName || 'Đối thủ'} đóng băng bạn! (${Math.ceil(freezeRemMs / 1000)}s)`}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              playTap();
+                              const next = freezeTapCount + 1;
+                              if (next >= 4) {
+                                setFreezeEffect(null);
+                                setFreezeTapCount(0);
+                              } else {
+                                setFreezeTapCount(next);
+                              }
+                            }}
+                            className="hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-4 py-2 text-xs font-black text-white shadow-lg hover:bg-sky-500"
+                          >
+                            <Hammer className="h-3.5 w-3.5" />
+                            Gõ nhanh để phá băng ({freezeTapCount}/4)
+                          </button>
+                        </div>
+                      )}
+                    </div>
 
                     {hasLocked && !isReveal && (
                       <div className="mt-4 flex items-center justify-center gap-2 rounded-2xl border border-indigo-200 bg-indigo-50/80 py-3 text-xs font-bold text-indigo-800 dark:border-indigo-800/70 dark:bg-indigo-950/50 dark:text-indigo-200">
@@ -2583,40 +3030,107 @@ export const ArenaPage: React.FC = () => {
                         </span>
                       </div>
 
-                      {activeQ.passage && (
-                        <div className="mb-4 max-h-44 overflow-y-auto rounded-2xl border border-indigo-200/70 bg-indigo-50/50 p-3.5 text-xs leading-relaxed text-slate-700 dark:border-indigo-900/60 dark:bg-indigo-950/30 dark:text-slate-200">
-                          <MathChemRenderer content={activeQ.passage} />
-                        </div>
-                      )}
+                      <div className="relative overflow-hidden rounded-2xl">
+                        <div className={inkRemMs > 0 ? 'pointer-events-none blur-[8px] select-none' : ''}>
+                          {activeQ.passage && (
+                            <div className="mb-4 max-h-44 overflow-y-auto rounded-2xl border border-indigo-200/70 bg-indigo-50/50 p-3.5 text-xs leading-relaxed text-slate-700 dark:border-indigo-900/60 dark:bg-indigo-950/30 dark:text-slate-200">
+                              <MathChemRenderer content={activeQ.passage} />
+                            </div>
+                          )}
 
-                      <div className="mb-4 text-base leading-relaxed font-bold text-slate-900 dark:text-white">
-                        <MathChemRenderer content={activeQ.content} />
+                          <div className="mb-4 text-base leading-relaxed font-bold text-slate-900 dark:text-white">
+                            <MathChemRenderer content={activeQ.content} />
+                          </div>
+
+                          {activeQ.image_url && (
+                            <div className="mb-4 overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800">
+                              <img
+                                src={activeQ.image_url}
+                                alt="Hình minh họa"
+                                className="mx-auto max-h-64 object-contain"
+                              />
+                            </div>
+                          )}
+                        </div>
+
+                        {inkRemMs > 0 && (
+                          <div className="hnue-arena-ink-overlay absolute inset-0 z-20 flex flex-col items-center justify-center gap-2.5 rounded-2xl p-4 text-center text-white">
+                            <div className="flex items-center gap-2 text-sm font-black">
+                              <Droplets className="h-5 w-5 text-violet-300" />
+                              <span>
+                                {inkEffect?.reflected
+                                  ? `Bị phản đòn Mực mù! (${Math.ceil(inkRemMs / 1000)}s)`
+                                  : `${inkEffect?.fromName || 'Đối thủ'} thả Mực mù! (${Math.ceil(inkRemMs / 1000)}s)`}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                playTap();
+                                const next = inkTapCount + 1;
+                                if (next >= 3) {
+                                  setInkEffect(null);
+                                  setInkTapCount(0);
+                                } else {
+                                  setInkTapCount(next);
+                                }
+                              }}
+                              className="hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-black text-slate-900 shadow-lg hover:bg-slate-100"
+                            >
+                              <Eraser className="h-3.5 w-3.5 text-violet-600" />
+                              Lau sạch màn hình ({inkTapCount}/3)
+                            </button>
+                          </div>
+                        )}
                       </div>
 
-                      {activeQ.image_url && (
-                        <div className="mb-4 overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800">
-                          <img
-                            src={activeQ.image_url}
-                            alt="Hình minh họa"
-                            className="mx-auto max-h-64 object-contain"
-                          />
-                        </div>
-                      )}
+                      <div className="relative rounded-2xl">
+                        <ArenaQuestionInteractive
+                          question={activeQ}
+                          value={answersByIdx[raceCursor] ?? {}}
+                          locked={freezeRemMs > 0}
+                          revealMode={false}
+                          eliminatedIndices={eliminatedByQIdx[raceCursor]}
+                          onChange={(nextVal) => {
+                            setAnswersByIdx((prev) => ({ ...prev, [raceCursor]: nextVal }));
+                            sendWs({
+                              type: 'race_progress',
+                              questionIndex: raceCursor,
+                              response: nextVal,
+                            });
+                          }}
+                        />
 
-                      <ArenaQuestionInteractive
-                        question={activeQ}
-                        value={answersByIdx[raceCursor] ?? {}}
-                        locked={false}
-                        revealMode={false}
-                        onChange={(nextVal) => {
-                          setAnswersByIdx((prev) => ({ ...prev, [raceCursor]: nextVal }));
-                          sendWs({
-                            type: 'race_progress',
-                            questionIndex: raceCursor,
-                            response: nextVal,
-                          });
-                        }}
-                      />
+                        {freezeRemMs > 0 && (
+                          <div className="hnue-arena-ice-overlay absolute inset-0 z-20 flex flex-col items-center justify-center gap-2.5 rounded-2xl p-4 text-center">
+                            <div className="flex items-center gap-2 text-sm font-black text-sky-950 dark:text-sky-100">
+                              <Snowflake className="h-5 w-5 animate-spin text-sky-600 dark:text-sky-300" />
+                              <span>
+                                {freezeEffect?.reflected
+                                  ? `Bị phản đòn Đóng băng! (${Math.ceil(freezeRemMs / 1000)}s)`
+                                  : `${freezeEffect?.fromName || 'Đối thủ'} đóng băng bạn! (${Math.ceil(freezeRemMs / 1000)}s)`}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                playTap();
+                                const next = freezeTapCount + 1;
+                                if (next >= 4) {
+                                  setFreezeEffect(null);
+                                  setFreezeTapCount(0);
+                                } else {
+                                  setFreezeTapCount(next);
+                                }
+                              }}
+                              className="hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-4 py-2 text-xs font-black text-white shadow-lg hover:bg-sky-500"
+                            >
+                              <Hammer className="h-3.5 w-3.5" />
+                              Gõ nhanh để phá băng ({freezeTapCount}/4)
+                            </button>
+                          </div>
+                        )}
+                      </div>
 
                       <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4 dark:border-slate-800">
                         <button
@@ -2889,6 +3403,197 @@ export const ArenaPage: React.FC = () => {
               ))}
             </div>
           )}
+        </div>
+      )}
+
+      {/* Mystery Box 3-Box Picker Modal */}
+      {mysteryModalOpen && (
+        <div
+          className="hnue-liquid-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4"
+          onClick={() => {
+            if (mysteryRevealedCard || mysteryPickedBox === null) {
+              setMysteryModalOpen(false);
+            }
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="hnue-liquid-modal w-full max-w-md rounded-3xl border border-amber-200/80 p-6 text-center dark:border-amber-800/60"
+          >
+            {mysteryRevealedCard ? (
+              <div className="hnue-pop-in space-y-4">
+                <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400 to-rose-500 text-3xl shadow-lg">
+                  {POWERUP_META[mysteryRevealedCard.type].emoji}
+                </div>
+                <div>
+                  <span className="inline-block rounded-full bg-amber-100 px-3 py-0.5 text-[11px] font-black text-amber-800 dark:bg-amber-950/70 dark:text-amber-200">
+                    {mysteryRevealedCard.kind === 'attack' ? '⚔️ Thẻ Tấn Công' : '✨ Thẻ Bổ Trợ'}
+                  </span>
+                  <h3 className="mt-2 text-xl font-black text-slate-900 dark:text-white">
+                    {mysteryRevealedCard.label}
+                  </h3>
+                  <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                    {POWERUP_META[mysteryRevealedCard.type].desc}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    playPop();
+                    setMysteryModalOpen(false);
+                    setMysteryRevealedCard(null);
+                    setMysteryPickedBox(null);
+                  }}
+                  className="hnue-spring-btn hnue-cta-gloss w-full rounded-2xl bg-indigo-600 px-5 py-3 text-sm font-extrabold text-white hover:bg-indigo-700"
+                >
+                  Tuyệt! Cất vào khay thẻ
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <div>
+                  <h3 className="text-lg font-black text-slate-900 dark:text-white">
+                    🎁 Chọn 1 Túi Bí Ẩn!
+                  </h3>
+                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                    Bấm chọn 1 trong 3 túi bên dưới để rút ngẫu nhiên Thẻ Kỹ Năng.
+                  </p>
+                </div>
+                <div className="grid grid-cols-3 gap-3 py-2">
+                  {[0, 1, 2].map((boxIdx) => {
+                    const isSpinning = mysteryPickedBox === boxIdx;
+                    return (
+                      <button
+                        key={boxIdx}
+                        type="button"
+                        disabled={mysteryPickedBox !== null}
+                        onClick={() => {
+                          playTap();
+                          setMysteryPickedBox(boxIdx);
+                          sendWs({ type: 'open_mystery_box', choiceIndex: boxIdx });
+                        }}
+                        className={`hnue-spring-btn flex flex-col items-center justify-center gap-2 rounded-2xl border p-4 transition ${
+                          isSpinning
+                            ? 'scale-105 border-amber-500 bg-amber-100 ring-2 ring-amber-400 dark:bg-amber-950/60'
+                            : 'border-amber-300/80 bg-gradient-to-b from-amber-50 to-orange-100/80 hover:-translate-y-1 hover:border-amber-500 dark:border-amber-700/70 dark:from-amber-950/50 dark:to-orange-950/40'
+                        }`}
+                      >
+                        <span className={`text-3xl ${isSpinning ? 'animate-bounce' : ''}`}>🎁</span>
+                        <span className="text-[11px] font-black text-amber-900 dark:text-amber-200">
+                          Túi #{boxIdx + 1}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMysteryModalOpen(false);
+                    setMysteryPickedBox(null);
+                  }}
+                  className="text-xs font-bold text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200"
+                >
+                  Đóng lại để mở sau
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Attack Target Picker Modal */}
+      {targetPickerCard && (
+        <div
+          className="hnue-liquid-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
+          onClick={() => setTargetPickerCard(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="hnue-liquid-modal w-full max-w-md rounded-3xl border border-violet-200/80 p-5 dark:border-violet-800/60"
+          >
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Crosshair className="h-5 w-5 text-rose-500" />
+                <div>
+                  <h3 className="text-sm font-black text-slate-900 dark:text-white">
+                    Chọn mục tiêu tung {POWERUP_META[targetPickerCard.type].emoji}{' '}
+                    {targetPickerCard.label}
+                  </h3>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {POWERUP_META[targetPickerCard.type].desc}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTargetPickerCard(null)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+              {roomState.players.filter((p) => p.id !== myPid).length === 0 ? (
+                <p className="rounded-xl bg-slate-50 py-6 text-center text-xs font-semibold text-slate-500 dark:bg-slate-800/60">
+                  Hiện chưa có đối thủ nào khác trong phòng.
+                </p>
+              ) : (
+                roomState.players
+                  .map((p, idx) => ({ p, rank: idx + 1 }))
+                  .filter(({ p }) => p.id !== myPid)
+                  .map(({ p, rank }) => {
+                    const isDoneRace = roomState.mode === 'race' && Boolean(p.finishedAtMs);
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        disabled={isDoneRace}
+                        onClick={() => {
+                          playPop();
+                          sendWs({
+                            type: 'use_power_up',
+                            powerUpId: targetPickerCard.id,
+                            targetPid: p.id,
+                          });
+                          setTargetPickerCard(null);
+                        }}
+                        className="hnue-spring-btn flex w-full items-center justify-between gap-3 rounded-2xl border border-slate-200/85 bg-white/90 px-3.5 py-2.5 text-left transition hover:border-rose-400 hover:bg-rose-50/50 disabled:cursor-not-allowed disabled:opacity-45 dark:border-slate-700/80 dark:bg-slate-900/80 dark:hover:border-rose-600 dark:hover:bg-rose-950/35"
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <span
+                            className={`w-6 text-center text-xs font-black ${
+                              rank === 1
+                                ? 'text-amber-500'
+                                : rank <= 3
+                                  ? 'text-indigo-500'
+                                  : 'text-slate-400'
+                            }`}
+                          >
+                            #{rank}
+                          </span>
+                          <UserAvatar src={p.avatarUrl} name={p.name} size="sm" />
+                          <div className="min-w-0">
+                            <div className="truncate text-xs font-extrabold text-slate-900 dark:text-white">
+                              {p.name}
+                            </div>
+                            <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                              {p.score.toLocaleString('vi-VN')}đ
+                              {rank < (myRank || 999) ? ' • Dẫn trước bạn' : ''}
+                              {isDoneRace ? ' • Đã nộp bài' : ''}
+                            </div>
+                          </div>
+                        </div>
+                        <span className="shrink-0 rounded-xl bg-rose-500 px-2.5 py-1 text-[11px] font-black text-white">
+                          {isDoneRace ? 'Đã xong' : 'Tấn công!'}
+                        </span>
+                      </button>
+                    );
+                  })
+              )}
+            </div>
+          </div>
         </div>
       )}
 
