@@ -34,11 +34,13 @@ import { SavedFlashcardModal } from './SavedFlashcardModal';
 interface SavedQuestionsPanelProps {
   items: BookmarkedQuestionItem[];
   onRemoveBookmark: (questionId: string, quizId: string) => Promise<void> | void;
+  courseTerm?: string;
 }
 
 export const SavedQuestionsPanel: React.FC<SavedQuestionsPanelProps> = ({
   items,
   onRemoveBookmark,
+  courseTerm = 'học phần',
 }) => {
   const [courseFilter, setCourseFilter] = useState<string>('all');
   const [search, setSearch] = useState('');
@@ -164,10 +166,10 @@ export const SavedQuestionsPanel: React.FC<SavedQuestionsPanelProps> = ({
                 name: c.label,
                 abbr: c.label.split('—')[0]?.trim(),
               }))}
-              placeholder={`Tất cả học phần (${items.length})`}
-              searchPlaceholder="Tìm học phần..."
+              placeholder={`Tất cả ${courseTerm} (${items.length})`}
+              searchPlaceholder={`Tìm ${courseTerm}...`}
               hideAnonymous
-              allOptionLabel={`Tất cả học phần (${items.length})`}
+              allOptionLabel={`Tất cả ${courseTerm} (${items.length})`}
               triggerClassName="flex w-full min-w-0 items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 py-2 pl-3 pr-8 text-left text-xs font-semibold text-slate-800 outline-none transition focus:border-indigo-500 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100 love:border-pink-200 love:bg-white love:text-rose-950"
             />
           </div>

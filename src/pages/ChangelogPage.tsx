@@ -36,6 +36,18 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
     date: '29/12/2026',
     entries: [
       {
+        tag: 'Giao diện',
+        text: 'Ra mắt bộ nhận diện riêng cho THPT Quiz với logo mới, bảng màu Tím Hoàng Gia & Vàng Champagne ở chế độ Sáng/Tối mặc định, banner Đếm ngược ngày thi 2 tầng thoáng rộng và thẻ xem trước chia sẻ link đồng bộ thương hiệu.',
+      },
+      {
+        tag: 'Nâng cấp',
+        text: 'Cô lập hoàn toàn nội dung theo chế độ học (Đại học HNUE ⇄ THPTQG): câu hỏi nhanh mỗi ngày, Thẻ lật 3D "Bẫy mùa thi", kho đề và danh sách phòng công khai Đấu Trường Live; đồng thời làm gọn thanh điều hướng trên máy tính.',
+      },
+      {
+        tag: 'Tính năng mới',
+        text: 'Trang Cá nhân & Hồ sơ công khai nâng cấp theo mô hình Hybrid: giữ đồng bộ chung tài khoản, Chuỗi Streak & Khiên, Tủ Huy hiệu và Bạn bè, bổ sung nút chuyển phạm vi dữ liệu học tập (Chỉ theo hệ hiện tại | Tất cả).',
+      },
+      {
         tag: 'Tính năng mới',
         text: 'Ra mắt thanh chuyển đổi 3 chế độ (Đại học HNUE Quiz ⇄ THPT Quiz + Tiếng Anh sắp ra mắt) với tên miền riêng thpt-quiz.iamjulies.id.vn, giữ nguyên đăng nhập xuyên không gian, tách biệt hoàn toàn kho môn học, đề thi, lý thuyết, BXH, Đấu Trường Live và hỗ trợ phân loại Lớp 10 / 11 / 12 / Ôn thi THPTQG.',
       },

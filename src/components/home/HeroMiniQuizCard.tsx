@@ -47,12 +47,46 @@ const DEFAULT_MINI_QUESTIONS: DailyMiniQuestion[] = [
   },
 ];
 
+const DEFAULT_THPT_MINI_QUESTIONS: DailyMiniQuestion[] = [
+  {
+    id: 'thpt-math-integral',
+    subject: 'Toán 12 • Nguyên hàm & Tích phân',
+    prompt:
+      'Biết $\\int_{1}^{3} f(x)\\,\\mathrm{d}x = 5$. Giá trị của $\\int_{1}^{3} [2f(x) + 1]\\,\\mathrm{d}x$ bằng bao nhiêu?',
+    options: ['11', '12', '10', '7'],
+    correctIndex: 1,
+    trapHint:
+      'Bẫy nhiễu cần tránh: Đừng quên lấy nguyên hàm của hằng số 1 trên cận $[1, 3]$! Ta có $2\\int_{1}^{3} f(x)\\,\\mathrm{d}x + \\int_{1}^{3} 1\\,\\mathrm{d}x = 2\\cdot 5 + (3 - 1) = 12$.',
+  },
+  {
+    id: 'thpt-chem-ester',
+    subject: 'Hóa học 12 • Ester - Lipid',
+    prompt:
+      'Thủy phân hoàn toàn ester $\\ce{CH3COOC2H5}$ trong dung dịch $\\ce{NaOH}$ dư, đun nóng thu được muối có công thức là:',
+    options: ['$\\ce{C2H5COONa}$', '$\\ce{CH3COONa}$', '$\\ce{HCOONa}$', '$\\ce{C2H5ONa}$'],
+    correctIndex: 1,
+    trapHint:
+      'Bẫy nhiễu cần tránh: Phần axit đứng trước tạo muối ($\\ce{CH3COO-}$ $\\rightarrow$ $\\ce{CH3COONa}$), còn gốc phía sau tạo alcohol ($\\ce{C2H5OH}$), không phải muối $\\ce{C2H5ONa}$.',
+  },
+  {
+    id: 'thpt-phys-wave',
+    subject: 'Vật lí 12 • Dao động & Sóng',
+    prompt:
+      'Một sóng cơ truyền với tốc độ $v = 120\\text{ cm/s}$ và tần số $f = 20\\text{ Hz}$. Khoảng cách giữa hai điểm gần nhau nhất trên phương truyền dao động **ngược pha** là:',
+    options: ['$6\\text{ cm}$', '$3\\text{ cm}$', '$12\\text{ cm}$', '$1{,}5\\text{ cm}$'],
+    correctIndex: 1,
+    trapHint:
+      'Bẫy nhiễu cần tránh: Bước sóng $\\lambda = \\frac{v}{f} = \\frac{120}{20} = 6\\text{ cm}$ là khoảng cách giữa hai điểm *cùng pha* gần nhất; còn hai điểm *ngược pha* gần nhất cách nhau $\\frac{\\lambda}{2} = 3\\text{ cm}$.',
+  },
+];
+
 interface HeroMiniQuizCardProps {
   isLoveTheme: boolean;
   isGutsTheme: boolean;
   isSosTheme: boolean;
   isPetalTheme: boolean;
   isChristmasTheme: boolean;
+  isThpt?: boolean;
   dailyQuestions?: DailyMiniQuestion[] | null;
 }
 
@@ -62,11 +96,16 @@ export const HeroMiniQuizCard: React.FC<HeroMiniQuizCardProps> = ({
   isSosTheme,
   isPetalTheme,
   isChristmasTheme,
+  isThpt = false,
   dailyQuestions,
 }) => {
   const questions =
-    dailyQuestions && dailyQuestions.length > 0 ? dailyQuestions : DEFAULT_MINI_QUESTIONS;
-  const questionSetKey = questions.map((q) => q.id).join('|');
+    dailyQuestions && dailyQuestions.length > 0
+      ? dailyQuestions
+      : isThpt
+        ? DEFAULT_THPT_MINI_QUESTIONS
+        : DEFAULT_MINI_QUESTIONS;
+  const questionSetKey = `${isThpt ? 'thpt' : 'uni'}:${questions.map((q) => q.id).join('|')}`;
   const [activeIdx, setActiveIdx] = useState(0);
   const [selectedByIdx, setSelectedByIdx] = useState<Record<number, number>>({});
 

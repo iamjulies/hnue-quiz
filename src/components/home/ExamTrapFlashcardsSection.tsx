@@ -43,18 +43,57 @@ const DEFAULT_TRAP_CARDS: DailyTrapCard[] = [
   },
 ];
 
+const DEFAULT_THPT_TRAP_CARDS: DailyTrapCard[] = [
+  {
+    id: 'thpt-trap-math',
+    subject: 'Toán 12 • Cực trị hàm số',
+    colorTone: 'rose',
+    question:
+      'Hàm số $y = f(x)$ có đạo hàm $f\'(x) = (x - 1)^2(x + 2)$ đạt cực trị tại **bao nhiêu** điểm?',
+    trapBreakdown:
+      'SAI nếu đếm cả $x = 1$! Nghiệm $x = 1$ là nghiệm bội chẵn nên $f\'(x)$ KHÔNG đổi dấu khi đi qua $1$, hàm số chỉ có **1 điểm cực trị** tại $x = -2$.',
+    fiveSecTip: 'Qua nghiệm bội lẻ mới đổi dấu cực trị; nghiệm bội chẵn thì bỏ qua!',
+  },
+  {
+    id: 'thpt-trap-chem',
+    subject: 'Hóa học 12 • Ester & Polymer',
+    colorTone: 'indigo',
+    question:
+      'Thủy phân vinyl acetate ($\\ce{CH3COOCH=CH2}$) bằng dung dịch $\\ce{NaOH}$ đun nóng có thu được alcohol không?',
+    trapBreakdown:
+      'KHÔNG! Gốc vinyl tạo alcohol không bền $\\ce{CH2=CH-OH}$, lập tức chuyển vị thành aldehyde acetic ($\\ce{CH3CHO}$) cùng muối $\\ce{CH3COONa}$.',
+    fiveSecTip: 'Ester có nhóm $-\\ce{COO-CH=CH2}$ thủy phân sinh aldehyde, không tạo alcohol.',
+  },
+  {
+    id: 'thpt-trap-english',
+    subject: 'Tiếng Anh THPTQG • Ngữ pháp',
+    colorTone: 'emerald',
+    question:
+      'Trong câu *"The number of students ____ increasing this year"*, chỗ trống chia động từ **is** hay **are**?',
+    trapBreakdown:
+      'Phải chia số ít **is**! Nhiều bạn thấy *students* số nhiều liền chọn *are*, nhưng chủ ngữ thật là cụm **"The number of + N số nhiều"** mang nghĩa tổng số lượng.',
+    fiveSecTip: 'The number of + V(số ít) • A number of + V(số nhiều).',
+  },
+];
+
 interface ExamTrapFlashcardsSectionProps {
   dailyTrapCards?: DailyTrapCard[] | null;
+  isThpt?: boolean;
 }
 
 export const ExamTrapFlashcardsSection: React.FC<ExamTrapFlashcardsSectionProps> = ({
   dailyTrapCards,
+  isThpt = false,
 }) => {
   const [flippedMap, setFlippedMap] = useState<Record<string, boolean>>({});
   const [seenMap, setSeenMap] = useState<Record<string, boolean>>({});
 
   const cards =
-    dailyTrapCards && dailyTrapCards.length > 0 ? dailyTrapCards : DEFAULT_TRAP_CARDS;
+    dailyTrapCards && dailyTrapCards.length > 0
+      ? dailyTrapCards
+      : isThpt
+        ? DEFAULT_THPT_TRAP_CARDS
+        : DEFAULT_TRAP_CARDS;
   const flippedCount = cards.filter((c) => Boolean(seenMap[c.id])).length;
 
   const handleToggleFlip = (id: string) => {
@@ -72,7 +111,9 @@ export const ExamTrapFlashcardsSection: React.FC<ExamTrapFlashcardsSectionProps>
             Thẻ lật 3D — Bẫy mùa thi &amp; Mẹo nhớ 5 giây
           </h2>
           <p className="text-xs text-slate-500 sm:text-sm dark:text-slate-400">
-            3 câu kinh điển sinh viên HNUE rất dễ mất điểm oan — bấm từng thẻ để lật xem bẫy
+            {isThpt
+              ? '3 câu kinh điển thí sinh THPTQG rất dễ mất điểm oan — bấm từng thẻ để lật xem bẫy'
+              : '3 câu kinh điển sinh viên HNUE rất dễ mất điểm oan — bấm từng thẻ để lật xem bẫy'}
           </p>
         </div>
         <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-700 tabular-nums dark:border-indigo-800/70 dark:bg-indigo-950/50 dark:text-indigo-300 love:border-pink-200 love:bg-pink-50 love:text-pink-700">

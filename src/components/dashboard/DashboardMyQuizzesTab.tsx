@@ -59,6 +59,7 @@ interface DashboardMyQuizzesTabProps {
     patch: Partial<Quiz> & { course?: Quiz['course'] },
   ) => Promise<void>;
   onBulkDeleteQuizzes?: (quizIds: string[]) => Promise<void>;
+  courseTerm?: string;
 }
 
 type StatusFilter =
@@ -95,7 +96,9 @@ export const DashboardMyQuizzesTab: React.FC<DashboardMyQuizzesTabProps> = ({
   onDismissVisibilityNotice,
   onBulkUpdateQuizzes,
   onBulkDeleteQuizzes,
+  courseTerm = 'học phần',
 }) => {
+  const courseTermTitle = courseTerm.charAt(0).toUpperCase() + courseTerm.slice(1);
   const [searchQuery, setSearchQuery] = useState('');
   const [courseFilter, setCourseFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
@@ -516,10 +519,10 @@ export const DashboardMyQuizzesTab: React.FC<DashboardMyQuizzesTabProps> = ({
                 name: c.code ? `${c.code} — ${c.name}` : c.name,
                 abbr: c.code || undefined,
               }))}
-              placeholder={`Tất cả học phần (${courseOptions.length})`}
-              searchPlaceholder="Tìm học phần..."
+              placeholder={`Tất cả ${courseTerm} (${courseOptions.length})`}
+              searchPlaceholder={`Tìm ${courseTerm}...`}
               hideAnonymous
-              allOptionLabel={`Tất cả học phần (${courseOptions.length})`}
+              allOptionLabel={`Tất cả ${courseTerm} (${courseOptions.length})`}
               triggerClassName="flex w-full min-w-0 items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 py-2 pl-3 pr-8 text-left text-xs font-semibold text-slate-700 outline-none transition focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 love:border-pink-200 love:bg-white love:text-rose-950"
             />
           </div>
@@ -750,7 +753,7 @@ export const DashboardMyQuizzesTab: React.FC<DashboardMyQuizzesTabProps> = ({
             <div className="grid gap-2.5 rounded-2xl border border-indigo-200/80 bg-white p-3.5 sm:grid-cols-2 lg:grid-cols-5 dark:border-slate-700 dark:bg-slate-900">
               <div>
                 <label className="mb-1 block text-[10px] font-bold text-slate-500 uppercase">
-                  Chuyển học phần
+                  Chuyển {courseTerm}
                 </label>
                 <CustomSelect<string>
                   value={bulkCourseId}
@@ -911,7 +914,7 @@ export const DashboardMyQuizzesTab: React.FC<DashboardMyQuizzesTabProps> = ({
                           getCourseColor(q.course?.code, q.course?.category).badge
                         }`}
                       >
-                        {q.course?.name || 'Học phần chung'}
+                        {q.course?.name || `${courseTermTitle} chung`}
                       </span>
                       {shortSchool && (
                         <span className="max-w-[140px] truncate rounded-md border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[10px] font-bold text-sky-700 dark:border-sky-800/70 dark:bg-sky-950/50 dark:text-sky-300">
@@ -922,7 +925,7 @@ export const DashboardMyQuizzesTab: React.FC<DashboardMyQuizzesTabProps> = ({
                     <div className="flex flex-wrap items-center gap-1.5">
                       {isHyped && (
                         <span
-                          title="Đề tâm đắc do tác giả Hype trong học phần này"
+                          title={`Đề tâm đắc do tác giả Hype trong ${courseTerm} này`}
                           className="inline-flex items-center gap-0.5 rounded-lg border border-orange-300/80 bg-gradient-to-r from-amber-50 to-orange-50 px-2 py-0.5 text-[11px] font-bold text-orange-700 dark:border-orange-700/70 dark:from-amber-950/60 dark:to-orange-950/60 dark:text-orange-300 love:border-pink-300 love:from-pink-50 love:to-amber-50 love:text-pink-700"
                         >
                           🔥 Tâm đắc
@@ -1187,7 +1190,7 @@ export const DashboardMyQuizzesTab: React.FC<DashboardMyQuizzesTabProps> = ({
                   />
                 </th>
                 <th className="px-4 py-3">Bộ đề & Mã</th>
-                <th className="px-3 py-3">Học phần</th>
+                <th className="px-3 py-3">{courseTermTitle}</th>
                 <th className="px-3 py-3">Số câu / Lượt làm</th>
                 <th className="px-3 py-3">Trạng thái</th>
                 <th className="px-4 py-3 text-right">Thao tác nhanh</th>

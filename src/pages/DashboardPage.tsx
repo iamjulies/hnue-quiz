@@ -36,7 +36,12 @@ import { cfAttempts, cfContent, cfFollows, cfMedia, cfProfile, cfReports, isCfPr
 import { saveCachedUserStreak } from '../lib/streakStorage';
 import { useAuth } from '../lib/auth';
 import { isAdminEmail } from '../lib/admin';
-import { getBrandConfig, resolveEffectiveStudyTrack } from '../lib/studyTrack';
+import {
+  getBrandConfig,
+  matchesStudyTrackCourse,
+  resolveEffectiveStudyTrack,
+  useStudyTrack,
+} from '../lib/studyTrack';
 import { getCached, invalidateCache, loadSWR } from '../lib/cache';
 import { applyQuizHypeState, canQuizBeHyped, toggleQuizAuthorHype } from '../lib/quizHype';
 import { AppReviewsModal } from '../components/AppReviewsModal';
@@ -187,6 +192,10 @@ const DASHBOARD_TAB_TO_PARAM: Record<DashboardTab, string> = {
 
 export const DashboardPage: React.FC = () => {
   const { user, profile, refreshProfile } = useAuth();
+  const { studyTrack, isThpt, brand } = useStudyTrack(profile?.school);
+  const courseTerm = isThpt ? 'môn học' : 'học phần';
+  const courseTermTitle = isThpt ? 'Môn học' : 'Học phần';
+  const [profileScope, setProfileScope] = useState<'track' | 'all'>('track');
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const rewards = useLeaderboardRewards(Boolean(user));
@@ -1005,25 +1014,83 @@ export const DashboardPage: React.FC = () => {
     });
   };
 
+  useEffect(() => {
+    setWrongCourseFilter('all');
+  }, [studyTrack, profileScope]);
+
+  const scopedAttempts = useMemo(
+    () =>
+      profileScope === 'all'
+        ? attempts
+        : attempts.filter((a) => matchesStudyTrackCourse(a.quiz?.course, studyTrack)),
+    [attempts, profileScope, studyTrack],
+  );
+
+  const scopedWrongItems = useMemo(
+    () =>
+      profileScope === 'all'
+        ? wrongItems
+        : wrongItems.filter((item) =>
+            matchesStudyTrackCourse({ code: item.courseCode }, studyTrack),
+          ),
+    [wrongItems, profileScope, studyTrack],
+  );
+
+  const scopedDrafts = useMemo(
+    () =>
+      profileScope === 'all'
+        ? drafts
+        : drafts.filter((d) => matchesStudyTrackCourse({ code: d.courseCode }, studyTrack)),
+    [drafts, profileScope, studyTrack],
+  );
+
+  const scopedMyQuizzes = useMemo(
+    () =>
+      profileScope === 'all'
+        ? myQuizzes
+        : myQuizzes.filter((q) => matchesStudyTrackCourse(q.course, studyTrack)),
+    [myQuizzes, profileScope, studyTrack],
+  );
+
+  const scopedBookmarkedQuizzes = useMemo(
+    () =>
+      profileScope === 'all'
+        ? bookmarkedQuizzes
+        : bookmarkedQuizzes.filter((q) => matchesStudyTrackCourse(q.course, studyTrack)),
+    [bookmarkedQuizzes, profileScope, studyTrack],
+  );
+
+  const scopedBookmarkedQuestions = useMemo(
+    () =>
+      profileScope === 'all'
+        ? bookmarkedQuestions
+        : bookmarkedQuestions.filter((item) =>
+            matchesStudyTrackCourse({ code: item.courseCode }, studyTrack),
+          ),
+    [bookmarkedQuestions, profileScope, studyTrack],
+  );
+
   const wrongCourseOptions = useMemo(() => {
     const map = new Map<string, { id: string; label: string; count: number }>();
-    for (const item of wrongItems) {
+    for (const item of scopedWrongItems) {
       if (!item.courseId && !item.courseName) continue;
       const id = item.courseId || item.courseName || 'other';
       const label = item.courseCode
         ? `${item.courseCode} — ${item.courseName || ''}`
-        : item.courseName || 'Học phần';
+        : item.courseName || courseTermTitle;
       const existing = map.get(id);
       if (existing) existing.count += 1;
       else map.set(id, { id, label, count: 1 });
     }
     return Array.from(map.values()).sort((a, b) => b.count - a.count);
-  }, [wrongItems]);
+  }, [scopedWrongItems, courseTermTitle]);
 
   const filteredWrongItems = useMemo(() => {
-    if (wrongCourseFilter === 'all') return wrongItems;
-    return wrongItems.filter((item) => (item.courseId || item.courseName || 'other') === wrongCourseFilter);
-  }, [wrongItems, wrongCourseFilter]);
+    if (wrongCourseFilter === 'all') return scopedWrongItems;
+    return scopedWrongItems.filter(
+      (item) => (item.courseId || item.courseName || 'other') === wrongCourseFilter,
+    );
+  }, [scopedWrongItems, wrongCourseFilter]);
 
   const wrongPracticePool = useMemo(() => {
     if (wrongPracticeLimit === 'all') return filteredWrongItems;
@@ -1069,23 +1136,23 @@ export const DashboardPage: React.FC = () => {
   };
 
   const stats = useMemo(() => {
-    const totalAttempts = attempts.length;
-    const examCount = attempts.filter((a) => a.mode === 'exam').length;
-    const studyCount = attempts.filter((a) => a.mode === 'study').length;
-    const mistakesCount = attempts.filter((a) => a.mode === 'mistakes').length;
+    const totalAttempts = scopedAttempts.length;
+    const examCount = scopedAttempts.filter((a) => a.mode === 'exam').length;
+    const studyCount = scopedAttempts.filter((a) => a.mode === 'study').length;
+    const mistakesCount = scopedAttempts.filter((a) => a.mode === 'mistakes').length;
 
-    const scores = attempts.map((a) => Number(a.score));
+    const scores = scopedAttempts.map((a) => Number(a.score));
     const avgScore =
       totalAttempts > 0 ? (scores.reduce((s, v) => s + v, 0) / totalAttempts).toFixed(2) : '—';
     const bestScore = totalAttempts > 0 ? Math.max(...scores).toFixed(2) : '—';
 
-    const totalCorrect = attempts.reduce((s, a) => s + (a.correct_count || 0), 0);
-    const totalQuestions = attempts.reduce((s, a) => s + (a.total_questions || 0), 0);
+    const totalCorrect = scopedAttempts.reduce((s, a) => s + (a.correct_count || 0), 0);
+    const totalQuestions = scopedAttempts.reduce((s, a) => s + (a.total_questions || 0), 0);
     const accuracyPct = totalQuestions > 0 ? Math.round((totalCorrect / totalQuestions) * 100) : 0;
-    const totalDurationSec = attempts.reduce((s, a) => s + (a.duration_seconds || 0), 0);
+    const totalDurationSec = scopedAttempts.reduce((s, a) => s + (a.duration_seconds || 0), 0);
 
     // Recent 10 attempts (chronological left -> right)
-    const recent10 = [...attempts]
+    const recent10 = [...scopedAttempts]
       .slice(0, 10)
       .reverse()
       .map((a) => ({
@@ -1110,13 +1177,13 @@ export const DashboardPage: React.FC = () => {
       }
     >();
 
-    for (const a of attempts) {
+    for (const a of scopedAttempts) {
       const c = a.quiz?.course;
       const key = c?.id || 'other';
       const existing = courseMap.get(key) || {
         key,
         code: c?.code || 'CHUNG',
-        name: c?.name || 'Học phần khác',
+        name: c?.name || `${courseTermTitle} khác`,
         count: 0,
         scoreSum: 0,
         best: 0,
@@ -1154,7 +1221,7 @@ export const DashboardPage: React.FC = () => {
       recent10,
       courseStats,
     };
-  }, [attempts]);
+  }, [scopedAttempts, courseTermTitle]);
 
   const weaknessAnalysis = useMemo(() => {
     const wrongByCourse = new Map<string, WrongQuestionItem[]>();
@@ -1163,7 +1230,7 @@ export const DashboardPage: React.FC = () => {
       { quizId: string; title: string; courseName: string; items: WrongQuestionItem[] }
     >();
 
-    for (const item of wrongItems) {
+    for (const item of scopedWrongItems) {
       const courseKey = item.courseId || 'other';
       const cList = wrongByCourse.get(courseKey) ?? [];
       cList.push(item);
@@ -1173,7 +1240,7 @@ export const DashboardPage: React.FC = () => {
         const existing = wrongByQuiz.get(item.quizId) ?? {
           quizId: item.quizId,
           title: item.quizTitle || 'Bộ đề ôn tập',
-          courseName: item.courseName || 'Học phần chung',
+          courseName: item.courseName || `${courseTermTitle} chung`,
           items: [],
         };
         existing.items.push(item);
@@ -1198,7 +1265,7 @@ export const DashboardPage: React.FC = () => {
       .slice(0, 4);
 
     return { weakCourses, weakQuizzes };
-  }, [stats.courseStats, wrongItems]);
+  }, [stats.courseStats, scopedWrongItems, courseTermTitle]);
 
   const isGuestMode = !user;
 
@@ -1379,10 +1446,10 @@ export const DashboardPage: React.FC = () => {
     startOfWeek.setHours(0, 0, 0, 0);
     const cutoff = startOfWeek.getTime();
 
-    return attempts.filter(
+    return scopedAttempts.filter(
       (a) => a.mode !== 'mistakes' && new Date(a.completed_at).getTime() >= cutoff,
     ).length;
-  }, [attempts]);
+  }, [scopedAttempts]);
 
   const streakHeatmap = useMemo(
     () =>
@@ -1764,8 +1831,48 @@ export const DashboardPage: React.FC = () => {
             </div>
           </div>
 
+          {/* Hybrid Learning Data Scope Pill */}
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3.5 dark:border-slate-800">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="font-extrabold tracking-wide text-slate-700 uppercase dark:text-slate-200">
+                Dữ liệu học tập
+              </span>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                (Streak &amp; Huy hiệu luôn đồng bộ toàn tài khoản)
+              </span>
+            </div>
+            <div
+              role="group"
+              aria-label="Phạm vi dữ liệu học tập"
+              className="inline-flex rounded-xl border border-slate-200 bg-slate-100/80 p-0.5 text-[11px] font-bold dark:border-slate-700 dark:bg-slate-950/80"
+            >
+              <button
+                type="button"
+                onClick={() => setProfileScope('track')}
+                className={`hnue-spring-btn rounded-lg px-2.5 py-1 transition ${
+                  profileScope === 'track'
+                    ? 'bg-indigo-600 text-white shadow-xs'
+                    : 'text-slate-600 hover:bg-white/70 dark:text-slate-300 dark:hover:bg-slate-800'
+                }`}
+              >
+                Chỉ {brand.name}
+              </button>
+              <button
+                type="button"
+                onClick={() => setProfileScope('all')}
+                className={`hnue-spring-btn rounded-lg px-2.5 py-1 transition ${
+                  profileScope === 'all'
+                    ? 'bg-indigo-600 text-white shadow-xs'
+                    : 'text-slate-600 hover:bg-white/70 dark:text-slate-300 dark:hover:bg-slate-800'
+                }`}
+              >
+                Tất cả
+              </button>
+            </div>
+          </div>
+
           {/* Compact Weekly Goal Strip */}
-          <div className="mt-4 flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-2 dark:border-slate-800 dark:bg-slate-950/60">
+          <div className="mt-3 flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-2 dark:border-slate-800 dark:bg-slate-950/60">
             <div className="flex shrink-0 items-center gap-2 text-xs">
               <Target className="h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" />
               <span className="font-semibold text-slate-700 dark:text-slate-200">
@@ -1813,10 +1920,10 @@ export const DashboardPage: React.FC = () => {
               </div>
 
               <Link
-                to="/gpa"
+                to={isThpt ? '/gpa?mode=thpt' : '/gpa'}
                 className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50/80 px-2.5 py-1 text-[11px] font-bold text-indigo-700 transition hover:bg-indigo-100 dark:border-indigo-800/60 dark:bg-indigo-950/50 dark:text-indigo-300 dark:hover:bg-indigo-950/80"
               >
-                🧮 Tính điểm Học phần / GPA
+                {isThpt ? '🧮 Tính điểm Tốt nghiệp & Tổ hợp' : '🧮 Tính điểm Học phần / GPA'}
               </Link>
           </div>
 
@@ -1841,7 +1948,7 @@ export const DashboardPage: React.FC = () => {
                   </span>
                 </div>
                 <div className="mt-1.5 text-2xl font-black text-slate-900 dark:text-white">
-                  {wrongItems.length}{' '}
+                  {scopedWrongItems.length}{' '}
                   <span className="text-xs font-normal text-slate-500">câu cần ôn</span>
                 </div>
                 <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
@@ -1853,42 +1960,42 @@ export const DashboardPage: React.FC = () => {
         </div>
 
         {/* Top Resume Banner for In-Progress Drafts */}
-        {drafts.length > 0 && (
+        {scopedDrafts.length > 0 && (
           <div className="hnue-glass-surface hnue-spotlight-card flex flex-col justify-between gap-3 rounded-2xl border border-indigo-300/80 bg-gradient-to-r from-indigo-50 via-white to-sky-50 px-5 py-3.5 shadow-xs sm:flex-row sm:items-center dark:border-indigo-800/70 dark:from-indigo-950/50 dark:via-slate-900 dark:to-slate-900">
             <div className="min-w-0 space-y-0.5">
               <div className="flex items-center gap-2 text-xs font-extrabold text-indigo-700 dark:text-indigo-300">
                 <PlayCircle className="h-4 w-4 shrink-0" />
                 Tiếp tục đề đang làm dở
-                {drafts.length > 1 && (
+                {scopedDrafts.length > 1 && (
                   <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] dark:bg-indigo-900/60">
-                    +{drafts.length - 1} đề khác
+                    +{scopedDrafts.length - 1} đề khác
                   </span>
                 )}
               </div>
               <div className="truncate text-sm font-bold text-slate-900 dark:text-white">
-                {drafts[0].title}
+                {scopedDrafts[0].title}
               </div>
               <div className="text-xs text-slate-500 dark:text-slate-400">
                 Đã làm{' '}
                 <strong>
-                  {drafts[0].answeredCount}/{drafts[0].totalQuestions}
+                  {scopedDrafts[0].answeredCount}/{scopedDrafts[0].totalQuestions}
                 </strong>{' '}
-                câu • {drafts[0].mode === 'exam' ? 'Thi thử' : 'Ôn tập'}
-                {drafts[0].courseName ? ` • ${drafts[0].courseName}` : ''}
+                câu • {scopedDrafts[0].mode === 'exam' ? 'Thi thử' : 'Ôn tập'}
+                {scopedDrafts[0].courseName ? ` • ${scopedDrafts[0].courseName}` : ''}
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-2">
-              {drafts.length > 1 && (
+              {scopedDrafts.length > 1 && (
                 <button
                   type="button"
                   onClick={() => setTab('drafts')}
                   className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                 >
-                  Xem tất cả ({drafts.length})
+                  Xem tất cả ({scopedDrafts.length})
                 </button>
               )}
               <Link
-                to={`/quiz/${drafts[0].quizId}`}
+                to={`/quiz/${scopedDrafts[0].quizId}`}
                 className="hnue-cta-gloss hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-indigo-700"
               >
                 <PlayCircle className="h-4 w-4" /> Làm tiếp ngay
@@ -1899,7 +2006,7 @@ export const DashboardPage: React.FC = () => {
 
         {/* Navigation Tabs (4 Core Tabs) */}
         {(() => {
-          const totalOpenReports = myQuizzes.reduce(
+          const totalOpenReports = scopedMyQuizzes.reduce(
             (sum, q) => sum + (q.open_reports_count ?? 0),
             0,
           );
@@ -1915,12 +2022,12 @@ export const DashboardPage: React.FC = () => {
             },
             {
               id: 'drafts' as const,
-              label: `Đang làm dở (${drafts.length})`,
+              label: `Đang làm dở (${scopedDrafts.length})`,
               icon: <PlayCircle className="h-3.5 w-3.5" />,
             },
             {
               id: 'saved' as const,
-              label: `Đã lưu (${bookmarkedQuizzes.length + bookmarkedQuestions.length})`,
+              label: `Đã lưu (${scopedBookmarkedQuizzes.length + scopedBookmarkedQuestions.length})`,
               icon: <Bookmark className="h-3.5 w-3.5" />,
               capsuleClassName: 'bg-gradient-to-b from-amber-500 to-amber-600',
             },
@@ -1929,7 +2036,7 @@ export const DashboardPage: React.FC = () => {
               : [
                   {
                     id: 'my-quizzes' as const,
-                    label: `Bộ đề tôi tạo (${myQuizzes.length})`,
+                    label: `Bộ đề tôi tạo (${scopedMyQuizzes.length})`,
                     icon: <BookOpen className="h-3.5 w-3.5" />,
                     badge:
                       totalOpenReports > 0 ? (
@@ -1963,6 +2070,8 @@ export const DashboardPage: React.FC = () => {
             <StudyTrendAndCourses
               recent10={stats.recent10}
               courseStats={stats.courseStats}
+              courseTerm={courseTerm}
+              emptyCoursesText={`Chưa có ${courseTerm} nào được thống kê.`}
               emptyChartAction={
                 <Link to="/courses" className="mt-2 text-xs font-bold text-indigo-600 underline">
                   Làm thử một bộ đề ngay
@@ -1977,10 +2086,10 @@ export const DashboardPage: React.FC = () => {
                   <div className="min-w-0">
                     <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
                       <Target className="h-4 w-4 shrink-0 text-rose-500" />
-                      Phân tích điểm yếu theo Học phần &amp; Bộ đề
+                      Phân tích điểm yếu theo {courseTermTitle} &amp; Bộ đề
                     </h2>
                     <p className="text-xs text-slate-500 dark:text-slate-400">
-                      Ưu tiên ôn lại các học phần có tỷ lệ đúng &lt; 65% hoặc đang tồn đọng nhiều câu sai nhất
+                      Ưu tiên ôn lại các {courseTerm} có tỷ lệ đúng &lt; 65% hoặc đang tồn đọng nhiều câu sai nhất
                     </p>
                   </div>
                 </div>
@@ -1989,7 +2098,7 @@ export const DashboardPage: React.FC = () => {
                   {weaknessAnalysis.weakCourses.length > 0 && (
                     <div className="min-w-0 space-y-2.5">
                       <div className="text-[11px] font-bold tracking-wide text-slate-500 uppercase dark:text-slate-400">
-                        Học phần cần củng cố
+                        {courseTermTitle} cần củng cố
                       </div>
                       {weaknessAnalysis.weakCourses.map((c) => {
                         const wrongCount = c.wrongItemsList.length;
@@ -2093,13 +2202,13 @@ export const DashboardPage: React.FC = () => {
           </div>
         ) : tab === 'drafts' ? (
           <div className="grid gap-4 md:grid-cols-2">
-            {drafts.length === 0 ? (
+            {scopedDrafts.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500 md:col-span-2 dark:border-slate-800 dark:bg-slate-900">
                 <PlayCircle className="mx-auto mb-2 h-8 w-8 text-indigo-400" />
-                Bạn không có bộ đề nào đang làm dở. Khi thoát giữa chừng lúc làm bài, tiến độ sẽ tự động lưu tại đây (đồng bộ xuyên thiết bị khi đã đăng nhập).
+                Bạn không có bộ đề nào đang làm dở{profileScope === 'track' ? ` trong ${brand.name}` : ''}. Khi thoát giữa chừng lúc làm bài, tiến độ sẽ tự động lưu tại đây (đồng bộ xuyên thiết bị khi đã đăng nhập).
               </div>
             ) : (
-              drafts.map((d, draftIdx) => {
+              scopedDrafts.map((d, draftIdx) => {
                 const pct =
                   d.totalQuestions > 0
                     ? Math.min(100, Math.round((d.answeredCount / d.totalQuestions) * 100))
@@ -2118,7 +2227,7 @@ export const DashboardPage: React.FC = () => {
                               getCourseColor(d.courseCode).badge
                             }`}
                           >
-                            {d.courseName || d.courseCode || 'Học phần chung'}
+                            {d.courseName || d.courseCode || `${courseTermTitle} chung`}
                           </span>
                           <span
                             className={`rounded-lg px-2 py-0.5 text-[11px] font-bold ${
@@ -2202,11 +2311,11 @@ export const DashboardPage: React.FC = () => {
                 <ArrowLeft className="h-3.5 w-3.5" /> Quay lại Thống kê chi tiết
               </button>
               <span className="font-extrabold text-slate-800 dark:text-slate-100">
-                Lịch sử làm bài ({attempts.length})
+                Lịch sử làm bài ({scopedAttempts.length})
               </span>
             </div>
             <DashboardHistoryTab
-              attempts={attempts}
+              attempts={scopedAttempts}
               hasMoreAttempts={hasMoreAttempts}
               loadingMoreAttempts={loadingMoreAttempts}
               onLoadMoreAttempts={() => void handleLoadMoreAttempts()}
@@ -2235,11 +2344,12 @@ export const DashboardPage: React.FC = () => {
                 <ArrowLeft className="h-3.5 w-3.5" /> Quay lại Thống kê chi tiết
               </button>
               <span className="font-extrabold text-amber-600 dark:text-amber-400">
-                Ngân hàng câu sai ({wrongItems.length})
+                Ngân hàng câu sai ({scopedWrongItems.length})
               </span>
             </div>
             <DashboardMistakesTab
-            wrongItems={wrongItems}
+            wrongItems={scopedWrongItems}
+            courseTerm={courseTerm}
             filteredWrongItems={filteredWrongItems}
             wrongPracticePool={wrongPracticePool}
             wrongCourseOptions={wrongCourseOptions}
@@ -2277,7 +2387,7 @@ export const DashboardPage: React.FC = () => {
                     : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
                 }`}
               >
-                <Bookmark className="h-3.5 w-3.5" /> Bộ đề đã lưu ({bookmarkedQuizzes.length})
+                <Bookmark className="h-3.5 w-3.5" /> Bộ đề đã lưu ({scopedBookmarkedQuizzes.length})
               </button>
               <button
                 type="button"
@@ -2288,24 +2398,25 @@ export const DashboardPage: React.FC = () => {
                     : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
                 }`}
               >
-                <BookOpen className="h-3.5 w-3.5" /> Câu hỏi học thuộc ({bookmarkedQuestions.length})
+                <BookOpen className="h-3.5 w-3.5" /> Câu hỏi học thuộc ({scopedBookmarkedQuestions.length})
               </button>
             </div>
 
             {savedSubTab === 'questions' ? (
               <SavedQuestionsPanel
-                items={bookmarkedQuestions}
+                items={scopedBookmarkedQuestions}
+                courseTerm={courseTerm}
                 onRemoveBookmark={handleRemoveBookmarkedQuestion}
               />
             ) : (
               <div className="grid gap-4 md:grid-cols-2">
-                {bookmarkedQuizzes.length === 0 ? (
+                {scopedBookmarkedQuizzes.length === 0 ? (
                   <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500 md:col-span-2 dark:border-slate-800 dark:bg-slate-900">
                     <Bookmark className="mx-auto mb-2 h-8 w-8 text-amber-400" />
-                    Bạn chưa lưu bộ đề nào. Hãy bấm biểu tượng Bookmark trên thẻ đề để lưu lại ôn tập sau!
+                    Bạn chưa lưu bộ đề nào{profileScope === 'track' ? ` trong ${brand.name}` : ''}. Hãy bấm biểu tượng Bookmark trên thẻ đề để lưu lại ôn tập sau!
                   </div>
                 ) : (
-              bookmarkedQuizzes.map((q, savedIdx) => {
+              scopedBookmarkedQuizzes.map((q, savedIdx) => {
                 const isFeatured = Boolean(q.is_author_featured && !q.is_archived);
                 const shortSchool = formatShortSchoolName(q.course?.school);
                 const progress = progressByQuiz[q.id];
@@ -2330,7 +2441,7 @@ export const DashboardPage: React.FC = () => {
                               getCourseColor(q.course?.code, q.course?.category).badge
                             }`}
                           >
-                            {q.course?.name || 'Học phần chung'}
+                            {q.course?.name || `${courseTermTitle} chung`}
                           </span>
                           {shortSchool && (
                             <span className="max-w-[140px] truncate rounded-md border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[10px] font-bold text-sky-700 dark:border-sky-800/70 dark:bg-sky-950/50 dark:text-sky-300">
@@ -2341,7 +2452,7 @@ export const DashboardPage: React.FC = () => {
                         <div className="flex flex-wrap items-center gap-1.5">
                           {isFeatured && (
                             <span
-                              title="Đề tâm đắc do tác giả Hype trong học phần này"
+                              title={`Đề tâm đắc do tác giả Hype trong ${courseTerm} này`}
                               className="inline-flex items-center gap-0.5 rounded-lg border border-orange-300/80 bg-gradient-to-r from-amber-50 to-orange-50 px-2 py-0.5 text-[11px] font-bold text-orange-700 dark:border-orange-700/70 dark:from-amber-950/60 dark:to-orange-950/60 dark:text-orange-300 love:border-pink-300 love:from-pink-50 love:to-amber-50 love:text-pink-700"
                             >
                               🔥 Tâm đắc
@@ -2464,7 +2575,8 @@ export const DashboardPage: React.FC = () => {
           </div>
         ) : (
           <DashboardMyQuizzesTab
-            myQuizzes={myQuizzes}
+            myQuizzes={scopedMyQuizzes}
+            courseTerm={courseTerm}
             progressByQuiz={progressByQuiz}
             togglingArchiveQuizId={togglingArchiveQuizId}
             onToggleArchiveQuiz={(q) => void handleToggleArchiveQuiz(q)}

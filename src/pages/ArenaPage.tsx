@@ -60,6 +60,7 @@ import { normalizeVietnamese } from '../lib/vietnamese';
 import { usePageMeta } from '../lib/pageMeta';
 import { sendFriendPing } from '../lib/presetMessages';
 import { playCelebration, playPop, playTap, playWrong } from '../lib/sfx';
+import { isCourseThpt, matchesStudyTrackCourse, useStudyTrack } from '../lib/studyTrack';
 import { fetchFromR2Cdn, supabase } from '../lib/supabase';
 import { MathChemRenderer } from '../components/MathChemRenderer';
 import { UserAvatar } from '../components/UserAvatar';
@@ -925,11 +926,12 @@ export const ArenaPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { user, profile } = useAuth();
+  const { studyTrack, isThpt, brand } = useStudyTrack(profile?.school);
 
   const roomCodeParam = code ? code.trim().toUpperCase() : '';
   usePageMeta(
-    roomCodeParam ? `Đấu Trường #${roomCodeParam} — HNUE Quiz` : 'Đấu Trường Live — HNUE Quiz',
-    'Phòng thi đấu trắc nghiệm trực tiếp kiểu Kahoot & Đua tốc độ trên HNUE Quiz.',
+    roomCodeParam ? `Đấu Trường #${roomCodeParam} — ${brand.name}` : `Đấu Trường Live — ${brand.name}`,
+    `Phòng thi đấu trắc nghiệm trực tiếp kiểu Kahoot & Đua tốc độ trên ${brand.name}.`,
   );
 
   // Hub state (when /arena without :code)
@@ -1026,8 +1028,16 @@ export const ArenaPage: React.FC = () => {
   const loadPublicRooms = useCallback(async (showSpinner = false) => {
     if (showSpinner) setLoadingPublicRooms(true);
     try {
-      const res = await cfArena.listPublicRooms();
-      setPublicRooms(Array.isArray(res.rooms) ? res.rooms : []);
+      const res = await cfArena.listPublicRooms(studyTrack);
+      const rawRooms = Array.isArray(res.rooms) ? res.rooms : [];
+      const filteredRooms = rawRooms.filter((room) => {
+        if (room.studyTrack === 'thpt' || room.studyTrack === 'university') {
+          return room.studyTrack === studyTrack;
+        }
+        const roomIsThpt = isCourseThpt({ code: room.courseCode });
+        return studyTrack === 'thpt' ? roomIsThpt : !roomIsThpt;
+      });
+      setPublicRooms(filteredRooms);
       if (res.serverNowMs) {
         setServerOffsetMs(res.serverNowMs - Date.now());
       }
@@ -1035,7 +1045,7 @@ export const ArenaPage: React.FC = () => {
     } finally {
       if (showSpinner) setLoadingPublicRooms(false);
     }
-  }, []);
+  }, [studyTrack]);
 
   // Load quizzes & public Live rooms when on Arena Hub
   useEffect(() => {
@@ -1051,7 +1061,6 @@ export const ArenaPage: React.FC = () => {
           )
           .sort((a, b) => (b.attempt_count ?? 0) - (a.attempt_count ?? 0));
         setQuizzes(valid);
-        setSelectedQuizId((prev) => prev || valid[0]?.id || '');
       })
       .finally(() => {
         if (active) setLoadingQuizzes(false);
@@ -1072,21 +1081,34 @@ export const ArenaPage: React.FC = () => {
     };
   }, [roomCodeParam, loadPublicRooms]);
 
+  const trackQuizzes = useMemo(
+    () => quizzes.filter((q) => matchesStudyTrackCourse(q.course, studyTrack)),
+    [quizzes, studyTrack],
+  );
+
+  useEffect(() => {
+    if (loadingQuizzes && quizzes.length === 0) return;
+    setSelectedQuizId((prev) => {
+      if (prev && trackQuizzes.some((q) => q.id === prev)) return prev;
+      return trackQuizzes[0]?.id || '';
+    });
+  }, [trackQuizzes, loadingQuizzes, quizzes.length]);
+
   const filteredHubQuizzes = useMemo(() => {
     const norm = normalizeVietnamese(quizSearch);
-    if (!norm) return quizzes.slice(0, 24);
-    return quizzes
+    if (!norm) return trackQuizzes.slice(0, 24);
+    return trackQuizzes
       .filter((q) =>
         normalizeVietnamese(
           `${q.title} ${q.share_code || ''} ${q.course?.name || ''} ${q.course?.code || ''}`,
         ).includes(norm),
       )
       .slice(0, 24);
-  }, [quizSearch, quizzes]);
+  }, [quizSearch, trackQuizzes]);
 
   const selectedQuizObj = useMemo(
-    () => quizzes.find((q) => q.id === selectedQuizId) ?? null,
-    [quizzes, selectedQuizId],
+    () => trackQuizzes.find((q) => q.id === selectedQuizId) ?? null,
+    [trackQuizzes, selectedQuizId],
   );
 
   const myCandidatePid = useMemo(
@@ -1721,7 +1743,11 @@ export const ArenaPage: React.FC = () => {
                     type="text"
                     value={quizSearch}
                     onChange={(e) => setQuizSearch(e.target.value)}
-                    placeholder="Tìm tên đề, mã đề, học phần..."
+                    placeholder={
+                      isThpt
+                        ? 'Tìm tên đề, mã đề, môn học...'
+                        : 'Tìm tên đề, mã đề, học phần...'
+                    }
                     className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pr-3 pl-9 text-xs text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
                   />
                 </div>
@@ -1747,7 +1773,7 @@ export const ArenaPage: React.FC = () => {
                           <div className="min-w-0 flex-1">
                             <p className="truncate font-semibold">{q.title}</p>
                             <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
-                              {q.course?.name || 'Học phần chung'} • {q.question_count ?? 0} câu
+                              {q.course?.name || (isThpt ? 'Môn học chung' : 'Học phần chung')} • {q.question_count ?? 0} câu
                               {q.share_code ? ` • #${q.share_code}` : ''}
                             </p>
                           </div>

@@ -47,7 +47,7 @@ export const Navbar: React.FC = () => {
   const { theme, setTheme } = useTheme();
   const [sfxEnabled, setSfxEnabled] = useSfxEnabled();
   const { user, profile, signOut } = useAuth();
-  const { isThpt, brand } = useStudyTrack();
+  const { isThpt, brand } = useStudyTrack(profile?.school);
   const rewards = useLeaderboardRewards(Boolean(user));
   const myRankFrame = user ? rewards?.rewardsByUser[user.id]?.frame ?? null : null;
   const { session, isExamFocus, editorDirty } = useQuizSession();
@@ -170,7 +170,7 @@ export const Navbar: React.FC = () => {
 
   const primaryNavItems = [
     { to: '/homepage', label: 'Trang chủ', icon: FlaskConical, isLive: false },
-    { to: '/courses', label: 'Học phần', icon: BookOpen, isLive: false },
+    { to: '/courses', label: isThpt ? 'Môn học' : 'Học phần', icon: BookOpen, isLive: false },
     { to: '/create', label: 'Soạn đề', icon: PlusCircle, isLive: false },
     { to: '/arena', label: 'Thi đấu', icon: Swords, isLive: true },
     { to: '/user/profile', label: 'Cá nhân', icon: User, isLive: false },
@@ -380,10 +380,6 @@ export const Navbar: React.FC = () => {
               </p>
             </div>
           </Link>
-
-          {!isExamFocus && (
-            <StudyTrackSwitch variant="navbar" className="hidden md:inline-flex" />
-          )}
           </div>
 
           {isExamFocus ? (
@@ -859,7 +855,7 @@ export const Navbar: React.FC = () => {
                   className="hnue-mobile-more-pop absolute right-0 bottom-full z-50 pb-2"
                 >
                   <div className="hnue-liquid-popover w-64 rounded-2xl border p-1.5">
-                    <div className="mb-1.5 border-b border-slate-200/70 px-2 pb-2 pt-1 md:hidden dark:border-slate-700/70">
+                    <div className="mb-1.5 border-b border-slate-200/70 px-2 pb-2 pt-1 dark:border-slate-700/70">
                       <div className="mb-1 text-[10px] font-bold tracking-wide text-slate-400 uppercase">
                         Không gian học tập
                       </div>

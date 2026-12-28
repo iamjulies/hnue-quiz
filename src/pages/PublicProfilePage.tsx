@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import {
   Atom,
@@ -26,6 +26,7 @@ import { formatPresenceLabel, usePresence } from '../lib/presence';
 import { invalidateCache } from '../lib/cache';
 import { getCourseColor } from '../lib/courseColors';
 import { formatProfileAffiliation, sanitizeDisplayName } from '../lib/profile';
+import { matchesStudyTrackCourse, useStudyTrack } from '../lib/studyTrack';
 import type { Profile, Quiz, StudyNote } from '../types/database';
 import { FollowListModal } from '../components/FollowListModal';
 import { UserAvatar } from '../components/UserAvatar';
@@ -70,6 +71,9 @@ interface FriendStatsRpcResponse {
 export const PublicProfilePage: React.FC = () => {
   const { userId } = useParams();
   const { user } = useAuth();
+  const { studyTrack, isThpt, brand } = useStudyTrack();
+  const courseTerm = isThpt ? 'môn học' : 'học phần';
+  const courseTermTitle = isThpt ? 'Môn học' : 'Học phần';
   const { canSeePresence, isUserOnline } = usePresence();
   const rewards = useLeaderboardRewards(Boolean(userId));
   const profileRankReward = userId ? rewards?.rewardsByUser[userId] ?? null : null;
@@ -78,6 +82,7 @@ export const PublicProfilePage: React.FC = () => {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
   const [notes, setNotes] = useState<StudyNote[]>([]);
+  const [profileScope, setProfileScope] = useState<'track' | 'all'>('track');
   const [followerCount, setFollowerCount] = useState(0);
   const [followingCount, setFollowingCount] = useState(0);
   const [isFollowing, setIsFollowing] = useState(false);
@@ -227,7 +232,9 @@ export const PublicProfilePage: React.FC = () => {
       setStatsLoading(true);
       try {
         const payload: FriendStatsRpcResponse | null = isCfPrimaryActive()
-          ? ((await cfFriendStats.get(userId!).catch(() => null)) as FriendStatsRpcResponse | null)
+          ? ((await cfFriendStats
+              .get(userId!, profileScope === 'track' ? studyTrack : undefined)
+              .catch(() => null)) as FriendStatsRpcResponse | null)
           : await (async () => {
               const { data, error } = await supabase.rpc('get_friend_study_stats', {
                 target_user_id: userId,
@@ -272,7 +279,23 @@ export const PublicProfilePage: React.FC = () => {
     return () => {
       active = false;
     };
-  }, [isMutualFriend, userId]);
+  }, [isMutualFriend, userId, profileScope, studyTrack]);
+
+  const scopedQuizzes = useMemo(
+    () =>
+      profileScope === 'all'
+        ? quizzes
+        : quizzes.filter((q) => matchesStudyTrackCourse(q.course, studyTrack)),
+    [quizzes, profileScope, studyTrack],
+  );
+
+  const scopedNotes = useMemo(
+    () =>
+      profileScope === 'all'
+        ? notes
+        : notes.filter((n) => matchesStudyTrackCourse(n.course, studyTrack)),
+    [notes, profileScope, studyTrack],
+  );
 
   const handleToggleFollow = async () => {
     if (!user || !userId || user.id === userId || followBusy) return;
@@ -555,48 +578,79 @@ export const PublicProfilePage: React.FC = () => {
         </div>
       </div>
 
-      {/* Tabs */}
-      <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={() => setTab('quizzes')}
-          className={`hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold ${
-            tab === 'quizzes'
-              ? 'hnue-tab-active bg-indigo-600 text-white'
-              : 'hnue-glass-surface border border-white/75 bg-white/80 text-slate-600 hover:bg-white dark:border-white/12 dark:bg-slate-900/80 dark:text-slate-300 dark:hover:bg-slate-800'
-          }`}
-        >
-          <BookOpen className="h-3.5 w-3.5" /> Bộ đề công khai ({quizzes.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setTab('notes')}
-          className={`hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold ${
-            tab === 'notes'
-              ? 'hnue-tab-active bg-indigo-600 text-white'
-              : 'hnue-glass-surface border border-white/75 bg-white/80 text-slate-600 hover:bg-white dark:border-white/12 dark:bg-slate-900/80 dark:text-slate-300 dark:hover:bg-slate-800'
-          }`}
-        >
-          <Sparkles className="h-3.5 w-3.5" /> Tóm tắt lý thuyết ({notes.length})
-        </button>
-        {!isSelf && (
+      {/* Hybrid Data Scope Bar + Tabs */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            onClick={() => setTab('stats')}
+            onClick={() => setTab('quizzes')}
             className={`hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold ${
-              tab === 'stats'
+              tab === 'quizzes'
                 ? 'hnue-tab-active bg-indigo-600 text-white'
                 : 'hnue-glass-surface border border-white/75 bg-white/80 text-slate-600 hover:bg-white dark:border-white/12 dark:bg-slate-900/80 dark:text-slate-300 dark:hover:bg-slate-800'
             }`}
           >
-            {isMutualFriend ? (
-              <BarChart3 className="h-3.5 w-3.5" />
-            ) : (
-              <Lock className="h-3.5 w-3.5 opacity-75" />
-            )}
-            Thống kê học tập
+            <BookOpen className="h-3.5 w-3.5" /> Bộ đề công khai ({scopedQuizzes.length})
           </button>
-        )}
+          <button
+            type="button"
+            onClick={() => setTab('notes')}
+            className={`hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold ${
+              tab === 'notes'
+                ? 'hnue-tab-active bg-indigo-600 text-white'
+                : 'hnue-glass-surface border border-white/75 bg-white/80 text-slate-600 hover:bg-white dark:border-white/12 dark:bg-slate-900/80 dark:text-slate-300 dark:hover:bg-slate-800'
+            }`}
+          >
+            <Sparkles className="h-3.5 w-3.5" /> Tóm tắt lý thuyết ({scopedNotes.length})
+          </button>
+          {!isSelf && (
+            <button
+              type="button"
+              onClick={() => setTab('stats')}
+              className={`hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold ${
+                tab === 'stats'
+                  ? 'hnue-tab-active bg-indigo-600 text-white'
+                  : 'hnue-glass-surface border border-white/75 bg-white/80 text-slate-600 hover:bg-white dark:border-white/12 dark:bg-slate-900/80 dark:text-slate-300 dark:hover:bg-slate-800'
+              }`}
+            >
+              {isMutualFriend ? (
+                <BarChart3 className="h-3.5 w-3.5" />
+              ) : (
+                <Lock className="h-3.5 w-3.5 opacity-75" />
+              )}
+              Thống kê học tập
+            </button>
+          )}
+        </div>
+
+        <div
+          role="group"
+          aria-label="Phạm vi dữ liệu học tập"
+          className="hnue-glass-surface inline-flex rounded-xl border border-slate-200/85 bg-white/90 p-1 text-[11px] font-bold dark:border-slate-700/80 dark:bg-slate-900/90"
+        >
+          <button
+            type="button"
+            onClick={() => setProfileScope('track')}
+            className={`hnue-spring-btn rounded-lg px-2.5 py-1 transition ${
+              profileScope === 'track'
+                ? 'bg-indigo-600 text-white shadow-xs'
+                : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+            }`}
+          >
+            Chỉ {brand.name}
+          </button>
+          <button
+            type="button"
+            onClick={() => setProfileScope('all')}
+            className={`hnue-spring-btn rounded-lg px-2.5 py-1 transition ${
+              profileScope === 'all'
+                ? 'bg-indigo-600 text-white shadow-xs'
+                : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+            }`}
+          >
+            Tất cả
+          </button>
+        </div>
       </div>
 
       {!isSelf && !isMutualFriend && (
@@ -654,8 +708,9 @@ export const PublicProfilePage: React.FC = () => {
             <StudyTrendAndCourses
               recent10={friendStats.recent10}
               courseStats={friendStats.courseStats}
+              courseTerm={courseTerm}
               emptyChartText={`${displayName} chưa có lượt làm bài nào.`}
-              emptyCoursesText={`${displayName} chưa có học phần nào được thống kê.`}
+              emptyCoursesText={`${displayName} chưa có ${courseTerm} nào được thống kê.`}
               gradientId="friendScoreAreaGrad"
             />
           </div>
@@ -672,13 +727,13 @@ export const PublicProfilePage: React.FC = () => {
             compact
             title="Tuyển tập bộ đề công khai"
           />
-          {quizzes.length === 0 ? (
+          {scopedQuizzes.length === 0 ? (
             <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900">
-              {displayName} chưa chia sẻ bộ đề công khai nào.
+              {displayName} chưa chia sẻ bộ đề công khai nào{profileScope === 'track' ? ` trong ${brand.name}` : ''}.
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              {quizzes.map((quiz, qIdx) => {
+              {scopedQuizzes.map((quiz, qIdx) => {
                 const isFeatured = Boolean(quiz.is_author_featured && !quiz.is_archived);
                 return (
                 <div
@@ -697,7 +752,7 @@ export const PublicProfilePage: React.FC = () => {
                           getCourseColor(quiz.course?.code, quiz.course?.category).badge
                         }`}
                       >
-                        {quiz.course?.name || 'Học phần chung'}
+                        {quiz.course?.name || `${courseTermTitle} chung`}
                       </span>
                       <div className="flex flex-wrap items-center gap-1.5">
                         {isFeatured && (

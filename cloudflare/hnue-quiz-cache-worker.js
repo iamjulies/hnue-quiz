@@ -757,33 +757,44 @@ function validateDailyContentPayload(raw, todayVN) {
   };
 }
 
-async function ensureDailyContent(env, options = {}) {
-  if (!env.R2_CDN) {
-    return { ok: false, skipped: true, reason: 'missing_r2_binding' };
-  }
-  const todayVN = getTodayVietnamDateStr();
-  const force = Boolean(options.force);
+function getDailyContentR2Key(track) {
+  return track === 'thpt' ? 'catalog/daily-content-thpt.json' : 'catalog/daily-content.json';
+}
 
-  if (!force) {
-    try {
-      const existingObj = await env.R2_CDN.get('catalog/daily-content.json');
-      if (existingObj) {
-        const existingData = await existingObj.json();
-        if (existingData?.date === todayVN) {
-          return { ok: true, skipped: true, reason: 'already_up_to_date', date: todayVN };
-        }
-      }
-    } catch {
-      // Proceed to regenerate if existing object cannot be read/parsed
+function buildDailyContentPrompt(track, todayVN) {
+  if (track === 'thpt') {
+    return `Bạn là giáo viên luyện thi Tốt nghiệp THPT Quốc gia (GDPT 2018 • Form 2025+). Hôm nay là ngày ${todayVN} (giờ Việt Nam). Hãy tạo bộ nội dung ôn tập hằng ngày (Daily Content) cho trang chủ THPT Quiz ở định dạng JSON thuần theo đúng schema sau:
+{
+  "daily_quote": "string (1 câu thông điệp ngắn gọn, ấm áp/tiếp sức sĩ tử THPTQG kiểu 'focus & shine • ...', độ dài dưới 85 ký tự)",
+  "mini_questions": [
+    {
+      "id": "string-slug-ngan",
+      "subject": "Tên môn GDPT 2018 • Chủ đề ngắn (VD: Toán 12 • Nguyên hàm)",
+      "prompt": "Câu hỏi súc tích bằng tiếng Việt, hỗ trợ LaTeX $...$ và $\\\\ce{...}$ khi phù hợp",
+      "options": ["Phương án 1", "Phương án 2", "Phương án 3", "Phương án 4"],
+      "correctIndex": 0,
+      "trapHint": "Bẫy nhiễu cần tránh: giải thích ngắn gọn vì sao đáp án đúng và bẫy ở các phương án nhiễu (tuyệt đối KHÔNG dùng chữ cái A/B/C/D cố định)"
     }
+  ],
+  "trap_cards": [
+    {
+      "id": "string-slug-ngan",
+      "subject": "Tên môn THPTQG",
+      "colorTone": "rose",
+      "question": "Câu hỏi bẫy kinh điển thí sinh THPTQG hay mất điểm oan",
+      "trapBreakdown": "Bóc tách ngắn gọn lý do mất điểm oan và kiến thức chuẩn (KHÔNG dùng chữ cái A/B/C/D cố định)",
+      "fiveSecTip": "Mẹo nhớ nhanh trong 5 giây"
+    }
+  ]
+}
+Yêu cầu bắt buộc:
+- mini_questions: ĐÚNG 3 câu trắc nghiệm chuẩn chương trình GDPT 2018 (Lớp 10, 11, 12 hoặc ôn thi THPTQG: Toán, Vật lí, Hóa học, Sinh học, Ngữ văn, Lịch sử, Địa lí, Tiếng Anh, Tin học, GDKT&PL), tuyệt đối KHÔNG dùng môn đại học như Triết học Mác - Lênin hay Tâm lí học giáo dục; ít nhất 1 câu dùng LaTeX $...$ hoặc $\\\\ce{...}$. Mỗi câu có ĐÚNG 4 phương án và "correctIndex" nguyên 0..3.
+- trap_cards: ĐÚNG 3 thẻ có "colorTone" lần lượt là "rose", "indigo", "emerald", nội dung chuẩn GDPT 2018, không trùng ý với mini_questions.
+- daily_quote: dưới 85 ký tự, truyền cảm hứng cho học sinh THPT.
+- Chỉ trả về JSON hợp lệ.`;
   }
 
-  const apiKey = typeof env.GEMINI_API_KEY === 'string' ? env.GEMINI_API_KEY.trim() : '';
-  if (!apiKey) {
-    return { ok: false, skipped: true, reason: 'missing_gemini_api_key', date: todayVN };
-  }
-
-  const geminiPrompt = `Bạn là giảng viên Đại học Sư phạm Hà Nội (HNUE). Hôm nay là ngày ${todayVN} (giờ Việt Nam). Hãy tạo bộ nội dung ôn tập hằng ngày (Daily Content) cho trang chủ HNUE Quiz ở định dạng JSON thuần theo đúng schema sau:
+  return `Bạn là giảng viên Đại học Sư phạm Hà Nội (HNUE). Hôm nay là ngày ${todayVN} (giờ Việt Nam). Hãy tạo bộ nội dung ôn tập hằng ngày (Daily Content) cho trang chủ HNUE Quiz ở định dạng JSON thuần theo đúng schema sau:
 {
   "daily_quote": "string (1 câu thông điệp ngắn gọn, ấm áp/truyền cảm hứng mùa thi cho subtitle hero, kiểu 'cozy study nights • ...', độ dài dưới 85 ký tự)",
   "mini_questions": [
@@ -812,6 +823,36 @@ Yêu cầu bắt buộc:
 - trap_cards: ĐÚNG 3 thẻ có "colorTone" lần lượt là "rose", "indigo", "emerald". Nội dung thực chất, chính xác học thuật, không trùng ý với mini_questions.
 - daily_quote: dưới 85 ký tự, nhẹ nhàng, hợp sinh viên ôn thi.
 - Chỉ trả về JSON hợp lệ.`;
+}
+
+async function ensureSingleDailyContent(env, track, options = {}) {
+  if (!env.R2_CDN) {
+    return { ok: false, track, skipped: true, reason: 'missing_r2_binding' };
+  }
+  const todayVN = getTodayVietnamDateStr();
+  const force = Boolean(options.force);
+  const r2Key = getDailyContentR2Key(track);
+
+  if (!force) {
+    try {
+      const existingObj = await env.R2_CDN.get(r2Key);
+      if (existingObj) {
+        const existingData = await existingObj.json();
+        if (existingData?.date === todayVN) {
+          return { ok: true, track, skipped: true, reason: 'already_up_to_date', date: todayVN };
+        }
+      }
+    } catch {
+      // Proceed to regenerate if existing object cannot be read/parsed
+    }
+  }
+
+  const apiKey = typeof env.GEMINI_API_KEY === 'string' ? env.GEMINI_API_KEY.trim() : '';
+  if (!apiKey) {
+    return { ok: false, track, skipped: true, reason: 'missing_gemini_api_key', date: todayVN };
+  }
+
+  const geminiPrompt = buildDailyContentPrompt(track, todayVN);
 
   try {
     const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
@@ -828,21 +869,21 @@ Yêu cầu bắt buộc:
     });
     if (!res.ok) {
       const errText = await res.text().catch(() => '');
-      console.error(`Gemini daily content HTTP ${res.status}:`, errText.slice(0, 300));
-      return { ok: false, error: `Gemini HTTP ${res.status}`, date: todayVN };
+      console.error(`Gemini daily content (${track}) HTTP ${res.status}:`, errText.slice(0, 300));
+      return { ok: false, track, error: `Gemini HTTP ${res.status}`, date: todayVN };
     }
 
     const body = await res.json();
     const rawText = body?.candidates?.[0]?.content?.parts?.[0]?.text;
     if (!rawText) {
-      console.error('Gemini daily content returned empty text');
-      return { ok: false, error: 'Empty Gemini response', date: todayVN };
+      console.error(`Gemini daily content (${track}) returned empty text`);
+      return { ok: false, track, error: 'Empty Gemini response', date: todayVN };
     }
 
     const parsed = JSON.parse(stripJsonFence(rawText));
     const validated = validateDailyContentPayload(parsed, todayVN);
 
-    await env.R2_CDN.put('catalog/daily-content.json', JSON.stringify(validated), {
+    await env.R2_CDN.put(r2Key, JSON.stringify(validated), {
       httpMetadata: {
         contentType: 'application/json; charset=utf-8',
         cacheControl: 'public, max-age=3600',
@@ -851,6 +892,7 @@ Yêu cầu bắt buộc:
 
     return {
       ok: true,
+      track,
       regenerated: true,
       date: todayVN,
       dailyQuote: validated.daily_quote,
@@ -858,13 +900,26 @@ Yêu cầu bắt buộc:
       trapCardsCount: validated.trap_cards.length,
     };
   } catch (err) {
-    console.error('ensureDailyContent failed:', err);
+    console.error(`ensureDailyContent (${track}) failed:`, err);
     return {
       ok: false,
+      track,
       error: err instanceof Error ? err.message : String(err),
       date: todayVN,
     };
   }
+}
+
+async function ensureDailyContent(env, options = {}) {
+  const [university, thpt] = await Promise.all([
+    ensureSingleDailyContent(env, 'university', options),
+    ensureSingleDailyContent(env, 'thpt', options),
+  ]);
+  return {
+    ok: Boolean(university.ok || thpt.ok),
+    university,
+    thpt,
+  };
 }
 
 async function rebuildR2CoursesCatalog(env) {
@@ -2654,7 +2709,7 @@ async function handleCfUserApi(request, env, ctx, url, authUser) {
 
     const quizRow = await env.DB.prepare(
       `SELECT q.id, q.title, q.visibility, q.is_archived, q.time_limit_minutes, q.course_id,
-              c.code AS course_code, c.name AS course_name
+              c.code AS course_code, c.name AS course_name, c.school AS course_school
        FROM quizzes q
        LEFT JOIN courses c ON c.id = q.course_id
        WHERE q.id = ?`,
@@ -2737,11 +2792,17 @@ async function handleCfUserApi(request, env, ctx, url, authUser) {
       Math.max(1, Math.trunc(Number(body?.raceMinutes) || defaultRaceMin)),
     );
 
+    const isThptArenaCourse =
+      String(quizRow.course_school || '').trim() === 'Ôn thi THPT Quốc gia' ||
+      String(quizRow.course_code || '').trim().toUpperCase().startsWith('THPT-');
+    const arenaStudyTrack = isThptArenaCourse ? 'thpt' : 'university';
+
     const roomPayloadBase = {
       mode,
       visibility,
+      studyTrack: arenaStudyTrack,
       quizId: String(quizRow.id),
-      quizTitle: String(quizRow.title || 'Đấu Trường HNUE Quiz'),
+      quizTitle: String(quizRow.title || (isThptArenaCourse ? 'Đấu Trường THPT Quiz' : 'Đấu Trường HNUE Quiz')),
       courseCode: quizRow.course_code ? String(quizRow.course_code) : '',
       courseName: quizRow.course_name ? String(quizRow.course_name) : '',
       hostId: userId,
@@ -5050,10 +5111,13 @@ async function handleCfFriendStats(env, url, viewerId) {
     }
   }
 
+  const rawTrack = (url.searchParams.get('track') || '').trim().toLowerCase();
+  const trackFilter = rawTrack === 'thpt' || rawTrack === 'university' ? rawTrack : null;
+
   const { results } = await env.DB.prepare(
     `SELECT a.id, a.quiz_id, a.mode, a.score, a.correct_count, a.total_questions, a.duration_seconds, a.completed_at,
             qz.title AS qz_title, qz.visibility AS qz_visibility,
-            c.id AS c_id, c.code AS c_code, c.name AS c_name
+            c.id AS c_id, c.code AS c_code, c.name AS c_name, c.school AS c_school
      FROM attempts a
      LEFT JOIN quizzes qz ON qz.id = a.quiz_id
      LEFT JOIN courses c ON c.id = qz.course_id
@@ -5063,7 +5127,13 @@ async function handleCfFriendStats(env, url, viewerId) {
     .bind(targetUserId)
     .all();
 
-  const rows = results ?? [];
+  const rows = (results ?? []).filter((r) => {
+    if (!trackFilter) return true;
+    const isThptRow =
+      String(r.c_school || '').trim() === 'Ôn thi THPT Quốc gia' ||
+      String(r.c_code || '').trim().toUpperCase().startsWith('THPT-');
+    return trackFilter === 'thpt' ? isThptRow : !isThptRow;
+  });
   let examCount = 0;
   let studyCount = 0;
   let mistakesCount = 0;
@@ -9705,8 +9775,12 @@ export default {
         await ensureArenaPublicRoomsTable(env);
         await cleanupExpiredArenaPublicRooms(env);
         const cutoffMs = Date.now() - 2 * 60 * 60 * 1000;
+        const reqTrackRaw = (url.searchParams.get('track') || '').trim().toLowerCase();
+        const reqTrackFilter =
+          reqTrackRaw === 'thpt' || reqTrackRaw === 'university' ? reqTrackRaw : null;
+
         const { results } = await env.DB.prepare(
-          `SELECT room_code, quiz_id, quiz_title, course_code, course_name, host_name,
+          `SELECT room_code, quiz_id, quiz_title, course_code, course_name, study_track, host_name,
                   mode, status, current_index, question_count, player_count,
                   guest_allowed, allow_late_join, enable_power_ups,
                   question_ends_at_ms, race_ends_at_ms, updated_at_ms
@@ -9718,25 +9792,33 @@ export default {
           .bind(cutoffMs)
           .all();
 
-        const rooms = (results ?? []).map((r) => ({
-          roomCode: String(r.room_code),
-          quizId: String(r.quiz_id),
-          quizTitle: String(r.quiz_title),
-          courseCode: String(r.course_code || ''),
-          courseName: String(r.course_name || ''),
-          hostName: String(r.host_name || 'Chủ phòng'),
-          mode: r.mode === 'race' ? 'race' : 'kahoot',
-          status: String(r.status || 'lobby'),
-          currentIndex: Number(r.current_index ?? 0),
-          questionCount: Number(r.question_count ?? 0),
-          playerCount: Number(r.player_count ?? 0),
-          guestAllowed: Number(r.guest_allowed ?? 1) !== 0,
-          allowLateJoin: Number(r.allow_late_join ?? 1) !== 0,
-          enablePowerUps: Number(r.enable_power_ups ?? 1) !== 0,
-          questionEndsAtMs: Number(r.question_ends_at_ms ?? 0),
-          raceEndsAtMs: Number(r.race_ends_at_ms ?? 0),
-          updatedAtMs: Number(r.updated_at_ms ?? 0),
-        }));
+        const rooms = (results ?? [])
+          .map((r) => {
+            const codeUpper = String(r.course_code || '').trim().toUpperCase();
+            const inferredTrack =
+              r.study_track === 'thpt' || codeUpper.startsWith('THPT-') ? 'thpt' : 'university';
+            return {
+              roomCode: String(r.room_code),
+              quizId: String(r.quiz_id),
+              quizTitle: String(r.quiz_title),
+              courseCode: String(r.course_code || ''),
+              courseName: String(r.course_name || ''),
+              studyTrack: inferredTrack,
+              hostName: String(r.host_name || 'Chủ phòng'),
+              mode: r.mode === 'race' ? 'race' : 'kahoot',
+              status: String(r.status || 'lobby'),
+              currentIndex: Number(r.current_index ?? 0),
+              questionCount: Number(r.question_count ?? 0),
+              playerCount: Number(r.player_count ?? 0),
+              guestAllowed: Number(r.guest_allowed ?? 1) !== 0,
+              allowLateJoin: Number(r.allow_late_join ?? 1) !== 0,
+              enablePowerUps: Number(r.enable_power_ups ?? 1) !== 0,
+              questionEndsAtMs: Number(r.question_ends_at_ms ?? 0),
+              raceEndsAtMs: Number(r.race_ends_at_ms ?? 0),
+              updatedAtMs: Number(r.updated_at_ms ?? 0),
+            };
+          })
+          .filter((room) => (!reqTrackFilter ? true : room.studyTrack === reqTrackFilter));
 
         return jsonResponse({ rooms, serverNowMs: Date.now() }, 200, { 'Cache-Control': 'no-store' });
       } catch (err) {
@@ -12225,6 +12307,7 @@ async function ensureArenaPublicRoomsTable(env) {
        quiz_title TEXT NOT NULL,
        course_code TEXT NOT NULL DEFAULT '',
        course_name TEXT NOT NULL DEFAULT '',
+       study_track TEXT NOT NULL DEFAULT 'university',
        host_name TEXT NOT NULL DEFAULT 'Chủ phòng',
        mode TEXT NOT NULL DEFAULT 'kahoot',
        status TEXT NOT NULL DEFAULT 'lobby',
@@ -12241,6 +12324,11 @@ async function ensureArenaPublicRoomsTable(env) {
   ).run();
   await env.DB.prepare(
     'ALTER TABLE arena_public_rooms ADD COLUMN enable_power_ups INTEGER NOT NULL DEFAULT 1',
+  )
+    .run()
+    .catch(() => {});
+  await env.DB.prepare(
+    "ALTER TABLE arena_public_rooms ADD COLUMN study_track TEXT NOT NULL DEFAULT 'university'",
   )
     .run()
     .catch(() => {});
@@ -12284,13 +12372,18 @@ async function syncPublicArenaRoomToD1(env, meta, playerCount = 0) {
         .run();
       return;
     }
+    const resolvedTrack =
+      meta.studyTrack === 'thpt' ||
+      String(meta.courseCode || '').trim().toUpperCase().startsWith('THPT-')
+        ? 'thpt'
+        : 'university';
     await env.DB.prepare(
       `INSERT OR REPLACE INTO arena_public_rooms (
-         room_code, quiz_id, quiz_title, course_code, course_name, host_name,
+         room_code, quiz_id, quiz_title, course_code, course_name, study_track, host_name,
          mode, status, current_index, question_count, player_count,
          guest_allowed, allow_late_join, enable_power_ups,
          question_ends_at_ms, race_ends_at_ms, updated_at_ms
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
       .bind(
         String(meta.roomCode).toUpperCase(),
@@ -12298,6 +12391,7 @@ async function syncPublicArenaRoomToD1(env, meta, playerCount = 0) {
         String(meta.quizTitle || 'Đấu Trường HNUE Quiz'),
         String(meta.courseCode || ''),
         String(meta.courseName || ''),
+        resolvedTrack,
         String(meta.hostName || 'Chủ phòng'),
         meta.mode === 'race' ? 'race' : 'kahoot',
         String(meta.status || 'lobby'),
@@ -12898,6 +12992,11 @@ export class QuizRoomDO extends DurableObject {
         status: 'lobby',
         mode: body.mode === 'race' ? 'race' : 'kahoot',
         visibility: body.visibility === 'public' ? 'public' : 'private',
+        studyTrack:
+          body.studyTrack === 'thpt' ||
+          String(body.courseCode || '').trim().toUpperCase().startsWith('THPT-')
+            ? 'thpt'
+            : 'university',
         quizId: String(body.quizId),
         quizTitle: String(body.quizTitle || 'Đấu Trường HNUE Quiz'),
         courseCode: String(body.courseCode || ''),

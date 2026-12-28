@@ -56,6 +56,7 @@ interface DashboardMistakesTabProps {
   onRevealTf: (questionId: string) => void;
   revealedShortIds: Record<string, boolean>;
   onRevealShort: (questionId: string) => void;
+  courseTerm?: string;
 }
 
 export const DashboardMistakesTab: React.FC<DashboardMistakesTabProps> = ({
@@ -83,6 +84,7 @@ export const DashboardMistakesTab: React.FC<DashboardMistakesTabProps> = ({
   onRevealTf,
   revealedShortIds,
   onRevealShort,
+  courseTerm = 'học phần',
 }) => {
   const [flashcardOpen, setFlashcardOpen] = useState(false);
 
@@ -144,10 +146,10 @@ export const DashboardMistakesTab: React.FC<DashboardMistakesTabProps> = ({
                       name: `${opt.label} (${opt.count})`,
                       abbr: opt.label.split('—')[0]?.trim(),
                     }))}
-                    placeholder={`Tất cả học phần (${wrongItems.length} câu)`}
-                    searchPlaceholder="Tìm học phần..."
+                    placeholder={`Tất cả ${courseTerm} (${wrongItems.length} câu)`}
+                    searchPlaceholder={`Tìm ${courseTerm}...`}
                     hideAnonymous
-                    allOptionLabel={`Tất cả học phần (${wrongItems.length} câu)`}
+                    allOptionLabel={`Tất cả ${courseTerm} (${wrongItems.length} câu)`}
                     triggerClassName="flex w-full min-w-0 items-center justify-between gap-2 rounded-xl border border-slate-300 bg-white py-2 pl-3 pr-8 text-left text-xs font-semibold text-slate-800 outline-none transition focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 love:border-pink-200 love:bg-white love:text-rose-950"
                   />
                 </div>

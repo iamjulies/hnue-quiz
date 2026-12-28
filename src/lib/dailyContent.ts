@@ -1,4 +1,5 @@
 import { R2_CDN_URL, USE_R2_CDN } from './supabase';
+import type { StudyTrack } from './studyTrack';
 
 export type DailyTrapColorTone = 'rose' | 'indigo' | 'emerald';
 
@@ -28,8 +29,15 @@ export interface DailyContentPayload {
   trap_cards: DailyTrapCard[];
 }
 
-const DAILY_CONTENT_STORAGE_KEY = 'hnue_daily_content_v1';
-const DAILY_CONTENT_CDN_URL = `${(R2_CDN_URL || 'https://cdn.iamjulies.id.vn').replace(/\/+$/, '')}/catalog/daily-content.json`;
+const DAILY_CONTENT_STORAGE_KEYS: Record<StudyTrack, string> = {
+  university: 'hnue_daily_content_v1',
+  thpt: 'hnue_daily_content_thpt_v1',
+};
+const R2_BASE = (R2_CDN_URL || 'https://cdn.iamjulies.id.vn').replace(/\/+$/, '');
+const DAILY_CONTENT_CDN_URLS: Record<StudyTrack, string> = {
+  university: `${R2_BASE}/catalog/daily-content.json`,
+  thpt: `${R2_BASE}/catalog/daily-content-thpt.json`,
+};
 const DAILY_CONTENT_REVALIDATE_MS = 60 * 60 * 1000; // 1 hour
 
 interface StoredDailyContent {
@@ -88,10 +96,10 @@ function isValidDailyContentPayload(raw: unknown): raw is DailyContentPayload {
   return true;
 }
 
-function readStoredDailyContent(): StoredDailyContent | null {
+function readStoredDailyContent(track: StudyTrack): StoredDailyContent | null {
   if (typeof window === 'undefined') return null;
   try {
-    const raw = window.localStorage.getItem(DAILY_CONTENT_STORAGE_KEY);
+    const raw = window.localStorage.getItem(DAILY_CONTENT_STORAGE_KEYS[track]);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as StoredDailyContent | null;
     if (
@@ -108,7 +116,11 @@ function readStoredDailyContent(): StoredDailyContent | null {
   }
 }
 
-function writeStoredDailyContent(todayVN: string, payload: DailyContentPayload): void {
+function writeStoredDailyContent(
+  track: StudyTrack,
+  todayVN: string,
+  payload: DailyContentPayload,
+): void {
   if (typeof window === 'undefined') return;
   try {
     const record: StoredDailyContent = {
@@ -116,7 +128,7 @@ function writeStoredDailyContent(todayVN: string, payload: DailyContentPayload):
       fetchedAt: Date.now(),
       payload,
     };
-    window.localStorage.setItem(DAILY_CONTENT_STORAGE_KEY, JSON.stringify(record));
+    window.localStorage.setItem(DAILY_CONTENT_STORAGE_KEYS[track], JSON.stringify(record));
   } catch {
     // ignore storage errors
   }
@@ -126,8 +138,8 @@ function writeStoredDailyContent(todayVN: string, payload: DailyContentPayload):
  * Synchronously reads today's cached daily content from localStorage so the UI
  * renders immediately without layout flicker.
  */
-export function getCachedDailyContent(): DailyContentPayload | null {
-  const stored = readStoredDailyContent();
+export function getCachedDailyContent(track: StudyTrack = 'university'): DailyContentPayload | null {
+  const stored = readStoredDailyContent(track);
   if (!stored) return null;
   const todayVN = getTodayVietnamDateStr();
   if (stored.cachedForDate !== todayVN && stored.payload.date !== todayVN) {
@@ -137,13 +149,15 @@ export function getCachedDailyContent(): DailyContentPayload | null {
 }
 
 /**
- * Fetches `catalog/daily-content.json` from R2 CDN if today's local cache is missing
+ * Fetches track-specific daily content JSON from R2 CDN if today's local cache is missing
  * or stale (> 1 hour), returning null on error so callers keep their built-in defaults.
  */
-export async function fetchDailyContent(): Promise<DailyContentPayload | null> {
+export async function fetchDailyContent(
+  track: StudyTrack = 'university',
+): Promise<DailyContentPayload | null> {
   if (!USE_R2_CDN) return null;
   const todayVN = getTodayVietnamDateStr();
-  const stored = readStoredDailyContent();
+  const stored = readStoredDailyContent(track);
 
   if (
     stored &&
@@ -155,7 +169,7 @@ export async function fetchDailyContent(): Promise<DailyContentPayload | null> {
   }
 
   try {
-    const res = await fetch(`${DAILY_CONTENT_CDN_URL}?d=${encodeURIComponent(todayVN)}`, {
+    const res = await fetch(`${DAILY_CONTENT_CDN_URLS[track]}?d=${encodeURIComponent(todayVN)}`, {
       method: 'GET',
       mode: 'cors',
     });
@@ -164,7 +178,7 @@ export async function fetchDailyContent(): Promise<DailyContentPayload | null> {
     if (!isValidDailyContentPayload(json)) {
       return stored?.payload?.date === todayVN ? stored.payload : null;
     }
-    writeStoredDailyContent(todayVN, json);
+    writeStoredDailyContent(track, todayVN, json);
     return json;
   } catch {
     return stored?.payload?.date === todayVN ? stored.payload : null;

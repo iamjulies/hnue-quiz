@@ -136,6 +136,7 @@ interface StudyTrendAndCoursesProps {
   emptyChartText?: string;
   emptyChartAction?: React.ReactNode;
   emptyCoursesText?: string;
+  courseTerm?: string;
   gradientId?: string;
 }
 
@@ -145,6 +146,7 @@ export const StudyTrendAndCourses: React.FC<StudyTrendAndCoursesProps> = ({
   emptyChartText = 'Chưa có dữ liệu điểm để vẽ biểu đồ.',
   emptyChartAction,
   emptyCoursesText = 'Chưa có học phần nào được thống kê.',
+  courseTerm = 'học phần',
   gradientId = 'scoreAreaGrad',
 }) => {
   const [hoveredPoint, setHoveredPoint] = useState<number | null>(null);
@@ -365,7 +367,7 @@ export const StudyTrendAndCourses: React.FC<StudyTrendAndCoursesProps> = ({
           <div>
             <h2 className="mb-1 flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
               <BookOpen className="h-4 w-4 shrink-0 text-indigo-500 love:text-pink-500" />
-              Thống kê theo học phần
+              Thống kê theo {courseTerm}
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               Tổng hợp điểm trung bình và mức độ thành thạo

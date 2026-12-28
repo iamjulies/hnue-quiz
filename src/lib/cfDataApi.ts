@@ -804,7 +804,10 @@ export const cfAiSettings = {
 };
 
 export const cfFriendStats = {
-  async get(targetUserId: string): Promise<{
+  async get(
+    targetUserId: string,
+    track?: 'university' | 'thpt',
+  ): Promise<{
     allowed: boolean;
     overview?: {
       totalAttempts: number;
@@ -829,8 +832,9 @@ export const cfFriendStats = {
       accuracy: number;
     }>;
   }> {
+    const trackQs = track ? `&track=${encodeURIComponent(track)}` : '';
     return await cfRequest(
-      `/api/cf/friend-stats?target_user_id=${encodeURIComponent(targetUserId)}`,
+      `/api/cf/friend-stats?target_user_id=${encodeURIComponent(targetUserId)}${trackQs}`,
       { method: 'GET' },
     );
   },
@@ -1485,6 +1489,7 @@ export interface ArenaPublicRoomItem {
   quizTitle: string;
   courseCode: string;
   courseName: string;
+  studyTrack?: 'university' | 'thpt';
   hostName: string;
   mode: ArenaMode;
   status: ArenaRoomStatus;
@@ -1527,9 +1532,12 @@ export const cfArena = {
     });
   },
 
-  async listPublicRooms(): Promise<{ rooms: ArenaPublicRoomItem[]; serverNowMs: number }> {
+  async listPublicRooms(
+    track?: 'university' | 'thpt',
+  ): Promise<{ rooms: ArenaPublicRoomItem[]; serverNowMs: number }> {
     try {
-      const res = await fetch(`${PUBLIC_CACHE_URL}/api/cf/arena/public`, {
+      const qs = track ? `?track=${encodeURIComponent(track)}` : '';
+      const res = await fetch(`${PUBLIC_CACHE_URL}/api/cf/arena/public${qs}`, {
         method: 'GET',
         cache: 'no-store',
       });
