@@ -56,6 +56,14 @@ export interface DonationUpdateRealtimeEvent {
   donation: Record<string, unknown>;
 }
 
+export interface LiveQuizCountsRealtimeEvent {
+  type: 'live_quiz_counts';
+  counts: Record<string, number>;
+  totalOnline: number;
+  inExamCount?: number;
+  updatedAt?: string;
+}
+
 type Listener<T> = (event: T) => void;
 
 class CfRealtimeHubClient {
@@ -74,6 +82,7 @@ class CfRealtimeHubClient {
   private typingListeners = new Set<Listener<TypingRealtimeEvent>>();
   private orderListeners = new Set<Listener<OrderUpdateRealtimeEvent>>();
   private donationListeners = new Set<Listener<DonationUpdateRealtimeEvent>>();
+  private liveCountsListeners = new Set<Listener<LiveQuizCountsRealtimeEvent>>();
 
   private desiredPresence: {
     subscribe: boolean;
@@ -92,7 +101,9 @@ class CfRealtimeHubClient {
       this.messageListeners.size +
       this.typingListeners.size +
       this.orderListeners.size +
-      this.donationListeners.size
+      this.donationListeners.size +
+      this.liveCountsListeners.size +
+      (this.desiredPresence.activeQuiz ? 1 : 0)
     );
   }
 
@@ -218,7 +229,11 @@ class CfRealtimeHubClient {
   }
 
   private syncInitialSubscriptions() {
-    if (this.desiredPresence.subscribe || this.desiredPresence.track) {
+    if (
+      this.desiredPresence.subscribe ||
+      this.desiredPresence.track ||
+      this.desiredPresence.activeQuiz
+    ) {
       this.sendRaw({
         type: 'presence',
         subscribe: this.desiredPresence.subscribe,
@@ -228,6 +243,9 @@ class CfRealtimeHubClient {
     }
     if (this.donationListeners.size > 0) {
       this.sendRaw({ type: 'donations', subscribe: true });
+    }
+    if (this.liveCountsListeners.size > 0) {
+      this.sendRaw({ type: 'live_counts', subscribe: true });
     }
   }
 
@@ -315,6 +333,11 @@ class CfRealtimeHubClient {
               cb(msg as unknown as DonationUpdateRealtimeEvent);
             }
             break;
+          case 'live_quiz_counts':
+            for (const cb of this.liveCountsListeners) {
+              cb(msg as unknown as LiveQuizCountsRealtimeEvent);
+            }
+            break;
           default:
             break;
         }
@@ -352,7 +375,7 @@ class CfRealtimeHubClient {
     return () => {
       this.presenceListeners.delete(cb);
       if (this.presenceListeners.size === 0) {
-        this.updatePresence({ subscribe: false, track: false, activeQuiz: null });
+        this.updatePresence({ subscribe: false });
       }
       if (this.totalListeners === 0) {
         this.scheduleCloseIfIdle();
@@ -373,6 +396,11 @@ class CfRealtimeHubClient {
     }
     if (opts.activeQuiz !== undefined) {
       this.desiredPresence.activeQuiz = opts.activeQuiz;
+    }
+    if (this.desiredPresence.activeQuiz) {
+      void this.ensureConnected();
+    } else if (this.totalListeners === 0) {
+      this.scheduleCloseIfIdle();
     }
     this.sendRaw({
       type: 'presence',
@@ -446,6 +474,24 @@ class CfRealtimeHubClient {
       this.donationListeners.delete(cb);
       if (this.donationListeners.size === 0) {
         this.sendRaw({ type: 'donations', subscribe: false });
+      }
+      if (this.totalListeners === 0) {
+        this.scheduleCloseIfIdle();
+      }
+    };
+  }
+
+  public subscribeLiveQuizCounts(cb: Listener<LiveQuizCountsRealtimeEvent>): () => void {
+    const wasEmpty = this.liveCountsListeners.size === 0;
+    this.liveCountsListeners.add(cb);
+    void this.ensureConnected();
+    if (wasEmpty) {
+      this.sendRaw({ type: 'live_counts', subscribe: true });
+    }
+    return () => {
+      this.liveCountsListeners.delete(cb);
+      if (this.liveCountsListeners.size === 0) {
+        this.sendRaw({ type: 'live_counts', subscribe: false });
       }
       if (this.totalListeners === 0) {
         this.scheduleCloseIfIdle();

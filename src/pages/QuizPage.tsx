@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { fetchFromR2Cdn, queryPublicWithFallback, supabase, syncRecordToD1 } from '../lib/supabase';
 import {
+  beaconLeaveLiveQuiz,
   cfAttempts,
   cfContent,
   cfReports,
@@ -921,22 +922,36 @@ export const QuizPage: React.FC = () => {
         courseCode: quiz.course?.code ?? null,
       });
 
+      // Signed-in users track strictly via RealtimeHub WebSocket (instant cleanup on exit/close)
+      if (user?.id) {
+        return () => {
+          setActiveQuizActivity(null);
+        };
+      }
+
+      // Guests use lightweight HTTP ping (60s) + instant sendBeacon cleanup on pagehide
       const sessionId = getOrCreateLiveQuizSessionId();
       void pingLiveQuizActivity(sessionId, quiz.id);
       const pingTimer = window.setInterval(() => {
         if (document.visibilityState === 'visible') {
           void pingLiveQuizActivity(sessionId, quiz.id);
         }
-      }, 180_000);
+      }, 60_000);
+      const handlePageHide = () => {
+        beaconLeaveLiveQuiz(sessionId);
+      };
+      window.addEventListener('pagehide', handlePageHide);
 
       return () => {
         window.clearInterval(pingTimer);
+        window.removeEventListener('pagehide', handlePageHide);
+        setActiveQuizActivity(null);
         void pingLiveQuizActivity(sessionId, null);
       };
-    } else {
-      setActiveQuizActivity(null);
     }
-  }, [phase, mode, quiz, setSession, setActiveQuizActivity]);
+    setActiveQuizActivity(null);
+    return undefined;
+  }, [phase, mode, quiz, user?.id, setSession, setActiveQuizActivity]);
 
   useEffect(() => {
     return () => {

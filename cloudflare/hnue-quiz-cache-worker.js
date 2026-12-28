@@ -1096,7 +1096,7 @@ async function rebuildR2LeaderboardAttemptsFromD1(env) {
   await env.R2_CDN.put('catalog/leaderboard-attempts.json', JSON.stringify(payload), {
     httpMetadata: {
       contentType: 'application/json; charset=utf-8',
-      cacheControl: 'public, max-age=30, s-maxage=60',
+      cacheControl: 'public, max-age=5, s-maxage=15',
     },
   });
   return {
@@ -1302,7 +1302,7 @@ async function rebuildR2LeaderboardAttempts(env, options = {}) {
   await env.R2_CDN.put('catalog/leaderboard-attempts.json', JSON.stringify(payload), {
     httpMetadata: {
       contentType: 'application/json; charset=utf-8',
-      cacheControl: 'public, max-age=60, s-maxage=300',
+      cacheControl: 'public, max-age=5, s-maxage=15',
     },
   });
   return {
@@ -2355,7 +2355,7 @@ async function appendAttemptToR2Leaderboard(env, attemptRow, quizMeta, userId) {
       {
         httpMetadata: {
           contentType: 'application/json; charset=utf-8',
-          cacheControl: useShortCache ? 'public, max-age=30, s-maxage=60' : 'public, max-age=60, s-maxage=300',
+          cacheControl: useShortCache ? 'public, max-age=5, s-maxage=15' : 'public, max-age=15, s-maxage=60',
         },
       },
     );
@@ -2464,6 +2464,158 @@ async function handleCfUserApi(request, env, ctx, url, authUser) {
       ctx,
     );
     return jsonResponse({ ok: true, ...result });
+  }
+
+  // --- 0e. /api/cf/admin/realtime-pulse (Admin-only 5s live pulse: DO sockets + today/24h D1) ---
+  if (subPath === '/admin/realtime-pulse') {
+    if (!isAdminUser(authUser)) {
+      return jsonResponse({ error: 'Forbidden' }, 403);
+    }
+    if (method !== 'GET') {
+      return jsonResponse({ error: 'Method not allowed' }, 405);
+    }
+
+    const nowMs = Date.now();
+    const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
+    const ONE_HOUR_MS = 60 * 60 * 1000;
+    const vnNow = new Date(nowMs + VN_OFFSET_MS);
+    const todayStartUtcMs =
+      Date.UTC(vnNow.getUTCFullYear(), vnNow.getUTCMonth(), vnNow.getUTCDate()) - VN_OFFSET_MS;
+    const currentHourStartVnMs = Math.floor((nowMs + VN_OFFSET_MS) / ONE_HOUR_MS) * ONE_HOUR_MS;
+    const rolling24hStartMs = currentHourStartVnMs - 23 * ONE_HOUR_MS - VN_OFFSET_MS;
+    const minLookbackIso = new Date(Math.min(todayStartUtcMs, rolling24hStartMs)).toISOString();
+    const todayStartIso = new Date(todayStartUtcMs).toISOString();
+    const iso5m = new Date(nowMs - 5 * 60 * 1000).toISOString();
+    const iso15m = new Date(nowMs - 15 * 60 * 1000).toISOString();
+    const iso1h = new Date(nowMs - 60 * 60 * 1000).toISOString();
+    const iso24h = new Date(nowMs - 24 * 60 * 60 * 1000).toISOString();
+    const iso30m = new Date(nowMs - 30 * 60 * 1000).toISOString();
+
+    const fetchLiveHub = async () => {
+      if (!env.REALTIME_HUB) {
+        return { counts: {}, totalOnline: 0, inExamCount: 0, updatedAt: new Date(nowMs).toISOString() };
+      }
+      try {
+        const stub = env.REALTIME_HUB.get(env.REALTIME_HUB.idFromName('main'));
+        const doRes = await stub.fetch(
+          new Request('https://do.internal/live-counts', {
+            headers: { 'x-public-origin': url.origin },
+          }),
+        );
+        if (doRes.ok) {
+          const doJson = await doRes.json();
+          if (doJson && typeof doJson === 'object') {
+            const counts = doJson.counts && typeof doJson.counts === 'object' ? doJson.counts : {};
+            const inExamCount = Number.isFinite(Number(doJson.inExamCount))
+              ? Number(doJson.inExamCount)
+              : Object.values(counts).reduce((s, n) => s + Number(n || 0), 0);
+            return {
+              counts,
+              totalOnline: Number(doJson.totalOnline ?? 0),
+              inExamCount,
+              updatedAt: doJson.updatedAt || new Date(nowMs).toISOString(),
+            };
+          }
+        }
+      } catch {
+        // non-fatal DO lookup error
+      }
+      return { counts: {}, totalOnline: 0, inExamCount: 0, updatedAt: new Date(nowMs).toISOString() };
+    };
+
+    const [liveHub, recentAttemptsRes, activeDraftsRow, newUsersRow, onlineRow] = await Promise.all([
+      fetchLiveHub(),
+      env.DB.prepare(
+        `SELECT a.user_id, a.score, a.correct_count, a.completed_at
+         FROM attempts a
+         INNER JOIN quizzes q ON q.id = a.quiz_id
+         WHERE q.visibility = 'public'
+           AND a.mode IN ('exam', 'study')
+           AND a.completed_at >= ?`,
+      )
+        .bind(minLookbackIso)
+        .all(),
+      env.DB.prepare('SELECT COUNT(DISTINCT user_id) AS cnt FROM quiz_drafts WHERE updated_at >= ?')
+        .bind(iso30m)
+        .first(),
+      env.DB.prepare('SELECT COUNT(*) AS cnt FROM profiles WHERE created_at >= ?')
+        .bind(todayStartIso)
+        .first(),
+      env.DB.prepare(
+        `SELECT
+           SUM(CASE WHEN last_seen_at >= ? THEN 1 ELSE 0 END) AS online5m,
+           SUM(CASE WHEN last_seen_at >= ? THEN 1 ELSE 0 END) AS online15m,
+           SUM(CASE WHEN last_seen_at >= ? THEN 1 ELSE 0 END) AS online1h,
+           COUNT(*) AS online24h
+         FROM profiles
+         WHERE last_seen_at >= ?`,
+      )
+        .bind(iso5m, iso15m, iso1h, iso24h)
+        .first(),
+    ]);
+
+    const hourlyBuckets = Array.from({ length: 24 }, (_, idx) => {
+      const slotUtcMs = rolling24hStartMs + idx * ONE_HOUR_MS;
+      const vnSlot = new Date(slotUtcMs + VN_OFFSET_MS);
+      const h = vnSlot.getUTCHours();
+      const dd = String(vnSlot.getUTCDate()).padStart(2, '0');
+      const mm = String(vnSlot.getUTCMonth() + 1).padStart(2, '0');
+      return {
+        idx,
+        hour: h,
+        nextHour: (h + 1) % 24,
+        dateLabel: `${dd}/${mm}`,
+        attempts: 0,
+        xp: 0,
+        userIds: new Set(),
+      };
+    });
+
+    let todayAttemptsCount = 0;
+    let todayXp = 0;
+    for (const row of recentAttemptsRes?.results ?? []) {
+      const ts = row?.completed_at ? new Date(row.completed_at).getTime() : NaN;
+      if (!Number.isFinite(ts)) continue;
+      const xp = Math.round((Number(row.score) || 0) * (Number(row.correct_count) || 0) * 10);
+      if (ts >= todayStartUtcMs) {
+        todayAttemptsCount += 1;
+        todayXp += xp;
+      }
+      if (ts >= rolling24hStartMs && ts <= nowMs) {
+        const slotIdx = Math.min(23, Math.max(0, Math.floor((ts - rolling24hStartMs) / ONE_HOUR_MS)));
+        hourlyBuckets[slotIdx].attempts += 1;
+        hourlyBuckets[slotIdx].xp += xp;
+        if (row.user_id) hourlyBuckets[slotIdx].userIds.add(String(row.user_id));
+      }
+    }
+
+    return jsonResponse(
+      {
+        generatedAt: new Date(nowMs).toISOString(),
+        liveOnlineNow: Number(liveHub.totalOnline ?? 0),
+        liveInExamNow: Number(liveHub.inExamCount ?? 0),
+        countsByQuiz: liveHub.counts ?? {},
+        todayAttemptsCount,
+        todayXp,
+        todayNewUsers: Number(newUsersRow?.cnt ?? 0),
+        activeDrafts30m: Number(activeDraftsRow?.cnt ?? 0),
+        online5m: Number(onlineRow?.online5m ?? 0),
+        online15m: Number(onlineRow?.online15m ?? 0),
+        online1h: Number(onlineRow?.online1h ?? 0),
+        online24h: Number(onlineRow?.online24h ?? 0),
+        hourlyAttempts24h: hourlyBuckets.map((b) => ({
+          idx: b.idx,
+          hour: b.hour,
+          nextHour: b.nextHour,
+          dateLabel: b.dateLabel,
+          attempts: b.attempts,
+          xp: b.xp,
+          users: b.userIds.size,
+        })),
+      },
+      200,
+      { 'Cache-Control': 'no-store' },
+    );
   }
 
   // --- 1. /api/cf/drafts (GET, PUT/POST, DELETE) ---
@@ -8219,7 +8371,11 @@ export default {
       if (!payload && env.REALTIME_HUB) {
         try {
           const stub = env.REALTIME_HUB.get(env.REALTIME_HUB.idFromName('main'));
-          const doRes = await stub.fetch(new Request('https://do.internal/live-counts'));
+          const doRes = await stub.fetch(
+            new Request('https://do.internal/live-counts', {
+              headers: { 'x-public-origin': url.origin },
+            }),
+          );
           if (doRes.ok) {
             payload = await doRes.json();
           }
@@ -8228,9 +8384,9 @@ export default {
         }
       }
 
-      const finalPayload = payload || { counts: {}, totalOnline: 0 };
+      const finalPayload = payload || { counts: {}, totalOnline: 0, inExamCount: 0 };
       const res = jsonResponse(finalPayload, 200, {
-        'Cache-Control': 'public, max-age=10, s-maxage=25, stale-while-revalidate=30',
+        'Cache-Control': 'public, max-age=3, s-maxage=5',
         'X-Cache': 'MISS',
       });
       if (request.method === 'GET') {
@@ -8254,9 +8410,17 @@ export default {
         await stub.fetch(
           new Request('https://do.internal/live-ping', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+              'Content-Type': 'application/json',
+              'x-public-origin': url.origin,
+            },
             body: JSON.stringify({ sessionId, quizId }),
           }),
+        );
+        ctx.waitUntil(
+          caches.default
+            .delete(new Request(`${url.origin}/live-quiz-counts`, { method: 'GET' }))
+            .catch(() => {}),
         );
       } catch {
         // non-fatal live ping failure
@@ -8588,6 +8752,7 @@ export default {
       }
       const headers = new Headers(request.headers);
       headers.set('x-ws-user-id', authUser.userId);
+      headers.set('x-public-origin', url.origin);
       const hubStub = env.REALTIME_HUB.get(env.REALTIME_HUB.idFromName('main'));
       return await hubStub.fetch(new Request('https://do.internal/ws', { headers }));
     }
@@ -8769,10 +8934,11 @@ export class RealtimeHub extends DurableObject {
     super(ctx, env);
     this.guestPings = new Map();
     this.lastKvSyncAt = 0;
+    this.publicOrigin = '';
     this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
 
-  computeLiveQuizCounts() {
+  computeLiveQuizCounts(excludeWs = null) {
     const now = Date.now();
     for (const [sid, info] of this.guestPings.entries()) {
       if (!info || info.expiresAt <= now) {
@@ -8785,6 +8951,7 @@ export class RealtimeHub extends DurableObject {
     const countedUserQuiz = new Set();
 
     for (const ws of this.ctx.getWebSockets()) {
+      if (excludeWs && ws === excludeWs) continue;
       let att = null;
       try {
         att = ws.deserializeAttachment();
@@ -8809,19 +8976,58 @@ export class RealtimeHub extends DurableObject {
       }
     }
 
+    const inExamCount = Object.values(counts).reduce((sum, n) => sum + Number(n || 0), 0);
     return {
       counts,
       totalOnline: onlineUsers.size + this.guestPings.size,
+      inExamCount,
       updatedAt: new Date(now).toISOString(),
     };
   }
 
-  async maybeFlushLiveCountsToKv(force = false) {
-    if (!this.env?.HNUE_KV) return null;
+  async purgeEdgeLiveCountsCache() {
+    if (!this.publicOrigin) return;
+    try {
+      await caches.default.delete(
+        new Request(`${this.publicOrigin}/live-quiz-counts`, { method: 'GET' }),
+      );
+    } catch {
+      // non-fatal Edge cache purge failure
+    }
+  }
+
+  broadcastLiveQuizCounts(snapshot = null, excludeWs = null) {
+    const snap = snapshot || this.computeLiveQuizCounts(excludeWs);
+    const payloadStr = JSON.stringify({
+      type: 'live_quiz_counts',
+      counts: snap.counts,
+      totalOnline: snap.totalOnline,
+      inExamCount: snap.inExamCount,
+      updatedAt: snap.updatedAt,
+    });
+    for (const ws of this.ctx.getWebSockets()) {
+      if (excludeWs && ws === excludeWs) continue;
+      let att = null;
+      try {
+        att = ws.deserializeAttachment();
+      } catch {
+        att = null;
+      }
+      if (!att?.subscribeLiveCounts) continue;
+      try {
+        ws.send(payloadStr);
+      } catch {
+        // ignore stale socket
+      }
+    }
+  }
+
+  async maybeFlushLiveCountsToKv(force = false, excludeWs = null) {
+    const snapshot = this.computeLiveQuizCounts(excludeWs);
+    if (!this.env?.HNUE_KV) return snapshot;
     const now = Date.now();
-    if (!force && now - this.lastKvSyncAt < 60_000) return null;
+    if (!force && now - this.lastKvSyncAt < 60_000) return snapshot;
     this.lastKvSyncAt = now;
-    const snapshot = this.computeLiveQuizCounts();
     try {
       await this.env.HNUE_KV.put('live:quiz-counts', JSON.stringify(snapshot), {
         expirationTtl: 600,
@@ -8932,6 +9138,8 @@ export class RealtimeHub extends DurableObject {
     }
 
     if (reqUrl.pathname === '/live-ping' && request.method === 'POST') {
+      const originHeader = request.headers.get('x-public-origin');
+      if (originHeader) this.publicOrigin = originHeader;
       let body = null;
       try {
         body = await request.json();
@@ -8941,28 +9149,37 @@ export class RealtimeHub extends DurableObject {
       const sessionId = typeof body?.sessionId === 'string' ? body.sessionId.trim() : '';
       const quizId = typeof body?.quizId === 'string' && body.quizId.trim() ? body.quizId.trim() : null;
       if (sessionId) {
+        const prevQuizId = this.guestPings.get(sessionId)?.quizId ?? null;
         if (quizId) {
           this.guestPings.set(sessionId, {
             quizId,
-            expiresAt: Date.now() + 4 * 60 * 1000,
+            expiresAt: Date.now() + 120_000,
           });
         } else {
           this.guestPings.delete(sessionId);
         }
-        await this.maybeFlushLiveCountsToKv(false);
+        const changed = prevQuizId !== quizId;
+        const snapshot = await this.maybeFlushLiveCountsToKv(changed);
+        if (changed) {
+          await this.purgeEdgeLiveCountsCache();
+          this.broadcastLiveQuizCounts(snapshot);
+        }
       }
       return new Response('ok');
     }
 
     if (reqUrl.pathname === '/live-counts' && request.method === 'GET') {
-      const snapshot = this.computeLiveQuizCounts();
-      await this.maybeFlushLiveCountsToKv(false);
+      const originHeader = request.headers.get('x-public-origin');
+      if (originHeader) this.publicOrigin = originHeader;
+      const snapshot = await this.maybeFlushLiveCountsToKv(false);
       return new Response(JSON.stringify(snapshot), {
         headers: { 'Content-Type': 'application/json; charset=utf-8' },
       });
     }
 
     if ((request.headers.get('Upgrade') || '').toLowerCase() === 'websocket') {
+      const originHeader = request.headers.get('x-public-origin');
+      if (originHeader) this.publicOrigin = originHeader;
       const userId = (request.headers.get('x-ws-user-id') || '').trim();
       if (!userId) return new Response('Unauthorized', { status: 401 });
       const pair = new WebSocketPair();
@@ -8973,6 +9190,7 @@ export class RealtimeHub extends DurableObject {
         trackPresence: false,
         subscribePresence: false,
         subscribeDonations: false,
+        subscribeLiveCounts: false,
         activeQuiz: null,
       });
       return new Response(null, { status: 101, webSocket: client });
@@ -9057,11 +9275,38 @@ export class RealtimeHub extends DurableObject {
       if (visibilityChanged) {
         this.broadcastPresence();
         if (prevQuizKey !== nextQuizKey) {
-          await this.maybeFlushLiveCountsToKv(false);
+          const snapshot = await this.maybeFlushLiveCountsToKv(true);
+          await this.purgeEdgeLiveCountsCache();
+          this.broadcastLiveQuizCounts(snapshot);
         }
       } else if (newlySubscribed) {
         try {
           ws.send(JSON.stringify(this.getPresenceSnapshot()));
+        } catch {
+          // ignore
+        }
+      }
+      return;
+    }
+
+    if (data.type === 'live_counts') {
+      const sub = Boolean(data.subscribe);
+      ws.serializeAttachment({
+        ...att,
+        subscribeLiveCounts: sub,
+      });
+      if (sub) {
+        const snap = this.computeLiveQuizCounts();
+        try {
+          ws.send(
+            JSON.stringify({
+              type: 'live_quiz_counts',
+              counts: snap.counts,
+              totalOnline: snap.totalOnline,
+              inExamCount: snap.inExamCount,
+              updatedAt: snap.updatedAt,
+            }),
+          );
         } catch {
           // ignore
         }
@@ -9111,6 +9356,11 @@ export class RealtimeHub extends DurableObject {
     if (att?.trackPresence) {
       this.broadcastPresence(ws);
     }
+    if (att?.activeQuiz?.id) {
+      const snapshot = await this.maybeFlushLiveCountsToKv(true, ws);
+      await this.purgeEdgeLiveCountsCache();
+      this.broadcastLiveQuizCounts(snapshot, ws);
+    }
   }
 
   async webSocketError(ws) {
@@ -9127,6 +9377,11 @@ export class RealtimeHub extends DurableObject {
     }
     if (att?.trackPresence) {
       this.broadcastPresence(ws);
+    }
+    if (att?.activeQuiz?.id) {
+      const snapshot = await this.maybeFlushLiveCountsToKv(true, ws);
+      await this.purgeEdgeLiveCountsCache();
+      this.broadcastLiveQuizCounts(snapshot, ws);
     }
   }
 }

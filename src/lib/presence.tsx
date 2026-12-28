@@ -143,7 +143,6 @@ export const PresenceProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const trackSelf = useCallback(
     (targetUserId?: string | null) => {
       const uid = targetUserId ?? user?.id;
-      if (!shouldTrackRef.current || !uid) return;
       const compactQuiz = selfActiveQuizRef.current
         ? {
             id: selfActiveQuizRef.current.id,
@@ -152,12 +151,14 @@ export const PresenceProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           }
         : null;
       if (isCfPrimaryActive()) {
+        if (!uid) return;
         cfRealtime.updatePresence({
-          track: true,
+          track: shouldTrackRef.current,
           activeQuiz: compactQuiz,
         });
         return;
       }
+      if (!shouldTrackRef.current || !uid) return;
       const channel = channelRef.current;
       if (!channel || !subscribedRef.current) return;
       void channel

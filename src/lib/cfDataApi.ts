@@ -135,6 +135,30 @@ export interface AdminMetricsSummaryResponse {
   reportsSummary?: { openCount: number; totalCount: number };
 }
 
+export interface AdminRealtimePulseResponse {
+  generatedAt: string;
+  liveOnlineNow: number;
+  liveInExamNow: number;
+  countsByQuiz: Record<string, number>;
+  todayAttemptsCount: number;
+  todayXp: number;
+  todayNewUsers: number;
+  activeDrafts30m: number;
+  online5m: number;
+  online15m: number;
+  online1h: number;
+  online24h: number;
+  hourlyAttempts24h: Array<{
+    idx: number;
+    hour: number;
+    nextHour: number;
+    dateLabel: string;
+    attempts: number;
+    xp: number;
+    users: number;
+  }>;
+}
+
 export const cfAdmin = {
   async getActiveDrafts(): Promise<{
     count: number;
@@ -146,6 +170,10 @@ export const cfAdmin = {
   async getMetricsSummary(opts?: { fresh?: boolean }): Promise<AdminMetricsSummaryResponse> {
     const qs = opts?.fresh ? '?fresh=1' : '';
     return await cfRequest(`/api/cf/admin/metrics-summary${qs}`, { method: 'GET' });
+  },
+
+  async getRealtimePulse(): Promise<AdminRealtimePulseResponse> {
+    return await cfRequest('/api/cf/admin/realtime-pulse', { method: 'GET' });
   },
 
   async captureWeeklySnapshot(payload?: {
@@ -1292,4 +1320,27 @@ export async function pingLiveQuizActivity(
   } catch {
     // non-fatal live activity ping failure
   }
+}
+
+export function beaconLeaveLiveQuiz(sessionId: string): void {
+  if (!sessionId || typeof window === 'undefined') return;
+  const endpoint = `${PUBLIC_CACHE_URL}/live-quiz-ping`;
+  const payload = JSON.stringify({ sessionId, quizId: null });
+  if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+    try {
+      const ok = navigator.sendBeacon(
+        endpoint,
+        new Blob([payload], { type: 'text/plain;charset=UTF-8' }),
+      );
+      if (ok) return;
+    } catch {
+      // fall through to keepalive fetch
+    }
+  }
+  void fetch(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+    body: payload,
+    keepalive: true,
+  }).catch(() => {});
 }

@@ -32,6 +32,7 @@ import {
   cfSemantic,
   isCfPrimaryActive,
   type AdminMetricsSummaryResponse,
+  type AdminRealtimePulseResponse,
 } from '../lib/cfDataApi';
 import {
   DEFAULT_MAINTENANCE_MESSAGE,
@@ -157,6 +158,8 @@ export const AdminMetricsPage: React.FC = () => {
   const [refreshing, setRefreshing] = useState(false);
   const [exportingExcel, setExportingExcel] = useState(false);
   const [lastUpdatedAt, setLastUpdatedAt] = useState<string>('');
+  const [realtimePulse, setRealtimePulse] = useState<AdminRealtimePulseResponse | null>(null);
+  const [pulseUpdatedAt, setPulseUpdatedAt] = useState<string>('');
 
   const [attempts, setAttempts] = useState<RewardAttemptRow[]>([]);
   const [quizzesMap, setQuizzesMap] = useState<Map<string, Quiz>>(() => new Map());
@@ -496,12 +499,13 @@ export const AdminMetricsPage: React.FC = () => {
         return await cfAdmin.getMetricsSummary({ fresh: isManual }).catch(() => null);
       };
 
-      const [r2Lb, r2Quizzes, r2Courses, d1MetricsRes, profRes, rpcDraftRes, draftRes, donRes, repRes] =
+      const [r2Lb, r2Quizzes, r2Courses, d1MetricsRes, pulseRes, profRes, rpcDraftRes, draftRes, donRes, repRes] =
         await Promise.all([
           fetchLeaderboardAttemptsFromR2(),
           fetchFromR2Cdn<Quiz[]>('catalog/quizzes.json'),
           fetchFromR2Cdn<Course[]>('catalog/courses.json'),
           loadD1Metrics(),
+          useCfPrimary ? cfAdmin.getRealtimePulse().catch(() => null) : Promise.resolve(null),
           useCfPrimary
             ? Promise.resolve({ data: null, error: null })
             : supabase.from('profiles').select('id, created_at, last_seen_at').limit(5000),
@@ -577,6 +581,10 @@ export const AdminMetricsPage: React.FC = () => {
           : ((donRes.data as AdminDonationRow[] | null) ?? []),
       );
       setReports(resolvedReports);
+      if (pulseRes) {
+        setRealtimePulse(pulseRes);
+        setPulseUpdatedAt(new Date().toLocaleTimeString('vi-VN'));
+      }
       setLastUpdatedAt(new Date().toLocaleTimeString('vi-VN'));
     } finally {
       setLoading(false);
@@ -589,6 +597,36 @@ export const AdminMetricsPage: React.FC = () => {
       void loadMetrics(false);
     }
   }, [authLoading, isAdmin, loadMetrics]);
+
+  useEffect(() => {
+    if (authLoading || !isAdmin || !isCfPrimaryActive()) return;
+    let active = true;
+    const pollPulse = async () => {
+      if (!active || document.visibilityState !== 'visible') return;
+      try {
+        const pulse = await cfAdmin.getRealtimePulse();
+        if (!active) return;
+        setRealtimePulse(pulse);
+        setPulseUpdatedAt(new Date().toLocaleTimeString('vi-VN'));
+      } catch {
+        // Keep last pulse on transient error
+      }
+    };
+    const timer = window.setInterval(() => {
+      void pollPulse();
+    }, 5_000);
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void pollPulse();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [authLoading, isAdmin]);
 
   const metrics = useMemo(() => {
     const nowMs = Date.now();
@@ -629,8 +667,19 @@ export const AdminMetricsPage: React.FC = () => {
       }
     }
 
-    const activeInExamCount =
-      rpcActiveDraftsCount !== null
+    const liveOnlineNow = realtimePulse ? realtimePulse.liveOnlineNow : null;
+    const liveInExamNow = realtimePulse ? realtimePulse.liveInExamNow : null;
+
+    if (realtimePulse) {
+      online5m = realtimePulse.online5m;
+      online15m = realtimePulse.online15m;
+      online1h = realtimePulse.online1h;
+      online24h = realtimePulse.online24h;
+    }
+
+    let activeInExamCount = realtimePulse
+      ? realtimePulse.activeDrafts30m
+      : rpcActiveDraftsCount !== null
         ? rpcActiveDraftsCount
         : new Set(activeDrafts.map((d) => d.user_id).filter(Boolean)).size;
 
@@ -946,15 +995,70 @@ export const AdminMetricsPage: React.FC = () => {
       }
     }
 
-    const hourly = hourlyBuckets.map((b) => ({
-      idx: b.idx,
-      hour: b.hour,
-      nextHour: b.nextHour,
-      dateLabel: b.dateLabel,
-      xp: b.xp,
-      attempts: b.attempts,
-      users: b.users.size,
-    }));
+    const hourly = hourlyBuckets.map((b) => {
+      if (
+        hourlyScope === '24h' &&
+        realtimePulse &&
+        Array.isArray(realtimePulse.hourlyAttempts24h) &&
+        realtimePulse.hourlyAttempts24h.length === 24
+      ) {
+        const p = realtimePulse.hourlyAttempts24h[b.idx];
+        if (p && p.hour === b.hour) {
+          return {
+            idx: b.idx,
+            hour: b.hour,
+            nextHour: b.nextHour,
+            dateLabel: b.dateLabel || p.dateLabel,
+            xp: Math.max(b.xp, p.xp),
+            attempts: Math.max(b.attempts, p.attempts),
+            users: Math.max(b.users.size, p.users),
+          };
+        }
+      }
+      return {
+        idx: b.idx,
+        hour: b.hour,
+        nextHour: b.nextHour,
+        dateLabel: b.dateLabel,
+        xp: b.xp,
+        attempts: b.attempts,
+        users: b.users.size,
+      };
+    });
+
+    const deltaTodayAttempts = realtimePulse
+      ? Math.max(0, realtimePulse.todayAttemptsCount - todayAttempts)
+      : 0;
+    const deltaTodayXp = realtimePulse ? Math.max(0, realtimePulse.todayXp - todayXp) : 0;
+    const deltaNewUsersToday = realtimePulse
+      ? Math.max(0, realtimePulse.todayNewUsers - newToday)
+      : 0;
+
+    if (realtimePulse) {
+      todayAttempts = Math.max(todayAttempts, realtimePulse.todayAttemptsCount);
+      todayXp = Math.max(todayXp, realtimePulse.todayXp);
+      newToday = Math.max(newToday, realtimePulse.todayNewUsers);
+      new7d += deltaNewUsersToday;
+      weekAttempts += deltaTodayAttempts;
+      weekXp += deltaTodayXp;
+      totalXpAll += deltaTodayXp;
+      if (hourlyScope !== '24h') {
+        const curVnHour = getVnHour(nowMs);
+        if (hourly[curVnHour]) {
+          hourly[curVnHour] = {
+            ...hourly[curVnHour],
+            attempts: hourly[curVnHour].attempts + deltaTodayAttempts,
+            xp: hourly[curVnHour].xp + deltaTodayXp,
+          };
+        }
+      }
+      const todayBucket = dailyMap.get(todayKey);
+      if (todayBucket) {
+        todayBucket.attempts = Math.max(todayBucket.attempts, todayAttempts);
+        todayBucket.xp = Math.max(todayBucket.xp, todayXp);
+        todayBucket.newUsers = Math.max(todayBucket.newUsers, newToday);
+      }
+    }
 
     let goldenHour = hourly[0];
     for (const h of hourly) {
@@ -1036,7 +1140,7 @@ export const AdminMetricsPage: React.FC = () => {
       profiles.length > 0 ? Math.round((activatedUsers / profiles.length) * 100) : 0;
 
     const openReportsCount = openReportsList.length;
-    const totalAttemptsCount = attempts.length;
+    const totalAttemptsCount = attempts.length + deltaTodayAttempts;
     const avgScoreAll = totalAttemptsCount > 0 ? scoreSum / totalAttemptsCount : 0;
     const avgScoreExam = examCount > 0 ? examScoreSum / examCount : 0;
     const avgScoreStudy = studyCount > 0 ? studyScoreSum / studyCount : 0;
@@ -1120,6 +1224,8 @@ export const AdminMetricsPage: React.FC = () => {
       activationPct,
       returning24hOld,
       returning24hNew,
+      liveOnlineNow,
+      liveInExamNow,
       online5m,
       online15m,
       online1h,
@@ -1164,6 +1270,7 @@ export const AdminMetricsPage: React.FC = () => {
     hourlyScope,
     profiles,
     quizzesMap,
+    realtimePulse,
     reports,
     rpcActiveDraftsCount,
     totalCoursesCount,
@@ -1219,10 +1326,20 @@ export const AdminMetricsPage: React.FC = () => {
             <ShieldCheck className="h-6 w-6 text-indigo-600 dark:text-indigo-400" />
             Cổng Metrics Admin
           </h1>
-          <p className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
-            <span>{lastUpdatedAt ? `Cập nhật lúc ${lastUpdatedAt}` : 'Đang đồng bộ số liệu...'}</span>
+          <p className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+            {isCfPrimaryActive() && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-400">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
+                Realtime (cập nhật mỗi 5s)
+              </span>
+            )}
+            <span>
+              {pulseUpdatedAt || lastUpdatedAt
+                ? `Cập nhật lúc ${pulseUpdatedAt || lastUpdatedAt}`
+                : 'Đang đồng bộ số liệu...'}
+            </span>
             <span
-              title="Dữ liệu học tập đọc từ R2 CDN (0 Egress) kết hợp realtime nhẹ từ Supabase"
+              title="Kết hợp số liệu trực tiếp từ RealtimeHub DO + D1 và dữ liệu lịch sử R2 CDN (0 Egress)"
               className="inline-flex cursor-help items-center text-slate-400 hover:text-indigo-500"
             >
               <Info className="h-3.5 w-3.5" />
@@ -1473,13 +1590,26 @@ export const AdminMetricsPage: React.FC = () => {
                 <Activity className="h-4 w-4" />
               </div>
               <div className="mt-2 text-lg font-black text-slate-900 sm:text-xl dark:text-white">
-                {metrics.online5m.toLocaleString('vi-VN')} (5p){' '}
-                <span className="text-sm font-bold text-slate-400">
-                  • {metrics.online15m.toLocaleString('vi-VN')} (15p)
-                </span>
+                {metrics.liveOnlineNow !== null ? (
+                  <>
+                    {metrics.liveOnlineNow.toLocaleString('vi-VN')}{' '}
+                    <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                      đang kết nối
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    {metrics.online5m.toLocaleString('vi-VN')} (5p){' '}
+                    <span className="text-sm font-bold text-slate-400">
+                      • {metrics.online15m.toLocaleString('vi-VN')} (15p)
+                    </span>
+                  </>
+                )}
               </div>
               <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                1h: <strong>{metrics.online1h.toLocaleString('vi-VN')}</strong> • 24h:{' '}
+                5p: <strong>{metrics.online5m.toLocaleString('vi-VN')}</strong> • 15p:{' '}
+                <strong>{metrics.online15m.toLocaleString('vi-VN')}</strong> • 1h:{' '}
+                <strong>{metrics.online1h.toLocaleString('vi-VN')}</strong> • 24h:{' '}
                 <strong>{metrics.online24h.toLocaleString('vi-VN')}</strong>
               </p>
             </div>
@@ -1493,10 +1623,15 @@ export const AdminMetricsPage: React.FC = () => {
                 <Clock className="h-4 w-4" />
               </div>
               <div className="mt-2 text-2xl font-black text-slate-900 dark:text-white">
-                {metrics.activeInExamCount.toLocaleString('vi-VN')}
+                {(metrics.liveInExamNow !== null
+                  ? metrics.liveInExamNow
+                  : metrics.activeInExamCount
+                ).toLocaleString('vi-VN')}
               </div>
               <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                Có nháp đang lưu trong 30 phút gần nhất
+                {metrics.liveInExamNow !== null
+                  ? `Phiên RealtimeHub • ${metrics.activeInExamCount.toLocaleString('vi-VN')} nháp (30p)`
+                  : 'Có nháp đang lưu trong 30 phút gần nhất'}
               </p>
             </div>
 

@@ -24,9 +24,11 @@ import {
 import { fetchFromR2Cdn, queryPublicWithFallback } from '../lib/supabase';
 import {
   fetchLiveQuizCounts,
+  isCfPrimaryActive,
   LIVE_QUIZ_COUNTS_CACHE_KEY,
   type LiveQuizCountsPayload,
 } from '../lib/cfDataApi';
+import { cfRealtime } from '../lib/cfRealtime';
 import {
   SemanticSearchPanel,
   useSemanticSearch,
@@ -34,7 +36,7 @@ import {
 import { useAuth } from '../lib/auth';
 import { usePinnedCourses } from '../lib/pinnedCourses';
 import { useTheme } from '../lib/theme';
-import { getCached, invalidateCache, loadSWR } from '../lib/cache';
+import { getCached, invalidateCache, loadSWR, setCached } from '../lib/cache';
 import {
   fetchMyUnlockedCollectionIdList,
   fetchPaidCollectionUnlockCounts,
@@ -214,7 +216,7 @@ export const HomePage: React.FC = () => {
   );
   const [liveQuizCounts, setLiveQuizCounts] = useState<Record<string, number>>(
     () =>
-      getCached<LiveQuizCountsPayload>(LIVE_QUIZ_COUNTS_CACHE_KEY, 30_000, {
+      getCached<LiveQuizCountsPayload>(LIVE_QUIZ_COUNTS_CACHE_KEY, 5_000, {
         persist: false,
       })?.data?.counts ?? {},
   );
@@ -228,10 +230,32 @@ export const HomePage: React.FC = () => {
       (payload) => {
         if (active && payload?.counts) setLiveQuizCounts(payload.counts);
       },
-      { ttlMs: 30_000, isActive: () => active },
+      { ttlMs: 5_000, isActive: () => active },
     );
+    const unsub = isCfPrimaryActive()
+      ? cfRealtime.subscribeLiveQuizCounts((evt) => {
+          if (!active) return;
+          const nextCounts = evt.counts ?? {};
+          setLiveQuizCounts(nextCounts);
+          setCached(LIVE_QUIZ_COUNTS_CACHE_KEY, {
+            counts: nextCounts,
+            totalOnline: evt.totalOnline,
+            updatedAt: evt.updatedAt,
+          });
+        })
+      : undefined;
+    const pollTimer = window.setInterval(() => {
+      if (!active || document.visibilityState !== 'visible') return;
+      void fetchLiveQuizCounts().then((payload) => {
+        if (!active) return;
+        setLiveQuizCounts(payload.counts ?? {});
+        setCached(LIVE_QUIZ_COUNTS_CACHE_KEY, payload);
+      });
+    }, 12_000);
     return () => {
       active = false;
+      window.clearInterval(pollTimer);
+      if (unsub) unsub();
     };
   }, []);
 
