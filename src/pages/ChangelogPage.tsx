@@ -36,6 +36,10 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
     date: '29/12/2026',
     entries: [
       {
+        tag: 'Giao diện',
+        text: 'Làm gọn Tủ Huy hiệu thành tích mặc định hiển thị 4 huy hiệu tiêu biểu nhất (huy hiệu đang đeo, đã mở khóa độ hiếm cao và huy hiệu sắp đạt), kèm nút Xem tất cả / Thu gọn và bộ lọc danh mục mượt mà.',
+      },
+      {
         tag: 'Tính năng mới',
         text: 'Đấu Trường Live bổ sung Túi Bí Ẩn & 7 Thẻ Kỹ Năng kiểu Quizizz cho cả chế độ Đấu từng câu và Đua cả đề (Nhân đôi điểm, 50/50, Bảo vệ chuỗi, Khiên phản đòn "Gậy ông đập lưng ông", Đóng băng có gõ phá băng, Mực mù lau màn hình và Cướp 200đ), kèm công tắc bật/tắt cho chủ phòng.',
       },

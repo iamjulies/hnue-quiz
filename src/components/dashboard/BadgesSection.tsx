@@ -6,6 +6,14 @@ import {
   type BadgeRarity,
   type UserBadgeItem,
 } from '../../lib/badges';
+import { LiquidSegmentedTabs } from '../LiquidSegmentedTabs';
+
+const RARITY_RANK: Record<BadgeRarity, number> = {
+  secret: 4,
+  epic: 3,
+  rare: 2,
+  common: 1,
+};
 
 const RARITY_META: Record<BadgeRarity, { label: string; cls: string }> = {
   common: {
@@ -41,21 +49,52 @@ export const BadgesSection: React.FC<BadgesSectionProps> = ({
   canEquip = false,
   onToggleEquipBadge,
 }) => {
+  const [showAll, setShowAll] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState<'all' | BadgeCategory>('all');
   const unlockedCount = badges.filter((b) => b.unlocked).length;
 
+  const smartSortedAll = useMemo(() => {
+    return [...badges].sort((a, b) => {
+      const aEquipped = a.id === equippedBadgeId ? 1 : 0;
+      const bEquipped = b.id === equippedBadgeId ? 1 : 0;
+      if (aEquipped !== bEquipped) return bEquipped - aEquipped;
+
+      if (a.unlocked !== b.unlocked) return Number(b.unlocked) - Number(a.unlocked);
+
+      if (a.unlocked && b.unlocked) {
+        const ra = RARITY_RANK[a.rarity ?? 'common'] ?? 1;
+        const rb = RARITY_RANK[b.rarity ?? 'common'] ?? 1;
+        if (ra !== rb) return rb - ra;
+      }
+
+      if (b.progressPct !== a.progressPct) return b.progressPct - a.progressPct;
+      return Number(Boolean(a.isSecret && !a.unlocked)) - Number(Boolean(b.isSecret && !b.unlocked));
+    });
+  }, [badges, equippedBadgeId]);
+
   const visibleBadges = useMemo(() => {
-    const filtered =
-      categoryFilter === 'all' ? badges : badges.filter((b) => b.category === categoryFilter);
-    return [...filtered].sort((a, b) => Number(b.unlocked) - Number(a.unlocked));
-  }, [badges, categoryFilter]);
+    if (!showAll) {
+      return smartSortedAll.slice(0, 4);
+    }
+    if (categoryFilter === 'all') return smartSortedAll;
+    return smartSortedAll.filter((b) => b.category === categoryFilter);
+  }, [smartSortedAll, showAll, categoryFilter]);
+
+  const categoryTabItems = useMemo(
+    () =>
+      BADGE_CATEGORY_TABS.map((t) => ({
+        id: t.id,
+        label: t.label,
+      })),
+    [],
+  );
 
   return (
-    <div className="hnue-glass-surface hnue-spotlight-card rounded-3xl border border-slate-200 bg-white/95 p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900/95">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <div>
+    <div className="hnue-glass-surface hnue-spotlight-card rounded-3xl border border-slate-200 bg-white/95 p-4 shadow-xs sm:p-5 dark:border-slate-800 dark:bg-slate-900/95">
+      <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0">
           <h3 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
-            <Award className="h-4 w-4 text-amber-500" />
+            <Award className="h-4 w-4 shrink-0 text-amber-500" />
             Tủ Huy hiệu thành tích
           </h3>
           <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
@@ -66,28 +105,31 @@ export const BadgesSection: React.FC<BadgesSectionProps> = ({
             huy hiệu • Bấm <strong>Đeo huy hiệu</strong> để hiển thị cạnh tên trên Bảng xếp hạng
           </p>
         </div>
+
+        {badges.length > 4 && (
+          <button
+            type="button"
+            onClick={() => setShowAll((prev) => !prev)}
+            className="hnue-spring-btn shrink-0 rounded-full border border-slate-200/90 bg-slate-50 px-3 py-1.5 text-xs font-extrabold whitespace-nowrap text-indigo-700 transition hover:border-indigo-300 hover:bg-indigo-50 dark:border-slate-700 dark:bg-slate-800/80 dark:text-indigo-300 dark:hover:border-indigo-600 dark:hover:bg-indigo-950/50"
+          >
+            {showAll ? 'Thu gọn ↑' : `Xem tất cả (${badges.length}) ↓`}
+          </button>
+        )}
       </div>
 
-      {/* Category Filter Tabs */}
-      <div className="mb-4 flex items-center gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {BADGE_CATEGORY_TABS.map((t) => {
-          const active = categoryFilter === t.id;
-          return (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setCategoryFilter(t.id)}
-              className={`hnue-spring-btn shrink-0 rounded-full px-3 py-1 text-xs font-bold whitespace-nowrap ${
-                active
-                  ? 'hnue-tab-active bg-indigo-600 text-white'
-                  : 'border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300'
-              }`}
-            >
-              {t.label}
-            </button>
-          );
-        })}
-      </div>
+      {/* Category Filter Tabs (only when expanded) */}
+      {showAll && (
+        <div className="mb-3.5">
+          <LiquidSegmentedTabs
+            items={categoryTabItems}
+            value={categoryFilter}
+            onChange={setCategoryFilter}
+            variant="compact"
+            scrollable
+            ariaLabel="Lọc danh mục huy hiệu"
+          />
+        </div>
+      )}
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {visibleBadges.map((badge, badgeIdx) => {
@@ -191,6 +233,18 @@ export const BadgesSection: React.FC<BadgesSectionProps> = ({
           );
         })}
       </div>
+
+      {showAll && badges.length > 4 && (
+        <div className="mt-3.5 flex justify-center">
+          <button
+            type="button"
+            onClick={() => setShowAll(false)}
+            className="hnue-spring-btn rounded-full border border-slate-200/90 bg-slate-50 px-4 py-1.5 text-xs font-extrabold text-indigo-700 transition hover:border-indigo-300 hover:bg-indigo-50 dark:border-slate-700 dark:bg-slate-800/80 dark:text-indigo-300 dark:hover:border-indigo-600 dark:hover:bg-indigo-950/50"
+          >
+            Thu gọn ↑
+          </button>
+        </div>
+      )}
     </div>
   );
 };
