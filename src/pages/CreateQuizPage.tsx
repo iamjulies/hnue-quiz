@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Link,
-  useBlocker,
   useLocation,
   useNavigate,
   useParams,
@@ -25,16 +24,20 @@ import {
   Loader2,
   PlayCircle,
   Plus,
+  Redo2,
   RotateCcw,
   Save,
   ShieldAlert,
   ShieldCheck,
   Shuffle,
+  Undo2,
   Wand2,
   X,
 } from 'lucide-react';
 import { CustomSelect } from '../components/CustomSelect';
+import { LiquidSegmentedTabs } from '../components/LiquidSegmentedTabs';
 import { SearchableCombobox } from '../components/SearchableCombobox';
+import { StudyNoteEditorPanel } from '../components/notes/StudyNoteEditorPanel';
 import { supabase, syncRecordToD1 } from '../lib/supabase';
 import { cfContent, cfReports, isCfPrimaryActive } from '../lib/cfDataApi';
 import { DEFAULT_ADMIN_EDIT_NOTE, isAdminEmail, sendAdminEditNotification } from '../lib/admin';
@@ -147,7 +150,6 @@ import {
   type CreateDraft,
   type CreateHistory,
   type CreatePrefs,
-  type EditQuizDraft,
   type UploadedFileItem,
 } from '../components/create-quiz/quizDraftHelpers';
 import { useQuizSession } from '../lib/quizSession';
@@ -157,6 +159,75 @@ interface QuizLintIssue {
   qIndex: number;
   kind: 'latex' | 'duplicate_option' | 'omr_short' | 'absolute_word' | 'ai_self_edit';
   message: string;
+}
+
+const MAX_QUIZ_UNDO_STEPS = 40;
+
+interface QuizEditorSnapshot {
+  title: string;
+  description: string;
+  courseId: string;
+  visibility: Visibility;
+  quizDifficulty: Difficulty;
+  isArchived: boolean;
+  quizLanguage: QuizLanguage;
+  quizPurpose: QuizPurpose;
+  timeLimit: number;
+  shuffleQuestions: boolean;
+  shuffleOptions: boolean;
+  questions: DraftQuestion[];
+}
+
+function cloneDraftQuestions(list: DraftQuestion[]): DraftQuestion[] {
+  return list.map((q) => ({
+    ...q,
+    options: [...q.options],
+    correct_indices: q.correct_indices ? [...q.correct_indices] : undefined,
+    tf_answers: q.tf_answers ? ([...q.tf_answers] as TrueFalseBooleanTuple) : undefined,
+    short_answers: q.short_answers ? [...q.short_answers] : undefined,
+    match_items: q.match_items
+      ? q.match_items.map((m) => ({ ...m, choices: [...m.choices] }))
+      : undefined,
+  }));
+}
+
+function cloneQuizSnapshot(snap: QuizEditorSnapshot): QuizEditorSnapshot {
+  return {
+    ...snap,
+    questions: cloneDraftQuestions(snap.questions),
+  };
+}
+
+function areQuizSnapshotsEqual(a: QuizEditorSnapshot, b: QuizEditorSnapshot): boolean {
+  if (
+    a.title !== b.title ||
+    a.description !== b.description ||
+    a.courseId !== b.courseId ||
+    a.visibility !== b.visibility ||
+    a.quizDifficulty !== b.quizDifficulty ||
+    a.isArchived !== b.isArchived ||
+    a.quizLanguage !== b.quizLanguage ||
+    a.quizPurpose !== b.quizPurpose ||
+    a.timeLimit !== b.timeLimit ||
+    a.shuffleQuestions !== b.shuffleQuestions ||
+    a.shuffleOptions !== b.shuffleOptions ||
+    a.questions.length !== b.questions.length
+  ) {
+    return false;
+  }
+  return JSON.stringify(a.questions) === JSON.stringify(b.questions);
+}
+
+function isTextEditableEventTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target instanceof HTMLTextAreaElement) return true;
+  if (target instanceof HTMLInputElement) {
+    const t = (target.type || 'text').toLowerCase();
+    return !['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'file', 'color'].includes(
+      t,
+    );
+  }
+  return target.isContentEditable;
 }
 
 const AI_SELF_EDIT_EXPLANATION_RE =
@@ -339,9 +410,16 @@ function lintDraftQuestions(questions: DraftQuestion[]): QuizLintIssue[] {
 export const CreateQuizPage: React.FC = () => {
   const { quizId } = useParams();
   const location = useLocation();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const targetQuestionId = searchParams.get('questionId');
+  const urlNoteId = searchParams.get('noteId');
+  const urlCourseId = searchParams.get('courseId') || '';
   const isEditing = Boolean(quizId);
+  const creatorMode: 'quiz' | 'note' =
+    !isEditing && (searchParams.get('mode') === 'note' || Boolean(urlNoteId))
+      ? 'note'
+      : 'quiz';
+  const [notePanelBusy, setNotePanelBusy] = useState(false);
   const { user, profile } = useAuth();
   const { setEditorDirty } = useQuizSession();
   const isAdmin = isAdminEmail(user?.email);
@@ -514,10 +592,22 @@ export const CreateQuizPage: React.FC = () => {
   );
   const justPublishedRef = useRef(false);
   const skipAutoDraftRef = useRef(false);
-  const allowRouteLeaveRef = useRef(false);
   const prevEditingRef = useRef(isEditing);
   const [editBaselineSnapshot, setEditBaselineSnapshot] = useState<string | null>(null);
-  const [pendingEditDraft, setPendingEditDraft] = useState<EditQuizDraft | null>(null);
+  const editServerBaselineRef = useRef<QuizEditorSnapshot | null>(null);
+  const [hasRestoredEditDraft, setHasRestoredEditDraft] = useState(false);
+
+  const undoStackRef = useRef<QuizEditorSnapshot[]>([]);
+  const redoStackRef = useRef<QuizEditorSnapshot[]>([]);
+  const [undoCount, setUndoCount] = useState(0);
+  const [redoCount, setRedoCount] = useState(0);
+  const [hasUncommittedTyping, setHasUncommittedTyping] = useState(false);
+  const committedSnapRef = useRef<QuizEditorSnapshot | null>(null);
+  const latestSnapRef = useRef<QuizEditorSnapshot | null>(null);
+  const applyingHistoryRef = useRef(false);
+  const skipNextTextDebounceRef = useRef(false);
+  const undoDebounceTimerRef = useRef<number | null>(null);
+  const flushQuizDraftRef = useRef<() => void>(() => {});
 
   const personalKeyPresent = Boolean(getPersonalGeminiKey());
 
@@ -525,9 +615,9 @@ export const CreateQuizPage: React.FC = () => {
     if (prevEditingRef.current && !isEditing) {
       justPublishedRef.current = false;
       skipAutoDraftRef.current = false;
-      allowRouteLeaveRef.current = false;
       setEditBaselineSnapshot(null);
-      setPendingEditDraft(null);
+      editServerBaselineRef.current = null;
+      setHasRestoredEditDraft(false);
       const prefs = loadCreatePrefs();
       const draft = loadCreateDraft();
       setActiveTab(prefs.activeTab);
@@ -554,6 +644,12 @@ export const CreateQuizPage: React.FC = () => {
       setQuestions(draft.questions);
       setRecentCourseIds(sanitizeStringArray(readStorageJson<unknown>(RECENT_COURSES_KEY, [])));
       setHistory(loadCreateHistory());
+      undoStackRef.current = [];
+      redoStackRef.current = [];
+      setUndoCount(0);
+      setRedoCount(0);
+      setHasUncommittedTyping(false);
+      committedSnapRef.current = null;
     }
     prevEditingRef.current = isEditing;
   }, [isEditing]);
@@ -658,122 +754,27 @@ export const CreateQuizPage: React.FC = () => {
     ],
   );
 
-  const isDirty = useMemo(() => {
-    if (justPublishedRef.current) return false;
-    if (isEditing) {
-      return editBaselineSnapshot !== null && currentEditSnapshot !== editBaselineSnapshot;
-    }
-    return Boolean(
-      title.trim() ||
-        description.trim() ||
-        topic.trim() ||
-        sourceText.trim() ||
-        rawJsonInput.trim() ||
-        questions.length > 0,
-    );
-  }, [
-    isEditing,
-    editBaselineSnapshot,
-    currentEditSnapshot,
-    title,
-    description,
-    topic,
-    sourceText,
-    rawJsonInput,
-    questions.length,
-  ]);
+  const hasInFlightOperation = saving || generating || importingJson || notePanelBusy;
 
   useEffect(() => {
-    setEditorDirty(isDirty);
+    setEditorDirty(hasInFlightOperation);
     return () => setEditorDirty(false);
-  }, [isDirty, setEditorDirty]);
+  }, [hasInFlightOperation, setEditorDirty]);
 
   useEffect(() => {
-    if (!isDirty) return;
+    if (!hasInFlightOperation) return;
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
       e.preventDefault();
       e.returnValue = '';
     };
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, [isDirty]);
+  }, [hasInFlightOperation]);
 
-  const leaveBlocker = useBlocker(({ currentLocation, nextLocation }) => {
-    if (allowRouteLeaveRef.current) return false;
-    if (!isDirty) return false;
-    return (
-      currentLocation.pathname !== nextLocation.pathname ||
-      currentLocation.search !== nextLocation.search
-    );
-  });
-
-  useEffect(() => {
-    if (leaveBlocker.state !== 'blocked') return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        leaveBlocker.reset();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [leaveBlocker]);
-
-  useEffect(() => {
-    if (isEditing || justPublishedRef.current || skipAutoDraftRef.current) return;
-    if (!title && !description && !topic && !sourceText && questions.length === 0) {
-      try {
-        localStorage.removeItem(CREATE_DRAFT_KEY);
-      } catch {
-        // ignore
-      }
-      setLastLocalSavedAt('');
-      return;
-    }
-    writeStorageJson(CREATE_DRAFT_KEY, {
-      title,
-      description,
-      topic,
-      sourceText,
-      questions,
-    } satisfies CreateDraft);
-    setLastLocalSavedAt(
-      new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
-    );
-  }, [isEditing, title, description, topic, sourceText, questions]);
-
-  useEffect(() => {
-    if (!isEditing || !quizId || justPublishedRef.current || skipAutoDraftRef.current) return;
-    if (!isDirty) return;
-    saveEditDraft(quizId, {
-      title,
-      description,
-      topic,
-      sourceText,
-      questions,
-      courseId,
-      visibility,
-      quizDifficulty,
-      isArchived,
-      quizLanguage,
-      quizPurpose,
-      timeLimit,
-      shuffleQuestions,
-      shuffleOptions,
-      adminEditNote,
-      savedAt: new Date().toISOString(),
-    });
-    setLastLocalSavedAt(
-      new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
-    );
-  }, [
-    isEditing,
-    quizId,
-    isDirty,
+  // Keep synchronous snapshot reference for Undo/Redo and background draft flushes
+  const currentEditorSnapshotObj: QuizEditorSnapshot = {
     title,
     description,
-    topic,
-    sourceText,
-    questions,
     courseId,
     visibility,
     quizDifficulty,
@@ -783,11 +784,228 @@ export const CreateQuizPage: React.FC = () => {
     timeLimit,
     shuffleQuestions,
     shuffleOptions,
-    adminEditNote,
+    questions,
+  };
+  latestSnapRef.current = currentEditorSnapshotObj;
+  if (!committedSnapRef.current && !isEditing) {
+    committedSnapRef.current = cloneQuizSnapshot(currentEditorSnapshotObj);
+  }
+
+  const syncHistoryCounts = () => {
+    setUndoCount(undoStackRef.current.length);
+    setRedoCount(redoStackRef.current.length);
+  };
+
+  const resetHistoryBaseline = (snap: QuizEditorSnapshot) => {
+    if (undoDebounceTimerRef.current !== null) {
+      window.clearTimeout(undoDebounceTimerRef.current);
+      undoDebounceTimerRef.current = null;
+    }
+    undoStackRef.current = [];
+    redoStackRef.current = [];
+    committedSnapRef.current = cloneQuizSnapshot(snap);
+    applyingHistoryRef.current = false;
+    skipNextTextDebounceRef.current = false;
+    setHasUncommittedTyping(false);
+    setUndoCount(0);
+    setRedoCount(0);
+  };
+
+  const pushDiscreteUndoCheckpoint = () => {
+    if (undoDebounceTimerRef.current !== null) {
+      window.clearTimeout(undoDebounceTimerRef.current);
+      undoDebounceTimerRef.current = null;
+    }
+    const current = latestSnapRef.current
+      ? cloneQuizSnapshot(latestSnapRef.current)
+      : cloneQuizSnapshot(currentEditorSnapshotObj);
+    const committed = committedSnapRef.current;
+    if (committed && !areQuizSnapshotsEqual(current, committed)) {
+      undoStackRef.current = [...undoStackRef.current, cloneQuizSnapshot(committed)].slice(
+        -MAX_QUIZ_UNDO_STEPS,
+      );
+    }
+    undoStackRef.current = [...undoStackRef.current, current].slice(-MAX_QUIZ_UNDO_STEPS);
+    redoStackRef.current = [];
+    skipNextTextDebounceRef.current = true;
+    setHasUncommittedTyping(false);
+    syncHistoryCounts();
+  };
+
+  const applyQuizSnapshot = (snap: QuizEditorSnapshot) => {
+    applyingHistoryRef.current = true;
+    setTitle(snap.title);
+    setDescription(snap.description);
+    if (snap.courseId) setCourseId(snap.courseId);
+    setVisibility(snap.visibility);
+    setQuizDifficulty(snap.quizDifficulty);
+    setIsArchived(snap.isArchived);
+    setQuizLanguage(snap.quizLanguage);
+    setQuizPurpose(snap.quizPurpose);
+    setTimeLimit(snap.timeLimit);
+    setShuffleQuestions(snap.shuffleQuestions);
+    setShuffleOptions(snap.shuffleOptions);
+    setQuestions(cloneDraftQuestions(snap.questions));
+  };
+
+  const handleUndo = () => {
+    if (undoDebounceTimerRef.current !== null) {
+      window.clearTimeout(undoDebounceTimerRef.current);
+      undoDebounceTimerRef.current = null;
+    }
+    const current = latestSnapRef.current
+      ? cloneQuizSnapshot(latestSnapRef.current)
+      : cloneQuizSnapshot(currentEditorSnapshotObj);
+    const committed = committedSnapRef.current;
+    if (committed && !areQuizSnapshotsEqual(current, committed)) {
+      redoStackRef.current = [...redoStackRef.current, current].slice(-MAX_QUIZ_UNDO_STEPS);
+      setHasUncommittedTyping(false);
+      syncHistoryCounts();
+      applyQuizSnapshot(committed);
+      return;
+    }
+    if (undoStackRef.current.length === 0) return;
+    const prev = undoStackRef.current[undoStackRef.current.length - 1];
+    undoStackRef.current = undoStackRef.current.slice(0, -1);
+    redoStackRef.current = [...redoStackRef.current, current].slice(-MAX_QUIZ_UNDO_STEPS);
+    committedSnapRef.current = cloneQuizSnapshot(prev);
+    setHasUncommittedTyping(false);
+    syncHistoryCounts();
+    applyQuizSnapshot(prev);
+  };
+
+  const handleRedo = () => {
+    if (redoStackRef.current.length === 0) return;
+    if (undoDebounceTimerRef.current !== null) {
+      window.clearTimeout(undoDebounceTimerRef.current);
+      undoDebounceTimerRef.current = null;
+    }
+    const current = latestSnapRef.current
+      ? cloneQuizSnapshot(latestSnapRef.current)
+      : cloneQuizSnapshot(currentEditorSnapshotObj);
+    const next = redoStackRef.current[redoStackRef.current.length - 1];
+    redoStackRef.current = redoStackRef.current.slice(0, -1);
+    undoStackRef.current = [...undoStackRef.current, current].slice(-MAX_QUIZ_UNDO_STEPS);
+    committedSnapRef.current = cloneQuizSnapshot(next);
+    setHasUncommittedTyping(false);
+    syncHistoryCounts();
+    applyQuizSnapshot(next);
+  };
+
+  // Record 700ms debounced text checkpoints for typing edits
+  useEffect(() => {
+    if (applyingHistoryRef.current) {
+      applyingHistoryRef.current = false;
+      return;
+    }
+    const current = latestSnapRef.current;
+    if (!current) return;
+    if (skipNextTextDebounceRef.current) {
+      skipNextTextDebounceRef.current = false;
+      committedSnapRef.current = cloneQuizSnapshot(current);
+      setHasUncommittedTyping(false);
+      return;
+    }
+    const committed = committedSnapRef.current;
+    if (!committed) {
+      if (!isEditing) {
+        committedSnapRef.current = cloneQuizSnapshot(current);
+      }
+      return;
+    }
+    if (areQuizSnapshotsEqual(current, committed)) {
+      setHasUncommittedTyping(false);
+      if (undoDebounceTimerRef.current !== null) {
+        window.clearTimeout(undoDebounceTimerRef.current);
+        undoDebounceTimerRef.current = null;
+      }
+      return;
+    }
+    setHasUncommittedTyping(true);
+    if (undoDebounceTimerRef.current !== null) {
+      window.clearTimeout(undoDebounceTimerRef.current);
+    }
+    undoDebounceTimerRef.current = window.setTimeout(() => {
+      undoDebounceTimerRef.current = null;
+      const latest = latestSnapRef.current;
+      const prevCommitted = committedSnapRef.current;
+      if (!latest || !prevCommitted) return;
+      if (!areQuizSnapshotsEqual(latest, prevCommitted)) {
+        undoStackRef.current = [...undoStackRef.current, cloneQuizSnapshot(prevCommitted)].slice(
+          -MAX_QUIZ_UNDO_STEPS,
+        );
+        redoStackRef.current = [];
+        committedSnapRef.current = cloneQuizSnapshot(latest);
+        setHasUncommittedTyping(false);
+        syncHistoryCounts();
+      }
+    }, 700);
+  }, [
+    isEditing,
+    title,
+    description,
+    courseId,
+    visibility,
+    quizDifficulty,
+    isArchived,
+    quizLanguage,
+    quizPurpose,
+    timeLimit,
+    shuffleQuestions,
+    shuffleOptions,
+    questions,
   ]);
 
-  const handleSaveDraftAndLeave = () => {
-    if (isEditing && quizId) {
+  useEffect(() => {
+    return () => {
+      if (undoDebounceTimerRef.current !== null) {
+        window.clearTimeout(undoDebounceTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Keyboard shortcuts Ctrl+Z / Ctrl+Y when focus is outside native text controls
+  useEffect(() => {
+    if (creatorMode !== 'quiz') return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.altKey) return;
+      if (!(e.ctrlKey || e.metaKey)) return;
+      if (
+        showSmartPaste ||
+        showImportFromQuiz ||
+        showQuizPreview ||
+        showVideoGuide ||
+        showBulkJsonEditor
+      ) {
+        return;
+      }
+      if (isTextEditableEventTarget(e.target)) return;
+      const k = e.key.toLowerCase();
+      if (k === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) {
+          handleRedo();
+        } else {
+          handleUndo();
+        }
+      } else if (k === 'y' && !e.shiftKey) {
+        e.preventDefault();
+        handleRedo();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
+
+  // Always keep latest auto-save flush callback updated for debounce + unmount/pagehide
+  flushQuizDraftRef.current = () => {
+    if (justPublishedRef.current || skipAutoDraftRef.current) return;
+    if (isEditing) {
+      if (!quizId || editBaselineSnapshot === null) return;
+      if (currentEditSnapshot === editBaselineSnapshot) {
+        clearEditDraft(quizId);
+        return;
+      }
       saveEditDraft(quizId, {
         title,
         description,
@@ -806,47 +1024,17 @@ export const CreateQuizPage: React.FC = () => {
         adminEditNote,
         savedAt: new Date().toISOString(),
       });
-    } else {
-      writeStorageJson(CREATE_DRAFT_KEY, {
-        title,
-        description,
-        topic,
-        sourceText,
-        questions,
-      } satisfies CreateDraft);
+      return;
     }
-    allowRouteLeaveRef.current = true;
-    if (leaveBlocker.state === 'blocked') {
-      leaveBlocker.proceed();
-    }
-  };
 
-  const handleDiscardAndLeave = () => {
-    skipAutoDraftRef.current = true;
-    justPublishedRef.current = true;
-    if (isEditing && quizId) {
-      clearEditDraft(quizId);
-    } else {
+    if (!title && !description && !topic && !sourceText && questions.length === 0) {
       try {
         localStorage.removeItem(CREATE_DRAFT_KEY);
       } catch {
         // ignore
       }
-      setTitle('');
-      setDescription('');
-      setTopic('');
-      setSourceText('');
-      setRawJsonInput('');
-      setQuestions([]);
+      return;
     }
-    setEditorDirty(false);
-    allowRouteLeaveRef.current = true;
-    if (leaveBlocker.state === 'blocked') {
-      leaveBlocker.proceed();
-    }
-  };
-
-  const handleSaveLocalDraftNow = () => {
     writeStorageJson(CREATE_DRAFT_KEY, {
       title,
       description,
@@ -854,9 +1042,106 @@ export const CreateQuizPage: React.FC = () => {
       sourceText,
       questions,
     } satisfies CreateDraft);
-    const nowTime = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
-    setLastLocalSavedAt(nowTime);
-    setAiStatus(`Đã lưu nháp cục bộ lúc ${nowTime}.`);
+  };
+
+  // Debounced auto-save (~400ms) for both Create and Edit modes
+  useEffect(() => {
+    if (justPublishedRef.current || skipAutoDraftRef.current) return;
+    if (isEditing && (!quizId || editBaselineSnapshot === null)) return;
+
+    const timer = window.setTimeout(() => {
+      flushQuizDraftRef.current();
+      if (isEditing) {
+        if (currentEditSnapshot === editBaselineSnapshot) {
+          setLastLocalSavedAt('');
+          setHasRestoredEditDraft(false);
+        } else {
+          setLastLocalSavedAt(
+            new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+          );
+        }
+      } else if (!title && !description && !topic && !sourceText && questions.length === 0) {
+        setLastLocalSavedAt('');
+      } else {
+        setLastLocalSavedAt(
+          new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+        );
+      }
+    }, 400);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    isEditing,
+    quizId,
+    editBaselineSnapshot,
+    currentEditSnapshot,
+    title,
+    description,
+    topic,
+    sourceText,
+    questions,
+    courseId,
+    visibility,
+    quizDifficulty,
+    isArchived,
+    quizLanguage,
+    quizPurpose,
+    timeLimit,
+    shuffleQuestions,
+    shuffleOptions,
+    adminEditNote,
+  ]);
+
+  // Flush synchronously on pagehide / visibilitychange / route unmount
+  useEffect(() => {
+    const flushNow = () => flushQuizDraftRef.current();
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') flushNow();
+    };
+    window.addEventListener('pagehide', flushNow);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      window.removeEventListener('pagehide', flushNow);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      flushNow();
+    };
+  }, []);
+
+  const handleRestoreEditBaseline = () => {
+    const baseline = editServerBaselineRef.current;
+    if (!baseline) return;
+    pushDiscreteUndoCheckpoint();
+    if (quizId) clearEditDraft(quizId);
+    setTitle(baseline.title);
+    setDescription(baseline.description);
+    if (baseline.courseId) setCourseId(baseline.courseId);
+    setVisibility(baseline.visibility);
+    setQuizDifficulty(baseline.quizDifficulty);
+    setIsQuizDifficultyManualOverride(true);
+    setIsArchived(baseline.isArchived);
+    setQuizLanguage(baseline.quizLanguage);
+    setQuizPurpose(baseline.quizPurpose);
+    setTimeLimit(baseline.timeLimit);
+    setShuffleQuestions(baseline.shuffleQuestions);
+    setShuffleOptions(baseline.shuffleOptions);
+    setAdminEditNote('');
+    setQuestions(cloneDraftQuestions(baseline.questions));
+    setHasRestoredEditDraft(false);
+    setLastLocalSavedAt('');
+    setAiStatus('Đã bỏ bản nháp và khôi phục về bản gốc trên máy chủ.');
+  };
+
+  const handleSwitchCreatorMode = (nextMode: 'quiz' | 'note') => {
+    if (nextMode === creatorMode) return;
+    flushQuizDraftRef.current();
+    const nextParams = new URLSearchParams(searchParams);
+    if (nextMode === 'note') {
+      nextParams.set('mode', 'note');
+    } else {
+      nextParams.delete('mode');
+      nextParams.delete('noteId');
+    }
+    setSearchParams(nextParams, { replace: true });
   };
 
   const recordRecentCourse = (id: string) => {
@@ -929,6 +1214,7 @@ export const CreateQuizPage: React.FC = () => {
     ) {
       return;
     }
+    pushDiscreteUndoCheckpoint();
     setTitle('');
     setDescription('');
     setTopic('');
@@ -937,7 +1223,8 @@ export const CreateQuizPage: React.FC = () => {
     setUploadedFiles([]);
     setQuestions([]);
     setPreviewIdx({});
-    setAiStatus('');
+    setLastLocalSavedAt('');
+    setAiStatus('Đã xóa nháp tạo đề (có thể bấm Hoàn tác Ctrl+Z nếu lỡ xóa nhầm).');
     setError('');
     try {
       localStorage.removeItem(CREATE_DRAFT_KEY);
@@ -1221,40 +1508,89 @@ export const CreateQuizPage: React.FC = () => {
         const normalizedLang: 'vi' | 'en' = q.language === 'en' ? 'en' : 'vi';
         const normalizedPurpose: 'exam' | 'learn_new' =
           q.purpose === 'learn_new' ? 'learn_new' : 'exam';
+        const serverBaselineSnap: QuizEditorSnapshot = {
+          title: q.title,
+          description: q.description,
+          courseId: q.course_id || '',
+          visibility: q.visibility,
+          quizDifficulty: normalizedDifficulty,
+          isArchived: Boolean(q.is_archived),
+          quizLanguage: normalizedLang,
+          quizPurpose: normalizedPurpose,
+          timeLimit: q.time_limit_minutes,
+          shuffleQuestions: q.shuffle_questions,
+          shuffleOptions: q.shuffle_options,
+          questions: cloneDraftQuestions(loadedQuestions),
+        };
         setOriginalAuthorId(q.author_id ?? null);
-        setTitle(q.title);
-        setDescription(q.description);
-        setCourseId(q.course_id || '');
-        setVisibility(q.visibility);
-        setQuizDifficulty(normalizedDifficulty);
-        setIsQuizDifficultyManualOverride(true);
-        setIsArchived(Boolean(q.is_archived));
-        setQuizLanguage(normalizedLang);
-        setQuizPurpose(normalizedPurpose);
-        setTimeLimit(q.time_limit_minutes);
-        setShuffleQuestions(q.shuffle_questions);
-        setShuffleOptions(q.shuffle_options);
-        setQuestions(loadedQuestions);
+        editServerBaselineRef.current = serverBaselineSnap;
         setEditBaselineSnapshot(
           buildEditQuizSnapshot({
-            title: q.title,
-            description: q.description,
-            courseId: q.course_id || '',
-            visibility: q.visibility,
-            quizDifficulty: normalizedDifficulty,
-            isArchived: Boolean(q.is_archived),
-            quizLanguage: normalizedLang,
-            quizPurpose: normalizedPurpose,
-            timeLimit: q.time_limit_minutes,
-            shuffleQuestions: q.shuffle_questions,
-            shuffleOptions: q.shuffle_options,
+            ...serverBaselineSnap,
             adminEditNote: '',
-            questions: loadedQuestions,
           }),
         );
+
         const savedEdit = quizId ? loadEditDraft(quizId) : null;
         if (savedEdit) {
-          setPendingEditDraft(savedEdit);
+          const restoredCourseId = savedEdit.courseId || q.course_id || '';
+          const restoredSnap: QuizEditorSnapshot = {
+            title: savedEdit.title,
+            description: savedEdit.description,
+            courseId: restoredCourseId,
+            visibility: savedEdit.visibility,
+            quizDifficulty: savedEdit.quizDifficulty,
+            isArchived: savedEdit.isArchived,
+            quizLanguage: savedEdit.quizLanguage,
+            quizPurpose: savedEdit.quizPurpose,
+            timeLimit: savedEdit.timeLimit,
+            shuffleQuestions: savedEdit.shuffleQuestions,
+            shuffleOptions: savedEdit.shuffleOptions,
+            questions: cloneDraftQuestions(savedEdit.questions),
+          };
+          setTitle(savedEdit.title);
+          setDescription(savedEdit.description);
+          setTopic(savedEdit.topic);
+          setSourceText(savedEdit.sourceText);
+          if (restoredCourseId) setCourseId(restoredCourseId);
+          setVisibility(savedEdit.visibility);
+          setQuizDifficulty(savedEdit.quizDifficulty);
+          setIsQuizDifficultyManualOverride(true);
+          setIsArchived(savedEdit.isArchived);
+          setQuizLanguage(savedEdit.quizLanguage);
+          setQuizPurpose(savedEdit.quizPurpose);
+          setTimeLimit(savedEdit.timeLimit);
+          setShuffleQuestions(savedEdit.shuffleQuestions);
+          setShuffleOptions(savedEdit.shuffleOptions);
+          if (savedEdit.adminEditNote !== undefined) {
+            setAdminEditNote(savedEdit.adminEditNote);
+          }
+          setQuestions(savedEdit.questions);
+          setHasRestoredEditDraft(true);
+          setLastLocalSavedAt(
+            new Date(savedEdit.savedAt).toLocaleTimeString('vi-VN', {
+              hour: '2-digit',
+              minute: '2-digit',
+            }),
+          );
+          setAiStatus('Đã tự động khôi phục bản nháp chỉnh sửa gần nhất.');
+          resetHistoryBaseline(restoredSnap);
+        } else {
+          setTitle(serverBaselineSnap.title);
+          setDescription(serverBaselineSnap.description);
+          setCourseId(serverBaselineSnap.courseId);
+          setVisibility(serverBaselineSnap.visibility);
+          setQuizDifficulty(serverBaselineSnap.quizDifficulty);
+          setIsQuizDifficultyManualOverride(true);
+          setIsArchived(serverBaselineSnap.isArchived);
+          setQuizLanguage(serverBaselineSnap.quizLanguage);
+          setQuizPurpose(serverBaselineSnap.quizPurpose);
+          setTimeLimit(serverBaselineSnap.timeLimit);
+          setShuffleQuestions(serverBaselineSnap.shuffleQuestions);
+          setShuffleOptions(serverBaselineSnap.shuffleOptions);
+          setQuestions(loadedQuestions);
+          setHasRestoredEditDraft(false);
+          resetHistoryBaseline(serverBaselineSnap);
         }
       } else {
         setQuestions(loadedQuestions);
@@ -1526,6 +1862,7 @@ export const CreateQuizPage: React.FC = () => {
         onBatchProgress: setAiBatchProgress,
       });
 
+      pushDiscreteUndoCheckpoint();
       setQuestions((prev) => [...prev, ...generated]);
       if (!title.trim()) {
         setTitle(
@@ -1685,6 +2022,7 @@ export const CreateQuizPage: React.FC = () => {
         }
       }
       const balancedParsed = rebalanceMcqCorrectIndices(parsed);
+      pushDiscreteUndoCheckpoint();
       const nextQuestions = [...questions, ...balancedParsed];
       setQuestions(nextQuestions);
       const detectedIssues = lintDraftQuestions(nextQuestions);
@@ -1826,6 +2164,7 @@ export const CreateQuizPage: React.FC = () => {
   const handleMoveQuestion = (qIdx: number, direction: -1 | 1) => {
     const targetIdx = qIdx + direction;
     if (targetIdx < 0 || targetIdx >= questions.length) return;
+    pushDiscreteUndoCheckpoint();
     setQuestions((prev) => {
       const next = [...prev];
       [next[qIdx], next[targetIdx]] = [next[targetIdx], next[qIdx]];
@@ -1840,6 +2179,7 @@ export const CreateQuizPage: React.FC = () => {
       setError('Chưa có câu 4 lựa chọn (MCQ) nào để đảo đều đáp án.');
       return;
     }
+    pushDiscreteUndoCheckpoint();
     setQuestions(balanced);
     setError('');
     setAiStatus(
@@ -1848,12 +2188,14 @@ export const CreateQuizPage: React.FC = () => {
   };
 
   const handleSmartPasteImport = (parsed: DraftQuestion[], mode: 'append' | 'replace') => {
+    pushDiscreteUndoCheckpoint();
     setQuestions((prev) => (mode === 'replace' ? parsed : [...prev, ...parsed]));
     setError('');
     setAiStatus(`Đã nạp ${parsed.length} câu hỏi từ văn bản thô (không tốn quota AI).`);
   };
 
   const handleImportFromQuiz = (picked: DraftQuestion[]) => {
+    pushDiscreteUndoCheckpoint();
     setQuestions((prev) => [...prev, ...picked]);
     setError('');
     setAiStatus(`Đã thêm ${picked.length} câu hỏi từ bộ đề có sẵn.`);
@@ -1862,6 +2204,7 @@ export const CreateQuizPage: React.FC = () => {
   const handleDuplicateQuestion = (qIdx: number) => {
     const src = questions[qIdx];
     if (!src) return;
+    pushDiscreteUndoCheckpoint();
     const newTempId = crypto.randomUUID();
     const cloned: DraftQuestion = {
       ...src,
@@ -1909,6 +2252,7 @@ export const CreateQuizPage: React.FC = () => {
     try {
       const normalized = parseStrictEditableQuestionsJson(bulkJsonText);
       const preserved = preserveQuestionTempIdsOnBulkApply(questions, normalized);
+      pushDiscreteUndoCheckpoint();
       setQuestions(preserved);
       setQuestionJsonDrafts({});
       setQuestionJsonErrors({});
@@ -1958,6 +2302,7 @@ export const CreateQuizPage: React.FC = () => {
     const raw = questionJsonDrafts[tempId] ?? '';
     try {
       const [normalized] = parseStrictEditableQuestionsJson(raw, { singleQuestion: true });
+      pushDiscreteUndoCheckpoint();
       setQuestions((prev) =>
         prev.map((item, idx) => (idx === qIdx ? { ...normalized, tempId } : item)),
       );
@@ -2003,6 +2348,7 @@ export const CreateQuizPage: React.FC = () => {
   };
 
   const addBlankQuestion = (type: QuestionType = 'mcq') => {
+    pushDiscreteUndoCheckpoint();
     setQuestions((prev) => [
       ...prev,
       {
@@ -2031,6 +2377,7 @@ export const CreateQuizPage: React.FC = () => {
   };
 
   const updateTrueFalseAnswer = (qIdx: number, subIdx: number, val: boolean) => {
+    pushDiscreteUndoCheckpoint();
     setQuestions((prev) =>
       prev.map((q, i) => {
         if (i !== qIdx) return q;
@@ -2046,6 +2393,7 @@ export const CreateQuizPage: React.FC = () => {
   };
 
   const addTrueFalseSubItem = (qIdx: number) => {
+    pushDiscreteUndoCheckpoint();
     setQuestions((prev) =>
       prev.map((q, i) => {
         if (i !== qIdx || q.options.length >= TRUE_FALSE_MAX_SUB_ITEMS) return q;
@@ -2063,6 +2411,7 @@ export const CreateQuizPage: React.FC = () => {
   };
 
   const removeTrueFalseSubItem = (qIdx: number, subIdx: number) => {
+    pushDiscreteUndoCheckpoint();
     setQuestions((prev) =>
       prev.map((q, i) => {
         if (i !== qIdx || q.options.length <= TRUE_FALSE_MIN_SUB_ITEMS) return q;
@@ -2080,6 +2429,7 @@ export const CreateQuizPage: React.FC = () => {
   };
 
   const switchQuestionType = (qIdx: number, nextType: QuestionType) => {
+    pushDiscreteUndoCheckpoint();
     setQuestions((prev) =>
       prev.map((q, i) => {
         if (i !== qIdx) return q;
@@ -2170,6 +2520,7 @@ export const CreateQuizPage: React.FC = () => {
   };
 
   const addShortAnswerVariant = (qIdx: number) => {
+    pushDiscreteUndoCheckpoint();
     setQuestions((prev) =>
       prev.map((q, i) => {
         if (i !== qIdx) return q;
@@ -2183,6 +2534,7 @@ export const CreateQuizPage: React.FC = () => {
   };
 
   const removeShortAnswerVariant = (qIdx: number, ansIdx: number) => {
+    pushDiscreteUndoCheckpoint();
     setQuestions((prev) =>
       prev.map((q, i) => {
         if (i !== qIdx) return q;
@@ -2194,6 +2546,17 @@ export const CreateQuizPage: React.FC = () => {
   };
 
   const updateQuestion = (idx: number, patch: Partial<DraftQuestion>) => {
+    const isDiscretePatch =
+      'correct_index' in patch ||
+      'correct_indices' in patch ||
+      'difficulty' in patch ||
+      'image_url' in patch ||
+      ('options' in patch &&
+        Array.isArray(patch.options) &&
+        patch.options.length !== questions[idx]?.options.length);
+    if (isDiscretePatch) {
+      pushDiscreteUndoCheckpoint();
+    }
     setQuestions((prev) => prev.map((q, i) => (i === idx ? { ...q, ...patch } : q)));
   };
 
@@ -2501,7 +2864,6 @@ export const CreateQuizPage: React.FC = () => {
       }
 
       justPublishedRef.current = true;
-      allowRouteLeaveRef.current = true;
       if (!isEditing) {
         recordRecentCourse(courseId);
         recordHistory({ title, topic, description });
@@ -2512,8 +2874,9 @@ export const CreateQuizPage: React.FC = () => {
         }
       } else if (quizId) {
         clearEditDraft(quizId);
-        setPendingEditDraft(null);
+        setHasRestoredEditDraft(false);
         setEditBaselineSnapshot(currentEditSnapshot);
+        editServerBaselineRef.current = cloneQuizSnapshot(currentEditorSnapshotObj);
       }
 
       invalidateCache('quizzes:');
@@ -2602,8 +2965,71 @@ export const CreateQuizPage: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [showVideoGuide]);
 
+  const canUndo = undoCount > 0 || hasUncommittedTyping;
+  const canRedo = redoCount > 0;
+
+  if (creatorMode === 'note' && !isEditing) {
+    return (
+      <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
+        <div className="flex justify-center">
+          <LiquidSegmentedTabs
+            justify="center"
+            value={creatorMode}
+            onChange={handleSwitchCreatorMode}
+            items={[
+              { id: 'quiz', label: '📝 Soạn Bộ đề thi' },
+              { id: 'note', label: '📖 Chia sẻ Lý thuyết' },
+            ]}
+          />
+        </div>
+
+        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+          <div>
+            <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">
+              {urlNoteId ? 'Chỉnh Sửa Tài Liệu Lý Thuyết' : 'Chia Sẻ & AI Tóm Tắt Lý Thuyết'}
+            </h1>
+            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+              Tạo 1 lần từ giáo trình/slide hoặc prompt → Lưu lên Kho Lý thuyết để cả lớp ôn nhanh
+            </p>
+          </div>
+          <div className="inline-flex items-center gap-2 self-start rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs sm:self-auto dark:border-slate-800 dark:bg-slate-900">
+            <KeyRound
+              className={`h-4 w-4 ${personalKeyPresent ? 'text-emerald-500' : 'text-indigo-500'}`}
+            />
+            <span>
+              {personalKeyPresent
+                ? 'Đang dùng Gemini Key cá nhân'
+                : 'Đang dùng AI chung (hoặc nhập key riêng ở Cài đặt)'}
+            </span>
+          </div>
+        </div>
+
+        <StudyNoteEditorPanel
+          noteId={urlNoteId}
+          courses={courses}
+          initialCourseId={urlCourseId || courseId}
+          onBusyChange={setNotePanelBusy}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
+      {!isEditing && (
+        <div className="flex justify-center">
+          <LiquidSegmentedTabs
+            justify="center"
+            value={creatorMode}
+            onChange={handleSwitchCreatorMode}
+            items={[
+              { id: 'quiz', label: '📝 Soạn Bộ đề thi' },
+              { id: 'note', label: '📖 Chia sẻ Lý thuyết' },
+            ]}
+          />
+        </div>
+      )}
+
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
           <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">
@@ -2632,67 +3058,6 @@ export const CreateQuizPage: React.FC = () => {
           </div>
         </div>
       </div>
-
-      {/* Recovery banner when returning to /edit/:quizId with a saved local edit draft */}
-      {isEditing && pendingEditDraft && (
-        <div className="flex flex-col justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50/90 p-4 text-xs text-amber-950 sm:flex-row sm:items-center dark:border-amber-800/70 dark:bg-amber-950/35 dark:text-amber-100">
-          <div className="space-y-0.5">
-            <div className="font-extrabold">
-              Phát hiện bản nháp chỉnh sửa chưa cập nhật ({pendingEditDraft.questions.length} câu)
-            </div>
-            <p className="text-amber-900/90 dark:text-amber-200/90">
-              Lần lưu tạm gần nhất:{' '}
-              {new Date(pendingEditDraft.savedAt).toLocaleString('vi-VN', {
-                hour: '2-digit',
-                minute: '2-digit',
-                day: '2-digit',
-                month: '2-digit',
-              })}
-              . Bạn muốn khôi phục các thay đổi dở dang này không?
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setTitle(pendingEditDraft.title);
-                setDescription(pendingEditDraft.description);
-                setTopic(pendingEditDraft.topic);
-                setSourceText(pendingEditDraft.sourceText);
-                if (pendingEditDraft.courseId) setCourseId(pendingEditDraft.courseId);
-                setVisibility(pendingEditDraft.visibility);
-                setQuizDifficulty(pendingEditDraft.quizDifficulty);
-                setIsQuizDifficultyManualOverride(true);
-                setIsArchived(pendingEditDraft.isArchived);
-                setQuizLanguage(pendingEditDraft.quizLanguage);
-                setQuizPurpose(pendingEditDraft.quizPurpose);
-                setTimeLimit(pendingEditDraft.timeLimit);
-                setShuffleQuestions(pendingEditDraft.shuffleQuestions);
-                setShuffleOptions(pendingEditDraft.shuffleOptions);
-                if (pendingEditDraft.adminEditNote !== undefined) {
-                  setAdminEditNote(pendingEditDraft.adminEditNote);
-                }
-                setQuestions(pendingEditDraft.questions);
-                setPendingEditDraft(null);
-                setAiStatus('Đã khôi phục bản nháp chỉnh sửa từ bộ nhớ trình duyệt.');
-              }}
-              className="rounded-xl bg-amber-600 px-3 py-1.5 font-bold text-white transition hover:bg-amber-700"
-            >
-              Khôi phục bản nháp
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (quizId) clearEditDraft(quizId);
-                setPendingEditDraft(null);
-              }}
-              className="rounded-xl border border-amber-300 bg-white px-3 py-1.5 font-bold text-amber-800 transition hover:bg-amber-100 dark:border-amber-700 dark:bg-slate-900 dark:text-amber-200"
-            >
-              Bỏ nháp & giữ bản gốc
-            </button>
-          </div>
-        </div>
-      )}
 
       {/* Conflict-safe banner when coming from Wrong Bank while local draft exists */}
       {pendingPrefill && pendingPrefill.prefillQuestions && (
@@ -2904,28 +3269,40 @@ export const CreateQuizPage: React.FC = () => {
 
       {/* Quiz Metadata Card */}
       <div className="hnue-glass-surface hnue-spotlight-card grid gap-4 rounded-2xl border border-slate-200 bg-white/95 p-5 sm:grid-cols-12 dark:border-slate-800 dark:bg-slate-900/95">
-        {!isEditing && (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3 sm:col-span-12 dark:border-slate-800">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-bold tracking-wide text-slate-500 uppercase dark:text-slate-400">
-                Thông tin & cấu hình bộ đề
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3 sm:col-span-12 dark:border-slate-800">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-bold tracking-wide text-slate-500 uppercase dark:text-slate-400">
+              Thông tin & cấu hình bộ đề
+            </span>
+            {lastLocalSavedAt && (
+              <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+                Đã tự động lưu nháp lúc {lastLocalSavedAt}
               </span>
-              {lastLocalSavedAt && (
-                <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
-                  Đã lưu nháp cục bộ lúc {lastLocalSavedAt}
-                </span>
-              )}
-            </div>
+            )}
+          </div>
+          {isEditing ? (
+            (hasRestoredEditDraft ||
+              Boolean(editBaselineSnapshot && currentEditSnapshot !== editBaselineSnapshot)) && (
+              <button
+                type="button"
+                onClick={handleRestoreEditBaseline}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 transition hover:border-amber-300 hover:bg-amber-100 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200 dark:hover:bg-amber-900/50"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Bỏ nháp / Khôi phục bản gốc
+              </button>
+            )
+          ) : (
             <button
               type="button"
               onClick={handleResetDraft}
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-600 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-rose-900/60 dark:hover:bg-rose-950/40 dark:hover:text-rose-300"
             >
               <RotateCcw className="h-3.5 w-3.5" />
-              Xóa nháp / Đặt lại text
+              Bỏ nháp / Làm lại
             </button>
-          </div>
-        )}
+          )}
+        </div>
 
         {/* LEFT COLUMN: Thông tin & Học phần */}
         <div className="min-w-0 space-y-4 sm:col-span-6">
@@ -3296,32 +3673,13 @@ export const CreateQuizPage: React.FC = () => {
         </>
       )}
 
-      {/* Công cụ nạp nhanh bổ sung */}
-      <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 dark:border-slate-800 dark:bg-slate-900">
-        <span className="mr-1 text-xs font-extrabold text-slate-500 dark:text-slate-400">
-          Công cụ khác:
-        </span>
-        <button
-          type="button"
-          onClick={() => setShowSmartPaste(true)}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700 transition hover:bg-emerald-100 dark:border-emerald-800/70 dark:bg-emerald-950/40 dark:text-emerald-300"
-        >
-          <ClipboardPaste className="h-3.5 w-3.5" /> Dán đề thô
-        </button>
-        <button
-          type="button"
-          onClick={() => setShowImportFromQuiz(true)}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-bold text-sky-700 transition hover:bg-sky-100 dark:border-sky-800/70 dark:bg-sky-950/40 dark:text-sky-300"
-        >
-          <FolderInput className="h-3.5 w-3.5" /> Lấy từ đề cũ
-        </button>
-      </div>
-
       {/* Mode Tabs */}
       {!isEditing && (
         <AiGeneratorPanel
           activeTab={activeTab}
           setActiveTab={setActiveTab}
+          onOpenSmartPaste={() => setShowSmartPaste(true)}
+          onOpenImportFromQuiz={() => setShowImportFromQuiz(true)}
           topic={topic}
           setTopic={setTopic}
           topicHistory={history.topics}
@@ -3536,6 +3894,46 @@ export const CreateQuizPage: React.FC = () => {
               </button>
               <button
                 type="button"
+                disabled={!canUndo}
+                onClick={handleUndo}
+                title="Hoàn tác thao tác vừa rồi (Ctrl+Z)"
+                className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-45 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-indigo-700 dark:hover:bg-indigo-950/40"
+              >
+                <Undo2 className="h-3.5 w-3.5" />
+                <span>Hoàn tác</span>
+                <span className="hidden text-[10px] font-semibold text-slate-400 sm:inline">
+                  (Ctrl+Z)
+                </span>
+              </button>
+              <button
+                type="button"
+                disabled={!canRedo}
+                onClick={handleRedo}
+                title="Làm lại thao tác vừa hoàn tác (Ctrl+Y / Ctrl+Shift+Z)"
+                className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2 py-1.5 text-xs font-bold text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-45 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-indigo-700 dark:hover:bg-indigo-950/40"
+              >
+                <Redo2 className="h-3.5 w-3.5" />
+              </button>
+              {isEditing && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setShowSmartPaste(true)}
+                    className="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-700 transition hover:bg-emerald-100 dark:border-emerald-800/70 dark:bg-emerald-950/40 dark:text-emerald-300"
+                  >
+                    <ClipboardPaste className="h-3.5 w-3.5" /> Dán đề thô
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowImportFromQuiz(true)}
+                    className="inline-flex items-center gap-1 rounded-xl border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-xs font-bold text-sky-700 transition hover:bg-sky-100 dark:border-sky-800/70 dark:bg-sky-950/40 dark:text-sky-300"
+                  >
+                    <FolderInput className="h-3.5 w-3.5" /> Lấy từ đề cũ
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
                 disabled={questions.length === 0}
                 onClick={handleRunQuizLint}
                 className="inline-flex items-center gap-1 rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800 hover:bg-amber-100 disabled:opacity-50 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-300"
@@ -3550,15 +3948,6 @@ export const CreateQuizPage: React.FC = () => {
               >
                 <Eye className="h-3.5 w-3.5" /> Xem trước đề
               </button>
-              {!isEditing && (
-                <button
-                  type="button"
-                  onClick={handleSaveLocalDraftNow}
-                  className="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800/70 dark:bg-emerald-950/40 dark:text-emerald-300"
-                >
-                  Lưu nháp
-                </button>
-              )}
               <button
                 type="button"
                 disabled={saving || questions.length === 0}
@@ -3880,6 +4269,7 @@ export const CreateQuizPage: React.FC = () => {
             onDuplicate={handleDuplicateQuestion}
             onDelete={(idx) => {
               if (!window.confirm(`Xóa câu hỏi #${idx + 1}?`)) return;
+              pushDiscreteUndoCheckpoint();
               setQuestions((prev) => prev.filter((_, i) => i !== idx));
             }}
             onToggleSingleJson={handleToggleSingleQuestionJson}
@@ -3932,83 +4322,6 @@ export const CreateQuizPage: React.FC = () => {
         isEducationPsychCourse={isEducationPsychCourse}
         onClose={() => setShowQuizPreview(false)}
       />
-
-      {leaveBlocker.state === 'blocked' && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
-          onClick={() => leaveBlocker.reset()}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="leave-create-quiz-title"
-            className="hnue-pop-in w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="mb-4 flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-amber-100 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300">
-                  <AlertTriangle className="h-5 w-5" />
-                </div>
-                <div>
-                  <h2
-                    id="leave-create-quiz-title"
-                    className="text-base font-extrabold text-slate-900 dark:text-white"
-                  >
-                    {isEditing
-                      ? 'Bạn có chỉnh sửa bộ đề chưa cập nhật'
-                      : 'Bạn đang có bộ đề soạn dở chưa lưu'}
-                  </h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    {title.trim() ? `"${title.trim()}" • ` : ''}
-                    {questions.length} câu hỏi trong trình soạn thảo
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => leaveBlocker.reset()}
-                aria-label="Đóng hộp thoại"
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <p className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5 text-xs leading-relaxed text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300">
-              {isEditing
-                ? 'Nếu rời khỏi trang lúc này, các chỉnh sửa chưa nhấn "Cập nhật bộ đề" sẽ chưa được đẩy lên máy chủ. Bạn có thể lưu tạm bản nháp vào trình duyệt để quay lại sửa tiếp.'
-                : 'Bộ đề chưa được xuất bản lên hệ thống. Bạn muốn lưu nháp vào trình duyệt trước khi rời trang hay bỏ các thay đổi hiện tại?'}
-            </p>
-
-            <div className="mt-5 flex flex-col gap-2">
-              <button
-                type="button"
-                onClick={() => leaveBlocker.reset()}
-                className="hnue-spring-btn inline-flex w-full items-center justify-center rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-indigo-700"
-              >
-                Ở lại tiếp tục soạn
-              </button>
-              <button
-                type="button"
-                onClick={handleSaveDraftAndLeave}
-                className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-xs font-bold text-emerald-800 transition hover:bg-emerald-100 dark:border-emerald-800/70 dark:bg-emerald-950/40 dark:text-emerald-200 dark:hover:bg-emerald-900/50"
-              >
-                <Save className="h-3.5 w-3.5" />
-                Lưu nháp &amp; Rời đi
-              </button>
-              <button
-                type="button"
-                onClick={handleDiscardAndLeave}
-                className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-rose-300 bg-rose-50 px-4 py-2.5 text-xs font-bold text-rose-700 transition hover:bg-rose-100 dark:border-rose-900/70 dark:bg-rose-950/40 dark:text-rose-300 dark:hover:bg-rose-900/50"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                Bỏ thay đổi &amp; Rời đi
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {showVideoGuide && (
         <div

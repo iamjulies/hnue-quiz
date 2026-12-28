@@ -10,7 +10,9 @@ interface RandomQuizRouletteModalProps {
   open: boolean;
   picked: QuizCardItem | null;
   pool: QuizCardItem[];
+  spinKey?: number;
   onClose: () => void;
+  onReroll?: () => void;
   onConfirmNavigate: (quizId: string) => void;
 }
 
@@ -26,14 +28,14 @@ export const RandomQuizRouletteModal: React.FC<RandomQuizRouletteModalProps> = (
   open,
   picked,
   pool,
+  spinKey = 0,
   onClose,
+  onReroll,
   onConfirmNavigate,
 }) => {
   const [phase, setPhase] = useState<'ready' | 'spinning' | 'landed'>('ready');
   const onCloseRef = useRef(onClose);
-  const onNavigateRef = useRef(onConfirmNavigate);
   onCloseRef.current = onClose;
-  onNavigateRef.current = onConfirmNavigate;
 
   const stripItems = useMemo(() => {
     if (!picked) return [];
@@ -43,13 +45,13 @@ export const RandomQuizRouletteModal: React.FC<RandomQuizRouletteModalProps> = (
       if (i === TARGET_INDEX) {
         items.push(picked);
       } else if (others.length > 0) {
-        items.push(others[(i * 7 + (picked.title.length % others.length)) % others.length]);
+        items.push(others[(i * 7 + spinKey + (picked.title.length % others.length)) % others.length]);
       } else {
         items.push(picked);
       }
     }
     return items;
-  }, [picked, pool]);
+  }, [picked, pool, spinKey]);
 
   useEffect(() => {
     if (!open || !picked?.id) {
@@ -60,7 +62,6 @@ export const RandomQuizRouletteModal: React.FC<RandomQuizRouletteModalProps> = (
     setPhase('ready');
     let raf1 = 0;
     let raf2 = 0;
-    let navTimer = 0;
 
     raf1 = window.requestAnimationFrame(() => {
       raf2 = window.requestAnimationFrame(() => {
@@ -71,9 +72,6 @@ export const RandomQuizRouletteModal: React.FC<RandomQuizRouletteModalProps> = (
     const landTimer = window.setTimeout(() => {
       setPhase('landed');
       playCorrect();
-      navTimer = window.setTimeout(() => {
-        onNavigateRef.current(picked.id);
-      }, 700);
     }, 2240);
 
     const onKeyDown = (e: KeyboardEvent) => {
@@ -87,10 +85,9 @@ export const RandomQuizRouletteModal: React.FC<RandomQuizRouletteModalProps> = (
       window.cancelAnimationFrame(raf1);
       window.cancelAnimationFrame(raf2);
       window.clearTimeout(landTimer);
-      window.clearTimeout(navTimer);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [open, picked?.id]);
+  }, [open, picked?.id, spinKey]);
 
   if (!open || !picked || typeof document === 'undefined') return null;
 
@@ -101,11 +98,11 @@ export const RandomQuizRouletteModal: React.FC<RandomQuizRouletteModalProps> = (
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-3 backdrop-blur-xl sm:p-5 print:hidden"
+      className="hnue-liquid-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-3 sm:p-5 print:hidden"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="hnue-modal-pop relative w-full max-w-3xl overflow-hidden rounded-3xl border border-slate-200/90 bg-white/95 shadow-2xl dark:border-white/12 dark:bg-slate-900/95"
+        className="hnue-liquid-modal relative w-full max-w-3xl overflow-hidden rounded-3xl border shadow-2xl"
       >
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-100 bg-gradient-to-r from-indigo-50/90 via-violet-50/70 to-amber-50/70 px-5 py-3.5 dark:border-slate-800 dark:from-indigo-950/40 dark:via-slate-900 dark:to-slate-900">
@@ -207,26 +204,37 @@ export const RandomQuizRouletteModal: React.FC<RandomQuizRouletteModalProps> = (
               </div>
             ) : (
               <span className="text-slate-500 dark:text-slate-400">
-                Vòng quay sẽ tự động dừng và mở đề trong giây lát...
+                Vòng quay đang chọn đề ngẫu nhiên cho bạn...
               </span>
             )}
           </div>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={onClose}
               className="hnue-spring-btn rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
             >
-              {phase === 'landed' ? 'Đóng / Hủy' : 'Hủy'}
+              Đóng
             </button>
             {phase === 'landed' && (
-              <button
-                type="button"
-                onClick={() => onConfirmNavigate(picked.id)}
-                className="hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-indigo-700"
-              >
-                Vào thi ngay <ArrowRight className="h-3.5 w-3.5" />
-              </button>
+              <>
+                {onReroll && (
+                  <button
+                    type="button"
+                    onClick={onReroll}
+                    className="hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-bold text-amber-800 hover:bg-amber-100 dark:border-amber-700/70 dark:bg-amber-950/50 dark:text-amber-200"
+                  >
+                    🎲 Ngẫu nhiên lại
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => onConfirmNavigate(picked.id)}
+                  className="hnue-spring-btn hnue-cta-gloss inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-indigo-700"
+                >
+                  Vào làm đề này <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              </>
             )}
           </div>
         </div>

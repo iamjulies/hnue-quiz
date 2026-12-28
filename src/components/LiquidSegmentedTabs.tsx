@@ -23,6 +23,7 @@ interface LiquidSegmentedTabsProps<T extends string> {
   className?: string;
   scrollable?: boolean;
   wrap?: boolean;
+  justify?: 'start' | 'center';
   pillRoundedClass?: string;
   itemClassName?: string;
 }
@@ -48,6 +49,7 @@ export function LiquidSegmentedTabs<T extends string>({
   className = '',
   scrollable = false,
   wrap = false,
+  justify = 'start',
   pillRoundedClass,
   itemClassName = '',
 }: LiquidSegmentedTabsProps<T>) {
@@ -117,7 +119,7 @@ export function LiquidSegmentedTabs<T extends string>({
         ref={trackRef}
         className={`relative flex items-center ${variant === 'compact' ? 'gap-1' : 'gap-1'} ${
           wrap ? 'flex-wrap' : 'flex-nowrap'
-        }`}
+        } ${justify === 'center' ? 'justify-center' : 'justify-start'}`}
       >
         <span
           aria-hidden="true"

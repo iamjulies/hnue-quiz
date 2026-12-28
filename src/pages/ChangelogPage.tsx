@@ -30,6 +30,10 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
     date: '28/12/2026',
     entries: [
       {
+        tag: 'Nâng cấp',
+        text: 'Hợp nhất "Chia sẻ Lý thuyết" vào trang /create (cùng thanh 5 công cụ tạo đề gọn gàng), bổ sung tự động lưu nháp không khóa chuyển trang, Hoàn tác (Ctrl+Z / 40 bước) cho cả Soạn đề & Lý thuyết, và nút Quay lại ngẫu nhiên tại Vòng quay Chọn đề.',
+      },
+      {
         tag: 'Tính năng mới',
         text: 'Đấu Trường Live hỗ trợ phòng Công khai / Riêng tư, danh sách "Phòng Đấu Trường đang Live", tùy chọn cho phép vào muộn và hộp thoại cảnh báo rõ thời gian/câu bỏ lỡ khi vào trận đang diễn ra.',
       },

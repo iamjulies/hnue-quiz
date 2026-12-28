@@ -3,9 +3,11 @@ import {
   AlertTriangle,
   Check,
   ClipboardCopy,
+  ClipboardPaste,
   FileJson,
   FileText,
   FileUp,
+  FolderInput,
   Loader2,
   PlayCircle,
   Sparkles,
@@ -117,6 +119,8 @@ interface AiGeneratorPanelProps {
   setConvertExplanationMode?: (val: 'generate' | 'keep_existing') => void;
   convertPromptText?: string;
   onOpenVideoGuide?: () => void;
+  onOpenSmartPaste?: () => void;
+  onOpenImportFromQuiz?: () => void;
 }
 
 export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
@@ -194,6 +198,8 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
   setConvertExplanationMode,
   convertPromptText = '',
   onOpenVideoGuide,
+  onOpenSmartPaste,
+  onOpenImportFromQuiz,
 }) => {
   const [useBatchedPrompt, setUseBatchedPrompt] = useState(true);
   const [activeBatchIdx, setActiveBatchIdx] = useState(0);
@@ -213,29 +219,58 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
 
   return (
     <div className="hnue-glass-surface rounded-2xl border border-slate-200 bg-white/95 p-5 dark:border-slate-800 dark:bg-slate-900/95">
-      <div className="mb-5 border-b border-slate-100 pb-3 dark:border-slate-800">
-        <LiquidSegmentedTabs
+      <div className="mb-5 flex justify-center border-b border-slate-100 pb-3 dark:border-slate-800">
+        <LiquidSegmentedTabs<'prompt' | 'ai' | 'manual' | 'smart_paste' | 'import_quiz'>
           value={activeTab}
-          onChange={setActiveTab}
-          scrollable
-          ariaLabel="Chế độ soạn bộ đề"
-          itemClassName="text-xs px-3.5 py-2"
+          onChange={(nextId) => {
+            if (nextId === 'smart_paste') {
+              onOpenSmartPaste?.();
+              return;
+            }
+            if (nextId === 'import_quiz') {
+              onOpenImportFromQuiz?.();
+              return;
+            }
+            setActiveTab(nextId);
+          }}
+          wrap
+          justify="center"
+          ariaLabel="Chế độ & công cụ soạn bộ đề"
+          itemClassName="text-xs px-3 py-2"
           items={[
             {
               id: 'prompt',
-              label: '1. Copy Prompt (Free vô hạn)',
-              icon: <ClipboardCopy className="h-4 w-4" />,
+              label: 'Copy Prompt (Free vô hạn)',
+              icon: <ClipboardCopy className="h-3.5 w-3.5" />,
             },
             {
               id: 'ai',
-              label: '2. AI từ tài liệu (API)',
-              icon: <Sparkles className="h-4 w-4" />,
+              label: 'AI từ tài liệu (API)',
+              icon: <Sparkles className="h-3.5 w-3.5" />,
             },
             {
               id: 'manual',
-              label: '3. Tự soạn thủ công',
-              icon: <FileText className="h-4 w-4" />,
+              label: 'Tự soạn thủ công',
+              icon: <FileText className="h-3.5 w-3.5" />,
             },
+            ...(onOpenSmartPaste
+              ? [
+                  {
+                    id: 'smart_paste' as const,
+                    label: 'Dán đề thô',
+                    icon: <ClipboardPaste className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />,
+                  },
+                ]
+              : []),
+            ...(onOpenImportFromQuiz
+              ? [
+                  {
+                    id: 'import_quiz' as const,
+                    label: 'Lấy từ đề cũ',
+                    icon: <FolderInput className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />,
+                  },
+                ]
+              : []),
           ]}
         />
       </div>

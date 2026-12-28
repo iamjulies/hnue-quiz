@@ -35,17 +35,11 @@ import {
   SemanticSearchPanel,
   useSemanticSearch,
 } from '../components/SemanticSearchPanel';
-import { DEFAULT_ADMIN_EDIT_NOTE, isAdminEmail, sendAdminEditNotification } from '../lib/admin';
+import { isAdminEmail } from '../lib/admin';
 import { SearchableCombobox } from '../components/SearchableCombobox';
 import { useAuth } from '../lib/auth';
 import { getCached, invalidateCache, loadSWR } from '../lib/cache';
-import {
-  buildStudyNoteCopyPrompt,
-  generateStudyNoteWithAI,
-  getPersonalGeminiKey,
-  isEnglish1To5CourseContext,
-  stripCitationTags,
-} from '../lib/ai';
+import { getPersonalGeminiKey } from '../lib/ai';
 import {
   COURSES_CACHE_KEY,
   fetchAllCourses,
@@ -78,27 +72,10 @@ import {
 import { normalizeVietnamese } from '../lib/vietnamese';
 import { printWithKatexReady, sanitizeFileTitle } from '../lib/print';
 import { usePageMeta } from '../lib/pageMeta';
-import {
-  EDGE_UPLOAD_BINARY_LIMIT_BYTES,
-  formatFileSize,
-  MAX_UPLOAD_FILES,
-  parseUploadedSourceFiles,
-  type UploadedSourceFile,
-} from '../lib/fileUpload';
 import type { Course, QuizLanguage, StudyNote } from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
 import { GuestNoticeBanner } from '../components/GuestNoticeBanner';
-import {
-  clearNoteComposerDraft,
-  loadNoteComposerDraft,
-  NoteComposer,
-  saveNoteComposerDraft,
-  type NoteComposerTab,
-  type NoteEditorLayout,
-} from '../components/notes/NoteComposer';
 
-const DEFAULT_NOTE_TEMPLATE =
-  '## Công thức trọng tâm\n\n$$\\ce{A + B <=> C + D}$$\n\n- Ghi chú 1: $\\Delta G^\\circ = -RT\\ln K$';
 const NOTES_CACHE_KEY = 'notes:list';
 const NOTE_FONT_SIZE_KEY = 'hnue_note_font_size';
 
@@ -247,52 +224,8 @@ export const NotesPage: React.FC<NotesPageProps> = ({
   const [copiedMarkdown, setCopiedMarkdown] = useState(false);
   const readerProseRef = useRef<HTMLDivElement | null>(null);
 
-  // Composer / Editor state
-  const [composing, setComposing] = useState(false);
-  const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
-  const [editingNoteAuthorId, setEditingNoteAuthorId] = useState<string | null>(null);
-  const [adminEditNote, setAdminEditNote] = useState('');
   const isAdmin = isAdminEmail(user?.email);
-  const isAdminEditingOtherNote = Boolean(
-    editingNoteId && isAdmin && editingNoteAuthorId && editingNoteAuthorId !== user?.id,
-  );
-  const [composerTab, setComposerTab] = useState<NoteComposerTab>('ai');
-  const [editorLayout, setEditorLayout] = useState<NoteEditorLayout>('split');
-  const [hasLocalDraft, setHasLocalDraft] = useState(() => Boolean(loadNoteComposerDraft()));
-  const [courseId, setCourseId] = useState(() => {
-    const raw = initialCoursesCache?.data;
-    if (!raw?.length) return '';
-    return filterVisibleCourses(raw)[0]?.id || '';
-  });
-  const [title, setTitle] = useState('');
-  const [summary, setSummary] = useState('');
-  const [content, setContent] = useState(DEFAULT_NOTE_TEMPLATE);
-  const [noteLanguage, setNoteLanguage] = useState<QuizLanguage>('vi');
-  const [saving, setSaving] = useState(false);
-
-  // AI / Prompt source state
-  const [aiTopic, setAiTopic] = useState('');
-  const [sourceText, setSourceText] = useState('');
-  const [uploadedFiles, setUploadedFiles] = useState<UploadedSourceFile[]>([]);
-  const [generating, setGenerating] = useState(false);
-  const [elapsedSeconds, setElapsedSeconds] = useState(0);
-  const [aiStatus, setAiStatus] = useState('');
-  const [aiError, setAiError] = useState('');
-  const [copiedPrompt, setCopiedPrompt] = useState(false);
-
   const personalKeyPresent = Boolean(getPersonalGeminiKey());
-
-  useEffect(() => {
-    if (!generating) {
-      setElapsedSeconds(0);
-      return;
-    }
-    setElapsedSeconds(0);
-    const id = window.setInterval(() => {
-      setElapsedSeconds((prev) => prev + 1);
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, [generating]);
 
   useEffect(() => {
     let active = true;
@@ -303,10 +236,6 @@ export const NotesPage: React.FC<NotesPageProps> = ({
       fetchAllCourses,
       (raw) => {
         setAllCourses(raw);
-        const visible = filterVisibleCourses(raw);
-        if (visible.length) {
-          setCourseId((prev) => prev || visible[0].id);
-        }
       },
       { isActive, ttlMs: 60 * 1000, persist: true },
     );
@@ -376,67 +305,6 @@ export const NotesPage: React.FC<NotesPageProps> = ({
     };
   }, [targetNoteId]);
 
-  const ensureNoteContent = async (
-    note: StudyNote,
-    options?: { forceDirect?: boolean },
-  ): Promise<StudyNote> => {
-    if (!options?.forceDirect) {
-      if (note.content) {
-        noteContentCacheRef.current.set(note.id, note.content);
-        return note;
-      }
-      const cached = noteContentCacheRef.current.get(note.id);
-      if (cached) {
-        return { ...note, content: cached };
-      }
-    }
-    if (!options?.forceDirect) {
-      const cdnNote = await fetchFromR2Cdn<{ id: string; content: string }>(
-        `notes/${note.id}.json`,
-        note.updated_at,
-      );
-      if (cdnNote && typeof cdnNote.content === 'string') {
-        noteContentCacheRef.current.set(note.id, cdnNote.content);
-        return { ...note, content: cdnNote.content };
-      }
-    }
-    const { data, error } = options?.forceDirect
-      ? await supabase
-          .from('study_notes')
-          .select('id, title, summary, content, course_id, language, author_id')
-          .eq('id', note.id)
-          .maybeSingle()
-      : await queryPublicWithFallback((client) =>
-          client
-            .from('study_notes')
-            .select('id, content')
-            .eq('id', note.id)
-            .maybeSingle(),
-        );
-    if (error || !data) return note;
-    const row = data as Partial<StudyNote>;
-    const loadedContent = row.content || '';
-    noteContentCacheRef.current.set(note.id, loadedContent);
-    const hydratedNote: StudyNote = options?.forceDirect
-      ? {
-          ...note,
-          title: row.title ?? note.title,
-          summary: row.summary ?? note.summary,
-          content: loadedContent,
-          course_id: row.course_id ?? note.course_id,
-          language: row.language ?? note.language,
-          author_id: row.author_id !== undefined ? row.author_id : note.author_id,
-        }
-      : { ...note, content: loadedContent };
-    setNotes((prev) =>
-      prev.map((n) => (n.id === note.id ? hydratedNote : n)),
-    );
-    setActiveNote((prev) =>
-      prev?.id === note.id ? hydratedNote : prev,
-    );
-    return hydratedNote;
-  };
-
   useEffect(() => {
     if (!activeNote?.id || activeNote.content) {
       setLoadingNoteContent(false);
@@ -482,14 +350,10 @@ export const NotesPage: React.FC<NotesPageProps> = ({
   const courses = useMemo(
     () =>
       filterVisibleCourses(allCourses, [
-        courseId,
         selectedCourseId !== 'all' ? selectedCourseId : null,
       ]),
-    [allCourses, courseId, selectedCourseId],
+    [allCourses, selectedCourseId],
   );
-
-  const selectedCourse = courses.find((c) => c.id === courseId);
-  const selectedCourseName = selectedCourse?.name || 'Học phần đại học';
 
   useEffect(() => {
     if (!embedded || externalCourseId === undefined) return;
@@ -1170,359 +1034,6 @@ export const NotesPage: React.FC<NotesPageProps> = ({
         ? 'text-[18.5px]'
         : 'text-[16.5px]';
 
-  const totalUploadedSize = uploadedFiles.reduce((sum, f) => sum + f.size, 0);
-  const binaryFiles = uploadedFiles.filter((f) => f.kind === 'binary' && f.base64);
-  const totalBinarySize = binaryFiles.reduce((sum, f) => sum + f.size, 0);
-  const exceedsEdgeLimit = !personalKeyPresent && totalBinarySize > EDGE_UPLOAD_BINARY_LIMIT_BYTES;
-
-  const combinedTextContent = [
-    ...uploadedFiles
-      .filter((f) => f.kind === 'text' && f.extractedText)
-      .map((f) => `--- Nội dung từ tệp ${f.name} ---\n${f.extractedText}`),
-    sourceText.trim(),
-  ]
-    .filter(Boolean)
-    .join('\n\n');
-
-  const promptText = buildStudyNoteCopyPrompt({
-    courseName: selectedCourseName,
-    courseCode: selectedCourse?.code,
-    courseCategory: selectedCourse?.category,
-    topic: aiTopic.trim() || title.trim() || selectedCourseName,
-    language: noteLanguage,
-    textContent: combinedTextContent,
-    attachedFileNames: binaryFiles.map((f) => f.name),
-  });
-
-  const applyDefaultLanguageForCourse = (targetCourseId?: string) => {
-    const targetCourse = courses.find((c) => c.id === targetCourseId);
-    setNoteLanguage(
-      targetCourse &&
-        isEnglish1To5CourseContext({
-          courseCode: targetCourse.code,
-          courseName: targetCourse.name,
-        })
-        ? 'en'
-        : 'vi',
-    );
-  };
-
-  const resetComposerForm = (defaultCourseId?: string) => {
-    setEditingNoteId(null);
-    setComposerTab('ai');
-    setEditorLayout('split');
-    setTitle('');
-    setSummary('');
-    setContent(DEFAULT_NOTE_TEMPLATE);
-    setAiTopic('');
-    setSourceText('');
-    setUploadedFiles([]);
-    setAiStatus('');
-    setAiError('');
-    if (defaultCourseId) setCourseId(defaultCourseId);
-    applyDefaultLanguageForCourse(defaultCourseId || courseId);
-  };
-
-  useEffect(() => {
-    if (!composing || editingNoteId) return;
-    const hasMeaningfulContent =
-      Boolean(title.trim()) ||
-      Boolean(summary.trim()) ||
-      (Boolean(content.trim()) && content !== DEFAULT_NOTE_TEMPLATE);
-    if (!hasMeaningfulContent) return;
-
-    const timer = window.setTimeout(() => {
-      saveNoteComposerDraft({
-        courseId,
-        title,
-        summary,
-        content,
-        updatedAt: Date.now(),
-      });
-      setHasLocalDraft(true);
-    }, 400);
-
-    return () => window.clearTimeout(timer);
-  }, [composing, editingNoteId, courseId, title, summary, content]);
-
-  const handleClearDraft = () => {
-    clearNoteComposerDraft();
-    setHasLocalDraft(false);
-    const defaultCid = selectedCourseId !== 'all' ? selectedCourseId : courses[0]?.id || courseId;
-    resetComposerForm(defaultCid);
-  };
-
-  const handleToggleNewComposer = () => {
-    if (composing) {
-      setComposing(false);
-      setEditingNoteId(null);
-      return;
-    }
-    const defaultCid = selectedCourseId !== 'all' ? selectedCourseId : courses[0]?.id || courseId;
-    const draft = loadNoteComposerDraft();
-    if (draft && (draft.title.trim() || draft.summary.trim() || draft.content.trim())) {
-      resetComposerForm(draft.courseId || defaultCid);
-      setTitle(draft.title);
-      setSummary(draft.summary);
-      setContent(draft.content || DEFAULT_NOTE_TEMPLATE);
-      setHasLocalDraft(true);
-      if (draft.content.trim() && draft.content !== DEFAULT_NOTE_TEMPLATE) {
-        setComposerTab('manual');
-        setEditorLayout('split');
-      }
-    } else {
-      resetComposerForm(defaultCid);
-    }
-    setComposing(true);
-  };
-
-  const handleStartEditNote = async (note: StudyNote) => {
-    const hydrated = await ensureNoteContent(note, { forceDirect: true });
-    setEditingNoteId(hydrated.id);
-    setEditingNoteAuthorId(hydrated.author_id ?? null);
-    setAdminEditNote('');
-    setCourseId(hydrated.course_id || courses[0]?.id || '');
-    setTitle(hydrated.title);
-    setSummary(hydrated.summary || '');
-    setContent(hydrated.content);
-    setNoteLanguage(hydrated.language === 'en' ? 'en' : 'vi');
-    setComposerTab('manual');
-    setEditorLayout('split');
-    setAiStatus('');
-    setAiError('');
-    setComposing(true);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const selected = Array.from(e.target.files || []);
-    e.target.value = '';
-    if (selected.length === 0) return;
-    setAiError('');
-
-    const { added, error: uploadErr } = await parseUploadedSourceFiles(selected, uploadedFiles);
-    if (added.length > 0) {
-      setUploadedFiles((prev) => [...prev, ...added]);
-      setAiStatus(
-        `Đã thêm ${added.length} tệp tài liệu (${uploadedFiles.length + added.length}/${MAX_UPLOAD_FILES} tệp).`,
-      );
-    }
-    if (uploadErr) {
-      setAiError(uploadErr);
-    }
-  };
-
-  const handleRemoveFile = (id: string) => {
-    setUploadedFiles((prev) => prev.filter((f) => f.id !== id));
-    setAiError('');
-  };
-
-  const handleGenerateSummaryAI = async () => {
-    setAiError('');
-    setAiStatus('');
-    if (!combinedTextContent.trim() && binaryFiles.length === 0 && !aiTopic.trim()) {
-      setAiError('Hãy nhập chủ đề, dán giáo trình hoặc tải tệp PDF/DOCX lên để AI tóm tắt.');
-      return;
-    }
-    if (exceedsEdgeLimit) {
-      setAiError(
-        `Tổng dung lượng tệp PDF/Ảnh (${formatFileSize(totalBinarySize)}) đang vượt ngưỡng ~6MB của AI chung. Hãy xóa bớt tệp, nhập Gemini API Key cá nhân trong Cài đặt (hỗ trợ tối đa 15MB), hoặc dùng tab Copy Prompt.`,
-      );
-      return;
-    }
-
-    setGenerating(true);
-    try {
-      const { note, source, model } = await generateStudyNoteWithAI({
-        courseName: selectedCourseName,
-        courseCode: selectedCourse?.code,
-        courseCategory: selectedCourse?.category,
-        topic: aiTopic.trim() || title.trim(),
-        language: noteLanguage,
-        textContent: combinedTextContent,
-        files: binaryFiles.map((f) => ({
-          name: f.name,
-          mimeType: f.mimeType,
-          base64: f.base64!,
-        })),
-      });
-
-      if (!title.trim() || !editingNoteId) {
-        setTitle(note.title || aiTopic.trim() || `Tóm tắt ${selectedCourseName}`);
-      }
-      setSummary(note.summary || '');
-      setContent(note.content);
-      setComposerTab('manual');
-      setEditorLayout('split');
-      setAiStatus(
-        `Đã tạo xong bản tóm tắt (${
-          source === 'personal-key' ? 'dùng Key cá nhân' : 'dùng AI chung của lớp'
-        }${model ? ` • ${model}` : ''}). Kiểm tra lại bên dưới rồi bấm đăng lên thư viện lớp!`,
-      );
-    } catch (err) {
-      setAiError(err instanceof Error ? err.message : 'Lỗi khi gọi AI tóm tắt tài liệu.');
-    } finally {
-      setGenerating(false);
-    }
-  };
-
-  const handleCopyPrompt = () => {
-    navigator.clipboard.writeText(promptText);
-    setCopiedPrompt(true);
-    setTimeout(() => setCopiedPrompt(false), 2000);
-  };
-
-  const handleSaveNote = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!user) return;
-    if (!title.trim() || !content.trim()) {
-      setAiError('Vui lòng nhập đầy đủ tiêu đề và nội dung tóm tắt.');
-      return;
-    }
-
-    setAiError('');
-    setSaving(true);
-    const cleanTitle = stripCitationTags(title).trim().normalize('NFC');
-    const cleanSummary = stripCitationTags(summary).trim().normalize('NFC');
-    const cleanContent = stripCitationTags(content).trim().normalize('NFC');
-
-    if (editingNoteId) {
-      if (isCfPrimaryActive()) {
-        try {
-          const updated = await cfContent.saveStudyNote({
-            id: editingNoteId,
-            course_id: courseId,
-            title: cleanTitle,
-            summary: cleanSummary,
-            content: cleanContent,
-            language: noteLanguage,
-          });
-          setSaving(false);
-          if (isAdminEditingOtherNote && user?.id) {
-            await sendAdminEditNotification({
-              ownerId: editingNoteAuthorId,
-              adminUserId: user.id,
-              targetType: 'study_note',
-              targetId: updated.id,
-              targetTitle: cleanTitle,
-              editNote: adminEditNote,
-            });
-          }
-          noteContentCacheRef.current.set(updated.id, updated.content);
-          setNotes((prev) => prev.map((n) => (n.id === updated.id ? updated : n)));
-          setActiveNote(updated);
-          invalidateCache('notes:');
-          invalidateCache('courses:material-counts');
-          setComposing(false);
-          setEditingNoteAuthorId(null);
-          setAdminEditNote('');
-          resetComposerForm();
-        } catch (err) {
-          setSaving(false);
-          setAiError(err instanceof Error ? err.message : 'Không thể lưu bài tóm tắt.');
-        }
-        return;
-      }
-
-      const { data, error } = await supabase
-        .from('study_notes')
-        .update({
-          course_id: courseId,
-          title: cleanTitle,
-          summary: cleanSummary,
-          content: cleanContent,
-          language: noteLanguage,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', editingNoteId)
-        .select('*, course:courses(*), author:profiles(id, full_name, student_class, school)')
-        .single();
-
-      setSaving(false);
-      if (!error && data) {
-        const updated = data as StudyNote;
-        if (isAdminEditingOtherNote && user?.id) {
-          await sendAdminEditNotification({
-            ownerId: editingNoteAuthorId,
-            adminUserId: user.id,
-            targetType: 'study_note',
-            targetId: updated.id,
-            targetTitle: cleanTitle,
-            editNote: adminEditNote,
-          });
-        }
-        noteContentCacheRef.current.set(updated.id, updated.content);
-        setNotes((prev) => prev.map((n) => (n.id === updated.id ? updated : n)));
-        setActiveNote(updated);
-        invalidateCache('notes:');
-        invalidateCache('courses:material-counts');
-        syncRecordToD1('study_notes', updated.id);
-        setComposing(false);
-        setEditingNoteAuthorId(null);
-        setAdminEditNote('');
-        resetComposerForm();
-      } else if (error) {
-        setAiError(error.message);
-      }
-      return;
-    }
-
-    if (isCfPrimaryActive()) {
-      try {
-        const created = await cfContent.saveStudyNote({
-          course_id: courseId,
-          title: cleanTitle,
-          summary: cleanSummary,
-          content: cleanContent,
-          language: noteLanguage,
-        });
-        setSaving(false);
-        noteContentCacheRef.current.set(created.id, created.content);
-        setNotes((prev) => [created, ...prev]);
-        setActiveNote(created);
-        invalidateCache('notes:');
-        clearNoteComposerDraft();
-        setHasLocalDraft(false);
-        setComposing(false);
-        resetComposerForm();
-      } catch (err) {
-        setSaving(false);
-        setAiError(err instanceof Error ? err.message : 'Không thể tạo bài tóm tắt.');
-      }
-      return;
-    }
-
-    const { data, error } = await supabase
-      .from('study_notes')
-      .insert({
-        course_id: courseId,
-        title: cleanTitle,
-        summary: cleanSummary,
-        content: cleanContent,
-        language: noteLanguage,
-        author_id: user.id,
-        is_official: false,
-      })
-      .select('*, course:courses(*), author:profiles(id, full_name, student_class, school)')
-      .single();
-
-    setSaving(false);
-    if (!error && data) {
-      const created = data as StudyNote;
-      noteContentCacheRef.current.set(created.id, created.content);
-      setNotes((prev) => [created, ...prev]);
-      setActiveNote(created);
-      invalidateCache('notes:');
-      syncRecordToD1('study_notes', created.id);
-      clearNoteComposerDraft();
-      setHasLocalDraft(false);
-      setComposing(false);
-      resetComposerForm();
-    } else if (error) {
-      setAiError(error.message);
-    }
-  };
-
   const handleDeleteNote = async (id: string) => {
     if (!window.confirm('Xóa bài tóm tắt này?')) return;
     let deletedOk = false;
@@ -1543,10 +1054,6 @@ export const NotesPage: React.FC<NotesPageProps> = ({
       invalidateCache('notes:');
       invalidateCache('courses:material-counts');
       if (activeNote?.id === id) setActiveNote(null);
-      if (editingNoteId === id) {
-        setComposing(false);
-        resetComposerForm();
-      }
     }
   };
 
@@ -1593,14 +1100,17 @@ export const NotesPage: React.FC<NotesPageProps> = ({
               />
               <span>{personalKeyPresent ? 'Đang dùng Key cá nhân' : 'Đang dùng AI chung'}</span>
             </div>
-            <button
-              type="button"
-              onClick={handleToggleNewComposer}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700"
+            <Link
+              to={
+                selectedCourseId !== 'all'
+                  ? `/create?mode=note&courseId=${selectedCourseId}`
+                  : '/create?mode=note'
+              }
+              className="hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700"
             >
-              {composing ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
-              {composing ? 'Đóng trình soạn' : 'Chia sẻ / AI tóm tắt mới'}
-            </button>
+              <Plus className="h-4 w-4" />
+              Chia sẻ / AI tóm tắt mới
+            </Link>
           </div>
         )
       ) : (
@@ -1627,14 +1137,17 @@ export const NotesPage: React.FC<NotesPageProps> = ({
               )}
 
               {user && (
-                <button
-                  type="button"
-                  onClick={handleToggleNewComposer}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700"
+                <Link
+                  to={
+                    selectedCourseId !== 'all'
+                      ? `/create?mode=note&courseId=${selectedCourseId}`
+                      : '/create?mode=note'
+                  }
+                  className="hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700"
                 >
-                  {composing ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
-                  {composing ? 'Đóng trình soạn' : 'Chia sẻ / AI tóm tắt mới'}
-                </button>
+                  <Plus className="h-4 w-4" />
+                  Chia sẻ / AI tóm tắt mới
+                </Link>
               )}
             </div>
           </div>
@@ -1643,87 +1156,6 @@ export const NotesPage: React.FC<NotesPageProps> = ({
             <GuestNoticeBanner message="Bạn đang đọc tài liệu tóm tắt lý thuyết công khai ở chế độ Khách." />
           )}
         </>
-      )}
-
-      {composing && user && (
-        <div className="space-y-4">
-          {isAdminEditingOtherNote && (
-            <div className="space-y-2 rounded-2xl border border-amber-300 bg-amber-50/90 p-4 text-xs text-amber-950 dark:border-amber-800/70 dark:bg-amber-950/35 dark:text-amber-100">
-              <div className="flex items-center gap-2 font-extrabold">
-                <ShieldCheck className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
-                <span>
-                  Đang chỉnh sửa bài lý thuyết với quyền Admin — Tác giả gốc sẽ nhận thông báo sau khi lưu.
-                </span>
-              </div>
-              <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
-                <label className="shrink-0 font-bold text-amber-900 dark:text-amber-200">
-                  Lý do / Ghi chú gửi tác giả:
-                </label>
-                <input
-                  type="text"
-                  value={adminEditNote}
-                  onChange={(e) => setAdminEditNote(e.target.value)}
-                  placeholder={DEFAULT_ADMIN_EDIT_NOTE}
-                  maxLength={240}
-                  className="w-full rounded-xl border border-amber-300 bg-white px-3 py-1.5 text-xs text-slate-900 outline-none focus:border-amber-500 dark:border-amber-800 dark:bg-slate-900 dark:text-slate-100"
-                />
-              </div>
-            </div>
-          )}
-          <NoteComposer
-          editingNoteId={editingNoteId}
-          onCancelEdit={() => {
-            setComposing(false);
-            setEditingNoteAuthorId(null);
-            setAdminEditNote('');
-            resetComposerForm();
-          }}
-          courses={courses}
-          courseId={courseId}
-          setCourseId={(nextCid) => {
-            setCourseId(nextCid);
-            if (!editingNoteId) {
-              applyDefaultLanguageForCourse(nextCid);
-            }
-          }}
-          title={title}
-          setTitle={setTitle}
-          summary={summary}
-          setSummary={setSummary}
-          content={content}
-          setContent={setContent}
-          language={noteLanguage}
-          setLanguage={setNoteLanguage}
-          composerTab={composerTab}
-          setComposerTab={setComposerTab}
-          editorLayout={editorLayout}
-          setEditorLayout={setEditorLayout}
-          aiTopic={aiTopic}
-          setAiTopic={setAiTopic}
-          sourceText={sourceText}
-          setSourceText={setSourceText}
-          uploadedFiles={uploadedFiles}
-          totalUploadedSize={totalUploadedSize}
-          totalBinarySize={totalBinarySize}
-          exceedsEdgeLimit={exceedsEdgeLimit}
-          onFileUpload={handleFileUpload}
-          onRemoveFile={handleRemoveFile}
-          generating={generating}
-          elapsedSeconds={elapsedSeconds}
-          onGenerateAI={handleGenerateSummaryAI}
-          promptText={promptText}
-          copiedPrompt={copiedPrompt}
-          onCopyPrompt={handleCopyPrompt}
-          aiError={aiError}
-          setAiError={setAiError}
-          aiStatus={aiStatus}
-          setAiStatus={setAiStatus}
-          saving={saving}
-          onSubmit={handleSaveNote}
-          hasLocalDraft={hasLocalDraft}
-          onClearDraft={handleClearDraft}
-        />
-        </div>
       )}
 
       {/* Course Filter Pills */}
@@ -2259,14 +1691,13 @@ export const NotesPage: React.FC<NotesPageProps> = ({
 
                   {user?.id && activeNote.author_id === user.id && (
                     <>
-                      <button
-                        type="button"
-                        onClick={() => handleStartEditNote(activeNote)}
+                      <Link
+                        to={`/create?mode=note&noteId=${activeNote.id}`}
                         className="rounded-xl border border-slate-200 p-2 text-indigo-600 hover:bg-indigo-50 dark:border-slate-700 dark:text-indigo-400 dark:hover:bg-indigo-950/40"
                         title="Chỉnh sửa bài tóm tắt"
                       >
                         <Pencil className="h-4 w-4" />
-                      </button>
+                      </Link>
                       <button
                         type="button"
                         onClick={() => handleDeleteNote(activeNote.id)}
@@ -2279,15 +1710,14 @@ export const NotesPage: React.FC<NotesPageProps> = ({
                   )}
                   {isAdmin && activeNote.author_id !== user?.id && (
                     <>
-                      <button
-                        type="button"
-                        onClick={() => handleStartEditNote(activeNote)}
+                      <Link
+                        to={`/create?mode=note&noteId=${activeNote.id}`}
                         className="inline-flex items-center gap-1 rounded-xl border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs font-bold text-amber-800 transition hover:bg-amber-100 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-200"
                         title="Sửa bài lý thuyết với quyền Admin"
                       >
                         <ShieldCheck className="h-3.5 w-3.5" />
                         Sửa (Admin)
-                      </button>
+                      </Link>
                       <button
                         type="button"
                         onClick={() => void handleDeleteNote(activeNote.id)}

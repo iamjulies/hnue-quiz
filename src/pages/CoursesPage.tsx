@@ -179,7 +179,8 @@ export const CoursesPage: React.FC = () => {
     open: boolean;
     picked: CourseQuizItem | null;
     pool: CourseQuizItem[];
-  }>({ open: false, picked: null, pool: [] });
+    spinNonce: number;
+  }>({ open: false, picked: null, pool: [], spinNonce: 0 });
   const [showEmptyCourses, setShowEmptyCourses] = useState(false);
   const [quizzes, setQuizzes] = useState<CourseQuizItem[]>(() => initialQuizzesCache?.data.quizzes ?? []);
   const [selectedCategory, setSelectedCategory] = useState<string>('Tất cả');
@@ -2079,7 +2080,12 @@ export const CoursesPage: React.FC = () => {
                   const pool = unattempted.length > 0 ? unattempted : basePool;
                   const picked = pool[Math.floor(Math.random() * pool.length)];
                   if (!picked) return;
-                  setRouletteState({ open: true, picked, pool: basePool });
+                  setRouletteState((prev) => ({
+                    open: true,
+                    picked,
+                    pool: basePool,
+                    spinNonce: prev.spinNonce + 1,
+                  }));
                 }}
                 className="hnue-spring-btn hnue-cta-gloss inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-3.5 py-1.5 text-xs font-bold text-white hover:from-indigo-500 hover:to-violet-500 disabled:opacity-70"
               >
@@ -2169,9 +2175,26 @@ export const CoursesPage: React.FC = () => {
         open={rouletteState.open}
         picked={rouletteState.picked}
         pool={rouletteState.pool}
+        spinKey={rouletteState.spinNonce}
         onClose={() => setRouletteState((prev) => ({ ...prev, open: false }))}
+        onReroll={() => {
+          setRouletteState((prev) => {
+            if (prev.pool.length === 0) return prev;
+            const candidates =
+              prev.pool.length > 1 && prev.picked
+                ? prev.pool.filter((q) => q.id !== prev.picked!.id)
+                : prev.pool;
+            const nextPicked =
+              candidates[Math.floor(Math.random() * candidates.length)] ?? prev.picked;
+            return {
+              ...prev,
+              picked: nextPicked,
+              spinNonce: prev.spinNonce + 1,
+            };
+          });
+        }}
         onConfirmNavigate={(id) => {
-          setRouletteState({ open: false, picked: null, pool: [] });
+          setRouletteState((prev) => ({ ...prev, open: false, picked: null, pool: [] }));
           navigate(`/quiz/${id}`);
         }}
       />

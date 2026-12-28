@@ -14,8 +14,10 @@ import {
   ImagePlus,
   Loader2,
   Pencil,
+  Redo2,
   RotateCcw,
   Sparkles,
+  Undo2,
   Upload,
   Wand2,
   X,
@@ -127,7 +129,12 @@ interface NoteComposerProps {
   saving: boolean;
   onSubmit: (e: React.FormEvent) => void;
   hasLocalDraft: boolean;
+  lastSavedAt?: string;
   onClearDraft: () => void;
+  undoCount?: number;
+  redoCount?: number;
+  onUndo?: () => void;
+  onRedo?: () => void;
 }
 
 interface ToolbarSnippet {
@@ -222,7 +229,12 @@ export const NoteComposer: React.FC<NoteComposerProps> = ({
   saving,
   onSubmit,
   hasLocalDraft,
+  lastSavedAt,
   onClearDraft,
+  undoCount = 0,
+  redoCount = 0,
+  onUndo,
+  onRedo,
 }) => {
   const { user } = useAuth();
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -375,21 +387,44 @@ export const NoteComposer: React.FC<NoteComposerProps> = ({
           <span className="text-sm font-extrabold text-slate-900 dark:text-white">
             {editingNoteId ? 'Chỉnh sửa bài tóm tắt' : 'Soạn & chia sẻ bản tóm tắt mới'}
           </span>
-          {!editingNoteId && hasLocalDraft && (
-            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
-              Đã lưu nháp tự động
+          {hasLocalDraft && (
+            <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+              {lastSavedAt ? `Đã tự động lưu nháp lúc ${lastSavedAt}` : 'Đã lưu nháp tự động'}
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-2">
-          {!editingNoteId && hasLocalDraft && (
+        <div className="flex flex-wrap items-center gap-2">
+          {onUndo && (
+            <button
+              type="button"
+              disabled={undoCount === 0}
+              onClick={onUndo}
+              title="Hoàn tác (Ctrl+Z)"
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-bold text-slate-700 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-45 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              <Undo2 className="h-3.5 w-3.5" /> Hoàn tác{undoCount > 0 ? ` (${undoCount})` : ''}
+            </button>
+          )}
+          {onRedo && (
+            <button
+              type="button"
+              disabled={redoCount === 0}
+              onClick={onRedo}
+              title="Làm lại (Ctrl+Y / Ctrl+Shift+Z)"
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-bold text-slate-700 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-45 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              <Redo2 className="h-3.5 w-3.5" />
+            </button>
+          )}
+          {hasLocalDraft && (
             <button
               type="button"
               onClick={onClearDraft}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50/80 px-2.5 py-1 text-xs font-bold text-amber-800 hover:bg-amber-100 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200"
             >
-              <RotateCcw className="h-3 w-3" /> Xóa nháp
+              <RotateCcw className="h-3 w-3" />{' '}
+              {editingNoteId ? 'Bỏ nháp / Khôi phục bản gốc' : 'Bỏ nháp / Làm lại'}
             </button>
           )}
           {editingNoteId && (
