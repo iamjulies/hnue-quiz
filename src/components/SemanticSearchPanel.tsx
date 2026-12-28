@@ -27,6 +27,7 @@ import {
 } from '../lib/bookmarks';
 import { cfArena, cfSemantic, type SemanticSearchHit } from '../lib/cfDataApi';
 import { getCourseColor } from '../lib/courseColors';
+import { formatGradeLevelLabel, matchesStudyTrackCourse, useStudyTrack } from '../lib/studyTrack';
 import type { Difficulty } from '../types/database';
 import { CourseArtwork } from './CourseArtwork';
 import { MathChemRenderer } from './MathChemRenderer';
@@ -38,6 +39,7 @@ export function useSemanticSearch(
   type: 'all' | 'quiz' | 'note' | 'question' = 'all',
   topK = 12,
 ) {
+  const { studyTrack } = useStudyTrack();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [results, setResults] = useState<SemanticSearchHit[]>([]);
@@ -65,10 +67,15 @@ export function useSemanticSearch(
 
     const timer = window.setTimeout(() => {
       void cfSemantic
-        .search(clean, type, topK, controller.signal)
+        .search(clean, type, topK, controller.signal, studyTrack)
         .then((res) => {
           if (!active) return;
-          setResults(Array.isArray(res.results) ? res.results : []);
+          const raw = Array.isArray(res.results) ? res.results : [];
+          setResults(
+            raw.filter((hit) =>
+              matchesStudyTrackCourse({ code: hit.courseCode }, studyTrack),
+            ),
+          );
           setUnavailable(Boolean(res.unavailable));
           setLoading(false);
         })
@@ -85,7 +92,7 @@ export function useSemanticSearch(
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [enabled, query, topK, type]);
+  }, [enabled, query, topK, type, studyTrack]);
 
   return { loading, error, results, unavailable };
 }
@@ -319,6 +326,11 @@ export const SemanticSearchPanel: React.FC<SemanticSearchPanelProps> = ({
                       </span>
                     )}
                     {kindBadge}
+                    {formatGradeLevelLabel(hit.gradeLevel, true) && (
+                      <span className="rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/60 dark:text-emerald-300">
+                        {formatGradeLevelLabel(hit.gradeLevel, true)}
+                      </span>
+                    )}
                     <span className="rounded-lg bg-violet-100 px-2 py-0.5 text-[11px] font-extrabold text-violet-700 dark:bg-violet-950/70 dark:text-violet-300">
                       {pct}% khớp
                     </span>

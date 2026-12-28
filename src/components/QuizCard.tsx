@@ -35,6 +35,7 @@ import { formatShortSchoolName } from '../lib/courses';
 import { formatVnd } from '../lib/donations';
 import { canQuizBeHyped } from '../lib/quizHype';
 import { playPop } from '../lib/sfx';
+import { formatGradeLevelLabel } from '../lib/studyTrack';
 import type { UserQuizProgress } from '../lib/userQuizProgress';
 import type { Quiz } from '../types/database';
 import { CourseArtwork } from './CourseArtwork';
@@ -101,6 +102,7 @@ export const QuizCard: React.FC<QuizCardProps> = ({
   const canAdminEdit = isAdmin && !isOwnQuiz;
   const hasDoneQuiz = Boolean(progress?.userAttempts);
   const shortSchool = formatShortSchoolName(quiz.course?.school);
+  const gradeLabel = formatGradeLevelLabel(quiz.grade_level, true);
   const isFeatured = Boolean(quiz.is_author_featured && !quiz.is_archived);
   const canHype = canQuizBeHyped(quiz);
   const hasPaidCollection = Boolean(paidCollectionInfo && paidCollectionInfo.price_vnd > 0);
@@ -303,6 +305,14 @@ export const QuizCard: React.FC<QuizCardProps> = ({
                 className="inline-flex items-center gap-0.5 rounded-lg border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-bold text-sky-700 dark:border-sky-800/70 dark:bg-sky-950/60 dark:text-sky-300"
               >
                 🌐 EN
+              </span>
+            )}
+            {gradeLabel && (
+              <span
+                title="Khối lớp / Phạm vi chương trình GDPT 2018"
+                className="inline-flex items-center rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/60 dark:text-emerald-300"
+              >
+                {gradeLabel}
               </span>
             )}
             <QuizArchivedBadge isArchived={quiz.is_archived} />

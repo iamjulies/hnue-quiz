@@ -50,6 +50,8 @@ import {
   getDailyComparisonMilestoneMs,
   getVietnamPeriodBounds,
 } from '../lib/leaderboardRewards';
+import { usePageMeta } from '../lib/pageMeta';
+import { matchesStudyTrackCourse, useStudyTrack } from '../lib/studyTrack';
 
 const LEADERBOARD_CACHE_KEY = 'leaderboard:data:v5';
 
@@ -312,6 +314,11 @@ function buildCreatorLeaderboard(
 
 export const LeaderboardPage: React.FC = () => {
   const { user } = useAuth();
+  const { studyTrack, isThpt, brand } = useStudyTrack();
+  usePageMeta(
+    `Bảng Xếp Hạng ${brand.name}`,
+    `Vinh danh những thành viên tích cực ôn luyện trên ${brand.name}.`,
+  );
   const { canSeePresence, isUserOnline } = usePresence();
   const initialCoursesCache = getCached<Course[]>(COURSES_CACHE_KEY, 30 * 60 * 1000, {
     persist: true,
@@ -410,11 +417,6 @@ export const LeaderboardPage: React.FC = () => {
     };
   }, []);
 
-  const rewards = useMemo(
-    () => computeLeaderboardRewards(attempts, quizTotalWeights, quizQuestionCounts),
-    [attempts, quizTotalWeights, quizQuestionCounts],
-  );
-
   useEffect(() => {
     let active = true;
     const isActive = () => active;
@@ -423,12 +425,15 @@ export const LeaderboardPage: React.FC = () => {
     let latestAttempts = initialDataCache?.data.attempts ?? [];
 
     const syncDefaultCourse = (courseList: Course[], attemptList: RawLeaderboardAttempt[]) => {
-      if (courseList.length === 0) return;
+      const scopedList = courseList.filter((c) => matchesStudyTrackCourse(c, studyTrack));
+      if (scopedList.length === 0) return;
       const activeCourseIds = new Set(
         attemptList.map((a) => a.quiz?.course_id).filter(Boolean) as string[],
       );
-      const firstActive = courseList.find((c) => activeCourseIds.has(c.id)) || courseList[0];
-      setSelectedCourseId((prev) => prev || firstActive.id);
+      const firstActive = scopedList.find((c) => activeCourseIds.has(c.id)) || scopedList[0];
+      setSelectedCourseId((prev) =>
+        prev && scopedList.some((c) => c.id === prev) ? prev : firstActive.id,
+      );
     };
 
     void loadSWR<Course[]>(
@@ -628,24 +633,65 @@ export const LeaderboardPage: React.FC = () => {
     };
   }, [attempts, publicQuizzes]);
 
+  const trackCourses = useMemo(
+    () => courses.filter((c) => matchesStudyTrackCourse(c, studyTrack)),
+    [courses, studyTrack],
+  );
+
+  const trackQuizMetaMap = useMemo(() => {
+    const courseById = new Map(courses.map((c) => [c.id, c]));
+    const allowedIds = new Set<string>();
+    const map = new Map<string, boolean>();
+    for (const q of publicQuizzes) {
+      const resolvedCourse = q.course_id ? courseById.get(q.course_id) : undefined;
+      const inTrack = matchesStudyTrackCourse(resolvedCourse, studyTrack);
+      map.set(q.id, inTrack);
+      if (inTrack) allowedIds.add(q.id);
+    }
+    return { allowedIds, map, courseById };
+  }, [courses, publicQuizzes, studyTrack]);
+
+  useEffect(() => {
+    if (trackCourses.length === 0) return;
+    if (!selectedCourseId || !trackCourses.some((c) => c.id === selectedCourseId)) {
+      const firstActive =
+        trackCourses.find((c) =>
+          attempts.some((a) => a.quiz?.course_id === c.id && trackQuizMetaMap.allowedIds.has(a.quiz_id)),
+        ) || trackCourses[0];
+      setSelectedCourseId(firstActive.id);
+    }
+    if (creatorCourseId && !trackCourses.some((c) => c.id === creatorCourseId)) {
+      setCreatorCourseId('');
+    }
+  }, [trackCourses, selectedCourseId, creatorCourseId, attempts, trackQuizMetaMap.allowedIds]);
+
   const patchedAttempts = useMemo(() => {
-    if (Object.keys(liveProfilePatches).length === 0) return attempts;
-    return attempts.map((a) => {
+    const trackFiltered = attempts.filter((a) => {
+      if (trackQuizMetaMap.map.has(a.quiz_id)) {
+        return trackQuizMetaMap.map.get(a.quiz_id);
+      }
+      const cid = a.quiz?.course_id;
+      const cObj = cid ? trackQuizMetaMap.courseById.get(cid) : undefined;
+      return matchesStudyTrackCourse(cObj, studyTrack);
+    });
+    if (Object.keys(liveProfilePatches).length === 0) return trackFiltered;
+    return trackFiltered.map((a) => {
       const patch = liveProfilePatches[a.user_id];
       if (!patch || !a.profile) return a;
       return { ...a, profile: { ...a.profile, ...patch } };
     });
-  }, [attempts, liveProfilePatches]);
+  }, [attempts, liveProfilePatches, trackQuizMetaMap, studyTrack]);
 
   const patchedPublicQuizzes = useMemo(() => {
-    if (Object.keys(liveProfilePatches).length === 0) return publicQuizzes;
-    return publicQuizzes.map((q) => {
+    const trackFiltered = publicQuizzes.filter((q) => trackQuizMetaMap.allowedIds.has(q.id));
+    if (Object.keys(liveProfilePatches).length === 0) return trackFiltered;
+    return trackFiltered.map((q) => {
       if (!q.author_id || !q.profile) return q;
       const patch = liveProfilePatches[q.author_id];
       if (!patch) return q;
       return { ...q, profile: { ...q.profile, ...patch } };
     });
-  }, [publicQuizzes, liveProfilePatches]);
+  }, [publicQuizzes, liveProfilePatches, trackQuizMetaMap]);
 
   const filteredAttemptsByTimeframe = useMemo(() => {
     if (timeframe === 'all') return patchedAttempts;
@@ -755,13 +801,18 @@ export const LeaderboardPage: React.FC = () => {
     entries,
   ]);
 
+  const rewards = useMemo(
+    () => computeLeaderboardRewards(patchedAttempts, quizTotalWeights, quizQuestionCounts),
+    [patchedAttempts, quizTotalWeights, quizQuestionCounts],
+  );
+
   const creatorRankDeltas = useMemo(() => {
-    const prevQuizzes = publicQuizzes.filter((q) => {
+    const prevQuizzes = patchedPublicQuizzes.filter((q) => {
       if (!q.created_at) return true;
       const ts = new Date(q.created_at).getTime();
       return Number.isFinite(ts) && ts <= dailyMilestoneMs;
     });
-    const prevAttempts = attempts.filter((row) => {
+    const prevAttempts = patchedAttempts.filter((row) => {
       if (!row.completed_at) return false;
       const ts = new Date(row.completed_at).getTime();
       return Number.isFinite(ts) && ts <= dailyMilestoneMs;
@@ -775,8 +826,8 @@ export const LeaderboardPage: React.FC = () => {
       prevList.map((e) => e.authorId),
     );
   }, [
-    publicQuizzes,
-    attempts,
+    patchedPublicQuizzes,
+    patchedAttempts,
     dailyMilestoneMs,
     creatorCourseId,
     friendsOnly,
@@ -803,13 +854,13 @@ export const LeaderboardPage: React.FC = () => {
   const prevWeekBounds = useMemo(() => getVietnamPeriodBounds(), []);
 
   const prevWeekTopCreator = useMemo(() => {
-    const list = buildCreatorLeaderboard(publicQuizzes, attempts, null, {
+    const list = buildCreatorLeaderboard(patchedPublicQuizzes, patchedAttempts, null, {
       startMs: prevWeekBounds.prevWeekStartMs,
       endMs: prevWeekBounds.prevWeekEndMs,
     });
     const top = list[0];
     return top && top.otherAttemptsCount > 0 ? top : null;
-  }, [attempts, prevWeekBounds.prevWeekEndMs, prevWeekBounds.prevWeekStartMs, publicQuizzes]);
+  }, [patchedAttempts, prevWeekBounds.prevWeekEndMs, prevWeekBounds.prevWeekStartMs, patchedPublicQuizzes]);
 
   const prevWeekTopDonor = useMemo(() => {
     const inPrevWeek = recentPaidDonations.filter((d) => {
@@ -968,10 +1019,12 @@ export const LeaderboardPage: React.FC = () => {
             <Trophy className="h-3.5 w-3.5 text-amber-300" /> Bảng Vinh Danh Học Tập
           </div>
           <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
-            Bảng Xếp Hạng HNUE Quiz
+            Bảng Xếp Hạng {brand.name}
           </h1>
           <p className="max-w-2xl text-xs leading-relaxed text-blue-100 sm:text-sm">
-            Vinh danh những thành viên tích cực ôn luyện trên toàn hệ thống và theo từng học phần.
+            {isThpt
+              ? 'Vinh danh các sĩ tử chăm chỉ ôn thi Tốt nghiệp THPT 2025+ toàn hệ thống và theo từng môn học.'
+              : 'Vinh danh những thành viên tích cực ôn luyện trên toàn hệ thống và theo từng học phần.'}
           </p>
         </div>
       </div>
@@ -1585,19 +1638,19 @@ export const LeaderboardPage: React.FC = () => {
             <div className="w-full sm:w-96">
               <SearchableCombobox
                 value={(() => {
-                  const found = courses.find((c) => c.id === selectedCourseId);
+                  const found = trackCourses.find((c) => c.id === selectedCourseId);
                   if (!found) return '';
                   const count = courseParticipantCounts.get(found.id)?.size ?? 0;
                   return `${found.code} — ${found.name} (${count} người)`;
                 })()}
                 onChange={(label) => {
-                  const found = courses.find((c) => {
+                  const found = trackCourses.find((c) => {
                     const count = courseParticipantCounts.get(c.id)?.size ?? 0;
                     return `${c.code} — ${c.name} (${count} người)` === label;
                   });
                   if (found) setSelectedCourseId(found.id);
                 }}
-                options={courses.map((c) => {
+                options={trackCourses.map((c) => {
                   const count = courseParticipantCounts.get(c.id)?.size ?? 0;
                   return {
                     name: `${c.code} — ${c.name} (${count} người)`,
@@ -1649,7 +1702,7 @@ export const LeaderboardPage: React.FC = () => {
               <SearchableCombobox
                 value={(() => {
                   if (!creatorCourseId) return '';
-                  const found = courses.find((c) => c.id === creatorCourseId);
+                  const found = trackCourses.find((c) => c.id === creatorCourseId);
                   if (!found) return '';
                   const count = courseCreatorCounts.get(found.id)?.size ?? 0;
                   return `${found.code} — ${found.name} (${count} tác giả)`;
@@ -1659,13 +1712,13 @@ export const LeaderboardPage: React.FC = () => {
                     setCreatorCourseId('');
                     return;
                   }
-                  const found = courses.find((c) => {
+                  const found = trackCourses.find((c) => {
                     const count = courseCreatorCounts.get(c.id)?.size ?? 0;
                     return `${c.code} — ${c.name} (${count} tác giả)` === label;
                   });
                   if (found) setCreatorCourseId(found.id);
                 }}
-                options={courses.map((c) => {
+                options={trackCourses.map((c) => {
                   const count = courseCreatorCounts.get(c.id)?.size ?? 0;
                   return {
                     name: `${c.code} — ${c.name} (${count} tác giả)`,

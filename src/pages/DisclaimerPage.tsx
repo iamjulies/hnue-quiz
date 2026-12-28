@@ -16,11 +16,19 @@ import {
   Users,
 } from 'lucide-react';
 import { useTheme } from '../lib/theme';
+import { useStudyTrack } from '../lib/studyTrack';
+import { usePageMeta } from '../lib/pageMeta';
 import { InfoPagesNav } from '../components/InfoPagesNav';
 
 export const DisclaimerPage: React.FC = () => {
   const { theme } = useTheme();
+  const { isThpt, brand } = useStudyTrack();
   const isLoveTheme = theme === 'girl_in_love';
+
+  usePageMeta(
+    `Miễn Trừ Trách Nhiệm | ${brand.name}`,
+    `Thông tin minh bạch, phạm vi sử dụng học liệu và điều khoản miễn trừ trách nhiệm của nền tảng ${brand.name}.`,
+  );
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -70,7 +78,7 @@ export const DisclaimerPage: React.FC = () => {
         >
           Tài liệu giải thích rõ phạm vi hoạt động, nguồn gốc học liệu, trách nhiệm sử dụng, giao
           dịch mở khóa tuyển tập và cách vận hành dữ liệu của nền tảng ôn tập cộng đồng độc lập{' '}
-          <strong>HNUE Quiz</strong> (phát triển bởi <strong>@iamjulies</strong> — giữ kho ôn
+          <strong>{brand.name}</strong> (phát triển bởi <strong>@iamjulies</strong> — giữ kho ôn
           luyện cốt lõi miễn phí, có tùy chọn ủng hộ duy trì hạ tầng và một số Tuyển tập bộ đề
           biên soạn trả phí).
         </p>
@@ -96,16 +104,24 @@ export const DisclaimerPage: React.FC = () => {
           </div>
           <div className="space-y-2.5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
             <p>
-              <strong>HNUE Quiz</strong> là nền tảng ôn tập cộng đồng độc lập và mã nguồn mở do cá
-              nhân <strong>@iamjulies</strong> xây dựng phục vụ cộng đồng sinh viên tự ôn luyện
-              trắc nghiệm. Nền tảng duy trì kho ôn luyện cốt lõi miễn phí, kết hợp tùy chọn ủng hộ
-              duy trì hạ tầng và một số Tuyển tập bộ đề biên soạn trả phí.
+              <strong>{brand.name}</strong> là nền tảng ôn tập cộng đồng độc lập và mã nguồn mở do cá
+              nhân <strong>@iamjulies</strong> xây dựng phục vụ cộng đồng{' '}
+              {isThpt ? 'học sinh THPT tự ôn luyện' : 'sinh viên tự ôn luyện'} trắc nghiệm. Nền
+              tảng duy trì kho ôn luyện cốt lõi miễn phí, kết hợp tùy chọn ủng hộ duy trì hạ tầng và
+              một số Tuyển tập bộ đề biên soạn trả phí.
             </p>
             <p>
               Nền tảng này <strong>không phải</strong> cổng thông tin, hệ thống khảo thí hay dịch vụ
-              chính thức của <strong>Trường Đại học Sư phạm Hà Nội (HNUE)</strong> hoặc bất kỳ khoa,
-              viện hay cơ sở giáo dục nào. HNUE Quiz không đại diện phát ngôn và không cấp văn bằng,
-              chứng chỉ hay xác nhận kết quả học tập có giá trị pháp lý.
+              chính thức của{' '}
+              {isThpt ? (
+                <>
+                  <strong>Bộ Giáo dục &amp; Đào tạo</strong>, Sở GD&amp;ĐT
+                </>
+              ) : (
+                <strong>Trường Đại học Sư phạm Hà Nội (HNUE)</strong>
+              )}{' '}
+              hoặc bất kỳ khoa, trường hay cơ sở giáo dục nào. {brand.name} không đại diện phát ngôn
+              và không cấp văn bằng, chứng chỉ hay xác nhận kết quả học tập có giá trị pháp lý.
             </p>
           </div>
         </section>
@@ -123,7 +139,7 @@ export const DisclaimerPage: React.FC = () => {
           <div className="space-y-2.5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
             <p>
               Toàn bộ ngân hàng câu hỏi, đáp án gợi ý, phần giải thích chi tiết và các bài tóm tắt
-              lý thuyết trên HNUE Quiz chỉ phục vụ mục đích tham khảo, tự kiểm tra kiến thức trong
+              lý thuyết trên {brand.name} chỉ phục vụ mục đích tham khảo, tự kiểm tra kiến thức trong
               quá trình học tập.
             </p>
             <p>
@@ -148,10 +164,10 @@ export const DisclaimerPage: React.FC = () => {
           <div className="space-y-2.5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
             <p>
               Điểm số thử nghiệm, tỷ lệ hoàn thành, chuỗi ngày học tập hay thứ hạng trên Bảng xếp
-              hạng của HNUE Quiz chỉ phản ánh quá trình tự luyện tập trên nền tảng.
+              hạng của {brand.name} chỉ phản ánh quá trình tự luyện tập trên nền tảng.
             </p>
             <p>
-              HNUE Quiz <strong>không cam kết hoặc bảo đảm</strong> mức điểm số thực tế, khả năng
+              {brand.name} <strong>không cam kết hoặc bảo đảm</strong> mức điểm số thực tế, khả năng
               qua môn, tỷ lệ trùng đề hay việc công nhận tín chỉ, kết quả học phần tại bất kỳ
               trường đại học hoặc kỳ thi chính thức nào.
             </p>
@@ -212,7 +228,7 @@ export const DisclaimerPage: React.FC = () => {
           </div>
           <div className="space-y-2.5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
             <p>
-              <strong>Kiểm duyệt &amp; xử lý vi phạm:</strong> Quản trị viên HNUE Quiz có quyền ẩn,
+              <strong>Kiểm duyệt &amp; xử lý vi phạm:</strong> Quản trị viên {brand.name} có quyền ẩn,
               tạm khóa hoặc xóa bỏ bất kỳ bộ đề, bài lý thuyết, nhận xét hay tài liệu nào bị báo
               cáo vi phạm bản quyền, quy chế thi cử hoặc chứa nội dung không phù hợp; đồng thời có
               quyền hạn chế quyền truy cập hoặc khóa tài khoản có hành vi phá hoại, spam hay lạm

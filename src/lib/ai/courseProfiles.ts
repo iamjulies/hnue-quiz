@@ -1,4 +1,4 @@
-import type { Difficulty, QuizFormat, QuizLanguage, QuizPurpose } from '../../types/database';
+import type { Difficulty, GradeLevel, QuizFormat, QuizLanguage, QuizPurpose } from '../../types/database';
 
 export interface AttachedBinaryFile {
   name?: string;
@@ -282,6 +282,7 @@ export interface GenerateQuizParams {
   customDifficultyRatios?: DifficultyRatios;
   purpose?: QuizPurpose;
   language?: QuizLanguage;
+  gradeLevel?: GradeLevel | null;
   batchInstruction?: string;
 }
 
@@ -291,6 +292,7 @@ export interface GenerateStudyNoteParams {
   courseCategory?: string;
   topic: string;
   language?: QuizLanguage;
+  gradeLevel?: GradeLevel | null;
   textContent?: string;
   files?: AttachedBinaryFile[];
   attachedFileNames?: string[];

@@ -1,6 +1,11 @@
 import { useEffect } from 'react';
+import { getBrandConfig, resolveEffectiveStudyTrack } from './studyTrack';
 
-export const SITE_ORIGIN = 'https://hnue-quiz.iamjulies.id.vn';
+export const SITE_ORIGIN =
+  typeof window !== 'undefined' && window.location?.origin
+    ? window.location.origin
+    : 'https://hnue-quiz.iamjulies.id.vn';
+
 export const DEFAULT_PAGE_TITLE = 'HNUE Quiz — Ôn Thi Trắc Nghiệm Trực Tuyến (ĐHSP Hà Nội)';
 export const DEFAULT_PAGE_DESCRIPTION =
   'Nền tảng ôn thi trắc nghiệm online miễn phí dành cho sinh viên ĐHSP Hà Nội. Tạo đề AI từ tài liệu, hiển thị công thức Toán/Hóa LaTeX, xuất đề PDF chuẩn A4 và chấm phiếu OMR.';
@@ -11,12 +16,19 @@ export function isPrivateNoIndexPath(pathname: string): boolean {
   return NOINDEX_PREFIXES.some((prefix) => pathname.startsWith(prefix));
 }
 
+export function getRuntimeSiteOrigin(): string {
+  if (typeof window !== 'undefined' && window.location?.origin) {
+    return window.location.origin;
+  }
+  return SITE_ORIGIN;
+}
+
 export function buildCanonicalUrl(pathname?: string): string {
   const rawPath =
     pathname ?? (typeof window !== 'undefined' ? window.location.pathname : '/');
   const trimmed = (rawPath || '/').replace(/\/+$/, '') || '/';
   const normalizedPath = trimmed === '/homepage' ? '/' : trimmed;
-  return `${SITE_ORIGIN}${normalizedPath}`;
+  return `${getRuntimeSiteOrigin()}${normalizedPath}`;
 }
 
 function upsertMeta(attr: 'name' | 'property', key: string, content: string): void {
@@ -48,8 +60,9 @@ export function setPageMeta(
   options?: { pathname?: string; noIndex?: boolean },
 ): void {
   if (typeof document === 'undefined') return;
-  const resolvedTitle = title?.trim() || DEFAULT_PAGE_TITLE;
-  const resolvedDesc = description?.trim() || DEFAULT_PAGE_DESCRIPTION;
+  const brand = getBrandConfig(resolveEffectiveStudyTrack());
+  const resolvedTitle = title?.trim() || brand.defaultTitle;
+  const resolvedDesc = description?.trim() || brand.defaultDescription;
   const currentPathname = options?.pathname ?? window.location.pathname;
   const noIndex = options?.noIndex ?? isPrivateNoIndexPath(currentPathname);
 

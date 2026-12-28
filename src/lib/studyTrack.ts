@@ -1,12 +1,113 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from './auth';
-import { THPT_SCHOOL_NAME } from './courses';
+import { isThptCourseContext, THPT_SCHOOL_NAME } from './courses';
+import type { GradeLevel } from '../types/database';
 
 export type StudyTrack = 'university' | 'thpt';
+export type StudySwitchMode = StudyTrack | 'english';
 
 export const STUDY_TRACK_STORAGE_KEY = 'hnue:study-track';
 export const THPT_TARGET_DATE_STORAGE_KEY = 'hnue:thpt-exam-target-date';
 export const STUDY_TRACK_CHANGED_EVENT = 'hnue-study-track-changed';
+
+export const UNIVERSITY_ORIGIN = 'https://hnue-quiz.iamjulies.id.vn';
+export const THPT_ORIGIN = 'https://thpt-quiz.iamjulies.id.vn';
+
+export const GRADE_LEVEL_OPTIONS: ReadonlyArray<{
+  value: GradeLevel;
+  label: string;
+  shortLabel: string;
+}> = [
+  { value: '10', label: 'Lớp 10', shortLabel: 'Lớp 10' },
+  { value: '11', label: 'Lớp 11', shortLabel: 'Lớp 11' },
+  { value: '12', label: 'Lớp 12', shortLabel: 'Lớp 12' },
+  { value: 'thptqg', label: 'Ôn thi THPTQG', shortLabel: 'THPTQG' },
+];
+
+export function formatGradeLevelLabel(
+  grade?: string | null,
+  short = false,
+): string | null {
+  if (!grade) return null;
+  const normalized = grade.trim().toLowerCase();
+  const matched = GRADE_LEVEL_OPTIONS.find((item) => item.value === normalized);
+  if (!matched) return null;
+  return short ? matched.shortLabel : matched.label;
+}
+
+export function normalizeGradeLevel(grade?: unknown): GradeLevel | null {
+  if (typeof grade !== 'string') return null;
+  const clean = grade.trim().toLowerCase();
+  if (clean === '10' || clean === '11' || clean === '12' || clean === 'thptqg') {
+    return clean;
+  }
+  return null;
+}
+
+export interface BrandConfig {
+  track: StudyTrack;
+  name: string;
+  shortBadge: string;
+  subtitle: string;
+  domainHost: string;
+  siteOrigin: string;
+  defaultTitle: string;
+  defaultDescription: string;
+}
+
+export function getBrandConfig(track: StudyTrack): BrandConfig {
+  if (track === 'thpt') {
+    return {
+      track: 'thpt',
+      name: 'THPT Quiz',
+      shortBadge: '2025+',
+      subtitle: 'Ôn thi Tốt nghiệp THPT • GDPT 2018',
+      domainHost: 'thpt-quiz.iamjulies.id.vn',
+      siteOrigin: THPT_ORIGIN,
+      defaultTitle: 'THPT Quiz — Ôn Thi Tốt Nghiệp THPT 2025+ (GDPT 2018)',
+      defaultDescription:
+        'Nền tảng ôn thi Tốt nghiệp THPT Quốc gia 2025+ miễn phí. 11 môn GDPT 2018 (Lớp 10, 11, 12 & THPTQG), đề minh họa 3 phần chuẩn Bộ GD&ĐT, tính điểm Tốt nghiệp 50/50 & Tổ hợp Đại học.',
+    };
+  }
+  return {
+    track: 'university',
+    name: 'HNUE Quiz',
+    shortBadge: 'FREE',
+    subtitle: 'Ôn thi trắc nghiệm • ĐHSP Hà Nội',
+    domainHost: 'hnue-quiz.iamjulies.id.vn',
+    siteOrigin: UNIVERSITY_ORIGIN,
+    defaultTitle: 'HNUE Quiz — Ôn Thi Trắc Nghiệm Trực Tuyến (ĐHSP Hà Nội)',
+    defaultDescription:
+      'Nền tảng ôn thi trắc nghiệm online miễn phí dành cho sinh viên ĐHSP Hà Nội. Tạo đề AI từ tài liệu, hiển thị công thức Toán/Hóa LaTeX, xuất đề PDF chuẩn A4 và chấm phiếu OMR.',
+  };
+}
+
+export function isThptHostname(hostname?: string | null): boolean {
+  const host = (hostname ?? (typeof window !== 'undefined' ? window.location.hostname : ''))
+    .trim()
+    .toLowerCase();
+  return host === 'thpt-quiz.iamjulies.id.vn' || host === 'thpt.iamjulies.id.vn';
+}
+
+export function isUniversityHostname(hostname?: string | null): boolean {
+  const host = (hostname ?? (typeof window !== 'undefined' ? window.location.hostname : ''))
+    .trim()
+    .toLowerCase();
+  return host === 'hnue-quiz.iamjulies.id.vn';
+}
+
+export function getHostLockedStudyTrack(hostname?: string | null): StudyTrack | null {
+  if (isThptHostname(hostname)) return 'thpt';
+  if (isUniversityHostname(hostname)) return 'university';
+  return null;
+}
+
+export function isProductionIamJuliesDomain(hostname?: string | null): boolean {
+  const host = (hostname ?? (typeof window !== 'undefined' ? window.location.hostname : ''))
+    .trim()
+    .toLowerCase();
+  return isThptHostname(host) || isUniversityHostname(host);
+}
 
 export function inferStudyTrackFromSchool(school?: string | null): StudyTrack {
   const trimmed = (school ?? '').trim();
@@ -28,6 +129,8 @@ export function getStoredStudyTrack(): StudyTrack | null {
 }
 
 export function resolveEffectiveStudyTrack(school?: string | null): StudyTrack {
+  const locked = getHostLockedStudyTrack();
+  if (locked) return locked;
   return getStoredStudyTrack() ?? inferStudyTrackFromSchool(school);
 }
 
@@ -41,11 +144,71 @@ export function setStudyTrack(track: StudyTrack): void {
   window.dispatchEvent(new CustomEvent(STUDY_TRACK_CHANGED_EVENT, { detail: track }));
 }
 
+const SAFE_CROSS_SUBDOMAIN_PATHS = [
+  '/homepage',
+  '/courses',
+  '/create',
+  '/notes',
+  '/arena',
+  '/gpa',
+  '/leaderboard',
+  '/omr',
+  '/user/profile',
+  '/dashboard',
+  '/about',
+  '/disclaimer',
+  '/privacy',
+  '/changelog',
+  '/login',
+];
+
+export function switchStudyTrackWithNavigation(
+  nextTrack: StudyTrack,
+  currentPathname?: string,
+): boolean {
+  setStudyTrack(nextTrack);
+  if (typeof window === 'undefined') return false;
+  if (!isProductionIamJuliesDomain(window.location.hostname)) {
+    return false;
+  }
+
+  const targetOrigin = nextTrack === 'thpt' ? THPT_ORIGIN : UNIVERSITY_ORIGIN;
+  if (window.location.origin.toLowerCase() === targetOrigin.toLowerCase()) {
+    return false;
+  }
+
+  const path = currentPathname || window.location.pathname || '/homepage';
+  const matchedSafe = SAFE_CROSS_SUBDOMAIN_PATHS.find(
+    (p) => path === p || (p === '/courses' && path === '/courses'),
+  );
+  const destPath = matchedSafe || '/homepage';
+  window.location.assign(`${targetOrigin}${destPath}`);
+  return true;
+}
+
+export function isCourseThpt(course?: {
+  code?: string | null;
+  school?: string | null;
+} | null): boolean {
+  if (!course) return false;
+  return isThptCourseContext({
+    courseCode: course.code,
+    courseSchool: course.school,
+  });
+}
+
+export function matchesStudyTrackCourse(
+  course: { code?: string | null; school?: string | null } | null | undefined,
+  track: StudyTrack,
+): boolean {
+  const thpt = isCourseThpt(course);
+  return track === 'thpt' ? thpt : !thpt;
+}
+
 export function getDefaultNextThptExamDate(now: Date = new Date()): string {
   const year = now.getFullYear();
   const month = now.getMonth() + 1;
   const day = now.getDate();
-  // Default anticipated national exam date: June 26 of the upcoming exam cycle
   const targetYear = month > 6 || (month === 6 && day > 26) ? year + 1 : year;
   return `${targetYear}-06-26`;
 }
@@ -78,6 +241,7 @@ export function setStoredThptExamDate(dateStr: string | null): void {
 export function useStudyTrack(schoolOverride?: string | null) {
   const { profile } = useAuth();
   const effectiveSchool = schoolOverride !== undefined ? schoolOverride : profile?.school;
+  const hostLocked = getHostLockedStudyTrack();
 
   const [storedTrack, setStoredTrack] = useState<StudyTrack | null>(() => getStoredStudyTrack());
 
@@ -91,7 +255,8 @@ export function useStudyTrack(schoolOverride?: string | null) {
     };
   }, []);
 
-  const studyTrack: StudyTrack = storedTrack ?? inferStudyTrackFromSchool(effectiveSchool);
+  const studyTrack: StudyTrack = hostLocked ?? storedTrack ?? inferStudyTrackFromSchool(effectiveSchool);
+  const brand = useMemo(() => getBrandConfig(studyTrack), [studyTrack]);
 
   const updateStudyTrack = useCallback((next: StudyTrack) => {
     setStudyTrack(next);
@@ -102,7 +267,10 @@ export function useStudyTrack(schoolOverride?: string | null) {
     studyTrack,
     setStudyTrack: updateStudyTrack,
     isThpt: studyTrack === 'thpt',
+    isUniversity: studyTrack === 'university',
+    isHostLocked: hostLocked !== null,
     isExplicit: storedTrack !== null,
+    brand,
   };
 }
 

@@ -1,7 +1,8 @@
 import {
-  SITE_ORIGIN,
   fetchR2Json,
+  getSiteOriginFromRequest,
   isPreviewBot,
+  isThptHost,
   rewriteHtmlMeta,
   truncateText,
 } from '../_og-helper.js';
@@ -23,14 +24,20 @@ export async function onRequest(context) {
     return context.next();
   }
 
-  const fullName = profile.full_name?.trim() || 'Thành viên HNUE Quiz';
+  const siteOrigin = getSiteOriginFromRequest(context.request);
+  const url = new URL(context.request.url);
+  const brand = isThptHost(url.hostname) ? 'thpt' : 'hnue';
+  const brandName = brand === 'thpt' ? 'THPT Quiz' : 'HNUE Quiz';
+
+  const fullName = profile.full_name?.trim() || `Thành viên ${brandName}`;
   const subParts = [profile.student_class, profile.faculty, profile.school]
     .map((v) => String(v || '').trim())
     .filter(Boolean);
-  const subLabel = subParts.join(' • ') || 'Thành viên cộng đồng ôn thi HNUE Quiz';
+  const subLabel = subParts.join(' • ') || `Thành viên cộng đồng ôn thi ${brandName}`;
 
   const ogParams = new URLSearchParams({
     type: 'profile',
+    brand,
     name: truncateText(fullName, 60),
     sub: truncateText(subLabel, 90),
   });
@@ -40,9 +47,9 @@ export async function onRequest(context) {
   }
 
   return rewriteHtmlMeta(context, {
-    title: `${fullName} — Hồ sơ học tập | HNUE Quiz`,
-    description: `${subLabel} • Xem bộ đề đã chia sẻ và thành tích ôn thi trên HNUE Quiz.`,
-    url: `${SITE_ORIGIN}/u/${id}`,
-    imageUrl: `${SITE_ORIGIN}/og?${ogParams.toString()}`,
+    title: `${fullName} — Hồ sơ học tập | ${brandName}`,
+    description: `${subLabel} • Xem bộ đề đã chia sẻ và thành tích ôn thi trên ${brandName}.`,
+    url: `${siteOrigin}/u/${id}`,
+    imageUrl: `${siteOrigin}/og?${ogParams.toString()}`,
   });
 }

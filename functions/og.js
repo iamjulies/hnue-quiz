@@ -2,10 +2,13 @@ import { ImageResponse } from 'workers-og';
 import {
   R2_CDN_ORIGIN,
   SITE_ORIGIN,
+  THPT_ORIGIN,
   WORKER_CACHE_ORIGIN,
   computeOgCanonicalAndHash,
   fetchSafeImageDataUrl,
   fetchWithTimeout,
+  formatGradeLevelBadge,
+  isThptHost,
   truncateText,
 } from './_og-helper.js';
 
@@ -34,16 +37,15 @@ async function loadLogoDataUrl() {
   return await cachedLogoPromise;
 }
 
-function renderBrandLogoHtml(logoDataUrl) {
+function renderBrandLogoHtml(logoDataUrl, isThpt) {
   if (logoDataUrl) {
     return `<img src="${logoDataUrl}" width="38" height="38" style="width:38px;height:38px;border-radius:10px;object-fit:cover;" />`;
   }
-  return `<div style="display:flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:10px;background-color:#4f46e5;color:#ffffff;font-size:20px;font-weight:700;">H</div>`;
+  return `<div style="display:flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:10px;background-color:${isThpt ? '#059669' : '#4f46e5'};color:#ffffff;font-size:20px;font-weight:700;">${isThpt ? 'T' : 'H'}</div>`;
 }
 
 async function fetchGoogleFontTtf(family, weight) {
   const cssUrl = `https://fonts.googleapis.com/css2?family=${encodeURIComponent(family)}:wght@${weight}&display=swap`;
-  // Request without modern woff2 User-Agent so Google Fonts returns .ttf (required by Satori/workers-og)
   const cssRes = await fetchWithTimeout(
     cssUrl,
     {
@@ -92,31 +94,101 @@ async function loadVietnameseFonts() {
   return result || [];
 }
 
-function buildQuizHtml(params, logoDataUrl) {
-  const title = escapeHtml(truncateText(params.get('title') || 'Bộ đề ôn thi HNUE Quiz', 96));
-  const course = escapeHtml(truncateText(params.get('course') || 'Ngân hàng đề HNUE', 56));
+function resolveBrand(params, requestUrl) {
+  const raw = String(params.get('brand') || '').trim().toLowerCase();
+  if (raw === 'thpt') return 'thpt';
+  if (raw === 'hnue') return 'hnue';
+  return isThptHost(requestUrl.hostname) ? 'thpt' : 'hnue';
+}
+
+function buildHomeHtml(params, logoDataUrl, brand) {
+  const isThpt = brand === 'thpt';
+  const title = escapeHtml(
+    truncateText(
+      params.get('title') ||
+        (isThpt
+          ? 'Ôn Thi Tốt Nghiệp THPT 2025+ — 11 Môn GDPT 2018 & Chuẩn Bộ GD&ĐT'
+          : 'Ôn Thi Trắc Nghiệm ĐHSP Hà Nội Miễn Phí & Không Giới Hạn'),
+      96,
+    ),
+  );
+  const summary = escapeHtml(
+    truncateText(
+      params.get('summary') ||
+        (isThpt
+          ? 'Đề minh họa 3 phần, phân loại Lớp 10–11–12 & THPTQG, tính điểm Tốt nghiệp 50/50 + Tổ hợp ĐH và Đấu Trường Live.'
+          : 'Tạo đề AI từ PDF/Word, công thức Toán – Hóa chuẩn LaTeX, quét phiếu OMR và Đấu Trường Live.'),
+      150,
+    ),
+  );
+  const bg = isThpt
+    ? 'linear-gradient(135deg,#022c22 0%,#064e3b 52%,#0f766e 100%)'
+    : 'linear-gradient(135deg,#0f172a 0%,#1e1b4b 55%,#312e81 100%)';
+
+  return `
+    <div style="display:flex;flex-direction:column;justify-content:space-between;width:1200px;height:630px;padding:56px 64px;background-color:#0f172a;background-image:${bg};color:#ffffff;font-family:'Be Vietnam Pro',sans-serif;">
+      <div style="display:flex;align-items:center;justify-content:space-between;width:100%;">
+        <div style="display:flex;align-items:center;gap:14px;">
+          ${renderBrandLogoHtml(logoDataUrl, isThpt)}
+          <div style="display:flex;flex-direction:column;">
+            <span style="font-size:26px;font-weight:700;letter-spacing:-0.02em;color:#ffffff;">${isThpt ? 'THPT Quiz' : 'HNUE Quiz'}</span>
+            <span style="font-size:15px;font-weight:500;color:${isThpt ? '#a7f3d0' : '#94a3b8'};">${isThpt ? 'Ôn thi Tốt nghiệp THPT • GDPT 2018' : 'Ôn thi trắc nghiệm ĐHSP Hà Nội'}</span>
+          </div>
+        </div>
+        <span style="display:flex;align-items:center;padding:8px 20px;border-radius:999px;background-color:rgba(16,185,129,0.22);border:1px solid rgba(110,231,183,0.45);color:#a7f3d0;font-size:18px;font-weight:700;">${isThpt ? 'Form 2025–2026 • Miễn phí' : 'Miễn phí 100%'}</span>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:20px;">
+        <div style="display:flex;font-size:50px;font-weight:700;line-height:1.2;color:#ffffff;letter-spacing:-0.02em;">
+          ${title}
+        </div>
+        <div style="display:flex;font-size:22px;font-weight:500;line-height:1.45;color:#cbd5e1;">
+          ${summary}
+        </div>
+      </div>
+
+      <div style="display:flex;align-items:center;justify-content:space-between;width:100%;padding-top:24px;border-top:1px solid rgba(255,255,255,0.2);">
+        <span style="font-size:20px;font-weight:500;color:${isThpt ? '#d1fae5' : '#cbd5e1'};">${isThpt ? 'thpt-quiz.iamjulies.id.vn' : 'hnue-quiz.iamjulies.id.vn'}</span>
+        <span style="display:flex;align-items:center;padding:12px 24px;border-radius:14px;background-color:${isThpt ? '#10b981' : '#4f46e5'};color:${isThpt ? '#052e16' : '#ffffff'};font-size:20px;font-weight:700;">Vào ôn thi ngay →</span>
+      </div>
+    </div>
+  `;
+}
+
+function buildQuizHtml(params, logoDataUrl, brand) {
+  const isThpt = brand === 'thpt';
+  const brandName = isThpt ? 'THPT Quiz' : 'HNUE Quiz';
+  const brandSub = isThpt ? 'THPT Quiz • Ôn thi GDPT 2018' : 'Ôn thi trắc nghiệm ĐHSP Hà Nội';
+  const title = escapeHtml(truncateText(params.get('title') || `Bộ đề ôn thi ${brandName}`, 96));
+  const course = escapeHtml(truncateText(params.get('course') || (isThpt ? 'Môn thi THPTQG' : 'Ngân hàng đề HNUE'), 56));
   const code = escapeHtml(truncateText(params.get('code') || '', 16));
+  const gradeBadge = escapeHtml(formatGradeLevelBadge(params.get('grade')));
   const qCount = Number(params.get('q')) || 0;
   const timeLimit = Number(params.get('t')) || 0;
   const author = escapeHtml(truncateText(params.get('author') || '', 40));
 
   const chips = [];
+  if (gradeBadge) chips.push(gradeBadge);
   if (qCount > 0) chips.push(`${qCount} câu hỏi`);
   if (timeLimit > 0) chips.push(`${timeLimit} phút`);
   if (author) chips.push(`Tác giả: ${author}`);
 
+  const bg = isThpt
+    ? 'linear-gradient(135deg,#022c22 0%,#064e3b 52%,#0f766e 100%)'
+    : 'linear-gradient(135deg,#0f172a 0%,#1e1b4b 55%,#312e81 100%)';
+
   return `
-    <div style="display:flex;flex-direction:column;justify-content:space-between;width:1200px;height:630px;padding:56px 64px;background-color:#0f172a;background-image:linear-gradient(135deg,#0f172a 0%,#1e1b4b 55%,#312e81 100%);color:#ffffff;font-family:'Be Vietnam Pro',sans-serif;">
+    <div style="display:flex;flex-direction:column;justify-content:space-between;width:1200px;height:630px;padding:56px 64px;background-color:#0f172a;background-image:${bg};color:#ffffff;font-family:'Be Vietnam Pro',sans-serif;">
       <div style="display:flex;align-items:center;justify-content:space-between;width:100%;">
         <div style="display:flex;align-items:center;gap:14px;">
-          ${renderBrandLogoHtml(logoDataUrl)}
+          ${renderBrandLogoHtml(logoDataUrl, isThpt)}
           <div style="display:flex;flex-direction:column;">
-            <span style="font-size:24px;font-weight:700;letter-spacing:-0.02em;color:#ffffff;">HNUE Quiz</span>
-            <span style="font-size:14px;font-weight:500;color:#94a3b8;">Ôn thi trắc nghiệm ĐHSP Hà Nội</span>
+            <span style="font-size:24px;font-weight:700;letter-spacing:-0.02em;color:#ffffff;">${brandName}</span>
+            <span style="font-size:14px;font-weight:500;color:${isThpt ? '#a7f3d0' : '#94a3b8'};">${brandSub}</span>
           </div>
         </div>
         <div style="display:flex;align-items:center;gap:10px;">
-          <span style="display:flex;align-items:center;padding:8px 18px;border-radius:999px;background-color:rgba(99,102,241,0.22);border:1px solid rgba(165,180,252,0.4);color:#c7d2fe;font-size:18px;font-weight:700;">${course}</span>
+          <span style="display:flex;align-items:center;padding:8px 18px;border-radius:999px;background-color:${isThpt ? 'rgba(16,185,129,0.22)' : 'rgba(99,102,241,0.22)'};border:1px solid ${isThpt ? 'rgba(110,231,183,0.45)' : 'rgba(165,180,252,0.4)'};color:${isThpt ? '#a7f3d0' : '#c7d2fe'};font-size:18px;font-weight:700;">${course}</span>
           ${code ? `<span style="display:flex;align-items:center;padding:8px 16px;border-radius:999px;background-color:rgba(16,185,129,0.2);border:1px solid rgba(52,211,153,0.45);color:#6ee7b7;font-size:18px;font-weight:700;">#${code}</span>` : ''}
         </div>
       </div>
@@ -136,19 +208,24 @@ function buildQuizHtml(params, logoDataUrl) {
             )
             .join('')}
         </div>
-        <span style="display:flex;align-items:center;padding:12px 24px;border-radius:14px;background-color:#4f46e5;color:#ffffff;font-size:20px;font-weight:700;">Làm bài ngay →</span>
+        <span style="display:flex;align-items:center;padding:12px 24px;border-radius:14px;background-color:${isThpt ? '#10b981' : '#4f46e5'};color:${isThpt ? '#052e16' : '#ffffff'};font-size:20px;font-weight:700;">Làm bài ngay →</span>
       </div>
     </div>
   `;
 }
 
-function buildNoteHtml(params, logoDataUrl) {
-  const title = escapeHtml(truncateText(params.get('title') || 'Tóm tắt Lý thuyết HNUE', 92));
+function buildNoteHtml(params, logoDataUrl, brand) {
+  const isThpt = brand === 'thpt';
+  const brandName = isThpt ? 'THPT Quiz' : 'HNUE Quiz';
+  const title = escapeHtml(truncateText(params.get('title') || `Tóm tắt Lý thuyết ${brandName}`, 92));
   const course = escapeHtml(truncateText(params.get('course') || 'Lý thuyết trọng tâm', 56));
+  const gradeBadge = escapeHtml(formatGradeLevelBadge(params.get('grade')));
   const summary = escapeHtml(
     truncateText(
       params.get('summary') ||
-        'Hệ thống kiến thức, công thức và sơ đồ ôn tập nhanh dành cho sinh viên ĐHSP Hà Nội.',
+        (isThpt
+          ? 'Hệ thống kiến thức, công thức và sơ đồ ôn tập nhanh GDPT 2018 (Lớp 10–12 & THPTQG).'
+          : 'Hệ thống kiến thức, công thức và sơ đồ ôn tập nhanh dành cho sinh viên ĐHSP Hà Nội.'),
       150,
     ),
   );
@@ -158,13 +235,16 @@ function buildNoteHtml(params, logoDataUrl) {
     <div style="display:flex;flex-direction:column;justify-content:space-between;width:1200px;height:630px;padding:56px 64px;background-color:#0f172a;background-image:linear-gradient(135deg,#0f172a 0%,#064e3b 55%,#0f766e 100%);color:#ffffff;font-family:'Be Vietnam Pro',sans-serif;">
       <div style="display:flex;align-items:center;justify-content:space-between;width:100%;">
         <div style="display:flex;align-items:center;gap:14px;">
-          ${renderBrandLogoHtml(logoDataUrl)}
+          ${renderBrandLogoHtml(logoDataUrl, isThpt)}
           <div style="display:flex;flex-direction:column;">
-            <span style="font-size:24px;font-weight:700;color:#ffffff;">HNUE Quiz</span>
-            <span style="font-size:14px;font-weight:500;color:#a7f3d0;">Tóm tắt Lý thuyết</span>
+            <span style="font-size:24px;font-weight:700;color:#ffffff;">${brandName}</span>
+            <span style="font-size:14px;font-weight:500;color:#a7f3d0;">${isThpt ? 'THPT Quiz • Ôn thi GDPT 2018' : 'Tóm tắt Lý thuyết'}</span>
           </div>
         </div>
-        <span style="display:flex;align-items:center;padding:8px 20px;border-radius:999px;background-color:rgba(16,185,129,0.24);border:1px solid rgba(110,231,183,0.45);color:#a7f3d0;font-size:18px;font-weight:700;">${course}</span>
+        <div style="display:flex;align-items:center;gap:10px;">
+          ${gradeBadge ? `<span style="display:flex;align-items:center;padding:8px 16px;border-radius:999px;background-color:rgba(245,158,11,0.22);border:1px solid rgba(251,191,36,0.45);color:#fde68a;font-size:18px;font-weight:700;">${gradeBadge}</span>` : ''}
+          <span style="display:flex;align-items:center;padding:8px 20px;border-radius:999px;background-color:rgba(16,185,129,0.24);border:1px solid rgba(110,231,183,0.45);color:#a7f3d0;font-size:18px;font-weight:700;">${course}</span>
+        </div>
       </div>
 
       <div style="display:flex;flex-direction:column;gap:18px;">
@@ -184,19 +264,21 @@ function buildNoteHtml(params, logoDataUrl) {
   `;
 }
 
-function buildProfileHtml(params, avatarDataUrl, logoDataUrl) {
-  const name = escapeHtml(truncateText(params.get('name') || 'Thành viên HNUE Quiz', 56));
+function buildProfileHtml(params, avatarDataUrl, logoDataUrl, brand) {
+  const isThpt = brand === 'thpt';
+  const brandName = isThpt ? 'THPT Quiz' : 'HNUE Quiz';
+  const name = escapeHtml(truncateText(params.get('name') || `Thành viên ${brandName}`, 56));
   const sub = escapeHtml(
-    truncateText(params.get('sub') || 'Cộng đồng ôn thi ĐHSP Hà Nội', 90),
+    truncateText(params.get('sub') || (isThpt ? 'Cộng đồng ôn thi THPT Quốc gia' : 'Cộng đồng ôn thi ĐHSP Hà Nội'), 90),
   );
-  const initial = escapeHtml((params.get('name') || 'H').trim().charAt(0).toUpperCase() || 'H');
+  const initial = escapeHtml((params.get('name') || (isThpt ? 'T' : 'H')).trim().charAt(0).toUpperCase() || 'H');
 
   return `
     <div style="display:flex;flex-direction:column;justify-content:space-between;width:1200px;height:630px;padding:56px 64px;background-color:#0f172a;background-image:linear-gradient(135deg,#0f172a 0%,#1e1b4b 50%,#4c1d95 100%);color:#ffffff;font-family:'Be Vietnam Pro',sans-serif;">
       <div style="display:flex;align-items:center;justify-content:space-between;width:100%;">
         <div style="display:flex;align-items:center;gap:14px;">
-          ${renderBrandLogoHtml(logoDataUrl)}
-          <span style="font-size:24px;font-weight:700;color:#ffffff;">HNUE Quiz • Hồ sơ thành viên</span>
+          ${renderBrandLogoHtml(logoDataUrl, isThpt)}
+          <span style="font-size:24px;font-weight:700;color:#ffffff;">${brandName} • Hồ sơ thành viên</span>
         </div>
         <span style="display:flex;align-items:center;padding:8px 18px;border-radius:999px;background-color:rgba(245,158,11,0.2);border:1px solid rgba(251,191,36,0.45);color:#fde68a;font-size:18px;font-weight:700;">Thành viên cộng đồng</span>
       </div>
@@ -218,7 +300,7 @@ function buildProfileHtml(params, avatarDataUrl, logoDataUrl) {
       </div>
 
       <div style="display:flex;align-items:center;justify-content:space-between;width:100%;padding-top:24px;border-top:1px solid rgba(255,255,255,0.2);">
-        <span style="font-size:20px;font-weight:500;color:#cbd5e1;">hnue-quiz.iamjulies.id.vn</span>
+        <span style="font-size:20px;font-weight:500;color:#cbd5e1;">${isThpt ? 'thpt-quiz.iamjulies.id.vn' : 'hnue-quiz.iamjulies.id.vn'}</span>
         <span style="display:flex;align-items:center;padding:12px 24px;border-radius:14px;background-color:#6366f1;color:#ffffff;font-size:20px;font-weight:700;">Xem hồ sơ →</span>
       </div>
     </div>
@@ -230,6 +312,10 @@ export async function onRequest(context) {
     const url = new URL(context.request.url);
     const params = url.searchParams;
     const type = params.get('type') || 'quiz';
+    const brand = resolveBrand(params, url);
+    if (!params.get('brand') && brand === 'thpt') {
+      params.set('brand', 'thpt');
+    }
     const isHead = context.request.method === 'HEAD';
 
     const { canonicalQuery, hashHex } = await computeOgCanonicalAndHash(params);
@@ -271,11 +357,13 @@ export async function onRequest(context) {
     ]);
 
     const html =
-      type === 'note'
-        ? buildNoteHtml(params, logoDataUrl)
-        : type === 'profile'
-          ? buildProfileHtml(params, avatarDataUrl, logoDataUrl)
-          : buildQuizHtml(params, logoDataUrl);
+      type === 'home'
+        ? buildHomeHtml(params, logoDataUrl, brand)
+        : type === 'note'
+          ? buildNoteHtml(params, logoDataUrl, brand)
+          : type === 'profile'
+            ? buildProfileHtml(params, avatarDataUrl, logoDataUrl, brand)
+            : buildQuizHtml(params, logoDataUrl, brand);
 
     const rendered = new ImageResponse(html, {
       width: 1200,
@@ -315,6 +403,9 @@ export async function onRequest(context) {
       },
     });
   } catch {
-    return Response.redirect(`${SITE_ORIGIN}/og-cover.jpg`, 302);
+    const fallbackOrigin = isThptHost(new URL(context.request.url).hostname)
+      ? THPT_ORIGIN
+      : SITE_ORIGIN;
+    return Response.redirect(`${fallbackOrigin}/og-cover.jpg`, 302);
   }
 }

@@ -799,12 +799,21 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
       courseSchool !== 'Dùng chung / Trường khác',
   );
 
+  const gradeLevelRule =
+    params.gradeLevel === '10'
+      ? '- PHẠM VI KHỐI LỚP: CHỈ ra kiến thức trong Chương trình GDPT 2018 Lớp 10 (tuyệt đối không vượt cấp sang kiến thức Lớp 11–12).'
+      : params.gradeLevel === '11'
+        ? '- PHẠM VI KHỐI LỚP: Trọng tâm Chương trình GDPT 2018 Lớp 11 (có thể lồng ghép nền Lớp 10 liên quan, chưa dùng kiến thức Lớp 12).'
+        : params.gradeLevel === '12'
+          ? '- PHẠM VI KHỐI LỚP: Trọng tâm Chương trình GDPT 2018 Lớp 12 chuẩn bị thi học kỳ & Tốt nghiệp THPT.'
+          : '- Bám sát chuẩn kiến thức – kĩ năng Chương trình GDPT 2018 bậc THPT (tổng ôn trọng tâm thi Tốt nghiệp THPT: chủ yếu Lớp 12 kết hợp câu vận dụng Lớp 10–11 theo ma trận Bộ GD&ĐT).';
+
   const thptGdpt2018Rules: string[] = isThptCourse
     ? [
         'CHUẨN GDPT 2018 (THI TỐT NGHIỆP THPT 2025–2026 — BỘ GD&ĐT):',
         '- TĂNG CƯỜNG NGỮ CẢNH THỰC TẾ: ưu tiên câu hỏi gắn với số liệu thực nghiệm, bảng biểu, đồ thị, đoạn thông tin khoa học/báo chí hoặc tình huống đời sống, sản xuất, kinh tế – xã hội (hạn chế tối đa hỏi thuộc lòng định nghĩa rời rạc).',
         '- PHÂN HÓA VẬN DỤNG / VẬN DỤNG CAO CHUẨN ĐỀ MINH HỌA: Phần II Đúng/Sai 4 ý (a–d) tăng dần từ Nhận biết → Thông hiểu → Vận dụng → Vận dụng cao cùng khai thác một bối cảnh/dữ kiện thống nhất; Phần III Trả lời ngắn ưu tiên bài toán định lượng có bối cảnh thực tế cho đáp số nguyên hoặc thập phân gọn ≤ 4 ký tự.',
-        '- Bám sát chuẩn kiến thức – kĩ năng Chương trình GDPT 2018 bậc THPT (trọng tâm lớp 11–12).',
+        gradeLevelRule,
         ...(params.courseCode?.trim().toUpperCase() === 'THPT-SINH' || /sinh\s*h[oọ]c/i.test(courseLabel)
           ? [
               '- TRỌNG TÂM SINH HỌC THPT: tập trung Di truyền học phân tử & biến dị, Quy luật di truyền, Di truyền quần thể & người, Tiến hóa, Sinh thái học theo CT GDPT 2018 (chỉ dùng kí hiệu/phương trình sinh hóa khi thật sự cần).',

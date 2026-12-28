@@ -37,6 +37,10 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
     entries: [
       {
         tag: 'Tính năng mới',
+        text: 'Ra mắt thanh chuyển đổi 3 chế độ (Đại học HNUE Quiz ⇄ THPT Quiz + Tiếng Anh sắp ra mắt) với tên miền riêng thpt-quiz.iamjulies.id.vn, giữ nguyên đăng nhập xuyên không gian, tách biệt hoàn toàn kho môn học, đề thi, lý thuyết, BXH, Đấu Trường Live và hỗ trợ phân loại Lớp 10 / 11 / 12 / Ôn thi THPTQG.',
+      },
+      {
+        tag: 'Tính năng mới',
         text: 'Cá nhân hóa Hệ học (Đại học HNUE / Ôn thi THPTQG 2025+) ngay khi đăng ký, trong Cài đặt và nút chuyển nhanh 1 chạm trên Trang chủ; bổ sung Đồng hồ Đếm ngược ngày thi THPTQG kèm các lối tắt vào kho đề, tính điểm Tốt nghiệp và Đấu Trường Live.',
       },
       {

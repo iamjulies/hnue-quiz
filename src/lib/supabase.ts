@@ -42,11 +42,155 @@ export async function fetchFromR2Cdn<T>(
   }
 }
 
+/**
+ * Cross-subdomain Supabase auth storage adapter for `.iamjulies.id.vn`
+ * Chunks large JWT payloads into <= 3000-char cookies so auth stays intact
+ * seamlessly across `hnue-quiz.iamjulies.id.vn` <-> `thpt-quiz.iamjulies.id.vn`.
+ */
+const COOKIE_CHUNK_MAX_LEN = 3000;
+const COOKIE_MAX_CHUNKS = 20;
+
+function isSharedIamJuliesHost(): boolean {
+  if (typeof window === 'undefined') return false;
+  const host = window.location.hostname.toLowerCase();
+  return host === 'iamjulies.id.vn' || host.endsWith('.iamjulies.id.vn');
+}
+
+function getCookieMap(): Map<string, string> {
+  const map = new Map<string, string>();
+  if (typeof document === 'undefined' || !document.cookie) return map;
+  const pairs = document.cookie.split(';');
+  for (const pair of pairs) {
+    const idx = pair.indexOf('=');
+    if (idx <= 0) continue;
+    const k = pair.slice(0, idx).trim();
+    const v = pair.slice(idx + 1).trim();
+    map.set(k, v);
+  }
+  return map;
+}
+
+function readSharedCookie(key: string): string | null {
+  try {
+    const cookies = getCookieMap();
+    const single = cookies.get(key);
+    if (single !== undefined) {
+      return decodeURIComponent(single);
+    }
+    const chunks: string[] = [];
+    for (let i = 0; i < COOKIE_MAX_CHUNKS; i++) {
+      const part = cookies.get(`${key}.${i}`);
+      if (part === undefined) break;
+      chunks.push(part);
+    }
+    if (chunks.length === 0) return null;
+    return decodeURIComponent(chunks.join(''));
+  } catch {
+    return null;
+  }
+}
+
+function expireSharedCookie(name: string): void {
+  if (typeof document === 'undefined') return;
+  const secureAttr = window.location.protocol === 'https:' ? '; Secure' : '';
+  document.cookie = `${name}=; domain=.iamjulies.id.vn; path=/; max-age=0; SameSite=Lax${secureAttr}`;
+}
+
+function writeSharedCookie(key: string, value: string): void {
+  if (typeof document === 'undefined') return;
+  const secureAttr = window.location.protocol === 'https:' ? '; Secure' : '';
+  const encoded = encodeURIComponent(value);
+  const attrs = `domain=.iamjulies.id.vn; path=/; max-age=31536000; SameSite=Lax${secureAttr}`;
+
+  if (encoded.length <= COOKIE_CHUNK_MAX_LEN) {
+    document.cookie = `${key}=${encoded}; ${attrs}`;
+    for (let i = 0; i < COOKIE_MAX_CHUNKS; i++) {
+      expireSharedCookie(`${key}.${i}`);
+    }
+    return;
+  }
+
+  expireSharedCookie(key);
+  let chunkIndex = 0;
+  for (let offset = 0; offset < encoded.length && chunkIndex < COOKIE_MAX_CHUNKS; offset += COOKIE_CHUNK_MAX_LEN) {
+    const slice = encoded.slice(offset, offset + COOKIE_CHUNK_MAX_LEN);
+    document.cookie = `${key}.${chunkIndex}=${slice}; ${attrs}`;
+    chunkIndex += 1;
+  }
+  for (let i = chunkIndex; i < COOKIE_MAX_CHUNKS; i++) {
+    expireSharedCookie(`${key}.${i}`);
+  }
+}
+
+function clearSharedCookie(key: string): void {
+  expireSharedCookie(key);
+  for (let i = 0; i < COOKIE_MAX_CHUNKS; i++) {
+    expireSharedCookie(`${key}.${i}`);
+  }
+}
+
+const crossSubdomainAuthStorage = {
+  getItem(key: string): string | null {
+    if (typeof window === 'undefined') return null;
+    if (isSharedIamJuliesHost()) {
+      const fromCookie = readSharedCookie(key);
+      if (fromCookie !== null) {
+        try {
+          if (localStorage.getItem(key) !== fromCookie) {
+            localStorage.setItem(key, fromCookie);
+          }
+        } catch {
+          // ignore
+        }
+        return fromCookie;
+      }
+      try {
+        const fromLocal = localStorage.getItem(key);
+        if (fromLocal !== null) {
+          // Migrate existing localStorage session seamlessly to shared domain cookie
+          writeSharedCookie(key, fromLocal);
+        }
+        return fromLocal;
+      } catch {
+        return null;
+      }
+    }
+    try {
+      return localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  },
+  setItem(key: string, value: string): void {
+    if (typeof window === 'undefined') return;
+    try {
+      localStorage.setItem(key, value);
+    } catch {
+      // ignore storage quota errors
+    }
+    if (isSharedIamJuliesHost()) {
+      writeSharedCookie(key, value);
+    }
+  },
+  removeItem(key: string): void {
+    if (typeof window === 'undefined') return;
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      // ignore
+    }
+    if (isSharedIamJuliesHost()) {
+      clearSharedCookie(key);
+    }
+  },
+};
+
 export const supabase = createClient(supabaseUrl, supabaseKey, {
   auth: {
     persistSession: true,
     autoRefreshToken: true,
     detectSessionInUrl: true,
+    storage: crossSubdomainAuthStorage,
   },
 });
 

@@ -2,6 +2,7 @@ export type Visibility = 'public' | 'unlisted' | 'private';
 export type Difficulty = 'easy' | 'medium' | 'hard';
 export type QuizLanguage = 'vi' | 'en';
 export type QuizPurpose = 'learn_new' | 'exam';
+export type GradeLevel = '10' | '11' | '12' | 'thptqg';
 export type QuizMode = 'exam' | 'study' | 'mistakes';
 export type SourceType = 'ai' | 'prompt' | 'manual' | 'official';
 export type QuestionType = 'mcq' | 'true_false' | 'short_answer' | 'multi_select' | 'dropdown_match';
@@ -85,6 +86,7 @@ export interface StudyNote {
   author_id: string | null;
   is_official: boolean;
   language?: QuizLanguage;
+  grade_level?: GradeLevel | null;
   created_at: string;
   updated_at: string;
   course?: Course;
@@ -106,6 +108,7 @@ export interface Quiz {
   difficulty?: Difficulty;
   language?: QuizLanguage;
   purpose?: QuizPurpose;
+  grade_level?: GradeLevel | null;
   is_official: boolean;
   is_archived?: boolean;
   is_author_featured?: boolean;

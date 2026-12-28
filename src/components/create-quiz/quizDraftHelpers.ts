@@ -22,6 +22,7 @@ import { normalizeQuizDifficulty } from '../QuizDifficultyBadge';
 import type {
   Difficulty,
   DraftQuestion,
+  GradeLevel,
   QuizFormat,
   Visibility,
 } from '../../types/database';
@@ -57,6 +58,7 @@ export interface CreatePrefs {
   customDifficultyRatios: DifficultyRatios;
   quizDifficulty: Difficulty;
   quizPurpose: QuizPurpose;
+  gradeLevel: GradeLevel;
   promptMode: 'generate' | 'convert';
   visibility: Visibility;
   shuffleQuestions: boolean;
@@ -118,6 +120,7 @@ export const DEFAULT_CREATE_PREFS: CreatePrefs = {
   customDifficultyRatios: { easy: 30, medium: 50, hard: 20 },
   quizDifficulty: 'medium',
   quizPurpose: 'exam',
+  gradeLevel: 'thptqg',
   promptMode: 'generate',
   visibility: 'public',
   shuffleQuestions: true,
@@ -252,6 +255,11 @@ export function loadCreatePrefs(): CreatePrefs {
 
   const validPurpose: QuizPurpose =
     raw.quizPurpose === 'learn_new' ? 'learn_new' : DEFAULT_CREATE_PREFS.quizPurpose;
+  const rawGrade = (raw as Partial<CreatePrefs>).gradeLevel;
+  const validGradeLevel: GradeLevel =
+    rawGrade === '10' || rawGrade === '11' || rawGrade === '12' || rawGrade === 'thptqg'
+      ? rawGrade
+      : DEFAULT_CREATE_PREFS.gradeLevel;
   const validPromptMode: 'generate' | 'convert' =
     raw.promptMode === 'convert' ? 'convert' : DEFAULT_CREATE_PREFS.promptMode;
 
@@ -291,6 +299,7 @@ export function loadCreatePrefs(): CreatePrefs {
       ? normalizeQuizDifficulty(raw.quizDifficulty)
       : DEFAULT_CREATE_PREFS.quizDifficulty,
     quizPurpose: validPurpose,
+    gradeLevel: validGradeLevel,
     promptMode: validPromptMode,
     visibility: validVisibility,
     shuffleQuestions:

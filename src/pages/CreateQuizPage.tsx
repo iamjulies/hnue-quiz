@@ -91,7 +91,12 @@ import {
   isThptCourseContext,
   validateNewCourse,
 } from '../lib/courses';
-import { useStudyTrack } from '../lib/studyTrack';
+import {
+  GRADE_LEVEL_OPTIONS,
+  matchesStudyTrackCourse,
+  normalizeGradeLevel,
+  useStudyTrack,
+} from '../lib/studyTrack';
 import {
   getNormalizedCorrectIndices,
   getNormalizedMatchItems,
@@ -108,6 +113,7 @@ import type {
   Course,
   Difficulty,
   DraftQuestion,
+  GradeLevel,
   Question,
   QuestionReport,
   QuestionType,
@@ -250,7 +256,7 @@ export const CreateQuizPage: React.FC = () => {
       : 'quiz';
   const [notePanelBusy, setNotePanelBusy] = useState(false);
   const { user, profile } = useAuth();
-  const { isThpt: isThptStudyTrack } = useStudyTrack();
+  const { studyTrack, isThpt: isThptStudyTrack } = useStudyTrack();
   const { setEditorDirty } = useQuizSession();
   const isAdmin = isAdminEmail(user?.email);
   const navigate = useNavigate();
@@ -344,6 +350,7 @@ export const CreateQuizPage: React.FC = () => {
   const [quizDifficulty, setQuizDifficulty] = useState<Difficulty>(initialPrefs.quizDifficulty);
   const [isQuizDifficultyManualOverride, setIsQuizDifficultyManualOverride] = useState(false);
   const [quizPurpose, setQuizPurpose] = useState<QuizPurpose>(initialPrefs.quizPurpose);
+  const [gradeLevel, setGradeLevel] = useState<GradeLevel>(initialPrefs.gradeLevel);
   const [quizLanguage, setQuizLanguage] = useState<QuizLanguage>('vi');
   const [isArchived, setIsArchived] = useState(false);
   const [sourceText, setSourceText] = useState(initialDraft.sourceText);
@@ -469,6 +476,7 @@ export const CreateQuizPage: React.FC = () => {
       setCustomDifficultyRatios({ ...prefs.customDifficultyRatios });
       setQuizDifficulty(prefs.quizDifficulty);
       setQuizPurpose(prefs.quizPurpose);
+      setGradeLevel(prefs.gradeLevel);
       setPromptMode(prefs.promptMode);
       setTitle(draft.title);
       setDescription(draft.description);
@@ -505,6 +513,7 @@ export const CreateQuizPage: React.FC = () => {
       customDifficultyRatios,
       quizDifficulty,
       quizPurpose,
+      gradeLevel,
       promptMode,
       visibility,
       shuffleQuestions,
@@ -528,6 +537,7 @@ export const CreateQuizPage: React.FC = () => {
     customDifficultyRatios,
     quizDifficulty,
     quizPurpose,
+    gradeLevel,
     promptMode,
     visibility,
     shuffleQuestions,
@@ -1140,13 +1150,29 @@ export const CreateQuizPage: React.FC = () => {
     );
   }, [isEditing, isThptStudyTrack, courseId, allCourses]);
 
+  const trackCreateCourses = useMemo(
+    () =>
+      isEditing
+        ? allCourses
+        : allCourses.filter((c) => matchesStudyTrackCourse(c, studyTrack)),
+    [allCourses, isEditing, studyTrack],
+  );
+
+  useEffect(() => {
+    if (isEditing || !courseId || allCourses.length === 0) return;
+    const found = allCourses.find((c) => c.id === courseId);
+    if (found && !matchesStudyTrackCourse(found, studyTrack)) {
+      setCourseId('');
+    }
+  }, [isEditing, courseId, allCourses, studyTrack]);
+
   const recentCourses = useMemo(() => {
-    if (isEditing || allCourses.length === 0) return [];
-    const byId = new Map(allCourses.map((c) => [c.id, c]));
+    if (isEditing || trackCreateCourses.length === 0) return [];
+    const byId = new Map(trackCreateCourses.map((c) => [c.id, c]));
     return recentCourseIds
       .map((id) => byId.get(id))
       .filter((c): c is Course => Boolean(c));
-  }, [isEditing, allCourses, recentCourseIds]);
+  }, [isEditing, trackCreateCourses, recentCourseIds]);
 
   const customCoursesCount = useMemo(
     () => allCourses.filter((c) => !c.is_official && c.created_by === user?.id).length,
@@ -1369,6 +1395,7 @@ export const CreateQuizPage: React.FC = () => {
           questions: cloneDraftQuestions(loadedQuestions),
         };
         setOriginalAuthorId(q.author_id ?? null);
+        setGradeLevel(normalizeGradeLevel(q.grade_level) ?? 'thptqg');
         editServerBaselineRef.current = serverBaselineSnap;
         setEditBaselineSnapshot(
           buildEditQuizSnapshot({
@@ -1721,6 +1748,7 @@ export const CreateQuizPage: React.FC = () => {
         customDifficultyRatios: difficulty === 'custom' ? customDifficultyRatios : undefined,
         purpose: quizPurpose,
         language: quizLanguage,
+        gradeLevel: isThptCourse ? gradeLevel : null,
       }, {
         onBatchProgress: setAiBatchProgress,
       });
@@ -1850,6 +1878,7 @@ export const CreateQuizPage: React.FC = () => {
     customDifficultyRatios: difficulty === 'custom' ? customDifficultyRatios : undefined,
     purpose: quizPurpose,
     language: quizLanguage,
+    gradeLevel: isThptCourse ? gradeLevel : null,
   };
 
   const promptText = buildCopyPastePrompt(promptParams);
@@ -2719,6 +2748,7 @@ export const CreateQuizPage: React.FC = () => {
             difficulty: quizDifficulty,
             language: quizLanguage,
             purpose: quizPurpose,
+            grade_level: isThptCourse ? gradeLevel : null,
             is_archived: isArchived,
             ...(isEditing ? {} : { share_code: makeShareCode() }),
             time_limit_minutes: timeLimit,
@@ -2745,6 +2775,7 @@ export const CreateQuizPage: React.FC = () => {
                 difficulty: quizDifficulty,
                 language: quizLanguage,
                 purpose: quizPurpose,
+                grade_level: isThptCourse ? gradeLevel : null,
                 is_archived: isArchived,
                 time_limit_minutes: timeLimit,
                 shuffle_questions: shuffleQuestions,
@@ -2772,6 +2803,7 @@ export const CreateQuizPage: React.FC = () => {
                 difficulty: quizDifficulty,
                 language: quizLanguage,
                 purpose: quizPurpose,
+                grade_level: isThptCourse ? gradeLevel : null,
                 is_archived: isArchived,
                 share_code: makeShareCode(),
                 time_limit_minutes: timeLimit,
@@ -2986,8 +3018,8 @@ export const CreateQuizPage: React.FC = () => {
 
         <StudyNoteEditorPanel
           noteId={urlNoteId}
-          courses={courses}
-          allCourses={allCourses}
+          courses={trackCreateCourses}
+          allCourses={trackCreateCourses}
           recentCourses={recentCourses}
           customCoursesCount={customCoursesCount}
           onRecordRecentCourse={recordRecentCourse}
@@ -3345,7 +3377,7 @@ export const CreateQuizPage: React.FC = () => {
                   );
                   if (found) handleSelectCourse(found.id);
                 }}
-                options={groupCoursesByCategory(courses)
+                options={groupCoursesByCategory(trackCreateCourses)
                   .flatMap((g) => g.items)
                   .map((c) => ({
                     name: c.code ? `${c.code} — ${c.name}` : c.name,
@@ -3564,6 +3596,38 @@ export const CreateQuizPage: React.FC = () => {
               })}
             </div>
           </div>
+
+          {isThptCourse && (
+            <div className="flex flex-col gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Khối lớp (GDPT 2018)
+                </span>
+                <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                  Gắn nhãn &amp; đồng bộ phạm vi AI
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                {GRADE_LEVEL_OPTIONS.map((opt) => {
+                  const active = gradeLevel === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setGradeLevel(opt.value)}
+                      className={`rounded-xl border px-2.5 py-1.5 text-xs font-bold transition ${
+                        active
+                          ? 'border-emerald-500 bg-emerald-600 text-white shadow-xs'
+                          : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           <div className="flex flex-col gap-2 border-t border-slate-100 pt-3 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800">
             <div className="space-y-0.5">

@@ -67,11 +67,11 @@ import {
   fetchCourseMaterialCounts,
   filterVisibleCourses,
   getCourseMaterialCount,
-  isThptCourseContext,
   sortCoursesByMaterials,
   type CourseMaterialCountsMap,
 } from '../lib/courses';
-import { useStudyTrack, type StudyTrack } from '../lib/studyTrack';
+import { usePageMeta } from '../lib/pageMeta';
+import { matchesStudyTrackCourse, useStudyTrack } from '../lib/studyTrack';
 import { GUEST_SYNCED_EVENT } from '../lib/guestStorage';
 import {
   fetchDailyContent,
@@ -97,6 +97,7 @@ import { ExamTrapFlashcardsSection } from '../components/home/ExamTrapFlashcards
 import { CommunityReviewsStrip } from '../components/home/CommunityReviewsStrip';
 import { ThptCountdownBanner } from '../components/home/ThptCountdownBanner';
 import { QuizCard, QuizCardSkeleton, type QuizCardItem } from '../components/QuizCard';
+import { StudyTrackSwitch } from '../components/StudyTrackSwitch';
 import { UserAvatar } from '../components/UserAvatar';
 import { InstallPwaButton } from '../components/InstallPwaButton';
 import { AppReviewsModal } from '../components/AppReviewsModal';
@@ -123,7 +124,8 @@ const HOME_QUIZZES_CACHE_KEY = 'quizzes:home:v3';
 
 export const HomePage: React.FC = () => {
   const { user, profile } = useAuth();
-  const { studyTrack, setStudyTrack, isThpt } = useStudyTrack(profile?.school);
+  const { studyTrack, isThpt, brand } = useStudyTrack(profile?.school);
+  usePageMeta(brand.defaultTitle, brand.defaultDescription);
   const { pinnedIds, isPinned, togglePin } = usePinnedCourses(user?.id);
   const [appReviewsOpen, setAppReviewsOpen] = useState(false);
   const { theme } = useTheme();
@@ -187,12 +189,10 @@ export const HomePage: React.FC = () => {
   const [showAllCourses, setShowAllCourses] = useState(false);
   const [showEmptyCourses, setShowEmptyCourses] = useState(false);
 
-  const handleSwitchStudyTrack = (nextTrack: StudyTrack) => {
-    if (nextTrack === studyTrack) return;
-    setStudyTrack(nextTrack);
+  useEffect(() => {
     setSelectedCategory('Tất cả');
     setShowAllCourses(false);
-  };
+  }, [studyTrack]);
   const [search, setSearch] = useState('');
   const [aiSearchMode, setAiSearchMode] = useState(false);
   const semanticSearch = useSemanticSearch(search, aiSearchMode, 'all', 12);
@@ -412,7 +412,9 @@ export const HomePage: React.FC = () => {
   const [homeQuizSort, setHomeQuizSort] = useState<'popular' | 'newest'>('popular');
 
   const displayedHomeQuizzes = useMemo(() => {
-    const activeQuizzes = quizzes.filter((q) => !q.is_archived);
+    const activeQuizzes = quizzes.filter(
+      (q) => !q.is_archived && matchesStudyTrackCourse(q.course, studyTrack),
+    );
     const sorted = [...activeQuizzes].sort((a, b) => {
       if (homeQuizSort === 'popular') {
         const diff = (b.attempt_count ?? 0) - (a.attempt_count ?? 0);
@@ -420,28 +422,13 @@ export const HomePage: React.FC = () => {
       }
       return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
     });
-    if (!normalizedSearch) {
-      if (isThpt) {
-        const thptOnly = sorted.filter((q) =>
-          isThptCourseContext({
-            courseCode: q.course?.code,
-            courseSchool: q.course?.school,
-          }),
-        );
-        if (thptOnly.length >= 4) return thptOnly.slice(0, 6);
-        if (thptOnly.length > 0) {
-          const seen = new Set(thptOnly.map((q) => q.id));
-          return [...thptOnly, ...sorted.filter((q) => !seen.has(q.id))].slice(0, 6);
-        }
-      }
-      return sorted.slice(0, 6);
-    }
+    if (!normalizedSearch) return sorted.slice(0, 6);
     return sorted.filter((q) =>
       normalizeVietnamese(
         `${q.title} ${q.description} ${q.share_code} ${q.course?.name || ''} ${q.course?.code || ''} ${q.author?.full_name || ''}`,
       ).includes(normalizedSearch),
     );
-  }, [quizzes, normalizedSearch, homeQuizSort, isThpt]);
+  }, [quizzes, normalizedSearch, homeQuizSort, studyTrack]);
 
   useEffect(() => {
     let active = true;
@@ -1055,6 +1042,18 @@ export const HomePage: React.FC = () => {
                   <span className="text-emerald-200">Chọn học phần hoặc đề mới nhất</span>
                 </h1>
               </div>
+            ) : isThpt ? (
+              <div className="space-y-2">
+                {dailyQuote && (
+                  <p className="text-xs font-medium text-emerald-100/95 sm:text-[13px]">
+                    {dailyQuote}
+                  </p>
+                )}
+                <h1 className="font-editorial text-2xl leading-tight font-bold tracking-tight sm:text-4xl lg:text-5xl">
+                  Ôn Thi Tốt Nghiệp THPT 2025+{' '}
+                  <span className="text-emerald-200">11 Môn GDPT 2018 &amp; Chuẩn BGD</span>
+                </h1>
+              </div>
             ) : (
               <div className="space-y-2">
                 {dailyQuote && (
@@ -1090,8 +1089,9 @@ export const HomePage: React.FC = () => {
                                 : 'text-blue-100'
               }`}
             >
-              Tải lên slide, giáo trình PDF/Word để AI tạo đề có công thức Toán – Hóa chuẩn LaTeX, lưu
-              ngân hàng đề online cho cả lớp cùng thi thử, quét phiếu OMR và tự động gom câu hay sai.
+              {isThpt
+                ? 'Luyện đề 3 phần chuẩn Bộ GD&ĐT (Trắc nghiệm, Đúng/Sai, Trả lời ngắn), lọc theo Lớp 10–12 & tổng ôn THPTQG, tính điểm Tốt nghiệp 50/50 & Tổ hợp Đại học và Đấu Trường trực tiếp.'
+                : 'Tải lên slide, giáo trình PDF/Word để AI tạo đề có công thức Toán – Hóa chuẩn LaTeX, lưu ngân hàng đề online cho cả lớp cùng thi thử, quét phiếu OMR và tự động gom câu hay sai.'}
             </p>
 
             <form onSubmit={handleSearchSubmit} className="flex max-w-xl flex-col gap-2.5 sm:flex-row">
@@ -1104,7 +1104,9 @@ export const HomePage: React.FC = () => {
                   placeholder={
                     aiSearchMode
                       ? 'Mô tả ý hoặc câu hỏi cần tìm bằng AI (VD: cân bằng hóa học)...'
-                      : 'Tìm học phần, bộ đề (Hóa hữu cơ, Hóa lý, Tâm lý học...)'
+                      : isThpt
+                        ? 'Tìm môn học, bộ đề Lớp 10–12 hoặc tổng ôn THPTQG (Toán, Lý, Hóa, Văn...)'
+                        : 'Tìm học phần, bộ đề (Hóa hữu cơ, Hóa lý, Tâm lý học...)'
                   }
                   className={`w-full rounded-2xl bg-white py-2.5 pr-4 pl-10 text-sm text-slate-900 placeholder:text-slate-400 outline-none sm:py-3 ${
                     isLoveTheme
@@ -1162,40 +1164,7 @@ export const HomePage: React.FC = () => {
                 ✨ Tìm theo ý AI {aiSearchMode ? '(Đang bật)' : ''}
               </button>
 
-              <div
-                role="group"
-                aria-label="Chuyển không gian học tập"
-                className={`inline-flex items-center rounded-full border p-0.5 text-[11px] font-bold ${
-                  isLightEraHero
-                    ? 'border-slate-300/80 bg-white/85 text-slate-700'
-                    : 'border-white/25 bg-white/15 text-white backdrop-blur-xs'
-                }`}
-              >
-                <button
-                  type="button"
-                  onClick={() => handleSwitchStudyTrack('university')}
-                  className={`rounded-full px-2.5 py-0.5 transition ${
-                    studyTrack === 'university'
-                      ? isLightEraHero
-                        ? 'bg-indigo-600 text-white shadow-xs'
-                        : 'bg-white text-indigo-700 shadow-xs'
-                      : 'opacity-80 hover:opacity-100'
-                  }`}
-                >
-                  🎓 Đại học / HNUE
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleSwitchStudyTrack('thpt')}
-                  className={`rounded-full px-2.5 py-0.5 transition ${
-                    studyTrack === 'thpt'
-                      ? 'bg-emerald-500 text-white shadow-xs'
-                      : 'opacity-80 hover:opacity-100'
-                  }`}
-                >
-                  🎒 THPTQG 2025+
-                </button>
-              </div>
+              <StudyTrackSwitch variant="hero" isLightSurface={isLightEraHero} />
             </div>
 
             <div className="relative z-10 flex flex-wrap gap-2.5 pt-0.5">
@@ -1646,7 +1615,7 @@ export const HomePage: React.FC = () => {
       {(() => {
         const pinnedCourses = pinnedIds
           .map((id) => courses.find((c) => c.id === id))
-          .filter((c): c is Course => Boolean(c));
+          .filter((c): c is Course => Boolean(c) && matchesStudyTrackCourse(c, studyTrack));
         if (pinnedCourses.length === 0) return null;
         return (
           <section className="rounded-2xl border border-amber-200/80 bg-amber-50/50 p-4 dark:border-amber-900/50 dark:bg-amber-950/20">
@@ -1700,17 +1669,11 @@ export const HomePage: React.FC = () => {
       <ExamTrapFlashcardsSection dailyTrapCards={dailyTrapCards} />
       <CommunityReviewsStrip onOpenReviewsModal={() => setAppReviewsOpen(true)} />
 
-      {/* Courses Grid (adapts to StudyTrack: HNUE / University or THPTQG 2025+) */}
+      {/* Courses Grid (isolated 100% by StudyTrack: HNUE / University vs THPTQG 2025+) */}
       {(() => {
-        const trackCoursesBase = normalizedSearch
-          ? courses
-          : isThpt
-            ? courses.filter((c) =>
-                isThptCourseContext({ courseCode: c.code, courseSchool: c.school }),
-              )
-            : courses.filter(
-                (c) => !isThptCourseContext({ courseCode: c.code, courseSchool: c.school }),
-              );
+        const trackCoursesBase = courses.filter((c) =>
+          matchesStudyTrackCourse(c, studyTrack),
+        );
         const sortedCourses = sortCoursesByMaterials(trackCoursesBase, materialCounts);
         const categoryMatched = sortedCourses.filter((c) => {
           if (normalizedSearch) {
@@ -1739,7 +1702,7 @@ export const HomePage: React.FC = () => {
               <div>
                 <h2 className="inline-flex flex-wrap items-center gap-2 text-xl font-extrabold text-slate-900 dark:text-white sm:text-2xl">
                   <span>
-                    {isThpt && !normalizedSearch
+                    {isThpt
                       ? 'Môn ôn thi Tốt nghiệp THPTQG 2025+'
                       : 'Học phần Trường Đại học Sư phạm Hà Nội'}
                   </span>
@@ -1751,36 +1714,13 @@ export const HomePage: React.FC = () => {
                   )}
                 </h2>
                 <p className="text-sm text-slate-500 dark:text-slate-400">
-                  {isThpt && !normalizedSearch
+                  {isThpt
                     ? '11 môn chuẩn chương trình GDPT 2018 — Toán, Văn, KHTN, KHXH, Ngoại ngữ, Tin & Công nghệ'
                     : 'Chọn nhóm môn học chuẩn HNUE hoặc học phần tự chọn / ngành & trường khác để ôn tập'}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <div className="hnue-glass-surface inline-flex rounded-xl border border-white/75 bg-white/80 p-0.5 text-[11px] font-bold dark:border-white/12 dark:bg-slate-900/80">
-                  <button
-                    type="button"
-                    onClick={() => handleSwitchStudyTrack('university')}
-                    className={`rounded-lg px-2.5 py-1 transition ${
-                      studyTrack === 'university'
-                        ? 'bg-indigo-600 text-white shadow-xs'
-                        : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
-                    }`}
-                  >
-                    🎓 Đại học
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleSwitchStudyTrack('thpt')}
-                    className={`rounded-lg px-2.5 py-1 transition ${
-                      studyTrack === 'thpt'
-                        ? 'bg-emerald-600 text-white shadow-xs'
-                        : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
-                    }`}
-                  >
-                    🎒 THPTQG
-                  </button>
-                </div>
+                <StudyTrackSwitch variant="compact" />
                 <Link
                   to={isThpt ? '/courses?scope=thpt' : '/courses'}
                   className="inline-flex items-center gap-1 text-sm font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
@@ -1908,7 +1848,9 @@ export const HomePage: React.FC = () => {
               {homeQuizSort === 'popular' ? 'Đề thi phổ biến nhất' : 'Đề thi mới nhất'}
             </h2>
             <p className="text-sm text-slate-500 dark:text-slate-400">
-              Khám phá các bộ đề ôn thi KTHP được sinh viên HNUE làm nhiều nhất — từ Đại cương, Lý luận đến Chuyên ngành.
+              {isThpt
+                ? 'Khám phá các bộ đề ôn thi THPTQG 2025+ & kiểm tra Lớp 10, 11, 12 nổi bật theo chuẩn GDPT 2018.'
+                : 'Khám phá các bộ đề ôn thi KTHP được sinh viên HNUE làm nhiều nhất — từ Đại cương, Lý luận đến Chuyên ngành.'}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">

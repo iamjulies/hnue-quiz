@@ -39,11 +39,13 @@ import {
   COURSE_CATEGORIES,
   CUSTOM_COURSE_DEFAULT_CATEGORY,
   HNUE_SCHOOL_NAME,
+  isThptCourseContext,
   validateNewCourse,
 } from '../../lib/courses';
 import { uploadQuestionImage } from '../../lib/imageCompression';
+import { GRADE_LEVEL_OPTIONS, normalizeGradeLevel } from '../../lib/studyTrack';
 import { supabase } from '../../lib/supabase';
-import type { Course, QuizLanguage } from '../../types/database';
+import type { Course, GradeLevel, QuizLanguage } from '../../types/database';
 import {
   autoFixMarkdownNoteSafe,
   lintMarkdownNoteDetailed,
@@ -119,6 +121,8 @@ interface NoteComposerProps {
   setContent: (val: string) => void;
   language: QuizLanguage;
   setLanguage: (lang: QuizLanguage) => void;
+  gradeLevel?: GradeLevel;
+  setGradeLevel?: (grade: GradeLevel) => void;
   composerTab: NoteComposerTab;
   setComposerTab: (tab: NoteComposerTab) => void;
   editorLayout: NoteEditorLayout;
@@ -201,6 +205,8 @@ export const NoteComposer: React.FC<NoteComposerProps> = ({
   setContent,
   language,
   setLanguage,
+  gradeLevel = 'thptqg',
+  setGradeLevel,
   composerTab,
   setComposerTab,
   editorLayout,
@@ -237,6 +243,12 @@ export const NoteComposer: React.FC<NoteComposerProps> = ({
   onBeforeDiscreteEdit,
 }) => {
   const { user, profile } = useAuth();
+  const selectedCourseObj =
+    courses.find((c) => c.id === courseId) ?? allCourses.find((c) => c.id === courseId);
+  const isSelectedThptCourse = isThptCourseContext({
+    courseCode: selectedCourseObj?.code,
+    courseSchool: selectedCourseObj?.school,
+  });
   const summaryInputRef = useRef<HTMLInputElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const noteImageInputRef = useRef<HTMLInputElement | null>(null);
@@ -750,6 +762,33 @@ export const NoteComposer: React.FC<NoteComposerProps> = ({
               ]}
             />
           </div>
+
+          {isSelectedThptCourse && setGradeLevel && (
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400">
+                Khối lớp (GDPT 2018)
+              </label>
+              <div className="grid grid-cols-2 gap-1.5">
+                {GRADE_LEVEL_OPTIONS.map((opt) => {
+                  const active = normalizeGradeLevel(gradeLevel) === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setGradeLevel(opt.value)}
+                      className={`rounded-xl border px-2.5 py-1.5 text-xs font-bold transition ${
+                        active
+                          ? 'border-emerald-500 bg-emerald-600 text-white shadow-xs'
+                          : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           <div className="flex items-center justify-between rounded-xl border border-slate-200/80 bg-slate-50/75 px-3.5 py-2.5 text-xs dark:border-slate-800 dark:bg-slate-950/70">
             <span className="font-semibold text-slate-600 dark:text-slate-300">

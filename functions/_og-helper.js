@@ -1,5 +1,7 @@
 export const R2_CDN_ORIGIN = 'https://cdn.iamjulies.id.vn';
-export const SITE_ORIGIN = 'https://hnue-quiz.iamjulies.id.vn';
+export const UNIVERSITY_ORIGIN = 'https://hnue-quiz.iamjulies.id.vn';
+export const THPT_ORIGIN = 'https://thpt-quiz.iamjulies.id.vn';
+export const SITE_ORIGIN = UNIVERSITY_ORIGIN;
 export const WORKER_CACHE_ORIGIN = 'https://hnue-quiz-cache.duwchao.workers.dev';
 
 const BOT_UA_REGEX =
@@ -8,6 +10,48 @@ const BOT_UA_REGEX =
 export function isPreviewBot(request) {
   const ua = request.headers.get('user-agent') || '';
   return BOT_UA_REGEX.test(ua);
+}
+
+export function isThptHost(hostname) {
+  const host = String(hostname || '').trim().toLowerCase();
+  return host === 'thpt-quiz.iamjulies.id.vn' || host === 'thpt.iamjulies.id.vn';
+}
+
+export function getSiteOriginFromRequest(request) {
+  try {
+    const url = new URL(request.url);
+    if (isThptHost(url.hostname)) return THPT_ORIGIN;
+    if (url.hostname.toLowerCase() === 'hnue-quiz.iamjulies.id.vn') return UNIVERSITY_ORIGIN;
+    return url.origin;
+  } catch {
+    return UNIVERSITY_ORIGIN;
+  }
+}
+
+export function isThptCourseMeta(course) {
+  if (!course) return false;
+  const code = String(course.code || '').trim().toUpperCase();
+  const school = String(course.school || '').trim();
+  return school === 'Ôn thi THPT Quốc gia' || code.startsWith('THPT-');
+}
+
+export function resolveOgBrand(request, course) {
+  try {
+    const url = new URL(request.url);
+    if (isThptHost(url.hostname)) return 'thpt';
+  } catch {
+    // ignore
+  }
+  return isThptCourseMeta(course) ? 'thpt' : 'hnue';
+}
+
+export function formatGradeLevelBadge(grade) {
+  const clean = String(grade || '').trim().toLowerCase();
+  if (clean === '10') return 'Lớp 10';
+  if (clean === '11') return 'Lớp 11';
+  if (clean === '12') return 'Lớp 12';
+  if (clean === 'thptqg') return 'Ôn thi THPTQG';
+  return '';
 }
 
 export function truncateText(str, maxLen = 140) {
@@ -22,17 +66,34 @@ function normalizeOgCleanText(str, maxLen = 180) {
 
 export async function computeOgCanonicalAndHash(searchParams) {
   const rawType = String(searchParams.get('type') || 'quiz').trim().toLowerCase();
-  const type = rawType === 'note' ? 'note' : rawType === 'profile' ? 'profile' : 'quiz';
+  const type =
+    rawType === 'note'
+      ? 'note'
+      : rawType === 'profile'
+        ? 'profile'
+        : rawType === 'home'
+          ? 'home'
+          : 'quiz';
+  const brand =
+    String(searchParams.get('brand') || 'hnue').trim().toLowerCase() === 'thpt'
+      ? 'thpt'
+      : 'hnue';
+  const grade = normalizeOgCleanText(searchParams.get('grade'), 24);
 
   const canonicalParams = new URLSearchParams();
   canonicalParams.set('v', '1');
   canonicalParams.set('type', type);
+  if (brand === 'thpt') canonicalParams.set('brand', 'thpt');
 
-  if (type === 'note') {
+  if (type === 'home') {
+    canonicalParams.set('title', normalizeOgCleanText(searchParams.get('title'), 120));
+    canonicalParams.set('summary', normalizeOgCleanText(searchParams.get('summary'), 180));
+  } else if (type === 'note') {
     canonicalParams.set('title', normalizeOgCleanText(searchParams.get('title'), 120));
     canonicalParams.set('course', normalizeOgCleanText(searchParams.get('course'), 80));
     canonicalParams.set('summary', normalizeOgCleanText(searchParams.get('summary'), 180));
     canonicalParams.set('author', normalizeOgCleanText(searchParams.get('author'), 60));
+    if (grade) canonicalParams.set('grade', grade);
   } else if (type === 'profile') {
     canonicalParams.set('name', normalizeOgCleanText(searchParams.get('name'), 80));
     canonicalParams.set('sub', normalizeOgCleanText(searchParams.get('sub'), 120));
@@ -45,6 +106,7 @@ export async function computeOgCanonicalAndHash(searchParams) {
     canonicalParams.set('q', String(Math.max(0, Math.trunc(Number(searchParams.get('q')) || 0))));
     canonicalParams.set('t', String(Math.max(0, Math.trunc(Number(searchParams.get('t')) || 0))));
     canonicalParams.set('author', normalizeOgCleanText(searchParams.get('author'), 60));
+    if (grade) canonicalParams.set('grade', grade);
   }
 
   const canonicalQuery = canonicalParams.toString();
@@ -159,8 +221,8 @@ export async function rewriteHtmlMeta(context, meta) {
   const description =
     truncateText(meta.description, 200) ||
     'Nền tảng ôn thi trắc nghiệm online miễn phí dành cho sinh viên ĐHSP Hà Nội.';
-  const url = meta.url || SITE_ORIGIN;
-  const imageUrl = meta.imageUrl || `${SITE_ORIGIN}/og-cover.jpg`;
+  const url = meta.url || UNIVERSITY_ORIGIN;
+  const imageUrl = meta.imageUrl || `${UNIVERSITY_ORIGIN}/og-cover.jpg`;
 
   const rewriter = new HTMLRewriter()
     .on('title', {
@@ -171,6 +233,11 @@ export async function rewriteHtmlMeta(context, meta) {
     .on('meta[name="description"]', {
       element(el) {
         el.setAttribute('content', description);
+      },
+    })
+    .on('link[rel="canonical"]', {
+      element(el) {
+        el.setAttribute('href', url);
       },
     })
     .on('meta[property="og:url"]', {

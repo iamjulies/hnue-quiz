@@ -21,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
+import { matchesStudyTrackCourse, useStudyTrack } from '../lib/studyTrack';
 import { supabase } from '../lib/supabase';
 import { normalizeVietnamese } from '../lib/vietnamese';
 import { formatVnd } from '../lib/donations';
@@ -280,22 +281,33 @@ export function QuizCollectionsSection({
   }, [activeCollection, quizzesById, hydratedQuizMeta]);
 
   // Merge public + user's private collections without duplicates
+  const { studyTrack } = useStudyTrack();
   const mergedCollections = useMemo(() => {
+    const courseById = new Map(courses.map((c) => [c.id, c]));
     const map = new Map<string, QuizCollection>();
     for (const c of publicCollections) map.set(c.id, c);
     if (!profileAuthorId) {
       for (const c of myCollections) map.set(c.id, c);
     }
-    const list = Array.from(map.values()).sort((a, b) => {
-      if (a.is_official !== b.is_official) return a.is_official ? -1 : 1;
-      return new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime();
-    });
+    const list = Array.from(map.values())
+      .filter((col) => {
+        if (profileAuthorId) return true;
+        const resolvedCourse =
+          col.course ??
+          (col.course_id ? courseById.get(col.course_id) : undefined) ??
+          col.items?.find((it) => it.quiz?.course)?.quiz?.course;
+        return matchesStudyTrackCourse(resolvedCourse, studyTrack);
+      })
+      .sort((a, b) => {
+        if (a.is_official !== b.is_official) return a.is_official ? -1 : 1;
+        return new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime();
+      });
 
     if (selectedCourseId) {
       return list.filter((c) => c.course_id === selectedCourseId);
     }
     return list;
-  }, [publicCollections, myCollections, profileAuthorId, selectedCourseId]);
+  }, [publicCollections, myCollections, profileAuthorId, selectedCourseId, courses, studyTrack]);
 
   useEffect(() => {
     let active = true;

@@ -12,6 +12,8 @@ import {
 } from '../../lib/ai';
 import { invalidateCache } from '../../lib/cache';
 import { cfContent, isCfPrimaryActive } from '../../lib/cfDataApi';
+import { isThptCourseContext } from '../../lib/courses';
+import { normalizeGradeLevel } from '../../lib/studyTrack';
 import {
   EDGE_UPLOAD_BINARY_LIMIT_BYTES,
   formatFileSize,
@@ -20,7 +22,7 @@ import {
   type UploadedSourceFile,
 } from '../../lib/fileUpload';
 import { fetchFromR2Cdn, supabase, syncRecordToD1 } from '../../lib/supabase';
-import type { Course, QuizLanguage, StudyNote } from '../../types/database';
+import type { Course, GradeLevel, QuizLanguage, StudyNote } from '../../types/database';
 import {
   clearNoteComposerDraft,
   loadNoteComposerDraft,
@@ -144,6 +146,7 @@ export const StudyNoteEditorPanel: React.FC<StudyNoteEditorPanelProps> = ({
     !noteId && initialCreateDraft?.content ? initialCreateDraft.content : DEFAULT_NOTE_TEMPLATE,
   );
   const [noteLanguage, setNoteLanguage] = useState<QuizLanguage>('vi');
+  const [gradeLevel, setGradeLevel] = useState<GradeLevel>('thptqg');
   const [composerTab, setComposerTab] = useState<NoteComposerTab>(() =>
     noteId ||
     (!noteId && initialCreateDraft?.content && initialCreateDraft.content !== DEFAULT_NOTE_TEMPLATE)
@@ -288,6 +291,7 @@ export const StudyNoteEditorPanel: React.FC<StudyNoteEditorPanelProps> = ({
         setEditingNoteId(fetched.id);
         setEditingNoteAuthorId(fetched.author_id ?? null);
         setNoteLanguage(fetched.language === 'en' ? 'en' : 'vi');
+        setGradeLevel(normalizeGradeLevel(fetched.grade_level) ?? 'thptqg');
         setComposerTab('manual');
         setEditorLayout('split');
 
@@ -535,6 +539,10 @@ export const StudyNoteEditorPanel: React.FC<StudyNoteEditorPanelProps> = ({
   };
 
   const selectedCourse = courses.find((c) => c.id === courseId);
+  const isSelectedThptCourse = isThptCourseContext({
+    courseCode: selectedCourse?.code,
+    courseSchool: selectedCourse?.school,
+  });
   const selectedCourseName = selectedCourse
     ? `${selectedCourse.code} — ${selectedCourse.name}`
     : 'Học phần HNUE';
@@ -559,6 +567,7 @@ export const StudyNoteEditorPanel: React.FC<StudyNoteEditorPanelProps> = ({
     courseCategory: selectedCourse?.category,
     topic: aiTopic.trim() || title.trim() || selectedCourseName,
     language: noteLanguage,
+    gradeLevel: isSelectedThptCourse ? gradeLevel : null,
     textContent: combinedTextContent,
     attachedFileNames: binaryFiles.map((f) => f.name),
   });
@@ -605,6 +614,7 @@ export const StudyNoteEditorPanel: React.FC<StudyNoteEditorPanelProps> = ({
         courseCategory: selectedCourse?.category,
         topic: aiTopic.trim() || title.trim(),
         language: noteLanguage,
+        gradeLevel: isSelectedThptCourse ? gradeLevel : null,
         textContent: combinedTextContent,
         files: binaryFiles.map((f) => ({
           name: f.name,
@@ -666,6 +676,7 @@ export const StudyNoteEditorPanel: React.FC<StudyNoteEditorPanelProps> = ({
     try {
       let savedNoteId = editingNoteId || '';
       if (editingNoteId) {
+        const nextGradeLevel = isSelectedThptCourse ? gradeLevel : null;
         if (isCfPrimaryActive()) {
           const updated = await cfContent.saveStudyNote({
             id: editingNoteId,
@@ -674,6 +685,7 @@ export const StudyNoteEditorPanel: React.FC<StudyNoteEditorPanelProps> = ({
             summary: cleanSummary,
             content: cleanContent,
             language: noteLanguage,
+            grade_level: nextGradeLevel,
           });
           savedNoteId = updated.id;
         } else {
@@ -685,6 +697,7 @@ export const StudyNoteEditorPanel: React.FC<StudyNoteEditorPanelProps> = ({
               summary: cleanSummary,
               content: cleanContent,
               language: noteLanguage,
+              grade_level: nextGradeLevel,
               updated_at: new Date().toISOString(),
             })
             .eq('id', editingNoteId)
@@ -707,6 +720,7 @@ export const StudyNoteEditorPanel: React.FC<StudyNoteEditorPanelProps> = ({
         }
         clearEditNoteDraft(editingNoteId);
       } else {
+        const nextGradeLevel = isSelectedThptCourse ? gradeLevel : null;
         if (isCfPrimaryActive()) {
           const created = await cfContent.saveStudyNote({
             course_id: courseId,
@@ -714,6 +728,7 @@ export const StudyNoteEditorPanel: React.FC<StudyNoteEditorPanelProps> = ({
             summary: cleanSummary,
             content: cleanContent,
             language: noteLanguage,
+            grade_level: nextGradeLevel,
           });
           savedNoteId = created.id;
         } else {
@@ -725,6 +740,7 @@ export const StudyNoteEditorPanel: React.FC<StudyNoteEditorPanelProps> = ({
               summary: cleanSummary,
               content: cleanContent,
               language: noteLanguage,
+              grade_level: nextGradeLevel,
               author_id: user.id,
               is_official: false,
             })
@@ -809,6 +825,8 @@ export const StudyNoteEditorPanel: React.FC<StudyNoteEditorPanelProps> = ({
         setContent={setContent}
         language={noteLanguage}
         setLanguage={setNoteLanguage}
+        gradeLevel={gradeLevel}
+        setGradeLevel={setGradeLevel}
         composerTab={composerTab}
         setComposerTab={setComposerTab}
         editorLayout={editorLayout}

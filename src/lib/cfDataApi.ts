@@ -1168,6 +1168,7 @@ export interface SemanticSearchHit {
   difficulty?: 'easy' | 'medium' | 'hard' | string;
   purpose?: 'exam' | 'learn_new' | string;
   language?: 'vi' | 'en' | string;
+  gradeLevel?: string | null;
   questionCount?: number;
   timeLimitMinutes?: number;
   attemptCount?: number;
@@ -1219,6 +1220,7 @@ export const cfSemantic = {
     type: 'all' | 'quiz' | 'note' | 'question' = 'all',
     topK = 12,
     signal?: AbortSignal,
+    track?: 'university' | 'thpt',
   ): Promise<SemanticSearchResponse> {
     const cleanQ = q.trim();
     if (cleanQ.length < 3) {
@@ -1229,6 +1231,7 @@ export const cfSemantic = {
       type,
       topK: String(topK),
     });
+    if (track) qs.set('track', track);
     const res = await fetch(`${PUBLIC_CACHE_URL}/api/cf/semantic-search?${qs.toString()}`, {
       method: 'GET',
       signal,

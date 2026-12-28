@@ -48,6 +48,14 @@ import {
 } from '../lib/courses';
 import { getCourseColor } from '../lib/courseColors';
 import {
+  formatGradeLevelLabel,
+  GRADE_LEVEL_OPTIONS,
+  isCourseThpt,
+  matchesStudyTrackCourse,
+  normalizeGradeLevel,
+  useStudyTrack,
+} from '../lib/studyTrack';
+import {
   BROWSER_TTS_MAX_CHUNK_CHARS,
   clearNoteAudioProgress,
   EDGE_TTS_MAX_CHUNK_CHARS,
@@ -73,7 +81,7 @@ import {
 import { normalizeVietnamese } from '../lib/vietnamese';
 import { printWithKatexReady, sanitizeFileTitle } from '../lib/print';
 import { usePageMeta } from '../lib/pageMeta';
-import type { Course, QuizLanguage, StudyNote } from '../types/database';
+import type { Course, GradeLevel, QuizLanguage, StudyNote } from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
 import { GuestNoticeBanner } from '../components/GuestNoticeBanner';
 
@@ -167,6 +175,7 @@ export const NotesPage: React.FC<NotesPageProps> = ({
   externalSearchQuery,
 }) => {
   const { user } = useAuth();
+  const { studyTrack, isThpt, brand } = useStudyTrack();
   const navigate = useNavigate();
   const { noteId: paramNoteId } = useParams<{ noteId?: string }>();
   const [searchParams] = useSearchParams();
@@ -185,6 +194,7 @@ export const NotesPage: React.FC<NotesPageProps> = ({
     embedded && externalCourseId ? externalCourseId : 'all',
   );
   const [languageFilter, setLanguageFilter] = useState<'all' | QuizLanguage>('all');
+  const [gradeFilter, setGradeFilter] = useState<'all' | GradeLevel>('all');
   const [searchQuery, setSearchQuery] = useState(
     embedded && externalSearchQuery !== undefined ? externalSearchQuery : '',
   );
@@ -196,12 +206,14 @@ export const NotesPage: React.FC<NotesPageProps> = ({
   const [activeNote, setActiveNote] = useState<StudyNote | null>(() => {
     const cached = initialNotesCache?.data;
     if (!cached?.length) return null;
-    const matched = targetNoteId ? cached.find((item) => item.id === targetNoteId) : undefined;
-    return matched || cached[0];
+    if (targetNoteId) {
+      return cached.find((item) => item.id === targetNoteId) ?? null;
+    }
+    return cached.find((item) => matchesStudyTrackCourse(item.course, studyTrack)) ?? null;
   });
   const [mobileListOpen, setMobileListOpen] = useState<boolean>(() => !targetNoteId);
   usePageMeta(
-    !embedded && activeNote ? `${activeNote.title} | Lý thuyết - HNUE Quiz` : undefined,
+    !embedded && activeNote ? `${activeNote.title} | Lý thuyết - ${brand.name}` : undefined,
     !embedded && activeNote
       ? cleanTocLabel(activeNote.content.replace(/[#>*`]/g, ' ').replace(/\s+/g, ' ').trim()).slice(
           0,
@@ -366,17 +378,40 @@ export const NotesPage: React.FC<NotesPageProps> = ({
     setSearchQuery(externalSearchQuery);
   }, [embedded, externalSearchQuery]);
 
+  const trackCourses = useMemo(
+    () => courses.filter((c) => matchesStudyTrackCourse(c, studyTrack)),
+    [courses, studyTrack],
+  );
+
+  const trackNotes = useMemo(
+    () => notes.filter((n) => matchesStudyTrackCourse(n.course, studyTrack)),
+    [notes, studyTrack],
+  );
+
+  useEffect(() => {
+    if (!isThpt && gradeFilter !== 'all') setGradeFilter('all');
+  }, [isThpt, gradeFilter]);
+
   const filteredNotes = useMemo(() => {
     const qNorm = normalizeVietnamese(searchQuery);
-    return notes.filter((n) => {
+    return trackNotes.filter((n) => {
       if (selectedCourseId !== 'all' && n.course_id !== selectedCourseId) return false;
       if (languageFilter !== 'all' && (n.language || 'vi') !== languageFilter) return false;
+      if (isThpt && gradeFilter !== 'all' && normalizeGradeLevel(n.grade_level) !== gradeFilter) {
+        return false;
+      }
       if (!qNorm) return true;
       return normalizeVietnamese(
         `${n.title} ${n.summary} ${n.content} ${n.course?.name || ''} ${n.course?.code || ''}`,
       ).includes(qNorm);
     });
-  }, [notes, selectedCourseId, languageFilter, searchQuery]);
+  }, [trackNotes, selectedCourseId, languageFilter, isThpt, gradeFilter, searchQuery]);
+
+  useEffect(() => {
+    if (targetNoteId || embedded) return;
+    if (activeNote && matchesStudyTrackCourse(activeNote.course, studyTrack)) return;
+    setActiveNote(filteredNotes[0] ?? null);
+  }, [targetNoteId, embedded, activeNote, studyTrack, filteredNotes]);
 
   useEffect(() => {
     if (!embedded) return;
@@ -1183,8 +1218,8 @@ export const NotesPage: React.FC<NotesPageProps> = ({
         >
           Tất cả
         </button>
-        {courses
-          .filter((c) => notes.some((n) => n.course_id === c.id) || selectedCourseId === c.id)
+        {trackCourses
+          .filter((c) => trackNotes.some((n) => n.course_id === c.id) || selectedCourseId === c.id)
           .map((c) => {
             const color = getCourseColor(c.code, c.category);
             return (
@@ -1304,6 +1339,39 @@ export const NotesPage: React.FC<NotesPageProps> = ({
               })}
             </div>
 
+            {isThpt && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setGradeFilter('all')}
+                  className={`rounded-xl border px-2.5 py-1 text-[11px] font-bold transition ${
+                    gradeFilter === 'all'
+                      ? 'border-emerald-500 bg-emerald-600 text-white shadow-xs'
+                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  Tất cả khối
+                </button>
+                {GRADE_LEVEL_OPTIONS.map((opt) => {
+                  const active = gradeFilter === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setGradeFilter(opt.value)}
+                      className={`rounded-xl border px-2.5 py-1 text-[11px] font-bold transition ${
+                        active
+                          ? 'border-emerald-500 bg-emerald-600 text-white shadow-xs'
+                          : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      {opt.shortLabel}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
             {aiSearchMode ? (
               <SemanticSearchPanel
                 query={searchQuery}
@@ -1371,9 +1439,14 @@ export const NotesPage: React.FC<NotesPageProps> = ({
                           🌐 EN
                         </span>
                       )}
+                      {formatGradeLevelLabel(note.grade_level, true) && (
+                        <span className="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 font-bold text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/60 dark:text-emerald-300">
+                          {formatGradeLevelLabel(note.grade_level, true)}
+                        </span>
+                      )}
                       {note.is_official && (
                         <span className="rounded bg-emerald-100 px-1.5 py-0.5 font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
-                          Chuẩn HNUE
+                          {isCourseThpt(note.course) ? 'Chuẩn THPT' : 'Chuẩn HNUE'}
                         </span>
                       )}
                     </div>

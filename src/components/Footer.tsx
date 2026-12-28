@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ExternalLink, Music2, Pause, Play, SkipBack, SkipForward, Star } from 'lucide-react';
 import { useTheme } from '../lib/theme';
+import { useStudyTrack } from '../lib/studyTrack';
 import { InstallPwaButton } from './InstallPwaButton';
 import { DonateModal } from './DonateModal';
 import { AppReviewsModal } from './AppReviewsModal';
@@ -41,6 +42,7 @@ export const Footer: React.FC = () => {
   const [reviewsOpen, setReviewsOpen] = useState(false);
   const [isDiscPlaying, setIsDiscPlaying] = useState(true);
   const { theme } = useTheme();
+  const { isThpt, brand } = useStudyTrack();
   const isChristmas = theme === 'christmas';
   const isGuts = theme === 'guts';
   const isPetal = theme === 'petal';
@@ -401,16 +403,16 @@ export const Footer: React.FC = () => {
               <div className="h-9 w-9 overflow-hidden rounded-xl shadow-sm ring-1 ring-slate-200/70 dark:ring-slate-800">
                 <img
                   src={`${import.meta.env.BASE_URL}logo.jpg`}
-                  alt="HNUE Quiz"
+                  alt={brand.name}
                   className="h-full w-full object-cover"
                 />
               </div>
               <span className="text-base font-extrabold text-slate-900 dark:text-white">
-                HNUE Quiz
+                {brand.name}
               </span>
             </Link>
             <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-              HNUE Quiz - Nền tảng ôn thi trắc nghiệm online miễn phí
+              {brand.name} - {isThpt ? 'Nền tảng ôn thi Tốt nghiệp THPT 2025+ miễn phí' : 'Nền tảng ôn thi trắc nghiệm online miễn phí'}
             </p>
             <p
               className={`text-xs leading-relaxed ${
@@ -423,9 +425,9 @@ export const Footer: React.FC = () => {
                       : 'text-slate-500 dark:text-slate-400'
               }`}
             >
-              Công cụ hỗ trợ sinh viên tự ôn luyện, tải tài liệu để AI biên soạn đề thi thử, hiển
-              thị chuẩn công thức Toán học (LaTeX) &amp; Hóa học (phương trình, công thức hóa học).
-              Các bộ đề và giải thích trên hệ thống chỉ mang tính chất tham khảo phục vụ học tập.
+              {isThpt
+                ? 'Công cụ hỗ trợ học sinh THPT ôn luyện 11 môn GDPT 2018 (Lớp 10, 11, 12 & THPTQG), biên soạn đề minh họa 3 phần, hiển thị chuẩn công thức Toán – Hóa LaTeX và tính điểm Tốt nghiệp 50/50.'
+                : 'Công cụ hỗ trợ sinh viên tự ôn luyện, tải tài liệu để AI biên soạn đề thi thử, hiển thị chuẩn công thức Toán học (LaTeX) & Hóa học (phương trình, công thức hóa học). Các bộ đề và giải thích trên hệ thống chỉ mang tính chất tham khảo phục vụ học tập.'}
             </p>
             <Link
               to="/disclaimer"
@@ -704,7 +706,7 @@ export const Footer: React.FC = () => {
             <p className="mb-1.5 font-serif text-[13px] italic text-[#9e4764]">
               a petal in the pavement • kiên cường nở hoa giữa mùa thi
             </p>
-            Copyright © 2026 HNUE Quiz • Phát triển bởi @iamjulies. All rights reserved. • build.{__BUILD_NUMBER__}
+            Copyright © 2026 {brand.name} • Phát triển bởi @iamjulies. All rights reserved. • build.{__BUILD_NUMBER__}
           </div>
         ) : isGirlInLove ? (
           <div className="mt-8 text-center text-xs text-[#6b3454]">
@@ -716,7 +718,7 @@ export const Footer: React.FC = () => {
             <p className="love-diary-note mb-1.5 text-[13px] text-pink-600/90">
               pink moon • midnight study session — hanging upside down on a swing 🌙
             </p>
-            Copyright © 2026 HNUE Quiz • Phát triển bởi @iamjulies. All rights reserved. • build.{__BUILD_NUMBER__}
+            Copyright © 2026 {brand.name} • Phát triển bởi @iamjulies. All rights reserved. • build.{__BUILD_NUMBER__}
           </div>
         ) : (
         <div
@@ -752,15 +754,15 @@ export const Footer: React.FC = () => {
           )}
           {theme === 'sos' && (
             <p className="mb-1.5 font-mono text-[12px] text-sky-300/90">
-              ... --- ... • vượt sóng đề thi cùng HNUE Quiz
+              ... --- ... • vượt sóng đề thi cùng {brand.name}
             </p>
           )}
           {theme === 'christmas' && (
             <p className="mb-1.5 text-[12px] font-medium text-amber-200/95">
-              ❄️ Giáng Sinh an lành • Chúc bạn ôn thi thật ấm áp và bứt phá mọi KTHP thật rực rỡ!
+              ❄️ Giáng Sinh an lành • Chúc bạn ôn thi thật ấm áp và bứt phá mọi {isThpt ? 'kỳ thi' : 'KTHP'} thật rực rỡ!
             </p>
           )}
-          Copyright © 2026 HNUE Quiz • Phát triển bởi @iamjulies. All rights reserved. • build.{__BUILD_NUMBER__}
+          Copyright © 2026 {brand.name} • Phát triển bởi @iamjulies. All rights reserved. • build.{__BUILD_NUMBER__}
         </div>
         )}
       </div>

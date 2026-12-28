@@ -87,16 +87,22 @@ import {
   type CourseMaterialCountsMap,
 } from '../lib/courses';
 import { GUEST_SYNCED_EVENT } from '../lib/guestStorage';
+import { usePageMeta } from '../lib/pageMeta';
 import { aggregateRatingsByQuiz } from '../lib/ratings';
 import { getQuestionMaxWeight } from '../lib/scoring';
-import { useStudyTrack } from '../lib/studyTrack';
+import {
+  GRADE_LEVEL_OPTIONS,
+  matchesStudyTrackCourse,
+  normalizeGradeLevel,
+  useStudyTrack,
+} from '../lib/studyTrack';
 import {
   fetchUserQuizProgress,
   getUserQuizProgressCacheKey,
   type UserQuizProgress,
 } from '../lib/userQuizProgress';
 import { normalizeVietnamese } from '../lib/vietnamese';
-import type { Course, Difficulty, QuestionType, Quiz, QuizCollection, QuizLanguage, QuizPurpose } from '../types/database';
+import type { Course, Difficulty, GradeLevel, QuestionType, Quiz, QuizCollection, QuizLanguage, QuizPurpose } from '../types/database';
 import { CourseCard } from '../components/CourseCard';
 import { GlassCardSkeleton } from '../components/GlassCardSkeleton';
 import { GuestNoticeBanner } from '../components/GuestNoticeBanner';
@@ -134,7 +140,13 @@ export const CoursesPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { user, profile } = useAuth();
-  const { studyTrack } = useStudyTrack();
+  const { studyTrack, isThpt } = useStudyTrack();
+  usePageMeta(
+    isThpt ? 'Kho Học Liệu & Đề Thi THPTQG 2025+ | THPT Quiz' : 'Kho Học Phần & Đề Thi | HNUE Quiz',
+    isThpt
+      ? 'Khám phá 11 môn THPT GDPT 2018 (Lớp 10, 11, 12 & tổng ôn THPTQG), bộ đề 3 phần chuẩn Bộ GD&ĐT và tuyển tập luyện thi.'
+      : 'Khám phá học phần chuẩn ĐHSP Hà Nội, đề thi thử KTHP, tóm tắt lý thuyết và tuyển tập đề cương.',
+  );
   const quizzesCacheKey = `quizzes:courses:v2:${user?.id ?? 'guest'}`;
   const progressCacheKey = getUserQuizProgressCacheKey(user?.id);
 
@@ -203,6 +215,7 @@ export const CoursesPage: React.FC = () => {
     return profile?.school && profile.school !== HNUE_SCHOOL_NAME ? 'my_school' : 'hnue';
   });
   const [selectedDifficulty, setSelectedDifficulty] = useState<'all' | Difficulty>('all');
+  const [gradeFilter, setGradeFilter] = useState<'all' | GradeLevel>('all');
   const [languageFilter, setLanguageFilter] = useState<'all' | QuizLanguage>('all');
   const [purposeFilter, setPurposeFilter] = useState<'all' | QuizPurpose>('all');
   const [completionFilter, setCompletionFilter] = useState<'all' | 'todo' | 'done' | 'improve'>('all');
@@ -652,10 +665,18 @@ export const CoursesPage: React.FC = () => {
     });
   }, [quizzes, publicCollections, allCourses]);
 
+  useEffect(() => {
+    if (!isThpt && gradeFilter !== 'all') setGradeFilter('all');
+  }, [isThpt, gradeFilter]);
+
   const baseFilteredQuizzes = useMemo(() => {
     const qNorm = normalizeVietnamese(query);
     return mergedQuizzes.filter((quiz) => {
+      if (selectedCourseId === 'all' && !matchesStudyTrackCourse(quiz.course, studyTrack)) {
+        return false;
+      }
       if (
+        !isThpt &&
         selectedCourseId === 'all' &&
         !matchesCourseSchoolScope(quiz.course?.school, schoolScope, profile?.school)
       ) {
@@ -667,6 +688,9 @@ export const CoursesPage: React.FC = () => {
         selectedDifficulty !== 'all' &&
         normalizeQuizDifficulty(quiz.difficulty) !== selectedDifficulty
       ) {
+        return false;
+      }
+      if (isThpt && gradeFilter !== 'all' && normalizeGradeLevel(quiz.grade_level) !== gradeFilter) {
         return false;
       }
       if (languageFilter !== 'all' && (quiz.language || 'vi') !== languageFilter) {
@@ -701,6 +725,9 @@ export const CoursesPage: React.FC = () => {
     selectedCategory,
     selectedCourseId,
     selectedDifficulty,
+    gradeFilter,
+    isThpt,
+    studyTrack,
     languageFilter,
     purposeFilter,
     completionFilter,
@@ -725,6 +752,7 @@ export const CoursesPage: React.FC = () => {
   const activeFilterCount =
     (selectedCourseId !== 'all' ? 1 : 0) +
     (selectedDifficulty !== 'all' ? 1 : 0) +
+    (isThpt && gradeFilter !== 'all' ? 1 : 0) +
     (languageFilter !== 'all' ? 1 : 0) +
     (purposeFilter !== 'all' ? 1 : 0) +
     (completionFilter !== 'all' ? 1 : 0) +
@@ -737,6 +765,7 @@ export const CoursesPage: React.FC = () => {
   const clearAllFilters = () => {
     setSelectedCourseId('all');
     setSelectedDifficulty('all');
+    setGradeFilter('all');
     setLanguageFilter('all');
     setPurposeFilter('all');
     setCompletionFilter('all');
@@ -836,16 +865,18 @@ export const CoursesPage: React.FC = () => {
   const courses = useMemo(
     () =>
       sortCoursesByMaterials(
-        filterVisibleCourses(allCourses, selectedCourseId !== 'all' ? [selectedCourseId] : []),
+        filterVisibleCourses(allCourses, selectedCourseId !== 'all' ? [selectedCourseId] : []).filter(
+          (c) => matchesStudyTrackCourse(c, studyTrack),
+        ),
         materialCounts,
       ),
-    [allCourses, selectedCourseId, materialCounts],
+    [allCourses, selectedCourseId, materialCounts, studyTrack],
   );
 
   const { filteredCourseCards, emptyCourseCardsCount } = useMemo(() => {
     const qNorm = normalizeVietnamese(query);
     const matching = courses.filter((c) => {
-      if (!matchesCourseSchoolScope(c.school, schoolScope, profile?.school)) return false;
+      if (!isThpt && !matchesCourseSchoolScope(c.school, schoolScope, profile?.school)) return false;
       if (selectedCategory !== 'Tất cả' && c.category !== selectedCategory) return false;
       if (!qNorm) return true;
       return normalizeVietnamese(
@@ -1476,57 +1507,87 @@ export const CoursesPage: React.FC = () => {
       {/* School Scope & Category Pills (for Đề thi & Học phần tabs) */}
       {(activeContentTab === 'quizzes' || activeContentTab === 'courses') && (
         <>
-          {/* School Scope Filter */}
-      <div className="flex flex-wrap items-center justify-center gap-2">
-        <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-500 dark:text-slate-400">
-          <Building2 className="h-3.5 w-3.5" /> Phạm vi trường:
-        </span>
-        {(
-          [
-            ...(profile?.school ? [{ id: 'my_school' as const, label: 'Trường của tôi' }] : []),
-            { id: 'hnue' as const, label: 'ĐHSP Hà Nội' },
-            { id: 'thpt' as const, label: '🎒 Ôn thi THPTQG' },
-            { id: 'all' as const, label: 'Tất cả các trường' },
-          ] as const
-        ).map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => {
-              setSchoolScope(item.id);
-              setSearchParams((prev) => {
-                const next = new URLSearchParams(prev);
-                if (item.id === 'hnue') next.delete('scope');
-                else next.set('scope', item.id);
-                return next;
-              });
-              const nextScoped = courses.filter((c) =>
-                matchesCourseSchoolScope(c.school, item.id, profile?.school),
-              );
-              if (
-                selectedCategory !== 'Tất cả' &&
-                !nextScoped.some((c) => c.category === selectedCategory)
-              ) {
-                setSelectedCategory('Tất cả');
-              }
-            }}
-            className={`hnue-spring-btn rounded-full px-3.5 py-1.5 text-xs font-bold ${
-              schoolScope === item.id
-                ? 'hnue-tab-active bg-gradient-to-b from-sky-500 to-sky-600 text-white'
-                : 'hnue-glass-surface border border-white/75 bg-white/80 text-slate-600 hover:bg-white dark:border-white/12 dark:bg-slate-900/80 dark:text-slate-300 dark:hover:bg-slate-800'
-            }`}
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
+      {/* School Scope (University) OR Grade Level Filter (THPT Quiz) */}
+      {isThpt ? (
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 dark:text-emerald-300">
+            <Layers className="h-3.5 w-3.5" /> Khối lớp:
+          </span>
+          {(
+            [
+              { id: 'all' as const, label: 'Tất cả' },
+              ...GRADE_LEVEL_OPTIONS.map((g) => ({ id: g.value, label: g.label })),
+            ] as const
+          ).map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setGradeFilter(item.id)}
+              className={`hnue-spring-btn rounded-full px-3.5 py-1.5 text-xs font-bold ${
+                gradeFilter === item.id
+                  ? 'hnue-tab-active bg-gradient-to-b from-emerald-500 to-teal-600 text-white'
+                  : 'hnue-glass-surface border border-white/75 bg-white/80 text-slate-600 hover:bg-white dark:border-white/12 dark:bg-slate-900/80 dark:text-slate-300 dark:hover:bg-slate-800'
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-500 dark:text-slate-400">
+            <Building2 className="h-3.5 w-3.5" /> Phạm vi trường:
+          </span>
+          {(
+            [
+              ...(profile?.school && profile.school !== THPT_SCHOOL_NAME
+                ? [{ id: 'my_school' as const, label: 'Trường của tôi' }]
+                : []),
+              { id: 'hnue' as const, label: 'ĐHSP Hà Nội' },
+              { id: 'all' as const, label: 'Tất cả trường ĐH' },
+            ] as const
+          ).map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => {
+                setSchoolScope(item.id);
+                setSearchParams((prev) => {
+                  const next = new URLSearchParams(prev);
+                  if (item.id === 'hnue') next.delete('scope');
+                  else next.set('scope', item.id);
+                  return next;
+                });
+                const nextScoped = courses.filter((c) =>
+                  matchesCourseSchoolScope(c.school, item.id, profile?.school),
+                );
+                if (
+                  selectedCategory !== 'Tất cả' &&
+                  !nextScoped.some((c) => c.category === selectedCategory)
+                ) {
+                  setSelectedCategory('Tất cả');
+                }
+              }}
+              className={`hnue-spring-btn rounded-full px-3.5 py-1.5 text-xs font-bold ${
+                schoolScope === item.id
+                  ? 'hnue-tab-active bg-gradient-to-b from-sky-500 to-sky-600 text-white'
+                  : 'hnue-glass-surface border border-white/75 bg-white/80 text-slate-600 hover:bg-white dark:border-white/12 dark:bg-slate-900/80 dark:text-slate-300 dark:hover:bg-slate-800'
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* Category Pills (auto-hide empty categories inside the selected schoolScope) */}
       <div className="flex flex-wrap justify-center gap-2">
         {(() => {
-          const scopedCourses = courses.filter((c) =>
-            matchesCourseSchoolScope(c.school, schoolScope, profile?.school),
-          );
+          const scopedCourses = isThpt
+            ? courses
+            : courses.filter((c) =>
+                matchesCourseSchoolScope(c.school, schoolScope, profile?.school),
+              );
           const visibleTabs = COURSE_FILTER_TABS.filter((cat) => {
             if (cat === 'Tất cả') return true;
             return scopedCourses.some((c) => c.category === cat);
@@ -2008,7 +2069,7 @@ export const CoursesPage: React.FC = () => {
         </Suspense>
       ) : activeContentTab === 'collections' ? (
         <QuizCollectionsSection
-          courses={allCourses}
+          courses={courses}
           selectedCourseId={selectedCourseId !== 'all' ? selectedCourseId : null}
           bestScoreByQuiz={Object.fromEntries(
             Object.entries(progressByQuiz).map(([k, v]) => [k, v.bestScore]),

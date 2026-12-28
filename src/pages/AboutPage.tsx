@@ -13,6 +13,8 @@ import {
   Swords,
 } from 'lucide-react';
 import { useTheme } from '../lib/theme';
+import { useStudyTrack } from '../lib/studyTrack';
+import { usePageMeta } from '../lib/pageMeta';
 import { DonateModal } from '../components/DonateModal';
 import { InfoPagesNav } from '../components/InfoPagesNav';
 
@@ -72,8 +74,16 @@ const FAQS = [
 
 export const AboutPage: React.FC = () => {
   const { theme } = useTheme();
+  const { isThpt, brand } = useStudyTrack();
   const isLoveTheme = theme === 'girl_in_love';
   const [donateOpen, setDonateOpen] = useState(false);
+
+  usePageMeta(
+    `Giới thiệu ${brand.name} | ${brand.subtitle}`,
+    isThpt
+      ? 'Giới thiệu THPT Quiz — nền tảng ôn thi Tốt nghiệp THPT 2025+ miễn phí, 11 môn GDPT 2018 (Lớp 10, 11, 12 & THPTQG), tính điểm Tốt nghiệp và Đấu Trường Live.'
+      : undefined,
+  );
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -114,18 +124,21 @@ export const AboutPage: React.FC = () => {
           Giới thiệu nền tảng
         </div>
         <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
-          Về HNUE Quiz
+          Về {brand.name}
         </h1>
         <p
           className={`mt-2 max-w-2xl text-xs leading-relaxed sm:text-sm ${
             isLoveTheme ? 'text-[#6d4c64]' : 'text-blue-100'
           }`}
         >
-          <strong>HNUE Quiz</strong> là nền tảng ôn tập cộng đồng độc lập do{' '}
+          <strong>{brand.name}</strong> là nền tảng ôn tập cộng đồng độc lập do{' '}
           <strong>@iamjulies</strong> xây dựng và duy trì, giữ{' '}
-          <strong>kho ôn luyện cốt lõi 100% miễn phí</strong> cho sinh viên Đại học Sư phạm Hà
-          Nội (HNUE) và cộng đồng tự học, kết hợp tùy chọn ủng hộ ("Mời dev gói mì") và một số
-          Tuyển tập bộ đề biên soạn trả phí (có học thử miễn phí các đề đầu).
+          <strong>kho ôn luyện cốt lõi 100% miễn phí</strong>{' '}
+          {isThpt
+            ? 'cho học sinh THPT ôn thi Tốt nghiệp THPT Quốc gia 2025+ theo Chương trình GDPT 2018 (Lớp 10, 11, 12 & tổng ôn)'
+            : 'cho sinh viên Đại học Sư phạm Hà Nội (HNUE) và cộng đồng tự học'}
+          , kết hợp tùy chọn ủng hộ (&quot;Mời dev gói mì&quot;) và một số Tuyển tập bộ đề biên
+          soạn trả phí (có học thử miễn phí các đề đầu).
         </p>
       </section>
 
@@ -142,7 +155,7 @@ export const AboutPage: React.FC = () => {
         <div className="space-y-2.5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
           <p>
             Xuất phát từ nhu cầu tổng hợp đề cương, luyện đề theo chuẩn cấu trúc mới và sửa nhanh
-            những câu hỏi hay sai trước mỗi kỳ thi học phần, HNUE Quiz kết hợp quy trình học tập
+            những câu hỏi hay sai trước mỗi kỳ thi{isThpt ? ' THPT Quốc gia' : ' học phần'}, {brand.name} kết hợp quy trình học tập
             khép kín: <strong>Đọc tóm tắt lý thuyết → Luyện đề hoặc thi thử → Xem giải thích chi tiết → Ôn lại câu sai & Flashcard</strong>.
           </p>
           <p>
@@ -235,7 +248,7 @@ export const AboutPage: React.FC = () => {
       {/* Voluntary Support */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200/80 bg-amber-50/70 p-4 text-xs dark:border-amber-900/50 dark:bg-amber-950/25 love:border-pink-200 love:bg-pink-50/60">
         <span className="font-semibold text-amber-950 dark:text-amber-200 love:text-[#3b1d36]">
-          Đồng hành duy trì HNUE Quiz 100% Free — Mời dev gói mì
+          Đồng hành duy trì {brand.name} 100% Free — Mời dev gói mì
         </span>
         <button
           type="button"

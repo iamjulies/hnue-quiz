@@ -100,6 +100,17 @@ export function buildStudyNoteInstruction(params: GenerateStudyNoteParams): stri
       ? '## Key Exam Focus & Common Pitfalls'
       : '## Điểm trọng tâm dễ ra thi';
 
+  const thptGradeRule =
+    isThptCourse && params.gradeLevel === '10'
+      ? '- PHẠM VI KHỐI LỚP: Tập trung đúng kiến thức Chương trình GDPT 2018 Lớp 10.'
+      : isThptCourse && params.gradeLevel === '11'
+        ? '- PHẠM VI KHỐI LỚP: Tập trung đúng kiến thức Chương trình GDPT 2018 Lớp 11.'
+        : isThptCourse && params.gradeLevel === '12'
+          ? '- PHẠM VI KHỐI LỚP: Tập trung đúng kiến thức Chương trình GDPT 2018 Lớp 12.'
+          : isThptCourse
+            ? '- PHẠM VI KHỐI LỚP: Hệ thống hóa trọng tâm ôn thi Tốt nghiệp THPT theo Chương trình GDPT 2018.'
+            : '';
+
   const lines = [
     isThptCourse
       ? `Bạn là giáo viên THPT giàu kinh nghiệm luyện thi Tốt nghiệp THPT Quốc gia theo Chương trình GDPT 2018 (Bộ GD&ĐT), chuyên sâu về môn: ${courseLabel}.`
@@ -107,6 +118,7 @@ export function buildStudyNoteInstruction(params: GenerateStudyNoteParams): stri
     isThptCourse
       ? 'Hãy biên soạn bản TÓM TẮT LÝ THUYẾT & CÔNG THỨC TRỌNG TÂM cô đọng, bám sát Chương trình GDPT 2018 (Bộ GD&ĐT), tối ưu để học sinh ôn thi Tốt nghiệp THPT nhanh và chính xác.'
       : 'Hãy biên soạn bản TÓM TẮT LÝ THUYẾT & CÔNG THỨC TRỌNG TÂM cô đọng, chuẩn sư phạm đại học, tối ưu để sinh viên ôn thi trắc nghiệm nhanh và chính xác.',
+    thptGradeRule,
     ...buildTopicDirectiveSection(params.topic || '', 'study_note'),
     hasSourceMaterial
       ? 'BÁM SÁT TÀI LIỆU (BẮT BUỘC): Tổng hợp trung thực và đầy đủ từ tệp đính kèm/nội dung được cung cấp; ưu tiên kiến thức cốt lõi, định nghĩa, định lý, công thức, phản ứng, bảng số liệu bài tập và lập luận trong tài liệu (tránh sa đà trích dẫn cỡ mẫu khảo sát minh họa vụn vặt).'

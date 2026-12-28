@@ -1454,7 +1454,7 @@ async function syncSingleQuizR2(env, quizId, precomputedLockedIds = null) {
 async function rebuildR2StudyNotesCatalog(env) {
   if (!env.DB || !env.R2_CDN) return 0;
   const [{ results: nRows }, { results: cRows }, { results: pRows }] = await Promise.all([
-    env.DB.prepare('SELECT id, title, summary, course_id, language, is_official, author_id, created_at, updated_at FROM study_notes ORDER BY is_official DESC, created_at DESC').all(),
+    env.DB.prepare('SELECT id, title, summary, course_id, language, grade_level, is_official, author_id, created_at, updated_at FROM study_notes ORDER BY is_official DESC, created_at DESC').all(),
     env.DB.prepare('SELECT * FROM courses').all(),
     env.DB.prepare('SELECT id, full_name, student_class, school FROM profiles_public').all(),
   ]);
@@ -1823,8 +1823,8 @@ async function upsertRowToD1(env, table, id, supabaseOrigin) {
     }
 
     await env.DB.prepare(
-      `INSERT OR REPLACE INTO quizzes (id, course_id, title, description, author_id, visibility, share_code, time_limit_minutes, shuffle_questions, shuffle_options, source_type, difficulty, language, purpose, is_official, is_archived, is_author_featured, question_count, attempt_count, question_types_summary, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT OR REPLACE INTO quizzes (id, course_id, title, description, author_id, visibility, share_code, time_limit_minutes, shuffle_questions, shuffle_options, source_type, difficulty, language, purpose, grade_level, is_official, is_archived, is_author_featured, question_count, attempt_count, question_types_summary, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
       .bind(
         r.id,
@@ -1841,6 +1841,7 @@ async function upsertRowToD1(env, table, id, supabaseOrigin) {
         r.difficulty || 'medium',
         r.language || 'vi',
         r.purpose || 'exam',
+        normalizeGradeLevelWorker(r.grade_level),
         r.is_official ? 1 : 0,
         r.is_archived ? 1 : 0,
         r.is_author_featured ? 1 : 0,
@@ -1892,8 +1893,8 @@ async function upsertRowToD1(env, table, id, supabaseOrigin) {
     }
     const r = rows[0];
     await env.DB.prepare(
-      `INSERT OR REPLACE INTO study_notes (id, course_id, title, summary, content, author_id, is_official, language, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT OR REPLACE INTO study_notes (id, course_id, title, summary, content, author_id, is_official, language, grade_level, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
       .bind(
         r.id,
@@ -1904,6 +1905,7 @@ async function upsertRowToD1(env, table, id, supabaseOrigin) {
         r.author_id || null,
         r.is_official ? 1 : 0,
         r.language || 'vi',
+        normalizeGradeLevelWorker(r.grade_level),
         r.created_at || new Date().toISOString(),
         r.updated_at || new Date().toISOString(),
       )
@@ -5470,14 +5472,19 @@ async function handleCfContent(request, env, ctx, url, userId, authUser, method)
         ? await env.DB.prepare('SELECT * FROM quizzes WHERE id = ?').bind(quizId).first()
         : null;
 
+      const resolvedGradeLevel =
+        'grade_level' in quizInput
+          ? normalizeGradeLevelWorker(quizInput.grade_level)
+          : normalizeGradeLevelWorker(existingRow?.grade_level);
+
       await env.DB.prepare(
         `INSERT OR REPLACE INTO quizzes (
            id, course_id, title, description, author_id, visibility, share_code,
            time_limit_minutes, shuffle_questions, shuffle_options, source_type,
-           difficulty, language, purpose, is_official, is_archived, is_author_featured,
+           difficulty, language, purpose, grade_level, is_official, is_archived, is_author_featured,
            question_count, question_types_summary, attempt_count, rating_avg, rating_count,
            created_at, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
         .bind(
           quizId,
@@ -5494,6 +5501,7 @@ async function handleCfContent(request, env, ctx, url, userId, authUser, method)
           quizInput.difficulty || existingRow?.difficulty || 'medium',
           quizInput.language || existingRow?.language || 'vi',
           quizInput.purpose || existingRow?.purpose || 'exam',
+          resolvedGradeLevel,
           existingRow ? Number(existingRow.is_official ?? 0) : 0,
           quizInput.is_archived ? 1 : 0,
           existingRow ? Number(existingRow.is_author_featured ?? 0) : 0,
@@ -5656,6 +5664,10 @@ async function handleCfContent(request, env, ctx, url, userId, authUser, method)
         setCols.push('purpose = ?');
         vals.push(patch.purpose);
       }
+      if ('grade_level' in patch) {
+        setCols.push('grade_level = ?');
+        vals.push(normalizeGradeLevelWorker(patch.grade_level));
+      }
       if ('shuffle_questions' in patch) {
         setCols.push('shuffle_questions = ?');
         vals.push(patch.shuffle_questions ? 1 : 0);
@@ -5749,10 +5761,14 @@ async function handleCfContent(request, env, ctx, url, userId, authUser, method)
         return jsonResponse({ error: 'Forbidden' }, 403);
       }
       const nowIso = new Date().toISOString();
+      const resolvedNoteGradeLevel =
+        body && 'grade_level' in body
+          ? normalizeGradeLevelWorker(body.grade_level)
+          : normalizeGradeLevelWorker(existing?.grade_level);
       await env.DB.prepare(
         `INSERT OR REPLACE INTO study_notes (
-           id, course_id, title, summary, content, author_id, is_official, language, created_at, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           id, course_id, title, summary, content, author_id, is_official, language, grade_level, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
         .bind(
           noteId,
@@ -5763,6 +5779,7 @@ async function handleCfContent(request, env, ctx, url, userId, authUser, method)
           existing?.author_id ?? userId,
           existing ? Number(existing.is_official ?? 0) : 0,
           body?.language === 'en' ? 'en' : 'vi',
+          resolvedNoteGradeLevel,
           existing?.created_at ?? nowIso,
           nowIso,
         )
@@ -8998,6 +9015,20 @@ async function handleTtsRequest(request, env, ctx) {
 
 const OG_CACHE_MAX_PNG_BYTES = 512 * 1024;
 
+function normalizeGradeLevelWorker(val) {
+  if (typeof val !== 'string') return null;
+  const clean = val.trim().toLowerCase();
+  if (clean === '10' || clean === '11' || clean === '12' || clean === 'thptqg') return clean;
+  return null;
+}
+
+function isThptWorkerCourseRow(course) {
+  if (!course) return false;
+  const code = String(course.code || '').trim().toUpperCase();
+  const school = String(course.school || '').trim();
+  return school === 'Ôn thi THPT Quốc gia' || code.startsWith('THPT-');
+}
+
 function normalizeOgCleanText(value, maxLen = 180) {
   return String(value || '')
     .replace(/\s+/g, ' ')
@@ -9007,17 +9038,34 @@ function normalizeOgCleanText(value, maxLen = 180) {
 
 async function computeOgCanonicalAndHash(searchParams) {
   const rawType = String(searchParams.get('type') || 'quiz').trim().toLowerCase();
-  const type = rawType === 'note' ? 'note' : rawType === 'profile' ? 'profile' : 'quiz';
+  const type =
+    rawType === 'note'
+      ? 'note'
+      : rawType === 'profile'
+        ? 'profile'
+        : rawType === 'home'
+          ? 'home'
+          : 'quiz';
+  const brand =
+    String(searchParams.get('brand') || 'hnue').trim().toLowerCase() === 'thpt'
+      ? 'thpt'
+      : 'hnue';
+  const grade = normalizeOgCleanText(searchParams.get('grade'), 24);
 
   const canonicalParams = new URLSearchParams();
   canonicalParams.set('v', '1');
   canonicalParams.set('type', type);
+  if (brand === 'thpt') canonicalParams.set('brand', 'thpt');
 
-  if (type === 'note') {
+  if (type === 'home') {
+    canonicalParams.set('title', normalizeOgCleanText(searchParams.get('title'), 120));
+    canonicalParams.set('summary', normalizeOgCleanText(searchParams.get('summary'), 180));
+  } else if (type === 'note') {
     canonicalParams.set('title', normalizeOgCleanText(searchParams.get('title'), 120));
     canonicalParams.set('course', normalizeOgCleanText(searchParams.get('course'), 80));
     canonicalParams.set('summary', normalizeOgCleanText(searchParams.get('summary'), 180));
     canonicalParams.set('author', normalizeOgCleanText(searchParams.get('author'), 60));
+    if (grade) canonicalParams.set('grade', grade);
   } else if (type === 'profile') {
     canonicalParams.set('name', normalizeOgCleanText(searchParams.get('name'), 80));
     canonicalParams.set('sub', normalizeOgCleanText(searchParams.get('sub'), 120));
@@ -9030,6 +9078,7 @@ async function computeOgCanonicalAndHash(searchParams) {
     canonicalParams.set('q', String(Math.max(0, Math.trunc(Number(searchParams.get('q')) || 0))));
     canonicalParams.set('t', String(Math.max(0, Math.trunc(Number(searchParams.get('t')) || 0))));
     canonicalParams.set('author', normalizeOgCleanText(searchParams.get('author'), 60));
+    if (grade) canonicalParams.set('grade', grade);
   }
 
   const canonicalQuery = canonicalParams.toString();
@@ -10946,6 +10995,8 @@ async function handleSemanticSearch(request, env, ctx, url) {
 
   const rawType = (url.searchParams.get('type') || 'all').trim().toLowerCase();
   const type = ['all', 'quiz', 'note', 'question'].includes(rawType) ? rawType : 'all';
+  const rawTrack = (url.searchParams.get('track') || '').trim().toLowerCase();
+  const track = rawTrack === 'thpt' || rawTrack === 'university' ? rawTrack : '';
   const topK = Math.min(20, Math.max(1, Math.floor(Number(url.searchParams.get('topK') || 12) || 12)));
 
   const normalizedCacheKeyUrl = new URL(url.origin);
@@ -10953,6 +11004,7 @@ async function handleSemanticSearch(request, env, ctx, url) {
   normalizedCacheKeyUrl.searchParams.set('q', cleanQ.toLowerCase());
   normalizedCacheKeyUrl.searchParams.set('type', type);
   normalizedCacheKeyUrl.searchParams.set('topK', String(topK));
+  if (track) normalizedCacheKeyUrl.searchParams.set('track', track);
   const cache = caches.default;
   const cacheKey = new Request(normalizedCacheKeyUrl.toString(), { method: 'GET' });
   const cached = await cache.match(cacheKey);
@@ -11018,9 +11070,9 @@ async function handleSemanticSearch(request, env, ctx, url) {
         const ph = unique.map(() => '?').join(',');
         const { results } = await env.DB.prepare(
           `SELECT q.id, q.title, q.description, q.share_code, q.course_id, q.author_id,
-                  q.difficulty, q.purpose, q.language, q.question_count, q.time_limit_minutes,
+                  q.difficulty, q.purpose, q.language, q.grade_level, q.question_count, q.time_limit_minutes,
                   q.attempt_count, q.rating_avg, q.rating_count, q.is_official,
-                  c.code AS c_code, c.name AS c_name, c.category AS c_category,
+                  c.code AS c_code, c.name AS c_name, c.category AS c_category, c.school AS c_school,
                   COALESCE(pr.full_name, pp.full_name, '') AS author_name
            FROM quizzes q
            LEFT JOIN courses c ON c.id = q.course_id
@@ -11039,8 +11091,8 @@ async function handleSemanticSearch(request, env, ctx, url) {
         if (unique.length === 0) return map;
         const ph = unique.map(() => '?').join(',');
         const { results } = await env.DB.prepare(
-          `SELECT n.id, n.title, n.summary, n.course_id, n.author_id, n.language, n.is_official,
-                  c.code AS c_code, c.name AS c_name, c.category AS c_category,
+          `SELECT n.id, n.title, n.summary, n.course_id, n.author_id, n.language, n.grade_level, n.is_official,
+                  c.code AS c_code, c.name AS c_name, c.category AS c_category, c.school AS c_school,
                   COALESCE(pr.full_name, pp.full_name, '') AS author_name
            FROM study_notes n
            LEFT JOIN courses c ON c.id = n.course_id
@@ -11063,11 +11115,11 @@ async function handleSemanticSearch(request, env, ctx, url) {
                   qz.title AS qz_title, qz.description AS qz_description,
                   qz.share_code AS qz_share_code, qz.course_id AS qz_course_id,
                   qz.author_id AS qz_author_id, qz.difficulty AS qz_difficulty,
-                  qz.purpose AS qz_purpose, qz.language AS qz_language,
+                  qz.purpose AS qz_purpose, qz.language AS qz_language, qz.grade_level AS qz_grade_level,
                   qz.question_count AS qz_question_count, qz.time_limit_minutes AS qz_time_limit_minutes,
                   qz.attempt_count AS qz_attempt_count, qz.rating_avg AS qz_rating_avg,
                   qz.rating_count AS qz_rating_count, qz.is_official AS qz_is_official,
-                  c.code AS c_code, c.name AS c_name, c.category AS c_category,
+                  c.code AS c_code, c.name AS c_name, c.category AS c_category, c.school AS c_school,
                   COALESCE(pr.full_name, pp.full_name, '') AS author_name
            FROM questions qs
            JOIN quizzes qz ON qz.id = qs.quiz_id
@@ -11094,6 +11146,10 @@ async function handleSemanticSearch(request, env, ctx, url) {
       if (metaKind === 'quiz' || rawId.startsWith('quiz:')) {
         const q = quizMap.get(id);
         if (!q) continue;
+        if (track) {
+          const itemIsThpt = isThptWorkerCourseRow({ code: q.c_code, school: q.c_school });
+          if (track === 'thpt' ? !itemIsThpt : itemIsThpt) continue;
+        }
         items.push({
           kind: 'quiz',
           id: q.id,
@@ -11111,6 +11167,7 @@ async function handleSemanticSearch(request, env, ctx, url) {
           difficulty: q.difficulty || 'medium',
           purpose: q.purpose || 'exam',
           language: q.language || 'vi',
+          gradeLevel: q.grade_level || null,
           questionCount: Number(q.question_count ?? 0),
           timeLimitMinutes: Number(q.time_limit_minutes ?? 0),
           attemptCount: Number(q.attempt_count ?? 0),
@@ -11122,6 +11179,10 @@ async function handleSemanticSearch(request, env, ctx, url) {
       } else if (metaKind === 'note' || rawId.startsWith('note:')) {
         const n = noteMap.get(id);
         if (!n) continue;
+        if (track) {
+          const itemIsThpt = isThptWorkerCourseRow({ code: n.c_code, school: n.c_school });
+          if (track === 'thpt' ? !itemIsThpt : itemIsThpt) continue;
+        }
         items.push({
           kind: 'note',
           id: n.id,
@@ -11137,11 +11198,16 @@ async function handleSemanticSearch(request, env, ctx, url) {
           authorId: n.author_id || null,
           authorName: n.author_name || null,
           language: n.language || 'vi',
+          gradeLevel: n.grade_level || null,
           isOfficial: Boolean(n.is_official),
         });
       } else if (metaKind === 'question' || rawId.startsWith('q:')) {
         const qr = questionMap.get(id);
         if (!qr || lockedQuizIds.has(qr.quiz_id)) continue;
+        if (track) {
+          const itemIsThpt = isThptWorkerCourseRow({ code: qr.c_code, school: qr.c_school });
+          if (track === 'thpt' ? !itemIsThpt : itemIsThpt) continue;
+        }
         let parsedOptions = [];
         try {
           const rawOpts = typeof qr.options === 'string' ? JSON.parse(qr.options) : qr.options;
@@ -11170,6 +11236,7 @@ async function handleSemanticSearch(request, env, ctx, url) {
           difficulty: qr.qz_difficulty || 'medium',
           purpose: qr.qz_purpose || 'exam',
           language: qr.qz_language || 'vi',
+          gradeLevel: qr.qz_grade_level || null,
           questionCount: Number(qr.qz_question_count ?? 0),
           timeLimitMinutes: Number(qr.qz_time_limit_minutes ?? 0),
           attemptCount: Number(qr.qz_attempt_count ?? 0),

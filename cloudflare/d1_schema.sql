@@ -45,6 +45,7 @@ CREATE TABLE IF NOT EXISTS quizzes (
   difficulty TEXT NOT NULL DEFAULT 'medium',
   language TEXT NOT NULL DEFAULT 'vi',
   purpose TEXT NOT NULL DEFAULT 'exam',
+  grade_level TEXT,
   is_official INTEGER NOT NULL DEFAULT 0,
   is_archived INTEGER NOT NULL DEFAULT 0,
   is_author_featured INTEGER NOT NULL DEFAULT 0,
@@ -97,6 +98,7 @@ CREATE TABLE IF NOT EXISTS study_notes (
   author_id TEXT,
   is_official INTEGER NOT NULL DEFAULT 0,
   language TEXT NOT NULL DEFAULT 'vi',
+  grade_level TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );

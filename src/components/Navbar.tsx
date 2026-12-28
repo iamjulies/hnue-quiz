@@ -34,10 +34,12 @@ import { useAuth } from '../lib/auth';
 import { useQuizSession } from '../lib/quizSession';
 import { getPrefetchHandlers } from '../lib/routePrefetch';
 import { HNUE_STREAK_UPDATED_EVENT, readCachedUserStreak } from '../lib/streakStorage';
+import { useStudyTrack } from '../lib/studyTrack';
 import { NotificationBell } from './NotificationBell';
 import { GirlInLoveDaisy } from './GirlInLoveDecor';
 import { AmbienceButton } from './AmbienceButton';
 import { SettingsModal } from './SettingsModal';
+import { StudyTrackSwitch } from './StudyTrackSwitch';
 import { UserAvatar } from './UserAvatar';
 import { useLeaderboardRewards } from '../lib/leaderboardRewards';
 
@@ -45,6 +47,7 @@ export const Navbar: React.FC = () => {
   const { theme, setTheme } = useTheme();
   const [sfxEnabled, setSfxEnabled] = useSfxEnabled();
   const { user, profile, signOut } = useAuth();
+  const { isThpt, brand } = useStudyTrack();
   const rewards = useLeaderboardRewards(Boolean(user));
   const myRankFrame = user ? rewards?.rewardsByUser[user.id]?.frame ?? null : null;
   const { session, isExamFocus, editorDirty } = useQuizSession();
@@ -255,6 +258,7 @@ export const Navbar: React.FC = () => {
         } z-40 border-b border-slate-200/80 bg-white/88 backdrop-blur-xl saturate-150 transition-shadow print:hidden md:mx-4 md:rounded-2xl md:border md:border-white/70 md:bg-white/75 md:shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_12px_32px_-12px_rgba(15,23,42,0.14)] xl:mx-auto xl:max-w-7xl dark:border-slate-800/80 dark:bg-slate-950/88 dark:md:border-white/12 dark:md:bg-slate-900/75 dark:md:shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_14px_34px_-12px_rgba(2,6,23,0.55)]`}
       >
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-1.5 px-3 py-2 sm:gap-2 sm:px-5">
+          <div className="flex min-w-0 items-center gap-2 sm:shrink-0 sm:gap-3">
           <Link
             to="/homepage"
             className="flex min-w-0 items-center gap-2 sm:shrink-0 sm:gap-2.5"
@@ -263,7 +267,7 @@ export const Navbar: React.FC = () => {
               <div className="h-full w-full overflow-hidden rounded-xl shadow-md shadow-indigo-500/20 ring-1 ring-slate-200/70 dark:ring-slate-800">
                 <img
                   src={`${import.meta.env.BASE_URL}logo.jpg`}
-                  alt="HNUE Quiz"
+                  alt={brand.name}
                   className="h-full w-full object-cover"
                 />
               </div>
@@ -283,10 +287,16 @@ export const Navbar: React.FC = () => {
             <div className="min-w-0 leading-tight">
               <div className="flex items-center gap-1.5">
                 <span className="truncate text-sm font-extrabold tracking-tight text-slate-900 sm:text-base dark:text-white">
-                  HNUE Quiz
+                  {brand.name}
                 </span>
-                <span className="hidden rounded-md bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 sm:inline-block dark:bg-emerald-950 dark:text-emerald-300">
-                  FREE
+                <span
+                  className={`hidden rounded-md px-1.5 py-0.5 text-[10px] font-bold sm:inline-block ${
+                    isThpt
+                      ? 'bg-emerald-500/15 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
+                      : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
+                  }`}
+                >
+                  {brand.shortBadge}
                 </span>
                 {theme === 'sour' && (
                   <span className="sour-sticker hidden items-center gap-0.5 sm:inline-flex" aria-label="SOUR">
@@ -365,11 +375,16 @@ export const Navbar: React.FC = () => {
                   </span>
                 )}
               </div>
-              <p className="hidden text-[11px] font-medium text-slate-500 sm:block dark:text-slate-400">
-                Ôn thi trắc nghiệm • ĐHSP Hà Nội
+              <p className="hidden text-[11px] font-medium text-slate-500 sm:block xl:hidden 2xl:block dark:text-slate-400">
+                {brand.subtitle}
               </p>
             </div>
           </Link>
+
+          {!isExamFocus && (
+            <StudyTrackSwitch variant="navbar" className="hidden md:inline-flex" />
+          )}
+          </div>
 
           {isExamFocus ? (
             <div className="hidden items-center gap-2 rounded-full border border-indigo-200 bg-indigo-50/90 px-4 py-1.5 text-xs font-semibold text-indigo-700 xl:inline-flex dark:border-indigo-900/70 dark:bg-indigo-950/60 dark:text-indigo-300">
@@ -836,7 +851,13 @@ export const Navbar: React.FC = () => {
                   role="menu"
                   className="hnue-mobile-more-pop absolute right-0 bottom-full z-50 pb-2"
                 >
-                  <div className="hnue-liquid-popover w-60 rounded-2xl border p-1.5">
+                  <div className="hnue-liquid-popover w-64 rounded-2xl border p-1.5">
+                    <div className="mb-1.5 border-b border-slate-200/70 px-2 pb-2 pt-1 md:hidden dark:border-slate-700/70">
+                      <div className="mb-1 text-[10px] font-bold tracking-wide text-slate-400 uppercase">
+                        Không gian học tập
+                      </div>
+                      <StudyTrackSwitch variant="compact" />
+                    </div>
                     {moreNavItems.map((m) => {
                       const MIcon = m.icon;
                       return (
