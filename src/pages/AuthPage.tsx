@@ -12,9 +12,12 @@ import {
   EyeOff,
 } from 'lucide-react';
 import { FacultySelect } from '../components/FacultySelect';
+import { LiquidSegmentedTabs } from '../components/LiquidSegmentedTabs';
 import { SchoolSelect } from '../components/SchoolSelect';
 import { useAuth } from '../lib/auth';
+import { THPT_SCHOOL_NAME } from '../lib/courses';
 import { validateDisplayName } from '../lib/profile';
+import { setStudyTrack, type StudyTrack } from '../lib/studyTrack';
 import { supabase } from '../lib/supabase';
 
 const EMAIL_DOMAIN_TYPO_SUGGESTIONS: Record<string, string> = {
@@ -135,6 +138,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ initialMode = 'login' }) => 
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [fullName, setFullName] = useState('');
   const [fullNameError, setFullNameError] = useState('');
+  const [studyTrackChoice, setStudyTrackChoice] = useState<StudyTrack>('university');
   const [school, setSchool] = useState('');
   const [faculty, setFaculty] = useState('');
   const [studentClass, setStudentClass] = useState('');
@@ -232,6 +236,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ initialMode = 'login' }) => 
           },
         });
         if (signUpErr) throw signUpErr;
+        setStudyTrack(studyTrackChoice);
 
         if (data.session) {
           navigate(redirectTo, { replace: true });
@@ -423,6 +428,36 @@ export const AuthPage: React.FC<AuthPageProps> = ({ initialMode = 'login' }) => 
                     {fullNameError}
                   </p>
                 )}
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-slate-600 dark:text-slate-400">
+                  Bạn đang ôn thi hệ nào?
+                </label>
+                <LiquidSegmentedTabs<StudyTrack>
+                  variant="compact"
+                  wrap
+                  ariaLabel="Chọn hệ ôn thi khi đăng ký"
+                  value={studyTrackChoice}
+                  onChange={(next) => {
+                    setStudyTrackChoice(next);
+                    setStudyTrack(next);
+                    if (next === 'thpt' && !school.trim()) {
+                      setSchool(THPT_SCHOOL_NAME);
+                    } else if (next === 'university' && school === THPT_SCHOOL_NAME) {
+                      setSchool('');
+                    }
+                  }}
+                  items={[
+                    { id: 'university', label: '🎓 Đại học / HNUE' },
+                    {
+                      id: 'thpt',
+                      label: '🎒 Ôn thi THPTQG',
+                      capsuleClassName:
+                        'bg-gradient-to-r from-emerald-500 to-teal-500 shadow-emerald-500/20',
+                    },
+                  ]}
+                />
               </div>
 
               <div>

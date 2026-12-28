@@ -37,6 +37,10 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
     entries: [
       {
         tag: 'Tính năng mới',
+        text: 'Cá nhân hóa Hệ học (Đại học HNUE / Ôn thi THPTQG 2025+) ngay khi đăng ký, trong Cài đặt và nút chuyển nhanh 1 chạm trên Trang chủ; bổ sung Đồng hồ Đếm ngược ngày thi THPTQG kèm các lối tắt vào kho đề, tính điểm Tốt nghiệp và Đấu Trường Live.',
+      },
+      {
+        tag: 'Tính năng mới',
         text: 'Nâng cấp chấm điểm chuẩn Quy chế Thi Tốt nghiệp THPT 2025+ (hiển thị chi tiết điểm Phần I • Phần II • Phần III, riêng Toán THPT tính 0,5đ/câu Trả lời ngắn) và ra mắt Không gian Tính điểm Tốt nghiệp THPT 2025+ & Quy đổi Tổ hợp Đại học ngay tại trang Tính điểm GPA (/gpa?mode=thpt).',
       },
       {

@@ -89,6 +89,7 @@ import {
 import { GUEST_SYNCED_EVENT } from '../lib/guestStorage';
 import { aggregateRatingsByQuiz } from '../lib/ratings';
 import { getQuestionMaxWeight } from '../lib/scoring';
+import { useStudyTrack } from '../lib/studyTrack';
 import {
   fetchUserQuizProgress,
   getUserQuizProgressCacheKey,
@@ -133,6 +134,7 @@ export const CoursesPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { user, profile } = useAuth();
+  const { studyTrack } = useStudyTrack();
   const quizzesCacheKey = `quizzes:courses:v2:${user?.id ?? 'guest'}`;
   const progressCacheKey = getUserQuizProgressCacheKey(user?.id);
 
@@ -197,7 +199,7 @@ export const CoursesPage: React.FC = () => {
     ) {
       return scopeParam;
     }
-    if (profile?.school === THPT_SCHOOL_NAME) return 'thpt';
+    if (studyTrack === 'thpt' || profile?.school === THPT_SCHOOL_NAME) return 'thpt';
     return profile?.school && profile.school !== HNUE_SCHOOL_NAME ? 'my_school' : 'hnue';
   });
   const [selectedDifficulty, setSelectedDifficulty] = useState<'all' | Difficulty>('all');
@@ -333,11 +335,27 @@ export const CoursesPage: React.FC = () => {
   useEffect(() => {
     if (profile?.school) {
       setNewCourseSchool((prev) => prev || profile.school);
-      if (profile.school !== HNUE_SCHOOL_NAME) {
+      if (!searchParams.get('scope') && studyTrack !== 'thpt' && profile.school !== HNUE_SCHOOL_NAME) {
         setSchoolScope((prev) => (prev === 'hnue' ? 'my_school' : prev));
       }
     }
-  }, [profile?.school]);
+  }, [profile?.school, studyTrack, searchParams]);
+
+  const prevStudyTrackRef = React.useRef(studyTrack);
+  useEffect(() => {
+    if (prevStudyTrackRef.current !== studyTrack) {
+      prevStudyTrackRef.current = studyTrack;
+      if (!searchParams.get('scope')) {
+        setSchoolScope(
+          studyTrack === 'thpt'
+            ? 'thpt'
+            : profile?.school && profile.school !== HNUE_SCHOOL_NAME
+              ? 'my_school'
+              : 'hnue',
+        );
+      }
+    }
+  }, [studyTrack, profile?.school, searchParams]);
 
   useEffect(() => {
     setSelectedCourseId(courseId || 'all');

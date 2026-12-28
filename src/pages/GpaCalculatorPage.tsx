@@ -22,6 +22,7 @@ import { ThptGpaCalculatorSection } from '../components/gpa/ThptGpaCalculatorSec
 import { loadSWR } from '../lib/cache';
 import { COURSES_CACHE_KEY, fetchAllCourses, filterVisibleCourses } from '../lib/courses';
 import { usePageMeta } from '../lib/pageMeta';
+import { useStudyTrack } from '../lib/studyTrack';
 import { supabase } from '../lib/supabase';
 import type { Course } from '../types/database';
 
@@ -104,17 +105,22 @@ type GpaCalcMode = 'hnue' | 'thpt';
 
 export const GpaCalculatorPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
+  const { studyTrack } = useStudyTrack();
+  const urlMode = searchParams.get('mode') || searchParams.get('tab');
   const initialMode: GpaCalcMode =
-    searchParams.get('mode') === 'thpt' || searchParams.get('tab') === 'thpt'
-      ? 'thpt'
-      : 'hnue';
+    urlMode === 'thpt' || urlMode === 'hnue'
+      ? urlMode
+      : studyTrack === 'thpt'
+        ? 'thpt'
+        : 'hnue';
   const [calcMode, setCalcMode] = useState<GpaCalcMode>(initialMode);
 
   useEffect(() => {
     const paramMode = searchParams.get('mode') || searchParams.get('tab');
     if (paramMode === 'thpt') setCalcMode('thpt');
     else if (paramMode === 'hnue') setCalcMode('hnue');
-  }, [searchParams]);
+    else setCalcMode(studyTrack === 'thpt' ? 'thpt' : 'hnue');
+  }, [searchParams, studyTrack]);
 
   const handleModeChange = (nextMode: GpaCalcMode) => {
     setCalcMode(nextMode);

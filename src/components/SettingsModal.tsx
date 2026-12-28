@@ -54,7 +54,9 @@ import {
 } from '../lib/ai';
 import { useAuth } from '../lib/auth';
 import { invalidateCache } from '../lib/cache';
+import { THPT_SCHOOL_NAME } from '../lib/courses';
 import { validateDisplayName } from '../lib/profile';
+import { useStudyTrack, type StudyTrack } from '../lib/studyTrack';
 import { supabase, syncRecordToD1 } from '../lib/supabase';
 import { cfProfile, isCfPrimaryActive } from '../lib/cfDataApi';
 import {
@@ -64,6 +66,7 @@ import {
 } from '../lib/socialLinks';
 import { THEME_DEFINITIONS, useTheme } from '../lib/theme';
 import { FacultySelect } from './FacultySelect';
+import { LiquidSegmentedTabs } from './LiquidSegmentedTabs';
 import { SchoolSelect } from './SchoolSelect';
 import {
   AVATAR_PREVIEW_PX,
@@ -91,6 +94,7 @@ interface AvatarCropSession {
 export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) => {
   const { user, profile, refreshProfile, signOut } = useAuth();
   const { theme, setTheme, reduceGlass, setReduceGlass } = useTheme();
+  const { studyTrack, setStudyTrack } = useStudyTrack();
   const [apiKey, setApiKey] = useState('');
   const [checkingKey, setCheckingKey] = useState(false);
   const [keyVerifyError, setKeyVerifyError] = useState<string | null>(null);
@@ -616,6 +620,46 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
                   <p className="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400">
                     {fullNameError}
                   </p>
+                )}
+              </div>
+
+              <div className="min-w-0 space-y-1.5">
+                <label className="block text-xs font-medium text-slate-600 dark:text-slate-400">
+                  Hệ học &amp; Không gian ôn tập
+                </label>
+                <LiquidSegmentedTabs<StudyTrack>
+                  variant="compact"
+                  wrap
+                  ariaLabel="Chọn hệ học và không gian ôn tập"
+                  value={studyTrack}
+                  onChange={(next) => {
+                    playTap();
+                    setStudyTrack(next);
+                  }}
+                  items={[
+                    {
+                      id: 'university',
+                      label: '🎓 Sinh viên Đại học (HNUE & Ngành)',
+                    },
+                    {
+                      id: 'thpt',
+                      label: '🎒 Học sinh THPTQG (2025+)',
+                      capsuleClassName:
+                        'bg-gradient-to-r from-emerald-500 to-teal-500 shadow-emerald-500/20',
+                    },
+                  ]}
+                />
+                {studyTrack === 'thpt' && school !== THPT_SCHOOL_NAME && (
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                    <span>Bạn có thể giữ tên trường THPT riêng hoặc</span>
+                    <button
+                      type="button"
+                      onClick={() => setSchool(THPT_SCHOOL_NAME)}
+                      className="rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-bold text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800/70 dark:bg-emerald-950/60 dark:text-emerald-300"
+                    >
+                      Điền nhanh: {THPT_SCHOOL_NAME}
+                    </button>
+                  </div>
                 )}
               </div>
 

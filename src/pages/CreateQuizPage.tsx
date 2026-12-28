@@ -88,8 +88,10 @@ import {
   filterVisibleCourses,
   groupCoursesByCategory,
   HNUE_SCHOOL_NAME,
+  isThptCourseContext,
   validateNewCourse,
 } from '../lib/courses';
+import { useStudyTrack } from '../lib/studyTrack';
 import {
   getNormalizedCorrectIndices,
   getNormalizedMatchItems,
@@ -248,6 +250,7 @@ export const CreateQuizPage: React.FC = () => {
       : 'quiz';
   const [notePanelBusy, setNotePanelBusy] = useState(false);
   const { user, profile } = useAuth();
+  const { isThpt: isThptStudyTrack } = useStudyTrack();
   const { setEditorDirty } = useQuizSession();
   const isAdmin = isAdminEmail(user?.email);
   const navigate = useNavigate();
@@ -1129,6 +1132,13 @@ export const CreateQuizPage: React.FC = () => {
     () => filterVisibleCourses(allCourses, [courseId]),
     [allCourses, courseId],
   );
+
+  const pinnedThptCourses = useMemo(() => {
+    if (isEditing || !isThptStudyTrack || courseId || allCourses.length === 0) return [];
+    return allCourses.filter((c) =>
+      isThptCourseContext({ courseCode: c.code, courseSchool: c.school }),
+    );
+  }, [isEditing, isThptStudyTrack, courseId, allCourses]);
 
   const recentCourses = useMemo(() => {
     if (isEditing || allCourses.length === 0) return [];
@@ -3363,6 +3373,31 @@ export const CreateQuizPage: React.FC = () => {
               />
             </div>
           </div>
+
+          {!isEditing && pinnedThptCourses.length > 0 && (
+            <div className="space-y-1.5 rounded-xl border border-emerald-200/80 bg-emerald-50/60 p-2.5 dark:border-emerald-800/50 dark:bg-emerald-950/25">
+              <div className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                🎒 Chọn nhanh môn Ôn thi THPTQG:
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {pinnedThptCourses.map((c) => {
+                  const color = getCourseColor(c.code, c.category);
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => handleSelectCourse(c.id)}
+                      title={`${c.code} — ${c.name}`}
+                      className={`inline-flex max-w-[220px] items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${color.badge} hover:opacity-85`}
+                    >
+                      <span className="shrink-0 font-bold">{c.code}</span>
+                      <span className="truncate opacity-90">{c.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {!isEditing && recentCourses.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5">

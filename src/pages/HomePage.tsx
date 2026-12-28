@@ -67,9 +67,11 @@ import {
   fetchCourseMaterialCounts,
   filterVisibleCourses,
   getCourseMaterialCount,
+  isThptCourseContext,
   sortCoursesByMaterials,
   type CourseMaterialCountsMap,
 } from '../lib/courses';
+import { useStudyTrack, type StudyTrack } from '../lib/studyTrack';
 import { GUEST_SYNCED_EVENT } from '../lib/guestStorage';
 import {
   fetchDailyContent,
@@ -93,6 +95,7 @@ import { GlassCardSkeleton } from '../components/GlassCardSkeleton';
 import { HeroMiniQuizCard } from '../components/home/HeroMiniQuizCard';
 import { ExamTrapFlashcardsSection } from '../components/home/ExamTrapFlashcardsSection';
 import { CommunityReviewsStrip } from '../components/home/CommunityReviewsStrip';
+import { ThptCountdownBanner } from '../components/home/ThptCountdownBanner';
 import { QuizCard, QuizCardSkeleton, type QuizCardItem } from '../components/QuizCard';
 import { UserAvatar } from '../components/UserAvatar';
 import { InstallPwaButton } from '../components/InstallPwaButton';
@@ -120,6 +123,7 @@ const HOME_QUIZZES_CACHE_KEY = 'quizzes:home:v3';
 
 export const HomePage: React.FC = () => {
   const { user, profile } = useAuth();
+  const { studyTrack, setStudyTrack, isThpt } = useStudyTrack(profile?.school);
   const { pinnedIds, isPinned, togglePin } = usePinnedCourses(user?.id);
   const [appReviewsOpen, setAppReviewsOpen] = useState(false);
   const { theme } = useTheme();
@@ -182,6 +186,13 @@ export const HomePage: React.FC = () => {
   const [selectedCategory, setSelectedCategory] = useState<string>('Tất cả');
   const [showAllCourses, setShowAllCourses] = useState(false);
   const [showEmptyCourses, setShowEmptyCourses] = useState(false);
+
+  const handleSwitchStudyTrack = (nextTrack: StudyTrack) => {
+    if (nextTrack === studyTrack) return;
+    setStudyTrack(nextTrack);
+    setSelectedCategory('Tất cả');
+    setShowAllCourses(false);
+  };
   const [search, setSearch] = useState('');
   const [aiSearchMode, setAiSearchMode] = useState(false);
   const semanticSearch = useSemanticSearch(search, aiSearchMode, 'all', 12);
@@ -409,13 +420,28 @@ export const HomePage: React.FC = () => {
       }
       return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
     });
-    if (!normalizedSearch) return sorted.slice(0, 6);
+    if (!normalizedSearch) {
+      if (isThpt) {
+        const thptOnly = sorted.filter((q) =>
+          isThptCourseContext({
+            courseCode: q.course?.code,
+            courseSchool: q.course?.school,
+          }),
+        );
+        if (thptOnly.length >= 4) return thptOnly.slice(0, 6);
+        if (thptOnly.length > 0) {
+          const seen = new Set(thptOnly.map((q) => q.id));
+          return [...thptOnly, ...sorted.filter((q) => !seen.has(q.id))].slice(0, 6);
+        }
+      }
+      return sorted.slice(0, 6);
+    }
     return sorted.filter((q) =>
       normalizeVietnamese(
         `${q.title} ${q.description} ${q.share_code} ${q.course?.name || ''} ${q.course?.code || ''} ${q.author?.full_name || ''}`,
       ).includes(normalizedSearch),
     );
-  }, [quizzes, normalizedSearch, homeQuizSort]);
+  }, [quizzes, normalizedSearch, homeQuizSort, isThpt]);
 
   useEffect(() => {
     let active = true;
@@ -1135,11 +1161,46 @@ export const HomePage: React.FC = () => {
                 <Sparkles className="h-3.5 w-3.5" />
                 ✨ Tìm theo ý AI {aiSearchMode ? '(Đang bật)' : ''}
               </button>
+
+              <div
+                role="group"
+                aria-label="Chuyển không gian học tập"
+                className={`inline-flex items-center rounded-full border p-0.5 text-[11px] font-bold ${
+                  isLightEraHero
+                    ? 'border-slate-300/80 bg-white/85 text-slate-700'
+                    : 'border-white/25 bg-white/15 text-white backdrop-blur-xs'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => handleSwitchStudyTrack('university')}
+                  className={`rounded-full px-2.5 py-0.5 transition ${
+                    studyTrack === 'university'
+                      ? isLightEraHero
+                        ? 'bg-indigo-600 text-white shadow-xs'
+                        : 'bg-white text-indigo-700 shadow-xs'
+                      : 'opacity-80 hover:opacity-100'
+                  }`}
+                >
+                  🎓 Đại học / HNUE
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSwitchStudyTrack('thpt')}
+                  className={`rounded-full px-2.5 py-0.5 transition ${
+                    studyTrack === 'thpt'
+                      ? 'bg-emerald-500 text-white shadow-xs'
+                      : 'opacity-80 hover:opacity-100'
+                  }`}
+                >
+                  🎒 THPTQG 2025+
+                </button>
+              </div>
             </div>
 
             <div className="relative z-10 flex flex-wrap gap-2.5 pt-0.5">
               <Link
-                to="/courses"
+                to={isThpt ? '/courses?scope=thpt' : '/courses'}
                 className={`hnue-spring-btn hnue-cta-gloss hnue-wiggle-trigger inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold sm:text-sm ${
                   isLoveTheme
                     ? 'border border-pink-200 bg-white text-pink-600 hover:bg-pink-50'
@@ -1248,6 +1309,8 @@ export const HomePage: React.FC = () => {
         </div>
       </section>
       </div>
+
+      {isThpt && <ThptCountdownBanner />}
 
       {isSosTheme && (
         <div
@@ -1637,92 +1700,135 @@ export const HomePage: React.FC = () => {
       <ExamTrapFlashcardsSection dailyTrapCards={dailyTrapCards} />
       <CommunityReviewsStrip onOpenReviewsModal={() => setAppReviewsOpen(true)} />
 
-      {/* HNUE Chemistry Courses Grid */}
-      <section className="space-y-4">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h2 className="inline-flex flex-wrap items-center gap-2 text-xl font-extrabold text-slate-900 dark:text-white sm:text-2xl">
-              <span>Học phần Trường Đại học Sư phạm Hà Nội</span>
-              {isLoveTheme && (
-                <span className="inline-flex items-center gap-1">
-                  <GirlInLovePinkBow className="h-5 w-8" />
-                  <GirlInLoveDaisy className="h-4 w-4" />
-                </span>
-              )}
-            </h2>
-            <p className="text-sm text-slate-500 dark:text-slate-400">
-              Chọn nhóm môn học chuẩn HNUE hoặc học phần tự chọn / ngành & trường khác để ôn tập
-            </p>
-          </div>
-          <Link
-            to="/courses"
-            className="inline-flex items-center gap-1 text-sm font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
-          >
-            Xem tất cả <ArrowRight className="h-4 w-4" />
-          </Link>
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          {COURSE_FILTER_TABS.map((cat) => {
-            const count =
-              cat === 'Tất cả'
-                ? courses.length
-                : courses.filter((c) => c.category === cat).length;
-            const active = selectedCategory === cat;
-            if (!active && count === 0) return null;
-            return (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => {
-                  setSelectedCategory(cat);
-                  setShowAllCourses(false);
-                }}
-                className={`hnue-spring-btn rounded-full px-3.5 py-1.5 text-xs font-semibold ${
-                  active
-                    ? 'hnue-cta-gloss hnue-tab-active bg-indigo-600 text-white'
-                    : 'hnue-glass-surface border border-white/75 bg-white/75 text-slate-600 hover:bg-white/95 dark:border-white/10 dark:bg-slate-900/75 dark:text-slate-300 dark:hover:bg-slate-800/80'
-                }`}
-              >
-                {cat} ({count})
-              </button>
-            );
-          })}
-        </div>
-
-        {loading ? (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {[1, 2, 3].map((n) => (
-              <GlassCardSkeleton key={n} variant="course" />
-            ))}
-          </div>
-        ) : (() => {
-          const sortedCourses = sortCoursesByMaterials(courses, materialCounts);
-          const categoryMatched = sortedCourses.filter((c) => {
-            if (normalizedSearch) {
-              const hay = normalizeVietnamese(`${c.code} ${c.name} ${c.description} ${c.category}`);
-              if (!hay.includes(normalizedSearch)) return false;
-            }
-            return selectedCategory === 'Tất cả' ? true : c.category === selectedCategory;
-          });
-          let emptyCoursesCount = 0;
-          for (const c of categoryMatched) {
-            const counts = getCourseMaterialCount(materialCounts, c.id);
-            if (counts.quizzesCount + counts.notesCount === 0) emptyCoursesCount += 1;
+      {/* Courses Grid (adapts to StudyTrack: HNUE / University or THPTQG 2025+) */}
+      {(() => {
+        const trackCoursesBase = normalizedSearch
+          ? courses
+          : isThpt
+            ? courses.filter((c) =>
+                isThptCourseContext({ courseCode: c.code, courseSchool: c.school }),
+              )
+            : courses.filter(
+                (c) => !isThptCourseContext({ courseCode: c.code, courseSchool: c.school }),
+              );
+        const sortedCourses = sortCoursesByMaterials(trackCoursesBase, materialCounts);
+        const categoryMatched = sortedCourses.filter((c) => {
+          if (normalizedSearch) {
+            const hay = normalizeVietnamese(`${c.code} ${c.name} ${c.description} ${c.category}`);
+            if (!hay.includes(normalizedSearch)) return false;
           }
-          const matching =
-            showEmptyCourses || Boolean(normalizedSearch)
-              ? categoryMatched
-              : categoryMatched.filter((c) => {
-                  const counts = getCourseMaterialCount(materialCounts, c.id);
-                  return counts.quizzesCount + counts.notesCount > 0;
-                });
-          const displayed = showAllCourses ? matching : matching.slice(0, 9);
-          return matching.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400">
-              <span>Chưa có học phần nào có đề trong nhóm này. </span>
-              {emptyCoursesCount > 0 && !showEmptyCourses ? (
-                <button
+          return selectedCategory === 'Tất cả' ? true : c.category === selectedCategory;
+        });
+        let emptyCoursesCount = 0;
+        for (const c of categoryMatched) {
+          const counts = getCourseMaterialCount(materialCounts, c.id);
+          if (counts.quizzesCount + counts.notesCount === 0) emptyCoursesCount += 1;
+        }
+        const matching =
+          showEmptyCourses || isThpt || Boolean(normalizedSearch)
+            ? categoryMatched
+            : categoryMatched.filter((c) => {
+                const counts = getCourseMaterialCount(materialCounts, c.id);
+                return counts.quizzesCount + counts.notesCount > 0;
+              });
+        const displayed = showAllCourses || isThpt ? matching : matching.slice(0, 9);
+
+        return (
+          <section className="space-y-4">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <h2 className="inline-flex flex-wrap items-center gap-2 text-xl font-extrabold text-slate-900 dark:text-white sm:text-2xl">
+                  <span>
+                    {isThpt && !normalizedSearch
+                      ? 'Môn ôn thi Tốt nghiệp THPTQG 2025+'
+                      : 'Học phần Trường Đại học Sư phạm Hà Nội'}
+                  </span>
+                  {isLoveTheme && (
+                    <span className="inline-flex items-center gap-1">
+                      <GirlInLovePinkBow className="h-5 w-8" />
+                      <GirlInLoveDaisy className="h-4 w-4" />
+                    </span>
+                  )}
+                </h2>
+                <p className="text-sm text-slate-500 dark:text-slate-400">
+                  {isThpt && !normalizedSearch
+                    ? '11 môn chuẩn chương trình GDPT 2018 — Toán, Văn, KHTN, KHXH, Ngoại ngữ, Tin & Công nghệ'
+                    : 'Chọn nhóm môn học chuẩn HNUE hoặc học phần tự chọn / ngành & trường khác để ôn tập'}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="hnue-glass-surface inline-flex rounded-xl border border-white/75 bg-white/80 p-0.5 text-[11px] font-bold dark:border-white/12 dark:bg-slate-900/80">
+                  <button
+                    type="button"
+                    onClick={() => handleSwitchStudyTrack('university')}
+                    className={`rounded-lg px-2.5 py-1 transition ${
+                      studyTrack === 'university'
+                        ? 'bg-indigo-600 text-white shadow-xs'
+                        : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    🎓 Đại học
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSwitchStudyTrack('thpt')}
+                    className={`rounded-lg px-2.5 py-1 transition ${
+                      studyTrack === 'thpt'
+                        ? 'bg-emerald-600 text-white shadow-xs'
+                        : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    🎒 THPTQG
+                  </button>
+                </div>
+                <Link
+                  to={isThpt ? '/courses?scope=thpt' : '/courses'}
+                  className="inline-flex items-center gap-1 text-sm font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
+                >
+                  Xem tất cả <ArrowRight className="h-4 w-4" />
+                </Link>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              {COURSE_FILTER_TABS.map((cat) => {
+                const count =
+                  cat === 'Tất cả'
+                    ? trackCoursesBase.length
+                    : trackCoursesBase.filter((c) => c.category === cat).length;
+                const active = selectedCategory === cat;
+                if (!active && count === 0) return null;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => {
+                      setSelectedCategory(cat);
+                      setShowAllCourses(false);
+                    }}
+                    className={`hnue-spring-btn rounded-full px-3.5 py-1.5 text-xs font-semibold ${
+                      active
+                        ? 'hnue-cta-gloss hnue-tab-active bg-indigo-600 text-white'
+                        : 'hnue-glass-surface border border-white/75 bg-white/75 text-slate-600 hover:bg-white/95 dark:border-white/10 dark:bg-slate-900/75 dark:text-slate-300 dark:hover:bg-slate-800/80'
+                    }`}
+                  >
+                    {cat} ({count})
+                  </button>
+                );
+              })}
+            </div>
+
+            {loading ? (
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {[1, 2, 3].map((n) => (
+                  <GlassCardSkeleton key={n} variant="course" />
+                ))}
+              </div>
+            ) : matching.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400">
+                <span>Chưa có học phần nào có đề trong nhóm này. </span>
+                {emptyCoursesCount > 0 && !showEmptyCourses ? (
+                  <button
                   type="button"
                   onClick={() => setShowEmptyCourses(true)}
                   className="font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
@@ -1749,9 +1855,9 @@ export const HomePage: React.FC = () => {
                   />
                 ))}
               </div>
-              {(matching.length > 9 || (emptyCoursesCount > 0 && !normalizedSearch)) && (
+              {((!isThpt && matching.length > 9) || (!isThpt && emptyCoursesCount > 0 && !normalizedSearch)) && (
                 <div className="flex flex-wrap items-center justify-center gap-2">
-                  {matching.length > 9 && (
+                  {!isThpt && matching.length > 9 && (
                     <button
                       type="button"
                       onClick={() => setShowAllCourses((v) => !v)}
@@ -1762,7 +1868,7 @@ export const HomePage: React.FC = () => {
                         : `Xem thêm ${matching.length - 9} học phần khác`}
                     </button>
                   )}
-                  {emptyCoursesCount > 0 && !normalizedSearch && (
+                  {!isThpt && emptyCoursesCount > 0 && !normalizedSearch && (
                     <button
                       type="button"
                       onClick={() => setShowEmptyCourses((v) => !v)}
@@ -1776,9 +1882,10 @@ export const HomePage: React.FC = () => {
                 </div>
               )}
             </div>
-          );
-        })()}
-      </section>
+            )}
+          </section>
+        );
+      })()}
 
       {aiSearchMode && (
         <section id="home-semantic-results" className="scroll-mt-20 space-y-3">
