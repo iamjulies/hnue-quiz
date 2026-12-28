@@ -24,7 +24,13 @@ import {
   Trophy,
   X,
 } from 'lucide-react';
-import { fetchFromR2Cdn, queryPublicWithFallback, supabase, syncRecordToD1 } from '../lib/supabase';
+import {
+  fetchFromR2Cdn,
+  fetchPublicQuestionsFromWorkerFresh,
+  queryPublicWithFallback,
+  supabase,
+  syncRecordToD1,
+} from '../lib/supabase';
 import {
   beaconLeaveLiveQuiz,
   cfAttempts,
@@ -488,7 +494,15 @@ export const QuizPage: React.FC = () => {
 
         let qRes = await queryPublicWithFallback(runQuizMeta);
         if (!qRes.data && user) {
-          qRes = await runQuizMeta(supabase);
+          if (isCfPrimaryActive()) {
+            const editRes = await cfContent.getQuizForEdit(currentQuizId).catch(() => null);
+            if (editRes?.quiz) {
+              qRes = { data: editRes.quiz as unknown as typeof qRes.data, error: null } as typeof qRes;
+            }
+          }
+          if (!qRes.data) {
+            qRes = await runQuizMeta(supabase);
+          }
         }
         loadedQuiz = (qRes.data as unknown as Quiz) || null;
       }
@@ -506,12 +520,17 @@ export const QuizPage: React.FC = () => {
         return;
       }
 
+      const cfPrimary = isCfPrimaryActive();
       const isRecentlyUpdated =
         Boolean(loadedQuiz.updated_at) &&
         Date.now() - new Date(loadedQuiz.updated_at).getTime() < 5 * 60 * 1000;
       const usePublicCache =
         loadedQuiz.visibility === 'public' &&
         !isRecentlyUpdated;
+      const hasMatchingCdnQuestions =
+        Array.isArray(cdnBundle?.questions) &&
+        cdnBundle.questions.length > 0 &&
+        (!loadedQuiz.updated_at || cdnBundle?.quiz?.updated_at === loadedQuiz.updated_at);
 
       const QUESTION_COLS =
         'id, quiz_id, question_type, passage, content, options, correct_index, correct_indices, tf_answers, short_answers, match_items, explanation, difficulty, image_url, order_index, created_at';
@@ -532,8 +551,8 @@ export const QuizPage: React.FC = () => {
 
       const loadQuestionsPromise = (async (): Promise<Question[]> => {
         let result: Question[] = [];
-        if (usePublicCache && Array.isArray(cdnBundle?.questions) && cdnBundle.questions.length > 0) {
-          result = cdnBundle.questions;
+        if (usePublicCache && hasMatchingCdnQuestions) {
+          result = cdnBundle!.questions;
         } else if (usePublicCache) {
           result = await fetchWithCache<Question[]>(
             `quiz:questions:${currentQuizId}:${loadedQuiz.updated_at || 'v0'}`,
@@ -544,10 +563,47 @@ export const QuizPage: React.FC = () => {
             },
             { ttlMs: 30 * 60 * 1000, persist: true },
           );
+        } else if (cfPrimary) {
+          // Never drop back to empty Supabase origin when recently updated or private under d1_primary:
+          // Query Worker D1 fresh (cache-busted by updated_at) first; keep R2 bundle as fallback.
+          try {
+            const freshRows = await fetchPublicQuestionsFromWorkerFresh<Question>(
+              currentQuizId,
+              QUESTION_COLS,
+              loadedQuiz.updated_at || String(Date.now()),
+            );
+            result = freshRows;
+          } catch {
+            result = [];
+          }
+          if (result.length === 0) {
+            const pubRes = await queryPublicWithFallback(runQuestions);
+            if (!pubRes.error && Array.isArray(pubRes.data)) {
+              result = pubRes.data as Question[];
+            }
+          }
+          if (result.length === 0 && hasMatchingCdnQuestions) {
+            result = cdnBundle!.questions;
+          }
         } else {
           const res = await runQuestions(supabase);
           result = (res.data as Question[]) || [];
         }
+
+        // Author / Admin fallback for private or paid-collection quizzes on D1
+        if (
+          result.length === 0 &&
+          cfPrimary &&
+          user &&
+          (loadedQuiz.author_id === user.id || isAdminEmail(user.email))
+        ) {
+          const editRes = await cfContent.getQuizForEdit(currentQuizId).catch(() => null);
+          if (editRes && Array.isArray(editRes.questions) && editRes.questions.length > 0) {
+            invalidateCache(`quiz:questions:${currentQuizId}:`);
+            result = editRes.questions;
+          }
+        }
+
         // Authenticated fallback so buyers unlocked via collection_unlocks always receive questions
         if (result.length === 0 && user) {
           const authRes = await runQuestions(supabase);
@@ -556,13 +612,22 @@ export const QuizPage: React.FC = () => {
             result = authRes.data as Question[];
           }
         }
+
+        // Final safety net: never return 0 questions if R2 already gave us valid questions
+        if (
+          result.length === 0 &&
+          Array.isArray(cdnBundle?.questions) &&
+          cdnBundle.questions.length > 0
+        ) {
+          result = cdnBundle.questions;
+        }
         return result;
       })();
 
       const [qs, lbRawRows, ratingsRes, myAttRes] = await Promise.all([
         loadQuestionsPromise,
-        fetchQuizLeaderboardRaw(currentQuizId, usePublicCache),
-        usePublicCache ? queryPublicWithFallback(runRatings) : runRatings(supabase),
+        fetchQuizLeaderboardRaw(currentQuizId, usePublicCache || cfPrimary, isRecentlyUpdated),
+        usePublicCache || cfPrimary ? queryPublicWithFallback(runRatings) : runRatings(supabase),
         user
           ? isCfPrimaryActive()
             ? cfAttempts

@@ -319,9 +319,17 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
           <span className="shrink-0 rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
             {typeShortLabel} • {difficultyLabel}
           </span>
-          <span className="min-w-0 truncate text-xs font-medium text-slate-700 dark:text-slate-200">
-            {q.content?.trim() || '(Chưa nhập nội dung câu hỏi)'}
-          </span>
+          <div className="min-w-0 flex-1 overflow-hidden">
+            {q.content?.trim() ? (
+              <div className="line-clamp-1 max-h-7 overflow-hidden text-xs font-medium text-slate-700 dark:text-slate-200 [&_.katex-display]:my-0 [&_.katex-display]:inline-block">
+                <MathChemRenderer content={q.content.trim()} inline />
+              </div>
+            ) : (
+              <span className="block truncate text-xs font-medium text-slate-400">
+                (Chưa nhập nội dung câu hỏi)
+              </span>
+            )}
+          </div>
         </button>
 
         <div className="flex shrink-0 items-center gap-1">

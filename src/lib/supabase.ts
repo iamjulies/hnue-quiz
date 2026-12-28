@@ -119,3 +119,32 @@ export async function queryPublicWithFallback<TResult extends { error: unknown }
   }
   return await run(supabase);
 }
+
+/**
+ * Fetches `questions` for a quiz directly from Cloudflare Worker D1 with a query cache-buster (`_cb`)
+ * so newly created/edited quizzes bypass Edge Cache without falling back to empty Supabase origin.
+ */
+export async function fetchPublicQuestionsFromWorkerFresh<T = unknown>(
+  quizId: string,
+  selectCols: string,
+  cacheBuster?: string | null,
+): Promise<T[]> {
+  if (!PUBLIC_CACHE_URL || PUBLIC_CACHE_URL === supabaseUrl) return [];
+  const params = new URLSearchParams({
+    select: selectCols,
+    quiz_id: `eq.${quizId}`,
+    order: 'order_index.asc',
+    _cb: cacheBuster || String(Date.now()),
+  });
+  const res = await fetch(`${PUBLIC_CACHE_URL}/rest/v1/questions?${params.toString()}`, {
+    method: 'GET',
+    headers: {
+      apikey: supabaseKey,
+      Authorization: `Bearer ${supabaseKey}`,
+      Accept: 'application/json',
+    },
+  });
+  if (!res.ok) throw new Error(`Worker fresh questions read failed (${res.status})`);
+  const rows = await res.json();
+  return Array.isArray(rows) ? (rows as T[]) : [];
+}

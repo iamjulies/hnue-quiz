@@ -3837,7 +3837,7 @@ export const CreateQuizPage: React.FC = () => {
                     }}
                     placeholder={`Câu 1–${questions.length}`}
                     title="Nhập số thứ tự câu và nhấn Enter để nhảy tới"
-                    className="w-20 rounded-lg bg-white px-2 py-1 text-xs font-bold text-slate-800 outline-none focus:ring-1 focus:ring-indigo-500 dark:bg-slate-900 dark:text-slate-100"
+                    className="w-24 rounded-lg bg-white px-2 py-1 text-xs font-bold text-slate-800 outline-none focus:ring-1 focus:ring-indigo-500 sm:w-28 dark:bg-slate-900 dark:text-slate-100"
                   />
                   <button
                     type="button"

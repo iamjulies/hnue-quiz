@@ -270,7 +270,9 @@ function buildWhereClause(searchParams, table) {
       key === 'order' ||
       key === 'limit' ||
       key === 'offset' ||
-      key === 'on_conflict'
+      key === 'on_conflict' ||
+      key === '_cb' ||
+      key === 'fresh'
     ) {
       continue;
     }
@@ -5573,6 +5575,7 @@ async function handleCfContent(request, env, ctx, url, userId, authUser, method)
         Promise.all([
           syncR2AfterMutation(env, 'quizzes', quizId),
           purgeEdgeCacheForTable('quizzes'),
+          purgeEdgeCacheForTable('questions'),
           syncVectorForQuiz(env, quizId, removedQuestionIds),
         ]).catch(() => {}),
       );
@@ -9637,16 +9640,25 @@ export default {
       }
 
       const bypassD1 = request.headers.get('x-d1-bypass') === '1' || env.USE_D1_READ === 'false';
+      const bypassEdgeCache = url.searchParams.has('_cb') || url.searchParams.has('fresh');
       const cache = caches.default;
       const cacheKey = new Request(url.toString(), { method: 'GET' });
 
       if (!bypassD1) {
-        const cached = await cache.match(cacheKey);
-        if (cached) return withCors(cached, { 'X-Cache': 'HIT' });
+        if (!bypassEdgeCache) {
+          const cached = await cache.match(cacheKey);
+          if (cached) return withCors(cached, { 'X-Cache': 'HIT' });
+        }
 
         try {
           const d1Resp = await handleD1PostgrestGet(request, env, table, url);
           if (d1Resp) {
+            if (bypassEdgeCache) {
+              return withCors(d1Resp, {
+                'X-Cache': 'BYPASS',
+                'Cache-Control': 'no-store',
+              });
+            }
             if (d1Resp.status === 200) {
               rememberCacheUrl(table, url.toString());
               ctx.waitUntil(cache.put(cacheKey, d1Resp.clone()));
