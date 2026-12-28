@@ -323,9 +323,14 @@ export function isGeminiQuotaError(err: unknown): boolean {
   return /(429|quota|resource_exhausted|rate[\s_-]*limit|exceeded your current quota)/i.test(msg);
 }
 
+export const EDGE_TTS_MAX_CHUNK_CHARS = 750;
+export const GEMINI_TTS_MAX_CHUNK_CHARS = 3500;
+export const BROWSER_TTS_MAX_CHUNK_CHARS = 220;
+
 export async function fetchEdgeTtsAudioUrl(params: {
   text: string;
   voiceName: string;
+  rate?: string;
   signal?: AbortSignal;
 }): Promise<string> {
   const url = `${PUBLIC_CACHE_URL}/tts`;
@@ -336,13 +341,52 @@ export async function fetchEdgeTtsAudioUrl(params: {
     body: JSON.stringify({
       text: params.text,
       voice: params.voiceName,
+      ...(params.rate ? { rate: params.rate } : {}),
     }),
   });
 
+  const contentType = (res.headers.get('content-type') || '').toLowerCase();
+
   if (!res.ok) {
-    const err = new Error('Không thể tạo giọng AI miễn phí lúc này.');
+    let detail = '';
+    try {
+      const rawText = await res.text();
+      if (rawText) {
+        try {
+          const parsed = JSON.parse(rawText) as { error?: string; message?: string };
+          detail = (parsed?.error || parsed?.message || rawText).trim();
+        } catch {
+          detail = rawText.trim();
+        }
+      }
+    } catch {
+      // ignore body read failure
+    }
+    const err = new Error(
+      detail ? detail.slice(0, 180) : `Edge TTS lỗi (HTTP ${res.status}).`,
+    );
     (err as Error & { status?: number }).status = res.status;
     throw err;
+  }
+
+  if (contentType && !contentType.startsWith('audio/')) {
+    let detail = '';
+    try {
+      const rawText = await res.text();
+      if (rawText) {
+        try {
+          const parsed = JSON.parse(rawText) as { error?: string; message?: string };
+          detail = (parsed?.error || parsed?.message || '').trim();
+        } catch {
+          detail = rawText.slice(0, 120).trim();
+        }
+      }
+    } catch {
+      // ignore
+    }
+    throw new Error(
+      detail || `Edge TTS trả về định dạng không hợp lệ (${contentType}).`,
+    );
   }
 
   const blob = await res.blob();

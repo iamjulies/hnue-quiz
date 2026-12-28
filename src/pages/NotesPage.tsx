@@ -49,12 +49,15 @@ import {
 } from '../lib/courses';
 import { getCourseColor } from '../lib/courseColors';
 import {
+  BROWSER_TTS_MAX_CHUNK_CHARS,
   clearNoteAudioProgress,
+  EDGE_TTS_MAX_CHUNK_CHARS,
   extractEdgeVoiceName,
   extractGeminiVoiceName,
   fetchEdgeTtsAudioUrl,
   fetchGeminiTtsAudioUrl,
   formatVoiceDisplayName,
+  GEMINI_TTS_MAX_CHUNK_CHARS,
   GEMINI_TTS_VOICES,
   getEdgeVoicesForLanguage,
   getVoicesForLanguage,
@@ -553,6 +556,7 @@ export const NotesPage: React.FC<NotesPageProps> = ({
       return '';
     }
   });
+  const [fallbackBrowserVoiceUri, setFallbackBrowserVoiceUri] = useState<string | null>(null);
   const speechSessionRef = useRef<number>(0);
   const geminiAudioRef = useRef<HTMLAudioElement | null>(null);
   const geminiAbortRef = useRef<AbortController | null>(null);
@@ -644,7 +648,10 @@ export const NotesPage: React.FC<NotesPageProps> = ({
 
   const usingGeminiTts = personalKeyPresent && isGeminiVoiceId(effectiveSelectedVoiceId);
   const usingEdgeTts = isEdgeVoiceId(effectiveSelectedVoiceId);
-  const usingCloudAudio = usingGeminiTts || usingEdgeTts;
+  const activeVoiceId = fallbackBrowserVoiceUri ?? effectiveSelectedVoiceId;
+  const activeUsingGeminiTts = personalKeyPresent && isGeminiVoiceId(activeVoiceId);
+  const activeUsingEdgeTts = isEdgeVoiceId(activeVoiceId);
+  const usingCloudAudio = activeUsingGeminiTts || activeUsingEdgeTts;
 
   const speakableFullText = useMemo(() => {
     if (!activeNote?.content) return '';
@@ -655,9 +662,13 @@ export const NotesPage: React.FC<NotesPageProps> = ({
 
   const speechChunks = useMemo(() => {
     if (!speakableFullText) return [];
-    const maxLen = usingGeminiTts ? 3500 : usingEdgeTts ? 1800 : 220;
+    const maxLen = activeUsingGeminiTts
+      ? GEMINI_TTS_MAX_CHUNK_CHARS
+      : activeUsingEdgeTts
+        ? EDGE_TTS_MAX_CHUNK_CHARS
+        : BROWSER_TTS_MAX_CHUNK_CHARS;
     return splitSpeechChunks(speakableFullText, maxLen);
-  }, [speakableFullText, usingEdgeTts, usingGeminiTts]);
+  }, [activeUsingEdgeTts, activeUsingGeminiTts, speakableFullText]);
 
   const stopSpeechPlayback = (resetIndex = false) => {
     speechSessionRef.current += 1;
@@ -686,6 +697,7 @@ export const NotesPage: React.FC<NotesPageProps> = ({
   useEffect(() => {
     stopSpeechPlayback(false);
     setSpeechError('');
+    setFallbackBrowserVoiceUri(null);
     if (activeNote?.id && speechChunks.length > 1) {
       setSpeechChunkIndex(loadNoteAudioProgress(activeNote.id, speechChunks.length));
     } else {
@@ -898,7 +910,12 @@ export const NotesPage: React.FC<NotesPageProps> = ({
           if (isGemini && isGeminiQuotaError(err)) {
             const fallbackEdgeId = getEdgeVoicesForLanguage(langCode)[0]?.id;
             if (fallbackEdgeId) {
-              const mapped = mapChunkIndexToTargetChunks(activeChunks, index, 1800);
+              const mapped = mapChunkIndexToTargetChunks(
+                activeChunks,
+                index,
+                EDGE_TTS_MAX_CHUNK_CHARS,
+              );
+              setFallbackBrowserVoiceUri(null);
               setSelectedVoiceUri(fallbackEdgeId);
               speakChunkAt(
                 mapped.index,
@@ -911,19 +928,28 @@ export const NotesPage: React.FC<NotesPageProps> = ({
             }
           }
 
+          const errDetail =
+            err instanceof Error && err.message ? err.message.trim().slice(0, 120) : '';
+
           if (isSpeechSynthesisSupported()) {
             const fallbackBrowserVoice = pickBestVoice(speechVoices, langCode);
             const fallbackUri = fallbackBrowserVoice?.voiceURI ?? '';
-            const mapped = mapChunkIndexToTargetChunks(activeChunks, index, 220);
-            setSelectedVoiceUri(fallbackUri);
+            const mapped = mapChunkIndexToTargetChunks(
+              activeChunks,
+              index,
+              BROWSER_TTS_MAX_CHUNK_CHARS,
+            );
+            setFallbackBrowserVoiceUri(fallbackUri);
             speakChunkAt(
               mapped.index,
               activeRate,
               fallbackUri,
               mapped.chunks,
               isGemini && isGeminiQuotaError(err)
-                ? 'Gemini TTS đã hết lượt miễn phí — đã chuyển sang giọng trình duyệt.'
-                : 'Không kết nối được giọng AI — đã chuyển sang giọng trình duyệt.',
+                ? 'Gemini TTS đã hết lượt miễn phí — đang tạm đọc bằng giọng trình duyệt.'
+                : errDetail
+                  ? `Không kết nối được giọng AI (${errDetail}) — đang tạm đọc bằng giọng trình duyệt.`
+                  : 'Không kết nối được giọng AI — đang tạm đọc bằng giọng trình duyệt.',
             );
             return;
           }
@@ -932,7 +958,9 @@ export const NotesPage: React.FC<NotesPageProps> = ({
           setSpeechError(
             isGemini && isGeminiQuotaError(err)
               ? 'Gemini TTS đã hết lượt miễn phí hôm nay.'
-              : 'Không thể tạo giọng AI lúc này. Vui lòng thử lại sau.',
+              : errDetail
+                ? `Không thể tạo giọng AI lúc này (${errDetail}).`
+                : 'Không thể tạo giọng AI lúc này. Vui lòng thử lại sau.',
           );
         });
       return;
@@ -974,6 +1002,7 @@ export const NotesPage: React.FC<NotesPageProps> = ({
   };
 
   const handleChangeSpeechVoice = (nextUri: string) => {
+    setFallbackBrowserVoiceUri(null);
     setSelectedVoiceUri(nextUri);
     try {
       localStorage.setItem(`hnue_quiz_speech_voice:${activeSpeechLang}`, nextUri);
@@ -981,16 +1010,38 @@ export const NotesPage: React.FC<NotesPageProps> = ({
       // ignore
     }
     if (speechStatus !== 'idle' || speechLoading) {
-      const targetMaxLen = isGeminiVoiceId(nextUri) ? 3500 : isEdgeVoiceId(nextUri) ? 1800 : 220;
+      const targetMaxLen = isGeminiVoiceId(nextUri)
+        ? GEMINI_TTS_MAX_CHUNK_CHARS
+        : isEdgeVoiceId(nextUri)
+          ? EDGE_TTS_MAX_CHUNK_CHARS
+          : BROWSER_TTS_MAX_CHUNK_CHARS;
       const mapped = mapChunkIndexToTargetChunks(speechChunks, speechChunkIndex, targetMaxLen);
       speakChunkAt(mapped.index, undefined, nextUri, mapped.chunks);
     }
+  };
+
+  const handleRetryAiVoice = () => {
+    const aiVoiceId = effectiveSelectedVoiceId;
+    if (!aiVoiceId) return;
+    setFallbackBrowserVoiceUri(null);
+    setSpeechError('');
+    const targetMaxLen = isGeminiVoiceId(aiVoiceId)
+      ? GEMINI_TTS_MAX_CHUNK_CHARS
+      : isEdgeVoiceId(aiVoiceId)
+        ? EDGE_TTS_MAX_CHUNK_CHARS
+        : BROWSER_TTS_MAX_CHUNK_CHARS;
+    const mapped = mapChunkIndexToTargetChunks(speechChunks, speechChunkIndex, targetMaxLen);
+    speakChunkAt(mapped.index, speechRate, aiVoiceId, mapped.chunks);
   };
 
   const handleToggleSpeechPlay = () => {
     if (speechChunks.length === 0) return;
     if (speechStatus === 'idle') {
       if (!speechLoading) {
+        if (fallbackBrowserVoiceUri !== null) {
+          handleRetryAiVoice();
+          return;
+        }
         const startIdx =
           speechChunkIndex > 0 && speechChunkIndex < speechChunks.length ? speechChunkIndex : 0;
         speakChunkAt(startIdx);
@@ -1015,6 +1066,18 @@ export const NotesPage: React.FC<NotesPageProps> = ({
   const handleRestartSpeech = () => {
     if (speechChunks.length === 0) return;
     if (activeNote?.id) clearNoteAudioProgress(activeNote.id);
+    if (fallbackBrowserVoiceUri !== null) {
+      setFallbackBrowserVoiceUri(null);
+      setSpeechError('');
+      const targetMaxLen = usingGeminiTts
+        ? GEMINI_TTS_MAX_CHUNK_CHARS
+        : usingEdgeTts
+          ? EDGE_TTS_MAX_CHUNK_CHARS
+          : BROWSER_TTS_MAX_CHUNK_CHARS;
+      const targetChunks = splitSpeechChunks(speakableFullText, targetMaxLen);
+      speakChunkAt(0, speechRate, effectiveSelectedVoiceId, targetChunks);
+      return;
+    }
     speakChunkAt(0);
   };
 
@@ -2099,9 +2162,21 @@ export const NotesPage: React.FC<NotesPageProps> = ({
                       </div>
 
                       {speechError && (
-                        <span className="text-[11px] font-medium text-amber-700 dark:text-amber-300">
-                          {speechError}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                            {speechError}
+                          </span>
+                          {(usingEdgeTts || usingGeminiTts) && (
+                            <button
+                              type="button"
+                              onClick={handleRetryAiVoice}
+                              className="inline-flex items-center gap-1 rounded-lg border border-amber-300/80 bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-800 transition hover:bg-amber-100 dark:border-amber-700/70 dark:bg-amber-950/60 dark:text-amber-200 dark:hover:bg-amber-900/60"
+                            >
+                              <RotateCcw className="h-3 w-3" />
+                              Thử lại giọng AI
+                            </button>
+                          )}
+                        </div>
                       )}
                     </div>
                   )}
