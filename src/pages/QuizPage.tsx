@@ -3023,68 +3023,77 @@ export const QuizPage: React.FC = () => {
       }}
     >
       {/* Top Sticky Session Bar + Focus Sanctuary Progress Bar */}
-      <div className="sticky top-2 z-30 -mx-1 mb-5 rounded-2xl bg-slate-50/90 px-1 pt-0.5 pb-1 backdrop-blur-md dark:bg-slate-950/90">
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white/95 px-4 py-3 shadow-xs dark:border-slate-800 dark:bg-slate-900/95">
-          <div>
-            <span className="text-[11px] font-bold tracking-wide text-indigo-600 uppercase dark:text-indigo-400">
+      <div className="sticky top-1.5 z-30 -mx-1 mb-3 rounded-xl bg-slate-50/90 px-1 pt-0.5 pb-1 backdrop-blur-md sm:top-2 sm:mb-5 sm:rounded-2xl dark:bg-slate-950/90">
+        <div className="flex flex-col gap-1.5 rounded-xl border border-slate-200 bg-white/95 px-2.5 py-1.5 shadow-xs sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3 sm:rounded-2xl sm:px-4 sm:py-3 dark:border-slate-800 dark:bg-slate-900/95">
+          <div className="min-w-0 sm:flex-1">
+            <span className="hidden text-[11px] font-bold tracking-wide text-indigo-600 uppercase sm:block dark:text-indigo-400">
               {mode === 'exam' ? 'Chế độ Thi thử' : mode === 'study' ? 'Chế độ Ôn tập' : 'Ôn lại câu sai'}
             </span>
-            <h1 className="cambridge-title line-clamp-1 text-sm font-bold text-slate-900 dark:text-white">
+            <h1 className="cambridge-title truncate text-xs font-bold text-slate-900 sm:text-sm dark:text-white">
               {quiz.title}
             </h1>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-            <div className="rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-700 tabular-nums dark:bg-slate-800 dark:text-slate-200">
-              Đã làm: {answeredCount}/{sessionQuestions.length}
-            </div>
-            {mode === 'exam' ? (
-              <>
-                <div
-                  className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 font-mono text-xs font-bold tabular-nums ${
-                    secondsLeft < 120
-                      ? 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300'
-                      : 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
-                  }`}
-                >
-                  <Clock className="h-3.5 w-3.5" />
-                  {formatDuration(secondsLeft)}
-                </div>
-                {tabSwitchCount > 0 && (
-                  <div
-                    title="Số lần chuyển tab hoặc ẩn cửa sổ trong bài thi"
-                    className="inline-flex items-center gap-1 rounded-xl bg-amber-100 px-2.5 py-1.5 text-xs font-bold text-amber-800 tabular-nums dark:bg-amber-950/60 dark:text-amber-300"
-                  >
-                    <EyeOff className="h-3.5 w-3.5" /> {tabSwitchCount}
-                  </div>
-                )}
-              </>
-            ) : (
-              <div
-                title="Không giới hạn thời gian — bạn có thể làm bài thoải mái"
-                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 px-3 py-1.5 font-mono text-xs font-bold text-emerald-700 tabular-nums dark:bg-emerald-950/60 dark:text-emerald-300"
-              >
-                <span>∞ Không giới hạn</span>
-                <span className="opacity-60">•</span>
-                <span>{formatDuration(elapsedSeconds)}</span>
+          <div className="flex flex-wrap items-center justify-between gap-1.5 sm:justify-end sm:gap-3">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+              <div className="rounded-xl bg-slate-100 px-2 py-1 text-[11px] font-bold text-slate-700 tabular-nums sm:px-3 sm:py-1.5 sm:text-xs dark:bg-slate-800 dark:text-slate-200">
+                <span className="hidden sm:inline">Đã làm: </span>
+                {answeredCount}/{sessionQuestions.length}
               </div>
-            )}
-            <button
-              type="button"
-              onClick={handlePauseAndExit}
-              title="Lưu nháp tiến độ hiện tại và quay lại sảnh bộ đề"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800"
-            >
-              <PauseCircle className="h-3.5 w-3.5" />
-              Tạm thoát
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowSubmitConfirm(true)}
-              className="hnue-spring-btn hnue-cta-gloss rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700"
-            >
-              Nộp bài & Chấm điểm
-            </button>
+              {mode === 'exam' ? (
+                <>
+                  <div
+                    className={`inline-flex items-center gap-1 rounded-xl px-2 py-1 font-mono text-[11px] font-bold tabular-nums sm:gap-1.5 sm:px-3 sm:py-1.5 sm:text-xs ${
+                      secondsLeft < 120
+                        ? 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300'
+                        : 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
+                    }`}
+                  >
+                    <Clock className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" />
+                    {formatDuration(secondsLeft)}
+                  </div>
+                  {tabSwitchCount > 0 && (
+                    <div
+                      title="Số lần chuyển tab hoặc ẩn cửa sổ trong bài thi"
+                      className="inline-flex items-center gap-1 rounded-xl bg-amber-100 px-2 py-1 text-[11px] font-bold text-amber-800 tabular-nums sm:px-2.5 sm:py-1.5 sm:text-xs dark:bg-amber-950/60 dark:text-amber-300"
+                    >
+                      <EyeOff className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" /> {tabSwitchCount}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div
+                  title="Không giới hạn thời gian — bạn có thể làm bài thoải mái"
+                  className="inline-flex items-center gap-1 rounded-xl bg-emerald-50 px-2 py-1 font-mono text-[11px] font-bold text-emerald-700 tabular-nums sm:gap-1.5 sm:px-3 sm:py-1.5 sm:text-xs dark:bg-emerald-950/60 dark:text-emerald-300"
+                >
+                  <span className="sm:hidden">∞</span>
+                  <span className="hidden sm:inline">∞ Không giới hạn</span>
+                  <span className="opacity-60">•</span>
+                  <span>{formatDuration(elapsedSeconds)}</span>
+                </div>
+              )}
+            </div>
+
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+              <button
+                type="button"
+                onClick={handlePauseAndExit}
+                title="Lưu nháp tiến độ hiện tại và quay lại sảnh bộ đề"
+                className="inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-100 sm:gap-1.5 sm:px-3.5 sm:py-2 sm:text-xs dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800"
+              >
+                <PauseCircle className="h-3.5 w-3.5 shrink-0" />
+                <span className="sm:hidden">Thoát</span>
+                <span className="hidden sm:inline">Tạm thoát</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowSubmitConfirm(true)}
+                className="hnue-spring-btn hnue-cta-gloss rounded-xl bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-700 sm:px-3.5 sm:py-2 sm:text-xs"
+              >
+                <span className="sm:hidden">Nộp bài</span>
+                <span className="hidden sm:inline">Nộp bài &amp; Chấm điểm</span>
+              </button>
+            </div>
           </div>
         </div>
         {(() => {
@@ -3100,7 +3109,7 @@ export const QuizPage: React.FC = () => {
               aria-valuemax={100}
               aria-valuenow={Math.round(pct)}
               aria-label="Tiến độ hoàn thành câu hỏi"
-              className="mt-2 h-[3px] w-full overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-800/80"
+              className="mt-1 h-[3px] w-full overflow-hidden rounded-full bg-slate-200/80 sm:mt-2 dark:bg-slate-800/80"
             >
               <div
                 style={{ width: `${pct}%` }}
