@@ -1,47 +1,59 @@
 {
-  "name": "hnue-quiz-cache",
-  "compatibility_date": "2026-12-17",
-  "main": "cloudflare/hnue-quiz-cache-worker.js",
-  "d1_databases": [
-    {
-      "binding": "DB",
-      "database_name": "hnue-quiz-public",
-      "database_id": "8aa3cbeb-50f5-46f3-aaa7-d04524085c0e"
-    }
-  ],
-  "r2_buckets": [
-    {
-      "binding": "R2_CDN",
-      "bucket_name": "hnue-quiz-cdn"
-    }
-  ],
-  "ai": {
-    "binding": "AI"
-  },
-  "vectorize": [
-    {
-      "binding": "VECTORIZE",
-      "index_name": "hnue-quiz-vec"
-    }
-  ],
-  "durable_objects": {
-    "bindings": [
-      {
-        "name": "REALTIME_HUB",
-        "class_name": "RealtimeHub"
-      }
-    ]
-  },
-  "migrations": [
-    {
-      "tag": "v1",
-      "new_sqlite_classes": ["RealtimeHub"]
-    }
-  ],
-  "triggers": {
-    "crons": ["*/5 * * * *"]
-  },
-  "vars": {
-    "CF_D1_LEADERBOARD_SOURCE": "true"
-  }
+	"name": "hnue-quiz-cache",
+	"compatibility_date": "2026-12-17",
+	"main": "cloudflare/hnue-quiz-cache-worker.js",
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "hnue-quiz-public",
+			"database_id": "8aa3cbeb-50f5-46f3-aaa7-d04524085c0e"
+		}
+	],
+	"r2_buckets": [
+		{
+			"binding": "R2_CDN",
+			"bucket_name": "hnue-quiz-cdn"
+		}
+	],
+	"ai": {
+		"binding": "AI"
+	},
+	"vectorize": [
+		{
+			"binding": "VECTORIZE",
+			"index_name": "hnue-quiz-vec"
+		},
+		{
+			"binding": "vectorize_the_slave",
+			"index_name": "hnue-quiz-vec",
+			"remote": true
+		}
+	],
+	"durable_objects": {
+		"bindings": [
+			{
+				"name": "REALTIME_HUB",
+				"class_name": "RealtimeHub"
+			}
+		]
+	},
+	"migrations": [
+		{
+			"tag": "v1",
+			"new_sqlite_classes": [
+				"RealtimeHub"
+			]
+		}
+	],
+	"triggers": {
+		"crons": [
+			"*/5 * * * *",
+			"*/10 * * * *",
+			"5 17 * * *",
+			"1 17 * * 0"
+		]
+	},
+	"vars": {
+		"CF_D1_LEADERBOARD_SOURCE": "true"
+	}
 }

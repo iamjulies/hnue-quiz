@@ -71,7 +71,9 @@ function getNotificationDisplayInfo(item: NotificationItem) {
     item.type === 'donation_received'
       ? donorLabel
       : item.actor?.full_name?.trim() ||
-        (item.type === 'collection_unlocked' ? 'HNUE Quiz' : 'Một thành viên');
+        (item.type === 'collection_unlocked' || item.type === 'weekly_leaderboard_award'
+          ? 'HNUE Quiz'
+          : 'Một thành viên');
   const quizTitle =
     typeof item.metadata?.quiz_title === 'string' && item.metadata.quiz_title.trim()
       ? item.metadata.quiz_title
@@ -99,7 +101,9 @@ function renderNotificationTypeBadge(type: NotificationItem['type']) {
                     ? 'bg-emerald-500 text-white'
                     : type === 'app_review' || type === 'quiz_rated'
                       ? 'bg-amber-500 text-white'
-                      : 'bg-emerald-500 text-white';
+                      : type === 'weekly_leaderboard_award'
+                        ? 'bg-gradient-to-br from-amber-400 to-orange-500 text-white'
+                        : 'bg-emerald-500 text-white';
 
   return (
     <span
@@ -125,6 +129,8 @@ function renderNotificationTypeBadge(type: NotificationItem['type']) {
         <LockOpen className="h-2.5 w-2.5" />
       ) : type === 'app_review' || type === 'quiz_rated' ? (
         <Star className="h-2.5 w-2.5 fill-current" />
+      ) : type === 'weekly_leaderboard_award' ? (
+        <Trophy className="h-2.5 w-2.5" />
       ) : (
         <BookOpen className="h-2.5 w-2.5" />
       )}
@@ -327,6 +333,43 @@ function renderNotificationMessage(
           {targetTitle}
         </strong>
         {editNote ? `: “${editNote}”` : ''}
+      </>
+    );
+  }
+
+  if (item.type === 'weekly_leaderboard_award') {
+    const rank = Number(item.metadata?.rank ?? 1);
+    const weekLabel = item.metadata?.week_label || item.metadata?.week_key || 'tuần vừa qua';
+    const isCreator = item.metadata?.category === 'creator';
+    if (isCreator) {
+      const otherAttempts = Number(item.metadata?.other_attempts_count ?? 0);
+      return (
+        <>
+          Chúc mừng bạn đạt{' '}
+          <strong className="font-extrabold text-amber-600 dark:text-amber-400">
+            Top {rank} Tác giả Tuần ({weekLabel})
+          </strong>{' '}
+          với{' '}
+          <strong className="font-bold text-indigo-700 dark:text-indigo-300">
+            {otherAttempts.toLocaleString('vi-VN')} lượt học
+          </strong>{' '}
+          từ cộng đồng!
+        </>
+      );
+    }
+    const totalXp = Number(item.metadata?.total_xp ?? 0);
+    const shieldBonus = Number(item.metadata?.shield_bonus ?? 1);
+    return (
+      <>
+        Chúc mừng bạn đạt{' '}
+        <strong className="font-extrabold text-amber-600 dark:text-amber-400">
+          Top {rank} Học viên Tuần ({weekLabel})
+        </strong>{' '}
+        với{' '}
+        <strong className="font-bold text-indigo-700 dark:text-indigo-300">
+          {totalXp.toLocaleString('vi-VN')} XP
+        </strong>
+        {shieldBonus > 0 ? ` — nhận +${shieldBonus} Khiên bảo vệ tuần này 🛡️` : '!'}
       </>
     );
   }
@@ -554,13 +597,22 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
         } else if (enriched.type === 'report_resolved') {
           const resNote = enriched.metadata?.resolution_note?.trim();
           body = `đã kiểm tra và cập nhật câu hỏi theo góp ý của bạn trong ${quizTitle}${resNote ? `: “${resNote}”` : ''}`;
+        } else if (enriched.type === 'weekly_leaderboard_award') {
+          const rank = Number(enriched.metadata?.rank ?? 1);
+          const weekLabel = enriched.metadata?.week_label || 'tuần vừa qua';
+          body =
+            enriched.metadata?.category === 'creator'
+              ? `Chúc mừng Top ${rank} Tác giả Tuần (${weekLabel})!`
+              : `Chúc mừng Top ${rank} Học viên Tuần (${weekLabel}) — +1 Khiên bảo vệ!`;
         }
         showBrowserNotification({
           title: `${actorName} • HNUE Quiz`,
           body,
           tag: `notif-${enriched.id}`,
           onClick: () => {
-            if (enriched.type === 'new_follower' && enriched.actor_id) {
+            if (enriched.type === 'weekly_leaderboard_award') {
+              navigate('/leaderboard');
+            } else if (enriched.type === 'new_follower' && enriched.actor_id) {
               navigate(`/user/${enriched.actor_id}`);
             } else if (enriched.quiz_id) {
               navigate(`/quiz/${enriched.quiz_id}`);
@@ -745,6 +797,11 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
         navigate(`/quiz/${item.quiz_id || item.metadata?.target_id}`);
         return;
       }
+    }
+
+    if (item.type === 'weekly_leaderboard_award') {
+      navigate('/leaderboard');
+      return;
     }
 
     if (item.type === 'donation_received') {

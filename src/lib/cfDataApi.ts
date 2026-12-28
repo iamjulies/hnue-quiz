@@ -86,6 +86,55 @@ async function cfRequest<T>(
   return payload as T;
 }
 
+export interface WeeklyLeaderboardLearnerEntry {
+  rank: number;
+  userId: string;
+  quizzesCompleted: number;
+  avgScore: number;
+  totalXp: number;
+  full_name: string;
+  avatar_url: string;
+  student_class?: string;
+  faculty?: string;
+  school?: string;
+  equipped_badge_id?: string | null;
+}
+
+export interface WeeklyLeaderboardCreatorEntry {
+  rank: number;
+  authorId: string;
+  publicQuizzesCount: number;
+  uniqueLearnersCount: number;
+  otherAttemptsCount: number;
+  full_name: string;
+  avatar_url: string;
+  student_class?: string;
+  faculty?: string;
+  school?: string;
+  equipped_badge_id?: string | null;
+}
+
+export interface WeeklyLeaderboardSnapshot {
+  week_key: string;
+  week_label: string;
+  period_start: string;
+  period_end: string;
+  total_attempts: number;
+  top_learners: WeeklyLeaderboardLearnerEntry[];
+  top_creators: WeeklyLeaderboardCreatorEntry[];
+  created_at?: string;
+}
+
+export interface AdminMetricsSummaryResponse {
+  generatedAt?: string;
+  source?: 'r2-cache' | 'd1-live';
+  profiles: Array<{ id: string; created_at: string; last_seen_at: string | null }>;
+  donations: Array<{ amount: number; status: string; created_at: string }>;
+  activeDraftsCount: number;
+  activeDrafts: Array<{ user_id: string; updated_at: string }>;
+  reportsSummary?: { openCount: number; totalCount: number };
+}
+
 export const cfAdmin = {
   async getActiveDrafts(): Promise<{
     count: number;
@@ -94,13 +143,28 @@ export const cfAdmin = {
     return await cfRequest('/api/cf/admin/active-drafts', { method: 'GET' });
   },
 
-  async getMetricsSummary(): Promise<{
-    profiles: Array<{ id: string; created_at: string; last_seen_at: string | null }>;
-    donations: Array<{ amount: number; status: string; created_at: string }>;
-    activeDraftsCount: number;
-    activeDrafts: Array<{ user_id: string; updated_at: string }>;
+  async getMetricsSummary(opts?: { fresh?: boolean }): Promise<AdminMetricsSummaryResponse> {
+    const qs = opts?.fresh ? '?fresh=1' : '';
+    return await cfRequest(`/api/cf/admin/metrics-summary${qs}`, { method: 'GET' });
+  },
+
+  async captureWeeklySnapshot(payload?: {
+    targetWeekOffset?: number;
+    sendNotifications?: boolean;
+  }): Promise<{
+    ok: boolean;
+    week_key: string;
+    week_label: string;
+    total_attempts: number;
+    learners_count: number;
+    creators_count: number;
+    already_existed: boolean;
+    notificationsSent: number;
   }> {
-    return await cfRequest('/api/cf/admin/metrics-summary', { method: 'GET' });
+    return await cfRequest('/api/cf/admin/weekly-snapshot', {
+      method: 'POST',
+      body: JSON.stringify(payload ?? { targetWeekOffset: -1, sendNotifications: false }),
+    });
   },
 };
 

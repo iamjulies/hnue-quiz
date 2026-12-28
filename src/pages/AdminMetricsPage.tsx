@@ -26,7 +26,13 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { isAdminEmail } from '../lib/admin';
-import { cfAdmin, cfReports, cfSemantic, isCfPrimaryActive } from '../lib/cfDataApi';
+import {
+  cfAdmin,
+  cfReports,
+  cfSemantic,
+  isCfPrimaryActive,
+  type AdminMetricsSummaryResponse,
+} from '../lib/cfDataApi';
 import {
   DEFAULT_MAINTENANCE_MESSAGE,
   SITE_STATUS_CHANGED_EVENT,
@@ -440,6 +446,34 @@ export const AdminMetricsPage: React.FC = () => {
   const [showAllCourses, setShowAllCourses] = useState(false);
   const [showAllQuizzes, setShowAllQuizzes] = useState(false);
 
+  const [snapshotBusy, setSnapshotBusy] = useState(false);
+  const [snapshotNotice, setSnapshotNotice] = useState<{
+    text: string;
+    isError?: boolean;
+  } | null>(null);
+
+  const handleCaptureWeeklySnapshot = async () => {
+    if (snapshotBusy) return;
+    setSnapshotBusy(true);
+    setSnapshotNotice(null);
+    try {
+      const res = await cfAdmin.captureWeeklySnapshot({
+        targetWeekOffset: -1,
+        sendNotifications: false,
+      });
+      setSnapshotNotice({
+        text: `Đã chốt snapshot ${res.week_key} (${res.week_label}): ${res.learners_count} học viên, ${res.creators_count} tác giả (${res.total_attempts.toLocaleString('vi-VN')} lượt thi).`,
+      });
+    } catch (err) {
+      setSnapshotNotice({
+        text: err instanceof Error ? err.message : 'Không thể chốt snapshot BXH tuần.',
+        isError: true,
+      });
+    } finally {
+      setSnapshotBusy(false);
+    }
+  };
+
   const loadMetrics = useCallback(async (isManual = false) => {
     if (!isAdmin) return;
     if (isManual) setRefreshing(true);
@@ -449,12 +483,25 @@ export const AdminMetricsPage: React.FC = () => {
       const useCfPrimary = isCfPrimaryActive();
       const thirtyMinAgoIso = new Date(Date.now() - 30 * 60 * 1000).toISOString();
 
+      const loadD1Metrics = async (): Promise<AdminMetricsSummaryResponse | null> => {
+        if (!useCfPrimary) return null;
+        if (!isManual) {
+          const r2Summary = await fetchFromR2Cdn<AdminMetricsSummaryResponse>(
+            'catalog/admin-metrics-summary.json',
+          ).catch(() => null);
+          if (r2Summary && Array.isArray(r2Summary.profiles)) {
+            return r2Summary;
+          }
+        }
+        return await cfAdmin.getMetricsSummary({ fresh: isManual }).catch(() => null);
+      };
+
       const [r2Lb, r2Quizzes, r2Courses, d1MetricsRes, profRes, rpcDraftRes, draftRes, donRes, repRes] =
         await Promise.all([
           fetchLeaderboardAttemptsFromR2(),
           fetchFromR2Cdn<Quiz[]>('catalog/quizzes.json'),
           fetchFromR2Cdn<Course[]>('catalog/courses.json'),
-          useCfPrimary ? cfAdmin.getMetricsSummary().catch(() => null) : Promise.resolve(null),
+          loadD1Metrics(),
           useCfPrimary
             ? Promise.resolve({ data: null, error: null })
             : supabase.from('profiles').select('id, created_at, last_seen_at').limit(5000),
@@ -1232,6 +1279,20 @@ export const AdminMetricsPage: React.FC = () => {
 
           <button
             type="button"
+            disabled={snapshotBusy}
+            onClick={() => void handleCaptureWeeklySnapshot()}
+            className="hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-bold text-amber-800 shadow-xs transition hover:bg-amber-100 disabled:opacity-50 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-300 dark:hover:bg-amber-900/50"
+          >
+            {snapshotBusy ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Sparkles className="h-3.5 w-3.5" />
+            )}
+            {snapshotBusy ? 'Đang chốt tuần...' : 'Chốt Snapshot BXH Tuần trước'}
+          </button>
+
+          <button
+            type="button"
             disabled={loading || exportingExcel}
             onClick={async () => {
               if (exportingExcel || loading) return;
@@ -1263,6 +1324,25 @@ export const AdminMetricsPage: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {snapshotNotice && (
+        <div
+          className={`flex items-center justify-between gap-2 rounded-2xl border px-4 py-2.5 text-xs font-bold ${
+            snapshotNotice.isError
+              ? 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-300'
+              : 'border-amber-200 bg-amber-50/80 text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-200'
+          }`}
+        >
+          <span>🏅 {snapshotNotice.text}</span>
+          <button
+            type="button"
+            onClick={() => setSnapshotNotice(null)}
+            className="rounded p-0.5 hover:bg-black/5 dark:hover:bg-white/10"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
 
       {vectorSyncState.open && (
         <div className="rounded-2xl border border-violet-200 bg-violet-50/70 p-4 shadow-2xs dark:border-violet-900/60 dark:bg-violet-950/30">

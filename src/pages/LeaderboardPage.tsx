@@ -16,8 +16,12 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { queryPublicWithFallback, supabase } from '../lib/supabase';
-import { cfFollows, isCfPrimaryActive } from '../lib/cfDataApi';
+import { fetchFromR2Cdn, queryPublicWithFallback, supabase } from '../lib/supabase';
+import {
+  cfFollows,
+  isCfPrimaryActive,
+  type WeeklyLeaderboardSnapshot,
+} from '../lib/cfDataApi';
 import { useAuth } from '../lib/auth';
 import { formatPresenceLabel, usePresence } from '../lib/presence';
 import { getCached, loadSWR } from '../lib/cache';
@@ -384,6 +388,26 @@ export const LeaderboardPage: React.FC = () => {
   const [loading, setLoading] = useState<boolean>(() => !initialDataCache);
   const [recentPaidDonations, setRecentPaidDonations] = useState<Donation[]>([]);
   const [donateModalOpen, setDonateModalOpen] = useState(false);
+  const [weeklySnapshots, setWeeklySnapshots] = useState<WeeklyLeaderboardSnapshot[]>([]);
+  const [snapshotsDrawerOpen, setSnapshotsDrawerOpen] = useState(false);
+  const [selectedSnapshotKey, setSelectedSnapshotKey] = useState<string>('');
+  const [snapshotListKind, setSnapshotListKind] = useState<'learners' | 'creators'>('learners');
+
+  useEffect(() => {
+    let active = true;
+    void fetchFromR2Cdn<{ snapshots?: WeeklyLeaderboardSnapshot[] }>(
+      'catalog/leaderboard-snapshots.json',
+    ).then((res) => {
+      if (!active || !res || !Array.isArray(res.snapshots)) return;
+      setWeeklySnapshots(res.snapshots);
+      if (res.snapshots.length > 0) {
+        setSelectedSnapshotKey((prev) => prev || res.snapshots![0].week_key);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const rewards = useMemo(
     () => computeLeaderboardRewards(attempts, quizTotalWeights, quizQuestionCounts),
@@ -1299,6 +1323,21 @@ export const LeaderboardPage: React.FC = () => {
           >
             <span>🍜</span> Bảng Vàng Tiếp Sức
           </button>
+          {weeklySnapshots.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setSnapshotsDrawerOpen((v) => !v)}
+              aria-expanded={snapshotsDrawerOpen}
+              className={`hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold ${
+                snapshotsDrawerOpen
+                  ? 'border border-violet-500 bg-violet-600 text-white shadow-xs'
+                  : 'hnue-glass-surface border border-violet-200/80 bg-violet-50/75 text-violet-800 hover:bg-violet-100/80 dark:border-violet-800/60 dark:bg-violet-950/40 dark:text-violet-300'
+              }`}
+            >
+              <Trophy className="h-3.5 w-3.5" />
+              Lịch sử Vinh danh các tuần ({weeklySnapshots.length})
+            </button>
+          )}
         </div>
 
         {tab !== 'donations' && (
@@ -1360,6 +1399,176 @@ export const LeaderboardPage: React.FC = () => {
         </div>
         )}
       </div>
+
+      {/* Weekly Hall of Fame Snapshots Drawer */}
+      {snapshotsDrawerOpen && weeklySnapshots.length > 0 && (() => {
+        const activeSnap =
+          weeklySnapshots.find((s) => s.week_key === selectedSnapshotKey) ?? weeklySnapshots[0];
+        const snapLearners = activeSnap.top_learners.slice(0, 10);
+        const snapCreators = activeSnap.top_creators.slice(0, 10);
+        return (
+          <section className="hnue-glass-surface rounded-3xl border border-violet-200/85 bg-gradient-to-br from-violet-50/75 via-white to-amber-50/60 p-4 shadow-xs sm:p-5 dark:border-violet-900/60 dark:from-violet-950/30 dark:via-slate-900 dark:to-amber-950/20">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="flex items-center gap-2 text-sm font-extrabold text-slate-900 sm:text-base dark:text-white">
+                  <Trophy className="h-4 w-4 text-amber-500" />
+                  Lịch sử Vinh danh các tuần (Weekly Hall of Fame)
+                </h2>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Bảng xếp hạng được chốt vĩnh viễn lúc 00:01 Thứ Hai hàng tuần ({activeSnap.total_attempts.toLocaleString('vi-VN')} lượt thi trong tuần)
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex rounded-xl border border-slate-200 bg-white p-0.5 text-[11px] font-bold dark:border-slate-700 dark:bg-slate-900">
+                  <button
+                    type="button"
+                    onClick={() => setSnapshotListKind('learners')}
+                    className={`rounded-lg px-2.5 py-1 ${
+                      snapshotListKind === 'learners'
+                        ? 'bg-indigo-600 text-white'
+                        : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    Top 10 Học viên
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSnapshotListKind('creators')}
+                    className={`rounded-lg px-2.5 py-1 ${
+                      snapshotListKind === 'creators'
+                        ? 'bg-indigo-600 text-white'
+                        : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    Top 10 Tác giả
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSnapshotsDrawerOpen(false)}
+                  className="rounded-lg p-1 text-slate-400 hover:bg-slate-200/60 hover:text-slate-600 dark:hover:bg-slate-800"
+                  title="Đóng"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Week pills */}
+            <div className="mb-3 flex flex-wrap gap-1.5">
+              {weeklySnapshots.map((snap) => {
+                const active = snap.week_key === activeSnap.week_key;
+                return (
+                  <button
+                    key={snap.week_key}
+                    type="button"
+                    onClick={() => setSelectedSnapshotKey(snap.week_key)}
+                    className={`rounded-xl border px-3 py-1.5 text-[11px] font-bold transition ${
+                      active
+                        ? 'border-violet-600 bg-violet-600 text-white shadow-2xs'
+                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
+                    }`}
+                  >
+                    {snap.week_label} ({snap.week_key})
+                  </button>
+                );
+              })}
+            </div>
+
+            {snapshotListKind === 'learners' ? (
+              snapLearners.length === 0 ? (
+                <p className="py-4 text-center text-xs text-slate-400">
+                  Không có dữ liệu học viên cho tuần này.
+                </p>
+              ) : (
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {snapLearners.map((entry) => (
+                    <Link
+                      key={entry.userId}
+                      to={`/user/${entry.userId}`}
+                      className="flex min-w-0 items-center justify-between gap-2 rounded-2xl border border-slate-200/80 bg-white/95 px-3 py-2 transition hover:border-violet-300 dark:border-slate-800 dark:bg-slate-900/90"
+                    >
+                      <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                        <span
+                          className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-xs font-black ${
+                            entry.rank === 1
+                              ? 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300'
+                              : entry.rank === 2
+                                ? 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200'
+                                : entry.rank === 3
+                                  ? 'bg-orange-100 text-orange-700 dark:bg-orange-950 dark:text-orange-300'
+                                  : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+                          }`}
+                        >
+                          #{entry.rank}
+                        </span>
+                        <UserAvatar
+                          src={entry.avatar_url}
+                          name={entry.full_name}
+                          size="sm"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <span className="truncate text-xs font-bold text-slate-900 dark:text-white">
+                              {sanitizeDisplayName(entry.full_name)}
+                            </span>
+                            <EquippedBadgePill badgeId={entry.equipped_badge_id ?? undefined} />
+                          </div>
+                          <div className="truncate text-[10px] text-slate-500 dark:text-slate-400">
+                            {entry.quizzesCompleted} đề • ĐTB {Number(entry.avgScore).toFixed(2)}
+                          </div>
+                        </div>
+                      </div>
+                      <span className="shrink-0 whitespace-nowrap text-xs font-black text-indigo-600 tabular-nums dark:text-indigo-400">
+                        {entry.totalXp.toLocaleString('vi-VN')} XP
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+              )
+            ) : snapCreators.length === 0 ? (
+              <p className="py-4 text-center text-xs text-slate-400">
+                Không có dữ liệu tác giả cho tuần này.
+              </p>
+            ) : (
+              <div className="grid gap-2 sm:grid-cols-2">
+                {snapCreators.map((entry) => (
+                  <Link
+                    key={entry.authorId}
+                    to={`/user/${entry.authorId}`}
+                    className="flex min-w-0 items-center justify-between gap-2 rounded-2xl border border-slate-200/80 bg-white/95 px-3 py-2 transition hover:border-violet-300 dark:border-slate-800 dark:bg-slate-900/90"
+                  >
+                    <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                      <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-amber-100 text-xs font-black text-amber-700 dark:bg-amber-950 dark:text-amber-300">
+                        #{entry.rank}
+                      </span>
+                      <UserAvatar
+                        src={entry.avatar_url}
+                        name={entry.full_name}
+                        size="sm"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <span className="truncate text-xs font-bold text-slate-900 dark:text-white">
+                            {sanitizeDisplayName(entry.full_name)}
+                          </span>
+                          <EquippedBadgePill badgeId={entry.equipped_badge_id ?? undefined} />
+                        </div>
+                        <div className="truncate text-[10px] text-slate-500 dark:text-slate-400">
+                          {entry.publicQuizzesCount} đề công khai • {entry.uniqueLearnersCount} người học
+                        </div>
+                      </div>
+                    </div>
+                    <span className="shrink-0 whitespace-nowrap text-xs font-black text-amber-600 tabular-nums dark:text-amber-400">
+                      {entry.otherAttemptsCount.toLocaleString('vi-VN')} lượt
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </section>
+        );
+      })()}
 
       {/* Member Search Bar */}
       <div className="relative">

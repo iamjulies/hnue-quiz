@@ -294,7 +294,8 @@ export type NotificationType =
   | 'quiz_rated'
   | 'collection_order_pending'
   | 'collection_unlocked'
-  | 'donation_received';
+  | 'donation_received'
+  | 'weekly_leaderboard_award';
 
 export interface NotificationMetadata {
   quiz_title?: string;
@@ -329,6 +330,14 @@ export interface NotificationMetadata {
   transfer_code?: string;
   status?: string;
   package_code?: string;
+  week_key?: string;
+  week_label?: string;
+  category?: 'learner' | 'creator';
+  rank?: number;
+  total_xp?: number;
+  shield_bonus?: number;
+  other_attempts_count?: number;
+  unique_learners_count?: number;
 }
 
 export interface NotificationItem {
