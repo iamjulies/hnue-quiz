@@ -2494,11 +2494,11 @@ async function handleCfUserApi(request, env, ctx, url, authUser) {
 
     const mode = body?.mode === 'race' ? 'race' : 'kahoot';
     const timePerQuestionSec = Math.min(
-      90,
-      Math.max(10, Math.trunc(Number(body?.timePerQuestionSec) || 20)),
+      180,
+      Math.max(5, Math.trunc(Number(body?.timePerQuestionSec) || 20)),
     );
     const guestAllowed = body?.guestAllowed !== false;
-    const maxQuestions = Math.max(0, Math.trunc(Number(body?.maxQuestions) || 0));
+    const rawQuestionLimit = Math.trunc(Number(body?.questionLimit ?? body?.maxQuestions ?? 0) || 0);
 
     const quizRow = await env.DB.prepare(
       `SELECT q.id, q.title, q.visibility, q.is_archived, q.time_limit_minutes, q.course_id,
@@ -2532,16 +2532,15 @@ async function handleCfUserApi(request, env, ctx, url, authUser) {
       .bind(quizId)
       .all();
 
-    let rawQuestions = Array.isArray(qRows) ? qRows : [];
+    const rawQuestions = Array.isArray(qRows) ? qRows : [];
     if (rawQuestions.length < 3) {
       return jsonResponse(
         { error: `Bộ đề cần có ít nhất 3 câu hỏi để mở Đấu Trường (hiện có ${rawQuestions.length} câu).` },
         400,
       );
     }
-    if (maxQuestions >= 3 && rawQuestions.length > maxQuestions) {
-      rawQuestions = rawQuestions.slice(0, maxQuestions);
-    }
+    const questionLimit =
+      rawQuestionLimit >= 3 ? Math.min(rawQuestionLimit, rawQuestions.length) : 0;
 
     const parsedQuestions = rawQuestions.map((q, idx) => {
       const parseJson = (val, fallback) => {
@@ -2580,9 +2579,9 @@ async function handleCfUserApi(request, env, ctx, url, authUser) {
     const fallbackName = authUser.email ? authUser.email.split('@')[0] : 'Chủ phòng';
     const hostName = String(hostProf?.full_name || '').trim() || fallbackName;
     const hostAvatar = hostProf?.avatar_url ? String(hostProf.avatar_url) : null;
-    const defaultRaceMin = Math.max(3, Math.min(120, Number(quizRow.time_limit_minutes) || 15));
+    const defaultRaceMin = Math.max(1, Math.min(180, Number(quizRow.time_limit_minutes) || 15));
     const raceMinutes = Math.min(
-      120,
+      180,
       Math.max(1, Math.trunc(Number(body?.raceMinutes) || defaultRaceMin)),
     );
 
@@ -2598,6 +2597,7 @@ async function handleCfUserApi(request, env, ctx, url, authUser) {
       guestAllowed,
       timePerQuestionSec,
       raceMinutes,
+      questionLimit,
       questions: parsedQuestions,
     };
 
@@ -2634,7 +2634,7 @@ async function handleCfUserApi(request, env, ctx, url, authUser) {
       mode,
       quizId: roomPayloadBase.quizId,
       quizTitle: roomPayloadBase.quizTitle,
-      questionCount: parsedQuestions.length,
+      questionCount: questionLimit >= 3 ? questionLimit : parsedQuestions.length,
     });
   }
 
@@ -11928,12 +11928,16 @@ export class QuizRoomDO extends DurableObject {
 
     let raceQuestions = null;
     if (includeRaceQuestions && meta.mode === 'race' && meta.status === 'racing') {
-      raceQuestions = this.getAllQuestions().map((q) => stripArenaQuestion(q, false));
+      raceQuestions = this.getAllQuestions()
+        .slice(0, meta.questionCount)
+        .map((q) => stripArenaQuestion(q, false));
     }
 
     let reviewQuestions = null;
     if (meta.status === 'finished') {
-      reviewQuestions = this.getAllQuestions().map((q) => stripArenaQuestion(q, true));
+      reviewQuestions = this.getAllQuestions()
+        .slice(0, meta.questionCount)
+        .map((q) => stripArenaQuestion(q, true));
     }
 
     return {
@@ -11951,6 +11955,8 @@ export class QuizRoomDO extends DurableObject {
       timePerQuestionSec: meta.timePerQuestionSec,
       raceMinutes: meta.raceMinutes,
       questionCount: meta.questionCount,
+      totalQuestionCount: meta.totalQuestionCount ?? meta.questionCount,
+      questionLimit: meta.questionLimit ?? 0,
       currentIndex: meta.currentIndex,
       questionStartedAtMs: meta.questionStartedAtMs || 0,
       questionEndsAtMs: meta.questionEndsAtMs || 0,
@@ -12092,6 +12098,9 @@ export class QuizRoomDO extends DurableObject {
       }
 
       const now = Date.now();
+      const totalQuestionCount = questions.length;
+      const rawLimit = Math.trunc(Number(body.questionLimit ?? body.maxQuestions ?? 0) || 0);
+      const questionLimit = rawLimit >= 3 ? Math.min(rawLimit, totalQuestionCount) : 0;
       const meta = {
         roomCode: String(body.roomCode).toUpperCase(),
         status: 'lobby',
@@ -12104,9 +12113,11 @@ export class QuizRoomDO extends DurableObject {
         hostName: String(body.hostName || 'Chủ phòng'),
         hostAvatar: body.hostAvatar ? String(body.hostAvatar) : null,
         guestAllowed: body.guestAllowed !== false,
-        timePerQuestionSec: Math.min(90, Math.max(10, Number(body.timePerQuestionSec) || 20)),
-        raceMinutes: Math.min(120, Math.max(1, Number(body.raceMinutes) || 15)),
-        questionCount: questions.length,
+        timePerQuestionSec: Math.min(180, Math.max(5, Number(body.timePerQuestionSec) || 20)),
+        raceMinutes: Math.min(180, Math.max(1, Number(body.raceMinutes) || 15)),
+        totalQuestionCount,
+        questionLimit,
+        questionCount: questionLimit >= 3 ? questionLimit : totalQuestionCount,
         currentIndex: 0,
         questionStartedAtMs: 0,
         questionEndsAtMs: 0,
@@ -12266,10 +12277,20 @@ export class QuizRoomDO extends DurableObject {
         meta.mode = data.mode;
       }
       if (Number.isFinite(Number(data.timePerQuestionSec))) {
-        meta.timePerQuestionSec = Math.min(90, Math.max(10, Math.trunc(Number(data.timePerQuestionSec))));
+        meta.timePerQuestionSec = Math.min(
+          180,
+          Math.max(5, Math.trunc(Number(data.timePerQuestionSec))),
+        );
       }
       if (Number.isFinite(Number(data.raceMinutes))) {
-        meta.raceMinutes = Math.min(120, Math.max(1, Math.trunc(Number(data.raceMinutes))));
+        meta.raceMinutes = Math.min(180, Math.max(1, Math.trunc(Number(data.raceMinutes))));
+      }
+      if (data.questionLimit !== undefined || data.maxQuestions !== undefined) {
+        const total = Math.max(3, Number(meta.totalQuestionCount ?? meta.questionCount) || 3);
+        const rawLim = Math.trunc(Number(data.questionLimit ?? data.maxQuestions ?? 0) || 0);
+        const nextLim = rawLim >= 3 ? Math.min(rawLim, total) : 0;
+        meta.questionLimit = nextLim;
+        meta.questionCount = nextLim >= 3 ? nextLim : total;
       }
       if (typeof data.guestAllowed === 'boolean') {
         meta.guestAllowed = data.guestAllowed;
@@ -12432,7 +12453,7 @@ export class QuizRoomDO extends DurableObject {
       if (!player || player.finishedAtMs) return;
 
       if (data.answers && typeof data.answers === 'object') {
-        const questions = this.getAllQuestions();
+        const questions = this.getAllQuestions().slice(0, meta.questionCount);
         for (const [k, resp] of Object.entries(data.answers)) {
           const qIdx = Number(k);
           const q = questions[qIdx];

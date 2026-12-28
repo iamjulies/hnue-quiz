@@ -13,6 +13,7 @@ import {
   LogIn,
   LogOut,
   Moon,
+  MoreHorizontal,
   PlusCircle,
   ScanLine,
   Settings,
@@ -20,6 +21,7 @@ import {
   Snowflake,
   Sparkles,
   Sun,
+  Swords,
   Trophy,
   User,
   Volume2,
@@ -49,9 +51,14 @@ export const Navbar: React.FC = () => {
   const location = useLocation();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
+  const [desktopMoreOpen, setDesktopMoreOpen] = useState(false);
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
   const [loveLockToast, setLoveLockToast] = useState(false);
   const [cachedStreak, setCachedStreak] = useState<number>(() => readCachedUserStreak(user?.id));
   const themeMenuRef = useRef<HTMLDivElement | null>(null);
+  const desktopMoreRef = useRef<HTMLDivElement | null>(null);
+  const desktopMoreCloseTimerRef = useRef<number | null>(null);
+  const mobileMoreRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setCachedStreak(readCachedUserStreak(user?.id));
@@ -85,6 +92,46 @@ export const Navbar: React.FC = () => {
   }, [themeMenuOpen]);
 
   useEffect(() => {
+    setDesktopMoreOpen(false);
+    setMobileMoreOpen(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (!desktopMoreOpen && !mobileMoreOpen) return;
+    const handleOutside = (e: MouseEvent | TouchEvent) => {
+      const target = e.target as Node | null;
+      if (desktopMoreOpen && desktopMoreRef.current && !desktopMoreRef.current.contains(target)) {
+        setDesktopMoreOpen(false);
+      }
+      if (mobileMoreOpen && mobileMoreRef.current && !mobileMoreRef.current.contains(target)) {
+        setMobileMoreOpen(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setDesktopMoreOpen(false);
+        setMobileMoreOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('touchstart', handleOutside, { passive: true });
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('touchstart', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [desktopMoreOpen, mobileMoreOpen]);
+
+  useEffect(() => {
+    return () => {
+      if (desktopMoreCloseTimerRef.current !== null) {
+        window.clearTimeout(desktopMoreCloseTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
     if (!loveLockToast) return;
     const t = window.setTimeout(() => setLoveLockToast(false), 5000);
     return () => window.clearTimeout(t);
@@ -100,14 +147,51 @@ export const Navbar: React.FC = () => {
     return true;
   };
 
-  const navItems = [
-    { to: '/homepage', label: 'Trang chủ', icon: FlaskConical },
-    { to: '/courses', label: 'Học phần', icon: BookOpen },
-    { to: '/create', label: 'Soạn đề', icon: PlusCircle },
-    { to: '/omr', label: 'Chấm OMR', icon: ScanLine },
-    { to: '/leaderboard', label: 'Xếp hạng', icon: Trophy },
-    { to: '/user/profile', label: 'Cá nhân', icon: User },
+  const primaryNavItems = [
+    { to: '/homepage', label: 'Trang chủ', icon: FlaskConical, isLive: false },
+    { to: '/courses', label: 'Học phần', icon: BookOpen, isLive: false },
+    { to: '/create', label: 'Soạn đề', icon: PlusCircle, isLive: false },
+    { to: '/arena', label: 'Thi đấu', icon: Swords, isLive: true },
+    { to: '/user/profile', label: 'Cá nhân', icon: User, isLive: false },
   ];
+
+  const moreNavItems = [
+    {
+      to: '/omr',
+      label: 'Chấm OMR',
+      desc: 'Quét phiếu tô bằng camera',
+      icon: ScanLine,
+      iconCls: 'text-emerald-500',
+    },
+    {
+      to: '/leaderboard',
+      label: 'Xếp hạng',
+      desc: 'BXH XP tuần & ủng hộ gói mì',
+      icon: Trophy,
+      iconCls: 'text-amber-500',
+    },
+  ];
+
+  const isMoreRouteActive =
+    location.pathname.startsWith('/omr') || location.pathname.startsWith('/leaderboard');
+
+  const openDesktopMore = () => {
+    if (desktopMoreCloseTimerRef.current !== null) {
+      window.clearTimeout(desktopMoreCloseTimerRef.current);
+      desktopMoreCloseTimerRef.current = null;
+    }
+    setDesktopMoreOpen(true);
+  };
+
+  const scheduleCloseDesktopMore = () => {
+    if (desktopMoreCloseTimerRef.current !== null) {
+      window.clearTimeout(desktopMoreCloseTimerRef.current);
+    }
+    desktopMoreCloseTimerRef.current = window.setTimeout(() => {
+      setDesktopMoreOpen(false);
+      desktopMoreCloseTimerRef.current = null;
+    }, 150);
+  };
 
   const displayName = profile?.full_name?.trim() || user?.email?.split('@')[0] || 'Thành viên';
 
@@ -242,7 +326,7 @@ export const Navbar: React.FC = () => {
             </div>
           ) : (
             <nav className="hidden items-center gap-0.5 rounded-2xl border border-slate-900/10 bg-slate-900/5 p-1 backdrop-blur-md xl:flex 2xl:gap-1 dark:border-white/15 dark:bg-white/[0.04]">
-              {navItems.map((item) => {
+              {primaryNavItems.map((item) => {
                 const Icon = item.icon;
                 return (
                   <NavLink
@@ -257,11 +341,80 @@ export const Navbar: React.FC = () => {
                       }`
                     }
                   >
-                    <Icon className="h-4 w-4 shrink-0" />
+                    <span className="relative inline-flex items-center justify-center">
+                      <Icon className="h-4 w-4 shrink-0" />
+                      {item.isLive && (
+                        <span
+                          title="Đấu Trường Live"
+                          className="absolute -top-0.5 -right-1.5 h-2 w-2 animate-pulse rounded-full bg-rose-500 ring-2 ring-white dark:ring-slate-900"
+                        />
+                      )}
+                    </span>
                     <span className="whitespace-nowrap">{item.label}</span>
                   </NavLink>
                 );
               })}
+
+              <div
+                ref={desktopMoreRef}
+                className="relative"
+                onMouseEnter={openDesktopMore}
+                onMouseLeave={scheduleCloseDesktopMore}
+              >
+                <button
+                  type="button"
+                  onClick={() => setDesktopMoreOpen((v) => !v)}
+                  aria-expanded={desktopMoreOpen}
+                  aria-haspopup="menu"
+                  className={`hnue-spring-btn inline-flex min-w-[68px] flex-col items-center justify-center gap-0.5 rounded-xl px-2.5 py-1.5 text-[11px] leading-tight font-semibold 2xl:min-w-[74px] ${
+                    isMoreRouteActive || desktopMoreOpen
+                      ? isMoreRouteActive
+                        ? 'hnue-dock-active-pill text-white'
+                        : 'bg-white/70 text-slate-900 dark:bg-white/12 dark:text-white'
+                      : 'text-slate-600 hover:bg-white/60 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white'
+                  }`}
+                >
+                  <MoreHorizontal className="h-4 w-4 shrink-0" />
+                  <span className="whitespace-nowrap">Thêm</span>
+                </button>
+
+                {desktopMoreOpen && (
+                  <div
+                    role="menu"
+                    onMouseEnter={openDesktopMore}
+                    onMouseLeave={scheduleCloseDesktopMore}
+                    className="hnue-pop-in absolute top-full right-0 z-50 mt-2 w-60 rounded-2xl border border-white/75 bg-white/95 p-1.5 shadow-xl backdrop-blur-xl dark:border-white/15 dark:bg-slate-900/95"
+                  >
+                    {moreNavItems.map((m) => {
+                      const MIcon = m.icon;
+                      return (
+                        <NavLink
+                          key={m.to}
+                          to={m.to}
+                          role="menuitem"
+                          {...getPrefetchHandlers(m.to)}
+                          onClick={() => setDesktopMoreOpen(false)}
+                          className={({ isActive }) =>
+                            `flex items-start gap-2.5 rounded-xl px-3 py-2.5 transition ${
+                              isActive
+                                ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-200'
+                                : 'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800'
+                            }`
+                          }
+                        >
+                          <MIcon className={`mt-0.5 h-4 w-4 shrink-0 ${m.iconCls}`} />
+                          <div className="min-w-0">
+                            <div className="text-xs font-extrabold">{m.label}</div>
+                            <div className="text-[11px] font-normal text-slate-500 dark:text-slate-400">
+                              {m.desc}
+                            </div>
+                          </div>
+                        </NavLink>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             </nav>
           )}
 
@@ -590,8 +743,46 @@ export const Navbar: React.FC = () => {
           style={{ paddingBottom: 'calc(0.625rem + env(safe-area-inset-bottom, 0px))' }}
           className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-3 pt-1 sm:px-4 xl:hidden print:hidden"
         >
-          <div className="pointer-events-auto mx-auto grid max-w-xl grid-cols-6 gap-0.5 rounded-2xl border border-white/75 bg-white/78 p-1 backdrop-blur-xl saturate-150 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_12px_32px_-8px_rgba(15,23,42,0.2)] dark:border-white/15 dark:bg-slate-900/78 dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_16px_36px_-10px_rgba(2,6,23,0.65)]">
-            {navItems.map((item) => {
+          <div
+            ref={mobileMoreRef}
+            className="pointer-events-auto relative mx-auto grid max-w-xl grid-cols-6 gap-0.5 rounded-2xl border border-white/75 bg-white/78 p-1 backdrop-blur-xl saturate-150 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_12px_32px_-8px_rgba(15,23,42,0.2)] dark:border-white/15 dark:bg-slate-900/78 dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_16px_36px_-10px_rgba(2,6,23,0.65)]"
+          >
+            {mobileMoreOpen && (
+              <div
+                role="menu"
+                className="hnue-pop-in absolute right-0 bottom-full z-50 mb-2 w-60 rounded-2xl border border-white/80 bg-white/95 p-1.5 shadow-xl backdrop-blur-xl dark:border-white/15 dark:bg-slate-900/95"
+              >
+                {moreNavItems.map((m) => {
+                  const MIcon = m.icon;
+                  return (
+                    <NavLink
+                      key={m.to}
+                      to={m.to}
+                      role="menuitem"
+                      {...getPrefetchHandlers(m.to)}
+                      onClick={() => setMobileMoreOpen(false)}
+                      className={({ isActive }) =>
+                        `flex items-start gap-2.5 rounded-xl px-3 py-2.5 transition ${
+                          isActive
+                            ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-200'
+                            : 'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800'
+                        }`
+                      }
+                    >
+                      <MIcon className={`mt-0.5 h-4 w-4 shrink-0 ${m.iconCls}`} />
+                      <div className="min-w-0">
+                        <div className="text-xs font-extrabold">{m.label}</div>
+                        <div className="text-[11px] font-normal text-slate-500 dark:text-slate-400">
+                          {m.desc}
+                        </div>
+                      </div>
+                    </NavLink>
+                  );
+                })}
+              </div>
+            )}
+
+            {primaryNavItems.map((item) => {
               const Icon = item.icon;
               return (
                 <NavLink
@@ -606,11 +797,36 @@ export const Navbar: React.FC = () => {
                     }`
                   }
                 >
-                  <Icon className="h-4 w-4 shrink-0" />
+                  <span className="relative inline-flex items-center justify-center">
+                    <Icon className="h-4 w-4 shrink-0" />
+                    {item.isLive && (
+                      <span
+                        title="Đấu Trường Live"
+                        className="absolute -top-0.5 -right-1.5 h-2 w-2 animate-pulse rounded-full bg-rose-500 ring-2 ring-white dark:ring-slate-900"
+                      />
+                    )}
+                  </span>
                   <span className="max-w-full truncate whitespace-nowrap">{item.label}</span>
                 </NavLink>
               );
             })}
+
+            <button
+              type="button"
+              onClick={() => setMobileMoreOpen((v) => !v)}
+              aria-expanded={mobileMoreOpen}
+              aria-haspopup="menu"
+              className={`hnue-spring-btn flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-[10px] leading-tight font-semibold sm:text-[11px] ${
+                isMoreRouteActive || mobileMoreOpen
+                  ? isMoreRouteActive
+                    ? 'hnue-dock-active-pill text-white'
+                    : 'bg-white/70 text-slate-900 dark:bg-white/12 dark:text-white'
+                  : 'text-slate-600 hover:bg-white/60 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white'
+              }`}
+            >
+              <MoreHorizontal className="h-4 w-4 shrink-0" />
+              <span className="max-w-full truncate whitespace-nowrap">Thêm</span>
+            </button>
           </div>
         </nav>
       )}

@@ -15,6 +15,7 @@ import {
   Play,
   Search,
   Send,
+  Settings,
   SkipForward,
   Sparkles,
   Swords,
@@ -474,6 +475,248 @@ const ArenaQuestionInteractive: React.FC<{
   );
 };
 
+const ArenaSettingsControls: React.FC<{
+  mode: ArenaMode;
+  timePerQuestionSec: number;
+  raceMinutes: number;
+  questionLimit: number;
+  totalQuestions: number;
+  guestAllowed: boolean;
+  showModeSwitch?: boolean;
+  onChange: (patch: {
+    mode?: ArenaMode;
+    timePerQuestionSec?: number;
+    raceMinutes?: number;
+    questionLimit?: number;
+    guestAllowed?: boolean;
+  }) => void;
+}> = ({
+  mode,
+  timePerQuestionSec,
+  raceMinutes,
+  questionLimit,
+  totalQuestions,
+  guestAllowed,
+  showModeSwitch = false,
+  onChange,
+}) => {
+  const maxQ = Math.max(3, totalQuestions || 500);
+  const [secDraft, setSecDraft] = useState(String(timePerQuestionSec));
+  const [minDraft, setMinDraft] = useState(String(raceMinutes));
+  const [qDraft, setQDraft] = useState(questionLimit >= 3 ? String(questionLimit) : '');
+
+  useEffect(() => {
+    setSecDraft(String(timePerQuestionSec));
+  }, [timePerQuestionSec]);
+
+  useEffect(() => {
+    setMinDraft(String(raceMinutes));
+  }, [raceMinutes]);
+
+  useEffect(() => {
+    setQDraft(questionLimit >= 3 ? String(questionLimit) : '');
+  }, [questionLimit]);
+
+  const commitSeconds = (raw: string) => {
+    const num = Math.trunc(Number(raw));
+    if (!Number.isFinite(num) || raw.trim() === '') {
+      setSecDraft(String(timePerQuestionSec));
+      return;
+    }
+    const clamped = Math.min(180, Math.max(5, num));
+    setSecDraft(String(clamped));
+    if (clamped !== timePerQuestionSec) onChange({ timePerQuestionSec: clamped });
+  };
+
+  const commitMinutes = (raw: string) => {
+    const num = Math.trunc(Number(raw));
+    if (!Number.isFinite(num) || raw.trim() === '') {
+      setMinDraft(String(raceMinutes));
+      return;
+    }
+    const clamped = Math.min(180, Math.max(1, num));
+    setMinDraft(String(clamped));
+    if (clamped !== raceMinutes) onChange({ raceMinutes: clamped });
+  };
+
+  const commitQuestionLimit = (raw: string) => {
+    const trimmed = raw.trim();
+    if (!trimmed || Number(trimmed) <= 0) {
+      setQDraft('');
+      if (questionLimit !== 0) onChange({ questionLimit: 0 });
+      return;
+    }
+    const num = Math.trunc(Number(trimmed));
+    if (!Number.isFinite(num)) {
+      setQDraft(questionLimit >= 3 ? String(questionLimit) : '');
+      return;
+    }
+    const clamped = Math.min(maxQ, Math.max(3, num));
+    const finalLimit = clamped >= maxQ && totalQuestions > 0 ? 0 : clamped;
+    setQDraft(finalLimit >= 3 ? String(finalLimit) : '');
+    if (finalLimit !== questionLimit) onChange({ questionLimit: finalLimit });
+  };
+
+  return (
+    <div className="space-y-3 rounded-2xl border border-slate-200/80 bg-slate-50/75 p-3.5 text-xs dark:border-slate-800 dark:bg-slate-950/60">
+      {showModeSwitch && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="font-bold text-slate-700 dark:text-slate-200">Chế độ:</span>
+          {(['kahoot', 'race'] as ArenaMode[]).map((m) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() => onChange({ mode: m })}
+              className={`rounded-lg px-3 py-1.5 font-bold transition ${
+                mode === m
+                  ? m === 'kahoot'
+                    ? 'bg-indigo-600 text-white'
+                    : 'bg-amber-500 text-slate-950'
+                  : 'bg-white text-slate-600 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-300'
+              }`}
+            >
+              {m === 'kahoot' ? '⚡ Đấu từng câu' : '🏃 Đua cả đề'}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {mode === 'kahoot' ? (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="font-bold text-slate-700 dark:text-slate-200">Thời gian/câu:</span>
+          {[15, 20, 30, 45].map((sec) => (
+            <button
+              key={sec}
+              type="button"
+              onClick={() => onChange({ timePerQuestionSec: sec })}
+              className={`rounded-lg px-2.5 py-1 font-bold transition ${
+                timePerQuestionSec === sec
+                  ? 'bg-indigo-600 text-white'
+                  : 'bg-white text-slate-600 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-300'
+              }`}
+            >
+              {sec}s
+            </button>
+          ))}
+          <label className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-0.5 dark:border-slate-700 dark:bg-slate-900">
+            <input
+              type="number"
+              min={5}
+              max={180}
+              value={secDraft}
+              onChange={(e) => setSecDraft(e.target.value)}
+              onBlur={(e) => commitSeconds(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  commitSeconds((e.target as HTMLInputElement).value);
+                }
+              }}
+              title="Nhập tự do từ 5 đến 180 giây"
+              className="w-12 bg-transparent text-center font-bold text-slate-900 outline-none dark:text-white"
+            />
+            <span className="text-[11px] font-semibold text-slate-400">giây</span>
+          </label>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="font-bold text-slate-700 dark:text-slate-200">Tổng thời gian đua:</span>
+          {[10, 15, 30, 45, 60].map((m) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() => onChange({ raceMinutes: m })}
+              className={`rounded-lg px-2.5 py-1 font-bold transition ${
+                raceMinutes === m
+                  ? 'bg-amber-500 text-slate-950'
+                  : 'bg-white text-slate-600 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-300'
+              }`}
+            >
+              {m}p
+            </button>
+          ))}
+          <label className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-0.5 dark:border-slate-700 dark:bg-slate-900">
+            <input
+              type="number"
+              min={1}
+              max={180}
+              value={minDraft}
+              onChange={(e) => setMinDraft(e.target.value)}
+              onBlur={(e) => commitMinutes(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  commitMinutes((e.target as HTMLInputElement).value);
+                }
+              }}
+              title="Nhập tự do từ 1 đến 180 phút"
+              className="w-12 bg-transparent text-center font-bold text-slate-900 outline-none dark:text-white"
+            />
+            <span className="text-[11px] font-semibold text-slate-400">phút</span>
+          </label>
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="font-bold text-slate-700 dark:text-slate-200">Số câu tham gia:</span>
+        {[
+          { label: 'Tất cả', val: 0 },
+          { label: '10', val: 10 },
+          { label: '20', val: 20 },
+          { label: '30', val: 30 },
+        ]
+          .filter((opt) => opt.val === 0 || !totalQuestions || opt.val < totalQuestions)
+          .map((opt) => (
+            <button
+              key={opt.val}
+              type="button"
+              onClick={() => onChange({ questionLimit: opt.val })}
+              className={`rounded-lg px-2.5 py-1 font-bold transition ${
+                questionLimit === opt.val
+                  ? 'bg-indigo-600 text-white'
+                  : 'bg-white text-slate-600 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-300'
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        <label className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-0.5 dark:border-slate-700 dark:bg-slate-900">
+          <input
+            type="number"
+            min={0}
+            max={maxQ}
+            placeholder="Tự nhập"
+            value={qDraft}
+            onChange={(e) => setQDraft(e.target.value)}
+            onBlur={(e) => commitQuestionLimit(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                commitQuestionLimit((e.target as HTMLInputElement).value);
+              }
+            }}
+            title={`Nhập số câu (3–${maxQ}, hoặc 0 = tất cả)`}
+            className="w-16 bg-transparent text-center font-bold text-slate-900 placeholder:text-[11px] placeholder:font-normal placeholder:text-slate-400 outline-none dark:text-white"
+          />
+          <span className="text-[11px] font-semibold text-slate-400">
+            /{totalQuestions || '?'} câu
+          </span>
+        </label>
+      </div>
+
+      <label className="inline-flex cursor-pointer items-center gap-2 font-semibold text-slate-700 dark:text-slate-300">
+        <input
+          type="checkbox"
+          checked={guestAllowed}
+          onChange={(e) => onChange({ guestAllowed: e.target.checked })}
+          className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+        />
+        Cho phép khách nhập tên tham gia
+      </label>
+    </div>
+  );
+};
+
 export const ArenaPage: React.FC = () => {
   const { code } = useParams<{ code?: string }>();
   const [searchParams] = useSearchParams();
@@ -530,6 +773,7 @@ export const ArenaPage: React.FC = () => {
   const [answersByIdx, setAnswersByIdx] = useState<Record<number, ArenaQuestionInputState>>({});
   const [raceCursor, setRaceCursor] = useState(0);
   const [showReviewInFinished, setShowReviewInFinished] = useState(false);
+  const [lobbySettingsOpen, setLobbySettingsOpen] = useState(false);
   const [copiedType, setCopiedType] = useState<'code' | 'link' | null>(null);
 
   // Invite friends via Chat modal inside Lobby
@@ -849,7 +1093,7 @@ export const ArenaPage: React.FC = () => {
         timePerQuestionSec,
         raceMinutes,
         guestAllowed,
-        maxQuestions,
+        questionLimit: maxQuestions,
       });
       navigate(`/arena/${res.roomCode}`);
     } catch (err) {
@@ -1131,83 +1375,23 @@ export const ArenaPage: React.FC = () => {
               </div>
 
               {/* Time & Question Count */}
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/75 p-3 text-xs dark:border-slate-800 dark:bg-slate-950/60">
-                {createMode === 'kahoot' ? (
-                  <>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="font-bold text-slate-700 dark:text-slate-200">
-                        Thời gian/câu:
-                      </span>
-                      {[15, 20, 30, 45].map((sec) => (
-                        <button
-                          key={sec}
-                          type="button"
-                          onClick={() => setTimePerQuestionSec(sec)}
-                          className={`rounded-lg px-2.5 py-1 font-bold transition ${
-                            timePerQuestionSec === sec
-                              ? 'bg-indigo-600 text-white'
-                              : 'bg-white text-slate-600 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-300'
-                          }`}
-                        >
-                          {sec}s
-                        </button>
-                      ))}
-                    </div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="font-bold text-slate-700 dark:text-slate-200">Số câu:</span>
-                      {[
-                        { label: 'Tất cả', val: 0 },
-                        { label: '10', val: 10 },
-                        { label: '20', val: 20 },
-                        { label: '30', val: 30 },
-                      ].map((opt) => (
-                        <button
-                          key={opt.val}
-                          type="button"
-                          onClick={() => setMaxQuestions(opt.val)}
-                          className={`rounded-lg px-2.5 py-1 font-bold transition ${
-                            maxQuestions === opt.val
-                              ? 'bg-indigo-600 text-white'
-                              : 'bg-white text-slate-600 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-300'
-                          }`}
-                        >
-                          {opt.label}
-                        </button>
-                      ))}
-                    </div>
-                  </>
-                ) : (
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="font-bold text-slate-700 dark:text-slate-200">
-                      Tổng thời gian đua:
-                    </span>
-                    {[10, 15, 30, 45, 60].map((m) => (
-                      <button
-                        key={m}
-                        type="button"
-                        onClick={() => setRaceMinutes(m)}
-                        className={`rounded-lg px-2.5 py-1 font-bold transition ${
-                          raceMinutes === m
-                            ? 'bg-amber-500 text-slate-950'
-                            : 'bg-white text-slate-600 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-300'
-                        }`}
-                      >
-                        {m} phút
-                      </button>
-                    ))}
-                  </div>
-                )}
-
-                <label className="inline-flex cursor-pointer items-center gap-2 font-semibold text-slate-700 dark:text-slate-300">
-                  <input
-                    type="checkbox"
-                    checked={guestAllowed}
-                    onChange={(e) => setGuestAllowed(e.target.checked)}
-                    className="h-4 w-4 rounded border-slate-300 text-indigo-600"
-                  />
-                  Cho phép khách nhập tên tham gia
-                </label>
-              </div>
+              <ArenaSettingsControls
+                mode={createMode}
+                timePerQuestionSec={timePerQuestionSec}
+                raceMinutes={raceMinutes}
+                questionLimit={maxQuestions}
+                totalQuestions={Number(selectedQuizObj?.question_count ?? 0)}
+                guestAllowed={guestAllowed}
+                onChange={(patch) => {
+                  if (patch.mode !== undefined) setCreateMode(patch.mode);
+                  if (patch.timePerQuestionSec !== undefined) {
+                    setTimePerQuestionSec(patch.timePerQuestionSec);
+                  }
+                  if (patch.raceMinutes !== undefined) setRaceMinutes(patch.raceMinutes);
+                  if (patch.questionLimit !== undefined) setMaxQuestions(patch.questionLimit);
+                  if (patch.guestAllowed !== undefined) setGuestAllowed(patch.guestAllowed);
+                }}
+              />
 
               {createError && (
                 <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300">
@@ -1458,76 +1642,42 @@ export const ArenaPage: React.FC = () => {
                   )}
                 </button>
               </div>
-              <p className="mt-2 text-[11px] text-indigo-100">
+              <p className="mt-2 text-xs font-medium text-indigo-100">
                 {roomState.questionCount} câu •{' '}
                 {roomState.mode === 'kahoot'
-                  ? `Đấu từng câu (${roomState.timePerQuestionSec}s/câu)`
-                  : `Đua cả đề (${roomState.raceMinutes} phút)`}
+                  ? `Đấu từng câu • ${roomState.timePerQuestionSec}s/câu`
+                  : `Đua cả đề • ${roomState.raceMinutes} phút`}
               </p>
+              {isHost && (
+                <button
+                  type="button"
+                  onClick={() => setLobbySettingsOpen((v) => !v)}
+                  className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/15 px-3 py-1 text-[11px] font-bold text-white backdrop-blur-xs transition hover:bg-white/25"
+                >
+                  <Settings className="h-3.5 w-3.5" />
+                  {lobbySettingsOpen ? 'Thu gọn cài đặt' : '⚙️ Đổi cài đặt'}
+                </button>
+              )}
             </div>
 
             {isHost ? (
-              <div className="mt-5 space-y-4">
-                <div className="space-y-2 rounded-2xl border border-slate-200/80 bg-slate-50/75 p-3.5 text-xs dark:border-slate-800 dark:bg-slate-950/60">
-                  <div className="font-bold text-slate-700 dark:text-slate-200">
-                    Tùy chỉnh nhanh trước khi đấu:
+              <div className="mt-4 space-y-4">
+                {lobbySettingsOpen && (
+                  <div className="hnue-pop-in">
+                    <ArenaSettingsControls
+                      showModeSwitch
+                      mode={roomState.mode}
+                      timePerQuestionSec={roomState.timePerQuestionSec}
+                      raceMinutes={roomState.raceMinutes}
+                      questionLimit={Number(roomState.questionLimit ?? 0)}
+                      totalQuestions={Number(
+                        roomState.totalQuestionCount ?? roomState.questionCount,
+                      )}
+                      guestAllowed={roomState.guestAllowed}
+                      onChange={(patch) => sendWs({ type: 'update_settings', ...patch })}
+                    />
                   </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {(['kahoot', 'race'] as ArenaMode[]).map((m) => (
-                      <button
-                        key={m}
-                        type="button"
-                        onClick={() => sendWs({ type: 'update_settings', mode: m })}
-                        className={`rounded-lg px-3 py-1.5 font-bold transition ${
-                          roomState.mode === m
-                            ? 'bg-indigo-600 text-white'
-                            : 'bg-white text-slate-600 dark:bg-slate-800 dark:text-slate-300'
-                        }`}
-                      >
-                        {m === 'kahoot' ? '⚡ Đấu từng câu' : '🏃 Đua cả đề'}
-                      </button>
-                    ))}
-                  </div>
-                  {roomState.mode === 'kahoot' ? (
-                    <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                      <span className="text-slate-500">Giây/câu:</span>
-                      {[15, 20, 30, 45].map((sec) => (
-                        <button
-                          key={sec}
-                          type="button"
-                          onClick={() =>
-                            sendWs({ type: 'update_settings', timePerQuestionSec: sec })
-                          }
-                          className={`rounded-lg px-2.5 py-1 font-bold ${
-                            roomState.timePerQuestionSec === sec
-                              ? 'bg-emerald-600 text-white'
-                              : 'bg-white text-slate-600 dark:bg-slate-800 dark:text-slate-300'
-                          }`}
-                        >
-                          {sec}s
-                        </button>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                      <span className="text-slate-500">Phút:</span>
-                      {[10, 15, 30, 45].map((m) => (
-                        <button
-                          key={m}
-                          type="button"
-                          onClick={() => sendWs({ type: 'update_settings', raceMinutes: m })}
-                          className={`rounded-lg px-2.5 py-1 font-bold ${
-                            roomState.raceMinutes === m
-                              ? 'bg-amber-500 text-slate-950'
-                              : 'bg-white text-slate-600 dark:bg-slate-800 dark:text-slate-300'
-                          }`}
-                        >
-                          {m}p
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                )}
 
                 <button
                   type="button"

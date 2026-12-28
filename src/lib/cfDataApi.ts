@@ -1400,6 +1400,8 @@ export interface ArenaRoomState {
   timePerQuestionSec: number;
   raceMinutes: number;
   questionCount: number;
+  totalQuestionCount?: number;
+  questionLimit?: number;
   currentIndex: number;
   questionStartedAtMs: number;
   questionEndsAtMs: number;
@@ -1431,6 +1433,7 @@ export const cfArena = {
     timePerQuestionSec?: number;
     raceMinutes?: number;
     guestAllowed?: boolean;
+    questionLimit?: number;
     maxQuestions?: number;
   }): Promise<ArenaCreateResponse> {
     return await cfRequest('/api/cf/arena/create', {
