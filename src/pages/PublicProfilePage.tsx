@@ -20,6 +20,7 @@ import {
   Users,
 } from 'lucide-react';
 import { queryPublicWithFallback, supabase } from '../lib/supabase';
+import { cfFollows, cfFriendStats, isCfPrimaryActive } from '../lib/cfDataApi';
 import { useAuth } from '../lib/auth';
 import { formatPresenceLabel, usePresence } from '../lib/presence';
 import { invalidateCache } from '../lib/cache';
@@ -105,6 +106,7 @@ export const PublicProfilePage: React.FC = () => {
         profRes,
         quizRes,
         noteRes,
+        cfFollowSummary,
         followersRes,
         followingRes,
         myFollowRes,
@@ -130,30 +132,41 @@ export const PublicProfilePage: React.FC = () => {
             .eq('author_id', userId)
             .order('created_at', { ascending: false }),
         ),
-        supabase
-          .from('user_follows')
-          .select('follower_id', { count: 'exact', head: true })
-          .eq('following_id', userId),
-        supabase
-          .from('user_follows')
-          .select('following_id', { count: 'exact', head: true })
-          .eq('follower_id', userId),
-        user && user.id !== userId
-          ? supabase
+        isCfPrimaryActive() && user
+          ? cfFollows.getCounts(userId).catch(() => null)
+          : Promise.resolve(null),
+        isCfPrimaryActive() && user
+          ? Promise.resolve({ count: 0 })
+          : supabase
               .from('user_follows')
-              .select('follower_id')
-              .eq('follower_id', user.id)
-              .eq('following_id', userId)
-              .maybeSingle()
-          : Promise.resolve({ data: null }),
-        user && user.id !== userId
-          ? supabase
+              .select('follower_id', { count: 'exact', head: true })
+              .eq('following_id', userId),
+        isCfPrimaryActive() && user
+          ? Promise.resolve({ count: 0 })
+          : supabase
               .from('user_follows')
-              .select('follower_id')
-              .eq('follower_id', userId)
-              .eq('following_id', user.id)
-              .maybeSingle()
-          : Promise.resolve({ data: null }),
+              .select('following_id', { count: 'exact', head: true })
+              .eq('follower_id', userId),
+        isCfPrimaryActive() && user
+          ? Promise.resolve({ data: null })
+          : user && user.id !== userId
+            ? supabase
+                .from('user_follows')
+                .select('follower_id')
+                .eq('follower_id', user.id)
+                .eq('following_id', userId)
+                .maybeSingle()
+            : Promise.resolve({ data: null }),
+        isCfPrimaryActive() && user
+          ? Promise.resolve({ data: null })
+          : user && user.id !== userId
+            ? supabase
+                .from('user_follows')
+                .select('follower_id')
+                .eq('follower_id', userId)
+                .eq('following_id', user.id)
+                .maybeSingle()
+            : Promise.resolve({ data: null }),
       ]);
 
       if (!active) return;
@@ -181,10 +194,12 @@ export const PublicProfilePage: React.FC = () => {
           })),
         );
       }
-      setFollowerCount(followersRes.count || 0);
-      setFollowingCount(followingRes.count || 0);
-      setIsFollowing(Boolean(myFollowRes.data));
-      setTargetFollowsMe(Boolean(targetFollowRes.data));
+      setFollowerCount(cfFollowSummary ? cfFollowSummary.followersCount : (followersRes.count || 0));
+      setFollowingCount(cfFollowSummary ? cfFollowSummary.followingCount : (followingRes.count || 0));
+      setIsFollowing(cfFollowSummary ? cfFollowSummary.isFollowing : Boolean(myFollowRes.data));
+      setTargetFollowsMe(
+        cfFollowSummary ? cfFollowSummary.targetFollowsMe : Boolean(targetFollowRes.data),
+      );
       setLoading(false);
     }
 
@@ -211,12 +226,16 @@ export const PublicProfilePage: React.FC = () => {
     async function loadStats() {
       setStatsLoading(true);
       try {
-        const { data, error } = await supabase.rpc('get_friend_study_stats', {
-          target_user_id: userId,
-        });
+        const payload: FriendStatsRpcResponse | null = isCfPrimaryActive()
+          ? ((await cfFriendStats.get(userId!).catch(() => null)) as FriendStatsRpcResponse | null)
+          : await (async () => {
+              const { data, error } = await supabase.rpc('get_friend_study_stats', {
+                target_user_id: userId,
+              });
+              return error ? null : (data as FriendStatsRpcResponse | null);
+            })();
         if (!active) return;
-        const payload = data as FriendStatsRpcResponse | null;
-        if (error || !payload?.allowed || !payload.overview) {
+        if (!payload?.allowed || !payload.overview) {
           setFriendStats(null);
           return;
         }
@@ -258,6 +277,25 @@ export const PublicProfilePage: React.FC = () => {
   const handleToggleFollow = async () => {
     if (!user || !userId || user.id === userId || followBusy) return;
     setFollowBusy(true);
+
+    if (isCfPrimaryActive()) {
+      try {
+        if (isFollowing) {
+          await cfFollows.unfollow(userId);
+          setIsFollowing(false);
+          setFollowerCount((c) => Math.max(0, c - 1));
+        } else {
+          await cfFollows.follow(userId);
+          setIsFollowing(true);
+          setFollowerCount((c) => c + 1);
+        }
+        invalidateCache('quizzes:courses:');
+        invalidateCache('dashboard:');
+      } finally {
+        setFollowBusy(false);
+      }
+      return;
+    }
 
     if (isFollowing) {
       const { error } = await supabase

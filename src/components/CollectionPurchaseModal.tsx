@@ -20,6 +20,7 @@ import {
 } from '../lib/collectionOrders';
 import { refreshPublicCollectionsCache } from '../lib/quizCollections';
 import { supabase } from '../lib/supabase';
+import { cfOrders, isCfPrimaryActive } from '../lib/cfDataApi';
 import type { CollectionOrder, QuizCollection } from '../types/database';
 
 interface CollectionPurchaseModalProps {
@@ -133,6 +134,11 @@ export const CollectionPurchaseModal: React.FC<CollectionPurchaseModalProps> = (
     const poll = order.buyer_confirmed_at
       ? window.setInterval(async () => {
           try {
+            if (isCfPrimaryActive()) {
+              const unlocked = await cfOrders.checkUnlock(collection.id);
+              if (unlocked) markUnlocked();
+              return;
+            }
             const { data } = await supabase
               .from('collection_unlocks')
               .select('collection_id')
@@ -185,6 +191,14 @@ export const CollectionPurchaseModal: React.FC<CollectionPurchaseModalProps> = (
     if (!collection?.id || checkingStatus) return;
     setCheckingStatus(true);
     try {
+      if (isCfPrimaryActive()) {
+        const unlocked = await cfOrders.checkUnlock(collection.id);
+        if (unlocked) {
+          setUnlockedDone(true);
+          onUnlocked(collection.id);
+        }
+        return;
+      }
       const { data } = await supabase
         .from('collection_unlocks')
         .select('collection_id')

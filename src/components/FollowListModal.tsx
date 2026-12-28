@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Loader2, UserCheck, UserPlus, Users, X } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { cfFollows, isCfPrimaryActive } from '../lib/cfDataApi';
 import { useAuth } from '../lib/auth';
 import { formatPresenceLabel, usePresence } from '../lib/presence';
 import { invalidateCache } from '../lib/cache';
@@ -74,6 +75,25 @@ export const FollowListModal: React.FC<FollowListModalProps> = ({
     async function loadLists() {
       setLoading(true);
       setErrorMsg('');
+
+      if (isCfPrimaryActive() && user) {
+        try {
+          const cfRes = await cfFollows.getFull(userId);
+          if (!active) return;
+          setFollowers(cfRes.followers as FollowMember[]);
+          setFollowing(cfRes.following as FollowMember[]);
+          setMyFollowingIds(new Set(cfRes.myFollowingIds));
+          onCountsSync?.({
+            followersCount: cfRes.followers.length,
+            followingCount: cfRes.following.length,
+          });
+        } catch {
+          if (active) setErrorMsg('Không thể tải danh sách theo dõi. Vui lòng thử lại.');
+        } finally {
+          if (active) setLoading(false);
+        }
+        return;
+      }
 
       const needSeparateViewerFollows = Boolean(user && user.id !== userId);
 
@@ -152,7 +172,25 @@ export const FollowListModal: React.FC<FollowListModalProps> = ({
     setBusyIds((prev) => new Set(prev).add(targetId));
 
     try {
-      if (currentlyFollowing) {
+      if (isCfPrimaryActive()) {
+        if (currentlyFollowing) {
+          await cfFollows.unfollow(targetId);
+          setMyFollowingIds((prev) => {
+            const next = new Set(prev);
+            next.delete(targetId);
+            return next;
+          });
+          invalidateCache('quizzes:courses:');
+          onFollowingDelta?.(-1);
+          onTargetFollowChange?.(targetId, false);
+        } else {
+          await cfFollows.follow(targetId);
+          setMyFollowingIds((prev) => new Set(prev).add(targetId));
+          invalidateCache('quizzes:courses:');
+          onFollowingDelta?.(1);
+          onTargetFollowChange?.(targetId, true);
+        }
+      } else if (currentlyFollowing) {
         const { error } = await supabase
           .from('user_follows')
           .delete()

@@ -1,4 +1,5 @@
 import { supabase } from '../supabase';
+import { cfAiSettings, isCfPrimaryActive } from '../cfDataApi';
 import { stripCitationTags } from '../text';
 import {
   getTrueFalseSubLabel,
@@ -182,6 +183,17 @@ export async function syncPersonalGeminiKeyFromCloud(
 
   const task = (async () => {
     try {
+      if (isCfPrimaryActive()) {
+        const cfRes = await cfAiSettings.get();
+        writeGeminiKeySyncTimestamp(userId);
+        if (cfRes.gemini_api_key !== null && cfRes.gemini_api_key !== undefined) {
+          const cloudKey = sanitizeApiKey(cfRes.gemini_api_key || '');
+          setPersonalGeminiKey(cloudKey);
+          return cloudKey;
+        }
+        return getPersonalGeminiKey();
+      }
+
       const { data, error } = await supabase
         .from('user_ai_settings')
         .select('gemini_api_key')
@@ -217,6 +229,12 @@ export async function syncPersonalGeminiKeyFromCloud(
 export async function savePersonalGeminiKeyToCloud(userId: string, rawKey: string): Promise<void> {
   if (!userId) return;
   const clean = sanitizeApiKey(rawKey);
+  if (isCfPrimaryActive()) {
+    await cfAiSettings.save(clean);
+    setPersonalGeminiKey(clean);
+    writeGeminiKeySyncTimestamp(userId);
+    return;
+  }
   const { error } = await supabase.from('user_ai_settings').upsert(
     {
       user_id: userId,

@@ -46,7 +46,13 @@ import {
   showBrowserNotification,
 } from '../lib/notifyAlert';
 import { supabase } from '../lib/supabase';
-import { cfNotifications, cfProfile, isCfPrimaryActive } from '../lib/cfDataApi';
+import {
+  cfAttempts,
+  cfFollows,
+  cfMessages,
+  cfProfile,
+  isCfPrimaryActive,
+} from '../lib/cfDataApi';
 import { searchPublicProfiles, type PublicProfileSearchItem } from '../lib/profile';
 import type {
   Course,
@@ -443,6 +449,18 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
       setLoadingMessages(true);
     }
     try {
+      if (isCfPrimaryActive()) {
+        const cfRows = await cfMessages.list({ limit: 120 });
+        lastMessagesFetchAtRef.current = Date.now();
+        const rows = cfRows.slice().reverse();
+        setMessages((prev) => mergeMessages(prev, rows));
+        const quizIds = rows.map((r) => r.quiz_id).filter((id): id is string => Boolean(id));
+        if (quizIds.length > 0) {
+          void fetchQuizMetaByIds(quizIds);
+        }
+        return;
+      }
+
       const { data, error } = await supabase
         .from('friend_messages')
         .select(
@@ -479,6 +497,26 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
         suppressAutoScrollRef.current = true;
       }
       try {
+        if (isCfPrimaryActive()) {
+          const cfRows = await cfMessages.list({
+            friendId,
+            before: options?.before,
+            limit: CONVERSATION_PAGE_SIZE + 1,
+          });
+          fetchedConversationFriendsRef.current.add(friendId);
+          const hasMore = cfRows.length > CONVERSATION_PAGE_SIZE;
+          const sliced = hasMore ? cfRows.slice(0, CONVERSATION_PAGE_SIZE) : cfRows;
+          setHasMoreByFriend((prev) => ({ ...prev, [friendId]: hasMore }));
+          setMessages((prev) => mergeMessages(prev, sliced));
+          const quizIds = sliced
+            .map((r) => r.quiz_id)
+            .filter((id): id is string => Boolean(id));
+          if (quizIds.length > 0) {
+            void fetchQuizMetaByIds(quizIds);
+          }
+          return;
+        }
+
         let query = supabase
           .from('friend_messages')
           .select(
@@ -828,62 +866,87 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
     );
 
     setLoadingFriends(true);
-    Promise.all([
-      supabase.from('user_follows').select('following_id').eq('follower_id', user.id),
-      supabase.from('user_follows').select('follower_id').eq('following_id', user.id),
-    ])
-      .then(async ([followingRes, followersRes]) => {
-        if (!active) return;
-        const followingSet = new Set(
-          ((followingRes.data as Array<{ following_id: string }>) ?? []).map((r) => r.following_id),
-        );
-        const followerSet = new Set(
-          ((followersRes.data as Array<{ follower_id: string }>) ?? []).map((r) => r.follower_id),
-        );
-        setFollowingIdsSet(followingSet);
-        setFollowerIdsSet(followerSet);
-
-        const contactIds = new Set<string>(followingSet);
-        for (const m of messages) {
-          const otherId = m.sender_id === user.id ? m.recipient_id : m.sender_id;
-          if (otherId && otherId !== user.id) contactIds.add(otherId);
-        }
-
-        if (contactIds.size === 0) {
-          setFriends([]);
+    const loadFollowContacts = isCfPrimaryActive()
+      ? cfFollows.getFull(user.id).then(({ followers, following }) => {
+          if (!active) return;
+          const followingSet = new Set(following.map((f) => f.id));
+          const followerSet = new Set(followers.map((f) => f.id));
+          setFollowingIdsSet(followingSet);
+          setFollowerIdsSet(followerSet);
+          setFriends(
+            following.map((p) => ({
+              id: p.id,
+              full_name: p.full_name || 'Thành viên',
+              avatar_url: p.avatar_url || '',
+              study_note_code: null,
+              last_seen_at: p.last_seen_at ?? null,
+              show_active_status: p.show_active_status !== false,
+            })),
+          );
           setLoadingFriends(false);
-          return;
-        }
+        })
+      : Promise.all([
+          supabase.from('user_follows').select('following_id').eq('follower_id', user.id),
+          supabase.from('user_follows').select('follower_id').eq('following_id', user.id),
+        ]).then(async ([followingRes, followersRes]) => {
+          if (!active) return;
+          const followingSet = new Set(
+            ((followingRes.data as Array<{ following_id: string }>) ?? []).map(
+              (r) => r.following_id,
+            ),
+          );
+          const followerSet = new Set(
+            ((followersRes.data as Array<{ follower_id: string }>) ?? []).map(
+              (r) => r.follower_id,
+            ),
+          );
+          setFollowingIdsSet(followingSet);
+          setFollowerIdsSet(followerSet);
 
-        const { data: profs } = await supabase
-          .from('profiles')
-          .select('id, full_name, avatar_url, study_note_code, last_seen_at, show_active_status')
-          .in('id', Array.from(contactIds));
-        if (!active) return;
-        const list = ((profs as Profile[]) ?? []).map((p) => ({
-          id: p.id,
-          full_name: p.full_name || 'Thành viên',
-          avatar_url: p.avatar_url || '',
-          study_note_code: p.study_note_code ?? null,
-          last_seen_at: p.last_seen_at ?? null,
-          show_active_status: p.show_active_status !== false,
-        }));
-        setFriends(list);
-        setLoadingFriends(false);
-      })
-      .catch(() => {
-        if (active) setLoadingFriends(false);
-      });
+          const contactIds = new Set<string>(followingSet);
+          for (const m of messages) {
+            const otherId = m.sender_id === user.id ? m.recipient_id : m.sender_id;
+            if (otherId && otherId !== user.id) contactIds.add(otherId);
+          }
+
+          if (contactIds.size === 0) {
+            setFriends([]);
+            setLoadingFriends(false);
+            return;
+          }
+
+          const { data: profs } = await supabase
+            .from('profiles')
+            .select('id, full_name, avatar_url, study_note_code, last_seen_at, show_active_status')
+            .in('id', Array.from(contactIds));
+          if (!active) return;
+          const list = ((profs as Profile[]) ?? []).map((p) => ({
+            id: p.id,
+            full_name: p.full_name || 'Thành viên',
+            avatar_url: p.avatar_url || '',
+            study_note_code: p.study_note_code ?? null,
+            last_seen_at: p.last_seen_at ?? null,
+            show_active_status: p.show_active_status !== false,
+          }));
+          setFriends(list);
+          setLoadingFriends(false);
+        });
+
+    loadFollowContacts.catch(() => {
+      if (active) setLoadingFriends(false);
+    });
 
     setLoadingQuizzes(true);
     Promise.all([
       fetchBookmarkIds(user.id),
-      supabase
-        .from('attempts')
-        .select('quiz_id')
-        .eq('user_id', user.id)
-        .order('completed_at', { ascending: false })
-        .limit(30),
+      isCfPrimaryActive()
+        ? cfAttempts.list({ limit: 30 }).then((data) => ({ data }))
+        : supabase
+            .from('attempts')
+            .select('quiz_id')
+            .eq('user_id', user.id)
+            .order('completed_at', { ascending: false })
+            .limit(30),
       supabase
         .from('quizzes')
         .select(
@@ -1130,31 +1193,24 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
           : m,
       ),
     );
-    void Promise.all([
-      supabase
-        .from('friend_messages')
-        .update({ is_read: true })
-        .eq('recipient_id', user.id)
-        .eq('sender_id', selectedFriendId)
-        .eq('is_read', false),
+    void (
       isCfPrimaryActive()
-        ? cfNotifications
-            .list({ limit: 40 })
-            .then(({ items }) =>
-              Promise.all(
-                items
-                  .filter((n) => n.type === 'friend_ping' && n.actor_id === selectedFriendId)
-                  .map((n) => cfNotifications.remove(n.id)),
-              ),
-            )
-            .catch(() => {})
-        : supabase
-            .from('notifications')
-            .delete()
-            .eq('user_id', user.id)
-            .eq('actor_id', selectedFriendId)
-            .eq('type', 'friend_ping'),
-    ]).then(() => {
+        ? cfMessages.markRead(selectedFriendId).catch(() => {})
+        : Promise.all([
+            supabase
+              .from('friend_messages')
+              .update({ is_read: true })
+              .eq('recipient_id', user.id)
+              .eq('sender_id', selectedFriendId)
+              .eq('is_read', false),
+            supabase
+              .from('notifications')
+              .delete()
+              .eq('user_id', user.id)
+              .eq('actor_id', selectedFriendId)
+              .eq('type', 'friend_ping'),
+          ])
+    ).then(() => {
       window.dispatchEvent(new CustomEvent(NOTIFICATIONS_SYNCED_EVENT));
     });
   }, [messages, mobileView, open, selectedFriendId, user?.id]);
@@ -1499,6 +1555,10 @@ export const FloatingFriendChat: React.FC<FloatingFriendChatProps> = ({ isExamFo
     setMessages((prev) =>
       prev.map((m) => (m.id === msg.id ? { ...m, reaction: nextReaction } : m)),
     );
+    if (isCfPrimaryActive()) {
+      await cfMessages.setReaction(msg.id, nextReaction).catch(() => {});
+      return;
+    }
     await supabase
       .from('friend_messages')
       .update({ reaction: nextReaction })

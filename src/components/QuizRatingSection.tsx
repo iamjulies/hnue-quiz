@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { MessageSquare, Star, Trash2 } from 'lucide-react';
 import { supabase, syncRecordToD1 } from '../lib/supabase';
+import { cfContent, isCfPrimaryActive } from '../lib/cfDataApi';
 import { invalidateCache } from '../lib/cache';
 import { formatPresenceLabel, usePresence } from '../lib/presence';
 import type { QuizRating } from '../types/database';
@@ -76,6 +77,28 @@ export const QuizRatingSection: React.FC<QuizRatingSectionProps> = ({
       updated_at: new Date().toISOString(),
     };
 
+    if (isCfPrimaryActive()) {
+      try {
+        const updated = await cfContent.upsertQuizRating({
+          quiz_id: quizId,
+          rating: selectedRating,
+          comment: comment.trim(),
+        });
+        setSaving(false);
+        if (updated) {
+          const others = ratings.filter((r) => r.user_id !== userId);
+          onRatingsChange([updated, ...others]);
+          invalidateCache('quizzes:');
+          setStatusMsg(existingMine ? 'Đã cập nhật đánh giá của bạn!' : 'Cảm ơn bạn đã đánh giá bộ đề!');
+          setTimeout(() => setStatusMsg(''), 3000);
+        }
+      } catch (err) {
+        setSaving(false);
+        setErrorMsg(err instanceof Error ? err.message : 'Không thể lưu đánh giá. Hãy thử lại.');
+      }
+      return;
+    }
+
     const { data, error } = await supabase
       .from('quiz_ratings')
       .upsert(payload, { onConflict: 'quiz_id,user_id' })
@@ -104,6 +127,22 @@ export const QuizRatingSection: React.FC<QuizRatingSectionProps> = ({
     if (!userId || !existingMine) return;
     setSaving(true);
     setErrorMsg('');
+    if (isCfPrimaryActive()) {
+      try {
+        await cfContent.deleteQuizRating(quizId);
+        setSaving(false);
+        onRatingsChange(ratings.filter((r) => r.user_id !== userId));
+        invalidateCache('quizzes:');
+        setSelectedRating(0);
+        setComment('');
+        setStatusMsg('Đã xóa đánh giá của bạn.');
+        setTimeout(() => setStatusMsg(''), 2500);
+      } catch (err) {
+        setSaving(false);
+        setErrorMsg(err instanceof Error ? err.message : 'Không thể xóa đánh giá.');
+      }
+      return;
+    }
     const { error } = await supabase
       .from('quiz_ratings')
       .delete()

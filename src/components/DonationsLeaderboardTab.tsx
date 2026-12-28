@@ -27,6 +27,7 @@ import { getVietnamPeriodBounds } from '../lib/leaderboardRewards';
 import { formatPresenceLabel, usePresence } from '../lib/presence';
 import { fetchPublicProfilesWithFallback, searchPublicProfiles } from '../lib/profile';
 import { fetchFromR2Cdn, queryPublicWithFallback, supabase, syncRecordToD1 } from '../lib/supabase';
+import { cfContent, isCfPrimaryActive } from '../lib/cfDataApi';
 import { normalizeVietnamese } from '../lib/vietnamese';
 import type { Donation, Profile } from '../types/database';
 import { CustomSelect } from './CustomSelect';
@@ -432,17 +433,21 @@ export const DonationsLeaderboardTab: React.FC<DonationsLeaderboardTabProps> = (
     setAdminActionId(item.id);
     setAdminMsg(null);
     try {
-      const { error } = await supabase
-        .from('donations')
-        .update({
-          status: 'paid',
-          source: 'manual',
-          paid_at: new Date().toISOString(),
-        })
-        .eq('id', item.id);
+      if (isCfPrimaryActive()) {
+        await cfContent.approveDonation(item.id);
+      } else {
+        const { error } = await supabase
+          .from('donations')
+          .update({
+            status: 'paid',
+            source: 'manual',
+            paid_at: new Date().toISOString(),
+          })
+          .eq('id', item.id);
 
-      if (error) throw error;
-      syncRecordToD1('donations', item.id);
+        if (error) throw error;
+        syncRecordToD1('donations', item.id);
+      }
       setAdminMsg({
         type: 'ok',
         text: `Đã duyệt đơn ${item.transfer_code} (${formatVnd(item.amount)}) vào Bảng Vàng!`,
@@ -463,9 +468,13 @@ export const DonationsLeaderboardTab: React.FC<DonationsLeaderboardTabProps> = (
     setAdminActionId(item.id);
     setAdminMsg(null);
     try {
-      const { error } = await supabase.from('donations').delete().eq('id', item.id);
-      if (error) throw error;
-      syncRecordToD1('donations', item.id);
+      if (isCfPrimaryActive()) {
+        await cfContent.deleteDonation(item.id);
+      } else {
+        const { error } = await supabase.from('donations').delete().eq('id', item.id);
+        if (error) throw error;
+        syncRecordToD1('donations', item.id);
+      }
       setConfirmDeleteId(null);
       setAdminTxList((prev) => prev.filter((p) => p.id !== item.id));
       setPaidDonations((prev) => prev.filter((p) => p.id !== item.id));
@@ -516,26 +525,39 @@ export const DonationsLeaderboardTab: React.FC<DonationsLeaderboardTabProps> = (
 
     setManualSaving(true);
     try {
-      const { data: insertedDonation, error } = await supabase
-        .from('donations')
-        .insert({
+      if (isCfPrimaryActive()) {
+        await cfContent.createDonation({
+          action: 'manual_create',
           user_id: targetUserId,
           donor_name: cleanName,
           is_anonymous: manualAnon,
           amount,
           package_code: manualPkg,
           transfer_code: generateTransferCode(),
-          status: 'paid',
-          source: 'manual',
           note: manualNote.trim(),
-          paid_at: new Date().toISOString(),
-        })
-        .select('id')
-        .maybeSingle();
+        });
+      } else {
+        const { data: insertedDonation, error } = await supabase
+          .from('donations')
+          .insert({
+            user_id: targetUserId,
+            donor_name: cleanName,
+            is_anonymous: manualAnon,
+            amount,
+            package_code: manualPkg,
+            transfer_code: generateTransferCode(),
+            status: 'paid',
+            source: 'manual',
+            note: manualNote.trim(),
+            paid_at: new Date().toISOString(),
+          })
+          .select('id')
+          .maybeSingle();
 
-      if (error) throw error;
-      if (insertedDonation?.id) {
-        syncRecordToD1('donations', insertedDonation.id);
+        if (error) throw error;
+        if (insertedDonation?.id) {
+          syncRecordToD1('donations', insertedDonation.id);
+        }
       }
       setManualName('');
       setManualSelectedLabel('');

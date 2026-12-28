@@ -26,7 +26,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { queryPublicWithFallback, supabase } from '../lib/supabase';
-import { cfAttempts, isCfPrimaryActive } from '../lib/cfDataApi';
+import { cfAttempts, cfReports, isCfPrimaryActive } from '../lib/cfDataApi';
 import { isAdminEmail } from '../lib/admin';
 import { useAuth } from '../lib/auth';
 import { getCached, invalidateCache, loadSWR, setCached } from '../lib/cache';
@@ -2365,12 +2365,23 @@ export const OmrScanPage: React.FC = () => {
 
   const handleSubmitReport = async (questionId: string) => {
     if (!user || !reportReason.trim()) return;
-    const { error } = await supabase.from('question_reports').insert({
-      question_id: questionId,
-      reporter_id: user.id,
-      reason: reportReason.trim(),
-    });
-    if (!error) {
+    let ok = false;
+    if (isCfPrimaryActive()) {
+      try {
+        await cfReports.submit(questionId, reportReason.trim());
+        ok = true;
+      } catch {
+        ok = false;
+      }
+    } else {
+      const { error } = await supabase.from('question_reports').insert({
+        question_id: questionId,
+        reporter_id: user.id,
+        reason: reportReason.trim(),
+      });
+      ok = !error;
+    }
+    if (ok) {
       setReportSent((prev) => ({ ...prev, [questionId]: true }));
       setReportingId(null);
       setReportReason('');

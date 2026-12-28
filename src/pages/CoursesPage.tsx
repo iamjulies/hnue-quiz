@@ -21,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { fetchFromR2Cdn, queryPublicWithFallback, supabase, syncRecordToD1 } from '../lib/supabase';
+import { cfContent, cfFollows, isCfPrimaryActive } from '../lib/cfDataApi';
 import { DEFAULT_ADMIN_EDIT_NOTE, isAdminEmail, sendAdminEditNotification } from '../lib/admin';
 import { usePinnedCourses } from '../lib/pinnedCourses';
 import { CustomSelect } from '../components/CustomSelect';
@@ -338,7 +339,12 @@ export const CoursesPage: React.FC = () => {
                 client.from('quiz_ratings').select('quiz_id, rating').limit(2000),
               ),
           user
-            ? supabase.from('user_follows').select('following_id').eq('follower_id', user.id)
+            ? isCfPrimaryActive()
+              ? cfFollows
+                  .getIds(user.id)
+                  .then((r) => ({ data: r.followingIds.map((id) => ({ following_id: id })) }))
+                  .catch(() => ({ data: null }))
+              : supabase.from('user_follows').select('following_id').eq('follower_id', user.id)
             : Promise.resolve({ data: null }),
         ]);
 
@@ -703,10 +709,21 @@ export const CoursesPage: React.FC = () => {
     if (!window.confirm('Bạn chắc chắn muốn xóa bộ đề này? Mọi câu hỏi và lịch sử làm bài của đề sẽ bị xóa.')) {
       return;
     }
-    const { error } = await supabase.from('quizzes').delete().eq('id', quizId);
-    if (!error) {
+    let ok = false;
+    if (isCfPrimaryActive()) {
+      try {
+        await cfContent.deleteQuizzes([quizId]);
+        ok = true;
+      } catch {
+        ok = false;
+      }
+    } else {
+      const { error } = await supabase.from('quizzes').delete().eq('id', quizId);
+      ok = !error;
+      if (ok) syncRecordToD1('quizzes', quizId);
+    }
+    if (ok) {
       setQuizzes((prev) => prev.filter((q) => q.id !== quizId));
-      syncRecordToD1('quizzes', quizId);
       invalidateCache('quizzes:');
       invalidateCache('courses:material-counts');
       invalidateCache('omr:');
@@ -773,6 +790,32 @@ export const CoursesPage: React.FC = () => {
     }
 
     setCreatingCourse(true);
+    if (isCfPrimaryActive()) {
+      try {
+        const created = await cfContent.saveCourse({
+          code: codeClean,
+          name: nameClean,
+          category: newCourseCat,
+          description: newCourseDesc.trim(),
+          school: newCourseSchool.trim() || SHARED_OTHER_SCHOOL_NAME,
+        });
+        setAllCourses((prev) => [...prev, created]);
+        setSelectedCategory('Tất cả');
+        setSelectedCourseId(created.id);
+        setShowAddCourse(false);
+        setNewCourseCode('');
+        setNewCourseName('');
+        setNewCourseDesc('');
+        invalidateCache(COURSES_CACHE_KEY);
+        invalidateCache('courses:');
+      } catch (err) {
+        setCourseError(err instanceof Error ? err.message : 'Không thể tạo học phần.');
+      } finally {
+        setCreatingCourse(false);
+      }
+      return;
+    }
+
     const { data, error } = await supabase
       .from('courses')
       .insert({
@@ -856,6 +899,42 @@ export const CoursesPage: React.FC = () => {
     }
 
     setSavingEditCourse(true);
+    if (isCfPrimaryActive()) {
+      try {
+        const updated = await cfContent.saveCourse({
+          id: editingCourse.id,
+          code: codeClean,
+          name: nameClean,
+          category: editCourseCat,
+          description: editCourseDesc.trim(),
+          school: editCourseSchool.trim() || SHARED_OTHER_SCHOOL_NAME,
+        });
+        if (isAdmin && editingCourse.created_by && editingCourse.created_by !== user.id) {
+          await sendAdminEditNotification({
+            ownerId: editingCourse.created_by,
+            adminUserId: user.id,
+            targetType: 'course',
+            targetId: updated.id,
+            targetTitle: `${updated.code} — ${updated.name}`,
+            editNote: adminCourseEditNote,
+          });
+        }
+        setAllCourses((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+        setQuizzes((prev) =>
+          prev.map((q) => (q.course_id === updated.id ? { ...q, course: updated } : q)),
+        );
+        invalidateCache(COURSES_CACHE_KEY);
+        invalidateCache('courses:');
+        invalidateCache('quizzes:');
+        setEditingCourse(null);
+      } catch (err) {
+        setEditCourseError(err instanceof Error ? err.message : 'Không thể cập nhật học phần.');
+      } finally {
+        setSavingEditCourse(false);
+      }
+      return;
+    }
+
     const { data, error } = await supabase
       .from('courses')
       .update({
@@ -925,20 +1004,25 @@ export const CoursesPage: React.FC = () => {
     const targetId = deletingCourse.id;
 
     try {
-      // Detach any quizzes/study_notes owned by current user (or linked where permitted) before deleting course
-      await supabase
-        .from('quizzes')
-        .update({ course_id: null })
-        .eq('course_id', targetId)
-        .eq('author_id', user.id);
-      await supabase
-        .from('study_notes')
-        .update({ course_id: null })
-        .eq('course_id', targetId)
-        .eq('author_id', user.id);
+      if (isCfPrimaryActive()) {
+        await cfContent.deleteCourse(targetId);
+      } else {
+        // Detach any quizzes/study_notes owned by current user (or linked where permitted) before deleting course
+        await supabase
+          .from('quizzes')
+          .update({ course_id: null })
+          .eq('course_id', targetId)
+          .eq('author_id', user.id);
+        await supabase
+          .from('study_notes')
+          .update({ course_id: null })
+          .eq('course_id', targetId)
+          .eq('author_id', user.id);
 
-      const { error } = await supabase.from('courses').delete().eq('id', targetId);
-      if (error) throw error;
+        const { error } = await supabase.from('courses').delete().eq('id', targetId);
+        if (error) throw error;
+        syncRecordToD1('courses', targetId);
+      }
 
       setAllCourses((prev) => prev.filter((c) => c.id !== targetId));
       setQuizzes((prev) =>
@@ -951,7 +1035,6 @@ export const CoursesPage: React.FC = () => {
       invalidateCache('courses:');
       invalidateCache('quizzes:');
       invalidateCache('notes:');
-      syncRecordToD1('courses', targetId);
       setDeletingCourse(null);
       try {
         const freshCourses = await fetchAllCourses({ bypassCache: true });

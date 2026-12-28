@@ -3,6 +3,8 @@ import { CheckCircle2, Loader2, Send, Sparkles, Users, X } from 'lucide-react';
 import { sendFriendPing, usePresetMessages } from '../lib/presetMessages';
 import { formatPresenceLabel, usePresence } from '../lib/presence';
 import { supabase } from '../lib/supabase';
+import { cfFollows, isCfPrimaryActive } from '../lib/cfDataApi';
+import { fetchPublicProfilesWithFallback } from '../lib/profile';
 import type { Profile } from '../types/database';
 import { UserAvatar } from './UserAvatar';
 
@@ -58,43 +60,76 @@ export const SendToFriendModal: React.FC<SendToFriendModalProps> = ({
 
     let active = true;
     setLoadingFriends(true);
-    Promise.all([
-      supabase.from('user_follows').select('following_id').eq('follower_id', currentUserId),
-      supabase.from('user_follows').select('follower_id').eq('following_id', currentUserId),
-    ])
-      .then(async ([followingRes, followersRes]) => {
-        if (!active) return;
-        const followingSet = new Set(
-          ((followingRes.data as Array<{ following_id: string }>) ?? []).map((r) => r.following_id),
-        );
-        const mutualIds = ((followersRes.data as Array<{ follower_id: string }>) ?? [])
-          .map((r) => r.follower_id)
-          .filter((id) => followingSet.has(id));
-
-        if (mutualIds.length === 0) {
-          setFriends([]);
+    const loadMutual = isCfPrimaryActive()
+      ? cfFollows.getIds(currentUserId).then(async ({ followingIds, followerIds }) => {
+          if (!active) return;
+          const followingSet = new Set(followingIds);
+          const mutualIds = followerIds.filter((id) => followingSet.has(id));
+          if (mutualIds.length === 0) {
+            setFriends([]);
+            setLoadingFriends(false);
+            return;
+          }
+          const profMap = await fetchPublicProfilesWithFallback(mutualIds);
+          if (!active) return;
+          const list = mutualIds
+            .map((id) => profMap.get(id))
+            .filter((p): p is NonNullable<typeof p> => Boolean(p))
+            .map((p) => ({
+              id: p.id,
+              full_name: p.full_name || 'Thành viên',
+              avatar_url: p.avatar_url || '',
+              last_seen_at: null,
+              show_active_status: true,
+            }));
+          setFriends(list);
+          if (!preselectedFriendId && list.length > 0) {
+            setSelectedFriendId((prev) => prev || list[0].id);
+          }
           setLoadingFriends(false);
-          return;
-        }
+        })
+      : Promise.all([
+          supabase.from('user_follows').select('following_id').eq('follower_id', currentUserId),
+          supabase.from('user_follows').select('follower_id').eq('following_id', currentUserId),
+        ]).then(async ([followingRes, followersRes]) => {
+          if (!active) return;
+          const followingSet = new Set(
+            ((followingRes.data as Array<{ following_id: string }>) ?? []).map(
+              (r) => r.following_id,
+            ),
+          );
+          const mutualIds = ((followersRes.data as Array<{ follower_id: string }>) ?? [])
+            .map((r) => r.follower_id)
+            .filter((id) => followingSet.has(id));
 
-        const { data: profs } = await supabase
-          .from('profiles')
-          .select('id, full_name, avatar_url, last_seen_at, show_active_status')
-          .in('id', mutualIds);
-        if (!active) return;
-        const list =
-          (profs as Array<
-            Pick<Profile, 'id' | 'full_name' | 'avatar_url' | 'last_seen_at' | 'show_active_status'>
-          >) ?? [];
-        setFriends(list);
-        if (!preselectedFriendId && list.length > 0) {
-          setSelectedFriendId((prev) => prev || list[0].id);
-        }
-        setLoadingFriends(false);
-      })
-      .catch(() => {
-        if (active) setLoadingFriends(false);
-      });
+          if (mutualIds.length === 0) {
+            setFriends([]);
+            setLoadingFriends(false);
+            return;
+          }
+
+          const { data: profs } = await supabase
+            .from('profiles')
+            .select('id, full_name, avatar_url, last_seen_at, show_active_status')
+            .in('id', mutualIds);
+          if (!active) return;
+          const list =
+            (profs as Array<
+              Pick<
+                Profile,
+                'id' | 'full_name' | 'avatar_url' | 'last_seen_at' | 'show_active_status'
+              >
+            >) ?? [];
+          setFriends(list);
+          if (!preselectedFriendId && list.length > 0) {
+            setSelectedFriendId((prev) => prev || list[0].id);
+          }
+          setLoadingFriends(false);
+        });
+
+    loadMutual.catch(() => {
+      if (active) setLoadingFriends(false);
+    });
 
     return () => {
       active = false;

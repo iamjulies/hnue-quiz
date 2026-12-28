@@ -1,5 +1,6 @@
 import { invalidateCache } from './cache';
 import { supabase } from './supabase';
+import { cfContent, isCfPrimaryActive } from './cfDataApi';
 import type { Quiz } from '../types/database';
 
 export function canQuizBeHyped(
@@ -34,6 +35,14 @@ export async function toggleQuizAuthorHype(
   const nextFeatured = !Boolean(quiz.is_author_featured);
   if (nextFeatured && !canQuizBeHyped(quiz)) {
     throw new Error('Chỉ có thể Hype bộ đề Công khai, chưa lưu trữ và có ít nhất 10 câu.');
+  }
+
+  if (isCfPrimaryActive()) {
+    await cfContent.hypeQuiz(quiz.id, nextFeatured);
+    invalidateCache('dashboard:');
+    invalidateCache('quizzes:');
+    invalidateCache('courses:');
+    return nextFeatured;
   }
 
   if (nextFeatured && quiz.course_id) {

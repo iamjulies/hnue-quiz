@@ -26,6 +26,7 @@ import {
   type DonatePackageCode,
 } from '../lib/donations';
 import { supabase, syncRecordToD1 } from '../lib/supabase';
+import { cfContent, isCfPrimaryActive } from '../lib/cfDataApi';
 
 interface DonateModalProps {
   open: boolean;
@@ -214,6 +215,24 @@ export const DonateModal: React.FC<DonateModalProps> = ({ open, onClose }) => {
       let lastErrMsg = '';
 
       for (let attempt = 0; attempt < 3; attempt++) {
+        if (isCfPrimaryActive() && user?.id) {
+          try {
+            await cfContent.createDonation({
+              id: orderId,
+              donor_name: cleanName,
+              is_anonymous: isAnonymous,
+              amount: effectiveAmount,
+              package_code: selectedPkg,
+              transfer_code: createdCode,
+              note: note.trim(),
+            });
+            inserted = true;
+            break;
+          } catch (err) {
+            lastErrMsg = err instanceof Error ? err.message : '';
+            break;
+          }
+        }
         const { error } = await supabase.from('donations').insert({
           id: orderId,
           user_id: user?.id ?? null,

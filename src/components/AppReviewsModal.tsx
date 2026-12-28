@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Loader2, MessageSquareHeart, Send, Star, X } from 'lucide-react';
 import { queryPublicWithFallback, supabase, syncRecordToD1 } from '../lib/supabase';
+import { cfContent, isCfPrimaryActive } from '../lib/cfDataApi';
 import { useAuth } from '../lib/auth';
 import { UserAvatar } from './UserAvatar';
 
@@ -127,24 +128,32 @@ export const AppReviewsModal: React.FC<AppReviewsModalProps> = ({ open, onClose 
     setSavedNotice(false);
     try {
       const nowIso = new Date().toISOString();
-      const { error } = await supabase.from('app_reviews').upsert(
-        {
-          user_id: user.id,
+      if (isCfPrimaryActive()) {
+        await cfContent.upsertAppReview({
           rating,
           tags: selectedTags,
           comment: comment.trim().slice(0, 800),
-          updated_at: nowIso,
-        },
-        { onConflict: 'user_id' },
-      );
-      if (error) throw error;
+        });
+      } else {
+        const { error } = await supabase.from('app_reviews').upsert(
+          {
+            user_id: user.id,
+            rating,
+            tags: selectedTags,
+            comment: comment.trim().slice(0, 800),
+            updated_at: nowIso,
+          },
+          { onConflict: 'user_id' },
+        );
+        if (error) throw error;
+        syncRecordToD1('app_reviews', user.id);
+      }
       try {
         localStorage.setItem(APP_REVIEW_DISMISSED_KEY, '1');
       } catch {
         // ignore storage errors
       }
       window.dispatchEvent(new CustomEvent(APP_REVIEW_SUBMITTED_EVENT));
-      syncRecordToD1('app_reviews', user.id);
       setSavedNotice(true);
       await loadReviews(true);
     } catch (err) {

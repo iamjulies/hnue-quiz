@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getCached, loadSWR } from './cache';
 import { queryPublicWithFallback, supabase } from './supabase';
+import { cfMessages, isCfPrimaryActive } from './cfDataApi';
 
 export type PresetMessageCategory = 'quiz' | 'quick';
 
@@ -158,6 +159,16 @@ export async function sendFriendPing(params: {
   replyToId?: string | null;
 }): Promise<void> {
   const cleanedText = params.customText?.trim() || null;
+  if (isCfPrimaryActive()) {
+    await cfMessages.sendPing({
+      targetUserId: params.targetUserId,
+      msgCode: cleanedText ? null : (params.msgCode ?? null),
+      quizId: params.quizId ?? null,
+      customText: cleanedText,
+      replyToId: params.replyToId ?? null,
+    });
+    return;
+  }
   const { error } = await supabase.rpc('send_friend_ping', {
     p_target_user_id: params.targetUserId,
     p_msg_code: cleanedText ? null : (params.msgCode ?? null),
@@ -169,6 +180,10 @@ export async function sendFriendPing(params: {
 }
 
 export async function recallFriendMessage(messageId: string): Promise<void> {
+  if (isCfPrimaryActive()) {
+    await cfMessages.recall(messageId);
+    return;
+  }
   const { error } = await supabase.rpc('recall_friend_message', {
     p_message_id: messageId,
   });
@@ -176,6 +191,10 @@ export async function recallFriendMessage(messageId: string): Promise<void> {
 }
 
 export async function editFriendMessage(messageId: string, newText: string): Promise<void> {
+  if (isCfPrimaryActive()) {
+    await cfMessages.edit(messageId, newText.trim());
+    return;
+  }
   const { error } = await supabase.rpc('edit_friend_message', {
     p_message_id: messageId,
     p_new_text: newText.trim(),

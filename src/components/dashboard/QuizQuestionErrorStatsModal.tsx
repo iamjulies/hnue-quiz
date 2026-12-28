@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { cfReports, isCfPrimaryActive } from '../../lib/cfDataApi';
 import type { QuestionType, Quiz } from '../../types/database';
 import { MathChemRenderer } from '../MathChemRenderer';
 
@@ -61,6 +62,20 @@ export const QuizQuestionErrorStatsModal: React.FC<QuizQuestionErrorStatsModalPr
     setRows([]);
 
     void (async () => {
+      if (isCfPrimaryActive()) {
+        try {
+          const cfRows = await cfReports.getQuizQuestionErrorStats(quiz.id);
+          if (!active) return;
+          setLoading(false);
+          setRows(cfRows);
+        } catch (err) {
+          if (!active) return;
+          setLoading(false);
+          setError(err instanceof Error ? err.message : 'Không thể tải thống kê câu hỏi.');
+        }
+        return;
+      }
+
       const { data, error: rpcError } = await supabase.rpc('get_quiz_question_error_stats', {
         p_quiz_id: quiz.id,
       });

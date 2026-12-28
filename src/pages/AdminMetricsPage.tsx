@@ -26,7 +26,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { isAdminEmail } from '../lib/admin';
-import { cfAdmin, isCfPrimaryActive } from '../lib/cfDataApi';
+import { cfAdmin, cfReports, isCfPrimaryActive } from '../lib/cfDataApi';
 import {
   DEFAULT_MAINTENANCE_MESSAGE,
   SITE_STATUS_CHANGED_EVENT,
@@ -275,13 +275,15 @@ export const AdminMetricsPage: React.FC = () => {
                 .gte('updated_at', thirtyMinAgoIso)
                 .limit(500),
           supabase.from('donations').select('amount, status, created_at').limit(1000),
-          supabase
-            .from('question_reports')
-            .select(
-              'id, status, reason, created_at, question:questions(id, content, order_index, quiz_id, quiz:quizzes(id, title, share_code)), reporter:profiles(id, full_name)',
-            )
-            .order('created_at', { ascending: false })
-            .limit(1000),
+          useCfPrimary
+            ? Promise.resolve({ data: null, error: null })
+            : supabase
+                .from('question_reports')
+                .select(
+                  'id, status, reason, created_at, question:questions(id, content, order_index, quiz_id, quiz:quizzes(id, title, share_code)), reporter:profiles(id, full_name)',
+                )
+                .order('created_at', { ascending: false })
+                .limit(1000),
         ]);
 
       const nextAttempts = r2Lb
@@ -298,8 +300,10 @@ export const AdminMetricsPage: React.FC = () => {
         }
       }
 
-      let resolvedReports = (repRes.data as AdminReportRow[] | null) ?? [];
-      if (repRes.error) {
+      let resolvedReports = useCfPrimary
+        ? ((await cfReports.getAdminList().catch(() => [])) as AdminReportRow[])
+        : ((repRes.data as AdminReportRow[] | null) ?? []);
+      if (!useCfPrimary && repRes.error) {
         const fallbackRep = await supabase.from('question_reports').select('id, status').limit(1000);
         resolvedReports = (fallbackRep.data as AdminReportRow[] | null) ?? [];
       }

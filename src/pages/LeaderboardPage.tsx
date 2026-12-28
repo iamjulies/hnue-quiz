@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { queryPublicWithFallback, supabase } from '../lib/supabase';
+import { cfFollows, isCfPrimaryActive } from '../lib/cfDataApi';
 import { useAuth } from '../lib/auth';
 import { formatPresenceLabel, usePresence } from '../lib/presence';
 import { getCached, loadSWR } from '../lib/cache';
@@ -529,6 +530,15 @@ export const LeaderboardPage: React.FC = () => {
       return;
     }
     let active = true;
+    if (isCfPrimaryActive()) {
+      void cfFollows.getIds(user.id).then(({ followingIds }) => {
+        if (!active) return;
+        setFollowingIds(new Set(followingIds));
+      }).catch(() => {});
+      return () => {
+        active = false;
+      };
+    }
     void supabase
       .from('user_follows')
       .select('following_id')
@@ -557,6 +567,7 @@ export const LeaderboardPage: React.FC = () => {
     if (livePatchedKeyRef.current === batchKey) return;
     livePatchedKeyRef.current = batchKey;
 
+    if (isCfPrimaryActive()) return;
     let active = true;
     void supabase
       .from('profiles')

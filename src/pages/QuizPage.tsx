@@ -25,7 +25,7 @@ import {
   X,
 } from 'lucide-react';
 import { fetchFromR2Cdn, queryPublicWithFallback, supabase, syncRecordToD1 } from '../lib/supabase';
-import { cfAttempts, isCfPrimaryActive } from '../lib/cfDataApi';
+import { cfAttempts, cfContent, cfReports, isCfPrimaryActive } from '../lib/cfDataApi';
 import { useAuth } from '../lib/auth';
 import { isAdminEmail } from '../lib/admin';
 import { formatVnd } from '../lib/donations';
@@ -648,12 +648,17 @@ export const QuizPage: React.FC = () => {
         }
 
         if (loadedQuiz.author_id === user.id) {
-          const { count } = await supabase
-            .from('question_reports')
-            .select('*', { count: 'exact', head: true })
-            .in('question_id', qIds)
-            .eq('status', 'open');
-          if (active) setOpenReportsCount(count || 0);
+          if (isCfPrimaryActive()) {
+            const byQuiz = await cfReports.getMyOpenCounts().catch(() => ({} as Record<string, number>));
+            if (active) setOpenReportsCount(byQuiz[loadedQuiz.id] ?? 0);
+          } else {
+            const { count } = await supabase
+              .from('question_reports')
+              .select('*', { count: 'exact', head: true })
+              .in('question_id', qIds)
+              .eq('status', 'open');
+            if (active) setOpenReportsCount(count || 0);
+          }
         }
       } else if (!user && loadedQuiz.id && qs.length > 0) {
         if (active) setWrongQuestionIds(getGuestWrongQuestionIds(loadedQuiz.id));
@@ -1878,12 +1883,23 @@ export const QuizPage: React.FC = () => {
 
   const handleSubmitReport = async (questionId: string) => {
     if (!user || !reportReason.trim()) return;
-    const { error } = await supabase.from('question_reports').insert({
-      question_id: questionId,
-      reporter_id: user.id,
-      reason: reportReason.trim(),
-    });
-    if (!error) {
+    let ok = false;
+    if (isCfPrimaryActive()) {
+      try {
+        await cfReports.submit(questionId, reportReason.trim());
+        ok = true;
+      } catch {
+        ok = false;
+      }
+    } else {
+      const { error } = await supabase.from('question_reports').insert({
+        question_id: questionId,
+        reporter_id: user.id,
+        reason: reportReason.trim(),
+      });
+      ok = !error;
+    }
+    if (ok) {
       setReportSent((prev) => ({ ...prev, [questionId]: true }));
       setReportingId(null);
       setReportReason('');
@@ -1961,9 +1977,20 @@ export const QuizPage: React.FC = () => {
       return;
     }
     setDeletingQuiz(true);
-    const { error } = await supabase.from('quizzes').delete().eq('id', quiz.id);
-    if (!error) {
-      syncRecordToD1('quizzes', quiz.id);
+    let ok = false;
+    if (isCfPrimaryActive()) {
+      try {
+        await cfContent.deleteQuizzes([quiz.id]);
+        ok = true;
+      } catch {
+        ok = false;
+      }
+    } else {
+      const { error } = await supabase.from('quizzes').delete().eq('id', quiz.id);
+      ok = !error;
+      if (ok) syncRecordToD1('quizzes', quiz.id);
+    }
+    if (ok) {
       invalidateCache('quizzes:');
       invalidateCache('courses:material-counts');
       invalidateCache('omr:');

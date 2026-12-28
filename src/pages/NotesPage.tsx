@@ -30,6 +30,7 @@ import {
   X,
 } from 'lucide-react';
 import { fetchFromR2Cdn, queryPublicWithFallback, supabase, syncRecordToD1 } from '../lib/supabase';
+import { cfContent, isCfPrimaryActive } from '../lib/cfDataApi';
 import { DEFAULT_ADMIN_EDIT_NOTE, isAdminEmail, sendAdminEditNotification } from '../lib/admin';
 import { SearchableCombobox } from '../components/SearchableCombobox';
 import { useAuth } from '../lib/auth';
@@ -1317,6 +1318,43 @@ export const NotesPage: React.FC<NotesPageProps> = ({
     const cleanContent = stripCitationTags(content).trim().normalize('NFC');
 
     if (editingNoteId) {
+      if (isCfPrimaryActive()) {
+        try {
+          const updated = await cfContent.saveStudyNote({
+            id: editingNoteId,
+            course_id: courseId,
+            title: cleanTitle,
+            summary: cleanSummary,
+            content: cleanContent,
+            language: noteLanguage,
+          });
+          setSaving(false);
+          if (isAdminEditingOtherNote && user?.id) {
+            await sendAdminEditNotification({
+              ownerId: editingNoteAuthorId,
+              adminUserId: user.id,
+              targetType: 'study_note',
+              targetId: updated.id,
+              targetTitle: cleanTitle,
+              editNote: adminEditNote,
+            });
+          }
+          noteContentCacheRef.current.set(updated.id, updated.content);
+          setNotes((prev) => prev.map((n) => (n.id === updated.id ? updated : n)));
+          setActiveNote(updated);
+          invalidateCache('notes:');
+          invalidateCache('courses:material-counts');
+          setComposing(false);
+          setEditingNoteAuthorId(null);
+          setAdminEditNote('');
+          resetComposerForm();
+        } catch (err) {
+          setSaving(false);
+          setAiError(err instanceof Error ? err.message : 'Không thể lưu bài tóm tắt.');
+        }
+        return;
+      }
+
       const { data, error } = await supabase
         .from('study_notes')
         .update({
@@ -1360,6 +1398,31 @@ export const NotesPage: React.FC<NotesPageProps> = ({
       return;
     }
 
+    if (isCfPrimaryActive()) {
+      try {
+        const created = await cfContent.saveStudyNote({
+          course_id: courseId,
+          title: cleanTitle,
+          summary: cleanSummary,
+          content: cleanContent,
+          language: noteLanguage,
+        });
+        setSaving(false);
+        noteContentCacheRef.current.set(created.id, created.content);
+        setNotes((prev) => [created, ...prev]);
+        setActiveNote(created);
+        invalidateCache('notes:');
+        clearNoteComposerDraft();
+        setHasLocalDraft(false);
+        setComposing(false);
+        resetComposerForm();
+      } catch (err) {
+        setSaving(false);
+        setAiError(err instanceof Error ? err.message : 'Không thể tạo bài tóm tắt.');
+      }
+      return;
+    }
+
     const { data, error } = await supabase
       .from('study_notes')
       .insert({
@@ -1393,10 +1456,21 @@ export const NotesPage: React.FC<NotesPageProps> = ({
 
   const handleDeleteNote = async (id: string) => {
     if (!window.confirm('Xóa bài tóm tắt này?')) return;
-    const { error } = await supabase.from('study_notes').delete().eq('id', id);
-    if (!error) {
+    let deletedOk = false;
+    if (isCfPrimaryActive()) {
+      try {
+        await cfContent.deleteStudyNote(id);
+        deletedOk = true;
+      } catch {
+        deletedOk = false;
+      }
+    } else {
+      const { error } = await supabase.from('study_notes').delete().eq('id', id);
+      deletedOk = !error;
+      if (deletedOk) syncRecordToD1('study_notes', id);
+    }
+    if (deletedOk) {
       setNotes((prev) => prev.filter((n) => n.id !== id));
-      syncRecordToD1('study_notes', id);
       invalidateCache('notes:');
       invalidateCache('courses:material-counts');
       if (activeNote?.id === id) setActiveNote(null);

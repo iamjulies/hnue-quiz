@@ -36,6 +36,7 @@ import {
 import { CustomSelect } from '../components/CustomSelect';
 import { SearchableCombobox } from '../components/SearchableCombobox';
 import { supabase, syncRecordToD1 } from '../lib/supabase';
+import { cfContent, cfReports, isCfPrimaryActive } from '../lib/cfDataApi';
 import { DEFAULT_ADMIN_EDIT_NOTE, isAdminEmail, sendAdminEditNotification } from '../lib/admin';
 import { useAuth } from '../lib/auth';
 import { invalidateCache, loadSWR } from '../lib/cache';
@@ -89,8 +90,10 @@ import type {
   Course,
   Difficulty,
   DraftQuestion,
+  Question,
   QuestionReport,
   QuestionType,
+  Quiz,
   QuizFormat,
   QuizLanguage,
   TrueFalseBooleanTuple,
@@ -1034,6 +1037,30 @@ export const CreateQuizPage: React.FC = () => {
     }
 
     setCreatingQuickCourse(true);
+    if (isCfPrimaryActive()) {
+      try {
+        const created = await cfContent.saveCourse({
+          code: codeClean,
+          name: nameClean,
+          category: quickCourseCat,
+          description: quickCourseDesc.trim(),
+          school: profile?.school?.trim() || HNUE_SCHOOL_NAME,
+        });
+        setAllCourses((prev) => [...prev, created]);
+        invalidateCache('courses:');
+        handleSelectCourse(created.id);
+        setShowQuickCourse(false);
+        setQuickCourseCode('');
+        setQuickCourseName('');
+        setQuickCourseDesc('');
+      } catch (err) {
+        setQuickCourseError(err instanceof Error ? err.message : 'Không thể tạo học phần.');
+      } finally {
+        setCreatingQuickCourse(false);
+      }
+      return;
+    }
+
     const { data, error: insertError } = await supabase
       .from('courses')
       .insert({
@@ -1071,10 +1098,34 @@ export const CreateQuizPage: React.FC = () => {
     if (!quizId) return;
     let active = true;
     async function loadExisting() {
-      const [qRes, qsRes] = await Promise.all([
-        supabase.from('quizzes').select('*').eq('id', quizId).single(),
-        supabase.from('questions').select('*').eq('quiz_id', quizId).order('order_index'),
-      ]);
+      const [qRes, qsRes]: [
+        { data: Quiz | null; error: unknown },
+        { data: Question[] | null; error: unknown },
+      ] = isCfPrimaryActive()
+        ? await cfContent
+            .getQuizForEdit(quizId!)
+            .then(
+              (res): [
+                { data: Quiz | null; error: unknown },
+                { data: Question[] | null; error: unknown },
+              ] => [
+                { data: res.quiz, error: null },
+                { data: res.questions, error: null },
+              ],
+            )
+            .catch(
+              (err): [
+                { data: Quiz | null; error: unknown },
+                { data: Question[] | null; error: unknown },
+              ] => [
+                { data: null, error: err },
+                { data: null, error: err },
+              ],
+            )
+        : await Promise.all([
+            supabase.from('quizzes').select('*').eq('id', quizId).single(),
+            supabase.from('questions').select('*').eq('quiz_id', quizId).order('order_index'),
+          ]);
       if (!active) return;
       let loadedQuestions: DraftQuestion[] = [];
       if (qsRes.data) {
@@ -1215,14 +1266,19 @@ export const CreateQuizPage: React.FC = () => {
         (qRes.data?.author_id === user.id || isAdminEmail(user.email)) &&
         qsRes.data.length > 0
       ) {
-        const qIds = qsRes.data.map((item) => item.id);
-        const { data: repData } = await supabase
-          .from('question_reports')
-          .select('*, reporter:profiles(id, full_name, student_class)')
-          .in('question_id', qIds)
-          .order('created_at', { ascending: false });
-        if (repData && active) {
-          setQuizReports(repData as QuestionReport[]);
+        if (isCfPrimaryActive() && quizId) {
+          const repData = await cfReports.listByQuiz(quizId).catch(() => []);
+          if (active) setQuizReports(repData);
+        } else {
+          const qIds = qsRes.data.map((item) => item.id);
+          const { data: repData } = await supabase
+            .from('question_reports')
+            .select('*, reporter:profiles(id, full_name, student_class)')
+            .in('question_id', qIds)
+            .order('created_at', { ascending: false });
+          if (repData && active) {
+            setQuizReports(repData as QuestionReport[]);
+          }
         }
       }
     }
@@ -1235,15 +1291,26 @@ export const CreateQuizPage: React.FC = () => {
   const handleResolveReport = async (reportId: string) => {
     setResolvingReportId(reportId);
     const noteClean = (reportResolutionNotes[reportId] ?? '').trim();
-    const { error: uErr } = await supabase
-      .from('question_reports')
-      .update({
-        status: 'resolved',
-        resolution_note: noteClean || null,
-      })
-      .eq('id', reportId);
+    let resolveOk = false;
+    if (isCfPrimaryActive()) {
+      try {
+        await cfReports.resolve(reportId, noteClean || null);
+        resolveOk = true;
+      } catch {
+        resolveOk = false;
+      }
+    } else {
+      const { error: uErr } = await supabase
+        .from('question_reports')
+        .update({
+          status: 'resolved',
+          resolution_note: noteClean || null,
+        })
+        .eq('id', reportId);
+      resolveOk = !uErr;
+    }
     setResolvingReportId(null);
-    if (!uErr) {
+    if (resolveOk) {
       setQuizReports((prev) =>
         prev.map((r) =>
           r.id === reportId
@@ -2296,114 +2363,141 @@ export const CreateQuizPage: React.FC = () => {
       let savedQuizId = quizId;
       let newlyCreatedQuizId: string | null = null;
       let existingQuestionIdSet = new Set<string>();
+      const useCfPrimary = isCfPrimaryActive();
 
-      try {
-        if (isEditing && quizId) {
-          const { error: uErr } = await supabase
-            .from('quizzes')
-            .update({
-              course_id: courseId || null,
-              title: cleanTitle,
-              description: cleanDescription,
-              visibility: effectiveVisibility,
-              difficulty: quizDifficulty,
-              language: quizLanguage,
-              purpose: quizPurpose,
-              is_archived: isArchived,
-              time_limit_minutes: timeLimit,
-              shuffle_questions: shuffleQuestions,
-              shuffle_options: shuffleOptions,
-              updated_at: new Date().toISOString(),
-            })
-            .eq('id', quizId);
-          if (uErr) throw uErr;
-
-          const { data: existingRows, error: exErr } = await supabase
-            .from('questions')
-            .select('id')
-            .eq('quiz_id', quizId);
-          if (exErr) throw exErr;
-          existingQuestionIdSet = new Set((existingRows ?? []).map((r) => r.id));
-        } else {
-          const { data: created, error: cErr } = await supabase
-            .from('quizzes')
-            .insert({
-              course_id: courseId || null,
-              title: cleanTitle,
-              description: cleanDescription,
-              author_id: user.id,
-              visibility: effectiveVisibility,
-              difficulty: quizDifficulty,
-              language: quizLanguage,
-              purpose: quizPurpose,
-              is_archived: isArchived,
-              share_code: makeShareCode(),
-              time_limit_minutes: timeLimit,
-              shuffle_questions: shuffleQuestions,
-              shuffle_options: shuffleOptions,
-              source_type: activeTab === 'ai' ? 'ai' : activeTab === 'prompt' ? 'prompt' : 'manual',
-              is_official: false,
-            })
-            .select('id')
-            .single();
-
-          if (cErr || !created) throw cErr || new Error('Không thể tạo bộ đề.');
-          savedQuizId = created.id;
-          newlyCreatedQuizId = created.id;
-        }
-
-        const rows = preparedQuestionRows.map((row) => ({
-          quiz_id: savedQuizId!,
-          ...row,
-        }));
-
-        const retainedIds = new Set<string>();
-        const rowsToUpdate: Array<Record<string, unknown>> = [];
-        const rowsToInsert: Array<Record<string, unknown>> = [];
-
-        rows.forEach((row, idx) => {
-          const candidateId = questions[idx]?.tempId;
-          if (isEditing && candidateId && existingQuestionIdSet.has(candidateId) && !retainedIds.has(candidateId)) {
-            retainedIds.add(candidateId);
-            rowsToUpdate.push({ id: candidateId, ...row });
-          } else {
-            rowsToInsert.push(row);
-          }
+      if (useCfPrimary) {
+        const cfResult = await cfContent.saveQuizWithQuestions({
+          quiz: {
+            ...(isEditing && quizId ? { id: quizId } : {}),
+            course_id: courseId || null,
+            title: cleanTitle,
+            description: cleanDescription,
+            visibility: effectiveVisibility,
+            difficulty: quizDifficulty,
+            language: quizLanguage,
+            purpose: quizPurpose,
+            is_archived: isArchived,
+            ...(isEditing ? {} : { share_code: makeShareCode() }),
+            time_limit_minutes: timeLimit,
+            shuffle_questions: shuffleQuestions,
+            shuffle_options: shuffleOptions,
+            source_type: activeTab === 'ai' ? 'ai' : activeTab === 'prompt' ? 'prompt' : 'manual',
+          },
+          questions: preparedQuestionRows.map((row, idx) => ({
+            ...row,
+            id: questions[idx]?.tempId,
+          })),
         });
+        savedQuizId = cfResult.id;
+      } else {
+        try {
+          if (isEditing && quizId) {
+            const { error: uErr } = await supabase
+              .from('quizzes')
+              .update({
+                course_id: courseId || null,
+                title: cleanTitle,
+                description: cleanDescription,
+                visibility: effectiveVisibility,
+                difficulty: quizDifficulty,
+                language: quizLanguage,
+                purpose: quizPurpose,
+                is_archived: isArchived,
+                time_limit_minutes: timeLimit,
+                shuffle_questions: shuffleQuestions,
+                shuffle_options: shuffleOptions,
+                updated_at: new Date().toISOString(),
+              })
+              .eq('id', quizId);
+            if (uErr) throw uErr;
 
-        if (isEditing && quizId) {
-          const idsToDelete = Array.from(existingQuestionIdSet).filter((id) => !retainedIds.has(id));
-          if (idsToDelete.length > 0) {
-            const { error: delErr } = await supabase
+            const { data: existingRows, error: exErr } = await supabase
               .from('questions')
-              .delete()
-              .eq('quiz_id', quizId)
-              .in('id', idsToDelete);
-            if (delErr) throw delErr;
+              .select('id')
+              .eq('quiz_id', quizId);
+            if (exErr) throw exErr;
+            existingQuestionIdSet = new Set((existingRows ?? []).map((r) => r.id));
+          } else {
+            const { data: created, error: cErr } = await supabase
+              .from('quizzes')
+              .insert({
+                course_id: courseId || null,
+                title: cleanTitle,
+                description: cleanDescription,
+                author_id: user.id,
+                visibility: effectiveVisibility,
+                difficulty: quizDifficulty,
+                language: quizLanguage,
+                purpose: quizPurpose,
+                is_archived: isArchived,
+                share_code: makeShareCode(),
+                time_limit_minutes: timeLimit,
+                shuffle_questions: shuffleQuestions,
+                shuffle_options: shuffleOptions,
+                source_type: activeTab === 'ai' ? 'ai' : activeTab === 'prompt' ? 'prompt' : 'manual',
+                is_official: false,
+              })
+              .select('id')
+              .single();
+
+            if (cErr || !created) throw cErr || new Error('Không thể tạo bộ đề.');
+            savedQuizId = created.id;
+            newlyCreatedQuizId = created.id;
           }
-          if (rowsToUpdate.length > 0) {
-            const { error: upErr } = await supabase
-              .from('questions')
-              .upsert(rowsToUpdate, { onConflict: 'id' });
-            if (upErr) throw upErr;
+
+          const rows = preparedQuestionRows.map((row) => ({
+            quiz_id: savedQuizId!,
+            ...row,
+          }));
+
+          const retainedIds = new Set<string>();
+          const rowsToUpdate: Array<Record<string, unknown>> = [];
+          const rowsToInsert: Array<Record<string, unknown>> = [];
+
+          rows.forEach((row, idx) => {
+            const candidateId = questions[idx]?.tempId;
+            if (isEditing && candidateId && existingQuestionIdSet.has(candidateId) && !retainedIds.has(candidateId)) {
+              retainedIds.add(candidateId);
+              rowsToUpdate.push({ id: candidateId, ...row });
+            } else {
+              rowsToInsert.push(row);
+            }
+          });
+
+          if (isEditing && quizId) {
+            const idsToDelete = Array.from(existingQuestionIdSet).filter((id) => !retainedIds.has(id));
+            if (idsToDelete.length > 0) {
+              const { error: delErr } = await supabase
+                .from('questions')
+                .delete()
+                .eq('quiz_id', quizId)
+                .in('id', idsToDelete);
+              if (delErr) throw delErr;
+            }
+            if (rowsToUpdate.length > 0) {
+              const { error: upErr } = await supabase
+                .from('questions')
+                .upsert(rowsToUpdate, { onConflict: 'id' });
+              if (upErr) throw upErr;
+            }
+            if (rowsToInsert.length > 0) {
+              const { error: insErr } = await supabase.from('questions').insert(rowsToInsert);
+              if (insErr) throw insErr;
+            }
+          } else if (rowsToInsert.length > 0) {
+            const { error: qErr } = await supabase.from('questions').insert(rowsToInsert);
+            if (qErr) throw qErr;
           }
-          if (rowsToInsert.length > 0) {
-            const { error: insErr } = await supabase.from('questions').insert(rowsToInsert);
-            if (insErr) throw insErr;
+        } catch (persistErr) {
+          if (newlyCreatedQuizId) {
+            try {
+              await supabase.from('quizzes').delete().eq('id', newlyCreatedQuizId);
+            } catch {
+              // ignore rollback cleanup failure so original error is surfaced
+            }
           }
-        } else if (rowsToInsert.length > 0) {
-          const { error: qErr } = await supabase.from('questions').insert(rowsToInsert);
-          if (qErr) throw qErr;
+          throw persistErr;
         }
-      } catch (persistErr) {
-        if (newlyCreatedQuizId) {
-          try {
-            await supabase.from('quizzes').delete().eq('id', newlyCreatedQuizId);
-          } catch {
-            // ignore rollback cleanup failure so original error is surfaced
-          }
-        }
-        throw persistErr;
       }
 
       justPublishedRef.current = true;
@@ -2427,7 +2521,9 @@ export const CreateQuizPage: React.FC = () => {
       invalidateCache('omr:');
       invalidateCache('leaderboard:');
       invalidateCache('dashboard:');
-      syncRecordToD1('quizzes', savedQuizId);
+      if (!useCfPrimary) {
+        syncRecordToD1('quizzes', savedQuizId);
+      }
 
       if (isAdminEditingOther && savedQuizId) {
         await sendAdminEditNotification({

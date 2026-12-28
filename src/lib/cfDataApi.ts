@@ -1,10 +1,21 @@
 import { PUBLIC_CACHE_URL, SUPABASE_URL, supabase } from './supabase';
 import type {
+  AdminCollectionOrderRow,
   Attempt,
   AttemptAnswer,
+  CollectionOrder,
+  Course,
+  FriendMessage,
   NotificationItem,
   Profile,
+  Question,
+  QuestionReport,
+  QuestionType,
+  Quiz,
+  QuizCollection,
   QuizMode,
+  QuizRating,
+  StudyNote,
 } from '../types/database';
 import type { WrongBankSyncEntry, WrongBankSyncMode } from './wrongBank';
 
@@ -431,6 +442,516 @@ export const cfAttempts = {
   async removeAll(): Promise<void> {
     await cfRequest('/api/cf/attempts?all=1', {
       method: 'DELETE',
+    });
+  },
+};
+
+export interface CfFollowMember {
+  id: string;
+  full_name: string;
+  avatar_url: string;
+  school: string;
+  faculty?: string;
+  student_class: string;
+  last_seen_at?: string | null;
+  show_active_status?: boolean;
+}
+
+export const cfFollows = {
+  async getIds(userId?: string): Promise<{ followingIds: string[]; followerIds: string[] }> {
+    const q = userId ? `&user_id=${encodeURIComponent(userId)}` : '';
+    return await cfRequest(`/api/cf/follows?mode=ids${q}`, { method: 'GET' });
+  },
+
+  async getCounts(userId?: string): Promise<{
+    followersCount: number;
+    followingCount: number;
+    isFollowing: boolean;
+    targetFollowsMe: boolean;
+  }> {
+    const q = userId ? `&user_id=${encodeURIComponent(userId)}` : '';
+    return await cfRequest(`/api/cf/follows?mode=counts${q}`, { method: 'GET' });
+  },
+
+  async getFull(userId?: string): Promise<{
+    followers: CfFollowMember[];
+    following: CfFollowMember[];
+    myFollowingIds: string[];
+  }> {
+    const q = userId ? `&user_id=${encodeURIComponent(userId)}` : '';
+    return await cfRequest(`/api/cf/follows?mode=full${q}`, { method: 'GET' });
+  },
+
+  async follow(followingId: string): Promise<void> {
+    await cfRequest('/api/cf/follows', {
+      method: 'POST',
+      body: JSON.stringify({ following_id: followingId }),
+    });
+  },
+
+  async unfollow(followingId: string): Promise<void> {
+    await cfRequest(`/api/cf/follows?following_id=${encodeURIComponent(followingId)}`, {
+      method: 'DELETE',
+    });
+  },
+};
+
+export interface CfQuestionErrorStatRow {
+  question_id: string;
+  order_index: number;
+  question_type: QuestionType;
+  content: string;
+  total_attempts: number;
+  wrong_count: number;
+  error_rate: number;
+  most_common_wrong_answer: string | null;
+  open_reports_count: number;
+}
+
+export const cfReports = {
+  async listByQuiz(quizId: string): Promise<QuestionReport[]> {
+    const data = await cfRequest<{ reports: QuestionReport[] }>(
+      `/api/cf/reports?quiz_id=${encodeURIComponent(quizId)}`,
+      { method: 'GET' },
+    );
+    return Array.isArray(data.reports) ? data.reports : [];
+  },
+
+  async getMyOpenCounts(): Promise<Record<string, number>> {
+    const data = await cfRequest<{ byQuizId: Record<string, number> }>(
+      '/api/cf/reports?action=my_open_counts',
+      { method: 'GET' },
+    );
+    return data.byQuizId ?? {};
+  },
+
+  async getAdminList(): Promise<
+    Array<{
+      id: string;
+      status: string;
+      reason?: string | null;
+      created_at?: string | null;
+      question?: {
+        id: string;
+        content: string;
+        order_index: number;
+        quiz_id: string;
+        quiz?: { id: string; title: string; share_code?: string | null } | null;
+      } | null;
+      reporter?: { id: string; full_name?: string | null } | null;
+    }>
+  > {
+    const data = await cfRequest<{ reports: unknown[] }>('/api/cf/reports?action=admin_list', {
+      method: 'GET',
+    });
+    return (Array.isArray(data.reports) ? data.reports : []) as never;
+  },
+
+  async getQuizQuestionErrorStats(quizId: string): Promise<CfQuestionErrorStatRow[]> {
+    const data = await cfRequest<{ stats: CfQuestionErrorStatRow[] }>(
+      `/api/cf/reports?action=error_stats&quiz_id=${encodeURIComponent(quizId)}`,
+      { method: 'GET' },
+    );
+    return Array.isArray(data.stats) ? data.stats : [];
+  },
+
+  async submit(questionId: string, reason: string): Promise<void> {
+    await cfRequest('/api/cf/reports', {
+      method: 'POST',
+      body: JSON.stringify({ question_id: questionId, reason }),
+    });
+  },
+
+  async resolve(reportId: string, resolutionNote?: string | null): Promise<void> {
+    await cfRequest('/api/cf/reports', {
+      method: 'PATCH',
+      body: JSON.stringify({
+        id: reportId,
+        status: 'resolved',
+        resolution_note: resolutionNote?.trim() || null,
+      }),
+    });
+  },
+};
+
+export const cfOrders = {
+  async getMyUnlocks(): Promise<string[]> {
+    const data = await cfRequest<{ unlockedIds: string[] }>('/api/cf/orders?action=my_unlocks', {
+      method: 'GET',
+    });
+    return Array.isArray(data.unlockedIds) ? data.unlockedIds : [];
+  },
+
+  async checkUnlock(collectionId: string): Promise<boolean> {
+    const data = await cfRequest<{ unlocked: boolean }>(
+      `/api/cf/orders?action=check_unlock&collection_id=${encodeURIComponent(collectionId)}`,
+      { method: 'GET' },
+    );
+    return Boolean(data.unlocked);
+  },
+
+  async createOrReuse(collectionId: string): Promise<CollectionOrder> {
+    const data = await cfRequest<{ order: CollectionOrder }>('/api/cf/orders', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'create_or_reuse', collection_id: collectionId }),
+    });
+    return data.order;
+  },
+
+  async buyerConfirm(orderId: string): Promise<CollectionOrder> {
+    const data = await cfRequest<{ order: CollectionOrder }>('/api/cf/orders', {
+      method: 'PATCH',
+      body: JSON.stringify({ action: 'buyer_confirm', order_id: orderId }),
+    });
+    return data.order;
+  },
+
+  async adminListOrders(): Promise<AdminCollectionOrderRow[]> {
+    const data = await cfRequest<{ orders: AdminCollectionOrderRow[] }>(
+      '/api/cf/orders?action=admin_orders',
+      { method: 'GET' },
+    );
+    return Array.isArray(data.orders) ? data.orders : [];
+  },
+
+  async adminListUnlocks(): Promise<
+    Array<{
+      collection_id: string;
+      collection_title: string;
+      user_id: string;
+      buyer_name: string;
+      buyer_email: string;
+      order_id: string | null;
+      unlocked_at: string;
+    }>
+  > {
+    const data = await cfRequest<{ unlocks: unknown[] }>('/api/cf/orders?action=admin_unlocks', {
+      method: 'GET',
+    });
+    return (Array.isArray(data.unlocks) ? data.unlocks : []) as never;
+  },
+
+  async adminActivate(orderId: string): Promise<void> {
+    await cfRequest('/api/cf/orders', {
+      method: 'PATCH',
+      body: JSON.stringify({ action: 'admin_activate', order_id: orderId }),
+    });
+  },
+
+  async adminCancel(orderId: string): Promise<void> {
+    await cfRequest('/api/cf/orders', {
+      method: 'PATCH',
+      body: JSON.stringify({ action: 'admin_cancel', order_id: orderId }),
+    });
+  },
+
+  async adminRestore(orderId: string): Promise<void> {
+    await cfRequest('/api/cf/orders', {
+      method: 'PATCH',
+      body: JSON.stringify({ action: 'admin_restore', order_id: orderId }),
+    });
+  },
+
+  async adminGrantUnlock(
+    email: string,
+    collectionId: string,
+  ): Promise<{
+    ok: boolean;
+    user_id: string;
+    buyer_email: string;
+    buyer_name: string;
+    already_unlocked: boolean;
+  }> {
+    return await cfRequest('/api/cf/orders', {
+      method: 'POST',
+      body: JSON.stringify({
+        action: 'admin_grant_unlock',
+        email,
+        collection_id: collectionId,
+      }),
+    });
+  },
+};
+
+export const cfAiSettings = {
+  async get(): Promise<{ gemini_api_key: string | null; updated_at: string | null }> {
+    return await cfRequest('/api/cf/ai-settings', { method: 'GET' });
+  },
+
+  async save(geminiApiKey: string): Promise<void> {
+    await cfRequest('/api/cf/ai-settings', {
+      method: 'PUT',
+      body: JSON.stringify({ gemini_api_key: geminiApiKey }),
+    });
+  },
+};
+
+export const cfFriendStats = {
+  async get(targetUserId: string): Promise<{
+    allowed: boolean;
+    overview?: {
+      totalAttempts: number;
+      examCount: number;
+      studyCount: number;
+      mistakesCount: number;
+      avgScore: number;
+      bestScore: number;
+      totalCorrect: number;
+      totalQuestions: number;
+      accuracyPct: number;
+      totalDurationSec: number;
+    };
+    recent10?: Array<{ id: string; score: number; completed_at: string; title: string }>;
+    courseStats?: Array<{
+      key: string;
+      code: string;
+      name: string;
+      count: number;
+      avg: number;
+      best: number;
+      accuracy: number;
+    }>;
+  }> {
+    return await cfRequest(
+      `/api/cf/friend-stats?target_user_id=${encodeURIComponent(targetUserId)}`,
+      { method: 'GET' },
+    );
+  },
+};
+
+export const cfMessages = {
+  async list(params?: { friendId?: string; before?: string; limit?: number }): Promise<FriendMessage[]> {
+    const qs = new URLSearchParams();
+    if (params?.friendId) qs.set('friend_id', params.friendId);
+    if (params?.before) qs.set('before', params.before);
+    if (params?.limit) qs.set('limit', String(params.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    const data = await cfRequest<{ messages: FriendMessage[] }>(`/api/cf/messages${suffix}`, {
+      method: 'GET',
+    });
+    return Array.isArray(data.messages) ? data.messages : [];
+  },
+
+  async sendPing(params: {
+    targetUserId: string;
+    msgCode?: number | null;
+    quizId?: string | null;
+    customText?: string | null;
+    replyToId?: string | null;
+  }): Promise<FriendMessage | null> {
+    const data = await cfRequest<{ ok: boolean; message: FriendMessage | null }>('/api/cf/messages', {
+      method: 'POST',
+      body: JSON.stringify({
+        target_user_id: params.targetUserId,
+        msg_code: params.msgCode ?? null,
+        quiz_id: params.quizId ?? null,
+        custom_text: params.customText ?? null,
+        reply_to_id: params.replyToId ?? null,
+      }),
+    });
+    return data.message ?? null;
+  },
+
+  async markRead(senderId: string): Promise<void> {
+    await cfRequest('/api/cf/messages', {
+      method: 'PATCH',
+      body: JSON.stringify({ action: 'mark_read', sender_id: senderId }),
+    });
+  },
+
+  async setReaction(messageId: string, reaction: string | null): Promise<void> {
+    await cfRequest('/api/cf/messages', {
+      method: 'PATCH',
+      body: JSON.stringify({ action: 'reaction', id: messageId, reaction }),
+    });
+  },
+
+  async recall(messageId: string): Promise<void> {
+    await cfRequest('/api/cf/messages', {
+      method: 'PATCH',
+      body: JSON.stringify({ action: 'recall', id: messageId }),
+    });
+  },
+
+  async edit(messageId: string, newText: string): Promise<void> {
+    await cfRequest('/api/cf/messages', {
+      method: 'PATCH',
+      body: JSON.stringify({ action: 'edit', id: messageId, custom_text: newText }),
+    });
+  },
+};
+
+export const cfContent = {
+  async getQuizForEdit(quizId: string): Promise<{ quiz: Quiz; questions: Question[] }> {
+    return await cfRequest(
+      `/api/cf/content?entity=quiz&action=get_for_edit&id=${encodeURIComponent(quizId)}`,
+      { method: 'GET' },
+    );
+  },
+
+  async listMyQuizzes(limit = 200): Promise<Quiz[]> {
+    const data = await cfRequest<{ quizzes: Quiz[] }>(
+      `/api/cf/content?entity=quiz&action=list_mine&limit=${encodeURIComponent(String(limit))}`,
+      { method: 'GET' },
+    );
+    return Array.isArray(data.quizzes) ? data.quizzes : [];
+  },
+
+  async saveQuizWithQuestions(payload: {
+    quiz: Record<string, unknown>;
+    questions: Array<Record<string, unknown>>;
+  }): Promise<{ ok: boolean; id: string }> {
+    return await cfRequest('/api/cf/content', {
+      method: 'POST',
+      body: JSON.stringify({
+        entity: 'quiz',
+        action: 'save_with_questions',
+        quiz: payload.quiz,
+        questions: payload.questions,
+      }),
+    });
+  },
+
+  async hypeQuiz(quizId: string, isAuthorFeatured: boolean): Promise<void> {
+    await cfRequest('/api/cf/content', {
+      method: 'PATCH',
+      body: JSON.stringify({
+        entity: 'quiz',
+        action: 'hype',
+        quiz_id: quizId,
+        is_author_featured: isAuthorFeatured,
+      }),
+    });
+  },
+
+  async bulkUpdateQuizzes(quizIds: string[], patch: Record<string, unknown>): Promise<void> {
+    await cfRequest('/api/cf/content', {
+      method: 'PATCH',
+      body: JSON.stringify({
+        entity: 'quiz',
+        action: 'bulk_update',
+        quiz_ids: quizIds,
+        patch,
+      }),
+    });
+  },
+
+  async deleteQuizzes(quizIds: string[]): Promise<void> {
+    await cfRequest('/api/cf/content', {
+      method: 'DELETE',
+      body: JSON.stringify({
+        entity: 'quiz',
+        quiz_ids: quizIds,
+      }),
+    });
+  },
+
+  async saveStudyNote(payload: Record<string, unknown>): Promise<StudyNote> {
+    const data = await cfRequest<{ ok: boolean; note: StudyNote }>('/api/cf/content', {
+      method: payload.id ? 'PATCH' : 'POST',
+      body: JSON.stringify({ entity: 'study_note', ...payload }),
+    });
+    return data.note;
+  },
+
+  async deleteStudyNote(id: string): Promise<void> {
+    await cfRequest(`/api/cf/content?entity=study_note&id=${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+  },
+
+  async saveCourse(payload: Record<string, unknown>): Promise<Course> {
+    const data = await cfRequest<{ ok: boolean; course: Course }>('/api/cf/content', {
+      method: payload.id ? 'PATCH' : 'POST',
+      body: JSON.stringify({ entity: 'course', ...payload }),
+    });
+    return data.course;
+  },
+
+  async deleteCourse(id: string): Promise<void> {
+    await cfRequest(`/api/cf/content?entity=course&id=${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+  },
+
+  async listMyCollections(): Promise<QuizCollection[]> {
+    const data = await cfRequest<{ collections: QuizCollection[] }>(
+      '/api/cf/content?entity=collection&action=list_mine',
+      { method: 'GET' },
+    );
+    return Array.isArray(data.collections) ? data.collections : [];
+  },
+
+  async saveCollection(payload: Record<string, unknown>): Promise<{ ok: boolean; id: string }> {
+    return await cfRequest('/api/cf/content', {
+      method: payload.id ? 'PATCH' : 'POST',
+      body: JSON.stringify({ entity: 'collection', ...payload }),
+    });
+  },
+
+  async deleteCollection(id: string): Promise<void> {
+    await cfRequest(`/api/cf/content?entity=collection&id=${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+  },
+
+  async upsertQuizRating(payload: {
+    quiz_id: string;
+    rating: number;
+    comment: string;
+  }): Promise<QuizRating | null> {
+    const data = await cfRequest<{ ok: boolean; rating: QuizRating | null }>('/api/cf/content', {
+      method: 'POST',
+      body: JSON.stringify({ entity: 'quiz_rating', ...payload }),
+    });
+    return data.rating ?? null;
+  },
+
+  async deleteQuizRating(quizId: string): Promise<void> {
+    await cfRequest(`/api/cf/content?entity=quiz_rating&quiz_id=${encodeURIComponent(quizId)}`, {
+      method: 'DELETE',
+    });
+  },
+
+  async upsertAppReview(payload: {
+    rating: number;
+    tags: string[];
+    comment: string;
+  }): Promise<void> {
+    await cfRequest('/api/cf/content', {
+      method: 'POST',
+      body: JSON.stringify({ entity: 'app_review', ...payload }),
+    });
+  },
+
+  async createDonation(payload: Record<string, unknown>): Promise<void> {
+    await cfRequest('/api/cf/content', {
+      method: 'POST',
+      body: JSON.stringify({ entity: 'donation', ...payload }),
+    });
+  },
+
+  async approveDonation(id: string): Promise<void> {
+    await cfRequest('/api/cf/content', {
+      method: 'PATCH',
+      body: JSON.stringify({ entity: 'donation', id }),
+    });
+  },
+
+  async deleteDonation(id: string): Promise<void> {
+    await cfRequest(`/api/cf/content?entity=donation&id=${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+  },
+
+  async sendAdminNotification(payload: {
+    user_id: string;
+    quiz_id?: string | null;
+    metadata: Record<string, unknown>;
+  }): Promise<void> {
+    await cfRequest('/api/cf/content', {
+      method: 'POST',
+      body: JSON.stringify({ entity: 'admin_notification', ...payload }),
     });
   },
 };

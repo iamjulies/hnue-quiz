@@ -32,7 +32,7 @@ import {
   X,
 } from 'lucide-react';
 import { supabase, syncRecordToD1 } from '../lib/supabase';
-import { cfAttempts, cfProfile, isCfPrimaryActive } from '../lib/cfDataApi';
+import { cfAttempts, cfContent, cfFollows, cfProfile, cfReports, isCfPrimaryActive } from '../lib/cfDataApi';
 import { saveCachedUserStreak } from '../lib/streakStorage';
 import { useAuth } from '../lib/auth';
 import { isAdminEmail } from '../lib/admin';
@@ -440,9 +440,10 @@ export const DashboardPage: React.FC = () => {
     const cacheKey = `dashboard:${userId}`;
 
     async function fetchDashboardPayload(): Promise<DashboardCachePayload> {
-      const [attRes, myQRes, nextWrongItems, followersRes, followingRes, savedQuizzes] =
+      const useCfPrimary = isCfPrimaryActive();
+      const [attRes, myQRes, nextWrongItems, cfFollowSummary, followersRes, followingRes, savedQuizzes] =
         await Promise.all([
-          isCfPrimaryActive()
+          useCfPrimary
             ? cfAttempts
                 .list({ limit: DASHBOARD_ATTEMPTS_PAGE_SIZE, offset: 0 })
                 .then((data) => ({ data, error: null }))
@@ -453,20 +454,32 @@ export const DashboardPage: React.FC = () => {
                 .eq('user_id', userId)
                 .order('completed_at', { ascending: false })
                 .limit(DASHBOARD_ATTEMPTS_PAGE_SIZE),
-          supabase
-            .from('quizzes')
-            .select(DASHBOARD_MY_QUIZ_SELECT_COLS)
-            .eq('author_id', userId)
-            .order('created_at', { ascending: false }),
+          useCfPrimary
+            ? cfContent
+                .listMyQuizzes(200)
+                .then((data) => ({ data, error: null }))
+                .catch((error) => ({ data: null, error }))
+            : supabase
+                .from('quizzes')
+                .select(DASHBOARD_MY_QUIZ_SELECT_COLS)
+                .eq('author_id', userId)
+                .order('created_at', { ascending: false }),
           fetchUserWrongBankItems(userId).catch(() => [] as WrongQuestionItem[]),
-          supabase
-            .from('user_follows')
-            .select('follower_id', { count: 'exact', head: true })
-            .eq('following_id', userId),
-          supabase
-            .from('user_follows')
-            .select('following_id', { count: 'exact', head: true })
-            .eq('follower_id', userId),
+          useCfPrimary
+            ? cfFollows.getCounts(userId).catch(() => null)
+            : Promise.resolve(null),
+          useCfPrimary
+            ? Promise.resolve({ count: 0 })
+            : supabase
+                .from('user_follows')
+                .select('follower_id', { count: 'exact', head: true })
+                .eq('following_id', userId),
+          useCfPrimary
+            ? Promise.resolve({ count: 0 })
+            : supabase
+                .from('user_follows')
+                .select('following_id', { count: 'exact', head: true })
+                .eq('follower_id', userId),
           fetchBookmarkedQuizzes(userId).catch(() => [] as Quiz[]),
         ]);
 
@@ -482,18 +495,25 @@ export const DashboardPage: React.FC = () => {
         const reportCounts = new Map<string, number>();
 
         if (myQuizIds.size > 0) {
-          const { data: repData } = await supabase
-            .from('question_reports')
-            .select('id, question:questions!inner(quiz_id)')
-            .eq('status', 'open');
-          if (repData) {
-            for (const row of repData as unknown as Array<{
-              id: string;
-              question?: { quiz_id?: string } | null;
-            }>) {
-              const qid = row.question?.quiz_id;
-              if (qid && myQuizIds.has(qid)) {
-                reportCounts.set(qid, (reportCounts.get(qid) ?? 0) + 1);
+          if (useCfPrimary) {
+            const byQuiz = await cfReports.getMyOpenCounts().catch(() => ({} as Record<string, number>));
+            for (const [qid, cnt] of Object.entries(byQuiz)) {
+              reportCounts.set(qid, Number(cnt ?? 0));
+            }
+          } else {
+            const { data: repData } = await supabase
+              .from('question_reports')
+              .select('id, question:questions!inner(quiz_id)')
+              .eq('status', 'open');
+            if (repData) {
+              for (const row of repData as unknown as Array<{
+                id: string;
+                question?: { quiz_id?: string } | null;
+              }>) {
+                const qid = row.question?.quiz_id;
+                if (qid && myQuizIds.has(qid)) {
+                  reportCounts.set(qid, (reportCounts.get(qid) ?? 0) + 1);
+                }
               }
             }
           }
@@ -501,8 +521,8 @@ export const DashboardPage: React.FC = () => {
 
         nextMyQuizzes = rawMine.map((q) => ({
           ...q,
-          question_count: q.questions?.[0]?.count ?? 0,
-          attempt_count: q.attempts?.[0]?.count ?? 0,
+          question_count: q.question_count ?? q.questions?.[0]?.count ?? 0,
+          attempt_count: q.attempt_count ?? q.attempts?.[0]?.count ?? 0,
           open_reports_count: reportCounts.get(q.id) ?? 0,
         }));
       }
@@ -513,8 +533,8 @@ export const DashboardPage: React.FC = () => {
         myQuizzes: nextMyQuizzes,
         wrongItems: nextWrongItems,
         bookmarkedQuizzes: savedQuizzes,
-        followersCount: followersRes.count ?? 0,
-        followingCount: followingRes.count ?? 0,
+        followersCount: cfFollowSummary ? cfFollowSummary.followersCount : (followersRes.count ?? 0),
+        followingCount: cfFollowSummary ? cfFollowSummary.followingCount : (followingRes.count ?? 0),
       };
     }
 
@@ -615,15 +635,19 @@ export const DashboardPage: React.FC = () => {
       ),
     );
     try {
-      const { error } = await supabase
-        .from('quizzes')
-        .update({
-          is_archived: nextArchived,
-          ...(nextArchived ? { is_author_featured: false } : {}),
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', quiz.id);
-      if (error) throw error;
+      if (isCfPrimaryActive()) {
+        await cfContent.bulkUpdateQuizzes([quiz.id], { is_archived: nextArchived });
+      } else {
+        const { error } = await supabase
+          .from('quizzes')
+          .update({
+            is_archived: nextArchived,
+            ...(nextArchived ? { is_author_featured: false } : {}),
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', quiz.id);
+        if (error) throw error;
+      }
       invalidateCache('dashboard:');
       invalidateCache('quizzes:');
       invalidateCache('courses:');
@@ -723,15 +747,19 @@ export const DashboardPage: React.FC = () => {
             : item,
         ),
       );
-      const { error } = await supabase
-        .from('quizzes')
-        .update({
-          visibility: nextVisibility,
-          ...(nextVisibility !== 'public' ? { is_author_featured: false } : {}),
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', quiz.id);
-      if (error) throw error;
+      if (isCfPrimaryActive()) {
+        await cfContent.bulkUpdateQuizzes([quiz.id], { visibility: nextVisibility });
+      } else {
+        const { error } = await supabase
+          .from('quizzes')
+          .update({
+            visibility: nextVisibility,
+            ...(nextVisibility !== 'public' ? { is_author_featured: false } : {}),
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', quiz.id);
+        if (error) throw error;
+      }
       invalidateCache('dashboard:');
       invalidateCache('quizzes:');
       invalidateCache('courses:');
@@ -791,14 +819,18 @@ export const DashboardPage: React.FC = () => {
       payload.is_author_featured = false;
     }
 
-    const { error } = await supabase
-      .from('quizzes')
-      .update(payload)
-      .in('id', quizIds)
-      .eq('author_id', user.id);
+    if (isCfPrimaryActive()) {
+      await cfContent.bulkUpdateQuizzes(quizIds, dbPatch);
+    } else {
+      const { error } = await supabase
+        .from('quizzes')
+        .update(payload)
+        .in('id', quizIds)
+        .eq('author_id', user.id);
 
-    if (error) {
-      throw error;
+      if (error) {
+        throw error;
+      }
     }
 
     const idSet = new Set(quizIds);
@@ -816,7 +848,9 @@ export const DashboardPage: React.FC = () => {
       }),
     );
 
-    void Promise.all(quizIds.map((id) => syncRecordToD1('quizzes', id)));
+    if (!isCfPrimaryActive()) {
+      void Promise.all(quizIds.map((id) => syncRecordToD1('quizzes', id)));
+    }
     invalidateCache('dashboard:');
     invalidateCache('quizzes:');
     invalidateCache('courses:');
@@ -824,19 +858,25 @@ export const DashboardPage: React.FC = () => {
 
   const handleBulkDeleteQuizzes = async (quizIds: string[]) => {
     if (!user || quizIds.length === 0) return;
-    const { error } = await supabase
-      .from('quizzes')
-      .delete()
-      .in('id', quizIds)
-      .eq('author_id', user.id);
+    if (isCfPrimaryActive()) {
+      await cfContent.deleteQuizzes(quizIds);
+    } else {
+      const { error } = await supabase
+        .from('quizzes')
+        .delete()
+        .in('id', quizIds)
+        .eq('author_id', user.id);
 
-    if (error) {
-      throw error;
+      if (error) {
+        throw error;
+      }
     }
 
     const idSet = new Set(quizIds);
     setMyQuizzes((prev) => prev.filter((item) => !idSet.has(item.id)));
-    void Promise.all(quizIds.map((id) => syncRecordToD1('quizzes', id)));
+    if (!isCfPrimaryActive()) {
+      void Promise.all(quizIds.map((id) => syncRecordToD1('quizzes', id)));
+    }
     invalidateCache('dashboard:');
     invalidateCache('quizzes:');
     invalidateCache('courses:material-counts');

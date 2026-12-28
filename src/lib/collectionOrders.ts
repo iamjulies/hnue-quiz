@@ -1,6 +1,7 @@
 import { invalidateCache } from './cache';
 import { refreshPublicCollectionsCache } from './quizCollections';
 import { PUBLIC_CACHE_URL, SUPABASE_URL, supabase } from './supabase';
+import { cfOrders, isCfPrimaryActive } from './cfDataApi';
 import type {
   AdminCollectionOrderRow,
   CollectionOrder,
@@ -69,6 +70,9 @@ export async function fetchMyUnlockedCollectionIdList(
   userId?: string | null,
 ): Promise<string[]> {
   if (!userId) return [];
+  if (isCfPrimaryActive()) {
+    return await cfOrders.getMyUnlocks().catch(() => []);
+  }
   const { data, error } = await supabase
     .from('collection_unlocks')
     .select('collection_id')
@@ -91,6 +95,17 @@ export async function createOrReuseCollectionOrder(
   userId: string,
   collection: Pick<QuizCollection, 'id' | 'price_vnd'>,
 ): Promise<CollectionOrder> {
+  if (isCfPrimaryActive()) {
+    try {
+      return await cfOrders.createOrReuse(collection.id);
+    } catch (err) {
+      if (err instanceof Error && err.message.includes('miễn phí')) {
+        void refreshPublicCollectionsCache();
+      }
+      throw err;
+    }
+  }
+
   const { data: freshCol, error: freshColErr } = await supabase
     .from('quiz_collections')
     .select('price_vnd')
@@ -155,6 +170,9 @@ export async function confirmBuyerCollectionTransfer(
   orderId: string,
   userId: string,
 ): Promise<CollectionOrder> {
+  if (isCfPrimaryActive()) {
+    return await cfOrders.buyerConfirm(orderId);
+  }
   const nowIso = new Date().toISOString();
   const { data, error } = await supabase
     .from('collection_orders')
@@ -172,6 +190,9 @@ export async function confirmBuyerCollectionTransfer(
 }
 
 export async function fetchAdminCollectionOrders(): Promise<AdminCollectionOrderRow[]> {
+  if (isCfPrimaryActive()) {
+    return await cfOrders.adminListOrders();
+  }
   const { data, error } = await supabase.rpc('admin_list_collection_orders');
   if (error) throw new Error(error.message);
   return (data as AdminCollectionOrderRow[]) ?? [];
@@ -188,6 +209,9 @@ export interface AdminUnlockRecord {
 }
 
 export async function fetchAdminCollectionUnlocks(): Promise<AdminUnlockRecord[]> {
+  if (isCfPrimaryActive()) {
+    return await cfOrders.adminListUnlocks();
+  }
   const { data, error } = await supabase.rpc('admin_list_collection_unlocks');
   if (error) throw new Error(error.message);
   return (data as AdminUnlockRecord[]) ?? [];
@@ -197,6 +221,11 @@ export async function activateCollectionOrderByAdmin(
   order: Pick<CollectionOrder, 'id' | 'collection_id' | 'user_id'>,
   adminUserId: string,
 ): Promise<void> {
+  if (isCfPrimaryActive()) {
+    await cfOrders.adminActivate(order.id);
+    invalidateCache('collections:');
+    return;
+  }
   const nowIso = new Date().toISOString();
   const { error: orderErr } = await supabase
     .from('collection_orders')
@@ -225,6 +254,10 @@ export async function activateCollectionOrderByAdmin(
 }
 
 export async function cancelCollectionOrderByAdmin(orderId: string): Promise<void> {
+  if (isCfPrimaryActive()) {
+    await cfOrders.adminCancel(orderId);
+    return;
+  }
   const { error } = await supabase
     .from('collection_orders')
     .update({ status: 'cancelled' })
@@ -234,6 +267,10 @@ export async function cancelCollectionOrderByAdmin(orderId: string): Promise<voi
 }
 
 export async function restoreCancelledCollectionOrder(orderId: string): Promise<void> {
+  if (isCfPrimaryActive()) {
+    await cfOrders.adminRestore(orderId);
+    return;
+  }
   const { error } = await supabase
     .from('collection_orders')
     .update({ status: 'pending' })
@@ -252,6 +289,11 @@ export async function grantCollectionUnlockByEmail(
   buyer_name: string;
   already_unlocked: boolean;
 }> {
+  if (isCfPrimaryActive()) {
+    const res = await cfOrders.adminGrantUnlock(email.trim(), collectionId);
+    invalidateCache('collections:');
+    return res;
+  }
   const { data, error } = await supabase.rpc('admin_grant_collection_unlock', {
     p_email: email.trim(),
     p_collection_id: collectionId,

@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { cfContent, isCfPrimaryActive } from './cfDataApi';
 
 export const APP_ADMIN_EMAILS = [
   'duwchao@gmail.com',
@@ -29,18 +30,32 @@ export async function sendAdminEditNotification(params: {
   if (!ownerId || !adminUserId || ownerId === adminUserId) return;
 
   const trimmedNote = editNote?.trim() || DEFAULT_ADMIN_EDIT_NOTE;
+  const payloadMetadata = {
+    target_type: targetType,
+    target_id: targetId,
+    target_title: targetTitle,
+    quiz_title: targetType === 'quiz' ? targetTitle : undefined,
+    edit_note: trimmedNote,
+  };
+  if (isCfPrimaryActive()) {
+    try {
+      await cfContent.sendAdminNotification({
+        user_id: ownerId,
+        quiz_id: targetType === 'quiz' ? (quizId ?? targetId) : null,
+        metadata: payloadMetadata,
+      });
+    } catch (err) {
+      console.warn('Failed to send admin edit notification:', err);
+    }
+    return;
+  }
+
   const { error } = await supabase.from('notifications').insert({
     user_id: ownerId,
     actor_id: adminUserId,
     type: 'admin_edited',
     quiz_id: targetType === 'quiz' ? (quizId ?? targetId) : null,
-    metadata: {
-      target_type: targetType,
-      target_id: targetId,
-      target_title: targetTitle,
-      quiz_title: targetType === 'quiz' ? targetTitle : undefined,
-      edit_note: trimmedNote,
-    },
+    metadata: payloadMetadata,
   });
   if (error) {
     console.warn('Failed to send admin edit notification:', error.message);

@@ -1,6 +1,7 @@
 import { invalidateCache, setCached } from './cache';
 import { getQuestionMaxWeight } from './scoring';
 import { fetchFromR2Cdn, queryPublicWithFallback, supabase, syncRecordToD1 } from './supabase';
+import { cfContent, isCfPrimaryActive } from './cfDataApi';
 import type {
   CollectionVisibility,
   Course,
@@ -241,6 +242,10 @@ export async function fetchPublicCollections(options?: {
 
 /** Fetch all collections created by the authenticated user (including private). */
 export async function fetchUserCollections(userId: string): Promise<QuizCollection[]> {
+  if (isCfPrimaryActive()) {
+    const cols = await cfContent.listMyCollections();
+    return normalizeCdnCollections(cols);
+  }
   const { data, error } = await supabase
     .from('quiz_collections')
     .select(COLLECTION_SELECT)
@@ -313,6 +318,9 @@ export async function searchPublicQuizzesForCollection(
 
 /** Fetch current user's own quizzes (minimal columns) for building collections. */
 export async function fetchMyQuizzesForCollection(userId: string): Promise<Quiz[]> {
+  if (isCfPrimaryActive()) {
+    return await cfContent.listMyQuizzes(200);
+  }
   const { data, error } = await supabase
     .from('quizzes')
     .select(
@@ -432,73 +440,88 @@ export async function saveQuizCollection(
     : 1;
 
   let collectionId = input.id;
-
-  if (collectionId) {
-    const updatePayload: Record<string, unknown> = {
-      title,
-      description,
-      course_id: input.course_id || null,
-      visibility: input.visibility,
-      is_official: isOfficial,
-    };
-    if (input.canSetOfficial) {
-      updatePayload.price_vnd = priceVnd;
-      updatePayload.preview_quiz_count = previewQuizCount;
-    }
-    const { error: updateErr } = await supabase
-      .from('quiz_collections')
-      .update(updatePayload)
-      .eq('id', collectionId);
-
-    if (updateErr) throw updateErr;
-  } else {
-    const insertPayload: Record<string, unknown> = {
-      title,
-      description,
-      course_id: input.course_id || null,
-      author_id: input.author_id,
-      visibility: input.visibility,
-      is_official: isOfficial,
-    };
-    if (input.canSetOfficial) {
-      insertPayload.price_vnd = priceVnd;
-      insertPayload.preview_quiz_count = previewQuizCount;
-    }
-    const { data: inserted, error: insertErr } = await supabase
-      .from('quiz_collections')
-      .insert(insertPayload)
-      .select('id')
-      .single();
-
-    if (insertErr || !inserted?.id) {
-      throw insertErr ?? new Error('Không thể tạo tuyển tập mới.');
-    }
-    collectionId = inserted.id as string;
-  }
-
-  // Replace items cleanly to preserve exact sort_order without stale rows
-  const { error: deleteItemsErr } = await supabase
-    .from('quiz_collection_items')
-    .delete()
-    .eq('collection_id', collectionId);
-
-  if (deleteItemsErr) throw deleteItemsErr;
-
   const uniqueQuizIds = Array.from(new Set(input.quizIds.filter(Boolean)));
-  if (uniqueQuizIds.length > 0) {
-    const rows = uniqueQuizIds.map((quizId, index) => ({
-      collection_id: collectionId!,
-      quiz_id: quizId,
-      sort_order: index,
-    }));
-    const { error: insertItemsErr } = await supabase
+
+  if (isCfPrimaryActive()) {
+    const res = await cfContent.saveCollection({
+      ...(collectionId ? { id: collectionId } : {}),
+      title,
+      description,
+      course_id: input.course_id || null,
+      visibility: input.visibility,
+      is_official: isOfficial,
+      price_vnd: priceVnd,
+      preview_quiz_count: previewQuizCount,
+      quizIds: uniqueQuizIds,
+    });
+    collectionId = res.id;
+  } else {
+    if (collectionId) {
+      const updatePayload: Record<string, unknown> = {
+        title,
+        description,
+        course_id: input.course_id || null,
+        visibility: input.visibility,
+        is_official: isOfficial,
+      };
+      if (input.canSetOfficial) {
+        updatePayload.price_vnd = priceVnd;
+        updatePayload.preview_quiz_count = previewQuizCount;
+      }
+      const { error: updateErr } = await supabase
+        .from('quiz_collections')
+        .update(updatePayload)
+        .eq('id', collectionId);
+
+      if (updateErr) throw updateErr;
+    } else {
+      const insertPayload: Record<string, unknown> = {
+        title,
+        description,
+        course_id: input.course_id || null,
+        author_id: input.author_id,
+        visibility: input.visibility,
+        is_official: isOfficial,
+      };
+      if (input.canSetOfficial) {
+        insertPayload.price_vnd = priceVnd;
+        insertPayload.preview_quiz_count = previewQuizCount;
+      }
+      const { data: inserted, error: insertErr } = await supabase
+        .from('quiz_collections')
+        .insert(insertPayload)
+        .select('id')
+        .single();
+
+      if (insertErr || !inserted?.id) {
+        throw insertErr ?? new Error('Không thể tạo tuyển tập mới.');
+      }
+      collectionId = inserted.id as string;
+    }
+
+    // Replace items cleanly to preserve exact sort_order without stale rows
+    const { error: deleteItemsErr } = await supabase
       .from('quiz_collection_items')
-      .insert(rows);
+      .delete()
+      .eq('collection_id', collectionId);
 
-    if (insertItemsErr) throw insertItemsErr;
+    if (deleteItemsErr) throw deleteItemsErr;
+
+    if (uniqueQuizIds.length > 0) {
+      const rows = uniqueQuizIds.map((quizId, index) => ({
+        collection_id: collectionId!,
+        quiz_id: quizId,
+        sort_order: index,
+      }));
+      const { error: insertItemsErr } = await supabase
+        .from('quiz_collection_items')
+        .insert(rows);
+
+      if (insertItemsErr) throw insertItemsErr;
+    }
+
+    await syncRecordToD1('quiz_collections', collectionId);
   }
-
-  await syncRecordToD1('quiz_collections', collectionId);
   invalidateCache('collections:');
   const [freshPublic, freshMine] = await Promise.all([
     fetchPublicCollections({ bypassCache: true }).catch(() => null),
@@ -538,14 +561,18 @@ export async function deleteQuizCollection(
   collectionId: string,
   userId?: string | null,
 ): Promise<void> {
-  const { error } = await supabase
-    .from('quiz_collections')
-    .delete()
-    .eq('id', collectionId);
+  if (isCfPrimaryActive()) {
+    await cfContent.deleteCollection(collectionId);
+  } else {
+    const { error } = await supabase
+      .from('quiz_collections')
+      .delete()
+      .eq('id', collectionId);
 
-  if (error) throw error;
+    if (error) throw error;
 
-  await syncRecordToD1('quiz_collections', collectionId);
+    await syncRecordToD1('quiz_collections', collectionId);
+  }
   invalidateCache('collections:');
   const freshPublic = await fetchPublicCollections({ bypassCache: true }).catch(() => null);
   if (freshPublic) {
