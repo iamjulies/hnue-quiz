@@ -8824,15 +8824,23 @@ const VECTORIZE_EMBEDDING_MODEL = '@cf/baai/bge-m3';
 
 function stripVectorText(input, maxLen = 1400) {
   if (typeof input !== 'string' || !input) return '';
-  const cleaned = input
+  const wellFormed =
+    typeof input.toWellFormed === 'function'
+      ? input.toWellFormed()
+      : input.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '');
+  const cleaned = wellFormed
+    .replace(/[\u0000-\u001F\u007F-\u009F]/g, ' ')
     .replace(/<[^>]*>/g, ' ')
     .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
     .replace(/[`*_>#~|]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-  if (!maxLen || cleaned.length <= maxLen) return cleaned;
-  return cleaned.slice(0, maxLen).trim();
+  if (!cleaned) return '';
+  if (!maxLen) return cleaned;
+  const codePoints = Array.from(cleaned);
+  if (codePoints.length <= maxLen) return cleaned;
+  return codePoints.slice(0, maxLen).join('').trim();
 }
 
 function normalizeQuestionDedupKey(raw) {
@@ -8850,8 +8858,8 @@ async function embedTextsWithWorkersAI(env, texts) {
   if (!env?.AI) {
     throw new Error('Workers AI binding (AI) chưa được cấu hình');
   }
-  const cleanTexts = (Array.isArray(texts) ? texts : []).map((t) =>
-    stripVectorText(String(t ?? ''), 1800),
+  const cleanTexts = (Array.isArray(texts) ? texts : []).map(
+    (t) => stripVectorText(String(t ?? ''), 1800) || ' ',
   );
   if (cleanTexts.length === 0) return [];
 
@@ -8968,26 +8976,74 @@ function buildQuestionVectorItem(qRow, dedupSet = null) {
   };
 }
 
+function sanitizeVectorMetadata(meta) {
+  if (!meta || typeof meta !== 'object') return {};
+  const clean = {};
+  for (const [k, v] of Object.entries(meta)) {
+    if (v === null || v === undefined) continue;
+    if (typeof v === 'string') {
+      clean[k] = stripVectorText(v, 240);
+    } else if (typeof v === 'number') {
+      if (Number.isFinite(v)) clean[k] = v;
+    } else if (typeof v === 'boolean') {
+      clean[k] = v;
+    }
+  }
+  return clean;
+}
+
+function isValidVectorId(id) {
+  if (typeof id !== 'string' || !id.trim()) return false;
+  if (/[\u0000-\u001F\u007F]/.test(id)) return false;
+  return new TextEncoder().encode(id).length <= 64;
+}
+
 async function upsertVectorItems(env, items) {
   if (!env?.VECTORIZE || !env?.AI || !Array.isArray(items) || items.length === 0) return 0;
+  const validItems = items.filter((item) => item && isValidVectorId(item.id) && stripVectorText(item.text, 10).length > 0);
+  if (validItems.length === 0) return 0;
+
   const embeddings = await embedTextsWithWorkersAI(
     env,
-    items.map((item) => item.text),
+    validItems.map((item) => item.text),
   );
+
   const vectors = [];
-  for (let i = 0; i < items.length; i++) {
-    const values = embeddings[i];
-    if (!Array.isArray(values) || values.length === 0) continue;
+  for (let i = 0; i < validItems.length; i++) {
+    const rawValues = embeddings[i];
+    if (
+      !Array.isArray(rawValues) ||
+      rawValues.length !== 1024 ||
+      !rawValues.every((v) => typeof v === 'number' && Number.isFinite(v))
+    ) {
+      continue;
+    }
     vectors.push({
-      id: items[i].id,
-      values,
-      metadata: items[i].metadata,
+      id: validItems[i].id,
+      values: rawValues,
+      metadata: sanitizeVectorMetadata(validItems[i].metadata),
     });
   }
-  if (vectors.length > 0) {
-    await env.VECTORIZE.upsert(vectors);
+
+  let upsertedCount = 0;
+  for (let i = 0; i < vectors.length; i += 25) {
+    const chunk = vectors.slice(i, i + 25);
+    try {
+      await env.VECTORIZE.upsert(chunk);
+      upsertedCount += chunk.length;
+    } catch (chunkErr) {
+      console.warn('Vectorize chunk upsert failed, retrying per vector:', chunkErr);
+      for (const vec of chunk) {
+        try {
+          await env.VECTORIZE.upsert([vec]);
+          upsertedCount += 1;
+        } catch (singleErr) {
+          console.warn(`Vectorize single vector skipped (${vec.id}):`, singleErr);
+        }
+      }
+    }
   }
-  return vectors.length;
+  return upsertedCount;
 }
 
 async function syncVectorForQuiz(env, quizId, removedQuestionIds = []) {
@@ -9085,7 +9141,7 @@ async function handleAdminVectorizeSync(request, env) {
   const body = await readJsonBodySafe(request);
   const scope = String(body?.scope || 'quizzes').trim().toLowerCase();
   const offset = Math.max(0, Math.floor(Number(body?.offset ?? 0) || 0));
-  const limit = Math.min(40, Math.max(1, Math.floor(Number(body?.limit ?? 25) || 25)));
+  const limit = Math.min(50, Math.max(1, Math.floor(Number(body?.limit ?? 25) || 25)));
 
   try {
     if (scope === 'quizzes') {

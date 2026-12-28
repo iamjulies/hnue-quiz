@@ -166,7 +166,45 @@ export const AdminMetricsPage: React.FC = () => {
   const [maintSaving, setMaintSaving] = useState(false);
   const [maintError, setMaintError] = useState('');
 
+  const VECTORIZE_CHECKPOINT_KEY = 'hnue:vectorize_sync_checkpoint';
+  type VectorizeScope = 'quizzes' | 'notes' | 'questions';
+  type VectorizeCheckpoint = {
+    scope: VectorizeScope;
+    offset: number;
+    totalProcessed: number;
+  };
+
+  const readVectorCheckpoint = (): VectorizeCheckpoint | null => {
+    try {
+      const raw = localStorage.getItem(VECTORIZE_CHECKPOINT_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as Partial<VectorizeCheckpoint>;
+      if (
+        (parsed.scope === 'quizzes' || parsed.scope === 'notes' || parsed.scope === 'questions') &&
+        typeof parsed.offset === 'number' &&
+        Number.isFinite(parsed.offset) &&
+        parsed.offset >= 0
+      ) {
+        return {
+          scope: parsed.scope,
+          offset: Math.floor(parsed.offset),
+          totalProcessed: Math.max(0, Math.floor(Number(parsed.totalProcessed ?? 0) || 0)),
+        };
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return null;
+  };
+
   const stopVectorSyncRef = useRef(false);
+  const [vectorCheckpoint, setVectorCheckpoint] = useState<VectorizeCheckpoint | null>(() =>
+    readVectorCheckpoint(),
+  );
+  const [resumeQuestionOffsetInput, setResumeQuestionOffsetInput] = useState<string>(() => {
+    const cp = readVectorCheckpoint();
+    return cp?.scope === 'questions' ? String(cp.offset) : '3990';
+  });
   const [vectorSyncState, setVectorSyncState] = useState<{
     open: boolean;
     running: boolean;
@@ -187,36 +225,99 @@ export const AdminMetricsPage: React.FC = () => {
     error: '',
   });
 
-  const handleRunVectorizeSync = async () => {
+  const saveVectorCheckpoint = (cp: VectorizeCheckpoint | null) => {
+    setVectorCheckpoint(cp);
+    if (cp?.scope === 'questions') {
+      setResumeQuestionOffsetInput(String(cp.offset));
+    }
+    try {
+      if (cp) {
+        localStorage.setItem(VECTORIZE_CHECKPOINT_KEY, JSON.stringify(cp));
+      } else {
+        localStorage.removeItem(VECTORIZE_CHECKPOINT_KEY);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const handleRunVectorizeSync = async (
+    mode: 'restart' | 'resume' | 'from_question_offset' = 'restart',
+  ) => {
     if (vectorSyncState.running) return;
     stopVectorSyncRef.current = false;
+
+    const steps: Array<{ scope: VectorizeScope; label: string; limit: number }> = [
+      { scope: 'quizzes', label: '1/3 Bộ đề công khai', limit: 25 },
+      { scope: 'notes', label: '2/3 Tóm tắt lý thuyết', limit: 25 },
+      { scope: 'questions', label: '3/3 Câu hỏi trắc nghiệm', limit: 50 },
+    ];
+
+    const parsedManualOffset = Math.max(
+      0,
+      Math.floor(Number(resumeQuestionOffsetInput) || 0),
+    );
+    const activeCp =
+      mode === 'resume'
+        ? vectorCheckpoint ?? { scope: 'questions' as VectorizeScope, offset: parsedManualOffset, totalProcessed: 0 }
+        : mode === 'from_question_offset'
+          ? { scope: 'questions' as VectorizeScope, offset: parsedManualOffset, totalProcessed: vectorCheckpoint?.totalProcessed ?? 0 }
+          : null;
+
+    if (mode === 'restart') {
+      saveVectorCheckpoint(null);
+    }
+
+    const startStepIdx = activeCp
+      ? Math.max(0, steps.findIndex((s) => s.scope === activeCp.scope))
+      : 0;
+    let totalIndexed = activeCp?.totalProcessed ?? 0;
+    let currentScope: VectorizeScope = steps[startStepIdx].scope;
+    let currentOffset = activeCp ? activeCp.offset : 0;
+
     setVectorSyncState({
       open: true,
       running: true,
-      scopeLabel: '1/3 Bộ đề công khai',
-      scopeDone: 0,
+      scopeLabel: steps[startStepIdx].label,
+      scopeDone: currentOffset,
       scopeTotal: 0,
-      totalProcessed: 0,
-      summary: 'Đang khởi tạo đồng bộ Vectorize...',
+      totalProcessed: totalIndexed,
+      summary: activeCp
+        ? `Đang tiếp tục ${steps[startStepIdx].label} từ offset ${currentOffset}...`
+        : 'Đang khởi tạo đồng bộ Vectorize từ đầu...',
       error: '',
     });
 
-    const steps: Array<{ scope: 'quizzes' | 'notes' | 'questions'; label: string; limit: number }> = [
-      { scope: 'quizzes', label: '1/3 Bộ đề công khai', limit: 25 },
-      { scope: 'notes', label: '2/3 Tóm tắt lý thuyết', limit: 25 },
-      { scope: 'questions', label: '3/3 Câu hỏi trắc nghiệm', limit: 35 },
-    ];
-
-    let totalIndexed = 0;
     try {
-      for (const step of steps) {
+      for (let sIdx = startStepIdx; sIdx < steps.length; sIdx++) {
+        const step = steps[sIdx];
         if (stopVectorSyncRef.current) break;
-        let offset = 0;
+        currentScope = step.scope;
+        let offset = sIdx === startStepIdx && activeCp ? activeCp.offset : 0;
         let hasMore = true;
+
         while (hasMore && !stopVectorSyncRef.current) {
+          currentOffset = offset;
           const res = await cfSemantic.adminVectorizeSync(step.scope, offset, step.limit);
           totalIndexed += Number(res.processed ?? 0);
           const scopeDone = res.nextOffset !== null ? res.nextOffset : res.total;
+          hasMore = Boolean(res.hasMore && res.nextOffset !== null);
+          const nextOffset = res.nextOffset ?? scopeDone;
+
+          if (hasMore) {
+            saveVectorCheckpoint({
+              scope: step.scope,
+              offset: nextOffset,
+              totalProcessed: totalIndexed,
+            });
+          } else if (sIdx + 1 < steps.length) {
+            saveVectorCheckpoint({
+              scope: steps[sIdx + 1].scope,
+              offset: 0,
+              totalProcessed: totalIndexed,
+            });
+          }
+
           setVectorSyncState({
             open: true,
             running: true,
@@ -227,22 +328,31 @@ export const AdminMetricsPage: React.FC = () => {
             summary: `${step.label}: đã xử lý ${scopeDone}/${res.total} • Tổng vector đã nạp: ${totalIndexed}`,
             error: '',
           });
-          hasMore = Boolean(res.hasMore && res.nextOffset !== null);
           offset = res.nextOffset ?? 0;
         }
+      }
+
+      if (!stopVectorSyncRef.current) {
+        saveVectorCheckpoint(null);
       }
 
       setVectorSyncState((prev) => ({
         ...prev,
         running: false,
         summary: stopVectorSyncRef.current
-          ? `Đã tạm dừng an toàn. Đã nạp ${totalIndexed} vector vào Vectorize.`
+          ? `Đã tạm dừng an toàn tại ${currentScope} (offset ${currentOffset}). Đã nạp ${totalIndexed} vector.`
           : `Hoàn tất đồng bộ AI Search! Đã nạp ${totalIndexed} vector vào hnue-quiz-vec.`,
       }));
     } catch (err) {
+      saveVectorCheckpoint({
+        scope: currentScope,
+        offset: currentOffset,
+        totalProcessed: totalIndexed,
+      });
       setVectorSyncState((prev) => ({
         ...prev,
         running: false,
+        summary: `Đã lưu checkpoint tại ${currentScope} (offset ${currentOffset}). Bạn có thể bấm "Tiếp tục từ chỗ dừng".`,
         error: err instanceof Error ? err.message : 'Đồng bộ Vectorize thất bại.',
       }));
     }
@@ -1099,9 +1209,18 @@ export const AdminMetricsPage: React.FC = () => {
 
           <button
             type="button"
-            disabled={vectorSyncState.running}
-            onClick={() => void handleRunVectorizeSync()}
-            className="hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl border border-violet-300 bg-violet-50 px-4 py-2 text-xs font-bold text-violet-700 shadow-xs transition hover:bg-violet-100 disabled:opacity-50 dark:border-violet-800/70 dark:bg-violet-950/50 dark:text-violet-300 dark:hover:bg-violet-900/50"
+            onClick={() =>
+              setVectorSyncState((prev) => ({
+                ...prev,
+                open: prev.running ? true : !prev.open,
+                summary:
+                  prev.summary ||
+                  (vectorCheckpoint
+                    ? `Sẵn sàng tiếp tục từ ${vectorCheckpoint.scope} (offset ${vectorCheckpoint.offset}).`
+                    : 'Chọn Tiếp tục từ offset câu hỏi hoặc Chạy lại từ đầu.'),
+              }))
+            }
+            className="hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl border border-violet-300 bg-violet-50 px-4 py-2 text-xs font-bold text-violet-700 shadow-xs transition hover:bg-violet-100 dark:border-violet-800/70 dark:bg-violet-950/50 dark:text-violet-300 dark:hover:bg-violet-900/50"
           >
             {vectorSyncState.running ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1184,9 +1303,54 @@ export const AdminMetricsPage: React.FC = () => {
             </div>
           </div>
 
-          <p className="mt-1.5 text-xs font-medium text-violet-800/90 dark:text-violet-300">
-            {vectorSyncState.summary}
-          </p>
+          {vectorSyncState.summary && (
+            <p className="mt-1.5 text-xs font-medium text-violet-800/90 dark:text-violet-300">
+              {vectorSyncState.summary}
+            </p>
+          )}
+
+          {!vectorSyncState.running && (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void handleRunVectorizeSync('resume')}
+                className="hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl bg-violet-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-violet-700"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                {vectorCheckpoint
+                  ? `Tiếp tục từ chỗ dừng (${vectorCheckpoint.scope} • ${vectorCheckpoint.offset})`
+                  : `Tiếp tục từ chỗ dừng (questions • ${resumeQuestionOffsetInput || '3990'})`}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void handleRunVectorizeSync('restart')}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-bold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                Chạy lại từ đầu
+              </button>
+
+              <label className="inline-flex items-center gap-1.5 rounded-xl border border-violet-200 bg-white/90 px-2.5 py-1 text-[11px] font-semibold text-slate-700 dark:border-violet-800/60 dark:bg-slate-900/90 dark:text-slate-200">
+                <span>Resume từ offset câu hỏi:</span>
+                <input
+                  type="number"
+                  min={0}
+                  step={10}
+                  value={resumeQuestionOffsetInput}
+                  onChange={(e) => setResumeQuestionOffsetInput(e.target.value)}
+                  className="w-20 rounded-lg border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-bold text-slate-900 outline-none focus:border-violet-500 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                />
+                <button
+                  type="button"
+                  onClick={() => void handleRunVectorizeSync('from_question_offset')}
+                  className="rounded-lg bg-violet-100 px-2 py-0.5 text-[11px] font-bold text-violet-800 hover:bg-violet-200 dark:bg-violet-900/70 dark:text-violet-200"
+                >
+                  Chạy từ đây
+                </button>
+              </label>
+            </div>
+          )}
 
           {vectorSyncState.scopeTotal > 0 && (
             <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-violet-200/70 dark:bg-violet-900/50">
