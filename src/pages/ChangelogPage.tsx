@@ -36,6 +36,10 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
     date: '28/12/2026',
     entries: [
       {
+        tag: 'Tính năng mới',
+        text: 'Ra mắt Không gian Âm thanh Tập trung ngay trên thanh công cụ (Mưa rơi, Nhạc Chill Jazz, Tiếng ồn nâu, Tiếng ồn trắng, Lửa trại ấm) kèm 4 gợi ý 1 chạm, hẹn giờ tự tắt, dùng được ngay cả khi đang thi và tự hạ âm lượng khi bật giọng đọc Lý thuyết.',
+      },
+      {
         tag: 'Nâng cấp',
         text: 'Hợp nhất tính năng "Chia sẻ Lý thuyết" vào trang Soạn đề, gộp gọn 5 công cụ tạo đề trên cùng một thanh chọn, bổ sung tự động lưu nháp khi chuyển trang, nút Hoàn tác (Ctrl+Z / 40 bước) cho cả Soạn đề & Lý thuyết, và nút Quay lại ngẫu nhiên tại Vòng quay Chọn đề.',
       },

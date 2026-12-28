@@ -36,6 +36,7 @@ import { getPrefetchHandlers } from '../lib/routePrefetch';
 import { HNUE_STREAK_UPDATED_EVENT, readCachedUserStreak } from '../lib/streakStorage';
 import { NotificationBell } from './NotificationBell';
 import { GirlInLoveDaisy } from './GirlInLoveDecor';
+import { AmbienceButton } from './AmbienceButton';
 import { SettingsModal } from './SettingsModal';
 import { UserAvatar } from './UserAvatar';
 import { useLeaderboardRewards } from '../lib/leaderboardRewards';
@@ -467,6 +468,7 @@ export const Navbar: React.FC = () => {
           )}
 
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <AmbienceButton compact={isExamFocus} />
             <div className="relative" ref={themeMenuRef}>
               <button
                 type="button"

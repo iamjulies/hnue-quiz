@@ -38,6 +38,7 @@ import {
 import { isAdminEmail } from '../lib/admin';
 import { SearchableCombobox } from '../components/SearchableCombobox';
 import { useAuth } from '../lib/auth';
+import { setAmbienceDucked } from '../lib/ambience';
 import { getCached, invalidateCache, loadSWR } from '../lib/cache';
 import { getPersonalGeminiKey } from '../lib/ai';
 import {
@@ -522,6 +523,17 @@ export const NotesPage: React.FC<NotesPageProps> = ({
   const activeUsingGeminiTts = personalKeyPresent && isGeminiVoiceId(activeVoiceId);
   const activeUsingEdgeTts = isEdgeVoiceId(activeVoiceId);
   const usingCloudAudio = activeUsingGeminiTts || activeUsingEdgeTts;
+
+  // Duck background soundscape while Notes AI voice / TTS is reading aloud
+  useEffect(() => {
+    setAmbienceDucked(speechStatus === 'playing' || speechLoading);
+  }, [speechLoading, speechStatus]);
+
+  useEffect(() => {
+    return () => {
+      setAmbienceDucked(false);
+    };
+  }, []);
 
   const speakableFullText = useMemo(() => {
     if (!activeNote?.content) return '';
