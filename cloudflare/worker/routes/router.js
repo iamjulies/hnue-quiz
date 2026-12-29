@@ -9,6 +9,7 @@ import {
   handleRealtimeWsRoute,
 } from './arenaRoutes.js';
 import { handlePublicMediaSignedView } from './cfMedia.js';
+import { handleCfContent } from './cfContent.js';
 import { handleCfUserApi } from './cfUserApi.js';
 import { handlePublicRestRoute } from './publicPostgrest.js';
 import {
@@ -97,6 +98,19 @@ export async function handleFetch(request, env, ctx) {
 
   const arenaStateRes = await handleArenaStateRoute(request, env, url);
   if (arenaStateRes) return arenaStateRes;
+
+  // 3c-7. Public fresh Paid Donations read from D1 (GET /api/cf/content?entity=donations_paid)
+  if (
+    url.pathname === '/api/cf/content' &&
+    request.method === 'GET' &&
+    url.searchParams.get('entity') === 'donations_paid'
+  ) {
+    try {
+      return await handleCfContent(request, env, ctx, url, null, null, 'GET');
+    } catch (err) {
+      return jsonResponse({ error: err instanceof Error ? err.message : String(err) }, 500);
+    }
+  }
 
   // 3d. Authenticated User D1 API (/api/cf/*)
   if (url.pathname.startsWith('/api/cf/')) {

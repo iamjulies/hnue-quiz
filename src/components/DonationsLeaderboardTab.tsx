@@ -104,28 +104,47 @@ export const DonationsLeaderboardTab: React.FC<DonationsLeaderboardTabProps> = (
             .order('paid_at', { ascending: false })
             .limit(150);
 
-        const paidPromise = bypassCache
-          ? runPaidQuery(supabase)
-          : queryPublicWithFallback(runPaidQuery);
+        const paidPromise =
+          bypassCache && isCfPrimaryActive()
+            ? cfContent.listPaidDonationsFresh().then(
+                (data) => ({ data, error: null }),
+                (error) => ({ data: null, error }),
+              )
+            : bypassCache
+              ? runPaidQuery(supabase)
+              : queryPublicWithFallback(runPaidQuery);
 
-      const adminTxPromise = isAdmin
-        ? supabase
-            .from('donations')
-            .select(
-              'id, user_id, donor_name, is_anonymous, amount, package_code, transfer_code, sepay_tx_id, status, source, note, created_at, paid_at',
-            )
-            .order('created_at', { ascending: false })
-            .limit(60)
-        : Promise.resolve({ data: [], error: null });
+        const adminTxPromise = isAdmin
+          ? isCfPrimaryActive()
+            ? cfContent.listAdminDonations().then(
+                (data) => ({ data, error: null }),
+                (error) => ({ data: null, error }),
+              )
+            : supabase
+                .from('donations')
+                .select(
+                  'id, user_id, donor_name, is_anonymous, amount, package_code, transfer_code, sepay_tx_id, status, source, note, created_at, paid_at',
+                )
+                .order('created_at', { ascending: false })
+                .limit(60)
+          : Promise.resolve({ data: [], error: null });
 
-      const adminProfilesPromise =
-        isAdmin && adminProfiles.length === 0
-          ? supabase
-              .from('profiles')
-              .select('id, full_name, student_class, faculty, avatar_url')
-              .order('full_name', { ascending: true })
-              .limit(400)
-          : Promise.resolve({ data: null, error: null });
+        const adminProfilesPromise =
+          isAdmin && adminProfiles.length === 0
+            ? isCfPrimaryActive()
+              ? queryPublicWithFallback((client) =>
+                  client
+                    .from('profiles_public')
+                    .select('id, full_name, student_class, avatar_url')
+                    .order('full_name', { ascending: true })
+                    .limit(400),
+                )
+              : supabase
+                  .from('profiles')
+                  .select('id, full_name, student_class, faculty, avatar_url')
+                  .order('full_name', { ascending: true })
+                  .limit(400)
+            : Promise.resolve({ data: null, error: null });
 
       const r2ProfilesPromise = fetchFromR2Cdn<{ profiles?: Record<string, Profile> }>(
         'catalog/leaderboard-attempts.json',
@@ -178,7 +197,45 @@ export const DonationsLeaderboardTab: React.FC<DonationsLeaderboardTabProps> = (
         setAdminTxList(adminTxRes.data as unknown as Donation[]);
       }
       if (!profRes.error && Array.isArray(profRes.data)) {
-        setAdminProfiles(profRes.data as AdminMemberOption[]);
+        const mergedMap = new Map<string, AdminMemberOption>();
+        for (const r2Prof of Object.values(r2Lb?.profiles ?? {})) {
+          if (!r2Prof?.id) continue;
+          mergedMap.set(r2Prof.id, {
+            id: r2Prof.id,
+            full_name: r2Prof.full_name || '',
+            student_class: r2Prof.student_class || '',
+            faculty: r2Prof.faculty || '',
+            avatar_url: r2Prof.avatar_url || '',
+          });
+        }
+        for (const row of profRes.data as AdminMemberOption[]) {
+          if (!row?.id) continue;
+          const prev = mergedMap.get(row.id);
+          mergedMap.set(row.id, {
+            id: row.id,
+            full_name: row.full_name || prev?.full_name || '',
+            student_class: row.student_class || prev?.student_class || '',
+            faculty: row.faculty || prev?.faculty || '',
+            avatar_url: row.avatar_url || prev?.avatar_url || '',
+          });
+        }
+        setAdminProfiles(
+          Array.from(mergedMap.values()).sort((a, b) =>
+            (a.full_name || '').localeCompare(b.full_name || '', 'vi'),
+          ),
+        );
+      } else if (isAdmin && adminProfiles.length === 0 && r2Lb?.profiles) {
+        const fromR2 = Object.values(r2Lb.profiles)
+          .filter((p) => Boolean(p?.id))
+          .map((p) => ({
+            id: p.id,
+            full_name: p.full_name || '',
+            student_class: p.student_class || '',
+            faculty: p.faculty || '',
+            avatar_url: p.avatar_url || '',
+          }))
+          .sort((a, b) => (a.full_name || '').localeCompare(b.full_name || '', 'vi'));
+        if (fromR2.length > 0) setAdminProfiles(fromR2);
       }
       } finally {
         setLoading(false);
@@ -446,6 +503,7 @@ export const DonationsLeaderboardTab: React.FC<DonationsLeaderboardTabProps> = (
     setAdminActionId(item.id);
     setAdminMsg(null);
     try {
+      const approvedAt = new Date().toISOString();
       if (isCfPrimaryActive()) {
         await cfContent.approveDonation(item.id);
       } else {
@@ -454,13 +512,20 @@ export const DonationsLeaderboardTab: React.FC<DonationsLeaderboardTabProps> = (
           .update({
             status: 'paid',
             source: 'manual',
-            paid_at: new Date().toISOString(),
+            paid_at: approvedAt,
           })
           .eq('id', item.id);
 
         if (error) throw error;
         syncRecordToD1('donations', item.id);
       }
+      setAdminTxList((prev) =>
+        prev.map((tx) =>
+          tx.id === item.id
+            ? { ...tx, status: 'paid', source: 'manual', paid_at: tx.paid_at || approvedAt }
+            : tx,
+        ),
+      );
       setAdminMsg({
         type: 'ok',
         text: `Đã duyệt đơn ${item.transfer_code} (${formatVnd(item.amount)}) vào Bảng Vàng!`,

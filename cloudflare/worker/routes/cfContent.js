@@ -844,6 +844,88 @@ export async function handleCfContent(request, env, ctx, url, userId, authUser, 
   }
 
   // --- DONATIONS ---
+  if (entity === 'donations_admin' && method === 'GET') {
+    if (!isAdm) return jsonResponse({ error: 'Forbidden' }, 403);
+    if (!env.DB) return jsonResponse({ error: 'D1 database binding missing' }, 500);
+    const limit = Math.min(200, Math.max(1, Number(url.searchParams.get('limit') || 60) || 60));
+    const { results } = await env.DB.prepare(
+      `SELECT id, user_id, donor_name, is_anonymous, amount, package_code, transfer_code, sepay_tx_id, status, source, note, created_at, paid_at
+       FROM donations
+       ORDER BY created_at DESC
+       LIMIT ?`,
+    )
+      .bind(limit)
+      .all();
+    const donations = (results ?? []).map((raw) => ({
+      ...raw,
+      is_anonymous: Boolean(raw.is_anonymous),
+      amount: Number(raw.amount ?? 0),
+    }));
+    return jsonResponse({ donations }, 200, { 'Cache-Control': 'no-store' });
+  }
+
+  if (entity === 'donations_paid' && method === 'GET') {
+    if (!env.DB) return jsonResponse({ error: 'D1 database binding missing' }, 500);
+    const limit = Math.min(300, Math.max(1, Number(url.searchParams.get('limit') || 150) || 150));
+    const { results } = await env.DB.prepare(
+      `SELECT d.id, d.user_id, d.donor_name, d.is_anonymous, d.amount, d.package_code,
+              d.transfer_code, d.sepay_tx_id, d.status, d.source, d.note, d.created_at, d.paid_at,
+              COALESCE(p.id, pp.id) AS p_id,
+              COALESCE(NULLIF(p.full_name, ''), pp.full_name, '') AS p_full_name,
+              COALESCE(NULLIF(p.student_class, ''), pp.student_class, '') AS p_student_class,
+              COALESCE(p.faculty, '') AS p_faculty,
+              COALESCE(NULLIF(p.school, ''), pp.school, '') AS p_school,
+              COALESCE(NULLIF(p.avatar_url, ''), pp.avatar_url, '') AS p_avatar_url,
+              p.equipped_badge_id AS p_equipped_badge_id,
+              p.last_seen_at AS p_last_seen_at,
+              p.show_active_status AS p_show_active_status
+       FROM donations d
+       LEFT JOIN profiles p ON p.id = d.user_id
+       LEFT JOIN profiles_public pp ON pp.id = d.user_id
+       WHERE d.status = 'paid'
+       ORDER BY COALESCE(d.paid_at, d.created_at) DESC, d.created_at DESC
+       LIMIT ?`,
+    )
+      .bind(limit)
+      .all();
+    const donations = (results ?? []).map((raw) => {
+      const isAnon = Boolean(raw.is_anonymous);
+      return {
+        id: raw.id,
+        user_id: raw.user_id ?? null,
+        donor_name: raw.donor_name || '',
+        is_anonymous: isAnon,
+        amount: Number(raw.amount ?? 0),
+        package_code: raw.package_code || 'mi_tre_em',
+        transfer_code: raw.transfer_code || '',
+        sepay_tx_id: raw.sepay_tx_id ?? null,
+        status: raw.status || 'paid',
+        source: raw.source || 'sepay',
+        note: raw.note || '',
+        created_at: raw.created_at,
+        paid_at: raw.paid_at ?? null,
+        profile:
+          !isAnon && raw.user_id && raw.p_id
+            ? {
+                id: raw.p_id,
+                full_name: raw.p_full_name || '',
+                student_class: raw.p_student_class || '',
+                faculty: raw.p_faculty || '',
+                school: raw.p_school || '',
+                avatar_url: raw.p_avatar_url || '',
+                equipped_badge_id: raw.p_equipped_badge_id ?? null,
+                last_seen_at: raw.p_last_seen_at ?? null,
+                show_active_status:
+                  raw.p_show_active_status === undefined || raw.p_show_active_status === null
+                    ? true
+                    : Boolean(raw.p_show_active_status),
+              }
+            : null,
+      };
+    });
+    return jsonResponse({ donations }, 200, { 'Cache-Control': 'no-store' });
+  }
+
   if (entity === 'donation') {
     if (method === 'POST') {
       const isManualAdmin = action === 'manual_create' && isAdm;
@@ -909,11 +991,14 @@ export async function handleCfContent(request, env, ctx, url, userId, authUser, 
       if (!isAdm) return jsonResponse({ error: 'Forbidden' }, 403);
       const id = typeof body?.id === 'string' ? body.id.trim() : '';
       if (!id) return jsonResponse({ error: 'Missing donation id' }, 400);
-      await env.DB.prepare(
+      const updateRes = await env.DB.prepare(
         "UPDATE donations SET status = 'paid', source = 'manual', paid_at = ? WHERE id = ?",
       )
         .bind(new Date().toISOString(), id)
         .run();
+      if (Number(updateRes?.meta?.changes ?? 0) === 0) {
+        return jsonResponse({ error: 'Không tìm thấy giao dịch trong D1 để duyệt.' }, 404);
+      }
       ctx.waitUntil(purgeEdgeCacheForTable('donations').catch(() => {}));
       const updated = await env.DB.prepare(
         'SELECT id, user_id, donor_name, is_anonymous, amount, package_code, transfer_code, status, source, created_at, paid_at FROM donations WHERE id = ?',
@@ -942,7 +1027,10 @@ export async function handleCfContent(request, env, ctx, url, userId, authUser, 
       if (!isAdm) return jsonResponse({ error: 'Forbidden' }, 403);
       const id = (url.searchParams.get('id') || body?.id || '').trim();
       if (!id) return jsonResponse({ error: 'Missing donation id' }, 400);
-      await env.DB.prepare('DELETE FROM donations WHERE id = ?').bind(id).run();
+      const delRes = await env.DB.prepare('DELETE FROM donations WHERE id = ?').bind(id).run();
+      if (Number(delRes?.meta?.changes ?? 0) === 0) {
+        return jsonResponse({ error: 'Không tìm thấy giao dịch trong D1 để xóa.' }, 404);
+      }
       ctx.waitUntil(purgeEdgeCacheForTable('donations').catch(() => {}));
       pushRealtimeEvent(
         env,

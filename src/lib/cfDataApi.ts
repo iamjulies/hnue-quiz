@@ -5,6 +5,7 @@ import type {
   AttemptAnswer,
   CollectionOrder,
   Course,
+  Donation,
   FriendMessage,
   NotificationItem,
   Profile,
@@ -1055,6 +1056,37 @@ export const cfContent = {
       method: 'POST',
       body: JSON.stringify({ entity: 'app_review', ...payload }),
     });
+  },
+
+  async listAdminDonations(): Promise<Donation[]> {
+    const data = await cfRequest<{ donations: Donation[] }>(
+      '/api/cf/content?entity=donations_admin',
+      { method: 'GET', cache: 'no-store' },
+    );
+    return Array.isArray(data.donations) ? data.donations : [];
+  },
+
+  async listPaidDonationsFresh(): Promise<Donation[]> {
+    if (!isCfUserApiConfigured()) {
+      throw new Error('Cloudflare Worker URL (VITE_SUPABASE_PUBLIC_CACHE_URL) is not configured.');
+    }
+    const res = await fetch(
+      `${PUBLIC_CACHE_URL}/api/cf/content?entity=donations_paid&_t=${Date.now()}`,
+      {
+        method: 'GET',
+        cache: 'no-store',
+      },
+    );
+    const payload = await res.json().catch(() => null);
+    if (!res.ok) {
+      const msg =
+        payload && typeof payload === 'object' && 'error' in payload
+          ? String((payload as { error: unknown }).error)
+          : `CF Worker HTTP ${res.status}`;
+      throw new Error(msg);
+    }
+    const list = (payload as { donations?: Donation[] } | null)?.donations;
+    return Array.isArray(list) ? list : [];
   },
 
   async createDonation(payload: Record<string, unknown>): Promise<void> {
