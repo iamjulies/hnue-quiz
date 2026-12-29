@@ -363,8 +363,8 @@ export async function rewriteHtmlMeta(context, meta) {
   const isThptMeta = resolvedMetaBrand === 'thpt';
   const isEnglishMeta = resolvedMetaBrand === 'english';
   const siteName = isThptMeta ? 'THPT Quiz' : isEnglishMeta ? 'Eng Quiz' : 'HNUE Quiz';
-  const faviconHref = isThptMeta ? '/favicon-thpt.png' : null;
-  const themeColorOverride = isThptMeta ? '#1b0b4f' : isEnglishMeta ? '#0d9488' : null;
+  const faviconHref = isThptMeta ? '/favicon-thpt.png' : isEnglishMeta ? '/favicon-eng.png' : null;
+  const themeColorOverride = isThptMeta ? '#1b0b4f' : isEnglishMeta ? '#043D2D' : null;
 
   let rewriter = new HTMLRewriter()
     .on('title', {

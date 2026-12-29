@@ -69,10 +69,24 @@ export function syncBrandDocumentAssets(
     }
     if (track === 'thpt') {
       link.setAttribute('href', brand.faviconPath);
+    } else if (track === 'english') {
+      const isAppleTouch = link.getAttribute('rel') === 'apple-touch-icon';
+      link.setAttribute('href', isAppleTouch ? '/apple-touch-icon-eng.png' : brand.faviconPath);
     } else if (link.dataset.hnueHref) {
       link.setAttribute('href', link.dataset.hnueHref);
     }
   });
+
+  const manifestLink = document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
+  if (manifestLink) {
+    if (!manifestLink.dataset.hnueHref) {
+      manifestLink.dataset.hnueHref = manifestLink.getAttribute('href') || '/manifest.webmanifest';
+    }
+    manifestLink.setAttribute(
+      'href',
+      track === 'english' ? '/manifest-eng.webmanifest' : manifestLink.dataset.hnueHref,
+    );
+  }
 
   upsertMeta('name', 'apple-mobile-web-app-title', brand.name);
   upsertMeta('property', 'og:site_name', brand.name);
@@ -88,8 +102,8 @@ export function syncBrandDocumentAssets(
         : '#5b21b6'
       : track === 'english'
         ? darkActive
-          ? '#042f2e'
-          : '#0d9488'
+          ? '#04281E'
+          : '#065F46'
         : darkActive
           ? '#0f172a'
           : '#4f46e5';

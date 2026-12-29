@@ -698,7 +698,7 @@ export const HomePage: React.FC = () => {
                           : isThptStandardHero
                             ? 'border-violet-300/30 bg-gradient-to-br from-[#1b0b4f] via-[#3b1785] to-[#5e28b8] text-white shadow-[0_20px_50px_-14px_rgba(59,23,133,0.55)] dark:border-violet-300/25'
                             : isEnglishStandardHero
-                              ? 'border-teal-300/30 bg-gradient-to-br from-[#06282a] via-[#0f766e] to-[#0284c7] text-white shadow-[0_20px_50px_-14px_rgba(13,148,136,0.48)] dark:border-teal-300/25'
+                              ? 'border-emerald-300/30 bg-gradient-to-br from-[#04281E] via-[#043D2D] to-[#0F766E] text-white shadow-[0_20px_50px_-14px_rgba(4,61,45,0.58)] dark:border-emerald-300/25'
                               : 'border-slate-200/80 bg-gradient-to-br from-indigo-600 via-blue-700 to-emerald-600 text-white dark:border-slate-800'
         }`}
       >
@@ -893,8 +893,32 @@ export const HomePage: React.FC = () => {
           </>
         ) : isEnglishStandardHero ? (
           <>
-            <div className="pointer-events-none absolute -top-20 -left-10 h-64 w-64 rounded-full bg-teal-300/20 blur-3xl" />
-            <div className="pointer-events-none absolute -right-16 -bottom-24 h-72 w-72 rounded-full bg-sky-300/20 blur-3xl" />
+            <div className="pointer-events-none absolute -top-20 -left-10 h-64 w-64 rounded-full bg-[#6ee7b7]/18 blur-3xl" />
+            <div className="pointer-events-none absolute -right-16 -bottom-24 h-72 w-72 rounded-full bg-[#fcd38d]/16 blur-3xl" />
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 600 260"
+              className="pointer-events-none absolute inset-0 h-full w-full select-none opacity-65"
+              fill="none"
+            >
+              <path
+                d="M-30,220 C120,250 470,185 570,55"
+                stroke="#fcd38d"
+                strokeOpacity="0.22"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+              />
+              <path
+                d="M320,16 L325,30 L339,35 L325,40 L320,54 L315,40 L301,35 L315,30 Z"
+                fill="#fcd38d"
+                fillOpacity="0.45"
+              />
+              <path
+                d="M92,46 L94,52 L100,54 L94,56 L92,62 L90,56 L84,54 L90,52 Z"
+                fill="#6ee7b7"
+                fillOpacity="0.45"
+              />
+            </svg>
           </>
         ) : (
           <>
@@ -941,7 +965,7 @@ export const HomePage: React.FC = () => {
                                       : isThptStandardHero
                                         ? 'text-[#fcd38d]'
                                         : isEnglishStandardHero
-                                          ? 'text-sky-200'
+                                          ? 'text-[#fcd38d]'
                                           : 'text-amber-200'
                     }`}
                   />
@@ -1108,7 +1132,7 @@ export const HomePage: React.FC = () => {
                       isThptStandardHero
                         ? 'text-violet-100/95'
                         : isEnglishStandardHero
-                          ? 'text-teal-100/95'
+                          ? 'text-emerald-100/95'
                           : 'text-emerald-100/95'
                     }`}
                   >
@@ -1122,7 +1146,7 @@ export const HomePage: React.FC = () => {
                       isThptStandardHero
                         ? 'text-[#fcd38d]'
                         : isEnglishStandardHero
-                          ? 'text-sky-200'
+                          ? 'text-[#fcd38d]'
                           : 'text-emerald-200'
                     }
                   >
@@ -1135,7 +1159,7 @@ export const HomePage: React.FC = () => {
                 {dailyQuote && (
                   <p
                     className={`text-xs font-medium sm:text-[13px] ${
-                      isEnglishStandardHero ? 'text-teal-100/95' : 'text-emerald-100/95'
+                      isEnglishStandardHero ? 'text-emerald-100/95' : 'text-emerald-100/95'
                     }`}
                   >
                     {dailyQuote}
@@ -1143,7 +1167,7 @@ export const HomePage: React.FC = () => {
                 )}
                 <h1 className="font-editorial text-2xl leading-tight font-bold tracking-tight sm:text-4xl lg:text-5xl">
                   Luyện Thi Tiếng Anh Quốc Tế{' '}
-                  <span className={isEnglishStandardHero ? 'text-sky-200' : 'text-emerald-200'}>
+                  <span className={isEnglishStandardHero ? 'text-[#fcd38d]' : 'text-emerald-200'}>
                     PET • TOEIC • VSTEP • IELTS
                   </span>
                 </h1>
@@ -1201,7 +1225,7 @@ export const HomePage: React.FC = () => {
                                 : isThptStandardHero
                                   ? 'text-violet-100/90'
                                   : isEnglishStandardHero
-                                    ? 'text-teal-50/95'
+                                    ? 'text-emerald-50/95'
                                     : 'text-blue-100'
               }`}
             >
@@ -1242,7 +1266,7 @@ export const HomePage: React.FC = () => {
                             : isThptStandardHero
                               ? 'shadow-lg focus:ring-2 focus:ring-[#fcd38d]'
                               : isEnglishStandardHero
-                                ? 'shadow-lg focus:ring-2 focus:ring-sky-300'
+                                ? 'shadow-lg focus:ring-2 focus:ring-[#fcd38d]'
                                 : 'shadow-lg focus:ring-2 focus:ring-emerald-300'
                   }`}
                 />
@@ -1269,7 +1293,7 @@ export const HomePage: React.FC = () => {
                                   : isThptStandardHero
                                     ? 'bg-[#fcd38d] text-[#1b0b4f] hover:bg-[#fde68a]'
                                     : isEnglishStandardHero
-                                      ? 'bg-sky-300 text-slate-950 hover:bg-sky-200'
+                                      ? 'bg-[#fcd38d] text-[#04281E] hover:bg-[#fde68a]'
                                       : 'bg-emerald-400 text-slate-950 hover:bg-emerald-300'
                 }`}
               >
@@ -1310,7 +1334,7 @@ export const HomePage: React.FC = () => {
                         : isThptStandardHero
                           ? 'bg-white text-[#4c1d95] hover:bg-violet-50'
                           : isEnglishStandardHero
-                            ? 'bg-white text-teal-800 hover:bg-teal-50'
+                            ? 'bg-white text-[#065F46] hover:bg-emerald-50'
                             : 'bg-white text-indigo-700 hover:bg-blue-50'
                 }`}
               >
@@ -1341,7 +1365,7 @@ export const HomePage: React.FC = () => {
                             : isThptStandardHero
                               ? 'text-[#fcd38d]'
                               : isEnglishStandardHero
-                                ? 'text-sky-200'
+                                ? 'text-[#fcd38d]'
                                 : 'text-emerald-200'
                     }`}
                   />

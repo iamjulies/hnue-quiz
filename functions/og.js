@@ -17,6 +17,7 @@ import {
 let cachedFontsPromise = null;
 let cachedLogoPromiseUni = null;
 let cachedLogoPromiseThpt = null;
+let cachedLogoPromiseEng = null;
 
 function escapeHtml(str) {
   return String(str || '')
@@ -27,8 +28,8 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
-async function loadLogoDataUrl(isThpt, requestOrigin) {
-  if (isThpt) {
+async function loadLogoDataUrl(brand, requestOrigin) {
+  if (brand === 'thpt') {
     if (!cachedLogoPromiseThpt) {
       const origin = requestOrigin || THPT_ORIGIN;
       cachedLogoPromiseThpt = fetchSafeImageDataUrl(`${origin}/favicon-thpt.png`, {
@@ -40,6 +41,19 @@ async function loadLogoDataUrl(isThpt, requestOrigin) {
       });
     }
     return await cachedLogoPromiseThpt;
+  }
+  if (brand === 'english') {
+    if (!cachedLogoPromiseEng) {
+      const origin = requestOrigin || ENGLISH_ORIGIN;
+      cachedLogoPromiseEng = fetchSafeImageDataUrl(`${origin}/favicon-eng.png`, {
+        maxBytes: 400 * 1024,
+        timeoutMs: 1200,
+      }).then((val) => {
+        if (!val) cachedLogoPromiseEng = null;
+        return val;
+      });
+    }
+    return await cachedLogoPromiseEng;
   }
   if (!cachedLogoPromiseUni) {
     cachedLogoPromiseUni = fetchSafeImageDataUrl(`${SITE_ORIGIN}/apple-touch-icon-v2.png`, {
@@ -53,11 +67,14 @@ async function loadLogoDataUrl(isThpt, requestOrigin) {
   return await cachedLogoPromiseUni;
 }
 
-function renderBrandLogoHtml(logoDataUrl, isThpt) {
+function renderBrandLogoHtml(logoDataUrl, brandOrIsThpt) {
+  const isThpt = brandOrIsThpt === true || brandOrIsThpt === 'thpt';
+  const isEnglish = brandOrIsThpt === 'english';
+  const hasGoldBorder = isThpt || isEnglish;
   if (logoDataUrl) {
-    return `<img src="${logoDataUrl}" width="42" height="42" style="width:42px;height:42px;border-radius:11px;object-fit:cover;border:${isThpt ? '1.5px solid rgba(252,211,141,0.55)' : '1px solid rgba(255,255,255,0.2)'};" />`;
+    return `<img src="${logoDataUrl}" width="42" height="42" style="width:42px;height:42px;border-radius:11px;object-fit:cover;border:${hasGoldBorder ? '1.5px solid rgba(252,211,141,0.58)' : '1px solid rgba(255,255,255,0.2)'};" />`;
   }
-  return `<div style="display:flex;align-items:center;justify-content:center;width:42px;height:42px;border-radius:11px;background-color:${isThpt ? '#4c1d95' : '#4f46e5'};border:${isThpt ? '1.5px solid rgba(252,211,141,0.55)' : 'none'};color:${isThpt ? '#fcd38d' : '#ffffff'};font-size:21px;font-weight:700;">${isThpt ? 'T' : 'H'}</div>`;
+  return `<div style="display:flex;align-items:center;justify-content:center;width:42px;height:42px;border-radius:11px;background-color:${isThpt ? '#4c1d95' : isEnglish ? '#043D2D' : '#4f46e5'};border:${hasGoldBorder ? '1.5px solid rgba(252,211,141,0.58)' : 'none'};color:${hasGoldBorder ? '#fcd38d' : '#ffffff'};font-size:21px;font-weight:700;">${isThpt ? 'T' : isEnglish ? 'E' : 'H'}</div>`;
 }
 
 function renderChampagneStarSvg(size = 18) {
@@ -146,13 +163,13 @@ function getBrandTheme(brand) {
       isEnglish: true,
       name: 'Eng Quiz',
       hostLabel: 'eng-quiz.iamjulies.id.vn',
-      baseBg: '#042f2e',
-      gradient: 'linear-gradient(135deg,#042f2e 0%,#0f766e 52%,#0284c7 100%)',
-      accentSolid: '#38bdf8',
-      accentSolidText: '#082f49',
-      subText: '#99f6e4',
-      mutedText: '#ccfbf1',
-      borderLine: 'rgba(94,234,212,0.28)',
+      baseBg: '#043D2D',
+      gradient: 'linear-gradient(135deg,#032b20 0%,#043D2D 45%,#065F46 80%,#0F766E 100%)',
+      accentSolid: '#FCD38D',
+      accentSolidText: '#043D2D',
+      subText: '#6EE7B7',
+      mutedText: '#D1FAE5',
+      borderLine: 'rgba(110,231,183,0.28)',
     };
   }
   return {
@@ -201,13 +218,13 @@ function buildHomeHtml(params, logoDataUrl, brand) {
     <div style="display:flex;flex-direction:column;justify-content:space-between;width:1200px;height:630px;padding:56px 64px;background-color:${bt.baseBg};background-image:${bg};color:#ffffff;font-family:'Be Vietnam Pro',sans-serif;">
       <div style="display:flex;align-items:center;justify-content:space-between;width:100%;">
         <div style="display:flex;align-items:center;gap:14px;">
-          ${renderBrandLogoHtml(logoDataUrl, isThpt)}
+          ${renderBrandLogoHtml(logoDataUrl, brand)}
           <div style="display:flex;flex-direction:column;">
             <span style="font-size:26px;font-weight:700;letter-spacing:-0.02em;color:#ffffff;">${bt.name}</span>
             <span style="font-size:15px;font-weight:500;color:${bt.subText};">${isThpt ? 'Ôn thi Tốt nghiệp THPT • GDPT 2018' : isEnglish ? 'Chứng chỉ Tiếng Anh • B1–C1' : 'Ôn thi trắc nghiệm ĐHSP Hà Nội'}</span>
           </div>
         </div>
-        <span style="display:flex;align-items:center;gap:8px;padding:9px 20px;border-radius:999px;background-color:${isThpt ? 'rgba(196,181,253,0.16)' : isEnglish ? 'rgba(56,189,248,0.2)' : 'rgba(16,185,129,0.22)'};border:1px solid ${isThpt ? 'rgba(252,211,141,0.52)' : isEnglish ? 'rgba(125,211,252,0.52)' : 'rgba(110,231,183,0.45)'};color:${isThpt ? '#fcd38d' : isEnglish ? '#e0f2fe' : '#a7f3d0'};font-size:18px;font-weight:700;">${isThpt ? `${renderChampagneStarSvg(16)} Form 2025–2026 • Miễn phí` : isEnglish ? 'PET • TOEIC • VSTEP • IELTS' : 'Miễn phí 100%'}</span>
+        <span style="display:flex;align-items:center;gap:8px;padding:9px 20px;border-radius:999px;background-color:${isThpt ? 'rgba(196,181,253,0.16)' : isEnglish ? 'rgba(110,231,183,0.16)' : 'rgba(16,185,129,0.22)'};border:1px solid ${isThpt ? 'rgba(252,211,141,0.52)' : isEnglish ? 'rgba(252,211,141,0.55)' : 'rgba(110,231,183,0.45)'};color:${isThpt || isEnglish ? '#fcd38d' : '#a7f3d0'};font-size:18px;font-weight:700;">${isThpt ? `${renderChampagneStarSvg(16)} Form 2025–2026 • Miễn phí` : isEnglish ? `${renderChampagneStarSvg(16)} PET • TOEIC • VSTEP • IELTS` : 'Miễn phí 100%'}</span>
       </div>
 
       <div style="display:flex;flex-direction:column;gap:20px;">
@@ -262,15 +279,15 @@ function buildQuizHtml(params, logoDataUrl, brand) {
     <div style="display:flex;flex-direction:column;justify-content:space-between;width:1200px;height:630px;padding:56px 64px;background-color:${bt.baseBg};background-image:${bg};color:#ffffff;font-family:'Be Vietnam Pro',sans-serif;">
       <div style="display:flex;align-items:center;justify-content:space-between;width:100%;">
         <div style="display:flex;align-items:center;gap:14px;">
-          ${renderBrandLogoHtml(logoDataUrl, isThpt)}
+          ${renderBrandLogoHtml(logoDataUrl, brand)}
           <div style="display:flex;flex-direction:column;">
             <span style="font-size:24px;font-weight:700;letter-spacing:-0.02em;color:#ffffff;">${brandName}</span>
             <span style="font-size:14px;font-weight:500;color:${bt.subText};">${brandSub}</span>
           </div>
         </div>
         <div style="display:flex;align-items:center;gap:10px;">
-          <span style="display:flex;align-items:center;padding:8px 18px;border-radius:999px;background-color:${isThpt ? 'rgba(196,181,253,0.18)' : isEnglish ? 'rgba(20,184,166,0.24)' : 'rgba(99,102,241,0.22)'};border:1px solid ${isThpt ? 'rgba(221,214,254,0.42)' : isEnglish ? 'rgba(94,234,212,0.45)' : 'rgba(165,180,252,0.4)'};color:${isThpt ? '#f3e8ff' : isEnglish ? '#ccfbf1' : '#c7d2fe'};font-size:18px;font-weight:700;">${course}</span>
-          ${code ? `<span style="display:flex;align-items:center;gap:6px;padding:8px 16px;border-radius:999px;background-color:${isThpt ? 'rgba(252,211,141,0.16)' : isEnglish ? 'rgba(56,189,248,0.2)' : 'rgba(16,185,129,0.2)'};border:1px solid ${isThpt ? 'rgba(252,211,141,0.52)' : isEnglish ? 'rgba(125,211,252,0.5)' : 'rgba(52,211,153,0.45)'};color:${isThpt ? '#fcd38d' : isEnglish ? '#e0f2fe' : '#6ee7b7'};font-size:18px;font-weight:700;">${isThpt ? renderChampagneStarSvg(14) : ''}#${code}</span>` : ''}
+          <span style="display:flex;align-items:center;padding:8px 18px;border-radius:999px;background-color:${isThpt ? 'rgba(196,181,253,0.18)' : isEnglish ? 'rgba(110,231,183,0.18)' : 'rgba(99,102,241,0.22)'};border:1px solid ${isThpt ? 'rgba(221,214,254,0.42)' : isEnglish ? 'rgba(110,231,183,0.46)' : 'rgba(165,180,252,0.4)'};color:${isThpt ? '#f3e8ff' : isEnglish ? '#d1fae5' : '#c7d2fe'};font-size:18px;font-weight:700;">${course}</span>
+          ${code ? `<span style="display:flex;align-items:center;gap:6px;padding:8px 16px;border-radius:999px;background-color:${isThpt || isEnglish ? 'rgba(252,211,141,0.16)' : 'rgba(16,185,129,0.2)'};border:1px solid ${isThpt || isEnglish ? 'rgba(252,211,141,0.52)' : 'rgba(52,211,153,0.45)'};color:${isThpt || isEnglish ? '#fcd38d' : '#6ee7b7'};font-size:18px;font-weight:700;">${isThpt || isEnglish ? renderChampagneStarSvg(14) : ''}#${code}</span>` : ''}
         </div>
       </div>
 
@@ -354,7 +371,7 @@ function buildNoteHtml(params, logoDataUrl, brand) {
     <div style="display:flex;flex-direction:column;justify-content:space-between;width:1200px;height:630px;padding:56px 64px;background-color:${bt.baseBg};background-image:${bg};color:#ffffff;font-family:'Be Vietnam Pro',sans-serif;">
       <div style="display:flex;align-items:center;justify-content:space-between;width:100%;">
         <div style="display:flex;align-items:center;gap:14px;">
-          ${renderBrandLogoHtml(logoDataUrl, isThpt)}
+          ${renderBrandLogoHtml(logoDataUrl, brand)}
           <div style="display:flex;flex-direction:column;">
             <span style="font-size:24px;font-weight:700;color:#ffffff;">${brandName}</span>
             <span style="font-size:14px;font-weight:500;color:${isThpt ? '#ddd6fe' : isVideo ? '#fecdd3' : bt.subText};">${subLabel}</span>
@@ -418,14 +435,14 @@ function buildCollectionHtml(params, logoDataUrl, brand) {
     <div style="display:flex;flex-direction:column;justify-content:space-between;width:1200px;height:630px;padding:56px 64px;background-color:${bt.baseBg};background-image:${bg};color:#ffffff;font-family:'Be Vietnam Pro',sans-serif;">
       <div style="display:flex;align-items:center;justify-content:space-between;width:100%;">
         <div style="display:flex;align-items:center;gap:14px;">
-          ${renderBrandLogoHtml(logoDataUrl, isThpt)}
+          ${renderBrandLogoHtml(logoDataUrl, brand)}
           <div style="display:flex;flex-direction:column;">
             <span style="font-size:24px;font-weight:700;color:#ffffff;">${brandName}</span>
             <span style="font-size:14px;font-weight:500;color:${bt.subText};">${badgeLabel}</span>
           </div>
         </div>
         <div style="display:flex;align-items:center;gap:10px;">
-          <span style="display:flex;align-items:center;padding:8px 20px;border-radius:999px;background-color:${isThpt ? 'rgba(196,181,253,0.18)' : isEnglish ? 'rgba(56,189,248,0.2)' : 'rgba(99,102,241,0.22)'};border:1px solid ${isThpt ? 'rgba(221,214,254,0.42)' : isEnglish ? 'rgba(125,211,252,0.45)' : 'rgba(165,180,252,0.45)'};color:${isThpt ? '#f3e8ff' : isEnglish ? '#e0f2fe' : '#e0e7ff'};font-size:18px;font-weight:700;">${course}</span>
+          <span style="display:flex;align-items:center;padding:8px 20px;border-radius:999px;background-color:${isThpt ? 'rgba(196,181,253,0.18)' : isEnglish ? 'rgba(110,231,183,0.18)' : 'rgba(99,102,241,0.22)'};border:1px solid ${isThpt ? 'rgba(221,214,254,0.42)' : isEnglish ? 'rgba(110,231,183,0.45)' : 'rgba(165,180,252,0.45)'};color:${isThpt ? '#f3e8ff' : isEnglish ? '#d1fae5' : '#e0e7ff'};font-size:18px;font-weight:700;">${course}</span>
         </div>
       </div>
 
@@ -472,17 +489,17 @@ function buildProfileHtml(params, avatarDataUrl, logoDataUrl, brand) {
     <div style="display:flex;flex-direction:column;justify-content:space-between;width:1200px;height:630px;padding:56px 64px;background-color:${bt.baseBg};background-image:${bg};color:#ffffff;font-family:'Be Vietnam Pro',sans-serif;">
       <div style="display:flex;align-items:center;justify-content:space-between;width:100%;">
         <div style="display:flex;align-items:center;gap:14px;">
-          ${renderBrandLogoHtml(logoDataUrl, isThpt)}
+          ${renderBrandLogoHtml(logoDataUrl, brand)}
           <span style="font-size:24px;font-weight:700;color:#ffffff;">${brandName} • Hồ sơ thành viên</span>
         </div>
-        <span style="display:flex;align-items:center;gap:6px;padding:8px 18px;border-radius:999px;background-color:${isThpt ? 'rgba(252,211,141,0.16)' : 'rgba(245,158,11,0.2)'};border:1px solid ${isThpt ? 'rgba(252,211,141,0.5)' : 'rgba(251,191,36,0.45)'};color:${isThpt ? '#fcd38d' : '#fde68a'};font-size:18px;font-weight:700;">${isThpt ? renderChampagneStarSvg(14) : ''}Thành viên cộng đồng</span>
+        <span style="display:flex;align-items:center;gap:6px;padding:8px 18px;border-radius:999px;background-color:${isThpt || isEnglish ? 'rgba(252,211,141,0.16)' : 'rgba(245,158,11,0.2)'};border:1px solid ${isThpt || isEnglish ? 'rgba(252,211,141,0.5)' : 'rgba(251,191,36,0.45)'};color:${isThpt || isEnglish ? '#fcd38d' : '#fde68a'};font-size:18px;font-weight:700;">${isThpt || isEnglish ? renderChampagneStarSvg(14) : ''}Thành viên cộng đồng</span>
       </div>
 
       <div style="display:flex;align-items:center;gap:36px;">
         ${
           avatarDataUrl
-            ? `<img src="${avatarDataUrl}" width="150" height="150" style="width:150px;height:150px;border-radius:999px;object-fit:cover;border:4px solid ${isThpt ? 'rgba(252,211,141,0.65)' : isEnglish ? 'rgba(125,211,252,0.65)' : 'rgba(165,180,252,0.6)'};" />`
-            : `<div style="display:flex;align-items:center;justify-content:center;width:150px;height:150px;border-radius:999px;background-color:${isThpt ? '#4c1d95' : isEnglish ? '#0f766e' : '#4f46e5'};border:4px solid ${isThpt ? 'rgba(252,211,141,0.65)' : isEnglish ? 'rgba(125,211,252,0.65)' : 'rgba(165,180,252,0.6)'};color:${isThpt ? '#fcd38d' : '#ffffff'};font-size:64px;font-weight:700;">${initial}</div>`
+            ? `<img src="${avatarDataUrl}" width="150" height="150" style="width:150px;height:150px;border-radius:999px;object-fit:cover;border:4px solid ${isThpt || isEnglish ? 'rgba(252,211,141,0.65)' : 'rgba(165,180,252,0.6)'};" />`
+            : `<div style="display:flex;align-items:center;justify-content:center;width:150px;height:150px;border-radius:999px;background-color:${isThpt ? '#4c1d95' : isEnglish ? '#065F46' : '#4f46e5'};border:4px solid ${isThpt || isEnglish ? 'rgba(252,211,141,0.65)' : 'rgba(165,180,252,0.6)'};color:${isThpt || isEnglish ? '#fcd38d' : '#ffffff'};font-size:64px;font-weight:700;">${initial}</div>`
         }
         <div style="display:flex;flex-direction:column;gap:12px;flex:1;">
           <div style="display:flex;font-size:52px;font-weight:700;line-height:1.18;color:#ffffff;">
@@ -535,7 +552,7 @@ function buildArenaHtml(params, logoDataUrl, brand) {
     <div style="display:flex;flex-direction:column;justify-content:space-between;width:1200px;height:630px;padding:52px 64px;background-color:${bt.baseBg};background-image:${bg};color:#ffffff;font-family:'Be Vietnam Pro',sans-serif;">
       <div style="display:flex;align-items:center;justify-content:space-between;width:100%;">
         <div style="display:flex;align-items:center;gap:14px;">
-          ${renderBrandLogoHtml(logoDataUrl, isThpt)}
+          ${renderBrandLogoHtml(logoDataUrl, brand)}
           <div style="display:flex;flex-direction:column;">
             <span style="font-size:26px;font-weight:700;letter-spacing:-0.02em;color:#ffffff;">${brandName}</span>
             <span style="font-size:14px;font-weight:500;color:${bt.subText};">${isThpt ? 'Đấu Trường Live • THPT Quốc gia' : isEnglish ? 'Đấu Trường Live • Tiếng Anh Quốc tế' : 'Đấu Trường Live • Thi đấu thời gian thực'}</span>
@@ -546,7 +563,7 @@ function buildArenaHtml(params, logoDataUrl, brand) {
 
       <div style="display:flex;flex-direction:column;gap:18px;margin-top:16px;margin-bottom:16px;">
         <div style="display:flex;align-items:center;gap:14px;">
-          <span style="display:flex;align-items:center;gap:8px;padding:10px 24px;border-radius:16px;background-color:${isThpt ? 'rgba(252,211,141,0.22)' : isEnglish ? 'rgba(56,189,248,0.24)' : 'rgba(244,63,94,0.24)'};border:1.5px solid ${isThpt ? 'rgba(252,211,141,0.68)' : isEnglish ? 'rgba(125,211,252,0.65)' : 'rgba(251,113,133,0.62)'};color:${isThpt ? '#fcd38d' : isEnglish ? '#e0f2fe' : '#fecdd3'};font-size:32px;font-weight:700;letter-spacing:0.06em;">#${code}</span>
+          <span style="display:flex;align-items:center;gap:8px;padding:10px 24px;border-radius:16px;background-color:${isThpt || isEnglish ? 'rgba(252,211,141,0.22)' : 'rgba(244,63,94,0.24)'};border:1.5px solid ${isThpt || isEnglish ? 'rgba(252,211,141,0.68)' : 'rgba(251,113,133,0.62)'};color:${isThpt || isEnglish ? '#fcd38d' : '#fecdd3'};font-size:32px;font-weight:700;letter-spacing:0.06em;">#${code}</span>
         </div>
         <div style="display:flex;font-size:48px;font-weight:700;line-height:1.2;color:#ffffff;letter-spacing:-0.02em;">
           ${title}
@@ -612,7 +629,7 @@ export async function onRequest(context) {
     const avatarUrl = type === 'profile' ? params.get('avatar') || '' : '';
     const [fonts, logoDataUrl, avatarDataUrl] = await Promise.all([
       loadVietnameseFonts(),
-      loadLogoDataUrl(brand === 'thpt', url.origin),
+      loadLogoDataUrl(brand, url.origin),
       avatarUrl
         ? fetchSafeImageDataUrl(avatarUrl, { maxBytes: 400 * 1024, timeoutMs: 1200 })
         : Promise.resolve(null),

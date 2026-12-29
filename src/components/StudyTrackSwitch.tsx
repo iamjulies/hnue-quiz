@@ -86,7 +86,7 @@ export const StudyTrackSwitch: React.FC<StudyTrackSwitchProps> = ({
           aria-pressed={studyTrack === 'english'}
           className={`hnue-spring-btn inline-flex items-center gap-1 rounded-full whitespace-nowrap transition ${padCls} ${
             studyTrack === 'english'
-              ? 'bg-gradient-to-r from-teal-600 to-sky-500 text-white shadow-xs'
+              ? 'bg-gradient-to-r from-[#065F46] to-[#0F766E] text-[#FCD38D] shadow-xs'
               : 'opacity-80 hover:opacity-100'
           }`}
         >

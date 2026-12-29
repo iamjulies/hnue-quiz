@@ -463,7 +463,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ initialMode = 'login' }) => 
                       id: 'english',
                       label: '🌐 Tiếng Anh QT',
                       capsuleClassName:
-                        'bg-gradient-to-r from-teal-500 to-sky-500 shadow-teal-500/20',
+                        'bg-gradient-to-r from-[#065F46] to-[#0F766E] shadow-emerald-600/20',
                     },
                   ]}
                 />

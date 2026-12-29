@@ -88,8 +88,8 @@ export function getBrandConfig(track: StudyTrack): BrandConfig {
       subtitle: 'Ôn thi Tiếng Anh • PET • TOEIC • VSTEP • IELTS',
       domainHost: 'eng-quiz.iamjulies.id.vn',
       siteOrigin: ENGLISH_ORIGIN,
-      logoFile: 'logo.jpg',
-      faviconPath: '/favicon-32x32-v2.png',
+      logoFile: 'logo-eng.jpg',
+      faviconPath: '/favicon-eng.png',
       defaultTitle: 'Eng Quiz — Ôn Thi Tiếng Anh Quốc Tế (PET • TOEIC • VSTEP • IELTS)',
       defaultDescription:
         'Nền tảng ôn thi Tiếng Anh Quốc tế miễn phí: Cambridge B1 Preliminary (PET), TOEIC Reading Part 5–7, VSTEP B1–C1, IELTS Reading và Grammar & Vocabulary.',

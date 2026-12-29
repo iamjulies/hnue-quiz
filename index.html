@@ -110,9 +110,12 @@
           var host = (window.location.hostname || '').toLowerCase();
           var isThptHost =
             host === 'thpt-quiz.iamjulies.id.vn' || host === 'thpt.iamjulies.id.vn';
+          var isEngHost =
+            host === 'eng-quiz.iamjulies.id.vn' || host === 'eng.iamjulies.id.vn';
           var isUniHost = host === 'hnue-quiz.iamjulies.id.vn';
           var storedTrack = localStorage.getItem('hnue:study-track');
-          var isThpt = isThptHost || (!isUniHost && storedTrack === 'thpt');
+          var isThpt = isThptHost || (!isUniHost && !isEngHost && storedTrack === 'thpt');
+          var isEng = isEngHost || (!isUniHost && !isThpt && storedTrack === 'english');
           if (isThpt) {
             document.documentElement.classList.add('brand-thpt');
             if (effective === 'light' || effective === 'dark') {
@@ -131,6 +134,37 @@
             var themeColorMeta = document.querySelector('meta[name="theme-color"]');
             if (themeColorMeta) {
               themeColorMeta.setAttribute('content', effective === 'dark' ? '#110733' : '#5b21b6');
+            }
+          } else if (isEng) {
+            document.documentElement.classList.add('brand-english');
+            if (effective === 'light' || effective === 'dark') {
+              document.documentElement.classList.add('brand-english-standard');
+            }
+            var engIconLinks = document.querySelectorAll('link[rel="icon"], link[rel="apple-touch-icon"]');
+            for (var j = 0; j < engIconLinks.length; j++) {
+              var engEl = engIconLinks[j];
+              if (!engEl.getAttribute('data-hnue-href')) {
+                engEl.setAttribute('data-hnue-href', engEl.getAttribute('href') || '');
+              }
+              engEl.setAttribute(
+                'href',
+                engEl.getAttribute('rel') === 'apple-touch-icon'
+                  ? '/apple-touch-icon-eng.png'
+                  : '/favicon-eng.png',
+              );
+            }
+            var engManifest = document.querySelector('link[rel="manifest"]');
+            if (engManifest) {
+              if (!engManifest.getAttribute('data-hnue-href')) {
+                engManifest.setAttribute('data-hnue-href', engManifest.getAttribute('href') || '/manifest.webmanifest');
+              }
+              engManifest.setAttribute('href', '/manifest-eng.webmanifest');
+            }
+            var engAppTitle = document.querySelector('meta[name="apple-mobile-web-app-title"]');
+            if (engAppTitle) engAppTitle.setAttribute('content', 'Eng Quiz');
+            var engThemeColor = document.querySelector('meta[name="theme-color"]');
+            if (engThemeColor) {
+              engThemeColor.setAttribute('content', effective === 'dark' ? '#04281E' : '#065F46');
             }
           }
         } catch (e) {}

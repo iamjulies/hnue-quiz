@@ -1,0 +1,39 @@
+{
+  "id": "/",
+  "name": "Eng Quiz — Ôn Thi Tiếng Anh Quốc Tế",
+  "short_name": "Eng Quiz",
+  "description": "Nền tảng ôn thi Tiếng Anh Quốc tế miễn phí: Cambridge PET, TOEIC Reading, VSTEP B1–C1, IELTS Reading và Grammar.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "theme_color": "#043D2D",
+  "background_color": "#04281E",
+  "lang": "vi",
+  "icons": [
+    {
+      "src": "/pwa-eng-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-eng-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-eng-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/pwa-eng-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

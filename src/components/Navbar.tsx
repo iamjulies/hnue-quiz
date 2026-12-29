@@ -292,7 +292,7 @@ export const Navbar: React.FC = () => {
                 <span
                   className={`hidden rounded-md px-1.5 py-0.5 text-[10px] font-bold sm:inline-block ${
                     isEnglish
-                      ? 'border border-teal-400/40 bg-teal-100/80 text-teal-800 dark:border-teal-300/35 dark:bg-teal-400/15 dark:text-teal-200'
+                      ? 'border border-amber-400/45 bg-emerald-100/90 text-emerald-900 dark:border-amber-300/35 dark:bg-emerald-950/75 dark:text-amber-200'
                       : isThpt
                         ? 'border border-amber-400/40 bg-amber-100/80 text-amber-800 dark:border-amber-300/35 dark:bg-amber-400/15 dark:text-amber-200'
                         : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'

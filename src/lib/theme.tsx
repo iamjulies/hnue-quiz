@@ -129,10 +129,10 @@ export function getThemePreviewDots(
     return ['#1b0b4f', '#fcd38d'];
   }
   if (track === 'english' && opt.id === 'light') {
-    return ['#0d9488', '#0ea5e9'];
+    return ['#065F46', '#FCD38D'];
   }
   if (track === 'english' && opt.id === 'dark') {
-    return ['#042f2e', '#2dd4bf'];
+    return ['#043D2D', '#6EE7B7'];
   }
   return opt.dots;
 }
