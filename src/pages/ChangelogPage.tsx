@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Calendar, ChevronDown, Heart, History, Sparkles } from 'lucide-react';
 import { useTheme } from '../lib/theme';
+import { useStudyTrack } from '../lib/studyTrack';
+import { usePageMeta } from '../lib/pageMeta';
 import { InfoPagesNav } from '../components/InfoPagesNav';
 import { LiquidSegmentedTabs } from '../components/LiquidSegmentedTabs';
 
@@ -502,9 +504,15 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
 
 export const ChangelogPage: React.FC = () => {
   const { theme } = useTheme();
+  const { isThpt, brand } = useStudyTrack();
   const isLoveTheme = theme === 'girl_in_love';
   const [activeTag, setActiveTag] = useState<TagFilter>('all');
   const [showAllReleases, setShowAllReleases] = useState(false);
+
+  usePageMeta(
+    `Nhật Ký Cập Nhật | ${brand.name}`,
+    `Theo dõi các tính năng, cải tiến trải nghiệm học tập và nâng cấp giao diện mới nhất trên ${brand.name}.`,
+  );
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -581,7 +589,7 @@ export const ChangelogPage: React.FC = () => {
           Lịch sử phát triển
         </div>
         <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
-          Nhật ký cập nhật HNUE Quiz
+          Nhật ký cập nhật {brand.name}
         </h1>
         <p
           className={`mt-2 max-w-2xl text-xs leading-relaxed sm:text-sm ${
@@ -589,7 +597,7 @@ export const ChangelogPage: React.FC = () => {
           }`}
         >
           Theo dõi các tính năng, cải tiến trải nghiệm học tập và nâng cấp giao diện mới nhất dành
-          cho sinh viên trên nền tảng.
+          cho {isThpt ? 'học sinh THPT' : 'sinh viên'} trên nền tảng.
         </p>
       </section>
 

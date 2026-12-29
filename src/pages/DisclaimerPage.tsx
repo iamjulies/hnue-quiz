@@ -143,10 +143,18 @@ export const DisclaimerPage: React.FC = () => {
               quá trình học tập.
             </p>
             <p>
-              Các nội dung này <strong>không thay thế</strong> giáo trình, bài giảng, slide hay đề
-              cương học phần chính thức do giảng viên và nhà trường ban hành. Nếu phát sinh bất kỳ
-              khác biệt nào về khái niệm, số liệu, quy ước hoặc phương án trả lời,{' '}
-              <strong>tài liệu chính thống của giảng viên và nhà trường là căn cứ duy nhất</strong>.
+              Các nội dung này <strong>không thay thế</strong>{' '}
+              {isThpt
+                ? 'chương trình GDPT 2018, đề minh họa hay tài liệu ôn tập chính thức do Bộ GD&ĐT và nhà trường ban hành'
+                : 'giáo trình, bài giảng, slide hay đề cương học phần chính thức do giảng viên và nhà trường ban hành'}
+              . Nếu phát sinh bất kỳ khác biệt nào về khái niệm, số liệu, quy ước hoặc phương án
+              trả lời,{' '}
+              <strong>
+                {isThpt
+                  ? 'tài liệu và đáp án chính thức của Bộ GD&ĐT / nhà trường là căn cứ duy nhất'
+                  : 'tài liệu chính thống của giảng viên và nhà trường là căn cứ duy nhất'}
+              </strong>
+              .
             </p>
           </div>
         </section>
@@ -168,8 +176,9 @@ export const DisclaimerPage: React.FC = () => {
             </p>
             <p>
               {brand.name} <strong>không cam kết hoặc bảo đảm</strong> mức điểm số thực tế, khả năng
-              qua môn, tỷ lệ trùng đề hay việc công nhận tín chỉ, kết quả học phần tại bất kỳ
-              trường đại học hoặc kỳ thi chính thức nào.
+              {isThpt
+                ? ' đỗ tốt nghiệp / xét tuyển đại học, tỷ lệ trùng đề hay kết quả tại bất kỳ kỳ thi chính thức nào.'
+                : ' qua môn, tỷ lệ trùng đề hay việc công nhận tín chỉ, kết quả học phần tại bất kỳ trường đại học hoặc kỳ thi chính thức nào.'}
             </p>
           </div>
         </section>

@@ -15,6 +15,8 @@ import {
   Star,
 } from 'lucide-react';
 import { useTheme } from '../lib/theme';
+import { useStudyTrack } from '../lib/studyTrack';
+import { usePageMeta } from '../lib/pageMeta';
 import { DonateModal } from '../components/DonateModal';
 import { InfoPagesNav } from '../components/InfoPagesNav';
 
@@ -23,9 +25,15 @@ const HNUE_EMAIL = 'stu765211004@hnue.edu.vn';
 
 export const ContactPage: React.FC = () => {
   const { theme } = useTheme();
+  const { isThpt, brand } = useStudyTrack();
   const isLoveTheme = theme === 'girl_in_love';
   const [copiedEmail, setCopiedEmail] = useState<'primary' | 'hnue' | null>(null);
   const [donateOpen, setDonateOpen] = useState(false);
+
+  usePageMeta(
+    `Liên Hệ & Góp Ý | ${brand.name}`,
+    `Liên hệ hỗ trợ, báo lỗi câu hỏi, đóng góp đề thi và đối soát VietQR trên ${brand.name}.`,
+  );
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -84,7 +92,7 @@ export const ContactPage: React.FC = () => {
           }`}
         >
           Mọi phản hồi về lỗi đề thi, đề xuất tính năng mới hoặc nhu cầu đóng góp học liệu đều giúp{' '}
-          <strong>HNUE Quiz</strong> hoàn thiện hơn mỗi ngày.
+          <strong>{brand.name}</strong> hoàn thiện hơn mỗi ngày.
         </p>
       </section>
 
@@ -109,7 +117,7 @@ export const ContactPage: React.FC = () => {
                 </div>
                 <div className="mt-0.5 flex items-center justify-between gap-1.5">
                   <a
-                    href={`mailto:${PRIMARY_EMAIL}?subject=%5BHNUE%20Quiz%5D%20G%C3%B3p%20%C3%BD%20%2F%20H%E1%BB%97%20tr%E1%BB%A3`}
+                    href={`mailto:${PRIMARY_EMAIL}?subject=${encodeURIComponent(`[${brand.name}] Góp ý / Hỗ trợ`)}`}
                     className="truncate font-mono text-xs font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
                   >
                     {PRIMARY_EMAIL}
@@ -130,11 +138,11 @@ export const ContactPage: React.FC = () => {
               </div>
               <div className="rounded-xl border border-slate-100 bg-slate-50/80 p-2 dark:border-slate-800 dark:bg-slate-950/60">
                 <div className="text-[10px] font-bold tracking-wide text-slate-400 uppercase">
-                  Email học vụ / SV HNUE
+                  {isThpt ? 'Email quản trị / Đóng góp học liệu' : 'Email học vụ / SV HNUE'}
                 </div>
                 <div className="mt-0.5 flex items-center justify-between gap-1.5">
                   <a
-                    href={`mailto:${HNUE_EMAIL}?subject=%5BHNUE%20Quiz%5D%20H%E1%BB%8Dc%20v%E1%BB%A5%20%2F%20%C4%90%C3%B3ng%20g%C3%B3p%20%C4%91%E1%BB%81`}
+                    href={`mailto:${HNUE_EMAIL}?subject=${encodeURIComponent(`[${brand.name}] Đóng góp học liệu / Hỗ trợ`)}`}
                     className="truncate font-mono text-xs font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
                   >
                     {HNUE_EMAIL}
@@ -156,7 +164,7 @@ export const ContactPage: React.FC = () => {
             </div>
           </div>
           <a
-            href={`mailto:${PRIMARY_EMAIL}?subject=%5BHNUE%20Quiz%5D%20G%C3%B3p%20%C3%BD%20%2F%20H%E1%BB%97%20tr%E1%BB%A3`}
+            href={`mailto:${PRIMARY_EMAIL}?subject=${encodeURIComponent(`[${brand.name}] Góp ý / Hỗ trợ`)}`}
             className="hnue-cta-gloss hnue-spring-btn mt-4 inline-flex items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-2 text-xs font-bold text-white hover:bg-indigo-700"
           >
             Gửi Email ngay
@@ -258,7 +266,7 @@ export const ContactPage: React.FC = () => {
               <strong>Công khai</strong> để chia sẻ cho cả lớp.
             </p>
             <p>
-              Nếu muốn đề xuất thêm mã học phần mới hoặc gửi file tài liệu tổng hợp nhờ đưa lên
+              Nếu muốn đề xuất thêm {isThpt ? 'chủ đề / môn học mới' : 'mã học phần mới'} hoặc gửi file tài liệu tổng hợp nhờ đưa lên
               hệ thống, hãy nhắn qua Facebook hoặc Email ở trên.
             </p>
           </div>
@@ -317,7 +325,7 @@ export const ContactPage: React.FC = () => {
       {/* Voluntary Support */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200/80 bg-amber-50/70 p-4 text-xs dark:border-amber-900/50 dark:bg-amber-950/25 love:border-pink-200 love:bg-pink-50/60">
         <span className="font-semibold text-amber-950 dark:text-amber-200 love:text-[#3b1d36]">
-          Đồng hành duy trì HNUE Quiz 100% Free — Mời dev gói mì
+          Đồng hành duy trì {brand.name} 100% Free — Mời dev gói mì
         </span>
         <button
           type="button"

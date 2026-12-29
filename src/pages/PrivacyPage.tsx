@@ -16,11 +16,19 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { useTheme } from '../lib/theme';
+import { useStudyTrack } from '../lib/studyTrack';
+import { usePageMeta } from '../lib/pageMeta';
 import { InfoPagesNav } from '../components/InfoPagesNav';
 
 export const PrivacyPage: React.FC = () => {
   const { theme } = useTheme();
+  const { isThpt, brand } = useStudyTrack();
   const isLoveTheme = theme === 'girl_in_love';
+
+  usePageMeta(
+    `Chính Sách Bảo Mật | ${brand.name}`,
+    `Chính sách bảo mật, minh bạch dữ liệu Cloudflare, Supabase Auth và quyền riêng tư trên ${brand.name}.`,
+  );
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -68,7 +76,7 @@ export const PrivacyPage: React.FC = () => {
             isLoveTheme ? 'text-[#6d4c64]' : 'text-blue-100'
           }`}
         >
-          HNUE Quiz tôn trọng quyền riêng tư của người học. Tài liệu này giải thích rõ những loại
+          {brand.name} tôn trọng quyền riêng tư của người học. Tài liệu này giải thích rõ những loại
           dữ liệu nào được thu thập, cách dữ liệu vận hành trên kiến trúc Cloudflare + Supabase
           Auth, lưu trữ cục bộ trình duyệt, xử lý ảnh OMR, Đấu Trường Live, tìm kiếm AI và giao
           dịch VietQR.
@@ -245,7 +253,7 @@ export const PrivacyPage: React.FC = () => {
             <p>
               Khi mua Tuyển tập bộ đề hoặc ủng hộ duy trì hạ tầng qua VietQR, hệ thống chỉ ghi nhận{' '}
               <strong>mã đối soát giao dịch</strong> hiển thị trên phiếu chuyển khoản, số tiền,
-              trạng thái đối soát và quyền mở khóa gắn với tài khoản của bạn. HNUE Quiz không yêu
+              trạng thái đối soát và quyền mở khóa gắn với tài khoản của bạn. {brand.name} không yêu
               cầu, không thu thập và không lưu trữ số thẻ ngân hàng, mã CVV hay thông tin đăng nhập
               ngân hàng nhạy cảm.
             </p>
@@ -264,7 +272,7 @@ export const PrivacyPage: React.FC = () => {
           </div>
           <div className="space-y-2.5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
             <p>
-              HNUE Quiz có thể sử dụng Cookie và công nghệ lưu trữ cục bộ để duy trì phiên đăng
+              {brand.name} có thể sử dụng Cookie và công nghệ lưu trữ cục bộ để duy trì phiên đăng
               nhập, đo lường hiệu năng cơ bản và hiển thị quảng cáo từ các đối tác bên thứ ba (bao
               gồm <strong>Google AdSense</strong>) nhằm có kinh phí duy trì hạ tầng miễn phí.
             </p>
@@ -305,7 +313,7 @@ export const PrivacyPage: React.FC = () => {
               >
                 duwchao@gmail.com
               </a>{' '}
-              • Học vụ HNUE:{' '}
+              • {isThpt ? 'Email quản trị nền tảng:' : 'Học vụ HNUE:'}{' '}
               <a
                 href="mailto:stu765211004@hnue.edu.vn"
                 className="font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
