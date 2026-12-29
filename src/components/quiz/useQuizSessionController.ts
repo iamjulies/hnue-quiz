@@ -732,7 +732,7 @@ export function useQuizSessionController() {
     courseCode: quiz?.course?.code,
     courseName: quiz?.course?.name,
   });
-  const activeShortAnswerWeight = isThptMathQuiz ? 2 : 1;
+  const activeShortAnswerWeight = isMatrixTheoryQuiz || isThptMathQuiz ? 2 : 1;
 
   const startSession = (chosenMode: QuizMode, customSubset?: Question[]) => {
     if (!quiz) return;
@@ -1124,8 +1124,14 @@ export function useQuizSessionController() {
   const scoreOutOf10 = scoreSummary.scoreOutOf10;
 
   const printMeta = useMemo(
-    () => computeQuizPrintMeta(rawQuestions, isCambridgeExam, isEducationPsychQuiz),
-    [rawQuestions, isCambridgeExam, isEducationPsychQuiz],
+    () =>
+      computeQuizPrintMeta(
+        rawQuestions,
+        isCambridgeExam,
+        isEducationPsychQuiz,
+        activeShortAnswerWeight,
+      ),
+    [rawQuestions, isCambridgeExam, isEducationPsychQuiz, activeShortAnswerWeight],
   );
 
   useEffect(() => {

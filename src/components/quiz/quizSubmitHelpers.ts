@@ -159,6 +159,7 @@ export function computeQuizPrintMeta(
   rawQuestions: Question[],
   isCambridgeExam: boolean,
   isEducationPsychQuiz: boolean,
+  shortAnswerWeight?: number,
 ) {
   const hasTrueFalseQuestions = rawQuestions.some((q) => isTrueFalseQuestion(q));
   const hasMcqQuestions = rawQuestions.some((q) => isMcqQuestion(q));
@@ -193,7 +194,9 @@ export function computeQuizPrintMeta(
   const rawTfCount = rawQuestions.filter((q) => isTrueFalseQuestion(q)).length;
   const rawShortCount = rawQuestions.filter((q) => isShortAnswerQuestion(q)).length;
   const rawDropdownCount = rawQuestions.filter((q) => isDropdownMatchQuestion(q)).length;
-  const printPartPoints = computeFivePartScalePointsFromQuestions(rawQuestions);
+  const printPartPoints = computeFivePartScalePointsFromQuestions(rawQuestions, {
+    shortAnswerWeight,
+  });
   const printOrderedQuestions = orderPoolByPartAndShuffle(rawQuestions, false, {
     isEnglish: isCambridgeExam,
   });

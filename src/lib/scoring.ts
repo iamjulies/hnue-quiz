@@ -772,6 +772,7 @@ export function computeFivePartScalePointsFromQuestions(
       match_items?: Array<{ label: string; choices: string[]; answer: string }> | null;
     }
   >,
+  options?: { shortAnswerWeight?: number },
 ): {
   part1Points: number;
   part2Points: number;
@@ -779,13 +780,17 @@ export function computeFivePartScalePointsFromQuestions(
   part4Points: number;
   part5Points: number;
 } {
+  const shortWeight =
+    options?.shortAnswerWeight && options.shortAnswerWeight > 0
+      ? options.shortAnswerWeight
+      : SHORT_ANSWER_QUESTION_WEIGHT;
   let w1 = 0;
   let w2 = 0;
   let w3 = 0;
   let w4 = 0;
   let w5 = 0;
   for (const q of questions) {
-    const w = getQuestionMaxWeight(q);
+    const w = isShortAnswerQuestion(q) ? shortWeight : getQuestionMaxWeight(q);
     if (isMultiSelectQuestion(q)) w2 += w;
     else if (isTrueFalseQuestion(q)) w3 += w;
     else if (isShortAnswerQuestion(q)) w4 += w;
@@ -819,6 +824,7 @@ export function computePartScalePointsFromQuestions(
       tf_answers?: boolean[] | null;
     }
   >,
+  options?: { shortAnswerWeight?: number },
 ): { part1Points: number; part2Points: number; part3Points: number } {
   let mcqCount = 0;
   let tfCount = 0;
@@ -834,7 +840,13 @@ export function computePartScalePointsFromQuestions(
       mcqCount += 1;
     }
   }
-  return computePartScalePoints(mcqCount, tfCount, tfTotalWeight, shortCount);
+  return computePartScalePoints(
+    mcqCount,
+    tfCount,
+    tfTotalWeight,
+    shortCount,
+    options?.shortAnswerWeight,
+  );
 }
 
 /** Formats decimal points in Vietnamese style without trailing zeroes (e.g. 6, 4, 5,5). */

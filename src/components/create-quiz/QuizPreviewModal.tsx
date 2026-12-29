@@ -21,6 +21,7 @@ interface QuizPreviewModalProps {
   timeLimit: number;
   questions: DraftQuestion[];
   isEducationPsychCourse?: boolean;
+  shortAnswerWeight?: number;
   onClose: () => void;
 }
 
@@ -31,6 +32,7 @@ export const QuizPreviewModal: React.FC<QuizPreviewModalProps> = ({
   timeLimit,
   questions,
   isEducationPsychCourse,
+  shortAnswerWeight,
   onClose,
 }) => {
   const [showAnswers, setShowAnswers] = useState(true);
@@ -41,8 +43,8 @@ export const QuizPreviewModal: React.FC<QuizPreviewModalProps> = ({
   );
 
   const partPoints = useMemo(
-    () => computePartScalePointsFromQuestions(orderedQuestions),
-    [orderedQuestions],
+    () => computePartScalePointsFromQuestions(orderedQuestions, { shortAnswerWeight }),
+    [orderedQuestions, shortAnswerWeight],
   );
 
   const mcqQuestions = useMemo(

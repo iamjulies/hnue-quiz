@@ -997,7 +997,7 @@ export async function handleCfGenerateQuiz(request, env, userId = '') {
       resolvedFormat.shortAnswerCount > 1
         ? '- Tối đa 1–2 câu đếm mệnh đề đúng (4–6 ý, đáp số nguyên); phần lớn ưu tiên bài toán định lượng.'
         : '- Dùng bài toán tính toán hoặc đếm mệnh đề đúng (đáp số nguyên).',
-      '- Viết từng bước giải trong "explanation" trước khi chốt "short_answers" (chỉ làm tròn ở bước cuối).',
+      '- Giải nháp xong 100% ngoài đầu trước khi ghi JSON; chỉ trình bày các bước giải cuối cùng gọn sạch trong "explanation" và khóa "short_answers" khớp 100% với kết luận cuối của "explanation" (chỉ làm tròn ở bước cuối).',
       ...(isMatrixCourse
         ? [
             '- MÔN MA TRẬN: đáp số chỉ là số nguyên/thập phân gọn (như -3, 0,5, -1,5, 12) từ định thức, trace, hạng $r(A)$, phần tử $a_{ij}$ của $A^{-1}$, tham số $m$ hoặc tổng nghiệm/trị riêng (CẤM bắt điền cả ma trận/vectơ); được nhân hệ số khử mẫu (VD hỏi $4b_{23}$, $b_{11}+2b_{22}-b_{12}$, $3(m_0+a+c+e)$) hoặc cho sẵn ma trận mở rộng Gauss-Jordan đã biến đổi một nửa $(X \\mid I_3) \\to (\\dots)$ rồi hỏi phần tử nghịch đảo/biện luận.',
@@ -1193,10 +1193,10 @@ export async function handleCfGenerateQuiz(request, env, userId = '') {
             '- KHÔNG chèn thẻ [cite...], [cite_start], [cite_end].',
             ...(hasCalculationFocus
               ? [
-                  '- MỌI CÂU TOÁN / TÍNH TOÁN: Thiết kế ngược từ đáp án đúng và tính nháp xong 100% TRƯỚC khi viết "content"; đảm bảo đề bài khớp tuyệt đối phép tính trong "explanation" và đáp án.',
+                  '- MỌI CÂU TOÁN / TÍNH TOÁN: BẮT BUỘC tự nhẩm, thử số, kiểm tra làm tròn và khóa số liệu đẹp xong 100% TRONG ĐẦU TRƯỚC KHI viết bất kỳ trường JSON nào; đảm bảo đề bài khớp tuyệt đối phép tính trong "explanation" và đáp án cuối.',
                 ]
               : []),
-            '- CẤM độc thoại nội tâm hay tự sửa đề trong "explanation" ("Ồ khoan", "khoan đã", "Wait", "sửa đề", "đổi dữ kiện", "kiểm tra lại...", "correct_index") — chỉ ghi lời giải cuối cùng sạch sẽ.',
+            '- CẤM ĐỘC THOẠI / TỰ SỬA ĐỀ / NHÁP THỬ SAI TRONG "explanation": Tuyệt đối KHÔNG viết thử rồi bác bỏ hay tự sửa lại đề trong "explanation" (cấm mọi cụm như "Ồ khoan", "khoan đã", "Wait", "đổi đề", "tốt hơn đổi", "ta đổi", "sửa đề", "đổi dữ kiện", "ta viết lại", "hỏi thẳng", "không, hãy đổi", "để đẹp nhất", "kiểm tra làm tròn", "khớp 100% số", "? Không,", "correct_index"). Chỉ trình bày DUY NHẤT lời giải cuối cùng sạch sẽ, mạch lạc và khớp 100% với đáp án đã chốt.',
             '- CẤM GẮN CHỮ CÁI ĐÁP ÁN TRONG "explanation" (với "mcq" và "multi_select"): TUYỆT ĐỐI CẤM nhắc chữ cái vị trí (A, B, C, D, phương án A/B/C/D, đáp án C/D, câu A/B) trong "explanation", vì hệ thống sẽ đảo ngẫu nhiên thứ tự phương án khi thi. Bắt buộc giải thích trực tiếp bằng nội dung/thuật ngữ cốt lõi của phương án đúng và chỉ rõ vì sao nội dung nhiễu sai (CHỈ giữ ký hiệu a)–d) cho dạng "true_false" và (1)–(k) cho các nhận định cố định nằm trong đề bài "content").',
             ...aiGetProfilePromptSection(
               profile,
@@ -1213,7 +1213,7 @@ export async function handleCfGenerateQuiz(request, env, userId = '') {
             ...thptGdpt2018Rules,
             ...coreRules,
             '- Định dạng "explanation" ở MỌI dạng câu: dùng \\n (KHÔNG xuống dòng vật lý trong chuỗi JSON) tách từng ý/bước rõ ràng — tính toán/short_answer tách `Bước 1: ...\\nBước 2: ...\\n→ Kết quả: ...`; câu nhiều nhận định cố định trong "content" dùng `(1) Đúng vì ...\\n(2) Sai vì ...`; câu "true_false" hoặc "dropdown_match" dùng `a) ...\\nb) ...`; câu "mcq" và "multi_select" TUYỆT ĐỐI KHÔNG nhắc chữ cái A/B/C/D mà giải thích thẳng bằng nội dung cốt lõi của phương án đúng và vì sao các nội dung nhiễu sai.',
-            'KIỂM TRA CUỐI TRƯỚC KHI XUẤT JSON: rà lại mọi phương án sai của câu MCQ — nếu có từ tuyệt đối lộ liễu (chỉ, hoàn toàn, duy nhất, luôn luôn, không bao giờ, mọi, tất cả) không thuộc nguyên văn định nghĩa, BẮT BUỘC viết lại phương án sai đó ngay bằng lỗi sai cơ chế/khái niệm tự nhiên.',
+            'KIỂM TRA CUỐI TRƯỚC KHI XUẤT JSON: rà lại mọi câu hỏi — (1) "explanation" tuyệt đối sạch, không chứa câu tự nhẩm/đổi đề và kết quả khớp 100% với đáp án ("short_answers"/"correct_index"/"tf_answers"); (2) mọi phương án sai của câu MCQ không có từ tuyệt đối lộ liễu (chỉ, hoàn toàn, duy nhất, luôn luôn, không bao giờ, mọi, tất cả) không thuộc nguyên văn định nghĩa, BẮT BUỘC viết lại phương án sai đó ngay bằng lỗi sai cơ chế/khái niệm tự nhiên.',
           ]
             .filter(Boolean)
             .join('\n');

@@ -46,7 +46,11 @@ import {
   normalizeGradeLevel,
   useStudyTrack,
 } from '../lib/studyTrack';
-import { isEducationPsychCourseContext } from '../lib/scoring';
+import {
+  isEducationPsychCourseContext,
+  isMatrixTheoryCourseContext,
+  isThptMathCourseContext,
+} from '../lib/scoring';
 import { composeQuizDescription, parseQuizDescription } from '../lib/quizReferenceNote';
 import type {
   Course,
@@ -1012,6 +1016,17 @@ export const CreateQuizPage: React.FC = () => {
     courseCode: selectedCourse?.code,
     courseSchool: selectedCourse?.school,
   });
+  const isMatrixTheoryCourse = isMatrixTheoryCourseContext({
+    courseCode: selectedCourse?.code,
+    courseName: selectedCourseName,
+    title: title.trim(),
+  });
+  const isThptMathCourse = isThptMathCourseContext({
+    courseCode: selectedCourse?.code,
+    courseSchool: selectedCourse?.school,
+    courseName: selectedCourseName,
+  });
+  const previewShortAnswerWeight = isMatrixTheoryCourse || isThptMathCourse ? 2 : 1;
 
   useEffect(() => {
     if (!isEnglishCourse || isEditing) return;
@@ -1681,6 +1696,7 @@ export const CreateQuizPage: React.FC = () => {
         timeLimit={timeLimit}
         questions={questions}
         isEducationPsychCourse={isEducationPsychCourse}
+        shortAnswerWeight={previewShortAnswerWeight}
         onClose={() => setShowQuizPreview(false)}
       />
 

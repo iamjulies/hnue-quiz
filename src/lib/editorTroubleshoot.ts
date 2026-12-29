@@ -26,6 +26,9 @@ export type QuizLintKind =
   | 'omr_short'
   | 'absolute_word'
   | 'ai_self_edit'
+  | 'ai_self_talk_in_explanation'
+  | 'short_answer_explanation_mismatch'
+  | 'logic_contradiction'
   | 'missing_image'
   | 'metadata'
   | 'citation_garbage';
@@ -79,8 +82,92 @@ export interface NoteTroubleshootIssue {
   autoFixable?: boolean;
 }
 
-const AI_SELF_EDIT_EXPLANATION_RE =
-  /ồ khoan|khoan đã|sửa đề|đổi dữ kiện|thay đổi dữ kiện|chọn lại đề|viết lại đề/i;
+const AI_SELF_TALK_ERROR_RE =
+  /(?:ồ\s*khoan|khoan\s*đã|sửa\s*đề|đổi\s*đề|tốt\s*hơn\s*đổi|đổi\s*dữ\s*kiện|thay\s*đổi\s*dữ\s*kiện|chọn\s*lại\s*đề|viết\s*lại\s*đề|ta\s*viết\s*lại|không,\s*hãy\s*đổi|khớp\s*100%\s*số|\?\s*(?:Không,|Khoan|À\s*không|Nhầm|Chờ\s*đã|Ta\s*tính\s*lại|Thử\s*lại)|correct_index|thử\s*lại\s*với\s*đề)/i;
+const AI_SELF_TALK_RHETORICAL_RE =
+  /(?:có\s*phải|được\s*không|hay\s*là|vậy\s*nếu|như\s*vậy)[^.!?\n]{0,45}\?\s*(?:Không\b|Sai\b|Chưa\b|Khoan\b|Nhưng\b)/i;
+const AI_SELF_TALK_WARN_RE =
+  /(?:\bta\s+đổi\s+(?!dấu\b|chiều\b|đơn\s*vị\b|biến\b|cận\b|thứ\s*tự\b|hệ\s+trục\b|cơ\s*sở\b|vị\s*trí\b|chỗ\b|vai\s*trò\b)|kiểm\s*tra\s*làm\s*tròn|để\s*đẹp\s*nhất|hỏi\s*thẳng|để\s*số\s*đẹp)/i;
+const EXPL_LOGIC_CONTRADICTION_RE =
+  /(?:không\s*có\s*(?:đáp\s*án|phương\s*án)\s*(?:nào\s*)?đúng|đề\s*(?:bài\s*)?(?:bị\s*)?sai\b|câu\s*hỏi\s*(?:bị\s*)?(?:lỗi|sai)\b|sai\s*đề\s*(?:bài\b)?|đáp\s*án\s*(?:đều\s*)?sai\b)/i;
+const EXPL_SCRATCHPAD_RETRY_RE =
+  /(?:tính\s*lại|thử\s*lại|kiểm\s*tra\s*lại|nếu\s*đổi|nhưng\s*nếu|lại\s*ra\b|tuy\s*nhiên[^.\n]{0,30}=)/i;
+
+function normalizeExplanationMathForNumericCheck(raw: string): string {
+  return raw
+    .normalize('NFC')
+    .replace(/[\u2212\u2013\u2014]/g, '-')
+    .replace(/\{\s*,\s*\}/g, '.')
+    .replace(/\\(?:text|mathrm|mathbf)\{([^}]*)\}/g, '$1')
+    .replace(/\$/g, ' ')
+    .replace(/(\d),(\d)/g, '$1.$2');
+}
+
+function parseCanonicalShortNumber(raw: string): number | null {
+  const norm = raw
+    .normalize('NFC')
+    .trim()
+    .replace(/[\u2212\u2013\u2014]/g, '-')
+    .replace(',', '.');
+  if (!/^-?\d+(?:\.\d+)?$/.test(norm)) return null;
+  const num = Number(norm);
+  return Number.isFinite(num) ? num : null;
+}
+
+function shortAnswerMatchesNumber(acceptedList: string[], candidateNum: number): boolean {
+  for (const ans of acceptedList) {
+    const parsed = parseCanonicalShortNumber(ans);
+    if (parsed !== null && Math.abs(parsed - candidateNum) <= 1e-6) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function explanationContainsShortAnswer(normExplDot: string, acceptedList: string[]): boolean {
+  for (const ans of acceptedList) {
+    const dotAns = ans
+      .normalize('NFC')
+      .trim()
+      .replace(/[\u2212\u2013\u2014]/g, '-')
+      .replace(',', '.');
+    if (!dotAns) continue;
+    const escaped = dotAns.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const re = new RegExp(`(?<![0-9.-])${escaped}(?![0-9.])`, 'i');
+    if (re.test(normExplDot)) return true;
+
+    const targetNum = parseCanonicalShortNumber(dotAns);
+    if (targetNum !== null) {
+      const fracMatches = normExplDot.matchAll(/\\(?:d|c|t)?frac\{\s*(-?\d+(?:\.\d+)?)\s*\}\{\s*(-?\d+(?:\.\d+)?)\s*\}/g);
+      for (const fm of fracMatches) {
+        const num = Number(fm[1]);
+        const den = Number(fm[2]);
+        if (Number.isFinite(num) && Number.isFinite(den) && den !== 0 && Math.abs(num / den - targetNum) <= 1e-3) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+function extractShortConclusionCandidates(normExplDot: string): string[] {
+  const candidates: string[] = [];
+  const explicitRe =
+    /(?:→\s*(?:kết\s*quả|đáp\s*số|đáp\s*án)|(?:kết\s*quả|đáp\s*số|đáp\s*án)\s*(?:cuối\s*cùng\s*)?(?:là|=|:))\s*(-?\d+(?:\.\d+)?)/gi;
+  for (const m of normExplDot.matchAll(explicitRe)) {
+    if (m[1]) candidates.push(m[1]);
+  }
+  if (candidates.length > 0) return candidates;
+
+  const tail = normExplDot.slice(-140);
+  const tailEqMatches = [...tail.matchAll(/=\s*(-?\d+(?:\.\d+)?)(?![0-9.])/g)];
+  if (tailEqMatches.length > 0) {
+    const lastEq = tailEqMatches[tailEqMatches.length - 1];
+    if (lastEq[1]) candidates.push(lastEq[1]);
+  }
+  return candidates;
+}
 
 const QUESTION_CONTENT_PREFIX_RE = /^(?:(?:Câu|Bài|Question|Q)\s*\d+\s*[:.)\-–—]\s+)/i;
 const MCQ_OPTION_PREFIX_RE = /^(?:\(?[A-F]\s*[.):\-–]\s+|\([A-F]\)\s+)/;
@@ -580,19 +667,66 @@ export function lintQuizDraftDetailed(params: {
       });
     }
 
-    // 6. AI self-edit explanation check
-    const aiSelfEditMatch = q.explanation?.match(AI_SELF_EDIT_EXPLANATION_RE);
-    if (aiSelfEditMatch) {
+    // 6. AI self-talk / self-edit / scratchpad leak & logic check in explanation
+    const explText = q.explanation || '';
+    const qType = q.question_type || 'mcq';
+    const aiSelfTalkErrorMatch =
+      explText.match(AI_SELF_TALK_ERROR_RE) || explText.match(AI_SELF_TALK_RHETORICAL_RE);
+    const aiSelfTalkWarnMatch = aiSelfTalkErrorMatch
+      ? null
+      : explText.match(AI_SELF_TALK_WARN_RE);
+    if (aiSelfTalkErrorMatch || aiSelfTalkWarnMatch) {
+      const matchedPhrase = (aiSelfTalkErrorMatch || aiSelfTalkWarnMatch)![0].trim();
       issues.push({
-        id: `${baseKey}-ai-self-edit`,
+        id: `${baseKey}-ai-self-talk`,
         tempId: q.tempId,
         qIndex: idx,
-        severity: 'warning',
-        kind: 'ai_self_edit',
+        severity: aiSelfTalkErrorMatch ? 'error' : 'warning',
+        kind: 'ai_self_talk_in_explanation',
         targetField: 'explanation',
-        excerpt: aiSelfEditMatch[0],
-        message: `Câu ${qNum} (Giải thích): Phát hiện dấu hiệu AI tự sửa đề ("${aiSelfEditMatch[0]}") — cần kiểm tra lại đề & lời giải.`,
+        excerpt: matchedPhrase,
+        message: `Câu ${qNum} (Giải thích): Phát hiện dấu hiệu AI tự nhẩm/sửa đề giữa chừng ("${matchedPhrase}") — cần kiểm tra lại đề bài và viết gọn lời giải.`,
       });
+    }
+
+    const explContradictionMatch = explText.match(EXPL_LOGIC_CONTRADICTION_RE);
+    if (explContradictionMatch) {
+      issues.push({
+        id: `${baseKey}-logic-contradiction`,
+        tempId: q.tempId,
+        qIndex: idx,
+        severity: 'error',
+        kind: 'logic_contradiction',
+        targetField: 'explanation',
+        excerpt: explContradictionMatch[0].trim(),
+        message: `Câu ${qNum} (Giải thích): Phát hiện mâu thuẫn logic ("${explContradictionMatch[0].trim()}") — cần rà soát lại đề và đáp án.`,
+      });
+    } else if (
+      (qType === 'mcq' || qType === 'multi_select' || qType === 'dropdown_match') &&
+      explText.length > 900
+    ) {
+      const normExpl = normalizeExplanationMathForNumericCheck(explText);
+      const concludedNums = new Set(
+        [
+          ...normExpl.matchAll(
+            /(?:→\s*(?:kết\s*quả|đáp\s*số|đáp\s*án)|(?:kết\s*quả|đáp\s*số|đáp\s*án)\s*(?:là|=|:))\s*(-?\d+(?:\.\d+)?)/gi,
+          ),
+        ].map((m) => m[1]),
+      );
+      const eqCount = [...normExpl.matchAll(/=\s*-?\d+(?:\.\d+)?/g)].length;
+      const hasRetryTone = EXPL_SCRATCHPAD_RETRY_RE.test(explText);
+      if (concludedNums.size >= 2 || (eqCount >= 6 && hasRetryTone)) {
+        issues.push({
+          id: `${baseKey}-logic-scratchpad`,
+          tempId: q.tempId,
+          qIndex: idx,
+          severity: 'warning',
+          kind: 'logic_contradiction',
+          targetField: 'explanation',
+          excerpt: formatExcerpt(explText, 120),
+          message: `Câu ${qNum} (Giải thích): Lời giải dài bất thường (${explText.length} ký tự) và chứa nhiều phép tính/kết luận dễ mâu thuẫn — nên kiểm tra lại tính nhất quán với đáp án.`,
+        });
+      }
     }
 
     // 6b. Missing required image flagged by AI / JSON import
@@ -611,7 +745,6 @@ export function lintQuizDraftDetailed(params: {
     }
 
     // 7. Type-specific checks
-    const qType = q.question_type || 'mcq';
 
     if (qType === 'mcq' || qType === 'multi_select') {
       // Option prefix "A.", "B)"
@@ -875,6 +1008,38 @@ export function lintQuizDraftDetailed(params: {
             targetField: 'short-0',
             message: `Câu ${qNum} (Trả lời ngắn): Có quá nhiều biến thể đáp án (${normalizedList.length}), nên rút gọn các dạng tương đương.`,
           });
+        }
+        if (explText.trim().length > 0) {
+          const normExplDot = normalizeExplanationMathForNumericCheck(explText);
+          const conclusions = extractShortConclusionCandidates(normExplDot);
+          const conflictingConclusion = conclusions.find((c) => {
+            const num = parseCanonicalShortNumber(c);
+            return num !== null && !shortAnswerMatchesNumber(normalizedList, num);
+          });
+          const hasAnswerInExpl = explanationContainsShortAnswer(normExplDot, normalizedList);
+          if (conflictingConclusion) {
+            issues.push({
+              id: `${baseKey}-short-expl-mismatch`,
+              tempId: q.tempId,
+              qIndex: idx,
+              severity: 'error',
+              kind: 'short_answer_explanation_mismatch',
+              targetField: 'explanation',
+              excerpt: `${conflictingConclusion} ≠ ${canonical}`,
+              message: `Câu ${qNum} (Trả lời ngắn): Phần Giải thích chốt kết quả "${conflictingConclusion.replace('.', ',')}" nhưng đáp án chuẩn đang lưu là "${canonical}".`,
+            });
+          } else if (!hasAnswerInExpl) {
+            issues.push({
+              id: `${baseKey}-short-expl-missing-ans`,
+              tempId: q.tempId,
+              qIndex: idx,
+              severity: 'warning',
+              kind: 'short_answer_explanation_mismatch',
+              targetField: 'explanation',
+              excerpt: canonical,
+              message: `Câu ${qNum} (Trả lời ngắn): Không thấy giá trị đáp án "${canonical}" xuất hiện trong Giải thích — cần rà lại bước tính cuối.`,
+            });
+          }
         }
       }
     }

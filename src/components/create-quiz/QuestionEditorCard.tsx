@@ -143,6 +143,10 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
     normalizedCourseCode.startsWith('CHEM') || normalizedCourseName.includes('hóa');
   const isMatrixCourse =
     normalizedCourseCode === 'MATH160' || normalizedCourseName.includes('ma trận');
+  const isDoubleShortWeight =
+    isMatrixCourse ||
+    normalizedCourseCode === 'THPT-TOAN' ||
+    (normalizedCourseCode.startsWith('THPT-') && /\bto[aá]n\b/i.test(normalizedCourseName));
 
   const quickSnippets = [
     ...QUICK_MATH_SNIPPETS,
@@ -447,7 +451,7 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
                   : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
               }`}
             >
-              Trả lời ngắn (1×)
+              Trả lời ngắn ({isDoubleShortWeight ? '2×' : '1×'})
             </button>
             <button
               type="button"
