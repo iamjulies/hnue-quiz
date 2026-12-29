@@ -22,6 +22,7 @@ import {
   type UploadedSourceFile,
 } from '../../lib/fileUpload';
 import { fetchFromR2Cdn, supabase, syncRecordToD1 } from '../../lib/supabase';
+import { parseVideoStudyNote } from '../../lib/videoNotes';
 import type { Course, GradeLevel, QuizLanguage, StudyNote } from '../../types/database';
 import {
   clearNoteComposerDraft,
@@ -106,6 +107,7 @@ interface StudyNoteEditorPanelProps {
   onCourseCreated?: (course: Course) => void;
   initialCourseId?: string;
   onBusyChange?: (busy: boolean) => void;
+  onDetectedVideoNote?: () => void;
 }
 
 export const StudyNoteEditorPanel: React.FC<StudyNoteEditorPanelProps> = ({
@@ -118,6 +120,7 @@ export const StudyNoteEditorPanel: React.FC<StudyNoteEditorPanelProps> = ({
   onCourseCreated,
   initialCourseId = '',
   onBusyChange,
+  onDetectedVideoNote,
 }) => {
   const { user } = useAuth();
   const isAdmin = isAdminEmail(user?.email);
@@ -278,6 +281,11 @@ export const StudyNoteEditorPanel: React.FC<StudyNoteEditorPanelProps> = ({
         if (!fetched) {
           setAiError('Không tìm thấy bài lý thuyết để chỉnh sửa.');
           setLoadingNote(false);
+          return;
+        }
+
+        if (onDetectedVideoNote && parseVideoStudyNote(fetched).isVideo) {
+          onDetectedVideoNote();
           return;
         }
 

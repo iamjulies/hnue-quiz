@@ -27,7 +27,7 @@ import {
 interface UseQuizUndoAndDraftParams {
   isEditing: boolean;
   quizId?: string;
-  creatorMode: 'quiz' | 'note';
+  creatorMode: 'quiz' | 'note' | 'video';
   title: string;
   setTitle: (val: string) => void;
   description: string;

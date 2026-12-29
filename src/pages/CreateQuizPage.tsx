@@ -74,6 +74,7 @@ import { CreateQuizQuestionList } from '../components/create-quiz/CreateQuizQues
 import { ImportFromQuizModal } from '../components/create-quiz/ImportFromQuizModal';
 import { NoteCreatorSection } from '../components/create-quiz/NoteCreatorSection';
 import { QuizMetadataCard } from '../components/create-quiz/QuizMetadataCard';
+import { VideoCreatorPanel, type CreatorMode } from '../components/create-quiz/VideoCreatorPanel';
 import { QuizPreviewModal } from '../components/create-quiz/QuizPreviewModal';
 import { QuizToolbarBar } from '../components/create-quiz/QuizToolbarBar';
 import { QuizTroubleshootPanel } from '../components/create-quiz/QuizTroubleshootPanel';
@@ -130,11 +131,15 @@ export const CreateQuizPage: React.FC = () => {
   const targetQuestionId = searchParams.get('questionId');
   const urlNoteId = searchParams.get('noteId');
   const urlCourseId = searchParams.get('courseId') || '';
+  const urlModeParam = searchParams.get('mode') || searchParams.get('tab');
   const isEditing = Boolean(quizId);
-  const creatorMode: 'quiz' | 'note' =
-    !isEditing && (searchParams.get('mode') === 'note' || Boolean(urlNoteId))
-      ? 'note'
-      : 'quiz';
+  const creatorMode: CreatorMode = isEditing
+    ? 'quiz'
+    : urlModeParam === 'video'
+      ? 'video'
+      : urlModeParam === 'note' || Boolean(urlNoteId)
+        ? 'note'
+        : 'quiz';
   const [notePanelBusy, setNotePanelBusy] = useState(false);
   const { user, profile } = useAuth();
   const { studyTrack, isThpt: isThptStudyTrack } = useStudyTrack();
@@ -507,12 +512,15 @@ export const CreateQuizPage: React.FC = () => {
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, [hasInFlightOperation]);
 
-  const handleSwitchCreatorMode = (nextMode: 'quiz' | 'note') => {
+  const handleSwitchCreatorMode = (nextMode: CreatorMode) => {
     if (nextMode === creatorMode) return;
     flushDraftNow();
     const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete('tab');
     if (nextMode === 'note') {
       nextParams.set('mode', 'note');
+    } else if (nextMode === 'video') {
+      nextParams.set('mode', 'video');
     } else {
       nextParams.delete('mode');
       nextParams.delete('noteId');
@@ -1245,6 +1253,23 @@ export const CreateQuizPage: React.FC = () => {
           setAllCourses((prev) => [...prev, created]);
           invalidateCache('courses:');
         }}
+        onBusyChange={setNotePanelBusy}
+        onDetectedVideoNote={() => handleSwitchCreatorMode('video')}
+      />
+    );
+  }
+
+  if (creatorMode === 'video' && !isEditing) {
+    return (
+      <VideoCreatorPanel
+        creatorMode={creatorMode}
+        onSwitchCreatorMode={handleSwitchCreatorMode}
+        urlNoteId={urlNoteId}
+        urlCourseId={urlCourseId}
+        fallbackCourseId={courseId}
+        courses={trackCreateCourses}
+        recentCourses={recentCourses}
+        onRecordRecentCourse={recordRecentCourse}
         onBusyChange={setNotePanelBusy}
       />
     );

@@ -870,10 +870,30 @@ export async function syncSingleQuizR2(env, quizId, precomputedLockedIds = null)
   await putR2Json(env, `quizzes/${quizId}.json`, { quiz, questions });
 }
 
+function extractVideoMetaFromNoteHead(contentHead) {
+  if (typeof contentHead !== 'string' || !contentHead) return null;
+  const match = contentHead.match(/^\s*<!--\s*HNUE_VIDEO:(\{[\s\S]*?\})\s*-->/i);
+  if (!match) return null;
+  try {
+    const parsed = JSON.parse(match[1]);
+    const youtubeId = String(parsed?.youtubeId || '').trim();
+    if (!/^[A-Za-z0-9_-]{6,20}$/.test(youtubeId)) return null;
+    const url = String(parsed?.url || '').trim();
+    const channel = String(parsed?.channel || '').trim();
+    return {
+      youtubeId,
+      ...(url ? { url } : {}),
+      ...(channel ? { channel } : {}),
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function rebuildR2StudyNotesCatalog(env) {
   if (!env.DB || !env.R2_CDN) return 0;
   const [{ results: nRows }, { results: cRows }, { results: pRows }] = await Promise.all([
-    env.DB.prepare('SELECT id, title, summary, course_id, language, grade_level, is_official, author_id, created_at, updated_at FROM study_notes ORDER BY is_official DESC, created_at DESC').all(),
+    env.DB.prepare('SELECT id, title, summary, course_id, language, grade_level, is_official, author_id, created_at, updated_at, substr(content, 1, 512) AS content_head FROM study_notes ORDER BY is_official DESC, created_at DESC').all(),
     env.DB.prepare('SELECT * FROM courses').all(),
     env.DB.prepare('SELECT id, full_name, student_class, school FROM profiles_public').all(),
   ]);
@@ -884,9 +904,12 @@ export async function rebuildR2StudyNotesCatalog(env) {
   for (const p of pRows ?? []) pMap.set(p.id, p);
 
   const catalog = (nRows ?? []).map((raw) => {
-    const n = parseRowFields(raw);
+    const { content_head, ...restRaw } = raw;
+    const n = parseRowFields(restRaw);
+    const videoMeta = extractVideoMetaFromNoteHead(content_head);
     return {
       ...n,
+      ...(videoMeta ? { video_meta: videoMeta } : {}),
       course: n.course_id ? (cMap.get(n.course_id) ?? null) : null,
       author: n.author_id ? (pMap.get(n.author_id) ?? null) : null,
     };

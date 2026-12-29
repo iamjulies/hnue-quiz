@@ -77,6 +77,12 @@ export interface Course {
   created_at: string;
 }
 
+export interface VideoStudyNoteMeta {
+  youtubeId: string;
+  url?: string;
+  channel?: string;
+}
+
 export interface StudyNote {
   id: string;
   course_id: string;
@@ -87,6 +93,7 @@ export interface StudyNote {
   is_official: boolean;
   language?: QuizLanguage;
   grade_level?: GradeLevel | null;
+  video_meta?: VideoStudyNoteMeta | null;
   created_at: string;
   updated_at: string;
   course?: Course;

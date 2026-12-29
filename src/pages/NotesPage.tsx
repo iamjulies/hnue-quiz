@@ -85,8 +85,10 @@ import { usePageMeta } from '../lib/pageMeta';
 import type { Course, GradeLevel, QuizLanguage, StudyNote } from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
 import { GuestNoticeBanner } from '../components/GuestNoticeBanner';
+import { VideoNotesGalleryView } from '../components/notes/VideoNotesGalleryView';
+import { parseVideoStudyNote, STUDY_NOTES_CACHE_KEY } from '../lib/videoNotes';
 
-const NOTES_CACHE_KEY = 'notes:list';
+const NOTES_CACHE_KEY = STUDY_NOTES_CACHE_KEY;
 const NOTE_FONT_SIZE_KEY = 'hnue_note_font_size';
 
 type NoteFontSize = 'sm' | 'md' | 'lg';
@@ -166,13 +168,17 @@ function extractTocHeadings(markdown: string): TocHeadingItem[] {
 
 export interface NotesPageProps {
   embedded?: boolean;
+  contentKind?: 'note' | 'video';
   externalCourseId?: string;
+  externalGradeFilter?: 'all' | GradeLevel;
   externalSearchQuery?: string;
 }
 
 export const NotesPage: React.FC<NotesPageProps> = ({
   embedded = false,
+  contentKind = 'note',
   externalCourseId,
+  externalGradeFilter,
   externalSearchQuery,
 }) => {
   const { user } = useAuth();
@@ -210,16 +216,37 @@ export const NotesPage: React.FC<NotesPageProps> = ({
     if (targetNoteId) {
       return cached.find((item) => item.id === targetNoteId) ?? null;
     }
-    return cached.find((item) => matchesStudyTrackCourse(item.course, studyTrack)) ?? null;
+    if (embedded && contentKind === 'video') {
+      return null;
+    }
+    return (
+      cached.find(
+        (item) =>
+          matchesStudyTrackCourse(item.course, studyTrack) &&
+          parseVideoStudyNote(item).isVideo === (contentKind === 'video'),
+      ) ?? null
+    );
   });
+  const effectiveContentKind: 'note' | 'video' = useMemo(() => {
+    if (embedded) return contentKind;
+    if (activeNote && parseVideoStudyNote(activeNote).isVideo) return 'video';
+    return contentKind;
+  }, [embedded, contentKind, activeNote]);
   const [mobileListOpen, setMobileListOpen] = useState<boolean>(() => !targetNoteId);
   usePageMeta(
-    !embedded && activeNote ? `${activeNote.title} | Lý thuyết - ${brand.name}` : undefined,
     !embedded && activeNote
-      ? cleanTocLabel(activeNote.content.replace(/[#>*`]/g, ' ').replace(/\s+/g, ' ').trim()).slice(
-          0,
-          155,
-        )
+      ? `${activeNote.title} | ${effectiveContentKind === 'video' ? 'Video' : 'Lý thuyết'} - ${brand.name}`
+      : undefined,
+    !embedded && activeNote
+      ? cleanTocLabel(
+          (effectiveContentKind === 'video'
+            ? parseVideoStudyNote(activeNote).cleanMarkdown || activeNote.summary
+            : activeNote.content
+          )
+            .replace(/[#>*`]/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim(),
+        ).slice(0, 155)
       : undefined,
   );
   const [loading, setLoading] = useState<boolean>(() => !initialNotesCache);
@@ -271,15 +298,15 @@ export const NotesPage: React.FC<NotesPageProps> = ({
           client
             .from('study_notes')
             .select(
-              'id, title, summary, course_id, language, is_official, author_id, created_at, updated_at, course:courses(*), author:profiles(id, full_name, student_class, school)',
+              'id, title, summary, content, course_id, language, grade_level, is_official, author_id, created_at, updated_at, course:courses(*), author:profiles(id, full_name, student_class, school)',
             )
             .order('is_official', { ascending: false })
             .order('created_at', { ascending: false }),
         );
         if (error) throw error;
-        return ((data as unknown as Array<Omit<StudyNote, 'content'>>) ?? []).map((row) => ({
+        return ((data as unknown as StudyNote[]) ?? []).map((row) => ({
           ...row,
-          content: noteContentCacheRef.current.get(row.id) ?? '',
+          content: row.content ?? noteContentCacheRef.current.get(row.id) ?? '',
         }));
       },
       (list) => {
@@ -302,7 +329,12 @@ export const NotesPage: React.FC<NotesPageProps> = ({
               const latest = hydrated.find((item) => item.id === prev.id);
               return latest ?? prev;
             }
-            return hydrated[0];
+            if (embedded && contentKind === 'video') return null;
+            return (
+              hydrated.find(
+                (item) => parseVideoStudyNote(item).isVideo === (contentKind === 'video'),
+              ) ?? null
+            );
           });
         }
       },
@@ -379,14 +411,24 @@ export const NotesPage: React.FC<NotesPageProps> = ({
     setSearchQuery(externalSearchQuery);
   }, [embedded, externalSearchQuery]);
 
+  useEffect(() => {
+    if (!embedded || externalGradeFilter === undefined) return;
+    setGradeFilter(externalGradeFilter);
+  }, [embedded, externalGradeFilter]);
+
   const trackCourses = useMemo(
     () => courses.filter((c) => matchesStudyTrackCourse(c, studyTrack)),
     [courses, studyTrack],
   );
 
   const trackNotes = useMemo(
-    () => notes.filter((n) => matchesStudyTrackCourse(n.course, studyTrack)),
-    [notes, studyTrack],
+    () =>
+      notes.filter(
+        (n) =>
+          matchesStudyTrackCourse(n.course, studyTrack) &&
+          parseVideoStudyNote(n).isVideo === (effectiveContentKind === 'video'),
+      ),
+    [notes, studyTrack, effectiveContentKind],
   );
 
   useEffect(() => {
@@ -402,8 +444,9 @@ export const NotesPage: React.FC<NotesPageProps> = ({
         return false;
       }
       if (!qNorm) return true;
+      const parsedVideo = parseVideoStudyNote(n);
       return normalizeVietnamese(
-        `${n.title} ${n.summary} ${n.content} ${n.course?.name || ''} ${n.course?.code || ''}`,
+        `${n.title} ${n.summary} ${parsedVideo.channelName} ${n.content} ${n.course?.name || ''} ${n.course?.code || ''}`,
       ).includes(qNorm);
     });
   }, [trackNotes, selectedCourseId, languageFilter, isThpt, gradeFilter, searchQuery]);
@@ -416,6 +459,12 @@ export const NotesPage: React.FC<NotesPageProps> = ({
 
   useEffect(() => {
     if (!embedded) return;
+    if (effectiveContentKind === 'video') {
+      if (activeNote && !filteredNotes.some((n) => n.id === activeNote.id)) {
+        setActiveNote(null);
+      }
+      return;
+    }
     if (filteredNotes.length === 0) {
       setActiveNote(null);
       return;
@@ -423,7 +472,7 @@ export const NotesPage: React.FC<NotesPageProps> = ({
     if (!activeNote || !filteredNotes.some((n) => n.id === activeNote.id)) {
       setActiveNote(filteredNotes[0]);
     }
-  }, [embedded, filteredNotes, activeNote]);
+  }, [embedded, effectiveContentKind, filteredNotes, activeNote]);
 
   const tocItems = useMemo(
     () => (activeNote?.content ? extractTocHeadings(activeNote.content) : []),
@@ -1135,6 +1184,46 @@ export const NotesPage: React.FC<NotesPageProps> = ({
         year: 'numeric',
       })
     : '';
+
+  if (effectiveContentKind === 'video') {
+    return (
+      <VideoNotesGalleryView
+        embedded={embedded}
+        isAuthenticated={Boolean(user)}
+        userId={user?.id}
+        isAdmin={isAdmin}
+        isThpt={isThpt}
+        loading={loading}
+        loadingNoteContent={loadingNoteContent}
+        trackCourses={trackCourses}
+        trackVideos={trackNotes}
+        filteredVideos={filteredNotes}
+        selectedCourseId={selectedCourseId}
+        onSelectCourseId={setSelectedCourseId}
+        gradeFilter={gradeFilter}
+        onChangeGradeFilter={setGradeFilter}
+        searchQuery={searchQuery}
+        onChangeSearchQuery={setSearchQuery}
+        activeVideo={activeNote}
+        onSelectVideo={(videoNote) => {
+          if (embedded) {
+            setActiveNote(videoNote);
+            requestAnimationFrame(() => {
+              document
+                .getElementById('video-player-panel')
+                ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            });
+          } else {
+            handleSelectNote(videoNote, true);
+          }
+        }}
+        onClosePlayer={() => setActiveNote(null)}
+        copiedVideoLink={copiedNoteLink}
+        onCopyVideoLink={() => void handleCopyNoteLink()}
+        onDeleteVideo={(id) => void handleDeleteNote(id)}
+      />
+    );
+  }
 
   return (
     <>

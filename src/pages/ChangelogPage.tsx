@@ -37,6 +37,10 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
     entries: [
       {
         tag: 'Tính năng mới',
+        text: 'Thêm mục Video bài giảng trong Kho Học Liệu (tab Video riêng tách khỏi Lý thuyết) với lưới xem trước nhẹ mượt và trình phát YouTube 16:9 kèm ghi chú công thức; hỗ trợ đăng và chỉnh sửa Video ngay tại tab Thêm Video trên trang Soạn thảo.',
+      },
+      {
+        tag: 'Tính năng mới',
         text: 'Bổ sung mục "Dữ kiện / Hằng số đầu đề" (Nguyên tử khối, kí hiệu Hóa học, hằng số Vật lí kèm nút chèn mẫu nhanh) hiển thị xuyên suốt khi làm bài, thi đấu Arena và in thẳng hàng chuẩn đề thi Bộ GD&ĐT ngay dưới phần đầu đề.',
       },
       {

@@ -3,6 +3,7 @@ import { KeyRound, PlayCircle, ShieldCheck } from 'lucide-react';
 import { DEFAULT_ADMIN_EDIT_NOTE } from '../../lib/admin';
 import type { DraftQuestion, Visibility } from '../../types/database';
 import { LiquidSegmentedTabs } from '../LiquidSegmentedTabs';
+import type { CreatorMode } from './VideoCreatorPanel';
 
 export interface PendingQuizPrefill {
   prefillTitle?: string;
@@ -13,8 +14,8 @@ export interface PendingQuizPrefill {
 
 interface CreateQuizHeaderAndBannersProps {
   isEditing: boolean;
-  creatorMode: 'quiz' | 'note';
-  onSwitchCreatorMode: (mode: 'quiz' | 'note') => void;
+  creatorMode: CreatorMode;
+  onSwitchCreatorMode: (mode: CreatorMode) => void;
   personalKeyPresent: boolean;
   onOpenVideoGuide: () => void;
   pendingPrefill: PendingQuizPrefill | null;
@@ -53,6 +54,7 @@ export const CreateQuizHeaderAndBanners: React.FC<CreateQuizHeaderAndBannersProp
             items={[
               { id: 'quiz', label: '📝 Soạn Bộ đề thi' },
               { id: 'note', label: '📖 Chia sẻ Lý thuyết' },
+              { id: 'video', label: '🎬 Thêm Video' },
             ]}
           />
         </div>

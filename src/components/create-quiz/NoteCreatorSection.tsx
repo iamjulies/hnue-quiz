@@ -3,10 +3,11 @@ import { KeyRound } from 'lucide-react';
 import type { Course } from '../../types/database';
 import { LiquidSegmentedTabs } from '../LiquidSegmentedTabs';
 import { StudyNoteEditorPanel } from '../notes/StudyNoteEditorPanel';
+import type { CreatorMode } from './VideoCreatorPanel';
 
 interface NoteCreatorSectionProps {
-  creatorMode: 'quiz' | 'note';
-  onSwitchCreatorMode: (nextMode: 'quiz' | 'note') => void;
+  creatorMode: CreatorMode;
+  onSwitchCreatorMode: (nextMode: CreatorMode) => void;
   urlNoteId: string | null;
   urlCourseId: string;
   fallbackCourseId: string;
@@ -17,6 +18,7 @@ interface NoteCreatorSectionProps {
   onRecordRecentCourse: (cid: string) => void;
   onCourseCreated: (created: Course) => void;
   onBusyChange: (busy: boolean) => void;
+  onDetectedVideoNote?: () => void;
 }
 
 export const NoteCreatorSection: React.FC<NoteCreatorSectionProps> = ({
@@ -32,6 +34,7 @@ export const NoteCreatorSection: React.FC<NoteCreatorSectionProps> = ({
   onRecordRecentCourse,
   onCourseCreated,
   onBusyChange,
+  onDetectedVideoNote,
 }) => {
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
@@ -43,6 +46,7 @@ export const NoteCreatorSection: React.FC<NoteCreatorSectionProps> = ({
           items={[
             { id: 'quiz', label: '📝 Soạn Bộ đề thi' },
             { id: 'note', label: '📖 Chia sẻ Lý thuyết' },
+            { id: 'video', label: '🎬 Thêm Video' },
           ]}
         />
       </div>
@@ -78,6 +82,7 @@ export const NoteCreatorSection: React.FC<NoteCreatorSectionProps> = ({
         onCourseCreated={onCourseCreated}
         initialCourseId={urlCourseId || fallbackCourseId}
         onBusyChange={onBusyChange}
+        onDetectedVideoNote={onDetectedVideoNote}
       />
     </div>
   );

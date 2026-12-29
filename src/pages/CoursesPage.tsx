@@ -14,6 +14,7 @@ import {
   Layers,
   Loader2,
   Pin,
+  PlayCircle,
   Plus,
   ScanLine,
   Search,
@@ -103,7 +104,8 @@ import {
   type UserQuizProgress,
 } from '../lib/userQuizProgress';
 import { normalizeVietnamese } from '../lib/vietnamese';
-import type { Course, Difficulty, GradeLevel, QuestionType, Quiz, QuizCollection, QuizLanguage, QuizPurpose } from '../types/database';
+import { parseVideoStudyNote, STUDY_NOTES_CACHE_KEY } from '../lib/videoNotes';
+import type { Course, Difficulty, GradeLevel, QuestionType, Quiz, QuizCollection, QuizLanguage, QuizPurpose, StudyNote } from '../types/database';
 import { CourseCard } from '../components/CourseCard';
 import { GlassCardSkeleton } from '../components/GlassCardSkeleton';
 import { GuestNoticeBanner } from '../components/GuestNoticeBanner';
@@ -175,13 +177,17 @@ export const CoursesPage: React.FC = () => {
     () => initialCountsCache?.data ?? {},
   );
   const { pinnedIds, isPinned, togglePin } = usePinnedCourses(user?.id);
-  type CoursesTab = 'courses' | 'quizzes' | 'notes' | 'collections';
+  const [studyNotes, setStudyNotes] = useState<StudyNote[]>(
+    () => getCached<StudyNote[]>(STUDY_NOTES_CACHE_KEY, 60 * 1000, { persist: true })?.data ?? [],
+  );
+  type CoursesTab = 'courses' | 'quizzes' | 'notes' | 'videos' | 'collections';
   const rawTabParam = searchParams.get('tab');
   const activeContentTab: CoursesTab =
     rawTabParam === 'quizzes' ||
     rawTabParam === 'collections' ||
     rawTabParam === 'courses' ||
-    rawTabParam === 'notes'
+    rawTabParam === 'notes' ||
+    rawTabParam === 'videos'
       ? rawTabParam
       : collectionId
         ? 'collections'
@@ -234,7 +240,7 @@ export const CoursesPage: React.FC = () => {
   const [aiSearchMode, setAiSearchMode] = useState(false);
   const semanticSearch = useSemanticSearch(
     query,
-    aiSearchMode && activeContentTab !== 'notes',
+    aiSearchMode && activeContentTab !== 'notes' && activeContentTab !== 'videos',
     'all',
     12,
   );
@@ -400,6 +406,28 @@ export const CoursesPage: React.FC = () => {
       fetchCourseMaterialCounts,
       (map) => setMaterialCounts(map),
       { isActive, ttlMs: 10 * 60 * 1000, persist: true },
+    );
+
+    void loadSWR<StudyNote[]>(
+      STUDY_NOTES_CACHE_KEY,
+      async () => {
+        const cdnNotes = await fetchFromR2Cdn<StudyNote[]>('catalog/study_notes.json');
+        if (Array.isArray(cdnNotes) && cdnNotes.length > 0) {
+          return cdnNotes;
+        }
+        const res = await queryPublicWithFallback((client) =>
+          client
+            .from('study_notes')
+            .select(
+              'id, title, summary, content, course_id, language, grade_level, is_official, author_id, created_at, updated_at, course:courses(*), author:profiles(id, full_name, student_class, school)',
+            )
+            .order('is_official', { ascending: false })
+            .order('created_at', { ascending: false }),
+        );
+        return (res.data as unknown as StudyNote[]) ?? [];
+      },
+      (list) => setStudyNotes(list),
+      { isActive, ttlMs: 60 * 1000, persist: true },
     );
 
     void loadSWR<QuizCollection[]>(
@@ -1221,7 +1249,25 @@ export const CoursesPage: React.FC = () => {
     [courses, isThpt, schoolScope, profile?.school, selectedCategory],
   );
 
+  const scopedStudyNotes = useMemo(() => {
+    const scopedSet = new Set(scopedCourseIds);
+    return studyNotes.filter((note) => {
+      if (selectedCourseId !== 'all') {
+        if (note.course_id !== selectedCourseId) return false;
+      } else if (!scopedSet.has(note.course_id)) {
+        return false;
+      }
+      if (isThpt && gradeFilter !== 'all' && normalizeGradeLevel(note.grade_level) !== gradeFilter) {
+        return false;
+      }
+      return true;
+    });
+  }, [studyNotes, selectedCourseId, scopedCourseIds, isThpt, gradeFilter]);
+
   const tabNotesCount = useMemo(() => {
+    if (studyNotes.length > 0) {
+      return scopedStudyNotes.filter((n) => !parseVideoStudyNote(n).isVideo).length;
+    }
     if (selectedCourseId !== 'all') {
       return getCourseMaterialCount(materialCounts, selectedCourseId).notesCount;
     }
@@ -1229,7 +1275,12 @@ export const CoursesPage: React.FC = () => {
       (sum, id) => sum + getCourseMaterialCount(materialCounts, id).notesCount,
       0,
     );
-  }, [materialCounts, selectedCourseId, scopedCourseIds]);
+  }, [studyNotes.length, scopedStudyNotes, materialCounts, selectedCourseId, scopedCourseIds]);
+
+  const tabVideosCount = useMemo(
+    () => scopedStudyNotes.filter((n) => parseVideoStudyNote(n).isVideo).length,
+    [scopedStudyNotes],
+  );
 
   const tabCollectionsCount = useMemo(() => {
     const courseById = new Map(allCourses.map((c) => [c.id, c]));
@@ -1386,6 +1437,12 @@ export const CoursesPage: React.FC = () => {
               label: `Tuyển tập (${tabCollectionsCount})`,
               icon: <FolderKanban className="h-4 w-4" />,
               capsuleClassName: 'bg-gradient-to-b from-violet-500 to-violet-600',
+            },
+            {
+              id: 'videos',
+              label: `Video (${tabVideosCount})`,
+              icon: <PlayCircle className="h-4 w-4" />,
+              capsuleClassName: 'bg-gradient-to-b from-rose-500 to-rose-600',
             },
           ]}
         />
@@ -2088,7 +2145,7 @@ export const CoursesPage: React.FC = () => {
         </>
       )}
 
-      {activeContentTab !== 'notes' && aiSearchMode && (
+      {activeContentTab !== 'notes' && activeContentTab !== 'videos' && aiSearchMode && (
         <SemanticSearchPanel
           query={query}
           loading={semanticSearch.loading}
@@ -2099,7 +2156,7 @@ export const CoursesPage: React.FC = () => {
         />
       )}
 
-      {activeContentTab === 'notes' ? (
+      {activeContentTab === 'notes' || activeContentTab === 'videos' ? (
         <Suspense
           fallback={
             <div className="flex min-h-[240px] items-center justify-center rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
@@ -2108,8 +2165,11 @@ export const CoursesPage: React.FC = () => {
           }
         >
           <EmbeddedNotesPage
+            key={activeContentTab}
             embedded
+            contentKind={activeContentTab === 'videos' ? 'video' : 'note'}
             externalCourseId={selectedCourseId}
+            externalGradeFilter={gradeFilter}
             externalSearchQuery={query}
           />
         </Suspense>

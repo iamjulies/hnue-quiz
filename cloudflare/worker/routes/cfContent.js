@@ -422,9 +422,9 @@ export async function handleCfContent(request, env, ctx, url, userId, authUser, 
         .bind(noteId)
         .first();
 
+      await syncR2AfterMutation(env, 'study_notes', noteId);
       ctx.waitUntil(
         Promise.all([
-          syncR2AfterMutation(env, 'study_notes', noteId),
           purgeEdgeCacheForTable('study_notes'),
           syncVectorForStudyNote(env, noteId),
         ]).catch(() => {}),
@@ -449,10 +449,12 @@ export async function handleCfContent(request, env, ctx, url, userId, authUser, 
       if (existing.author_id !== userId && !isAdm) return jsonResponse({ error: 'Forbidden' }, 403);
 
       await env.DB.prepare('DELETE FROM study_notes WHERE id = ?').bind(noteId).run();
+      await Promise.all([
+        ...(env.R2_CDN ? [env.R2_CDN.delete(`notes/${noteId}.json`)] : []),
+        rebuildR2StudyNotesCatalog(env),
+      ]).catch(() => {});
       ctx.waitUntil(
         Promise.all([
-          ...(env.R2_CDN ? [env.R2_CDN.delete(`notes/${noteId}.json`)] : []),
-          rebuildR2StudyNotesCatalog(env),
           purgeEdgeCacheForTable('study_notes'),
           deleteVectorsByIds(env, [`note:${noteId}`]),
         ]).catch(() => {}),
