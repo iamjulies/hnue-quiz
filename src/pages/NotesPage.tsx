@@ -13,6 +13,7 @@ import {
   Link2,
   List,
   Loader2,
+  Minimize2,
   PanelLeftClose,
   PanelLeftOpen,
   Pause,
@@ -521,6 +522,10 @@ export const NotesPage: React.FC<NotesPageProps> = ({
     }
   });
   const [fallbackBrowserVoiceUri, setFallbackBrowserVoiceUri] = useState<string | null>(null);
+  const [ttsBarInView, setTtsBarInView] = useState(true);
+  const [floatingTtsDismissed, setFloatingTtsDismissed] = useState(false);
+  const [floatingTtsCompact, setFloatingTtsCompact] = useState(false);
+  const ttsBarRef = useRef<HTMLDivElement | null>(null);
   const speechSessionRef = useRef<number>(0);
   const geminiAudioRef = useRef<HTMLAudioElement | null>(null);
   const geminiAbortRef = useRef<AbortController | null>(null);
@@ -1011,6 +1016,7 @@ export const NotesPage: React.FC<NotesPageProps> = ({
 
   const handleToggleSpeechPlay = () => {
     if (speechChunks.length === 0) return;
+    setFloatingTtsDismissed(false);
     if (speechStatus === 'idle') {
       if (!speechLoading) {
         if (fallbackBrowserVoiceUri !== null) {
@@ -1040,6 +1046,7 @@ export const NotesPage: React.FC<NotesPageProps> = ({
 
   const handleRestartSpeech = () => {
     if (speechChunks.length === 0) return;
+    setFloatingTtsDismissed(false);
     if (activeNote?.id) clearNoteAudioProgress(activeNote.id);
     if (fallbackBrowserVoiceUri !== null) {
       setFallbackBrowserVoiceUri(null);
@@ -1073,6 +1080,77 @@ export const NotesPage: React.FC<NotesPageProps> = ({
     activeNoteIndex >= 0 && activeNoteIndex < filteredNotes.length - 1
       ? filteredNotes[activeNoteIndex + 1]
       : null;
+
+  useEffect(() => {
+    setFloatingTtsDismissed(false);
+    setTtsBarInView(true);
+  }, [activeNote?.id]);
+
+  useEffect(() => {
+    const el = ttsBarRef.current;
+    if (!el || effectiveContentKind === 'video' || speechChunks.length === 0) {
+      setTtsBarInView(true);
+      return;
+    }
+    if (typeof IntersectionObserver === 'undefined') {
+      setTtsBarInView(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (entry) {
+          setTtsBarInView(entry.isIntersecting);
+        }
+      },
+      { threshold: 0.1 },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [activeNote?.id, effectiveContentKind, speechChunks.length]);
+
+  const hasSpeechVoiceOptions =
+    edgeVoicesForLang.length > 0 || personalKeyPresent || availableSpeechVoices.length > 0;
+
+  const renderSpeechVoiceOptions = () => (
+    <>
+      {edgeVoicesForLang.length > 0 && (
+        <optgroup label="🎙️ Giọng AI Miễn phí (Khuyên dùng)">
+          {edgeVoicesForLang.map((ev) => (
+            <option key={ev.id} value={ev.id}>
+              {ev.label}
+            </option>
+          ))}
+        </optgroup>
+      )}
+      {personalKeyPresent && (
+        <optgroup label="✨ Giọng AI (Gemini TTS)">
+          {GEMINI_TTS_VOICES.map((gv) => (
+            <option key={gv.id} value={gv.id}>
+              {gv.label}
+            </option>
+          ))}
+        </optgroup>
+      )}
+      {availableSpeechVoices.length > 0 && (
+        <optgroup label="Giọng trình duyệt (Offline)">
+          {availableSpeechVoices.map((v) => (
+            <option key={v.voiceURI} value={v.voiceURI}>
+              {formatVoiceDisplayName(v)}
+            </option>
+          ))}
+        </optgroup>
+      )}
+    </>
+  );
+
+  const showFloatingTts = Boolean(
+    effectiveContentKind === 'note' &&
+      activeNote &&
+      speechChunks.length > 0 &&
+      !ttsBarInView &&
+      !floatingTtsDismissed,
+  );
 
   const handleChangeFontSize = (size: NoteFontSize) => {
     setNoteFontSize(size);
@@ -1732,7 +1810,7 @@ export const NotesPage: React.FC<NotesPageProps> = ({
                   </button>
 
                   {speechChunks.length > 0 && (
-                    <div className="inline-flex flex-wrap items-center gap-1.5">
+                    <div ref={ttsBarRef} className="inline-flex flex-wrap items-center gap-1.5">
                       <div className="inline-flex items-center overflow-hidden rounded-xl border border-indigo-200 bg-indigo-50/80 dark:border-indigo-800/70 dark:bg-indigo-950/50">
                         <button
                           type="button"
@@ -1811,7 +1889,7 @@ export const NotesPage: React.FC<NotesPageProps> = ({
                           {speechRate === 1 ? '1.0×' : `${speechRate}×`}
                         </button>
 
-                        {(edgeVoicesForLang.length > 0 || personalKeyPresent || availableSpeechVoices.length > 0) && (
+                        {hasSpeechVoiceOptions && (
                           <select
                             aria-label="Chọn giọng đọc"
                             title="Chọn giọng đọc"
@@ -1819,33 +1897,7 @@ export const NotesPage: React.FC<NotesPageProps> = ({
                             onChange={(e) => handleChangeSpeechVoice(e.target.value)}
                             className="max-w-[185px] truncate border-l border-indigo-200 bg-transparent px-2 py-2 text-[11px] font-semibold text-indigo-700 outline-none hover:bg-indigo-100/70 dark:border-indigo-800/70 dark:text-indigo-200 dark:hover:bg-indigo-900/60 [&>option]:bg-white [&>option]:text-slate-900 [&>optgroup]:bg-white [&>optgroup]:text-slate-500 dark:[&>option]:bg-slate-900 dark:[&>option]:text-slate-100 dark:[&>optgroup]:bg-slate-900"
                           >
-                            {edgeVoicesForLang.length > 0 && (
-                              <optgroup label="🎙️ Giọng AI Miễn phí (Khuyên dùng)">
-                                {edgeVoicesForLang.map((ev) => (
-                                  <option key={ev.id} value={ev.id}>
-                                    {ev.label}
-                                  </option>
-                                ))}
-                              </optgroup>
-                            )}
-                            {personalKeyPresent && (
-                              <optgroup label="✨ Giọng AI (Gemini TTS)">
-                                {GEMINI_TTS_VOICES.map((gv) => (
-                                  <option key={gv.id} value={gv.id}>
-                                    {gv.label}
-                                  </option>
-                                ))}
-                              </optgroup>
-                            )}
-                            {availableSpeechVoices.length > 0 && (
-                              <optgroup label="Giọng trình duyệt (Offline)">
-                                {availableSpeechVoices.map((v) => (
-                                  <option key={v.voiceURI} value={v.voiceURI}>
-                                    {formatVoiceDisplayName(v)}
-                                  </option>
-                                ))}
-                              </optgroup>
-                            )}
+                            {renderSpeechVoiceOptions()}
                           </select>
                         )}
                       </div>
@@ -2042,6 +2094,181 @@ export const NotesPage: React.FC<NotesPageProps> = ({
         </div>
       </div>
     </div>
+
+    {/* Floating Liquid Glass TTS Pill when scrolling past the top audio bar */}
+    {showFloatingTts && (
+      <div className="hnue-pop-in fixed bottom-[78px] left-1/2 z-40 w-max max-w-[calc(100vw-1rem)] -translate-x-1/2 print:hidden xl:bottom-5">
+        {floatingTtsCompact ? (
+          <div className="hnue-liquid-surface flex items-center gap-1 rounded-full border border-indigo-200/80 bg-white/88 p-1.5 shadow-xl backdrop-blur-xl dark:border-indigo-700/60 dark:bg-slate-900/90">
+            <button
+              type="button"
+              onClick={handleToggleSpeechPlay}
+              disabled={speechLoading}
+              aria-label={speechStatus === 'playing' ? 'Tạm dừng đọc' : 'Nghe bài'}
+              title={
+                speechLoading
+                  ? 'Đang tạo giọng AI...'
+                  : speechStatus === 'playing'
+                    ? 'Tạm dừng đọc'
+                    : speechStatus === 'paused'
+                      ? 'Tiếp tục đọc'
+                      : 'Nghe bài'
+              }
+              className="hnue-spring-btn inline-flex h-8 w-8 items-center justify-center rounded-full bg-indigo-600 text-white shadow-xs transition hover:bg-indigo-500 disabled:opacity-70"
+            >
+              {speechLoading ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : speechStatus === 'playing' ? (
+                <Pause className="h-3.5 w-3.5" />
+              ) : (
+                <Play className="h-3.5 w-3.5 fill-current" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setFloatingTtsCompact(false)}
+              title="Mở rộng thanh điều khiển nghe đọc"
+              className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold text-indigo-700 transition hover:bg-indigo-50 dark:text-indigo-200 dark:hover:bg-indigo-950/60"
+            >
+              <Volume2 className="h-3.5 w-3.5" />
+              <span>
+                {speechStatus !== 'idle' || speechLoading
+                  ? `${speechChunkIndex + 1}/${speechChunks.length}`
+                  : 'Nghe'}
+              </span>
+              <ChevronUp className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setFloatingTtsDismissed(true)}
+              aria-label="Ẩn thanh nghe đọc"
+              title="Ẩn thanh nghe tạm thời"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        ) : (
+          <div className="hnue-liquid-surface flex max-w-[calc(100vw-1rem)] items-center gap-0.5 overflow-x-auto rounded-full border border-indigo-200/80 bg-white/88 px-2 py-1.5 shadow-2xl backdrop-blur-xl dark:border-indigo-700/60 dark:bg-slate-900/90 sm:gap-1 sm:px-2.5">
+            <button
+              type="button"
+              onClick={handleToggleSpeechPlay}
+              disabled={speechLoading}
+              className="hnue-spring-btn inline-flex shrink-0 items-center gap-1.5 rounded-full bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-indigo-500 disabled:opacity-70"
+              title={
+                speechLoading
+                  ? 'Đang tạo giọng AI...'
+                  : speechStatus === 'playing'
+                    ? 'Tạm dừng đọc'
+                    : speechStatus === 'paused'
+                      ? 'Tiếp tục đọc'
+                      : 'Đọc thành tiếng bài lý thuyết'
+              }
+            >
+              {speechLoading ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <span className="hidden sm:inline">Đang tạo giọng AI...</span>
+                  <span className="sm:hidden">Đang tải...</span>
+                </>
+              ) : speechStatus === 'playing' ? (
+                <>
+                  <Pause className="h-3.5 w-3.5" />
+                  <span>Tạm dừng</span>
+                </>
+              ) : speechStatus === 'paused' ? (
+                <>
+                  <Play className="h-3.5 w-3.5" />
+                  <span>Tiếp tục</span>
+                </>
+              ) : speechChunkIndex > 0 && speechChunkIndex < speechChunks.length ? (
+                <>
+                  <Play className="h-3.5 w-3.5" />
+                  <span>Nghe tiếp</span>
+                </>
+              ) : (
+                <>
+                  <Volume2 className="h-3.5 w-3.5" />
+                  <span>Nghe bài</span>
+                </>
+              )}
+            </button>
+
+            {speechChunkIndex > 0 && (
+              <button
+                type="button"
+                onClick={handleRestartSpeech}
+                className="inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1.5 text-[11px] font-bold text-indigo-700 transition hover:bg-indigo-100/80 dark:text-indigo-200 dark:hover:bg-indigo-950/60"
+                title="Nghe lại từ đoạn 1"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Từ đầu</span>
+              </button>
+            )}
+
+            {(speechStatus !== 'idle' || speechLoading) && (
+              <button
+                type="button"
+                onClick={() => stopSpeechPlayback(false)}
+                className="inline-flex shrink-0 items-center justify-center rounded-full p-1.5 text-rose-600 transition hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-950/60"
+                title="Dừng đọc"
+                aria-label="Dừng đọc"
+              >
+                <Square className="h-3.5 w-3.5 fill-current" />
+              </button>
+            )}
+
+            {(speechStatus !== 'idle' || speechLoading || speechChunkIndex > 0) && (
+              <span className="shrink-0 whitespace-nowrap rounded-full bg-indigo-50/90 px-2 py-1 text-[11px] font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+                <span className="hidden sm:inline">Đoạn </span>
+                {speechChunkIndex + 1}/{speechChunks.length}
+              </span>
+            )}
+
+            <button
+              type="button"
+              onClick={handleCycleSpeechRate}
+              className="shrink-0 rounded-full px-2 py-1.5 text-[11px] font-extrabold text-indigo-700 transition hover:bg-indigo-100/80 dark:text-indigo-200 dark:hover:bg-indigo-950/60"
+              title="Đổi tốc độ đọc"
+            >
+              {speechRate === 1 ? '1.0×' : `${speechRate}×`}
+            </button>
+
+            {hasSpeechVoiceOptions && (
+              <select
+                aria-label="Chọn giọng đọc"
+                title="Chọn giọng đọc"
+                value={effectiveSelectedVoiceId}
+                onChange={(e) => handleChangeSpeechVoice(e.target.value)}
+                className="max-w-[125px] shrink-0 truncate rounded-full border border-indigo-200/80 bg-white/70 px-2 py-1 text-[11px] font-semibold text-indigo-700 outline-none hover:bg-indigo-50 dark:border-indigo-800/70 dark:bg-slate-800/80 dark:text-indigo-200 dark:hover:bg-indigo-950/60 sm:max-w-[175px] [&>option]:bg-white [&>option]:text-slate-900 [&>optgroup]:bg-white [&>optgroup]:text-slate-500 dark:[&>option]:bg-slate-900 dark:[&>option]:text-slate-100 dark:[&>optgroup]:bg-slate-900"
+              >
+                {renderSpeechVoiceOptions()}
+              </select>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setFloatingTtsCompact(true)}
+              aria-label="Thu gọn thanh nghe đọc"
+              title="Thu gọn thành biểu tượng nhỏ"
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+            >
+              <Minimize2 className="h-3.5 w-3.5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setFloatingTtsDismissed(true)}
+              aria-label="Đóng thanh nghe nổi"
+              title="Ẩn thanh nghe tạm thời (hiện lại khi bấm nghe)"
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+      </div>
+    )}
 
     {/* Printable note sheet: rendered off-screen while preparing so KaTeX fonts load; visible only on print */}
     {activeNote && (
