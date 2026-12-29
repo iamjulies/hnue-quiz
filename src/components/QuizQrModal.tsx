@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { Check, Copy, Download, QrCode, X } from 'lucide-react';
+import { appendUpdatedVersionParam, buildOriginPathUrl } from '../lib/shareUrl';
 
 interface QuizQrModalProps {
   open: boolean;
@@ -9,16 +10,16 @@ interface QuizQrModalProps {
     id: string;
     title: string;
     share_code: string;
+    created_at?: string | null;
+    updated_at?: string | null;
   } | null;
 }
 
-export function buildQuizShareUrl(quizId: string): string {
-  const originBase =
-    typeof window !== 'undefined' && window.location?.origin
-      ? `${window.location.origin}${import.meta.env.BASE_URL}`
-      : 'https://hnue-quiz.iamjulies.id.vn/';
-  const normalizedBase = originBase.endsWith('/') ? originBase : `${originBase}/`;
-  return `${normalizedBase}quiz/${quizId}`;
+export function buildQuizShareUrl(
+  quizId: string,
+  timestamps?: { created_at?: string | null; updated_at?: string | null } | null,
+): string {
+  return appendUpdatedVersionParam(buildOriginPathUrl(`quiz/${quizId}`), timestamps);
 }
 
 export async function generateQuizQrDataUrl(
@@ -41,7 +42,7 @@ export const QuizQrModal: React.FC<QuizQrModalProps> = ({ open, onClose, quiz })
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [copied, setCopied] = useState(false);
 
-  const shareUrl = quiz ? buildQuizShareUrl(quiz.id) : '';
+  const shareUrl = quiz ? buildQuizShareUrl(quiz.id, quiz) : '';
 
   useEffect(() => {
     if (!open || !quiz?.id) return;

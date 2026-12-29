@@ -28,6 +28,7 @@ import {
 import { usePageMeta } from '../../lib/pageMeta';
 import { usePresence } from '../../lib/presence';
 import { printWithKatexReady, sanitizeFileTitle } from '../../lib/print';
+import { appendUpdatedVersionParam, buildOriginPathUrl } from '../../lib/shareUrl';
 import {
   fetchBookmarkedQuestionIds,
   QUESTION_BOOKMARKS_CHANGED_EVENT,
@@ -1230,7 +1231,7 @@ export function useQuizSessionController() {
   const handleCopyShareLink = () => {
     if (!quiz) return;
     navigator.clipboard.writeText(
-      `${window.location.origin}${import.meta.env.BASE_URL}quiz/${quiz.id}`,
+      appendUpdatedVersionParam(buildOriginPathUrl(`quiz/${quiz.id}`), quiz),
     );
     setCopiedLink(true);
     setTimeout(() => setCopiedLink(false), 2000);

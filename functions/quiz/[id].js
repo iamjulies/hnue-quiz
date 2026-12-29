@@ -1,10 +1,13 @@
 import {
+  appendShareVersionQuery,
   fetchR2Json,
   formatGradeLevelBadge,
+  getRequestBustTag,
   getSiteOriginFromRequest,
   isPreviewBot,
   resolveOgBrand,
   rewriteHtmlMeta,
+  toOgVersionToken,
   truncateText,
 } from '../_og-helper.js';
 
@@ -18,17 +21,18 @@ export async function onRequest(context) {
     return context.next();
   }
 
+  const bustTag = getRequestBustTag(context.request);
   let quiz = null;
   let qCount = 0;
 
-  const bundle = await fetchR2Json(`quizzes/${encodeURIComponent(id)}.json`);
+  const bundle = await fetchR2Json(`quizzes/${encodeURIComponent(id)}.json`, bustTag);
   if (bundle?.quiz) {
     quiz = bundle.quiz;
     qCount = Array.isArray(bundle.questions)
       ? bundle.questions.length
       : Number(quiz.question_count) || 0;
   } else {
-    const catalog = await fetchR2Json('catalog/quizzes.json');
+    const catalog = await fetchR2Json('catalog/quizzes.json', bustTag);
     if (Array.isArray(catalog)) {
       quiz = catalog.find((item) => item.id === id) || null;
       qCount = Number(quiz?.question_count) || 0;
@@ -61,6 +65,7 @@ export async function onRequest(context) {
   if (shareCode) descParts.push(`Mã đề: ${shareCode}`);
   if (authorName) descParts.push(`Tác giả: ${authorName}`);
 
+  const versionToken = toOgVersionToken(quiz.updated_at || quiz.created_at);
   const ogParams = new URLSearchParams({
     type: 'quiz',
     brand,
@@ -72,11 +77,14 @@ export async function onRequest(context) {
     author: truncateText(authorName, 40),
   });
   if (gradeLevel) ogParams.set('grade', String(gradeLevel));
+  if (versionToken) ogParams.set('u', versionToken);
 
+  const canonicalUrl = `${siteOrigin}/quiz/${id}`;
   return rewriteHtmlMeta(context, {
     title: `${quiz.title} — ${brandName}`,
     description: descParts.join(' • ') || `Luyện tập và thi thử trực tuyến trên ${brandName}.`,
-    url: `${siteOrigin}/quiz/${id}`,
+    url: canonicalUrl,
+    ogUrl: appendShareVersionQuery(canonicalUrl, context.request),
     imageUrl: `${siteOrigin}/og?${ogParams.toString()}`,
   });
 }

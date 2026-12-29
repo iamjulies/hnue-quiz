@@ -32,6 +32,7 @@ import {
   formatShortSchoolName,
 } from '../../lib/courses';
 import { loadSWR } from '../../lib/cache';
+import { appendUpdatedVersionParam, buildOriginPathUrl } from '../../lib/shareUrl';
 import type { UserQuizProgress } from '../../lib/userQuizProgress';
 import type { Course, Difficulty, Quiz, QuizPurpose, Visibility } from '../../types/database';
 import { CourseArtwork } from '../CourseArtwork';
@@ -145,7 +146,7 @@ export const DashboardMyQuizzesTab: React.FC<DashboardMyQuizzesTabProps> = ({
   };
 
   const handleCopyShareLink = async (quiz: Quiz) => {
-    const shareUrl = `${window.location.origin}${import.meta.env.BASE_URL}quiz/${quiz.id}`;
+    const shareUrl = appendUpdatedVersionParam(buildOriginPathUrl(`quiz/${quiz.id}`), quiz);
     try {
       await navigator.clipboard.writeText(shareUrl);
       setCopiedQuizId(quiz.id);

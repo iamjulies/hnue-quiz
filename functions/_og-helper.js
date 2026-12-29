@@ -60,6 +60,60 @@ export function truncateText(str, maxLen = 140) {
   return clean.length > maxLen ? `${clean.slice(0, maxLen - 1)}…` : clean;
 }
 
+export function toOgVersionToken(updatedAt, fallback = '') {
+  if (updatedAt) {
+    const ms = Date.parse(String(updatedAt));
+    if (Number.isFinite(ms) && ms > 0) {
+      return Math.floor(ms / 1000).toString(36);
+    }
+  }
+  return String(fallback || '')
+    .replace(/[^a-zA-Z0-9_-]/g, '')
+    .slice(0, 24);
+}
+
+export function getRequestBustTag(request) {
+  try {
+    const v = new URL(request.url).searchParams.get('v');
+    return v && /^[a-zA-Z0-9_-]{1,32}$/.test(v) ? v : '';
+  } catch {
+    return '';
+  }
+}
+
+export function appendShareVersionQuery(baseUrl, request) {
+  const bust = getRequestBustTag(request);
+  if (!bust) return baseUrl;
+  return `${baseUrl}${baseUrl.includes('?') ? '&' : '?'}v=${encodeURIComponent(bust)}`;
+}
+
+export function parseVideoNoteMetaForOg(note) {
+  if (note?.video_meta && typeof note.video_meta === 'object' && note.video_meta.youtubeId) {
+    return {
+      isVideo: true,
+      youtubeId: String(note.video_meta.youtubeId || '').trim(),
+      channelName: String(note.video_meta.channelName || '').trim(),
+    };
+  }
+  const content = String(note?.content || '');
+  const match = content.match(/^<!--\s*HNUE_VIDEO:(\{[\s\S]*?\})\s*-->/i);
+  if (match?.[1]) {
+    try {
+      const parsed = JSON.parse(match[1]);
+      if (parsed && parsed.youtubeId) {
+        return {
+          isVideo: true,
+          youtubeId: String(parsed.youtubeId || '').trim(),
+          channelName: String(parsed.channel || parsed.channelName || '').trim(),
+        };
+      }
+    } catch {
+      // ignore malformed video marker
+    }
+  }
+  return { isVideo: false, youtubeId: '', channelName: '' };
+}
+
 function normalizeOgCleanText(str, maxLen = 180) {
   return String(str || '').replace(/\s+/g, ' ').trim().slice(0, maxLen);
 }
@@ -98,10 +152,14 @@ export async function computeOgCanonicalAndHash(searchParams) {
     canonicalParams.set('author', normalizeOgCleanText(searchParams.get('author'), 60));
     canonicalParams.set('official', searchParams.get('official') === '1' ? '1' : '0');
   } else if (type === 'note') {
+    const kind = normalizeOgCleanText(searchParams.get('kind'), 16);
+    const channel = normalizeOgCleanText(searchParams.get('channel'), 60);
+    if (kind) canonicalParams.set('kind', kind);
     canonicalParams.set('title', normalizeOgCleanText(searchParams.get('title'), 120));
     canonicalParams.set('course', normalizeOgCleanText(searchParams.get('course'), 80));
     canonicalParams.set('summary', normalizeOgCleanText(searchParams.get('summary'), 180));
     canonicalParams.set('author', normalizeOgCleanText(searchParams.get('author'), 60));
+    if (channel) canonicalParams.set('channel', channel);
     if (grade) canonicalParams.set('grade', grade);
   } else if (type === 'profile') {
     canonicalParams.set('name', normalizeOgCleanText(searchParams.get('name'), 80));
@@ -117,6 +175,9 @@ export async function computeOgCanonicalAndHash(searchParams) {
     canonicalParams.set('author', normalizeOgCleanText(searchParams.get('author'), 60));
     if (grade) canonicalParams.set('grade', grade);
   }
+
+  const versionToken = normalizeOgCleanText(searchParams.get('u'), 24);
+  if (versionToken) canonicalParams.set('u', versionToken);
 
   const canonicalQuery = canonicalParams.toString();
   const digestBuf = await crypto.subtle.digest(
@@ -207,13 +268,45 @@ export async function fetchSafeImageDataUrl(imageUrl, opts = {}) {
   }
 }
 
-export async function fetchR2Json(path) {
+export async function fetchR2Json(path, bustTag = '') {
   try {
-    const res = await fetch(`${R2_CDN_ORIGIN}/${path}`, {
-      cf: { cacheTtl: 120, cacheEverything: true },
+    const cleanBust = String(bustTag || '').trim();
+    const qs = cleanBust ? `?v=${encodeURIComponent(cleanBust)}` : '';
+    const res = await fetch(`${R2_CDN_ORIGIN}/${path}${qs}`, {
+      cf: cleanBust
+        ? { cacheTtl: 0, cacheEverything: false }
+        : { cacheTtl: 10, cacheEverything: true },
     });
     if (!res.ok) return null;
     return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchWorkerProfilePublic(userId, bustTag = '') {
+  if (!userId) return null;
+  try {
+    const qs = new URLSearchParams({
+      id: `eq.${userId}`,
+      select: 'id,full_name,student_class,school,avatar_url,updated_at',
+      limit: '1',
+    });
+    const cleanBust = String(bustTag || '').trim();
+    if (cleanBust) qs.set('_cb', cleanBust);
+    const res = await fetchWithTimeout(
+      `${WORKER_CACHE_ORIGIN}/rest/v1/profiles_public?${qs.toString()}`,
+      {
+        headers: { Accept: 'application/json' },
+        cf: cleanBust
+          ? { cacheTtl: 0, cacheEverything: false }
+          : { cacheTtl: 10, cacheEverything: true },
+      },
+      900,
+    );
+    if (!res.ok) return null;
+    const rows = await res.json();
+    return Array.isArray(rows) && rows[0] ? rows[0] : null;
   } catch {
     return null;
   }
@@ -231,6 +324,7 @@ export async function rewriteHtmlMeta(context, meta) {
     truncateText(meta.description, 200) ||
     'Nền tảng ôn thi trắc nghiệm online miễn phí dành cho sinh viên ĐHSP Hà Nội.';
   const url = meta.url || UNIVERSITY_ORIGIN;
+  const ogUrl = meta.ogUrl || url;
   const imageUrl = meta.imageUrl || `${UNIVERSITY_ORIGIN}/og-cover.jpg`;
   const isThptMeta = meta.brand === 'thpt' || isThptHost(new URL(url).hostname);
   const siteName = isThptMeta ? 'THPT Quiz' : 'HNUE Quiz';
@@ -264,7 +358,7 @@ export async function rewriteHtmlMeta(context, meta) {
     })
     .on('meta[property="og:url"]', {
       element(el) {
-        el.setAttribute('content', url);
+        el.setAttribute('content', ogUrl);
       },
     })
     .on('meta[property="og:title"]', {
@@ -329,7 +423,7 @@ export async function rewriteHtmlMeta(context, meta) {
 
   const transformed = rewriter.transform(response);
   const headers = new Headers(transformed.headers);
-  headers.set('Cache-Control', 'public, max-age=120, s-maxage=300');
+  headers.set('Cache-Control', 'public, max-age=0, s-maxage=20, must-revalidate');
   return new Response(transformed.body, {
     status: transformed.status,
     statusText: transformed.statusText,

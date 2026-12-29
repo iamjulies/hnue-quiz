@@ -94,6 +94,7 @@ import { MathChemRenderer } from '../components/MathChemRenderer';
 import { GuestNoticeBanner } from '../components/GuestNoticeBanner';
 import { VideoNotesGalleryView } from '../components/notes/VideoNotesGalleryView';
 import { parseVideoStudyNote, STUDY_NOTES_CACHE_KEY } from '../lib/videoNotes';
+import { appendUpdatedVersionParam, buildOriginPathUrl } from '../lib/shareUrl';
 
 const NOTES_CACHE_KEY = STUDY_NOTES_CACHE_KEY;
 const NOTE_FONT_SIZE_KEY = 'hnue_note_font_size';
@@ -1110,7 +1111,10 @@ export const NotesPage: React.FC<NotesPageProps> = ({
 
   const handleCopyNoteLink = async () => {
     if (!activeNote) return;
-    const url = `${window.location.origin}${import.meta.env.BASE_URL}notes/${activeNote.id}`;
+    const url = appendUpdatedVersionParam(
+      buildOriginPathUrl(`notes/${activeNote.id}`),
+      activeNote,
+    );
     try {
       await navigator.clipboard.writeText(url);
       setCopiedNoteLink(true);

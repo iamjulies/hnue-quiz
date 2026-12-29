@@ -1,9 +1,13 @@
 import {
+  appendShareVersionQuery,
   fetchR2Json,
+  fetchWorkerProfilePublic,
+  getRequestBustTag,
   getSiteOriginFromRequest,
   isPreviewBot,
   isThptHost,
   rewriteHtmlMeta,
+  toOgVersionToken,
   truncateText,
 } from '../_og-helper.js';
 
@@ -17,8 +21,16 @@ export async function onRequest(context) {
     return context.next();
   }
 
-  const lbData = await fetchR2Json('catalog/leaderboard-attempts.json');
-  const profile = lbData?.profiles?.[id] || null;
+  const bustTag = getRequestBustTag(context.request);
+  const [lbData, livePublicProfile] = await Promise.all([
+    fetchR2Json('catalog/leaderboard-attempts.json', bustTag),
+    fetchWorkerProfilePublic(id, bustTag),
+  ]);
+  const lbProfile = lbData?.profiles?.[id] || null;
+  const profile =
+    lbProfile || livePublicProfile
+      ? { ...(lbProfile || {}), ...(livePublicProfile || {}) }
+      : null;
 
   if (!profile) {
     return context.next();
@@ -35,6 +47,7 @@ export async function onRequest(context) {
     .filter(Boolean);
   const subLabel = subParts.join(' • ') || `Thành viên cộng đồng ôn thi ${brandName}`;
 
+  const versionToken = toOgVersionToken(profile.updated_at);
   const ogParams = new URLSearchParams({
     type: 'profile',
     brand,
@@ -45,11 +58,14 @@ export async function onRequest(context) {
   if (profile.avatar_url && /^https?:\/\//i.test(profile.avatar_url)) {
     ogParams.set('avatar', profile.avatar_url);
   }
+  if (versionToken) ogParams.set('u', versionToken);
 
+  const canonicalUrl = `${siteOrigin}/u/${id}`;
   return rewriteHtmlMeta(context, {
     title: `${fullName} — Hồ sơ học tập | ${brandName}`,
     description: `${subLabel} • Xem bộ đề đã chia sẻ và thành tích ôn thi trên ${brandName}.`,
-    url: `${siteOrigin}/u/${id}`,
+    url: canonicalUrl,
+    ogUrl: appendShareVersionQuery(canonicalUrl, context.request),
     imageUrl: `${siteOrigin}/og?${ogParams.toString()}`,
   });
 }

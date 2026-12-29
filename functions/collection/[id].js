@@ -1,9 +1,12 @@
 import {
+  appendShareVersionQuery,
   fetchR2Json,
+  getRequestBustTag,
   getSiteOriginFromRequest,
   isPreviewBot,
   resolveOgBrand,
   rewriteHtmlMeta,
+  toOgVersionToken,
   truncateText,
 } from '../_og-helper.js';
 
@@ -17,7 +20,8 @@ export async function onRequest(context) {
     return context.next();
   }
 
-  const catalog = await fetchR2Json('catalog/collections.json');
+  const bustTag = getRequestBustTag(context.request);
+  const catalog = await fetchR2Json('catalog/collections.json', bustTag);
   if (!Array.isArray(catalog)) {
     return context.next();
   }
@@ -50,6 +54,7 @@ export async function onRequest(context) {
 
   const cleanDesc = col.description ? `${truncateText(col.description, 110)} • ` : '';
 
+  const versionToken = toOgVersionToken(col.updated_at || col.created_at);
   const ogParams = new URLSearchParams({
     type: 'collection',
     brand,
@@ -60,13 +65,16 @@ export async function onRequest(context) {
     author: truncateText(authorName, 40),
     official: col.is_official ? '1' : '0',
   });
+  if (versionToken) ogParams.set('u', versionToken);
 
+  const canonicalUrl = `${siteOrigin}/collection/${id}`;
   return rewriteHtmlMeta(context, {
     title: `${col.title} — Tuyển tập ${brandName}`,
     description:
       `${cleanDesc}${descParts.join(' • ')}` ||
       `Tuyển tập bộ đề ôn thi trên ${brandName}.`,
-    url: `${siteOrigin}/collection/${id}`,
+    url: canonicalUrl,
+    ogUrl: appendShareVersionQuery(canonicalUrl, context.request),
     imageUrl: `${siteOrigin}/og?${ogParams.toString()}`,
   });
 }

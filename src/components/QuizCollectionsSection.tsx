@@ -31,6 +31,7 @@ import {
 } from '../lib/supabase';
 import { aggregateRatingsByQuiz } from '../lib/ratings';
 import { parseQuizDescription } from '../lib/quizReferenceNote';
+import { appendUpdatedVersionParam, buildOriginPathUrl } from '../lib/shareUrl';
 import { normalizeVietnamese } from '../lib/vietnamese';
 import { formatVnd } from '../lib/donations';
 import {
@@ -448,7 +449,7 @@ export function QuizCollectionsSection({
 
   const handleCopyCollectionLink = (col: QuizCollection, e?: React.MouseEvent) => {
     e?.stopPropagation();
-    const url = `${window.location.origin}${import.meta.env.BASE_URL}collection/${col.id}`;
+    const url = appendUpdatedVersionParam(buildOriginPathUrl(`collection/${col.id}`), col);
     navigator.clipboard.writeText(url);
     setCopiedCollectionId(col.id);
     window.setTimeout(() => {

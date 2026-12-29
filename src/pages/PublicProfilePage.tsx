@@ -29,6 +29,7 @@ import { getCourseColor } from '../lib/courseColors';
 import { formatProfileAffiliation, sanitizeDisplayName } from '../lib/profile';
 import { matchesStudyTrackCourse, useStudyTrack } from '../lib/studyTrack';
 import { parseQuizDescription } from '../lib/quizReferenceNote';
+import { appendUpdatedVersionParam, buildOriginPathUrl } from '../lib/shareUrl';
 import type { Profile, Quiz, StudyNote } from '../types/database';
 import { FollowListModal } from '../components/FollowListModal';
 import { UserAvatar } from '../components/UserAvatar';
@@ -551,7 +552,10 @@ export const PublicProfilePage: React.FC = () => {
             <button
               type="button"
               onClick={async () => {
-                const shareUrl = `https://hnue-quiz.iamjulies.id.vn/user/${profile.id}`;
+                const shareUrl = appendUpdatedVersionParam(
+                  buildOriginPathUrl(`user/${profile.id}`),
+                  profile,
+                );
                 try {
                   await navigator.clipboard.writeText(shareUrl);
                   setCopiedProfileLink(true);

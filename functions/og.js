@@ -235,15 +235,26 @@ function buildQuizHtml(params, logoDataUrl, brand) {
 function buildNoteHtml(params, logoDataUrl, brand) {
   const isThpt = brand === 'thpt';
   const brandName = isThpt ? 'THPT Quiz' : 'HNUE Quiz';
-  const title = escapeHtml(truncateText(params.get('title') || `Tóm tắt Lý thuyết ${brandName}`, 92));
-  const course = escapeHtml(truncateText(params.get('course') || 'Lý thuyết trọng tâm', 56));
+  const isVideo = params.get('kind') === 'video';
+  const channel = escapeHtml(truncateText(params.get('channel') || '', 40));
+  const title = escapeHtml(
+    truncateText(
+      params.get('title') || (isVideo ? `Video bài giảng ${brandName}` : `Tóm tắt Lý thuyết ${brandName}`),
+      92,
+    ),
+  );
+  const course = escapeHtml(
+    truncateText(params.get('course') || (isVideo ? 'Video ôn tập' : 'Lý thuyết trọng tâm'), 56),
+  );
   const gradeBadge = escapeHtml(formatGradeLevelBadge(params.get('grade')));
   const summary = escapeHtml(
     truncateText(
       params.get('summary') ||
-        (isThpt
-          ? 'Hệ thống kiến thức, công thức và sơ đồ ôn tập nhanh GDPT 2018 (Lớp 10–12 & THPTQG).'
-          : 'Hệ thống kiến thức, công thức và sơ đồ ôn tập nhanh dành cho sinh viên ĐHSP Hà Nội.'),
+        (isVideo
+          ? 'Video bài giảng ôn tập trực quan kèm ghi chú kiến thức và công thức trọng tâm.'
+          : isThpt
+            ? 'Hệ thống kiến thức, công thức và sơ đồ ôn tập nhanh GDPT 2018 (Lớp 10–12 & THPTQG).'
+            : 'Hệ thống kiến thức, công thức và sơ đồ ôn tập nhanh dành cho sinh viên ĐHSP Hà Nội.'),
       150,
     ),
   );
@@ -251,7 +262,25 @@ function buildNoteHtml(params, logoDataUrl, brand) {
 
   const bg = isThpt
     ? 'linear-gradient(135deg,#1b0b4f 0%,#3b1785 52%,#4c1d95 100%)'
-    : 'linear-gradient(135deg,#0f172a 0%,#064e3b 55%,#0f766e 100%)';
+    : isVideo
+      ? 'linear-gradient(135deg,#0f172a 0%,#4c0519 55%,#9f1239 100%)'
+      : 'linear-gradient(135deg,#0f172a 0%,#064e3b 55%,#0f766e 100%)';
+  const subLabel = isVideo
+    ? isThpt
+      ? 'THPT Quiz • Video bài giảng'
+      : 'Video bài giảng'
+    : isThpt
+      ? 'THPT Quiz • Ôn thi GDPT 2018'
+      : 'Tóm tắt Lý thuyết';
+  const footerLeft = isVideo
+    ? channel
+      ? `Kênh: ${channel}`
+      : author
+        ? `Chia sẻ: ${author}`
+        : 'Video bài giảng miễn phí'
+    : author
+      ? `Biên soạn: ${author}`
+      : 'Tài liệu ôn tập miễn phí';
 
   return `
     <div style="display:flex;flex-direction:column;justify-content:space-between;width:1200px;height:630px;padding:56px 64px;background-color:${isThpt ? '#1b0b4f' : '#0f172a'};background-image:${bg};color:#ffffff;font-family:'Be Vietnam Pro',sans-serif;">
@@ -260,12 +289,13 @@ function buildNoteHtml(params, logoDataUrl, brand) {
           ${renderBrandLogoHtml(logoDataUrl, isThpt)}
           <div style="display:flex;flex-direction:column;">
             <span style="font-size:24px;font-weight:700;color:#ffffff;">${brandName}</span>
-            <span style="font-size:14px;font-weight:500;color:${isThpt ? '#ddd6fe' : '#a7f3d0'};">${isThpt ? 'THPT Quiz • Ôn thi GDPT 2018' : 'Tóm tắt Lý thuyết'}</span>
+            <span style="font-size:14px;font-weight:500;color:${isThpt ? '#ddd6fe' : isVideo ? '#fecdd3' : '#a7f3d0'};">${subLabel}</span>
           </div>
         </div>
         <div style="display:flex;align-items:center;gap:10px;">
+          ${isVideo ? `<span style="display:flex;align-items:center;gap:6px;padding:8px 16px;border-radius:999px;background-color:${isThpt ? 'rgba(244,63,94,0.28)' : 'rgba(244,63,94,0.3)'};border:1px solid rgba(253,164,175,0.55);color:#ffe4e6;font-size:18px;font-weight:700;">▶ Video</span>` : ''}
           ${gradeBadge ? `<span style="display:flex;align-items:center;gap:6px;padding:8px 16px;border-radius:999px;background-color:${isThpt ? 'rgba(252,211,141,0.18)' : 'rgba(245,158,11,0.22)'};border:1px solid ${isThpt ? 'rgba(252,211,141,0.52)' : 'rgba(251,191,36,0.45)'};color:${isThpt ? '#fcd38d' : '#fde68a'};font-size:18px;font-weight:700;">${isThpt ? renderChampagneStarSvg(14) : ''}${gradeBadge}</span>` : ''}
-          <span style="display:flex;align-items:center;padding:8px 20px;border-radius:999px;background-color:${isThpt ? 'rgba(196,181,253,0.18)' : 'rgba(16,185,129,0.24)'};border:1px solid ${isThpt ? 'rgba(221,214,254,0.42)' : 'rgba(110,231,183,0.45)'};color:${isThpt ? '#f3e8ff' : '#a7f3d0'};font-size:18px;font-weight:700;">${course}</span>
+          <span style="display:flex;align-items:center;padding:8px 20px;border-radius:999px;background-color:${isThpt ? 'rgba(196,181,253,0.18)' : isVideo ? 'rgba(255,255,255,0.14)' : 'rgba(16,185,129,0.24)'};border:1px solid ${isThpt ? 'rgba(221,214,254,0.42)' : isVideo ? 'rgba(255,255,255,0.32)' : 'rgba(110,231,183,0.45)'};color:${isThpt ? '#f3e8ff' : isVideo ? '#ffffff' : '#a7f3d0'};font-size:18px;font-weight:700;">${course}</span>
         </div>
       </div>
 
@@ -279,8 +309,8 @@ function buildNoteHtml(params, logoDataUrl, brand) {
       </div>
 
       <div style="display:flex;align-items:center;justify-content:space-between;width:100%;padding-top:24px;border-top:1px solid ${isThpt ? 'rgba(196,181,253,0.28)' : 'rgba(255,255,255,0.2)'};">
-        <span style="font-size:20px;font-weight:500;color:${isThpt ? '#ddd6fe' : '#d1fae5'};">${author ? `Biên soạn: ${author}` : 'Tài liệu ôn tập miễn phí'}</span>
-        <span style="display:flex;align-items:center;padding:12px 24px;border-radius:14px;background-color:${isThpt ? '#fcd38d' : '#10b981'};color:${isThpt ? '#1b0b4f' : '#052e16'};font-size:20px;font-weight:700;">Đọc ngay →</span>
+        <span style="font-size:20px;font-weight:500;color:${isThpt ? '#ddd6fe' : isVideo ? '#fecdd3' : '#d1fae5'};">${footerLeft}</span>
+        <span style="display:flex;align-items:center;padding:12px 24px;border-radius:14px;background-color:${isThpt ? '#fcd38d' : isVideo ? '#f43f5e' : '#10b981'};color:${isThpt ? '#1b0b4f' : isVideo ? '#ffffff' : '#052e16'};font-size:20px;font-weight:700;">${isVideo ? 'Xem video ngay →' : 'Đọc ngay →'}</span>
       </div>
     </div>
   `;

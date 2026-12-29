@@ -112,6 +112,7 @@ import {
   type UserQuizProgress,
 } from '../lib/userQuizProgress';
 import { normalizeVietnamese } from '../lib/vietnamese';
+import { appendUpdatedVersionParam, buildOriginPathUrl } from '../lib/shareUrl';
 import { parseVideoStudyNote, STUDY_NOTES_CACHE_KEY } from '../lib/videoNotes';
 import type { Course, Difficulty, GradeLevel, QuestionType, Quiz, QuizCollection, QuizLanguage, QuizPurpose, StudyNote } from '../types/database';
 import { CourseCard } from '../components/CourseCard';
@@ -875,7 +876,7 @@ export const CoursesPage: React.FC = () => {
   }, [baseFilteredQuizzes, showArchived, sortBy]);
 
   const handleCopyShareLink = (quiz: Quiz) => {
-    const url = `${window.location.origin}${import.meta.env.BASE_URL}quiz/${quiz.id}`;
+    const url = appendUpdatedVersionParam(buildOriginPathUrl(`quiz/${quiz.id}`), quiz);
     navigator.clipboard.writeText(url);
     setCopiedId(quiz.id);
     setTimeout(() => setCopiedId(null), 2000);
