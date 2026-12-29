@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { parseQuizDescription } from '../lib/quizReferenceNote';
 import { ArrowRight, BookOpen, Loader2, Sparkles } from 'lucide-react';
 import { cfSemantic, type SemanticRecommendQuiz } from '../lib/cfDataApi';
 
@@ -118,9 +119,9 @@ export const SemanticRecommendPanel: React.FC<SemanticRecommendPanelProps> = ({
                       <h4 className="line-clamp-2 text-xs font-extrabold text-slate-900 group-hover:text-violet-600 dark:text-white dark:group-hover:text-violet-400">
                         {qz.title}
                       </h4>
-                      {(qz.matchedSnippet || qz.description) && (
+                      {(qz.matchedSnippet || parseQuizDescription(qz.description).cleanDescription) && (
                         <p className="line-clamp-2 text-[11px] text-slate-500 dark:text-slate-400">
-                          {qz.matchedSnippet || qz.description}
+                          {qz.matchedSnippet || parseQuizDescription(qz.description).cleanDescription}
                         </p>
                       )}
                     </div>

@@ -34,7 +34,9 @@ import {
   OMR_MAX_TF_QUESTIONS,
 } from '../../lib/omrSpec';
 import type { Attempt, Quiz, QuizRating } from '../../types/database';
+import { parseQuizDescription } from '../../lib/quizReferenceNote';
 import { MathChemRenderer } from '../MathChemRenderer';
+import { QuizReferenceNoteBanner } from './QuizReferenceNoteBanner';
 import { QuizDifficultyBadge } from '../QuizDifficultyBadge';
 import { QuizArchivedBadge } from '../QuizArchivedBadge';
 import { UserAvatar } from '../UserAvatar';
@@ -254,11 +256,25 @@ export const QuizIntroView: React.FC<QuizIntroViewProps> = ({
                 </span>
               </div>
             )}
-            {quiz.description && (
-              <div className="text-sm text-slate-600 dark:text-slate-300">
-                <MathChemRenderer content={quiz.description} />
-              </div>
-            )}
+            {(() => {
+              const { cleanDescription, referenceNote } = parseQuizDescription(quiz.description);
+              return (
+                <>
+                  {cleanDescription && (
+                    <div className="text-sm text-slate-600 dark:text-slate-300">
+                      <MathChemRenderer content={cleanDescription} />
+                    </div>
+                  )}
+                  {referenceNote && (
+                    <QuizReferenceNoteBanner
+                      referenceNote={referenceNote}
+                      collapsible={false}
+                      className="mt-2"
+                    />
+                  )}
+                </>
+              );
+            })()}
             <div className="flex flex-wrap items-center gap-4 pt-1 text-xs text-slate-500 dark:text-slate-400">
               <span>
                 Số câu: <strong className="text-slate-800 dark:text-slate-200">{rawQuestionCount}</strong>

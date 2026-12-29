@@ -2,6 +2,11 @@ import React from 'react';
 import { Archive, History, Loader2, Plus, RotateCcw, X } from 'lucide-react';
 import { getCourseColor } from '../../lib/courseColors';
 import { COURSE_CATEGORIES, groupCoursesByCategory } from '../../lib/courses';
+import {
+  CHEMISTRY_REFERENCE_TEMPLATE,
+  detectReferenceTemplateSubject,
+  PHYSICS_REFERENCE_TEMPLATE,
+} from '../../lib/quizReferenceNote';
 import { GRADE_LEVEL_OPTIONS } from '../../lib/studyTrack';
 import type {
   Course,
@@ -28,6 +33,8 @@ interface QuizMetadataCardProps {
   setTitle: (val: string) => void;
   description: string;
   setDescription: (val: string) => void;
+  referenceNote: string;
+  setReferenceNote: (val: string) => void;
   courseId: string;
   courses: Course[];
   trackCreateCourses: Course[];
@@ -84,6 +91,8 @@ export const QuizMetadataCard: React.FC<QuizMetadataCardProps> = ({
   setTitle,
   description,
   setDescription,
+  referenceNote,
+  setReferenceNote,
   courseId,
   courses,
   trackCreateCourses,
@@ -127,6 +136,20 @@ export const QuizMetadataCard: React.FC<QuizMetadataCardProps> = ({
   history,
   renderHistoryChips,
 }) => {
+  const selectedCourseObj = courses.find((c) => c.id === courseId) ?? null;
+  const refSubjectHint = detectReferenceTemplateSubject(selectedCourseObj);
+  const highlightRefTemplates = isThptCourse || refSubjectHint.highlightTemplates;
+
+  const handleInsertRefTemplate = (tpl: string) => {
+    const trimmed = referenceNote.trim();
+    if (!trimmed) {
+      setReferenceNote(tpl);
+      return;
+    }
+    if (trimmed.includes(tpl)) return;
+    setReferenceNote(`${trimmed}\n${tpl}`);
+  };
+
   return (
     <>
       <div
@@ -390,6 +413,54 @@ export const QuizMetadataCard: React.FC<QuizMetadataCardProps> = ({
               className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
             />
             {renderHistoryChips(history.descriptions, setDescription)}
+          </div>
+
+          <div>
+            <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400">
+                Dữ kiện / Hằng số đầu đề (hiển thị xuyên suốt khi làm bài &amp; đầu trang in)
+              </label>
+              {referenceNote.trim() && (
+                <button
+                  type="button"
+                  onClick={() => setReferenceNote('')}
+                  className="text-[11px] font-semibold text-rose-500 hover:underline dark:text-rose-400"
+                >
+                  Xóa
+                </button>
+              )}
+            </div>
+            <div className="mb-1.5 flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => handleInsertRefTemplate(CHEMISTRY_REFERENCE_TEMPLATE)}
+                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                  highlightRefTemplates || refSubjectHint.isChem
+                    ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 dark:border-emerald-800/70 dark:bg-emerald-950/50 dark:text-emerald-200 dark:hover:bg-emerald-950/80'
+                    : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300'
+                }`}
+              >
+                + Mẫu Hóa (NTK &amp; kí hiệu)
+              </button>
+              <button
+                type="button"
+                onClick={() => handleInsertRefTemplate(PHYSICS_REFERENCE_TEMPLATE)}
+                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                  highlightRefTemplates || refSubjectHint.isPhysics
+                    ? 'border-sky-300 bg-sky-50 text-sky-800 hover:bg-sky-100 dark:border-sky-800/70 dark:bg-sky-950/50 dark:text-sky-200 dark:hover:bg-sky-950/80'
+                    : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300'
+                }`}
+              >
+                + Mẫu Vật lí (Hằng số)
+              </button>
+            </div>
+            <textarea
+              rows={2}
+              value={referenceNote}
+              onChange={(e) => setReferenceNote(e.target.value)}
+              placeholder="VD: Cho biết nguyên tử khối: H = 1; C = 12; O = 16... hoặc các hằng số vật lí ($R = 8{,}31\\text{ J/(mol}\\cdot\\text{K)}$...)"
+              className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs leading-relaxed text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
+            />
           </div>
         </div>
 

@@ -35,6 +35,7 @@ import { supabase, syncRecordToD1 } from '../lib/supabase';
 import { cfAttempts, cfContent, cfFollows, cfMedia, cfProfile, cfReports, isCfPrimaryActive } from '../lib/cfDataApi';
 import { saveCachedUserStreak } from '../lib/streakStorage';
 import { useAuth } from '../lib/auth';
+import { parseQuizDescription } from '../lib/quizReferenceNote';
 import { isAdminEmail } from '../lib/admin';
 import {
   getBrandConfig,
@@ -2495,11 +2496,14 @@ export const DashboardPage: React.FC = () => {
                           <h3 className="text-base font-bold leading-snug text-slate-900 dark:text-white">
                             {q.title}
                           </h3>
-                          {q.description && (
-                            <div className="mt-1.5 line-clamp-2 text-xs text-slate-500 dark:text-slate-400">
-                              <MathChemRenderer content={q.description} />
-                            </div>
-                          )}
+                          {(() => {
+                            const cleanDesc = parseQuizDescription(q.description).cleanDescription;
+                            return cleanDesc ? (
+                              <div className="mt-1.5 line-clamp-2 text-xs text-slate-500 dark:text-slate-400">
+                                <MathChemRenderer content={cleanDesc} />
+                              </div>
+                            ) : null;
+                          })()}
                         </div>
                       </div>
                     </div>

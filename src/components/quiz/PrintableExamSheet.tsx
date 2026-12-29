@@ -1,5 +1,6 @@
 import React from 'react';
 import { buildDropdownPrintBank, getPrintPartHeaderLabel } from '../../lib/print';
+import { parseQuizDescription } from '../../lib/quizReferenceNote';
 import {
   computeFivePartScalePointsFromQuestions,
   formatPoints,
@@ -161,6 +162,18 @@ export const PrintableExamSheet: React.FC<PrintableExamSheetProps> = ({
             </div>
           </div>
         </header>
+
+        {(() => {
+          const { referenceNote } = parseQuizDescription(quiz.description);
+          if (!referenceNote) return null;
+          return (
+            <div className="mb-4 border-b border-black/40 pb-2.5 text-[10.5pt] leading-relaxed print:break-inside-avoid">
+              <div className="cambridge-reading [&_p]:mb-1 [&_p:last-child]:mb-0">
+                <MathChemRenderer content={referenceNote} />
+              </div>
+            </div>
+          );
+        })()}
 
         <div className="space-y-4">
           {printOrderedQuestions.map((q, idx) => {

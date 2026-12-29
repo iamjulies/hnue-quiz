@@ -21,7 +21,8 @@ import { usePageMeta } from '../lib/pageMeta';
 import { sendFriendPing } from '../lib/presetMessages';
 import { playCelebration, playPop, playTap, playWrong } from '../lib/sfx';
 import { isCourseThpt, matchesStudyTrackCourse, useStudyTrack } from '../lib/studyTrack';
-import { fetchFromR2Cdn, supabase } from '../lib/supabase';
+import { parseQuizDescription } from '../lib/quizReferenceNote';
+import { fetchFromR2Cdn, queryPublicWithFallback, supabase } from '../lib/supabase';
 import type { Quiz } from '../types/database';
 import {
   GUEST_NICKNAME_KEY,
@@ -87,6 +88,8 @@ export const ArenaPage: React.FC = () => {
   // Active Room state (when /arena/:code)
   const [roomLoading, setRoomLoading] = useState<boolean>(() => Boolean(roomCodeParam));
   const [roomNotFound, setRoomNotFound] = useState(false);
+  const [activeRoomReferenceNote, setActiveRoomReferenceNote] = useState('');
+  const [arenaRefNoteExpanded, setArenaRefNoteExpanded] = useState(false);
   const [wsConnected, setWsConnected] = useState(false);
   const [wsError, setWsError] = useState('');
   const [roomState, setRoomState] = useState<ArenaRoomState | null>(null);
@@ -208,6 +211,45 @@ export const ArenaPage: React.FC = () => {
       window.clearInterval(tick);
     };
   }, [roomCodeParam, loadPublicRooms]);
+
+  // Load exam-wide reference note for active Arena room
+  const activeArenaQuizId = roomState?.quizId || '';
+  useEffect(() => {
+    if (!activeArenaQuizId) {
+      setActiveRoomReferenceNote('');
+      return;
+    }
+    const localQuiz = quizzes.find((q) => q.id === activeArenaQuizId);
+    if (localQuiz) {
+      setActiveRoomReferenceNote(parseQuizDescription(localQuiz.description).referenceNote);
+      return;
+    }
+
+    let active = true;
+    void (async () => {
+      const cdnQuizzes = await fetchFromR2Cdn<Quiz[]>('catalog/quizzes.json').catch(() => null);
+      const fromCdn = Array.isArray(cdnQuizzes)
+        ? cdnQuizzes.find((q) => q.id === activeArenaQuizId)
+        : undefined;
+      if (fromCdn) {
+        if (active) {
+          setActiveRoomReferenceNote(parseQuizDescription(fromCdn.description).referenceNote);
+        }
+        return;
+      }
+      const { data } = await queryPublicWithFallback((client) =>
+        client.from('quizzes').select('id, description').eq('id', activeArenaQuizId).maybeSingle(),
+      );
+      if (active) {
+        const desc = (data as { description?: string | null } | null)?.description;
+        setActiveRoomReferenceNote(parseQuizDescription(desc).referenceNote);
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [activeArenaQuizId, quizzes]);
 
   const trackQuizzes = useMemo(
     () => quizzes.filter((q) => matchesStudyTrackCourse(q.course, studyTrack)),
@@ -978,6 +1020,9 @@ export const ArenaPage: React.FC = () => {
             onTapInk={handleTapInk}
             onTapFreeze={handleTapFreeze}
             onReadyNext={() => sendWs({ type: 'ready_next' })}
+            referenceNote={activeRoomReferenceNote}
+            refNoteExpanded={arenaRefNoteExpanded}
+            onToggleRefNote={() => setArenaRefNoteExpanded((v) => !v)}
           />
         )}
 
@@ -1011,6 +1056,9 @@ export const ArenaPage: React.FC = () => {
           onOpenConfirmEnd={() => setConfirmEndOpen(true)}
           onTapInk={handleTapInk}
           onTapFreeze={handleTapFreeze}
+          referenceNote={activeRoomReferenceNote}
+          refNoteExpanded={arenaRefNoteExpanded}
+          onToggleRefNote={() => setArenaRefNoteExpanded((v) => !v)}
         />
       )}
 

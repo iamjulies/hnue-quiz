@@ -43,6 +43,7 @@ import { CollectionPurchaseModal } from '../components/CollectionPurchaseModal';
 import { QuizCollectionsSection } from '../components/QuizCollectionsSection';
 import { SearchableCombobox } from '../components/SearchableCombobox';
 import { useAuth } from '../lib/auth';
+import { parseQuizDescription } from '../lib/quizReferenceNote';
 import { getCached, invalidateCache, loadSWR, setCached } from '../lib/cache';
 import {
   fetchMyUnlockedCollectionIdList,
@@ -726,7 +727,7 @@ export const CoursesPage: React.FC = () => {
       if (onlyBookmarked && !bookmarkedIds.has(quiz.id)) return false;
       if (!qNorm) return true;
       return normalizeVietnamese(
-        `${quiz.title} ${quiz.description} ${quiz.share_code} ${quiz.course?.name || ''} ${quiz.course?.code || ''} ${quiz.author?.full_name || ''}`,
+        `${quiz.title} ${parseQuizDescription(quiz.description).cleanDescription} ${quiz.share_code} ${quiz.course?.name || ''} ${quiz.course?.code || ''} ${quiz.author?.full_name || ''}`,
       ).includes(qNorm);
     });
   }, [

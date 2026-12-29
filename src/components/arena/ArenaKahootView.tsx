@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import type { ArenaAttackEffect, ArenaPlayer, ArenaRoomState } from '../../lib/cfDataApi';
 import { MathChemRenderer } from '../MathChemRenderer';
+import { QuizReferenceNoteBanner } from '../quiz/QuizReferenceNoteBanner';
 import { UserAvatar } from '../UserAvatar';
 import { ArenaQuestionInteractive } from './ArenaQuestionInteractive';
 import { formatCountdown, type ArenaQuestionInputState } from './arenaHelpers';
@@ -35,6 +36,9 @@ export const ArenaKahootView: React.FC<{
   onTapInk: () => void;
   onTapFreeze: () => void;
   onReadyNext: () => void;
+  referenceNote?: string;
+  refNoteExpanded?: boolean;
+  onToggleRefNote?: () => void;
 }> = ({
   roomState,
   myPid,
@@ -54,6 +58,9 @@ export const ArenaKahootView: React.FC<{
   onTapInk,
   onTapFreeze,
   onReadyNext,
+  referenceNote = '',
+  refNoteExpanded = false,
+  onToggleRefNote,
 }) => {
   const qIdx = roomState.currentIndex;
   const q = roomState.currentQuestion;
@@ -117,6 +124,14 @@ export const ArenaKahootView: React.FC<{
           />
         </div>
       </div>
+
+      {referenceNote && (
+        <QuizReferenceNoteBanner
+          referenceNote={referenceNote}
+          expanded={refNoteExpanded}
+          onToggle={onToggleRefNote}
+        />
+      )}
 
       {/* Question Card */}
       <div className="hnue-glass-surface rounded-3xl border border-slate-200/90 bg-white/95 p-5 shadow-sm sm:p-6 dark:border-white/10 dark:bg-slate-900/90">

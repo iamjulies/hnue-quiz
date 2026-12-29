@@ -28,6 +28,7 @@ import { invalidateCache } from '../lib/cache';
 import { getCourseColor } from '../lib/courseColors';
 import { formatProfileAffiliation, sanitizeDisplayName } from '../lib/profile';
 import { matchesStudyTrackCourse, useStudyTrack } from '../lib/studyTrack';
+import { parseQuizDescription } from '../lib/quizReferenceNote';
 import type { Profile, Quiz, StudyNote } from '../types/database';
 import { FollowListModal } from '../components/FollowListModal';
 import { UserAvatar } from '../components/UserAvatar';
@@ -829,11 +830,14 @@ export const PublicProfilePage: React.FC = () => {
                       <h3 className="text-base font-bold leading-snug text-slate-900 dark:text-white">
                         {quiz.title}
                       </h3>
-                      {quiz.description && (
-                        <div className="mt-1.5 line-clamp-2 text-xs text-slate-500 dark:text-slate-400">
-                          <MathChemRenderer content={quiz.description} />
-                        </div>
-                      )}
+                      {(() => {
+                        const cleanDesc = parseQuizDescription(quiz.description).cleanDescription;
+                        return cleanDesc ? (
+                          <div className="mt-1.5 line-clamp-2 text-xs text-slate-500 dark:text-slate-400">
+                            <MathChemRenderer content={cleanDesc} />
+                          </div>
+                        ) : null;
+                      })()}
                     </div>
                   </div>
                 </div>

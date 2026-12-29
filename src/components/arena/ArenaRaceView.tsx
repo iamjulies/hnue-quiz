@@ -2,6 +2,7 @@ import React from 'react';
 import { CheckCircle2, Clock, Droplets, Eraser, Hammer, Snowflake, Trophy } from 'lucide-react';
 import type { ArenaAttackEffect, ArenaPlayer, ArenaRoomState } from '../../lib/cfDataApi';
 import { MathChemRenderer } from '../MathChemRenderer';
+import { QuizReferenceNoteBanner } from '../quiz/QuizReferenceNoteBanner';
 import { UserAvatar } from '../UserAvatar';
 import { ArenaQuestionInteractive } from './ArenaQuestionInteractive';
 import { formatCountdown, isArenaInputAnswered, type ArenaQuestionInputState } from './arenaHelpers';
@@ -27,6 +28,9 @@ export const ArenaRaceView: React.FC<{
   onOpenConfirmEnd: () => void;
   onTapInk: () => void;
   onTapFreeze: () => void;
+  referenceNote?: string;
+  refNoteExpanded?: boolean;
+  onToggleRefNote?: () => void;
 }> = ({
   roomState,
   myPid,
@@ -48,6 +52,9 @@ export const ArenaRaceView: React.FC<{
   onOpenConfirmEnd,
   onTapInk,
   onTapFreeze,
+  referenceNote = '',
+  refNoteExpanded = false,
+  onToggleRefNote,
 }) => {
   const raceQuestions = roomState.raceQuestions ?? [];
   const activeQ = raceQuestions[raceCursor] ?? null;
@@ -83,6 +90,14 @@ export const ArenaRaceView: React.FC<{
             )}
           </div>
         </div>
+
+        {referenceNote && !isFinishedMe && (
+          <QuizReferenceNoteBanner
+            referenceNote={referenceNote}
+            expanded={refNoteExpanded}
+            onToggle={onToggleRefNote}
+          />
+        )}
 
         {isFinishedMe ? (
           <div className="hnue-glass-surface rounded-3xl border border-emerald-300 bg-emerald-50/70 p-8 text-center dark:border-emerald-800/70 dark:bg-emerald-950/40">

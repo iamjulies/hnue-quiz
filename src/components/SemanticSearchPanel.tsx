@@ -28,6 +28,7 @@ import {
 import { cfArena, cfSemantic, type SemanticSearchHit } from '../lib/cfDataApi';
 import { getCourseColor } from '../lib/courseColors';
 import { formatGradeLevelLabel, matchesStudyTrackCourse, useStudyTrack } from '../lib/studyTrack';
+import { parseQuizDescription } from '../lib/quizReferenceNote';
 import type { Difficulty } from '../types/database';
 import { CourseArtwork } from './CourseArtwork';
 import { MathChemRenderer } from './MathChemRenderer';
@@ -638,16 +639,21 @@ export const SemanticSearchPanel: React.FC<SemanticSearchPanelProps> = ({
                       </div>
                     )}
 
-                    {previewHit.description && (
-                      <div className="space-y-1">
-                        <div className="text-[11px] font-bold tracking-wide text-slate-400 uppercase">
-                          Mô tả bộ đề
+                    {(() => {
+                      const cleanPreviewDesc = parseQuizDescription(
+                        previewHit.description,
+                      ).cleanDescription;
+                      return cleanPreviewDesc ? (
+                        <div className="space-y-1">
+                          <div className="text-[11px] font-bold tracking-wide text-slate-400 uppercase">
+                            Mô tả bộ đề
+                          </div>
+                          <div className="rounded-2xl border border-slate-200/70 bg-slate-50/50 p-3.5 text-xs leading-relaxed text-slate-700 dark:border-slate-800 dark:bg-slate-950/50 dark:text-slate-300">
+                            <MathChemRenderer content={cleanPreviewDesc} />
+                          </div>
                         </div>
-                        <div className="rounded-2xl border border-slate-200/70 bg-slate-50/50 p-3.5 text-xs leading-relaxed text-slate-700 dark:border-slate-800 dark:bg-slate-950/50 dark:text-slate-300">
-                          <MathChemRenderer content={previewHit.description} />
-                        </div>
-                      </div>
-                    )}
+                      ) : null;
+                    })()}
 
                     {isQuestion && (previewHit.fullContent || previewHit.snippet) && (
                       <div className="space-y-2">

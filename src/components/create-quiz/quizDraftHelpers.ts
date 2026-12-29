@@ -19,6 +19,7 @@ import {
   TRUE_FALSE_MIN_SUB_ITEMS,
 } from '../../lib/scoring';
 import { normalizeQuizDifficulty } from '../QuizDifficultyBadge';
+import { parseQuizDescription } from '../../lib/quizReferenceNote';
 import type {
   Difficulty,
   DraftQuestion,
@@ -75,6 +76,7 @@ export interface CreateHistory {
 export interface CreateDraft {
   title: string;
   description: string;
+  referenceNote?: string;
   topic: string;
   sourceText: string;
   questions: DraftQuestion[];
@@ -345,9 +347,13 @@ function sanitizeStoredDraftQuestions(rawQuestions: unknown): DraftQuestion[] {
 
 export function loadCreateDraft(): CreateDraft {
   const raw = readStorageJson<Partial<CreateDraft>>(CREATE_DRAFT_KEY, {});
+  const rawDesc = typeof raw.description === 'string' ? raw.description : '';
+  const hasExplicitRef = typeof raw.referenceNote === 'string';
+  const parsedDesc = hasExplicitRef ? null : parseQuizDescription(rawDesc);
   return {
     title: typeof raw.title === 'string' ? raw.title : '',
-    description: typeof raw.description === 'string' ? raw.description : '',
+    description: hasExplicitRef ? rawDesc : (parsedDesc?.cleanDescription ?? ''),
+    referenceNote: hasExplicitRef ? raw.referenceNote : (parsedDesc?.referenceNote ?? ''),
     topic: typeof raw.topic === 'string' ? raw.topic : '',
     sourceText: typeof raw.sourceText === 'string' ? raw.sourceText : '',
     questions: sanitizeStoredDraftQuestions(raw.questions),
@@ -359,9 +365,13 @@ export function loadEditDraft(quizId: string): EditQuizDraft | null {
   const raw = readStorageJson<Partial<EditQuizDraft> | null>(getEditDraftKey(quizId), null);
   if (!raw || typeof raw !== 'object') return null;
   const parsedTime = Number(raw.timeLimit);
+  const rawDesc = typeof raw.description === 'string' ? raw.description : '';
+  const hasExplicitRef = typeof raw.referenceNote === 'string';
+  const parsedDesc = hasExplicitRef ? null : parseQuizDescription(rawDesc);
   return {
     title: typeof raw.title === 'string' ? raw.title : '',
-    description: typeof raw.description === 'string' ? raw.description : '',
+    description: hasExplicitRef ? rawDesc : (parsedDesc?.cleanDescription ?? ''),
+    referenceNote: hasExplicitRef ? raw.referenceNote : (parsedDesc?.referenceNote ?? ''),
     topic: typeof raw.topic === 'string' ? raw.topic : '',
     sourceText: typeof raw.sourceText === 'string' ? raw.sourceText : '',
     questions: sanitizeStoredDraftQuestions(raw.questions),
@@ -399,6 +409,7 @@ export function clearEditDraft(quizId: string): void {
 export function buildEditQuizSnapshot(input: {
   title: string;
   description: string;
+  referenceNote?: string;
   courseId: string;
   visibility: Visibility;
   quizDifficulty: Difficulty;
@@ -414,6 +425,7 @@ export function buildEditQuizSnapshot(input: {
   return JSON.stringify({
     title: input.title,
     description: input.description,
+    referenceNote: input.referenceNote ?? '',
     courseId: input.courseId,
     visibility: input.visibility,
     quizDifficulty: input.quizDifficulty,

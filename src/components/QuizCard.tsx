@@ -36,6 +36,7 @@ import { formatVnd } from '../lib/donations';
 import { canQuizBeHyped } from '../lib/quizHype';
 import { playPop } from '../lib/sfx';
 import { formatGradeLevelLabel } from '../lib/studyTrack';
+import { parseQuizDescription } from '../lib/quizReferenceNote';
 import type { UserQuizProgress } from '../lib/userQuizProgress';
 import type { Quiz } from '../types/database';
 import { CourseArtwork } from './CourseArtwork';
@@ -103,6 +104,7 @@ export const QuizCard: React.FC<QuizCardProps> = ({
   const hasDoneQuiz = Boolean(progress?.userAttempts);
   const shortSchool = formatShortSchoolName(quiz.course?.school);
   const gradeLabel = formatGradeLevelLabel(quiz.grade_level, true);
+  const { cleanDescription } = parseQuizDescription(quiz.description);
   const isFeatured = Boolean(quiz.is_author_featured && !quiz.is_archived);
   const canHype = canQuizBeHyped(quiz);
   const hasPaidCollection = Boolean(paidCollectionInfo && paidCollectionInfo.price_vnd > 0);
@@ -384,9 +386,9 @@ export const QuizCard: React.FC<QuizCardProps> = ({
                 </h3>
               </Link>
             )}
-            {quiz.description && (
+            {cleanDescription && (
               <div className="mt-1.5 line-clamp-2 text-xs text-slate-500 dark:text-slate-400">
-                <MathChemRenderer content={quiz.description} />
+                <MathChemRenderer content={cleanDescription} />
               </div>
             )}
           </div>

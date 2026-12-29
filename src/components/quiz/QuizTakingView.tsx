@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   AlertTriangle,
   BookOpen,
@@ -10,6 +10,7 @@ import {
   PauseCircle,
   X,
 } from 'lucide-react';
+import { parseQuizDescription } from '../../lib/quizReferenceNote';
 import {
   evaluateQuestionResult,
   getNormalizedCorrectIndices,
@@ -30,6 +31,7 @@ import {
   type TextHighlight,
 } from '../HighlightableContent';
 import { QuizQuestionCard } from './QuizQuestionCard';
+import { QuizReferenceNoteBanner } from './QuizReferenceNoteBanner';
 import { QuizSidebarNav } from './QuizSidebarNav';
 import { isEditableTarget } from './quizSubmitHelpers';
 import {
@@ -176,6 +178,8 @@ export const QuizTakingView: React.FC<QuizTakingViewProps> = ({
   onResetLeaveBlocker,
   onConfirmLeaveRoute,
 }) => {
+  const [refNoteExpanded, setRefNoteExpanded] = useState(true);
+  const { referenceNote } = parseQuizDescription(quiz.description);
   const activeQ = sessionQuestions[currentIndex];
   const activeIsTf = isTrueFalseQuestion(activeQ);
   const activeIsShort = isShortAnswerQuestion(activeQ);
@@ -477,6 +481,13 @@ export const QuizTakingView: React.FC<QuizTakingViewProps> = ({
 
       <div className="grid scroll-mt-24 items-start gap-6 lg:grid-cols-12">
         <div className="min-w-0 space-y-4 lg:col-span-8">
+          {referenceNote && (
+            <QuizReferenceNoteBanner
+              referenceNote={referenceNote}
+              expanded={refNoteExpanded}
+              onToggle={() => setRefNoteExpanded((v) => !v)}
+            />
+          )}
           {activePassage && (
             <div className="rounded-3xl border border-indigo-200/80 bg-white p-5 shadow-xs sm:p-6 dark:border-indigo-900/60 dark:bg-slate-900">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">

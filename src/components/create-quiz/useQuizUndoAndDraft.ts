@@ -32,6 +32,8 @@ interface UseQuizUndoAndDraftParams {
   setTitle: (val: string) => void;
   description: string;
   setDescription: (val: string) => void;
+  referenceNote: string;
+  setReferenceNote: (val: string) => void;
   topic: string;
   sourceText: string;
   courseId: string;
@@ -82,6 +84,8 @@ export function useQuizUndoAndDraft(params: UseQuizUndoAndDraftParams) {
     setTitle,
     description,
     setDescription,
+    referenceNote,
+    setReferenceNote,
     topic,
     sourceText,
     courseId,
@@ -135,6 +139,7 @@ export function useQuizUndoAndDraft(params: UseQuizUndoAndDraftParams) {
         ? buildEditQuizSnapshot({
             title,
             description,
+            referenceNote,
             courseId,
             visibility,
             quizDifficulty,
@@ -152,6 +157,7 @@ export function useQuizUndoAndDraft(params: UseQuizUndoAndDraftParams) {
       isEditing,
       title,
       description,
+      referenceNote,
       courseId,
       visibility,
       quizDifficulty,
@@ -170,6 +176,7 @@ export function useQuizUndoAndDraft(params: UseQuizUndoAndDraftParams) {
   const currentEditorSnapshotObj: QuizEditorSnapshot = {
     title,
     description,
+    referenceNote,
     courseId,
     visibility,
     quizDifficulty,
@@ -240,6 +247,7 @@ export function useQuizUndoAndDraft(params: UseQuizUndoAndDraftParams) {
     applyingHistoryRef.current = true;
     setTitle(snap.title);
     setDescription(snap.description);
+    setReferenceNote(snap.referenceNote);
     if (snap.courseId) setCourseId(snap.courseId);
     setVisibility(snap.visibility);
     setQuizDifficulty(snap.quizDifficulty);
@@ -413,6 +421,7 @@ export function useQuizUndoAndDraft(params: UseQuizUndoAndDraftParams) {
       saveEditDraft(quizId, {
         title,
         description,
+        referenceNote,
         topic,
         sourceText,
         questions,
@@ -431,7 +440,7 @@ export function useQuizUndoAndDraft(params: UseQuizUndoAndDraftParams) {
       return;
     }
 
-    if (!title && !description && !topic && !sourceText && questions.length === 0) {
+    if (!title && !description && !referenceNote && !topic && !sourceText && questions.length === 0) {
       try {
         localStorage.removeItem(CREATE_DRAFT_KEY);
       } catch {
@@ -442,6 +451,7 @@ export function useQuizUndoAndDraft(params: UseQuizUndoAndDraftParams) {
     writeStorageJson(CREATE_DRAFT_KEY, {
       title,
       description,
+      referenceNote,
       topic,
       sourceText,
       questions,
@@ -464,7 +474,7 @@ export function useQuizUndoAndDraft(params: UseQuizUndoAndDraftParams) {
             new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
           );
         }
-      } else if (!title && !description && !topic && !sourceText && questions.length === 0) {
+      } else if (!title && !description && !referenceNote && !topic && !sourceText && questions.length === 0) {
         setLastLocalSavedAt('');
       } else {
         setLastLocalSavedAt(
@@ -481,6 +491,7 @@ export function useQuizUndoAndDraft(params: UseQuizUndoAndDraftParams) {
     currentEditSnapshot,
     title,
     description,
+    referenceNote,
     topic,
     sourceText,
     questions,
@@ -518,6 +529,7 @@ export function useQuizUndoAndDraft(params: UseQuizUndoAndDraftParams) {
     if (quizId) clearEditDraft(quizId);
     setTitle(baseline.title);
     setDescription(baseline.description);
+    setReferenceNote(baseline.referenceNote);
     if (baseline.courseId) setCourseId(baseline.courseId);
     setVisibility(baseline.visibility);
     setQuizDifficulty(baseline.quizDifficulty);

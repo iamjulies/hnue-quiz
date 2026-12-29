@@ -12,6 +12,7 @@ export const MAX_QUIZ_UNDO_STEPS = 40;
 export interface QuizEditorSnapshot {
   title: string;
   description: string;
+  referenceNote: string;
   courseId: string;
   visibility: Visibility;
   quizDifficulty: Difficulty;
@@ -48,6 +49,7 @@ export function areQuizSnapshotsEqual(a: QuizEditorSnapshot, b: QuizEditorSnapsh
   if (
     a.title !== b.title ||
     a.description !== b.description ||
+    a.referenceNote !== b.referenceNote ||
     a.courseId !== b.courseId ||
     a.visibility !== b.visibility ||
     a.quizDifficulty !== b.quizDifficulty ||

@@ -37,6 +37,7 @@ import {
 import { useAuth } from '../lib/auth';
 import { usePinnedCourses } from '../lib/pinnedCourses';
 import { useTheme } from '../lib/theme';
+import { parseQuizDescription } from '../lib/quizReferenceNote';
 import { getCached, invalidateCache, loadSWR, setCached } from '../lib/cache';
 import {
   fetchMyUnlockedCollectionIdList,
@@ -428,7 +429,7 @@ export const HomePage: React.FC = () => {
     if (!normalizedSearch) return sorted.slice(0, 6);
     return sorted.filter((q) =>
       normalizeVietnamese(
-        `${q.title} ${q.description} ${q.share_code} ${q.course?.name || ''} ${q.course?.code || ''} ${q.author?.full_name || ''}`,
+        `${q.title} ${parseQuizDescription(q.description).cleanDescription} ${q.share_code} ${q.course?.name || ''} ${q.course?.code || ''} ${q.author?.full_name || ''}`,
       ).includes(normalizedSearch),
     );
   }, [quizzes, normalizedSearch, homeQuizSort, studyTrack]);

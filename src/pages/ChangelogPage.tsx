@@ -37,6 +37,10 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
     entries: [
       {
         tag: 'Tính năng mới',
+        text: 'Bổ sung mục "Dữ kiện / Hằng số đầu đề" (Nguyên tử khối, kí hiệu Hóa học, hằng số Vật lí kèm nút chèn mẫu nhanh) hiển thị xuyên suốt khi làm bài, thi đấu Arena và in thẳng hàng chuẩn đề thi Bộ GD&ĐT ngay dưới phần đầu đề.',
+      },
+      {
+        tag: 'Tính năng mới',
         text: 'Hỗ trợ chia sẻ đường dẫn trực tiếp cho từng Tuyển tập bộ đề (/collection/:id) kèm nút Sao chép link trên thẻ tuyển tập, cửa sổ chi tiết và ảnh xem trước khi gửi qua mạng xã hội.',
       },
       {

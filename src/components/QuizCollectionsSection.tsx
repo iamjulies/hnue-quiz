@@ -30,6 +30,7 @@ import {
   queryPublicWithFallback,
 } from '../lib/supabase';
 import { aggregateRatingsByQuiz } from '../lib/ratings';
+import { parseQuizDescription } from '../lib/quizReferenceNote';
 import { normalizeVietnamese } from '../lib/vietnamese';
 import { formatVnd } from '../lib/donations';
 import {
@@ -1153,11 +1154,16 @@ export function QuizCollectionsSection({
                               <h4 className="text-base font-bold leading-snug text-slate-800 dark:text-slate-100">
                                 {fullQuiz.title}
                               </h4>
-                              {fullQuiz.description && (
-                                <p className="mt-1.5 line-clamp-2 text-xs text-slate-500 dark:text-slate-400">
-                                  {fullQuiz.description}
-                                </p>
-                              )}
+                              {(() => {
+                                const cleanLockedDesc = parseQuizDescription(
+                                  fullQuiz.description,
+                                ).cleanDescription;
+                                return cleanLockedDesc ? (
+                                  <p className="mt-1.5 line-clamp-2 text-xs text-slate-500 dark:text-slate-400">
+                                    {cleanLockedDesc}
+                                  </p>
+                                ) : null;
+                              })()}
                             </div>
 
                             <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 pt-3 dark:border-slate-800">

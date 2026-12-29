@@ -47,6 +47,7 @@ import {
   useStudyTrack,
 } from '../lib/studyTrack';
 import { isEducationPsychCourseContext } from '../lib/scoring';
+import { composeQuizDescription, parseQuizDescription } from '../lib/quizReferenceNote';
 import type {
   Course,
   Difficulty,
@@ -183,6 +184,7 @@ export const CreateQuizPage: React.FC = () => {
       : initialDraft.title,
   );
   const [description, setDescription] = useState(initialDraft.description);
+  const [referenceNote, setReferenceNote] = useState(initialDraft.referenceNote ?? '');
   const [courseId, setCourseId] = useState(
     applyIncomingImmediately && incomingPrefill?.prefillCourseId
       ? incomingPrefill.prefillCourseId
@@ -333,6 +335,8 @@ export const CreateQuizPage: React.FC = () => {
     setTitle,
     description,
     setDescription,
+    referenceNote,
+    setReferenceNote,
     topic,
     sourceText,
     courseId,
@@ -406,6 +410,7 @@ export const CreateQuizPage: React.FC = () => {
       setPromptMode(prefs.promptMode);
       setTitle(draft.title);
       setDescription(draft.description);
+      setReferenceNote(draft.referenceNote ?? '');
       setTopic(draft.topic);
       setSourceText(draft.sourceText);
       setQuestions(draft.questions);
@@ -580,7 +585,13 @@ export const CreateQuizPage: React.FC = () => {
 
   const handleResetDraft = () => {
     if (
-      (title || description || topic || sourceText || rawJsonInput || questions.length > 0) &&
+      (title ||
+        description ||
+        referenceNote ||
+        topic ||
+        sourceText ||
+        rawJsonInput ||
+        questions.length > 0) &&
       !window.confirm('Xóa toàn bộ text đang nhập và danh sách câu hỏi nháp hiện tại?')
     ) {
       return;
@@ -588,6 +599,7 @@ export const CreateQuizPage: React.FC = () => {
     pushDiscreteUndoCheckpoint();
     setTitle('');
     setDescription('');
+    setReferenceNote('');
     setTopic('');
     setSourceText('');
     setRawJsonInput('');
@@ -757,9 +769,11 @@ export const CreateQuizPage: React.FC = () => {
         const normalizedLang: 'vi' | 'en' = q.language === 'en' ? 'en' : 'vi';
         const normalizedPurpose: 'exam' | 'learn_new' =
           q.purpose === 'learn_new' ? 'learn_new' : 'exam';
+        const parsedServerDesc = parseQuizDescription(q.description);
         const serverBaselineSnap: QuizEditorSnapshot = {
           title: q.title,
-          description: q.description,
+          description: parsedServerDesc.cleanDescription,
+          referenceNote: parsedServerDesc.referenceNote,
           courseId: q.course_id || '',
           visibility: q.visibility,
           quizDifficulty: normalizedDifficulty,
@@ -784,9 +798,19 @@ export const CreateQuizPage: React.FC = () => {
         const savedEdit = quizId ? loadEditDraft(quizId) : null;
         if (savedEdit) {
           const restoredCourseId = savedEdit.courseId || q.course_id || '';
+          const parsedSavedDesc = parseQuizDescription(savedEdit.description);
+          const restoredCleanDesc =
+            typeof savedEdit.referenceNote === 'string'
+              ? savedEdit.description
+              : parsedSavedDesc.cleanDescription;
+          const restoredRefNote =
+            typeof savedEdit.referenceNote === 'string'
+              ? savedEdit.referenceNote
+              : parsedSavedDesc.referenceNote;
           const restoredSnap: QuizEditorSnapshot = {
             title: savedEdit.title,
-            description: savedEdit.description,
+            description: restoredCleanDesc,
+            referenceNote: restoredRefNote,
             courseId: restoredCourseId,
             visibility: savedEdit.visibility,
             quizDifficulty: savedEdit.quizDifficulty,
@@ -799,7 +823,8 @@ export const CreateQuizPage: React.FC = () => {
             questions: cloneDraftQuestions(savedEdit.questions),
           };
           setTitle(savedEdit.title);
-          setDescription(savedEdit.description);
+          setDescription(restoredCleanDesc);
+          setReferenceNote(restoredRefNote);
           setTopic(savedEdit.topic);
           setSourceText(savedEdit.sourceText);
           if (restoredCourseId) setCourseId(restoredCourseId);
@@ -828,6 +853,7 @@ export const CreateQuizPage: React.FC = () => {
         } else {
           setTitle(serverBaselineSnap.title);
           setDescription(serverBaselineSnap.description);
+          setReferenceNote(serverBaselineSnap.referenceNote);
           setCourseId(serverBaselineSnap.courseId);
           setVisibility(serverBaselineSnap.visibility);
           setQuizDifficulty(serverBaselineSnap.quizDifficulty);
@@ -1097,6 +1123,8 @@ export const CreateQuizPage: React.FC = () => {
     setSaving(true);
     const cleanTitle = title.trim().normalize('NFC');
     const cleanDescription = description.trim().normalize('NFC');
+    const cleanReferenceNote = referenceNote.trim().normalize('NFC');
+    const composedDescription = composeQuizDescription(cleanDescription, cleanReferenceNote);
 
     let effectiveVisibility = visibility;
     let downgradedModeration: { reason: string; issues: ModerationIssue[] } | null = null;
@@ -1127,7 +1155,7 @@ export const CreateQuizPage: React.FC = () => {
         userId: user.id,
         courseId,
         cleanTitle,
-        cleanDescription,
+        cleanDescription: composedDescription,
         effectiveVisibility,
         quizDifficulty,
         quizLanguage,
@@ -1280,6 +1308,8 @@ export const CreateQuizPage: React.FC = () => {
         setTitle={setTitle}
         description={description}
         setDescription={setDescription}
+        referenceNote={referenceNote}
+        setReferenceNote={setReferenceNote}
         courseId={courseId}
         courses={courses}
         trackCreateCourses={trackCreateCourses}
