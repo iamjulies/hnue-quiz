@@ -1,0 +1,632 @@
+import React from 'react';
+import { buildDropdownPrintBank, getPrintPartHeaderLabel } from '../../lib/print';
+import {
+  computeFivePartScalePointsFromQuestions,
+  formatPoints,
+  formatShortAnswerKey,
+  formatTrueFalseKeySummary,
+  getNormalizedCorrectIndices,
+  getNormalizedMatchItems,
+  getNormalizedShortAnswers,
+  getTrueFalseSubLabel,
+  isDropdownMatchQuestion,
+  isMcqQuestion,
+  isMultiSelectQuestion,
+  isShortAnswerQuestion,
+  isTrueFalseQuestion,
+} from '../../lib/scoring';
+import type { Question, Quiz } from '../../types/database';
+import { MathChemRenderer } from '../MathChemRenderer';
+import { OmrAnswerSheet } from '../OmrAnswerSheet';
+import { formatPassageScope, getPassageRangeAtIndex, isShortOrMediumPassage } from './quizUtils';
+
+function shouldCenterPrintOption(opt: string): boolean {
+  return /\\begin\{(?:pmatrix|bmatrix|vmatrix|matrix|Bmatrix|Vmatrix)\}|\\(?:d|c)?frac\{/.test(
+    opt,
+  );
+}
+
+const REDUNDANT_QUESTION_PREFIX_RE =
+  /^\s*(?:\*{1,2}|_{1,2})?\s*(?:Question|Câu)\s*(?:\(\s*\d+\s*\)|#?\d+)\s*[:.)\-–—]+\s*(?:\*{1,2}|_{1,2})?\s*/i;
+
+function formatPrintQuestionContent(content: string): {
+  showNumberLabel: boolean;
+  cleanContent: string;
+} {
+  const stripped = content.replace(REDUNDANT_QUESTION_PREFIX_RE, '').trimStart();
+  if (stripped !== content && stripped.length === 0) {
+    return { showNumberLabel: false, cleanContent: content };
+  }
+  return {
+    showNumberLabel: true,
+    cleanContent: stripped !== content ? stripped : content,
+  };
+}
+
+export interface PrintableExamSheetProps {
+  quiz: Quiz;
+  rawQuestionsCount: number;
+  printOrderedQuestions: Question[];
+  preparingPrint: boolean;
+  printOmrOnly: boolean;
+  printIncludeOmr: boolean;
+  printIncludeAnswers: boolean;
+  printSchoolLabel: string;
+  printGradeLabel?: string | null;
+  printQrDataUrl: string;
+  omrQrDataUrl: string;
+  activeBrand: {
+    name: string;
+    logoFile: string;
+  };
+  effectiveIsThpt: boolean;
+  isCambridgeExam: boolean;
+  isMatrixExam: boolean;
+  isMixedPrintFormat: boolean;
+  isLegacyThreePartPrint: boolean;
+  hasMultiSelectQuestions: boolean;
+  hasTrueFalseQuestions: boolean;
+  hasShortAnswerQuestions: boolean;
+  hasDropdownQuestions: boolean;
+  tfHeaderHint: string;
+  printPartPoints: ReturnType<typeof computeFivePartScalePointsFromQuestions>;
+  omrMcqCount: number;
+  omrMultiCount: number;
+  omrTfCount: number;
+  omrShortCount: number;
+  omrDropdownCount: number;
+  omrMultiOptionCounts: number[];
+  omrTfStatementCounts: number[];
+  omrDropdownSpecs: Array<{ subCount: number; choiceCount: number }>;
+}
+
+export const PrintableExamSheet: React.FC<PrintableExamSheetProps> = ({
+  quiz,
+  rawQuestionsCount,
+  printOrderedQuestions,
+  preparingPrint,
+  printOmrOnly,
+  printIncludeOmr,
+  printIncludeAnswers,
+  printSchoolLabel,
+  printGradeLabel,
+  printQrDataUrl,
+  omrQrDataUrl,
+  activeBrand,
+  effectiveIsThpt,
+  isCambridgeExam,
+  isMatrixExam,
+  isMixedPrintFormat,
+  isLegacyThreePartPrint,
+  hasMultiSelectQuestions,
+  hasTrueFalseQuestions,
+  hasShortAnswerQuestions,
+  hasDropdownQuestions,
+  tfHeaderHint,
+  printPartPoints,
+  omrMcqCount,
+  omrMultiCount,
+  omrTfCount,
+  omrShortCount,
+  omrDropdownCount,
+  omrMultiOptionCounts,
+  omrTfStatementCounts,
+  omrDropdownSpecs,
+}) => (
+  <>
+    {/* Dedicated Printable Exam Paper (off-screen preloaded while preparingPrint, visible on print) */}
+    {!printOmrOnly && (
+      <div
+        className={`print-exam-sheet ${isCambridgeExam ? 'cambridge-exam' : ''} ${
+          preparingPrint
+            ? 'fixed top-0 -left-[9999px] opacity-0 pointer-events-none print:static print:left-0 print:opacity-100 print:block'
+            : 'hidden print:block'
+        }`}
+      >
+        <header className="mb-5 grid grid-cols-2 items-start gap-6 border-b-2 border-black pb-3">
+          <div className="flex items-start gap-3 text-left">
+            <img
+              src={`${import.meta.env.BASE_URL}${activeBrand.logoFile}`}
+              alt={activeBrand.name}
+              className="h-10 w-10 shrink-0 rounded-lg border border-slate-300 object-cover"
+            />
+            <div className="min-w-0 flex-1">
+              <h1 className="cambridge-title text-[14pt] font-bold uppercase leading-snug text-balance">
+                {quiz.title.normalize('NFC')}
+              </h1>
+              <div className="cambridge-label mt-1 text-[11pt]">
+                <span className="font-bold">Mã đề: {quiz.share_code}</span> • Số câu:{' '}
+                {rawQuestionsCount} câu
+              </div>
+            </div>
+          </div>
+
+          <div className="text-center">
+            <div className="cambridge-title font-bold uppercase leading-snug">
+              {printSchoolLabel.normalize('NFC')}
+            </div>
+            <div className="cambridge-label mt-0.5 text-[11pt] text-balance">
+              {effectiveIsThpt ? 'Môn học:' : 'Học phần:'}{' '}
+              <strong>
+                {(quiz.course ? `${quiz.course.code} — ${quiz.course.name}` : 'Tổng hợp').normalize(
+                  'NFC',
+                )}
+              </strong>
+              {printGradeLabel && (
+                <span className="ml-1.5 text-[10pt] font-semibold">• {printGradeLabel}</span>
+              )}
+            </div>
+            <div className="cambridge-label mt-0.5 text-[11pt] italic">
+              Thời gian làm bài: {quiz.time_limit_minutes} phút
+            </div>
+          </div>
+        </header>
+
+        <div className="space-y-4">
+          {printOrderedQuestions.map((q, idx) => {
+            const isTf = isTrueFalseQuestion(q);
+            const isShort = isShortAnswerQuestion(q);
+            const isMulti = isMultiSelectQuestion(q);
+            const isDropdown = isDropdownMatchQuestion(q);
+            const prevQ = idx > 0 ? printOrderedQuestions[idx - 1] : null;
+            const prevIsMcq = prevQ ? isMcqQuestion(prevQ) : false;
+            const prevIsMulti = prevQ ? isMultiSelectQuestion(prevQ) : false;
+            const prevIsTf = prevQ ? isTrueFalseQuestion(prevQ) : false;
+            const prevIsShort = prevQ ? isShortAnswerQuestion(prevQ) : false;
+            const prevIsDropdown = prevQ ? isDropdownMatchQuestion(prevQ) : false;
+            const showPart1Header =
+              isMixedPrintFormat &&
+              !isMulti &&
+              !isTf &&
+              !isShort &&
+              !isDropdown &&
+              (idx === 0 || !prevIsMcq);
+            const showPart2MultiHeader =
+              hasMultiSelectQuestions && isMulti && (idx === 0 || !prevIsMulti);
+            const showPart3TfHeader = hasTrueFalseQuestions && isTf && (idx === 0 || !prevIsTf);
+            const showPart4ShortHeader =
+              hasShortAnswerQuestions && isShort && (idx === 0 || !prevIsShort);
+            const showPart5DropdownHeader =
+              hasDropdownQuestions && isDropdown && (idx === 0 || !prevIsDropdown);
+
+            const trimmedPassage = q.passage?.trim() || '';
+            const prevPassage =
+              idx > 0 ? printOrderedQuestions[idx - 1].passage?.trim() || '' : '';
+            const showPassageHeader = Boolean(trimmedPassage) && trimmedPassage !== prevPassage;
+            const passageRange = showPassageHeader
+              ? getPassageRangeAtIndex(printOrderedQuestions, idx, trimmedPassage)
+              : null;
+            const isSharedPassage = Boolean(
+              showPassageHeader && passageRange && passageRange.endNum > passageRange.startNum,
+            );
+            const isSingleQuestionPassage = Boolean(
+              showPassageHeader && passageRange && passageRange.startNum === passageRange.endNum,
+            );
+            const isLongPassage = showPassageHeader && !isShortOrMediumPassage(trimmedPassage);
+            const hasPartHeader =
+              showPart1Header ||
+              showPart2MultiHeader ||
+              showPart3TfHeader ||
+              showPart4ShortHeader ||
+              showPart5DropdownHeader;
+            const { showNumberLabel, cleanContent } = formatPrintQuestionContent(q.content);
+            const primaryShortPrintAns = isShort ? getNormalizedShortAnswers(q)[0] || '' : '';
+
+            const partHeaderNode = hasPartHeader ? (
+              <>
+                {showPart1Header && (
+                  <div className="cambridge-title border-b border-black/40 pb-1 text-[11.5pt] font-bold uppercase print:break-after-avoid">
+                    {getPrintPartHeaderLabel('mcq', {
+                      isMixed: isMixedPrintFormat,
+                      isLegacyThreePart: isLegacyThreePartPrint,
+                      pointsFormatted: formatPoints(printPartPoints.part1Points),
+                    })}
+                  </div>
+                )}
+                {showPart2MultiHeader && (
+                  <div className="cambridge-title mt-3 border-b border-black/40 pb-1 text-[11.5pt] font-bold uppercase print:break-after-avoid">
+                    {getPrintPartHeaderLabel('multi_select', {
+                      isMixed: isMixedPrintFormat,
+                      isLegacyThreePart: isLegacyThreePartPrint,
+                      pointsFormatted: formatPoints(printPartPoints.part2Points),
+                    })}
+                  </div>
+                )}
+                {showPart3TfHeader && (
+                  <div className="cambridge-title mt-3 border-b border-black/40 pb-1 text-[11.5pt] font-bold uppercase print:break-after-avoid">
+                    {getPrintPartHeaderLabel('true_false', {
+                      isMixed: isMixedPrintFormat,
+                      isLegacyThreePart: isLegacyThreePartPrint,
+                      pointsFormatted: formatPoints(printPartPoints.part3Points),
+                      tfHeaderHint,
+                    })}
+                  </div>
+                )}
+                {showPart4ShortHeader && (
+                  <div className="cambridge-title mt-3 border-b border-black/40 pb-1 text-[11.5pt] font-bold uppercase print:break-after-avoid">
+                    {getPrintPartHeaderLabel('short_answer', {
+                      isMixed: isMixedPrintFormat,
+                      isLegacyThreePart: isLegacyThreePartPrint,
+                      pointsFormatted: formatPoints(printPartPoints.part4Points),
+                    })}
+                  </div>
+                )}
+                {showPart5DropdownHeader && (
+                  <div className="cambridge-title mt-3 border-b border-black/40 pb-1 text-[11.5pt] font-bold uppercase print:break-after-avoid">
+                    {getPrintPartHeaderLabel('dropdown_match', {
+                      isMixed: isMixedPrintFormat,
+                      isLegacyThreePart: isLegacyThreePartPrint,
+                      pointsFormatted: formatPoints(printPartPoints.part5Points),
+                    })}
+                  </div>
+                )}
+              </>
+            ) : null;
+
+            const passageNode =
+              isSharedPassage && passageRange ? (
+                <div
+                  className={`mb-2 border border-black p-3 print:break-after-avoid ${
+                    !isLongPassage ? 'print:break-inside-avoid' : ''
+                  }`}
+                >
+                  <div className="cambridge-label mb-1 font-bold">
+                    Đoạn văn / Dữ kiện tham khảo (
+                    {formatPassageScope(
+                      passageRange.startNum,
+                      passageRange.endNum,
+                      isCambridgeExam,
+                    )}
+                    ):
+                  </div>
+                  <div className="cambridge-reading">
+                    <MathChemRenderer content={trimmedPassage} />
+                  </div>
+                </div>
+              ) : null;
+
+            const allowListSplit = isTf && q.options.length >= 6;
+
+            const stemNode = isSingleQuestionPassage ? (
+              <div className="mb-1.5 print:break-inside-avoid print:break-after-avoid">
+                {showNumberLabel && (
+                  <div className="mb-1 print:break-inside-avoid print:break-after-avoid">
+                    <strong className="cambridge-label">Câu {idx + 1}:</strong>
+                  </div>
+                )}
+                <div className="mb-1.5 border border-black/50 px-2.5 py-2 print:break-inside-avoid print:break-after-avoid">
+                  <div className="cambridge-reading">
+                    <MathChemRenderer content={trimmedPassage} />
+                  </div>
+                </div>
+                {cleanContent.trim() && (
+                  <div className="print:break-inside-avoid print:break-after-avoid">
+                    <MathChemRenderer
+                      content={cleanContent}
+                      inline
+                      className="cambridge-question-text"
+                    />
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="mb-1.5 print:break-inside-avoid print:break-after-avoid">
+                {showNumberLabel && (
+                  <strong className="cambridge-label mr-1.5">Câu {idx + 1}:</strong>
+                )}
+                <MathChemRenderer
+                  content={cleanContent}
+                  inline
+                  className="cambridge-question-text"
+                />
+              </div>
+            );
+
+            const renderTfOptionRow = (opt: string, optIdx: number) => (
+              <div key={optIdx} className="flex items-start gap-2 print:break-inside-avoid">
+                <span
+                  aria-hidden="true"
+                  className="mt-[3px] inline-block h-3.5 w-3.5 shrink-0 border border-black"
+                />
+                <strong className="shrink-0">{getTrueFalseSubLabel(optIdx)})</strong>
+                <div className="min-w-0 flex-1">
+                  <MathChemRenderer content={opt} inline />
+                </div>
+              </div>
+            );
+
+            if (allowListSplit) {
+              const firstOpt = q.options[0];
+              const restOpts = q.options.slice(1);
+              return (
+                <div key={q.id}>
+                  {isSharedPassage && isLongPassage && (
+                    <div className="mb-3 space-y-3">
+                      {partHeaderNode}
+                      {passageNode}
+                    </div>
+                  )}
+                  <div className="print:break-inside-avoid">
+                    {!(isSharedPassage && isLongPassage) && (partHeaderNode || passageNode) && (
+                      <div className="mb-3 space-y-3">
+                        {partHeaderNode}
+                        {passageNode}
+                      </div>
+                    )}
+                    {stemNode}
+                    {firstOpt !== undefined && (
+                      <div className="mt-1.5 pl-4 text-[10.5pt]">
+                        {renderTfOptionRow(firstOpt, 0)}
+                      </div>
+                    )}
+                  </div>
+                  {restOpts.length > 0 && (
+                    <div className="mt-1.5 space-y-1.5 pl-4 text-[10.5pt]">
+                      {restOpts.map((opt, idxOffset) => renderTfOptionRow(opt, idxOffset + 1))}
+                    </div>
+                  )}
+                </div>
+              );
+            }
+
+            const dropdownBank = isDropdown
+              ? buildDropdownPrintBank(getNormalizedMatchItems(q))
+              : null;
+
+            const questionNode = (
+              <div className="print:break-inside-avoid">
+                {stemNode}
+                {isDropdown && dropdownBank ? (
+                  <div className="mt-1.5 space-y-2 pl-4 text-[10.5pt]">
+                    <div className="space-y-1">
+                      {getNormalizedMatchItems(q).map((mItem, mIdx) => (
+                        <div key={mIdx} className="flex items-baseline gap-2">
+                          <MathChemRenderer content={mItem.label} inline />
+                          <span className="inline-block min-w-[110px] border-b border-black/70" />
+                        </div>
+                      ))}
+                    </div>
+                    {dropdownBank.bank.length > 0 && (
+                      <div className="rounded border border-black/50 px-2.5 py-1.5 text-[9.5pt]">
+                        <span className="font-bold">Ngân hàng lựa chọn: </span>
+                        {dropdownBank.bank.map((choice, cIdx) => (
+                          <span key={cIdx} className="mr-3 inline-block">
+                            <strong>({cIdx + 1})</strong>{' '}
+                            <MathChemRenderer content={choice} inline />
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ) : isMulti ? (
+                  <div className="mt-1 space-y-1.5 pl-4">
+                    <div className="text-[9.5pt] italic">(Chọn tất cả các đáp án đúng)</div>
+                    <div className="grid grid-cols-2 gap-x-6 gap-y-1">
+                      {q.options.map((opt, optIdx) => (
+                        <div
+                          key={optIdx}
+                          className={`cambridge-option flex gap-1.5 ${
+                            shouldCenterPrintOption(opt) ? 'items-center' : 'items-start'
+                          }`}
+                        >
+                          <span className="shrink-0">☐</span>
+                          <strong className="shrink-0">{String.fromCharCode(65 + optIdx)}.</strong>
+                          <div className="min-w-0 flex-1">
+                            <MathChemRenderer content={opt} inline />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ) : isShort ? (
+                  <div className="mt-2 flex flex-wrap items-center gap-2 pl-4 text-[10.5pt]">
+                    <span className="cambridge-label font-bold">Đáp án:</span>
+                    <div className="inline-flex items-center gap-1" aria-hidden="true">
+                      {Array.from({ length: 4 }, (_, boxIdx) => (
+                        <span
+                          key={boxIdx}
+                          className="inline-block h-6 w-6 border border-black"
+                        />
+                      ))}
+                    </div>
+                    {primaryShortPrintAns.length > 4 && (
+                      <span
+                        aria-hidden="true"
+                        className="inline-block min-w-[72px] border-b border-dotted border-black pb-0.5"
+                      />
+                    )}
+                  </div>
+                ) : isTf ? (
+                  <div className="mt-1.5 space-y-1.5 pl-4 text-[10.5pt]">
+                    {q.options.map((opt, optIdx) => renderTfOptionRow(opt, optIdx))}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-x-6 gap-y-1 pl-4">
+                    {q.options.map((opt, optIdx) => (
+                      <div
+                        key={optIdx}
+                        className={`cambridge-option flex gap-1.5 ${
+                          shouldCenterPrintOption(opt) ? 'items-center' : 'items-start'
+                        }`}
+                      >
+                        <strong className="shrink-0">{String.fromCharCode(65 + optIdx)}.</strong>
+                        <div className="min-w-0 flex-1">
+                          <MathChemRenderer content={opt} inline />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+
+            if (hasPartHeader && !(isSharedPassage && isLongPassage)) {
+              return (
+                <div key={q.id} className="space-y-3 print:break-inside-avoid">
+                  {partHeaderNode}
+                  {passageNode}
+                  {questionNode}
+                </div>
+              );
+            }
+
+            return (
+              <React.Fragment key={q.id}>
+                {partHeaderNode}
+                {passageNode}
+                {questionNode}
+              </React.Fragment>
+            );
+          })}
+        </div>
+
+        <div className="mt-8 text-center print:break-inside-avoid">
+          <div className="cambridge-label font-bold">--- HẾT ---</div>
+          <p className="mt-1 italic">
+            Đề ôn tập mô phỏng miễn phí trên {activeBrand.name} • Chỉ mang tính tham khảo học tập,{' '}
+            {effectiveIsThpt
+              ? 'không phải đề thi chính thức của Bộ GD&ĐT / nhà trường.'
+              : 'không phải đề thi chính thức của nhà trường.'}
+          </p>
+          {isMatrixExam && (
+            <p className="mt-0.5 font-bold">Thí sinh không được sử dụng máy tính cầm tay.</p>
+          )}
+          {printQrDataUrl && (
+            <div className="mt-4 inline-flex items-center gap-3 rounded border border-black/30 px-3 py-2 text-left">
+              <img
+                src={printQrDataUrl}
+                alt={`Mã QR đề ${quiz.share_code}`}
+                className="h-[68px] w-[68px] shrink-0"
+              />
+              <p className="max-w-[340px] text-[9.5pt] leading-snug italic">
+                Quét mã QR để làm bài trực tuyến &amp; xem giải thích chi tiết trên{' '}
+                {activeBrand.name} (Mã đề: <strong className="not-italic">{quiz.share_code}</strong>
+                )
+              </p>
+            </div>
+          )}
+        </div>
+
+        {printIncludeAnswers && printOrderedQuestions.length > 0 && (
+          <section className="print:break-before-page pt-2">
+            <h2 className="cambridge-title mb-3 border-b border-black pb-1.5 text-center text-[13pt] font-bold uppercase">
+              Đáp án & Hướng dẫn giải chi tiết — {quiz.title} (Mã đề: {quiz.share_code})
+            </h2>
+
+            <div className="cambridge-label mb-5 grid grid-cols-4 gap-1.5 border border-black p-2.5 text-[10.5pt]">
+              {printOrderedQuestions.map((q, idx) => (
+                <div key={`key-${q.id}`}>
+                  <strong>Câu {idx + 1}:</strong>{' '}
+                  {isTrueFalseQuestion(q)
+                    ? formatTrueFalseKeySummary(q, true)
+                    : isShortAnswerQuestion(q)
+                      ? formatShortAnswerKey(q, false)
+                      : isMultiSelectQuestion(q)
+                        ? getNormalizedCorrectIndices(q)
+                            .map((i) => String.fromCharCode(65 + i))
+                            .join(', ')
+                        : isDropdownMatchQuestion(q)
+                          ? buildDropdownPrintBank(getNormalizedMatchItems(q)).compactSummary
+                          : String.fromCharCode(65 + q.correct_index)}
+                </div>
+              ))}
+            </div>
+
+            <div className="space-y-3">
+              {printOrderedQuestions.map((q, idx) => {
+                const isTf = isTrueFalseQuestion(q);
+                const isShort = isShortAnswerQuestion(q);
+                const isMulti = isMultiSelectQuestion(q);
+                const isDropdown = isDropdownMatchQuestion(q);
+                return (
+                  <div key={`exp-${q.id}`} className="print:break-inside-avoid">
+                    <div>
+                      <strong className="cambridge-label">
+                        Câu {idx + 1} — Đáp án đúng:{' '}
+                        {isTf
+                          ? formatTrueFalseKeySummary(q, false)
+                          : isShort
+                            ? formatShortAnswerKey(q, true)
+                            : isMulti
+                              ? getNormalizedCorrectIndices(q)
+                                  .map((i) => String.fromCharCode(65 + i))
+                                  .join(', ')
+                              : isDropdown
+                                ? ''
+                                : `${String.fromCharCode(65 + q.correct_index)}.`}
+                      </strong>{' '}
+                      {isDropdown ? (
+                        <div className="mt-1 space-y-0.5 pl-4">
+                          {getNormalizedMatchItems(q).map((item, itemIdx) => (
+                            <div
+                              key={itemIdx}
+                              className="cambridge-option flex flex-wrap items-baseline gap-1"
+                            >
+                              <span className="font-semibold">
+                                • {String.fromCharCode(97 + itemIdx)})
+                              </span>
+                              <MathChemRenderer content={item.label} inline />
+                              <span>→</span>
+                              <span className="font-semibold">
+                                <MathChemRenderer content={item.answer} inline />
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        !isTf &&
+                        !isShort &&
+                        !isMulti && (
+                          <MathChemRenderer
+                            content={q.options[q.correct_index] || ''}
+                            inline
+                            className="cambridge-option"
+                          />
+                        )
+                      )}
+                    </div>
+                    {q.explanation?.trim() && (
+                      <div className="cambridge-explanation mt-1 pl-4">
+                        <span className="cambridge-label italic underline">Giải thích:</span>{' '}
+                        <MathChemRenderer content={q.explanation} inline />
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
+      </div>
+    )}
+
+    {(printOmrOnly || printIncludeOmr) && rawQuestionsCount > 0 && (
+      <div
+        className={`${
+          preparingPrint
+            ? 'fixed top-0 -left-[9999px] opacity-0 pointer-events-none print:static print:left-0 print:opacity-100 print:block'
+            : 'hidden print:block'
+        }`}
+      >
+        <OmrAnswerSheet
+          quiz={quiz}
+          totalQuestions={
+            omrMcqCount + omrMultiCount + omrTfCount + omrShortCount + omrDropdownCount
+          }
+          mcqCount={omrMcqCount}
+          multiCount={omrMultiCount}
+          tfCount={omrTfCount}
+          shortCount={omrShortCount}
+          dropdownCount={omrDropdownCount}
+          multiOptionCounts={omrMultiOptionCounts}
+          tfStatementCounts={omrTfStatementCounts}
+          dropdownSpecs={omrDropdownSpecs}
+          qrDataUrl={omrQrDataUrl}
+          schoolLabel={printSchoolLabel}
+          isThpt={effectiveIsThpt}
+          breakBeforePage={!printOmrOnly}
+        />
+      </div>
+    )}
+  </>
+);
