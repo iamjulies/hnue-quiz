@@ -93,6 +93,7 @@ export interface StudyNote {
   is_official: boolean;
   language?: QuizLanguage;
   grade_level?: GradeLevel | null;
+  is_video?: boolean;
   video_meta?: VideoStudyNoteMeta | null;
   created_at: string;
   updated_at: string;

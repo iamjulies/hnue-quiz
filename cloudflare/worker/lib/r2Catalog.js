@@ -321,22 +321,53 @@ export async function isD1LeaderboardSourceEnabled(env) {
   return false;
 }
 
+function mergeProfileCatalogRows(pFullRows, pPublicRows) {
+  const pMap = new Map();
+  for (const p of pFullRows ?? []) {
+    if (p?.id) pMap.set(p.id, p);
+  }
+  for (const p of pPublicRows ?? []) {
+    if (!p?.id) continue;
+    const prev = pMap.get(p.id);
+    if (!prev) {
+      pMap.set(p.id, p);
+    } else {
+      pMap.set(p.id, {
+        id: p.id,
+        full_name: p.full_name || prev.full_name || '',
+        student_class: p.student_class || prev.student_class || '',
+        school: p.school || prev.school || '',
+        avatar_url: p.avatar_url || prev.avatar_url || null,
+      });
+    }
+  }
+  return pMap;
+}
+
 export async function rebuildR2QuizzesCatalog(env) {
   if (!env.DB || !env.R2_CDN) {
     return { count: 0, statsSynced: false, quizzesWithAttempts: 0, quizzesWithRatings: 0 };
   }
   const useD1Stats = await isD1LeaderboardSourceEnabled(env);
-  const [{ results: qzRows }, { results: cRows }, { results: pRows }, { results: d1RatingRows }] =
-    await Promise.all([
-      env.DB.prepare(
-        "SELECT * FROM quizzes WHERE visibility = 'public' ORDER BY is_official DESC, created_at DESC",
-      ).all(),
-      env.DB.prepare('SELECT * FROM courses').all(),
-      env.DB.prepare('SELECT id, full_name, student_class, school, avatar_url FROM profiles_public').all(),
-      env.DB.prepare(
-        'SELECT quiz_id, COUNT(*) AS cnt, AVG(rating) AS avg_rating FROM quiz_ratings GROUP BY quiz_id',
-      ).all(),
-    ]);
+  const [
+    { results: qzRows },
+    { results: cRows },
+    { results: pPublicRows },
+    { results: pFullRows },
+    { results: d1RatingRows },
+  ] = await Promise.all([
+    env.DB.prepare(
+      "SELECT * FROM quizzes WHERE visibility = 'public' ORDER BY is_official DESC, created_at DESC",
+    ).all(),
+    env.DB.prepare('SELECT * FROM courses').all(),
+    env.DB.prepare('SELECT id, full_name, student_class, school, avatar_url FROM profiles_public').all(),
+    env.DB.prepare('SELECT id, full_name, student_class, school, avatar_url FROM profiles')
+      .all()
+      .catch(() => ({ results: [] })),
+    env.DB.prepare(
+      'SELECT quiz_id, COUNT(*) AS cnt, AVG(rating) AS avg_rating FROM quiz_ratings GROUP BY quiz_id',
+    ).all(),
+  ]);
 
   const attemptCountMap = new Map();
   const ratingMap = new Map();
@@ -387,25 +418,7 @@ export async function rebuildR2QuizzesCatalog(env) {
 
   const cMap = new Map();
   for (const c of cRows ?? []) cMap.set(c.id, parseRowFields(c));
-  const pMap = new Map();
-  for (const p of pFullRows ?? []) {
-    if (p?.id) pMap.set(p.id, p);
-  }
-  for (const p of pPublicRows ?? []) {
-    if (!p?.id) continue;
-    const prev = pMap.get(p.id);
-    if (!prev) {
-      pMap.set(p.id, p);
-    } else {
-      pMap.set(p.id, {
-        id: p.id,
-        full_name: p.full_name || prev.full_name || '',
-        student_class: p.student_class || prev.student_class || '',
-        school: p.school || prev.school || '',
-        avatar_url: p.avatar_url || prev.avatar_url || null,
-      });
-    }
-  }
+  const pMap = mergeProfileCatalogRows(pFullRows, pPublicRows);
 
   let quizzesWithAttempts = 0;
   let quizzesWithRatings = 0;
@@ -909,33 +922,21 @@ function extractVideoMetaFromNoteHead(contentHead) {
 
 export async function rebuildR2StudyNotesCatalog(env) {
   if (!env.DB || !env.R2_CDN) return 0;
-  const [{ results: nRows }, { results: cRows }, { results: pRows }] = await Promise.all([
-    env.DB.prepare('SELECT id, title, summary, course_id, language, grade_level, is_official, author_id, created_at, updated_at, substr(content, 1, 512) AS content_head FROM study_notes ORDER BY is_official DESC, created_at DESC').all(),
-    env.DB.prepare('SELECT * FROM courses').all(),
-    env.DB.prepare('SELECT id, full_name, student_class, school FROM profiles_public').all(),
-  ]);
+  const [{ results: nRows }, { results: cRows }, { results: pPublicRows }, { results: pFullRows }] =
+    await Promise.all([
+      env.DB.prepare(
+        'SELECT id, title, summary, course_id, language, grade_level, is_official, author_id, created_at, updated_at, substr(content, 1, 512) AS content_head FROM study_notes ORDER BY is_official DESC, created_at DESC',
+      ).all(),
+      env.DB.prepare('SELECT * FROM courses').all(),
+      env.DB.prepare('SELECT id, full_name, student_class, school, avatar_url FROM profiles_public').all(),
+      env.DB.prepare('SELECT id, full_name, student_class, school, avatar_url FROM profiles')
+        .all()
+        .catch(() => ({ results: [] })),
+    ]);
 
   const cMap = new Map();
   for (const c of cRows ?? []) cMap.set(c.id, parseRowFields(c));
-  const pMap = new Map();
-  for (const p of pFullRows ?? []) {
-    if (p?.id) pMap.set(p.id, p);
-  }
-  for (const p of pPublicRows ?? []) {
-    if (!p?.id) continue;
-    const prev = pMap.get(p.id);
-    if (!prev) {
-      pMap.set(p.id, p);
-    } else {
-      pMap.set(p.id, {
-        id: p.id,
-        full_name: p.full_name || prev.full_name || '',
-        student_class: p.student_class || prev.student_class || '',
-        school: p.school || prev.school || '',
-        avatar_url: p.avatar_url || prev.avatar_url || null,
-      });
-    }
-  }
+  const pMap = mergeProfileCatalogRows(pFullRows, pPublicRows);
 
   const catalog = (nRows ?? []).map((raw) => {
     const { content_head, ...restRaw } = raw;
@@ -943,6 +944,7 @@ export async function rebuildR2StudyNotesCatalog(env) {
     const videoMeta = extractVideoMetaFromNoteHead(content_head);
     return {
       ...n,
+      is_video: Boolean(videoMeta),
       ...(videoMeta ? { video_meta: videoMeta } : {}),
       course: n.course_id ? (cMap.get(n.course_id) ?? null) : null,
       author: n.author_id ? (pMap.get(n.author_id) ?? null) : null,
@@ -1021,25 +1023,7 @@ export async function rebuildR2CollectionsCatalog(env) {
 
   const cMap = new Map();
   for (const c of cRows ?? []) cMap.set(c.id, parseRowFields(c));
-  const pMap = new Map();
-  for (const p of pFullRows ?? []) {
-    if (p?.id) pMap.set(p.id, p);
-  }
-  for (const p of pPublicRows ?? []) {
-    if (!p?.id) continue;
-    const prev = pMap.get(p.id);
-    if (!prev) {
-      pMap.set(p.id, p);
-    } else {
-      pMap.set(p.id, {
-        id: p.id,
-        full_name: p.full_name || prev.full_name || '',
-        student_class: p.student_class || prev.student_class || '',
-        school: p.school || prev.school || '',
-        avatar_url: p.avatar_url || prev.avatar_url || null,
-      });
-    }
-  }
+  const pMap = mergeProfileCatalogRows(pFullRows, pPublicRows);
   const qzMap = new Map();
   for (const raw of qzRows ?? []) {
     const qz = parseRowFields(raw);

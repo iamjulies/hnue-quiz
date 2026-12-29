@@ -187,7 +187,7 @@ export const CoursesPage: React.FC = () => {
   );
   const { pinnedIds, isPinned, togglePin } = usePinnedCourses(user?.id);
   const [studyNotes, setStudyNotes] = useState<StudyNote[]>(
-    () => getCached<StudyNote[]>(STUDY_NOTES_CACHE_KEY, 60 * 1000, { persist: true })?.data ?? [],
+    () => getCached<StudyNote[]>(STUDY_NOTES_CACHE_KEY, 20 * 1000, { persist: true })?.data ?? [],
   );
   type CoursesTab = 'courses' | 'quizzes' | 'notes' | 'videos' | 'collections';
   const rawTabParam = searchParams.get('tab');

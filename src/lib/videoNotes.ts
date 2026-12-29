@@ -86,6 +86,8 @@ export function parseVideoStudyNote(
     typeof noteOrContent === 'string' ? noteOrContent : noteOrContent.content ?? '';
   const catalogMeta =
     typeof noteOrContent === 'string' ? null : noteOrContent.video_meta ?? null;
+  const catalogIsVideo =
+    typeof noteOrContent === 'string' ? undefined : noteOrContent.is_video;
 
   if (contentStr) {
     const match = contentStr.match(VIDEO_MARKER_RE);
@@ -122,6 +124,16 @@ export function parseVideoStudyNote(
       youtubeUrl:
         String(catalogMeta.url ?? '').trim() || `https://www.youtube.com/watch?v=${cleanId}`,
       channelName: String(catalogMeta.channel ?? '').trim(),
+      cleanMarkdown: contentStr.replace(VIDEO_MARKER_RE, '').trim(),
+    };
+  }
+
+  if (catalogIsVideo === true) {
+    return {
+      isVideo: true,
+      youtubeId: '',
+      youtubeUrl: '',
+      channelName: '',
       cleanMarkdown: contentStr.replace(VIDEO_MARKER_RE, '').trim(),
     };
   }

@@ -23,17 +23,17 @@ const R2_FRESH_UNTIL_KEY = 'hnue:r2-fresh-until';
 const R2_FRESH_VERSION_KEY = 'hnue:r2-fresh-v';
 
 /**
- * Marks R2 catalog reads for the current browser tab as recently mutated so
- * subsequent `fetchFromR2Cdn` calls attach a fresh query version and `no-store`
- * for `durationMs` (default 30s), bypassing browser/Edge HTTP cache immediately.
+ * Marks R2 catalog reads across browser tabs as recently mutated so subsequent
+ * `fetchFromR2Cdn` calls attach a fresh query version and `no-store` for
+ * `durationMs` (default 30s), bypassing browser/Edge HTTP cache immediately.
  */
 export function markR2CatalogJustUpdated(durationMs = 30_000): number {
   const now = Date.now();
   const expiresAt = now + Math.max(1_000, durationMs);
   if (typeof window !== 'undefined') {
     try {
-      window.sessionStorage.setItem(R2_FRESH_UNTIL_KEY, String(expiresAt));
-      window.sessionStorage.setItem(R2_FRESH_VERSION_KEY, String(now));
+      window.localStorage.setItem(R2_FRESH_UNTIL_KEY, String(expiresAt));
+      window.localStorage.setItem(R2_FRESH_VERSION_KEY, String(now));
     } catch {
       // ignore storage errors
     }
@@ -44,15 +44,15 @@ export function markR2CatalogJustUpdated(durationMs = 30_000): number {
 function getActiveR2FreshVersion(): string | null {
   if (typeof window === 'undefined') return null;
   try {
-    const rawUntil = window.sessionStorage.getItem(R2_FRESH_UNTIL_KEY);
+    const rawUntil = window.localStorage.getItem(R2_FRESH_UNTIL_KEY);
     if (!rawUntil) return null;
     const until = Number(rawUntil);
     if (!Number.isFinite(until) || Date.now() > until) {
-      window.sessionStorage.removeItem(R2_FRESH_UNTIL_KEY);
-      window.sessionStorage.removeItem(R2_FRESH_VERSION_KEY);
+      window.localStorage.removeItem(R2_FRESH_UNTIL_KEY);
+      window.localStorage.removeItem(R2_FRESH_VERSION_KEY);
       return null;
     }
-    return window.sessionStorage.getItem(R2_FRESH_VERSION_KEY) || String(until);
+    return window.localStorage.getItem(R2_FRESH_VERSION_KEY) || String(until);
   } catch {
     return null;
   }

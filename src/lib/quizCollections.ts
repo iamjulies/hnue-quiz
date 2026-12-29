@@ -18,7 +18,7 @@ import type {
 } from '../types/database';
 
 export const PUBLIC_COLLECTIONS_CACHE_KEY = 'collections:public';
-export const PUBLIC_COLLECTIONS_CACHE_TTL_MS = 60 * 1000;
+export const PUBLIC_COLLECTIONS_CACHE_TTL_MS = 20 * 1000;
 export const COLLECTIONS_CHANGED_EVENT = 'hnue:collections-changed';
 
 function emitCollectionsChanged(collections?: QuizCollection[] | null): void {
