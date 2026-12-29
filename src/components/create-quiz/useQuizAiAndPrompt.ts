@@ -427,6 +427,9 @@ export function useQuizAiAndPrompt(params: UseQuizAiAndPromptParams) {
         questions: nextQuestions,
         visibility,
       });
+      const missingImgCount = balancedParsed.filter(
+        (q) => q.needs_image && !q.image_url?.trim(),
+      ).length;
       if (detectedIssues.length > 0) {
         setLintIssues(detectedIssues);
         setInspectIssuesMode(true);
@@ -434,7 +437,11 @@ export function useQuizAiAndPrompt(params: UseQuizAiAndPromptParams) {
         setLintIssues(null);
       }
       if (!overrideRaw) setRawJsonInput('');
-      setAiStatus(`Đã nhập thành công ${balancedParsed.length} câu hỏi từ JSON!`);
+      setAiStatus(
+        missingImgCount > 0
+          ? `Đã nhập thành công ${balancedParsed.length} câu hỏi từ JSON! Có ${missingImgCount} câu cần bổ sung hình ảnh từ đề gốc — bấm từng câu trong bảng cảnh báo bên dưới để nhảy tới dán Ctrl+V.`
+          : `Đã nhập thành công ${balancedParsed.length} câu hỏi từ JSON!`,
+      );
     } catch (err) {
       if (overrideRaw) setRawJsonInput(overrideRaw);
       setError(err instanceof Error ? err.message : 'JSON không đúng định dạng.');

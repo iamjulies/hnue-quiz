@@ -12,8 +12,8 @@ import type { QuizTroubleshootIssue } from '../../lib/editorTroubleshoot';
 
 interface QuizTroubleshootPanelProps {
   lintIssues: QuizTroubleshootIssue[];
-  lintFilter: 'all' | 'error' | 'warning' | 'latex';
-  setLintFilter: (filter: 'all' | 'error' | 'warning' | 'latex') => void;
+  lintFilter: 'all' | 'error' | 'warning' | 'latex' | 'missing_image';
+  setLintFilter: (filter: 'all' | 'error' | 'warning' | 'latex' | 'missing_image') => void;
   inspectIssuesMode: boolean;
   onToggleInspectMode: () => void;
   onAutoFixSafe: (targetTempId?: string) => void;
@@ -40,11 +40,13 @@ export const QuizTroubleshootPanel: React.FC<QuizTroubleshootPanelProps> = ({
   const errCount = lintIssues.filter((it) => it.severity === 'error').length;
   const warnCount = lintIssues.filter((it) => it.severity === 'warning').length;
   const latexCount = lintIssues.filter((it) => it.kind === 'latex').length;
+  const missingImageIssues = lintIssues.filter((it) => it.kind === 'missing_image');
   const autoFixableCount = lintIssues.filter((it) => it.autoFixable).length;
   const visibleIssues = lintIssues.filter((it) => {
     if (lintFilter === 'error') return it.severity === 'error';
     if (lintFilter === 'warning') return it.severity === 'warning';
     if (lintFilter === 'latex') return it.kind === 'latex';
+    if (lintFilter === 'missing_image') return it.kind === 'missing_image';
     return true;
   });
 
@@ -119,6 +121,34 @@ export const QuizTroubleshootPanel: React.FC<QuizTroubleshootPanelProps> = ({
 
       {lintIssues.length > 0 && (
         <>
+          {missingImageIssues.length > 0 && (
+            <div className="mt-2.5 rounded-xl border border-amber-300/90 bg-amber-100/70 px-3 py-2 text-amber-950 dark:border-amber-700/70 dark:bg-amber-950/50 dark:text-amber-100">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-bold">
+                  📷 Có {missingImageIssues.length} câu cần bổ sung hình ảnh từ đề gốc (bấm để nhảy tới &amp; dán Ctrl+V):
+                </span>
+              </div>
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {missingImageIssues.map((imgIssue) => (
+                  <button
+                    key={imgIssue.id}
+                    type="button"
+                    onClick={() => onJumpAndFocus(imgIssue)}
+                    title={imgIssue.excerpt || imgIssue.message}
+                    className="inline-flex items-center gap-1 rounded-lg border border-amber-400/80 bg-white px-2 py-0.5 text-[11px] font-bold text-amber-900 shadow-2xs transition hover:bg-amber-50 dark:border-amber-700 dark:bg-slate-900 dark:text-amber-200 dark:hover:bg-amber-950/70"
+                  >
+                    Câu {imgIssue.qIndex + 1}
+                    {imgIssue.excerpt ? (
+                      <span className="max-w-[160px] truncate font-normal opacity-80">
+                        • {imgIssue.excerpt}
+                      </span>
+                    ) : null}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div className="mt-2.5 flex flex-wrap gap-1.5">
             {(
               [
@@ -126,6 +156,14 @@ export const QuizTroubleshootPanel: React.FC<QuizTroubleshootPanelProps> = ({
                 { id: 'error' as const, label: `Chỉ Lỗi đỏ (${errCount})` },
                 { id: 'warning' as const, label: `Cảnh báo (${warnCount})` },
                 { id: 'latex' as const, label: `LaTeX (${latexCount})` },
+                ...(missingImageIssues.length > 0
+                  ? [
+                      {
+                        id: 'missing_image' as const,
+                        label: `Thiếu ảnh (${missingImageIssues.length})`,
+                      },
+                    ]
+                  : []),
               ] as const
             ).map((fOpt) => (
               <button

@@ -25,7 +25,11 @@ import {
 import { useAuth } from '../lib/auth';
 import { getBrandConfig, matchesStudyTrackCourse, useStudyTrack } from '../lib/studyTrack';
 import { setPageMeta } from '../lib/pageMeta';
-import { supabase } from '../lib/supabase';
+import {
+  fetchFromR2Cdn,
+  queryPublicWithFallback,
+} from '../lib/supabase';
+import { aggregateRatingsByQuiz } from '../lib/ratings';
 import { normalizeVietnamese } from '../lib/vietnamese';
 import { formatVnd } from '../lib/donations';
 import {
@@ -185,42 +189,39 @@ export function QuizCollectionsSection({
           },
         },
       );
-      return () => {
-        active = false;
-      };
-    }
-
-    loadSWR(
-      PUBLIC_COLLECTIONS_CACHE_KEY,
-      () => fetchPublicCollections(),
-      (data) => {
-        if (active) setPublicCollections(data);
-      },
-      {
-        ttlMs: PUBLIC_COLLECTIONS_CACHE_TTL_MS,
-        persist: true,
-        isActive: () => active,
-        onLoading: (v) => {
-          if (active) setLoading(v);
-        },
-      },
-    );
-
-    if (user?.id) {
+    } else {
       loadSWR(
-        getUserCollectionsCacheKey(user.id),
-        () => fetchUserCollections(user.id),
+        PUBLIC_COLLECTIONS_CACHE_KEY,
+        () => fetchPublicCollections(),
         (data) => {
-          if (active) setMyCollections(data);
+          if (active) setPublicCollections(data);
         },
         {
-          ttlMs: 2 * 60 * 1000,
+          ttlMs: PUBLIC_COLLECTIONS_CACHE_TTL_MS,
           persist: true,
           isActive: () => active,
+          onLoading: (v) => {
+            if (active) setLoading(v);
+          },
         },
       );
-    } else {
-      setMyCollections([]);
+
+      if (user?.id) {
+        loadSWR(
+          getUserCollectionsCacheKey(user.id),
+          () => fetchUserCollections(user.id),
+          (data) => {
+            if (active) setMyCollections(data);
+          },
+          {
+            ttlMs: 2 * 60 * 1000,
+            persist: true,
+            isActive: () => active,
+          },
+        );
+      } else {
+        setMyCollections([]);
+      }
     }
 
     void loadSWR<Record<string, number>>(
@@ -237,55 +238,101 @@ export function QuizCollectionsSection({
     };
   }, [preloadedCollections, profileAuthorId, user?.id]);
 
-  // Backfill question_count & attempt_count when opening a collection whose cached items still show 0 câu
+  // Backfill question_count, attempt_count, rating_avg, rating_count from catalog/quizzes.json -> D1/DB
   useEffect(() => {
     if (!activeCollection?.items?.length) return;
-    const missingIds = activeCollection.items
-      .filter((it) => {
-        if (attemptedHydrateIdsRef.current.has(it.quiz_id)) return false;
-        const cachedFull = quizzesById?.[it.quiz_id];
-        const hydrated = hydratedQuizMeta[it.quiz_id];
-        const bestCount = Math.max(
-          Number(it.quiz?.question_count ?? 0),
-          Number(cachedFull?.question_count ?? 0),
-          Number(hydrated?.question_count ?? 0),
-        );
-        return bestCount === 0;
-      })
-      .map((it) => it.quiz_id);
+    const itemsToCheck = activeCollection.items.filter((it) => {
+      if (attemptedHydrateIdsRef.current.has(it.quiz_id)) return false;
+      const cachedFull = quizzesById?.[it.quiz_id];
+      const hydrated = hydratedQuizMeta[it.quiz_id];
+      const hasRichExternalMeta =
+        Boolean(cachedFull) &&
+        Number(cachedFull?.question_count ?? 0) > 0 &&
+        (Number(cachedFull?.attempt_count ?? 0) > 0 ||
+          Number(cachedFull?.rating_count ?? 0) > 0 ||
+          cachedFull?.attempt_count !== undefined);
+      const hasHydratedMeta =
+        Boolean(hydrated) &&
+        Number(hydrated?.question_count ?? 0) > 0;
+      return !hasRichExternalMeta && !hasHydratedMeta;
+    });
 
-    if (missingIds.length === 0) return;
-    for (const id of missingIds) attemptedHydrateIdsRef.current.add(id);
+    if (itemsToCheck.length === 0) return;
+    const targetIds = itemsToCheck.map((it) => it.quiz_id);
+    for (const id of targetIds) attemptedHydrateIdsRef.current.add(id);
 
     let active = true;
-    void supabase
-      .from('quizzes')
-      .select('id, questions(question_type), attempts(count)')
-      .in('id', missingIds)
-      .then(({ data }) => {
-        if (!active || !Array.isArray(data) || data.length === 0) return;
-        const patch: Record<string, Partial<QuizCardItem>> = {};
-        for (const row of data as Array<
+    void (async () => {
+      const patch: Record<string, Partial<QuizCardItem>> = {};
+      const cdnQuizzes = await fetchFromR2Cdn<Quiz[]>('catalog/quizzes.json').catch(() => null);
+      const cdnById = new Map<string, Quiz>();
+      if (Array.isArray(cdnQuizzes)) {
+        for (const q of cdnQuizzes) {
+          if (q?.id) cdnById.set(q.id, q);
+        }
+      }
+
+      const missingFromCatalog: string[] = [];
+      for (const id of targetIds) {
+        const cdnQuiz = cdnById.get(id);
+        if (cdnQuiz) {
+          const enriched = enrichCollectionQuiz(cdnQuiz, courses);
+          patch[id] = {
+            question_count: enriched.question_count,
+            total_weight: enriched.total_weight,
+            attempt_count: enriched.attempt_count,
+            rating_avg: Number(cdnQuiz.rating_avg ?? enriched.rating_avg ?? 0),
+            rating_count: Number(cdnQuiz.rating_count ?? enriched.rating_count ?? 0),
+          };
+        } else {
+          missingFromCatalog.push(id);
+        }
+      }
+
+      if (missingFromCatalog.length > 0) {
+        const [quizMetaRes, ratingRes] = await Promise.all([
+          queryPublicWithFallback((client) =>
+            client
+              .from('quizzes')
+              .select('id, questions(question_type), attempts(count)')
+              .in('id', missingFromCatalog),
+          ),
+          queryPublicWithFallback((client) =>
+            client
+              .from('quiz_ratings')
+              .select('quiz_id, rating')
+              .in('quiz_id', missingFromCatalog),
+          ),
+        ]);
+
+        const ratingMap = Array.isArray(ratingRes.data)
+          ? aggregateRatingsByQuiz(ratingRes.data as Array<{ quiz_id: string; rating: number }>)
+          : new Map();
+
+        for (const row of (quizMetaRes.data as Array<
           Quiz & { questions?: Array<{ question_type?: QuestionType | null }>; attempts?: Array<{ count: number }> }
-        >) {
-          const enriched = enrichCollectionQuiz(row);
-          if ((enriched.question_count ?? 0) > 0 || (enriched.attempt_count ?? 0) > 0) {
-            patch[row.id] = {
-              question_count: enriched.question_count,
-              total_weight: enriched.total_weight,
-              attempt_count: enriched.attempt_count,
-            };
-          }
+        > | null) ?? []) {
+          const enriched = enrichCollectionQuiz(row, courses);
+          const r = ratingMap.get(row.id);
+          patch[row.id] = {
+            question_count: enriched.question_count,
+            total_weight: enriched.total_weight,
+            attempt_count: enriched.attempt_count,
+            rating_avg: r ? r.avg : Number(row.rating_avg ?? 0),
+            rating_count: r ? r.count : Number(row.rating_count ?? 0),
+          };
         }
-        if (Object.keys(patch).length > 0) {
-          setHydratedQuizMeta((prev) => ({ ...prev, ...patch }));
-        }
-      });
+      }
+
+      if (active && Object.keys(patch).length > 0) {
+        setHydratedQuizMeta((prev) => ({ ...prev, ...patch }));
+      }
+    })();
 
     return () => {
       active = false;
     };
-  }, [activeCollection, quizzesById, hydratedQuizMeta]);
+  }, [activeCollection, quizzesById, hydratedQuizMeta, courses]);
 
   // Merge public + user's private collections without duplicates
   const { studyTrack, isThpt } = useStudyTrack();
@@ -1013,6 +1060,21 @@ export function QuizCollectionsSection({
                     const normalizedBase = enrichCollectionQuiz(baseQuiz, courses);
                     const cachedFull = quizzesById?.[item.quiz_id];
                     const hydrated = hydratedQuizMeta[item.quiz_id];
+                    const bestRatingSource = [cachedFull, hydrated, normalizedBase].reduce<
+                      Partial<QuizCardItem> | undefined
+                    >((best, cur) => {
+                      if (!cur) return best;
+                      const curCount = Number(cur.rating_count ?? 0);
+                      const bestCount = Number(best?.rating_count ?? 0);
+                      if (curCount > bestCount) return cur;
+                      if (
+                        curCount === bestCount &&
+                        Number(cur.rating_avg ?? 0) > Number(best?.rating_avg ?? 0)
+                      ) {
+                        return cur;
+                      }
+                      return best;
+                    }, undefined);
                     const fullQuiz: QuizCardItem = {
                       ...normalizedBase,
                       ...(cachedFull ?? {}),
@@ -1032,6 +1094,8 @@ export function QuizCollectionsSection({
                         Number(cachedFull?.attempt_count ?? 0),
                         Number(hydrated?.attempt_count ?? 0),
                       ),
+                      rating_avg: Number(bestRatingSource?.rating_avg ?? 0),
+                      rating_count: Number(bestRatingSource?.rating_count ?? 0),
                     };
                     const fallbackScore = bestScoreByQuiz[fullQuiz.id];
                     const itemProgress: UserQuizProgress | undefined =

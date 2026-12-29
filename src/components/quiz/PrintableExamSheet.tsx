@@ -287,6 +287,16 @@ export const PrintableExamSheet: React.FC<PrintableExamSheetProps> = ({
 
             const allowListSplit = isTf && q.options.length >= 6;
 
+            const imageNode = q.image_url ? (
+              <div className="my-2 print:break-inside-avoid">
+                <img
+                  src={q.image_url}
+                  alt={`Hình minh họa câu ${idx + 1}`}
+                  className="max-h-64 max-w-full rounded-lg border border-slate-300 object-contain print:break-inside-avoid"
+                />
+              </div>
+            ) : null;
+
             const stemNode = isSingleQuestionPassage ? (
               <div className="mb-1.5 print:break-inside-avoid print:break-after-avoid">
                 {showNumberLabel && (
@@ -354,6 +364,7 @@ export const PrintableExamSheet: React.FC<PrintableExamSheetProps> = ({
                       </div>
                     )}
                     {stemNode}
+                    {imageNode}
                     {firstOpt !== undefined && (
                       <div className="mt-1.5 pl-4 text-[10.5pt]">
                         {renderTfOptionRow(firstOpt, 0)}
@@ -376,6 +387,7 @@ export const PrintableExamSheet: React.FC<PrintableExamSheetProps> = ({
             const questionNode = (
               <div className="print:break-inside-avoid">
                 {stemNode}
+                {imageNode}
                 {isDropdown && dropdownBank ? (
                   <div className="mt-1.5 space-y-2 pl-4 text-[10.5pt]">
                     <div className="space-y-1">

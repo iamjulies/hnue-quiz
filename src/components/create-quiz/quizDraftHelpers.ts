@@ -448,6 +448,8 @@ export function serializeDraftQuestionForJson(q: DraftQuestion) {
       explanation: q.explanation,
       difficulty: q.difficulty,
       ...(q.image_url ? { image_url: q.image_url } : {}),
+      ...(q.needs_image ? { needs_image: true } : {}),
+      ...(q.image_hint ? { image_hint: q.image_hint } : {}),
     };
   }
   if (isDropdown) {
@@ -461,6 +463,8 @@ export function serializeDraftQuestionForJson(q: DraftQuestion) {
       explanation: q.explanation,
       difficulty: q.difficulty,
       ...(q.image_url ? { image_url: q.image_url } : {}),
+      ...(q.needs_image ? { needs_image: true } : {}),
+      ...(q.image_hint ? { image_hint: q.image_hint } : {}),
     };
   }
   if (isMulti) {
@@ -477,6 +481,8 @@ export function serializeDraftQuestionForJson(q: DraftQuestion) {
       explanation: q.explanation,
       difficulty: q.difficulty,
       ...(q.image_url ? { image_url: q.image_url } : {}),
+      ...(q.needs_image ? { needs_image: true } : {}),
+      ...(q.image_hint ? { image_hint: q.image_hint } : {}),
     };
   }
   const tfAnswers = isTf
@@ -495,6 +501,8 @@ export function serializeDraftQuestionForJson(q: DraftQuestion) {
     explanation: q.explanation,
     difficulty: q.difficulty,
     ...(q.image_url ? { image_url: q.image_url } : {}),
+    ...(q.needs_image ? { needs_image: true } : {}),
+    ...(q.image_hint ? { image_hint: q.image_hint } : {}),
   };
 }
 
@@ -756,11 +764,17 @@ export function parseStrictEditableQuestionsJson(
   }
 
   return parseQuestionsFromRawJson(JSON.stringify(list)).map((q, idx) => {
-    const rawImage = (list[idx] as Record<string, unknown> | undefined)?.image_url;
+    const rawObj = list[idx] as Record<string, unknown> | undefined;
+    const rawImage = rawObj?.image_url;
+    const rawNeedsImage = Boolean(rawObj?.needs_image ?? rawObj?.needsImage ?? q.needs_image);
+    const rawImageHint = rawObj?.image_hint ?? rawObj?.imageHint ?? q.image_hint;
+    const trimmedHint = typeof rawImageHint === 'string' ? rawImageHint.trim() : '';
     return {
       ...q,
       explanation: sanitizeAiExplanation(q.explanation),
       ...(typeof rawImage === 'string' && rawImage.trim() ? { image_url: rawImage.trim() } : {}),
+      ...(rawNeedsImage ? { needs_image: true } : {}),
+      ...(trimmedHint ? { image_hint: trimmedHint } : {}),
     };
   });
 }

@@ -26,6 +26,7 @@ export type QuizLintKind =
   | 'omr_short'
   | 'absolute_word'
   | 'ai_self_edit'
+  | 'missing_image'
   | 'metadata'
   | 'citation_garbage';
 
@@ -591,6 +592,21 @@ export function lintQuizDraftDetailed(params: {
         targetField: 'explanation',
         excerpt: aiSelfEditMatch[0],
         message: `Câu ${qNum} (Giải thích): Phát hiện dấu hiệu AI tự sửa đề ("${aiSelfEditMatch[0]}") — cần kiểm tra lại đề & lời giải.`,
+      });
+    }
+
+    // 6b. Missing required image flagged by AI / JSON import
+    if (q.needs_image && !q.image_url?.trim()) {
+      const hint = q.image_hint?.trim();
+      issues.push({
+        id: `${baseKey}-missing-image`,
+        tempId: q.tempId,
+        qIndex: idx,
+        severity: 'warning',
+        kind: 'missing_image',
+        targetField: 'content',
+        excerpt: hint || undefined,
+        message: `Câu ${qNum}: Cần bổ sung hình ảnh từ đề gốc${hint ? ` (${hint})` : ''}.`,
       });
     }
 

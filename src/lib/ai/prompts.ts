@@ -583,11 +583,9 @@ function buildSourceVisualRules(
       'Hình phẳng / Mạch điện / Thí nghiệm: dùng block ```svg (viewBox="0 0 360 220", stroke/fill="currentColor", escape \\" và \\n, không <script>).',
     );
   }
-  if (profile !== 'english') {
-    items.push(
-      'Hình quá phức tạp (ảnh giải phẫu, bản đồ, phổ phức tạp...): KHÔNG tự bịa SVG — đặt "needs_image": true và "image_hint": "Mô tả ngắn" trong câu hỏi.',
-    );
-  }
+  items.push(
+    'Hình minh họa phức tạp (đồ thị hàm số, hình học, mạch điện, sơ đồ thí nghiệm, biểu đồ, bản đồ, ảnh giải phẫu, phổ... không tái tạo chính xác bằng Markdown): TUYỆT ĐỐI KHÔNG tự bịa mô tả thay thế hay bỏ qua câu đó — bắt buộc đặt "needs_image": true và "image_hint": "Mô tả vị trí/nội dung hình cần chèn (VD: Đồ thị hàm số y=f(x) ở Câu 12)" trong object câu hỏi.',
+  );
   return [
     '- XỬ LÝ TÀI LIỆU PDF/ẢNH & TRÍCH DẪN: Chỉ đặt "..." khi chắc chắn nguyên văn (diễn giải dùng "Theo quan điểm của..."); nếu dùng chung "passage", mỗi câu vẫn độc lập đáp án. CẤM hỏi dựa vào hình ngoài đề; khi cần giữ bảng/hình từ tài liệu:',
     ...items.map((item, idx) => `  ${idx + 1}) ${item}`),
@@ -917,12 +915,14 @@ export function buildConvertRawQuizPrompt(params: ConvertRawQuizPromptParams): s
     '',
     'NGUYÊN TẮC BẮT BUỘC:',
     '- TUYỆT ĐỐI KHÔNG chào hỏi, KHÔNG bình luận, KHÔNG giải thích ngoài JSON; chỉ trả về duy nhất 1 JSON array hợp lệ (có thể bọc trong ```json ... ```).',
-    '- KHÔNG cắt bớt câu, KHÔNG gộp câu, KHÔNG tự bịa thêm câu hỏi mới ngoài đề gốc.',
-    '- BẢO TOÀN NỘI DUNG GỐC: Giữ nguyên ý nghĩa, dữ kiện, số liệu, hình vẽ/bảng biểu (nếu có đoạn văn/ngữ liệu dùng chung nhiều câu, đưa vào trường "passage" giống hệt nhau cho các câu trong nhóm) và đúng thứ tự các câu từ đề gốc.',
+    '- ĐỐI CHIẾU 1-1 TỔNG SỐ CÂU: Đếm và chuyển đổi ĐỦ 100% câu hỏi từ đầu đến cuối đề gốc theo đúng thứ tự; TUYỆT ĐỐI KHÔNG bỏ sót câu, KHÔNG gộp câu, KHÔNG cắt bớt và KHÔNG tự bịa thêm câu hỏi mới ngoài đề gốc.',
+    '- GIỮ NGUYÊN 100% NGUYÊN VĂN ĐỀ GỐC: Bảo toàn chính xác câu dẫn, số liệu, đơn vị, điều kiện và từng phương án từ đề gốc (chỉ chuẩn hóa công thức Toán sang `$...$` / `$$...$$` và công thức/phương trình Hóa học sang `$\\ce{...}$`; nếu nhiều câu dùng chung đoạn văn/ngữ liệu, đặt nguyên văn vào trường "passage" giống hệt nhau cho các câu trong nhóm).',
     '- LÀM SẠCH TIỀN TỐ THỪA: Tự động lược bỏ các tiền tố đánh số ở đầu khi đưa vào JSON như "Câu 1.", "Câu 1:", "Bài 1:", "Question 1.", và lược bỏ "A.", "B.", "C.", "D.", "a)", "b)", "c)", "d)" ở đầu các phần tử trong "options".',
+    '- ĐÚNG/SAI TÁCH CHUẨN VÀO "options": Với câu Đúng/Sai ("question_type": "true_false"), BẮT BUỘC giữ phần dẫn chung ở "content" và tách riêng 4 ý a, b, c, d (hoặc K ý a–j nếu đề có > 4 ý) vào mảng "options" — TUYỆT ĐỐI KHÔNG nhét chung các ý a), b), c), d) vào trong "content".',
+    '- QUY TẮC HÌNH ẢNH BẮT BUỘC ("needs_image" & "image_hint"): Nếu câu hỏi trong file/ảnh/tài liệu gốc có kèm hình minh họa, đồ thị hàm số, hình học, mạch điện, sơ đồ thí nghiệm, biểu đồ, bản đồ... (trừ bảng số liệu thuần có thể chuyển sang Bảng Markdown): TUYỆT ĐỐI KHÔNG tự bịa mô tả chữ thay thế hình và KHÔNG bỏ qua câu đó — bắt buộc xuất thêm `"needs_image": true` và `"image_hint": "Mô tả vị trí/nội dung hình cần chèn (VD: Đồ thị hàm số y=f(x) ở Câu 12)"` trong object JSON của câu đó.',
     params.hasAnswers
-      ? '- TRẠNG THÁI ĐÁP ÁN (ĐÃ CÓ SẴN): Đối chiếu chính xác đáp án đã đánh dấu trong đề gốc (*, in đậm, gạch chân, hoặc bảng đáp án cuối đề) để điền đúng "correct_index" / "correct_indices" / "tf_answers" / "short_answers" / "match_items[].answer". KHÔNG tự ý sửa đáp án gốc.'
-      : '- TRẠNG THÁI ĐÁP ÁN (CHƯA CÓ ĐÁP ÁN): Đề gốc chưa kèm đáp án. Hãy tự giải cẩn thận từng câu và chốt chính xác tuyệt đối "correct_index" / "correct_indices" / "tf_answers" / "short_answers" / "match_items[].answer".',
+      ? '- TRẠNG THÁI ĐÁP ÁN (ĐÃ CÓ SẴN — KIỂM TRA KỸ CHỈ SỐ 0-BASED): Đối chiếu chính xác đáp án đã đánh dấu trong đề gốc (*, in đậm, gạch chân, hoặc bảng đáp án cuối đề) và quy đổi CẨN THẬN sang chỉ số 0-based (`A=0, B=1, C=2, D=3`, nếu có E/F thì `E=4, F=5`) để điền đúng "correct_index" / "correct_indices" / "tf_answers" / "short_answers" / "match_items[].answer". KHÔNG tự ý sửa đáp án gốc.'
+      : '- TRẠNG THÁI ĐÁP ÁN (CHƯA CÓ ĐÁP ÁN — KIỂM TRA KỸ CHỈ SỐ 0-BASED): Đề gốc chưa kèm đáp án. Hãy tự giải cẩn thận từng câu và kiểm tra kỹ chỉ số 0-based (`A=0, B=1, C=2, D=3`) trước khi chốt "correct_index" / "correct_indices" / "tf_answers" / "short_answers" / "match_items[].answer".',
     params.explanationMode === 'generate'
       ? `- GIẢI THÍCH ("explanation"): Tự viết giải thích ngắn gọn, rõ ý bằng ${language === 'en' ? 'Tiếng Anh học thuật' : 'Tiếng Việt'} (viết "explanation" trước khi chốt đáp án để đảm bảo khớp 100%; nếu đề gốc đã có lời giải thì giữ và tinh gọn lại).`
       : '- GIẢI THÍCH ("explanation"): CHỈ giữ lại lời giải thích đã có sẵn trong đề gốc; nếu câu nào không có lời giải thì để "explanation": "".',
@@ -930,17 +930,18 @@ export function buildConvertRawQuizPrompt(params: ConvertRawQuizPromptParams): s
     ...subjectHints,
     '- CHUẨN ESCAPE JSON: Trong chuỗi JSON, MỌI dấu gạch chéo ngược của LaTeX (\\\\frac, \\\\ce, \\\\text, \\\\nu, \\\\rightarrow, \\\\beta, \\\\alpha, \\\\sigma, \\\\{, \\\\}...) đều BẮT BUỘC escape thành \\\\ (2 gạch chéo) và xuống dòng trong chuỗi dùng \\n (KHÔNG xuống dòng vật lý bên trong chuỗi JSON) để JSON.parse() chạy sạch không lỗi.',
     '',
-    'TỰ ĐỘNG PHÂN LOẠI ĐỦ 5 DẠNG CÂU HỎI CHUẨN (SCHEMA MẪU):',
+    'TỰ ĐỘNG PHÂN LOẠI ĐỦ 5 DẠNG CÂU HỎI CHUẨN (SCHEMA MẪU — thêm 2 trường tùy chọn "needs_image": true, "image_hint": "..." nếu câu có hình gốc):',
     '1) Trắc nghiệm 4 lựa chọn ("question_type": "mcq"):',
-    '   {"question_type":"mcq","passage":"","content":"...","options":["...","...","...","..."],"explanation":"...","correct_index":0,"difficulty":"medium"}',
+    '   {"question_type":"mcq","passage":"","content":"...","options":["...","...","...","..."],"explanation":"...","correct_index":0,"difficulty":"medium","needs_image":false,"image_hint":""}',
+    '   (Hoặc khi câu có hình từ đề gốc: {"question_type":"mcq","passage":"","content":"Cho hàm số $y=f(x)$ có đồ thị như hình vẽ...","options":["...","...","...","..."],"explanation":"...","correct_index":0,"difficulty":"medium","needs_image":true,"image_hint":"Đồ thị hàm số y=f(x) ở Câu 12"})',
     '2) Chọn nhiều đáp án đúng ("question_type": "multi_select" — khi đề yêu cầu chọn nhiều đáp án / từ 2 đáp án đúng trở lên trong 4–6 phương án):',
-    '   {"question_type":"multi_select","passage":"","content":"...","options":["...","...","...","..."],"explanation":"...","correct_indices":[0,2],"difficulty":"medium"}',
-    '3) Đúng / Sai nhiều ý ("question_type": "true_false" — 4 đến 10 mệnh đề a, b, c...):',
-    '   {"question_type":"true_false","passage":"","content":"...","options":["Mệnh đề 1","Mệnh đề 2","Mệnh đề 3","Mệnh đề 4"],"explanation":"...","tf_answers":[true,false,true,false],"correct_index":0,"difficulty":"medium"}',
+    '   {"question_type":"multi_select","passage":"","content":"...","options":["...","...","...","..."],"explanation":"...","correct_indices":[0,2],"difficulty":"medium","needs_image":false,"image_hint":""}',
+    '3) Đúng / Sai nhiều ý ("question_type": "true_false" — tách chuẩn 4 ý a, b, c, d hoặc K ý a..j vào mảng "options"):',
+    '   {"question_type":"true_false","passage":"","content":"Câu dẫn chung...","options":["Mệnh đề ý a","Mệnh đề ý b","Mệnh đề ý c","Mệnh đề ý d"],"explanation":"...","tf_answers":[true,false,true,false],"correct_index":0,"difficulty":"medium","needs_image":false,"image_hint":""}',
     `4) Trả lời ngắn / Điền số ("question_type": "short_answer" — đáp số gọn tối đa 4 ký tự, ${language === 'en' ? 'dùng dấu chấm thập phân VD "1.5"' : 'dùng dấu phẩy thập phân VD "1,5"'}):`,
-    `   {"question_type":"short_answer","passage":"","content":"...","options":[],"explanation":"...","short_answers":["${language === 'en' ? '1.5' : '1,5'}"],"correct_index":0,"difficulty":"medium"}`,
+    `   {"question_type":"short_answer","passage":"","content":"...","options":[],"explanation":"...","short_answers":["${language === 'en' ? '1.5' : '1,5'}"],"correct_index":0,"difficulty":"medium","needs_image":false,"image_hint":""}`,
     '5) Ghép nối / Dropdown ("question_type": "dropdown_match" — các ý con trong cùng 1 câu BẮT BUỘC dùng CHUNG MỘT ngân hàng "choices" giống hệt nhau):',
-    '   {"question_type":"dropdown_match","passage":"","content":"...","options":[],"explanation":"...","match_items":[{"label":"Ý a","choices":["Lựa chọn 1","Lựa chọn 2","Lựa chọn 3"],"answer":"Lựa chọn 1"},{"label":"Ý b","choices":["Lựa chọn 1","Lựa chọn 2","Lựa chọn 3"],"answer":"Lựa chọn 2"}],"correct_index":0,"difficulty":"medium"}',
+    '   {"question_type":"dropdown_match","passage":"","content":"...","options":[],"explanation":"...","match_items":[{"label":"Ý a","choices":["Lựa chọn 1","Lựa chọn 2","Lựa chọn 3"],"answer":"Lựa chọn 1"},{"label":"Ý b","choices":["Lựa chọn 1","Lựa chọn 2","Lựa chọn 3"],"answer":"Lựa chọn 2"}],"correct_index":0,"difficulty":"medium","needs_image":false,"image_hint":""}',
     '',
     '=== DÁN TOÀN BỘ NỘI DUNG ĐỀ CÓ SẴN VÀO ĐÂY ===',
   ];

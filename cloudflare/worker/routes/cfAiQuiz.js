@@ -223,11 +223,9 @@ function aiBuildSourceVisualRules(profile, isMatrixCourse, isStatisticsCourse) {
       'Hình phẳng / Mạch điện / Thí nghiệm: dùng block ```svg (viewBox="0 0 360 220", stroke/fill="currentColor", escape \\" và \\n, không <script>).',
     );
   }
-  if (profile !== 'english') {
-    items.push(
-      'Hình quá phức tạp (ảnh giải phẫu, bản đồ, phổ phức tạp...): KHÔNG tự bịa SVG — đặt "needs_image": true và "image_hint": "Mô tả ngắn" trong câu hỏi.',
-    );
-  }
+  items.push(
+    'Hình minh họa phức tạp (đồ thị hàm số, hình học, mạch điện, sơ đồ thí nghiệm, biểu đồ, bản đồ, ảnh giải phẫu, phổ... không tái tạo chính xác bằng Markdown): TUYỆT ĐỐI KHÔNG tự bịa mô tả thay thế hay bỏ qua câu đó — bắt buộc đặt "needs_image": true và "image_hint": "Mô tả vị trí/nội dung hình cần chèn (VD: Đồ thị hàm số y=f(x) ở Câu 12)" trong object câu hỏi.',
+  );
   return [
     '- XỬ LÝ TÀI LIỆU PDF/ẢNH & TRÍCH DẪN: Chỉ đặt "..." khi chắc chắn nguyên văn (diễn giải dùng "Theo quan điểm của..."); nếu dùng chung "passage", mỗi câu vẫn độc lập đáp án. CẤM hỏi dựa vào hình ngoài đề; khi cần giữ bảng/hình từ tài liệu:',
     ...items.map((item, idx) => `  ${idx + 1}) ${item}`),

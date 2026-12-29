@@ -27,8 +27,9 @@ function delay(ms: number): Promise<void> {
   return new Promise((resolve) => window.setTimeout(resolve, ms));
 }
 
-async function waitForImagesReady(timeoutMs = 3000): Promise<void> {
-  const images = Array.from(document.querySelectorAll('img'));
+async function waitForImagesReady(timeoutMs = 5000, selector = 'img'): Promise<void> {
+  const scoped = Array.from(document.querySelectorAll<HTMLImageElement>(selector));
+  const images = scoped.length > 0 ? scoped : Array.from(document.querySelectorAll('img'));
   if (images.length === 0) return;
 
   const waitEach = images.map(async (img) => {
@@ -43,7 +44,7 @@ async function waitForImagesReady(timeoutMs = 3000): Promise<void> {
         img.addEventListener('error', done, { once: true });
       });
     }
-    if (typeof img.decode === 'function') {
+    if (img.naturalWidth > 0 && typeof img.decode === 'function') {
       await img.decode().catch(() => {});
     }
   });
@@ -101,7 +102,7 @@ export async function printWithKatexReady(options: PrintWithKatexReadyOptions): 
       await document.fonts.ready;
     }
 
-    await waitForImagesReady();
+    await waitForImagesReady(5000, printMode === 'exam' ? '.print-exam-sheet img' : 'img');
     await nextFrame();
     await delay(150);
 

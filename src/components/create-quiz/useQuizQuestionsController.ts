@@ -418,6 +418,7 @@ export function useQuizQuestionsController(params: UseQuizQuestionsControllerPar
   };
 
   const updateQuestion = (idx: number, patch: Partial<DraftQuestion>) => {
+    const targetTempId = questions[idx]?.tempId;
     const isDiscretePatch =
       'correct_index' in patch ||
       'correct_indices' in patch ||
@@ -430,6 +431,14 @@ export function useQuizQuestionsController(params: UseQuizQuestionsControllerPar
       pushDiscreteUndoCheckpoint();
     }
     setQuestions((prev) => prev.map((q, i) => (i === idx ? { ...q, ...patch } : q)));
+    if ('image_url' in patch && patch.image_url && targetTempId && lintIssues) {
+      const nextIssues = lintIssues.filter(
+        (it) => !(it.tempId === targetTempId && it.kind === 'missing_image'),
+      );
+      if (nextIssues.length !== lintIssues.length) {
+        setLintIssues(nextIssues.length > 0 ? nextIssues : null);
+      }
+    }
   };
 
   const updateOption = (qIdx: number, optIdx: number, val: string) => {

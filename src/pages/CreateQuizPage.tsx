@@ -280,7 +280,9 @@ export const CreateQuizPage: React.FC = () => {
   const [copiedQuestionJsonId, setCopiedQuestionJsonId] = useState<string | null>(null);
   const [lintIssues, setLintIssues] = useState<QuizTroubleshootIssue[] | null>(null);
   const [inspectIssuesMode, setInspectIssuesMode] = useState(false);
-  const [lintFilter, setLintFilter] = useState<'all' | 'error' | 'warning' | 'latex'>('all');
+  const [lintFilter, setLintFilter] = useState<
+    'all' | 'error' | 'warning' | 'latex' | 'missing_image'
+  >('all');
   const [copiedIssuePromptId, setCopiedIssuePromptId] = useState<string | null>(null);
   const [moderationBanner, setModerationBanner] = useState<{
     reason: string;

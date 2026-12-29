@@ -19,7 +19,8 @@ import {
   UserPlus,
   Users,
 } from 'lucide-react';
-import { queryPublicWithFallback, supabase } from '../lib/supabase';
+import { fetchFromR2Cdn, queryPublicWithFallback, supabase } from '../lib/supabase';
+import { aggregateRatingsByQuiz, type RatingSummary } from '../lib/ratings';
 import { cfFollows, cfFriendStats, isCfPrimaryActive } from '../lib/cfDataApi';
 import { useAuth } from '../lib/auth';
 import { formatPresenceLabel, usePresence } from '../lib/presence';
@@ -110,6 +111,7 @@ export const PublicProfilePage: React.FC = () => {
       const [
         profRes,
         quizRes,
+        cdnQuizzes,
         noteRes,
         cfFollowSummary,
         followersRes,
@@ -125,11 +127,12 @@ export const PublicProfilePage: React.FC = () => {
         queryPublicWithFallback((client) =>
           client
             .from('quizzes')
-            .select('id, course_id, title, description, author_id, visibility, share_code, time_limit_minutes, shuffle_questions, shuffle_options, source_type, difficulty, language, purpose, is_official, is_archived, is_author_featured, created_at, updated_at, course:courses(id, code, name, icon, color, is_official, school), questions(count)')
+            .select('id, course_id, title, description, author_id, visibility, share_code, time_limit_minutes, shuffle_questions, shuffle_options, source_type, difficulty, language, purpose, is_official, is_archived, is_author_featured, created_at, updated_at, course:courses(id, code, name, icon, color, is_official, school), questions(count), attempts(count)')
             .eq('author_id', userId)
             .eq('visibility', 'public')
             .order('created_at', { ascending: false }),
         ),
+        fetchFromR2Cdn<Quiz[]>('catalog/quizzes.json').catch(() => null),
         queryPublicWithFallback((client) =>
           client
             .from('study_notes')
@@ -177,12 +180,60 @@ export const PublicProfilePage: React.FC = () => {
       if (!active) return;
       setProfile((profRes.data as Profile) || null);
       if (quizRes.data) {
-        const mappedQuizzes = (
-          quizRes.data as unknown as Array<Quiz & { questions?: Array<{ count: number }> }>
-        ).map((q) => ({
-          ...q,
-          question_count: q.questions?.[0]?.count ?? 0,
-        }));
+        const rawAuthorQuizzes = quizRes.data as unknown as Array<
+          Quiz & { questions?: Array<{ count: number }>; attempts?: Array<{ count: number }> }
+        >;
+        const cdnById = new Map<string, Quiz>();
+        if (Array.isArray(cdnQuizzes)) {
+          for (const cq of cdnQuizzes) {
+            if (cq?.id) cdnById.set(cq.id, cq);
+          }
+        }
+        const missingRatingIds = rawAuthorQuizzes
+          .filter((q) => !cdnById.has(q.id))
+          .map((q) => q.id);
+
+        let fallbackRatingMap = new Map<string, RatingSummary>();
+        if (missingRatingIds.length > 0) {
+          const { data: ratingRows } = await queryPublicWithFallback((client) =>
+            client
+              .from('quiz_ratings')
+              .select('quiz_id, rating')
+              .in('quiz_id', missingRatingIds),
+          );
+          if (!active) return;
+          if (Array.isArray(ratingRows)) {
+            fallbackRatingMap = aggregateRatingsByQuiz(
+              ratingRows as Array<{ quiz_id: string; rating: number }>,
+            );
+          }
+        }
+
+        const mappedQuizzes = rawAuthorQuizzes.map((q) => {
+          const cdnMeta = cdnById.get(q.id);
+          const fallbackRating = fallbackRatingMap.get(q.id);
+          const cdnRatingCount = Number(cdnMeta?.rating_count ?? 0);
+          const fbRatingCount = Number(fallbackRating?.count ?? 0);
+          const bestRatingCount = Math.max(cdnRatingCount, fbRatingCount, Number(q.rating_count ?? 0));
+          const bestRatingAvg =
+            fbRatingCount > cdnRatingCount
+              ? Number(fallbackRating?.avg ?? 0)
+              : Number(cdnMeta?.rating_avg ?? fallbackRating?.avg ?? q.rating_avg ?? 0);
+
+          return {
+            ...q,
+            question_count: Math.max(
+              Number(q.questions?.[0]?.count ?? 0),
+              Number(cdnMeta?.question_count ?? 0),
+            ),
+            attempt_count: Math.max(
+              Number(q.attempt_count ?? q.attempts?.[0]?.count ?? 0),
+              Number(cdnMeta?.attempt_count ?? 0),
+            ),
+            rating_count: bestRatingCount,
+            rating_avg: bestRatingCount > 0 ? bestRatingAvg : 0,
+          };
+        });
         mappedQuizzes.sort((a, b) => {
           const aFeatured = a.is_author_featured && !a.is_archived ? 1 : 0;
           const bFeatured = b.is_author_featured && !b.is_archived ? 1 : 0;
@@ -723,6 +774,7 @@ export const PublicProfilePage: React.FC = () => {
         <div className="space-y-6">
           <QuizCollectionsSection
             profileAuthorId={profile.id}
+            quizzesById={Object.fromEntries(quizzes.map((q) => [q.id, q]))}
             allowManage={false}
             compact
             title="Tuyển tập bộ đề công khai"
