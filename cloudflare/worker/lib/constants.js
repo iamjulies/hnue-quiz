@@ -15,7 +15,7 @@ export const DEFAULT_SUPABASE_ORIGIN = 'https://tmkhcachbvsrzfvisrub.supabase.co
 
 export const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_81MENZ627nEvwKbhHls68Q_sHbs1WZj';
 
-export const R2_CACHE_CONTROL = 'public, max-age=30, s-maxage=120';
+export const R2_CACHE_CONTROL = 'public, max-age=0, s-maxage=15, must-revalidate';
 
 export function buildSupabaseHeaders(supaKey) {
   const headers = { apikey: supaKey };
@@ -65,12 +65,12 @@ export const PROFILES_PUBLIC_COLS = [
 export const PROFILES_PUBLIC_COL_SET = new Set(PROFILES_PUBLIC_COLS);
 
 export const TABLE_CACHE_CONTROL = {
-  courses: 'public, s-maxage=300, stale-while-revalidate=60',
-  quizzes: 'public, s-maxage=120, stale-while-revalidate=30',
-  questions: 'public, s-maxage=120, stale-while-revalidate=30',
-  study_notes: 'public, s-maxage=300, stale-while-revalidate=60',
-  quiz_collections: 'public, s-maxage=120, stale-while-revalidate=30',
-  quiz_collection_items: 'public, s-maxage=120, stale-while-revalidate=30',
+  courses: 'public, s-maxage=30, stale-while-revalidate=15',
+  quizzes: 'public, s-maxage=30, stale-while-revalidate=15',
+  questions: 'public, s-maxage=30, stale-while-revalidate=15',
+  study_notes: 'public, s-maxage=30, stale-while-revalidate=15',
+  quiz_collections: 'public, s-maxage=30, stale-while-revalidate=15',
+  quiz_collection_items: 'public, s-maxage=30, stale-while-revalidate=15',
   preset_messages: 'public, s-maxage=300, stale-while-revalidate=60',
   donations: 'public, s-maxage=60, stale-while-revalidate=30',
   quiz_ratings: 'public, s-maxage=60, stale-while-revalidate=30',

@@ -19,6 +19,45 @@ export const R2_CDN_URL = (
 export const USE_D1_READ = import.meta.env.VITE_USE_D1_READ !== 'false';
 export const USE_R2_CDN = import.meta.env.VITE_USE_R2_CDN !== 'false';
 
+const R2_FRESH_UNTIL_KEY = 'hnue:r2-fresh-until';
+const R2_FRESH_VERSION_KEY = 'hnue:r2-fresh-v';
+
+/**
+ * Marks R2 catalog reads for the current browser tab as recently mutated so
+ * subsequent `fetchFromR2Cdn` calls attach a fresh query version and `no-store`
+ * for `durationMs` (default 30s), bypassing browser/Edge HTTP cache immediately.
+ */
+export function markR2CatalogJustUpdated(durationMs = 30_000): number {
+  const now = Date.now();
+  const expiresAt = now + Math.max(1_000, durationMs);
+  if (typeof window !== 'undefined') {
+    try {
+      window.sessionStorage.setItem(R2_FRESH_UNTIL_KEY, String(expiresAt));
+      window.sessionStorage.setItem(R2_FRESH_VERSION_KEY, String(now));
+    } catch {
+      // ignore storage errors
+    }
+  }
+  return now;
+}
+
+function getActiveR2FreshVersion(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const rawUntil = window.sessionStorage.getItem(R2_FRESH_UNTIL_KEY);
+    if (!rawUntil) return null;
+    const until = Number(rawUntil);
+    if (!Number.isFinite(until) || Date.now() > until) {
+      window.sessionStorage.removeItem(R2_FRESH_UNTIL_KEY);
+      window.sessionStorage.removeItem(R2_FRESH_VERSION_KEY);
+      return null;
+    }
+    return window.sessionStorage.getItem(R2_FRESH_VERSION_KEY) || String(until);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Fetches static public JSON directly from Cloudflare R2 Custom Domain CDN (`cdn.iamjulies.id.vn`).
  * Returns `null` on miss/network error/disabled flag so callers seamlessly fall back to Worker/Supabase.
@@ -29,11 +68,14 @@ export async function fetchFromR2Cdn<T>(
 ): Promise<T | null> {
   if (!USE_R2_CDN || !R2_CDN_URL) return null;
   const cleanPath = path.replace(/^\/+/, '');
-  const query = versionTag ? `?v=${encodeURIComponent(versionTag)}` : '';
+  const freshTag = !versionTag ? getActiveR2FreshVersion() : null;
+  const effectiveTag = versionTag || freshTag;
+  const query = effectiveTag ? `?v=${encodeURIComponent(effectiveTag)}` : '';
   try {
     const res = await fetch(`${R2_CDN_URL}/${cleanPath}${query}`, {
       method: 'GET',
       mode: 'cors',
+      ...(freshTag ? { cache: 'no-store' as RequestCache } : {}),
     });
     if (!res.ok) return null;
     return (await res.json()) as T;
@@ -241,6 +283,7 @@ export async function syncRecordToD1(table: D1SyncTable, id?: string | null): Pr
       },
       body: JSON.stringify({ table, id }),
     });
+    markR2CatalogJustUpdated();
   } catch {
     // Ignore background D1 sync failures; Edge cache TTL / cron will reconcile
   }

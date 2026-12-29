@@ -63,7 +63,9 @@ import {
 import {
   COURSE_FILTER_TABS,
   COURSE_MATERIAL_COUNTS_CACHE_KEY,
+  COURSE_MATERIAL_COUNTS_CACHE_TTL_MS,
   COURSES_CACHE_KEY,
+  COURSES_CACHE_TTL_MS,
   fetchAllCourses,
   fetchCourseMaterialCounts,
   filterVisibleCourses,
@@ -161,15 +163,15 @@ export const HomePage: React.FC = () => {
       ? 'cozy winter nights • chúc bạn mùa thi thật ấm áp & rực rỡ'
       : 'noel ’26 • ôn thật chắc tay để đón Giáng Sinh trọn vẹn';
   const progressCacheKey = getUserQuizProgressCacheKey(user?.id);
-  const initialCoursesCache = getCached<Course[]>(COURSES_CACHE_KEY, 60 * 1000, {
+  const initialCoursesCache = getCached<Course[]>(COURSES_CACHE_KEY, COURSES_CACHE_TTL_MS, {
     persist: true,
   });
   const initialCountsCache = getCached<CourseMaterialCountsMap>(
     COURSE_MATERIAL_COUNTS_CACHE_KEY,
-    10 * 60 * 1000,
+    COURSE_MATERIAL_COUNTS_CACHE_TTL_MS,
     { persist: true },
   );
-  const initialQuizzesCache = getCached<QuizCardItem[]>(HOME_QUIZZES_CACHE_KEY, 45 * 1000, {
+  const initialQuizzesCache = getCached<QuizCardItem[]>(HOME_QUIZZES_CACHE_KEY, 25 * 1000, {
     persist: true,
   });
   const initialBookmarkCache = getCached<string[]>(getBookmarkCacheKey(user?.id));
@@ -444,7 +446,7 @@ export const HomePage: React.FC = () => {
       (list) => setCourses(filterVisibleCourses(list)),
       {
         isActive,
-        ttlMs: 60 * 1000,
+        ttlMs: COURSES_CACHE_TTL_MS,
         persist: true,
         onLoading: (val) => setLoading(val),
       },
@@ -454,7 +456,7 @@ export const HomePage: React.FC = () => {
       COURSE_MATERIAL_COUNTS_CACHE_KEY,
       fetchCourseMaterialCounts,
       (map) => setMaterialCounts(map),
-      { isActive, ttlMs: 10 * 60 * 1000, persist: true },
+      { isActive, ttlMs: COURSE_MATERIAL_COUNTS_CACHE_TTL_MS, persist: true },
     );
 
     void loadSWR<QuizCollection[]>(
@@ -550,7 +552,7 @@ export const HomePage: React.FC = () => {
       (mapped) => setQuizzes(mapped),
       {
         isActive,
-        ttlMs: 45 * 1000,
+        ttlMs: 25 * 1000,
         persist: true,
         onLoading: (val) => setLoadingQuizzes(val),
       },

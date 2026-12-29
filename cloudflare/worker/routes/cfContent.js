@@ -204,14 +204,13 @@ export async function handleCfContent(request, env, ctx, url, userId, authUser, 
       const retainedSet = new Set(retainedIds);
       const removedQuestionIds = previousQuestionIds.filter((id) => !retainedSet.has(id));
 
-      ctx.waitUntil(
-        Promise.all([
-          syncR2AfterMutation(env, 'quizzes', quizId),
-          purgeEdgeCacheForTable('quizzes'),
-          purgeEdgeCacheForTable('questions'),
-          syncVectorForQuiz(env, quizId, removedQuestionIds),
-        ]).catch(() => {}),
-      );
+      await Promise.all([
+        syncR2AfterMutation(env, 'quizzes', quizId),
+        purgeEdgeCacheForTable('quizzes'),
+        purgeEdgeCacheForTable('questions'),
+      ]).catch(() => {});
+
+      ctx.waitUntil(syncVectorForQuiz(env, quizId, removedQuestionIds).catch(() => {}));
 
       return jsonResponse({ ok: true, id: quizId });
     }
@@ -241,12 +240,10 @@ export async function handleCfContent(request, env, ctx, url, userId, authUser, 
         ),
       );
       await env.DB.batch(ops);
-      ctx.waitUntil(
-        Promise.all([
-          syncR2AfterMutation(env, 'quizzes', quizId),
-          purgeEdgeCacheForTable('quizzes'),
-        ]).catch(() => {}),
-      );
+      await Promise.all([
+        syncR2AfterMutation(env, 'quizzes', quizId),
+        purgeEdgeCacheForTable('quizzes'),
+      ]).catch(() => {});
       return jsonResponse({ ok: true, is_author_featured: nextFeatured });
     }
 
@@ -309,14 +306,13 @@ export async function handleCfContent(request, env, ctx, url, userId, authUser, 
         .bind(...bindings)
         .run();
 
-      ctx.waitUntil(
-        Promise.all([
-          rebuildR2QuizzesCatalog(env),
-          rebuildR2CollectionsCatalog(env),
-          purgeEdgeCacheForTable('quizzes'),
-          ...quizIds.map((qid) => syncVectorForQuiz(env, qid)),
-        ]).catch(() => {}),
-      );
+      await Promise.all([
+        rebuildR2QuizzesCatalog(env),
+        rebuildR2CollectionsCatalog(env),
+        purgeEdgeCacheForTable('quizzes'),
+      ]).catch(() => {});
+
+      ctx.waitUntil(Promise.all(quizIds.map((qid) => syncVectorForQuiz(env, qid))).catch(() => {}));
       return jsonResponse({ ok: true, count: quizIds.length });
     }
 
@@ -358,15 +354,14 @@ export async function handleCfContent(request, env, ctx, url, userId, authUser, 
         env.DB.prepare(`DELETE FROM quizzes WHERE id IN (${delPlaceholders})`).bind(...allowedIds),
       ]);
 
-      ctx.waitUntil(
-        Promise.all([
-          ...(env.R2_CDN ? allowedIds.map((qid) => env.R2_CDN.delete(`quizzes/${qid}.json`)) : []),
-          rebuildR2QuizzesCatalog(env),
-          rebuildR2CollectionsCatalog(env),
-          purgeEdgeCacheForTable('quizzes'),
-          deleteVectorsByIds(env, doomedVectorIds),
-        ]).catch(() => {}),
-      );
+      await Promise.all([
+        ...(env.R2_CDN ? allowedIds.map((qid) => env.R2_CDN.delete(`quizzes/${qid}.json`)) : []),
+        rebuildR2QuizzesCatalog(env),
+        rebuildR2CollectionsCatalog(env),
+        purgeEdgeCacheForTable('quizzes'),
+      ]).catch(() => {});
+
+      ctx.waitUntil(deleteVectorsByIds(env, doomedVectorIds).catch(() => {}));
       return jsonResponse({ ok: true, deleted: allowedIds });
     }
   }
@@ -422,13 +417,11 @@ export async function handleCfContent(request, env, ctx, url, userId, authUser, 
         .bind(noteId)
         .first();
 
-      await syncR2AfterMutation(env, 'study_notes', noteId);
-      ctx.waitUntil(
-        Promise.all([
-          purgeEdgeCacheForTable('study_notes'),
-          syncVectorForStudyNote(env, noteId),
-        ]).catch(() => {}),
-      );
+      await Promise.all([
+        syncR2AfterMutation(env, 'study_notes', noteId),
+        purgeEdgeCacheForTable('study_notes'),
+      ]).catch(() => {});
+      ctx.waitUntil(syncVectorForStudyNote(env, noteId).catch(() => {}));
 
       const { c_id, c_code, c_name, c_category, c_icon, c_color, c_school, a_full_name, a_student_class, a_school, ...rest } = savedRow;
       return jsonResponse({
@@ -452,13 +445,9 @@ export async function handleCfContent(request, env, ctx, url, userId, authUser, 
       await Promise.all([
         ...(env.R2_CDN ? [env.R2_CDN.delete(`notes/${noteId}.json`)] : []),
         rebuildR2StudyNotesCatalog(env),
+        purgeEdgeCacheForTable('study_notes'),
       ]).catch(() => {});
-      ctx.waitUntil(
-        Promise.all([
-          purgeEdgeCacheForTable('study_notes'),
-          deleteVectorsByIds(env, [`note:${noteId}`]),
-        ]).catch(() => {}),
-      );
+      ctx.waitUntil(deleteVectorsByIds(env, [`note:${noteId}`]).catch(() => {}));
       return jsonResponse({ ok: true, deleted: noteId });
     }
   }
@@ -505,12 +494,10 @@ export async function handleCfContent(request, env, ctx, url, userId, authUser, 
         .run();
 
       const saved = await env.DB.prepare('SELECT * FROM courses WHERE id = ?').bind(courseId).first();
-      ctx.waitUntil(
-        Promise.all([
-          syncR2AfterMutation(env, 'courses', courseId),
-          purgeEdgeCacheForTable('courses'),
-        ]).catch(() => {}),
-      );
+      await Promise.all([
+        syncR2AfterMutation(env, 'courses', courseId),
+        purgeEdgeCacheForTable('courses'),
+      ]).catch(() => {});
       return jsonResponse({ ok: true, course: parseRowFields(saved) });
     }
 
@@ -526,12 +513,10 @@ export async function handleCfContent(request, env, ctx, url, userId, authUser, 
         env.DB.prepare('UPDATE study_notes SET course_id = NULL WHERE course_id = ? AND author_id = ?').bind(targetId, userId),
         env.DB.prepare('DELETE FROM courses WHERE id = ?').bind(targetId),
       ]);
-      ctx.waitUntil(
-        Promise.all([
-          syncR2AfterMutation(env, 'courses', targetId),
-          purgeEdgeCacheForTable('courses'),
-        ]).catch(() => {}),
-      );
+      await Promise.all([
+        syncR2AfterMutation(env, 'courses', targetId),
+        purgeEdgeCacheForTable('courses'),
+      ]).catch(() => {});
       return jsonResponse({ ok: true, deleted: targetId });
     }
   }

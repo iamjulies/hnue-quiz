@@ -22,7 +22,13 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import { fetchFromR2Cdn, queryPublicWithFallback, supabase, syncRecordToD1 } from '../lib/supabase';
+import {
+  fetchFromR2Cdn,
+  markR2CatalogJustUpdated,
+  queryPublicWithFallback,
+  supabase,
+  syncRecordToD1,
+} from '../lib/supabase';
 import {
   cfContent,
   cfFollows,
@@ -72,7 +78,9 @@ import {
   COURSE_CATEGORIES,
   COURSE_FILTER_TABS,
   COURSE_MATERIAL_COUNTS_CACHE_KEY,
+  COURSE_MATERIAL_COUNTS_CACHE_TTL_MS,
   COURSES_CACHE_KEY,
+  COURSES_CACHE_TTL_MS,
   CUSTOM_COURSE_DEFAULT_CATEGORY,
   fetchAllCourses,
   fetchCourseMaterialCounts,
@@ -156,17 +164,17 @@ export const CoursesPage: React.FC = () => {
   const quizzesCacheKey = `quizzes:courses:v2:${user?.id ?? 'guest'}`;
   const progressCacheKey = getUserQuizProgressCacheKey(user?.id);
 
-  const initialCoursesCache = getCached<Course[]>(COURSES_CACHE_KEY, 60 * 1000, {
+  const initialCoursesCache = getCached<Course[]>(COURSES_CACHE_KEY, COURSES_CACHE_TTL_MS, {
     persist: true,
   });
   const initialCountsCache = getCached<CourseMaterialCountsMap>(
     COURSE_MATERIAL_COUNTS_CACHE_KEY,
-    10 * 60 * 1000,
+    COURSE_MATERIAL_COUNTS_CACHE_TTL_MS,
     { persist: true },
   );
   const initialQuizzesCache = getCached<CoursesQuizzesCachePayload>(
     quizzesCacheKey,
-    60 * 1000,
+    20 * 1000,
     { persist: true },
   );
   const initialBookmarksCache = getCached<string[]>(getBookmarkCacheKey(user?.id));
@@ -398,14 +406,14 @@ export const CoursesPage: React.FC = () => {
       COURSES_CACHE_KEY,
       fetchAllCourses,
       (list) => setAllCourses(list),
-      { isActive, ttlMs: 60 * 1000, persist: true },
+      { isActive, ttlMs: COURSES_CACHE_TTL_MS, persist: true },
     );
 
     void loadSWR<CourseMaterialCountsMap>(
       COURSE_MATERIAL_COUNTS_CACHE_KEY,
       fetchCourseMaterialCounts,
       (map) => setMaterialCounts(map),
-      { isActive, ttlMs: 10 * 60 * 1000, persist: true },
+      { isActive, ttlMs: COURSE_MATERIAL_COUNTS_CACHE_TTL_MS, persist: true },
     );
 
     void loadSWR<StudyNote[]>(
@@ -427,7 +435,7 @@ export const CoursesPage: React.FC = () => {
         return (res.data as unknown as StudyNote[]) ?? [];
       },
       (list) => setStudyNotes(list),
-      { isActive, ttlMs: 60 * 1000, persist: true },
+      { isActive, ttlMs: 20 * 1000, persist: true },
     );
 
     void loadSWR<QuizCollection[]>(
@@ -571,7 +579,7 @@ export const CoursesPage: React.FC = () => {
       },
       {
         isActive,
-        ttlMs: 60 * 1000,
+        ttlMs: 20 * 1000,
         persist: true,
         onLoading: (val) => setLoading(val),
       },
@@ -891,9 +899,12 @@ export const CoursesPage: React.FC = () => {
       if (ok) syncRecordToD1('quizzes', quizId);
     }
     if (ok) {
+      markR2CatalogJustUpdated();
       setQuizzes((prev) => prev.filter((q) => q.id !== quizId));
       invalidateCache('quizzes:');
+      invalidateCache('notes:');
       invalidateCache('courses:material-counts');
+      invalidateCache('collections:');
       invalidateCache('omr:');
       invalidateCache('leaderboard:');
       invalidateCache('dashboard:');

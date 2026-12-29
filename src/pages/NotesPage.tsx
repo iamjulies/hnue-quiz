@@ -29,7 +29,13 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import { fetchFromR2Cdn, queryPublicWithFallback, supabase, syncRecordToD1 } from '../lib/supabase';
+import {
+  fetchFromR2Cdn,
+  markR2CatalogJustUpdated,
+  queryPublicWithFallback,
+  supabase,
+  syncRecordToD1,
+} from '../lib/supabase';
 import { cfContent, isCfPrimaryActive } from '../lib/cfDataApi';
 import {
   SemanticSearchPanel,
@@ -43,6 +49,7 @@ import { getCached, invalidateCache, loadSWR } from '../lib/cache';
 import { getPersonalGeminiKey } from '../lib/ai';
 import {
   COURSES_CACHE_KEY,
+  COURSES_CACHE_TTL_MS,
   fetchAllCourses,
   filterVisibleCourses,
 } from '../lib/courses';
@@ -188,10 +195,10 @@ export const NotesPage: React.FC<NotesPageProps> = ({
   const [searchParams] = useSearchParams();
   const targetNoteId = embedded ? null : paramNoteId || searchParams.get('note');
 
-  const initialCoursesCache = getCached<Course[]>(COURSES_CACHE_KEY, 60 * 1000, {
+  const initialCoursesCache = getCached<Course[]>(COURSES_CACHE_KEY, COURSES_CACHE_TTL_MS, {
     persist: true,
   });
-  const initialNotesCache = getCached<StudyNote[]>(NOTES_CACHE_KEY, 60 * 1000, {
+  const initialNotesCache = getCached<StudyNote[]>(NOTES_CACHE_KEY, 20 * 1000, {
     persist: true,
   });
 
@@ -278,7 +285,7 @@ export const NotesPage: React.FC<NotesPageProps> = ({
       (raw) => {
         setAllCourses(raw);
       },
-      { isActive, ttlMs: 60 * 1000, persist: true },
+      { isActive, ttlMs: COURSES_CACHE_TTL_MS, persist: true },
     );
 
     void loadSWR<StudyNote[]>(
@@ -340,7 +347,7 @@ export const NotesPage: React.FC<NotesPageProps> = ({
       },
       {
         isActive,
-        ttlMs: 60 * 1000,
+        ttlMs: 20 * 1000,
         persist: true,
         onLoading: (val) => setLoading(val),
       },
@@ -1147,9 +1154,12 @@ export const NotesPage: React.FC<NotesPageProps> = ({
       if (deletedOk) syncRecordToD1('study_notes', id);
     }
     if (deletedOk) {
+      markR2CatalogJustUpdated();
       setNotes((prev) => prev.filter((n) => n.id !== id));
       invalidateCache('notes:');
+      invalidateCache('quizzes:');
       invalidateCache('courses:material-counts');
+      invalidateCache('collections:');
       if (activeNote?.id === id) setActiveNote(null);
     }
   };

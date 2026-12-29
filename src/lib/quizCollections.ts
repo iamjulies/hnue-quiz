@@ -1,6 +1,12 @@
 import { invalidateCache, setCached } from './cache';
 import { getQuestionMaxWeight } from './scoring';
-import { fetchFromR2Cdn, queryPublicWithFallback, supabase, syncRecordToD1 } from './supabase';
+import {
+  fetchFromR2Cdn,
+  markR2CatalogJustUpdated,
+  queryPublicWithFallback,
+  supabase,
+  syncRecordToD1,
+} from './supabase';
 import { cfContent, isCfPrimaryActive } from './cfDataApi';
 import type {
   CollectionVisibility,
@@ -12,7 +18,7 @@ import type {
 } from '../types/database';
 
 export const PUBLIC_COLLECTIONS_CACHE_KEY = 'collections:public';
-export const PUBLIC_COLLECTIONS_CACHE_TTL_MS = 5 * 60 * 1000;
+export const PUBLIC_COLLECTIONS_CACHE_TTL_MS = 60 * 1000;
 export const COLLECTIONS_CHANGED_EVENT = 'hnue:collections-changed';
 
 function emitCollectionsChanged(collections?: QuizCollection[] | null): void {
@@ -211,8 +217,11 @@ function normalizeCdnCollections(cols: QuizCollection[]): QuizCollection[] {
 export async function fetchPublicCollections(options?: {
   bypassCache?: boolean;
 }): Promise<QuizCollection[]> {
-  if (!options?.bypassCache) {
-    const cdnCollections = await fetchFromR2Cdn<QuizCollection[]>('catalog/collections.json');
+  if (!options?.bypassCache || isCfPrimaryActive()) {
+    const cdnCollections = await fetchFromR2Cdn<QuizCollection[]>(
+      'catalog/collections.json',
+      options?.bypassCache ? String(Date.now()) : undefined,
+    );
     if (Array.isArray(cdnCollections)) {
       return normalizeCdnCollections(cdnCollections);
     }
@@ -522,7 +531,10 @@ export async function saveQuizCollection(
 
     await syncRecordToD1('quiz_collections', collectionId);
   }
+  markR2CatalogJustUpdated();
   invalidateCache('collections:');
+  invalidateCache('quizzes:');
+  invalidateCache('courses:material-counts');
   const [freshPublic, freshMine] = await Promise.all([
     fetchPublicCollections({ bypassCache: true }).catch(() => null),
     fetchUserCollections(input.author_id).catch(() => null),
@@ -573,7 +585,10 @@ export async function deleteQuizCollection(
 
     await syncRecordToD1('quiz_collections', collectionId);
   }
+  markR2CatalogJustUpdated();
   invalidateCache('collections:');
+  invalidateCache('quizzes:');
+  invalidateCache('courses:material-counts');
   const freshPublic = await fetchPublicCollections({ bypassCache: true }).catch(() => null);
   if (freshPublic) {
     setCached(PUBLIC_COLLECTIONS_CACHE_KEY, freshPublic, { persist: true });

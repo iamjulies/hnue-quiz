@@ -11,7 +11,7 @@ import {
   History,
 } from 'lucide-react';
 import type { QuizTroubleshootIssue } from '../lib/editorTroubleshoot';
-import { syncRecordToD1 } from '../lib/supabase';
+import { markR2CatalogJustUpdated, syncRecordToD1 } from '../lib/supabase';
 import { isAdminEmail, sendAdminEditNotification } from '../lib/admin';
 import { useAuth } from '../lib/auth';
 import { invalidateCache, loadSWR } from '../lib/cache';
@@ -1195,8 +1195,11 @@ export const CreateQuizPage: React.FC = () => {
         editServerBaselineRef.current = cloneQuizSnapshot(currentEditorSnapshotObj);
       }
 
+      markR2CatalogJustUpdated();
       invalidateCache('quizzes:');
+      invalidateCache('notes:');
       invalidateCache('courses:material-counts');
+      invalidateCache('collections:');
       invalidateCache('omr:');
       invalidateCache('leaderboard:');
       invalidateCache('dashboard:');

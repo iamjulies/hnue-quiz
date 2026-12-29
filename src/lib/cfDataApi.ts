@@ -1,4 +1,4 @@
-import { PUBLIC_CACHE_URL, SUPABASE_URL, supabase } from './supabase';
+import { PUBLIC_CACHE_URL, SUPABASE_URL, markR2CatalogJustUpdated, supabase } from './supabase';
 import type {
   AdminCollectionOrderRow,
   Attempt,
@@ -922,7 +922,7 @@ export const cfContent = {
     quiz: Record<string, unknown>;
     questions: Array<Record<string, unknown>>;
   }): Promise<{ ok: boolean; id: string }> {
-    return await cfRequest('/api/cf/content', {
+    const res = await cfRequest<{ ok: boolean; id: string }>('/api/cf/content', {
       method: 'POST',
       body: JSON.stringify({
         entity: 'quiz',
@@ -931,6 +931,8 @@ export const cfContent = {
         questions: payload.questions,
       }),
     });
+    markR2CatalogJustUpdated();
+    return res;
   },
 
   async hypeQuiz(quizId: string, isAuthorFeatured: boolean): Promise<void> {
@@ -943,6 +945,7 @@ export const cfContent = {
         is_author_featured: isAuthorFeatured,
       }),
     });
+    markR2CatalogJustUpdated();
   },
 
   async bulkUpdateQuizzes(quizIds: string[], patch: Record<string, unknown>): Promise<void> {
@@ -955,6 +958,7 @@ export const cfContent = {
         patch,
       }),
     });
+    markR2CatalogJustUpdated();
   },
 
   async deleteQuizzes(quizIds: string[]): Promise<void> {
@@ -965,6 +969,7 @@ export const cfContent = {
         quiz_ids: quizIds,
       }),
     });
+    markR2CatalogJustUpdated();
   },
 
   async saveStudyNote(payload: Record<string, unknown>): Promise<StudyNote> {
@@ -972,6 +977,7 @@ export const cfContent = {
       method: payload.id ? 'PATCH' : 'POST',
       body: JSON.stringify({ entity: 'study_note', ...payload }),
     });
+    markR2CatalogJustUpdated();
     return data.note;
   },
 
@@ -979,6 +985,7 @@ export const cfContent = {
     await cfRequest(`/api/cf/content?entity=study_note&id=${encodeURIComponent(id)}`, {
       method: 'DELETE',
     });
+    markR2CatalogJustUpdated();
   },
 
   async saveCourse(payload: Record<string, unknown>): Promise<Course> {
@@ -986,6 +993,7 @@ export const cfContent = {
       method: payload.id ? 'PATCH' : 'POST',
       body: JSON.stringify({ entity: 'course', ...payload }),
     });
+    markR2CatalogJustUpdated();
     return data.course;
   },
 
@@ -993,6 +1001,7 @@ export const cfContent = {
     await cfRequest(`/api/cf/content?entity=course&id=${encodeURIComponent(id)}`, {
       method: 'DELETE',
     });
+    markR2CatalogJustUpdated();
   },
 
   async listMyCollections(): Promise<QuizCollection[]> {
@@ -1004,16 +1013,19 @@ export const cfContent = {
   },
 
   async saveCollection(payload: Record<string, unknown>): Promise<{ ok: boolean; id: string }> {
-    return await cfRequest('/api/cf/content', {
+    const res = await cfRequest<{ ok: boolean; id: string }>('/api/cf/content', {
       method: payload.id ? 'PATCH' : 'POST',
       body: JSON.stringify({ entity: 'collection', ...payload }),
     });
+    markR2CatalogJustUpdated();
+    return res;
   },
 
   async deleteCollection(id: string): Promise<void> {
     await cfRequest(`/api/cf/content?entity=collection&id=${encodeURIComponent(id)}`, {
       method: 'DELETE',
     });
+    markR2CatalogJustUpdated();
   },
 
   async upsertQuizRating(payload: {

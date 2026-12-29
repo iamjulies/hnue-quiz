@@ -21,7 +21,12 @@ import {
   GRADE_LEVEL_OPTIONS,
   normalizeGradeLevel,
 } from '../../lib/studyTrack';
-import { fetchFromR2Cdn, supabase, syncRecordToD1 } from '../../lib/supabase';
+import {
+  fetchFromR2Cdn,
+  markR2CatalogJustUpdated,
+  supabase,
+  syncRecordToD1,
+} from '../../lib/supabase';
 import {
   composeVideoStudyNoteContent,
   extractYouTubeVideoId,
@@ -300,8 +305,11 @@ export const VideoCreatorPanel: React.FC<VideoCreatorPanelProps> = ({
       }
 
       onRecordRecentCourse?.(courseId);
+      markR2CatalogJustUpdated();
+      invalidateCache('quizzes:');
       invalidateCache('notes:');
       invalidateCache('courses:material-counts');
+      invalidateCache('collections:');
       navigate(editingNoteId && savedNoteId ? `/notes/${savedNoteId}` : '/courses?tab=videos');
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Không thể lưu video lên Kho Học Liệu.');

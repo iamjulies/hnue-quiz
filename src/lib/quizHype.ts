@@ -1,5 +1,5 @@
 import { invalidateCache } from './cache';
-import { supabase } from './supabase';
+import { markR2CatalogJustUpdated, supabase } from './supabase';
 import { cfContent, isCfPrimaryActive } from './cfDataApi';
 import type { Quiz } from '../types/database';
 
@@ -39,6 +39,7 @@ export async function toggleQuizAuthorHype(
 
   if (isCfPrimaryActive()) {
     await cfContent.hypeQuiz(quiz.id, nextFeatured);
+    markR2CatalogJustUpdated();
     invalidateCache('dashboard:');
     invalidateCache('quizzes:');
     invalidateCache('courses:');
@@ -62,6 +63,7 @@ export async function toggleQuizAuthorHype(
     .eq('id', quiz.id);
   if (error) throw error;
 
+  markR2CatalogJustUpdated();
   invalidateCache('dashboard:');
   invalidateCache('quizzes:');
   invalidateCache('courses:');

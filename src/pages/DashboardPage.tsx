@@ -31,7 +31,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { supabase, syncRecordToD1 } from '../lib/supabase';
+import { markR2CatalogJustUpdated, supabase, syncRecordToD1 } from '../lib/supabase';
 import { cfAttempts, cfContent, cfFollows, cfMedia, cfProfile, cfReports, isCfPrimaryActive } from '../lib/cfDataApi';
 import { saveCachedUserStreak } from '../lib/streakStorage';
 import { useAuth } from '../lib/auth';
@@ -660,8 +660,12 @@ export const DashboardPage: React.FC = () => {
           .eq('id', quiz.id);
         if (error) throw error;
       }
+      markR2CatalogJustUpdated();
       invalidateCache('dashboard:');
       invalidateCache('quizzes:');
+      invalidateCache('notes:');
+      invalidateCache('courses:material-counts');
+      invalidateCache('collections:');
       invalidateCache('courses:');
     } catch {
       setMyQuizzes((prev) =>
@@ -772,8 +776,12 @@ export const DashboardPage: React.FC = () => {
           .eq('id', quiz.id);
         if (error) throw error;
       }
+      markR2CatalogJustUpdated();
       invalidateCache('dashboard:');
       invalidateCache('quizzes:');
+      invalidateCache('notes:');
+      invalidateCache('courses:material-counts');
+      invalidateCache('collections:');
       invalidateCache('courses:');
     } catch {
       setMyQuizzes((prev) =>
@@ -889,9 +897,12 @@ export const DashboardPage: React.FC = () => {
     if (!isCfPrimaryActive()) {
       void Promise.all(quizIds.map((id) => syncRecordToD1('quizzes', id)));
     }
+    markR2CatalogJustUpdated();
     invalidateCache('dashboard:');
     invalidateCache('quizzes:');
+    invalidateCache('notes:');
     invalidateCache('courses:material-counts');
+    invalidateCache('collections:');
     invalidateCache('omr:');
     invalidateCache('leaderboard:');
   };

@@ -21,7 +21,12 @@ import {
   parseUploadedSourceFiles,
   type UploadedSourceFile,
 } from '../../lib/fileUpload';
-import { fetchFromR2Cdn, supabase, syncRecordToD1 } from '../../lib/supabase';
+import {
+  fetchFromR2Cdn,
+  markR2CatalogJustUpdated,
+  supabase,
+  syncRecordToD1,
+} from '../../lib/supabase';
 import { parseVideoStudyNote } from '../../lib/videoNotes';
 import type { Course, GradeLevel, QuizLanguage, StudyNote } from '../../types/database';
 import {
@@ -762,8 +767,11 @@ export const StudyNoteEditorPanel: React.FC<StudyNoteEditorPanelProps> = ({
       }
 
       justSavedRef.current = true;
+      markR2CatalogJustUpdated();
+      invalidateCache('quizzes:');
       invalidateCache('notes:');
       invalidateCache('courses:material-counts');
+      invalidateCache('collections:');
       navigate(savedNoteId ? `/notes/${savedNoteId}` : '/courses?tab=notes');
     } catch (err) {
       setAiError(err instanceof Error ? err.message : 'Không thể lưu bài tóm tắt.');
