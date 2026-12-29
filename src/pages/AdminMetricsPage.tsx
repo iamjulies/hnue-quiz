@@ -436,6 +436,7 @@ export const AdminMetricsPage: React.FC = () => {
     }
   };
   const [reports, setReports] = useState<AdminReportRow[]>([]);
+  const [reportsRefreshing, setReportsRefreshing] = useState(false);
   const [showReportsModal, setShowReportsModal] = useState(false);
 
   const [hourlyScope, setHourlyScope] = useState<'24h' | 'week' | 'all'>('24h');
@@ -592,11 +593,47 @@ export const AdminMetricsPage: React.FC = () => {
     }
   }, [isAdmin]);
 
+  const refreshReportsOnly = useCallback(async () => {
+    if (!isAdmin) return;
+    setReportsRefreshing(true);
+    try {
+      const useCfPrimary = isCfPrimaryActive();
+      if (useCfPrimary) {
+        const list = (await cfReports.getAdminList().catch(() => null)) as AdminReportRow[] | null;
+        if (Array.isArray(list)) {
+          setReports(list);
+        }
+      } else {
+        const repRes = await supabase
+          .from('question_reports')
+          .select(
+            'id, status, reason, created_at, question:questions(id, content, order_index, quiz_id, quiz:quizzes(id, title, share_code)), reporter:profiles(id, full_name)',
+          )
+          .order('created_at', { ascending: false })
+          .limit(1000);
+        if (!repRes.error && Array.isArray(repRes.data)) {
+          setReports(repRes.data as unknown as AdminReportRow[]);
+        }
+      }
+    } finally {
+      setReportsRefreshing(false);
+    }
+  }, [isAdmin]);
+
   useEffect(() => {
     if (!authLoading && isAdmin) {
       void loadMetrics(false);
     }
   }, [authLoading, isAdmin, loadMetrics]);
+
+  useEffect(() => {
+    if (authLoading || !isAdmin) return;
+    const handleReportsUpdated = () => {
+      void refreshReportsOnly();
+    };
+    window.addEventListener('hnue:reports-updated', handleReportsUpdated);
+    return () => window.removeEventListener('hnue:reports-updated', handleReportsUpdated);
+  }, [authLoading, isAdmin, refreshReportsOnly]);
 
   useEffect(() => {
     if (authLoading || !isAdmin || !isCfPrimaryActive()) return;
@@ -2385,7 +2422,10 @@ export const AdminMetricsPage: React.FC = () => {
 
                 <button
                   type="button"
-                  onClick={() => setShowReportsModal(true)}
+                  onClick={() => {
+                    setShowReportsModal(true);
+                    void refreshReportsOnly();
+                  }}
                   className="rounded-2xl border border-rose-200/80 bg-rose-50/60 p-3.5 text-left transition hover:border-rose-300 hover:bg-rose-100/70 dark:border-rose-800/50 dark:bg-rose-950/30 dark:hover:bg-rose-950/50"
                 >
                   <div className="flex items-center justify-between text-[11px] font-bold text-rose-800 dark:text-rose-300">
@@ -2428,13 +2468,25 @@ export const AdminMetricsPage: React.FC = () => {
                   Bao gồm toàn bộ báo cáo từ các bộ đề trên hệ thống
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowReportsModal(false)}
-                className="rounded-xl p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
-              >
-                <X className="h-5 w-5" />
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => void refreshReportsOnly()}
+                  disabled={reportsRefreshing}
+                  title="Làm mới danh sách báo lỗi trực tiếp từ D1"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-bold text-slate-700 transition hover:bg-slate-100 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${reportsRefreshing ? 'animate-spin' : ''}`} />
+                  Làm mới
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowReportsModal(false)}
+                  className="rounded-xl p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
             </div>
 
             <div className="flex-1 space-y-3 overflow-y-auto p-5">
@@ -2504,7 +2556,7 @@ export const AdminMetricsPage: React.FC = () => {
                               Mở đề
                             </Link>
                             <Link
-                              to={`/create?edit=${quizId}`}
+                              to={`/edit/${quizId}#author-reports`}
                               onClick={() => setShowReportsModal(false)}
                               className="rounded-xl bg-indigo-600 px-2.5 py-1.5 text-[11px] font-bold text-white transition hover:bg-indigo-700"
                             >

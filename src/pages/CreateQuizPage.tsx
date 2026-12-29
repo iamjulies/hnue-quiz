@@ -303,6 +303,12 @@ export const CreateQuizPage: React.FC = () => {
   const [resolvingReportId, setResolvingReportId] = useState<string | null>(null);
   const [reportResolutionNotes, setReportResolutionNotes] = useState<Record<string, string>>({});
   const [showResolvedReports, setShowResolvedReports] = useState(false);
+  const reportsContextRef = useRef<{
+    quizId: string;
+    quizAuthorId?: string | null;
+    questionIds: string[];
+  } | null>(null);
+  const scrolledToReportsRef = useRef<string | null>(null);
 
   // Quick-select recent courses & input history (create mode only)
   const [recentCourseIds, setRecentCourseIds] = useState<string[]>(() =>
@@ -881,16 +887,25 @@ export const CreateQuizPage: React.FC = () => {
       }
 
       if (rawQuestionRows && rawQuestionRows.length > 0 && quizId) {
+        const qIds = rawQuestionRows.map((item) => item.id);
+        reportsContextRef.current = {
+          quizId,
+          quizAuthorId: loadedQuiz?.author_id,
+          questionIds: qIds,
+        };
         const repData = await fetchQuizReportsForEdit({
           quizId,
           quizAuthorId: loadedQuiz?.author_id,
           userId: user?.id,
           userEmail: user?.email,
-          questionIds: rawQuestionRows.map((item) => item.id),
+          questionIds: qIds,
         });
-        if (active && repData.length > 0) {
+        if (active) {
           setQuizReports(repData);
         }
+      } else if (active) {
+        reportsContextRef.current = null;
+        setQuizReports([]);
       }
     }
     loadExisting();
@@ -898,6 +913,48 @@ export const CreateQuizPage: React.FC = () => {
       active = false;
     };
   }, [quizId, user?.id, user?.email]);
+
+  useEffect(() => {
+    if (!quizId) return;
+    let active = true;
+    const handleReportsUpdated = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ quizId?: string | null }>).detail;
+      if (detail?.quizId && detail.quizId !== quizId) return;
+      const ctx = reportsContextRef.current;
+      if (!ctx || ctx.quizId !== quizId) return;
+      void fetchQuizReportsForEdit({
+        quizId: ctx.quizId,
+        quizAuthorId: ctx.quizAuthorId,
+        userId: user?.id,
+        userEmail: user?.email,
+        questionIds: ctx.questionIds,
+      }).then((repData) => {
+        if (active) setQuizReports(repData);
+      });
+    };
+    window.addEventListener('hnue:reports-updated', handleReportsUpdated);
+    return () => {
+      active = false;
+      window.removeEventListener('hnue:reports-updated', handleReportsUpdated);
+    };
+  }, [quizId, user?.id, user?.email]);
+
+  useEffect(() => {
+    const wantsReportsFocus =
+      location.hash === '#author-reports' ||
+      searchParams.get('reports') === '1' ||
+      searchParams.get('tab') === 'reports';
+    if (!isEditing || !quizId || !wantsReportsFocus || quizReports.length === 0) return;
+    const scrollKey = `${quizId}:${location.hash}:${searchParams.toString()}`;
+    if (scrolledToReportsRef.current === scrollKey) return;
+    scrolledToReportsRef.current = scrollKey;
+    const timer = window.setTimeout(() => {
+      document
+        .getElementById('author-reports')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 150);
+    return () => window.clearTimeout(timer);
+  }, [isEditing, quizId, location.hash, searchParams, quizReports.length]);
 
   const handleResolveReport = async (reportId: string) => {
     setResolvingReportId(reportId);

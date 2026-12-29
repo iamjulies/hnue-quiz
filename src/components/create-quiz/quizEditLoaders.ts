@@ -1,4 +1,5 @@
 import { isAdminEmail } from '../../lib/admin';
+import { invalidateCache } from '../../lib/cache';
 import { cfContent, cfReports, isCfPrimaryActive } from '../../lib/cfDataApi';
 import { HNUE_SCHOOL_NAME } from '../../lib/courses';
 import {
@@ -216,6 +217,13 @@ export async function resolveQuizReportRecord(
   if (isCfPrimaryActive()) {
     try {
       await cfReports.resolve(reportId, resolutionNote);
+      invalidateCache('dashboard:');
+      invalidateCache('admin:');
+      window.dispatchEvent(
+        new CustomEvent('hnue:reports-updated', {
+          detail: { type: 'report_resolved', reportId },
+        }),
+      );
       return true;
     } catch {
       return false;
@@ -228,5 +236,14 @@ export async function resolveQuizReportRecord(
       resolution_note: resolutionNote,
     })
     .eq('id', reportId);
+  if (!uErr) {
+    invalidateCache('dashboard:');
+    invalidateCache('admin:');
+    window.dispatchEvent(
+      new CustomEvent('hnue:reports-updated', {
+        detail: { type: 'report_resolved', reportId },
+      }),
+    );
+  }
   return !uErr;
 }

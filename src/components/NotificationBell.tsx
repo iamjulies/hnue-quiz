@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { invalidateCache } from '../lib/cache';
 import { cfNotifications, isCfPrimaryActive } from '../lib/cfDataApi';
 import { cfRealtime } from '../lib/cfRealtime';
 import { fetchPublicProfilesWithFallback } from '../lib/profile';
@@ -578,6 +579,19 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
       }
       knownNotificationIdsRef.current.add(enriched.id);
 
+      if (enriched.type === 'question_reported' || enriched.type === 'report_resolved') {
+        invalidateCache('dashboard:');
+        invalidateCache('admin:');
+        window.dispatchEvent(
+          new CustomEvent('hnue:reports-updated', {
+            detail: {
+              type: enriched.type,
+              quizId: enriched.quiz_id ?? null,
+            },
+          }),
+        );
+      }
+
       setItems((prev) => [enriched, ...prev.filter((x) => x.id !== enriched.id)].slice(0, 20));
       if (!enriched.is_read) {
         setUnreadCount((prev) => prev + 1);
@@ -612,6 +626,8 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
           onClick: () => {
             if (enriched.type === 'weekly_leaderboard_award') {
               navigate('/leaderboard');
+            } else if (enriched.type === 'question_reported') {
+              navigate(enriched.quiz_id ? `/edit/${enriched.quiz_id}#author-reports` : '/dashboard');
             } else if (enriched.type === 'new_follower' && enriched.actor_id) {
               navigate(`/user/${enriched.actor_id}`);
             } else if (enriched.quiz_id) {
@@ -834,7 +850,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ userId }) =>
 
     if (item.type === 'question_reported') {
       if (item.quiz_id) {
-        navigate(`/create-quiz?edit=${item.quiz_id}`);
+        navigate(`/edit/${item.quiz_id}#author-reports`);
       } else {
         navigate('/dashboard');
       }

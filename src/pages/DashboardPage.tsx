@@ -573,6 +573,34 @@ export const DashboardPage: React.FC = () => {
 
     void runLoad();
 
+    const refreshMyOpenReportCounts = () => {
+      if (!active || !isCfPrimaryActive()) return;
+      void cfReports
+        .getMyOpenCounts()
+        .then((byQuiz) => {
+          if (!active) return;
+          setMyQuizzes((prev) =>
+            prev.map((q) => ({
+              ...q,
+              open_reports_count: Number(byQuiz[q.id] ?? 0),
+            })),
+          );
+        })
+        .catch(() => {});
+    };
+
+    refreshMyOpenReportCounts();
+
+    const handleReportsUpdated = () => {
+      if (!active) return;
+      invalidateCache('dashboard:');
+      if (isCfPrimaryActive()) {
+        refreshMyOpenReportCounts();
+      } else {
+        void runLoad();
+      }
+    };
+
     const handleGuestSynced = () => {
       if (active) {
         invalidateCache('dashboard:');
@@ -588,11 +616,13 @@ export const DashboardPage: React.FC = () => {
         })
         .catch(() => {});
     };
+    window.addEventListener('hnue:reports-updated', handleReportsUpdated);
     window.addEventListener(GUEST_SYNCED_EVENT, handleGuestSynced);
     window.addEventListener(BOOKMARKS_CHANGED_EVENT, handleBookmarksChanged);
 
     return () => {
       active = false;
+      window.removeEventListener('hnue:reports-updated', handleReportsUpdated);
       window.removeEventListener(GUEST_SYNCED_EVENT, handleGuestSynced);
       window.removeEventListener(BOOKMARKS_CHANGED_EVENT, handleBookmarksChanged);
     };

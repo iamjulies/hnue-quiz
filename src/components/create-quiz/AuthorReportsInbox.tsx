@@ -35,7 +35,10 @@ export const AuthorReportsInbox: React.FC<AuthorReportsInboxProps> = ({
   );
 
   return (
-    <div className="space-y-3 rounded-2xl border border-amber-300/80 bg-amber-50/70 p-5 dark:border-amber-800/70 dark:bg-amber-950/25">
+    <div
+      id="author-reports"
+      className="scroll-mt-24 space-y-3 rounded-2xl border border-amber-300/80 bg-amber-50/70 p-5 dark:border-amber-800/70 dark:bg-amber-950/25"
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <AlertTriangle className="h-5 w-5 text-amber-600 dark:text-amber-400" />
