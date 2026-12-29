@@ -125,11 +125,13 @@ export async function computeOgCanonicalAndHash(searchParams) {
       ? 'note'
       : rawType === 'collection'
         ? 'collection'
-        : rawType === 'profile'
-          ? 'profile'
-          : rawType === 'home'
-            ? 'home'
-            : 'quiz';
+        : rawType === 'arena'
+          ? 'arena'
+          : rawType === 'profile'
+            ? 'profile'
+            : rawType === 'home'
+              ? 'home'
+              : 'quiz';
   const brand =
     String(searchParams.get('brand') || 'hnue').trim().toLowerCase() === 'thpt'
       ? 'thpt'
@@ -161,6 +163,13 @@ export async function computeOgCanonicalAndHash(searchParams) {
     canonicalParams.set('author', normalizeOgCleanText(searchParams.get('author'), 60));
     if (channel) canonicalParams.set('channel', channel);
     if (grade) canonicalParams.set('grade', grade);
+  } else if (type === 'arena') {
+    canonicalParams.set('code', normalizeOgCleanText(searchParams.get('code'), 16).toUpperCase());
+    canonicalParams.set('title', normalizeOgCleanText(searchParams.get('title'), 120));
+    canonicalParams.set('course', normalizeOgCleanText(searchParams.get('course'), 80));
+    canonicalParams.set('mode', normalizeOgCleanText(searchParams.get('mode'), 16).toLowerCase());
+    canonicalParams.set('q', String(Math.max(0, Math.trunc(Number(searchParams.get('q')) || 0))));
+    canonicalParams.set('host', normalizeOgCleanText(searchParams.get('host'), 60));
   } else if (type === 'profile') {
     canonicalParams.set('name', normalizeOgCleanText(searchParams.get('name'), 80));
     canonicalParams.set('sub', normalizeOgCleanText(searchParams.get('sub'), 120));
@@ -423,7 +432,7 @@ export async function rewriteHtmlMeta(context, meta) {
 
   const transformed = rewriter.transform(response);
   const headers = new Headers(transformed.headers);
-  headers.set('Cache-Control', 'public, max-age=0, s-maxage=20, must-revalidate');
+  headers.set('Cache-Control', meta.cacheControl || 'public, max-age=0, s-maxage=20, must-revalidate');
   return new Response(transformed.body, {
     status: transformed.status,
     statusText: transformed.statusText,

@@ -15,6 +15,7 @@ export async function onRequest(context) {
       p.startsWith('/quiz/') ||
       p.startsWith('/notes/') ||
       p.startsWith('/collection/') ||
+      p.startsWith('/arena/') ||
       p.startsWith('/u/') ||
       p === '/og' ||
       p.startsWith('/assets/') ||
