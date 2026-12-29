@@ -27,6 +27,7 @@ import { handleCfMedia } from './cfMedia.js';
 import { handleCfOrders } from './cfOrders.js';
 import { handleCfReports } from './cfReports.js';
 import { handleCfFriendStats, handleCfMessages } from './cfSocial.js';
+import { handleListeningTtsRequest } from './tts.js';
 import { handleAdminVectorizeSync, handleSemanticRecommend } from './vectorize.js';
 
 export async function handleCfUserApi(request, env, ctx, url, authUser) {
@@ -1616,6 +1617,11 @@ export async function handleCfUserApi(request, env, ctx, url, authUser) {
   // --- 14. /api/cf/media/* (POST upload, GET view/signed-url, DELETE) ---
   if (subPath === '/media' || subPath.startsWith('/media/')) {
     return await handleCfMedia(request, env, url, subPath, userId, authUser, method);
+  }
+
+  // --- 14b. /api/cf/tts/listening (POST generate & deduplicate R2 MP3 audio) ---
+  if (subPath === '/tts/listening') {
+    return await handleListeningTtsRequest(request, env, userId);
   }
 
   // --- 15. /api/cf/ai/generate-quiz (POST) ---

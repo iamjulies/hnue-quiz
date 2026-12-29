@@ -15,12 +15,6 @@
 			"bucket_name": "hnue-quiz-cdn"
 		}
 	],
-	"kv_namespaces": [
-		{
-			"binding": "HNUE_KV",
-			"id": "7b2740fec6ae47fcbf2cec875809d202"
-		}
-	],
 	"ai": {
 		"binding": "AI"
 	},
