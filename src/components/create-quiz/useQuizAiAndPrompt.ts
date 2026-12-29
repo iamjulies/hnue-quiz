@@ -1,0 +1,482 @@
+import { useMemo } from 'react';
+import type React from 'react';
+import {
+  ALL_ENGLISH_PART_CONFIGS,
+  applyBatchToQuizParams,
+  buildConvertRawQuizPrompt,
+  buildCopyPastePrompt,
+  DEFAULT_THPT_ENGLISH_PARTS,
+  ENGLISH_PART_CONFIGS,
+  generateQuizWithAI,
+  getEnglishPartsTotal,
+  getPersonalGeminiKey,
+  parseQuestionsFromRawJson,
+  planQuizBatches,
+  rebalanceMcqCorrectIndices,
+  repairJsonWithAI,
+  THPT_ENGLISH_PART_CONFIGS,
+  type DifficultyRatios,
+  type EnglishPartKey,
+  type EnglishPartsSelection,
+  type PromptDifficulty,
+  type QuizPurpose,
+  type TrueFalseSubItemOption,
+} from '../../lib/ai';
+import { lintQuizDraftDetailed, type QuizTroubleshootIssue } from '../../lib/editorTroubleshoot';
+import type {
+  Course,
+  DraftQuestion,
+  GradeLevel,
+  QuizFormat,
+  QuizLanguage,
+  Visibility,
+} from '../../types/database';
+import { parseUploadedSourceFiles } from './quizAiSourceHelpers';
+import {
+  EDGE_BINARY_LIMIT_BYTES,
+  formatBytes,
+  MAX_FILES,
+  type UploadedFileItem,
+} from './quizDraftHelpers';
+
+interface UseQuizAiAndPromptParams {
+  courseId: string;
+  selectedCourse: Course | undefined;
+  selectedCourseName: string;
+  isEnglishCourse: boolean;
+  isEducationPsychCourse: boolean;
+  isThptCourse: boolean;
+  personalKeyPresent: boolean;
+  title: string;
+  setTitle: (val: string) => void;
+  description: string;
+  topic: string;
+  sourceText: string;
+  uploadedFiles: UploadedFileItem[];
+  setUploadedFiles: React.Dispatch<React.SetStateAction<UploadedFileItem[]>>;
+  quizFormat: QuizFormat;
+  mcqPartCount: number;
+  tfQuestionCount: number;
+  shortAnswerPartCount: number;
+  multiSelectPartCount: number;
+  dropdownMatchPartCount: number;
+  tfSubItemCount: TrueFalseSubItemOption;
+  questionCount: number;
+  difficulty: PromptDifficulty;
+  customDifficultyRatios: DifficultyRatios;
+  quizPurpose: QuizPurpose;
+  quizLanguage: QuizLanguage;
+  gradeLevel: GradeLevel;
+  englishParts: EnglishPartsSelection;
+  setEnglishParts: React.Dispatch<React.SetStateAction<EnglishPartsSelection>>;
+  setTimeLimit: (val: number) => void;
+  activeTab: 'ai' | 'prompt' | 'manual';
+  promptMode: 'generate' | 'convert';
+  convertHasAnswers: boolean;
+  convertExplanationMode: 'generate' | 'keep_existing';
+  rawJsonInput: string;
+  setRawJsonInput: (val: string) => void;
+  visibility: Visibility;
+  questions: DraftQuestion[];
+  setQuestions: React.Dispatch<React.SetStateAction<DraftQuestion[]>>;
+  pushDiscreteUndoCheckpoint: () => void;
+  recordRecentCourse: (id: string) => void;
+  recordHistory: (entries: { title?: string; topic?: string; description?: string }) => void;
+  setGenerating: (v: boolean) => void;
+  setAiBatchProgress: (
+    p: { current: number; total: number; label: string } | null,
+  ) => void;
+  setImportingJson: (v: boolean) => void;
+  setCopiedPrompt: (v: boolean) => void;
+  setLintIssues: (issues: QuizTroubleshootIssue[] | null) => void;
+  setInspectIssuesMode: (v: boolean) => void;
+  setAiStatus: (msg: string) => void;
+  setError: (msg: string) => void;
+}
+
+export function useQuizAiAndPrompt(params: UseQuizAiAndPromptParams) {
+  const {
+    courseId,
+    selectedCourse,
+    selectedCourseName,
+    isEnglishCourse,
+    isEducationPsychCourse,
+    isThptCourse,
+    personalKeyPresent,
+    title,
+    setTitle,
+    description,
+    topic,
+    sourceText,
+    uploadedFiles,
+    setUploadedFiles,
+    quizFormat,
+    mcqPartCount,
+    tfQuestionCount,
+    shortAnswerPartCount,
+    multiSelectPartCount,
+    dropdownMatchPartCount,
+    tfSubItemCount,
+    questionCount,
+    difficulty,
+    customDifficultyRatios,
+    quizPurpose,
+    quizLanguage,
+    gradeLevel,
+    englishParts,
+    setEnglishParts,
+    setTimeLimit,
+    activeTab,
+    promptMode,
+    convertHasAnswers,
+    convertExplanationMode,
+    rawJsonInput,
+    setRawJsonInput,
+    visibility,
+    questions,
+    setQuestions,
+    pushDiscreteUndoCheckpoint,
+    recordRecentCourse,
+    recordHistory,
+    setGenerating,
+    setAiBatchProgress,
+    setImportingJson,
+    setCopiedPrompt,
+    setLintIssues,
+    setInspectIssuesMode,
+    setAiStatus,
+    setError,
+  } = params;
+
+  const totalUploadedSize = uploadedFiles.reduce((sum, f) => sum + f.size, 0);
+  const binaryFiles = uploadedFiles.filter((f) => f.kind === 'binary' && f.base64);
+  const totalBinarySize = binaryFiles.reduce((sum, f) => sum + f.size, 0);
+  const exceedsEdgeLimit = !personalKeyPresent && totalBinarySize > EDGE_BINARY_LIMIT_BYTES;
+
+  const combinedTextContent = [
+    ...uploadedFiles
+      .filter((f) => f.kind === 'text' && f.extractedText)
+      .map((f) => `--- Nội dung từ tệp ${f.name} ---\n${f.extractedText}`),
+    sourceText.trim(),
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const selectedFiles = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (selectedFiles.length === 0) return;
+    setError('');
+
+    const { nextItems, finalCount, errorMessage } = await parseUploadedSourceFiles({
+      selectedFiles,
+      existingFilesCount: uploadedFiles.length,
+      existingTotalSize: totalUploadedSize,
+    });
+    if (nextItems.length > 0) {
+      setUploadedFiles((prev) => [...prev, ...nextItems]);
+    }
+    if (errorMessage) {
+      setError(errorMessage);
+    } else if (nextItems.length > 0) {
+      setAiStatus(`Đã thêm ${nextItems.length} tệp tài liệu (${finalCount}/${MAX_FILES} tệp).`);
+    }
+  };
+
+  const handleRemoveFile = (id: string) => {
+    setUploadedFiles((prev) => prev.filter((f) => f.id !== id));
+    setError('');
+  };
+
+  const activeEnglishConfigs = isThptCourse ? THPT_ENGLISH_PART_CONFIGS : ENGLISH_PART_CONFIGS;
+
+  const scopedEnglishParts = useMemo(() => {
+    const out: EnglishPartsSelection = {};
+    for (const cfg of activeEnglishConfigs) {
+      const val = Number(englishParts[cfg.key]);
+      if (Number.isFinite(val) && val > 0) {
+        out[cfg.key] = Math.min(cfg.maxCount, Math.max(1, Math.round(val)));
+      }
+    }
+    return out;
+  }, [activeEnglishConfigs, englishParts]);
+
+  const activeEnglishPartsCount = useMemo(
+    () =>
+      activeEnglishConfigs.filter((cfg) => {
+        const val = Number(scopedEnglishParts[cfg.key]);
+        return Number.isFinite(val) && val > 0;
+      }).length,
+    [activeEnglishConfigs, scopedEnglishParts],
+  );
+
+  const englishTotalQuestions = useMemo(
+    () => Math.max(1, getEnglishPartsTotal(scopedEnglishParts, isThptCourse ? 'thpt' : 'pet')),
+    [scopedEnglishParts, isThptCourse],
+  );
+
+  const handleToggleEnglishPart = (key: EnglishPartKey) => {
+    const cfg = ALL_ENGLISH_PART_CONFIGS.find((c) => c.key === key);
+    if (!cfg) return;
+    setEnglishParts((prev) => {
+      const current = Number(prev[key]);
+      const isActive = Number.isFinite(current) && current > 0;
+      if (isActive) {
+        const remainingCount = activeEnglishConfigs.filter((c) => {
+          if (c.key === key) return false;
+          const v = Number(prev[c.key]);
+          return Number.isFinite(v) && v > 0;
+        }).length;
+        if (remainingCount === 0) return prev;
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      }
+      return { ...prev, [key]: cfg.defaultCount };
+    });
+  };
+
+  const handleChangeEnglishPartCount = (key: EnglishPartKey, rawValue: number) => {
+    const cfg = ALL_ENGLISH_PART_CONFIGS.find((c) => c.key === key);
+    if (!cfg) return;
+    const clamped = Number.isFinite(rawValue)
+      ? Math.min(cfg.maxCount, Math.max(1, Math.round(rawValue)))
+      : 1;
+    setEnglishParts((prev) => ({
+      ...prev,
+      [key]: clamped,
+    }));
+  };
+
+  const handleApplyThptEnglishPreset = () => {
+    setEnglishParts({ ...DEFAULT_THPT_ENGLISH_PARTS });
+    setTimeLimit(50);
+  };
+
+  const totalRequestedQuestions = isEnglishCourse
+    ? englishTotalQuestions
+    : quizFormat === 'mixed_gdpt_2025'
+      ? Math.max(
+          1,
+          mcqPartCount +
+            tfQuestionCount +
+            shortAnswerPartCount +
+            multiSelectPartCount +
+            dropdownMatchPartCount,
+        )
+      : quizFormat === 'true_false_only'
+        ? tfQuestionCount
+        : quizFormat === 'short_answer_only'
+          ? shortAnswerPartCount
+          : questionCount;
+
+  const handleGenerateAI = async () => {
+    setError('');
+    setAiStatus('');
+    if (!combinedTextContent.trim() && binaryFiles.length === 0 && !topic.trim()) {
+      setError('Hãy nhập chủ đề, dán tài liệu hoặc tải tệp PDF/DOCX lên để AI tạo đề.');
+      return;
+    }
+    if (exceedsEdgeLimit) {
+      setError(
+        `Tổng dung lượng tệp PDF/Ảnh (${formatBytes(totalBinarySize)}) đang vượt ngưỡng ~6MB của Edge Function dùng chung. Hãy xóa bớt tệp, nhập Gemini API Key cá nhân trong Cài đặt (hỗ trợ tối đa 15MB), hoặc chuyển sang tab Copy Prompt.`,
+      );
+      return;
+    }
+
+    recordRecentCourse(courseId);
+    recordHistory({ topic, title, description });
+    setGenerating(true);
+    try {
+      const { questions: generated, source, model } = await generateQuizWithAI(
+        {
+          courseName: selectedCourseName,
+          courseCode: selectedCourse?.code,
+          courseCategory: selectedCourse?.category,
+          courseSchool: selectedCourse?.school,
+          topic: topic.trim() || title.trim(),
+          quizFormat: isEnglishCourse ? 'mcq_only' : quizFormat,
+          mcqCount: isEnglishCourse ? undefined : mcqPartCount,
+          trueFalseCount: isEnglishCourse ? undefined : tfQuestionCount,
+          shortAnswerCount: isEnglishCourse ? undefined : shortAnswerPartCount,
+          multiSelectCount: isEnglishCourse ? undefined : multiSelectPartCount,
+          dropdownMatchCount: isEnglishCourse ? undefined : dropdownMatchPartCount,
+          tfSubItemCount: !isEnglishCourse && isEducationPsychCourse ? tfSubItemCount : 4,
+          englishParts: isEnglishCourse ? scopedEnglishParts : undefined,
+          textContent: combinedTextContent,
+          files: binaryFiles.map((f) => ({
+            name: f.name,
+            mimeType: f.mimeType,
+            base64: f.base64!,
+          })),
+          questionCount: totalRequestedQuestions,
+          difficulty,
+          customDifficultyRatios: difficulty === 'custom' ? customDifficultyRatios : undefined,
+          purpose: quizPurpose,
+          language: quizLanguage,
+          gradeLevel: isThptCourse ? gradeLevel : null,
+        },
+        {
+          onBatchProgress: setAiBatchProgress,
+        },
+      );
+
+      pushDiscreteUndoCheckpoint();
+      setQuestions((prev) => [...prev, ...generated]);
+      if (!title.trim()) {
+        setTitle(
+          topic.trim()
+            ? `Ôn tập ${topic.trim()} (${selectedCourseName})`
+            : `Đề ôn tập ${selectedCourseName}`,
+        );
+      }
+      setAiStatus(
+        `Đã tạo xong ${generated.length} câu hỏi (${
+          source === 'personal-key' ? 'dùng Key cá nhân' : 'dùng AI chung của lớp'
+        }${model ? ` • ${model}` : ''}). Hãy kiểm tra nhanh bên dưới trước khi lưu!`,
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Lỗi khi gọi AI tạo đề.');
+    } finally {
+      setGenerating(false);
+      setAiBatchProgress(null);
+    }
+  };
+
+  const promptParams = {
+    courseName: selectedCourseName,
+    courseCode: selectedCourse?.code,
+    courseCategory: selectedCourse?.category,
+    courseSchool: selectedCourse?.school,
+    topic: topic.trim() || title.trim() || selectedCourseName,
+    quizFormat: isEnglishCourse ? ('mcq_only' as const) : quizFormat,
+    mcqCount: isEnglishCourse ? undefined : mcqPartCount,
+    trueFalseCount: isEnglishCourse ? undefined : tfQuestionCount,
+    shortAnswerCount: isEnglishCourse ? undefined : shortAnswerPartCount,
+    multiSelectCount: isEnglishCourse ? undefined : multiSelectPartCount,
+    dropdownMatchCount: isEnglishCourse ? undefined : dropdownMatchPartCount,
+    tfSubItemCount: !isEnglishCourse && isEducationPsychCourse ? tfSubItemCount : (4 as const),
+    englishParts: isEnglishCourse ? scopedEnglishParts : undefined,
+    textContent: combinedTextContent,
+    attachedFileNames: binaryFiles.map((f) => f.name),
+    questionCount: totalRequestedQuestions,
+    difficulty,
+    customDifficultyRatios: difficulty === 'custom' ? customDifficultyRatios : undefined,
+    purpose: quizPurpose,
+    language: quizLanguage,
+    gradeLevel: isThptCourse ? gradeLevel : null,
+  };
+
+  const promptText = buildCopyPastePrompt(promptParams);
+  const convertPromptText = buildConvertRawQuizPrompt({
+    courseName: selectedCourse?.name,
+    courseCode: selectedCourse?.code,
+    courseCategory: selectedCourse?.category,
+    language: quizLanguage,
+    hasAnswers: convertHasAnswers,
+    explanationMode: convertExplanationMode,
+  });
+  const promptBatches = planQuizBatches(promptParams);
+  const batchPrompts =
+    promptBatches.length > 1
+      ? promptBatches.map((b) => buildCopyPastePrompt(applyBatchToQuizParams(promptParams, b)))
+      : [];
+
+  const handleCopyPrompt = () => {
+    recordRecentCourse(courseId);
+    recordHistory({ topic, title, description });
+    const textToCopy =
+      activeTab === 'prompt' && promptMode === 'convert' ? convertPromptText : promptText;
+    navigator.clipboard.writeText(textToCopy);
+    setCopiedPrompt(true);
+    setTimeout(() => setCopiedPrompt(false), 2000);
+  };
+
+  const handleCopyBatchPrompt = (text: string) => {
+    recordRecentCourse(courseId);
+    recordHistory({ topic, title, description });
+    navigator.clipboard.writeText(text);
+  };
+
+  const handleImportJson = async (overrideRaw?: string) => {
+    const input = (overrideRaw ?? rawJsonInput).trim();
+    if (!input) {
+      setError('Vui lòng dán nội dung JSON hoặc chọn tệp .json để nhập câu hỏi.');
+      return;
+    }
+    setError('');
+    setImportingJson(true);
+    try {
+      let parsed: DraftQuestion[];
+      try {
+        parsed = parseQuestionsFromRawJson(input);
+      } catch (parseErr) {
+        if (getPersonalGeminiKey()) {
+          parsed = await repairJsonWithAI(input);
+        } else {
+          throw parseErr;
+        }
+      }
+      const balancedParsed = rebalanceMcqCorrectIndices(parsed);
+      pushDiscreteUndoCheckpoint();
+      const nextQuestions = [...questions, ...balancedParsed];
+      setQuestions(nextQuestions);
+      const detectedIssues = lintQuizDraftDetailed({
+        title,
+        courseId,
+        questions: nextQuestions,
+        visibility,
+      });
+      if (detectedIssues.length > 0) {
+        setLintIssues(detectedIssues);
+        setInspectIssuesMode(true);
+      } else {
+        setLintIssues(null);
+      }
+      if (!overrideRaw) setRawJsonInput('');
+      setAiStatus(`Đã nhập thành công ${balancedParsed.length} câu hỏi từ JSON!`);
+    } catch (err) {
+      if (overrideRaw) setRawJsonInput(overrideRaw);
+      setError(err instanceof Error ? err.message : 'JSON không đúng định dạng.');
+    } finally {
+      setImportingJson(false);
+    }
+  };
+
+  const handleJsonFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const content = await file.text();
+      await handleImportJson(content);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không đọc được tệp .json.');
+    }
+  };
+
+  return {
+    totalUploadedSize,
+    binaryFiles,
+    totalBinarySize,
+    exceedsEdgeLimit,
+    scopedEnglishParts,
+    activeEnglishPartsCount,
+    englishTotalQuestions,
+    totalRequestedQuestions,
+    promptText,
+    convertPromptText,
+    promptBatches,
+    batchPrompts,
+    handleFileUpload,
+    handleRemoveFile,
+    handleGenerateAI,
+    handleToggleEnglishPart,
+    handleChangeEnglishPartCount,
+    handleApplyThptEnglishPreset,
+    handleCopyPrompt,
+    handleCopyBatchPrompt,
+    handleImportJson,
+    handleJsonFileUpload,
+  };
+}
