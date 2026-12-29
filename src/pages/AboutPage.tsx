@@ -18,16 +18,20 @@ import { usePageMeta } from '../lib/pageMeta';
 import { DonateModal } from '../components/DonateModal';
 import { InfoPagesNav } from '../components/InfoPagesNav';
 
-function getCoreTools(isThpt: boolean, brandName: string) {
+function getCoreTools(isThpt: boolean, isEnglish: boolean, brandName: string) {
   return [
     {
       icon: GraduationCap,
-      title: isThpt
-        ? 'Kho môn học GDPT 2018, Tuyển tập & Tính điểm Tốt nghiệp'
-        : 'Kho học phần, Tuyển tập & 5 dạng câu hỏi chuẩn',
-      desc: isThpt
-        ? 'Hỗ trợ Trắc nghiệm 1 lựa chọn, Chọn nhiều đáp án, Đúng/Sai 4 ý và Trả lời ngắn chuẩn Bộ GD&ĐT (Form 2025–2026) kèm công thức Toán (LaTeX) & Hóa học, Tính điểm Tốt nghiệp 50/50 + Tổ hợp ĐH, In đề PDF và Tuyển tập có học thử miễn phí.'
-        : 'Hỗ trợ Trắc nghiệm 1 lựa chọn, Chọn nhiều đáp án, Đúng/Sai 2–10 ý, Trả lời ngắn và Ghép nối Dropdown kèm công thức Toán (LaTeX) & Hóa học, In kết quả PDF và Tuyển tập có học thử miễn phí.',
+      title: isEnglish
+        ? 'Kho chứng chỉ Tiếng Anh Quốc tế & Đề chuẩn Form'
+        : isThpt
+          ? 'Kho môn học GDPT 2018, Tuyển tập & Tính điểm Tốt nghiệp'
+          : 'Kho học phần, Tuyển tập & 5 dạng câu hỏi chuẩn',
+      desc: isEnglish
+        ? 'Hỗ trợ luyện Reading & Use of English chuẩn Cambridge PET (B1), TOEIC (Part 5–7), VSTEP (B1–C1), IELTS Reading và Ngữ pháp nâng cao kèm giải thích song ngữ chi tiết, lưu nháp và Tuyển tập có học thử miễn phí.'
+        : isThpt
+          ? 'Hỗ trợ Trắc nghiệm 1 lựa chọn, Chọn nhiều đáp án, Đúng/Sai 4 ý và Trả lời ngắn chuẩn Bộ GD&ĐT (Form 2025–2026) kèm công thức Toán (LaTeX) & Hóa học, Tính điểm Tốt nghiệp 50/50 + Tổ hợp ĐH, In đề PDF và Tuyển tập có học thử miễn phí.'
+          : 'Hỗ trợ Trắc nghiệm 1 lựa chọn, Chọn nhiều đáp án, Đúng/Sai 2–10 ý, Trả lời ngắn và Ghép nối Dropdown kèm công thức Toán (LaTeX) & Hóa học, In kết quả PDF và Tuyển tập có học thử miễn phí.',
       color: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400',
     },
     {
@@ -45,17 +49,17 @@ function getCoreTools(isThpt: boolean, brandName: string) {
     {
       icon: Camera,
       title: 'Chấm phiếu OMR, Direct Ôn Thi & 10 Themes + Wrapped',
-      desc: `Quét phiếu tô A4 mã QR ngay trên trình duyệt; nhắn tin Direct Ôn Thi, báo lỗi/phản hồi và chấm xanh Online tức thì, cùng thông báo đẩy, BXH Tuần/${isThpt ? 'Môn học' : 'Học phần'} và ${brandName} Wrapped.`,
+      desc: `Quét phiếu tô A4 mã QR ngay trên trình duyệt; nhắn tin Direct Ôn Thi, báo lỗi/phản hồi và chấm xanh Online tức thì, cùng thông báo đẩy, BXH Tuần/${isEnglish ? 'Chứng chỉ' : isThpt ? 'Môn học' : 'Học phần'} và ${brandName} Wrapped.`,
       color: 'bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400',
     },
   ];
 }
 
-function getFaqs(isThpt: boolean, brandName: string) {
+function getFaqs(isThpt: boolean, isEnglish: boolean, brandName: string) {
   return [
     {
       q: `${brandName} có miễn phí không?`,
-      a: `Kho ôn luyện cốt lõi hoàn toàn miễn phí 100%. Đây là nền tảng ôn tập cộng đồng độc lập do @iamjulies xây dựng nhằm phục vụ ${isThpt ? 'học sinh ôn thi THPT Quốc gia (GDPT 2018)' : 'sinh viên HNUE'} và người tự học, kết hợp tùy chọn ủng hộ ("Mời dev gói mì") và một số Tuyển tập bộ đề biên soạn trả phí để duy trì hạ tầng.`,
+      a: `Kho ôn luyện cốt lõi hoàn toàn miễn phí 100%. Đây là nền tảng ôn tập cộng đồng độc lập do @iamjulies xây dựng nhằm phục vụ ${isEnglish ? 'người học luyện thi chứng chỉ Tiếng Anh (PET, TOEIC, VSTEP, IELTS)' : isThpt ? 'học sinh ôn thi THPT Quốc gia (GDPT 2018)' : 'sinh viên HNUE'} và người tự học, kết hợp tùy chọn ủng hộ ("Mời dev gói mì") và một số Tuyển tập bộ đề biên soạn trả phí để duy trì hạ tầng.`,
     },
   {
     q: 'Đấu Trường Live có cần đăng nhập để vào phòng không?',
@@ -82,17 +86,19 @@ function getFaqs(isThpt: boolean, brandName: string) {
 
 export const AboutPage: React.FC = () => {
   const { theme } = useTheme();
-  const { isThpt, brand } = useStudyTrack();
+  const { isThpt, isEnglish, brand } = useStudyTrack();
   const isLoveTheme = theme === 'girl_in_love';
   const [donateOpen, setDonateOpen] = useState(false);
-  const coreTools = getCoreTools(isThpt, brand.name);
-  const faqs = getFaqs(isThpt, brand.name);
+  const coreTools = getCoreTools(isThpt, isEnglish, brand.name);
+  const faqs = getFaqs(isThpt, isEnglish, brand.name);
 
   usePageMeta(
     `Giới thiệu ${brand.name} | ${brand.subtitle}`,
-    isThpt
-      ? 'Giới thiệu THPT Quiz — nền tảng ôn thi Tốt nghiệp THPT 2025+ miễn phí, 11 môn GDPT 2018 (Lớp 10, 11, 12 & THPTQG), tính điểm Tốt nghiệp và Đấu Trường Live.'
-      : undefined,
+    isEnglish
+      ? 'Giới thiệu Eng Quiz — nền tảng luyện thi Tiếng Anh Quốc tế (PET B1, TOEIC Reading, VSTEP, IELTS Reading & Ngữ pháp) miễn phí.'
+      : isThpt
+        ? 'Giới thiệu THPT Quiz — nền tảng ôn thi Tốt nghiệp THPT 2025+ miễn phí, 11 môn GDPT 2018 (Lớp 10, 11, 12 & THPTQG), tính điểm Tốt nghiệp và Đấu Trường Live.'
+        : undefined,
   );
 
   useEffect(() => {
@@ -144,9 +150,11 @@ export const AboutPage: React.FC = () => {
           <strong>{brand.name}</strong> là nền tảng ôn tập cộng đồng độc lập do{' '}
           <strong>@iamjulies</strong> xây dựng và duy trì, giữ{' '}
           <strong>kho ôn luyện cốt lõi 100% miễn phí</strong>{' '}
-          {isThpt
-            ? 'cho học sinh THPT ôn thi Tốt nghiệp THPT Quốc gia 2025+ theo Chương trình GDPT 2018 (Lớp 10, 11, 12 & tổng ôn)'
-            : 'cho sinh viên Đại học Sư phạm Hà Nội (HNUE) và cộng đồng tự học'}
+          {isEnglish
+            ? 'cho người học luyện thi chứng chỉ Tiếng Anh Quốc tế (Cambridge PET, TOEIC, VSTEP, IELTS)'
+            : isThpt
+              ? 'cho học sinh THPT ôn thi Tốt nghiệp THPT Quốc gia 2025+ theo Chương trình GDPT 2018 (Lớp 10, 11, 12 & tổng ôn)'
+              : 'cho sinh viên Đại học Sư phạm Hà Nội (HNUE) và cộng đồng tự học'}
           , kết hợp tùy chọn ủng hộ (&quot;Mời dev gói mì&quot;) và một số Tuyển tập bộ đề biên
           soạn trả phí (có học thử miễn phí các đề đầu).
         </p>
@@ -165,7 +173,7 @@ export const AboutPage: React.FC = () => {
         <div className="space-y-2.5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
           <p>
             Xuất phát từ nhu cầu tổng hợp đề cương, luyện đề theo chuẩn cấu trúc mới và sửa nhanh
-            những câu hỏi hay sai trước mỗi kỳ thi{isThpt ? ' THPT Quốc gia' : ' học phần'}, {brand.name} kết hợp quy trình học tập
+            những câu hỏi hay sai trước mỗi kỳ thi{isEnglish ? ' chứng chỉ quốc tế' : isThpt ? ' THPT Quốc gia' : ' học phần'}, {brand.name} kết hợp quy trình học tập
             khép kín: <strong>Đọc tóm tắt lý thuyết → Luyện đề hoặc thi thử → Xem giải thích chi tiết → Ôn lại câu sai & Flashcard</strong>.
           </p>
           <p>

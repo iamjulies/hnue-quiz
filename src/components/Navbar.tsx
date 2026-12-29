@@ -47,7 +47,7 @@ export const Navbar: React.FC = () => {
   const { theme, setTheme } = useTheme();
   const [sfxEnabled, setSfxEnabled] = useSfxEnabled();
   const { user, profile, signOut } = useAuth();
-  const { isThpt, brand } = useStudyTrack(profile?.school);
+  const { studyTrack, isThpt, isEnglish, brand } = useStudyTrack(profile?.school);
   const rewards = useLeaderboardRewards(Boolean(user));
   const myRankFrame = user ? rewards?.rewardsByUser[user.id]?.frame ?? null : null;
   const { session, isExamFocus, editorDirty } = useQuizSession();
@@ -170,7 +170,7 @@ export const Navbar: React.FC = () => {
 
   const primaryNavItems = [
     { to: '/homepage', label: 'Trang chủ', icon: FlaskConical, isLive: false },
-    { to: '/courses', label: isThpt ? 'Môn học' : 'Học phần', icon: BookOpen, isLive: false },
+    { to: '/courses', label: isEnglish ? 'Chứng chỉ' : isThpt ? 'Môn học' : 'Học phần', icon: BookOpen, isLive: false },
     { to: '/create', label: 'Soạn đề', icon: PlusCircle, isLive: false },
     { to: '/arena', label: 'Thi đấu', icon: Swords, isLive: true },
     { to: '/user/profile', label: 'Cá nhân', icon: User, isLive: false },
@@ -291,9 +291,11 @@ export const Navbar: React.FC = () => {
                 </span>
                 <span
                   className={`hidden rounded-md px-1.5 py-0.5 text-[10px] font-bold sm:inline-block ${
-                    isThpt
-                      ? 'border border-amber-400/40 bg-amber-100/80 text-amber-800 dark:border-amber-300/35 dark:bg-amber-400/15 dark:text-amber-200'
-                      : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
+                    isEnglish
+                      ? 'border border-teal-400/40 bg-teal-100/80 text-teal-800 dark:border-teal-300/35 dark:bg-teal-400/15 dark:text-teal-200'
+                      : isThpt
+                        ? 'border border-amber-400/40 bg-amber-100/80 text-amber-800 dark:border-amber-300/35 dark:bg-amber-400/15 dark:text-amber-200'
+                        : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
                   }`}
                 >
                   {brand.shortBadge}
@@ -603,7 +605,7 @@ export const Navbar: React.FC = () => {
                               </span>
                               <span className="flex shrink-0 items-center gap-1">
                                 {(() => {
-                                  const [dot0, dot1] = getThemePreviewDots(opt, isThpt);
+                                  const [dot0, dot1] = getThemePreviewDots(opt, studyTrack);
                                   return (
                                     <>
                                       <span

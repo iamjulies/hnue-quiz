@@ -1,6 +1,6 @@
 import { isAdminUser, verifySupabaseJwt } from '../lib/auth.js';
 import { CORS_HEADERS } from '../lib/constants.js';
-import { isThptWorkerCourseRow } from '../lib/d1Helpers.js';
+import { isThptWorkerCourseRow, matchesWorkerStudyTrack } from '../lib/d1Helpers.js';
 import { jsonResponse, readJsonBodySafe, withCors } from '../lib/http.js';
 import { getPaidLockedQuizIdsFromD1 } from '../lib/r2Catalog.js';
 import { checkKvRateLimit, rateLimitResponse } from '../lib/siteStatus.js';
@@ -562,7 +562,8 @@ export async function handleSemanticSearch(request, env, ctx, url) {
   const rawType = (url.searchParams.get('type') || 'all').trim().toLowerCase();
   const type = ['all', 'quiz', 'note', 'question'].includes(rawType) ? rawType : 'all';
   const rawTrack = (url.searchParams.get('track') || '').trim().toLowerCase();
-  const track = rawTrack === 'thpt' || rawTrack === 'university' ? rawTrack : '';
+  const track =
+    rawTrack === 'thpt' || rawTrack === 'university' || rawTrack === 'english' ? rawTrack : '';
   const topK = Math.min(20, Math.max(1, Math.floor(Number(url.searchParams.get('topK') || 12) || 12)));
 
   const normalizedCacheKeyUrl = new URL(url.origin);
@@ -712,9 +713,8 @@ export async function handleSemanticSearch(request, env, ctx, url) {
       if (metaKind === 'quiz' || rawId.startsWith('quiz:')) {
         const q = quizMap.get(id);
         if (!q) continue;
-        if (track) {
-          const itemIsThpt = isThptWorkerCourseRow({ code: q.c_code, school: q.c_school });
-          if (track === 'thpt' ? !itemIsThpt : itemIsThpt) continue;
+        if (track && !matchesWorkerStudyTrack({ code: q.c_code, school: q.c_school }, track)) {
+          continue;
         }
         items.push({
           kind: 'quiz',
@@ -745,9 +745,8 @@ export async function handleSemanticSearch(request, env, ctx, url) {
       } else if (metaKind === 'note' || rawId.startsWith('note:')) {
         const n = noteMap.get(id);
         if (!n) continue;
-        if (track) {
-          const itemIsThpt = isThptWorkerCourseRow({ code: n.c_code, school: n.c_school });
-          if (track === 'thpt' ? !itemIsThpt : itemIsThpt) continue;
+        if (track && !matchesWorkerStudyTrack({ code: n.c_code, school: n.c_school }, track)) {
+          continue;
         }
         items.push({
           kind: 'note',
@@ -770,9 +769,8 @@ export async function handleSemanticSearch(request, env, ctx, url) {
       } else if (metaKind === 'question' || rawId.startsWith('q:')) {
         const qr = questionMap.get(id);
         if (!qr || lockedQuizIds.has(qr.quiz_id)) continue;
-        if (track) {
-          const itemIsThpt = isThptWorkerCourseRow({ code: qr.c_code, school: qr.c_school });
-          if (track === 'thpt' ? !itemIsThpt : itemIsThpt) continue;
+        if (track && !matchesWorkerStudyTrack({ code: qr.c_code, school: qr.c_school }, track)) {
+          continue;
         }
         let parsedOptions = [];
         try {

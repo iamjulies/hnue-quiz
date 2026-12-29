@@ -119,7 +119,12 @@ export const PrintableResultSheet: React.FC<PrintableResultSheetProps> = ({
               </h1>
               {courseLabel && (
                 <div className="cambridge-label mt-0.5 text-[10.5pt] text-slate-800">
-                  Học phần: <strong>{courseLabel.normalize('NFC')}</strong>
+                  {resolveEffectiveStudyTrack() === 'thpt'
+                    ? 'Môn học:'
+                    : resolveEffectiveStudyTrack() === 'english'
+                      ? 'Chứng chỉ:'
+                      : 'Học phần:'}{' '}
+                  <strong>{courseLabel.normalize('NFC')}</strong>
                 </div>
               )}
             </div>

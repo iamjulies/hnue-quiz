@@ -8,7 +8,13 @@ import {
   OMR_MAX_QUESTIONS,
   type OmrDropdownShapeSpec,
 } from '../lib/omrSpec';
-import { getBrandConfig, isCourseThpt, resolveEffectiveStudyTrack } from '../lib/studyTrack';
+import {
+  getBrandConfig,
+  isCourseBridgedToEnglish,
+  isCourseEnglish,
+  isCourseThpt,
+  resolveEffectiveStudyTrack,
+} from '../lib/studyTrack';
 import type { Quiz } from '../types/database';
 
 export async function generateOmrQrDataUrl(params: {
@@ -52,6 +58,7 @@ interface OmrAnswerSheetProps {
   qrDataUrl?: string;
   schoolLabel?: string;
   isThpt?: boolean;
+  isEnglishTrack?: boolean;
   breakBeforePage?: boolean;
   /** Optional interactive preview mode instead of print-only sheet */
   previewMode?: boolean;
@@ -72,6 +79,7 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
   qrDataUrl: externalQrDataUrl,
   schoolLabel,
   isThpt: isThptProp,
+  isEnglishTrack: isEnglishTrackProp,
   breakBeforePage = false,
   previewMode = false,
 }) => {
@@ -116,13 +124,26 @@ export const OmrAnswerSheet: React.FC<OmrAnswerSheetProps> = ({
       (resolveEffectiveStudyTrack() === 'thpt' || isCourseThpt(quiz?.course)),
     [isThptProp, quiz?.course],
   );
+  const effectiveIsEnglishTrack = useMemo(
+    () =>
+      !effectiveIsThpt &&
+      (isEnglishTrackProp ??
+        (resolveEffectiveStudyTrack() === 'english' ||
+          isCourseEnglish(quiz?.course) ||
+          isCourseBridgedToEnglish(quiz?.course))),
+    [effectiveIsThpt, isEnglishTrackProp, quiz?.course],
+  );
   const omrBrand = useMemo(
-    () => getBrandConfig(effectiveIsThpt ? 'thpt' : 'university'),
-    [effectiveIsThpt],
+    () => getBrandConfig(effectiveIsThpt ? 'thpt' : effectiveIsEnglishTrack ? 'english' : 'university'),
+    [effectiveIsThpt, effectiveIsEnglishTrack],
   );
   const t = useMemo(
-    () => getOmrSheetStrings(isEnglish, { isThpt: effectiveIsThpt }),
-    [isEnglish, effectiveIsThpt],
+    () =>
+      getOmrSheetStrings(isEnglish, {
+        isThpt: effectiveIsThpt,
+        isEnglishTrack: effectiveIsEnglishTrack,
+      }),
+    [isEnglish, effectiveIsThpt, effectiveIsEnglishTrack],
   );
 
   const effectiveTotal = layout.effectiveQuestions;

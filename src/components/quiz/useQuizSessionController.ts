@@ -56,7 +56,13 @@ import {
   summarizeSessionResults,
 } from '../../lib/scoring';
 import { playCelebration, playCorrect, playTap, playWrong } from '../../lib/sfx';
-import { getBrandConfig, isCourseThpt, useStudyTrack } from '../../lib/studyTrack';
+import {
+  getBrandConfig,
+  isCourseBridgedToEnglish,
+  isCourseEnglish,
+  isCourseThpt,
+  useStudyTrack,
+} from '../../lib/studyTrack';
 import { supabase, syncRecordToD1 } from '../../lib/supabase';
 import type { UserQuizProgress } from '../../lib/userQuizProgress';
 import type {
@@ -95,10 +101,15 @@ export function useQuizSessionController() {
   const { setSession, clearSession } = useQuizSession();
   const { setActiveQuizActivity } = usePresence();
 
-  const { isThpt: trackIsThpt } = useStudyTrack();
+  const { isThpt: trackIsThpt, isEnglish: trackIsEnglish } = useStudyTrack();
   const [quiz, setQuiz] = useState<Quiz | null>(null);
   const effectiveIsThpt = trackIsThpt || isCourseThpt(quiz?.course);
-  const activeBrand = getBrandConfig(effectiveIsThpt ? 'thpt' : 'university');
+  const effectiveIsEnglishTrack =
+    !effectiveIsThpt &&
+    (trackIsEnglish || isCourseEnglish(quiz?.course) || isCourseBridgedToEnglish(quiz?.course));
+  const activeBrand = getBrandConfig(
+    effectiveIsThpt ? 'thpt' : effectiveIsEnglishTrack ? 'english' : 'university',
+  );
   usePageMeta(
     quiz ? `${quiz.title} - ${activeBrand.name}` : undefined,
     quiz
@@ -1431,6 +1442,7 @@ export function useQuizSessionController() {
     user,
     quiz,
     effectiveIsThpt,
+    effectiveIsEnglishTrack,
     activeBrand,
     rawQuestions,
     leaderboard,

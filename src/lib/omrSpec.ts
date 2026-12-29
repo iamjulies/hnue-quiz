@@ -1562,24 +1562,25 @@ export function isOmrEnglishQuiz(quiz: Pick<Quiz, 'title' | 'course'> | null | u
 
 export function getOmrSheetStrings(
   isEnglish: boolean,
-  options?: { isThpt?: boolean },
+  options?: { isThpt?: boolean; isEnglishTrack?: boolean },
 ): OmrSheetStrings {
   const isThpt = Boolean(options?.isThpt);
-  const brandName = isThpt ? 'THPT Quiz' : 'HNUE Quiz';
-  const brandUpper = isThpt ? 'THPT QUIZ' : 'HNUE QUIZ';
+  const isEnglishTrack = !isThpt && Boolean(options?.isEnglishTrack);
+  const brandName = isThpt ? 'THPT Quiz' : isEnglishTrack ? 'Eng Quiz' : 'HNUE Quiz';
+  const brandUpper = isThpt ? 'THPT QUIZ' : isEnglishTrack ? 'ENG QUIZ' : 'HNUE QUIZ';
 
   if (isEnglish) {
     return {
       sheetTitle: 'MULTIPLE CHOICE ANSWER SHEET',
       universityName: `${brandUpper} • COMMUNITY PRACTICE`,
-      courseLabel: isThpt ? 'Subject' : 'Course',
+      courseLabel: isThpt ? 'Subject' : isEnglishTrack ? 'Certificate' : 'Course',
       examCodeLabel: 'Exam Code',
       questionsLabel: 'Questions',
       questionsUnit: 'items',
       durationLabel: 'Time',
       durationUnit: 'mins',
       fullNameLabel: 'Full Name',
-      classFacultyLabel: isThpt ? 'Class / School' : 'Class / Faculty',
+      classFacultyLabel: isThpt ? 'Class / School' : isEnglishTrack ? 'Target / Group' : 'Class / Faculty',
       scoreLabel: 'Score',
       instructionsLabel: 'Instructions',
       instructionsBody:
@@ -1602,15 +1603,17 @@ export function getOmrSheetStrings(
     sheetTitle: 'PHIẾU TRẢ LỜI TRẮC NGHIỆM',
     universityName: isThpt
       ? 'THPT QUIZ • ÔN THI THPT QUỐC GIA'
-      : 'HNUE QUIZ • ÔN THI CỘNG ĐỒNG',
-    courseLabel: isThpt ? 'Môn học' : 'Học phần',
+      : isEnglishTrack
+        ? 'ENG QUIZ • ÔN THI TIẾNG ANH QUỐC TẾ'
+        : 'HNUE QUIZ • ÔN THI CỘNG ĐỒNG',
+    courseLabel: isThpt ? 'Môn học' : isEnglishTrack ? 'Chứng chỉ' : 'Học phần',
     examCodeLabel: 'Mã đề',
     questionsLabel: 'Số câu',
     questionsUnit: 'câu',
     durationLabel: 'Thời gian',
     durationUnit: 'phút',
     fullNameLabel: 'Họ và tên',
-    classFacultyLabel: isThpt ? 'Lớp / Trường' : 'Lớp / Khoa',
+    classFacultyLabel: isThpt ? 'Lớp / Trường' : isEnglishTrack ? 'Mục tiêu / Nhóm' : 'Lớp / Khoa',
     scoreLabel: 'Điểm',
     instructionsLabel: 'Hướng dẫn tô',
     instructionsBody:

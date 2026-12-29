@@ -5,7 +5,12 @@ import {
   applyBatchToQuizParams,
   buildConvertRawQuizPrompt,
   buildCopyPastePrompt,
+  DEFAULT_ENGLISH_PARTS,
+  DEFAULT_GRAMMAR_ENGLISH_PARTS,
+  DEFAULT_IELTS_ENGLISH_PARTS,
   DEFAULT_THPT_ENGLISH_PARTS,
+  DEFAULT_TOEIC_ENGLISH_PARTS,
+  DEFAULT_VSTEP_ENGLISH_PARTS,
   ENGLISH_PART_CONFIGS,
   generateQuizWithAI,
   getEnglishPartsTotal,
@@ -253,6 +258,27 @@ export function useQuizAiAndPrompt(params: UseQuizAiAndPromptParams) {
     setTimeLimit(50);
   };
 
+  const handleApplyEnglishCertPreset = (
+    presetId: 'pet' | 'toeic' | 'vstep' | 'ielts' | 'grammar',
+  ) => {
+    if (presetId === 'toeic') {
+      setEnglishParts({ ...DEFAULT_TOEIC_ENGLISH_PARTS });
+      setTimeLimit(45);
+    } else if (presetId === 'vstep') {
+      setEnglishParts({ ...DEFAULT_VSTEP_ENGLISH_PARTS });
+      setTimeLimit(30);
+    } else if (presetId === 'ielts') {
+      setEnglishParts({ ...DEFAULT_IELTS_ENGLISH_PARTS });
+      setTimeLimit(30);
+    } else if (presetId === 'grammar') {
+      setEnglishParts({ ...DEFAULT_GRAMMAR_ENGLISH_PARTS });
+      setTimeLimit(25);
+    } else {
+      setEnglishParts({ ...DEFAULT_ENGLISH_PARTS });
+      setTimeLimit(45);
+    }
+  };
+
   const totalRequestedQuestions = isEnglishCourse
     ? englishTotalQuestions
     : quizFormat === 'mixed_gdpt_2025'
@@ -481,6 +507,7 @@ export function useQuizAiAndPrompt(params: UseQuizAiAndPromptParams) {
     handleToggleEnglishPart,
     handleChangeEnglishPartCount,
     handleApplyThptEnglishPreset,
+    handleApplyEnglishCertPreset,
     handleCopyPrompt,
     handleCopyBatchPrompt,
     handleImportJson,

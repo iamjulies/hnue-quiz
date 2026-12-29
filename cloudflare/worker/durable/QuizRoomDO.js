@@ -8,6 +8,7 @@ import {
   stripArenaQuestion,
   syncPublicArenaRoomToD1,
 } from '../lib/arenaHelpers.js';
+import { resolveWorkerCourseStudyTrack } from '../lib/d1Helpers.js';
 import { randomHex32 } from '../lib/http.js';
 
 export class QuizRoomDO extends DurableObject {
@@ -592,10 +593,9 @@ export class QuizRoomDO extends DurableObject {
         mode: body.mode === 'race' ? 'race' : 'kahoot',
         visibility: body.visibility === 'public' ? 'public' : 'private',
         studyTrack:
-          body.studyTrack === 'thpt' ||
-          String(body.courseCode || '').trim().toUpperCase().startsWith('THPT-')
-            ? 'thpt'
-            : 'university',
+          body.studyTrack === 'thpt' || body.studyTrack === 'english' || body.studyTrack === 'university'
+            ? body.studyTrack
+            : resolveWorkerCourseStudyTrack({ code: body.courseCode }),
         quizId: String(body.quizId),
         quizTitle: String(body.quizTitle || 'Đấu Trường HNUE Quiz'),
         courseCode: String(body.courseCode || ''),

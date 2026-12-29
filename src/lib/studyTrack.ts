@@ -1,10 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from './auth';
-import { isThptCourseContext, THPT_SCHOOL_NAME } from './courses';
+import {
+  ENGLISH_SCHOOL_NAME,
+  isBridgedEnglishCourseCode,
+  isEnglishCourseContext,
+  isThptCourseContext,
+  THPT_SCHOOL_NAME,
+} from './courses';
 import type { GradeLevel } from '../types/database';
 
-export type StudyTrack = 'university' | 'thpt';
-export type StudySwitchMode = StudyTrack | 'english';
+export type StudyTrack = 'university' | 'thpt' | 'english';
+export type StudySwitchMode = StudyTrack;
 
 export const STUDY_TRACK_STORAGE_KEY = 'hnue:study-track';
 export const THPT_TARGET_DATE_STORAGE_KEY = 'hnue:thpt-exam-target-date';
@@ -12,6 +18,7 @@ export const STUDY_TRACK_CHANGED_EVENT = 'hnue-study-track-changed';
 
 export const UNIVERSITY_ORIGIN = 'https://hnue-quiz.iamjulies.id.vn';
 export const THPT_ORIGIN = 'https://thpt-quiz.iamjulies.id.vn';
+export const ENGLISH_ORIGIN = 'https://eng-quiz.iamjulies.id.vn';
 
 export const GRADE_LEVEL_OPTIONS: ReadonlyArray<{
   value: GradeLevel;
@@ -73,6 +80,21 @@ export function getBrandConfig(track: StudyTrack): BrandConfig {
         'Nền tảng ôn thi Tốt nghiệp THPT Quốc gia 2025+ miễn phí. 11 môn GDPT 2018 (Lớp 10, 11, 12 & THPTQG), đề minh họa 3 phần chuẩn Bộ GD&ĐT, tính điểm Tốt nghiệp 50/50 & Tổ hợp Đại học.',
     };
   }
+  if (track === 'english') {
+    return {
+      track: 'english',
+      name: 'Eng Quiz',
+      shortBadge: 'B1–C1',
+      subtitle: 'Ôn thi Tiếng Anh • PET • TOEIC • VSTEP • IELTS',
+      domainHost: 'eng-quiz.iamjulies.id.vn',
+      siteOrigin: ENGLISH_ORIGIN,
+      logoFile: 'logo.jpg',
+      faviconPath: '/favicon-32x32-v2.png',
+      defaultTitle: 'Eng Quiz — Ôn Thi Tiếng Anh Quốc Tế (PET • TOEIC • VSTEP • IELTS)',
+      defaultDescription:
+        'Nền tảng ôn thi Tiếng Anh Quốc tế miễn phí: Cambridge B1 Preliminary (PET), TOEIC Reading Part 5–7, VSTEP B1–C1, IELTS Reading và Grammar & Vocabulary.',
+    };
+  }
   return {
     track: 'university',
     name: 'HNUE Quiz',
@@ -95,6 +117,13 @@ export function isThptHostname(hostname?: string | null): boolean {
   return host === 'thpt-quiz.iamjulies.id.vn' || host === 'thpt.iamjulies.id.vn';
 }
 
+export function isEnglishHostname(hostname?: string | null): boolean {
+  const host = (hostname ?? (typeof window !== 'undefined' ? window.location.hostname : ''))
+    .trim()
+    .toLowerCase();
+  return host === 'eng-quiz.iamjulies.id.vn' || host === 'eng.iamjulies.id.vn';
+}
+
 export function isUniversityHostname(hostname?: string | null): boolean {
   const host = (hostname ?? (typeof window !== 'undefined' ? window.location.hostname : ''))
     .trim()
@@ -104,6 +133,7 @@ export function isUniversityHostname(hostname?: string | null): boolean {
 
 export function getHostLockedStudyTrack(hostname?: string | null): StudyTrack | null {
   if (isThptHostname(hostname)) return 'thpt';
+  if (isEnglishHostname(hostname)) return 'english';
   if (isUniversityHostname(hostname)) return 'university';
   return null;
 }
@@ -112,7 +142,7 @@ export function isProductionIamJuliesDomain(hostname?: string | null): boolean {
   const host = (hostname ?? (typeof window !== 'undefined' ? window.location.hostname : ''))
     .trim()
     .toLowerCase();
-  return isThptHostname(host) || isUniversityHostname(host);
+  return isThptHostname(host) || isEnglishHostname(host) || isUniversityHostname(host);
 }
 
 export function inferStudyTrackFromSchool(school?: string | null): StudyTrack {
@@ -120,6 +150,12 @@ export function inferStudyTrackFromSchool(school?: string | null): StudyTrack {
   if (!trimmed) return 'university';
   if (trimmed === THPT_SCHOOL_NAME) return 'thpt';
   if (/\bthpt\b|trung\s*học\s*phổ\s*thông/i.test(trimmed)) return 'thpt';
+  if (
+    trimmed === ENGLISH_SCHOOL_NAME ||
+    /tiếng\s*anh\s*quốc\s*tế|\beng\s*quiz\b|\bielts\b|\btoeic\b|\bvstep\b/i.test(trimmed)
+  ) {
+    return 'english';
+  }
   return 'university';
 }
 
@@ -127,7 +163,7 @@ export function getStoredStudyTrack(): StudyTrack | null {
   if (typeof window === 'undefined') return null;
   try {
     const raw = localStorage.getItem(STUDY_TRACK_STORAGE_KEY);
-    if (raw === 'university' || raw === 'thpt') return raw;
+    if (raw === 'university' || raw === 'thpt' || raw === 'english') return raw;
     return null;
   } catch {
     return null;
@@ -178,7 +214,12 @@ export function switchStudyTrackWithNavigation(
     return false;
   }
 
-  const targetOrigin = nextTrack === 'thpt' ? THPT_ORIGIN : UNIVERSITY_ORIGIN;
+  const targetOrigin =
+    nextTrack === 'thpt'
+      ? THPT_ORIGIN
+      : nextTrack === 'english'
+        ? ENGLISH_ORIGIN
+        : UNIVERSITY_ORIGIN;
   if (window.location.origin.toLowerCase() === targetOrigin.toLowerCase()) {
     return false;
   }
@@ -203,12 +244,33 @@ export function isCourseThpt(course?: {
   });
 }
 
+export function isCourseEnglish(course?: {
+  code?: string | null;
+  school?: string | null;
+} | null): boolean {
+  if (!course) return false;
+  return isEnglishCourseContext({
+    courseCode: course.code,
+    courseSchool: course.school,
+  });
+}
+
+export function isCourseBridgedToEnglish(course?: {
+  code?: string | null;
+} | null): boolean {
+  if (!course) return false;
+  return isBridgedEnglishCourseCode(course.code);
+}
+
 export function matchesStudyTrackCourse(
   course: { code?: string | null; school?: string | null } | null | undefined,
   track: StudyTrack,
 ): boolean {
   const thpt = isCourseThpt(course);
-  return track === 'thpt' ? thpt : !thpt;
+  const eng = isCourseEnglish(course);
+  if (track === 'thpt') return thpt;
+  if (track === 'english') return eng || isCourseBridgedToEnglish(course);
+  return !thpt && !eng;
 }
 
 export function getDefaultNextThptExamDate(now: Date = new Date()): string {
@@ -273,6 +335,7 @@ export function useStudyTrack(schoolOverride?: string | null) {
     studyTrack,
     setStudyTrack: updateStudyTrack,
     isThpt: studyTrack === 'thpt',
+    isEnglish: studyTrack === 'english',
     isUniversity: studyTrack === 'university',
     isHostLocked: hostLocked !== null,
     isExplicit: storedTrack !== null,

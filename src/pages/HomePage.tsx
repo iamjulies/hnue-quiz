@@ -127,7 +127,7 @@ const HOME_QUIZZES_CACHE_KEY = 'quizzes:home:v3';
 
 export const HomePage: React.FC = () => {
   const { user, profile } = useAuth();
-  const { studyTrack, isThpt, brand } = useStudyTrack(profile?.school);
+  const { studyTrack, isThpt, isEnglish, brand } = useStudyTrack(profile?.school);
   usePageMeta(brand.defaultTitle, brand.defaultDescription);
   const { pinnedIds, isPinned, togglePin } = usePinnedCourses(user?.id);
   const [appReviewsOpen, setAppReviewsOpen] = useState(false);
@@ -143,6 +143,7 @@ export const HomePage: React.FC = () => {
   const isLightEraHero = isLoveTheme || isSourTheme || isZTheme || isCtrlTheme;
   const isStandardTheme = theme === 'light' || theme === 'dark';
   const isThptStandardHero = isThpt && isStandardTheme;
+  const isEnglishStandardHero = isEnglish && isStandardTheme;
   const eraQuoteIndex = useMemo(() => Math.floor(Date.now() / 60_000) % 2, []);
   const sourDiaryQuote =
     eraQuoteIndex === 0
@@ -696,7 +697,9 @@ export const HomePage: React.FC = () => {
                           ? 'border border-amber-300/25 bg-gradient-to-br from-[#0e2a24] via-[#10232b] to-[#3b1220] text-white shadow-[0_18px_50px_-18px_rgba(225,29,72,0.35)]'
                           : isThptStandardHero
                             ? 'border-violet-300/30 bg-gradient-to-br from-[#1b0b4f] via-[#3b1785] to-[#5e28b8] text-white shadow-[0_20px_50px_-14px_rgba(59,23,133,0.55)] dark:border-violet-300/25'
-                            : 'border-slate-200/80 bg-gradient-to-br from-indigo-600 via-blue-700 to-emerald-600 text-white dark:border-slate-800'
+                            : isEnglishStandardHero
+                              ? 'border-teal-300/30 bg-gradient-to-br from-[#06282a] via-[#0f766e] to-[#0284c7] text-white shadow-[0_20px_50px_-14px_rgba(13,148,136,0.48)] dark:border-teal-300/25'
+                              : 'border-slate-200/80 bg-gradient-to-br from-indigo-600 via-blue-700 to-emerald-600 text-white dark:border-slate-800'
         }`}
       >
         {isLoveTheme ? (
@@ -888,6 +891,11 @@ export const HomePage: React.FC = () => {
               />
             </svg>
           </>
+        ) : isEnglishStandardHero ? (
+          <>
+            <div className="pointer-events-none absolute -top-20 -left-10 h-64 w-64 rounded-full bg-teal-300/20 blur-3xl" />
+            <div className="pointer-events-none absolute -right-16 -bottom-24 h-72 w-72 rounded-full bg-sky-300/20 blur-3xl" />
+          </>
         ) : (
           <>
             <div className="pointer-events-none absolute -top-20 -right-20 h-72 w-72 rounded-full bg-white/10 blur-3xl" />
@@ -932,7 +940,9 @@ export const HomePage: React.FC = () => {
                                       ? 'text-amber-300'
                                       : isThptStandardHero
                                         ? 'text-[#fcd38d]'
-                                        : 'text-amber-200'
+                                        : isEnglishStandardHero
+                                          ? 'text-sky-200'
+                                          : 'text-amber-200'
                     }`}
                   />
                   <span className="truncate">
@@ -1002,7 +1012,7 @@ export const HomePage: React.FC = () => {
                 <h1 className="font-editorial text-2xl leading-tight font-bold tracking-tight text-[#3b1d2e] sm:text-3xl lg:text-4xl">
                   Chúc {welcomeName} ôn tập thật chill hôm nay!{' '}
                   <span className="text-pink-600">
-                    {isThpt ? 'Chọn môn học hoặc đề mới nhất' : 'Chọn học phần hoặc đề mới nhất'}
+                    {isEnglish ? 'Chọn chứng chỉ hoặc đề mới nhất' : isThpt ? 'Chọn môn học hoặc đề mới nhất' : 'Chọn học phần hoặc đề mới nhất'}
                   </span>
                 </h1>
               </div>
@@ -1014,7 +1024,7 @@ export const HomePage: React.FC = () => {
                 <h1 className="font-editorial text-2xl leading-tight font-bold tracking-tight text-[#2e1065] sm:text-3xl lg:text-4xl">
                   Chúc {welcomeName} ôn tập thật tập trung hôm nay!{' '}
                   <span className="text-violet-700">
-                    {isThpt ? 'Chọn môn học hoặc đề mới nhất' : 'Chọn học phần hoặc đề mới nhất'}
+                    {isEnglish ? 'Chọn chứng chỉ hoặc đề mới nhất' : isThpt ? 'Chọn môn học hoặc đề mới nhất' : 'Chọn học phần hoặc đề mới nhất'}
                   </span>
                 </h1>
               </div>
@@ -1026,7 +1036,7 @@ export const HomePage: React.FC = () => {
                 <h1 className="font-editorial text-2xl leading-tight font-bold tracking-tight sm:text-3xl lg:text-4xl">
                   Chúc {welcomeName} bứt phá hết mình hôm nay!{' '}
                   <span className="text-rose-300">
-                    {isThpt ? 'Chọn môn học hoặc đề mới nhất' : 'Chọn học phần hoặc đề mới nhất'}
+                    {isEnglish ? 'Chọn chứng chỉ hoặc đề mới nhất' : isThpt ? 'Chọn môn học hoặc đề mới nhất' : 'Chọn học phần hoặc đề mới nhất'}
                   </span>
                 </h1>
               </div>
@@ -1038,7 +1048,7 @@ export const HomePage: React.FC = () => {
                 <h1 className="font-editorial text-2xl leading-tight font-bold tracking-tight text-[#2b1d22] sm:text-3xl lg:text-4xl">
                   Chúc {welcomeName} giữ nhịp ôn tập thật êm hôm nay!{' '}
                   <span className="text-[#9d4e63]">
-                    {isThpt ? 'Chọn môn học hoặc đề mới nhất' : 'Chọn học phần hoặc đề mới nhất'}
+                    {isEnglish ? 'Chọn chứng chỉ hoặc đề mới nhất' : isThpt ? 'Chọn môn học hoặc đề mới nhất' : 'Chọn học phần hoặc đề mới nhất'}
                   </span>
                 </h1>
               </div>
@@ -1050,7 +1060,7 @@ export const HomePage: React.FC = () => {
                 <h1 className="font-editorial text-2xl leading-tight font-bold tracking-tight text-[#1c2419] sm:text-3xl lg:text-4xl">
                   Làm chủ kỳ thi cùng {welcomeName} hôm nay!{' '}
                   <span className="text-[#16a34a]">
-                    {isThpt ? 'Chọn môn học hoặc đề mới nhất' : 'Chọn học phần hoặc đề mới nhất'}
+                    {isEnglish ? 'Chọn chứng chỉ hoặc đề mới nhất' : isThpt ? 'Chọn môn học hoặc đề mới nhất' : 'Chọn học phần hoặc đề mới nhất'}
                   </span>
                 </h1>
               </div>
@@ -1062,7 +1072,7 @@ export const HomePage: React.FC = () => {
                 <h1 className="font-editorial text-2xl leading-tight font-bold tracking-tight sm:text-3xl lg:text-4xl">
                   Chúc {welcomeName} vượt mọi con sóng đề thi!{' '}
                   <span className="text-sky-300">
-                    {isThpt ? 'Chọn môn học hoặc đề mới nhất' : 'Chọn học phần hoặc đề mới nhất'}
+                    {isEnglish ? 'Chọn chứng chỉ hoặc đề mới nhất' : isThpt ? 'Chọn môn học hoặc đề mới nhất' : 'Chọn học phần hoặc đề mới nhất'}
                   </span>
                 </h1>
               </div>
@@ -1074,7 +1084,7 @@ export const HomePage: React.FC = () => {
                 <h1 className="font-editorial text-2xl leading-tight font-bold tracking-tight sm:text-3xl lg:text-4xl">
                   Chúc {welcomeName} bứt phá rực rỡ hôm nay!{' '}
                   <span className="text-[#f9a8d4]">
-                    {isThpt ? 'Chọn môn học hoặc đề mới nhất' : 'Chọn học phần hoặc đề mới nhất'}
+                    {isEnglish ? 'Chọn chứng chỉ hoặc đề mới nhất' : isThpt ? 'Chọn môn học hoặc đề mới nhất' : 'Chọn học phần hoặc đề mới nhất'}
                   </span>
                 </h1>
               </div>
@@ -1086,7 +1096,7 @@ export const HomePage: React.FC = () => {
                 <h1 className="font-editorial text-2xl leading-tight font-bold tracking-tight sm:text-3xl lg:text-4xl">
                   Chúc {welcomeName} mùa thi thật ấm áp &amp; rực rỡ!{' '}
                   <span className="text-amber-300">
-                    {isThpt ? 'Chọn môn học hoặc đề mới nhất' : 'Chọn học phần hoặc đề mới nhất'}
+                    {isEnglish ? 'Chọn chứng chỉ hoặc đề mới nhất' : isThpt ? 'Chọn môn học hoặc đề mới nhất' : 'Chọn học phần hoặc đề mới nhất'}
                   </span>
                 </h1>
               </div>
@@ -1095,7 +1105,11 @@ export const HomePage: React.FC = () => {
                 {dailyQuote && (
                   <p
                     className={`text-xs font-medium sm:text-[13px] ${
-                      isThptStandardHero ? 'text-violet-100/95' : 'text-emerald-100/95'
+                      isThptStandardHero
+                        ? 'text-violet-100/95'
+                        : isEnglishStandardHero
+                          ? 'text-teal-100/95'
+                          : 'text-emerald-100/95'
                     }`}
                   >
                     {dailyQuote}
@@ -1103,8 +1117,34 @@ export const HomePage: React.FC = () => {
                 )}
                 <h1 className="font-editorial text-2xl leading-tight font-bold tracking-tight sm:text-3xl lg:text-4xl">
                   Chúc bạn ôn tập hiệu quả hôm nay!{' '}
-                  <span className={isThptStandardHero ? 'text-[#fcd38d]' : 'text-emerald-200'}>
-                    {isThpt ? 'Chọn môn học hoặc đề mới nhất' : 'Chọn học phần hoặc đề mới nhất'}
+                  <span
+                    className={
+                      isThptStandardHero
+                        ? 'text-[#fcd38d]'
+                        : isEnglishStandardHero
+                          ? 'text-sky-200'
+                          : 'text-emerald-200'
+                    }
+                  >
+                    {isEnglish ? 'Chọn chứng chỉ hoặc đề mới nhất' : isThpt ? 'Chọn môn học hoặc đề mới nhất' : 'Chọn học phần hoặc đề mới nhất'}
+                  </span>
+                </h1>
+              </div>
+            ) : isEnglish ? (
+              <div className="space-y-2">
+                {dailyQuote && (
+                  <p
+                    className={`text-xs font-medium sm:text-[13px] ${
+                      isEnglishStandardHero ? 'text-teal-100/95' : 'text-emerald-100/95'
+                    }`}
+                  >
+                    {dailyQuote}
+                  </p>
+                )}
+                <h1 className="font-editorial text-2xl leading-tight font-bold tracking-tight sm:text-4xl lg:text-5xl">
+                  Luyện Thi Tiếng Anh Quốc Tế{' '}
+                  <span className={isEnglishStandardHero ? 'text-sky-200' : 'text-emerald-200'}>
+                    PET • TOEIC • VSTEP • IELTS
                   </span>
                 </h1>
               </div>
@@ -1160,12 +1200,16 @@ export const HomePage: React.FC = () => {
                                 ? 'text-amber-50/85'
                                 : isThptStandardHero
                                   ? 'text-violet-100/90'
-                                  : 'text-blue-100'
+                                  : isEnglishStandardHero
+                                    ? 'text-teal-50/95'
+                                    : 'text-blue-100'
               }`}
             >
-              {isThpt
-                ? 'Luyện đề 3 phần chuẩn Bộ GD&ĐT (Trắc nghiệm, Đúng/Sai, Trả lời ngắn), lọc theo Lớp 10–12 & tổng ôn THPTQG, tính điểm Tốt nghiệp 50/50 & Tổ hợp Đại học và Đấu Trường trực tiếp.'
-                : 'Tải lên slide, giáo trình PDF/Word để AI tạo đề có công thức Toán – Hóa chuẩn LaTeX, lưu ngân hàng đề online cho cả lớp cùng thi thử, quét phiếu OMR và tự động gom câu hay sai.'}
+              {isEnglish
+                ? 'Luyện Reading & Use of English chuẩn Cambridge PET B1, TOEIC (Part 5–7), VSTEP B1–C1, IELTS Reading và Ngữ pháp nâng cao — AI tạo đề theo form chuẩn, giải thích song ngữ chi tiết và đấu trường trực tiếp.'
+                : isThpt
+                  ? 'Luyện đề 3 phần chuẩn Bộ GD&ĐT (Trắc nghiệm, Đúng/Sai, Trả lời ngắn), lọc theo Lớp 10–12 & tổng ôn THPTQG, tính điểm Tốt nghiệp 50/50 & Tổ hợp Đại học và Đấu Trường trực tiếp.'
+                  : 'Tải lên slide, giáo trình PDF/Word để AI tạo đề có công thức Toán – Hóa chuẩn LaTeX, lưu ngân hàng đề online cho cả lớp cùng thi thử, quét phiếu OMR và tự động gom câu hay sai.'}
             </p>
 
             <form onSubmit={handleSearchSubmit} className="flex max-w-xl flex-col gap-2.5 sm:flex-row">
@@ -1177,10 +1221,14 @@ export const HomePage: React.FC = () => {
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder={
                     aiSearchMode
-                      ? 'Mô tả ý hoặc câu hỏi cần tìm bằng AI (VD: cân bằng hóa học)...'
-                      : isThpt
-                        ? 'Tìm môn học, bộ đề Lớp 10–12 hoặc tổng ôn THPTQG (Toán, Lý, Hóa, Văn...)'
-                        : 'Tìm học phần, bộ đề (Hóa hữu cơ, Hóa lý, Tâm lý học...)'
+                      ? isEnglish
+                        ? 'Mô tả chủ điểm ngữ pháp hoặc câu hỏi cần tìm bằng AI (VD: đảo ngữ, conditional)...'
+                        : 'Mô tả ý hoặc câu hỏi cần tìm bằng AI (VD: cân bằng hóa học)...'
+                      : isEnglish
+                        ? 'Tìm chứng chỉ, bộ đề PET, TOEIC, VSTEP, IELTS hoặc Ngữ pháp B1–C1...'
+                        : isThpt
+                          ? 'Tìm môn học, bộ đề Lớp 10–12 hoặc tổng ôn THPTQG (Toán, Lý, Hóa, Văn...)'
+                          : 'Tìm học phần, bộ đề (Hóa hữu cơ, Hóa lý, Tâm lý học...)'
                   }
                   className={`w-full rounded-2xl bg-white py-2.5 pr-4 pl-10 text-sm text-slate-900 placeholder:text-slate-400 outline-none sm:py-3 ${
                     isLoveTheme
@@ -1193,7 +1241,9 @@ export const HomePage: React.FC = () => {
                             ? 'border border-[#16a34a]/35 shadow-xs focus:ring-2 focus:ring-[#16a34a]/40'
                             : isThptStandardHero
                               ? 'shadow-lg focus:ring-2 focus:ring-[#fcd38d]'
-                              : 'shadow-lg focus:ring-2 focus:ring-emerald-300'
+                              : isEnglishStandardHero
+                                ? 'shadow-lg focus:ring-2 focus:ring-sky-300'
+                                : 'shadow-lg focus:ring-2 focus:ring-emerald-300'
                   }`}
                 />
               </div>
@@ -1218,7 +1268,9 @@ export const HomePage: React.FC = () => {
                                   ? 'bg-rose-600 text-white hover:bg-rose-500'
                                   : isThptStandardHero
                                     ? 'bg-[#fcd38d] text-[#1b0b4f] hover:bg-[#fde68a]'
-                                    : 'bg-emerald-400 text-slate-950 hover:bg-emerald-300'
+                                    : isEnglishStandardHero
+                                      ? 'bg-sky-300 text-slate-950 hover:bg-sky-200'
+                                      : 'bg-emerald-400 text-slate-950 hover:bg-emerald-300'
                 }`}
               >
                 {aiSearchMode ? 'Tìm bằng AI' : 'Tìm kiếm'} <ArrowRight className="h-4 w-4" />
@@ -1247,7 +1299,7 @@ export const HomePage: React.FC = () => {
 
             <div className="relative z-10 flex flex-wrap gap-2.5 pt-0.5">
               <Link
-                to={isThpt ? '/courses?scope=thpt' : '/courses'}
+                to={isEnglish ? '/courses?scope=english' : isThpt ? '/courses?scope=thpt' : '/courses'}
                 className={`hnue-spring-btn hnue-cta-gloss hnue-wiggle-trigger inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold sm:text-sm ${
                   isLoveTheme
                     ? 'border border-pink-200 bg-white text-pink-600 hover:bg-pink-50'
@@ -1257,7 +1309,9 @@ export const HomePage: React.FC = () => {
                         ? 'bg-white text-[#111113] hover:bg-zinc-100'
                         : isThptStandardHero
                           ? 'bg-white text-[#4c1d95] hover:bg-violet-50'
-                          : 'bg-white text-indigo-700 hover:bg-blue-50'
+                          : isEnglishStandardHero
+                            ? 'bg-white text-teal-800 hover:bg-teal-50'
+                            : 'bg-white text-indigo-700 hover:bg-blue-50'
                 }`}
               >
                 Khám phá kho đề
@@ -1286,7 +1340,9 @@ export const HomePage: React.FC = () => {
                             ? 'text-rose-300'
                             : isThptStandardHero
                               ? 'text-[#fcd38d]'
-                              : 'text-emerald-200'
+                              : isEnglishStandardHero
+                                ? 'text-sky-200'
+                                : 'text-emerald-200'
                     }`}
                   />
                 </span>
@@ -1348,6 +1404,7 @@ export const HomePage: React.FC = () => {
             isPetalTheme={isPetalTheme}
             isChristmasTheme={isChristmasTheme}
             isThpt={isThpt}
+            isEnglish={isEnglish}
             dailyQuestions={dailyQuestions}
           />
           {isGutsTheme && (
@@ -1564,16 +1621,18 @@ export const HomePage: React.FC = () => {
                   />
                 </div>
                 <h3 className="font-bold text-slate-900 dark:text-white">
-                  {isThpt ? 'Kho môn học' : 'Kho học phần'}
+                  {isEnglish ? 'Kho chứng chỉ' : isThpt ? 'Kho môn học' : 'Kho học phần'}
                 </h3>
                 <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                  {isThpt
-                    ? 'Khám phá môn học, tuyển tập và các bộ đề ôn thi THPTQG mới nhất.'
-                    : 'Khám phá học phần, tuyển tập và các bộ đề ôn thi KTHP mới nhất.'}
+                  {isEnglish
+                    ? 'Khám phá chứng chỉ PET, TOEIC, VSTEP, IELTS và các bộ đề tiếng Anh mới nhất.'
+                    : isThpt
+                      ? 'Khám phá môn học, tuyển tập và các bộ đề ôn thi THPTQG mới nhất.'
+                      : 'Khám phá học phần, tuyển tập và các bộ đề ôn thi KTHP mới nhất.'}
                 </p>
               </div>
               <span className="relative z-10 mt-3 inline-flex items-center gap-1 text-xs font-bold text-amber-600 group-hover:underline dark:text-amber-400">
-                {isThpt ? 'Mở kho môn học' : 'Mở kho học phần'} <ArrowRight className="h-3.5 w-3.5" />
+                {isEnglish ? 'Mở kho chứng chỉ' : isThpt ? 'Mở kho môn học' : 'Mở kho học phần'} <ArrowRight className="h-3.5 w-3.5" />
               </span>
             </Link>
 
@@ -1709,7 +1768,7 @@ export const HomePage: React.FC = () => {
             <div className="mb-2.5 flex items-center justify-between gap-2">
               <h2 className="inline-flex items-center gap-1.5 text-xs font-extrabold tracking-wide text-amber-800 uppercase sm:text-sm dark:text-amber-300">
                 <Pin className="h-3.5 w-3.5 fill-current" />
-                {isThpt ? 'Môn học đã ghim của tôi' : 'Học phần đã ghim của tôi'} ({pinnedCourses.length})
+                {isEnglish ? 'Chứng chỉ đã ghim của tôi' : isThpt ? 'Môn học đã ghim của tôi' : 'Học phần đã ghim của tôi'} ({pinnedCourses.length})
               </h2>
               <Link
                 to="/courses?tab=courses"
@@ -1753,7 +1812,7 @@ export const HomePage: React.FC = () => {
       })()}
 
       {/* 3D Flip Trap Cards & Community Reviews */}
-      <ExamTrapFlashcardsSection dailyTrapCards={dailyTrapCards} isThpt={isThpt} />
+      <ExamTrapFlashcardsSection dailyTrapCards={dailyTrapCards} isThpt={isThpt} isEnglish={isEnglish} />
       <CommunityReviewsStrip onOpenReviewsModal={() => setAppReviewsOpen(true)} />
 
       {/* Courses Grid (isolated 100% by StudyTrack: HNUE / University vs THPTQG 2025+) */}
@@ -1775,13 +1834,13 @@ export const HomePage: React.FC = () => {
           if (counts.quizzesCount + counts.notesCount === 0) emptyCoursesCount += 1;
         }
         const matching =
-          showEmptyCourses || isThpt || Boolean(normalizedSearch)
+          showEmptyCourses || isThpt || isEnglish || Boolean(normalizedSearch)
             ? categoryMatched
             : categoryMatched.filter((c) => {
                 const counts = getCourseMaterialCount(materialCounts, c.id);
                 return counts.quizzesCount + counts.notesCount > 0;
               });
-        const displayed = showAllCourses || isThpt ? matching : matching.slice(0, 9);
+        const displayed = showAllCourses || isThpt || isEnglish ? matching : matching.slice(0, 9);
 
         return (
           <section className="space-y-4">
@@ -1789,9 +1848,11 @@ export const HomePage: React.FC = () => {
               <div>
                 <h2 className="inline-flex flex-wrap items-center gap-2 text-xl font-extrabold text-slate-900 dark:text-white sm:text-2xl">
                   <span>
-                    {isThpt
-                      ? 'Môn ôn thi Tốt nghiệp THPTQG 2025+'
-                      : 'Học phần Trường Đại học Sư phạm Hà Nội'}
+                    {isEnglish
+                      ? 'Chứng chỉ & Học phần Tiếng Anh Quốc tế'
+                      : isThpt
+                        ? 'Môn ôn thi Tốt nghiệp THPTQG 2025+'
+                        : 'Học phần Trường Đại học Sư phạm Hà Nội'}
                   </span>
                   {isLoveTheme && (
                     <span className="inline-flex items-center gap-1">
@@ -1801,15 +1862,17 @@ export const HomePage: React.FC = () => {
                   )}
                 </h2>
                 <p className="text-sm text-slate-500 dark:text-slate-400">
-                  {isThpt
-                    ? '11 môn chuẩn chương trình GDPT 2018 — Toán, Văn, KHTN, KHXH, Ngoại ngữ, Tin & Công nghệ'
-                    : 'Chọn nhóm môn học chuẩn HNUE hoặc học phần tự chọn / ngành & trường khác để ôn tập'}
+                  {isEnglish
+                    ? 'Luyện Reading & Use of English chuẩn Cambridge PET B1, TOEIC, VSTEP, IELTS cùng kho Tiếng Anh học thuật HNUE'
+                    : isThpt
+                      ? '11 môn chuẩn chương trình GDPT 2018 — Toán, Văn, KHTN, KHXH, Ngoại ngữ, Tin & Công nghệ'
+                      : 'Chọn nhóm môn học chuẩn HNUE hoặc học phần tự chọn / ngành & trường khác để ôn tập'}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <StudyTrackSwitch variant="compact" />
                 <Link
-                  to={isThpt ? '/courses?scope=thpt' : '/courses'}
+                  to={isEnglish ? '/courses?scope=english' : isThpt ? '/courses?scope=thpt' : '/courses'}
                   className="inline-flex items-center gap-1 text-sm font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
                 >
                   Xem tất cả <ArrowRight className="h-4 w-4" />
@@ -1854,9 +1917,11 @@ export const HomePage: React.FC = () => {
             ) : matching.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400">
                 <span>
-                  {isThpt
-                    ? 'Chưa có môn học nào có đề trong nhóm này. '
-                    : 'Chưa có học phần nào có đề trong nhóm này. '}
+                  {isEnglish
+                    ? 'Chưa có chứng chỉ nào có đề trong nhóm này. '
+                    : isThpt
+                      ? 'Chưa có môn học nào có đề trong nhóm này. '
+                      : 'Chưa có học phần nào có đề trong nhóm này. '}
                 </span>
                 {emptyCoursesCount > 0 && !showEmptyCourses ? (
                   <button
@@ -1886,9 +1951,9 @@ export const HomePage: React.FC = () => {
                   />
                 ))}
               </div>
-              {((!isThpt && matching.length > 9) || (!isThpt && emptyCoursesCount > 0 && !normalizedSearch)) && (
+              {((!isThpt && !isEnglish && matching.length > 9) || (!isThpt && !isEnglish && emptyCoursesCount > 0 && !normalizedSearch)) && (
                 <div className="flex flex-wrap items-center justify-center gap-2">
-                  {!isThpt && matching.length > 9 && (
+                  {!isThpt && !isEnglish && matching.length > 9 && (
                     <button
                       type="button"
                       onClick={() => setShowAllCourses((v) => !v)}
@@ -1899,7 +1964,7 @@ export const HomePage: React.FC = () => {
                         : `Xem thêm ${matching.length - 9} ${isThpt ? 'môn học' : 'học phần'} khác`}
                     </button>
                   )}
-                  {!isThpt && emptyCoursesCount > 0 && !normalizedSearch && (
+                  {!isThpt && !isEnglish && emptyCoursesCount > 0 && !normalizedSearch && (
                     <button
                       type="button"
                       onClick={() => setShowEmptyCourses((v) => !v)}
@@ -1939,9 +2004,11 @@ export const HomePage: React.FC = () => {
               {homeQuizSort === 'popular' ? 'Đề thi phổ biến nhất' : 'Đề thi mới nhất'}
             </h2>
             <p className="text-sm text-slate-500 dark:text-slate-400">
-              {isThpt
-                ? 'Khám phá các bộ đề ôn thi THPTQG 2025+ & kiểm tra Lớp 10, 11, 12 nổi bật theo chuẩn GDPT 2018.'
-                : 'Khám phá các bộ đề ôn thi KTHP được sinh viên HNUE làm nhiều nhất — từ Đại cương, Lý luận đến Chuyên ngành.'}
+              {isEnglish
+                ? 'Khám phá các đề luyện Reading, Grammar & Vocabulary chuẩn PET, TOEIC, VSTEP, IELTS được làm nhiều nhất.'
+                : isThpt
+                  ? 'Khám phá các bộ đề ôn thi THPTQG 2025+ & kiểm tra Lớp 10, 11, 12 nổi bật theo chuẩn GDPT 2018.'
+                  : 'Khám phá các bộ đề ôn thi KTHP được sinh viên HNUE làm nhiều nhất — từ Đại cương, Lý luận đến Chuyên ngành.'}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -2000,7 +2067,7 @@ export const HomePage: React.FC = () => {
               Không tìm thấy bộ đề phù hợp
             </h3>
             <p className="mt-1 text-xs text-slate-500 sm:text-sm dark:text-slate-400">
-              Thử đổi từ khóa khác hoặc vào {isThpt ? 'Kho môn học' : 'Kho học phần'} để xem tất cả bộ đề nhé.
+              Thử đổi từ khóa khác hoặc vào {isEnglish ? 'Kho chứng chỉ' : isThpt ? 'Kho môn học' : 'Kho học phần'} để xem tất cả bộ đề nhé.
             </p>
             <div className="mt-4 flex flex-wrap justify-center gap-2">
               {!aiSearchMode && search.trim().length >= 3 && (

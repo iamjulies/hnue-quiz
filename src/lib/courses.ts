@@ -7,9 +7,10 @@ export const COURSE_MATERIAL_COUNTS_CACHE_KEY = 'courses:material-counts';
 export const COURSE_MATERIAL_COUNTS_CACHE_TTL_MS = 20 * 1000;
 export const HNUE_SCHOOL_NAME = 'Trường Đại học Sư phạm Hà Nội';
 export const THPT_SCHOOL_NAME = 'Ôn thi THPT Quốc gia';
+export const ENGLISH_SCHOOL_NAME = 'Ôn thi Tiếng Anh Quốc tế';
 export const SHARED_OTHER_SCHOOL_NAME = 'Dùng chung / Trường khác';
 
-export type CourseSchoolScope = 'my_school' | 'hnue' | 'thpt' | 'all';
+export type CourseSchoolScope = 'my_school' | 'hnue' | 'thpt' | 'english' | 'all';
 
 export function isThptCourseContext(params?: {
   courseCode?: string | null;
@@ -21,10 +22,26 @@ export function isThptCourseContext(params?: {
   return school === THPT_SCHOOL_NAME || code.startsWith('THPT-');
 }
 
+export function isEnglishCourseContext(params?: {
+  courseCode?: string | null;
+  courseSchool?: string | null;
+} | null): boolean {
+  if (!params) return false;
+  const code = (params.courseCode || '').trim().toUpperCase();
+  const school = (params.courseSchool || '').trim();
+  return school === ENGLISH_SCHOOL_NAME || code.startsWith('ENG-');
+}
+
+export function isBridgedEnglishCourseCode(courseCode?: string | null): boolean {
+  const code = (courseCode || '').replace(/\s+/g, '').toUpperCase();
+  return /^ENGL10[1-5]E?$/.test(code);
+}
+
 export function formatShortSchoolName(school?: string | null): string | null {
   const trimmed = school?.trim();
   if (!trimmed || trimmed === HNUE_SCHOOL_NAME) return null;
   if (trimmed === THPT_SCHOOL_NAME) return 'THPT Quốc gia';
+  if (trimmed === ENGLISH_SCHOOL_NAME) return 'Tiếng Anh Quốc tế';
   return trimmed
     .replace(/^Trường Đại học\s+/i, 'ĐH ')
     .replace(/^Đại học\s+/i, 'ĐH ')
@@ -44,6 +61,9 @@ export function matchesCourseSchoolScope(
   }
   if (scope === 'thpt') {
     return normalizedCourseSchool === THPT_SCHOOL_NAME;
+  }
+  if (scope === 'english') {
+    return normalizedCourseSchool === ENGLISH_SCHOOL_NAME;
   }
   const targetSchool = userSchool?.trim() || HNUE_SCHOOL_NAME;
   return normalizedCourseSchool === targetSchool;
@@ -164,6 +184,7 @@ export const COURSE_CATEGORIES = [
   'THPT • Toán & KHTN',
   'THPT • Văn & KHXH',
   'THPT • Ngoại ngữ - Tin - CN',
+  'Tiếng Anh • Chứng chỉ Quốc tế',
   'Tự chọn / Ngành & Trường khác',
 ] as const;
 

@@ -80,6 +80,39 @@ const DEFAULT_THPT_MINI_QUESTIONS: DailyMiniQuestion[] = [
   },
 ];
 
+const DEFAULT_ENGLISH_MINI_QUESTIONS: DailyMiniQuestion[] = [
+  {
+    id: 'eng-toeic-part5-despite',
+    subject: 'TOEIC Part 5 • Conjunctions',
+    prompt:
+      '_______ the heavy rain, the outdoor graduation ceremony went ahead as scheduled.',
+    options: ['Although', 'Despite', 'However', 'Because'],
+    correctIndex: 1,
+    trapHint:
+      'Bẫy nhiễu cần tránh: Sau chỗ trống là cụm danh từ "the heavy rain" (không có động từ chia thì), nên phải dùng giới từ Despite / In spite of; Although và Because đòi hỏi một mệnh đề S + V.',
+  },
+  {
+    id: 'eng-pet-subjunctive-suggest',
+    subject: 'Cambridge PET B1 • Verb Patterns',
+    prompt:
+      'Our academic advisor suggested _______ the mock exam before Friday.',
+    options: ['to take', 'taking', 'take', 'us to take'],
+    correctIndex: 1,
+    trapHint:
+      'Bẫy nhiễu cần tránh: Động từ suggest KHÔNG đi với cấu trúc "suggest + O + to V" hay "suggest + to V"! Dùng suggest + V-ing hoặc suggest (that) + S + (should) + V nguyên mẫu.',
+  },
+  {
+    id: 'eng-ielts-collocation-make',
+    subject: 'IELTS / VSTEP • Academic Collocation',
+    prompt:
+      'Researchers need to _______ substantial progress before publishing the final report.',
+    options: ['do', 'make', 'create', 'take'],
+    correctIndex: 1,
+    trapHint:
+      'Bẫy nhiễu cần tránh: Danh từ "progress" luôn đi cố định với động từ "make" (make progress = đạt tiến bộ), không dùng "do progress" dù tiếng Việt đều dịch là "làm/tạo".',
+  },
+];
+
 interface HeroMiniQuizCardProps {
   isLoveTheme: boolean;
   isGutsTheme: boolean;
@@ -87,6 +120,7 @@ interface HeroMiniQuizCardProps {
   isPetalTheme: boolean;
   isChristmasTheme: boolean;
   isThpt?: boolean;
+  isEnglish?: boolean;
   dailyQuestions?: DailyMiniQuestion[] | null;
 }
 
@@ -97,15 +131,18 @@ export const HeroMiniQuizCard: React.FC<HeroMiniQuizCardProps> = ({
   isPetalTheme,
   isChristmasTheme,
   isThpt = false,
+  isEnglish = false,
   dailyQuestions,
 }) => {
   const questions =
     dailyQuestions && dailyQuestions.length > 0
       ? dailyQuestions
-      : isThpt
-        ? DEFAULT_THPT_MINI_QUESTIONS
-        : DEFAULT_MINI_QUESTIONS;
-  const questionSetKey = `${isThpt ? 'thpt' : 'uni'}:${questions.map((q) => q.id).join('|')}`;
+      : isEnglish
+        ? DEFAULT_ENGLISH_MINI_QUESTIONS
+        : isThpt
+          ? DEFAULT_THPT_MINI_QUESTIONS
+          : DEFAULT_MINI_QUESTIONS;
+  const questionSetKey = `${isEnglish ? 'eng' : isThpt ? 'thpt' : 'uni'}:${questions.map((q) => q.id).join('|')}`;
   const [activeIdx, setActiveIdx] = useState(0);
   const [selectedByIdx, setSelectedByIdx] = useState<Record<number, number>>({});
 

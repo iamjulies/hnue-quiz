@@ -1,5 +1,6 @@
 import { cleanupExpiredArenaPublicRooms, ensureArenaPublicRoomsTable } from '../lib/arenaHelpers.js';
 import { verifySupabaseJwt, verifySupabaseJwtToken } from '../lib/auth.js';
+import { isBridgedEnglishWorkerCourseCode, resolveWorkerCourseStudyTrack } from '../lib/d1Helpers.js';
 import { jsonResponse, withCors } from '../lib/http.js';
 
 export async function handleRealtimeWsRoute(request, env, url) {
@@ -39,7 +40,9 @@ export async function handleArenaPublicRoute(request, env, url) {
       const cutoffMs = Date.now() - 2 * 60 * 60 * 1000;
       const reqTrackRaw = (url.searchParams.get('track') || '').trim().toLowerCase();
       const reqTrackFilter =
-        reqTrackRaw === 'thpt' || reqTrackRaw === 'university' ? reqTrackRaw : null;
+        reqTrackRaw === 'thpt' || reqTrackRaw === 'university' || reqTrackRaw === 'english'
+          ? reqTrackRaw
+          : null;
 
       const { results } = await env.DB.prepare(
         `SELECT room_code, quiz_id, quiz_title, course_code, course_name, study_track, host_name,
@@ -56,9 +59,10 @@ export async function handleArenaPublicRoute(request, env, url) {
 
       const rooms = (results ?? [])
         .map((r) => {
-          const codeUpper = String(r.course_code || '').trim().toUpperCase();
           const inferredTrack =
-            r.study_track === 'thpt' || codeUpper.startsWith('THPT-') ? 'thpt' : 'university';
+            r.study_track === 'thpt' || r.study_track === 'english' || r.study_track === 'university'
+              ? r.study_track
+              : resolveWorkerCourseStudyTrack({ code: r.course_code });
           return {
             roomCode: String(r.room_code),
             quizId: String(r.quiz_id),
@@ -80,7 +84,13 @@ export async function handleArenaPublicRoute(request, env, url) {
             updatedAtMs: Number(r.updated_at_ms ?? 0),
           };
         })
-        .filter((room) => (!reqTrackFilter ? true : room.studyTrack === reqTrackFilter));
+        .filter((room) => {
+          if (!reqTrackFilter) return true;
+          if (reqTrackFilter === 'english' && isBridgedEnglishWorkerCourseCode(room.courseCode)) {
+            return true;
+          }
+          return room.studyTrack === reqTrackFilter;
+        });
 
       return jsonResponse({ rooms, serverNowMs: Date.now() }, 200, { 'Cache-Control': 'no-store' });
     } catch (err) {

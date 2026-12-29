@@ -1,6 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { useLocation } from 'react-router-dom';
-import { Lock } from 'lucide-react';
 import { playTap } from '../lib/sfx';
 import {
   switchStudyTrackWithNavigation,
@@ -21,13 +20,6 @@ export const StudyTrackSwitch: React.FC<StudyTrackSwitchProps> = ({
 }) => {
   const { studyTrack, setStudyTrack } = useStudyTrack();
   const location = useLocation();
-  const [englishToast, setEnglishToast] = useState(false);
-
-  useEffect(() => {
-    if (!englishToast) return;
-    const t = window.setTimeout(() => setEnglishToast(false), 3200);
-    return () => window.clearTimeout(t);
-  }, [englishToast]);
 
   const handleSelectTrack = (next: StudyTrack) => {
     playTap();
@@ -36,11 +28,6 @@ export const StudyTrackSwitch: React.FC<StudyTrackSwitchProps> = ({
     if (!redirected) {
       setStudyTrack(next);
     }
-  };
-
-  const handleSelectEnglish = () => {
-    playTap();
-    setEnglishToast(true);
   };
 
   const containerCls =
@@ -94,25 +81,19 @@ export const StudyTrackSwitch: React.FC<StudyTrackSwitchProps> = ({
 
         <button
           type="button"
-          onClick={handleSelectEnglish}
-          title="Chế độ Tiếng Anh (PET / Cambridge / TOEIC) — Sắp ra mắt"
-          aria-disabled="true"
-          className={`inline-flex cursor-not-allowed items-center gap-1 rounded-full whitespace-nowrap opacity-65 transition hover:opacity-90 ${padCls}`}
+          onClick={() => handleSelectTrack('english')}
+          title="Eng Quiz — Ôn thi Tiếng Anh Quốc tế (PET • TOEIC • VSTEP • IELTS)"
+          aria-pressed={studyTrack === 'english'}
+          className={`hnue-spring-btn inline-flex items-center gap-1 rounded-full whitespace-nowrap transition ${padCls} ${
+            studyTrack === 'english'
+              ? 'bg-gradient-to-r from-teal-600 to-sky-500 text-white shadow-xs'
+              : 'opacity-80 hover:opacity-100'
+          }`}
         >
           <span>🌐</span>
           <span>EN</span>
-          <Lock className="h-2.5 w-2.5 shrink-0 opacity-85" />
         </button>
       </div>
-
-      {englishToast && (
-        <div
-          role="status"
-          className="hnue-pop-in absolute top-full left-1/2 z-50 mt-2 w-64 -translate-x-1/2 rounded-xl border border-indigo-200 bg-white px-3 py-2 text-center text-[11px] font-semibold text-slate-700 shadow-lg dark:border-indigo-800/70 dark:bg-slate-900 dark:text-slate-200"
-        >
-          🌐 Chế độ Tiếng Anh (PET / Cambridge / TOEIC) sắp ra mắt!
-        </div>
-      )}
     </div>
   );
 };

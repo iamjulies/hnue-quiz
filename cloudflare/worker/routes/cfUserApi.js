@@ -1,6 +1,11 @@
 import { captureWeeklyLeaderboardSnapshot, computeAdminMetricsSummaryFromD1 } from '../cron/metricsAndSnapshots.js';
 import { isAdminUser } from '../lib/auth.js';
-import { normalizeCompactAttemptAnswers, parseAttemptAnswersJson, parseUserRowFields } from '../lib/d1Helpers.js';
+import {
+  normalizeCompactAttemptAnswers,
+  parseAttemptAnswersJson,
+  parseUserRowFields,
+  resolveWorkerCourseStudyTrack,
+} from '../lib/d1Helpers.js';
 import { jsonResponse, purgeEdgeCacheForTable, readJsonBodySafe } from '../lib/http.js';
 import { pushRealtimeEvent } from '../lib/notifications.js';
 import {
@@ -320,17 +325,24 @@ export async function handleCfUserApi(request, env, ctx, url, authUser) {
       Math.max(1, Math.trunc(Number(body?.raceMinutes) || defaultRaceMin)),
     );
 
-    const isThptArenaCourse =
-      String(quizRow.course_school || '').trim() === 'Ôn thi THPT Quốc gia' ||
-      String(quizRow.course_code || '').trim().toUpperCase().startsWith('THPT-');
-    const arenaStudyTrack = isThptArenaCourse ? 'thpt' : 'university';
+    const arenaStudyTrack = resolveWorkerCourseStudyTrack({
+      code: quizRow.course_code,
+      school: quizRow.course_school,
+    });
 
     const roomPayloadBase = {
       mode,
       visibility,
       studyTrack: arenaStudyTrack,
       quizId: String(quizRow.id),
-      quizTitle: String(quizRow.title || (isThptArenaCourse ? 'Đấu Trường THPT Quiz' : 'Đấu Trường HNUE Quiz')),
+      quizTitle: String(
+        quizRow.title ||
+          (arenaStudyTrack === 'thpt'
+            ? 'Đấu Trường THPT Quiz'
+            : arenaStudyTrack === 'english'
+              ? 'Đấu Trường Eng Quiz'
+              : 'Đấu Trường HNUE Quiz'),
+      ),
       courseCode: quizRow.course_code ? String(quizRow.course_code) : '',
       courseName: quizRow.course_name ? String(quizRow.course_name) : '',
       hostId: userId,

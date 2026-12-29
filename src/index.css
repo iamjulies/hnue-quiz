@@ -2434,6 +2434,256 @@
   html.dark.brand-thpt-standard .dark\:hover\:bg-slate-800:hover {
     background-color: rgba(59, 23, 133, 0.58);
   }
+
+  /* ==================== ENG QUIZ: STANDARD LIGHT (TEAL EMERALD & SKY) ==================== */
+  html.brand-english-standard:not(.dark) body,
+  html.brand-english-standard:not(.dark) #root > div,
+  html.brand-english-standard:not(.dark) .bg-slate-50 {
+    background-color: #f4fbfa;
+    color: #0b2928;
+  }
+
+  html.brand-english-standard:not(.dark) body {
+    background-image:
+      radial-gradient(ellipse 64% 46% at 8% 8%, rgba(204, 251, 241, 0.88), transparent 65%),
+      radial-gradient(ellipse 56% 42% at 92% 14%, rgba(224, 242, 254, 0.72), transparent 64%),
+      radial-gradient(ellipse 58% 44% at 50% 96%, rgba(204, 251, 241, 0.54), transparent 68%),
+      linear-gradient(160deg, #f4fbfa 0%, #effcf9 54%, #f0f9ff 100%);
+  }
+
+  html.brand-english-standard:not(.dark) header,
+  html.brand-english-standard:not(.dark) footer {
+    background-color: rgba(247, 254, 252, 0.88);
+    border-color: rgba(153, 246, 228, 0.6);
+  }
+
+  html.brand-english-standard:not(.dark) .bg-slate-50\/50,
+  html.brand-english-standard:not(.dark) .bg-slate-50\/60,
+  html.brand-english-standard:not(.dark) .bg-slate-50\/70,
+  html.brand-english-standard:not(.dark) .bg-slate-50\/80 {
+    background-color: rgba(235, 251, 248, 0.74);
+  }
+
+  html.brand-english-standard:not(.dark) .bg-slate-100 {
+    background-color: #e6f9f6;
+  }
+
+  html.brand-english-standard:not(.dark) .bg-white,
+  html.brand-english-standard:not(.dark) .bg-white\/90,
+  html.brand-english-standard:not(.dark) .bg-white\/95 {
+    background-color: #ffffff;
+  }
+
+  html.brand-english-standard:not(.dark) .border-slate-200,
+  html.brand-english-standard:not(.dark) .border-slate-200\/70,
+  html.brand-english-standard:not(.dark) .border-slate-200\/80,
+  html.brand-english-standard:not(.dark) .border-slate-200\/90,
+  html.brand-english-standard:not(.dark) .border-slate-300 {
+    border-color: rgba(153, 246, 228, 0.62);
+  }
+
+  html.brand-english-standard:not(.dark) .rounded-2xl.border,
+  html.brand-english-standard:not(.dark) .rounded-3xl.border {
+    border-color: rgba(153, 246, 228, 0.58);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.94),
+      0 10px 26px -14px rgba(13, 148, 136, 0.14);
+  }
+
+  html.brand-english-standard:not(.dark) .bg-indigo-600 {
+    background-color: #0d9488;
+    background-image: linear-gradient(135deg, #0d9488 0%, #0284c7 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.28),
+      0 6px 16px -6px rgba(13, 148, 136, 0.42);
+  }
+
+  html.brand-english-standard:not(.dark) .bg-indigo-600:hover,
+  html.brand-english-standard:not(.dark) .hover\:bg-indigo-700:hover {
+    background-color: #0f766e;
+    background-image: linear-gradient(135deg, #0f766e 0%, #0369a1 100%);
+  }
+
+  html.brand-english-standard:not(.dark) .bg-indigo-500 {
+    background-color: #0d9488;
+  }
+
+  html.brand-english-standard:not(.dark) .text-indigo-600,
+  html.brand-english-standard:not(.dark) .text-indigo-700 {
+    color: #0f766e;
+  }
+
+  html.brand-english-standard:not(.dark) .text-indigo-500 {
+    color: #0d9488;
+  }
+
+  html.brand-english-standard:not(.dark) .bg-indigo-50,
+  html.brand-english-standard:not(.dark) .bg-indigo-50\/40,
+  html.brand-english-standard:not(.dark) .bg-indigo-50\/50,
+  html.brand-english-standard:not(.dark) .bg-indigo-50\/60,
+  html.brand-english-standard:not(.dark) .bg-indigo-50\/70 {
+    background-color: rgba(204, 251, 241, 0.72);
+  }
+
+  html.brand-english-standard:not(.dark) .bg-indigo-100 {
+    background-color: #ccfbf1;
+  }
+
+  html.brand-english-standard:not(.dark) .border-indigo-200,
+  html.brand-english-standard:not(.dark) .border-indigo-200\/70,
+  html.brand-english-standard:not(.dark) .border-indigo-200\/80 {
+    border-color: #99f6e4;
+  }
+
+  html.brand-english-standard:not(.dark) .border-indigo-500,
+  html.brand-english-standard:not(.dark) .border-indigo-600,
+  html.brand-english-standard:not(.dark) .focus\:border-indigo-500:focus {
+    border-color: #0d9488;
+  }
+
+  html.brand-english-standard:not(.dark) .ring-indigo-500,
+  html.brand-english-standard:not(.dark) .ring-indigo-600 {
+    --tw-ring-color: #0d9488;
+  }
+
+  html.brand-english-standard:not(.dark) .hover\:bg-slate-100:hover,
+  html.brand-english-standard:not(.dark) .hover\:bg-slate-50:hover {
+    background-color: #e6f9f6;
+  }
+
+  html.brand-english-standard:not(.dark) .hover\:bg-indigo-50:hover,
+  html.brand-english-standard:not(.dark) .hover\:bg-indigo-50\/30:hover {
+    background-color: #ccfbf1;
+  }
+
+  /* ==================== ENG QUIZ: STANDARD DARK (DEEP OCEAN TEAL & SKY) ==================== */
+  html.dark.brand-english-standard input:-webkit-autofill,
+  html.dark.brand-english-standard input:-webkit-autofill:hover,
+  html.dark.brand-english-standard input:-webkit-autofill:focus,
+  html.dark.brand-english-standard textarea:-webkit-autofill,
+  html.dark.brand-english-standard textarea:-webkit-autofill:focus,
+  html.dark.brand-english-standard select:-webkit-autofill,
+  html.dark.brand-english-standard select:-webkit-autofill:focus {
+    -webkit-text-fill-color: #ecfeff;
+    -webkit-box-shadow: 0 0 0 1000px #041e21 inset;
+    caret-color: #ecfeff;
+  }
+
+  html.dark.brand-english-standard select option,
+  html.dark.brand-english-standard select optgroup {
+    background-color: #041e21;
+    color: #ecfeff;
+  }
+
+  html.dark.brand-english-standard body {
+    background-color: #042224;
+    background-image:
+      radial-gradient(ellipse 68% 48% at 10% 14%, rgba(13, 148, 136, 0.28), transparent 68%),
+      radial-gradient(ellipse 56% 44% at 90% 18%, rgba(14, 165, 233, 0.16), transparent 66%),
+      radial-gradient(ellipse 62% 45% at 50% 96%, rgba(15, 118, 110, 0.28), transparent 70%),
+      linear-gradient(155deg, #03191b 0%, #042224 48%, #062834 100%);
+    color: #ecfeff;
+  }
+
+  html.dark.brand-english-standard header,
+  html.dark.brand-english-standard footer {
+    background-color: rgba(4, 30, 33, 0.88);
+    border-color: rgba(94, 234, 212, 0.2);
+  }
+
+  html.dark.brand-english-standard .dark\:bg-slate-950,
+  html.dark.brand-english-standard .dark\:bg-slate-950\/88,
+  html.dark.brand-english-standard .dark\:bg-slate-950\/90,
+  html.dark.brand-english-standard .dark\:bg-slate-950\/95 {
+    background-color: #041d20;
+  }
+
+  html.dark.brand-english-standard .dark\:bg-slate-900,
+  html.dark.brand-english-standard .dark\:bg-slate-900\/75,
+  html.dark.brand-english-standard .dark\:bg-slate-900\/80,
+  html.dark.brand-english-standard .dark\:bg-slate-900\/90,
+  html.dark.brand-english-standard .dark\:bg-slate-900\/95 {
+    background-color: rgba(8, 43, 48, 0.85);
+  }
+
+  html.dark.brand-english-standard .dark\:bg-slate-800,
+  html.dark.brand-english-standard .dark\:bg-slate-800\/70,
+  html.dark.brand-english-standard .dark\:bg-slate-800\/80 {
+    background-color: rgba(13, 61, 68, 0.85);
+  }
+
+  html.dark.brand-english-standard .dark\:border-slate-800,
+  html.dark.brand-english-standard .dark\:border-slate-800\/80,
+  html.dark.brand-english-standard .dark\:border-slate-700,
+  html.dark.brand-english-standard .dark\:border-slate-700\/80 {
+    border-color: rgba(94, 234, 212, 0.2);
+  }
+
+  html.dark.brand-english-standard .rounded-2xl.border,
+  html.dark.brand-english-standard .rounded-3xl.border {
+    border-color: rgba(94, 234, 212, 0.2);
+    box-shadow:
+      inset 0 1px 0 rgba(56, 189, 248, 0.14),
+      0 12px 28px -12px rgba(2, 16, 18, 0.62);
+    transition: box-shadow 0.24s ease, border-color 0.24s ease;
+  }
+
+  html.dark.brand-english-standard .rounded-2xl.border:hover,
+  html.dark.brand-english-standard .rounded-3xl.border:hover {
+    border-color: rgba(45, 212, 191, 0.38);
+    box-shadow:
+      inset 0 1px 0 rgba(56, 189, 248, 0.22),
+      0 14px 32px -12px rgba(13, 148, 136, 0.34);
+  }
+
+  html.dark.brand-english-standard .bg-indigo-600 {
+    background-color: #0d9488;
+    background-image: linear-gradient(135deg, #0d9488 0%, #0284c7 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(153, 246, 228, 0.35),
+      0 0 0 1px rgba(56, 189, 248, 0.26),
+      0 8px 18px -6px rgba(13, 148, 136, 0.55);
+  }
+
+  html.dark.brand-english-standard .bg-indigo-600:hover,
+  html.dark.brand-english-standard .hover\:bg-indigo-700:hover {
+    background-color: #14b8a6;
+    background-image: linear-gradient(135deg, #14b8a6 0%, #0ea5e9 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(153, 246, 228, 0.45),
+      0 0 0 1px rgba(56, 189, 248, 0.4),
+      0 10px 22px -6px rgba(20, 184, 166, 0.62);
+  }
+
+  html.dark.brand-english-standard .dark\:text-indigo-400 {
+    color: #2dd4bf;
+  }
+
+  html.dark.brand-english-standard .dark\:text-indigo-300,
+  html.dark.brand-english-standard .dark\:text-indigo-200 {
+    color: #99f6e4;
+  }
+
+  html.dark.brand-english-standard .dark\:bg-indigo-950\/40,
+  html.dark.brand-english-standard .dark\:bg-indigo-950\/50,
+  html.dark.brand-english-standard .dark\:bg-indigo-950\/60 {
+    background-color: rgba(13, 148, 136, 0.32);
+  }
+
+  html.dark.brand-english-standard .border-indigo-500,
+  html.dark.brand-english-standard .border-indigo-600,
+  html.dark.brand-english-standard .focus\:border-indigo-500:focus {
+    border-color: #2dd4bf;
+  }
+
+  html.dark.brand-english-standard .ring-indigo-500,
+  html.dark.brand-english-standard .ring-indigo-600 {
+    --tw-ring-color: #5eead4;
+  }
+
+  html.dark.brand-english-standard .dark\:hover\:bg-slate-800:hover {
+    background-color: rgba(17, 78, 86, 0.62);
+  }
 }
 
 /* ==================== 3D LEADERBOARD TOP 3 PODIUM ==================== */
@@ -2497,6 +2747,20 @@ html.dark.brand-thpt-standard .podium-stage {
     radial-gradient(ellipse 65% 50% at 50% 0%, rgba(252, 211, 141, 0.18), transparent 68%),
     linear-gradient(180deg, rgba(28, 14, 79, 0.95) 0%, rgba(17, 7, 51, 0.98) 100%);
   border: 1px solid rgba(196, 181, 253, 0.28);
+}
+
+html.brand-english-standard:not(.dark) .podium-stage {
+  background:
+    radial-gradient(ellipse 65% 50% at 50% 0%, rgba(14, 165, 233, 0.14), transparent 68%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(240, 253, 250, 0.92) 100%);
+  border: 1px solid rgba(153, 246, 228, 0.6);
+}
+
+html.dark.brand-english-standard .podium-stage {
+  background:
+    radial-gradient(ellipse 65% 50% at 50% 0%, rgba(45, 212, 191, 0.18), transparent 68%),
+    linear-gradient(180deg, rgba(8, 43, 48, 0.95) 0%, rgba(4, 30, 33, 0.98) 100%);
+  border: 1px solid rgba(94, 234, 212, 0.26);
 }
 
 .podium-grid {
@@ -3406,6 +3670,32 @@ html.dark.brand-thpt-standard {
   --hnue-lg-pill-shadow: 0 8px 20px -4px rgba(109, 40, 217, 0.56);
 }
 
+html.brand-english-standard:not(.dark) {
+  --hnue-spotlight-color: rgba(13, 148, 136, 0.14);
+  --hnue-spotlight-accent: rgba(14, 165, 233, 0.12);
+  --hnue-lg-bg: rgba(255, 255, 255, 0.68);
+  --hnue-lg-bg-elevated: rgba(247, 254, 252, 0.92);
+  --hnue-lg-border: rgba(153, 246, 228, 0.58);
+  --hnue-lg-specular-top: rgba(255, 255, 255, 0.96);
+  --hnue-lg-specular-side: rgba(204, 251, 241, 0.72);
+  --hnue-lg-shadow: 0 10px 28px -12px rgba(13, 148, 136, 0.15);
+  --hnue-lg-pill-bg: linear-gradient(135deg, #0d9488 0%, #0284c7 100%);
+  --hnue-lg-pill-shadow: 0 6px 18px -4px rgba(13, 148, 136, 0.44);
+}
+
+html.dark.brand-english-standard {
+  --hnue-spotlight-color: rgba(45, 212, 191, 0.22);
+  --hnue-spotlight-accent: rgba(56, 189, 248, 0.14);
+  --hnue-lg-bg: rgba(8, 43, 48, 0.7);
+  --hnue-lg-bg-elevated: rgba(4, 30, 33, 0.92);
+  --hnue-lg-border: rgba(94, 234, 212, 0.2);
+  --hnue-lg-specular-top: rgba(56, 189, 248, 0.24);
+  --hnue-lg-specular-side: rgba(94, 234, 212, 0.14);
+  --hnue-lg-shadow: 0 16px 34px -14px rgba(2, 16, 18, 0.72);
+  --hnue-lg-pill-bg: linear-gradient(135deg, #0d9488 0%, #0284c7 100%);
+  --hnue-lg-pill-shadow: 0 8px 20px -4px rgba(13, 148, 136, 0.54);
+}
+
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
   .hnue-spotlight-card::before {
     content: '';
@@ -3514,6 +3804,21 @@ html.dark.brand-thpt-standard .hnue-dock-active-pill {
     inset 0 1px 0 rgba(252, 211, 141, 0.4),
     0 0 0 1px rgba(252, 211, 141, 0.34),
     0 8px 20px -4px rgba(109, 40, 217, 0.56);
+}
+
+html.brand-english-standard:not(.dark) .hnue-dock-active-pill {
+  background: linear-gradient(135deg, #0d9488 0%, #0284c7 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.38),
+    0 6px 18px -4px rgba(13, 148, 136, 0.44);
+}
+
+html.dark.brand-english-standard .hnue-dock-active-pill {
+  background: linear-gradient(135deg, #0d9488 0%, #0284c7 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(153, 246, 228, 0.38),
+    0 0 0 1px rgba(56, 189, 248, 0.32),
+    0 8px 20px -4px rgba(13, 148, 136, 0.54);
 }
 
 /* Desktop Navbar iOS-26 Liquid Glass Droplet Split/Merge */
@@ -3934,6 +4239,12 @@ html.dark.brand-thpt-standard.hnue-reduce-glass .hnue-liquid-modal,
 html.dark.brand-thpt-standard.hnue-reduce-glass .hnue-liquid-popover,
 html.dark.brand-thpt-standard.hnue-reduce-glass .hnue-mobile-liquid-dock {
   background-color: #170944;
+}
+
+html.dark.brand-english-standard.hnue-reduce-glass .hnue-liquid-modal,
+html.dark.brand-english-standard.hnue-reduce-glass .hnue-liquid-popover,
+html.dark.brand-english-standard.hnue-reduce-glass .hnue-mobile-liquid-dock {
+  background-color: #042224;
 }
 
 .hnue-reduce-glass .hnue-glass-card::after,

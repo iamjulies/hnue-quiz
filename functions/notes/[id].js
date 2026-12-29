@@ -32,7 +32,7 @@ export async function onRequest(context) {
 
   const siteOrigin = getSiteOriginFromRequest(context.request);
   const brand = resolveOgBrand(context.request, note.course);
-  const brandName = brand === 'thpt' ? 'THPT Quiz' : 'HNUE Quiz';
+  const brandName = brand === 'thpt' ? 'THPT Quiz' : brand === 'english' ? 'Eng Quiz' : 'HNUE Quiz';
 
   const videoMeta = parseVideoNoteMetaForOg(note);
   const courseName = note.course?.name || '';
@@ -80,6 +80,7 @@ export async function onRequest(context) {
 
   const canonicalUrl = `${siteOrigin}/notes/${id}`;
   return rewriteHtmlMeta(context, {
+    brand,
     title: metaTitle,
     description: descParts.join(' • '),
     url: canonicalUrl,

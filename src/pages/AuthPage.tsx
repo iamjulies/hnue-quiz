@@ -15,7 +15,7 @@ import { FacultySelect } from '../components/FacultySelect';
 import { LiquidSegmentedTabs } from '../components/LiquidSegmentedTabs';
 import { SchoolSelect } from '../components/SchoolSelect';
 import { useAuth } from '../lib/auth';
-import { THPT_SCHOOL_NAME } from '../lib/courses';
+import { ENGLISH_SCHOOL_NAME, THPT_SCHOOL_NAME } from '../lib/courses';
 import { validateDisplayName } from '../lib/profile';
 import { setStudyTrack, useStudyTrack, type StudyTrack } from '../lib/studyTrack';
 import { supabase } from '../lib/supabase';
@@ -443,9 +443,11 @@ export const AuthPage: React.FC<AuthPageProps> = ({ initialMode = 'login' }) => 
                   onChange={(next) => {
                     setStudyTrackChoice(next);
                     setStudyTrack(next);
-                    if (next === 'thpt' && !school.trim()) {
+                    if (next === 'thpt' && (!school.trim() || school === ENGLISH_SCHOOL_NAME)) {
                       setSchool(THPT_SCHOOL_NAME);
-                    } else if (next === 'university' && school === THPT_SCHOOL_NAME) {
+                    } else if (next === 'english' && (!school.trim() || school === THPT_SCHOOL_NAME)) {
+                      setSchool(ENGLISH_SCHOOL_NAME);
+                    } else if (next === 'university' && (school === THPT_SCHOOL_NAME || school === ENGLISH_SCHOOL_NAME)) {
                       setSchool('');
                     }
                   }}
@@ -456,6 +458,12 @@ export const AuthPage: React.FC<AuthPageProps> = ({ initialMode = 'login' }) => 
                       label: '🎒 Ôn thi THPTQG',
                       capsuleClassName:
                         'bg-gradient-to-r from-emerald-500 to-teal-500 shadow-emerald-500/20',
+                    },
+                    {
+                      id: 'english',
+                      label: '🌐 Tiếng Anh QT',
+                      capsuleClassName:
+                        'bg-gradient-to-r from-teal-500 to-sky-500 shadow-teal-500/20',
                     },
                   ]}
                 />

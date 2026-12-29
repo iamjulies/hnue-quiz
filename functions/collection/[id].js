@@ -35,7 +35,7 @@ export async function onRequest(context) {
     col.course || col.items?.find((it) => it?.quiz?.course)?.quiz?.course || null;
   const siteOrigin = getSiteOriginFromRequest(context.request);
   const brand = resolveOgBrand(context.request, resolvedCourse);
-  const brandName = brand === 'thpt' ? 'THPT Quiz' : 'HNUE Quiz';
+  const brandName = brand === 'thpt' ? 'THPT Quiz' : brand === 'english' ? 'Eng Quiz' : 'HNUE Quiz';
 
   const courseName = resolvedCourse?.name || '';
   const courseCode = resolvedCourse?.code || '';
@@ -69,6 +69,7 @@ export async function onRequest(context) {
 
   const canonicalUrl = `${siteOrigin}/collection/${id}`;
   return rewriteHtmlMeta(context, {
+    brand,
     title: `${col.title} — Tuyển tập ${brandName}`,
     description:
       `${cleanDesc}${descParts.join(' • ')}` ||

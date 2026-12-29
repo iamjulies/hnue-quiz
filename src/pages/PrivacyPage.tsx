@@ -22,7 +22,7 @@ import { InfoPagesNav } from '../components/InfoPagesNav';
 
 export const PrivacyPage: React.FC = () => {
   const { theme } = useTheme();
-  const { isThpt, brand } = useStudyTrack();
+  const { isThpt, isEnglish, brand } = useStudyTrack();
   const isLoveTheme = theme === 'girl_in_love';
 
   usePageMeta(
@@ -313,7 +313,7 @@ export const PrivacyPage: React.FC = () => {
               >
                 duwchao@gmail.com
               </a>{' '}
-              • {isThpt ? 'Email quản trị nền tảng:' : 'Học vụ HNUE:'}{' '}
+              • {isEnglish || isThpt ? 'Email quản trị nền tảng:' : 'Học vụ HNUE:'}{' '}
               <a
                 href="mailto:stu765211004@hnue.edu.vn"
                 className="font-semibold text-indigo-600 hover:underline dark:text-indigo-400"

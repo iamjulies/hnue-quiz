@@ -54,7 +54,7 @@ import {
 } from '../lib/ai';
 import { useAuth } from '../lib/auth';
 import { invalidateCache } from '../lib/cache';
-import { THPT_SCHOOL_NAME } from '../lib/courses';
+import { ENGLISH_SCHOOL_NAME, THPT_SCHOOL_NAME } from '../lib/courses';
 import { validateDisplayName } from '../lib/profile';
 import { useStudyTrack, type StudyTrack } from '../lib/studyTrack';
 import { supabase, syncRecordToD1 } from '../lib/supabase';
@@ -647,6 +647,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
                       capsuleClassName:
                         'bg-gradient-to-r from-emerald-500 to-teal-500 shadow-emerald-500/20',
                     },
+                    {
+                      id: 'english',
+                      label: '🌐 Tiếng Anh QT (PET / TOEIC / IELTS)',
+                      capsuleClassName:
+                        'bg-gradient-to-r from-teal-600 to-sky-500 shadow-teal-500/20',
+                    },
                   ]}
                 />
                 {studyTrack === 'thpt' && school !== THPT_SCHOOL_NAME && (
@@ -658,6 +664,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
                       className="rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-bold text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800/70 dark:bg-emerald-950/60 dark:text-emerald-300"
                     >
                       Điền nhanh: {THPT_SCHOOL_NAME}
+                    </button>
+                  </div>
+                )}
+                {studyTrack === 'english' && school !== ENGLISH_SCHOOL_NAME && (
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                    <span>Bạn có thể giữ tên đơn vị riêng hoặc</span>
+                    <button
+                      type="button"
+                      onClick={() => setSchool(ENGLISH_SCHOOL_NAME)}
+                      className="rounded-lg border border-teal-200 bg-teal-50 px-2 py-0.5 font-bold text-teal-700 hover:bg-teal-100 dark:border-teal-800/70 dark:bg-teal-950/60 dark:text-teal-300"
+                    >
+                      Điền nhanh: {ENGLISH_SCHOOL_NAME}
                     </button>
                   </div>
                 )}
@@ -835,7 +853,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
                               {(() => {
                                 const [dot0, dot1] = getThemePreviewDots(
                                   opt,
-                                  studyTrack === 'thpt',
+                                  studyTrack,
                                 );
                                 return (
                                   <>

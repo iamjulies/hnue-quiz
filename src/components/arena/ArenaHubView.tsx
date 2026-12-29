@@ -24,6 +24,7 @@ import { formatMmSs } from './arenaHelpers';
 export interface ArenaHubViewProps {
   userId?: string | null;
   isThpt: boolean;
+  isEnglish?: boolean;
   joinCodeInput: string;
   joinError: string;
   onJoinCodeChange: (value: string) => void;
@@ -66,6 +67,7 @@ export interface ArenaHubViewProps {
 export const ArenaHubView: React.FC<ArenaHubViewProps> = ({
   userId,
   isThpt,
+  isEnglish = false,
   joinCodeInput,
   joinError,
   onJoinCodeChange,
@@ -225,7 +227,11 @@ export const ArenaHubView: React.FC<ArenaHubViewProps> = ({
                   value={quizSearch}
                   onChange={(e) => onQuizSearchChange(e.target.value)}
                   placeholder={
-                    isThpt ? 'Tìm tên đề, mã đề, môn học...' : 'Tìm tên đề, mã đề, học phần...'
+                    isEnglish
+                      ? 'Tìm tên đề, mã đề, chứng chỉ...'
+                      : isThpt
+                        ? 'Tìm tên đề, mã đề, môn học...'
+                        : 'Tìm tên đề, mã đề, học phần...'
                   }
                   className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pr-3 pl-9 text-xs text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
                 />
@@ -252,7 +258,7 @@ export const ArenaHubView: React.FC<ArenaHubViewProps> = ({
                         <div className="min-w-0 flex-1">
                           <p className="truncate font-semibold">{q.title}</p>
                           <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
-                            {q.course?.name || (isThpt ? 'Môn học chung' : 'Học phần chung')} •{' '}
+                            {q.course?.name || (isEnglish ? 'Chứng chỉ chung' : isThpt ? 'Môn học chung' : 'Học phần chung')} •{' '}
                             {q.question_count ?? 0} câu
                             {q.share_code ? ` • #${q.share_code}` : ''}
                           </p>

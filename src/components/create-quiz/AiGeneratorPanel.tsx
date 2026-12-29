@@ -68,6 +68,7 @@ interface AiGeneratorPanelProps {
   onToggleEnglishPart: (key: EnglishPartKey) => void;
   onChangeEnglishPartCount: (key: EnglishPartKey, rawValue: number) => void;
   onApplyThptEnglishPreset?: () => void;
+  onApplyEnglishCertPreset?: (presetId: 'pet' | 'toeic' | 'vstep' | 'ielts' | 'grammar') => void;
   quizFormat: QuizFormat;
   setQuizFormat: (fmt: QuizFormat) => void;
   questionCount: number;
@@ -149,6 +150,7 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
   onToggleEnglishPart,
   onChangeEnglishPartCount,
   onApplyThptEnglishPreset,
+  onApplyEnglishCertPreset,
   quizFormat,
   setQuizFormat,
   questionCount: _questionCount,
@@ -1186,7 +1188,7 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                     <Sparkles className="h-3.5 w-3.5" />
                     {useThptEnglishUi
                       ? 'Chế độ soạn đề Tiếng Anh chuẩn Đề Minh Họa THPT 2025–2026 (Bộ GD&ĐT)'
-                      : 'Chế độ soạn đề Tiếng Anh chuẩn Cambridge B1 Preliminary (PET)'}
+                      : 'Chế độ soạn đề Tiếng Anh Quốc tế (PET • TOEIC • VSTEP • IELTS • Grammar)'}
                   </span>
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="rounded-full bg-indigo-600 px-2.5 py-0.5 text-[11px] font-bold text-white">
@@ -1195,10 +1197,77 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                     <span className="rounded-full bg-sky-100 px-2.5 py-0.5 text-[11px] font-bold text-sky-700 dark:bg-sky-900/60 dark:text-sky-300">
                       {useThptEnglishUi
                         ? 'CEFR B1–B2 • Giải thích Tiếng Việt'
-                        : 'CEFR A2–B1 • Giải thích Tiếng Việt'}
+                        : language === 'en'
+                          ? 'CEFR A2–C1 • 100% English'
+                          : 'CEFR A2–C1 • Giải thích Tiếng Việt'}
                     </span>
                   </div>
                 </div>
+
+                {!useThptEnglishUi && onApplyEnglishCertPreset && (
+                  <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-teal-200/80 bg-teal-50/75 px-3 py-2 dark:border-teal-800/60 dark:bg-teal-950/30">
+                    <span className="mr-1 text-[11px] font-extrabold text-teal-900 dark:text-teal-200">
+                      🎯 Mẫu chứng chỉ nhanh:
+                    </span>
+                    {(
+                      [
+                        {
+                          id: 'pet',
+                          label: 'PET B1 (26c)',
+                          active:
+                            Number(englishParts.pet_part1) === 5 &&
+                            Number(englishParts.pet_part3) === 5 &&
+                            Number(englishParts.pet_part5) === 6 &&
+                            Number(englishParts.vocab_grammar) === 10,
+                        },
+                        {
+                          id: 'toeic',
+                          label: 'TOEIC Reading (35c)',
+                          active:
+                            Number(englishParts.toeic_part5) === 12 &&
+                            Number(englishParts.toeic_part6) === 8 &&
+                            Number(englishParts.toeic_part7) === 15,
+                        },
+                        {
+                          id: 'vstep',
+                          label: 'VSTEP B1–C1 (20c)',
+                          active:
+                            Number(englishParts.vstep_reading) === 20 &&
+                            !englishParts.ielts_reading &&
+                            !englishParts.toeic_part5,
+                        },
+                        {
+                          id: 'ielts',
+                          label: 'IELTS Reading (20c)',
+                          active:
+                            Number(englishParts.ielts_reading) === 20 &&
+                            !englishParts.vstep_reading &&
+                            !englishParts.toeic_part5,
+                        },
+                        {
+                          id: 'grammar',
+                          label: 'Grammar B1–C1 (20c)',
+                          active:
+                            Number(englishParts.vocab_grammar) === 20 &&
+                            activeEnglishPartsCount === 1,
+                        },
+                      ] as const
+                    ).map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => onApplyEnglishCertPreset(preset.id)}
+                        className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                          preset.active
+                            ? 'border-teal-600 bg-teal-600 text-white shadow-xs'
+                            : 'border-teal-300 bg-white text-teal-900 hover:bg-teal-100 dark:border-teal-700 dark:bg-slate-900 dark:text-teal-200 dark:hover:bg-teal-950/60'
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
 
                 {useThptEnglishUi && onApplyThptEnglishPreset && (
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-2 dark:border-amber-800/60 dark:bg-amber-950/35">

@@ -84,7 +84,9 @@ export const QuizPage: React.FC = () => {
   if (c.phase === 'lobby') {
     const printSchoolLabel = c.effectiveIsThpt
       ? 'THPT QUIZ • ÔN THI THPT QUỐC GIA'
-      : 'HNUE QUIZ • ÔN THI CỘNG ĐỒNG';
+      : c.effectiveIsEnglishTrack
+        ? 'ENG QUIZ • ÔN THI TIẾNG ANH QUỐC TẾ'
+        : 'HNUE QUIZ • ÔN THI CỘNG ĐỒNG';
     const printGradeLabel = formatGradeLevelLabel(c.quiz.grade_level);
 
     return (
@@ -144,6 +146,7 @@ export const QuizPage: React.FC = () => {
           omrQrDataUrl={c.omrQrDataUrl}
           activeBrand={c.activeBrand}
           effectiveIsThpt={c.effectiveIsThpt}
+          effectiveIsEnglishTrack={c.effectiveIsEnglishTrack}
           isCambridgeExam={c.isCambridgeExam}
           isMatrixExam={c.isMatrixExam}
           isMixedPrintFormat={c.printMeta.isMixedPrintFormat}

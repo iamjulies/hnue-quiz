@@ -34,6 +34,7 @@ export interface VideoNotesGalleryViewProps {
   userId?: string | null;
   isAdmin: boolean;
   isThpt: boolean;
+  isEnglish?: boolean;
   loading: boolean;
   loadingNoteContent: boolean;
   trackCourses: Course[];
@@ -59,6 +60,7 @@ export const VideoNotesGalleryView: React.FC<VideoNotesGalleryViewProps> = ({
   userId,
   isAdmin,
   isThpt,
+  isEnglish = false,
   loading,
   loadingNoteContent,
   trackCourses,
@@ -126,7 +128,7 @@ export const VideoNotesGalleryView: React.FC<VideoNotesGalleryViewProps> = ({
                 Kho Video Bài Giảng &amp; Ôn Tập
               </h1>
               <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                Tổng hợp video ôn thi cô đọng theo {isThpt ? 'môn học' : 'học phần'} kèm ghi chú công thức
+                Tổng hợp video ôn thi cô đọng theo {isEnglish ? 'chứng chỉ' : isThpt ? 'môn học' : 'học phần'} kèm ghi chú công thức
               </p>
             </div>
 
@@ -470,7 +472,7 @@ export const VideoNotesGalleryView: React.FC<VideoNotesGalleryViewProps> = ({
                   <div className="space-y-1.5">
                     <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
                       <span className={`rounded-md px-2 py-0.5 font-bold ${color.badge}`}>
-                        {videoNote.course?.name || (isThpt ? 'Môn học chung' : 'Học phần chung')}
+                        {videoNote.course?.name || (isEnglish ? 'Chứng chỉ chung' : isThpt ? 'Môn học chung' : 'Học phần chung')}
                       </span>
                       {gradeBadge && (
                         <span className="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 font-bold text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/60 dark:text-emerald-300">

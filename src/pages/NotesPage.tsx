@@ -59,6 +59,8 @@ import {
   formatGradeLevelLabel,
   getBrandConfig,
   GRADE_LEVEL_OPTIONS,
+  isCourseBridgedToEnglish,
+  isCourseEnglish,
   isCourseThpt,
   matchesStudyTrackCourse,
   normalizeGradeLevel,
@@ -191,7 +193,7 @@ export const NotesPage: React.FC<NotesPageProps> = ({
   externalSearchQuery,
 }) => {
   const { user } = useAuth();
-  const { studyTrack, isThpt, brand } = useStudyTrack();
+  const { studyTrack, isThpt, isEnglish, brand } = useStudyTrack();
   const navigate = useNavigate();
   const { noteId: paramNoteId } = useParams<{ noteId?: string }>();
   const [searchParams] = useSearchParams();
@@ -1267,7 +1269,12 @@ export const NotesPage: React.FC<NotesPageProps> = ({
   };
 
   const noteIsThpt = isThpt || isCourseThpt(activeNote?.course);
-  const noteBrand = getBrandConfig(noteIsThpt ? 'thpt' : 'university');
+  const noteIsEnglishTrack =
+    !noteIsThpt &&
+    (isEnglish || isCourseEnglish(activeNote?.course) || isCourseBridgedToEnglish(activeNote?.course));
+  const noteBrand = getBrandConfig(
+    noteIsThpt ? 'thpt' : noteIsEnglishTrack ? 'english' : 'university',
+  );
   const notePrintGradeLabel = formatGradeLevelLabel(activeNote?.grade_level);
 
   const handlePrintNote = async () => {
@@ -1284,10 +1291,12 @@ export const NotesPage: React.FC<NotesPageProps> = ({
 
   const printSchoolLabel = (
     activeNote?.language === 'en'
-      ? `${noteIsThpt ? 'THPT QUIZ' : 'HNUE QUIZ'} • COMMUNITY NOTES`
+      ? `${noteIsThpt ? 'THPT QUIZ' : noteIsEnglishTrack ? 'ENG QUIZ' : 'HNUE QUIZ'} • COMMUNITY NOTES`
       : noteIsThpt
         ? 'THPT QUIZ • ÔN THI THPT QUỐC GIA'
-        : 'HNUE QUIZ • ÔN THI CỘNG ĐỒNG'
+        : noteIsEnglishTrack
+          ? 'ENG QUIZ • ÔN THI TIẾNG ANH QUỐC TẾ'
+          : 'HNUE QUIZ • ÔN THI CỘNG ĐỒNG'
   ).normalize('NFC');
   const printUpdatedAt = activeNote
     ? new Date(activeNote.updated_at || activeNote.created_at).toLocaleDateString('vi-VN', {
@@ -1305,6 +1314,7 @@ export const NotesPage: React.FC<NotesPageProps> = ({
         userId={user?.id}
         isAdmin={isAdmin}
         isThpt={isThpt}
+        isEnglish={isEnglish}
         loading={loading}
         loadingNoteContent={loadingNoteContent}
         trackCourses={trackCourses}
@@ -1377,7 +1387,7 @@ export const NotesPage: React.FC<NotesPageProps> = ({
                 Kho Tóm Tắt Lý Thuyết & Công Thức Trọng Tâm
               </h1>
               <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                Up slide/giáo trình để AI tổng hợp lý thuyết chuẩn {isThpt ? 'chương trình' : 'học phần'}, ôn nhanh trước khi vào thi thử
+                Up slide/giáo trình để AI tổng hợp lý thuyết chuẩn {isEnglish ? 'chứng chỉ' : isThpt ? 'chương trình' : 'học phần'}, ôn nhanh trước khi vào thi thử
               </p>
             </div>
 
@@ -1636,7 +1646,7 @@ export const NotesPage: React.FC<NotesPageProps> = ({
                         getCourseColor(note.course?.code, note.course?.category).badge
                       }`}
                     >
-                      {note.course?.name || (isThpt ? 'Môn học chung' : 'Học phần chung')}
+                      {note.course?.name || (isEnglish ? 'Chứng chỉ chung' : isThpt ? 'Môn học chung' : 'Học phần chung')}
                     </span>
                     <div className="flex shrink-0 items-center gap-1">
                       {note.language === 'en' && (
@@ -1654,7 +1664,11 @@ export const NotesPage: React.FC<NotesPageProps> = ({
                       )}
                       {note.is_official && (
                         <span className="rounded bg-emerald-100 px-1.5 py-0.5 font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
-                          {isCourseThpt(note.course) ? 'Chuẩn THPT' : 'Chuẩn HNUE'}
+                          {isCourseThpt(note.course)
+                            ? 'Chuẩn THPT'
+                            : isCourseEnglish(note.course)
+                              ? 'Chuẩn QT'
+                              : 'Chuẩn HNUE'}
                         </span>
                       )}
                     </div>
@@ -1745,15 +1759,17 @@ export const NotesPage: React.FC<NotesPageProps> = ({
                           (activeNote.is_official
                             ? noteIsThpt
                               ? 'Tài liệu tổng hợp THPT'
-                              : 'Tài liệu tổng hợp HNUE'
+                              : noteIsEnglishTrack
+                                ? 'Tài liệu tổng hợp Eng Quiz'
+                                : 'Tài liệu tổng hợp HNUE'
                             : 'Thành viên')}
                       </Link>
                     ) : activeNote.is_official ? (
-                      noteIsThpt ? (
-                        'Tài liệu tổng hợp THPT'
-                      ) : (
-                        'Tài liệu tổng hợp HNUE'
-                      )
+                      noteIsThpt
+                        ? 'Tài liệu tổng hợp THPT'
+                        : noteIsEnglishTrack
+                          ? 'Tài liệu tổng hợp Eng Quiz'
+                          : 'Tài liệu tổng hợp HNUE'
                     ) : (
                       'Thành viên'
                     )}
@@ -2308,7 +2324,7 @@ export const NotesPage: React.FC<NotesPageProps> = ({
           <div className="text-center">
             <div className="study-note-label font-bold uppercase leading-snug">{printSchoolLabel}</div>
             <div className="study-note-label mt-0.5 text-[11pt] text-balance">
-              {noteIsThpt ? 'Môn học:' : 'Học phần:'}{' '}
+              {noteIsThpt ? 'Môn học:' : noteIsEnglishTrack ? 'Chứng chỉ:' : 'Học phần:'}{' '}
               <strong>
                 {(activeNote.course
                   ? `${activeNote.course.code} — ${activeNote.course.name}`

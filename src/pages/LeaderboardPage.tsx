@@ -314,7 +314,7 @@ function buildCreatorLeaderboard(
 
 export const LeaderboardPage: React.FC = () => {
   const { user } = useAuth();
-  const { studyTrack, isThpt, brand } = useStudyTrack();
+  const { studyTrack, isThpt, isEnglish, brand } = useStudyTrack();
   usePageMeta(
     `Bảng Xếp Hạng ${brand.name}`,
     `Vinh danh những thành viên tích cực ôn luyện trên ${brand.name}.`,
@@ -1022,9 +1022,11 @@ export const LeaderboardPage: React.FC = () => {
             Bảng Xếp Hạng {brand.name}
           </h1>
           <p className="max-w-2xl text-xs leading-relaxed text-blue-100 sm:text-sm">
-            {isThpt
-              ? 'Vinh danh các sĩ tử chăm chỉ ôn thi Tốt nghiệp THPT 2025+ toàn hệ thống và theo từng môn học.'
-              : 'Vinh danh những thành viên tích cực ôn luyện trên toàn hệ thống và theo từng học phần.'}
+            {isEnglish
+              ? 'Vinh danh các bạn chăm chỉ luyện thi Tiếng Anh Quốc tế (PET, TOEIC, VSTEP, IELTS) trên toàn hệ thống và theo từng chứng chỉ.'
+              : isThpt
+                ? 'Vinh danh các sĩ tử chăm chỉ ôn thi Tốt nghiệp THPT 2025+ toàn hệ thống và theo từng môn học.'
+                : 'Vinh danh những thành viên tích cực ôn luyện trên toàn hệ thống và theo từng học phần.'}
           </p>
         </div>
       </div>

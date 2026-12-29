@@ -61,6 +61,7 @@ export interface PrintableExamSheetProps {
     logoFile: string;
   };
   effectiveIsThpt: boolean;
+  effectiveIsEnglishTrack?: boolean;
   isCambridgeExam: boolean;
   isMatrixExam: boolean;
   isMixedPrintFormat: boolean;
@@ -95,6 +96,7 @@ export const PrintableExamSheet: React.FC<PrintableExamSheetProps> = ({
   omrQrDataUrl,
   activeBrand,
   effectiveIsThpt,
+  effectiveIsEnglishTrack = false,
   isCambridgeExam,
   isMatrixExam,
   isMixedPrintFormat,
@@ -147,7 +149,7 @@ export const PrintableExamSheet: React.FC<PrintableExamSheetProps> = ({
               {printSchoolLabel.normalize('NFC')}
             </div>
             <div className="cambridge-label mt-0.5 text-[11pt] text-balance">
-              {effectiveIsThpt ? 'Môn học:' : 'Học phần:'}{' '}
+              {effectiveIsThpt ? 'Môn học:' : effectiveIsEnglishTrack ? 'Chứng chỉ:' : 'Học phần:'}{' '}
               <strong>
                 {(quiz.course ? `${quiz.course.code} — ${quiz.course.name}` : 'Tổng hợp').normalize(
                   'NFC',
@@ -511,7 +513,9 @@ export const PrintableExamSheet: React.FC<PrintableExamSheetProps> = ({
             Đề ôn tập mô phỏng miễn phí trên {activeBrand.name} • Chỉ mang tính tham khảo học tập,{' '}
             {effectiveIsThpt
               ? 'không phải đề thi chính thức của Bộ GD&ĐT / nhà trường.'
-              : 'không phải đề thi chính thức của nhà trường.'}
+              : effectiveIsEnglishTrack
+                ? 'không phải đề thi chính thức của hội đồng thi.'
+                : 'không phải đề thi chính thức của nhà trường.'}
           </p>
           {isMatrixExam && (
             <p className="mt-0.5 font-bold">Thí sinh không được sử dụng máy tính cầm tay.</p>
@@ -649,6 +653,7 @@ export const PrintableExamSheet: React.FC<PrintableExamSheetProps> = ({
           qrDataUrl={omrQrDataUrl}
           schoolLabel={printSchoolLabel}
           isThpt={effectiveIsThpt}
+          isEnglishTrack={effectiveIsEnglishTrack}
           breakBeforePage={!printOmrOnly}
         />
       </div>

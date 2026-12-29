@@ -82,12 +82,15 @@ import {
   COURSES_CACHE_KEY,
   COURSES_CACHE_TTL_MS,
   CUSTOM_COURSE_DEFAULT_CATEGORY,
+  ENGLISH_SCHOOL_NAME,
   fetchAllCourses,
   fetchCourseMaterialCounts,
   filterVisibleCourses,
   getCourseMaterialCount,
   groupCoursesByCategory,
   HNUE_SCHOOL_NAME,
+  isBridgedEnglishCourseCode,
+  isEnglishCourseContext,
   matchesCourseSchoolScope,
   THPT_SCHOOL_NAME,
   type CourseSchoolScope,
@@ -101,7 +104,9 @@ import { usePageMeta } from '../lib/pageMeta';
 import { aggregateRatingsByQuiz } from '../lib/ratings';
 import { getQuestionMaxWeight } from '../lib/scoring';
 import {
+  ENGLISH_ORIGIN,
   GRADE_LEVEL_OPTIONS,
+  isProductionIamJuliesDomain,
   matchesStudyTrackCourse,
   normalizeGradeLevel,
   useStudyTrack,
@@ -155,12 +160,18 @@ export const CoursesPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { user, profile } = useAuth();
-  const { studyTrack, isThpt } = useStudyTrack();
+  const { studyTrack, isThpt, isEnglish, setStudyTrack } = useStudyTrack();
   usePageMeta(
-    isThpt ? 'Kho Học Liệu & Đề Thi THPTQG 2025+ | THPT Quiz' : 'Kho Học Phần & Đề Thi | HNUE Quiz',
-    isThpt
-      ? 'Khám phá 11 môn THPT GDPT 2018 (Lớp 10, 11, 12 & tổng ôn THPTQG), bộ đề 3 phần chuẩn Bộ GD&ĐT và tuyển tập luyện thi.'
-      : 'Khám phá học phần chuẩn ĐHSP Hà Nội, đề thi thử KTHP, tóm tắt lý thuyết và tuyển tập đề cương.',
+    isEnglish
+      ? 'Kho Chứng Chỉ & Đề Thi Tiếng Anh | Eng Quiz'
+      : isThpt
+        ? 'Kho Học Liệu & Đề Thi THPTQG 2025+ | THPT Quiz'
+        : 'Kho Học Phần & Đề Thi | HNUE Quiz',
+    isEnglish
+      ? 'Luyện thi Cambridge B1 Preliminary (PET), TOEIC Reading Part 5–7, VSTEP B1–C1, IELTS Reading và Grammar & Vocabulary miễn phí.'
+      : isThpt
+        ? 'Khám phá 11 môn THPT GDPT 2018 (Lớp 10, 11, 12 & tổng ôn THPTQG), bộ đề 3 phần chuẩn Bộ GD&ĐT và tuyển tập luyện thi.'
+        : 'Khám phá học phần chuẩn ĐHSP Hà Nội, đề thi thử KTHP, tóm tắt lý thuyết và tuyển tập đề cương.',
   );
   const quizzesCacheKey = `quizzes:courses:v2:${user?.id ?? 'guest'}`;
   const progressCacheKey = getUserQuizProgressCacheKey(user?.id);
@@ -232,11 +243,13 @@ export const CoursesPage: React.FC = () => {
       scopeParam === 'my_school' ||
       scopeParam === 'hnue' ||
       scopeParam === 'thpt' ||
+      scopeParam === 'english' ||
       scopeParam === 'all'
     ) {
       return scopeParam;
     }
     if (studyTrack === 'thpt' || profile?.school === THPT_SCHOOL_NAME) return 'thpt';
+    if (studyTrack === 'english' || profile?.school === ENGLISH_SCHOOL_NAME) return 'english';
     return profile?.school && profile.school !== HNUE_SCHOOL_NAME ? 'my_school' : 'hnue';
   });
   const [selectedDifficulty, setSelectedDifficulty] = useState<'all' | Difficulty>('all');
@@ -373,7 +386,13 @@ export const CoursesPage: React.FC = () => {
   useEffect(() => {
     if (profile?.school) {
       setNewCourseSchool((prev) => prev || profile.school);
-      if (!searchParams.get('scope') && studyTrack !== 'thpt' && profile.school !== HNUE_SCHOOL_NAME) {
+      if (
+        !searchParams.get('scope') &&
+        studyTrack === 'university' &&
+        profile.school !== HNUE_SCHOOL_NAME &&
+        profile.school !== THPT_SCHOOL_NAME &&
+        profile.school !== ENGLISH_SCHOOL_NAME
+      ) {
         setSchoolScope((prev) => (prev === 'hnue' ? 'my_school' : prev));
       }
     }
@@ -387,9 +406,14 @@ export const CoursesPage: React.FC = () => {
         setSchoolScope(
           studyTrack === 'thpt'
             ? 'thpt'
-            : profile?.school && profile.school !== HNUE_SCHOOL_NAME
-              ? 'my_school'
-              : 'hnue',
+            : studyTrack === 'english'
+              ? 'english'
+              : profile?.school &&
+                  profile.school !== HNUE_SCHOOL_NAME &&
+                  profile.school !== THPT_SCHOOL_NAME &&
+                  profile.school !== ENGLISH_SCHOOL_NAME
+                ? 'my_school'
+                : 'hnue',
         );
       }
     }
@@ -724,6 +748,7 @@ export const CoursesPage: React.FC = () => {
       }
       if (
         !isThpt &&
+        !isEnglish &&
         selectedCourseId === 'all' &&
         !matchesCourseSchoolScope(quiz.course?.school, schoolScope, profile?.school)
       ) {
@@ -774,6 +799,7 @@ export const CoursesPage: React.FC = () => {
     selectedDifficulty,
     gradeFilter,
     isThpt,
+    isEnglish,
     studyTrack,
     languageFilter,
     purposeFilter,
@@ -912,21 +938,25 @@ export const CoursesPage: React.FC = () => {
     }
   };
 
-  const courses = useMemo(
-    () =>
-      sortCoursesByMaterials(
-        filterVisibleCourses(allCourses, selectedCourseId !== 'all' ? [selectedCourseId] : []).filter(
-          (c) => matchesStudyTrackCourse(c, studyTrack),
-        ),
-        materialCounts,
+  const courses = useMemo(() => {
+    const list = sortCoursesByMaterials(
+      filterVisibleCourses(allCourses, selectedCourseId !== 'all' ? [selectedCourseId] : []).filter(
+        (c) => matchesStudyTrackCourse(c, studyTrack),
       ),
-    [allCourses, selectedCourseId, materialCounts, studyTrack],
-  );
+      materialCounts,
+    );
+    if (!isEnglish) return list;
+    return [...list].sort((a, b) => {
+      const aNative = isEnglishCourseContext({ courseCode: a.code, courseSchool: a.school }) ? 0 : 1;
+      const bNative = isEnglishCourseContext({ courseCode: b.code, courseSchool: b.school }) ? 0 : 1;
+      return aNative - bNative;
+    });
+  }, [allCourses, selectedCourseId, materialCounts, studyTrack, isEnglish]);
 
   const { filteredCourseCards, emptyCourseCardsCount } = useMemo(() => {
     const qNorm = normalizeVietnamese(query);
     const matching = courses.filter((c) => {
-      if (!isThpt && !matchesCourseSchoolScope(c.school, schoolScope, profile?.school)) return false;
+      if (!isThpt && !isEnglish && !matchesCourseSchoolScope(c.school, schoolScope, profile?.school)) return false;
       if (selectedCategory !== 'Tất cả' && c.category !== selectedCategory) return false;
       if (!qNorm) return true;
       return normalizeVietnamese(
@@ -939,14 +969,14 @@ export const CoursesPage: React.FC = () => {
       if (cnt.quizzesCount + cnt.notesCount === 0) emptyCount += 1;
     }
     const visible =
-      isThpt || showEmptyCourses || Boolean(qNorm)
+      isThpt || isEnglish || showEmptyCourses || Boolean(qNorm)
         ? matching
         : matching.filter((c) => {
             const cnt = getCourseMaterialCount(materialCounts, c.id);
             return cnt.quizzesCount + cnt.notesCount > 0;
           });
     return { filteredCourseCards: visible, emptyCourseCardsCount: emptyCount };
-  }, [courses, selectedCategory, query, isThpt, schoolScope, profile?.school, materialCounts, showEmptyCourses]);
+  }, [courses, selectedCategory, query, isThpt, isEnglish, schoolScope, profile?.school, materialCounts, showEmptyCourses]);
 
   const customCoursesCount = useMemo(
     () => allCourses.filter((c) => !c.is_official && c.created_by === user?.id).length,
@@ -1251,14 +1281,14 @@ export const CoursesPage: React.FC = () => {
     () =>
       courses
         .filter((c) => {
-          if (!isThpt && !matchesCourseSchoolScope(c.school, schoolScope, profile?.school)) {
+          if (!isThpt && !isEnglish && !matchesCourseSchoolScope(c.school, schoolScope, profile?.school)) {
             return false;
           }
           if (selectedCategory !== 'Tất cả' && c.category !== selectedCategory) return false;
           return true;
         })
         .map((c) => c.id),
-    [courses, isThpt, schoolScope, profile?.school, selectedCategory],
+    [courses, isThpt, isEnglish, schoolScope, profile?.school, selectedCategory],
   );
 
   const scopedStudyNotes = useMemo(() => {
@@ -1310,8 +1340,8 @@ export const CoursesPage: React.FC = () => {
     return pub.length;
   }, [publicCollections, allCourses, studyTrack, selectedCourseId]);
 
-  const courseTerm = isThpt ? 'môn học' : 'học phần';
-  const courseTermCap = isThpt ? 'Môn học' : 'Học phần';
+  const courseTerm = isEnglish ? 'chứng chỉ' : isThpt ? 'môn học' : 'học phần';
+  const courseTermCap = isEnglish ? 'Chứng chỉ' : isThpt ? 'Môn học' : 'Học phần';
 
   const paidCollectionInfoByQuiz = useMemo(
     () =>
@@ -1346,9 +1376,11 @@ export const CoursesPage: React.FC = () => {
             <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">
               {selectedCourse
                 ? `${selectedCourse.code} — ${selectedCourse.name}`
-                : isThpt
-                  ? 'Môn Học & Kho Tài Liệu THPT'
-                  : 'Học Phần & Kho Tài Liệu'}
+                : isEnglish
+                  ? 'Chứng Chỉ & Kho Đề Tiếng Anh'
+                  : isThpt
+                    ? 'Môn Học & Kho Tài Liệu THPT'
+                    : 'Học Phần & Kho Tài Liệu'}
             </h1>
             {selectedCourseCounts ? (
               <span
@@ -1373,12 +1405,29 @@ export const CoursesPage: React.FC = () => {
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             {selectedCourse
               ? selectedCourse.description
-              : isThpt
-                ? 'Tìm kiếm và luyện tập theo từng môn học chuẩn GDPT 2018 (Lớp 10–12 & Ôn thi THPTQG)'
-                : 'Tìm kiếm và luyện tập theo từng học phần HNUE hoặc môn tự chọn từ ngành & trường khác'}
+              : isEnglish
+                ? 'Luyện tập Reading & Use of English cho Cambridge PET, TOEIC, VSTEP, IELTS và Destination Grammar (kèm đề liên thông ENGL101E–105E)'
+                : isThpt
+                  ? 'Tìm kiếm và luyện tập theo từng môn học chuẩn GDPT 2018 (Lớp 10–12 & Ôn thi THPTQG)'
+                  : 'Tìm kiếm và luyện tập theo từng học phần HNUE hoặc môn tự chọn từ ngành & trường khác'}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {!isEnglish && selectedCourse && isBridgedEnglishCourseCode(selectedCourse.code) && (
+            <a
+              href={`${ENGLISH_ORIGIN}/courses`}
+              onClick={(e) => {
+                if (!isProductionIamJuliesDomain()) {
+                  e.preventDefault();
+                  setStudyTrack('english');
+                  navigate('/courses');
+                }
+              }}
+              className="hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl border border-teal-300 bg-teal-50 px-3.5 py-2 text-xs font-extrabold text-teal-700 transition hover:bg-teal-100 dark:border-teal-800 dark:bg-teal-950/60 dark:text-teal-300"
+            >
+              🌐 Luyện thêm đề PET tại Eng Quiz →
+            </a>
+          )}
           {selectedCourse && (
             <button
               type="button"
@@ -1549,7 +1598,13 @@ export const CoursesPage: React.FC = () => {
               maxLength={15}
               value={newCourseCode}
               onChange={(e) => setNewCourseCode(e.target.value)}
-              placeholder={isThpt ? 'Mã môn (VD: THPT-TOAN)' : 'Mã môn (VD: CHEM405)'}
+              placeholder={
+                isEnglish
+                  ? 'Mã môn (VD: ENG-PET)'
+                  : isThpt
+                    ? 'Mã môn (VD: THPT-TOAN)'
+                    : 'Mã môn (VD: CHEM405)'
+              }
               className="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 uppercase dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
             />
             <input
@@ -1584,9 +1639,11 @@ export const CoursesPage: React.FC = () => {
                 onChange={setNewCourseSchool}
                 showLeadingIcon
                 placeholder={
-                  isThpt
-                    ? 'Chọn phạm vi trường / Ôn thi THPT Quốc gia'
-                    : 'Chọn trường đại học (hoặc để trống cho Dùng chung / Trường khác)'
+                  isEnglish
+                    ? 'Chọn đơn vị / Ôn thi Tiếng Anh Quốc tế'
+                    : isThpt
+                      ? 'Chọn phạm vi trường / Ôn thi THPT Quốc gia'
+                      : 'Chọn trường đại học (hoặc để trống cho Dùng chung / Trường khác)'
                 }
                 triggerClassName="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
               />
@@ -1623,7 +1680,13 @@ export const CoursesPage: React.FC = () => {
       {(activeContentTab === 'quizzes' || activeContentTab === 'courses') && (
         <>
       {/* School Scope (University) OR Grade Level Filter (THPT Quiz) */}
-      {isThpt ? (
+      {isEnglish ? (
+        <div className="flex flex-wrap items-center justify-center gap-2 text-xs font-medium text-teal-700 dark:text-teal-300">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-200/80 bg-teal-50/80 px-3.5 py-1 font-bold dark:border-teal-800/60 dark:bg-teal-950/50">
+            🌐 Bao gồm 5 chứng chỉ Quốc tế &amp; bộ đề PET liên thông (ENGL101E–105E)
+          </span>
+        </div>
+      ) : isThpt ? (
         <div className="flex flex-wrap items-center justify-center gap-2">
           <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 dark:text-emerald-300">
             <Layers className="h-3.5 w-3.5" /> Khối lớp:
@@ -1698,11 +1761,12 @@ export const CoursesPage: React.FC = () => {
       {/* Category Pills (auto-hide empty categories inside the selected schoolScope) */}
       <div className="flex flex-wrap justify-center gap-2">
         {(() => {
-          const scopedCourses = isThpt
-            ? courses
-            : courses.filter((c) =>
-                matchesCourseSchoolScope(c.school, schoolScope, profile?.school),
-              );
+          const scopedCourses =
+            isThpt || isEnglish
+              ? courses
+              : courses.filter((c) =>
+                  matchesCourseSchoolScope(c.school, schoolScope, profile?.school),
+                );
           const visibleTabs = COURSE_FILTER_TABS.filter((cat) => {
             if (cat === 'Tất cả') return true;
             return scopedCourses.some((c) => c.category === cat);
@@ -1760,10 +1824,10 @@ export const CoursesPage: React.FC = () => {
               }}
               placeholder={
                 activeContentTab === 'courses'
-                  ? `Tìm theo mã môn (${isThpt ? 'THPT-TOAN' : 'PHIS105'}), tên ${courseTerm}, mô tả...`
+                  ? `Tìm theo mã môn (${isEnglish ? 'ENG-PET' : isThpt ? 'THPT-TOAN' : 'PHIS105'}), tên ${courseTerm}, mô tả...`
                   : aiSearchMode
                     ? 'Nhập ý tưởng hoặc nội dung câu hỏi để tìm bằng AI...'
-                    : `Tìm theo tên đề, mã đề (${isThpt ? 'THPT01' : 'CHEM01'}), ${courseTerm}...`
+                    : `Tìm theo tên đề, mã đề (${isEnglish ? 'ENG01' : isThpt ? 'THPT01' : 'CHEM01'}), ${courseTerm}...`
               }
               className="w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50 py-2 pr-3 pl-9 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
             />
@@ -2206,7 +2270,7 @@ export const CoursesPage: React.FC = () => {
         />
       ) : activeContentTab === 'courses' ? (
         <section className="space-y-4">
-          {!isThpt && emptyCourseCardsCount > 0 && !query.trim() && (
+          {!isThpt && !isEnglish && emptyCourseCardsCount > 0 && !query.trim() && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200/80 bg-white/80 px-4 py-2.5 text-xs dark:border-slate-800 dark:bg-slate-900/70">
               <span className="text-slate-600 dark:text-slate-300">
                 Đang hiển thị{' '}
@@ -2248,7 +2312,7 @@ export const CoursesPage: React.FC = () => {
               <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
                 Thử đổi nhóm môn, từ khóa hoặc bật hiển thị cả các môn chưa có đề nhé.
               </p>
-              {!isThpt && emptyCourseCardsCount > 0 && !showEmptyCourses && (
+              {!isThpt && !isEnglish && emptyCourseCardsCount > 0 && !showEmptyCourses && (
                 <button
                   type="button"
                   onClick={() => setShowEmptyCourses(true)}

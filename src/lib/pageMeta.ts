@@ -86,9 +86,13 @@ export function syncBrandDocumentAssets(
       ? darkActive
         ? '#110733'
         : '#5b21b6'
-      : darkActive
-        ? '#0f172a'
-        : '#4f46e5';
+      : track === 'english'
+        ? darkActive
+          ? '#042f2e'
+          : '#0d9488'
+        : darkActive
+          ? '#0f172a'
+          : '#4f46e5';
   upsertMeta('name', 'theme-color', themeColor);
 }
 

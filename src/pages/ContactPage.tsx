@@ -25,7 +25,7 @@ const HNUE_EMAIL = 'stu765211004@hnue.edu.vn';
 
 export const ContactPage: React.FC = () => {
   const { theme } = useTheme();
-  const { isThpt, brand } = useStudyTrack();
+  const { isThpt, isEnglish, brand } = useStudyTrack();
   const isLoveTheme = theme === 'girl_in_love';
   const [copiedEmail, setCopiedEmail] = useState<'primary' | 'hnue' | null>(null);
   const [donateOpen, setDonateOpen] = useState(false);
@@ -138,7 +138,9 @@ export const ContactPage: React.FC = () => {
               </div>
               <div className="rounded-xl border border-slate-100 bg-slate-50/80 p-2 dark:border-slate-800 dark:bg-slate-950/60">
                 <div className="text-[10px] font-bold tracking-wide text-slate-400 uppercase">
-                  {isThpt ? 'Email quản trị / Đóng góp học liệu' : 'Email học vụ / SV HNUE'}
+                  {isEnglish || isThpt
+                    ? 'Email quản trị / Đóng góp học liệu'
+                    : 'Email học vụ / SV HNUE'}
                 </div>
                 <div className="mt-0.5 flex items-center justify-between gap-1.5">
                   <a
@@ -266,8 +268,13 @@ export const ContactPage: React.FC = () => {
               <strong>Công khai</strong> để chia sẻ cho cả lớp.
             </p>
             <p>
-              Nếu muốn đề xuất thêm {isThpt ? 'chủ đề / môn học mới' : 'mã học phần mới'} hoặc gửi file tài liệu tổng hợp nhờ đưa lên
-              hệ thống, hãy nhắn qua Facebook hoặc Email ở trên.
+              Nếu muốn đề xuất thêm{' '}
+              {isEnglish
+                ? 'chứng chỉ / chủ đề tiếng Anh mới'
+                : isThpt
+                  ? 'chủ đề / môn học mới'
+                  : 'mã học phần mới'}{' '}
+              hoặc gửi file tài liệu tổng hợp nhờ đưa lên hệ thống, hãy nhắn qua Facebook hoặc Email ở trên.
             </p>
           </div>
         </section>

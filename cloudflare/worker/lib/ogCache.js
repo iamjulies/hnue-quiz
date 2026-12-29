@@ -17,21 +17,22 @@ async function computeOgCanonicalAndHash(searchParams) {
       ? 'note'
       : rawType === 'collection'
         ? 'collection'
-        : rawType === 'profile'
-          ? 'profile'
-          : rawType === 'home'
-            ? 'home'
-            : 'quiz';
+        : rawType === 'arena'
+          ? 'arena'
+          : rawType === 'profile'
+            ? 'profile'
+            : rawType === 'home'
+              ? 'home'
+              : 'quiz';
+  const rawBrand = String(searchParams.get('brand') || 'hnue').trim().toLowerCase();
   const brand =
-    String(searchParams.get('brand') || 'hnue').trim().toLowerCase() === 'thpt'
-      ? 'thpt'
-      : 'hnue';
+    rawBrand === 'thpt' ? 'thpt' : rawBrand === 'english' ? 'english' : 'hnue';
   const grade = normalizeOgCleanText(searchParams.get('grade'), 24);
 
   const canonicalParams = new URLSearchParams();
-  canonicalParams.set('v', brand === 'thpt' ? '2' : '1');
+  canonicalParams.set('v', brand === 'thpt' ? '2' : brand === 'english' ? '3' : '1');
   canonicalParams.set('type', type);
-  if (brand === 'thpt') canonicalParams.set('brand', 'thpt');
+  if (brand !== 'hnue') canonicalParams.set('brand', brand);
 
   if (type === 'home') {
     canonicalParams.set('title', normalizeOgCleanText(searchParams.get('title'), 120));
@@ -44,11 +45,22 @@ async function computeOgCanonicalAndHash(searchParams) {
     canonicalParams.set('author', normalizeOgCleanText(searchParams.get('author'), 60));
     canonicalParams.set('official', searchParams.get('official') === '1' ? '1' : '0');
   } else if (type === 'note') {
+    const kind = normalizeOgCleanText(searchParams.get('kind'), 16);
+    const channel = normalizeOgCleanText(searchParams.get('channel'), 60);
+    if (kind) canonicalParams.set('kind', kind);
     canonicalParams.set('title', normalizeOgCleanText(searchParams.get('title'), 120));
     canonicalParams.set('course', normalizeOgCleanText(searchParams.get('course'), 80));
     canonicalParams.set('summary', normalizeOgCleanText(searchParams.get('summary'), 180));
     canonicalParams.set('author', normalizeOgCleanText(searchParams.get('author'), 60));
+    if (channel) canonicalParams.set('channel', channel);
     if (grade) canonicalParams.set('grade', grade);
+  } else if (type === 'arena') {
+    canonicalParams.set('code', normalizeOgCleanText(searchParams.get('code'), 16).toUpperCase());
+    canonicalParams.set('title', normalizeOgCleanText(searchParams.get('title'), 120));
+    canonicalParams.set('course', normalizeOgCleanText(searchParams.get('course'), 80));
+    canonicalParams.set('mode', normalizeOgCleanText(searchParams.get('mode'), 16).toLowerCase());
+    canonicalParams.set('q', String(Math.max(0, Math.trunc(Number(searchParams.get('q')) || 0))));
+    canonicalParams.set('host', normalizeOgCleanText(searchParams.get('host'), 60));
   } else if (type === 'profile') {
     canonicalParams.set('name', normalizeOgCleanText(searchParams.get('name'), 80));
     canonicalParams.set('sub', normalizeOgCleanText(searchParams.get('sub'), 120));
@@ -63,6 +75,9 @@ async function computeOgCanonicalAndHash(searchParams) {
     canonicalParams.set('author', normalizeOgCleanText(searchParams.get('author'), 60));
     if (grade) canonicalParams.set('grade', grade);
   }
+
+  const versionToken = normalizeOgCleanText(searchParams.get('u'), 24);
+  if (versionToken) canonicalParams.set('u', versionToken);
 
   const canonicalQuery = canonicalParams.toString();
   const digestBuf = await crypto.subtle.digest(

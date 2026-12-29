@@ -193,9 +193,9 @@ const DASHBOARD_TAB_TO_PARAM: Record<DashboardTab, string> = {
 
 export const DashboardPage: React.FC = () => {
   const { user, profile, refreshProfile } = useAuth();
-  const { studyTrack, isThpt, brand } = useStudyTrack(profile?.school);
-  const courseTerm = isThpt ? 'môn học' : 'học phần';
-  const courseTermTitle = isThpt ? 'Môn học' : 'Học phần';
+  const { studyTrack, isThpt, isEnglish, brand } = useStudyTrack(profile?.school);
+  const courseTerm = isEnglish ? 'chứng chỉ' : isThpt ? 'môn học' : 'học phần';
+  const courseTermTitle = isEnglish ? 'Chứng chỉ' : isThpt ? 'Môn học' : 'Học phần';
   const [profileScope, setProfileScope] = useState<'track' | 'all'>('track');
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -1961,12 +1961,14 @@ export const DashboardPage: React.FC = () => {
                 </button>
               </div>
 
-              <Link
-                to={isThpt ? '/gpa?mode=thpt' : '/gpa'}
-                className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50/80 px-2.5 py-1 text-[11px] font-bold text-indigo-700 transition hover:bg-indigo-100 dark:border-indigo-800/60 dark:bg-indigo-950/50 dark:text-indigo-300 dark:hover:bg-indigo-950/80"
-              >
-                {isThpt ? '🧮 Tính điểm Tốt nghiệp & Tổ hợp' : '🧮 Tính điểm Học phần / GPA'}
-              </Link>
+              {!isEnglish && (
+                <Link
+                  to={isThpt ? '/gpa?mode=thpt' : '/gpa'}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50/80 px-2.5 py-1 text-[11px] font-bold text-indigo-700 transition hover:bg-indigo-100 dark:border-indigo-800/60 dark:bg-indigo-950/50 dark:text-indigo-300 dark:hover:bg-indigo-950/80"
+                >
+                  {isThpt ? '🧮 Tính điểm Tốt nghiệp & Tổ hợp' : '🧮 Tính điểm Học phần / GPA'}
+                </Link>
+              )}
           </div>
 
           {/* 4 Interactive KPI Cards */}
@@ -2671,7 +2673,9 @@ export const DashboardPage: React.FC = () => {
               <div className="cambridge-title font-bold uppercase leading-snug">
                 {(isThpt
                   ? 'THPT QUIZ • ÔN THI THPT QUỐC GIA'
-                  : 'HNUE QUIZ • ÔN THI CỘNG ĐỒNG'
+                  : isEnglish
+                    ? 'ENG QUIZ • ÔN THI TIẾNG ANH QUỐC TẾ'
+                    : 'HNUE QUIZ • ÔN THI CỘNG ĐỒNG'
                 ).normalize('NFC')}
               </div>
               <div className="cambridge-label mt-0.5 text-[11pt]">

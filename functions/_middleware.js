@@ -1,4 +1,10 @@
-import { isThptHost, rewriteHtmlMeta, THPT_ORIGIN } from './_og-helper.js';
+import {
+  ENGLISH_ORIGIN,
+  THPT_ORIGIN,
+  isEnglishHost,
+  isThptHost,
+  rewriteHtmlMeta,
+} from './_og-helper.js';
 
 export async function onRequest(context) {
   const url = new URL(context.request.url);
@@ -9,7 +15,10 @@ export async function onRequest(context) {
     );
   }
 
-  if (isThptHost(url.hostname)) {
+  const thpt = isThptHost(url.hostname);
+  const english = !thpt && isEnglishHost(url.hostname);
+
+  if (thpt || english) {
     const p = url.pathname;
     const isDynamicShareRoute =
       p.startsWith('/quiz/') ||
@@ -17,12 +26,23 @@ export async function onRequest(context) {
       p.startsWith('/collection/') ||
       p.startsWith('/arena/') ||
       p.startsWith('/u/') ||
+      p.startsWith('/user/') ||
       p === '/og' ||
       p.startsWith('/assets/') ||
       /\.[a-z0-9]{2,6}$/i.test(p);
 
     if (!isDynamicShareRoute && context.request.method === 'GET') {
       const normalizedPath = p === '/' || p === '/homepage' ? '' : p;
+      if (english) {
+        return rewriteHtmlMeta(context, {
+          brand: 'english',
+          title: 'Eng Quiz — Luyện Thi Tiếng Anh Quốc Tế (PET • TOEIC • VSTEP • IELTS)',
+          description:
+            'Nền tảng luyện thi chứng chỉ Tiếng Anh Quốc tế miễn phí: Cambridge PET (B1), TOEIC Reading (Part 5–7), VSTEP (B1–C1), IELTS Reading & Ngữ pháp nâng cao.',
+          url: `${ENGLISH_ORIGIN}${normalizedPath}`,
+          imageUrl: `${url.origin}/og?type=home&brand=english`,
+        });
+      }
       return rewriteHtmlMeta(context, {
         brand: 'thpt',
         title: 'THPT Quiz — Ôn Thi Tốt Nghiệp THPT 2025+ (GDPT 2018)',

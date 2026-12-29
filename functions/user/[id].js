@@ -5,6 +5,7 @@ import {
   getRequestBustTag,
   getSiteOriginFromRequest,
   isPreviewBot,
+  isEnglishHost,
   isThptHost,
   rewriteHtmlMeta,
   toOgVersionToken,
@@ -38,8 +39,8 @@ export async function onRequest(context) {
 
   const siteOrigin = getSiteOriginFromRequest(context.request);
   const url = new URL(context.request.url);
-  const brand = isThptHost(url.hostname) ? 'thpt' : 'hnue';
-  const brandName = brand === 'thpt' ? 'THPT Quiz' : 'HNUE Quiz';
+  const brand = isThptHost(url.hostname) ? 'thpt' : isEnglishHost(url.hostname) ? 'english' : 'hnue';
+  const brandName = brand === 'thpt' ? 'THPT Quiz' : brand === 'english' ? 'Eng Quiz' : 'HNUE Quiz';
 
   const fullName = profile.full_name?.trim() || `Thành viên ${brandName}`;
   const subParts = [profile.student_class, profile.faculty, profile.school]
@@ -62,6 +63,7 @@ export async function onRequest(context) {
 
   const canonicalUrl = `${siteOrigin}/user/${id}`;
   return rewriteHtmlMeta(context, {
+    brand,
     title: `${fullName} — Hồ sơ học tập | ${brandName}`,
     description: `${subLabel} • Xem bộ đề đã chia sẻ và thành tích ôn thi trên ${brandName}.`,
     url: canonicalUrl,

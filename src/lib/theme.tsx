@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { useAuth } from './auth';
 import { syncBrandDocumentAssets } from './pageMeta';
-import { useStudyTrack } from './studyTrack';
+import { useStudyTrack, type StudyTrack } from './studyTrack';
 
 export type Theme =
   | 'light'
@@ -118,13 +118,21 @@ export function isDarkTheme(theme: Theme): boolean {
 
 export function getThemePreviewDots(
   opt: ThemeDefinition,
-  isThpt: boolean,
+  trackOrIsThpt: boolean | StudyTrack,
 ): [string, string] {
-  if (isThpt && opt.id === 'light') {
+  const track: StudyTrack =
+    typeof trackOrIsThpt === 'boolean' ? (trackOrIsThpt ? 'thpt' : 'university') : trackOrIsThpt;
+  if (track === 'thpt' && opt.id === 'light') {
     return ['#6d28d9', '#f5b963'];
   }
-  if (isThpt && opt.id === 'dark') {
+  if (track === 'thpt' && opt.id === 'dark') {
     return ['#1b0b4f', '#fcd38d'];
+  }
+  if (track === 'english' && opt.id === 'light') {
+    return ['#0d9488', '#0ea5e9'];
+  }
+  if (track === 'english' && opt.id === 'dark') {
+    return ['#042f2e', '#2dd4bf'];
   }
   return opt.dots;
 }
@@ -189,6 +197,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       'dark',
       'brand-thpt',
       'brand-thpt-standard',
+      'brand-english',
+      'brand-english-standard',
       'theme-love',
       'theme-love-entering',
       'theme-sour',
@@ -205,6 +215,11 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       root.classList.add('brand-thpt');
       if (effectiveTheme === 'light' || effectiveTheme === 'dark') {
         root.classList.add('brand-thpt-standard');
+      }
+    } else if (studyTrack === 'english') {
+      root.classList.add('brand-english');
+      if (effectiveTheme === 'light' || effectiveTheme === 'dark') {
+        root.classList.add('brand-english-standard');
       }
     }
 

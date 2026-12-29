@@ -1,3 +1,4 @@
+import { matchesWorkerStudyTrack } from '../lib/d1Helpers.js';
 import { jsonResponse, readJsonBodySafe } from '../lib/http.js';
 import { insertD1Notification, pushRealtimeEvent } from '../lib/notifications.js';
 
@@ -20,7 +21,8 @@ export async function handleCfFriendStats(env, url, viewerId) {
   }
 
   const rawTrack = (url.searchParams.get('track') || '').trim().toLowerCase();
-  const trackFilter = rawTrack === 'thpt' || rawTrack === 'university' ? rawTrack : null;
+  const trackFilter =
+    rawTrack === 'thpt' || rawTrack === 'university' || rawTrack === 'english' ? rawTrack : null;
 
   const { results } = await env.DB.prepare(
     `SELECT a.id, a.quiz_id, a.mode, a.score, a.correct_count, a.total_questions, a.duration_seconds, a.completed_at,
@@ -35,13 +37,9 @@ export async function handleCfFriendStats(env, url, viewerId) {
     .bind(targetUserId)
     .all();
 
-  const rows = (results ?? []).filter((r) => {
-    if (!trackFilter) return true;
-    const isThptRow =
-      String(r.c_school || '').trim() === 'Ôn thi THPT Quốc gia' ||
-      String(r.c_code || '').trim().toUpperCase().startsWith('THPT-');
-    return trackFilter === 'thpt' ? isThptRow : !isThptRow;
-  });
+  const rows = (results ?? []).filter((r) =>
+    matchesWorkerStudyTrack({ code: r.c_code, school: r.c_school }, trackFilter),
+  );
   let examCount = 0;
   let studyCount = 0;
   let mistakesCount = 0;

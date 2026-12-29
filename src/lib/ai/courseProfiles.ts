@@ -11,6 +11,11 @@ export type EnglishPartKey =
   | 'pet_part3'
   | 'pet_part5'
   | 'vocab_grammar'
+  | 'toeic_part5'
+  | 'toeic_part6'
+  | 'toeic_part7'
+  | 'vstep_reading'
+  | 'ielts_reading'
   | 'thpt_ad_cloze'
   | 'thpt_leaflet_cloze'
   | 'thpt_rearrange'
@@ -26,6 +31,24 @@ export const DEFAULT_ENGLISH_PARTS: Required<
   pet_part3: 5,
   pet_part5: 6,
   vocab_grammar: 10,
+};
+
+export const DEFAULT_TOEIC_ENGLISH_PARTS: EnglishPartsSelection = {
+  toeic_part5: 12,
+  toeic_part6: 8,
+  toeic_part7: 15,
+};
+
+export const DEFAULT_VSTEP_ENGLISH_PARTS: EnglishPartsSelection = {
+  vstep_reading: 20,
+};
+
+export const DEFAULT_IELTS_ENGLISH_PARTS: EnglishPartsSelection = {
+  ielts_reading: 20,
+};
+
+export const DEFAULT_GRAMMAR_ENGLISH_PARTS: EnglishPartsSelection = {
+  vocab_grammar: 20,
 };
 
 export const DEFAULT_THPT_ENGLISH_PARTS: Required<
@@ -84,10 +107,50 @@ export const ENGLISH_PART_CONFIGS: EnglishPartConfigItem[] = [
   {
     key: 'vocab_grammar',
     shortTitle: 'Vocab & Grammar',
-    label: 'Vocabulary & Grammar in Context (Destination B1)',
-    hint: 'Câu hỏi đơn lẻ (passage trống) luyện từ vựng, collocations & ngữ pháp theo Unit.',
+    label: 'Vocabulary & Grammar in Context (B1–C1)',
+    hint: 'Câu hỏi đơn lẻ (passage trống) luyện từ vựng, collocations, phrasal verbs & ngữ pháp B1–C1.',
     defaultCount: 10,
     maxCount: 30,
+  },
+  {
+    key: 'toeic_part5',
+    shortTitle: 'TOEIC Part 5',
+    label: 'TOEIC Part 5 (Incomplete Sentences)',
+    hint: 'Câu đơn công sở/thương mại kiểm tra từ loại, thì, giới từ, liên từ & từ vựng TOEIC.',
+    defaultCount: 12,
+    maxCount: 30,
+  },
+  {
+    key: 'toeic_part6',
+    shortTitle: 'TOEIC Part 6',
+    label: 'TOEIC Part 6 (Text Completion)',
+    hint: 'Email/thông báo/bài báo 4 chỗ trống (kèm chèn 1 câu hoàn chỉnh) gán chung passage.',
+    defaultCount: 8,
+    maxCount: 20,
+  },
+  {
+    key: 'toeic_part7',
+    shortTitle: 'TOEIC Part 7',
+    label: 'TOEIC Part 7 (Reading Comprehension)',
+    hint: 'Email, chat, thông báo, bài báo (đơn/kép) 160–320 từ hỏi detail, inference, NOT true.',
+    defaultCount: 15,
+    maxCount: 30,
+  },
+  {
+    key: 'vstep_reading',
+    shortTitle: 'VSTEP Reading',
+    label: 'VSTEP Reading (B1–C1)',
+    hint: 'Bài đọc học thuật 320–450 từ (10 câu/bài) hỏi main idea, vocab, pronoun ref, inference.',
+    defaultCount: 20,
+    maxCount: 40,
+  },
+  {
+    key: 'ielts_reading',
+    shortTitle: 'IELTS Reading',
+    label: 'IELTS Reading (Academic / General)',
+    hint: 'Bài đọc 380–550 từ hỏi paraphrase, writer views, summary completion & suy luận C1.',
+    defaultCount: 20,
+    maxCount: 40,
   },
 ];
 
@@ -410,7 +473,7 @@ export type PromptProfile =
   | 'general';
 
 export const ENGLISH_PROFILE_REGEX =
-  /ti[eế]ng\s*anh|\benglish\b|\bcambridge\b|\bpet\b|\bb1\b|\btoeic\b|\bielts\b/i;
+  /ti[eế]ng\s*anh|\benglish\b|\bcambridge\b|\bpet\b|\bb1\b|\btoeic\b|\bvstep\b|\bielts\b/i;
 
 export function isEnglishQuizContext(params: {
   courseName?: string | null;
@@ -419,7 +482,10 @@ export function isEnglishQuizContext(params: {
 }): boolean {
   const code = params.courseCode?.trim() || '';
   const combined = `${params.courseName || ''} ${code} ${params.title || ''}`.trim();
-  return Boolean(code && /^ENGL/i.test(code)) || ENGLISH_PROFILE_REGEX.test(combined);
+  return (
+    Boolean(code && (/^ENGL/i.test(code) || /^ENG-/i.test(code))) ||
+    ENGLISH_PROFILE_REGEX.test(combined)
+  );
 }
 
 export function isEnglish1To5CourseContext(params: {
@@ -430,6 +496,40 @@ export function isEnglish1To5CourseContext(params: {
   if (/^ENGL10[1-5]E?$/.test(code)) return true;
   const name = (params.courseName || '').trim().toLowerCase();
   return /ti[eế]ng\s*anh\s*[1-5]\b|\benglish\s*[1-5]\b/i.test(name);
+}
+
+export function shouldDefaultToEnglishLanguage(params: {
+  courseName?: string | null;
+  courseCode?: string | null;
+  courseSchool?: string | null;
+}): boolean {
+  const code = (params.courseCode || '').trim().toUpperCase();
+  const school = (params.courseSchool || '').trim();
+  if (code.startsWith('ENG-') || school === 'Ôn thi Tiếng Anh Quốc tế') return true;
+  return isEnglish1To5CourseContext(params);
+}
+
+export function getDefaultEnglishPresetForCourse(courseCode?: string | null): {
+  parts: EnglishPartsSelection;
+  timeLimit: number;
+} {
+  const upper = (courseCode || '').trim().toUpperCase();
+  if (upper === 'THPT-ANH') {
+    return { parts: { ...DEFAULT_THPT_ENGLISH_PARTS }, timeLimit: 50 };
+  }
+  if (upper === 'ENG-TOEIC') {
+    return { parts: { ...DEFAULT_TOEIC_ENGLISH_PARTS }, timeLimit: 45 };
+  }
+  if (upper === 'ENG-VSTEP') {
+    return { parts: { ...DEFAULT_VSTEP_ENGLISH_PARTS }, timeLimit: 30 };
+  }
+  if (upper === 'ENG-IELTS') {
+    return { parts: { ...DEFAULT_IELTS_ENGLISH_PARTS }, timeLimit: 30 };
+  }
+  if (upper === 'ENG-GRAMMAR') {
+    return { parts: { ...DEFAULT_GRAMMAR_ENGLISH_PARTS }, timeLimit: 25 };
+  }
+  return { parts: { ...DEFAULT_ENGLISH_PARTS }, timeLimit: 45 };
 }
 
 const PEDAGOGY_PROFILE_REGEX =
@@ -647,7 +747,12 @@ export function detectPromptProfile(
   const category = extra?.courseCategory?.trim() || '';
   const headerText = `${courseName} ${topic}`.trim();
 
-  if (upperCode === 'THPT-ANH' || (code && /^ENGL/i.test(code)) || ENGLISH_PROFILE_REGEX.test(headerText)) {
+  if (
+    upperCode === 'THPT-ANH' ||
+    upperCode.startsWith('ENG-') ||
+    (code && /^ENGL/i.test(code)) ||
+    ENGLISH_PROFILE_REGEX.test(headerText)
+  ) {
     return 'english';
   }
   if (upperCode === 'THPT-GDKTPL' || upperCode === 'THPT-VAN' || upperCode === 'THPT-SU' || upperCode === 'THPT-DIA') {
@@ -689,6 +794,7 @@ export function detectPromptProfile(
     return 'politics_law';
   }
   if (category === 'Toán - Tin & Ngoại ngữ') return 'math_it';
+  if (category === 'Tiếng Anh • Chứng chỉ Quốc tế') return 'english';
 
   return 'general';
 }

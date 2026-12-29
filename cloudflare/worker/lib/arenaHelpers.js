@@ -2,6 +2,8 @@
 // 9. PHASE 6: ARENA LIVE ROOM DURABLE OBJECT (QuizRoomDO - Hibernation API)
 // ============================================================================
 
+import { resolveWorkerCourseStudyTrack } from './d1Helpers.js';
+
 function arenaNormalizeShortAnswer(raw) {
   return String(raw ?? '')
     .trim()
@@ -363,10 +365,9 @@ export async function syncPublicArenaRoomToD1(env, meta, playerCount = 0) {
       return;
     }
     const resolvedTrack =
-      meta.studyTrack === 'thpt' ||
-      String(meta.courseCode || '').trim().toUpperCase().startsWith('THPT-')
-        ? 'thpt'
-        : 'university';
+      meta.studyTrack === 'thpt' || meta.studyTrack === 'english' || meta.studyTrack === 'university'
+        ? meta.studyTrack
+        : resolveWorkerCourseStudyTrack({ code: meta.courseCode });
     await env.DB.prepare(
       `INSERT OR REPLACE INTO arena_public_rooms (
          room_code, quiz_id, quiz_title, course_code, course_name, study_track, host_name,

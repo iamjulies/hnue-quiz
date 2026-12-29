@@ -339,7 +339,7 @@ export function QuizCollectionsSection({
   }, [activeCollection, quizzesById, hydratedQuizMeta, courses]);
 
   // Merge public + user's private collections without duplicates
-  const { studyTrack, isThpt } = useStudyTrack();
+  const { studyTrack, isThpt, isEnglish } = useStudyTrack();
   const brand = getBrandConfig(studyTrack);
   const mergedCollections = useMemo(() => {
     const courseById = new Map(courses.map((c) => [c.id, c]));
@@ -404,12 +404,18 @@ export function QuizCollectionsSection({
       const priceText = priceVnd > 0 ? formatVnd(priceVnd) : 'Miễn phí';
       const courseText = activeCollection.course?.name
         ? `${activeCollection.course.code} — ${activeCollection.course.name}`
-        : isThpt
-          ? 'Tổng hợp THPT'
-          : 'Tổng hợp HNUE';
+        : isEnglish
+          ? 'Tổng hợp Tiếng Anh Quốc tế'
+          : isThpt
+            ? 'Tổng hợp THPT'
+            : 'Tổng hợp HNUE';
       const authorText =
         activeCollection.author?.full_name ||
-        (isThpt ? 'Thành viên THPT Quiz' : 'Thành viên HNUE');
+        (isEnglish
+          ? 'Thành viên Eng Quiz'
+          : isThpt
+            ? 'Thành viên THPT Quiz'
+            : 'Thành viên HNUE');
       setPageMeta(
         `${activeCollection.title} — Tuyển tập ${brand.name}`,
         activeCollection.description?.trim() ||
@@ -421,15 +427,19 @@ export function QuizCollectionsSection({
     if (didSetCollectionMetaRef.current) {
       didSetCollectionMetaRef.current = false;
       setPageMeta(
-        isThpt
-          ? 'Kho Học Liệu & Đề Thi THPTQG 2025+ | THPT Quiz'
-          : 'Kho Học Phần & Đề Thi | HNUE Quiz',
-        isThpt
-          ? 'Khám phá 11 môn THPT GDPT 2018 (Lớp 10, 11, 12 & tổng ôn THPTQG), bộ đề 3 phần chuẩn Bộ GD&ĐT và tuyển tập luyện thi.'
-          : 'Khám phá học phần chuẩn ĐHSP Hà Nội, đề thi thử KTHP, tóm tắt lý thuyết và tuyển tập đề cương.',
+        isEnglish
+          ? 'Kho Chứng Chỉ & Đề Thi Tiếng Anh Quốc tế | Eng Quiz'
+          : isThpt
+            ? 'Kho Học Liệu & Đề Thi THPTQG 2025+ | THPT Quiz'
+            : 'Kho Học Phần & Đề Thi | HNUE Quiz',
+        isEnglish
+          ? 'Luyện Reading & Use of English chuẩn PET, TOEIC, VSTEP, IELTS và tuyển tập đề luyện thi chọn lọc.'
+          : isThpt
+            ? 'Khám phá 11 môn THPT GDPT 2018 (Lớp 10, 11, 12 & tổng ôn THPTQG), bộ đề 3 phần chuẩn Bộ GD&ĐT và tuyển tập luyện thi.'
+            : 'Khám phá học phần chuẩn ĐHSP Hà Nội, đề thi thử KTHP, tóm tắt lý thuyết và tuyển tập đề cương.',
       );
     }
-  }, [activeCollection, brand.name, isThpt]);
+  }, [activeCollection, brand.name, isEnglish, isThpt]);
 
   const closeActiveCollection = () => {
     setActiveCollection(null);
@@ -478,7 +488,11 @@ export function QuizCollectionsSection({
       };
     }
     return {
-      full_name: isThpt ? 'Thành viên THPT Quiz' : 'Thành viên HNUE',
+      full_name: isEnglish
+        ? 'Thành viên Eng Quiz'
+        : isThpt
+          ? 'Thành viên THPT Quiz'
+          : 'Thành viên HNUE',
       avatar_url:
         col.author?.avatar_url ?? (isSelfAuthor ? profile?.avatar_url ?? null : null),
     };

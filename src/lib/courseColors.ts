@@ -222,6 +222,7 @@ const CATEGORY_DEFAULT_COLORS: Record<string, CourseColorKey> = {
   'THPT • Toán & KHTN': 'sky',
   'THPT • Văn & KHXH': 'rose',
   'THPT • Ngoại ngữ - Tin - CN': 'blue',
+  'Tiếng Anh • Chứng chỉ Quốc tế': 'teal',
   'Tự chọn / Ngành & Trường khác': 'violet',
 };
 
@@ -237,6 +238,11 @@ const EXPLICIT_COURSE_COLORS: Record<string, CourseColorKey> = {
   'THPT-ANH': 'blue',
   'THPT-TIN': 'cyan',
   'THPT-CN': 'lime',
+  'ENG-PET': 'teal',
+  'ENG-TOEIC': 'sky',
+  'ENG-VSTEP': 'emerald',
+  'ENG-IELTS': 'cyan',
+  'ENG-GRAMMAR': 'indigo',
 };
 
 /**

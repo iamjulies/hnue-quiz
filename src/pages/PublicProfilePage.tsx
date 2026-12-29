@@ -74,9 +74,9 @@ interface FriendStatsRpcResponse {
 export const PublicProfilePage: React.FC = () => {
   const { userId } = useParams();
   const { user } = useAuth();
-  const { studyTrack, isThpt, brand } = useStudyTrack();
-  const courseTerm = isThpt ? 'môn học' : 'học phần';
-  const courseTermTitle = isThpt ? 'Môn học' : 'Học phần';
+  const { studyTrack, isThpt, isEnglish, brand } = useStudyTrack();
+  const courseTerm = isEnglish ? 'chứng chỉ' : isThpt ? 'môn học' : 'học phần';
+  const courseTermTitle = isEnglish ? 'Chứng chỉ' : isThpt ? 'Môn học' : 'Học phần';
   const { canSeePresence, isUserOnline } = usePresence();
   const rewards = useLeaderboardRewards(Boolean(userId));
   const profileRankReward = userId ? rewards?.rewardsByUser[userId] ?? null : null;

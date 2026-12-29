@@ -46,7 +46,7 @@ export async function onRequest(context) {
     context.request,
     room?.courseCode ? { code: room.courseCode, school: '' } : null,
   );
-  const brandName = brand === 'thpt' ? 'THPT Quiz' : 'HNUE Quiz';
+  const brandName = brand === 'thpt' ? 'THPT Quiz' : brand === 'english' ? 'Eng Quiz' : 'HNUE Quiz';
 
   const quizTitle = String(room?.quizTitle || '').trim();
   const courseCode = String(room?.courseCode || '').trim();

@@ -20,12 +20,13 @@ import {
   DEFAULT_ENGLISH_PARTS,
   DEFAULT_THPT_ENGLISH_PARTS,
   ENGLISH_PART_CONFIGS,
+  getDefaultEnglishPresetForCourse,
   getPersonalGeminiKey,
   hasThptEnglishParts,
-  isEnglish1To5CourseContext,
   isEnglishContext,
   isPhilosophyCourseContext,
   isThptPromptContext,
+  shouldDefaultToEnglishLanguage,
   type DifficultyRatios,
   type EnglishPartsSelection,
   type PromptDifficulty,
@@ -565,13 +566,26 @@ export const CreateQuizPage: React.FC = () => {
       }
       setQuizLanguage(
         targetCourse &&
-          isEnglish1To5CourseContext({
+          shouldDefaultToEnglishLanguage({
             courseCode: targetCourse.code,
             courseName: targetCourse.name,
+            courseSchool: targetCourse.school,
           })
           ? 'en'
           : 'vi',
       );
+      if (
+        targetCourse &&
+        isEnglishContext({
+          courseName: targetCourse.name,
+          courseCode: targetCourse.code,
+          courseCategory: targetCourse.category,
+        })
+      ) {
+        const preset = getDefaultEnglishPresetForCourse(targetCourse.code);
+        setEnglishParts(preset.parts);
+        setTimeLimit(preset.timeLimit);
+      }
     }
   };
 
@@ -1060,6 +1074,7 @@ export const CreateQuizPage: React.FC = () => {
     handleToggleEnglishPart,
     handleChangeEnglishPartCount,
     handleApplyThptEnglishPreset,
+    handleApplyEnglishCertPreset,
     handleCopyPrompt,
     handleCopyBatchPrompt,
     handleImportJson,
@@ -1479,6 +1494,7 @@ export const CreateQuizPage: React.FC = () => {
           onToggleEnglishPart={handleToggleEnglishPart}
           onChangeEnglishPartCount={handleChangeEnglishPartCount}
           onApplyThptEnglishPreset={handleApplyThptEnglishPreset}
+          onApplyEnglishCertPreset={handleApplyEnglishCertPreset}
           quizFormat={quizFormat}
           setQuizFormat={setQuizFormat}
           questionCount={questionCount}

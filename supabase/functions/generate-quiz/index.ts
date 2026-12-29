@@ -259,6 +259,11 @@ type EnglishPartKey =
   | "pet_part3"
   | "pet_part5"
   | "vocab_grammar"
+  | "toeic_part5"
+  | "toeic_part6"
+  | "toeic_part7"
+  | "vstep_reading"
+  | "ielts_reading"
   | "thpt_ad_cloze"
   | "thpt_leaflet_cloze"
   | "thpt_rearrange"
@@ -272,6 +277,11 @@ const ENGLISH_PART_LIMITS: Record<EnglishPartKey, number> = {
   pet_part3: 20,
   pet_part5: 20,
   vocab_grammar: 30,
+  toeic_part5: 30,
+  toeic_part6: 20,
+  toeic_part7: 30,
+  vstep_reading: 40,
+  ielts_reading: 40,
   thpt_ad_cloze: 15,
   thpt_leaflet_cloze: 15,
   thpt_rearrange: 15,
@@ -336,7 +346,22 @@ function buildEnglishPartsSummary(parts: EnglishPartsSelection): string {
     );
   }
   if (parts.vocab_grammar) {
-    segments.push(`${parts.vocab_grammar} câu Vocabulary & Grammar in Context (Destination B1)`);
+    segments.push(`${parts.vocab_grammar} câu Vocabulary & Grammar in Context (B1–C1)`);
+  }
+  if (parts.toeic_part5) {
+    segments.push(`${parts.toeic_part5} câu TOEIC Part 5 (Incomplete Sentences)`);
+  }
+  if (parts.toeic_part6) {
+    segments.push(`${parts.toeic_part6} câu TOEIC Part 6 (Text Completion)`);
+  }
+  if (parts.toeic_part7) {
+    segments.push(`${parts.toeic_part7} câu TOEIC Part 7 (Reading Comprehension)`);
+  }
+  if (parts.vstep_reading) {
+    segments.push(`${parts.vstep_reading} câu VSTEP Reading (B1–C1)`);
+  }
+  if (parts.ielts_reading) {
+    segments.push(`${parts.ielts_reading} câu IELTS Reading`);
   }
   if (parts.thpt_ad_cloze) {
     segments.push(`${parts.thpt_ad_cloze} câu Đọc điền Quảng cáo/Thông báo`);
@@ -414,29 +439,64 @@ function getEnglishPartsPromptLines(parts: EnglishPartsSelection): string[] {
   if (!parts.pet_part3) unselectedLabels.push("PET Part 3");
   if (!parts.pet_part5) unselectedLabels.push("PET Part 5 Cloze");
   if (!parts.vocab_grammar) unselectedLabels.push("Vocab & Grammar đơn lẻ");
+  if (!parts.toeic_part5) unselectedLabels.push("TOEIC Part 5");
+  if (!parts.toeic_part6) unselectedLabels.push("TOEIC Part 6");
+  if (!parts.toeic_part7) unselectedLabels.push("TOEIC Part 7");
+  if (!parts.vstep_reading) unselectedLabels.push("VSTEP Reading");
+  if (!parts.ielts_reading) unselectedLabels.push("IELTS Reading");
 
   const lines: string[] = [
     `- PHÂN BỔ ĐÚNG ${activeCount} CÂU THEO PHẦN:`,
   ];
 
+  let idx = 1;
   if (parts.pet_part1) {
     lines.push(
-      `  1) PET Part 1 (${parts.pet_part1} câu): mỗi câu 1 văn bản ngắn 30–60 từ bọc blockquote \`> \` trong "passage"; "content" hỏi ý nghĩa/mục đích; 4 options paraphrase.`,
+      `  ${idx++}) PET Part 1 (${parts.pet_part1} câu): mỗi câu 1 văn bản ngắn 30–60 từ bọc blockquote \`> \` trong "passage"; "content" hỏi ý nghĩa/mục đích; 4 options paraphrase.`,
     );
   }
   if (parts.pet_part3) {
     lines.push(
-      `  2) PET Part 3 (${parts.pet_part3} câu): bài đọc 220–320 từ (${parts.pet_part3 > 6 ? "chia 2 bài đọc" : "1 bài đọc"}) gán GIỐNG HỆT NHAU vào "passage"; hỏi detail (paraphrased), writer's attitude/purpose, inference, main idea.`,
+      `  ${idx++}) PET Part 3 (${parts.pet_part3} câu): bài đọc 220–320 từ (${parts.pet_part3 > 6 ? "chia 2 bài đọc" : "1 bài đọc"}) gán GIỐNG HỆT NHAU vào "passage"; hỏi detail (paraphrased), writer's attitude/purpose, inference, main idea.`,
     );
   }
   if (parts.pet_part5) {
     lines.push(
-      `  3) PET Part 5 Cloze (${parts.pet_part5} câu): đoạn văn 130–180 từ có chỗ trống (1), (2)... (${parts.pet_part5 > 8 ? "chia 2 đoạn, mỗi đoạn 5–6 chỗ trống" : `1 đoạn ${parts.pet_part5} chỗ trống`}) gán GIỐNG HỆT NHAU vào "passage"; "content" chỉ rõ chỗ trống; 4 options cùng từ loại/ngữ pháp (collocations, phrasal verbs, prepositions, linking words).`,
+      `  ${idx++}) PET Part 5 Cloze (${parts.pet_part5} câu): đoạn văn 130–180 từ có chỗ trống (1), (2)... (${parts.pet_part5 > 8 ? "chia 2 đoạn, mỗi đoạn 5–6 chỗ trống" : `1 đoạn ${parts.pet_part5} chỗ trống`}) gán GIỐNG HỆT NHAU vào "passage"; "content" chỉ rõ chỗ trống; 4 options cùng từ loại/ngữ pháp (collocations, phrasal verbs, prepositions, linking words).`,
     );
   }
   if (parts.vocab_grammar) {
     lines.push(
-      `  4) Vocab & Grammar (${parts.vocab_grammar} câu, Destination B1): "passage": "", câu đơn có _____; bám collocations, phrasal verbs, word formation, thì, điều kiện, bị động, mệnh đề quan hệ; 4 options cùng từ loại, độ dài tương đương.`,
+      `  ${idx++}) Vocab & Grammar (${parts.vocab_grammar} câu, B1–C1): "passage": "", câu đơn có _____; bám collocations, phrasal verbs, word formation, thì, điều kiện, bị động, đảo ngữ, mệnh đề quan hệ; 4 options cùng từ loại, độ dài tương đương.`,
+    );
+  }
+  if (parts.toeic_part5) {
+    lines.push(
+      `  ${idx++}) TOEIC Part 5 (${parts.toeic_part5} câu): "passage": "", câu đơn ngữ cảnh công sở/kinh doanh có _____; kiểm tra 50% từ loại/ngữ pháp (tense, word form, preposition, conjunction, pronoun) + 50% từ vựng/collocation thương mại.`,
+    );
+  }
+  if (parts.toeic_part6) {
+    const passageCount = Math.max(1, Math.ceil(parts.toeic_part6 / 4));
+    lines.push(
+      `  ${idx++}) TOEIC Part 6 (${parts.toeic_part6} câu, chia ${passageCount} đoạn email/thông báo/bài báo ~130–170 từ): đánh số chỗ trống (1)..(4) mỗi đoạn, gán GIỐNG HỆT NHAU vào "passage"; mỗi đoạn có ít nhất 1 câu chọn câu hoàn chỉnh phù hợp mạch văn.`,
+    );
+  }
+  if (parts.toeic_part7) {
+    const passageCount = Math.max(1, Math.ceil(parts.toeic_part7 / 4));
+    lines.push(
+      `  ${idx++}) TOEIC Part 7 (${parts.toeic_part7} câu, chia ${passageCount} văn bản đơn/kép kiểu email, chat log, invoice, article ~170–320 từ): gán GIỐNG HỆT NHAU vào "passage"; hỏi purpose, detail (paraphrased), NOT mentioned, inference và synonym in context.`,
+    );
+  }
+  if (parts.vstep_reading) {
+    const passageCount = Math.max(1, Math.ceil(parts.vstep_reading / 10));
+    lines.push(
+      `  ${idx++}) VSTEP Reading B1–C1 (${parts.vstep_reading} câu, chia ${passageCount} bài đọc học thuật/đời sống ~320–450 từ, đánh dấu đoạn [A], [B]...): gán GIỐNG HỆT NHAU vào "passage"; hỏi main idea, factual detail, EXCEPT/NOT true, pronoun reference ("it/they" refers to), closest meaning, sentence insertion và inference.`,
+    );
+  }
+  if (parts.ielts_reading) {
+    const passageCount = Math.max(1, Math.ceil(parts.ielts_reading / 7));
+    lines.push(
+      `  ${idx++}) IELTS Reading (${parts.ielts_reading} câu, chia ${passageCount} bài đọc học thuật ~380–520 từ, đánh dấu đoạn [A], [B]...): gán GIỐNG HỆT NHAU vào "passage"; chuyển hóa mượt sang 4-option MCQ hỏi paragraph heading, writer's claims (TRUE/FALSE/NOT GIVEN logic), paraphrase detail, summary completion và inference B2–C1.`,
     );
   }
   if (unselectedLabels.length > 0) {
@@ -454,7 +514,7 @@ type EnglishFocus =
   | "vocab_grammar";
 
 const ENGLISH_PROFILE_REGEX =
-  /ti[eế]ng\s*anh|\benglish\b|\bcambridge\b|\bpet\b|\bb1\b|\btoeic\b|\bielts\b/i;
+  /ti[eế]ng\s*anh|\benglish\b|\bcambridge\b|\bpet\b|\bb1\b|\btoeic\b|\bvstep\b|\bielts\b/i;
 
 const PEDAGOGY_PROFILE_REGEX =
   /t[aâ]m\s*l[iíý]\s*h[oọ]c|gi[aá]o\s*d[uụ]c\s*h[oọ]c|giao\s*ti[eế]p\s*s[uư]\s*ph[aạ]m|l[yý]\s*lu[aậ]n\s*d[aạ]y\s*h[oọ]c|\bppdh\b|ph[uư][oơ]ng\s*ph[aá]p\s*d[aạ]y\s*h[oọ]c|d[aạ]y\s*h[oọ]c|đ[aá]nh\s*gi[aá]\s*(?:trong\s+)?gi[aá]o\s*d[uụ]c|ch[uư][oơ]ng\s*tr[iì]nh\s*nh[aà]\s*tr[uư][oờ]ng|\bnvsp\b|nghi[eệ]p\s*v[uụ]\s*s[uư]\s*ph[aạ]m|s[uư]\s*ph[aạ]m/i;
@@ -537,7 +597,12 @@ function detectPromptProfile(
   const category = extra?.courseCategory?.trim() || "";
   const headerText = `${courseName} ${topic}`.trim();
 
-  if (upperCode === "THPT-ANH" || (code && /^ENGL/i.test(code)) || ENGLISH_PROFILE_REGEX.test(headerText)) {
+  if (
+    upperCode === "THPT-ANH" ||
+    upperCode.startsWith("ENG-") ||
+    (code && /^ENGL/i.test(code)) ||
+    ENGLISH_PROFILE_REGEX.test(headerText)
+  ) {
     return "english";
   }
   if (upperCode === "THPT-GDKTPL" || upperCode === "THPT-VAN" || upperCode === "THPT-SU" || upperCode === "THPT-DIA") {
@@ -685,9 +750,9 @@ function getProfilePromptSection(
       return [
         isThptEng
           ? "ĐẶC THÙ TIẾNG ANH ĐỀ MINH HỌA THPT 2025–2026 (BỘ GD&ĐT):"
-          : "ĐẶC THÙ TIẾNG ANH CAMBRIDGE B1 (PET) & DESTINATION B1:",
+          : "ĐẶC THÙ TIẾNG ANH QUỐC TẾ (PET / TOEIC / VSTEP / IELTS / GRAMMAR):",
         `- "passage" (nếu có), "content" và 4 "options" viết 100% Tiếng Anh CEFR ${
-          isThptEng ? "B1–B2 chuẩn Đề Minh Họa THPT Quốc gia" : "A2–B1"
+          isThptEng ? "B1–B2 chuẩn Đề Minh Họa THPT Quốc gia" : "chuẩn chứng chỉ (A2–C1)"
         }; riêng "explanation" viết bằng ${expLang}, chỉ rõ từ vựng/collocation/ngữ pháp hoặc dẫn chứng đoạn văn.`,
         ...(isThptEng
           ? []

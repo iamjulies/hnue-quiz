@@ -18,6 +18,7 @@ import type {
   QuizRating,
   StudyNote,
 } from '../types/database';
+import type { StudyTrack } from './studyTrack';
 import type { WrongBankSyncEntry, WrongBankSyncMode } from './wrongBank';
 
 export type CfMigrationPhase = 'off' | 'shadow' | 'd1_primary';
@@ -807,7 +808,7 @@ export const cfAiSettings = {
 export const cfFriendStats = {
   async get(
     targetUserId: string,
-    track?: 'university' | 'thpt',
+    track?: StudyTrack,
   ): Promise<{
     allowed: boolean;
     overview?: {
@@ -1268,7 +1269,7 @@ export const cfSemantic = {
     type: 'all' | 'quiz' | 'note' | 'question' = 'all',
     topK = 12,
     signal?: AbortSignal,
-    track?: 'university' | 'thpt',
+    track?: StudyTrack,
   ): Promise<SemanticSearchResponse> {
     const cleanQ = q.trim();
     if (cleanQ.length < 3) {
@@ -1533,7 +1534,7 @@ export interface ArenaPublicRoomItem {
   quizTitle: string;
   courseCode: string;
   courseName: string;
-  studyTrack?: 'university' | 'thpt';
+  studyTrack?: StudyTrack;
   hostName: string;
   mode: ArenaMode;
   status: ArenaRoomStatus;
@@ -1577,7 +1578,7 @@ export const cfArena = {
   },
 
   async listPublicRooms(
-    track?: 'university' | 'thpt',
+    track?: StudyTrack,
   ): Promise<{ rooms: ArenaPublicRoomItem[]; serverNowMs: number }> {
     try {
       const qs = track ? `?track=${encodeURIComponent(track)}` : '';

@@ -35,6 +35,23 @@ const TAG_STYLE: Record<ChangelogTag, string> = {
 
 const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
+    date: '30/12/2026',
+    entries: [
+      {
+        tag: 'Tính năng mới',
+        text: 'Ra mắt không gian học tập thứ 3 — Eng Quiz (eng-quiz.iamjulies.id.vn) dành cho chứng chỉ Tiếng Anh Quốc tế với 5 môn khởi đầu: Cambridge PET (B1), TOEIC Reading, VSTEP (B1–C1), IELTS Reading và Ngữ pháp & Từ vựng B1–C1, kết nối xuyên suốt với kho Tiếng Anh học thuật HNUE.',
+      },
+      {
+        tag: 'Giao diện',
+        text: 'Thiết kế bộ nhận diện Teal Emerald & Sky riêng cho Eng Quiz ở chế độ Sáng/Tối, bổ sung nút chọn Tiếng Anh QT trên thanh chuyển đổi 3 chế độ, trang Đăng ký/Cài đặt và thẻ xem trước OpenGraph riêng.',
+      },
+      {
+        tag: 'Nâng cấp',
+        text: 'Mở rộng AI Soạn đề & Nội dung hằng ngày (Mini Quiz, Thẻ lật Bẫy mùa thi 3D) cho tiếng Anh: tự động chọn ngôn ngữ Tiếng Anh và bổ sung bộ nút gợi ý cấu trúc nhanh cho PET, TOEIC Part 5/6/7, VSTEP Reading và IELTS Reading.',
+      },
+    ],
+  },
+  {
     date: '29/12/2026',
     entries: [
       {
@@ -504,7 +521,7 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
 
 export const ChangelogPage: React.FC = () => {
   const { theme } = useTheme();
-  const { isThpt, brand } = useStudyTrack();
+  const { isThpt, isEnglish, brand } = useStudyTrack();
   const isLoveTheme = theme === 'girl_in_love';
   const [activeTag, setActiveTag] = useState<TagFilter>('all');
   const [showAllReleases, setShowAllReleases] = useState(false);
@@ -597,7 +614,13 @@ export const ChangelogPage: React.FC = () => {
           }`}
         >
           Theo dõi các tính năng, cải tiến trải nghiệm học tập và nâng cấp giao diện mới nhất dành
-          cho {isThpt ? 'học sinh THPT' : 'sinh viên'} trên nền tảng.
+          cho{' '}
+          {isEnglish
+            ? 'người học Tiếng Anh & ôn thi chứng chỉ'
+            : isThpt
+              ? 'học sinh THPT'
+              : 'sinh viên'}{' '}
+          trên nền tảng.
         </p>
       </section>
 

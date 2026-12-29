@@ -1,6 +1,7 @@
 export const R2_CDN_ORIGIN = 'https://cdn.iamjulies.id.vn';
 export const UNIVERSITY_ORIGIN = 'https://hnue-quiz.iamjulies.id.vn';
 export const THPT_ORIGIN = 'https://thpt-quiz.iamjulies.id.vn';
+export const ENGLISH_ORIGIN = 'https://eng-quiz.iamjulies.id.vn';
 export const SITE_ORIGIN = UNIVERSITY_ORIGIN;
 export const WORKER_CACHE_ORIGIN = 'https://hnue-quiz-cache.duwchao.workers.dev';
 
@@ -17,10 +18,16 @@ export function isThptHost(hostname) {
   return host === 'thpt-quiz.iamjulies.id.vn' || host === 'thpt.iamjulies.id.vn';
 }
 
+export function isEnglishHost(hostname) {
+  const host = String(hostname || '').trim().toLowerCase();
+  return host === 'eng-quiz.iamjulies.id.vn' || host === 'eng.iamjulies.id.vn';
+}
+
 export function getSiteOriginFromRequest(request) {
   try {
     const url = new URL(request.url);
     if (isThptHost(url.hostname)) return THPT_ORIGIN;
+    if (isEnglishHost(url.hostname)) return ENGLISH_ORIGIN;
     if (url.hostname.toLowerCase() === 'hnue-quiz.iamjulies.id.vn') return UNIVERSITY_ORIGIN;
     return url.origin;
   } catch {
@@ -35,14 +42,24 @@ export function isThptCourseMeta(course) {
   return school === 'Ôn thi THPT Quốc gia' || code.startsWith('THPT-');
 }
 
+export function isEnglishCourseMeta(course) {
+  if (!course) return false;
+  const code = String(course.code || '').trim().toUpperCase();
+  const school = String(course.school || '').trim();
+  return school === 'Ôn thi Tiếng Anh Quốc tế' || code.startsWith('ENG-');
+}
+
 export function resolveOgBrand(request, course) {
   try {
     const url = new URL(request.url);
     if (isThptHost(url.hostname)) return 'thpt';
+    if (isEnglishHost(url.hostname)) return 'english';
   } catch {
     // ignore
   }
-  return isThptCourseMeta(course) ? 'thpt' : 'hnue';
+  if (isThptCourseMeta(course)) return 'thpt';
+  if (isEnglishCourseMeta(course)) return 'english';
+  return 'hnue';
 }
 
 export function formatGradeLevelBadge(grade) {
@@ -132,16 +149,15 @@ export async function computeOgCanonicalAndHash(searchParams) {
             : rawType === 'home'
               ? 'home'
               : 'quiz';
+  const rawBrand = String(searchParams.get('brand') || 'hnue').trim().toLowerCase();
   const brand =
-    String(searchParams.get('brand') || 'hnue').trim().toLowerCase() === 'thpt'
-      ? 'thpt'
-      : 'hnue';
+    rawBrand === 'thpt' ? 'thpt' : rawBrand === 'english' ? 'english' : 'hnue';
   const grade = normalizeOgCleanText(searchParams.get('grade'), 24);
 
   const canonicalParams = new URLSearchParams();
-  canonicalParams.set('v', brand === 'thpt' ? '2' : '1');
+  canonicalParams.set('v', brand === 'thpt' ? '2' : brand === 'english' ? '3' : '1');
   canonicalParams.set('type', type);
-  if (brand === 'thpt') canonicalParams.set('brand', 'thpt');
+  if (brand !== 'hnue') canonicalParams.set('brand', brand);
 
   if (type === 'home') {
     canonicalParams.set('title', normalizeOgCleanText(searchParams.get('title'), 120));
@@ -335,9 +351,20 @@ export async function rewriteHtmlMeta(context, meta) {
   const url = meta.url || UNIVERSITY_ORIGIN;
   const ogUrl = meta.ogUrl || url;
   const imageUrl = meta.imageUrl || `${UNIVERSITY_ORIGIN}/og-cover.jpg`;
-  const isThptMeta = meta.brand === 'thpt' || isThptHost(new URL(url).hostname);
-  const siteName = isThptMeta ? 'THPT Quiz' : 'HNUE Quiz';
+  const parsedHost = (() => {
+    try {
+      return new URL(url).hostname;
+    } catch {
+      return '';
+    }
+  })();
+  const resolvedMetaBrand =
+    meta.brand || (isThptHost(parsedHost) ? 'thpt' : isEnglishHost(parsedHost) ? 'english' : 'hnue');
+  const isThptMeta = resolvedMetaBrand === 'thpt';
+  const isEnglishMeta = resolvedMetaBrand === 'english';
+  const siteName = isThptMeta ? 'THPT Quiz' : isEnglishMeta ? 'Eng Quiz' : 'HNUE Quiz';
   const faviconHref = isThptMeta ? '/favicon-thpt.png' : null;
+  const themeColorOverride = isThptMeta ? '#1b0b4f' : isEnglishMeta ? '#0d9488' : null;
 
   let rewriter = new HTMLRewriter()
     .on('title', {
@@ -417,17 +444,18 @@ export async function rewriteHtmlMeta(context, meta) {
     });
 
   if (faviconHref) {
-    rewriter = rewriter
-      .on('link[rel="icon"], link[rel="apple-touch-icon"]', {
-        element(el) {
-          el.setAttribute('href', faviconHref);
-        },
-      })
-      .on('meta[name="theme-color"]', {
-        element(el) {
-          el.setAttribute('content', '#1b0b4f');
-        },
-      });
+    rewriter = rewriter.on('link[rel="icon"], link[rel="apple-touch-icon"]', {
+      element(el) {
+        el.setAttribute('href', faviconHref);
+      },
+    });
+  }
+  if (themeColorOverride) {
+    rewriter = rewriter.on('meta[name="theme-color"]', {
+      element(el) {
+        el.setAttribute('content', themeColorOverride);
+      },
+    });
   }
 
   const transformed = rewriter.transform(response);

@@ -208,3 +208,30 @@ export function isThptWorkerCourseRow(course) {
   const school = String(course.school || '').trim();
   return school === 'Ôn thi THPT Quốc gia' || code.startsWith('THPT-');
 }
+
+export function isEnglishWorkerCourseRow(course) {
+  if (!course) return false;
+  const code = String(course.code || '').trim().toUpperCase();
+  const school = String(course.school || '').trim();
+  return school === 'Ôn thi Tiếng Anh Quốc tế' || code.startsWith('ENG-');
+}
+
+export function isBridgedEnglishWorkerCourseCode(courseCode) {
+  const code = String(courseCode || '').trim().replace(/\s+/g, '').toUpperCase();
+  return /^ENGL10[1-5]E?$/.test(code);
+}
+
+export function resolveWorkerCourseStudyTrack(course) {
+  if (isThptWorkerCourseRow(course)) return 'thpt';
+  if (isEnglishWorkerCourseRow(course)) return 'english';
+  return 'university';
+}
+
+export function matchesWorkerStudyTrack(course, track) {
+  if (!track) return true;
+  if (track === 'thpt') return isThptWorkerCourseRow(course);
+  if (track === 'english') {
+    return isEnglishWorkerCourseRow(course) || isBridgedEnglishWorkerCourseCode(course?.code);
+  }
+  return !isThptWorkerCourseRow(course) && !isEnglishWorkerCourseRow(course);
+}

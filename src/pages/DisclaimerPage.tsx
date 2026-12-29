@@ -22,7 +22,7 @@ import { InfoPagesNav } from '../components/InfoPagesNav';
 
 export const DisclaimerPage: React.FC = () => {
   const { theme } = useTheme();
-  const { isThpt, brand } = useStudyTrack();
+  const { isThpt, isEnglish, brand } = useStudyTrack();
   const isLoveTheme = theme === 'girl_in_love';
 
   usePageMeta(
@@ -106,14 +106,23 @@ export const DisclaimerPage: React.FC = () => {
             <p>
               <strong>{brand.name}</strong> là nền tảng ôn tập cộng đồng độc lập và mã nguồn mở do cá
               nhân <strong>@iamjulies</strong> xây dựng phục vụ cộng đồng{' '}
-              {isThpt ? 'học sinh THPT tự ôn luyện' : 'sinh viên tự ôn luyện'} trắc nghiệm. Nền
+              {isEnglish
+                ? 'người học Tiếng Anh tự ôn luyện'
+                : isThpt
+                  ? 'học sinh THPT tự ôn luyện'
+                  : 'sinh viên tự ôn luyện'}{' '}
+              trắc nghiệm. Nền
               tảng duy trì kho ôn luyện cốt lõi miễn phí, kết hợp tùy chọn ủng hộ duy trì hạ tầng và
               một số Tuyển tập bộ đề biên soạn trả phí.
             </p>
             <p>
               Nền tảng này <strong>không phải</strong> cổng thông tin, hệ thống khảo thí hay dịch vụ
               chính thức của{' '}
-              {isThpt ? (
+              {isEnglish ? (
+                <>
+                  <strong>Cambridge Assessment English, ETS (TOEIC), IELTS Partners</strong>
+                </>
+              ) : isThpt ? (
                 <>
                   <strong>Bộ Giáo dục &amp; Đào tạo</strong>, Sở GD&amp;ĐT
                 </>
@@ -144,15 +153,19 @@ export const DisclaimerPage: React.FC = () => {
             </p>
             <p>
               Các nội dung này <strong>không thay thế</strong>{' '}
-              {isThpt
-                ? 'chương trình GDPT 2018, đề minh họa hay tài liệu ôn tập chính thức do Bộ GD&ĐT và nhà trường ban hành'
-                : 'giáo trình, bài giảng, slide hay đề cương học phần chính thức do giảng viên và nhà trường ban hành'}
+              {isEnglish
+                ? 'giáo trình, đề thi hay tài liệu chính thức do các hội đồng thi quốc tế (Cambridge, ETS, IDP/British Council, VSTEP) ban hành'
+                : isThpt
+                  ? 'chương trình GDPT 2018, đề minh họa hay tài liệu ôn tập chính thức do Bộ GD&ĐT và nhà trường ban hành'
+                  : 'giáo trình, bài giảng, slide hay đề cương học phần chính thức do giảng viên và nhà trường ban hành'}
               . Nếu phát sinh bất kỳ khác biệt nào về khái niệm, số liệu, quy ước hoặc phương án
               trả lời,{' '}
               <strong>
-                {isThpt
-                  ? 'tài liệu và đáp án chính thức của Bộ GD&ĐT / nhà trường là căn cứ duy nhất'
-                  : 'tài liệu chính thống của giảng viên và nhà trường là căn cứ duy nhất'}
+                {isEnglish
+                  ? 'tài liệu và đáp án chính thức của hội đồng khảo thí là căn cứ duy nhất'
+                  : isThpt
+                    ? 'tài liệu và đáp án chính thức của Bộ GD&ĐT / nhà trường là căn cứ duy nhất'
+                    : 'tài liệu chính thống của giảng viên và nhà trường là căn cứ duy nhất'}
               </strong>
               .
             </p>
@@ -176,9 +189,11 @@ export const DisclaimerPage: React.FC = () => {
             </p>
             <p>
               {brand.name} <strong>không cam kết hoặc bảo đảm</strong> mức điểm số thực tế, khả năng
-              {isThpt
-                ? ' đỗ tốt nghiệp / xét tuyển đại học, tỷ lệ trùng đề hay kết quả tại bất kỳ kỳ thi chính thức nào.'
-                : ' qua môn, tỷ lệ trùng đề hay việc công nhận tín chỉ, kết quả học phần tại bất kỳ trường đại học hoặc kỳ thi chính thức nào.'}
+              {isEnglish
+                ? ' đạt chứng chỉ, điểm quy đổi hay kết quả tại bất kỳ kỳ thi ngoại ngữ chính thức nào.'
+                : isThpt
+                  ? ' đỗ tốt nghiệp / xét tuyển đại học, tỷ lệ trùng đề hay kết quả tại bất kỳ kỳ thi chính thức nào.'
+                  : ' qua môn, tỷ lệ trùng đề hay việc công nhận tín chỉ, kết quả học phần tại bất kỳ trường đại học hoặc kỳ thi chính thức nào.'}
             </p>
           </div>
         </section>

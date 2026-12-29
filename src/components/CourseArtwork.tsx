@@ -22,7 +22,7 @@ export function resolveArtworkDomain(
   name?: string | null,
 ): ArtworkDomain {
   const hay = `${code || ''} ${name || ''}`.normalize('NFC').toLowerCase();
-  if (/thpt-anh|engl|english|tiếng anh|ngoại ngữ|anh văn|ngôn ngữ anh/.test(hay)) return 'english';
+  if (/thpt-anh|eng-|engl|english|cambridge|pet|toeic|vstep|ielts|grammar|vocabulary|tiếng anh|ngoại ngữ|anh văn|ngôn ngữ anh/.test(hay)) return 'english';
   if (/hóa hữu cơ|hoá hữu cơ|hữu cơ|organic/.test(hay)) return 'organic_chem';
   if (/thpt-ly|hóa lý|hoá lý|hóa lí|hoá lí|động hóa|nhiệt động|lượng tử/.test(hay)) {
     return 'physical_chem';

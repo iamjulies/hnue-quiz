@@ -20,7 +20,13 @@ import { normalizeVietnamese } from '../lib/vietnamese';
 import { usePageMeta } from '../lib/pageMeta';
 import { sendFriendPing } from '../lib/presetMessages';
 import { playCelebration, playPop, playTap, playWrong } from '../lib/sfx';
-import { isCourseThpt, matchesStudyTrackCourse, useStudyTrack } from '../lib/studyTrack';
+import {
+  isCourseBridgedToEnglish,
+  isCourseEnglish,
+  isCourseThpt,
+  matchesStudyTrackCourse,
+  useStudyTrack,
+} from '../lib/studyTrack';
 import { parseQuizDescription } from '../lib/quizReferenceNote';
 import { fetchFromR2Cdn, queryPublicWithFallback, supabase } from '../lib/supabase';
 import type { Quiz } from '../types/database';
@@ -55,7 +61,7 @@ export const ArenaPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { user, profile } = useAuth();
-  const { studyTrack, isThpt, brand } = useStudyTrack(profile?.school);
+  const { studyTrack, isThpt, isEnglish, brand } = useStudyTrack(profile?.school);
 
   const roomCodeParam = code ? code.trim().toUpperCase() : '';
   usePageMeta(
@@ -162,11 +168,20 @@ export const ArenaPage: React.FC = () => {
       const res = await cfArena.listPublicRooms(studyTrack);
       const rawRooms = Array.isArray(res.rooms) ? res.rooms : [];
       const filteredRooms = rawRooms.filter((room) => {
-        if (room.studyTrack === 'thpt' || room.studyTrack === 'university') {
+        if (
+          room.studyTrack === 'thpt' ||
+          room.studyTrack === 'university' ||
+          room.studyTrack === 'english'
+        ) {
           return room.studyTrack === studyTrack;
         }
         const roomIsThpt = isCourseThpt({ code: room.courseCode });
-        return studyTrack === 'thpt' ? roomIsThpt : !roomIsThpt;
+        const roomIsEng = isCourseEnglish({ code: room.courseCode });
+        if (studyTrack === 'thpt') return roomIsThpt;
+        if (studyTrack === 'english') {
+          return roomIsEng || isCourseBridgedToEnglish({ code: room.courseCode });
+        }
+        return !roomIsThpt && !roomIsEng;
       });
       setPublicRooms(filteredRooms);
       if (res.serverNowMs) {
@@ -798,6 +813,7 @@ export const ArenaPage: React.FC = () => {
       <ArenaHubView
         userId={user?.id}
         isThpt={isThpt}
+        isEnglish={isEnglish}
         joinCodeInput={joinCodeInput}
         joinError={joinError}
         onJoinCodeChange={(value) => {

@@ -32,11 +32,13 @@ export interface DailyContentPayload {
 const DAILY_CONTENT_STORAGE_KEYS: Record<StudyTrack, string> = {
   university: 'hnue_daily_content_v1',
   thpt: 'hnue_daily_content_thpt_v1',
+  english: 'hnue_daily_content_english_v1',
 };
 const R2_BASE = (R2_CDN_URL || 'https://cdn.iamjulies.id.vn').replace(/\/+$/, '');
 const DAILY_CONTENT_CDN_URLS: Record<StudyTrack, string> = {
   university: `${R2_BASE}/catalog/daily-content.json`,
   thpt: `${R2_BASE}/catalog/daily-content-thpt.json`,
+  english: `${R2_BASE}/catalog/daily-content-english.json`,
 };
 const DAILY_CONTENT_REVALIDATE_MS = 60 * 60 * 1000; // 1 hour
 

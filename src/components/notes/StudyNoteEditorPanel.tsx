@@ -7,7 +7,7 @@ import {
   buildStudyNoteCopyPrompt,
   generateStudyNoteWithAI,
   getPersonalGeminiKey,
-  isEnglish1To5CourseContext,
+  shouldDefaultToEnglishLanguage,
   stripCitationTags,
 } from '../../lib/ai';
 import { invalidateCache } from '../../lib/cache';
@@ -237,9 +237,10 @@ export const StudyNoteEditorPanel: React.FC<StudyNoteEditorPanelProps> = ({
       const targetCourse = courses.find((c) => c.id === targetCourseId);
       setNoteLanguage(
         targetCourse &&
-          isEnglish1To5CourseContext({
+          shouldDefaultToEnglishLanguage({
             courseCode: targetCourse.code,
             courseName: targetCourse.name,
+            courseSchool: targetCourse.school,
           })
           ? 'en'
           : 'vi',

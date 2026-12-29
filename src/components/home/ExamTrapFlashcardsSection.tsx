@@ -76,14 +76,49 @@ const DEFAULT_THPT_TRAP_CARDS: DailyTrapCard[] = [
   },
 ];
 
+const DEFAULT_ENGLISH_TRAP_CARDS: DailyTrapCard[] = [
+  {
+    id: 'eng-trap-used-to',
+    subject: 'Grammar B1–B2 • Used to vs. Be used to',
+    colorTone: 'rose',
+    question:
+      'Trong câu *"She is used to _______ up early for her 7 AM class"*, chọn **wake** hay **waking**?',
+    trapBreakdown:
+      'Phải chọn **waking**! "used to + V" là thói quen trong quá khứ (đã từng), còn **"be/get used to + V-ing/N"** là đã quen với việc gì — chữ *to* ở đây là giới từ!',
+    fiveSecTip: 'Có BE/GET trước used to → thêm -ING phía sau ngay.',
+  },
+  {
+    id: 'eng-trap-hard-hardly',
+    subject: 'TOEIC • Confusing Adverbs',
+    colorTone: 'indigo',
+    question:
+      '*"He studied _______ for the IELTS exam"* — dùng **hard** hay **hardly**?',
+    trapBreakdown:
+      'Phải dùng **hard** (chăm chỉ, vừa là tính từ vừa là trạng từ). Còn **hardly** mang nghĩa phủ định **"hầu như không"** — chọn nhầm sẽ đảo ngược hoàn toàn nghĩa câu!',
+    fiveSecTip: 'Work/Study hard = chăm chỉ • Hardly ever = hầu như không bao giờ.',
+  },
+  {
+    id: 'eng-trap-look-forward',
+    subject: 'PET / VSTEP • Email & Phrasal Verbs',
+    colorTone: 'emerald',
+    question:
+      'Cuối thư trang trọng: *"I look forward to _______ from you soon"* dùng **hear** hay **hearing**?',
+    trapBreakdown:
+      'Luôn là **hearing** (hoặc danh từ)! Cụm *"look forward to"* kết thúc bằng giới từ **to**, tương tự *object to*, *be committed to*, *adapt to* → sau giới từ bắt buộc là V-ing.',
+    fiveSecTip: 'Look forward to + V-ing (giới từ to, không phải to-infinitive!).',
+  },
+];
+
 interface ExamTrapFlashcardsSectionProps {
   dailyTrapCards?: DailyTrapCard[] | null;
   isThpt?: boolean;
+  isEnglish?: boolean;
 }
 
 export const ExamTrapFlashcardsSection: React.FC<ExamTrapFlashcardsSectionProps> = ({
   dailyTrapCards,
   isThpt = false,
+  isEnglish = false,
 }) => {
   const [flippedMap, setFlippedMap] = useState<Record<string, boolean>>({});
   const [seenMap, setSeenMap] = useState<Record<string, boolean>>({});
@@ -91,9 +126,11 @@ export const ExamTrapFlashcardsSection: React.FC<ExamTrapFlashcardsSectionProps>
   const cards =
     dailyTrapCards && dailyTrapCards.length > 0
       ? dailyTrapCards
-      : isThpt
-        ? DEFAULT_THPT_TRAP_CARDS
-        : DEFAULT_TRAP_CARDS;
+      : isEnglish
+        ? DEFAULT_ENGLISH_TRAP_CARDS
+        : isThpt
+          ? DEFAULT_THPT_TRAP_CARDS
+          : DEFAULT_TRAP_CARDS;
   const flippedCount = cards.filter((c) => Boolean(seenMap[c.id])).length;
 
   const handleToggleFlip = (id: string) => {
@@ -111,9 +148,11 @@ export const ExamTrapFlashcardsSection: React.FC<ExamTrapFlashcardsSectionProps>
             Thẻ lật 3D — Bẫy mùa thi &amp; Mẹo nhớ 5 giây
           </h2>
           <p className="text-xs text-slate-500 sm:text-sm dark:text-slate-400">
-            {isThpt
-              ? '3 câu kinh điển thí sinh THPTQG rất dễ mất điểm oan — bấm từng thẻ để lật xem bẫy'
-              : '3 câu kinh điển sinh viên HNUE rất dễ mất điểm oan — bấm từng thẻ để lật xem bẫy'}
+            {isEnglish
+              ? '3 bẫy ngữ pháp & collocation kinh điển trong đề PET / TOEIC / VSTEP / IELTS — bấm để lật thẻ'
+              : isThpt
+                ? '3 câu kinh điển thí sinh THPTQG rất dễ mất điểm oan — bấm từng thẻ để lật xem bẫy'
+                : '3 câu kinh điển sinh viên HNUE rất dễ mất điểm oan — bấm từng thẻ để lật xem bẫy'}
           </p>
         </div>
         <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-700 tabular-nums dark:border-indigo-800/70 dark:bg-indigo-950/50 dark:text-indigo-300 love:border-pink-200 love:bg-pink-50 love:text-pink-700">

@@ -122,10 +122,44 @@ function validateDailyContentPayload(raw, todayVN) {
 }
 
 function getDailyContentR2Key(track) {
-  return track === 'thpt' ? 'catalog/daily-content-thpt.json' : 'catalog/daily-content.json';
+  if (track === 'thpt') return 'catalog/daily-content-thpt.json';
+  if (track === 'english') return 'catalog/daily-content-english.json';
+  return 'catalog/daily-content.json';
 }
 
 function buildDailyContentPrompt(track, todayVN) {
+  if (track === 'english') {
+    return `Bạn là giảng viên luyện thi Chứng chỉ Tiếng Anh Quốc tế (Cambridge PET B1, TOEIC Reading, VSTEP B1–C1, IELTS Reading, Grammar B1–C1). Hôm nay là ngày ${todayVN} (giờ Việt Nam). Hãy tạo bộ nội dung ôn tập hằng ngày (Daily Content) cho trang chủ Eng Quiz ở định dạng JSON thuần theo đúng schema sau:
+{
+  "daily_quote": "string (1 câu thông điệp song ngữ/tiếng Anh ngắn gọn, truyền cảm hứng luyện thi kiểu 'daily fluency • ...', độ dài dưới 85 ký tự)",
+  "mini_questions": [
+    {
+      "id": "string-slug-ngan",
+      "subject": "Tên chứng chỉ • Kỹ năng ngắn (VD: TOEIC Part 5 • Grammar, PET B1 • Vocabulary, IELTS • Collocations)",
+      "prompt": "Câu hỏi tiếng Anh ngắn gọn, rõ ràng (có thể kèm chỉ dẫn ngắn)",
+      "options": ["Option 1", "Option 2", "Option 3", "Option 4"],
+      "correctIndex": 0,
+      "trapHint": "Bẫy nhiễu cần tránh: giải thích ngắn bằng tiếng Việt (tự nhiên, dễ hiểu) vì sao đáp án đúng và các bẫy ngữ pháp/từ vựng ở các lựa chọn còn lại (KHÔNG dùng chữ cái A/B/C/D cố định)"
+    }
+  ],
+  "trap_cards": [
+    {
+      "id": "string-slug-ngan",
+      "subject": "Chứng chỉ / Chủ điểm (VD: TOEIC • Confusing Words, VSTEP • Prepositions, IELTS • Hedging)",
+      "colorTone": "rose",
+      "question": "Câu hỏi bẫy kinh điển người học tiếng Anh rất hay nhầm (collocation, false friends, thì, mệnh đề quan hệ, đảo ngữ...)",
+      "trapBreakdown": "Bóc tách ngắn gọn bằng tiếng Việt (có ví dụ tiếng Anh) vì sao hay sai và quy tắc chuẩn (KHÔNG dùng chữ cái A/B/C/D cố định)",
+      "fiveSecTip": "Mẹo nhớ nhanh trong 5 giây"
+    }
+  ]
+}
+Yêu cầu bắt buộc:
+- mini_questions: ĐÚNG 3 câu hỏi tiếng Anh chất lượng học thuật cao (1 câu Grammar/Structure kiểu TOEIC Part 5 hoặc PET, 1 câu Vocabulary/Collocation kiểu IELTS/VSTEP, 1 câu Phrasal Verb/Preposition/Tense trap). Mỗi câu có ĐÚNG 4 phương án trong "options" và "correctIndex" nguyên 0..3.
+- trap_cards: ĐÚNG 3 thẻ có "colorTone" lần lượt là "rose", "indigo", "emerald", nội dung chuẩn B1–C1, không trùng ý với mini_questions.
+- daily_quote: dưới 85 ký tự, nhẹ nhàng, tạo động lực học tiếng Anh mỗi ngày.
+- Chỉ trả về JSON hợp lệ.`;
+  }
+
   if (track === 'thpt') {
     return `Bạn là giáo viên luyện thi Tốt nghiệp THPT Quốc gia (GDPT 2018 • Form 2025+). Hôm nay là ngày ${todayVN} (giờ Việt Nam). Hãy tạo bộ nội dung ôn tập hằng ngày (Daily Content) cho trang chủ THPT Quiz ở định dạng JSON thuần theo đúng schema sau:
 {
@@ -275,14 +309,16 @@ async function ensureSingleDailyContent(env, track, options = {}) {
 }
 
 export async function ensureDailyContent(env, options = {}) {
-  const [university, thpt] = await Promise.all([
+  const [university, thpt, english] = await Promise.all([
     ensureSingleDailyContent(env, 'university', options),
     ensureSingleDailyContent(env, 'thpt', options),
+    ensureSingleDailyContent(env, 'english', options),
   ]);
   return {
-    ok: Boolean(university.ok || thpt.ok),
+    ok: Boolean(university.ok || thpt.ok || english.ok),
     university,
     thpt,
+    english,
   };
 }
 

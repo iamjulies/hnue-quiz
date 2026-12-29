@@ -45,7 +45,7 @@ export async function onRequest(context) {
 
   const siteOrigin = getSiteOriginFromRequest(context.request);
   const brand = resolveOgBrand(context.request, quiz.course);
-  const brandName = brand === 'thpt' ? 'THPT Quiz' : 'HNUE Quiz';
+  const brandName = brand === 'thpt' ? 'THPT Quiz' : brand === 'english' ? 'Eng Quiz' : 'HNUE Quiz';
 
   const courseName = quiz.course?.name || '';
   const courseCode = quiz.course?.code || '';
@@ -81,6 +81,7 @@ export async function onRequest(context) {
 
   const canonicalUrl = `${siteOrigin}/quiz/${id}`;
   return rewriteHtmlMeta(context, {
+    brand,
     title: `${quiz.title} — ${brandName}`,
     description: descParts.join(' • ') || `Luyện tập và thi thử trực tuyến trên ${brandName}.`,
     url: canonicalUrl,
