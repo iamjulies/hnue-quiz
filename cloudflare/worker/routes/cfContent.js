@@ -586,12 +586,36 @@ export async function handleCfContent(request, env, ctx, url, userId, authUser, 
           itemsByCol.set(it.collection_id, list);
         }
       }
+      const ownerProfile =
+        (await env.DB.prepare(
+          'SELECT id, full_name, student_class, school, avatar_url FROM profiles WHERE id = ?',
+        )
+          .bind(userId)
+          .first()
+          .catch(() => null)) ||
+        (await env.DB.prepare(
+          'SELECT id, full_name, student_class, school, avatar_url FROM profiles_public WHERE id = ?',
+        )
+          .bind(userId)
+          .first()
+          .catch(() => null));
+      const resolvedOwnerAuthor = ownerProfile
+        ? {
+            id: ownerProfile.id,
+            full_name: ownerProfile.full_name || '',
+            student_class: ownerProfile.student_class || '',
+            school: ownerProfile.school || '',
+            avatar_url: ownerProfile.avatar_url || null,
+          }
+        : null;
+
       const collections = (cols ?? []).map((raw) => {
         const parsed = parseRowFields(raw);
         return {
           ...parsed,
           price_vnd: Math.max(0, Number(parsed.price_vnd ?? 0)),
           preview_quiz_count: Math.max(0, Number(parsed.preview_quiz_count ?? 1)),
+          author: resolvedOwnerAuthor,
           items: itemsByCol.get(parsed.id) ?? [],
         };
       });
@@ -625,7 +649,7 @@ export async function handleCfContent(request, env, ctx, url, userId, authUser, 
           String(body?.title || '').trim(),
           String(body?.description || '').trim(),
           body?.course_id || null,
-          existing?.author_id ?? userId,
+          existing?.author_id || userId,
           body?.visibility === 'private' ? 'private' : 'public',
           isOfficial ? 1 : 0,
           priceVnd,

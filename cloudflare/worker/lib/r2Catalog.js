@@ -388,7 +388,24 @@ export async function rebuildR2QuizzesCatalog(env) {
   const cMap = new Map();
   for (const c of cRows ?? []) cMap.set(c.id, parseRowFields(c));
   const pMap = new Map();
-  for (const p of pRows ?? []) pMap.set(p.id, p);
+  for (const p of pFullRows ?? []) {
+    if (p?.id) pMap.set(p.id, p);
+  }
+  for (const p of pPublicRows ?? []) {
+    if (!p?.id) continue;
+    const prev = pMap.get(p.id);
+    if (!prev) {
+      pMap.set(p.id, p);
+    } else {
+      pMap.set(p.id, {
+        id: p.id,
+        full_name: p.full_name || prev.full_name || '',
+        student_class: p.student_class || prev.student_class || '',
+        school: p.school || prev.school || '',
+        avatar_url: p.avatar_url || prev.avatar_url || null,
+      });
+    }
+  }
 
   let quizzesWithAttempts = 0;
   let quizzesWithRatings = 0;
@@ -901,7 +918,24 @@ export async function rebuildR2StudyNotesCatalog(env) {
   const cMap = new Map();
   for (const c of cRows ?? []) cMap.set(c.id, parseRowFields(c));
   const pMap = new Map();
-  for (const p of pRows ?? []) pMap.set(p.id, p);
+  for (const p of pFullRows ?? []) {
+    if (p?.id) pMap.set(p.id, p);
+  }
+  for (const p of pPublicRows ?? []) {
+    if (!p?.id) continue;
+    const prev = pMap.get(p.id);
+    if (!prev) {
+      pMap.set(p.id, p);
+    } else {
+      pMap.set(p.id, {
+        id: p.id,
+        full_name: p.full_name || prev.full_name || '',
+        student_class: p.student_class || prev.student_class || '',
+        school: p.school || prev.school || '',
+        avatar_url: p.avatar_url || prev.avatar_url || null,
+      });
+    }
+  }
 
   const catalog = (nRows ?? []).map((raw) => {
     const { content_head, ...restRaw } = raw;
@@ -942,13 +976,17 @@ export async function rebuildR2CollectionsCatalog(env) {
     { results: itemRows },
     { results: qzRows },
     { results: cRows },
-    { results: pRows },
+    { results: pPublicRows },
+    { results: pFullRows },
   ] = await Promise.all([
     env.DB.prepare("SELECT * FROM quiz_collections WHERE visibility = 'public' ORDER BY is_official DESC, updated_at DESC").all(),
     env.DB.prepare('SELECT * FROM quiz_collection_items ORDER BY sort_order ASC, added_at ASC').all(),
     env.DB.prepare('SELECT * FROM quizzes').all(),
     env.DB.prepare('SELECT id, code, name, category, icon, color, school FROM courses').all(),
     env.DB.prepare('SELECT id, full_name, student_class, school, avatar_url FROM profiles_public').all(),
+    env.DB.prepare('SELECT id, full_name, student_class, school, avatar_url FROM profiles')
+      .all()
+      .catch(() => ({ results: [] })),
   ]);
 
   const referencedQuizIds = Array.from(
@@ -984,7 +1022,24 @@ export async function rebuildR2CollectionsCatalog(env) {
   const cMap = new Map();
   for (const c of cRows ?? []) cMap.set(c.id, parseRowFields(c));
   const pMap = new Map();
-  for (const p of pRows ?? []) pMap.set(p.id, p);
+  for (const p of pFullRows ?? []) {
+    if (p?.id) pMap.set(p.id, p);
+  }
+  for (const p of pPublicRows ?? []) {
+    if (!p?.id) continue;
+    const prev = pMap.get(p.id);
+    if (!prev) {
+      pMap.set(p.id, p);
+    } else {
+      pMap.set(p.id, {
+        id: p.id,
+        full_name: p.full_name || prev.full_name || '',
+        student_class: p.student_class || prev.student_class || '',
+        school: p.school || prev.school || '',
+        avatar_url: p.avatar_url || prev.avatar_url || null,
+      });
+    }
+  }
   const qzMap = new Map();
   for (const raw of qzRows ?? []) {
     const qz = parseRowFields(raw);
@@ -1030,11 +1085,18 @@ export async function rebuildR2CollectionsCatalog(env) {
 
   const catalog = (colRows ?? []).map((raw) => {
     const col = parseRowFields(raw);
+    const items = itemsByCol.get(col.id) ?? [];
+    const directAuthor = col.author_id ? (pMap.get(col.author_id) ?? null) : null;
+    const fallbackQuizAuthor =
+      items.find((it) => it.quiz?.author?.full_name?.trim())?.quiz?.author ?? null;
+    const resolvedAuthor = directAuthor?.full_name?.trim()
+      ? directAuthor
+      : fallbackQuizAuthor || directAuthor;
     return {
       ...col,
       course: col.course_id ? (cMap.get(col.course_id) ?? null) : null,
-      author: col.author_id ? (pMap.get(col.author_id) ?? null) : null,
-      items: itemsByCol.get(col.id) ?? [],
+      author: resolvedAuthor,
+      items,
     };
   });
 

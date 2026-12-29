@@ -116,7 +116,7 @@ export function QuizCollectionsSection({
   allowManage = true,
   title = 'Tuyển tập bộ đề',
 }: QuizCollectionsSectionProps) {
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -447,6 +447,41 @@ export function QuizCollectionsSection({
         { replace: true },
       );
     }
+  };
+
+  const resolveCollectionAuthor = (
+    col: QuizCollection,
+  ): { full_name: string; avatar_url?: string | null } => {
+    const colAuthorName = col.author?.full_name?.trim();
+    const isSelfAuthor = Boolean(user?.id && col.author_id === user.id);
+    if (colAuthorName) {
+      return {
+        full_name: colAuthorName,
+        avatar_url: col.author?.avatar_url ?? (isSelfAuthor ? profile?.avatar_url ?? null : null),
+      };
+    }
+    if (isSelfAuthor && profile?.full_name?.trim()) {
+      return {
+        full_name: profile.full_name.trim(),
+        avatar_url: profile.avatar_url ?? col.author?.avatar_url ?? null,
+      };
+    }
+    const fallbackQuizAuthor = (col.items ?? []).find((it) => it.quiz?.author?.full_name?.trim())
+      ?.quiz?.author;
+    if (fallbackQuizAuthor?.full_name?.trim()) {
+      return {
+        full_name: fallbackQuizAuthor.full_name.trim(),
+        avatar_url:
+          fallbackQuizAuthor.avatar_url ??
+          col.author?.avatar_url ??
+          (isSelfAuthor ? profile?.avatar_url ?? null : null),
+      };
+    }
+    return {
+      full_name: isThpt ? 'Thành viên THPT Quiz' : 'Thành viên HNUE',
+      avatar_url:
+        col.author?.avatar_url ?? (isSelfAuthor ? profile?.avatar_url ?? null : null),
+    };
   };
 
   const handleCopyCollectionLink = (col: QuizCollection, e?: React.MouseEvent) => {
@@ -821,9 +856,8 @@ export function QuizCollectionsSection({
             const resolvedCourse =
               col.course ?? items.find((it) => it.quiz?.course)?.quiz?.course ?? null;
             const courseColor = getCourseColor(resolvedCourse?.code, resolvedCourse?.category);
-            const authorName =
-              col.author?.full_name?.trim() ||
-              (isThpt ? 'Thành viên THPT Quiz' : 'Thành viên HNUE');
+            const resolvedAuthor = resolveCollectionAuthor(col);
+            const authorName = resolvedAuthor.full_name;
 
             return (
               <div key={col.id} className="group relative flex h-full flex-col pb-1.5">
@@ -960,7 +994,7 @@ export function QuizCollectionsSection({
                     <div className="flex items-center justify-between gap-2 text-[11px]">
                       <div className="flex min-w-0 items-center gap-1.5">
                         <UserAvatar
-                          src={col.author?.avatar_url}
+                          src={resolvedAuthor.avatar_url}
                           name={authorName}
                           size="xs"
                         />
@@ -1031,6 +1065,7 @@ export function QuizCollectionsSection({
           isAdmin ||
           Boolean(user?.id && activeCollection.author_id === user.id);
         const activeItems = activeCollection.items ?? [];
+        const modalAuthor = resolveCollectionAuthor(activeCollection);
 
         return (
         <div
@@ -1082,8 +1117,21 @@ export function QuizCollectionsSection({
                 <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">
                   {activeCollection.title}
                 </h3>
+                <div className="mt-1.5 flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+                  <UserAvatar
+                    src={modalAuthor.avatar_url}
+                    name={modalAuthor.full_name}
+                    size="xs"
+                  />
+                  <span>
+                    Biên soạn:{' '}
+                    <strong className="font-semibold text-slate-800 dark:text-slate-100">
+                      {modalAuthor.full_name}
+                    </strong>
+                  </span>
+                </div>
                 {activeCollection.description && (
-                  <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
+                  <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-300">
                     {activeCollection.description}
                   </p>
                 )}
