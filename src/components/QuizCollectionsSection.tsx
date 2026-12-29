@@ -7,7 +7,6 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
-  ChevronRight,
   FolderKanban,
   Globe,
   Loader2,
@@ -42,7 +41,10 @@ import {
 } from '../lib/collectionOrders';
 import { CustomSelect } from './CustomSelect';
 import { CollectionPurchaseModal } from './CollectionPurchaseModal';
+import { CourseArtwork } from './CourseArtwork';
 import { QuizCard, type QuizCardItem } from './QuizCard';
+import { UserAvatar } from './UserAvatar';
+import { getCourseColor } from '../lib/courseColors';
 import type { UserQuizProgress } from '../lib/userQuizProgress';
 import { isAdminEmail } from '../lib/admin';
 import { getCached, invalidateCache, loadSWR } from '../lib/cache';
@@ -791,10 +793,15 @@ export function QuizCollectionsSection({
           {user && allowManage && ' Bạn có thể bấm "+ Tạo tuyển tập" để gom các đề của mình thành series!'}
         </div>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {filteredCollections.map((col) => {
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {filteredCollections.map((col, colIdx) => {
             const items = col.items ?? [];
             const totalCount = items.length;
+            const totalQuestions = items.reduce((sum, it) => {
+              const qCount =
+                quizzesById?.[it.quiz_id]?.question_count ?? it.quiz?.question_count ?? 0;
+              return sum + Math.max(0, Number(qCount) || 0);
+            }, 0);
             const completedCount = user
               ? items.filter((it) => bestScoreByQuiz[it.quiz_id] !== undefined).length
               : 0;
@@ -811,132 +818,199 @@ export function QuizCollectionsSection({
               Boolean(user?.id && col.author_id === user.id);
             const colOwnerCount = isPaidCol ? (ownerCounts[col.id] ?? 0) : 0;
 
+            const resolvedCourse =
+              col.course ?? items.find((it) => it.quiz?.course)?.quiz?.course ?? null;
+            const courseColor = getCourseColor(resolvedCourse?.code, resolvedCourse?.category);
+            const authorName =
+              col.author?.full_name?.trim() ||
+              (isThpt ? 'Thành viên THPT Quiz' : 'Thành viên HNUE');
+
             return (
-              <div
-                key={col.id}
-                role="button"
-                tabIndex={0}
-                onClick={() => setActiveCollection(col)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    setActiveCollection(col);
-                  }
-                }}
-                className={`hnue-glass-card group relative flex cursor-pointer flex-col justify-between rounded-2xl border bg-white/85 p-4 text-left dark:bg-slate-900/80 ${
-                  isPaidCol
-                    ? 'border-amber-300/90 ring-1 ring-amber-200/70 hover:border-amber-400 dark:border-amber-700/70 dark:ring-amber-900/40 dark:hover:border-amber-600'
-                    : 'border-slate-200/90 hover:border-indigo-300 dark:border-slate-800 dark:hover:border-indigo-700'
-                }`}
-              >
-                <div>
-                  <div className="mb-2 flex flex-wrap items-center gap-1.5">
-                    {col.is_official && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-950/70 dark:text-amber-300">
-                        <Sparkles className="h-3 w-3" />
-                        Tuyển tập chính thức
-                      </span>
-                    )}
-                    {col.visibility === 'private' && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                        <Lock className="h-3 w-3" />
-                        Riêng tư
-                      </span>
-                    )}
-                    {col.course && (
-                      <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
-                        {col.course.code}
-                      </span>
-                    )}
-                    {isPaidCol && (
-                      <>
-                        <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-amber-500 to-rose-500 px-2.5 py-0.5 text-xs font-black text-white shadow-sm">
-                          <Tag className="h-3 w-3 shrink-0" />
-                          {formatVnd(priceVnd)}
-                        </span>
-                        {hasFullColAccess && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300">
-                            <CheckCircle2 className="h-3 w-3" />
-                            {hasColUnlocked ? 'Bạn đã sở hữu ✓' : 'Đã mở khóa ✓'}
+              <div key={col.id} className="group relative flex h-full flex-col pb-1.5">
+                {/* Subtle stacked-card sheet peeking at the bottom to distinguish Series from single quizzes */}
+                <div
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute inset-x-3 bottom-0 z-0 h-5 rounded-b-2xl border transition-transform duration-300 group-hover:translate-y-0.5 ${
+                    isPaidCol
+                      ? 'border-amber-200/80 bg-amber-50/70 dark:border-amber-800/50 dark:bg-amber-950/30'
+                      : 'border-slate-200/80 bg-slate-100/75 dark:border-slate-800/80 dark:bg-slate-900/55'
+                  }`}
+                />
+                <div
+                  role="button"
+                  tabIndex={0}
+                  style={{ '--stagger-i': colIdx } as React.CSSProperties}
+                  onClick={() => setActiveCollection(col)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setActiveCollection(col);
+                    }
+                  }}
+                  className={`hnue-glass-card hnue-spotlight-card hnue-stagger-in relative z-10 flex h-full cursor-pointer flex-col justify-between rounded-2xl border bg-white/90 p-4 text-left transition duration-300 hover:-translate-y-0.5 hover:shadow-lg dark:bg-slate-900/85 ${
+                    isPaidCol
+                      ? 'border-amber-300/90 border-t-2 border-t-amber-500 ring-1 ring-amber-200/60 hover:border-amber-400 dark:border-amber-700/70 dark:border-t-amber-400 dark:ring-amber-900/35 dark:hover:border-amber-500'
+                      : `border-slate-200/90 dark:border-slate-800 ${courseColor.cardAccent}`
+                  }`}
+                >
+                  <div>
+                    {/* Top row: Status badge + course chip + series count */}
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-1.5">
+                      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                        {isPaidCol ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-amber-500 to-rose-500 px-2.5 py-0.5 text-[11px] font-black text-white shadow-xs">
+                            <Tag className="h-3 w-3 shrink-0" />
+                            VIP {formatVnd(priceVnd)}
+                          </span>
+                        ) : col.is_official ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800 dark:bg-amber-950/70 dark:text-amber-300">
+                            <Sparkles className="h-3 w-3 shrink-0" />
+                            Tuyển tập chính thức
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200/80 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:border-emerald-800/60 dark:bg-emerald-950/60 dark:text-emerald-300">
+                            Miễn phí
                           </span>
                         )}
-                      </>
-                    )}
-                    <span className="ml-auto text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                      {totalCount} đề
-                    </span>
+
+                        {col.visibility === 'private' && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                            <Lock className="h-3 w-3 shrink-0" />
+                            Riêng tư
+                          </span>
+                        )}
+
+                        {isPaidCol && hasFullColAccess && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300">
+                            <CheckCircle2 className="h-3 w-3 shrink-0" />
+                            {hasColUnlocked ? 'Đã sở hữu ✓' : 'Đã mở khóa ✓'}
+                          </span>
+                        )}
+
+                        {resolvedCourse && (
+                          <span
+                            className={`max-w-[140px] truncate rounded-full px-2 py-0.5 text-[11px] font-bold ${courseColor.badge}`}
+                            title={resolvedCourse.name}
+                          >
+                            {resolvedCourse.code || resolvedCourse.name}
+                          </span>
+                        )}
+                      </div>
+
+                      <span className="shrink-0 rounded-full border border-slate-200/80 bg-slate-50/90 px-2 py-0.5 text-[11px] font-bold text-slate-600 dark:border-slate-700/80 dark:bg-slate-800/80 dark:text-slate-300">
+                        📚 {totalCount} đề{totalQuestions > 0 ? ` • ${totalQuestions} câu` : ''}
+                      </span>
+                    </div>
+
+                    {/* Artwork + Title + Description */}
+                    <div className="flex items-start gap-3">
+                      {resolvedCourse ? (
+                        <CourseArtwork
+                          code={resolvedCourse.code}
+                          category={resolvedCourse.category}
+                          name={resolvedCourse.name}
+                          size="sm"
+                          className="mt-0.5"
+                        />
+                      ) : (
+                        <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-violet-200/80 bg-gradient-to-br from-violet-50 to-indigo-50 text-violet-600 shadow-xs dark:border-violet-800/60 dark:from-violet-950/70 dark:to-indigo-950/70 dark:text-violet-300">
+                          <FolderKanban className="h-5 w-5" />
+                        </div>
+                      )}
+
+                      <div className="min-w-0 flex-1">
+                        <h3 className="line-clamp-2 text-base font-extrabold leading-snug text-slate-900 transition-colors group-hover:text-indigo-600 dark:text-slate-100 dark:group-hover:text-indigo-300">
+                          {col.title}
+                        </h3>
+                        {col.description && (
+                          <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                            {col.description}
+                          </p>
+                        )}
+                      </div>
+                    </div>
                   </div>
 
-                  <h3 className="line-clamp-2 text-sm font-bold text-slate-900 group-hover:text-indigo-600 dark:text-slate-100 dark:group-hover:text-indigo-300">
-                    {col.title}
-                  </h3>
-                  {col.description && (
-                    <p className="mt-1 line-clamp-2 text-xs text-slate-500 dark:text-slate-400">
-                      {col.description}
-                    </p>
-                  )}
-                </div>
-
-                <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800/80">
-                  {isPaidCol && (
-                    <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
-                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 font-bold text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
-                        👥 Đã sở hữu: {colOwnerCount.toLocaleString('vi-VN')}
-                      </span>
-                    </div>
-                  )}
-                  {user && totalCount > 0 && (
-                    <div className="mb-2">
-                      <div className="mb-1 flex items-center justify-between text-[11px]">
-                        <span className="font-medium text-slate-600 dark:text-slate-300">
-                          Đã làm {completedCount}/{totalCount} đề
-                        </span>
-                        <span className="font-semibold text-indigo-600 dark:text-indigo-300">
-                          {progressPct}%
+                  {/* Progress & Footer */}
+                  <div className="mt-4 border-t border-slate-100 pt-3 dark:border-slate-800/80">
+                    {isPaidCol && (
+                      <div className="mb-2 flex items-center justify-between gap-1.5 text-[11px]">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 font-bold text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                          👥 Đã sở hữu: {colOwnerCount.toLocaleString('vi-VN')}
                         </span>
                       </div>
-                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-                        <div
-                          className="h-full rounded-full bg-indigo-500 transition-all"
-                          style={{ width: `${progressPct}%` }}
+                    )}
+
+                    {user && totalCount > 0 && (
+                      <div className="mb-2.5">
+                        <div className="mb-1 flex items-center justify-between gap-2 text-[11px]">
+                          <span className="font-semibold text-slate-600 dark:text-slate-300">
+                            Đã hoàn thành {completedCount}/{totalCount} đề ({progressPct}%)
+                          </span>
+                        </div>
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-r from-indigo-500 via-violet-500 to-emerald-500 transition-all duration-300"
+                            style={{ width: `${progressPct}%` }}
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <UserAvatar
+                          src={col.author?.avatar_url}
+                          name={authorName}
+                          size="xs"
                         />
+                        <span className="truncate font-semibold text-slate-600 dark:text-slate-300">
+                          {authorName}
+                        </span>
                       </div>
-                    </div>
-                  )}
 
-                  <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-                    <span className="truncate">
-                      {col.author?.full_name ||
-                        (isThpt ? 'Thành viên THPT Quiz' : 'Thành viên HNUE')}
-                    </span>
-                    <div className="flex shrink-0 items-center gap-2">
-                      {col.visibility === 'public' && (
-                        <button
-                          type="button"
-                          onClick={(e) => handleCopyCollectionLink(col, e)}
-                          title="Sao chép link chia sẻ tuyển tập"
-                          className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-semibold transition ${
-                            copiedCollectionId === col.id
-                              ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
-                              : 'border-slate-200 bg-white/80 text-slate-600 hover:border-indigo-300 hover:text-indigo-600 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300 dark:hover:border-indigo-600 dark:hover:text-indigo-300'
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        {col.visibility === 'public' && (
+                          <button
+                            type="button"
+                            onClick={(e) => handleCopyCollectionLink(col, e)}
+                            title="Sao chép link chia sẻ tuyển tập"
+                            className={`hnue-spring-btn inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-bold transition ${
+                              copiedCollectionId === col.id
+                                ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                                : 'border-slate-200 bg-white/85 text-slate-600 hover:border-indigo-300 hover:text-indigo-600 dark:border-slate-700 dark:bg-slate-800/85 dark:text-slate-300 dark:hover:border-indigo-600 dark:hover:text-indigo-300'
+                            }`}
+                          >
+                            {copiedCollectionId === col.id ? (
+                              <>
+                                <Check className="h-3 w-3" />
+                                Đã copy link
+                              </>
+                            ) : (
+                              <>
+                                <Share2 className="h-3 w-3" />
+                                Chia sẻ
+                              </>
+                            )}
+                          </button>
+                        )}
+                        <span
+                          className={`hnue-spring-btn inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-extrabold text-white shadow-xs transition group-hover:brightness-105 ${
+                            isPaidCol && !hasFullColAccess
+                              ? 'bg-gradient-to-r from-amber-500 to-rose-500'
+                              : 'hnue-cta-gloss bg-gradient-to-r from-indigo-600 to-violet-600'
                           }`}
                         >
-                          {copiedCollectionId === col.id ? (
+                          {isPaidCol && !hasFullColAccess ? (
                             <>
-                              <Check className="h-3 w-3" />
-                              Đã copy link
+                              <LockOpen className="h-3 w-3" />
+                              Mở khóa
                             </>
                           ) : (
-                            <>
-                              <Share2 className="h-3 w-3" />
-                              Chia sẻ
-                            </>
+                            'Mở tuyển tập →'
                           )}
-                        </button>
-                      )}
-                      <span className="inline-flex items-center gap-0.5 font-semibold text-indigo-600 dark:text-indigo-300">
-                        Mở series <ChevronRight className="h-3.5 w-3.5" />
-                      </span>
+                        </span>
+                      </div>
                     </div>
                   </div>
                 </div>
