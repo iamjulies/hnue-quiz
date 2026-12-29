@@ -197,15 +197,23 @@ export const NotesPage: React.FC<NotesPageProps> = ({
   const [searchParams] = useSearchParams();
   const targetNoteId = embedded ? null : paramNoteId || searchParams.get('note');
 
+  const noteContentCacheRef = useRef<Map<string, string>>(new Map());
   const initialCoursesCache = getCached<Course[]>(COURSES_CACHE_KEY, COURSES_CACHE_TTL_MS, {
     persist: true,
   });
   const initialNotesCache = getCached<StudyNote[]>(NOTES_CACHE_KEY, 20 * 1000, {
     persist: true,
   });
+  const initialNormalizedNotes = (initialNotesCache?.data ?? []).map((item) => {
+    const content = item.content ?? noteContentCacheRef.current.get(item.id) ?? '';
+    if (content) {
+      noteContentCacheRef.current.set(item.id, content);
+    }
+    return { ...item, content };
+  });
 
   const [allCourses, setAllCourses] = useState<Course[]>(() => initialCoursesCache?.data ?? []);
-  const [notes, setNotes] = useState<StudyNote[]>(() => initialNotesCache?.data ?? []);
+  const [notes, setNotes] = useState<StudyNote[]>(() => initialNormalizedNotes);
   const [selectedCourseId, setSelectedCourseId] = useState<string>(
     embedded && externalCourseId ? externalCourseId : 'all',
   );
@@ -218,18 +226,16 @@ export const NotesPage: React.FC<NotesPageProps> = ({
   const semanticNoteSearch = useSemanticSearch(searchQuery, aiSearchMode, 'note', 10);
   const [preparingPrint, setPreparingPrint] = useState(false);
   const [loadingNoteContent, setLoadingNoteContent] = useState(false);
-  const noteContentCacheRef = useRef<Map<string, string>>(new Map());
   const [activeNote, setActiveNote] = useState<StudyNote | null>(() => {
-    const cached = initialNotesCache?.data;
-    if (!cached?.length) return null;
+    if (!initialNormalizedNotes.length) return null;
     if (targetNoteId) {
-      return cached.find((item) => item.id === targetNoteId) ?? null;
+      return initialNormalizedNotes.find((item) => item.id === targetNoteId) ?? null;
     }
     if (embedded && contentKind === 'video') {
       return null;
     }
     return (
-      cached.find(
+      initialNormalizedNotes.find(
         (item) =>
           matchesStudyTrackCourse(item.course, studyTrack) &&
           parseVideoStudyNote(item).isVideo === (contentKind === 'video'),
@@ -249,8 +255,8 @@ export const NotesPage: React.FC<NotesPageProps> = ({
     !embedded && activeNote
       ? cleanTocLabel(
           (effectiveContentKind === 'video'
-            ? parseVideoStudyNote(activeNote).cleanMarkdown || activeNote.summary
-            : activeNote.content
+            ? parseVideoStudyNote(activeNote).cleanMarkdown || activeNote.summary || ''
+            : activeNote.content || activeNote.summary || ''
           )
             .replace(/[#>*`]/g, ' ')
             .replace(/\s+/g, ' ')
@@ -325,7 +331,7 @@ export const NotesPage: React.FC<NotesPageProps> = ({
             return item;
           }
           const cachedContent = noteContentCacheRef.current.get(item.id);
-          return cachedContent ? { ...item, content: cachedContent } : item;
+          return { ...item, content: cachedContent ?? '' };
         });
         setNotes(hydrated);
         if (hydrated.length) {
@@ -333,10 +339,24 @@ export const NotesPage: React.FC<NotesPageProps> = ({
             ? hydrated.find((item) => item.id === targetNoteId)
             : undefined;
           setActiveNote((prev) => {
-            if (matched) return matched;
+            if (matched) {
+              return {
+                ...matched,
+                content:
+                  matched.content ||
+                  (prev?.id === matched.id ? prev.content : '') ||
+                  noteContentCacheRef.current.get(matched.id) ||
+                  '',
+              };
+            }
             if (prev) {
               const latest = hydrated.find((item) => item.id === prev.id);
-              return latest ?? prev;
+              return latest
+                ? {
+                    ...latest,
+                    content: latest.content || prev.content || '',
+                  }
+                : prev;
             }
             if (embedded && contentKind === 'video') return null;
             return (
@@ -455,7 +475,7 @@ export const NotesPage: React.FC<NotesPageProps> = ({
       if (!qNorm) return true;
       const parsedVideo = parseVideoStudyNote(n);
       return normalizeVietnamese(
-        `${n.title} ${n.summary} ${parsedVideo.channelName} ${n.content} ${n.course?.name || ''} ${n.course?.code || ''}`,
+        `${n.title || ''} ${n.summary || ''} ${parsedVideo.channelName} ${n.content ?? ''} ${n.course?.name || ''} ${n.course?.code || ''}`,
       ).includes(qNorm);
     });
   }, [trackNotes, selectedCourseId, languageFilter, isThpt, gradeFilter, searchQuery]);
@@ -1205,7 +1225,7 @@ export const NotesPage: React.FC<NotesPageProps> = ({
   const handleCopyMarkdown = async () => {
     if (!activeNote) return;
     try {
-      await navigator.clipboard.writeText(activeNote.content);
+      await navigator.clipboard.writeText(activeNote.content ?? '');
       setCopiedMarkdown(true);
       window.setTimeout(() => setCopiedMarkdown(false), 2000);
     } catch {
@@ -2039,7 +2059,7 @@ export const NotesPage: React.FC<NotesPageProps> = ({
                     <div className="h-4 w-2/3 animate-pulse rounded bg-slate-200 dark:bg-slate-800" />
                   </div>
                 ) : (
-                  <MathChemRenderer content={activeNote.content} />
+                  <MathChemRenderer content={activeNote.content ?? ''} />
                 )}
               </div>
 
@@ -2305,7 +2325,7 @@ export const NotesPage: React.FC<NotesPageProps> = ({
           </div>
         </header>
 
-        <MathChemRenderer content={activeNote.content} />
+        <MathChemRenderer content={activeNote.content ?? ''} />
 
         <p className="mt-8 text-center italic print:break-inside-avoid">
           Tài liệu tóm tắt chỉ mang tính tham khảo, cần đối chiếu với giáo trình và bài giảng chính thức.
