@@ -1,4 +1,5 @@
 import React from 'react';
+import { getContiguousPassageBounds } from '../../lib/listeningAudio';
 import type { Course, DraftQuestion, QuestionType } from '../../types/database';
 import { JsonBatchModal } from './JsonBatchModal';
 import { QuestionEditorCard } from './QuestionEditorCard';
@@ -32,6 +33,7 @@ interface CreateQuizQuestionListProps {
   >;
   onSwitchType: (qIdx: number, nextType: QuestionType) => void;
   onUpdateQuestion: (idx: number, patch: Partial<DraftQuestion>) => void;
+  onUpdatePassageRange?: (startIdx: number, endIdx: number, nextPassage: string) => void;
   onUpdateOption: (qIdx: number, optIdx: number, val: string) => void;
   onUpdateTrueFalseAnswer: (qIdx: number, subIdx: number, val: boolean) => void;
   onAddTrueFalseSubItem: (qIdx: number) => void;
@@ -73,6 +75,7 @@ export const CreateQuizQuestionList: React.FC<CreateQuizQuestionListProps> = ({
   lintHighlightsByTempId,
   onSwitchType,
   onUpdateQuestion,
+  onUpdatePassageRange,
   onUpdateOption,
   onUpdateTrueFalseAnswer,
   onAddTrueFalseSubItem,
@@ -123,6 +126,8 @@ export const CreateQuizQuestionList: React.FC<CreateQuizQuestionListProps> = ({
           <QuestionEditorCard
             q={q}
             qIdx={qIdx}
+            totalQuestionsCount={questions.length}
+            contiguousPassageRange={getContiguousPassageBounds(questions, qIdx)}
             prevPassage={qIdx > 0 ? questions[qIdx - 1]?.passage : undefined}
             courseCode={selectedCourse?.code}
             courseName={selectedCourse?.name}
@@ -138,6 +143,7 @@ export const CreateQuizQuestionList: React.FC<CreateQuizQuestionListProps> = ({
             lintOptionWarnings={lintHighlightsByTempId.get(q.tempId)?.optionWarnings}
             onSwitchType={onSwitchType}
             onUpdateQuestion={onUpdateQuestion}
+            onUpdatePassageRange={onUpdatePassageRange}
             onUpdateOption={onUpdateOption}
             onUpdateTrueFalseAnswer={onUpdateTrueFalseAnswer}
             onAddTrueFalseSubItem={onAddTrueFalseSubItem}

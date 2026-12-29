@@ -87,7 +87,7 @@ function getHighlightSegments(root: HTMLElement): {
     if (node.nodeType !== Node.ELEMENT_NODE) return;
     const el = node as HTMLElement;
 
-    if (el.matches('script, style, .katex-mathml, svg, foreignObject, .smiles-diagram-box, .mermaid-diagram-box')) return;
+    if (el.matches('script, style, .katex-mathml, svg, foreignObject, .smiles-diagram-box, .mermaid-diagram-box, .listening-audio-player-box')) return;
 
     // Treat each .katex formula as an atomic block so we never split inside .katex-html
     if (el.classList.contains('katex')) {
@@ -303,7 +303,7 @@ export const HighlightableContent: React.FC<HighlightableContentProps> = ({
           ? (node as Element)
           : node?.parentElement ?? null;
       return Boolean(
-        el?.closest('svg, foreignObject, .smiles-diagram-box, .mermaid-diagram-box'),
+        el?.closest('svg, foreignObject, .smiles-diagram-box, .mermaid-diagram-box, .listening-audio-player-box'),
       );
     };
     if (

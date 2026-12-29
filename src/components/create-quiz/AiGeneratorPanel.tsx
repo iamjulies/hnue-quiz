@@ -68,7 +68,17 @@ interface AiGeneratorPanelProps {
   onToggleEnglishPart: (key: EnglishPartKey) => void;
   onChangeEnglishPartCount: (key: EnglishPartKey, rawValue: number) => void;
   onApplyThptEnglishPreset?: () => void;
-  onApplyEnglishCertPreset?: (presetId: 'pet' | 'toeic' | 'vstep' | 'ielts' | 'grammar') => void;
+  onApplyEnglishCertPreset?: (
+    presetId:
+      | 'pet'
+      | 'toeic'
+      | 'vstep'
+      | 'ielts'
+      | 'grammar'
+      | 'toeic_listening'
+      | 'pet_listening'
+      | 'vstep_listening',
+  ) => void;
   quizFormat: QuizFormat;
   setQuizFormat: (fmt: QuizFormat) => void;
   questionCount: number;
@@ -1249,6 +1259,27 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                           label: 'Grammar B1–C1 (20c)',
                           active:
                             Number(englishParts.vocab_grammar) === 20 &&
+                            activeEnglishPartsCount === 1,
+                        },
+                        {
+                          id: 'toeic_listening',
+                          label: '🎧 TOEIC Listening (20c)',
+                          active:
+                            Number(englishParts.toeic_listening) === 20 &&
+                            activeEnglishPartsCount === 1,
+                        },
+                        {
+                          id: 'pet_listening',
+                          label: '🎧 PET Listening (15c)',
+                          active:
+                            Number(englishParts.pet_listening) === 15 &&
+                            activeEnglishPartsCount === 1,
+                        },
+                        {
+                          id: 'vstep_listening',
+                          label: '🎧 VSTEP Listening (15c)',
+                          active:
+                            Number(englishParts.vstep_listening) === 15 &&
                             activeEnglishPartsCount === 1,
                         },
                       ] as const

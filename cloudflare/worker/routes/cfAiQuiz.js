@@ -242,6 +242,9 @@ const AI_ENGLISH_PART_LIMITS = {
   toeic_part7: 30,
   vstep_reading: 40,
   ielts_reading: 40,
+  toeic_listening: 40,
+  pet_listening: 25,
+  vstep_listening: 35,
   thpt_ad_cloze: 15,
   thpt_leaflet_cloze: 15,
   thpt_rearrange: 15,
@@ -319,6 +322,15 @@ function aiBuildEnglishPartsSummary(parts) {
   }
   if (parts.ielts_reading) {
     segments.push(`${parts.ielts_reading} câu IELTS Reading`);
+  }
+  if (parts.toeic_listening) {
+    segments.push(`${parts.toeic_listening} câu TOEIC Listening (Part 1–4)`);
+  }
+  if (parts.pet_listening) {
+    segments.push(`${parts.pet_listening} câu PET Listening`);
+  }
+  if (parts.vstep_listening) {
+    segments.push(`${parts.vstep_listening} câu VSTEP Listening (B1–C1)`);
   }
   if (parts.thpt_ad_cloze) {
     segments.push(`${parts.thpt_ad_cloze} câu Đọc điền Quảng cáo/Thông báo`);
@@ -401,6 +413,9 @@ function aiGetEnglishPartsPromptLines(parts) {
   if (!parts.toeic_part7) unselectedLabels.push('TOEIC Part 7');
   if (!parts.vstep_reading) unselectedLabels.push('VSTEP Reading');
   if (!parts.ielts_reading) unselectedLabels.push('IELTS Reading');
+  if (!parts.toeic_listening) unselectedLabels.push('TOEIC Listening');
+  if (!parts.pet_listening) unselectedLabels.push('PET Listening');
+  if (!parts.vstep_listening) unselectedLabels.push('VSTEP Listening');
 
   const lines = [`- PHÂN BỔ ĐÚNG ${activeCount} CÂU THEO PHẦN:`];
 
@@ -452,6 +467,27 @@ function aiGetEnglishPartsPromptLines(parts) {
     const passageCount = Math.max(1, Math.ceil(parts.ielts_reading / 7));
     lines.push(
       `  ${idx++}) IELTS Reading (${parts.ielts_reading} câu, chia ${passageCount} bài đọc học thuật ~380–520 từ, đánh dấu đoạn [A], [B]...): gán GIỐNG HỆT NHAU vào "passage"; chuyển hóa mượt sang 4-option MCQ hỏi paragraph heading, writer's claims (TRUE/FALSE/NOT GIVEN logic), paraphrase detail, summary completion và inference B2–C1.`,
+    );
+  }
+  if (parts.toeic_listening) {
+    lines.push(
+      `  ${idx++}) TOEIC Listening Part 1–4 (${parts.toeic_listening} câu): phối hợp mô tả tình huống/hỏi đáp ngắn (1 câu/audio) và hội thoại 2–3 người / bài thông báo ngắn (~3 câu/nhóm audio, các câu trong cùng nhóm BẮT BUỘC có "passage" GIỐNG HỆT NHAU). Mỗi "passage" dùng đúng block markdown:\n` +
+        '```audio\nurl: \nmaxPlays: 2\ntranscript: |\n  Man: ...\n  Woman: ...\n```\n' +
+        '    (dùng nhãn `Man:`, `Woman:`, `Speaker A:`, `Speaker B:` rõ từng dòng, KHÔNG đọc đáp án lộ trong "content", chỉ rõ câu nghe mấu chốt trong "explanation").',
+    );
+  }
+  if (parts.pet_listening) {
+    lines.push(
+      `  ${idx++}) Cambridge B1 PET Listening (${parts.pet_listening} câu): chia các đoạn hội thoại đời sống / phỏng vấn ngắn 100–220 từ (mỗi nhóm 3–5 câu dùng chung GIỐNG HỆT NHAU 1 "passage"). Mỗi "passage" là block markdown:\n` +
+        '```audio\nurl: \nmaxPlays: 2\ntranscript: |\n  Speaker A: ...\n  Speaker B: ...\n```\n' +
+        '    (dùng nhãn `Man:`, `Woman:`, `Speaker A:`, `Speaker B:`; hỏi main idea, attitude, agreement, factual detail paraphrase).',
+    );
+  }
+  if (parts.vstep_listening) {
+    lines.push(
+      `  ${idx++}) VSTEP Listening B1–C1 (${parts.vstep_listening} câu): phối hợp thông báo/hướng dẫn ngắn (1–2 câu/audio), hội thoại (3–4 câu/audio) và bài giảng học thuật ngắn (4–5 câu/audio), gán GIỐNG HỆT NHAU vào "passage" từng nhóm dưới dạng block markdown:\n` +
+        '```audio\nurl: \nmaxPlays: 1\ntranscript: |\n  Man: ...\n  Woman: ...\n```\n' +
+        '    (hoặc `Speaker A:` / `Narrator:` cho bài nói đơn; hỏi detail, purpose, inference, speaker intention).',
     );
   }
   if (unselectedLabels.length > 0) {

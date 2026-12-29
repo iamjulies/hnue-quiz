@@ -48,6 +48,12 @@ import {
   useStudyTrack,
 } from '../lib/studyTrack';
 import {
+  composeAudioFenceBlock,
+  findPendingListeningGroups,
+  generateListeningAudioWithAzure,
+  insertOrReplaceAudioBlockInPassage,
+} from '../lib/listeningAudio';
+import {
   isEducationPsychCourseContext,
   isMatrixTheoryCourseContext,
   isThptMathCourseContext,
@@ -1199,6 +1205,75 @@ export const CreateQuizPage: React.FC = () => {
     setError,
   });
 
+  const [generatingListeningBatch, setGeneratingListeningBatch] = useState(false);
+  const [listeningBatchProgress, setListeningBatchProgress] = useState<string | null>(null);
+
+  const pendingListeningGroups = useMemo(
+    () => findPendingListeningGroups(questions),
+    [questions],
+  );
+
+  const handleUpdatePassageRange = (startIdx: number, endIdx: number, nextPassage: string) => {
+    pushDiscreteUndoCheckpoint();
+    setQuestions((prev) =>
+      prev.map((item, idx) =>
+        idx >= startIdx && idx <= endIdx ? { ...item, passage: nextPassage } : item,
+      ),
+    );
+  };
+
+  const handleGenerateAllPendingListening = async (accent: 'en-US' | 'en-GB') => {
+    if (generatingListeningBatch || pendingListeningGroups.length === 0) return;
+    setError('');
+    setAiStatus('');
+    setGeneratingListeningBatch(true);
+    try {
+      const replacementMap = new Map<string, string>();
+      for (let i = 0; i < pendingListeningGroups.length; i += 1) {
+        const group = pendingListeningGroups[i];
+        setListeningBatchProgress(
+          `Đang tạo Audio Azure AI (${i + 1}/${pendingListeningGroups.length})...`,
+        );
+        const res = await generateListeningAudioWithAzure({
+          script: group.block.transcript,
+          accent,
+          rate: '+0%',
+        });
+        const nextBlock = composeAudioFenceBlock({
+          url: res.publicUrl,
+          transcript: group.block.transcript,
+          maxPlays: group.block.maxPlays,
+          title: group.block.title,
+        });
+        const nextPassage = insertOrReplaceAudioBlockInPassage(group.rawPassage, nextBlock);
+        replacementMap.set(group.rawPassage, nextPassage);
+      }
+
+      if (replacementMap.size > 0) {
+        pushDiscreteUndoCheckpoint();
+        setQuestions((prev) =>
+          prev.map((qItem) => {
+            const key = qItem.passage?.trim() || '';
+            const nextPassage = replacementMap.get(key);
+            return nextPassage ? { ...qItem, passage: nextPassage } : qItem;
+          }),
+        );
+        setAiStatus(
+          `Đã tạo & gắn xong ${replacementMap.size} file Audio Listening bằng Azure AI!`,
+        );
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? `Lỗi khi tạo hàng loạt Audio Listening: ${err.message}`
+          : 'Không thể tạo hàng loạt Audio Listening lúc này.',
+      );
+    } finally {
+      setGeneratingListeningBatch(false);
+      setListeningBatchProgress(null);
+    }
+  };
+
   const handleSaveQuiz = async () => {
     if (!user) {
       navigate('/login', { state: { from: '/create' } });
@@ -1601,6 +1676,10 @@ export const CreateQuizPage: React.FC = () => {
           onExportJson={handleExportJson}
           moderationBanner={moderationBanner}
           onDismissModerationBanner={() => setModerationBanner(null)}
+          pendingListeningCount={pendingListeningGroups.length}
+          generatingListeningBatch={generatingListeningBatch}
+          listeningBatchProgress={listeningBatchProgress}
+          onGenerateAllPendingListening={handleGenerateAllPendingListening}
         />
 
         {lintIssues !== null && (
@@ -1662,6 +1741,7 @@ export const CreateQuizPage: React.FC = () => {
           lintHighlightsByTempId={lintHighlightsByTempId}
           onSwitchType={switchQuestionType}
           onUpdateQuestion={updateQuestion}
+          onUpdatePassageRange={handleUpdatePassageRange}
           onUpdateOption={updateOption}
           onUpdateTrueFalseAnswer={updateTrueFalseAnswer}
           onAddTrueFalseSubItem={addTrueFalseSubItem}

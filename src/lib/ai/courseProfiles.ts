@@ -16,6 +16,9 @@ export type EnglishPartKey =
   | 'toeic_part7'
   | 'vstep_reading'
   | 'ielts_reading'
+  | 'toeic_listening'
+  | 'pet_listening'
+  | 'vstep_listening'
   | 'thpt_ad_cloze'
   | 'thpt_leaflet_cloze'
   | 'thpt_rearrange'
@@ -49,6 +52,18 @@ export const DEFAULT_IELTS_ENGLISH_PARTS: EnglishPartsSelection = {
 
 export const DEFAULT_GRAMMAR_ENGLISH_PARTS: EnglishPartsSelection = {
   vocab_grammar: 20,
+};
+
+export const DEFAULT_TOEIC_LISTENING_PARTS: EnglishPartsSelection = {
+  toeic_listening: 20,
+};
+
+export const DEFAULT_PET_LISTENING_PARTS: EnglishPartsSelection = {
+  pet_listening: 15,
+};
+
+export const DEFAULT_VSTEP_LISTENING_PARTS: EnglishPartsSelection = {
+  vstep_listening: 15,
 };
 
 export const DEFAULT_THPT_ENGLISH_PARTS: Required<
@@ -151,6 +166,30 @@ export const ENGLISH_PART_CONFIGS: EnglishPartConfigItem[] = [
     hint: 'Bài đọc 380–550 từ hỏi paraphrase, writer views, summary completion & suy luận C1.',
     defaultCount: 20,
     maxCount: 40,
+  },
+  {
+    key: 'toeic_listening',
+    shortTitle: 'TOEIC Listening',
+    label: 'TOEIC Listening (Part 1–4)',
+    hint: 'Mô tả tình huống, hỏi đáp ngắn, hội thoại Man/Woman & bài nói ngắn; AI sinh sẵn transcript + block audio.',
+    defaultCount: 20,
+    maxCount: 40,
+  },
+  {
+    key: 'pet_listening',
+    shortTitle: 'PET Listening',
+    label: 'Cambridge B1 PET Listening',
+    hint: 'Hội thoại & phỏng vấn ngắn B1 (Man/Woman/Speaker A/B); AI sinh sẵn transcript + block audio để tạo MP3 1 chạm.',
+    defaultCount: 15,
+    maxCount: 25,
+  },
+  {
+    key: 'vstep_listening',
+    shortTitle: 'VSTEP Listening',
+    label: 'VSTEP Listening (B1–C1)',
+    hint: 'Thông báo, hội thoại & bài giảng học thuật B1–C1 (Man/Woman/Narrator); AI sinh sẵn transcript + block audio.',
+    defaultCount: 15,
+    maxCount: 35,
   },
 ];
 

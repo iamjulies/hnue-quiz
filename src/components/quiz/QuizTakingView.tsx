@@ -7,9 +7,11 @@ import {
   Clock,
   EyeOff,
   Flag,
+  Headphones,
   PauseCircle,
   X,
 } from 'lucide-react';
+import { hasAudioBlockInPassage } from '../../lib/listeningAudio';
 import { parseQuizDescription } from '../../lib/quizReferenceNote';
 import {
   evaluateQuestionResult,
@@ -30,6 +32,7 @@ import {
   type HighlightColor,
   type TextHighlight,
 } from '../HighlightableContent';
+import { ListeningPlaybackProvider } from './ListeningAudioPlayer';
 import { QuizQuestionCard } from './QuizQuestionCard';
 import { QuizReferenceNoteBanner } from './QuizReferenceNoteBanner';
 import { QuizSidebarNav } from './QuizSidebarNav';
@@ -253,6 +256,7 @@ export const QuizTakingView: React.FC<QuizTakingViewProps> = ({
   };
 
   const activePassage = activeQ.passage?.trim() || '';
+  const activePassageHasAudio = hasAudioBlockInPassage(activePassage);
   const activePassageRange = activePassage
     ? getPassageRangeAtIndex(sessionQuestions, currentIndex, activePassage)
     : null;
@@ -345,6 +349,7 @@ export const QuizTakingView: React.FC<QuizTakingViewProps> = ({
   const isComplete = sessionQuestions.length > 0 && answeredCount >= sessionQuestions.length;
 
   return (
+    <ListeningPlaybackProvider mode={mode} isSubmitted={false} quizId={quiz.id}>
     <div
       className={`mx-auto max-w-7xl px-4 py-6 sm:px-6 ${isCambridgeExam ? 'cambridge-exam' : ''}`}
       onCopy={(e) => {
@@ -492,8 +497,12 @@ export const QuizTakingView: React.FC<QuizTakingViewProps> = ({
             <div className="rounded-3xl border border-indigo-200/80 bg-white p-5 shadow-xs sm:p-6 dark:border-indigo-900/60 dark:bg-slate-900">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
                 <span className="cambridge-label inline-flex items-center gap-2 text-xs font-extrabold tracking-wide text-indigo-700 uppercase dark:text-indigo-300">
-                  <BookOpen className="h-4 w-4" />
-                  Đoạn văn đọc hiểu
+                  {activePassageHasAudio ? (
+                    <Headphones className="h-4 w-4 text-teal-600 dark:text-teal-400" />
+                  ) : (
+                    <BookOpen className="h-4 w-4" />
+                  )}
+                  {activePassageHasAudio ? 'Bài nghe Listening' : 'Đoạn văn đọc hiểu'}
                 </span>
                 {activePassageRange && (
                   <span className="cambridge-label rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
@@ -505,7 +514,7 @@ export const QuizTakingView: React.FC<QuizTakingViewProps> = ({
                   </span>
                 )}
               </div>
-              <div className="cambridge-reading max-h-[42vh] overflow-y-auto pr-1 text-sm leading-relaxed text-slate-800 dark:text-slate-200">
+              <div className="cambridge-reading max-h-[46vh] overflow-y-auto pr-1 text-sm leading-relaxed text-slate-800 dark:text-slate-200">
                 <HighlightableContent
                   targetKey={`passage:${activePassage}`}
                   content={activePassage}
@@ -744,5 +753,6 @@ export const QuizTakingView: React.FC<QuizTakingViewProps> = ({
         </div>
       )}
     </div>
+    </ListeningPlaybackProvider>
   );
 };

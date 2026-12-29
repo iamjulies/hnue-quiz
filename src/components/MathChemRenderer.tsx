@@ -12,6 +12,7 @@ import {
   SanitizedSvgBlock,
   SmilesDiagramBlock,
 } from './DiagramBlocks';
+import { ListeningAudioPlayer } from './quiz/ListeningAudioPlayer';
 
 export { stripCitationTags };
 
@@ -300,6 +301,9 @@ export const MathChemRenderer: React.FC<MathChemRendererProps> = React.memo(
                   }
                   if (/\blanguage-chart\b/i.test(cls)) {
                     return <ChartDiagramBlock spec={rawCode} />;
+                  }
+                  if (/\blanguage-audio\b/i.test(cls)) {
+                    return <ListeningAudioPlayer code={rawCode} />;
                   }
                 }
                 return <pre>{children}</pre>;

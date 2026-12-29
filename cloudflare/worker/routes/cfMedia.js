@@ -8,21 +8,41 @@ import { checkKvRateLimit, rateLimitResponse } from '../lib/siteStatus.js';
 // ============================================================================
 
 const MEDIA_MAX_BYTES = 5 * 1024 * 1024;
+const AUDIO_MEDIA_MAX_BYTES = 15 * 1024 * 1024;
 
-const ALLOWED_MEDIA_BUCKETS = new Set(['question-images', 'omr-scans']);
+const ALLOWED_MEDIA_BUCKETS = new Set(['question-images', 'omr-scans', 'listening-audio']);
 
 const ALLOWED_MEDIA_MIME = new Map([
-  ['image/webp', { contentType: 'image/webp', ext: 'webp' }],
-  ['image/png', { contentType: 'image/png', ext: 'png' }],
-  ['image/jpeg', { contentType: 'image/jpeg', ext: 'jpg' }],
-  ['image/jpg', { contentType: 'image/jpeg', ext: 'jpg' }],
+  ['image/webp', { contentType: 'image/webp', ext: 'webp', kind: 'image' }],
+  ['image/png', { contentType: 'image/png', ext: 'png', kind: 'image' }],
+  ['image/jpeg', { contentType: 'image/jpeg', ext: 'jpg', kind: 'image' }],
+  ['image/jpg', { contentType: 'image/jpeg', ext: 'jpg', kind: 'image' }],
 ]);
 
 const ALLOWED_MEDIA_EXT = new Map([
-  ['webp', { contentType: 'image/webp', ext: 'webp' }],
-  ['png', { contentType: 'image/png', ext: 'png' }],
-  ['jpg', { contentType: 'image/jpeg', ext: 'jpg' }],
-  ['jpeg', { contentType: 'image/jpeg', ext: 'jpg' }],
+  ['webp', { contentType: 'image/webp', ext: 'webp', kind: 'image' }],
+  ['png', { contentType: 'image/png', ext: 'png', kind: 'image' }],
+  ['jpg', { contentType: 'image/jpeg', ext: 'jpg', kind: 'image' }],
+  ['jpeg', { contentType: 'image/jpeg', ext: 'jpg', kind: 'image' }],
+]);
+
+const ALLOWED_AUDIO_MIME = new Map([
+  ['audio/mpeg', { contentType: 'audio/mpeg', ext: 'mp3', kind: 'audio' }],
+  ['audio/mp3', { contentType: 'audio/mpeg', ext: 'mp3', kind: 'audio' }],
+  ['audio/wav', { contentType: 'audio/wav', ext: 'wav', kind: 'audio' }],
+  ['audio/x-wav', { contentType: 'audio/wav', ext: 'wav', kind: 'audio' }],
+  ['audio/ogg', { contentType: 'audio/ogg', ext: 'ogg', kind: 'audio' }],
+  ['audio/mp4', { contentType: 'audio/mp4', ext: 'm4a', kind: 'audio' }],
+  ['audio/x-m4a', { contentType: 'audio/mp4', ext: 'm4a', kind: 'audio' }],
+  ['audio/webm', { contentType: 'audio/webm', ext: 'webm', kind: 'audio' }],
+]);
+
+const ALLOWED_AUDIO_EXT = new Map([
+  ['mp3', { contentType: 'audio/mpeg', ext: 'mp3', kind: 'audio' }],
+  ['wav', { contentType: 'audio/wav', ext: 'wav', kind: 'audio' }],
+  ['ogg', { contentType: 'audio/ogg', ext: 'ogg', kind: 'audio' }],
+  ['m4a', { contentType: 'audio/mp4', ext: 'm4a', kind: 'audio' }],
+  ['webm', { contentType: 'audio/webm', ext: 'webm', kind: 'audio' }],
 ]);
 
 function getMediaSigningSecret(env) {
@@ -96,14 +116,21 @@ function normalizeIncomingMediaKey(rawInput) {
   return s;
 }
 
-function resolveMediaFormat(rawMime, rawExtOrFilename) {
+function resolveMediaFormat(rawMime, rawExtOrFilename, bucket = '') {
   const cleanMime = String(rawMime || '').split(';')[0].trim().toLowerCase();
-  if (ALLOWED_MEDIA_MIME.has(cleanMime)) {
-    return ALLOWED_MEDIA_MIME.get(cleanMime);
-  }
   const candidate = String(rawExtOrFilename || '').trim().toLowerCase();
   const dotIdx = candidate.lastIndexOf('.');
   const ext = (dotIdx !== -1 ? candidate.slice(dotIdx + 1) : candidate).replace(/[^a-z0-9]/g, '');
+
+  if (bucket === 'listening-audio') {
+    if (ALLOWED_AUDIO_MIME.has(cleanMime)) return ALLOWED_AUDIO_MIME.get(cleanMime);
+    if (ALLOWED_AUDIO_EXT.has(ext)) return ALLOWED_AUDIO_EXT.get(ext);
+    return null;
+  }
+
+  if (ALLOWED_MEDIA_MIME.has(cleanMime)) {
+    return ALLOWED_MEDIA_MIME.get(cleanMime);
+  }
   if (ALLOWED_MEDIA_EXT.has(ext)) {
     return ALLOWED_MEDIA_EXT.get(ext);
   }
@@ -159,38 +186,61 @@ export async function handleCfMedia(request, env, url, subPath, userId, authUser
     }
 
     if (!ALLOWED_MEDIA_BUCKETS.has(bucket)) {
-      return jsonResponse({ error: 'Invalid bucket (must be question-images or omr-scans)' }, 400);
+      return jsonResponse(
+        { error: 'Invalid bucket (must be question-images, omr-scans, or listening-audio)' },
+        400,
+      );
     }
 
-    const fmt = resolveMediaFormat(mimeHint, extHint);
+    const fmt = resolveMediaFormat(mimeHint, extHint, bucket);
     if (!fmt) {
-      return jsonResponse({ error: 'Unsupported image format (only webp, png, jpeg allowed)' }, 400);
+      return jsonResponse(
+        {
+          error:
+            bucket === 'listening-audio'
+              ? 'Unsupported audio format (only mp3, wav, ogg, m4a, webm allowed)'
+              : 'Unsupported image format (only webp, png, jpeg allowed)',
+        },
+        400,
+      );
     }
 
     if (!bytes || bytes.byteLength === 0) {
-      return jsonResponse({ error: 'Empty image payload' }, 400);
+      return jsonResponse({ error: 'Empty file payload' }, 400);
     }
-    if (bytes.byteLength > MEDIA_MAX_BYTES) {
-      return jsonResponse({ error: 'Image too large (max 5MB after compression)' }, 413);
+    const maxAllowedBytes =
+      bucket === 'listening-audio' ? AUDIO_MEDIA_MAX_BYTES : MEDIA_MAX_BYTES;
+    if (bytes.byteLength > maxAllowedBytes) {
+      return jsonResponse(
+        {
+          error:
+            bucket === 'listening-audio'
+              ? 'Audio file too large (max 15MB)'
+              : 'Image too large (max 5MB after compression)',
+        },
+        413,
+      );
     }
 
     const safeAttemptId = attemptId.replace(/[^a-zA-Z0-9_-]/g, '');
     const key =
-      bucket === 'question-images'
-        ? `media/question-images/${userId}/${Date.now()}-${randomHex32().slice(0, 8)}.${fmt.ext}`
-        : `media/omr-scans/${userId}/${safeAttemptId || Date.now()}.${fmt.ext}`;
+      bucket === 'listening-audio'
+        ? `media/listening-audio/${userId}/${Date.now()}-${randomHex32().slice(0, 8)}.${fmt.ext}`
+        : bucket === 'question-images'
+          ? `media/question-images/${userId}/${Date.now()}-${randomHex32().slice(0, 8)}.${fmt.ext}`
+          : `media/omr-scans/${userId}/${safeAttemptId || Date.now()}.${fmt.ext}`;
 
+    const isPublicBucket = bucket === 'question-images' || bucket === 'listening-audio';
     await env.R2_CDN.put(key, bytes, {
       httpMetadata: {
         contentType: fmt.contentType,
-        cacheControl:
-          bucket === 'question-images'
-            ? 'public, max-age=31536000, immutable'
-            : 'private, max-age=3600',
+        cacheControl: isPublicBucket
+          ? 'public, max-age=31536000, immutable'
+          : 'private, max-age=3600',
       },
     });
 
-    if (bucket === 'question-images') {
+    if (isPublicBucket) {
       return jsonResponse({
         ok: true,
         key,
@@ -212,7 +262,8 @@ export async function handleCfMedia(request, env, url, subPath, userId, authUser
     const canAccess =
       isAdm ||
       key.startsWith(`media/omr-scans/${userId}/`) ||
-      key.startsWith(`media/question-images/${userId}/`);
+      key.startsWith(`media/question-images/${userId}/`) ||
+      key.startsWith(`media/listening-audio/${userId}/`);
     if (!canAccess) {
       return jsonResponse({ error: 'Forbidden' }, 403);
     }
@@ -259,7 +310,8 @@ export async function handleCfMedia(request, env, url, subPath, userId, authUser
       if (isAdm) return k.startsWith('media/');
       return (
         k.startsWith(`media/question-images/${userId}/`) ||
-        k.startsWith(`media/omr-scans/${userId}/`)
+        k.startsWith(`media/omr-scans/${userId}/`) ||
+        k.startsWith(`media/listening-audio/${userId}/`)
       );
     });
     if (authorizedKeys.length === 0) {

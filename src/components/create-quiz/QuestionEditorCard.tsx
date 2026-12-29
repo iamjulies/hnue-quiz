@@ -10,14 +10,20 @@ import {
   ClipboardCopy,
   Copy,
   Eye,
+  Headphones,
   ImagePlus,
   Loader2,
+  Mic,
   Plus,
   Trash2,
   X,
 } from 'lucide-react';
 import { useAuth } from '../../lib/auth';
 import { uploadQuestionImage } from '../../lib/imageCompression';
+import {
+  extractFirstAudioBlockFromPassage,
+  hasAudioBlockInPassage,
+} from '../../lib/listeningAudio';
 import {
   getNormalizedCorrectIndices,
   getNormalizedTrueFalseAnswers,
@@ -34,10 +40,13 @@ import type {
 } from '../../types/database';
 import { MathChemRenderer } from '../MathChemRenderer';
 import { QuestionImageViewer } from '../QuestionImageViewer';
+import { ListeningAudioComposerModal } from './ListeningAudioComposerModal';
 
 interface QuestionEditorCardProps {
   q: DraftQuestion;
   qIdx: number;
+  totalQuestionsCount?: number;
+  contiguousPassageRange?: { startIdx: number; endIdx: number };
   prevPassage?: string;
   courseCode?: string;
   courseName?: string;
@@ -53,6 +62,7 @@ interface QuestionEditorCardProps {
   lintOptionWarnings?: Record<number, string>;
   onSwitchType: (qIdx: number, nextType: QuestionType) => void;
   onUpdateQuestion: (qIdx: number, patch: Partial<DraftQuestion>) => void;
+  onUpdatePassageRange?: (startIdx: number, endIdx: number, nextPassage: string) => void;
   onUpdateOption: (qIdx: number, oIdx: number, val: string) => void;
   onUpdateTrueFalseAnswer: (qIdx: number, subIdx: number, val: boolean) => void;
   onAddTrueFalseSubItem: (qIdx: number) => void;
@@ -93,6 +103,8 @@ type FocusedField =
 export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
   q,
   qIdx,
+  totalQuestionsCount = 1,
+  contiguousPassageRange,
   prevPassage,
   courseCode,
   courseName,
@@ -108,6 +120,7 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
   lintOptionWarnings,
   onSwitchType,
   onUpdateQuestion,
+  onUpdatePassageRange,
   onUpdateOption,
   onUpdateTrueFalseAnswer,
   onAddTrueFalseSubItem,
@@ -135,7 +148,14 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
   const [imageUploadError, setImageUploadError] = useState<string | null>(null);
   const [sharedChoicesInput, setSharedChoicesInput] = useState('');
   const [showPassage, setShowPassage] = useState(() => Boolean(q.passage?.trim()));
+  const [showListeningModal, setShowListeningModal] = useState(false);
   const [isFieldFocused, setIsFieldFocused] = useState(false);
+
+  const passageHasAudio = hasAudioBlockInPassage(q.passage);
+  const parsedPassageAudio = passageHasAudio ? extractFirstAudioBlockFromPassage(q.passage) : null;
+  const isPassageAudioPending = Boolean(
+    parsedPassageAudio && !parsedPassageAudio.url && parsedPassageAudio.transcript.trim(),
+  );
 
   const normalizedCourseCode = (courseCode || '').toUpperCase();
   const normalizedCourseName = (courseName || '').toLowerCase();
@@ -756,9 +776,21 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <label className="text-xs font-semibold text-slate-600 dark:text-slate-400">
-                  Đoạn văn dùng chung (tùy chọn — cho Reading / Cloze Gap-fill)
+                  Đoạn văn dùng chung (tùy chọn — Reading / Cloze / Audio Listening)
                 </label>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setShowListeningModal(true)}
+                    className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
+                      passageHasAudio
+                        ? 'bg-teal-100 text-teal-800 hover:bg-teal-200 dark:bg-teal-950/70 dark:text-teal-300'
+                        : 'bg-teal-50 text-teal-700 hover:bg-teal-100 dark:bg-teal-950/50 dark:text-teal-300'
+                    }`}
+                  >
+                    <Headphones className="h-3 w-3" />
+                    {passageHasAudio ? 'Sửa / Tạo Audio Listening' : 'Thêm Audio Listening'}
+                  </button>
                   {qIdx > 0 && prevPassage?.trim() && (
                     <button
                       type="button"
@@ -779,6 +811,20 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
                   )}
                 </div>
               </div>
+              {isPassageAudioPending && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300/80 bg-amber-50/90 px-3 py-2 text-[11px] font-semibold text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200">
+                  <span>
+                    🎙️ Đoạn này đã có Transcript Listening nhưng chưa tạo file <code>.mp3</code>.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowListeningModal(true)}
+                    className="inline-flex items-center gap-1 rounded-lg bg-teal-600 px-2.5 py-1 text-[11px] font-extrabold text-white hover:bg-teal-700"
+                  >
+                    <Mic className="h-3 w-3" /> Tạo Audio Azure AI ngay
+                  </button>
+                </div>
+              )}
               <textarea
                 data-field="passage"
                 rows={q.passage?.trim() ? 4 : 2}
@@ -786,7 +832,7 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
                 onFocus={(e) => handleFieldFocus({ kind: 'passage', el: e.currentTarget })}
                 onBlur={handleFieldBlur}
                 onChange={(e) => onUpdateQuestion(qIdx, { passage: e.target.value })}
-                placeholder="Dán đoạn văn đọc hiểu hoặc bài điền từ (1), (2), (3)... nếu câu này thuộc nhóm câu hỏi đọc hiểu..."
+                placeholder="Dán đoạn văn đọc hiểu, bài điền từ (1), (2)... hoặc block ```audio ... ``` cho bài nghe Listening..."
                 className="w-full rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-xs text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
               />
             </div>
@@ -798,6 +844,13 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
                 className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-indigo-600 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-indigo-400"
               >
                 + Thêm đoạn văn dùng chung
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowListeningModal(true)}
+                className="inline-flex items-center gap-1 rounded-lg bg-teal-50 px-2.5 py-1 text-xs font-bold text-teal-700 transition hover:bg-teal-100 dark:bg-teal-950/50 dark:text-teal-300 dark:hover:bg-teal-900/60"
+              >
+                <Headphones className="h-3.5 w-3.5" /> Thêm Audio Listening
               </button>
               {qIdx > 0 && prevPassage?.trim() && (
                 <button
@@ -1347,6 +1400,27 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
           />
         </>
       )}
+
+      <ListeningAudioComposerModal
+        open={showListeningModal}
+        questionIndex={qIdx}
+        totalQuestions={totalQuestionsCount}
+        groupStartIndex={contiguousPassageRange?.startIdx ?? qIdx}
+        groupEndIndex={contiguousPassageRange?.endIdx ?? qIdx}
+        initialPassage={q.passage || ''}
+        userId={user?.id}
+        onClose={() => setShowListeningModal(false)}
+        onApply={(nextPassage, applyStartIdx, applyEndIdx) => {
+          if (onUpdatePassageRange && applyEndIdx >= applyStartIdx) {
+            onUpdatePassageRange(applyStartIdx, applyEndIdx, nextPassage);
+          } else {
+            onUpdateQuestion(qIdx, { passage: nextPassage });
+          }
+          if (nextPassage.trim()) {
+            setShowPassage(true);
+          }
+        }}
+      />
     </div>
   );
 };

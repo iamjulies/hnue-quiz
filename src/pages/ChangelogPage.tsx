@@ -39,6 +39,14 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
     entries: [
       {
         tag: 'Tính năng mới',
+        text: 'Ra mắt tính năng Nghe hiểu (Listening) chuẩn chứng chỉ Quốc tế ngay trên khung đề thi: trình phát Audio tích hợp chỉnh tốc độ 0.85x / 1.0x / 1.15x, tự khóa tua nhanh & giới hạn lượt nghe ở chế độ Thi thử, đồng thời mở khóa tua tự do và Transcript đối chiếu ở chế độ Ôn tập hoặc sau khi nộp bài.',
+      },
+      {
+        tag: 'Tính năng mới',
+        text: 'Nâng cấp trình Soạn đề với công cụ Thêm Audio Listening cho phép tải file .mp3 có sẵn hoặc dán kịch bản hội thoại đa nhân vật (Man / Woman / Speaker A / B) để tạo giọng đọc AI tự nhiên (Anh-Mỹ / Anh-Anh) chỉ bằng một chạm, cùng bộ mẫu AI tạo đề TOEIC Listening (Part 1–4), PET Listening và VSTEP Listening.',
+      },
+      {
+        tag: 'Tính năng mới',
         text: 'Ra mắt không gian học tập thứ 3 — Eng Quiz (eng-quiz.iamjulies.id.vn) dành cho chứng chỉ Tiếng Anh Quốc tế với 5 môn khởi đầu: Cambridge PET (B1), TOEIC Reading, VSTEP (B1–C1), IELTS Reading và Ngữ pháp & Từ vựng B1–C1, kết nối xuyên suốt với kho Tiếng Anh học thuật HNUE.',
       },
       {

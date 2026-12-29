@@ -89,6 +89,7 @@ import {
   orderPoolByPartAndShuffle,
   persistQuizSubmission,
 } from './quizSubmitHelpers';
+import { clearExamListeningPlays } from './ListeningAudioPlayer';
 import type { PreparedQuestion, QuizDraft } from './quizUtils';
 
 export function useQuizSessionController() {
@@ -695,7 +696,10 @@ export function useQuizSessionController() {
   };
 
   const discardSavedDraft = () => {
-    if (quizId) void clearAllQuizDraft(quizId, user?.id);
+    if (quizId) {
+      void clearAllQuizDraft(quizId, user?.id);
+      clearExamListeningPlays(quizId);
+    }
     setPendingDraft(null);
   };
 
@@ -761,6 +765,7 @@ export function useQuizSessionController() {
     }
     latestDraftRef.current = null;
     void clearAllQuizDraft(quiz.id, user?.id);
+    clearExamListeningPlays(quiz.id);
     setPendingDraft(null);
 
     const orderedQuestions = orderPoolByPartAndShuffle(pool, quiz.shuffle_questions, {
@@ -1175,7 +1180,10 @@ export function useQuizSessionController() {
       window.clearTimeout(autoSaveTimerRef.current);
       autoSaveTimerRef.current = null;
     }
-    if (quiz) void clearAllQuizDraft(quiz.id, user?.id);
+    if (quiz) {
+      void clearAllQuizDraft(quiz.id, user?.id);
+      clearExamListeningPlays(quiz.id);
+    }
     setPendingDraft(null);
     setShowSubmitConfirm(false);
     setSubmitting(true);

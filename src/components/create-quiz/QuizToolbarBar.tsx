@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ChevronDown,
@@ -7,6 +7,9 @@ import {
   Download,
   Eye,
   FolderInput,
+  Headphones,
+  Loader2,
+  Mic,
   Plus,
   Redo2,
   Save,
@@ -53,6 +56,10 @@ interface QuizToolbarBarProps {
     savedQuizId?: string;
   } | null;
   onDismissModerationBanner: () => void;
+  pendingListeningCount?: number;
+  generatingListeningBatch?: boolean;
+  listeningBatchProgress?: string | null;
+  onGenerateAllPendingListening?: (accent: 'en-US' | 'en-GB') => void;
 }
 
 export const QuizToolbarBar: React.FC<QuizToolbarBarProps> = ({
@@ -85,7 +92,12 @@ export const QuizToolbarBar: React.FC<QuizToolbarBarProps> = ({
   onExportJson,
   moderationBanner,
   onDismissModerationBanner,
+  pendingListeningCount = 0,
+  generatingListeningBatch = false,
+  listeningBatchProgress = null,
+  onGenerateAllPendingListening,
 }) => {
+  const [batchAccent, setBatchAccent] = useState<'en-US' | 'en-GB'>('en-US');
   const scrollToQuestionNum = (num: number) => {
     const target = questions[num - 1];
     if (!target) return;
@@ -357,6 +369,57 @@ export const QuizToolbarBar: React.FC<QuizToolbarBarProps> = ({
             <Download className="h-3.5 w-3.5" /> Tải .json
           </button>
         </div>
+
+        {pendingListeningCount > 0 && onGenerateAllPendingListening && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-teal-200 bg-teal-50/85 px-3 py-2 text-xs dark:border-teal-800/60 dark:bg-teal-950/35">
+            <div className="flex items-center gap-2 font-bold text-teal-900 dark:text-teal-200">
+              <Headphones className="h-4 w-4 shrink-0 text-teal-600 dark:text-teal-400" />
+              <span>
+                {listeningBatchProgress ||
+                  `Có ${pendingListeningCount} đoạn hội thoại Listening chưa tạo file .mp3`}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <div className="inline-flex rounded-lg border border-teal-200 bg-white p-0.5 dark:border-teal-700 dark:bg-slate-900">
+                {(
+                  [
+                    { id: 'en-US', label: '🇺🇸 Anh-Mỹ' },
+                    { id: 'en-GB', label: '🇬🇧 Anh-Anh' },
+                  ] as const
+                ).map((acc) => (
+                  <button
+                    key={acc.id}
+                    type="button"
+                    disabled={generatingListeningBatch}
+                    onClick={() => setBatchAccent(acc.id)}
+                    className={`rounded-md px-2 py-0.5 text-[11px] font-bold transition ${
+                      batchAccent === acc.id
+                        ? 'bg-teal-600 text-white'
+                        : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
+                    }`}
+                  >
+                    {acc.label}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                disabled={generatingListeningBatch}
+                onClick={() => onGenerateAllPendingListening(batchAccent)}
+                className="hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-teal-600 to-emerald-600 px-3 py-1.5 text-[11px] font-extrabold text-white shadow-xs hover:from-teal-700 hover:to-emerald-700 disabled:opacity-60"
+              >
+                {generatingListeningBatch ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Mic className="h-3.5 w-3.5" />
+                )}
+                {generatingListeningBatch
+                  ? 'Đang tạo Audio...'
+                  : '🎙️ Tạo toàn bộ Audio Azure AI (1 chạm)'}
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {moderationBanner && (

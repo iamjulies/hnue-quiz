@@ -8,9 +8,12 @@ import {
   DEFAULT_ENGLISH_PARTS,
   DEFAULT_GRAMMAR_ENGLISH_PARTS,
   DEFAULT_IELTS_ENGLISH_PARTS,
+  DEFAULT_PET_LISTENING_PARTS,
   DEFAULT_THPT_ENGLISH_PARTS,
   DEFAULT_TOEIC_ENGLISH_PARTS,
+  DEFAULT_TOEIC_LISTENING_PARTS,
   DEFAULT_VSTEP_ENGLISH_PARTS,
+  DEFAULT_VSTEP_LISTENING_PARTS,
   ENGLISH_PART_CONFIGS,
   generateQuizWithAI,
   getEnglishPartsTotal,
@@ -259,7 +262,15 @@ export function useQuizAiAndPrompt(params: UseQuizAiAndPromptParams) {
   };
 
   const handleApplyEnglishCertPreset = (
-    presetId: 'pet' | 'toeic' | 'vstep' | 'ielts' | 'grammar',
+    presetId:
+      | 'pet'
+      | 'toeic'
+      | 'vstep'
+      | 'ielts'
+      | 'grammar'
+      | 'toeic_listening'
+      | 'pet_listening'
+      | 'vstep_listening',
   ) => {
     if (presetId === 'toeic') {
       setEnglishParts({ ...DEFAULT_TOEIC_ENGLISH_PARTS });
@@ -273,6 +284,15 @@ export function useQuizAiAndPrompt(params: UseQuizAiAndPromptParams) {
     } else if (presetId === 'grammar') {
       setEnglishParts({ ...DEFAULT_GRAMMAR_ENGLISH_PARTS });
       setTimeLimit(25);
+    } else if (presetId === 'toeic_listening') {
+      setEnglishParts({ ...DEFAULT_TOEIC_LISTENING_PARTS });
+      setTimeLimit(25);
+    } else if (presetId === 'pet_listening') {
+      setEnglishParts({ ...DEFAULT_PET_LISTENING_PARTS });
+      setTimeLimit(25);
+    } else if (presetId === 'vstep_listening') {
+      setEnglishParts({ ...DEFAULT_VSTEP_LISTENING_PARTS });
+      setTimeLimit(30);
     } else {
       setEnglishParts({ ...DEFAULT_ENGLISH_PARTS });
       setTimeLimit(45);

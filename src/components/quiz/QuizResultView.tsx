@@ -7,6 +7,7 @@ import {
   BookOpen,
   CheckCircle2,
   Eye,
+  Headphones,
   Printer,
   RotateCcw,
   ShieldCheck,
@@ -31,6 +32,7 @@ import {
   normalizeTrueFalseSelection,
   type SessionScoreSummary,
 } from '../../lib/scoring';
+import { hasAudioBlockInPassage } from '../../lib/listeningAudio';
 import type { Quiz, QuizMode, QuizRating, TrueFalseSelectionTuple } from '../../types/database';
 import { useAuth } from '../../lib/auth';
 import { printWithKatexReady, sanitizeFileTitle } from '../../lib/print';
@@ -969,8 +971,16 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
               {showGroupPassage && passageRange && (
                 <div className="rounded-2xl border border-indigo-200/80 bg-indigo-50/40 p-5 dark:border-indigo-900/60 dark:bg-indigo-950/20">
                   <div className="cambridge-label mb-2 flex flex-wrap items-center gap-1.5 text-xs font-extrabold tracking-wide text-indigo-700 dark:text-indigo-300">
-                    <BookOpen className="h-4 w-4" />
-                    <span className="uppercase">Đoạn văn đọc hiểu</span>
+                    {hasAudioBlockInPassage(trimmedPassage) ? (
+                      <Headphones className="h-4 w-4 text-teal-600 dark:text-teal-400" />
+                    ) : (
+                      <BookOpen className="h-4 w-4" />
+                    )}
+                    <span className="uppercase">
+                      {hasAudioBlockInPassage(trimmedPassage)
+                        ? 'Bài nghe Listening & Transcript'
+                        : 'Đoạn văn đọc hiểu'}
+                    </span>
                     <span className="font-semibold">
                       (
                       {formatPassageScope(

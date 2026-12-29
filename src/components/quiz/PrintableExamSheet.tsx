@@ -1,4 +1,5 @@
 import React from 'react';
+import { replaceAudioBlocksForPrint } from '../../lib/listeningAudio';
 import { buildDropdownPrintBank, getPrintPartHeaderLabel } from '../../lib/print';
 import { parseQuizDescription } from '../../lib/quizReferenceNote';
 import {
@@ -205,6 +206,7 @@ export const PrintableExamSheet: React.FC<PrintableExamSheetProps> = ({
               hasDropdownQuestions && isDropdown && (idx === 0 || !prevIsDropdown);
 
             const trimmedPassage = q.passage?.trim() || '';
+            const printablePassage = replaceAudioBlocksForPrint(trimmedPassage);
             const prevPassage =
               idx > 0 ? printOrderedQuestions[idx - 1].passage?.trim() || '' : '';
             const showPassageHeader = Boolean(trimmedPassage) && trimmedPassage !== prevPassage;
@@ -295,7 +297,7 @@ export const PrintableExamSheet: React.FC<PrintableExamSheetProps> = ({
                     ):
                   </div>
                   <div className="cambridge-reading">
-                    <MathChemRenderer content={trimmedPassage} />
+                    <MathChemRenderer content={printablePassage} />
                   </div>
                 </div>
               ) : null;
@@ -321,7 +323,7 @@ export const PrintableExamSheet: React.FC<PrintableExamSheetProps> = ({
                 )}
                 <div className="mb-1.5 border border-black/50 px-2.5 py-2 print:break-inside-avoid print:break-after-avoid">
                   <div className="cambridge-reading">
-                    <MathChemRenderer content={trimmedPassage} />
+                    <MathChemRenderer content={printablePassage} />
                   </div>
                 </div>
                 {cleanContent.trim() && (

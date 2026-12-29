@@ -1124,7 +1124,7 @@ export const cfContent = {
 
 export const cfMedia = {
   async upload(params: {
-    bucket: 'question-images' | 'omr-scans';
+    bucket: 'question-images' | 'omr-scans' | 'listening-audio';
     blob: Blob;
     ext: string;
     attemptId?: string;
@@ -1193,6 +1193,39 @@ export const cfMedia = {
     await cfRequest('/api/cf/media', {
       method: 'DELETE',
       body: JSON.stringify({ keys: clean }),
+    });
+  },
+};
+
+export interface CfListeningTtsResponse {
+  ok: boolean;
+  cached: boolean;
+  key: string;
+  publicUrl: string;
+  provider: string;
+  byteLength: number;
+  accent: string;
+  voice: string;
+  rate: string;
+  breakMs: number;
+  multiSpeaker: boolean;
+  turnCount: number;
+  speakers: Array<{ name: string; voice: string }>;
+}
+
+export const cfTts = {
+  async generateListeningAudio(payload: {
+    script: string;
+    accent?: 'en-US' | 'en-GB' | 'vi-VN';
+    voice?: string;
+    maleVoice?: string;
+    femaleVoice?: string;
+    rate?: string | number;
+    breakMs?: number;
+  }): Promise<CfListeningTtsResponse> {
+    return await cfRequest('/api/cf/tts/listening', {
+      method: 'POST',
+      body: JSON.stringify(payload),
     });
   },
 };
