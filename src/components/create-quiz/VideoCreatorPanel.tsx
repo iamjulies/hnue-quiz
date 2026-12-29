@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
@@ -7,6 +7,7 @@ import {
   Loader2,
   Play,
   PlayCircle,
+  RefreshCw,
   Save,
   ShieldCheck,
   Tv,
@@ -22,11 +23,13 @@ import {
   normalizeGradeLevel,
 } from '../../lib/studyTrack';
 import {
+  PUBLIC_CACHE_URL,
   fetchFromR2Cdn,
   markR2CatalogJustUpdated,
   supabase,
   syncRecordToD1,
 } from '../../lib/supabase';
+import { normalizeVietnamese } from '../../lib/vietnamese';
 import {
   composeVideoStudyNoteContent,
   extractYouTubeVideoId,
@@ -39,6 +42,48 @@ import { CustomSelect, type CustomSelectOption } from '../CustomSelect';
 import { LiquidSegmentedTabs } from '../LiquidSegmentedTabs';
 
 export type CreatorMode = 'quiz' | 'note' | 'video';
+
+interface YoutubeOembedResult {
+  title?: string;
+  author_name?: string;
+}
+
+function inferThptGradeFromVideoTitle(rawTitle: string): GradeLevel | null {
+  const norm = normalizeVietnamese(rawTitle);
+  if (!norm) return null;
+  if (
+    /\b(?:thptqg|thpt quoc gia|tot nghiep thpt|on thi thpt|de minh hoa|luyen de thpt)\b/.test(
+      norm,
+    )
+  ) {
+    return 'thptqg';
+  }
+  if (
+    /\b(?:lop|khoi|toan|van|ngu van|ly|vat ly|vat li|hoa|hoa hoc|sinh|su|lich su|dia|dia li|dia ly|anh|tieng anh|tin|tin hoc|gdktpl|cong nghe)\s*12\b/.test(
+      norm,
+    ) ||
+    (/\b12\b/.test(norm) && !/\b12\s*(?:phut|giay|gio|cau|diem|de)\b/.test(norm))
+  ) {
+    return '12';
+  }
+  if (
+    /\b(?:lop|khoi|toan|van|ngu van|ly|vat ly|vat li|hoa|hoa hoc|sinh|su|lich su|dia|dia li|dia ly|anh|tieng anh|tin|tin hoc|gdktpl|cong nghe)\s*11\b/.test(
+      norm,
+    ) ||
+    (/\b11\b/.test(norm) && !/\b11\s*(?:phut|giay|gio|cau|diem|de)\b/.test(norm))
+  ) {
+    return '11';
+  }
+  if (
+    /\b(?:lop|khoi|toan|van|ngu van|ly|vat ly|vat li|hoa|hoa hoc|sinh|su|lich su|dia|dia li|dia ly|anh|tieng anh|tin|tin hoc|gdktpl|cong nghe)\s*10\b/.test(
+      norm,
+    ) ||
+    (/\b10\b/.test(norm) && !/\b10\s*(?:phut|giay|gio|cau|diem|de)\b|\btop\s*10\b/.test(norm))
+  ) {
+    return '10';
+  }
+  return null;
+}
 
 interface VideoCreatorPanelProps {
   creatorMode: CreatorMode;
@@ -78,8 +123,20 @@ export const VideoCreatorPanel: React.FC<VideoCreatorPanelProps> = ({
   const [notesMarkdown, setNotesMarkdown] = useState('');
   const [adminEditNote, setAdminEditNote] = useState('');
   const [showLiveEmbedPreview, setShowLiveEmbedPreview] = useState(false);
+  const [fetchingMeta, setFetchingMeta] = useState(false);
+  const [metaHint, setMetaHint] = useState<string>('');
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+
+  const titleRef = useRef(title);
+  titleRef.current = title;
+  const channelNameRef = useRef(channelName);
+  channelNameRef.current = channelName;
+  const autoFilledTitleRef = useRef('');
+  const autoFilledChannelRef = useRef('');
+  const gradeTouchedRef = useRef(Boolean(urlNoteId));
+  const initialEditVideoIdRef = useRef<string | null>(null);
+  const metaAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     onBusyChange?.(saving);
@@ -139,6 +196,8 @@ export const VideoCreatorPanel: React.FC<VideoCreatorPanelProps> = ({
         }
 
         const parsed = parseVideoStudyNote(fetched);
+        initialEditVideoIdRef.current = parsed.youtubeId || null;
+        gradeTouchedRef.current = true;
         setEditingNoteId(fetched.id);
         setEditingAuthorId(fetched.author_id ?? null);
         setCourseId(fetched.course_id || courses[0]?.id || '');
@@ -166,10 +225,6 @@ export const VideoCreatorPanel: React.FC<VideoCreatorPanelProps> = ({
 
   const parsedYoutubeId = useMemo(() => extractYouTubeVideoId(youtubeUrl), [youtubeUrl]);
 
-  useEffect(() => {
-    setShowLiveEmbedPreview(false);
-  }, [parsedYoutubeId]);
-
   const selectedCourseObj = useMemo(
     () => courses.find((c) => c.id === courseId) ?? null,
     [courses, courseId],
@@ -178,6 +233,136 @@ export const VideoCreatorPanel: React.FC<VideoCreatorPanelProps> = ({
     courseCode: selectedCourseObj?.code,
     courseSchool: selectedCourseObj?.school,
   });
+  const isSelectedThptRef = useRef(isSelectedThptCourse);
+  isSelectedThptRef.current = isSelectedThptCourse;
+
+  const fetchYoutubeMeta = useCallback(
+    async (videoId: string, options?: { force?: boolean; signal?: AbortSignal }) => {
+      const force = Boolean(options?.force);
+      let controller: AbortController | null = null;
+      let signal = options?.signal;
+      if (!signal) {
+        metaAbortRef.current?.abort();
+        controller = new AbortController();
+        metaAbortRef.current = controller;
+        signal = controller.signal;
+      }
+
+      setFetchingMeta(true);
+      setMetaHint('');
+
+      const applyOembedPayload = (data: YoutubeOembedResult) => {
+        const fetchedTitle =
+          typeof data.title === 'string' ? data.title.trim().normalize('NFC') : '';
+        const fetchedAuthor =
+          typeof data.author_name === 'string' ? data.author_name.trim().normalize('NFC') : '';
+
+        if (!fetchedTitle && !fetchedAuthor) {
+          setMetaHint('Không tự lấy được tiêu đề từ YouTube, bạn có thể nhập tay bên dưới.');
+          return;
+        }
+
+        const currentTitle = titleRef.current.trim();
+        if (
+          fetchedTitle &&
+          (force || !currentTitle || currentTitle === autoFilledTitleRef.current)
+        ) {
+          autoFilledTitleRef.current = fetchedTitle;
+          setTitle(fetchedTitle);
+        }
+
+        const currentChannel = channelNameRef.current.trim();
+        if (
+          fetchedAuthor &&
+          (force || !currentChannel || currentChannel === autoFilledChannelRef.current)
+        ) {
+          autoFilledChannelRef.current = fetchedAuthor;
+          setChannelName(fetchedAuthor);
+        }
+
+        if (isSelectedThptRef.current && fetchedTitle && (!gradeTouchedRef.current || force)) {
+          const suggested = inferThptGradeFromVideoTitle(fetchedTitle);
+          if (suggested) {
+            setGradeLevel(suggested);
+          }
+        }
+      };
+
+      try {
+        let payload: YoutubeOembedResult | null = null;
+        try {
+          const directUrl = `https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${videoId}`)}&format=json`;
+          const res = await fetch(directUrl, { signal });
+          if (res.ok) {
+            payload = (await res.json()) as YoutubeOembedResult;
+          }
+        } catch (directErr) {
+          if (directErr instanceof DOMException && directErr.name === 'AbortError') {
+            return;
+          }
+        }
+
+        if (!payload && !signal.aborted && PUBLIC_CACHE_URL) {
+          try {
+            const proxyRes = await fetch(
+              `${PUBLIC_CACHE_URL}/youtube-oembed?id=${encodeURIComponent(videoId)}`,
+              { signal },
+            );
+            if (proxyRes.ok) {
+              payload = (await proxyRes.json()) as YoutubeOembedResult;
+            }
+          } catch (proxyErr) {
+            if (proxyErr instanceof DOMException && proxyErr.name === 'AbortError') {
+              return;
+            }
+          }
+        }
+
+        if (signal.aborted) return;
+        if (payload) {
+          applyOembedPayload(payload);
+        } else {
+          setMetaHint('Không tự lấy được tiêu đề từ YouTube, bạn có thể nhập tay bên dưới.');
+        }
+      } finally {
+        if (!signal.aborted) {
+          setFetchingMeta(false);
+        }
+      }
+    },
+    [],
+  );
+
+  useEffect(() => {
+    setShowLiveEmbedPreview(false);
+    setMetaHint('');
+
+    if (!parsedYoutubeId) {
+      metaAbortRef.current?.abort();
+      setFetchingMeta(false);
+      return;
+    }
+
+    if (loadingNote) return;
+
+    // When opening an existing video note for editing, skip auto-overwrite of its saved title
+    if (editingNoteId && initialEditVideoIdRef.current === parsedYoutubeId) {
+      return;
+    }
+
+    metaAbortRef.current?.abort();
+    const controller = new AbortController();
+    metaAbortRef.current = controller;
+
+    const timer = window.setTimeout(() => {
+      void fetchYoutubeMeta(parsedYoutubeId, { signal: controller.signal });
+    }, 300);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [parsedYoutubeId, loadingNote, editingNoteId, fetchYoutubeMeta]);
 
   const courseSelectOptions = useMemo<Array<CustomSelectOption<string>>>(
     () =>
@@ -436,7 +621,10 @@ export const VideoCreatorPanel: React.FC<VideoCreatorPanelProps> = ({
                       <button
                         key={opt.value}
                         type="button"
-                        onClick={() => setGradeLevel(opt.value)}
+                        onClick={() => {
+                          gradeTouchedRef.current = true;
+                          setGradeLevel(opt.value);
+                        }}
                         className={`rounded-xl border px-2.5 py-2 text-xs font-bold transition ${
                           active
                             ? 'border-emerald-500 bg-emerald-600 text-white shadow-xs'
@@ -468,6 +656,17 @@ export const VideoCreatorPanel: React.FC<VideoCreatorPanelProps> = ({
               {youtubeUrl.trim() && !parsedYoutubeId && (
                 <p className="mt-1 text-xs font-semibold text-rose-600 dark:text-rose-400">
                   Chưa nhận diện được mã video YouTube từ đường dẫn này.
+                </p>
+              )}
+              {fetchingMeta && (
+                <p className="mt-1 inline-flex items-center gap-1.5 text-xs font-semibold text-sky-600 dark:text-sky-400">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  Đang lấy thông tin video...
+                </p>
+              )}
+              {!fetchingMeta && metaHint && (
+                <p className="mt-1 text-xs font-medium text-amber-600 dark:text-amber-400">
+                  {metaHint}
                 </p>
               )}
             </div>
@@ -524,9 +723,23 @@ export const VideoCreatorPanel: React.FC<VideoCreatorPanelProps> = ({
           {/* Title & Channel Credit */}
           <div className="grid gap-4 sm:grid-cols-12">
             <div className="sm:col-span-8">
-              <label className="mb-1.5 block text-xs font-bold text-slate-700 dark:text-slate-300">
-                Tiêu đề video *
-              </label>
+              <div className="mb-1.5 flex items-center justify-between gap-2">
+                <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                  Tiêu đề video *
+                </label>
+                {parsedYoutubeId && (
+                  <button
+                    type="button"
+                    disabled={fetchingMeta}
+                    onClick={() => void fetchYoutubeMeta(parsedYoutubeId, { force: true })}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-bold text-slate-600 transition hover:border-rose-300 hover:text-rose-600 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:text-rose-300"
+                    title="Lấy lại Tiêu đề & Tên kênh từ YouTube"
+                  >
+                    <RefreshCw className={`h-3 w-3 ${fetchingMeta ? 'animate-spin' : ''}`} />
+                    Lấy lại từ YouTube
+                  </button>
+                )}
+              </div>
               <input
                 type="text"
                 value={title}

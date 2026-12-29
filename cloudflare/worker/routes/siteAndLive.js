@@ -353,3 +353,44 @@ export async function handleQuizLeaderboardRoute(request, env, ctx, url, supabas
   }
   return null;
 }
+
+export async function handleYoutubeOembedRoute(request, ctx, url) {
+  if (url.pathname !== '/youtube-oembed' || request.method !== 'GET') return null;
+  const videoId = (url.searchParams.get('id') || '').trim();
+  if (!/^[a-zA-Z0-9_-]{11}$/.test(videoId)) {
+    return jsonResponse({ error: 'Invalid YouTube video ID' }, 400);
+  }
+
+  const canonicalUrl = `${url.origin}/youtube-oembed?id=${encodeURIComponent(videoId)}`;
+  const cache = caches.default;
+  const cacheKey = new Request(canonicalUrl, { method: 'GET' });
+  const cached = await cache.match(cacheKey);
+  if (cached) {
+    return withCors(cached, { 'X-Cache': 'HIT' });
+  }
+
+  try {
+    const oembedUrl = `https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${videoId}`)}&format=json`;
+    const upRes = await fetch(oembedUrl, {
+      headers: { Accept: 'application/json' },
+    });
+    if (!upRes.ok) {
+      return jsonResponse({ error: `YouTube oEmbed returned ${upRes.status}` }, upRes.status === 404 ? 404 : 502);
+    }
+    const raw = await upRes.json();
+    const payload = {
+      ok: true,
+      title: typeof raw?.title === 'string' ? raw.title : '',
+      author_name: typeof raw?.author_name === 'string' ? raw.author_name : '',
+      thumbnail_url: typeof raw?.thumbnail_url === 'string' ? raw.thumbnail_url : '',
+    };
+    const res = jsonResponse(payload, 200, {
+      'Cache-Control': 'public, max-age=3600, s-maxage=86400, stale-while-revalidate=3600',
+      'X-Cache': 'MISS',
+    });
+    ctx.waitUntil(cache.put(cacheKey, res.clone()));
+    return res;
+  } catch (err) {
+    return jsonResponse({ error: err instanceof Error ? err.message : String(err) }, 502);
+  }
+}

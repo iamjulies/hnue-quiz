@@ -17,6 +17,7 @@ import {
   handlePaidCollectionCountsRoute,
   handleQuizLeaderboardRoute,
   handleSiteNoticeRoute,
+  handleYoutubeOembedRoute,
 } from './siteAndLive.js';
 import { handleD1SyncRoute, handleDailyContentRefreshRoute, handleR2RebuildRoute } from './syncAndRebuild.js';
 import { handleTtsRequest } from './tts.js';
@@ -55,6 +56,9 @@ export async function handleFetch(request, env, ctx) {
 
   const quizLbRes = await handleQuizLeaderboardRoute(request, env, ctx, url, supabaseOrigin);
   if (quizLbRes) return quizLbRes;
+
+  const ytOembedRes = await handleYoutubeOembedRoute(request, ctx, url);
+  if (ytOembedRes) return ytOembedRes;
 
   // 3. D1 + R2 Incremental Sync & Rebuild Endpoints
   const d1SyncRes = await handleD1SyncRoute(request, env, url, supabaseOrigin);
