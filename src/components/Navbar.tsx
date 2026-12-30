@@ -38,6 +38,7 @@ import { HNUE_STREAK_UPDATED_EVENT, readCachedUserStreak } from '../lib/streakSt
 import { useStudyTrack } from '../lib/studyTrack';
 import { NotificationBell } from './NotificationBell';
 import { GirlInLoveDaisy } from './GirlInLoveDecor';
+import { TetLanternIcon } from './TetOverlay';
 import { AmbienceButton } from './AmbienceButton';
 import { SettingsModal } from './SettingsModal';
 import { StudyTrackSwitch } from './StudyTrackSwitch';
@@ -285,6 +286,9 @@ export const Navbar: React.FC = () => {
                   <circle cx="22.5" cy="9" r="2.6" fill="#f8fafc" />
                 </svg>
               )}
+              {theme === 'tet' && (
+                <TetLanternIcon className="pointer-events-none absolute -top-2.5 -right-2.5 h-5 w-5 rotate-12 drop-shadow-sm sm:h-6 sm:w-6" />
+              )}
             </div>
             <div className="min-w-0 leading-tight">
               <div className="flex items-center gap-1.5">
@@ -352,6 +356,12 @@ export const Navbar: React.FC = () => {
                   <span className="hidden items-center gap-1 rounded-full border border-amber-300/40 bg-emerald-950/80 px-2 py-0.5 text-[10px] font-bold text-amber-200 shadow-xs sm:inline-flex">
                     <span aria-hidden="true" className="text-[10px] leading-none">❄️</span>
                     <span>Noel &apos;26</span>
+                  </span>
+                )}
+                {theme === 'tet' && (
+                  <span className="hidden items-center gap-1 rounded-full border border-amber-300/45 bg-[#3b0b15]/90 px-2 py-0.5 text-[10px] font-bold text-amber-200 shadow-xs sm:inline-flex">
+                    <span aria-hidden="true" className="text-[10px] leading-none">🏮</span>
+                    <span>Tết &apos;27</span>
                   </span>
                 )}
                 {theme === 'z' && (
@@ -511,6 +521,8 @@ export const Navbar: React.FC = () => {
                   <Flower2 className="h-4 w-4 text-[#c4637c]" />
                 ) : theme === 'christmas' ? (
                   <Snowflake className="h-4 w-4 text-emerald-400" />
+                ) : theme === 'tet' ? (
+                  <TetLanternIcon className="h-4 w-4" />
                 ) : (
                   <Moon className="h-4 w-4" />
                 )}
@@ -557,7 +569,9 @@ export const Navbar: React.FC = () => {
                                             ? Flower2
                                             : opt.id === 'christmas'
                                               ? Snowflake
-                                              : Waves;
+                                              : opt.id === 'tet'
+                                                ? TetLanternIcon
+                                                : Waves;
                           const iconCls =
                             opt.id === 'light'
                               ? 'text-amber-500'
@@ -577,7 +591,9 @@ export const Navbar: React.FC = () => {
                                             ? 'text-[#c4637c]'
                                             : opt.id === 'christmas'
                                               ? 'text-emerald-400'
-                                              : 'text-sky-400';
+                                              : opt.id === 'tet'
+                                                ? 'text-amber-400'
+                                                : 'text-sky-400';
                           return (
                             <button
                               key={opt.id}

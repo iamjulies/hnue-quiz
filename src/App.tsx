@@ -33,6 +33,7 @@ import { Footer } from './components/Footer';
 import { FloatingFriendChat } from './components/FloatingFriendChat';
 import { ChristmasOverlay } from './components/ChristmasOverlay';
 import { PetalOverlay } from './components/PetalOverlay';
+import { TetOverlay } from './components/TetOverlay';
 import { HomePage } from './pages/HomePage';
 import { CoursesPage } from './pages/CoursesPage';
 import { AuthPage } from './pages/AuthPage';
@@ -535,6 +536,7 @@ function AppShell() {
         <Footer />
         <FloatingFriendChat isExamFocus={isExamFocus} />
         <ChristmasOverlay />
+        <TetOverlay />
         <PetalOverlay />
         <BackToTopButton isExamFocus={isExamFocus} />
       </div>

@@ -113,18 +113,23 @@ export function syncBrandDocumentAssets(
     typeof isDark === 'boolean'
       ? isDark
       : document.documentElement.classList.contains('dark');
-  const themeColor =
-    track === 'thpt'
-      ? darkActive
-        ? '#110733'
-        : '#5b21b6'
-      : track === 'english'
+  const isTetActive = document.documentElement.classList.contains('theme-tet');
+  const isChristmasActive = document.documentElement.classList.contains('theme-christmas');
+  const themeColor = isTetActive
+    ? '#1c070b'
+    : isChristmasActive
+      ? '#0b1d26'
+      : track === 'thpt'
         ? darkActive
-          ? '#04281E'
-          : '#065F46'
-        : darkActive
-          ? '#0f172a'
-          : '#4f46e5';
+          ? '#110733'
+          : '#5b21b6'
+        : track === 'english'
+          ? darkActive
+            ? '#04281E'
+            : '#065F46'
+          : darkActive
+            ? '#0f172a'
+            : '#4f46e5';
   upsertMeta('name', 'theme-color', themeColor);
 }
 

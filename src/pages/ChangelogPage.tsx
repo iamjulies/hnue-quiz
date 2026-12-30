@@ -38,6 +38,14 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
     date: '30/12/2026',
     entries: [
       {
+        tag: 'Giao diện',
+        text: "Ra mắt giao diện lễ hội Tết Đinh Mùi (Tết '27) với chất liệu đỏ sơn mài trầm kết hợp viền ánh vàng kim Liquid Glass, họa tiết nhánh mai/đào và lồng đèn tối giản, cùng hiệu ứng cánh hoa mai/đào rơi tự động chuyển sang chế độ tập trung tối giản khi đang làm bài hoặc thi đấu Arena.",
+      },
+      {
+        tag: 'Tính năng mới',
+        text: "Bổ sung bộ đếm ngược Tết Đinh Mùi '27 (06/02/2027), tính năng Rút quẻ học tập & Mở lì xì đầu xuân ngay trên Trang chủ và chân trang, cùng hiệu ứng pháo hoa vàng kim mini khi đạt điểm cao ở giao diện Tết '27.",
+      },
+      {
         tag: 'Tính năng mới',
         text: 'Ra mắt tính năng Nghe hiểu (Listening) chuẩn chứng chỉ Quốc tế ngay trên khung đề thi: trình phát Audio tích hợp chỉnh tốc độ 0.85x / 1.0x / 1.15x, tự khóa tua nhanh & giới hạn lượt nghe ở chế độ Thi thử, đồng thời mở khóa tua tự do và Transcript đối chiếu ở chế độ Ôn tập hoặc sau khi nộp bài.',
       },

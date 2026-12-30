@@ -103,7 +103,8 @@
             effective === 'dark' ||
             effective === 'guts' ||
             effective === 'sos' ||
-            effective === 'christmas'
+            effective === 'christmas' ||
+            effective === 'tet'
           ) {
             document.documentElement.classList.add('dark');
           }
@@ -165,6 +166,16 @@
             var engThemeColor = document.querySelector('meta[name="theme-color"]');
             if (engThemeColor) {
               engThemeColor.setAttribute('content', effective === 'dark' ? '#04281E' : '#065F46');
+            }
+          } else if (effective === 'tet') {
+            var tetThemeColor = document.querySelector('meta[name="theme-color"]');
+            if (tetThemeColor) {
+              tetThemeColor.setAttribute('content', '#1c070b');
+            }
+          } else if (effective === 'christmas') {
+            var xmasThemeColor = document.querySelector('meta[name="theme-color"]');
+            if (xmasThemeColor) {
+              xmasThemeColor.setAttribute('content', '#0b1d26');
             }
           }
         } catch (e) {}

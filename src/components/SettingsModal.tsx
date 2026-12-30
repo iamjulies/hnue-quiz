@@ -37,6 +37,7 @@ import {
   playNotificationChime,
   setNotifySoundEnabled,
 } from '../lib/notifyAlert';
+import { TetLanternIcon } from './TetOverlay';
 import { playTap, useSfxEnabled } from '../lib/sfx';
 import {
   disableWebPush,
@@ -811,7 +812,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
                                         ? Flower2
                                         : opt.id === 'christmas'
                                           ? Snowflake
-                                          : Waves;
+                                          : opt.id === 'tet'
+                                            ? TetLanternIcon
+                                            : Waves;
                       const iconCls =
                         opt.id === 'light'
                           ? 'text-amber-500'
@@ -831,7 +834,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
                                         ? 'text-[#c4637c]'
                                         : opt.id === 'christmas'
                                           ? 'text-emerald-400'
-                                          : 'text-sky-400';
+                                          : opt.id === 'tet'
+                                            ? 'text-amber-400'
+                                            : 'text-sky-400';
                       return (
                         <button
                           key={opt.id}

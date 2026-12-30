@@ -10,6 +10,7 @@
 @custom-variant sos (&:where(.theme-sos, .theme-sos *));
 @custom-variant petal (&:where(.theme-petal, .theme-petal *));
 @custom-variant christmas (&:where(.theme-christmas, .theme-christmas *));
+@custom-variant tet (&:where(.theme-tet, .theme-tet *));
 
 @layer base {
   :root {
@@ -49,6 +50,10 @@
   }
 
   .theme-christmas {
+    color-scheme: dark;
+  }
+
+  .theme-tet {
     color-scheme: dark;
   }
 
@@ -159,6 +164,12 @@
 
 .theme-love .katex-display {
   background-color: rgba(253, 242, 248, 0.85);
+}
+
+.dark.theme-tet .katex-display {
+  background-color: rgba(36, 7, 13, 0.84);
+  border: 1px solid rgba(251, 191, 36, 0.18);
+  color: #fef7ed;
 }
 
 .katex {
@@ -521,6 +532,11 @@
   .dark.theme-christmas .dark\:bg-slate-900,
   .dark.theme-christmas .dark\:bg-slate-900\/95,
   .dark.theme-christmas .dark\:bg-slate-800,
+  .dark.theme-tet body,
+  .dark.theme-tet .dark\:bg-slate-950,
+  .dark.theme-tet .dark\:bg-slate-900,
+  .dark.theme-tet .dark\:bg-slate-900\/95,
+  .dark.theme-tet .dark\:bg-slate-800,
   .theme-sour,
   .theme-sour body,
   .theme-sour .bg-white,
@@ -563,7 +579,9 @@
   .theme-petal body::after,
   .dark.theme-sos body::after,
   .dark.theme-christmas body::after,
+  .dark.theme-tet body::after,
   .christmas-overlay,
+  .tet-overlay,
   .petal-overlay {
     display: none !important;
   }
@@ -2165,6 +2183,168 @@
     }
   }
 
+  /* =========================================================
+     Theme Tết '27 (Imperial Lacquer Red, Warm Gold & Blossom)
+     ========================================================= */
+  .dark.theme-tet body {
+    background-color: #1c070b;
+    background-image:
+      radial-gradient(ellipse 82% 52% at 50% 0%, rgba(251, 191, 36, 0.12), transparent 68%),
+      radial-gradient(circle at 86% 18%, rgba(244, 114, 182, 0.08), transparent 44%),
+      radial-gradient(circle at 14% 78%, rgba(225, 29, 72, 0.1), transparent 48%),
+      linear-gradient(180deg, #1c070b 0%, #26090f 52%, #350c15 100%);
+    color: #fef7ed;
+  }
+
+  .dark.theme-tet body::after {
+    content: '';
+    position: fixed;
+    inset: -16px;
+    pointer-events: none;
+    z-index: -1;
+    transform: translateZ(0);
+    background-image:
+      radial-gradient(ellipse 72% 38% at 24% 10%, rgba(251, 191, 36, 0.1), transparent 64%),
+      radial-gradient(ellipse 64% 34% at 78% 12%, rgba(251, 113, 133, 0.08), transparent 62%),
+      radial-gradient(circle at 82% 76%, rgba(245, 158, 11, 0.07), transparent 48%);
+    animation: tet-lantern-glow-drift 22s ease-in-out infinite alternate;
+  }
+
+  .dark.theme-tet header,
+  .dark.theme-tet footer {
+    background-color: rgba(28, 7, 11, 0.9);
+    border-color: rgba(251, 191, 36, 0.24);
+  }
+
+  .dark.theme-tet .dark\:bg-slate-950,
+  .dark.theme-tet .dark\:bg-slate-950\/90,
+  .dark.theme-tet .dark\:bg-slate-950\/95 {
+    background-color: #1c070b;
+  }
+
+  .dark.theme-tet .dark\:bg-slate-900,
+  .dark.theme-tet .dark\:bg-slate-900\/80,
+  .dark.theme-tet .dark\:bg-slate-900\/90,
+  .dark.theme-tet .dark\:bg-slate-900\/95 {
+    background-color: rgba(38, 9, 15, 0.88);
+  }
+
+  .dark.theme-tet .dark\:bg-slate-800,
+  .dark.theme-tet .dark\:bg-slate-800\/70,
+  .dark.theme-tet .dark\:bg-slate-800\/80 {
+    background-color: rgba(54, 13, 22, 0.88);
+  }
+
+  .dark.theme-tet .dark\:border-slate-800,
+  .dark.theme-tet .dark\:border-slate-800\/80,
+  .dark.theme-tet .dark\:border-slate-700,
+  .dark.theme-tet .dark\:border-slate-700\/80 {
+    border-color: rgba(251, 191, 36, 0.19);
+  }
+
+  .dark.theme-tet .rounded-2xl.border,
+  .dark.theme-tet .rounded-3xl.border {
+    border-color: rgba(251, 191, 36, 0.22);
+    box-shadow:
+      inset 0 1px 0 rgba(254, 243, 199, 0.18),
+      inset 0 0 0 1px rgba(251, 191, 36, 0.06),
+      0 10px 26px -16px rgba(10, 2, 4, 0.82);
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  .dark.theme-tet :where(.hnue-glass-surface, .hnue-glass-card):not([class*='bg-gradient']) {
+    background:
+      linear-gradient(158deg, rgba(251, 191, 36, 0.08) 0%, rgba(38, 9, 15, 0.52) 54%, rgba(245, 158, 11, 0.04) 100%) padding-box,
+      linear-gradient(135deg, rgba(251, 191, 36, 0.34), rgba(245, 158, 11, 0.08) 48%, rgba(251, 191, 36, 0.22)) border-box;
+    border-color: transparent;
+  }
+
+  .dark.theme-tet .rounded-2xl.border:hover,
+  .dark.theme-tet .rounded-3xl.border:hover {
+    border-color: rgba(251, 191, 36, 0.46);
+    box-shadow:
+      inset 0 1px 0 rgba(254, 243, 199, 0.28),
+      0 12px 28px -12px rgba(251, 191, 36, 0.22);
+  }
+
+  .dark.theme-tet :where(.hnue-glass-surface, .hnue-glass-card):not([class*='bg-gradient']):hover {
+    border-color: transparent;
+  }
+
+  .dark.theme-tet .bg-indigo-600 {
+    background-color: #c81e3a;
+    box-shadow: 0 4px 18px -4px rgba(220, 38, 38, 0.5), 0 0 0 1px rgba(251, 191, 36, 0.22);
+  }
+
+  .dark.theme-tet .bg-indigo-600:hover,
+  .dark.theme-tet .hover\:bg-indigo-700:hover {
+    background-color: #9f1239;
+  }
+
+  .dark.theme-tet .dark\:text-indigo-400,
+  .dark.theme-tet .dark\:text-indigo-300 {
+    color: #fbbf24;
+  }
+
+  .dark.theme-tet .dark\:bg-indigo-950\/40,
+  .dark.theme-tet .dark\:bg-indigo-950\/50,
+  .dark.theme-tet .dark\:bg-indigo-950\/60 {
+    background-color: rgba(251, 191, 36, 0.14);
+  }
+
+  .dark.theme-tet .border-indigo-500,
+  .dark.theme-tet .border-indigo-600,
+  .dark.theme-tet .focus\:border-indigo-500:focus {
+    border-color: #fbbf24;
+  }
+
+  .dark.theme-tet .ring-indigo-500,
+  .dark.theme-tet .ring-indigo-600 {
+    --tw-ring-color: #fbbf24;
+  }
+
+  .dark.theme-tet .dark\:hover\:bg-slate-800:hover {
+    background-color: rgba(68, 17, 29, 0.94);
+  }
+
+  .tet-lantern-sway {
+    animation: tet-lantern-sway 7.5s ease-in-out infinite alternate;
+  }
+
+  @keyframes tet-lantern-glow-drift {
+    0% {
+      transform: translate3d(-1.5%, 0, 0) scale(1);
+      opacity: 0.85;
+    }
+    100% {
+      transform: translate3d(1.5%, 1%, 0) scale(1.03);
+      opacity: 1;
+    }
+  }
+
+  @keyframes tet-lantern-sway {
+    0% {
+      transform: rotate(-2.4deg);
+    }
+    100% {
+      transform: rotate(2.4deg);
+    }
+  }
+
+  .hnue-reduce-glass.dark.theme-tet body::after,
+  .hnue-reduce-glass .tet-lantern-sway {
+    animation: none !important;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .dark.theme-tet body::after {
+      animation: none;
+    }
+    .tet-lantern-sway {
+      animation: none;
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .theme-sour .rounded-2xl.border,
     .theme-sour .rounded-3xl.border,
@@ -2733,6 +2913,13 @@
     radial-gradient(ellipse 65% 50% at 50% 0%, rgba(251, 191, 36, 0.14), transparent 68%),
     linear-gradient(180deg, rgba(10, 28, 34, 0.95) 0%, rgba(7, 19, 24, 0.98) 100%);
   border: 1px solid rgba(251, 191, 36, 0.25);
+}
+
+.dark.theme-tet .podium-stage {
+  background:
+    radial-gradient(ellipse 65% 50% at 50% 0%, rgba(251, 191, 36, 0.18), transparent 68%),
+    linear-gradient(180deg, rgba(49, 11, 20, 0.96) 0%, rgba(30, 6, 11, 0.98) 100%);
+  border: 1px solid rgba(251, 191, 36, 0.28);
 }
 
 html.brand-thpt-standard:not(.dark) .podium-stage {
@@ -3567,6 +3754,18 @@ html.dark.brand-english-standard .podium-stage {
   --hnue-lg-pill-shadow: 0 6px 18px -4px rgba(225, 29, 72, 0.5);
 }
 
+.theme-tet {
+  --hnue-spotlight-color: rgba(251, 191, 36, 0.22);
+  --hnue-spotlight-accent: rgba(244, 114, 182, 0.14);
+  --hnue-lg-bg: rgba(251, 191, 36, 0.08);
+  --hnue-lg-bg-elevated: rgba(45, 10, 18, 0.9);
+  --hnue-lg-border: rgba(251, 191, 36, 0.24);
+  --hnue-lg-specular-top: rgba(254, 243, 199, 0.26);
+  --hnue-lg-specular-side: rgba(251, 113, 133, 0.14);
+  --hnue-lg-pill-bg: linear-gradient(180deg, #dc2626 0%, #991b1b 100%);
+  --hnue-lg-pill-shadow: 0 6px 18px -4px rgba(220, 38, 38, 0.52);
+}
+
 .theme-love {
   --hnue-spotlight-color: rgba(244, 114, 182, 0.18);
   --hnue-spotlight-accent: rgba(56, 189, 248, 0.09);
@@ -3789,6 +3988,14 @@ html.dark.brand-english-standard {
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.3),
     0 6px 18px -4px rgba(225, 29, 72, 0.5);
+}
+
+.theme-tet .hnue-dock-active-pill {
+  background: linear-gradient(180deg, #dc2626 0%, #991b1b 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(254, 243, 199, 0.36),
+    0 0 0 1px rgba(251, 191, 36, 0.32),
+    0 6px 18px -4px rgba(220, 38, 38, 0.52);
 }
 
 html.brand-thpt-standard:not(.dark) .hnue-dock-active-pill {
@@ -4233,6 +4440,12 @@ html.dark.brand-english-standard .hnue-dock-active-pill {
 .dark.hnue-reduce-glass .hnue-liquid-popover,
 .dark.hnue-reduce-glass .hnue-mobile-liquid-dock {
   background-color: #0f172a;
+}
+
+.dark.theme-tet.hnue-reduce-glass .hnue-liquid-modal,
+.dark.theme-tet.hnue-reduce-glass .hnue-liquid-popover,
+.dark.theme-tet.hnue-reduce-glass .hnue-mobile-liquid-dock {
+  background-color: #26090f;
 }
 
 html.dark.brand-thpt-standard.hnue-reduce-glass .hnue-liquid-modal,

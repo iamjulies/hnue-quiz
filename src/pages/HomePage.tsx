@@ -104,6 +104,13 @@ import { StudyTrackSwitch } from '../components/StudyTrackSwitch';
 import { UserAvatar } from '../components/UserAvatar';
 import { InstallPwaButton } from '../components/InstallPwaButton';
 import { AppReviewsModal } from '../components/AppReviewsModal';
+import { TetFortuneModal } from '../components/TetFortuneModal';
+import {
+  TetEnvelopeIcon,
+  TetMinimalBlossomBranch,
+  TetMinimalLantern,
+} from '../components/TetDecor';
+import { getTet2027Countdown } from '../lib/tetSeason';
 import {
   GutsDoodleScribble,
   GutsLightningDoodle,
@@ -131,6 +138,8 @@ export const HomePage: React.FC = () => {
   usePageMeta(brand.defaultTitle, brand.defaultDescription);
   const { pinnedIds, isPinned, togglePin } = usePinnedCourses(user?.id);
   const [appReviewsOpen, setAppReviewsOpen] = useState(false);
+  const [tetFortuneOpen, setTetFortuneOpen] = useState(false);
+  const tetCountdown = useMemo(() => getTet2027Countdown(), []);
   const { theme } = useTheme();
   const isLoveTheme = theme === 'girl_in_love';
   const isSourTheme = theme === 'sour';
@@ -140,6 +149,7 @@ export const HomePage: React.FC = () => {
   const isSosTheme = theme === 'sos';
   const isPetalTheme = theme === 'petal';
   const isChristmasTheme = theme === 'christmas';
+  const isTetTheme = theme === 'tet';
   const isLightEraHero = isLoveTheme || isSourTheme || isZTheme || isCtrlTheme;
   const isStandardTheme = theme === 'light' || theme === 'dark';
   const isThptStandardHero = isThpt && isStandardTheme;
@@ -163,6 +173,10 @@ export const HomePage: React.FC = () => {
     eraQuoteIndex === 0
       ? 'cozy winter nights • chúc bạn mùa thi thật ấm áp & rực rỡ'
       : 'noel ’26 • ôn thật chắc tay để đón Giáng Sinh trọn vẹn';
+  const tetDiaryQuote =
+    eraQuoteIndex === 0
+      ? 'xuân Đinh Mùi • khai bút đầu năm, ôn chắc tay để cả năm hanh thông'
+      : 'tết ’27 • chúc bạn vạn sự như ý, điểm số rực rỡ như hoa mai hoa đào';
   const progressCacheKey = getUserQuizProgressCacheKey(user?.id);
   const initialCoursesCache = getCached<Course[]>(COURSES_CACHE_KEY, COURSES_CACHE_TTL_MS, {
     persist: true,
@@ -695,7 +709,9 @@ export const HomePage: React.FC = () => {
                         ? 'border border-zinc-400/35 bg-gradient-to-br from-[#111113] via-[#1d1a1f] to-[#2a1c23] text-white shadow-[0_18px_45px_-14px_rgba(17,17,19,0.55)]'
                         : isChristmasTheme
                           ? 'border border-amber-300/25 bg-gradient-to-br from-[#0e2a24] via-[#10232b] to-[#3b1220] text-white shadow-[0_18px_50px_-18px_rgba(225,29,72,0.35)]'
-                          : isThptStandardHero
+                          : isTetTheme
+                            ? 'border border-amber-300/30 bg-gradient-to-br from-[#290810] via-[#400c18] to-[#5e1220] text-white shadow-[0_18px_50px_-18px_rgba(251,191,36,0.28)]'
+                            : isThptStandardHero
                             ? 'border-violet-300/30 bg-gradient-to-br from-[#1b0b4f] via-[#3b1785] to-[#5e28b8] text-white shadow-[0_20px_50px_-14px_rgba(59,23,133,0.55)] dark:border-violet-300/25'
                             : isEnglishStandardHero
                               ? 'border-emerald-300/30 bg-gradient-to-br from-[#04281E] via-[#043D2D] to-[#0F766E] text-white shadow-[0_20px_50px_-14px_rgba(4,61,45,0.58)] dark:border-emerald-300/25'
@@ -857,6 +873,25 @@ export const HomePage: React.FC = () => {
             <div className="pointer-events-none absolute -top-20 -right-16 h-72 w-72 rounded-full bg-amber-200/12 blur-3xl" />
             <div className="pointer-events-none absolute -bottom-24 left-1/3 h-64 w-64 rounded-full bg-rose-500/15 blur-3xl" />
           </>
+        ) : isTetTheme ? (
+          <>
+            <div className="pointer-events-none absolute -top-20 -right-16 h-72 w-72 rounded-full bg-amber-300/14 blur-3xl" />
+            <div className="pointer-events-none absolute -bottom-24 left-1/4 h-64 w-64 rounded-full bg-rose-400/14 blur-3xl" />
+            <TetMinimalLantern
+              className="pointer-events-none absolute top-0 right-12 hidden h-14 w-9 opacity-55 sm:block"
+              swayDelay="0.6s"
+            />
+            <TetMinimalBlossomBranch
+              side="right"
+              variant="mai"
+              className="pointer-events-none absolute top-0 right-0 h-28 w-44 opacity-[0.22]"
+            />
+            <TetMinimalBlossomBranch
+              side="left"
+              variant="dao"
+              className="pointer-events-none absolute bottom-0 left-0 h-24 w-40 opacity-[0.16]"
+            />
+          </>
         ) : isThptStandardHero ? (
           <>
             <div className="pointer-events-none absolute -top-20 -left-12 h-64 w-64 rounded-full bg-violet-400/20 blur-3xl" />
@@ -960,7 +995,7 @@ export const HomePage: React.FC = () => {
                                   ? 'text-sky-300'
                                   : isPetalTheme
                                     ? 'text-[#f9a8d4]'
-                                    : isChristmasTheme
+                                    : isChristmasTheme || isTetTheme
                                       ? 'text-amber-300'
                                       : isThptStandardHero
                                         ? 'text-[#fcd38d]'
@@ -1021,6 +1056,22 @@ export const HomePage: React.FC = () => {
                     <span aria-hidden="true">❄️</span>
                     Noel &apos;26
                   </span>
+                )}
+                {isTetTheme && (
+                  <>
+                    <span className="inline-flex items-center gap-1 rounded-full border border-amber-300/40 bg-[#1c070b]/80 px-2.5 py-1 text-[11px] font-bold tracking-wide text-amber-200 shadow-xs">
+                      <span aria-hidden="true">🏮</span>
+                      {tetCountdown.label}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setTetFortuneOpen(true)}
+                      className="hnue-spring-btn inline-flex items-center gap-1 rounded-full border border-amber-300/45 bg-amber-400/20 px-2.5 py-1 text-[11px] font-bold text-amber-100 shadow-xs transition hover:bg-amber-400/30"
+                    >
+                      <TetEnvelopeIcon className="h-3.5 w-3.5" />
+                      Rút quẻ đầu năm
+                    </button>
+                  </>
                 )}
               </div>
             </div>
@@ -1124,6 +1175,18 @@ export const HomePage: React.FC = () => {
                   </span>
                 </h1>
               </div>
+            ) : isTetTheme ? (
+              <div className="space-y-2">
+                <p className="font-serif text-xs italic text-amber-200/95 sm:text-[13px]">
+                  {dailyQuote || tetDiaryQuote}
+                </p>
+                <h1 className="font-editorial text-2xl leading-tight font-bold tracking-tight sm:text-3xl lg:text-4xl">
+                  Chúc {welcomeName} năm mới bứt phá rực rỡ!{' '}
+                  <span className="text-amber-300">
+                    {isEnglish ? 'Chọn chứng chỉ hoặc đề mới nhất' : isThpt ? 'Chọn môn học hoặc đề mới nhất' : 'Chọn học phần hoặc đề mới nhất'}
+                  </span>
+                </h1>
+              </div>
             ) : user ? (
               <div className="space-y-2">
                 {dailyQuote && (
@@ -1220,8 +1283,8 @@ export const HomePage: React.FC = () => {
                             ? 'text-sky-100/90'
                             : isPetalTheme
                               ? 'text-zinc-200/90'
-                              : isChristmasTheme
-                                ? 'text-amber-50/85'
+                              : isChristmasTheme || isTetTheme
+                                ? 'text-amber-50/88'
                                 : isThptStandardHero
                                   ? 'text-violet-100/90'
                                   : isEnglishStandardHero
@@ -1290,7 +1353,9 @@ export const HomePage: React.FC = () => {
                                 ? 'bg-[#d93870] text-white hover:bg-[#be185d]'
                                 : isChristmasTheme
                                   ? 'bg-rose-600 text-white hover:bg-rose-500'
-                                  : isThptStandardHero
+                                  : isTetTheme
+                                    ? 'bg-amber-400 text-[#24070d] hover:bg-amber-300'
+                                    : isThptStandardHero
                                     ? 'bg-[#fcd38d] text-[#1b0b4f] hover:bg-[#fde68a]'
                                     : isEnglishStandardHero
                                       ? 'bg-[#fcd38d] text-[#04281E] hover:bg-[#fde68a]'
@@ -1427,6 +1492,7 @@ export const HomePage: React.FC = () => {
             isSosTheme={isSosTheme}
             isPetalTheme={isPetalTheme}
             isChristmasTheme={isChristmasTheme}
+            isTetTheme={isTetTheme}
             isThpt={isThpt}
             isEnglish={isEnglish}
             dailyQuestions={dailyQuestions}
@@ -2143,6 +2209,7 @@ export const HomePage: React.FC = () => {
         )}
       </section>
       <AppReviewsModal open={appReviewsOpen} onClose={() => setAppReviewsOpen(false)} />
+      <TetFortuneModal open={tetFortuneOpen} onClose={() => setTetFortuneOpen(false)} />
       {user?.id && (
         <CollectionPurchaseModal
           open={Boolean(unlockCollectionTarget)}

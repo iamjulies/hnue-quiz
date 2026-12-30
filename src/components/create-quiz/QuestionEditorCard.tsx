@@ -323,7 +323,7 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
   };
 
   const lintCardClass = isLintFlagged
-    ? 'border-indigo-500 ring-2 ring-indigo-500/45 shadow-[0_0_24px_-6px_rgba(99,102,241,0.45)] dark:border-indigo-400 dark:ring-indigo-400/35 love:border-pink-500 love:ring-pink-400/45 sour:border-violet-600 sour:ring-violet-500/45 guts:border-rose-500 guts:ring-rose-500/45 christmas:border-amber-400 christmas:ring-amber-400/45'
+    ? 'border-indigo-500 ring-2 ring-indigo-500/45 shadow-[0_0_24px_-6px_rgba(99,102,241,0.45)] dark:border-indigo-400 dark:ring-indigo-400/35 love:border-pink-500 love:ring-pink-400/45 sour:border-violet-600 sour:ring-violet-500/45 guts:border-rose-500 guts:ring-rose-500/45 christmas:border-amber-400 christmas:ring-amber-400/45 tet:border-amber-400 tet:ring-amber-400/45'
     : 'border-slate-200 dark:border-slate-800';
 
   if (isCollapsed && !isEditingSingleJson) {

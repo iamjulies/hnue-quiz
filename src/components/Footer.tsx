@@ -16,6 +16,13 @@ import {
   PetalBudDivider,
   PetalColumnWatermark,
 } from './PetalDecor';
+import {
+  TetCoinCloudWatermark,
+  TetEnvelopeIcon,
+  TetMinimalBlossomBranch,
+  TetMinimalLantern,
+} from './TetDecor';
+import { TetFortuneModal } from './TetFortuneModal';
 
 const OTHER_PROJECTS = [
   { name: 'VirtualLab', url: 'https://iamjulies.github.io/virtuallab/' },
@@ -40,10 +47,12 @@ const CHRISTMAS_LED_POINTS = Array.from({ length: 24 }, (_, idx) => {
 export const Footer: React.FC = () => {
   const [donateOpen, setDonateOpen] = useState(false);
   const [reviewsOpen, setReviewsOpen] = useState(false);
+  const [tetFortuneOpen, setTetFortuneOpen] = useState(false);
   const [isDiscPlaying, setIsDiscPlaying] = useState(true);
   const { theme } = useTheme();
   const { isThpt, isEnglish, brand } = useStudyTrack();
   const isChristmas = theme === 'christmas';
+  const isTet = theme === 'tet';
   const isGuts = theme === 'guts';
   const isPetal = theme === 'petal';
   const isGirlInLove = theme === 'girl_in_love';
@@ -55,7 +64,9 @@ export const Footer: React.FC = () => {
           ? 'guts-footer-stage relative overflow-hidden border-t-0 text-slate-200 print:hidden'
           : isChristmas
             ? 'relative overflow-hidden border-t border-amber-300/25 text-slate-200 print:hidden'
-            : isPetal
+            : isTet
+              ? 'relative overflow-hidden border-t border-amber-300/28 text-slate-100 print:hidden'
+              : isPetal
               ? 'petal-footer-paper relative overflow-hidden border-t-0 text-[#241d21] print:hidden'
               : isGirlInLove
                 ? 'relative overflow-hidden border-t-0 text-[#4a2b3f] print:hidden'
@@ -67,7 +78,12 @@ export const Footer: React.FC = () => {
               background:
                 'linear-gradient(180deg, #091a24 0%, #0b202d 56%, #0f2938 100%)',
             }
-          : isPetal
+          : isTet
+            ? {
+                background:
+                  'linear-gradient(180deg, #1c070b 0%, #26090f 56%, #330b14 100%)',
+              }
+            : isPetal
             ? {
                 background:
                   'linear-gradient(180deg, #fcf9fa 0%, #f4eaee 56%, #ecdfe5 100%)',
@@ -216,6 +232,43 @@ export const Footer: React.FC = () => {
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-sky-100/20 via-sky-100/5 to-transparent"
+          />
+        </>
+      )}
+
+      {isTet && (
+        <>
+          {/* Viền chỉ vàng kim mảnh đầu footer */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-amber-300/45 to-transparent"
+          />
+
+          {/* 2 chiếc đèn lồng tối giản nét mảnh đung đưa rất chậm */}
+          <TetMinimalLantern
+            className="absolute top-0 left-6 hidden h-16 w-10 opacity-55 sm:block"
+            swayDelay="0s"
+          />
+          <TetMinimalLantern
+            className="absolute top-0 right-6 hidden h-16 w-10 opacity-55 sm:block"
+            swayDelay="2.4s"
+          />
+
+          {/* Nhánh mai / đào nét mảnh vàng kim mờ ở 2 góc */}
+          <TetMinimalBlossomBranch
+            side="left"
+            variant="dao"
+            className="absolute bottom-0 left-0 h-28 w-44 opacity-[0.18] sm:h-36 sm:w-56 sm:opacity-[0.24]"
+          />
+          <TetMinimalBlossomBranch
+            side="right"
+            variant="mai"
+            className="absolute right-0 bottom-0 h-28 w-44 opacity-[0.18] sm:h-36 sm:w-56 sm:opacity-[0.24]"
+          />
+
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-amber-400/10 via-amber-400/3 to-transparent"
           />
         </>
       )}
@@ -391,7 +444,7 @@ export const Footer: React.FC = () => {
 
       <div
         className={`relative z-10 mx-auto max-w-7xl px-4 sm:px-6 ${
-          isChristmas || isGuts || isPetal || isGirlInLove
+          isChristmas || isTet || isGuts || isPetal || isGirlInLove
             ? 'pb-12 pt-14 sm:pb-10 sm:pt-16'
             : 'py-10'
         }`}
@@ -421,7 +474,7 @@ export const Footer: React.FC = () => {
             </p>
             <p
               className={`text-xs leading-relaxed ${
-                isChristmas || isGuts
+                isChristmas || isTet || isGuts
                   ? 'text-slate-200/90'
                   : isPetal
                     ? 'text-[#3c3137]'
@@ -520,6 +573,9 @@ export const Footer: React.FC = () => {
           <div className={`relative space-y-3 ${isGirlInLove ? 'lg:col-span-2' : ''}`}>
             {isPetal && (
               <PetalColumnWatermark className="pointer-events-none absolute top-4 left-1/2 -z-10 h-56 w-52 -translate-x-1/2 opacity-[0.06]" />
+            )}
+            {isTet && (
+              <TetCoinCloudWatermark className="pointer-events-none absolute top-6 left-1/2 -z-10 h-32 w-64 -translate-x-1/2 opacity-[0.055]" />
             )}
             <h3 className="text-xs font-bold tracking-wider text-slate-900 uppercase dark:text-white">
               Liên kết nhanh
@@ -687,7 +743,7 @@ export const Footer: React.FC = () => {
 
               <p
                 className={
-                  isChristmas || isGuts
+                  isChristmas || isTet || isGuts
                     ? 'text-slate-200/90'
                     : isPetal
                       ? 'text-[#3c3137]'
@@ -732,7 +788,7 @@ export const Footer: React.FC = () => {
           className={`mt-8 border-t pt-5 text-center text-xs ${
             isGuts
               ? 'border-purple-300/20 text-purple-100/85'
-              : isChristmas
+              : isChristmas || isTet
                 ? 'border-amber-200/20 text-slate-200/90'
                 : 'border-slate-200/80 text-slate-500 dark:border-slate-800/80 dark:text-slate-400'
           }`}
@@ -769,6 +825,21 @@ export const Footer: React.FC = () => {
               ❄️ Giáng Sinh an lành • Chúc bạn ôn thi thật ấm áp và bứt phá mọi {isEnglish ? 'kỳ thi chứng chỉ' : isThpt ? 'kỳ thi' : 'KTHP'} thật rực rỡ!
             </p>
           )}
+          {theme === 'tet' && (
+            <div className="mb-2 flex flex-wrap items-center justify-center gap-2">
+              <p className="text-[12px] font-medium text-amber-200/95">
+                🏮 Chúc Mừng Năm Mới Đinh Mùi 2027 • Vạn Sự Như Ý, bứt phá mọi {isEnglish ? 'kỳ thi chứng chỉ' : isThpt ? 'kỳ thi' : 'KTHP'} thật rực rỡ!
+              </p>
+              <button
+                type="button"
+                onClick={() => setTetFortuneOpen(true)}
+                className="hnue-spring-btn inline-flex items-center gap-1 rounded-full border border-amber-300/35 bg-amber-400/15 px-2.5 py-0.5 text-[11px] font-bold text-amber-200 transition hover:bg-amber-400/25"
+              >
+                <TetEnvelopeIcon className="h-3.5 w-3.5" />
+                Mở lì xì đầu năm
+              </button>
+            </div>
+          )}
           Copyright © 2026 {brand.name} • Phát triển bởi @iamjulies. All rights reserved. • build.{__BUILD_NUMBER__}
         </div>
         )}
@@ -776,6 +847,7 @@ export const Footer: React.FC = () => {
 
       <DonateModal open={donateOpen} onClose={() => setDonateOpen(false)} />
       <AppReviewsModal open={reviewsOpen} onClose={() => setReviewsOpen(false)} />
+      <TetFortuneModal open={tetFortuneOpen} onClose={() => setTetFortuneOpen(false)} />
     </footer>
   );
 };

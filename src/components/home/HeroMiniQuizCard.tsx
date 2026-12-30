@@ -119,6 +119,7 @@ interface HeroMiniQuizCardProps {
   isSosTheme: boolean;
   isPetalTheme: boolean;
   isChristmasTheme: boolean;
+  isTetTheme?: boolean;
   isThpt?: boolean;
   isEnglish?: boolean;
   dailyQuestions?: DailyMiniQuestion[] | null;
@@ -130,6 +131,7 @@ export const HeroMiniQuizCard: React.FC<HeroMiniQuizCardProps> = ({
   isSosTheme,
   isPetalTheme,
   isChristmasTheme,
+  isTetTheme = false,
   isThpt = false,
   isEnglish = false,
   dailyQuestions,
@@ -156,7 +158,7 @@ export const HeroMiniQuizCard: React.FC<HeroMiniQuizCardProps> = ({
   const selected = selectedByIdx[safeIdx];
   const isAnswered = selected !== undefined;
   const isCorrect = isAnswered && selected === currentQ.correctIndex;
-  const isDarkCard = isGutsTheme || isSosTheme || isChristmasTheme;
+  const isDarkCard = isGutsTheme || isSosTheme || isChristmasTheme || isTetTheme;
 
   const handleSelectOption = (optIdx: number) => {
     if (isAnswered) return;
@@ -205,7 +207,9 @@ export const HeroMiniQuizCard: React.FC<HeroMiniQuizCardProps> = ({
                   ? 'border border-zinc-300/70 bg-[#fdfcfd] text-slate-900 shadow-2xl'
                   : isChristmasTheme
                     ? 'border border-amber-200/20 bg-[#09171c]/80 text-slate-100 shadow-2xl backdrop-blur-xs'
-                    : 'border border-white/20 bg-white/95 text-slate-900 shadow-2xl dark:bg-slate-900/95 dark:text-slate-100'
+                    : isTetTheme
+                      ? 'border border-amber-300/25 bg-[#24070d]/84 text-slate-100 shadow-2xl backdrop-blur-xs'
+                      : 'border border-white/20 bg-white/95 text-slate-900 shadow-2xl dark:bg-slate-900/95 dark:text-slate-100'
         }`}
       >
         {isLoveTheme && (
@@ -242,7 +246,7 @@ export const HeroMiniQuizCard: React.FC<HeroMiniQuizCardProps> = ({
                 ? 'text-fuchsia-300'
                 : isSosTheme
                   ? 'text-sky-300'
-                  : isChristmasTheme
+                  : isChristmasTheme || isTetTheme
                     ? 'text-amber-300'
                     : isPetalTheme
                       ? 'text-[#d93870]'
@@ -308,7 +312,9 @@ export const HeroMiniQuizCard: React.FC<HeroMiniQuizCardProps> = ({
                 ? 'border border-sky-300/15 bg-[#04101f]/85 text-slate-100'
                 : isChristmasTheme
                   ? 'border border-amber-200/10 bg-[#0e2229]/85 text-slate-100'
-                  : 'bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100'
+                  : isTetTheme
+                    ? 'border border-amber-200/15 bg-[#330b14]/88 text-slate-100'
+                    : 'bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100'
           }`}
         >
           <MathChemRenderer content={currentQ.prompt} />

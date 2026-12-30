@@ -27,6 +27,7 @@ import {
 } from '../../lib/cfDataApi';
 import { usePageMeta } from '../../lib/pageMeta';
 import { usePresence } from '../../lib/presence';
+import { useTheme } from '../../lib/theme';
 import { printWithKatexReady, sanitizeFileTitle } from '../../lib/print';
 import { appendUpdatedVersionParam, buildOriginPathUrl } from '../../lib/shareUrl';
 import {
@@ -99,6 +100,7 @@ export function useQuizSessionController() {
   const autoPrintedRef = useRef(false);
   const location = useLocation();
   const { user } = useAuth();
+  const { theme } = useTheme();
   const { setSession, clearSession } = useQuizSession();
   const { setActiveQuizActivity } = usePresence();
 
@@ -1162,8 +1164,8 @@ export function useQuizSessionController() {
     }
     celebratedResultRef.current = true;
     playCelebration();
-    celebrationCleanupRef.current = launchCelebrationFireworks();
-  }, [phase, scoreOutOf10]);
+    celebrationCleanupRef.current = launchCelebrationFireworks({ theme });
+  }, [phase, scoreOutOf10, theme]);
 
   useEffect(() => {
     return () => {
