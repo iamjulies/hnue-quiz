@@ -1,6 +1,6 @@
 import React from 'react';
 import { CheckCircle2, Clock, Droplets, Eraser, Hammer, Snowflake, Trophy } from 'lucide-react';
-import type { ArenaAttackEffect, ArenaPlayer, ArenaRoomState } from '../../lib/cfDataApi';
+import type { ArenaAttackEffect, ArenaPlayer, ArenaQuestion, ArenaRoomState } from '../../lib/cfDataApi';
 import { MathChemRenderer } from '../MathChemRenderer';
 import { QuizReferenceNoteBanner } from '../quiz/QuizReferenceNoteBanner';
 import { UserAvatar } from '../UserAvatar';
@@ -9,6 +9,7 @@ import { formatCountdown, isArenaInputAnswered, type ArenaQuestionInputState } f
 
 export const ArenaRaceView: React.FC<{
   roomState: ArenaRoomState;
+  orderedQuestions?: ArenaQuestion[];
   myPid: string;
   mePlayer: ArenaPlayer | null;
   isHost: boolean;
@@ -33,6 +34,7 @@ export const ArenaRaceView: React.FC<{
   onToggleRefNote?: () => void;
 }> = ({
   roomState,
+  orderedQuestions,
   myPid,
   mePlayer,
   isHost,
@@ -56,10 +58,15 @@ export const ArenaRaceView: React.FC<{
   refNoteExpanded = false,
   onToggleRefNote,
 }) => {
-  const raceQuestions = roomState.raceQuestions ?? [];
+  const raceQuestions =
+    orderedQuestions && orderedQuestions.length > 0
+      ? orderedQuestions
+      : (roomState.raceQuestions ?? []);
   const activeQ = raceQuestions[raceCursor] ?? null;
+  const activeOrigIdx = activeQ?.index ?? raceCursor;
   const remainingMs = Math.max(0, roomState.raceEndsAtMs - syncedNow);
   const isFinishedMe = Boolean(mePlayer?.finishedAtMs);
+  const hideRaceScores = roomState.status === 'racing' || Boolean(mePlayer?.scoreHidden);
   const myAnsweredCount = Object.values(answersByIdx).filter(isArenaInputAnswered).length;
 
   return (
@@ -105,13 +112,19 @@ export const ArenaRaceView: React.FC<{
             <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">
               Bạn đã hoàn thành bài đua!
             </h2>
-            <p className="mt-1 text-sm font-bold text-emerald-700 dark:text-emerald-300">
-              Điểm hiện tại: {mePlayer?.score.toLocaleString('vi-VN')}đ • Đúng{' '}
-              {mePlayer?.correctCount}/{roomState.questionCount} câu
-            </p>
+            {hideRaceScores ? (
+              <p className="mt-1 text-sm font-bold text-emerald-700 dark:text-emerald-300">
+                Đã nộp {mePlayer?.answeredCount ?? myAnsweredCount}/{roomState.questionCount} câu • Đang chờ chốt bảng điểm
+              </p>
+            ) : (
+              <p className="mt-1 text-sm font-bold text-emerald-700 dark:text-emerald-300">
+                Điểm hiện tại: {mePlayer?.score.toLocaleString('vi-VN')}đ • Đúng{' '}
+                {mePlayer?.correctCount}/{roomState.questionCount} câu
+              </p>
+            )}
             <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-              Theo dõi bảng đua bên cạnh hoặc chờ mọi người hoàn tất để mở Podium &amp; lời giải chi
-              tiết.
+              Theo dõi tiến độ ở bảng đua bên cạnh hoặc chờ mọi người hoàn tất để công bố điểm &amp;
+              lời giải chi tiết.
             </p>
           </div>
         ) : activeQ ? (
@@ -170,11 +183,11 @@ export const ArenaRaceView: React.FC<{
             <div className="relative rounded-2xl">
               <ArenaQuestionInteractive
                 question={activeQ}
-                value={answersByIdx[raceCursor] ?? {}}
+                value={answersByIdx[activeOrigIdx] ?? {}}
                 locked={freezeRemMs > 0}
                 revealMode={false}
-                eliminatedIndices={eliminatedByQIdx[raceCursor]}
-                onChange={(nextVal) => onChangeAnswer(raceCursor, nextVal)}
+                eliminatedIndices={eliminatedByQIdx[activeOrigIdx]}
+                onChange={(nextVal) => onChangeAnswer(activeOrigIdx, nextVal)}
               />
 
               {freezeRemMs > 0 && (
@@ -227,12 +240,13 @@ export const ArenaRaceView: React.FC<{
               Chuyển câu nhanh
             </div>
             <div className="flex flex-wrap gap-1.5">
-              {raceQuestions.map((_, i) => {
-                const answered = isArenaInputAnswered(answersByIdx[i]);
+              {raceQuestions.map((qItem, i) => {
+                const origIdx = qItem.index ?? i;
+                const answered = isArenaInputAnswered(answersByIdx[origIdx]);
                 const current = i === raceCursor;
                 return (
                   <button
-                    key={i}
+                    key={qItem.id || i}
                     type="button"
                     onClick={() => onChangeCursor(i)}
                     className={`h-8 w-8 rounded-lg text-xs font-bold transition ${
@@ -292,15 +306,29 @@ export const ArenaRaceView: React.FC<{
                       <span className="truncate font-bold text-slate-900 dark:text-white">
                         {p.name}
                       </span>
-                      {p.finishedAtMs && (
-                        <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-extrabold text-emerald-700 dark:text-emerald-300">
-                          ✓ Xong
-                        </span>
-                      )}
                     </div>
-                    <span className="font-mono font-black text-indigo-600 dark:text-indigo-400">
-                      {p.score.toLocaleString('vi-VN')}
-                    </span>
+                    {roomState.status === 'racing' || p.scoreHidden ? (
+                      p.finishedAtMs ? (
+                        <span className="shrink-0 rounded-lg bg-emerald-500/15 px-2 py-0.5 text-[11px] font-extrabold text-emerald-700 dark:text-emerald-300">
+                          ✓ Đã nộp bài
+                        </span>
+                      ) : (
+                        <span className="shrink-0 font-mono text-[11px] font-extrabold text-indigo-600 dark:text-indigo-400">
+                          {p.answeredCount}/{roomState.questionCount}
+                        </span>
+                      )
+                    ) : (
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        {p.finishedAtMs && (
+                          <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-extrabold text-emerald-700 dark:text-emerald-300">
+                            ✓ Xong
+                          </span>
+                        )}
+                        <span className="font-mono font-black text-indigo-600 dark:text-indigo-400">
+                          {p.score.toLocaleString('vi-VN')}
+                        </span>
+                      </div>
+                    )}
                   </div>
                   <div className="mt-1.5 flex items-center gap-2">
                     <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">

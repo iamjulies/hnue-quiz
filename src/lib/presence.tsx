@@ -115,6 +115,10 @@ export const PresenceProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [chatPresenceOpen, setChatPresenceOpen] = useState(false);
   const [onlineUserIds, setOnlineUserIds] = useState<Set<string>>(new Set());
   const [activeQuizByUser, setActiveQuizByUser] = useState<Record<string, ActiveQuizActivity>>({});
+  const [realtimeConnected, setRealtimeConnected] = useState<boolean>(() =>
+    isCfPrimaryActive() ? cfRealtime.isConnected() : false,
+  );
+  const [hasPresenceSnapshot, setHasPresenceSnapshot] = useState(false);
   const channelRef = useRef<RealtimeChannel | null>(null);
   const subscribedRef = useRef(false);
   const lastTouchRef = useRef<number>(0);
@@ -133,12 +137,28 @@ export const PresenceProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [pathname],
   );
 
+  const cfPrimaryActive = isCfPrimaryActive();
   const shouldConnectPresence = Boolean(
     user?.id &&
-      canSeePresence &&
       !isRealtimeSuspended &&
-      (isCommunityRoute || chatPresenceOpen),
+      (cfPrimaryActive
+        ? canSeePresence || shouldTrackSelf
+        : canSeePresence && (isCommunityRoute || chatPresenceOpen)),
   );
+
+  useEffect(() => {
+    if (!cfPrimaryActive) {
+      setRealtimeConnected(false);
+      setHasPresenceSnapshot(false);
+      return;
+    }
+    return cfRealtime.subscribeConnection((connected) => {
+      setRealtimeConnected(connected);
+      if (!connected) {
+        setHasPresenceSnapshot(false);
+      }
+    });
+  }, [cfPrimaryActive]);
 
   const trackSelf = useCallback(
     (targetUserId?: string | null) => {
@@ -222,13 +242,17 @@ export const PresenceProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [profile?.show_active_status, user?.id],
   );
 
-  // Subscribe to server presence ONLY on community/profile routes or while Direct Chat is open (prevents O(N^2) broadcast on reading/quiz pages)
+  // Subscribe to server presence (all active routes under RealtimeHub DO; community routes + open chat under Supabase fallback)
   useEffect(() => {
     if (!shouldConnectPresence || !user?.id) {
       subscribedRef.current = false;
       channelRef.current = null;
       setOnlineUserIds(new Set());
       setActiveQuizByUser({});
+      setHasPresenceSnapshot(false);
+      if (isCfPrimaryActive()) {
+        cfRealtime.updatePresence({ subscribe: false, track: false, activeQuiz: null });
+      }
       return;
     }
 
@@ -241,14 +265,15 @@ export const PresenceProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               courseCode: selfActiveQuizRef.current.courseCode ?? null,
             }
           : null;
-      cfRealtime.updatePresence({
-        subscribe: true,
-        track: shouldTrackRef.current,
-        activeQuiz: compactQuiz,
-      });
       const unsub = cfRealtime.subscribePresence((state) => {
+        setHasPresenceSnapshot(true);
         setOnlineUserIds(new Set(Array.isArray(state.onlineUserIds) ? state.onlineUserIds : []));
         setActiveQuizByUser(state.activeQuizByUser ?? {});
+      });
+      cfRealtime.updatePresence({
+        subscribe: canSeePresence,
+        track: shouldTrackRef.current,
+        activeQuiz: compactQuiz,
       });
       return () => {
         unsub();
@@ -391,6 +416,10 @@ export const PresenceProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       if (!targetUserId) return false;
       if (targetShowStatus === false) return false;
       if (onlineUserIds.has(targetUserId)) return true;
+      // When RealtimeHub WebSocket is live & synced, trust its onlineUserIds snapshot strictly so disconnects update immediately
+      if (isCfPrimaryActive() && realtimeConnected && hasPresenceSnapshot) {
+        return false;
+      }
       if (targetLastSeenAt) {
         const ts = new Date(targetLastSeenAt).getTime();
         if (Number.isFinite(ts)) {
@@ -402,7 +431,7 @@ export const PresenceProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
       return false;
     },
-    [canSeePresence, onlineUserIds],
+    [canSeePresence, hasPresenceSnapshot, onlineUserIds, realtimeConnected],
   );
 
   const getUserActiveQuiz = useCallback(

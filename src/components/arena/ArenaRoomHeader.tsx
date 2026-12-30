@@ -89,19 +89,32 @@ export const ArenaRoomHeader: React.FC<{
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        {mePlayer && roomState.status !== 'lobby' && (
-          <div className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-extrabold text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-200">
-            <Trophy className="h-3.5 w-3.5 text-amber-500" />
-            <span>{mePlayer.score.toLocaleString('vi-VN')}đ</span>
-            {myRank > 0 && <span className="opacity-75">• Hạng #{myRank}</span>}
-            {mePlayer.streak >= 2 && (
-              <span className="inline-flex items-center gap-0.5 text-rose-600 dark:text-rose-400">
-                <Flame className="h-3.5 w-3.5 fill-current" />
-                {mePlayer.streak}
+        {mePlayer &&
+          roomState.status !== 'lobby' &&
+          (roomState.mode === 'race' && roomState.status === 'racing' ? (
+            <div className="flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-extrabold text-indigo-900 dark:border-indigo-800/70 dark:bg-indigo-950/50 dark:text-indigo-200">
+              <span>
+                🏃 Đang đua • {mePlayer.answeredCount}/{roomState.questionCount}
               </span>
-            )}
-          </div>
-        )}
+              {mePlayer.finishedAtMs && (
+                <span className="rounded-md bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-black text-emerald-700 dark:text-emerald-300">
+                  Đã nộp bài
+                </span>
+              )}
+            </div>
+          ) : (
+            <div className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-extrabold text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-200">
+              <Trophy className="h-3.5 w-3.5 text-amber-500" />
+              <span>{mePlayer.score.toLocaleString('vi-VN')}đ</span>
+              {myRank > 0 && <span className="opacity-75">• Hạng #{myRank}</span>}
+              {mePlayer.streak >= 2 && (
+                <span className="inline-flex items-center gap-0.5 text-rose-600 dark:text-rose-400">
+                  <Flame className="h-3.5 w-3.5 fill-current" />
+                  {mePlayer.streak}
+                </span>
+              )}
+            </div>
+          ))}
 
         <button
           type="button"

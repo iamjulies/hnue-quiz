@@ -1510,6 +1510,7 @@ export interface ArenaPlayer {
   score: number;
   bonusScore?: number;
   correctCount: number;
+  scoreHidden?: boolean;
   answeredCount: number;
   streak: number;
   lastDeltaPoints: number;
@@ -1520,6 +1521,16 @@ export interface ArenaPlayer {
   streakSaverActive?: boolean;
   finishedAtMs: number | null;
   joinedAtMs: number;
+}
+
+export interface ArenaLobbyChatMessage {
+  id: string;
+  pid: string;
+  name: string;
+  avatarUrl: string | null;
+  isHost?: boolean;
+  text: string;
+  createdAtMs: number;
 }
 
 export type ArenaVisibility = 'public' | 'private';
@@ -1559,6 +1570,7 @@ export interface ArenaRoomState {
   roundDistribution: number[] | null;
   raceQuestions: ArenaQuestion[] | null;
   reviewQuestions: ArenaQuestion[] | null;
+  lobbyMessages?: ArenaLobbyChatMessage[];
 }
 
 export interface ArenaPublicRoomItem {

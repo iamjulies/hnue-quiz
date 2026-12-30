@@ -68,6 +68,7 @@ type Listener<T> = (event: T) => void;
 
 class CfRealtimeHubClient {
   private ws: WebSocket | null = null;
+  private socketConnected = false;
   private connectedUserId: string | null = null;
   private connecting = false;
   private reconnectTimer: number | null = null;
@@ -76,6 +77,7 @@ class CfRealtimeHubClient {
   private reconnectAttempts = 0;
   private authInitialized = false;
 
+  private connectionListeners = new Set<Listener<boolean>>();
   private presenceListeners = new Set<Listener<PresenceStateRealtimeEvent>>();
   private notificationListeners = new Set<Listener<NotificationRealtimeEvent>>();
   private messageListeners = new Set<Listener<FriendMessageRealtimeEvent>>();
@@ -103,8 +105,28 @@ class CfRealtimeHubClient {
       this.orderListeners.size +
       this.donationListeners.size +
       this.liveCountsListeners.size +
-      (this.desiredPresence.activeQuiz ? 1 : 0)
+      (this.desiredPresence.track || this.desiredPresence.activeQuiz ? 1 : 0)
     );
+  }
+
+  private setSocketConnected(connected: boolean) {
+    if (this.socketConnected === connected) return;
+    this.socketConnected = connected;
+    for (const cb of this.connectionListeners) {
+      cb(connected);
+    }
+  }
+
+  public isConnected(): boolean {
+    return this.socketConnected && Boolean(this.ws && this.ws.readyState === WebSocket.OPEN);
+  }
+
+  public subscribeConnection(cb: Listener<boolean>): () => void {
+    this.connectionListeners.add(cb);
+    cb(this.isConnected());
+    return () => {
+      this.connectionListeners.delete(cb);
+    };
   }
 
   private ensureBrowserInit() {
@@ -143,6 +165,19 @@ class CfRealtimeHubClient {
         void this.ensureConnected();
       }
     });
+
+    window.addEventListener('pagehide', (ev) => {
+      if (!ev.persisted) {
+        this.teardownSocket();
+      }
+    });
+
+    window.addEventListener('pageshow', () => {
+      if (this.totalListeners > 0 && isCfPrimaryActive()) {
+        this.reconnectAttempts = 0;
+        void this.ensureConnected();
+      }
+    });
   }
 
   private scheduleCloseIfIdle() {
@@ -174,6 +209,7 @@ class CfRealtimeHubClient {
     }
     this.connecting = false;
     this.connectedUserId = null;
+    this.setSocketConnected(false);
     if (this.ws) {
       const sock = this.ws;
       this.ws = null;
@@ -288,6 +324,7 @@ class CfRealtimeHubClient {
         if (this.ws !== sock) return;
         this.connecting = false;
         this.reconnectAttempts = 0;
+        this.setSocketConnected(true);
         this.startHeartbeat();
         this.syncInitialSubscriptions();
       };
@@ -352,6 +389,7 @@ class CfRealtimeHubClient {
           this.ws = null;
           this.connecting = false;
           this.connectedUserId = null;
+          this.setSocketConnected(false);
           if (this.heartbeatTimer !== null && typeof window !== 'undefined') {
             window.clearInterval(this.heartbeatTimer);
             this.heartbeatTimer = null;
@@ -397,7 +435,7 @@ class CfRealtimeHubClient {
     if (opts.activeQuiz !== undefined) {
       this.desiredPresence.activeQuiz = opts.activeQuiz;
     }
-    if (this.desiredPresence.activeQuiz) {
+    if (this.desiredPresence.track || this.desiredPresence.subscribe || this.desiredPresence.activeQuiz) {
       void this.ensureConnected();
     } else if (this.totalListeners === 0) {
       this.scheduleCloseIfIdle();

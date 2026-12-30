@@ -31,6 +31,7 @@ import {
 import { getThemePreviewDots, THEME_DEFINITIONS, useTheme } from '../lib/theme';
 import { playTap, useSfxEnabled } from '../lib/sfx';
 import { useAuth } from '../lib/auth';
+import { usePresence } from '../lib/presence';
 import { useQuizSession } from '../lib/quizSession';
 import { getPrefetchHandlers } from '../lib/routePrefetch';
 import { HNUE_STREAK_UPDATED_EVENT, readCachedUserStreak } from '../lib/streakStorage';
@@ -47,6 +48,7 @@ export const Navbar: React.FC = () => {
   const { theme, setTheme } = useTheme();
   const [sfxEnabled, setSfxEnabled] = useSfxEnabled();
   const { user, profile, signOut } = useAuth();
+  const { isUserOnline } = usePresence();
   const { studyTrack, isThpt, isEnglish, brand } = useStudyTrack(profile?.school);
   const rewards = useLeaderboardRewards(Boolean(user));
   const myRankFrame = user ? rewards?.rewardsByUser[user.id]?.frame ?? null : null;
@@ -736,7 +738,7 @@ export const Navbar: React.FC = () => {
                     name={displayName}
                     size="sm"
                     rankFrame={myRankFrame}
-                    isOnline={profile?.show_active_status !== false}
+                    isOnline={isUserOnline(user.id, profile?.show_active_status, profile?.last_seen_at)}
                   />
                 </Link>
                 <div className="hidden items-center gap-1.5 sm:flex">
@@ -750,7 +752,7 @@ export const Navbar: React.FC = () => {
                       name={displayName}
                       size="sm"
                       rankFrame={myRankFrame}
-                      isOnline={profile?.show_active_status !== false}
+                      isOnline={isUserOnline(user.id, profile?.show_active_status, profile?.last_seen_at)}
                     />
                     <span className="max-w-[96px] truncate 2xl:max-w-[120px]">{displayName}</span>
                   </Link>

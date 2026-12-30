@@ -15,6 +15,7 @@ export class QuizRoomDO extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.tablesReady = false;
+    this.lastLobbyChatAt = new Map();
     this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
 
@@ -65,6 +66,29 @@ export class QuizRoomDO extends DurableObject {
     this.ctx.storage.sql.exec(
       "INSERT OR REPLACE INTO arena_kv (k, v) VALUES ('meta', ?)",
       JSON.stringify(meta),
+    );
+  }
+
+  getLobbyMessages() {
+    this.ensureTables();
+    const rows = this.ctx.storage.sql
+      .exec("SELECT v FROM arena_kv WHERE k = 'lobby_chat' LIMIT 1")
+      .toArray();
+    if (!rows || rows.length === 0) return [];
+    try {
+      const parsed = JSON.parse(String(rows[0].v));
+      return Array.isArray(parsed) ? parsed.slice(-30) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  saveLobbyMessages(messages) {
+    this.ensureTables();
+    const trimmed = Array.isArray(messages) ? messages.slice(-30) : [];
+    this.ctx.storage.sql.exec(
+      "INSERT OR REPLACE INTO arena_kv (k, v) VALUES ('lobby_chat', ?)",
+      JSON.stringify(trimmed),
     );
   }
 
@@ -222,7 +246,8 @@ export class QuizRoomDO extends DurableObject {
     await this.ctx.storage.setAlarm(nextAt);
   }
 
-  buildPrivatePowerUpState(player) {
+  buildPrivatePowerUpState(player, meta = null) {
+    const hideRaceScores = meta?.mode === 'race' && meta?.status === 'racing';
     if (!player) {
       return {
         mysteryBoxes: 0,
@@ -239,7 +264,7 @@ export class QuizRoomDO extends DurableObject {
       doubleNextActive: Boolean(player.doubleNextActive),
       streakSaverActive: Boolean(player.streakSaverActive),
       shieldUntilMs: Number(player.shieldUntilMs || 0),
-      bonusScore: Number(player.bonusScore || 0),
+      bonusScore: hideRaceScores ? 0 : Number(player.bonusScore || 0),
     };
   }
 
@@ -255,16 +280,18 @@ export class QuizRoomDO extends DurableObject {
     }
   }
 
-  sendPrivatePowerUpState(pid) {
+  sendPrivatePowerUpState(pid, meta = null) {
     const player = this.getPlayer(pid);
     if (!player) return;
+    const activeMeta = meta || this.getMeta();
     this.sendToPlayer(pid, {
       type: 'arena_my_powerups',
-      ...this.buildPrivatePowerUpState(player),
+      ...this.buildPrivatePowerUpState(player, activeMeta),
     });
   }
 
-  buildRankedPlayers(connectedSet) {
+  buildRankedPlayers(connectedSet, meta = null) {
+    const hideRaceScores = meta?.mode === 'race' && meta?.status === 'racing';
     const players = this.getAllPlayers().map((p) => ({
       id: p.id,
       name: p.name,
@@ -272,13 +299,14 @@ export class QuizRoomDO extends DurableObject {
       isGuest: Boolean(p.isGuest),
       isHost: Boolean(p.isHost),
       connected: connectedSet.has(p.id),
-      score: Number(p.score || 0),
-      bonusScore: Number(p.bonusScore || 0),
-      correctCount: Number(p.correctCount || 0),
+      score: hideRaceScores ? 0 : Number(p.score || 0),
+      bonusScore: hideRaceScores ? 0 : Number(p.bonusScore || 0),
+      correctCount: hideRaceScores ? 0 : Number(p.correctCount || 0),
+      scoreHidden: hideRaceScores,
       answeredCount: Number(p.answeredCount || 0),
       streak: Number(p.streak || 0),
-      lastDeltaPoints: Number(p.lastDeltaPoints || 0),
-      lastCorrect: p.lastCorrect ?? null,
+      lastDeltaPoints: hideRaceScores ? 0 : Number(p.lastDeltaPoints || 0),
+      lastCorrect: hideRaceScores ? null : (p.lastCorrect ?? null),
       mysteryBoxes: Number(p.mysteryBoxes || 0),
       powerUpCount: Array.isArray(p.powerUps) ? p.powerUps.length : 0,
       doubleNextActive: Boolean(p.doubleNextActive),
@@ -287,6 +315,18 @@ export class QuizRoomDO extends DurableObject {
       joinedAtMs: Number(p.joinedAtMs || 0),
     }));
     players.sort((a, b) => {
+      if (hideRaceScores) {
+        const aSubmitted = a.finishedAtMs ? 1 : 0;
+        const bSubmitted = b.finishedAtMs ? 1 : 0;
+        if (bSubmitted !== aSubmitted) return bSubmitted - aSubmitted;
+        if ((b.answeredCount || 0) !== (a.answeredCount || 0)) {
+          return (b.answeredCount || 0) - (a.answeredCount || 0);
+        }
+        const aFin = a.finishedAtMs ?? Number.MAX_SAFE_INTEGER;
+        const bFin = b.finishedAtMs ?? Number.MAX_SAFE_INTEGER;
+        if (aFin !== bFin) return aFin - bFin;
+        return (a.joinedAtMs || 0) - (b.joinedAtMs || 0);
+      }
       if ((b.score || 0) !== (a.score || 0)) return (b.score || 0) - (a.score || 0);
       if ((b.correctCount || 0) !== (a.correctCount || 0)) {
         return (b.correctCount || 0) - (a.correctCount || 0);
@@ -301,7 +341,7 @@ export class QuizRoomDO extends DurableObject {
 
   buildPublicState(meta, { includeRaceQuestions = false, excludeWs = null } = {}) {
     const connectedSet = this.getConnectedPidSet(excludeWs);
-    const players = this.buildRankedPlayers(connectedSet);
+    const players = this.buildRankedPlayers(connectedSet, meta);
 
     let currentQuestion = null;
     let lockedPlayerIds = [];
@@ -374,6 +414,7 @@ export class QuizRoomDO extends DurableObject {
       roundDistribution,
       raceQuestions,
       reviewQuestions,
+      lobbyMessages: meta.status === 'lobby' ? this.getLobbyMessages() : [],
     };
   }
 
@@ -396,7 +437,7 @@ export class QuizRoomDO extends DurableObject {
 
   broadcastPlayers(meta, excludeWs = null) {
     const connectedSet = this.getConnectedPidSet(excludeWs);
-    const players = this.buildRankedPlayers(connectedSet);
+    const players = this.buildRankedPlayers(connectedSet, meta);
     this.broadcastEvent(
       {
         type: 'arena_players',
@@ -570,9 +611,11 @@ export class QuizRoomDO extends DurableObject {
       }
 
       this.ensureTables();
+      this.ctx.storage.sql.exec("DELETE FROM arena_kv WHERE k = 'lobby_chat'");
       this.ctx.storage.sql.exec('DELETE FROM arena_questions');
       this.ctx.storage.sql.exec('DELETE FROM arena_players');
       this.ctx.storage.sql.exec('DELETE FROM arena_answers');
+      this.lastLobbyChatAt.clear();
 
       for (let i = 0; i < questions.length; i += 1) {
         const q = shuffleArenaQuestionOptions({ ...questions[i], index: i });
@@ -729,7 +772,7 @@ export class QuizRoomDO extends DurableObject {
             isHost,
             state: fullState,
             myAnswers,
-            myPowerUps: this.buildPrivatePowerUpState(player),
+            myPowerUps: this.buildPrivatePowerUpState(player, meta),
           }),
         );
       } catch {
@@ -783,6 +826,45 @@ export class QuizRoomDO extends DurableObject {
 
     const isHost = pid === meta.hostId;
     const now = Date.now();
+
+    if (data.type === 'arena_lobby_chat') {
+      if (meta.status !== 'lobby') return;
+      const player = this.getPlayer(pid);
+      if (!player) return;
+      const cleanText = String(data.text || '')
+        .replace(/[\u0000-\u001F\u007F]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 200);
+      if (!cleanText) return;
+
+      const lastSentAt = Number(this.lastLobbyChatAt.get(pid) || 0);
+      if (now - lastSentAt < 950) {
+        this.sendToPlayer(pid, {
+          type: 'arena_error',
+          message: 'Bạn nhắn hơi nhanh, vui lòng chờ 1 giây nhé!',
+        });
+        return;
+      }
+      this.lastLobbyChatAt.set(pid, now);
+
+      const chatMsg = {
+        id: randomHex32().slice(0, 12),
+        pid: player.id,
+        name: player.name,
+        avatarUrl: player.avatarUrl || null,
+        isHost: Boolean(player.isHost),
+        text: cleanText,
+        createdAtMs: now,
+      };
+      const nextMsgs = [...this.getLobbyMessages(), chatMsg].slice(-30);
+      this.saveLobbyMessages(nextMsgs);
+      this.broadcastEvent({
+        type: 'arena_lobby_chat_msg',
+        message: chatMsg,
+      });
+      return;
+    }
 
     if (data.type === 'update_settings') {
       if (!isHost || meta.status !== 'lobby') return;
@@ -1380,8 +1462,9 @@ export class QuizRoomDO extends DurableObject {
         ws.send(
           JSON.stringify({
             type: 'arena_personal_submitted',
-            score: player.score,
-            correctCount: player.correctCount,
+            scoreHidden: meta.status === 'racing',
+            score: meta.status === 'racing' ? 0 : player.score,
+            correctCount: meta.status === 'racing' ? 0 : player.correctCount,
             finishedAtMs: player.finishedAtMs,
           }),
         );

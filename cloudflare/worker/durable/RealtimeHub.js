@@ -354,7 +354,7 @@ export class RealtimeHub extends DurableObject {
           await this.purgeEdgeLiveCountsCache();
           this.broadcastLiveQuizCounts(snapshot);
         }
-      } else if (newlySubscribed) {
+      } else if (nextSubscribe || newlySubscribed) {
         try {
           ws.send(JSON.stringify(this.getPresenceSnapshot()));
         } catch {
@@ -428,7 +428,7 @@ export class RealtimeHub extends DurableObject {
     } catch {
       // ignore
     }
-    if (att?.trackPresence) {
+    if (att?.trackPresence || att?.activeQuiz?.id || att?.userId) {
       this.broadcastPresence(ws);
     }
     if (att?.activeQuiz?.id) {
@@ -450,7 +450,7 @@ export class RealtimeHub extends DurableObject {
     } catch {
       // ignore
     }
-    if (att?.trackPresence) {
+    if (att?.trackPresence || att?.activeQuiz?.id || att?.userId) {
       this.broadcastPresence(ws);
     }
     if (att?.activeQuiz?.id) {

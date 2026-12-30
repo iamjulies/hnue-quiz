@@ -6,6 +6,7 @@ import {
   cfFollows,
   isCfPrimaryActive,
   type ArenaAttackEffect,
+  type ArenaLobbyChatMessage,
   type ArenaMode,
   type ArenaPlayer,
   type ArenaPowerUpCard,
@@ -34,6 +35,7 @@ import {
   GUEST_NICKNAME_KEY,
   formatPowerUpFeedText,
   getOrCreateArenaGuestId,
+  shuffleRaceQuestionsDeterministic,
   type ArenaQuestionInputState,
 } from '../components/arena/arenaHelpers';
 import { ArenaHubView } from '../components/arena/ArenaHubView';
@@ -479,6 +481,7 @@ export const ArenaPage: React.FC = () => {
           setRoomState((prev) => ({
             ...st,
             raceQuestions: st.raceQuestions ?? prev?.raceQuestions ?? null,
+            lobbyMessages: st.lobbyMessages ?? prev?.lobbyMessages ?? [],
           }));
           if (st?.serverNowMs) {
             setServerOffsetMs(st.serverNowMs - Date.now());
@@ -603,17 +606,32 @@ export const ArenaPage: React.FC = () => {
           return;
         }
 
+        if (msg.type === 'arena_lobby_chat_msg' && msg.message && typeof msg.message === 'object') {
+          const chatMsg = msg.message as ArenaLobbyChatMessage;
+          setRoomState((prev) => {
+            if (!prev) return prev;
+            const existing = Array.isArray(prev.lobbyMessages) ? prev.lobbyMessages : [];
+            if (existing.some((m) => m.id === chatMsg.id)) return prev;
+            return {
+              ...prev,
+              lobbyMessages: [...existing, chatMsg].slice(-30),
+            };
+          });
+          return;
+        }
+
         if (msg.type === 'arena_personal_submitted') {
           const finAt = Number(msg.finishedAtMs || Date.now());
-          const sc = Number(msg.score || 0);
-          const cc = Number(msg.correctCount || 0);
+          const scoreHidden = Boolean(msg.scoreHidden);
+          const sc = scoreHidden ? 0 : Number(msg.score || 0);
+          const cc = scoreHidden ? 0 : Number(msg.correctCount || 0);
           setRoomState((prev) => {
             if (!prev) return prev;
             return {
               ...prev,
               players: prev.players.map((p) =>
                 p.id === myPid
-                  ? { ...p, finishedAtMs: finAt, score: sc, correctCount: cc }
+                  ? { ...p, finishedAtMs: finAt, scoreHidden, score: sc, correctCount: cc }
                   : p,
               ),
             };
@@ -805,6 +823,20 @@ export const ArenaPage: React.FC = () => {
     return idx >= 0 ? idx + 1 : 0;
   }, [roomState, myPid]);
 
+  const orderedRaceQuestions = useMemo(() => {
+    if (!roomState || roomState.mode !== 'race' || !Array.isArray(roomState.raceQuestions)) {
+      return [];
+    }
+    const seed = `${roomState.roomCode}:${myPid || myCandidatePid}`;
+    return shuffleRaceQuestionsDeterministic(roomState.raceQuestions, seed);
+  }, [roomState?.raceQuestions, roomState?.mode, roomState?.roomCode, myPid, myCandidatePid]);
+
+  useEffect(() => {
+    if (orderedRaceQuestions.length > 0 && raceCursor >= orderedRaceQuestions.length) {
+      setRaceCursor(0);
+    }
+  }, [orderedRaceQuestions.length, raceCursor]);
+
   // ---------------------------------------------------------------------------
   // VIEW 1: ARENA HUB (/arena)
   // ---------------------------------------------------------------------------
@@ -917,10 +949,14 @@ export const ArenaPage: React.FC = () => {
       return;
     }
     playTap();
+    const targetQIdx =
+      roomState.mode === 'race'
+        ? (orderedRaceQuestions[raceCursor]?.index ?? raceCursor)
+        : roomState.currentIndex;
     sendWs({
       type: 'use_power_up',
       powerUpId: card.id,
-      qIdx: roomState.mode === 'race' ? raceCursor : roomState.currentIndex,
+      qIdx: targetQIdx,
     });
   };
 
@@ -978,10 +1014,12 @@ export const ArenaPage: React.FC = () => {
           wsConnected={wsConnected}
           copiedType={copiedType}
           lobbySettingsOpen={lobbySettingsOpen}
+          lobbyMessages={roomState.lobbyMessages ?? []}
           onToggleLobbySettings={() => setLobbySettingsOpen((v) => !v)}
           onCopyCode={() => handleCopy('code', roomState.roomCode)}
           onUpdateSettings={(patch) => sendWs({ type: 'update_settings', ...patch })}
           onStartMatch={() => sendWs({ type: 'start' })}
+          onSendLobbyChat={(text) => sendWs({ type: 'arena_lobby_chat', text })}
         />
       )}
 
@@ -1046,6 +1084,7 @@ export const ArenaPage: React.FC = () => {
       {roomState.status === 'racing' && (
         <ArenaRaceView
           roomState={roomState}
+          orderedQuestions={orderedRaceQuestions}
           myPid={myPid}
           mePlayer={mePlayer}
           isHost={isHost}
