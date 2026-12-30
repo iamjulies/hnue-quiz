@@ -363,8 +363,24 @@ export async function rewriteHtmlMeta(context, meta) {
   const isThptMeta = resolvedMetaBrand === 'thpt';
   const isEnglishMeta = resolvedMetaBrand === 'english';
   const siteName = isThptMeta ? 'THPT Quiz' : isEnglishMeta ? 'Eng Quiz' : 'HNUE Quiz';
+  const siteRootOrigin = isThptMeta ? THPT_ORIGIN : isEnglishMeta ? ENGLISH_ORIGIN : UNIVERSITY_ORIGIN;
+  const siteDomainHost = (() => {
+    try {
+      return new URL(siteRootOrigin).hostname;
+    } catch {
+      return 'hnue-quiz.iamjulies.id.vn';
+    }
+  })();
+  const websiteJsonLd = JSON.stringify({
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    name: siteName,
+    alternateName: [siteDomainHost],
+    url: `${siteRootOrigin}/`,
+  }).replace(/</g, '\\u003c');
   const faviconHref = isThptMeta ? '/favicon-thpt.png' : isEnglishMeta ? '/favicon-eng.png' : null;
   const themeColorOverride = isThptMeta ? '#1b0b4f' : isEnglishMeta ? '#043D2D' : null;
+  let sawWebsiteJsonLd = false;
 
   let rewriter = new HTMLRewriter()
     .on('title', {
@@ -440,6 +456,24 @@ export async function rewriteHtmlMeta(context, meta) {
     .on('meta[name="twitter:image"]', {
       element(el) {
         el.setAttribute('content', imageUrl);
+      },
+    })
+    .on('script#hnue-website-jsonld', {
+      element(el) {
+        sawWebsiteJsonLd = true;
+        el.setInnerContent(websiteJsonLd, { html: true });
+      },
+    })
+    .on('head', {
+      element(el) {
+        el.onEndTag((endTag) => {
+          if (!sawWebsiteJsonLd) {
+            endTag.before(
+              `<script type="application/ld+json" id="hnue-website-jsonld">${websiteJsonLd}</script>`,
+              { html: true },
+            );
+          }
+        });
       },
     });
 

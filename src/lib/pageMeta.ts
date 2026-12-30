@@ -91,6 +91,24 @@ export function syncBrandDocumentAssets(
   upsertMeta('name', 'apple-mobile-web-app-title', brand.name);
   upsertMeta('property', 'og:site_name', brand.name);
 
+  const websiteJsonLdPayload = JSON.stringify({
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    name: brand.name,
+    alternateName: [brand.domainHost],
+    url: `${brand.siteOrigin}/`,
+  });
+  let jsonLdScript = document.querySelector<HTMLScriptElement>('script#hnue-website-jsonld');
+  if (!jsonLdScript) {
+    jsonLdScript = document.createElement('script');
+    jsonLdScript.type = 'application/ld+json';
+    jsonLdScript.id = 'hnue-website-jsonld';
+    document.head.appendChild(jsonLdScript);
+  }
+  if (jsonLdScript.textContent !== websiteJsonLdPayload) {
+    jsonLdScript.textContent = websiteJsonLdPayload;
+  }
+
   const darkActive =
     typeof isDark === 'boolean'
       ? isDark
