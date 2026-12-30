@@ -152,40 +152,130 @@ export function mapQuestionRowsToDraft(rows: Question[]): DraftQuestion[] {
   });
 }
 
+function extractEditLoadErrorMessage(err: unknown): string {
+  if (!err) return '';
+  if (typeof err === 'string') return err;
+  if (
+    typeof err === 'object' &&
+    'message' in err &&
+    typeof (err as { message?: unknown }).message === 'string'
+  ) {
+    return (err as { message: string }).message;
+  }
+  return String(err);
+}
+
+function formatEditLoadError(
+  cfError: unknown,
+  supabaseQuizError: unknown,
+  supabaseQuestionsError: unknown,
+): string {
+  const raw =
+    extractEditLoadErrorMessage(cfError) ||
+    extractEditLoadErrorMessage(supabaseQuizError) ||
+    extractEditLoadErrorMessage(supabaseQuestionsError);
+  const lower = raw.toLowerCase();
+
+  if (lower.includes('forbidden') || lower.includes('403') || lower.includes('permission')) {
+    return 'Bạn không có quyền chỉnh sửa bộ đề này (403 Forbidden).';
+  }
+  if (
+    lower.includes('missing authenticated supabase session token') ||
+    lower.includes('unauthorized') ||
+    lower.includes('401') ||
+    lower.includes('jwt')
+  ) {
+    return 'Phiên đăng nhập đã hết hạn hoặc chưa đăng nhập. Vui lòng đăng nhập lại để chỉnh sửa bộ đề.';
+  }
+  if (
+    lower.includes('not found') ||
+    lower.includes('404') ||
+    lower.includes('pgrst116') ||
+    lower.includes('no rows')
+  ) {
+    return 'Không tìm thấy bộ đề này (404). Có thể đề đã bị xóa hoặc đường dẫn không đúng.';
+  }
+  if (
+    lower.includes('failed to fetch') ||
+    lower.includes('network') ||
+    lower.includes('timeout') ||
+    lower.includes('err_')
+  ) {
+    return `Lỗi kết nối mạng khi tải bộ đề (${raw}). Vui lòng thử lại.`;
+  }
+  if (raw) {
+    return `Không thể tải bộ đề để chỉnh sửa (${raw}).`;
+  }
+  return 'Không tìm thấy bộ đề hoặc không thể tải dữ liệu chỉnh sửa.';
+}
+
 export async function fetchQuizAndQuestionsForEdit(quizId: string): Promise<{
   quiz: Quiz | null;
   questions: Question[] | null;
+  error?: string | null;
 }> {
-  const [qRes, qsRes]: [
-    { data: Quiz | null; error: unknown },
-    { data: Question[] | null; error: unknown },
-  ] = isCfPrimaryActive()
-    ? await cfContent
-        .getQuizForEdit(quizId)
-        .then(
-          (res): [
-            { data: Quiz | null; error: unknown },
-            { data: Question[] | null; error: unknown },
-          ] => [
-            { data: res.quiz, error: null },
-            { data: res.questions, error: null },
-          ],
-        )
-        .catch(
-          (err): [
-            { data: Quiz | null; error: unknown },
-            { data: Question[] | null; error: unknown },
-          ] => [
-            { data: null, error: err },
-            { data: null, error: err },
-          ],
-        )
-    : await Promise.all([
-        supabase.from('quizzes').select('*').eq('id', quizId).single(),
-        supabase.from('questions').select('*').eq('quiz_id', quizId).order('order_index'),
-      ]);
+  let cfError: unknown = null;
 
-  return { quiz: qRes.data, questions: qsRes.data };
+  if (isCfPrimaryActive()) {
+    try {
+      const res = await cfContent.getQuizForEdit(quizId);
+      if (res?.quiz) {
+        const d1Questions = Array.isArray(res.questions) ? res.questions : [];
+        if (d1Questions.length > 0 || Number(res.quiz.question_count ?? 0) === 0) {
+          return { quiz: res.quiz, questions: d1Questions, error: null };
+        }
+        // D1 có metadata đề nhưng chưa đồng bộ bảng questions: thử đọc bổ sung từ Supabase
+        try {
+          const sbQsRes = await supabase
+            .from('questions')
+            .select('*')
+            .eq('quiz_id', quizId)
+            .order('order_index');
+          if (!sbQsRes.error && Array.isArray(sbQsRes.data) && sbQsRes.data.length > 0) {
+            return {
+              quiz: res.quiz,
+              questions: sbQsRes.data as Question[],
+              error: null,
+            };
+          }
+        } catch {
+          // ignore fallback questions lookup failure and return D1 payload
+        }
+        return { quiz: res.quiz, questions: d1Questions, error: null };
+      }
+      cfError = new Error('Quiz not found in D1');
+    } catch (err) {
+      cfError = err;
+      console.warn('[fetchQuizAndQuestionsForEdit] CF D1 fallback to Supabase:', err);
+    }
+  }
+
+  try {
+    const [qRes, qsRes] = await Promise.all([
+      supabase.from('quizzes').select('*').eq('id', quizId).single(),
+      supabase.from('questions').select('*').eq('quiz_id', quizId).order('order_index'),
+    ]);
+
+    if (qRes.data && !qsRes.error) {
+      return {
+        quiz: qRes.data as Quiz,
+        questions: (qsRes.data ?? []) as Question[],
+        error: null,
+      };
+    }
+
+    return {
+      quiz: null,
+      questions: null,
+      error: formatEditLoadError(cfError, qRes.error, qsRes.error),
+    };
+  } catch (sbErr) {
+    return {
+      quiz: null,
+      questions: null,
+      error: formatEditLoadError(cfError, sbErr, null),
+    };
+  }
 }
 
 export async function fetchQuizReportsForEdit(params: {

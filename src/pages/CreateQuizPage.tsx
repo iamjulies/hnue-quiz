@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Link,
   useLocation,
   useNavigate,
   useParams,
@@ -7,8 +8,11 @@ import {
 } from 'react-router-dom';
 import {
   AlertCircle,
+  ArrowLeft,
   CheckCircle2,
   History,
+  Loader2,
+  RefreshCw,
 } from 'lucide-react';
 import type { QuizTroubleshootIssue } from '../lib/editorTroubleshoot';
 import { markR2CatalogJustUpdated, syncRecordToD1 } from '../lib/supabase';
@@ -308,6 +312,9 @@ export const CreateQuizPage: React.FC = () => {
     savedQuizId?: string;
   } | null>(null);
   const [saving, setSaving] = useState(false);
+  const [loadingExistingQuiz, setLoadingExistingQuiz] = useState<boolean>(() => Boolean(quizId));
+  const [loadExistingError, setLoadExistingError] = useState<string | null>(null);
+  const [reloadExistingTick, setReloadExistingTick] = useState(0);
 
   // Author question reports inbox
   const [quizReports, setQuizReports] = useState<QuestionReport[]>([]);
@@ -792,16 +799,57 @@ export const CreateQuizPage: React.FC = () => {
   };
 
   useEffect(() => {
-    if (!quizId) return;
+    if (!quizId) {
+      setLoadingExistingQuiz(false);
+      setLoadExistingError(null);
+      return;
+    }
+    if (!user?.id) {
+      setLoadingExistingQuiz(true);
+      setLoadExistingError(null);
+      return;
+    }
     let active = true;
+    setLoadingExistingQuiz(true);
+    setLoadExistingError(null);
     async function loadExisting() {
-      const { quiz: loadedQuiz, questions: rawQuestionRows } = await fetchQuizAndQuestionsForEdit(quizId!);
-      if (!active) return;
-      const loadedQuestions: DraftQuestion[] = rawQuestionRows
-        ? mapQuestionRowsToDraft(rawQuestionRows)
-        : [];
+      try {
+        const {
+          quiz: loadedQuiz,
+          questions: rawQuestionRows,
+          error: fetchError,
+        } = await fetchQuizAndQuestionsForEdit(quizId!);
+        if (!active) return;
 
-      if (loadedQuiz) {
+        if (!loadedQuiz) {
+          setQuestions([]);
+          reportsContextRef.current = null;
+          setQuizReports([]);
+          setLoadExistingError(
+            fetchError || 'Không tìm thấy bộ đề hoặc bạn không có quyền chỉnh sửa bộ đề này.',
+          );
+          setLoadingExistingQuiz(false);
+          return;
+        }
+
+        const isOwnerOrAdmin =
+          isAdmin || !loadedQuiz.author_id || loadedQuiz.author_id === user?.id;
+        if (!isOwnerOrAdmin) {
+          setOriginalAuthorId(loadedQuiz.author_id ?? null);
+          setQuestions([]);
+          reportsContextRef.current = null;
+          setQuizReports([]);
+          setLoadExistingError(
+            'Bạn không có quyền chỉnh sửa bộ đề của tác giả khác (403 Forbidden).',
+          );
+          setLoadingExistingQuiz(false);
+          return;
+        }
+
+        const loadedQuestions: DraftQuestion[] = rawQuestionRows
+          ? mapQuestionRowsToDraft(rawQuestionRows)
+          : [];
+
         const q = loadedQuiz;
         const normalizedDifficulty = normalizeQuizDifficulty(q.difficulty);
         const normalizedLang: 'vi' | 'en' = q.language === 'en' ? 'en' : 'vi';
@@ -906,37 +954,48 @@ export const CreateQuizPage: React.FC = () => {
           setHasRestoredEditDraft(false);
           resetHistoryBaseline(serverBaselineSnap);
         }
-      } else {
-        setQuestions(loadedQuestions);
-      }
+        setLoadExistingError(null);
+        setLoadingExistingQuiz(false);
 
-      if (rawQuestionRows && rawQuestionRows.length > 0 && quizId) {
-        const qIds = rawQuestionRows.map((item) => item.id);
-        reportsContextRef.current = {
-          quizId,
-          quizAuthorId: loadedQuiz?.author_id,
-          questionIds: qIds,
-        };
-        const repData = await fetchQuizReportsForEdit({
-          quizId,
-          quizAuthorId: loadedQuiz?.author_id,
-          userId: user?.id,
-          userEmail: user?.email,
-          questionIds: qIds,
-        });
-        if (active) {
-          setQuizReports(repData);
+        if (rawQuestionRows && rawQuestionRows.length > 0 && quizId) {
+          const qIds = rawQuestionRows.map((item) => item.id);
+          reportsContextRef.current = {
+            quizId,
+            quizAuthorId: loadedQuiz?.author_id,
+            questionIds: qIds,
+          };
+          const repData = await fetchQuizReportsForEdit({
+            quizId,
+            quizAuthorId: loadedQuiz?.author_id,
+            userId: user?.id,
+            userEmail: user?.email,
+            questionIds: qIds,
+          });
+          if (active) {
+            setQuizReports(repData);
+          }
+        } else if (active) {
+          reportsContextRef.current = null;
+          setQuizReports([]);
         }
-      } else if (active) {
+      } catch (err) {
+        if (!active) return;
+        setQuestions([]);
         reportsContextRef.current = null;
         setQuizReports([]);
+        setLoadExistingError(
+          err instanceof Error && err.message
+            ? `Không thể tải bộ đề để chỉnh sửa (${err.message}).`
+            : 'Không thể tải bộ đề để chỉnh sửa. Vui lòng thử lại.',
+        );
+        setLoadingExistingQuiz(false);
       }
     }
     loadExisting();
     return () => {
       active = false;
     };
-  }, [quizId, user?.id, user?.email]);
+  }, [quizId, user?.id, user?.email, isAdmin, reloadExistingTick]);
 
   useEffect(() => {
     if (!quizId) return;
@@ -1471,8 +1530,67 @@ export const CreateQuizPage: React.FC = () => {
         setAdminEditNote={setAdminEditNote}
       />
 
-      {/* Author Reports Inbox (when editing) */}
-      {isEditing && (
+      {isEditing && loadingExistingQuiz && (
+        <div className="hnue-glass-surface hnue-spotlight-card flex flex-col items-center justify-center gap-3 rounded-2xl p-10 text-center">
+          <Loader2 className="h-8 w-8 animate-spin text-indigo-600 dark:text-indigo-400" />
+          <div className="space-y-1">
+            <p className="text-base font-bold text-slate-900 dark:text-slate-100">
+              Đang tải dữ liệu bộ đề để chỉnh sửa...
+            </p>
+            <p className="text-sm text-slate-500 dark:text-slate-400">
+              Đang đồng bộ thông tin đề thi và danh sách câu hỏi.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {isEditing && !loadingExistingQuiz && loadExistingError && (
+        <div className="rounded-2xl border border-rose-200 bg-rose-50/90 p-6 shadow-sm dark:border-rose-900/60 dark:bg-rose-950/40">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-rose-100 text-rose-600 dark:bg-rose-900/60 dark:text-rose-300">
+              <AlertCircle className="h-6 w-6" />
+            </div>
+            <div className="min-w-0 flex-1 space-y-2">
+              <h2 className="text-base font-bold text-rose-900 dark:text-rose-100">
+                Không thể tải bộ đề để chỉnh sửa
+              </h2>
+              <p className="text-sm text-rose-700 dark:text-rose-300">
+                {loadExistingError}
+              </p>
+              <div className="flex flex-wrap items-center gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setReloadExistingTick((n) => n + 1)}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-rose-700"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  Thử tải lại
+                </button>
+                {quizId && (
+                  <Link
+                    to={`/quiz/${quizId}`}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-3.5 py-2 text-xs font-semibold text-rose-700 transition hover:bg-rose-100 dark:border-rose-800 dark:bg-slate-900 dark:text-rose-200 dark:hover:bg-rose-950"
+                  >
+                    Xem trang đề thi
+                  </Link>
+                )}
+                <Link
+                  to="/courses"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  Quay lại Kho học phần
+                </Link>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {(!isEditing || (!loadingExistingQuiz && !loadExistingError)) && (
+        <>
+          {/* Author Reports Inbox (when editing) */}
+          {isEditing && (
         <AuthorReportsInbox
           quizReports={quizReports}
           questions={questions}
@@ -1797,6 +1915,8 @@ export const CreateQuizPage: React.FC = () => {
       />
 
       <QuizVideoGuideModal open={showVideoGuide} onClose={() => setShowVideoGuide(false)} />
+        </>
+      )}
     </div>
   );
 };
