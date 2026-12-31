@@ -570,9 +570,33 @@ export function rebalanceMcqCorrectIndices(questions: DraftQuestion[]): DraftQue
     const temp = nextOptions[targetIdx];
     nextOptions[targetIdx] = nextOptions[currentIdx];
     nextOptions[currentIdx] = temp;
+
+    let nextOptionImages = q.option_images;
+    if (Array.isArray(q.option_images)) {
+      const paddedImages = Array.from({ length: optCount }, (_, i) => q.option_images?.[i] ?? null);
+      const tmpImg = paddedImages[targetIdx];
+      paddedImages[targetIdx] = paddedImages[currentIdx];
+      paddedImages[currentIdx] = tmpImg;
+      nextOptionImages = paddedImages;
+    }
+
+    let nextOptionImagePrompts = q.option_image_prompts;
+    if (Array.isArray(q.option_image_prompts)) {
+      const paddedPrompts = Array.from(
+        { length: optCount },
+        (_, i) => q.option_image_prompts?.[i] ?? '',
+      );
+      const tmpPrompt = paddedPrompts[targetIdx];
+      paddedPrompts[targetIdx] = paddedPrompts[currentIdx];
+      paddedPrompts[currentIdx] = tmpPrompt;
+      nextOptionImagePrompts = paddedPrompts;
+    }
+
     return {
       ...q,
       options: nextOptions,
+      ...(nextOptionImages ? { option_images: nextOptionImages } : {}),
+      ...(nextOptionImagePrompts ? { option_image_prompts: nextOptionImagePrompts } : {}),
       correct_index: targetIdx,
     };
   });
