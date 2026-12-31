@@ -163,7 +163,7 @@ export const QuizRatingSection: React.FC<QuizRatingSectionProps> = ({
   };
 
   return (
-    <div className="flex h-full flex-col justify-between rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+    <div className="hnue-glass-surface flex flex-col justify-between rounded-3xl border border-slate-200/85 bg-white/85 p-6 dark:border-white/10 dark:bg-slate-900/80">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
