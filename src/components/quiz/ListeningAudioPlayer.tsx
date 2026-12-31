@@ -26,20 +26,36 @@ import { parseAudioFenceBlock, type ListeningAudioBlockData } from '../../lib/li
 
 export type ListeningPlaybackMode = 'exam' | 'study' | 'mistakes' | 'preview';
 
+export interface ListeningTrackProgress {
+  playsUsed: number;
+  currentTime: number;
+  inProgress: boolean;
+}
+
+const DEFAULT_TRACK_PROGRESS: ListeningTrackProgress = {
+  playsUsed: 0,
+  currentTime: 0,
+  inProgress: false,
+};
+
 export interface ListeningPlaybackContextValue {
   mode: ListeningPlaybackMode;
   isSubmitted: boolean;
   quizId?: string;
-  getPlayCount: (audioKey: string) => number;
-  incrementPlayCount: (audioKey: string) => number;
+  getTrackProgress: (audioKey: string) => ListeningTrackProgress;
+  markTrackStarted: (audioKey: string, initialTime?: number) => void;
+  saveTrackTime: (audioKey: string, currentTime: number, inProgress: boolean) => void;
+  completeTrackRun: (audioKey: string) => void;
 }
 
 const DEFAULT_CONTEXT: ListeningPlaybackContextValue = {
   mode: 'study',
   isSubmitted: true,
   quizId: undefined,
-  getPlayCount: () => 0,
-  incrementPlayCount: () => 0,
+  getTrackProgress: () => DEFAULT_TRACK_PROGRESS,
+  markTrackStarted: () => {},
+  saveTrackTime: () => {},
+  completeTrackRun: () => {},
 };
 
 export const ListeningPlaybackContext =
@@ -49,24 +65,67 @@ export function useListeningPlayback(): ListeningPlaybackContextValue {
   return useContext(ListeningPlaybackContext);
 }
 
-const PLAYS_STORAGE_PREFIX = 'hnue:listening-plays:v1:';
+const LEGACY_PLAYS_STORAGE_PREFIX = 'hnue:listening-plays:v1:';
+const LISTENING_STATE_STORAGE_PREFIX = 'hnue:listening-state:v2:';
 
-function readStoredPlayCounts(quizId?: string): Record<string, number> {
+function normalizeTrackProgress(raw: unknown): ListeningTrackProgress {
+  if (typeof raw === 'number') {
+    return {
+      playsUsed: Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 0,
+      currentTime: 0,
+      inProgress: false,
+    };
+  }
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT_TRACK_PROGRESS };
+  const obj = raw as Record<string, unknown>;
+  const playsUsed = Number(obj.playsUsed);
+  const currentTime = Number(obj.currentTime);
+  const inProgress = Boolean(obj.inProgress);
+  return {
+    playsUsed: Number.isFinite(playsUsed) && playsUsed > 0 ? Math.floor(playsUsed) : 0,
+    currentTime: Number.isFinite(currentTime) && currentTime > 0 ? currentTime : 0,
+    inProgress,
+  };
+}
+
+function readStoredProgressMap(quizId?: string): Record<string, ListeningTrackProgress> {
   if (!quizId || typeof window === 'undefined') return {};
   try {
-    const raw = sessionStorage.getItem(`${PLAYS_STORAGE_PREFIX}${quizId}`);
+    const raw = localStorage.getItem(`${LISTENING_STATE_STORAGE_PREFIX}${quizId}`);
     if (!raw) return {};
     const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? (parsed as Record<string, number>) : {};
+    if (!parsed || typeof parsed !== 'object') return {};
+    const out: Record<string, ListeningTrackProgress> = {};
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      out[k] = normalizeTrackProgress(v);
+    }
+    return out;
   } catch {
     return {};
+  }
+}
+
+function writeStoredProgressMap(
+  quizId: string | undefined,
+  map: Record<string, ListeningTrackProgress>,
+): void {
+  if (!quizId || typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(`${LISTENING_STATE_STORAGE_PREFIX}${quizId}`, JSON.stringify(map));
+  } catch {
+    // ignore quota errors
   }
 }
 
 export function clearExamListeningPlays(quizId?: string | null): void {
   if (!quizId || typeof window === 'undefined') return;
   try {
-    sessionStorage.removeItem(`${PLAYS_STORAGE_PREFIX}${quizId}`);
+    localStorage.removeItem(`${LISTENING_STATE_STORAGE_PREFIX}${quizId}`);
+  } catch {
+    // ignore storage errors
+  }
+  try {
+    sessionStorage.removeItem(`${LEGACY_PLAYS_STORAGE_PREFIX}${quizId}`);
   } catch {
     // ignore storage errors
   }
@@ -78,41 +137,92 @@ export const ListeningPlaybackProvider: React.FC<{
   quizId?: string;
   children: React.ReactNode;
 }> = ({ mode, isSubmitted = false, quizId, children }) => {
-  const [playCounts, setPlayCounts] = useState<Record<string, number>>(() =>
-    mode === 'exam' && !isSubmitted ? readStoredPlayCounts(quizId) : {},
+  const shouldPersist = (mode === 'exam' || mode === 'study') && !isSubmitted && Boolean(quizId);
+
+  const [progressMap, setProgressMap] = useState<Record<string, ListeningTrackProgress>>(() =>
+    shouldPersist ? readStoredProgressMap(quizId) : {},
   );
+  const progressMapRef = useRef<Record<string, ListeningTrackProgress>>(progressMap);
 
   useEffect(() => {
-    if (mode === 'exam' && !isSubmitted) {
-      setPlayCounts(readStoredPlayCounts(quizId));
-    } else {
-      setPlayCounts({});
-    }
-  }, [mode, isSubmitted, quizId]);
+    const nextMap = shouldPersist ? readStoredProgressMap(quizId) : {};
+    progressMapRef.current = nextMap;
+    setProgressMap(nextMap);
+  }, [shouldPersist, quizId]);
 
-  const getPlayCount = useCallback(
-    (audioKey: string) => Number(playCounts[audioKey] ?? 0) || 0,
-    [playCounts],
+  const getTrackProgress = useCallback(
+    (audioKey: string): ListeningTrackProgress =>
+      progressMap[audioKey] ?? progressMapRef.current[audioKey] ?? DEFAULT_TRACK_PROGRESS,
+    [progressMap],
   );
 
-  const incrementPlayCount = useCallback(
-    (audioKey: string) => {
-      let nextVal = 1;
-      setPlayCounts((prev) => {
-        nextVal = (Number(prev[audioKey] ?? 0) || 0) + 1;
-        const updated = { ...prev, [audioKey]: nextVal };
-        if (mode === 'exam' && !isSubmitted && quizId) {
-          try {
-            sessionStorage.setItem(`${PLAYS_STORAGE_PREFIX}${quizId}`, JSON.stringify(updated));
-          } catch {
-            // ignore quota errors
-          }
-        }
-        return updated;
-      });
-      return nextVal;
+  const commitProgressUpdate = useCallback(
+    (
+      audioKey: string,
+      updater: (prev: ListeningTrackProgress) => ListeningTrackProgress,
+      syncReactState: boolean,
+    ) => {
+      const prevEntry = progressMapRef.current[audioKey] ?? DEFAULT_TRACK_PROGRESS;
+      const nextEntry = updater(prevEntry);
+      const nextMap = { ...progressMapRef.current, [audioKey]: nextEntry };
+      progressMapRef.current = nextMap;
+      if (shouldPersist) {
+        writeStoredProgressMap(quizId, nextMap);
+      }
+      if (syncReactState) {
+        setProgressMap(nextMap);
+      }
     },
-    [mode, isSubmitted, quizId],
+    [shouldPersist, quizId],
+  );
+
+  const markTrackStarted = useCallback(
+    (audioKey: string, initialTime?: number) => {
+      commitProgressUpdate(
+        audioKey,
+        (prev) => ({
+          playsUsed: prev.playsUsed,
+          currentTime:
+            typeof initialTime === 'number' && Number.isFinite(initialTime) && initialTime >= 0
+              ? initialTime
+              : prev.currentTime,
+          inProgress: true,
+        }),
+        true,
+      );
+    },
+    [commitProgressUpdate],
+  );
+
+  const saveTrackTime = useCallback(
+    (audioKey: string, currentTime: number, inProgress: boolean) => {
+      const safeTime = Number.isFinite(currentTime) && currentTime > 0 ? currentTime : 0;
+      commitProgressUpdate(
+        audioKey,
+        (prev) => ({
+          playsUsed: prev.playsUsed,
+          currentTime: safeTime,
+          inProgress,
+        }),
+        false,
+      );
+    },
+    [commitProgressUpdate],
+  );
+
+  const completeTrackRun = useCallback(
+    (audioKey: string) => {
+      commitProgressUpdate(
+        audioKey,
+        (prev) => ({
+          playsUsed: prev.playsUsed + 1,
+          currentTime: 0,
+          inProgress: false,
+        }),
+        true,
+      );
+    },
+    [commitProgressUpdate],
   );
 
   const value = useMemo<ListeningPlaybackContextValue>(
@@ -120,10 +230,12 @@ export const ListeningPlaybackProvider: React.FC<{
       mode,
       isSubmitted,
       quizId,
-      getPlayCount,
-      incrementPlayCount,
+      getTrackProgress,
+      markTrackStarted,
+      saveTrackTime,
+      completeTrackRun,
     }),
-    [mode, isSubmitted, quizId, getPlayCount, incrementPlayCount],
+    [mode, isSubmitted, quizId, getTrackProgress, markTrackStarted, saveTrackTime, completeTrackRun],
   );
 
   return (
@@ -140,6 +252,7 @@ function formatAudioClock(sec: number): string {
 }
 
 const SPEED_OPTIONS = [0.85, 1, 1.15] as const;
+const TIME_SAVE_THROTTLE_MS = 1500;
 
 interface ListeningAudioPlayerProps {
   code?: string;
@@ -159,39 +272,107 @@ export const ListeningAudioPlayer: React.FC<ListeningAudioPlayerProps> = ({
     return null;
   }, [code, data]);
 
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [hasActiveRun, setHasActiveRun] = useState(false);
-  const [isBuffering, setIsBuffering] = useState(false);
-  const [currentTime, setCurrentTime] = useState(0);
-  const [duration, setDuration] = useState(0);
-  const [playbackRate, setPlaybackRate] = useState<number>(1);
-  const [muted, setMuted] = useState(false);
-  const [showTranscript, setShowTranscript] = useState(false);
-  const [audioError, setAudioError] = useState<string | null>(null);
-
   const audioUrl = parsed?.url || '';
   const transcript = parsed?.transcript || '';
   const title = parsed?.title || '';
   const maxPlays = parsed?.maxPlays ?? 2;
   const audioStorageKey = audioUrl || `transcript:${transcript.slice(0, 64)}`;
 
+  const savedTrack = ctx.getTrackProgress(audioStorageKey);
+  const hasSavedResume = savedTrack.inProgress && savedTrack.currentTime > 0;
+
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const pendingResumeTimeRef = useRef<number | null>(
+    hasSavedResume ? savedTrack.currentTime : null,
+  );
+  const lastSavedAtRef = useRef<number>(0);
+  const latestStateRef = useRef<{
+    key: string;
+    currentTime: number;
+    inProgress: boolean;
+  }>({
+    key: audioStorageKey,
+    currentTime: hasSavedResume ? savedTrack.currentTime : 0,
+    inProgress: savedTrack.inProgress,
+  });
+
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [isBuffering, setIsBuffering] = useState(false);
+  const [currentTime, setCurrentTime] = useState(() =>
+    hasSavedResume ? savedTrack.currentTime : 0,
+  );
+  const [duration, setDuration] = useState(0);
+  const [playbackRate, setPlaybackRate] = useState<number>(1);
+  const [muted, setMuted] = useState(false);
+  const [showTranscript, setShowTranscript] = useState(false);
+  const [audioError, setAudioError] = useState<string | null>(null);
+
   const isExamLocked = ctx.mode === 'exam' && !ctx.isSubmitted;
-  const playsUsed = isExamLocked ? ctx.getPlayCount(audioStorageKey) : 0;
+  const playsUsed = isExamLocked ? savedTrack.playsUsed : 0;
+  const isTrackInProgress = savedTrack.inProgress;
   const hasPlayLimit = isExamLocked && maxPlays > 0;
-  const isExhausted = hasPlayLimit && !hasActiveRun && playsUsed >= maxPlays;
+  const isExhausted = hasPlayLimit && !isTrackInProgress && playsUsed >= maxPlays;
   const canSeek = !isExamLocked;
   const canViewTranscript = !isExamLocked && Boolean(transcript.trim());
+  const canResumePrompt = !isPlaying && isTrackInProgress && currentTime > 0;
+
+  // Keep refs updated for unload/unmount flush
+  useEffect(() => {
+    latestStateRef.current.key = audioStorageKey;
+    latestStateRef.current.inProgress = isTrackInProgress || isPlaying;
+  }, [audioStorageKey, isTrackInProgress, isPlaying]);
 
   useEffect(() => {
+    const freshSaved = ctx.getTrackProgress(audioStorageKey);
+    const resumeTime = freshSaved.inProgress && freshSaved.currentTime > 0 ? freshSaved.currentTime : 0;
+    pendingResumeTimeRef.current = resumeTime > 0 ? resumeTime : null;
+    latestStateRef.current = {
+      key: audioStorageKey,
+      currentTime: resumeTime,
+      inProgress: freshSaved.inProgress,
+    };
     setIsPlaying(false);
-    setHasActiveRun(false);
-    setCurrentTime(0);
+    setCurrentTime(resumeTime);
     setDuration(0);
     setAudioError(null);
     setIsBuffering(false);
     setShowTranscript(false);
-  }, [audioUrl]);
+
+    // If audio element already has loadedmetadata from cache, apply resume position immediately
+    const el = audioRef.current;
+    if (el && resumeTime > 0 && el.readyState >= 1) {
+      const d = el.duration;
+      const clamped =
+        Number.isFinite(d) && d > 0.5 ? Math.min(resumeTime, d - 0.25) : resumeTime;
+      el.currentTime = clamped;
+      setCurrentTime(clamped);
+      pendingResumeTimeRef.current = null;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [audioUrl, audioStorageKey]);
+
+  // Flush current playback position on beforeunload / pagehide and unmount
+  useEffect(() => {
+    const flushPosition = () => {
+      const snap = latestStateRef.current;
+      const elTime = audioRef.current?.currentTime;
+      const timeToSave =
+        typeof elTime === 'number' && Number.isFinite(elTime) && elTime > 0
+          ? elTime
+          : snap.currentTime;
+      if (snap.inProgress || timeToSave > 0) {
+        ctx.saveTrackTime(snap.key, timeToSave, snap.inProgress);
+      }
+    };
+
+    window.addEventListener('beforeunload', flushPosition);
+    window.addEventListener('pagehide', flushPosition);
+    return () => {
+      flushPosition();
+      window.removeEventListener('beforeunload', flushPosition);
+      window.removeEventListener('pagehide', flushPosition);
+    };
+  }, [ctx]);
 
   useEffect(() => {
     const el = audioRef.current;
@@ -215,21 +396,35 @@ export const ListeningAudioPlayer: React.FC<ListeningAudioPlayerProps> = ({
     if (isPlaying) {
       el.pause();
       setIsPlaying(false);
+      const t = el.currentTime || 0;
+      latestStateRef.current.currentTime = t;
+      ctx.saveTrackTime(audioStorageKey, t, isTrackInProgress || t > 0);
       return;
     }
 
-    if (isExamLocked && !hasActiveRun) {
-      if (maxPlays > 0 && playsUsed >= maxPlays) {
-        return;
-      }
-      ctx.incrementPlayCount(audioStorageKey);
-      setHasActiveRun(true);
+    if (hasPlayLimit && !isTrackInProgress && playsUsed >= maxPlays) {
+      return;
+    }
+
+    if (pendingResumeTimeRef.current !== null && el.readyState >= 1) {
+      const d = el.duration;
+      const target =
+        Number.isFinite(d) && d > 0.5
+          ? Math.min(pendingResumeTimeRef.current, d - 0.25)
+          : pendingResumeTimeRef.current;
+      el.currentTime = target;
+      setCurrentTime(target);
+      pendingResumeTimeRef.current = null;
     }
 
     try {
       setIsBuffering(true);
       el.playbackRate = playbackRate;
       await el.play();
+      const startedAt = el.currentTime || currentTime || 0;
+      latestStateRef.current.inProgress = true;
+      latestStateRef.current.currentTime = startedAt;
+      ctx.markTrackStarted(audioStorageKey, startedAt);
       setIsPlaying(true);
     } catch (err) {
       setAudioError(
@@ -247,7 +442,9 @@ export const ListeningAudioPlayer: React.FC<ListeningAudioPlayerProps> = ({
     if (!canSeek || !audioRef.current || !Number.isFinite(duration) || duration <= 0) return;
     const clamped = Math.max(0, Math.min(duration, nextTime));
     audioRef.current.currentTime = clamped;
+    latestStateRef.current.currentTime = clamped;
     setCurrentTime(clamped);
+    ctx.saveTrackTime(audioStorageKey, clamped, isTrackInProgress || clamped > 0);
   };
 
   const progressPct =
@@ -270,15 +467,44 @@ export const ListeningAudioPlayer: React.FC<ListeningAudioPlayerProps> = ({
             const d = e.currentTarget.duration;
             if (Number.isFinite(d) && d > 0) setDuration(d);
             e.currentTarget.playbackRate = playbackRate;
+            if (pendingResumeTimeRef.current !== null && pendingResumeTimeRef.current > 0) {
+              const clamped =
+                Number.isFinite(d) && d > 0.5
+                  ? Math.min(pendingResumeTimeRef.current, d - 0.25)
+                  : pendingResumeTimeRef.current;
+              e.currentTarget.currentTime = clamped;
+              latestStateRef.current.currentTime = clamped;
+              setCurrentTime(clamped);
+              pendingResumeTimeRef.current = null;
+            }
           }}
           onTimeUpdate={(e) => {
-            setCurrentTime(e.currentTarget.currentTime || 0);
+            const t = e.currentTarget.currentTime || 0;
+            latestStateRef.current.currentTime = t;
+            setCurrentTime(t);
+            const now = Date.now();
+            if (now - lastSavedAtRef.current >= TIME_SAVE_THROTTLE_MS) {
+              lastSavedAtRef.current = now;
+              ctx.saveTrackTime(audioStorageKey, t, true);
+            }
+          }}
+          onPause={(e) => {
+            const el = e.currentTarget;
+            if (!el.ended) {
+              const t = el.currentTime || 0;
+              latestStateRef.current.currentTime = t;
+              ctx.saveTrackTime(audioStorageKey, t, latestStateRef.current.inProgress || t > 0);
+              setIsPlaying(false);
+            }
           }}
           onWaiting={() => setIsBuffering(true)}
           onCanPlay={() => setIsBuffering(false)}
           onEnded={() => {
             setIsPlaying(false);
-            setHasActiveRun(false);
+            latestStateRef.current.inProgress = false;
+            latestStateRef.current.currentTime = 0;
+            pendingResumeTimeRef.current = null;
+            ctx.completeTrackRun(audioStorageKey);
             setCurrentTime(0);
           }}
           onError={() => {
@@ -308,6 +534,11 @@ export const ListeningAudioPlayer: React.FC<ListeningAudioPlayerProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
+          {canResumePrompt && (
+            <span className="inline-flex items-center gap-1 rounded-full border border-teal-300 bg-teal-50 px-2.5 py-0.5 text-[11px] font-bold text-teal-800 tabular-nums dark:border-teal-700 dark:bg-teal-950/60 dark:text-teal-200">
+              Nghe tiếp từ {formatAudioClock(currentTime)}
+            </span>
+          )}
           {hasPlayLimit ? (
             <span
               className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold tabular-nums ${
@@ -361,11 +592,13 @@ export const ListeningAudioPlayer: React.FC<ListeningAudioPlayerProps> = ({
                   ? `Hết ${maxPlays}/${maxPlays} lượt`
                   : isPlaying
                     ? 'Tạm dừng'
-                    : hasActiveRun
-                      ? 'Tiếp tục'
-                      : playsUsed > 0 && isExamLocked
-                        ? `Nghe lại (${playsUsed}/${maxPlays})`
-                        : 'Nghe bài'}
+                    : canResumePrompt
+                      ? `Nghe tiếp từ ${formatAudioClock(currentTime)}`
+                      : isTrackInProgress
+                        ? 'Tiếp tục'
+                        : playsUsed > 0 && isExamLocked
+                          ? `Nghe lại (${playsUsed}/${maxPlays})`
+                          : 'Nghe bài'}
               </span>
             </button>
 
