@@ -4,7 +4,7 @@ import { ArrowRight, Pencil, Pin, Trash2 } from 'lucide-react';
 import { getCourseColor } from '../lib/courseColors';
 import { formatShortSchoolName, type CourseMaterialCount } from '../lib/courses';
 import type { Course } from '../types/database';
-import { CourseArtwork } from './CourseArtwork';
+import { CourseIcon } from './CourseIcon';
 
 interface CourseCardProps {
   course: Course;
@@ -108,12 +108,7 @@ export const CourseCard: React.FC<CourseCardProps> = ({
           </div>
         </div>
         <div className="mt-0.5 flex items-start gap-3">
-          <CourseArtwork
-            code={course.code}
-            category={course.category}
-            name={course.name}
-            size="md"
-          />
+          <CourseIcon course={course} size="md" />
           <div className="min-w-0 flex-1">
             <h3 className="text-base font-bold leading-snug text-slate-900 group-hover:text-indigo-600 dark:text-white dark:group-hover:text-indigo-400">
               {course.name}

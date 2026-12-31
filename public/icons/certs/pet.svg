@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Cambridge B1 PET">
+  <defs>
+    <linearGradient id="pet-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1d4ed8" />
+      <stop offset="100%" stop-color="#1e3a8a" />
+    </linearGradient>
+    <radialGradient id="pet-glow" cx="25%" cy="18%" r="70%">
+      <stop offset="0%" stop-color="#60a5fa" stop-opacity="0.32" />
+      <stop offset="100%" stop-color="#1e3a8a" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+  <rect width="128" height="128" fill="url(#pet-bg)" />
+  <rect width="128" height="128" fill="url(#pet-glow)" />
+  <circle cx="110" cy="20" r="30" fill="#ffffff" fill-opacity="0.06" />
+  <text
+    x="64"
+    y="66"
+    text-anchor="middle"
+    fill="#ffffff"
+    font-family="system-ui, -apple-system, 'Segoe UI', Arial, sans-serif"
+    font-size="44"
+    font-weight="900"
+    letter-spacing="-1.5"
+  >PET</text>
+  <rect x="34" y="78" width="60" height="24" rx="12" fill="#ffffff" fill-opacity="0.18" />
+  <rect x="34.5" y="78.5" width="59" height="23" rx="11.5" fill="none" stroke="#93c5fd" stroke-opacity="0.55" />
+  <text
+    x="64"
+    y="95"
+    text-anchor="middle"
+    fill="#e0f2fe"
+    font-family="system-ui, -apple-system, 'Segoe UI', Arial, sans-serif"
+    font-size="14"
+    font-weight="800"
+    letter-spacing="1.2"
+  >B1</text>
+</svg>

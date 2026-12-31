@@ -41,6 +41,7 @@ import {
   type LiveQuizCountsPayload,
 } from '../../lib/cfDataApi';
 import { cfRealtime } from '../../lib/cfRealtime';
+import { CourseIcon } from '../CourseIcon';
 import type { UserQuizProgress } from '../../lib/userQuizProgress';
 import { QuizAttemptedBadge } from '../QuizAttemptedBadge';
 import {
@@ -338,11 +339,14 @@ export const QuizIntroView: React.FC<QuizIntroViewProps> = ({
             <div className="flex flex-wrap items-center gap-2">
               {quiz.course && (
                 <span
-                  className={`rounded-lg px-2.5 py-1 text-xs font-bold ${
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-bold ${
                     getCourseColor(quiz.course.code, quiz.course.category).badge
                   }`}
                 >
-                  {quiz.course.code} — {quiz.course.name}
+                  <CourseIcon course={quiz.course} size="xs" />
+                  <span>
+                    {quiz.course.code} — {quiz.course.name}
+                  </span>
                 </span>
               )}
               <span

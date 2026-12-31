@@ -39,7 +39,7 @@ import { formatGradeLevelLabel } from '../lib/studyTrack';
 import { parseQuizDescription } from '../lib/quizReferenceNote';
 import type { UserQuizProgress } from '../lib/userQuizProgress';
 import type { Quiz } from '../types/database';
-import { CourseArtwork } from './CourseArtwork';
+import { CourseIcon } from './CourseIcon';
 import { GlassCardSkeleton } from './GlassCardSkeleton';
 import { MathChemRenderer } from './MathChemRenderer';
 import { QuizArchivedBadge } from './QuizArchivedBadge';
@@ -355,10 +355,8 @@ export const QuizCard: React.FC<QuizCardProps> = ({
         </div>
 
         <div className="flex items-start gap-3">
-          <CourseArtwork
-            code={quiz.course?.code}
-            category={quiz.course?.category}
-            name={quiz.course?.name}
+          <CourseIcon
+            course={quiz.course}
             size="sm"
             className="mt-0.5"
           />

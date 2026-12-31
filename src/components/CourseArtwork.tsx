@@ -176,8 +176,22 @@ export interface CourseArtworkProps {
   code?: string | null;
   category?: string | null;
   name?: string | null;
-  size?: 'sm' | 'md';
+  size?: 'xs' | 'sm' | 'md' | 'lg';
   className?: string;
+}
+
+export const CERT_ICON_BY_CODE: Record<string, string> = {
+  'ENG-IELTS': 'icons/certs/ielts.jpg',
+  'ENG-PET': 'icons/certs/pet.svg',
+  'ENG-TOEIC': 'icons/certs/toeic.svg',
+  'ENG-VSTEP': 'icons/certs/vstep.svg',
+  'ENG-GRAMMAR': 'icons/certs/grammar.svg',
+};
+
+export function resolveCertIconUrl(code?: string | null): string | null {
+  const normalized = String(code || '').trim().toUpperCase();
+  const relPath = CERT_ICON_BY_CODE[normalized];
+  return relPath ? `${import.meta.env.BASE_URL}${relPath}` : null;
 }
 
 export function resolveCourseIconFile(
@@ -249,23 +263,41 @@ export const CourseArtwork: React.FC<CourseArtworkProps> = ({
   const uid = useId().replace(/:/g, '');
   const { theme } = useTheme();
   const isDark = isDarkTheme(theme);
+  const [certImgFailed, setCertImgFailed] = useState(false);
   const [lightImgFailed, setLightImgFailed] = useState(false);
   const [darkImgFailed, setDarkImgFailed] = useState(false);
   const domain = resolveArtworkDomain(code, category, name);
   const courseColor = getCourseColor(code ?? undefined, category ?? undefined);
   const style = COLOR_KEY_STYLES[courseColor.key] ?? COLOR_KEY_STYLES.indigo;
   const partNumber = extractCoursePartNumber(name);
-  const iconFile = resolveCourseIconFile(code, category, name);
+  const certIconUrl = !certImgFailed ? resolveCertIconUrl(code) : null;
+  const iconFile = certIconUrl ? null : resolveCourseIconFile(code, category, name);
   const useLightIcon = Boolean(iconFile && !isDark && !lightImgFailed);
-  const iconSrc = iconFile
-    ? useLightIcon
-      ? `${import.meta.env.BASE_URL}course-icons/light/${iconFile}`
-      : !darkImgFailed
-        ? `${import.meta.env.BASE_URL}course-icons/${iconFile}`
-        : null
-    : null;
-  const sizeClass = size === 'sm' ? 'h-10 w-10 rounded-xl' : 'h-11 w-11 rounded-xl';
-  const iconSizeClass = size === 'sm' ? 'h-6 w-6' : 'h-7 w-7';
+  const iconSrc = certIconUrl
+    ? certIconUrl
+    : iconFile
+      ? useLightIcon
+        ? `${import.meta.env.BASE_URL}course-icons/light/${iconFile}`
+        : !darkImgFailed
+          ? `${import.meta.env.BASE_URL}course-icons/${iconFile}`
+          : null
+      : null;
+  const sizeClass =
+    size === 'xs'
+      ? 'h-5 w-5 rounded-md'
+      : size === 'sm'
+        ? 'h-10 w-10 rounded-xl'
+        : size === 'lg'
+          ? 'h-12 w-12 rounded-xl'
+          : 'h-11 w-11 rounded-xl';
+  const iconSizeClass =
+    size === 'xs'
+      ? 'h-3.5 w-3.5'
+      : size === 'sm'
+        ? 'h-6 w-6'
+        : size === 'lg'
+          ? 'h-8 w-8'
+          : 'h-7 w-7';
 
   return (
     <div
@@ -279,7 +311,9 @@ export const CourseArtwork: React.FC<CourseArtworkProps> = ({
           loading="lazy"
           decoding="async"
           onError={() => {
-            if (useLightIcon) {
+            if (certIconUrl) {
+              setCertImgFailed(true);
+            } else if (useLightIcon) {
               setLightImgFailed(true);
             } else {
               setDarkImgFailed(true);

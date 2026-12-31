@@ -121,6 +121,7 @@ import { appendUpdatedVersionParam, buildOriginPathUrl } from '../lib/shareUrl';
 import { parseVideoStudyNote, STUDY_NOTES_CACHE_KEY } from '../lib/videoNotes';
 import type { Course, Difficulty, GradeLevel, QuestionType, Quiz, QuizCollection, QuizLanguage, QuizPurpose, StudyNote } from '../types/database';
 import { CourseCard } from '../components/CourseCard';
+import { CourseIcon } from '../components/CourseIcon';
 import { GlassCardSkeleton } from '../components/GlassCardSkeleton';
 import { GuestNoticeBanner } from '../components/GuestNoticeBanner';
 import { QuizCard, QuizCardSkeleton, type QuizCardItem } from '../components/QuizCard';
@@ -1372,7 +1373,8 @@ export const CoursesPage: React.FC = () => {
     <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2.5">
+            {selectedCourse && <CourseIcon course={selectedCourse} size="md" />}
             <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">
               {selectedCourse
                 ? `${selectedCourse.code} — ${selectedCourse.name}`
@@ -1681,8 +1683,65 @@ export const CoursesPage: React.FC = () => {
         <>
       {/* School Scope (University) OR Grade Level Filter (THPT Quiz) */}
       {isEnglish ? (
-        <div className="flex flex-wrap items-center justify-center gap-2 text-xs font-medium text-teal-700 dark:text-teal-300">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-200/80 bg-teal-50/80 px-3.5 py-1 font-bold dark:border-teal-800/60 dark:bg-teal-950/50">
+        <div className="flex flex-col items-center gap-2 text-xs font-medium">
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            {(() => {
+              const CERT_CHIP_LABELS: Record<string, string> = {
+                'ENG-PET': 'Cambridge PET',
+                'ENG-TOEIC': 'TOEIC',
+                'ENG-VSTEP': 'VSTEP B1–C1',
+                'ENG-IELTS': 'IELTS',
+                'ENG-GRAMMAR': 'Grammar & Vocab',
+              };
+              const certOrder = ['ENG-PET', 'ENG-TOEIC', 'ENG-VSTEP', 'ENG-IELTS', 'ENG-GRAMMAR'];
+              const certCourses = certOrder
+                .map((code) => courses.find((c) => String(c.code || '').trim().toUpperCase() === code))
+                .filter((c): c is Course => Boolean(c));
+              if (certCourses.length === 0) return null;
+              return (
+                <>
+                  {selectedCourseId !== 'all' && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedCourseId('all')}
+                      className="hnue-spring-btn hnue-glass-surface rounded-full border border-white/75 bg-white/80 px-3 py-1.5 text-xs font-bold text-slate-600 hover:bg-white dark:border-white/12 dark:bg-slate-900/80 dark:text-slate-300 dark:hover:bg-slate-800"
+                    >
+                      Tất cả chứng chỉ
+                    </button>
+                  )}
+                  {certCourses.map((cert) => {
+                    const normalizedCode = String(cert.code || '').trim().toUpperCase();
+                    const active = selectedCourseId === cert.id;
+                    return (
+                      <button
+                        key={cert.id}
+                        type="button"
+                        onClick={() => {
+                          if (active) {
+                            setSelectedCourseId('all');
+                          } else {
+                            setSelectedCourseId(cert.id);
+                            if (activeContentTab === 'courses') {
+                              setActiveContentTab('quizzes');
+                            }
+                          }
+                        }}
+                        className={`hnue-spring-btn inline-flex items-center gap-1.5 rounded-full py-1 pr-3 pl-1.5 text-xs font-bold transition ${
+                          active
+                            ? 'hnue-tab-active bg-gradient-to-b from-emerald-600 to-teal-700 text-white'
+                            : 'hnue-glass-surface border border-white/75 bg-white/85 text-slate-700 hover:bg-white dark:border-white/12 dark:bg-slate-900/80 dark:text-slate-200 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        <CourseIcon course={cert} size="xs" />
+                        <span>{CERT_CHIP_LABELS[normalizedCode] || cert.name}</span>
+                      </button>
+                    );
+                  })}
+                </>
+              );
+            })()}
+          </div>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-200/80 bg-teal-50/80 px-3.5 py-1 text-[11px] font-bold text-teal-700 dark:border-teal-800/60 dark:bg-teal-950/50 dark:text-teal-300">
             🌐 Bao gồm 5 chứng chỉ Quốc tế &amp; bộ đề PET liên thông (ENGL101E–105E)
           </span>
         </div>

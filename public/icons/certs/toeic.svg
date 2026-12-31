@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="TOEIC">
+  <defs>
+    <linearGradient id="toeic-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f2557" />
+      <stop offset="100%" stop-color="#081430" />
+    </linearGradient>
+    <linearGradient id="toeic-accent" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#facc15" />
+      <stop offset="55%" stop-color="#fbbf24" />
+      <stop offset="100%" stop-color="#38bdf8" />
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" fill="url(#toeic-bg)" />
+  <circle cx="106" cy="22" r="34" fill="#38bdf8" fill-opacity="0.09" />
+  <rect x="20" y="34" width="38" height="5" rx="2.5" fill="#38bdf8" />
+  <text
+    x="64"
+    y="74"
+    text-anchor="middle"
+    fill="#ffffff"
+    font-family="system-ui, -apple-system, 'Segoe UI', Arial, sans-serif"
+    font-size="33"
+    font-weight="900"
+    letter-spacing="-0.8"
+  >TOEIC</text>
+  <rect x="20" y="86" width="88" height="6" rx="3" fill="url(#toeic-accent)" />
+</svg>
