@@ -158,7 +158,7 @@ const DASHBOARD_ATTEMPTS_PAGE_SIZE = 30;
 const DASHBOARD_ATTEMPT_SELECT_COLS =
   'id, quiz_id, user_id, mode, score, correct_count, total_questions, duration_seconds, tab_switch_count, omr_image_path, completed_at, quiz:quizzes(id, title, share_code, time_limit_minutes, course:courses(id, code, name, category))';
 const DASHBOARD_MY_QUIZ_SELECT_COLS =
-  'id, course_id, title, description, author_id, visibility, share_code, time_limit_minutes, shuffle_questions, shuffle_options, source_type, difficulty, language, purpose, is_official, is_archived, is_author_featured, created_at, updated_at, course:courses(id, code, name, category, school), questions(count), attempts(count)';
+  'id, course_id, title, description, author_id, visibility, share_code, time_limit_minutes, shuffle_questions, shuffle_options, source_type, difficulty, language, purpose, is_official, is_archived, is_author_featured, created_at, updated_at, course:courses(id, code, name, category, school), author:profiles!quizzes_author_id_fkey(id, full_name, student_class, avatar_url), questions(count), attempts(count)';
 
 interface DashboardCachePayload {
   attempts: Attempt[];

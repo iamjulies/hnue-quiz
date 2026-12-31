@@ -845,7 +845,7 @@ export async function syncSingleQuizR2(env, quizId, precomputedLockedIds = null)
     return;
   }
   const quiz = parseRowFields(rawQuiz);
-  const [courseRow, authorRow, qRes, attemptCountRow] = await Promise.all([
+  const [courseRow, authorPublicRow, authorFullRow, qRes, attemptCountRow] = await Promise.all([
     quiz.course_id
       ? env.DB.prepare('SELECT id, code, name, category, icon, color, is_official, school FROM courses WHERE id = ?')
           .bind(quiz.course_id)
@@ -855,6 +855,12 @@ export async function syncSingleQuizR2(env, quizId, precomputedLockedIds = null)
       ? env.DB.prepare('SELECT id, full_name, student_class, school, avatar_url FROM profiles_public WHERE id = ?')
           .bind(quiz.author_id)
           .first()
+      : Promise.resolve(null),
+    quiz.author_id
+      ? env.DB.prepare('SELECT id, full_name, student_class, school, avatar_url FROM profiles WHERE id = ?')
+          .bind(quiz.author_id)
+          .first()
+          .catch(() => null)
       : Promise.resolve(null),
     env.DB.prepare('SELECT * FROM questions WHERE quiz_id = ? ORDER BY order_index ASC')
       .bind(quizId)
@@ -866,7 +872,16 @@ export async function syncSingleQuizR2(env, quizId, precomputedLockedIds = null)
   ]);
 
   quiz.course = courseRow ? parseRowFields(courseRow) : null;
-  quiz.author = authorRow ?? null;
+  quiz.author =
+    authorPublicRow || authorFullRow
+      ? {
+          id: authorPublicRow?.id || authorFullRow?.id || quiz.author_id,
+          full_name: authorPublicRow?.full_name || authorFullRow?.full_name || '',
+          student_class: authorPublicRow?.student_class || authorFullRow?.student_class || '',
+          school: authorPublicRow?.school || authorFullRow?.school || '',
+          avatar_url: authorPublicRow?.avatar_url || authorFullRow?.avatar_url || null,
+        }
+      : null;
   quiz.attempt_count = Math.max(Number(quiz.attempt_count ?? 0), Number(attemptCountRow?.cnt ?? 0));
   let questions = (qRes.results ?? []).map(parseRowFields);
 

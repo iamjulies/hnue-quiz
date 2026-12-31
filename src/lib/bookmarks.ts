@@ -197,7 +197,7 @@ export async function fetchBookmarkedQuizzes(userId?: string | null): Promise<Qu
       const ids = bmRows.map((r) => r.quiz_id).filter(Boolean);
       if (ids.length === 0) return [];
       const selectCols =
-        '*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class), questions(count), attempts(count)';
+        '*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class, avatar_url), questions(count), attempts(count)';
       const publicRes = await queryPublicWithFallback((client) =>
         client.from('quizzes').select(selectCols).in('id', ids),
       );
@@ -236,7 +236,7 @@ export async function fetchBookmarkedQuizzes(userId?: string | null): Promise<Qu
       const { data, error } = await supabase
         .from('quiz_bookmarks')
         .select(
-          'quiz_id, created_at, quiz:quizzes(*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class), questions(count), attempts(count))',
+          'quiz_id, created_at, quiz:quizzes(*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class, avatar_url), questions(count), attempts(count))',
         )
         .eq('user_id', userId)
         .order('created_at', { ascending: false });
@@ -274,7 +274,7 @@ export async function fetchBookmarkedQuizzes(userId?: string | null): Promise<Qu
     const { data, error } = await supabase
       .from('quizzes')
       .select(
-        '*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class), questions(count), attempts(count)',
+        '*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class, avatar_url), questions(count), attempts(count)',
       )
       .in('id', ids);
 

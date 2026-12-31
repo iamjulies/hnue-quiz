@@ -1577,7 +1577,7 @@ export async function fetchOmrQuizBundle(params: {
   const qRes = await supabase
     .from('quizzes')
     .select(
-      'id, course_id, title, description, author_id, visibility, share_code, time_limit_minutes, shuffle_questions, shuffle_options, source_type, difficulty, language, purpose, is_official, is_archived, is_author_featured, created_at, updated_at, course:courses(id, code, name, category, school), author:profiles!quizzes_author_id_fkey(id, full_name, student_class, faculty, school)',
+      'id, course_id, title, description, author_id, visibility, share_code, time_limit_minutes, shuffle_questions, shuffle_options, source_type, difficulty, language, purpose, is_official, is_archived, is_author_featured, created_at, updated_at, course:courses(id, code, name, category, school), author:profiles!quizzes_author_id_fkey(id, full_name, student_class, faculty, school, avatar_url)',
     )
     .eq('id', targetQuizId)
     .maybeSingle();

@@ -43,9 +43,15 @@ export async function handleCfContent(request, env, ctx, url, userId, authUser, 
       const { results } = await env.DB.prepare(
         `SELECT q.*,
                 c.id AS c_id, c.code AS c_code, c.name AS c_name, c.category AS c_category, c.icon AS c_icon, c.color AS c_color, c.school AS c_school,
+                COALESCE(NULLIF(pr.full_name, ''), pp.full_name, '') AS a_full_name,
+                COALESCE(NULLIF(pr.student_class, ''), pp.student_class, '') AS a_student_class,
+                COALESCE(NULLIF(pr.school, ''), pp.school, '') AS a_school,
+                COALESCE(NULLIF(pr.avatar_url, ''), pp.avatar_url, '') AS a_avatar_url,
                 (SELECT COUNT(*) FROM attempts a WHERE a.quiz_id = q.id) AS live_attempt_count
          FROM quizzes q
          LEFT JOIN courses c ON c.id = q.course_id
+         LEFT JOIN profiles pr ON pr.id = q.author_id
+         LEFT JOIN profiles_public pp ON pp.id = q.author_id
          WHERE q.author_id = ?
          ORDER BY q.created_at DESC
          LIMIT ?`,
@@ -53,13 +59,36 @@ export async function handleCfContent(request, env, ctx, url, userId, authUser, 
         .bind(userId, limit)
         .all();
       const quizzes = (results ?? []).map((raw) => {
-        const { c_id, c_code, c_name, c_category, c_icon, c_color, c_school, live_attempt_count, ...rest } = raw;
+        const {
+          c_id,
+          c_code,
+          c_name,
+          c_category,
+          c_icon,
+          c_color,
+          c_school,
+          a_full_name,
+          a_student_class,
+          a_school,
+          a_avatar_url,
+          live_attempt_count,
+          ...rest
+        } = raw;
         const parsed = parseRowFields(rest);
         return {
           ...parsed,
           attempt_count: Math.max(Number(parsed.attempt_count ?? 0), Number(live_attempt_count ?? 0)),
           course: c_id
             ? { id: c_id, code: c_code, name: c_name, category: c_category, icon: c_icon, color: c_color, school: c_school }
+            : null,
+          author: parsed.author_id
+            ? {
+                id: parsed.author_id,
+                full_name: a_full_name || '',
+                student_class: a_student_class || '',
+                school: a_school || '',
+                avatar_url: a_avatar_url || null,
+              }
             : null,
         };
       });
@@ -405,9 +434,10 @@ export async function handleCfContent(request, env, ctx, url, userId, authUser, 
 
       const savedRow = await env.DB.prepare(
         `SELECT n.*, c.id AS c_id, c.code AS c_code, c.name AS c_name, c.category AS c_category, c.icon AS c_icon, c.color AS c_color, c.school AS c_school,
-                COALESCE(pr.full_name, pp.full_name, '') AS a_full_name,
-                COALESCE(pr.student_class, pp.student_class, '') AS a_student_class,
-                COALESCE(pr.school, pp.school, '') AS a_school
+                COALESCE(NULLIF(pr.full_name, ''), pp.full_name, '') AS a_full_name,
+                COALESCE(NULLIF(pr.student_class, ''), pp.student_class, '') AS a_student_class,
+                COALESCE(NULLIF(pr.school, ''), pp.school, '') AS a_school,
+                COALESCE(NULLIF(pr.avatar_url, ''), pp.avatar_url, '') AS a_avatar_url
          FROM study_notes n
          LEFT JOIN courses c ON c.id = n.course_id
          LEFT JOIN profiles pr ON pr.id = n.author_id
@@ -423,13 +453,34 @@ export async function handleCfContent(request, env, ctx, url, userId, authUser, 
       ]).catch(() => {});
       ctx.waitUntil(syncVectorForStudyNote(env, noteId).catch(() => {}));
 
-      const { c_id, c_code, c_name, c_category, c_icon, c_color, c_school, a_full_name, a_student_class, a_school, ...rest } = savedRow;
+      const {
+        c_id,
+        c_code,
+        c_name,
+        c_category,
+        c_icon,
+        c_color,
+        c_school,
+        a_full_name,
+        a_student_class,
+        a_school,
+        a_avatar_url,
+        ...rest
+      } = savedRow;
       return jsonResponse({
         ok: true,
         note: {
           ...parseRowFields(rest),
           course: c_id ? { id: c_id, code: c_code, name: c_name, category: c_category, icon: c_icon, color: c_color, school: c_school } : null,
-          author: savedRow.author_id ? { id: savedRow.author_id, full_name: a_full_name, student_class: a_student_class, school: a_school } : null,
+          author: savedRow.author_id
+            ? {
+                id: savedRow.author_id,
+                full_name: a_full_name,
+                student_class: a_student_class,
+                school: a_school,
+                avatar_url: a_avatar_url || null,
+              }
+            : null,
         },
       });
     }

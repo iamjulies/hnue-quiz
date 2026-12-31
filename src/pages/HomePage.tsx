@@ -516,7 +516,7 @@ export const HomePage: React.FC = () => {
             client
               .from('quizzes')
               .select(
-                '*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class), questions(question_type), attempts(count)',
+                '*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class, avatar_url), questions(question_type), attempts(count)',
               )
               .eq('visibility', 'public')
               .eq('is_archived', false)

@@ -95,6 +95,7 @@ import { usePageMeta } from '../lib/pageMeta';
 import type { Course, GradeLevel, QuizLanguage, StudyNote } from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
 import { GuestNoticeBanner } from '../components/GuestNoticeBanner';
+import { UserAvatar } from '../components/UserAvatar';
 import { VideoNotesGalleryView } from '../components/notes/VideoNotesGalleryView';
 import { parseVideoStudyNote, STUDY_NOTES_CACHE_KEY } from '../lib/videoNotes';
 import { appendUpdatedVersionParam, buildOriginPathUrl } from '../lib/shareUrl';
@@ -192,7 +193,7 @@ export const NotesPage: React.FC<NotesPageProps> = ({
   externalGradeFilter,
   externalSearchQuery,
 }) => {
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const { studyTrack, isThpt, isEnglish, brand } = useStudyTrack();
   const navigate = useNavigate();
   const { noteId: paramNoteId } = useParams<{ noteId?: string }>();
@@ -315,7 +316,7 @@ export const NotesPage: React.FC<NotesPageProps> = ({
           client
             .from('study_notes')
             .select(
-              'id, title, summary, content, course_id, language, grade_level, is_official, author_id, created_at, updated_at, course:courses(*), author:profiles(id, full_name, student_class, school)',
+              'id, title, summary, content, course_id, language, grade_level, is_official, author_id, created_at, updated_at, course:courses(*), author:profiles(id, full_name, student_class, school, avatar_url)',
             )
             .order('is_official', { ascending: false })
             .order('created_at', { ascending: false }),
@@ -1679,6 +1680,37 @@ export const NotesPage: React.FC<NotesPageProps> = ({
                       <MathChemRenderer content={note.summary} />
                     </div>
                   )}
+                  {(() => {
+                    const noteFallbackOfficial = note.is_official
+                      ? isCourseThpt(note.course)
+                        ? 'Tài liệu tổng hợp THPT'
+                        : isCourseEnglish(note.course)
+                          ? 'Tài liệu tổng hợp Eng Quiz'
+                          : 'Tài liệu tổng hợp HNUE'
+                      : 'Thành viên';
+                    const noteAuthorName =
+                      note.author?.full_name?.trim() || noteFallbackOfficial;
+                    const noteAvatarSrc =
+                      note.author?.avatar_url ||
+                      (user?.id && note.author_id === user.id ? profile?.avatar_url : null);
+                    return (
+                      <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-slate-100 pt-2 text-[11px] dark:border-slate-800">
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          <UserAvatar
+                            src={noteAvatarSrc}
+                            name={noteAuthorName}
+                            size="xs"
+                          />
+                          <span className="truncate font-semibold text-slate-600 dark:text-slate-300">
+                            {noteAuthorName}
+                          </span>
+                        </div>
+                        <span className="shrink-0 font-semibold text-indigo-600 dark:text-indigo-400">
+                          {activeNote?.id === note.id ? 'Đang đọc' : 'Xem bài →'}
+                        </span>
+                      </div>
+                    );
+                  })()}
                 </button>
               ))}
               </div>
@@ -1748,32 +1780,44 @@ export const NotesPage: React.FC<NotesPageProps> = ({
                   <h2 className="font-editorial mt-2 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-white">
                     {activeNote.title}
                   </h2>
-                  <p className="mt-1 text-xs text-slate-400">
-                    Sưu tầm &amp; Tổng hợp:{' '}
-                    {activeNote.author_id ? (
-                      <Link
-                        to={`/user/${activeNote.author_id}`}
-                        className="font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
-                      >
-                        {activeNote.author?.full_name ||
-                          (activeNote.is_official
-                            ? noteIsThpt
-                              ? 'Tài liệu tổng hợp THPT'
-                              : noteIsEnglishTrack
-                                ? 'Tài liệu tổng hợp Eng Quiz'
-                                : 'Tài liệu tổng hợp HNUE'
-                            : 'Thành viên')}
-                      </Link>
-                    ) : activeNote.is_official ? (
-                      noteIsThpt
+                  {(() => {
+                    const activeFallbackOfficial = activeNote.is_official
+                      ? noteIsThpt
                         ? 'Tài liệu tổng hợp THPT'
                         : noteIsEnglishTrack
                           ? 'Tài liệu tổng hợp Eng Quiz'
                           : 'Tài liệu tổng hợp HNUE'
-                    ) : (
-                      'Thành viên'
-                    )}
-                  </p>
+                      : 'Thành viên';
+                    const activeAuthorName =
+                      activeNote.author?.full_name?.trim() || activeFallbackOfficial;
+                    const activeAvatarSrc =
+                      activeNote.author?.avatar_url ||
+                      (user?.id && activeNote.author_id === user.id
+                        ? profile?.avatar_url
+                        : null);
+                    return (
+                      <div className="mt-2 flex min-w-0 items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+                        <UserAvatar
+                          src={activeAvatarSrc}
+                          name={activeAuthorName}
+                          size="xs"
+                        />
+                        <span className="shrink-0">Sưu tầm &amp; Tổng hợp:</span>
+                        {activeNote.author_id ? (
+                          <Link
+                            to={`/user/${activeNote.author_id}`}
+                            className="truncate font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
+                          >
+                            {activeAuthorName}
+                          </Link>
+                        ) : (
+                          <span className="truncate font-semibold text-slate-700 dark:text-slate-200">
+                            {activeAuthorName}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">

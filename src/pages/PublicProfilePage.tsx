@@ -138,7 +138,7 @@ export const PublicProfilePage: React.FC = () => {
         queryPublicWithFallback((client) =>
           client
             .from('study_notes')
-            .select('id, title, summary, course_id, language, is_official, author_id, created_at, updated_at, course:courses(id, code, name, icon, color, is_official, school)')
+            .select('id, title, summary, course_id, language, is_official, author_id, created_at, updated_at, course:courses(id, code, name, icon, color, is_official, school), author:profiles(id, full_name, student_class, school, avatar_url)')
             .eq('author_id', userId)
             .order('created_at', { ascending: false }),
         ),
@@ -899,10 +899,20 @@ export const PublicProfilePage: React.FC = () => {
                   </div>
                 )}
               </div>
-              <div className="mt-4 flex justify-end border-t border-slate-100 pt-3 dark:border-slate-800">
+              <div className="mt-4 flex items-center justify-between gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
+                <div className="flex min-w-0 items-center gap-1.5 text-[11px]">
+                  <UserAvatar
+                    src={note.author?.avatar_url ?? profile.avatar_url}
+                    name={note.author?.full_name || displayName}
+                    size="xs"
+                  />
+                  <span className="truncate font-semibold text-slate-600 dark:text-slate-300">
+                    {note.author?.full_name || displayName}
+                  </span>
+                </div>
                 <Link
                   to={`/notes?note=${note.id}`}
-                  className="inline-flex items-center gap-1 text-xs font-bold text-indigo-600 hover:underline dark:text-indigo-400"
+                  className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-indigo-600 hover:underline dark:text-indigo-400"
                 >
                   <BookOpen className="h-3.5 w-3.5" /> Đọc chi tiết
                 </Link>

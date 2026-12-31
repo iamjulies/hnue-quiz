@@ -452,7 +452,7 @@ export const CoursesPage: React.FC = () => {
           client
             .from('study_notes')
             .select(
-              'id, title, summary, content, course_id, language, grade_level, is_official, author_id, created_at, updated_at, course:courses(*), author:profiles(id, full_name, student_class, school)',
+              'id, title, summary, content, course_id, language, grade_level, is_official, author_id, created_at, updated_at, course:courses(*), author:profiles(id, full_name, student_class, school, avatar_url)',
             )
             .order('is_official', { ascending: false })
             .order('created_at', { ascending: false }),
@@ -500,7 +500,7 @@ export const CoursesPage: React.FC = () => {
                 client
                   .from('quizzes')
                   .select(
-                    '*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class), questions(question_type), attempts(count)',
+                    '*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class, avatar_url), questions(question_type), attempts(count)',
                   )
                   .eq('visibility', 'public')
                   .order('is_official', { ascending: false })
@@ -511,7 +511,7 @@ export const CoursesPage: React.FC = () => {
             ? supabase
                 .from('quizzes')
                 .select(
-                  '*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class), questions(question_type), attempts(count)',
+                  '*, course:courses(*), author:profiles!quizzes_author_id_fkey(id, full_name, student_class, avatar_url), questions(question_type), attempts(count)',
                 )
                 .eq('author_id', user.id)
                 .neq('visibility', 'public')

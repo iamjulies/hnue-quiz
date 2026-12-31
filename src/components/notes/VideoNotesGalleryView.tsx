@@ -27,6 +27,7 @@ import {
 import type { Course, GradeLevel, StudyNote } from '../../types/database';
 import { GuestNoticeBanner } from '../GuestNoticeBanner';
 import { MathChemRenderer } from '../MathChemRenderer';
+import { UserAvatar } from '../UserAvatar';
 
 export interface VideoNotesGalleryViewProps {
   embedded: boolean;
@@ -316,19 +317,26 @@ export const VideoNotesGalleryView: React.FC<VideoNotesGalleryViewProps> = ({
                   </a>
                 </div>
 
-                <p className="text-xs text-slate-400">
-                  Đóng góp:{' '}
+                <div className="flex min-w-0 items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+                  <UserAvatar
+                    src={activeVideo.author?.avatar_url}
+                    name={activeVideo.author?.full_name || 'Thành viên'}
+                    size="xs"
+                  />
+                  <span className="shrink-0">Đóng góp:</span>
                   {activeVideo.author_id ? (
                     <Link
                       to={`/user/${activeVideo.author_id}`}
-                      className="font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
+                      className="truncate font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
                     >
                       {activeVideo.author?.full_name || 'Thành viên'}
                     </Link>
                   ) : (
-                    'Thành viên'
+                    <span className="truncate font-semibold text-slate-600 dark:text-slate-300">
+                      Thành viên
+                    </span>
                   )}
-                </p>
+                </div>
 
                 {loadingNoteContent && !activeVideo.content ? (
                   <div className="space-y-2 pt-2">
@@ -490,8 +498,17 @@ export const VideoNotesGalleryView: React.FC<VideoNotesGalleryViewProps> = ({
                     )}
                   </div>
 
-                  <div className="flex items-center justify-between border-t border-slate-100 pt-2 text-[11px] font-semibold text-slate-400 dark:border-slate-800">
-                    <span className="truncate">{videoNote.author?.full_name || 'Thành viên'}</span>
+                  <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-2 text-[11px] font-semibold dark:border-slate-800">
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <UserAvatar
+                        src={videoNote.author?.avatar_url}
+                        name={videoNote.author?.full_name || 'Thành viên'}
+                        size="xs"
+                      />
+                      <span className="truncate text-slate-600 dark:text-slate-300">
+                        {videoNote.author?.full_name || 'Thành viên'}
+                      </span>
+                    </div>
                     <span className="inline-flex shrink-0 items-center gap-1 font-bold text-rose-600 dark:text-rose-400">
                       <PlayCircle className="h-3.5 w-3.5" />
                       {isSelected ? 'Đang phát' : 'Xem ngay'}

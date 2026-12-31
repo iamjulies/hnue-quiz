@@ -278,7 +278,7 @@ export const StudyNoteEditorPanel: React.FC<StudyNoteEditorPanelProps> = ({
         if (!fetched || !fetched.content) {
           const { data } = await supabase
             .from('study_notes')
-            .select('*, course:courses(*), author:profiles(id, full_name, student_class, school)')
+            .select('*, course:courses(*), author:profiles(id, full_name, student_class, school, avatar_url)')
             .eq('id', noteId)
             .single();
           if (data) fetched = data as StudyNote;

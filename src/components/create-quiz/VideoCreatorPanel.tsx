@@ -183,7 +183,7 @@ export const VideoCreatorPanel: React.FC<VideoCreatorPanelProps> = ({
         if (!fetched || !fetched.content) {
           const { data } = await supabase
             .from('study_notes')
-            .select('*, course:courses(*), author:profiles(id, full_name, student_class, school)')
+            .select('*, course:courses(*), author:profiles(id, full_name, student_class, school, avatar_url)')
             .eq('id', urlNoteId)
             .single();
           if (data) fetched = data as StudyNote;

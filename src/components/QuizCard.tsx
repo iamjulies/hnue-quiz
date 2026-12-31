@@ -43,6 +43,7 @@ import { CourseArtwork } from './CourseArtwork';
 import { GlassCardSkeleton } from './GlassCardSkeleton';
 import { MathChemRenderer } from './MathChemRenderer';
 import { QuizArchivedBadge } from './QuizArchivedBadge';
+import { UserAvatar } from './UserAvatar';
 import { QuizAttemptedBadge } from './QuizAttemptedBadge';
 import { QuizDifficultyBadge } from './QuizDifficultyBadge';
 
@@ -97,7 +98,7 @@ export const QuizCard: React.FC<QuizCardProps> = ({
   staggerIndex,
 }) => {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const isAdmin = isAdminEmail(user?.email);
   const isOwnQuiz = isAuthor || (Boolean(user?.id) && quiz.author_id === user?.id);
   const canAdminEdit = isAdmin && !isOwnQuiz;
@@ -395,23 +396,38 @@ export const QuizCard: React.FC<QuizCardProps> = ({
         </div>
 
         {(showOfficialAuthor || (!quiz.is_official && quiz.author_id)) && (
-          <p className="mt-3 text-[11px] text-slate-400">
-            Tác giả:{' '}
-            {quiz.is_official ? (
-              <span className="font-medium text-slate-600 dark:text-slate-300">
-                Khoa Hóa học HNUE
-              </span>
-            ) : quiz.author_id ? (
-              <Link
-                to={`/user/${quiz.author_id}`}
-                className="font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
-              >
-                {quiz.author?.full_name || 'Thành viên'}
-              </Link>
-            ) : (
-              <span className="font-medium text-slate-600 dark:text-slate-300">Thành viên</span>
-            )}
-          </p>
+          <div className="mt-3 flex min-w-0 items-center gap-1.5 text-[11px] text-slate-400">
+            {(() => {
+              const isSelfAuthor = Boolean(user?.id && quiz.author_id === user.id);
+              const officialName = 'Khoa Hóa học HNUE';
+              const authorName = quiz.is_official
+                ? officialName
+                : quiz.author?.full_name?.trim() || 'Thành viên';
+              const avatarSrc =
+                quiz.author?.avatar_url || (isSelfAuthor ? profile?.avatar_url : null);
+              return (
+                <>
+                  <UserAvatar src={avatarSrc} name={authorName} size="xs" />
+                  {quiz.is_official ? (
+                    <span className="truncate font-semibold text-slate-600 dark:text-slate-300">
+                      {officialName}
+                    </span>
+                  ) : quiz.author_id ? (
+                    <Link
+                      to={`/user/${quiz.author_id}`}
+                      className="truncate font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
+                    >
+                      {authorName}
+                    </Link>
+                  ) : (
+                    <span className="truncate font-medium text-slate-600 dark:text-slate-300">
+                      Thành viên
+                    </span>
+                  )}
+                </>
+              );
+            })()}
+          </div>
         )}
       </div>
 
