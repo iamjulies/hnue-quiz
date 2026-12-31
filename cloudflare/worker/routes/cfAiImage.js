@@ -5,8 +5,11 @@ import { checkKvRateLimit, rateLimitResponse } from '../lib/siteStatus.js';
 // 5d. WORKERS AI IMAGE GENERATION (/api/cf/ai-image)
 // ============================================================================
 
-const AI_IMAGE_MODEL = '@cf/black-forest-labs/flux-1-schnell';
-const AI_IMAGE_NUM_STEPS = 8;
+const AI_IMAGE_PRIMARY_MODEL = '@cf/black-forest-labs/flux-2-klein-4b';
+const AI_IMAGE_FALLBACK_MODEL = '@cf/black-forest-labs/flux-1-schnell';
+const AI_IMAGE_FALLBACK_STEPS = 6;
+const AI_IMAGE_WIDTH = 768;
+const AI_IMAGE_HEIGHT = 576;
 const SAFE_PREFIX = 'Family-friendly black-and-white textbook line-art illustration of everyday objects: ';
 
 const NSFW_SOFTEN_RULES = [
@@ -106,8 +109,40 @@ async function extractAiImageBytes(aiResult) {
     if (aiResult.image instanceof Uint8Array) {
       return aiResult.image;
     }
+    if (aiResult.result && typeof aiResult.result.image === 'string') {
+      return decodeBase64ToBytes(aiResult.result.image);
+    }
   }
   return null;
+}
+
+async function runImageGenerationWithFallback(env, promptText) {
+  const form = new FormData();
+  form.append('prompt', promptText);
+  form.append('width', String(AI_IMAGE_WIDTH));
+  form.append('height', String(AI_IMAGE_HEIGHT));
+  const formResponse = new Response(form);
+  const formContentType = formResponse.headers.get('content-type') || '';
+
+  try {
+    const primaryRes = await env.AI.run(AI_IMAGE_PRIMARY_MODEL, {
+      multipart: {
+        body: formResponse.body,
+        ...(formContentType ? { contentType: formContentType } : {}),
+      },
+    });
+    return { result: primaryRes, model: AI_IMAGE_PRIMARY_MODEL };
+  } catch (primaryErr) {
+    if (isNsfwFilterError(primaryErr)) {
+      throw primaryErr;
+    }
+    // Fallback to flux-1-schnell (steps: 6) if flux-2-klein-4b errors (schema/unavailable/transient)
+    const fallbackRes = await env.AI.run(AI_IMAGE_FALLBACK_MODEL, {
+      prompt: promptText,
+      steps: AI_IMAGE_FALLBACK_STEPS,
+    });
+    return { result: fallbackRes, model: AI_IMAGE_FALLBACK_MODEL };
+  }
 }
 
 function detectImageFormatFromBytes(bytes) {
@@ -169,20 +204,14 @@ export async function handleCfAiImage(request, env, userId, method) {
 
   const cleanPrompt = rawPrompt.replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 650);
 
-  let aiResult;
+  let aiOutcome;
   try {
-    aiResult = await env.AI.run(AI_IMAGE_MODEL, {
-      prompt: cleanPrompt,
-      steps: AI_IMAGE_NUM_STEPS,
-    });
+    aiOutcome = await runImageGenerationWithFallback(env, cleanPrompt);
   } catch (err) {
     if (isNsfwFilterError(err)) {
       const softenedPrompt = softenPromptForNsfwRetry(cleanPrompt);
       try {
-        aiResult = await env.AI.run(AI_IMAGE_MODEL, {
-          prompt: softenedPrompt,
-          steps: AI_IMAGE_NUM_STEPS,
-        });
+        aiOutcome = await runImageGenerationWithFallback(env, softenedPrompt);
       } catch (retryErr) {
         if (isNsfwFilterError(retryErr)) {
           return jsonResponse(
@@ -219,7 +248,7 @@ export async function handleCfAiImage(request, env, userId, method) {
 
   let bytes = null;
   try {
-    bytes = await extractAiImageBytes(aiResult);
+    bytes = await extractAiImageBytes(aiOutcome?.result);
   } catch {
     bytes = null;
   }
@@ -242,6 +271,7 @@ export async function handleCfAiImage(request, env, userId, method) {
   return jsonResponse({
     ok: true,
     key,
+    model: aiOutcome?.model || AI_IMAGE_PRIMARY_MODEL,
     url: `https://cdn.iamjulies.id.vn/${key}`,
   });
 }
