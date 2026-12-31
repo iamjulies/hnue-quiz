@@ -1326,11 +1326,27 @@ export function useQuizSessionController() {
     const coursePart = sanitizeFileTitle(quiz.course?.name || 'Tong hop') || 'Tong hop';
     const codePart = sanitizeFileTitle(quiz.share_code || quiz.id) || 'DE';
 
+    const preloadImageUrls = omrOnly
+      ? []
+      : printMeta.printOrderedQuestions.flatMap((qItem) => {
+          const urls: string[] = [];
+          if (qItem.image_url?.trim()) urls.push(qItem.image_url.trim());
+          if (Array.isArray(qItem.option_images)) {
+            for (const optUrl of qItem.option_images) {
+              if (typeof optUrl === 'string' && optUrl.trim()) {
+                urls.push(optUrl.trim());
+              }
+            }
+          }
+          return urls;
+        });
+
     await printWithKatexReady({
       fileTitle: omrOnly
         ? `${activeBrand.name} - OMR - ${coursePart} - ${codePart}`
         : `${activeBrand.name} - ${coursePart} - ${codePart}`,
       printMode: omrOnly ? 'omr' : 'exam',
+      preloadImageUrls,
       onBefore: () => setPreparingPrint(true),
       onAfter: () => {
         setPreparingPrint(false);

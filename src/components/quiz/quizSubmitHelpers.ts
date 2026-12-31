@@ -332,12 +332,14 @@ export async function loadQuizBundle(params: {
     (!loadedQuiz.updated_at || cdnBundle?.quiz?.updated_at === loadedQuiz.updated_at);
 
   const QUESTION_COLS =
+    'id, quiz_id, question_type, passage, content, options, option_images, correct_index, correct_indices, tf_answers, short_answers, match_items, explanation, difficulty, image_url, order_index, created_at';
+  const LEGACY_QUESTION_COLS =
     'id, quiz_id, question_type, passage, content, options, correct_index, correct_indices, tf_answers, short_answers, match_items, explanation, difficulty, image_url, order_index, created_at';
 
   const runQuestions = (client: typeof supabase) =>
     client
       .from('questions')
-      .select(QUESTION_COLS)
+      .select((client === supabase ? LEGACY_QUESTION_COLS : QUESTION_COLS) as '*')
       .eq('quiz_id', currentQuizId)
       .order('order_index');
   const runRatings = (client: typeof supabase) =>

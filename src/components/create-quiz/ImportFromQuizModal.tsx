@@ -130,11 +130,13 @@ export const ImportFromQuizModal: React.FC<ImportFromQuizModalProps> = ({
           selectedMeta?.visibility === 'public' &&
           (!userId || selectedMeta.author_id !== userId);
         const questionCols =
+          'id, quiz_id, question_type, passage, content, options, option_images, option_image_prompts, correct_index, correct_indices, tf_answers, short_answers, match_items, explanation, difficulty, image_url, order_index';
+        const legacyQuestionCols =
           'id, quiz_id, question_type, passage, content, options, correct_index, correct_indices, tf_answers, short_answers, match_items, explanation, difficulty, image_url, order_index';
         const runQuestions = (client: typeof supabase) =>
           client
             .from('questions')
-            .select(questionCols)
+            .select((client === supabase ? legacyQuestionCols : questionCols) as '*')
             .eq('quiz_id', selectedQuizId)
             .order('order_index', { ascending: true });
         const { data, error } = canUsePublicCache
@@ -215,6 +217,12 @@ export const ImportFromQuizModal: React.FC<ImportFromQuizModalProps> = ({
         passage: q.passage || '',
         content: q.content,
         options: Array.isArray(q.options) ? [...q.options] : [],
+        ...(Array.isArray(q.option_images) && q.option_images.some(Boolean)
+          ? { option_images: [...q.option_images] }
+          : {}),
+        ...(Array.isArray(q.option_image_prompts) && q.option_image_prompts.some(Boolean)
+          ? { option_image_prompts: [...q.option_image_prompts] }
+          : {}),
         correct_index: q.correct_index ?? 0,
         ...(q.question_type === 'multi_select'
           ? { correct_indices: getNormalizedCorrectIndices(q) }

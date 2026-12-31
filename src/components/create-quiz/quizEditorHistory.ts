@@ -29,6 +29,8 @@ export function cloneDraftQuestions(list: DraftQuestion[]): DraftQuestion[] {
   return list.map((q) => ({
     ...q,
     options: [...q.options],
+    option_images: q.option_images ? [...q.option_images] : undefined,
+    option_image_prompts: q.option_image_prompts ? [...q.option_image_prompts] : undefined,
     correct_indices: q.correct_indices ? [...q.correct_indices] : undefined,
     tf_answers: q.tf_answers ? ([...q.tf_answers] as TrueFalseBooleanTuple) : undefined,
     short_answers: q.short_answers ? [...q.short_answers] : undefined,

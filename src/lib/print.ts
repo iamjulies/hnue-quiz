@@ -7,6 +7,8 @@ export interface PrintWithKatexReadyOptions {
   fileTitle: string;
   /** Chế độ in để cách ly phiếu in trong @media print (`data-print-mode` trên `document.body`). */
   printMode?: PrintMode;
+  /** Danh sách URL ảnh cần preload trước khi mở hộp thoại in (VD: image_url, option_images). */
+  preloadImageUrls?: string[];
   /** Gọi trước khi chờ font (bật vùng in off-screen / trạng thái loading). */
   onBefore?: () => void;
   /** Gọi khi kết thúc in hoặc có lỗi (tắt vùng in / trạng thái loading). */
@@ -27,29 +29,45 @@ function delay(ms: number): Promise<void> {
   return new Promise((resolve) => window.setTimeout(resolve, ms));
 }
 
-async function waitForImagesReady(timeoutMs = 5000, selector = 'img'): Promise<void> {
-  const scoped = Array.from(document.querySelectorAll<HTMLImageElement>(selector));
-  const images = scoped.length > 0 ? scoped : Array.from(document.querySelectorAll('img'));
-  if (images.length === 0) return;
+async function waitForSingleImage(img: HTMLImageElement): Promise<void> {
+  if (!img.complete) {
+    await new Promise<void>((resolve) => {
+      const done = () => {
+        img.removeEventListener('load', done);
+        img.removeEventListener('error', done);
+        resolve();
+      };
+      img.addEventListener('load', done, { once: true });
+      img.addEventListener('error', done, { once: true });
+    });
+  }
+  if (img.naturalWidth > 0 && typeof img.decode === 'function') {
+    await img.decode().catch(() => {});
+  }
+}
 
-  const waitEach = images.map(async (img) => {
-    if (!img.complete) {
-      await new Promise<void>((resolve) => {
-        const done = () => {
-          img.removeEventListener('load', done);
-          img.removeEventListener('error', done);
-          resolve();
-        };
-        img.addEventListener('load', done, { once: true });
-        img.addEventListener('error', done, { once: true });
-      });
-    }
-    if (img.naturalWidth > 0 && typeof img.decode === 'function') {
-      await img.decode().catch(() => {});
-    }
+async function waitForImagesReady(
+  timeoutMs = 8000,
+  selector = 'img',
+  preloadImageUrls: string[] = [],
+): Promise<void> {
+  const uniqueUrls = Array.from(
+    new Set(preloadImageUrls.map((u) => (typeof u === 'string' ? u.trim() : '')).filter(Boolean)),
+  );
+  const urlPromises = uniqueUrls.map(async (url) => {
+    const preloader = new Image();
+    preloader.src = url;
+    await waitForSingleImage(preloader);
   });
 
-  await Promise.race([Promise.allSettled(waitEach), delay(timeoutMs)]);
+  const scoped = Array.from(document.querySelectorAll<HTMLImageElement>(selector));
+  const images = scoped.length > 0 ? scoped : Array.from(document.querySelectorAll('img'));
+  const domPromises = images.map(waitForSingleImage);
+
+  const allPromises = [...urlPromises, ...domPromises];
+  if (allPromises.length === 0) return;
+
+  await Promise.race([Promise.allSettled(allPromises), delay(timeoutMs)]);
 }
 
 /**
@@ -57,7 +75,7 @@ async function waitForImagesReady(timeoutMs = 5000, selector = 'img'): Promise<v
  * để trình duyệt điền tên file PDF chuẩn; khôi phục tiêu đề khi in xong.
  */
 export async function printWithKatexReady(options: PrintWithKatexReadyOptions): Promise<void> {
-  const { fileTitle, printMode, onBefore, onAfter } = options;
+  const { fileTitle, printMode, preloadImageUrls, onBefore, onAfter } = options;
   const previousTitle = document.title;
   const previousPrintMode = document.body.dataset.printMode;
   let cleanedUp = false;
@@ -102,7 +120,11 @@ export async function printWithKatexReady(options: PrintWithKatexReadyOptions): 
       await document.fonts.ready;
     }
 
-    await waitForImagesReady(5000, printMode === 'exam' ? '.print-exam-sheet img' : 'img');
+    await waitForImagesReady(
+      8000,
+      printMode === 'exam' ? '.print-exam-sheet img' : 'img',
+      preloadImageUrls,
+    );
     await nextFrame();
     await delay(150);
 

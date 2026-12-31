@@ -502,6 +502,7 @@ export const PrintableExamSheet: React.FC<PrintableExamSheetProps> = ({
                                 content={opt}
                                 imageUrl={optImgUrl}
                                 alt={`Lựa chọn ${String.fromCharCode(65 + optIdx)}`}
+                                eager
                               />
                             </div>
                           </div>

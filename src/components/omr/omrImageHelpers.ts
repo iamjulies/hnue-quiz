@@ -1607,11 +1607,13 @@ export async function fetchOmrQuizBundle(params: {
 
   if (!loadedQuestions) {
     const questionCols =
+      'id, quiz_id, question_type, passage, content, options, option_images, correct_index, correct_indices, tf_answers, short_answers, match_items, explanation, difficulty, image_url, order_index';
+    const legacyQuestionCols =
       'id, quiz_id, question_type, passage, content, options, correct_index, correct_indices, tf_answers, short_answers, match_items, explanation, difficulty, image_url, order_index';
     const runQuestions = (client: typeof supabase) =>
       client
         .from('questions')
-        .select(questionCols)
+        .select((client === supabase ? legacyQuestionCols : questionCols) as '*')
         .eq('quiz_id', targetQuizId)
         .order('order_index');
     const qsRes = canUsePublicCache

@@ -37,6 +37,8 @@ interface RawWrongQuizMeta {
 }
 
 const WRONG_BANK_QUESTION_COLS =
+  'id, quiz_id, question_type, passage, content, options, option_images, correct_index, correct_indices, tf_answers, short_answers, match_items, explanation, difficulty, image_url, order_index';
+const LEGACY_WRONG_BANK_QUESTION_COLS =
   'id, quiz_id, question_type, passage, content, options, correct_index, correct_indices, tf_answers, short_answers, match_items, explanation, difficulty, image_url, order_index';
 
 function chunkArray<T>(items: T[], size: number): T[][] {
@@ -299,7 +301,7 @@ export async function fetchUserWrongBankItems(userId: string): Promise<WrongQues
         queryPublicWithFallback((client) =>
           client
             .from('questions')
-            .select(WRONG_BANK_QUESTION_COLS)
+            .select((client === supabase ? LEGACY_WRONG_BANK_QUESTION_COLS : WRONG_BANK_QUESTION_COLS) as '*')
             .in('id', chunk)
             .order('id'),
         ),
@@ -309,7 +311,7 @@ export async function fetchUserWrongBankItems(userId: string): Promise<WrongQues
       chunkArray(privateQIds, 100).map((chunk) =>
         supabase
           .from('questions')
-          .select(WRONG_BANK_QUESTION_COLS)
+          .select(LEGACY_WRONG_BANK_QUESTION_COLS as '*')
           .in('id', chunk)
           .order('id'),
       ),

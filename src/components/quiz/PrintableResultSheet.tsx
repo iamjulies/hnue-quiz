@@ -6,17 +6,21 @@ import {
   getNormalizedCorrectIndices,
   getNormalizedMatchItems,
   getNormalizedTrueFalseAnswers,
+  getOptionImageUrl,
   getTrueFalseSubLabel,
+  hasVisualInQuestionOptions,
   isDropdownMatchQuestion,
   isMultiSelectQuestion,
   isShortAnswerQuestion,
   isTrueFalseQuestion,
   normalizeTrueFalseSelection,
+  shouldLockOptionShuffle,
   type QuestionEvaluationResult,
 } from '../../lib/scoring';
 import { getBrandConfig, resolveEffectiveStudyTrack } from '../../lib/studyTrack';
 import type { Question } from '../../types/database';
 import { MathChemRenderer } from '../MathChemRenderer';
+import { OptionVisualContent } from './OptionVisualContent';
 
 export interface PrintableResultItem {
   question: Question;
@@ -386,15 +390,21 @@ export const PrintableResultSheet: React.FC<PrintableResultSheetProps> = ({
                       );
                     })}
                   </div>
-                ) : (
-                  <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 text-[10.5pt]">
+                ) : (() => {
+                  const optionsHaveVisual = hasVisualInQuestionOptions(question);
+                  const useThreeColGrid =
+                    (optionsHaveVisual && optionOrder.length === 3) ||
+                    (shouldLockOptionShuffle(question) && optionOrder.length === 3);
+                  return (
+                  <div className={`grid grid-cols-1 gap-1.5 text-[10.5pt] ${useThreeColGrid ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
                     {optionOrder.map((origIdx, dispIdx) => {
+                      const optImgUrl = getOptionImageUrl(question, origIdx);
                       const isRightOpt = origIdx === question.correct_index;
                       const isPicked = selectedIndex !== null && origIdx === selectedIndex;
                       return (
                         <div
                           key={dispIdx}
-                          className={`cambridge-option rounded border px-2.5 py-1.5 ${
+                          className={`cambridge-option flex flex-col justify-between rounded border px-2.5 py-1.5 ${
                             isRightOpt
                               ? 'border-emerald-700 bg-emerald-50/60'
                               : isPicked
@@ -402,10 +412,26 @@ export const PrintableResultSheet: React.FC<PrintableResultSheetProps> = ({
                                 : 'border-slate-300 bg-white'
                           }`}
                         >
-                          <div>
-                            <strong className="mr-1">{String.fromCharCode(65 + dispIdx)}.</strong>
-                            <MathChemRenderer content={question.options[origIdx]} inline />
-                          </div>
+                          {optionsHaveVisual ? (
+                            <div className="space-y-1.5">
+                              <div>
+                                <strong className="mr-1">{String.fromCharCode(65 + dispIdx)}.</strong>
+                              </div>
+                              <div className="flex w-full items-center justify-center">
+                                <OptionVisualContent
+                                  content={question.options[origIdx]}
+                                  imageUrl={optImgUrl}
+                                  alt={`Lựa chọn ${String.fromCharCode(65 + dispIdx)}`}
+                                  eager
+                                />
+                              </div>
+                            </div>
+                          ) : (
+                            <div>
+                              <strong className="mr-1">{String.fromCharCode(65 + dispIdx)}.</strong>
+                              <MathChemRenderer content={question.options[origIdx]} inline />
+                            </div>
+                          )}
                           {(isPicked || isRightOpt) && (
                             <div className="mt-1 flex flex-wrap gap-1.5 text-[9pt] font-bold">
                               {isPicked && (
@@ -424,7 +450,8 @@ export const PrintableResultSheet: React.FC<PrintableResultSheetProps> = ({
                       );
                     })}
                   </div>
-                )}
+                  );
+                })()}
 
                 {includeExplanations && question.explanation?.trim() && (
                   <div className="cambridge-explanation mt-2 rounded border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[10.5pt] leading-relaxed text-slate-900">

@@ -202,10 +202,15 @@ export async function fetchBookmarkedQuestionItems(
       const qIds = Array.from(new Set(bmRows.map((e) => e.question_id).filter(Boolean)));
       const quizIds = Array.from(new Set(bmRows.map((e) => e.quiz_id).filter(Boolean)));
       const qSelect =
+        'id, quiz_id, question_type, passage, content, options, option_images, correct_index, correct_indices, tf_answers, short_answers, match_items, explanation, difficulty, image_url, order_index';
+      const legacyQSelect =
         'id, quiz_id, question_type, passage, content, options, correct_index, correct_indices, tf_answers, short_answers, match_items, explanation, difficulty, image_url, order_index';
       const [pubQRes, pubQuizRes] = await Promise.all([
         queryPublicWithFallback((client) =>
-          client.from('questions').select(qSelect).in('id', qIds),
+          client
+            .from('questions')
+            .select((client === supabase ? legacyQSelect : qSelect) as '*')
+            .in('id', qIds),
         ),
         queryPublicWithFallback((client) =>
           client
@@ -238,7 +243,7 @@ export async function fetchBookmarkedQuestionItems(
       if (missingQIds.length > 0 || missingQuizIds.length > 0) {
         const [privQRes, privQuizRes] = await Promise.all([
           missingQIds.length > 0
-            ? supabase.from('questions').select(qSelect).in('id', missingQIds)
+            ? supabase.from('questions').select(legacyQSelect as '*').in('id', missingQIds)
             : Promise.resolve({ data: null }),
           missingQuizIds.length > 0
             ? supabase
@@ -328,7 +333,9 @@ export async function fetchBookmarkedQuestionItems(
       client
         .from('questions')
         .select(
-          'id, quiz_id, question_type, passage, content, options, correct_index, correct_indices, tf_answers, short_answers, match_items, difficulty, image_url, order_index',
+          (client === supabase
+            ? 'id, quiz_id, question_type, passage, content, options, correct_index, correct_indices, tf_answers, short_answers, match_items, difficulty, image_url, order_index'
+            : 'id, quiz_id, question_type, passage, content, options, option_images, correct_index, correct_indices, tf_answers, short_answers, match_items, difficulty, image_url, order_index') as '*',
         )
         .in('id', qIds),
     ),
