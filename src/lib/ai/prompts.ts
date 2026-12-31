@@ -298,9 +298,9 @@ function getEnglishPartsPromptLines(parts: EnglishPartsSelection): string[] {
   }
   if (parts.pet_listening_part1) {
     lines.push(
-      `  ${idx++}) Cambridge B1 PET Listening Part 1 (${parts.pet_listening_part1} câu chọn tranh A–C = ${parts.pet_listening_part1} tình huống đời sống ngắn độc lập 55–85 từ): mỗi câu có 1 "passage" RIÊNG dạng block audio:\n` +
-        '```audio\nurl: \nmaxPlays: 2\ntranscript: |\n  Man: ...\n  Woman: ...\n```\n' +
-        '    (dùng nhãn `Man:`, `Woman:`, `Speaker A:`, `Speaker B:`, hoặc `Narrator:` cho độc thoại thông báo). BẮT BUỘC GÂY NHIỄU ĐỦ CẢ 3 HÌNH: chi tiết của cả 3 phương án A, B, C đều phải được nhắc tới trong transcript (người nói cân nhắc/loại trừ 2 phương án sai trước khi chốt đáp án đúng). Đặt "question_type": "mcq", chỉ dùng ĐÚNG 3 phương án ("correct_index" từ 0 đến 2) theo **CHIẾN LƯỢC HYBRID**:\n' +
+      `  ${idx++}) Cambridge B1 PET Listening Part 1 (${parts.pet_listening_part1} câu chọn tranh A–C = ${parts.pet_listening_part1} tình huống đời sống ngắn độc lập 55–85 từ): GỘP TOÀN BỘ ${parts.pet_listening_part1} câu thành **1 block \`\`\`audio ... \`\`\` DUY NHẤT DÙNG CHUNG CHO CẢ PART 1** và gán NGUYÊN VĂN GIỐNG HỆT NHAU vào \`"passage"\` của mọi câu trong Part 1 (đặt \`maxPlays: 1\` vì hệ thống tự lặp lại mỗi đoạn 2 lần như băng thi thật):\n` +
+        '```audio\nurl: \ntitle: Part 1 — Short Extracts\nmaxPlays: 1\ntranscript: |\n  Narrator: Now look at Part One. For each question, choose the correct picture. [pause 3s]\n  Narrator: Question 1. What time will the friends meet? [pause 2s]\n  Man: ...\n  Woman: ...\n  Narrator: Question 2. ...\n```\n' +
+        '    (LƯU Ý: Chỉ viết nội dung thoại MỖI CÂU 1 LẦN; TUYỆT ĐỐI KHÔNG tự lặp lại thoại hay ghi "Now listen again." vì Worker tự nối nhân đôi buffer MP3 để tiết kiệm 50% ký tự TTS! Dùng `Narrator:` + `[pause 2s]`/`[pause 3s]` rõ ràng trước mỗi `Question N.`). BẮT BUỘC GÂY NHIỄU ĐỦ CẢ 3 HÌNH: chi tiết của cả 3 phương án A, B, C đều phải được nhắc tới trong đoạn thoại của câu đó (người nói cân nhắc/loại trừ 2 phương án sai trước khi chốt đáp án đúng). Đặt "question_type": "mcq", chỉ dùng ĐÚNG 3 phương án ("correct_index" từ 0 đến 2) theo **CHIẾN LƯỢC HYBRID**:\n' +
         '    • **Nhóm A — Câu hỏi Giờ giấc (đồng hồ kim/số), Ngày tháng / Lịch, Thời tiết, Số lượng / Hình học, Vé / Nhãn giá, Sơ đồ đường đi / Biển báo:** ƯU TIÊN DÙNG SVG TRỰC TIẾP để chính xác 100%: vẽ **3 khối ` ```svg ` line-art chuẩn xác** (`viewBox="0 0 180 130"`, `stroke="currentColor"`, `fill="none"`, `stroke-width="2"`, KHÔNG ghi chữ A/B/C trong SVG) vào 3 phần tử của `"options"` (KHÔNG xuất `option_image_prompts`). Riêng **đồng hồ kim**, BẮT BUỘC tính CHÍNH XÁC tọa độ góc kim giờ (`30°/giờ + 0.5°×phút`, VD `8:30` thì kim giờ nằm giữa số 8 và 9) & kim phút (`6°/phút`), kèm vạch `12, 3, 6, 9`.\n' +
         '    • **Nhóm B — Câu hỏi tình huống đời sống (phương tiện, hành lý, đồ vật, nhạc cụ, hoạt động, bối cảnh công cộng...):** xuất thêm `"option_image_prompts": ["...", "...", "..."]` gồm **3 prompt tiếng Anh** vẽ tranh AI bằng Workers AI; ĐỒNG THỜI vẫn điền 3 khối ` ```svg ` line-art tối giản trong `"options"` (`viewBox="0 0 180 130"`, KHÔNG ghi chữ A/B/C) làm **hình fallback nhẹ**. QUY TẮC BẮT BUỘC CHO `option_image_prompts`:\n' +
         '      1) **Khác biệt rõ rệt về VẬT THỂ hoặc BỐI CẢNH CHÍNH:** 3 tranh A, B, C phải là 3 vật thể/bối cảnh khác nhau hoàn toàn để tranh vẽ ra dễ phân biệt 100% (VD: xe đạp vs xe buýt vs tàu hỏa; vali kéo vs ba lô vs túi xách tay; cây đàn guitar vs máy ảnh vs bộ cọ vẽ; rạp chiếu phim vs thư viện vs công viên). CẤM chỉ đổi chi tiết nhỏ khó nhìn như vị trí một món đồ tí hon hay hoa văn áo.\n' +
@@ -311,24 +311,24 @@ function getEnglishPartsPromptLines(parts: EnglishPartsSelection): string[] {
   }
   if (parts.pet_listening_part2) {
     lines.push(
-      `  ${idx++}) Cambridge B1 PET Listening Part 2 (${parts.pet_listening_part2} câu = ${parts.pet_listening_part2} hội thoại ngắn 2 người độc lập, 1 câu/hội thoại): mỗi câu có 1 "passage" RIÊNG dạng block audio 60–90 từ:\n` +
-        '```audio\nurl: \nmaxPlays: 2\ntranscript: |\n  Man: ...\n  Woman: ...\n```\n' +
-        '    (dùng nhãn `Man:`, `Woman:`, `Speaker A:`, `Speaker B:`). TRONG "content": đặt 1 câu dẫn bối cảnh ngắn (VD: "You will hear two friends talking about...") + 1 câu hỏi về ý chính (gist), thái độ, đồng ý/không đồng ý hoặc mục đích người nói. BẮT BUỘC đặt "question_type": "mcq" và mảng "options" CHỈ CÓ ĐÚNG 3 PHƯƠNG ÁN [A, B, C] ("correct_index" từ 0 đến 2 — TUYỆT ĐỐI KHÔNG thêm phương án thứ 4).',
+      `  ${idx++}) Cambridge B1 PET Listening Part 2 (${parts.pet_listening_part2} câu = ${parts.pet_listening_part2} hội thoại ngắn 2 người độc lập, 60–90 từ/câu): GỘP TOÀN BỘ ${parts.pet_listening_part2} câu thành **1 block \`\`\`audio ... \`\`\` DUY NHẤT DÙNG CHUNG CHO CẢ PART 2** và gán NGUYÊN VĂN GIỐNG HỆT NHAU vào \`"passage"\` của mọi câu trong Part 2 (đặt \`maxPlays: 1\`):\n` +
+        '```audio\nurl: \ntitle: Part 2 — Short Conversations\nmaxPlays: 1\ntranscript: |\n  Narrator: Now look at Part Two. For each question, choose the correct answer. [pause 3s]\n  Narrator: Question 8. You will hear two friends talking about a new sports centre. [pause 3s]\n  Woman: ...\n  Man: ...\n  Narrator: Question 9. You will hear...\n```\n' +
+        '    (LƯU Ý: Chỉ viết thoại MỖI CÂU 1 LẦN, KHÔNG tự ghi "Now listen again."; dùng `Narrator:` đọc rõ số câu + câu dẫn ngữ cảnh + `[pause 3s]` trước lượt `Man:`/`Woman:`/`Speaker A:`/`Speaker B:`). TRONG "content": đặt câu dẫn ngắn + câu hỏi về ý chính (gist), thái độ, đồng ý/không đồng ý hoặc mục đích người nói. BẮT BUỘC đặt "question_type": "mcq" và mảng "options" CHỈ CÓ ĐÚNG 3 PHƯƠNG ÁN [A, B, C] ("correct_index" từ 0 đến 2 — TUYỆT ĐỐI KHÔNG thêm phương án thứ 4).',
     );
   }
   if (parts.pet_listening_part3) {
     const monoCount = parts.pet_listening_part3 > 8 ? 2 : 1;
     lines.push(
-      `  ${idx++}) Cambridge B1 PET Listening Part 3 (${parts.pet_listening_part3} câu điền từ vào ghi chú / biểu mẫu tóm tắt, chia ${monoCount} bài độc thoại ~220–320 từ): các câu trong cùng bài độc thoại BẮT BUỘC có "passage" GIỐNG HỆT NHAU dạng block audio (bài thông báo, hướng dẫn chuyến đi, giới thiệu sự kiện/bảo tàng, bắt đầu transcript bằng câu giới thiệu bối cảnh):\n` +
-        '```audio\nurl: \nmaxPlays: 2\ntranscript: |\n  Narrator: You will hear...\n```\n' +
+      `  ${idx++}) Cambridge B1 PET Listening Part 3 (${parts.pet_listening_part3} câu điền từ vào ghi chú / biểu mẫu tóm tắt, ${monoCount} bài độc thoại ~220–320 từ): các câu trong cùng bài độc thoại BẮT BUỘC gán NGUYÊN VĂN GIỐNG HỆT NHAU 1 block \`\`\`audio ... \`\`\` dùng chung vào \`"passage"\` (đặt \`maxPlays: 1\`, có dòng \`Narrator:\` mở đầu kèm \`[pause 12s]\` để thí sinh đọc trước câu hỏi, sau đó mới tới người nói chính đọc 1 LẦN DUY NHẤT):\n` +
+        '```audio\nurl: \ntitle: Part 3 — Gap Fill Notes\nmaxPlays: 1\ntranscript: |\n  Narrator: Now look at Part Three. For each question, write the correct answer in the gap. Write one or two words or a number or a date or a time. You will hear a guide talking about a museum visit. [pause 12s]\n  Woman: Hello everyone...\n```\n' +
         '    BẮT BUỘC đặt "question_type": "short_answer", "options": [], "correct_index": 0, và "short_answers": ["<đáp án nghe trực tiếp>"] (CHỈ điền 1–2 từ tiếng Anh, con số, ngày tháng hoặc giờ xuất hiện nguyên dạng trong audio — KHÔNG đổi thì/dạng từ; có thể kèm biến thể viết tương đương nếu là giờ/ngày như ["5.30", "5:30"]). TRONG "content": viết tóm tắt dạng notes/form có chỗ trống `_______`, câu chữ xung quanh chỗ trống PHẢI paraphrase so với transcript, còn trong transcript có 1–2 chi tiết gây nhiễu tự nhiên.',
     );
   }
   if (parts.pet_listening_part4) {
     const intCount = parts.pet_listening_part4 > 8 ? 2 : 1;
     lines.push(
-      `  ${idx++}) Cambridge B1 PET Listening Part 4 (${parts.pet_listening_part4} câu, chia ${intCount} bài phỏng vấn dài ~350–480 từ giữa MC/người dẫn và khách mời): các câu trong cùng bài phỏng vấn BẮT BUỘC có "passage" GIỐNG HỆT NHAU dạng block audio:\n` +
-        '```audio\nurl: \nmaxPlays: 2\ntranscript: |\n  Speaker A: ...\n  Speaker B: ...\n```\n' +
+      `  ${idx++}) Cambridge B1 PET Listening Part 4 (${parts.pet_listening_part4} câu, ${intCount} bài phỏng vấn dài ~350–480 từ giữa MC/người dẫn và khách mời): các câu trong cùng bài phỏng vấn BẮT BUỘC gán NGUYÊN VĂN GIỐNG HỆT NHAU 1 block \`\`\`audio ... \`\`\` dùng chung vào \`"passage"\` (đặt \`maxPlays: 1\`, có \`Narrator:\` dẫn nhập + \`[pause 12s]\`, sau đó tới hội thoại \`Speaker A:\` / \`Speaker B:\` viết 1 LẦN DUY NHẤT):\n` +
+        '```audio\nurl: \ntitle: Part 4 — Long Interview\nmaxPlays: 1\ntranscript: |\n  Narrator: Now look at Part Four. For each question, choose the correct answer. You will hear an interview with a young photographer called Sam. [pause 12s]\n  Speaker A: ...\n  Speaker B: ...\n```\n' +
         '    (`Speaker A:` là host, `Speaker B:` là khách mời). Các câu hỏi đi theo ĐÚNG THỨ TỰ thông tin trong bài phỏng vấn, dùng paraphrase ở cả câu hỏi lẫn đáp án, kiểm tra chi tiết kết hợp cảm nhận/ý kiến của khách mời. BẮT BUỘC đặt "question_type": "mcq" và mảng "options" CHỈ CÓ ĐÚNG 3 PHƯƠNG ÁN [A, B, C] ("correct_index" từ 0 đến 2 — TUYỆT ĐỐI KHÔNG thêm phương án thứ 4).',
     );
   }
@@ -1389,7 +1389,7 @@ ${sampleOptsJson}
   if (profile === 'english' && Number(engSanitizedParts.pet_listening_part1) > 0) {
     sampleBlocks.push(`  {
     "question_type": "mcq",
-    "passage": "\`\`\`audio\\nurl: \\nmaxPlays: 2\\ntranscript: |\\n  Man: Let's meet at a quarter past three.\\n  Woman: The museum closes early, so how about half past two instead? Wait—my bus arrives at 2:45.\\n  Man: Quarter to three outside the gate it is!\\n\`\`\`",
+    "passage": "\`\`\`audio\\nurl: \\ntitle: Part 1 — Short Extracts\\nmaxPlays: 1\\ntranscript: |\\n  Narrator: Now look at Part One. For each question, choose the correct picture. [pause 3s]\\n  Narrator: Question 1. What time will the friends meet? [pause 2s]\\n  Man: Let's meet at a quarter past three.\\n  Woman: The museum closes early, so how about half past two instead? Wait—my bus arrives at 2:45.\\n  Man: Quarter to three outside the gate it is!\\n  Narrator: Question 2. Which bag will the speaker take on the trip? [pause 2s]\\n  Speaker A: Are you bringing the large rolling suitcase for the weekend trip?\\n  Speaker B: I thought about the suitcase, or maybe just a small handbag, but my hiking backpack is much easier to carry on the train.\\n  Speaker A: Good choice, a backpack fits right overhead!\\n\`\`\`",
     "content": "What time will the friends meet?",
     "options": [
       "\`\`\`svg\\n<svg viewBox=\\"0 0 180 130\\" fill=\\"none\\" stroke=\\"currentColor\\" stroke-width=\\"2\\" stroke-linecap=\\"round\\" stroke-linejoin=\\"round\\"><circle cx=\\"90\\" cy=\\"65\\" r=\\"46\\"/><line x1=\\"90\\" y1=\\"19\\" x2=\\"90\\" y2=\\"25\\"/><line x1=\\"136\\" y1=\\"65\\" x2=\\"130\\" y2=\\"65\\"/><line x1=\\"90\\" y1=\\"111\\" x2=\\"90\\" y2=\\"105\\"/><line x1=\\"44\\" y1=\\"65\\" x2=\\"50\\" y2=\\"65\\"/><line x1=\\"90\\" y1=\\"65\\" x2=\\"113\\" y2=\\"68\\" stroke-width=\\"3\\"/><line x1=\\"90\\" y1=\\"65\\" x2=\\"126\\" y2=\\"65\\"/></svg>\\n\`\`\`",
@@ -1402,7 +1402,7 @@ ${sampleOptsJson}
   },
   {
     "question_type": "mcq",
-    "passage": "\`\`\`audio\\nurl: \\nmaxPlays: 2\\ntranscript: |\\n  Speaker A: Are you bringing the large rolling suitcase for the weekend trip?\\n  Speaker B: I thought about the suitcase, or maybe just a small handbag, but my hiking backpack is much easier to carry on the train.\\n  Speaker A: Good choice, a backpack fits right overhead!\\n\`\`\`",
+    "passage": "\`\`\`audio\\nurl: \\ntitle: Part 1 — Short Extracts\\nmaxPlays: 1\\ntranscript: |\\n  Narrator: Now look at Part One. For each question, choose the correct picture. [pause 3s]\\n  Narrator: Question 1. What time will the friends meet? [pause 2s]\\n  Man: Let's meet at a quarter past three.\\n  Woman: The museum closes early, so how about half past two instead? Wait—my bus arrives at 2:45.\\n  Man: Quarter to three outside the gate it is!\\n  Narrator: Question 2. Which bag will the speaker take on the trip? [pause 2s]\\n  Speaker A: Are you bringing the large rolling suitcase for the weekend trip?\\n  Speaker B: I thought about the suitcase, or maybe just a small handbag, but my hiking backpack is much easier to carry on the train.\\n  Speaker A: Good choice, a backpack fits right overhead!\\n\`\`\`",
     "content": "Which bag will the speaker take on the trip?",
     "options": [
       "\`\`\`svg\\n<svg viewBox=\\"0 0 180 130\\" fill=\\"none\\" stroke=\\"currentColor\\" stroke-width=\\"2\\"><rect x=\\"60\\" y=\\"34\\" width=\\"60\\" height=\\"72\\" rx=\\"6\\"/><path d=\\"M76 34V22h28v12\\"/><circle cx=\\"72\\" cy=\\"110\\" r=\\"4\\"/><circle cx=\\"108\\" cy=\\"110\\" r=\\"4\\"/></svg>\\n\`\`\`",
@@ -1437,7 +1437,7 @@ ${sampleOptsJson}
   if (hasEngListeningPart3) {
     sampleBlocks.push(`  {
     "question_type": "short_answer",
-    "passage": "\`\`\`audio\\nurl: \\nmaxPlays: 2\\ntranscript: |\\n  Narrator: You will hear a guide talking about a museum visit...\\n\`\`\`",
+    "passage": "\`\`\`audio\\nurl: \\ntitle: Part 3 — Gap Fill Notes\\nmaxPlays: 1\\ntranscript: |\\n  Narrator: Now look at Part Three. For each question, write the correct answer in the gap. You will hear a guide talking about a museum visit. [pause 12s]\\n  Woman: Welcome everyone to our Museum Visit...\\n\`\`\`",
     "content": "Museum Visit Notes\\nMeeting place: outside the _______",
     "options": [],
     "explanation": "Trong bài nghe người hướng dẫn nói sẽ tập trung bên ngoài thư viện (library).",

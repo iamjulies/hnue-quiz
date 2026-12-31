@@ -24,7 +24,7 @@ const EDGE_TTS_MAX_TEXT_LEN = 2500;
 
 const DEFAULT_AZURE_SPEECH_REGION = 'japaneast';
 
-const LISTENING_TTS_MAX_SCRIPT_LEN = 12000;
+const LISTENING_TTS_MAX_SCRIPT_LEN = 20000;
 
 const LISTENING_BREAK_DEFAULT_MS = 500;
 
@@ -34,15 +34,17 @@ const ACCENT_VOICE_PROFILES = {
   'en-US': {
     id: 'en-US',
     lang: 'en-US',
+    narrator: 'en-US-AndrewNeural',
     male: 'en-US-GuyNeural',
     female: 'en-US-JennyNeural',
-    maleAlt: 'en-US-AndrewNeural',
+    maleAlt: 'en-US-ChristopherNeural',
     femaleAlt: 'en-US-AriaNeural',
   },
   'en-GB': {
     id: 'en-GB',
     lang: 'en-GB',
-    male: 'en-GB-RyanNeural',
+    narrator: 'en-GB-RyanNeural',
+    male: 'en-GB-OliverNeural',
     female: 'en-GB-SoniaNeural',
     maleAlt: 'en-GB-ThomasNeural',
     femaleAlt: 'en-GB-LibbyNeural',
@@ -50,6 +52,7 @@ const ACCENT_VOICE_PROFILES = {
   'vi-VN': {
     id: 'vi-VN',
     lang: 'vi-VN',
+    narrator: 'vi-VN-NamMinhNeural',
     male: 'vi-VN-NamMinhNeural',
     female: 'vi-VN-HoaiMyNeural',
     maleAlt: 'vi-VN-NamMinhNeural',
@@ -377,6 +380,66 @@ function sanitizeEdgeTtsText(rawText, lang = 'vi-VN') {
     .replace(/'/g, '&apos;');
 }
 
+const PAUSE_MARKER_RE = /(?:\[|\()\s*pause\s+(\d+(?:\.\d+)?)\s*(ms|s|sec|secs|seconds?)?\s*(?:\]|\))/gi;
+
+function stripPauseMarkers(rawText) {
+  return String(rawText || '')
+    .replace(PAUSE_MARKER_RE, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function renderPauseBreaksXml(totalMs) {
+  const clamped = Math.max(100, Math.min(25000, Math.round(Number(totalMs) || 0)));
+  if (clamped <= 0) return '';
+  let rem = clamped;
+  let out = '';
+  while (rem > 0) {
+    const chunk = Math.min(5000, rem);
+    out += `<break time='${chunk}ms'/>`;
+    rem -= chunk;
+  }
+  return out;
+}
+
+function renderTextWithPausesToSsml(rawText, lang = 'en-GB') {
+  const str = String(rawText || '');
+  PAUSE_MARKER_RE.lastIndex = 0;
+  let lastIdx = 0;
+  let out = '';
+  let match;
+  let hasContent = false;
+
+  while ((match = PAUSE_MARKER_RE.exec(str)) !== null) {
+    if (match.index > lastIdx) {
+      const spoken = sanitizeEdgeTtsText(str.slice(lastIdx, match.index), lang);
+      if (spoken) {
+        out += spoken;
+        hasContent = true;
+      }
+    }
+    const rawNum = Number(match[1]);
+    const unit = (match[2] || 's').toLowerCase();
+    const ms = unit === 'ms' ? rawNum : rawNum * 1000;
+    const breaks = renderPauseBreaksXml(ms);
+    if (breaks) {
+      out += breaks;
+      hasContent = true;
+    }
+    lastIdx = match.index + match[0].length;
+  }
+
+  if (lastIdx < str.length) {
+    const tail = sanitizeEdgeTtsText(str.slice(lastIdx), lang);
+    if (tail) {
+      out += tail;
+      hasContent = true;
+    }
+  }
+
+  return hasContent ? out : '';
+}
+
 function resolveTtsLang(rawVoice) {
   const raw = String(rawVoice || '').trim();
   const prefixMatch = raw.match(/^([a-z]{2}-[A-Z]{2})-/);
@@ -519,7 +582,7 @@ function parseDialogueTurns(
 
     let chosen = '';
     if (NARRATOR_SPEAKER_RE.test(label)) {
-      chosen = pVoice;
+      chosen = profile.narrator || pVoice;
     } else if (KNOWN_FEMALE_SPEAKER_RE.test(label)) {
       chosen = !usedVoices.has(fVoice) || /^(?:woman|female|speaker\s*b|b|speaker\s*2|2)$/i.test(label)
         ? fVoice
@@ -565,12 +628,12 @@ function buildAzureSsmlBatches({ turns, xmlLang, rate, breakMs = LISTENING_BREAK
     .map((t) => {
       const shortVoice = normalizeShortVoiceName(t.voice);
       const turnLang = resolveTtsLang(shortVoice) || xmlLang || 'en-US';
-      const safeText = sanitizeEdgeTtsText(t.text, turnLang);
-      if (!safeText) return null;
+      const innerSsml = renderTextWithPausesToSsml(t.text, turnLang);
+      if (!innerSsml) return null;
       return {
         voice: shortVoice,
         lang: turnLang,
-        safeText,
+        innerSsml,
       };
     })
     .filter(Boolean);
@@ -587,14 +650,14 @@ function buildAzureSsmlBatches({ turns, xmlLang, rate, breakMs = LISTENING_BREAK
     const entry = { ...t, hasNext };
     if (
       current.length > 0 &&
-      (current.length >= 35 || currentChars + t.safeText.length > 3400)
+      (current.length >= 35 || currentChars + t.innerSsml.length > 3400)
     ) {
       batches.push(current);
       current = [];
       currentChars = 0;
     }
     current.push(entry);
-    currentChars += t.safeText.length;
+    currentChars += t.innerSsml.length;
   }
   if (current.length > 0) batches.push(current);
 
@@ -605,13 +668,55 @@ function buildAzureSsmlBatches({ turns, xmlLang, rate, breakMs = LISTENING_BREAK
         const breakTag = t.hasNext ? `<break time='${safeBreakMs}ms'/>` : '';
         return (
           `<voice name='${t.voice}'>` +
-          `<prosody rate='${safeRate}'>${t.safeText}</prosody>` +
+          `<prosody rate='${safeRate}'>${t.innerSsml}</prosody>` +
           `${breakTag}</voice>`
         );
       })
       .join('');
     return `<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='${rootLang}'>${inner}</speak>`;
   });
+}
+
+function stripMp3Tags(bytes, stripLeadingId3 = true) {
+  if (!bytes || bytes.byteLength === 0) return bytes;
+  let start = 0;
+  let end = bytes.byteLength;
+
+  if (
+    stripLeadingId3 &&
+    end >= 10 &&
+    bytes[0] === 0x49 &&
+    bytes[1] === 0x44 &&
+    bytes[2] === 0x33
+  ) {
+    const size =
+      ((bytes[6] & 0x7f) << 21) |
+      ((bytes[7] & 0x7f) << 14) |
+      ((bytes[8] & 0x7f) << 7) |
+      (bytes[9] & 0x7f);
+    const id3End = 10 + size;
+    if (id3End < end) {
+      start = id3End;
+    }
+  }
+
+  if (
+    end - start > 128 &&
+    bytes[end - 128] === 0x54 &&
+    bytes[end - 127] === 0x41 &&
+    bytes[end - 126] === 0x47
+  ) {
+    end -= 128;
+  }
+
+  return start === 0 && end === bytes.byteLength ? bytes : bytes.subarray(start, end);
+}
+
+function concatMp3Buffers(arrays) {
+  const cleaned = (arrays || [])
+    .map((arr, idx) => stripMp3Tags(arr, idx > 0))
+    .filter((arr) => arr && arr.byteLength > 0);
+  return concatUint8Arrays(cleaned);
 }
 
 function concatUint8Arrays(arrays) {
@@ -862,7 +967,7 @@ async function synthesizeAzureSpeechRest({
       audioParts.push(part);
     }
   }
-  const combined = concatUint8Arrays(audioParts);
+  const combined = concatMp3Buffers(audioParts);
   if (combined.byteLength <= 256) {
     throw new Error(`Azure TTS returned insufficient bytes (${combined.byteLength})`);
   }
@@ -1045,6 +1150,221 @@ async function synthesizeEdgeTtsTurnsFallback({ turns, voice, rate }) {
   return combined;
 }
 
+const QUESTION_HEADER_TURN_RE = /^Question\s+\d+\b/i;
+
+function parseCambridgeExamAudioPlan({
+  turns,
+  accentProfile,
+}) {
+  if (!Array.isArray(turns) || turns.length === 0) return null;
+
+  // Detect already-duplicated user script (don't quadruple-repeat!)
+  const fullJoined = turns.map((t) => t.text).join('\n');
+  if (/\bnow listen again\b/i.test(fullJoined)) {
+    return null;
+  }
+
+  const narratorVoice = accentProfile.narrator || accentProfile.male;
+  const questionIndices = [];
+  turns.forEach((t, idx) => {
+    const isNarrator = NARRATOR_SPEAKER_RE.test(t.speaker || '');
+    if (isNarrator && QUESTION_HEADER_TURN_RE.test(t.text.trim())) {
+      questionIndices.push(idx);
+    }
+  });
+
+  // Case A: Multi-question Part (Part 1 or Part 2) with Question 1..N blocks
+  if (questionIndices.length >= 1) {
+    const firstQIdx = questionIndices[0];
+    const introTurns = turns.slice(0, firstQIdx);
+    const items = [];
+    for (let i = 0; i < questionIndices.length; i += 1) {
+      const start = questionIndices[i];
+      const end = i + 1 < questionIndices.length ? questionIndices[i + 1] : turns.length;
+      const chunk = turns.slice(start, end);
+      const bodyStart = chunk.findIndex(
+        (t, cIdx) => cIdx > 0 && !NARRATOR_SPEAKER_RE.test(t.speaker || ''),
+      );
+      if (bodyStart > 0) {
+        items.push({
+          leadInTurns: chunk.slice(0, bodyStart),
+          bodyTurns: chunk.slice(bodyStart),
+        });
+      } else {
+        items.push({
+          leadInTurns: [],
+          bodyTurns: chunk,
+        });
+      }
+    }
+    return {
+      narratorVoice,
+      introTurns,
+      items,
+    };
+  }
+
+  // Case B: Long single recording (Part 3 or Part 4) starting with Narrator intro
+  const firstSpeakerTurnIdx = turns.findIndex(
+    (t) => t.speaker && !NARRATOR_SPEAKER_RE.test(t.speaker),
+  );
+  const firstIsNarrator = NARRATOR_SPEAKER_RE.test(turns[0]?.speaker || '');
+  if (firstIsNarrator && firstSpeakerTurnIdx > 0) {
+    return {
+      narratorVoice,
+      introTurns: turns.slice(0, firstSpeakerTurnIdx),
+      items: [
+        {
+          leadInTurns: [],
+          bodyTurns: turns.slice(firstSpeakerTurnIdx),
+        },
+      ],
+    };
+  }
+
+  return null;
+}
+
+async function getOrCreateCachedCueClip({ env, cacheId, ssml, plainText, voice, rate }) {
+  const r2Key = `tts/v1/cue-${cacheId}.mp3`;
+  if (env.R2_CDN) {
+    try {
+      const r2Obj = await env.R2_CDN.get(r2Key);
+      if (r2Obj && Number(r2Obj.size ?? 0) > 128) {
+        const bytes = new Uint8Array(await r2Obj.arrayBuffer());
+        if (bytes.byteLength > 128) return bytes;
+      }
+    } catch {
+      // ignore read failure and synthesize
+    }
+  }
+
+  let bytes = null;
+  if (String(env.AZURE_SPEECH_KEY || '').trim()) {
+    bytes = await callAzureSpeechSsml({ ssml, env, timeoutMs: 15000 }).catch(() => null);
+  }
+  if (!bytes || bytes.byteLength <= 128) {
+    const res = await synthesizeEdgeTtsWithFallback({
+      text: plainText,
+      voice,
+      rate,
+      turns: [{ speaker: 'Narrator', voice, text: plainText }],
+      env,
+    });
+    bytes = res.audioBytes;
+  }
+
+  if (bytes && bytes.byteLength > 128 && env.R2_CDN) {
+    await env.R2_CDN.put(r2Key, bytes, {
+      httpMetadata: {
+        contentType: 'audio/mpeg',
+        cacheControl: 'public, max-age=31536000, immutable',
+      },
+    }).catch(() => {});
+  }
+  return bytes;
+}
+
+async function synthesizeCambridgeRepeatedListening({
+  plan,
+  accentProfile,
+  safeRate,
+  breakMs,
+  env,
+}) {
+  const narratorVoice = plan.narratorVoice;
+  const narratorLang = resolveTtsLang(narratorVoice) || accentProfile.lang || 'en-GB';
+  const hasAnyRepeatableItem = plan.items.some((item) => item.bodyTurns.length > 0);
+  if (!hasAnyRepeatableItem) return null;
+
+  const synthTurns = async (segmentTurns) => {
+    if (!segmentTurns || segmentTurns.length === 0) return null;
+    const outcome = await synthesizeEdgeTtsWithFallback({
+      text: segmentTurns.map((t) => stripPauseMarkers(t.text)).join(' '),
+      voice: segmentTurns[0].voice || narratorVoice,
+      rate: safeRate,
+      accent: accentProfile.id,
+      breakMs,
+      turns: segmentTurns,
+      env,
+    });
+    return outcome.audioBytes;
+  };
+
+  const parts = [];
+  let providerUsed = String(env.AZURE_SPEECH_KEY || '').trim() ? 'azure' : 'edge';
+
+  if (plan.introTurns.length > 0) {
+    const introBytes = await synthTurns(plan.introTurns);
+    if (introBytes) parts.push(introBytes);
+  }
+
+  // Reused cues (synthesized once across the entire platform & cached in R2)
+  const repeatCueSsml =
+    `<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='${narratorLang}'>` +
+    `<voice name='${normalizeShortVoiceName(narratorVoice)}'>` +
+    `<prosody rate='${safeRate}'><break time='1800ms'/>Now listen again.<break time='1000ms'/></prosody>` +
+    `</voice></speak>`;
+  const repeatCueBytes = await getOrCreateCachedCueClip({
+    env,
+    cacheId: `repeat-v2-${accentProfile.id}-${safeRate}`,
+    ssml: repeatCueSsml,
+    plainText: 'Now listen again.',
+    voice: narratorVoice,
+    rate: safeRate,
+  });
+
+  let gapBetweenBytes = null;
+  if (plan.items.length > 1) {
+    const gapSsml =
+      `<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='${narratorLang}'>` +
+      `<voice name='${normalizeShortVoiceName(narratorVoice)}'><break time='2600ms'/></voice></speak>`;
+    if (String(env.AZURE_SPEECH_KEY || '').trim()) {
+      gapBetweenBytes = await getOrCreateCachedCueClip({
+        env,
+        cacheId: `gap-2600ms-${accentProfile.id}`,
+        ssml: gapSsml,
+        plainText: ' ',
+        voice: narratorVoice,
+        rate: '+0%',
+      }).catch(() => null);
+    }
+  }
+
+  for (let i = 0; i < plan.items.length; i += 1) {
+    const item = plan.items[i];
+    if (item.leadInTurns.length > 0) {
+      const leadBytes = await synthTurns(item.leadInTurns);
+      if (leadBytes) parts.push(leadBytes);
+    }
+    if (item.bodyTurns.length > 0) {
+      const pass1Res = await synthesizeEdgeTtsWithFallback({
+        text: item.bodyTurns.map((t) => stripPauseMarkers(t.text)).join(' '),
+        voice: item.bodyTurns[0].voice || narratorVoice,
+        rate: safeRate,
+        accent: accentProfile.id,
+        breakMs,
+        turns: item.bodyTurns,
+        env,
+      });
+      providerUsed = pass1Res.provider || providerUsed;
+      parts.push(pass1Res.audioBytes);
+      if (repeatCueBytes) parts.push(repeatCueBytes);
+      // Reuse the exact Pass 1 MP3 buffer for Pass 2 -> saves 50% Azure F0 quota!
+      parts.push(pass1Res.audioBytes);
+    }
+    if (i < plan.items.length - 1 && gapBetweenBytes) {
+      parts.push(gapBetweenBytes);
+    }
+  }
+
+  const audioBytes = concatMp3Buffers(parts);
+  if (!audioBytes || audioBytes.byteLength <= 256) {
+    throw new Error('Cambridge Listening concatenated buffer empty');
+  }
+  return { audioBytes, provider: providerUsed };
+}
+
 async function synthesizeEdgeTtsWithFallback({
   text,
   voice,
@@ -1064,8 +1384,8 @@ async function synthesizeEdgeTtsWithFallback({
   const activeTurns = parsed.turns;
   const plainSpokenText =
     activeTurns.length > 0
-      ? activeTurns.map((t) => t.text).filter(Boolean).join('. ')
-      : String(text || '').trim();
+      ? activeTurns.map((t) => stripPauseMarkers(t.text)).filter(Boolean).join('. ')
+      : stripPauseMarkers(text);
 
   // Source 1: Official Azure Speech REST API (priority #1; region defaults to japaneast)
   if (String(env.AZURE_SPEECH_KEY || '').trim()) {
@@ -1087,19 +1407,24 @@ async function synthesizeEdgeTtsWithFallback({
     }
   }
 
+  const edgeTurnsSanitized = activeTurns.map((t) => ({
+    ...t,
+    text: stripPauseMarkers(t.text),
+  })).filter((t) => t.text);
+
   // Source 2: Microsoft Edge TTS WebSocket fallback
   for (let attempt = 1; attempt <= 2; attempt += 1) {
     try {
       const edgeBytes =
-        activeTurns.length > 1
+        edgeTurnsSanitized.length > 1
           ? await synthesizeEdgeTtsTurnsFallback({
-              turns: activeTurns,
+              turns: edgeTurnsSanitized,
               voice,
               rate: safeRate,
             })
           : await synthesizeEdgeTtsViaWebSocket({
               text: plainSpokenText,
-              voice: activeTurns[0]?.voice || voice,
+              voice: edgeTurnsSanitized[0]?.voice || voice,
               rate: safeRate,
             });
       if (edgeBytes && edgeBytes.byteLength > 256) {
@@ -1374,15 +1699,24 @@ export async function handleListeningTtsRequest(request, env, userId) {
   const rawVoice = typeof body.voice === 'string' ? body.voice.trim() : '';
   const rawMaleVoice = typeof body.maleVoice === 'string' ? body.maleVoice.trim() : '';
   const rawFemaleVoice = typeof body.femaleVoice === 'string' ? body.femaleVoice.trim() : '';
-  const accentProfile = resolveAccentProfile(rawAccent, rawVoice, 'en-US');
+  const looksCambridgeScript =
+    /\b(?:Part\s+(?:One|Two|Three|Four)|Now\s+look\s+at\s+Part)\b/i.test(normalizedScript) ||
+    PAUSE_MARKER_RE.test(normalizedScript);
+  PAUSE_MARKER_RE.lastIndex = 0;
+  const defaultAccent = looksCambridgeScript ? 'en-GB' : 'en-US';
+  const accentProfile = resolveAccentProfile(rawAccent, rawVoice, defaultAccent);
 
   const maleVoice = resolveShortVoiceForOption(rawMaleVoice || accentProfile.male, accentProfile);
   const femaleVoice = resolveShortVoiceForOption(rawFemaleVoice || accentProfile.female, accentProfile);
-  const primaryVoice = resolveShortVoiceForOption(rawVoice || femaleVoice, accentProfile);
+  const primaryVoice = resolveShortVoiceForOption(
+    rawVoice || accentProfile.narrator || femaleVoice,
+    accentProfile,
+  );
   const safeRate = normalizeTtsRate(body.rate ?? body.speed ?? '+0%');
   const breakMs = Number.isFinite(Number(body.breakMs))
     ? Math.min(2000, Math.max(150, Math.round(Number(body.breakMs))))
     : LISTENING_BREAK_DEFAULT_MS;
+  const allowAutoRepeat = body.repeatTwice !== false;
 
   const parsed = parseDialogueTurns(normalizedScript, {
     accentProfile,
@@ -1396,8 +1730,13 @@ export async function handleListeningTtsRequest(request, env, userId) {
     return jsonResponse({ error: 'Không có nội dung đọc hợp lệ trong script.' }, 400);
   }
 
+  const cambridgePlan = allowAutoRepeat
+    ? parseCambridgeExamAudioPlan({ turns: parsed.turns, accentProfile })
+    : null;
+
   const hashPayload = [
-    'listening:v1',
+    'listening:v2',
+    cambridgePlan ? 'cambridge-repeat' : 'single-pass',
     accentProfile.id,
     primaryVoice,
     maleVoice,
@@ -1451,15 +1790,23 @@ export async function handleListeningTtsRequest(request, env, userId) {
   }
 
   try {
-    const { audioBytes, provider } = await synthesizeEdgeTtsWithFallback({
-      text: normalizedScript,
-      voice: primaryVoice,
-      rate: safeRate,
-      accent: accentProfile.id,
-      breakMs,
-      turns: parsed.turns,
-      env,
-    });
+    const { audioBytes, provider } = cambridgePlan
+      ? await synthesizeCambridgeRepeatedListening({
+          plan: cambridgePlan,
+          accentProfile,
+          safeRate,
+          breakMs,
+          env,
+        })
+      : await synthesizeEdgeTtsWithFallback({
+          text: normalizedScript,
+          voice: primaryVoice,
+          rate: safeRate,
+          accent: accentProfile.id,
+          breakMs,
+          turns: parsed.turns,
+          env,
+        });
     if (!audioBytes || audioBytes.byteLength <= 256) {
       return jsonResponse({ error: 'Audio Listening tạo ra không hợp lệ (quá nhỏ).' }, 502);
     }

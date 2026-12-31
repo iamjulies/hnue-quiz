@@ -1,11 +1,22 @@
 import type { Question } from '../types/database';
-import { hasAudioBlockInPassage, stripAudioBlocksForPrint } from './listeningAudio';
+import {
+  extractFirstAudioBlockFromPassage,
+  hasAudioBlockInPassage,
+  stripAudioBlocksForPrint,
+  type ListeningAudioBlockData,
+} from './listeningAudio';
 import {
   classifyEnglishQuestionGroup,
   extractClozeGapIndex,
   isShortAnswerQuestion,
   type EnglishQuestionGroup,
 } from './scoring';
+
+export interface EnglishPartAudioEntry {
+  trackKey: string;
+  audio: ListeningAudioBlockData;
+  isContinuousPartTrack: boolean;
+}
 
 export interface EnglishPartDisplayMeta {
   key: EnglishQuestionGroup;
@@ -18,6 +29,7 @@ export interface EnglishPartDisplayMeta {
   endNum: number;
   questionCount: number;
   hasAudio: boolean;
+  sharedPartAudio?: EnglishPartAudioEntry | null;
 }
 
 const PART_INFO: Record<
@@ -106,9 +118,10 @@ export function buildEnglishExamPartLayout<T extends Question>(
 ): {
   byIndex: EnglishPartDisplayMeta[];
   isPartStart: boolean[];
+  partAudioByIndex: Array<EnglishPartAudioEntry | null>;
 } {
   if (questions.length === 0) {
-    return { byIndex: [], isPartStart: [] };
+    return { byIndex: [], isPartStart: [], partAudioByIndex: [] };
   }
 
   const passageCounts = new Map<string, number>();
@@ -125,12 +138,27 @@ export function buildEnglishExamPartLayout<T extends Question>(
     return classifyEnglishQuestionGroup(q, refCount);
   });
 
+  // If Q1 of Listening Part 2 had an audio block and Q2..Q6 left passage blank, group them into the same Part 2
+  for (let idx = 1; idx < keys.length; idx += 1) {
+    if (
+      keys[idx] === 'vocab_grammar' &&
+      !questions[idx].passage?.trim() &&
+      (keys[idx - 1] === 'listening_part1' || keys[idx - 1] === 'listening_part2') &&
+      (questions[idx].options?.length ?? 0) === 3
+    ) {
+      keys[idx] = keys[idx - 1];
+    }
+  }
+
   const hasListening = keys.some((k) => PART_INFO[k].skill === 'listening');
   const hasReading = keys.some((k) => PART_INFO[k].skill === 'reading');
   const isCombined = hasListening && hasReading;
 
   const byIndex: EnglishPartDisplayMeta[] = new Array(questions.length);
   const isPartStart: boolean[] = new Array(questions.length).fill(false);
+  const partAudioByIndex: Array<EnglishPartAudioEntry | null> = new Array(questions.length).fill(
+    null,
+  );
 
   let i = 0;
   while (i < questions.length) {
@@ -157,27 +185,70 @@ export function buildEnglishExamPartLayout<T extends Question>(
     const partLabel = `${skillPrefix}${info.partNumberLabel} • ${info.shortTitle}`;
     const partHeaderTitle = `${skillPrefix}${info.partNumberLabel.toUpperCase()} — ${info.shortTitle} (${rangeLabel})`;
 
+    // Check if the entire Part shares 1 continuous audio track (either repeated on every question
+    // or placed once on the first question of the Part while siblings have empty passage).
+    let sharedPartAudio: EnglishPartAudioEntry | null = null;
+    const audioKeys = new Set<string>();
+    let firstAudio: ListeningAudioBlockData | null = null;
+    let nonEmptyAudioQs = 0;
+    for (let j = i; j <= end; j += 1) {
+      const parsed = extractFirstAudioBlockFromPassage(questions[j].passage);
+      if (parsed) {
+        nonEmptyAudioQs += 1;
+        if (!firstAudio) firstAudio = parsed;
+        audioKeys.add(parsed.url || parsed.transcript.slice(0, 80));
+      }
+    }
+    const firstQAudio = extractFirstAudioBlockFromPassage(questions[i].passage);
+    const othersEmpty =
+      Boolean(firstQAudio) &&
+      questions.slice(i + 1, end + 1).every((item) => !item.passage?.trim());
+    if (firstAudio && audioKeys.size === 1 && (nonEmptyAudioQs === count || othersEmpty)) {
+      const trackKey =
+        firstAudio.url || `${key}:${i}-${end}:${firstAudio.transcript.slice(0, 64)}`;
+      sharedPartAudio = {
+        trackKey,
+        audio: firstAudio,
+        isContinuousPartTrack: true,
+      };
+    }
+
     const meta: EnglishPartDisplayMeta = {
       key,
       partLabel,
       partHeaderTitle,
       description: info.description,
-      singleTrackPerQuestionNote: info.singleTrackNote,
+      singleTrackPerQuestionNote: sharedPartAudio?.isContinuousPartTrack
+        ? '1 file nghe liền mạch cho cả Part.'
+        : info.singleTrackNote,
       points,
       startNum,
       endNum,
       questionCount: count,
       hasAudio: info.skill === 'listening',
+      sharedPartAudio,
     };
 
     isPartStart[i] = true;
     for (let j = i; j <= end; j += 1) {
       byIndex[j] = meta;
+      if (sharedPartAudio) {
+        partAudioByIndex[j] = sharedPartAudio;
+      } else {
+        const ownAudio = extractFirstAudioBlockFromPassage(questions[j].passage);
+        if (ownAudio) {
+          partAudioByIndex[j] = {
+            trackKey: ownAudio.url || `q:${questions[j].id}:${ownAudio.transcript.slice(0, 64)}`,
+            audio: ownAudio,
+            isContinuousPartTrack: false,
+          };
+        }
+      }
     }
     i = end + 1;
   }
 
-  return { byIndex, isPartStart };
+  return { byIndex, isPartStart, partAudioByIndex };
 }
 
 export interface SharedEightSentenceBank {

@@ -114,7 +114,9 @@ export const QuizToolbarBar: React.FC<QuizToolbarBarProps> = ({
   onChangeImageEngine,
   canUsePremiumAi = false,
 }) => {
-  const [batchAccent, setBatchAccent] = useState<'en-US' | 'en-GB'>('en-US');
+  const [batchAccent, setBatchAccent] = useState<'en-US' | 'en-GB'>(
+    isEnglishCourse ? 'en-GB' : 'en-US',
+  );
   const scrollToQuestionNum = (num: number) => {
     const target = questions[num - 1];
     if (!target) return;

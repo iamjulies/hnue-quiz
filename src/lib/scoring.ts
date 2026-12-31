@@ -1043,12 +1043,28 @@ export function classifyEnglishQuestionGroup(
     if (hasOptionImages(q.option_images) || hasSvgInQuestionOptions(q.options)) {
       return 'listening_part1';
     }
-    if (passageRefCount > 1) return 'listening_part4';
+    if (passageRefCount > 1) {
+      if (/\b(?:Part\s+Two|Question\s+\d+\s*\.\s*You will hear)\b/i.test(p)) {
+        return 'listening_part2';
+      }
+      if (/\b(?:Part\s+Four)\b/i.test(p) || (Array.isArray(q.options) && q.options.length === 3 && !/\bQuestion\s+\d+\b/i.test(p))) {
+        return 'listening_part4';
+      }
+      if (/\bQuestion\s+\d+\b/i.test(p)) {
+        return 'listening_part2';
+      }
+      return 'listening_part4';
+    }
     return 'listening_part2';
   }
 
   if (isShortAnswerQuestion(q)) return 'reading_part6';
-  if (!p) return 'vocab_grammar';
+  if (!p) {
+    if (hasOptionImages(q.option_images) || hasSvgInQuestionOptions(q.options)) {
+      return 'listening_part1';
+    }
+    return 'vocab_grammar';
+  }
   const optCount = Array.isArray(q.options) ? q.options.length : 0;
   const isClozeOrGapped = isClozePassageQuestion(q);
 
@@ -1153,19 +1169,25 @@ function orderEnglishExamPool<
   sortGapBlocks(groupBuckets.reading_part6);
 
   // Only independent parts (Listening Part 1 & 2, Reading Part 1 & 2, Vocab) may shuffle when enabled.
-  // Long listening/reading blocks (Listening Part 3 & 4, Reading Part 3, 4, 5, 6) strictly preserve sequence.
+  // If Listening Part 1 or Part 2 uses a continuous shared Part track (1 block across questions), NEVER shuffle.
+  const isContinuousAudioBlocks = (blocks: T[][]) =>
+    blocks.length === 1 &&
+    blocks[0].length > 1 &&
+    /```audio\b/i.test(blocks[0][0]?.passage || '');
+
   const orderGroup = (group: EnglishQuestionGroup): T[] => {
     const blocks = groupBuckets[group];
     if (blocks.length === 0) return [];
     if (!shuffle) {
       return blocks.flat();
     }
-    if (
-      group === 'listening_part1' ||
-      group === 'listening_part2' ||
-      group === 'vocab_grammar' ||
-      group === 'reading_part1'
-    ) {
+    if (group === 'listening_part1' || group === 'listening_part2') {
+      if (isContinuousAudioBlocks(blocks)) {
+        return blocks.flat();
+      }
+      return shuffleArray(blocks).flat();
+    }
+    if (group === 'vocab_grammar' || group === 'reading_part1') {
       return shuffleArray(blocks).flat();
     }
     if (group === 'reading_part2') {

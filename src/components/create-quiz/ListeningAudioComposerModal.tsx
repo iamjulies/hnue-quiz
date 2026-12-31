@@ -51,7 +51,7 @@ export const ListeningAudioComposerModal: React.FC<ListeningAudioComposerModalPr
   const [audioUrl, setAudioUrl] = useState('');
   const [transcript, setTranscript] = useState('');
   const [maxPlays, setMaxPlays] = useState<number>(2);
-  const [accent, setAccent] = useState<'en-US' | 'en-GB' | 'vi-VN'>('en-US');
+  const [accent, setAccent] = useState<'en-US' | 'en-GB' | 'vi-VN'>('en-GB');
   const [rate, setRate] = useState<'-15%' | '+0%' | '+15%'>('+0%');
   const [rangeStart, setRangeStart] = useState<number>(questionIndex + 1);
   const [rangeEnd, setRangeEnd] = useState<number>(questionIndex + 1);
