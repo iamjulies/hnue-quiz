@@ -1,19 +1,18 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Link, useLocation, useParams } from 'react-router-dom';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
-  Atom,
   BarChart3,
   BookOpen,
   Calendar,
   Check,
-  Clock,
-  FlaskConical,
+  FileText,
+  FolderKanban,
   GraduationCap,
   Handshake,
   Lock,
   MessageCircle,
+  PlayCircle,
   Share2,
-  Sparkles,
   UserCheck,
   UserCog,
   UserPlus,
@@ -21,24 +20,47 @@ import {
 } from 'lucide-react';
 import { fetchFromR2Cdn, queryPublicWithFallback, supabase } from '../lib/supabase';
 import { aggregateRatingsByQuiz, type RatingSummary } from '../lib/ratings';
+import {
+  BOOKMARKS_CHANGED_EVENT,
+  fetchBookmarkIds,
+  toggleQuizBookmark,
+} from '../lib/bookmarks';
+import {
+  fetchMyUnlockedCollectionIdList,
+  fetchPaidCollectionUnlockCounts,
+} from '../lib/collectionOrders';
+import {
+  buildPaidCollectionInfoMap,
+  fetchPublicCollections,
+} from '../lib/quizCollections';
 import { cfFollows, cfFriendStats, isCfPrimaryActive } from '../lib/cfDataApi';
 import { useAuth } from '../lib/auth';
 import { formatPresenceLabel, usePresence } from '../lib/presence';
 import { invalidateCache } from '../lib/cache';
 import { getCourseColor } from '../lib/courseColors';
 import { formatProfileAffiliation, sanitizeDisplayName } from '../lib/profile';
-import { matchesStudyTrackCourse, useStudyTrack } from '../lib/studyTrack';
-import { parseQuizDescription } from '../lib/quizReferenceNote';
+import {
+  formatGradeLevelLabel,
+  isCourseEnglish,
+  isCourseThpt,
+  matchesStudyTrackCourse,
+  useStudyTrack,
+} from '../lib/studyTrack';
 import { appendUpdatedVersionParam, buildOriginPathUrl } from '../lib/shareUrl';
-import type { Profile, Quiz, StudyNote } from '../types/database';
+import { parseVideoStudyNote } from '../lib/videoNotes';
+import type { Course, Profile, Quiz, QuizCollection, StudyNote } from '../types/database';
 import { FollowListModal } from '../components/FollowListModal';
+import { LiquidSegmentedTabs } from '../components/LiquidSegmentedTabs';
 import { UserAvatar } from '../components/UserAvatar';
 import { openDirectChatWithUser } from '../components/FloatingFriendChat';
 import { SocialLinksBar } from '../components/SocialLinksBar';
 import { QuizCollectionsSection } from '../components/QuizCollectionsSection';
+import { QuizCard } from '../components/QuizCard';
+import { QuizQrModal } from '../components/QuizQrModal';
+import { CollectionPurchaseModal } from '../components/CollectionPurchaseModal';
+import { VideoNotesGalleryView } from '../components/notes/VideoNotesGalleryView';
 import { useLeaderboardRewards } from '../lib/leaderboardRewards';
 import { EquippedBadgePill } from '../components/EquippedBadgePill';
-import { CourseArtwork } from '../components/CourseArtwork';
 import { MathChemRenderer } from '../components/MathChemRenderer';
 import {
   StudyOverviewCards,
@@ -47,6 +69,17 @@ import {
   type StudyOverviewData,
   type StudyTrendPoint,
 } from '../components/StudyStatsSection';
+
+type ProfileTab = 'quizzes' | 'collections' | 'notes' | 'videos' | 'stats';
+
+function normalizeProfileTab(raw: string | null, hasCollectionParam: boolean): ProfileTab {
+  if (raw === 'collections' || raw === 'notes' || raw === 'videos' || raw === 'stats') {
+    return raw;
+  }
+  if (raw === 'quizzes') return 'quizzes';
+  if (hasCollectionParam) return 'collections';
+  return 'quizzes';
+}
 
 interface FriendStatsRpcResponse {
   allowed: boolean;
@@ -76,15 +109,30 @@ export const PublicProfilePage: React.FC = () => {
   const { user } = useAuth();
   const { studyTrack, isThpt, isEnglish, brand } = useStudyTrack();
   const courseTerm = isEnglish ? 'chứng chỉ' : isThpt ? 'môn học' : 'học phần';
-  const courseTermTitle = isEnglish ? 'Chứng chỉ' : isThpt ? 'Môn học' : 'Học phần';
   const { canSeePresence, isUserOnline } = usePresence();
   const rewards = useLeaderboardRewards(Boolean(userId));
   const profileRankReward = userId ? rewards?.rewardsByUser[userId] ?? null : null;
   const location = useLocation();
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const urlTabParam = searchParams.get('tab');
+  const urlCollectionParam = searchParams.get('collection');
 
   const [profile, setProfile] = useState<Profile | null>(null);
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
+  const [collections, setCollections] = useState<QuizCollection[]>([]);
   const [notes, setNotes] = useState<StudyNote[]>([]);
+  const [bookmarkedIds, setBookmarkedIds] = useState<Set<string>>(() => new Set());
+  const [unlockedCollectionIdList, setUnlockedCollectionIdList] = useState<string[]>([]);
+  const [collectionOwnerCounts, setCollectionOwnerCounts] = useState<Record<string, number>>({});
+  const [unlockCollectionTarget, setUnlockCollectionTarget] = useState<QuizCollection | null>(null);
+  const [copiedQuizId, setCopiedQuizId] = useState<string | null>(null);
+  const [qrQuiz, setQrQuiz] = useState<Quiz | null>(null);
+  const [selectedVideoCourseId, setSelectedVideoCourseId] = useState<string>('all');
+  const [activeVideo, setActiveVideo] = useState<StudyNote | null>(null);
+  const [loadingVideoContent, setLoadingVideoContent] = useState(false);
+  const [copiedVideoLink, setCopiedVideoLink] = useState(false);
+  const videoContentCacheRef = useRef<Map<string, string>>(new Map());
   const [profileScope, setProfileScope] = useState<'track' | 'all'>('track');
   const [followerCount, setFollowerCount] = useState(0);
   const [followingCount, setFollowingCount] = useState(0);
@@ -93,7 +141,6 @@ export const PublicProfilePage: React.FC = () => {
   const [followBusy, setFollowBusy] = useState(false);
   const [copiedProfileLink, setCopiedProfileLink] = useState(false);
   const [followModalTab, setFollowModalTab] = useState<'followers' | 'following' | null>(null);
-  const [tab, setTab] = useState<'quizzes' | 'notes' | 'stats'>('quizzes');
   const [friendStats, setFriendStats] = useState<{
     overview: StudyOverviewData;
     recent10: StudyTrendPoint[];
@@ -103,18 +150,61 @@ export const PublicProfilePage: React.FC = () => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let active = true;
+    const syncBookmarks = () => {
+      void fetchBookmarkIds(user?.id ?? null).then((ids) => {
+        if (active) setBookmarkedIds(new Set(ids));
+      });
+    };
+    syncBookmarks();
+    window.addEventListener(BOOKMARKS_CHANGED_EVENT, syncBookmarks);
+    return () => {
+      active = false;
+      window.removeEventListener(BOOKMARKS_CHANGED_EVENT, syncBookmarks);
+    };
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (!user?.id) {
+      setUnlockedCollectionIdList([]);
+      return;
+    }
+    let active = true;
+    void fetchMyUnlockedCollectionIdList(user.id).then((ids) => {
+      if (active) setUnlockedCollectionIdList(ids);
+    });
+    return () => {
+      active = false;
+    };
+  }, [user?.id]);
+
+  useEffect(() => {
+    let active = true;
+    void fetchPaidCollectionUnlockCounts().then((counts) => {
+      if (active) setCollectionOwnerCounts(counts);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
     if (!userId) return;
     let active = true;
 
     async function load() {
       setLoading(true);
       setFriendStats(null);
+      setActiveVideo(null);
+      setSelectedVideoCourseId('all');
 
       const [
         profRes,
         quizRes,
         cdnQuizzes,
+        allPublicCols,
         noteRes,
+        cdnNotes,
         cfFollowSummary,
         followersRes,
         followingRes,
@@ -129,19 +219,21 @@ export const PublicProfilePage: React.FC = () => {
         queryPublicWithFallback((client) =>
           client
             .from('quizzes')
-            .select('id, course_id, title, description, author_id, visibility, share_code, time_limit_minutes, shuffle_questions, shuffle_options, source_type, difficulty, language, purpose, is_official, is_archived, is_author_featured, created_at, updated_at, course:courses(id, code, name, icon, color, is_official, school), questions(count), attempts(count)')
+            .select('id, course_id, title, description, author_id, visibility, share_code, time_limit_minutes, shuffle_questions, shuffle_options, source_type, difficulty, language, purpose, is_official, is_archived, is_author_featured, created_at, updated_at, course:courses(id, code, name, category, icon, color, is_official, school), questions(count), attempts(count)')
             .eq('author_id', userId)
             .eq('visibility', 'public')
             .order('created_at', { ascending: false }),
         ),
         fetchFromR2Cdn<Quiz[]>('catalog/quizzes.json').catch(() => null),
+        fetchPublicCollections().catch(() => [] as QuizCollection[]),
         queryPublicWithFallback((client) =>
           client
             .from('study_notes')
-            .select('id, title, summary, course_id, language, is_official, author_id, created_at, updated_at, course:courses(id, code, name, icon, color, is_official, school), author:profiles(id, full_name, student_class, school, avatar_url)')
+            .select('id, title, summary, content, course_id, language, grade_level, is_official, author_id, created_at, updated_at, course:courses(id, code, name, category, icon, color, is_official, school), author:profiles(id, full_name, student_class, school, avatar_url)')
             .eq('author_id', userId)
             .order('created_at', { ascending: false }),
         ),
+        fetchFromR2Cdn<StudyNote[]>('catalog/study_notes.json').catch(() => null),
         isCfPrimaryActive() && user
           ? cfFollows.getCounts(userId).catch(() => null)
           : Promise.resolve(null),
@@ -180,7 +272,13 @@ export const PublicProfilePage: React.FC = () => {
       ]);
 
       if (!active) return;
-      setProfile((profRes.data as Profile) || null);
+      const loadedProf = (profRes.data as Profile) || null;
+      setProfile(loadedProf);
+      const authorFallback: Profile | undefined = loadedProf ?? undefined;
+
+      const authorCollections = (allPublicCols ?? []).filter((c) => c.author_id === userId);
+      setCollections(authorCollections);
+
       if (quizRes.data) {
         const rawAuthorQuizzes = quizRes.data as unknown as Array<
           Quiz & { questions?: Array<{ count: number }>; attempts?: Array<{ count: number }> }
@@ -224,6 +322,7 @@ export const PublicProfilePage: React.FC = () => {
 
           return {
             ...q,
+            author: q.author ?? cdnMeta?.author ?? authorFallback,
             question_count: Math.max(
               Number(q.questions?.[0]?.count ?? 0),
               Number(cdnMeta?.question_count ?? 0),
@@ -244,14 +343,48 @@ export const PublicProfilePage: React.FC = () => {
         });
         setQuizzes(mappedQuizzes);
       }
-      if (noteRes.data) {
-        setNotes(
-          (noteRes.data as unknown as Array<Omit<StudyNote, 'content'>>).map((n) => ({
-            ...n,
-            content: '',
-          })),
-        );
+      const cdnNotesById = new Map<string, StudyNote>();
+      if (Array.isArray(cdnNotes)) {
+        for (const cn of cdnNotes) {
+          if (cn?.id) cdnNotesById.set(cn.id, cn);
+        }
       }
+      const mergedNoteMap = new Map<string, StudyNote>();
+      if (Array.isArray(noteRes.data)) {
+        for (const rawNote of noteRes.data as unknown as StudyNote[]) {
+          const cdnMeta = cdnNotesById.get(rawNote.id);
+          const content =
+            rawNote.content ??
+            cdnMeta?.content ??
+            videoContentCacheRef.current.get(rawNote.id) ??
+            '';
+          if (content) videoContentCacheRef.current.set(rawNote.id, content);
+          mergedNoteMap.set(rawNote.id, {
+            ...rawNote,
+            content,
+            is_video: rawNote.is_video ?? cdnMeta?.is_video,
+            video_meta: rawNote.video_meta ?? cdnMeta?.video_meta,
+            grade_level: rawNote.grade_level ?? cdnMeta?.grade_level ?? null,
+            author: rawNote.author ?? cdnMeta?.author ?? authorFallback,
+            course: rawNote.course ?? cdnMeta?.course ?? undefined,
+          });
+        }
+      }
+      if (Array.isArray(cdnNotes)) {
+        for (const cn of cdnNotes) {
+          if (cn.author_id !== userId || mergedNoteMap.has(cn.id)) continue;
+          const content = cn.content ?? videoContentCacheRef.current.get(cn.id) ?? '';
+          mergedNoteMap.set(cn.id, {
+            ...cn,
+            content,
+            author: cn.author ?? authorFallback,
+          });
+        }
+      }
+      const sortedNotes = Array.from(mergedNoteMap.values()).sort(
+        (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+      );
+      setNotes(sortedNotes);
       setFollowerCount(cfFollowSummary ? cfFollowSummary.followersCount : (followersRes.count || 0));
       setFollowingCount(cfFollowSummary ? cfFollowSummary.followingCount : (followingRes.count || 0));
       setIsFollowing(cfFollowSummary ? cfFollowSummary.isFollowing : Boolean(myFollowRes.data));
@@ -268,10 +401,24 @@ export const PublicProfilePage: React.FC = () => {
   }, [userId, user?.id]);
 
   const isMutualFriend = Boolean(user && userId && user.id !== userId && isFollowing && targetFollowsMe);
+  const isSelf = Boolean(user?.id && profile?.id && user.id === profile.id);
+  const rawNormalizedTab = normalizeProfileTab(urlTabParam, Boolean(urlCollectionParam));
+  const tab: ProfileTab = rawNormalizedTab === 'stats' && isSelf ? 'quizzes' : rawNormalizedTab;
 
-  useEffect(() => {
-    setTab('quizzes');
-  }, [userId]);
+  const handleTabChange = (nextTab: ProfileTab) => {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (nextTab === 'quizzes') {
+          next.delete('tab');
+        } else {
+          next.set('tab', nextTab);
+        }
+        return next;
+      },
+      { replace: true },
+    );
+  };
 
   useEffect(() => {
     if (!isMutualFriend || !userId) {
@@ -342,6 +489,18 @@ export const PublicProfilePage: React.FC = () => {
     [quizzes, profileScope, studyTrack],
   );
 
+  const scopedCollections = useMemo(
+    () =>
+      profileScope === 'all'
+        ? collections
+        : collections.filter((col) => {
+            const resolvedCourse =
+              col.course ?? col.items?.find((it) => it.quiz?.course)?.quiz?.course;
+            return matchesStudyTrackCourse(resolvedCourse, studyTrack);
+          }),
+    [collections, profileScope, studyTrack],
+  );
+
   const scopedNotes = useMemo(
     () =>
       profileScope === 'all'
@@ -349,6 +508,140 @@ export const PublicProfilePage: React.FC = () => {
         : notes.filter((n) => matchesStudyTrackCourse(n.course, studyTrack)),
     [notes, profileScope, studyTrack],
   );
+
+  const scopedNoteItems = useMemo(
+    () => scopedNotes.filter((n) => !parseVideoStudyNote(n).isVideo),
+    [scopedNotes],
+  );
+
+  const scopedVideoItems = useMemo(
+    () => scopedNotes.filter((n) => parseVideoStudyNote(n).isVideo),
+    [scopedNotes],
+  );
+
+  const videoCourses = useMemo(() => {
+    const map = new Map<string, Course>();
+    for (const v of scopedVideoItems) {
+      if (v.course?.id && !map.has(v.course.id)) {
+        map.set(v.course.id, v.course);
+      }
+    }
+    return Array.from(map.values());
+  }, [scopedVideoItems]);
+
+  const filteredVideoItems = useMemo(
+    () =>
+      selectedVideoCourseId === 'all'
+        ? scopedVideoItems
+        : scopedVideoItems.filter((v) => v.course_id === selectedVideoCourseId),
+    [scopedVideoItems, selectedVideoCourseId],
+  );
+
+  useEffect(() => {
+    if (selectedVideoCourseId === 'all') return;
+    if (!scopedVideoItems.some((v) => v.course_id === selectedVideoCourseId)) {
+      setSelectedVideoCourseId('all');
+    }
+  }, [scopedVideoItems, selectedVideoCourseId]);
+
+  const paidCollectionInfoByQuiz = useMemo(
+    () =>
+      buildPaidCollectionInfoMap(
+        collections,
+        new Set(unlockedCollectionIdList),
+        collectionOwnerCounts,
+      ),
+    [collections, unlockedCollectionIdList, collectionOwnerCounts],
+  );
+
+  const handleToggleQuizBookmark = async (quizId: string) => {
+    const currentlyBookmarked = bookmarkedIds.has(quizId);
+    const nextBookmarked = await toggleQuizBookmark(
+      quizId,
+      currentlyBookmarked,
+      user?.id ?? null,
+    );
+    setBookmarkedIds((prev) => {
+      const next = new Set(prev);
+      if (nextBookmarked) next.add(quizId);
+      else next.delete(quizId);
+      return next;
+    });
+  };
+
+  const handleCopyQuizLink = (quiz: Quiz) => {
+    const url = appendUpdatedVersionParam(buildOriginPathUrl(`quiz/${quiz.id}`), quiz);
+    navigator.clipboard.writeText(url);
+    setCopiedQuizId(quiz.id);
+    window.setTimeout(() => {
+      setCopiedQuizId((prev) => (prev === quiz.id ? null : prev));
+    }, 2000);
+  };
+
+  const handleOpenUnlockCollection = (collectionId: string) => {
+    const target = collections.find((c) => c.id === collectionId);
+    if (!target) return;
+    if (!user?.id) {
+      navigate('/login', {
+        state: { from: `${location.pathname}${location.search}` },
+      });
+      return;
+    }
+    setUnlockCollectionTarget(target);
+  };
+
+  const handleSelectProfileVideo = async (videoNote: StudyNote) => {
+    const cached = videoNote.content || videoContentCacheRef.current.get(videoNote.id) || '';
+    const hydrated = cached ? { ...videoNote, content: cached } : videoNote;
+    setActiveVideo(hydrated);
+    window.setTimeout(() => {
+      document.getElementById('video-player-panel')?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start',
+      });
+    }, 60);
+
+    if (cached) return;
+    setLoadingVideoContent(true);
+    try {
+      const r2Note = await fetchFromR2Cdn<{ id: string; content?: string | null }>(
+        `notes/${videoNote.id}.json`,
+      ).catch(() => null);
+      let loadedContent = r2Note?.content || '';
+      if (!loadedContent) {
+        const { data } = await queryPublicWithFallback((client) =>
+          client
+            .from('study_notes')
+            .select('id, content')
+            .eq('id', videoNote.id)
+            .maybeSingle(),
+        );
+        loadedContent = (data as { content?: string | null } | null)?.content || '';
+      }
+      if (loadedContent) {
+        videoContentCacheRef.current.set(videoNote.id, loadedContent);
+        setNotes((prev) =>
+          prev.map((n) => (n.id === videoNote.id ? { ...n, content: loadedContent } : n)),
+        );
+        setActiveVideo((prev) =>
+          prev?.id === videoNote.id ? { ...prev, content: loadedContent } : prev,
+        );
+      }
+    } finally {
+      setLoadingVideoContent(false);
+    }
+  };
+
+  const handleCopyVideoLink = () => {
+    if (!activeVideo) return;
+    const url = appendUpdatedVersionParam(
+      buildOriginPathUrl(`notes/${activeVideo.id}`),
+      activeVideo,
+    );
+    navigator.clipboard.writeText(url);
+    setCopiedVideoLink(true);
+    window.setTimeout(() => setCopiedVideoLink(false), 2000);
+  };
 
   const handleToggleFollow = async () => {
     if (!user || !userId || user.id === userId || followBusy) return;
@@ -431,7 +724,6 @@ export const PublicProfilePage: React.FC = () => {
     );
   }
 
-  const isSelf = user?.id === profile.id;
   const displayName = sanitizeDisplayName(profile.full_name, 'Thành viên HNUE');
   const affiliation = formatProfileAffiliation(profile);
   const joinedDate = new Date(profile.created_at).toLocaleDateString('vi-VN');
@@ -634,78 +926,88 @@ export const PublicProfilePage: React.FC = () => {
         </div>
       </div>
 
-      {/* Hybrid Data Scope Bar + Tabs */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => setTab('quizzes')}
-            className={`hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold ${
-              tab === 'quizzes'
-                ? 'hnue-tab-active bg-indigo-600 text-white'
-                : 'hnue-glass-surface border border-white/75 bg-white/80 text-slate-600 hover:bg-white dark:border-white/12 dark:bg-slate-900/80 dark:text-slate-300 dark:hover:bg-slate-800'
-            }`}
-          >
-            <BookOpen className="h-3.5 w-3.5" /> Bộ đề công khai ({scopedQuizzes.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('notes')}
-            className={`hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold ${
-              tab === 'notes'
-                ? 'hnue-tab-active bg-indigo-600 text-white'
-                : 'hnue-glass-surface border border-white/75 bg-white/80 text-slate-600 hover:bg-white dark:border-white/12 dark:bg-slate-900/80 dark:text-slate-300 dark:hover:bg-slate-800'
-            }`}
-          >
-            <Sparkles className="h-3.5 w-3.5" /> Tóm tắt lý thuyết ({scopedNotes.length})
-          </button>
-          {!isSelf && (
-            <button
-              type="button"
-              onClick={() => setTab('stats')}
-              className={`hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold ${
-                tab === 'stats'
-                  ? 'hnue-tab-active bg-indigo-600 text-white'
-                  : 'hnue-glass-surface border border-white/75 bg-white/80 text-slate-600 hover:bg-white dark:border-white/12 dark:bg-slate-900/80 dark:text-slate-300 dark:hover:bg-slate-800'
-              }`}
-            >
-              {isMutualFriend ? (
-                <BarChart3 className="h-3.5 w-3.5" />
-              ) : (
-                <Lock className="h-3.5 w-3.5 opacity-75" />
-              )}
-              Thống kê học tập
-            </button>
-          )}
+      {/* Hybrid Data Scope Bar + Liquid Glass Tabs */}
+      <div className="flex flex-col items-center gap-3 border-b border-slate-200/80 pb-3 dark:border-slate-800/80">
+        <div className="flex w-full justify-center">
+          <LiquidSegmentedTabs<ProfileTab>
+            value={tab}
+            onChange={handleTabChange}
+            scrollable
+            ariaLabel="Nội dung hồ sơ công khai"
+            items={[
+              {
+                id: 'quizzes',
+                label: `Đề thi (${scopedQuizzes.length})`,
+                icon: <BookOpen className="h-4 w-4" />,
+              },
+              {
+                id: 'collections',
+                label: `Tuyển tập (${scopedCollections.length})`,
+                icon: <FolderKanban className="h-4 w-4" />,
+                capsuleClassName: 'bg-gradient-to-b from-violet-500 to-violet-600',
+              },
+              {
+                id: 'notes',
+                label: `Lý thuyết (${scopedNoteItems.length})`,
+                icon: <FileText className="h-4 w-4" />,
+                capsuleClassName: 'bg-gradient-to-b from-emerald-500 to-emerald-600',
+              },
+              {
+                id: 'videos',
+                label: `Video (${scopedVideoItems.length})`,
+                icon: <PlayCircle className="h-4 w-4" />,
+                capsuleClassName: 'bg-gradient-to-b from-rose-500 to-rose-600',
+              },
+              ...(!isSelf
+                ? [
+                    {
+                      id: 'stats' as const,
+                      label: 'Thống kê học tập',
+                      icon: isMutualFriend ? (
+                        <BarChart3 className="h-4 w-4" />
+                      ) : (
+                        <Lock className="h-4 w-4 opacity-80" />
+                      ),
+                      capsuleClassName: 'bg-gradient-to-b from-amber-500 to-amber-600',
+                    },
+                  ]
+                : []),
+            ]}
+          />
         </div>
 
-        <div
-          role="group"
-          aria-label="Phạm vi dữ liệu học tập"
-          className="hnue-glass-surface inline-flex rounded-xl border border-slate-200/85 bg-white/90 p-1 text-[11px] font-bold dark:border-slate-700/80 dark:bg-slate-900/90"
-        >
-          <button
-            type="button"
-            onClick={() => setProfileScope('track')}
-            className={`hnue-spring-btn rounded-lg px-2.5 py-1 transition ${
-              profileScope === 'track'
-                ? 'bg-indigo-600 text-white shadow-xs'
-                : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
-            }`}
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+            Phạm vi hiển thị:
+          </span>
+          <div
+            role="group"
+            aria-label="Phạm vi dữ liệu học tập"
+            className="hnue-glass-surface inline-flex rounded-xl border border-slate-200/85 bg-white/90 p-1 text-[11px] font-bold dark:border-slate-700/80 dark:bg-slate-900/90"
           >
-            Chỉ {brand.name}
-          </button>
-          <button
-            type="button"
-            onClick={() => setProfileScope('all')}
-            className={`hnue-spring-btn rounded-lg px-2.5 py-1 transition ${
-              profileScope === 'all'
-                ? 'bg-indigo-600 text-white shadow-xs'
-                : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
-            }`}
-          >
-            Tất cả
-          </button>
+            <button
+              type="button"
+              onClick={() => setProfileScope('track')}
+              className={`hnue-spring-btn rounded-lg px-2.5 py-1 transition ${
+                profileScope === 'track'
+                  ? 'bg-indigo-600 text-white shadow-xs'
+                  : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+              }`}
+            >
+              Chỉ {brand.name}
+            </button>
+            <button
+              type="button"
+              onClick={() => setProfileScope('all')}
+              className={`hnue-spring-btn rounded-lg px-2.5 py-1 transition ${
+                profileScope === 'all'
+                  ? 'bg-indigo-600 text-white shadow-xs'
+                  : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+              }`}
+            >
+              Tất cả
+            </button>
+          </div>
         </div>
       </div>
 
@@ -776,150 +1078,184 @@ export const PublicProfilePage: React.FC = () => {
           </div>
         )
       ) : tab === 'quizzes' ? (
-        <div className="space-y-6">
+        scopedQuizzes.length === 0 ? (
+          <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900">
+            {displayName} chưa chia sẻ bộ đề công khai nào
+            {profileScope === 'track' ? ` trong ${brand.name}` : ''}.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {scopedQuizzes.map((quiz, qIdx) => (
+              <QuizCard
+                key={quiz.id}
+                quiz={quiz}
+                isBookmarked={bookmarkedIds.has(quiz.id)}
+                onToggleBookmark={handleToggleQuizBookmark}
+                isAuthor={Boolean(user?.id && quiz.author_id === user.id)}
+                isCopied={copiedQuizId === quiz.id}
+                onCopyShareLink={handleCopyQuizLink}
+                onOpenQr={setQrQuiz}
+                showOfficialAuthor
+                paidCollectionInfo={paidCollectionInfoByQuiz.get(quiz.id)}
+                onOpenUnlockCollection={handleOpenUnlockCollection}
+                staggerIndex={qIdx < 12 ? qIdx : undefined}
+              />
+            ))}
+          </div>
+        )
+      ) : tab === 'collections' ? (
+        scopedCollections.length === 0 ? (
+          <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900">
+            {displayName} chưa tạo tuyển tập công khai nào
+            {profileScope === 'track' ? ` trong ${brand.name}` : ''}.
+          </div>
+        ) : (
           <QuizCollectionsSection
             profileAuthorId={profile.id}
+            preloadedCollections={scopedCollections}
             quizzesById={Object.fromEntries(quizzes.map((q) => [q.id, q]))}
+            bookmarkedIds={bookmarkedIds}
+            onToggleBookmark={handleToggleQuizBookmark}
+            copiedId={copiedQuizId}
+            onCopyShareLink={handleCopyQuizLink}
+            onOpenQr={setQrQuiz}
             allowManage={false}
             compact
-            title="Tuyển tập bộ đề công khai"
+            title={`Tuyển tập công khai (${scopedCollections.length})`}
           />
-          {scopedQuizzes.length === 0 ? (
-            <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900">
-              {displayName} chưa chia sẻ bộ đề công khai nào{profileScope === 'track' ? ` trong ${brand.name}` : ''}.
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              {scopedQuizzes.map((quiz, qIdx) => {
-                const isFeatured = Boolean(quiz.is_author_featured && !quiz.is_archived);
-                return (
+        )
+      ) : tab === 'notes' ? (
+        scopedNoteItems.length === 0 ? (
+          <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900">
+            {displayName} chưa đóng góp bài tóm tắt lý thuyết nào
+            {profileScope === 'track' ? ` trong ${brand.name}` : ''}.
+          </div>
+        ) : (
+          <div className="grid gap-4 md:grid-cols-2">
+            {scopedNoteItems.map((note, noteIdx) => {
+              const gradeBadge = formatGradeLevelLabel(note.grade_level, true);
+              const noteAuthorName = note.author?.full_name?.trim() || displayName;
+              const noteAvatarSrc = note.author?.avatar_url ?? profile.avatar_url;
+              return (
                 <div
-                  key={quiz.id}
-                  style={{ '--stagger-i': qIdx } as React.CSSProperties}
-                  className={`hnue-glass-card hnue-spotlight-card hnue-stagger-in flex min-w-0 flex-col justify-between rounded-2xl border bg-white/95 p-5 dark:bg-slate-900/95 ${
-                    isFeatured
-                      ? 'border-orange-300/90 ring-1 ring-orange-200/70 dark:border-orange-700/70 dark:ring-orange-900/40 love:border-pink-400 love:ring-pink-200/70'
-                      : 'border-slate-200 dark:border-slate-800'
-                  }`}
+                  key={note.id}
+                  style={{ '--stagger-i': noteIdx } as React.CSSProperties}
+                  className="hnue-glass-card hnue-spotlight-card hnue-stagger-in flex min-w-0 flex-col justify-between rounded-2xl border border-slate-200 bg-white/95 p-5 dark:border-slate-800 dark:bg-slate-900/95"
                 >
                   <div>
-                    <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                    <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
                       <span
-                        className={`rounded-lg px-2.5 py-0.5 text-[11px] font-semibold ${
-                          getCourseColor(quiz.course?.code, quiz.course?.category).badge
+                        className={`inline-block rounded-md px-2 py-0.5 font-bold ${
+                          getCourseColor(note.course?.code, note.course?.category).badge
                         }`}
                       >
-                        {quiz.course?.name || `${courseTermTitle} chung`}
+                        {note.course?.code ? `${note.course.code} • ` : ''}
+                        {note.course?.name || `${courseTerm} chung`}
                       </span>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {isFeatured && (
-                        <span className="inline-flex items-center gap-0.5 rounded-lg border border-orange-300/80 bg-gradient-to-r from-amber-50 to-orange-50 px-2 py-0.5 text-[11px] font-bold text-orange-700 dark:border-orange-700/70 dark:from-amber-950/60 dark:to-orange-950/60 dark:text-orange-300 love:border-pink-300 love:from-pink-50 love:to-amber-50 love:text-pink-700">
-                          🔥 Tâm đắc
-                        </span>
-                      )}
-                      <span className="rounded-lg bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
-                        {quiz.share_code}
+                      <div className="flex flex-wrap items-center gap-1">
+                        {note.language === 'en' && (
+                          <span className="rounded border border-sky-200 bg-sky-50 px-1.5 py-0.5 font-bold text-sky-700 dark:border-sky-800/70 dark:bg-sky-950/60 dark:text-sky-300">
+                            🌐 EN
+                          </span>
+                        )}
+                        {gradeBadge && (
+                          <span className="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 font-bold text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/60 dark:text-emerald-300">
+                            {gradeBadge}
+                          </span>
+                        )}
+                        {note.is_official && (
+                          <span className="rounded bg-emerald-100 px-1.5 py-0.5 font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
+                            {isCourseThpt(note.course)
+                              ? 'Chuẩn THPT'
+                              : isCourseEnglish(note.course)
+                                ? 'Chuẩn QT'
+                                : 'Chuẩn HNUE'}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <h3 className="mt-1 text-base font-bold text-slate-900 dark:text-white">
+                      {note.title}
+                    </h3>
+                    {note.summary && (
+                      <div className="mt-1.5 line-clamp-3 text-xs text-slate-600 dark:text-slate-300">
+                        <MathChemRenderer content={note.summary} />
+                      </div>
+                    )}
+                  </div>
+                  <div className="mt-4 flex items-center justify-between gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
+                    <div className="flex min-w-0 items-center gap-1.5 text-[11px]">
+                      <UserAvatar
+                        src={noteAvatarSrc}
+                        name={noteAuthorName}
+                        size="xs"
+                      />
+                      <span className="truncate font-semibold text-slate-600 dark:text-slate-300">
+                        {noteAuthorName}
                       </span>
                     </div>
-                  </div>
-                  <div className="flex items-start gap-3">
-                    <CourseArtwork
-                      code={quiz.course?.code}
-                      category={quiz.course?.category}
-                      name={quiz.course?.name}
-                      size="sm"
-                      className="mt-0.5"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <h3 className="text-base font-bold leading-snug text-slate-900 dark:text-white">
-                        {quiz.title}
-                      </h3>
-                      {(() => {
-                        const cleanDesc = parseQuizDescription(quiz.description).cleanDescription;
-                        return cleanDesc ? (
-                          <div className="mt-1.5 line-clamp-2 text-xs text-slate-500 dark:text-slate-400">
-                            <MathChemRenderer content={cleanDesc} />
-                          </div>
-                        ) : null;
-                      })()}
-                    </div>
+                    <Link
+                      to={`/notes/${note.id}`}
+                      className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-indigo-600 hover:underline dark:text-indigo-400"
+                    >
+                      <BookOpen className="h-3.5 w-3.5" /> Đọc chi tiết
+                    </Link>
                   </div>
                 </div>
-
-                <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs dark:border-slate-800">
-                  <div className="flex items-center gap-3 text-slate-500 dark:text-slate-400">
-                    <span className="inline-flex items-center gap-1">
-                      <Atom className="h-3.5 w-3.5 text-indigo-500" />
-                      {quiz.question_count ?? 0} câu
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <Clock className="h-3.5 w-3.5 text-emerald-500" />
-                      {quiz.time_limit_minutes}p
-                    </span>
-                  </div>
-                  <Link
-                    to={`/quiz/${quiz.id}`}
-                    className="hnue-cta-gloss hnue-spring-btn inline-flex items-center gap-1 rounded-xl bg-indigo-600 px-3 py-1.5 font-semibold text-white hover:bg-indigo-700"
-                  >
-                    <FlaskConical className="h-3.5 w-3.5" /> Vào thi
-                  </Link>
-                </div>
-              </div>
               );
             })}
-            </div>
-          )}
-        </div>
-      ) : notes.length === 0 ? (
-        <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900">
-          {displayName} chưa đóng góp bài tóm tắt lý thuyết nào.
-        </div>
+          </div>
+        )
       ) : (
-        <div className="grid gap-4 md:grid-cols-2">
-          {notes.map((note, noteIdx) => (
-            <div
-              key={note.id}
-              style={{ '--stagger-i': noteIdx } as React.CSSProperties}
-              className="hnue-glass-card hnue-spotlight-card hnue-stagger-in flex min-w-0 flex-col justify-between rounded-2xl border border-slate-200 bg-white/95 p-5 dark:border-slate-800 dark:bg-slate-900/95"
-            >
-              <div>
-                <span
-                  className={`inline-block rounded-md px-2 py-0.5 text-[11px] font-bold ${
-                    getCourseColor(note.course?.code, note.course?.category).badge
-                  }`}
-                >
-                  {note.course?.code} • {note.course?.name}
-                </span>
-                <h3 className="mt-1 text-base font-bold text-slate-900 dark:text-white">
-                  {note.title}
-                </h3>
-                {note.summary && (
-                  <div className="mt-1.5 line-clamp-3 text-xs text-slate-600 dark:text-slate-300">
-                    <MathChemRenderer content={note.summary} />
-                  </div>
-                )}
-              </div>
-              <div className="mt-4 flex items-center justify-between gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
-                <div className="flex min-w-0 items-center gap-1.5 text-[11px]">
-                  <UserAvatar
-                    src={note.author?.avatar_url ?? profile.avatar_url}
-                    name={note.author?.full_name || displayName}
-                    size="xs"
-                  />
-                  <span className="truncate font-semibold text-slate-600 dark:text-slate-300">
-                    {note.author?.full_name || displayName}
-                  </span>
-                </div>
-                <Link
-                  to={`/notes?note=${note.id}`}
-                  className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-indigo-600 hover:underline dark:text-indigo-400"
-                >
-                  <BookOpen className="h-3.5 w-3.5" /> Đọc chi tiết
-                </Link>
-              </div>
-            </div>
-          ))}
-        </div>
+        <VideoNotesGalleryView
+          embedded
+          hideCreateBanner
+          emptyMessage={`${displayName} chưa chia sẻ video bài giảng nào${
+            profileScope === 'track' ? ` trong ${brand.name}` : ''
+          }.`}
+          isAuthenticated={Boolean(user)}
+          userId={user?.id ?? null}
+          isAdmin={false}
+          isThpt={isThpt}
+          isEnglish={isEnglish}
+          loading={false}
+          loadingNoteContent={loadingVideoContent}
+          trackCourses={videoCourses}
+          trackVideos={scopedVideoItems}
+          filteredVideos={filteredVideoItems}
+          selectedCourseId={selectedVideoCourseId}
+          onSelectCourseId={setSelectedVideoCourseId}
+          gradeFilter="all"
+          onChangeGradeFilter={() => {}}
+          searchQuery=""
+          onChangeSearchQuery={() => {}}
+          activeVideo={activeVideo}
+          onSelectVideo={(v) => void handleSelectProfileVideo(v)}
+          onClosePlayer={() => setActiveVideo(null)}
+          copiedVideoLink={copiedVideoLink}
+          onCopyVideoLink={handleCopyVideoLink}
+          onDeleteVideo={() => {}}
+        />
+      )}
+
+      <QuizQrModal open={Boolean(qrQuiz)} quiz={qrQuiz} onClose={() => setQrQuiz(null)} />
+      {user?.id && (
+        <CollectionPurchaseModal
+          open={Boolean(unlockCollectionTarget)}
+          onClose={() => setUnlockCollectionTarget(null)}
+          collection={unlockCollectionTarget}
+          userId={user.id}
+          onUnlocked={(colId) => {
+            setUnlockedCollectionIdList((prev) =>
+              prev.includes(colId) ? prev : [...prev, colId],
+            );
+            setCollectionOwnerCounts((prev) => ({
+              ...prev,
+              [colId]: (prev[colId] ?? 0) + 1,
+            }));
+            invalidateCache('collections:');
+          }}
+        />
       )}
 
       <FollowListModal

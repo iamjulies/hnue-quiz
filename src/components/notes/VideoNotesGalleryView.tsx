@@ -31,6 +31,8 @@ import { UserAvatar } from '../UserAvatar';
 
 export interface VideoNotesGalleryViewProps {
   embedded: boolean;
+  hideCreateBanner?: boolean;
+  emptyMessage?: string;
   isAuthenticated: boolean;
   userId?: string | null;
   isAdmin: boolean;
@@ -57,6 +59,8 @@ export interface VideoNotesGalleryViewProps {
 
 export const VideoNotesGalleryView: React.FC<VideoNotesGalleryViewProps> = ({
   embedded,
+  hideCreateBanner = false,
+  emptyMessage,
   isAuthenticated,
   userId,
   isAdmin,
@@ -98,7 +102,7 @@ export const VideoNotesGalleryView: React.FC<VideoNotesGalleryViewProps> = ({
       }
     >
       {embedded ? (
-        isAuthenticated && (
+        isAuthenticated && !hideCreateBanner && (
           <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-900">
             <div className="inline-flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300">
               <PlayCircle className="h-4 w-4 text-rose-500" />
@@ -177,38 +181,44 @@ export const VideoNotesGalleryView: React.FC<VideoNotesGalleryViewProps> = ({
           </div>
         )}
 
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => onSelectCourseId('all')}
-            className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
-              selectedCourseId === 'all'
-                ? 'bg-rose-600 text-white'
-                : 'border border-slate-200 bg-white text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'
-            }`}
-          >
-            Tất cả
-          </button>
-          {trackCourses
-            .filter((c) => trackVideos.some((n) => n.course_id === c.id) || selectedCourseId === c.id)
-            .map((c) => {
-              const color = getCourseColor(c.code, c.category);
-              return (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => onSelectCourseId(c.id)}
-                  className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
-                    selectedCourseId === c.id
-                      ? color.pillActive
-                      : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  {c.code} — {c.name}
-                </button>
-              );
-            })}
-        </div>
+        {(() => {
+          const coursesWithVideos = trackCourses.filter(
+            (c) => trackVideos.some((n) => n.course_id === c.id) || selectedCourseId === c.id,
+          );
+          if (coursesWithVideos.length <= 1 && selectedCourseId === 'all') return null;
+          return (
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => onSelectCourseId('all')}
+                className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                  selectedCourseId === 'all'
+                    ? 'bg-rose-600 text-white'
+                    : 'border border-slate-200 bg-white text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'
+                }`}
+              >
+                Tất cả
+              </button>
+              {coursesWithVideos.map((c) => {
+                const color = getCourseColor(c.code, c.category);
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => onSelectCourseId(c.id)}
+                    className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                      selectedCourseId === c.id
+                        ? color.pillActive
+                        : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    {c.code} — {c.name}
+                  </button>
+                );
+              })}
+            </div>
+          );
+        })()}
 
         {isThpt && !embedded && (
           <div className="flex flex-wrap items-center gap-1.5">
@@ -433,9 +443,10 @@ export const VideoNotesGalleryView: React.FC<VideoNotesGalleryViewProps> = ({
         </div>
       ) : filteredVideos.length === 0 ? (
         <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
-          {searchQuery
-            ? 'Không tìm thấy video phù hợp với từ khóa.'
-            : 'Chưa có video bài giảng nào cho mục này.'}
+          {emptyMessage ||
+            (searchQuery
+              ? 'Không tìm thấy video phù hợp với từ khóa.'
+              : 'Chưa có video bài giảng nào cho mục này.')}
         </div>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
