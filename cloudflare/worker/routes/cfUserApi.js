@@ -1,5 +1,5 @@
 import { captureWeeklyLeaderboardSnapshot, computeAdminMetricsSummaryFromD1 } from '../cron/metricsAndSnapshots.js';
-import { isAdminUser } from '../lib/auth.js';
+import { hasPremiumAiAccess, isAdminUser } from '../lib/auth.js';
 import {
   normalizeCompactAttemptAnswers,
   parseAttemptAnswersJson,
@@ -21,6 +21,7 @@ import {
 } from '../lib/r2Catalog.js';
 import { checkKvRateLimit, rateLimitResponse } from '../lib/siteStatus.js';
 import { handleCfGenerateQuiz } from './cfAiQuiz.js';
+import { handleCfAiGenerate } from './cfAiGenerate.js';
 import { handleCfAiImage } from './cfAiImage.js';
 import { handleCfContent } from './cfContent.js';
 import { handleCfFollows } from './cfFollows.js';
@@ -1633,9 +1634,14 @@ export async function handleCfUserApi(request, env, ctx, url, authUser) {
     return await handleCfGenerateQuiz(request, env, userId);
   }
 
-  // --- 15b. /api/cf/ai-image (POST generate option illustration via Workers AI + store to R2) ---
+  // --- 15b. /api/cf/ai-image (POST generate option illustration via Cloudflare Workers AI / Azure FLUX.2 + store to R2) ---
   if (subPath === '/ai-image') {
-    return await handleCfAiImage(request, env, userId, method);
+    return await handleCfAiImage(request, env, userId, method, hasPremiumAiAccess(authUser, env));
+  }
+
+  // --- 15c. /api/cf/ai-generate (POST Azure Microsoft Foundry multi-model text router) ---
+  if (subPath === '/ai-generate') {
+    return await handleCfAiGenerate(request, env, userId, authUser, method);
   }
 
   // --- 16. /api/cf/semantic-recommend (POST, JWT required) ---

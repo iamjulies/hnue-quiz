@@ -20,10 +20,12 @@ import {
   X,
 } from 'lucide-react';
 import {
+  AZURE_TEXT_MODEL_OPTIONS,
   DEFAULT_ENGLISH_PARTS,
   DEFAULT_THPT_ENGLISH_PARTS,
   DIFFICULTY_OPTIONS,
   findMatchingCourseExamPreset,
+  GEMINI_TEXT_MODEL_OPTIONS,
   getEnglishCertificateConfigs,
   getEnglishCertificateLabel,
   hasThptEnglishParts,
@@ -32,6 +34,7 @@ import {
   resolveEnglishCertificateId,
   THPT_ENGLISH_PART_CONFIGS,
   THPT_STANDARD_PRESETS,
+  type AiProviderMode,
   type DifficultyRatios,
   type EnglishPartKey,
   type EnglishPartsSelection,
@@ -117,6 +120,14 @@ interface AiGeneratorPanelProps {
   elapsedSeconds: number;
   aiBatchProgress?: { current: number; total: number; label: string } | null;
   onGenerateAI: () => void;
+  aiProvider?: AiProviderMode;
+  setAiProvider?: (val: AiProviderMode) => void;
+  azureModel?: string;
+  setAzureModel?: (val: string) => void;
+  geminiModel?: string;
+  setGeminiModel?: (val: string) => void;
+  personalKeyPresent?: boolean;
+  isAdmin?: boolean;
   promptText: string;
   promptBatches?: QuizBatchPlan[];
   batchPrompts?: string[];
@@ -200,6 +211,14 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
   elapsedSeconds,
   aiBatchProgress = null,
   onGenerateAI,
+  aiProvider = 'azure',
+  setAiProvider,
+  azureModel = 'gpt-5.4-nano',
+  setAzureModel,
+  geminiModel = 'auto',
+  setGeminiModel,
+  personalKeyPresent = false,
+  isAdmin = false,
   promptText,
   promptBatches = [],
   batchPrompts = [],
@@ -1339,7 +1358,7 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    <div className="flex flex-wrap gap-2">
                       {skillDefinitions.map((skill) => {
                         const isChecked = skill.supported && enabledSkills.includes(skill.id);
                         const isLastChecked = isChecked && activeSupportedSkillsCount <= 1;
@@ -1351,11 +1370,11 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                               type="button"
                               disabled
                               title="Kỹ năng này đang được hoàn thiện"
-                              className="flex cursor-not-allowed items-center justify-between gap-1.5 rounded-xl border border-slate-200/80 bg-slate-100/80 px-3 py-2 text-left text-xs font-bold text-slate-400 opacity-75 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-500"
+                              className="flex min-w-[144px] flex-1 basis-[calc(50%-0.25rem)] cursor-not-allowed items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-100/80 px-3 py-2 text-left text-xs font-bold text-slate-400 opacity-75 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-500"
                             >
-                              <span className="inline-flex min-w-0 items-center gap-1.5">
+                              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
                                 {skill.icon}
-                                <span className="truncate">{skill.label}</span>
+                                <span>{skill.label}</span>
                               </span>
                               <span className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-slate-200/80 px-1.5 py-0.5 text-[9px] font-bold text-slate-500 dark:bg-slate-800 dark:text-slate-400">
                                 <Lock className="h-2.5 w-2.5" />
@@ -1378,13 +1397,13 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                                   ? `Bỏ chọn kỹ năng ${skill.label}`
                                   : `Thêm kỹ năng ${skill.label}`
                             }
-                            className={`flex items-center justify-between gap-1.5 rounded-xl border px-3 py-2 text-left text-xs font-bold transition ${
+                            className={`flex min-w-[144px] flex-1 basis-[calc(50%-0.25rem)] items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-xs font-bold transition ${
                               isChecked
                                 ? 'border-teal-600 bg-teal-600 text-white shadow-xs'
                                 : 'border-teal-300/90 bg-white text-teal-900 hover:bg-teal-100/80 dark:border-teal-800 dark:bg-slate-900 dark:text-teal-200 dark:hover:bg-teal-950/60'
                             }`}
                           >
-                            <span className="inline-flex min-w-0 items-center gap-1.5">
+                            <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
                               <span
                                 className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border text-[10px] ${
                                   isChecked
@@ -1395,7 +1414,7 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                                 {isChecked && <Check className="h-2.5 w-2.5 stroke-[3]" />}
                               </span>
                               {skill.icon}
-                              <span className="truncate">{skill.label}</span>
+                              <span>{skill.label}</span>
                             </span>
                             {isChecked && skill.count > 0 && (
                               <span className="shrink-0 rounded-md bg-white/20 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
@@ -1671,6 +1690,161 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
 
           {activeTab === 'ai' ? (
             <div className="space-y-3">
+              {setAiProvider && (
+                <div className="flex flex-col gap-3 rounded-2xl border border-indigo-200/80 bg-indigo-50/55 p-3.5 text-xs dark:border-indigo-900/50 dark:bg-indigo-950/25 love:border-pink-200/80 love:bg-pink-50/45">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-bold text-slate-700 dark:text-slate-200">
+                      Nguồn xử lý AI
+                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setAiProvider('azure')}
+                        className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 font-bold transition ${
+                          aiProvider === 'azure'
+                            ? 'border-indigo-500 bg-indigo-600 text-white shadow-xs love:border-pink-500 love:bg-pink-500'
+                            : 'border-slate-200 bg-white/90 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        <Sparkles className="h-3.5 w-3.5" />
+                        Azure AI (Server - Không cần Key)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setAiProvider('gemini')}
+                        className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 font-bold transition ${
+                          aiProvider === 'gemini'
+                            ? 'border-indigo-500 bg-indigo-600 text-white shadow-xs love:border-pink-500 love:bg-pink-500'
+                            : 'border-slate-200 bg-white/90 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        Gemini API (Key cá nhân)
+                        <span
+                          className={`rounded-md px-1.5 py-0.5 text-[10px] font-extrabold ${
+                            personalKeyPresent
+                              ? aiProvider === 'gemini'
+                                ? 'bg-white/20 text-white'
+                                : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                              : aiProvider === 'gemini'
+                                ? 'bg-white/20 text-white'
+                                : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
+                          }`}
+                        >
+                          {personalKeyPresent ? 'Đã có Key' : 'Chưa nhập'}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {aiProvider === 'azure' ? (
+                    <div className="space-y-2 border-t border-indigo-200/60 pt-2.5 dark:border-indigo-900/40">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 dark:text-slate-300">
+                        <span className="font-semibold text-slate-700 dark:text-slate-200">
+                          Chọn Model Azure AI:
+                        </span>
+                        <span>
+                          Hỗ trợ văn bản dán, <strong>.docx / .txt / .md</strong>
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                        {AZURE_TEXT_MODEL_OPTIONS.map((m) => {
+                          const isLocked = m.tier === 'vip' && !isAdmin;
+                          const isSelected = azureModel === m.id && !isLocked;
+                          return (
+                            <button
+                              key={m.id}
+                              type="button"
+                              disabled={isLocked}
+                              onClick={() => {
+                                if (!isLocked) setAzureModel?.(m.id);
+                              }}
+                              title={
+                                isLocked
+                                  ? 'Model cao cấp chỉ dành cho tài khoản VIP / Admin'
+                                  : m.description
+                              }
+                              className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition ${
+                                isLocked
+                                  ? 'cursor-not-allowed border-slate-200/80 bg-slate-100/80 text-slate-400 opacity-80 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-500'
+                                  : isSelected
+                                    ? 'border-indigo-500 bg-indigo-600 text-white shadow-xs love:border-pink-500 love:bg-pink-500'
+                                    : 'border-slate-200 bg-white/90 text-slate-700 hover:border-indigo-300 hover:bg-indigo-50/70 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800'
+                              }`}
+                            >
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-1.5 font-bold">
+                                  {isLocked && <Lock className="h-3 w-3 shrink-0" />}
+                                  <span>{m.label}</span>
+                                </div>
+                                <div
+                                  className={`text-[10px] ${
+                                    isSelected
+                                      ? 'text-white/85'
+                                      : 'text-slate-500 dark:text-slate-400'
+                                  }`}
+                                >
+                                  {m.description}
+                                </div>
+                              </div>
+                              <span
+                                className={`inline-flex shrink-0 items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] font-extrabold ${
+                                  m.tier === 'free'
+                                    ? isSelected
+                                      ? 'bg-white/20 text-white'
+                                      : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                                    : isLocked
+                                      ? 'bg-amber-100/80 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
+                                      : isSelected
+                                        ? 'bg-white/20 text-white'
+                                        : 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
+                                }`}
+                              >
+                                {m.tier === 'free' ? 'Miễn phí' : 'VIP'}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-indigo-200/60 pt-2.5 text-[11px] text-slate-600 dark:border-indigo-900/40 dark:text-slate-300">
+                      <span>
+                        {personalKeyPresent
+                          ? 'Đang dùng Gemini API Key cá nhân (hỗ trợ đọc PDF & Ảnh tới 15MB).'
+                          : 'Chưa có Gemini Key cá nhân. Hãy nhập trong Hồ sơ / Cài đặt, hoặc chuyển sang Azure AI.'}
+                      </span>
+                      {setGeminiModel && (
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-bold text-slate-700 dark:text-slate-200">
+                            Model Gemini:
+                          </span>
+                          <select
+                            value={geminiModel}
+                            onChange={(e) => setGeminiModel(e.target.value)}
+                            className="rounded-lg border border-indigo-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-800 outline-none dark:border-indigo-800 dark:bg-slate-900 dark:text-slate-100"
+                          >
+                            {GEMINI_TEXT_MODEL_OPTIONS.map((gm) => (
+                              <option key={gm.id} value={gm.id}>
+                                {gm.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {aiProvider === 'azure' && binaryFiles.length > 0 && (
+                    <div className="flex items-start gap-2 rounded-xl border border-amber-300/80 bg-amber-50 px-3 py-2 text-[11px] text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-300">
+                      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                      <span>
+                        Bạn đang đính kèm tệp PDF/Ảnh ({binaryFiles.map((f) => f.name).join(', ')}). Azure AI chỉ đọc văn bản (.docx/.txt/.md/text dán); hãy chọn <strong>Gemini API (Key cá nhân)</strong> hoặc <strong>Copy Prompt</strong> để xử lý PDF/Ảnh.
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="flex justify-end">
                 <button
                   type="button"
@@ -1689,7 +1863,9 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                       : `Đang phân tích tài liệu & soạn đề... (${elapsedSeconds}s)`
                     : totalRequestedQuestions > 25
                       ? `Tạo ${totalRequestedQuestions} câu (chia ${Math.max(2, promptBatches.length)} lượt)`
-                      : 'Tạo câu hỏi bằng Gemini AI'}
+                      : aiProvider === 'azure'
+                        ? 'Tạo câu hỏi bằng Azure AI'
+                        : 'Tạo câu hỏi bằng Gemini AI'}
                 </button>
               </div>
 

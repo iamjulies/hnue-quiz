@@ -174,12 +174,93 @@ function detectImageFormatFromBytes(bytes) {
   return { ext: 'png', contentType: 'image/png' };
 }
 
-export async function handleCfAiImage(request, env, userId, method) {
+const DEFAULT_AZURE_FOUNDRY_ENDPOINT = 'https://duwchao-2176-resource.services.ai.azure.com';
+const AZURE_FLUX_PRO_MODEL = 'FLUX.2-pro';
+const AZURE_FLUX_FLEX_MODEL = 'FLUX.2-flex';
+const AZURE_IMAGE_TIMEOUT_MS = 35_000;
+
+async function generateViaAzureFlux(env, promptText, engine) {
+  const apiKey =
+    typeof env.AZURE_FOUNDRY_API_KEY === 'string' ? env.AZURE_FOUNDRY_API_KEY.trim() : '';
+  if (!apiKey) {
+    throw new Error('AZURE_FOUNDRY_API_KEY missing');
+  }
+  const isFlex = engine === 'azure-flux2-flex';
+  const bflPath = isFlex ? 'flux-2-flex' : 'flux-2-pro';
+  const azureModel = isFlex ? AZURE_FLUX_FLEX_MODEL : AZURE_FLUX_PRO_MODEL;
+  const baseEndpoint =
+    typeof env.AZURE_FOUNDRY_ENDPOINT === 'string' && env.AZURE_FOUNDRY_ENDPOINT.trim()
+      ? env.AZURE_FOUNDRY_ENDPOINT.trim().replace(/\/+$/, '')
+      : DEFAULT_AZURE_FOUNDRY_ENDPOINT;
+  const url = `${baseEndpoint}/providers/blackforestlabs/v1/${bflPath}?api-version=preview`;
+
+  const controller = new AbortController();
+  const timerId = setTimeout(() => controller.abort(), AZURE_IMAGE_TIMEOUT_MS);
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        prompt: promptText,
+        model: azureModel,
+        width: 512,
+        height: 512,
+        n: 1,
+      }),
+      signal: controller.signal,
+    });
+
+    const payload = await res.json().catch(() => null);
+    if (!res.ok) {
+      const msg =
+        payload?.error?.message ||
+        payload?.message ||
+        payload?.error ||
+        `Azure ${azureModel} HTTP ${res.status}`;
+      const err = new Error(String(msg));
+      err.status = res.status;
+      err.retryAfter = Number(res.headers.get('retry-after')) || (res.status === 429 ? 4 : undefined);
+      throw err;
+    }
+
+    const firstItem = Array.isArray(payload?.data) ? payload.data[0] : null;
+    const b64 = typeof firstItem?.b64_json === 'string' ? firstItem.b64_json : '';
+    if (b64) {
+      const bytes = decodeBase64ToBytes(b64);
+      if (bytes && bytes.byteLength >= 64) {
+        return {
+          bytes,
+          model: azureModel,
+          engine: isFlex ? 'azure-flux2-flex' : 'azure-flux2-pro',
+        };
+      }
+    }
+    if (typeof firstItem?.url === 'string' && firstItem.url.startsWith('https://')) {
+      const imgRes = await fetch(firstItem.url);
+      if (imgRes.ok) {
+        const bytes = new Uint8Array(await imgRes.arrayBuffer());
+        if (bytes.byteLength >= 64) {
+          return {
+            bytes,
+            model: azureModel,
+            engine: isFlex ? 'azure-flux2-flex' : 'azure-flux2-pro',
+          };
+        }
+      }
+    }
+
+    throw new Error(`Azure ${azureModel} không trả về dữ liệu ảnh hợp lệ.`);
+  } finally {
+    clearTimeout(timerId);
+  }
+}
+
+export async function handleCfAiImage(request, env, userId, method, hasPremiumAccess = false) {
   if (method !== 'POST') {
     return jsonResponse({ error: 'Method not allowed' }, 405);
-  }
-  if (!env.AI) {
-    return jsonResponse({ error: 'Workers AI binding (AI) is not configured' }, 500);
   }
   if (!env.R2_CDN) {
     return jsonResponse({ error: 'R2_CDN binding missing' }, 500);
@@ -188,7 +269,7 @@ export async function handleCfAiImage(request, env, userId, method) {
   const rl = await checkKvRateLimit(env, {
     scope: 'ai_image',
     key: userId,
-    limit: 30,
+    limit: hasPremiumAccess ? 120 : 30,
     windowSeconds: 600,
     message: 'Bạn đã tạo quá nhiều tranh AI trong 10 phút. Vui lòng đợi ít phút rồi thử lại.',
   });
@@ -202,59 +283,125 @@ export async function handleCfAiImage(request, env, userId, method) {
     return jsonResponse({ error: 'Thiếu nội dung prompt mô tả tranh cần vẽ.' }, 400);
   }
 
+  const rawEngine = typeof body?.engine === 'string' ? body.engine.trim() : 'auto';
+  const requestedEngine =
+    rawEngine === 'azure-flux2-pro' ||
+    rawEngine === 'azure-flux2-flex' ||
+    rawEngine === 'cf-workers-ai'
+      ? rawEngine
+      : 'auto';
+
+  const isAzureEngineRequested =
+    requestedEngine === 'azure-flux2-pro' || requestedEngine === 'azure-flux2-flex';
+
+  // Regular (free-tier) users may only use Cloudflare Workers AI, never Azure FLUX.2.
+  if (!hasPremiumAccess && isAzureEngineRequested) {
+    return jsonResponse(
+      {
+        error:
+          'Model vẽ tranh Azure FLUX.2 Pro / Flex chỉ dành cho tài khoản VIP / Admin. Hãy chọn Cloudflare FLUX.1 (Miễn phí).',
+        code: 'VIP_MODEL_REQUIRED',
+      },
+      403,
+    );
+  }
+
+  const hasAzureKey = Boolean(
+    typeof env.AZURE_FOUNDRY_API_KEY === 'string' && env.AZURE_FOUNDRY_API_KEY.trim(),
+  );
+
   const cleanPrompt = rawPrompt.replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 650);
 
-  let aiOutcome;
-  try {
-    aiOutcome = await runImageGenerationWithFallback(env, cleanPrompt);
-  } catch (err) {
-    if (isNsfwFilterError(err)) {
-      const softenedPrompt = softenPromptForNsfwRetry(cleanPrompt);
-      try {
-        aiOutcome = await runImageGenerationWithFallback(env, softenedPrompt);
-      } catch (retryErr) {
-        if (isNsfwFilterError(retryErr)) {
+  let bytes = null;
+  let usedModel = AI_IMAGE_PRIMARY_MODEL;
+  let usedEngine = 'cf-workers-ai';
+  let azureFailureError = null;
+
+  const shouldTryAzure = hasPremiumAccess && hasAzureKey && requestedEngine !== 'cf-workers-ai';
+  if (shouldTryAzure) {
+    const targetAzureEngine =
+      requestedEngine === 'azure-flux2-flex' ? 'azure-flux2-flex' : 'azure-flux2-pro';
+    try {
+      const azureOutcome = await generateViaAzureFlux(env, cleanPrompt, targetAzureEngine);
+      bytes = azureOutcome.bytes;
+      usedModel = azureOutcome.model;
+      usedEngine = azureOutcome.engine;
+    } catch (err) {
+      azureFailureError = err;
+    }
+  }
+
+  if (!bytes) {
+    if (!env.AI) {
+      if (azureFailureError) {
+        const status =
+          typeof azureFailureError.status === 'number' && azureFailureError.status === 429
+            ? 429
+            : 502;
+        return jsonResponse(
+          {
+            error: `Lỗi Azure FLUX.2-pro khi vẽ tranh: ${azureFailureError.message}`,
+            ...(azureFailureError.retryAfter ? { retryAfter: azureFailureError.retryAfter } : {}),
+          },
+          status,
+        );
+      }
+      return jsonResponse({ error: 'Workers AI binding (AI) is not configured' }, 500);
+    }
+
+    let aiOutcome;
+    try {
+      aiOutcome = await runImageGenerationWithFallback(env, cleanPrompt);
+    } catch (err) {
+      if (isNsfwFilterError(err)) {
+        const softenedPrompt = softenPromptForNsfwRetry(cleanPrompt);
+        try {
+          aiOutcome = await runImageGenerationWithFallback(env, softenedPrompt);
+        } catch (retryErr) {
+          if (isNsfwFilterError(retryErr)) {
+            return jsonResponse(
+              {
+                error:
+                  'Mô tả bị bộ lọc an toàn Workers AI (8007) chặn sau khi tự làm mềm. Giữ nguyên SVG fallback hoặc sửa mô tả trung tính hơn để vẽ lại.',
+                code: 'NSFW_FILTERED',
+              },
+              422,
+            );
+          }
           return jsonResponse(
             {
               error:
-                'Mô tả bị bộ lọc an toàn Workers AI (8007) chặn sau khi tự làm mềm. Giữ nguyên SVG fallback hoặc sửa mô tả trung tính hơn để vẽ lại.',
-              code: 'NSFW_FILTERED',
+                retryErr instanceof Error && retryErr.message
+                  ? `Lỗi Workers AI khi vẽ tranh: ${retryErr.message}`
+                  : 'Workers AI không phản hồi khi tạo ảnh.',
             },
-            422,
+            502,
           );
         }
+      } else {
         return jsonResponse(
           {
             error:
-              retryErr instanceof Error && retryErr.message
-                ? `Lỗi Workers AI khi vẽ tranh: ${retryErr.message}`
+              err instanceof Error && err.message
+                ? `Lỗi Workers AI khi vẽ tranh: ${err.message}`
                 : 'Workers AI không phản hồi khi tạo ảnh.',
           },
           502,
         );
       }
-    } else {
-      return jsonResponse(
-        {
-          error:
-            err instanceof Error && err.message
-              ? `Lỗi Workers AI khi vẽ tranh: ${err.message}`
-              : 'Workers AI không phản hồi khi tạo ảnh.',
-        },
-        502,
-      );
     }
-  }
 
-  let bytes = null;
-  try {
-    bytes = await extractAiImageBytes(aiOutcome?.result);
-  } catch {
-    bytes = null;
+    try {
+      bytes = await extractAiImageBytes(aiOutcome?.result);
+    } catch {
+      bytes = null;
+    }
+    usedModel = aiOutcome?.model || AI_IMAGE_PRIMARY_MODEL;
+    usedEngine = 'cf-workers-ai';
   }
 
   if (!bytes || bytes.byteLength < 64) {
-    return jsonResponse({ error: 'Workers AI trả về dữ liệu ảnh không hợp lệ.' }, 502);
+    return jsonResponse({ error: 'AI trả về dữ liệu ảnh không hợp lệ.' }, 502);
   }
 
   const { ext, contentType } = detectImageFormatFromBytes(bytes);
@@ -271,7 +418,8 @@ export async function handleCfAiImage(request, env, userId, method) {
   return jsonResponse({
     ok: true,
     key,
-    model: aiOutcome?.model || AI_IMAGE_PRIMARY_MODEL,
+    model: usedModel,
+    engine: usedEngine,
     url: `https://cdn.iamjulies.id.vn/${key}`,
   });
 }

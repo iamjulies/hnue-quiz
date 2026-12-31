@@ -83,10 +83,20 @@ async function cfRequest<T>(
       payload && typeof payload === 'object' && 'error' in payload
         ? String((payload as { error: unknown }).error)
         : `CF Worker HTTP ${res.status}`;
-    const err = new Error(msg) as Error & { code?: string; status?: number };
+    const err = new Error(msg) as Error & { code?: string; status?: number; retryAfter?: number };
     err.status = res.status;
     if (payload && typeof payload === 'object' && 'code' in payload && payload.code) {
       err.code = String((payload as { code: unknown }).code);
+    }
+    const headerRetryAfter = Number(res.headers.get('Retry-After'));
+    const payloadRetryAfter =
+      payload && typeof payload === 'object' && 'retryAfter' in payload
+        ? Number((payload as { retryAfter: unknown }).retryAfter)
+        : NaN;
+    if (Number.isFinite(payloadRetryAfter) && payloadRetryAfter > 0) {
+      err.retryAfter = payloadRetryAfter;
+    } else if (Number.isFinite(headerRetryAfter) && headerRetryAfter > 0) {
+      err.retryAfter = headerRetryAfter;
     }
     throw err;
   }
@@ -1202,17 +1212,80 @@ export const cfMedia = {
   },
 };
 
+export type AiImageEngine = 'cf-workers-ai' | 'azure-flux2-pro' | 'azure-flux2-flex';
+
+export const AI_IMAGE_ENGINE_OPTIONS: ReadonlyArray<{
+  id: AiImageEngine;
+  label: string;
+  shortLabel: string;
+  tier: 'free' | 'vip';
+}> = [
+  {
+    id: 'cf-workers-ai',
+    label: 'Cloudflare FLUX.1 (Miễn phí)',
+    shortLabel: 'CF FLUX.1 (Free)',
+    tier: 'free',
+  },
+  {
+    id: 'azure-flux2-pro',
+    label: 'Azure FLUX.2 Pro',
+    shortLabel: 'FLUX.2 Pro',
+    tier: 'vip',
+  },
+  {
+    id: 'azure-flux2-flex',
+    label: 'Azure FLUX.2 Flex',
+    shortLabel: 'FLUX.2 Flex',
+    tier: 'vip',
+  },
+];
+
 export interface CfAiImageResponse {
   ok: boolean;
   key: string;
+  model?: string;
+  engine?: AiImageEngine | string;
   url: string;
 }
 
 export const cfAiImage = {
-  async generate(payload: { prompt: string }): Promise<CfAiImageResponse> {
+  async generate(payload: {
+    prompt: string;
+    engine?: AiImageEngine | 'auto';
+  }): Promise<CfAiImageResponse> {
     return await cfRequest<CfAiImageResponse>('/api/cf/ai-image', {
       method: 'POST',
-      body: JSON.stringify({ prompt: payload.prompt }),
+      body: JSON.stringify({
+        prompt: payload.prompt,
+        ...(payload.engine ? { engine: payload.engine } : {}),
+      }),
+    });
+  },
+};
+
+export interface CfAiGenerateTextResponse {
+  ok: boolean;
+  text: string;
+  modelUsed: string;
+  usage?: {
+    input_tokens?: number;
+    output_tokens?: number;
+    total_tokens?: number;
+  } | null;
+}
+
+export const cfAi = {
+  async generateText(payload: {
+    prompt: string;
+    instructions?: string;
+    mode?: string;
+    taskType?: 'fast' | 'complex';
+    maxOutputTokens?: number;
+    jsonMode?: boolean;
+  }): Promise<CfAiGenerateTextResponse> {
+    return await cfRequest<CfAiGenerateTextResponse>('/api/cf/ai-generate', {
+      method: 'POST',
+      body: JSON.stringify(payload),
     });
   },
 };

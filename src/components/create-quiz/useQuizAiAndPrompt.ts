@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import type React from 'react';
 import {
   ALL_ENGLISH_PART_CONFIGS,
@@ -24,6 +24,7 @@ import {
   repairJsonWithAI,
   resolveEnglishCertificateId,
   THPT_ENGLISH_PART_CONFIGS,
+  type AiProviderMode,
   type DifficultyRatios,
   type EnglishPartKey,
   type EnglishPartsSelection,
@@ -158,10 +159,17 @@ export function useQuizAiAndPrompt(params: UseQuizAiAndPromptParams) {
     setError,
   } = params;
 
+  const [aiProvider, setAiProvider] = useState<AiProviderMode>(() =>
+    personalKeyPresent ? 'gemini' : 'azure',
+  );
+  const [azureModel, setAzureModel] = useState<string>('gpt-5.4-nano');
+  const [geminiModel, setGeminiModel] = useState<string>('auto');
+
   const totalUploadedSize = uploadedFiles.reduce((sum, f) => sum + f.size, 0);
   const binaryFiles = uploadedFiles.filter((f) => f.kind === 'binary' && f.base64);
   const totalBinarySize = binaryFiles.reduce((sum, f) => sum + f.size, 0);
-  const exceedsEdgeLimit = !personalKeyPresent && totalBinarySize > EDGE_BINARY_LIMIT_BYTES;
+  const exceedsEdgeLimit =
+    aiProvider === 'gemini' && !personalKeyPresent && totalBinarySize > EDGE_BINARY_LIMIT_BYTES;
 
   const combinedTextContent = [
     ...uploadedFiles
@@ -369,6 +377,18 @@ export function useQuizAiAndPrompt(params: UseQuizAiAndPromptParams) {
       setError('Hãy nhập chủ đề, dán tài liệu hoặc tải tệp PDF/DOCX lên để AI tạo đề.');
       return;
     }
+    if (aiProvider === 'azure' && binaryFiles.length > 0) {
+      setError(
+        'Azure AI Server hiện chỉ xử lý nội dung văn bản (DOCX, TXT/MD hoặc text dán). Để AI đọc trực tiếp tệp PDF/Ảnh, hãy chuyển sang "Gemini API Key cá nhân" hoặc dùng tab Copy Prompt.',
+      );
+      return;
+    }
+    if (aiProvider === 'gemini' && !personalKeyPresent) {
+      setError(
+        'Bạn chưa nhập Gemini API Key cá nhân. Hãy thêm key trong Hồ sơ/Cài đặt hoặc chọn nguồn "Azure AI Server (Miễn phí - Không cần Key)".',
+      );
+      return;
+    }
     if (exceedsEdgeLimit) {
       setError(
         `Tổng dung lượng tệp PDF/Ảnh (${formatBytes(totalBinarySize)}) đang vượt ngưỡng ~6MB của Edge Function dùng chung. Hãy xóa bớt tệp, nhập Gemini API Key cá nhân trong Cài đặt (hỗ trợ tối đa 15MB), hoặc chuyển sang tab Copy Prompt.`,
@@ -407,6 +427,9 @@ export function useQuizAiAndPrompt(params: UseQuizAiAndPromptParams) {
           purpose: quizPurpose,
           language: quizLanguage,
           gradeLevel: isThptCourse ? gradeLevel : null,
+          aiProvider,
+          azureModel,
+          geminiModel,
         },
         {
           onBatchProgress: setAiBatchProgress,
@@ -422,10 +445,16 @@ export function useQuizAiAndPrompt(params: UseQuizAiAndPromptParams) {
             : `Đề ôn tập ${selectedCourseName}`,
         );
       }
+      const sourceLabel =
+        source === 'azure-server'
+          ? 'Azure AI Server'
+          : source === 'personal-key'
+            ? 'Gemini Key cá nhân'
+            : 'AI chung của lớp';
       setAiStatus(
-        `Đã tạo xong ${generated.length} câu hỏi (${
-          source === 'personal-key' ? 'dùng Key cá nhân' : 'dùng AI chung của lớp'
-        }${model ? ` • ${model}` : ''}). Hãy kiểm tra nhanh bên dưới trước khi lưu!`,
+        `Đã tạo xong ${generated.length} câu hỏi (${sourceLabel}${
+          model ? ` • ${model}` : ''
+        }). Hãy kiểm tra nhanh bên dưới trước khi lưu!`,
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Lỗi khi gọi AI tạo đề.');
@@ -555,6 +584,12 @@ export function useQuizAiAndPrompt(params: UseQuizAiAndPromptParams) {
   };
 
   return {
+    aiProvider,
+    setAiProvider,
+    azureModel,
+    setAzureModel,
+    geminiModel,
+    setGeminiModel,
     totalUploadedSize,
     binaryFiles,
     totalBinarySize,

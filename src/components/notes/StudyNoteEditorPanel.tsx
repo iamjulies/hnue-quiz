@@ -9,6 +9,7 @@ import {
   getPersonalGeminiKey,
   shouldDefaultToEnglishLanguage,
   stripCitationTags,
+  type AiProviderMode,
 } from '../../lib/ai';
 import { invalidateCache } from '../../lib/cache';
 import { cfContent, isCfPrimaryActive } from '../../lib/cfDataApi';
@@ -564,7 +565,13 @@ export const StudyNoteEditorPanel: React.FC<StudyNoteEditorPanelProps> = ({
   const binaryFiles = uploadedFiles.filter((f) => f.kind === 'binary' && f.base64);
   const totalBinarySize = binaryFiles.reduce((sum, f) => sum + f.size, 0);
   const personalKeyPresent = Boolean(getPersonalGeminiKey());
-  const exceedsEdgeLimit = !personalKeyPresent && totalBinarySize > EDGE_UPLOAD_BINARY_LIMIT_BYTES;
+  const [aiProvider, setAiProvider] = useState<AiProviderMode>(() =>
+    personalKeyPresent ? 'gemini' : 'azure',
+  );
+  const [azureModel, setAzureModel] = useState<string>('gpt-5.4-nano');
+  const [geminiModel, setGeminiModel] = useState<string>('auto');
+  const exceedsEdgeLimit =
+    aiProvider === 'gemini' && !personalKeyPresent && totalBinarySize > EDGE_UPLOAD_BINARY_LIMIT_BYTES;
 
   const combinedTextContent = [
     ...uploadedFiles
@@ -613,6 +620,18 @@ export const StudyNoteEditorPanel: React.FC<StudyNoteEditorPanelProps> = ({
       setAiError('Hãy nhập chủ đề, dán giáo trình hoặc tải tệp PDF/DOCX lên để AI tóm tắt.');
       return;
     }
+    if (aiProvider === 'azure' && binaryFiles.length > 0) {
+      setAiError(
+        'Azure AI Server hiện chỉ xử lý nội dung văn bản (DOCX, TXT/MD hoặc text dán). Để AI đọc tệp PDF/Ảnh trực tiếp, hãy chuyển sang "Gemini API Key cá nhân" hoặc dùng tab Copy Prompt.',
+      );
+      return;
+    }
+    if (aiProvider === 'gemini' && !personalKeyPresent) {
+      setAiError(
+        'Bạn chưa nhập Gemini API Key cá nhân. Hãy thêm key trong Hồ sơ/Cài đặt hoặc chọn nguồn "Azure AI Server (Miễn phí - Không cần Key)".',
+      );
+      return;
+    }
     if (exceedsEdgeLimit) {
       setAiError(
         `Tổng dung lượng tệp PDF/Ảnh (${formatFileSize(totalBinarySize)}) đang vượt ngưỡng ~6MB của AI chung. Hãy xóa bớt tệp, nhập Gemini API Key cá nhân trong Cài đặt (hỗ trợ tối đa 15MB), hoặc dùng tab Copy Prompt.`,
@@ -635,6 +654,9 @@ export const StudyNoteEditorPanel: React.FC<StudyNoteEditorPanelProps> = ({
           mimeType: f.mimeType,
           base64: f.base64!,
         })),
+        aiProvider,
+        azureModel,
+        geminiModel,
       });
 
       const nextTitle =
@@ -652,10 +674,16 @@ export const StudyNoteEditorPanel: React.FC<StudyNoteEditorPanelProps> = ({
       });
       setComposerTab('manual');
       setEditorLayout('split');
+      const sourceLabel =
+        source === 'azure-server'
+          ? 'Azure AI Server'
+          : source === 'personal-key'
+            ? 'Gemini Key cá nhân'
+            : 'AI chung của lớp';
       setAiStatus(
-        `Đã tạo xong bản tóm tắt (${
-          source === 'personal-key' ? 'dùng Key cá nhân' : 'dùng AI chung của lớp'
-        }${model ? ` • ${model}` : ''}). Kiểm tra lại bên dưới rồi bấm đăng lên thư viện lớp!`,
+        `Đã tạo xong bản tóm tắt (${sourceLabel}${
+          model ? ` • ${model}` : ''
+        }). Kiểm tra lại bên dưới rồi bấm đăng lên thư viện lớp!`,
       );
     } catch (err) {
       setAiError(err instanceof Error ? err.message : 'Lỗi khi gọi AI tóm tắt tài liệu.');
@@ -861,6 +889,14 @@ export const StudyNoteEditorPanel: React.FC<StudyNoteEditorPanelProps> = ({
         generating={generating}
         elapsedSeconds={elapsedSeconds}
         onGenerateAI={handleGenerateSummaryAI}
+        aiProvider={aiProvider}
+        setAiProvider={setAiProvider}
+        azureModel={azureModel}
+        setAzureModel={setAzureModel}
+        geminiModel={geminiModel}
+        setGeminiModel={setGeminiModel}
+        personalKeyPresent={personalKeyPresent}
+        isAdmin={isAdmin}
         promptText={promptText}
         copiedPrompt={copiedPrompt}
         onCopyPrompt={handleCopyPrompt}

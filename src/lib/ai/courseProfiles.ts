@@ -542,6 +542,9 @@ export interface GenerateQuizParams {
   language?: QuizLanguage;
   gradeLevel?: GradeLevel | null;
   batchInstruction?: string;
+  aiProvider?: 'azure' | 'gemini';
+  azureModel?: string;
+  geminiModel?: string;
 }
 
 export interface GenerateStudyNoteParams {
@@ -554,6 +557,9 @@ export interface GenerateStudyNoteParams {
   textContent?: string;
   files?: AttachedBinaryFile[];
   attachedFileNames?: string[];
+  aiProvider?: 'azure' | 'gemini';
+  azureModel?: string;
+  geminiModel?: string;
 }
 
 export interface GeneratedStudyNote {

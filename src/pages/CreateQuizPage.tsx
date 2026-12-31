@@ -16,8 +16,8 @@ import {
 } from 'lucide-react';
 import type { QuizTroubleshootIssue } from '../lib/editorTroubleshoot';
 import { markR2CatalogJustUpdated, syncRecordToD1 } from '../lib/supabase';
-import { cfAiImage } from '../lib/cfDataApi';
-import { isAdminEmail, sendAdminEditNotification } from '../lib/admin';
+import { cfAiImage, type AiImageEngine } from '../lib/cfDataApi';
+import { hasPremiumAiAccess, isAdminEmail, sendAdminEditNotification } from '../lib/admin';
 import { useAuth } from '../lib/auth';
 import { invalidateCache, loadSWR } from '../lib/cache';
 import { moderateQuizForPublish, type ModerationIssue } from '../lib/quizModeration';
@@ -161,6 +161,7 @@ export const CreateQuizPage: React.FC = () => {
   const { studyTrack, isThpt: isThptStudyTrack } = useStudyTrack();
   const { setEditorDirty } = useQuizSession();
   const isAdmin = isAdminEmail(user?.email);
+  const canUsePremiumAi = hasPremiumAiAccess(user?.email);
   const navigate = useNavigate();
   const [originalAuthorId, setOriginalAuthorId] = useState<string | null>(null);
   const [adminEditNote, setAdminEditNote] = useState('');
@@ -1129,6 +1130,12 @@ export const CreateQuizPage: React.FC = () => {
   }, [isEnglishCourse, isThptCourse, isEditing, selectedCourse?.code, selectedCourseName, englishParts]);
 
   const {
+    aiProvider,
+    setAiProvider,
+    azureModel,
+    setAzureModel,
+    geminiModel,
+    setGeminiModel,
     totalUploadedSize,
     binaryFiles,
     totalBinarySize,
@@ -1277,6 +1284,7 @@ export const CreateQuizPage: React.FC = () => {
   const [listeningBatchProgress, setListeningBatchProgress] = useState<string | null>(null);
   const [generatingPart1ImagesBatch, setGeneratingPart1ImagesBatch] = useState(false);
   const [part1ImageBatchProgress, setPart1ImageBatchProgress] = useState<string | null>(null);
+  const [imageEngine, setImageEngine] = useState<AiImageEngine>('cf-workers-ai');
 
   const pendingListeningGroups = useMemo(
     () => findPendingListeningGroups(questions),
@@ -1340,7 +1348,29 @@ export const CreateQuizPage: React.FC = () => {
             `Đang vẽ tranh AI (${attempted}/${totalImages}) — ${itemLabel}...`,
           );
           try {
-            const res = await cfAiImage.generate({ prompt: promptText });
+            let res;
+            try {
+              res = await cfAiImage.generate({ prompt: promptText, engine: imageEngine });
+            } catch (firstErr) {
+              const firstCfErr = firstErr as Error & {
+                code?: string;
+                status?: number;
+                retryAfter?: number;
+              };
+              if (firstCfErr.status === 429) {
+                const waitMs = Math.min(
+                  5000,
+                  Math.max(1500, Math.round((firstCfErr.retryAfter || 3) * 1000)),
+                );
+                setPart1ImageBatchProgress(
+                  `Chạm giới hạn tốc độ AI, đợi ${Math.ceil(waitMs / 1000)}s rồi thử lại ${itemLabel}...`,
+                );
+                await new Promise((resolve) => setTimeout(resolve, waitMs));
+                res = await cfAiImage.generate({ prompt: promptText, engine: imageEngine });
+              } else {
+                throw firstErr;
+              }
+            }
             workingImages[optIdx] = res.url;
             succeeded += 1;
             const snapshotImages = [...workingImages];
@@ -1351,6 +1381,12 @@ export const CreateQuizPage: React.FC = () => {
                   : qItem,
               ),
             );
+            if (
+              (res.engine === 'azure-flux2-pro' || res.engine === 'azure-flux2-flex') &&
+              attempted < totalImages
+            ) {
+              await new Promise((resolve) => setTimeout(resolve, 600));
+            }
           } catch (imgErr) {
             const cfErr = imgErr as Error & { code?: string; status?: number };
             if (cfErr.status === 401 || cfErr.status === 429) {
@@ -1853,6 +1889,14 @@ export const CreateQuizPage: React.FC = () => {
           elapsedSeconds={elapsedSeconds}
           aiBatchProgress={aiBatchProgress}
           onGenerateAI={handleGenerateAI}
+          aiProvider={aiProvider}
+          setAiProvider={setAiProvider}
+          azureModel={azureModel}
+          setAzureModel={setAzureModel}
+          geminiModel={geminiModel}
+          setGeminiModel={setGeminiModel}
+          personalKeyPresent={personalKeyPresent}
+          isAdmin={canUsePremiumAi}
           promptText={promptText}
           promptBatches={promptBatches}
           batchPrompts={batchPrompts}
@@ -1929,6 +1973,9 @@ export const CreateQuizPage: React.FC = () => {
           generatingPart1ImagesBatch={generatingPart1ImagesBatch}
           part1ImageBatchProgress={part1ImageBatchProgress}
           onGenerateAllPart1Images={handleGenerateAllPart1Images}
+          imageEngine={imageEngine}
+          onChangeImageEngine={setImageEngine}
+          canUsePremiumAi={canUsePremiumAi}
         />
 
         {lintIssues !== null && (
@@ -1968,6 +2015,9 @@ export const CreateQuizPage: React.FC = () => {
           questions={questions}
           selectedCourse={selectedCourse}
           targetQuestionId={targetQuestionId}
+          imageEngine={imageEngine}
+          onChangeImageEngine={setImageEngine}
+          canUsePremiumAi={canUsePremiumAi}
           previewIdx={previewIdx}
           setPreviewIdx={setPreviewIdx}
           collapsedIds={collapsedIds}

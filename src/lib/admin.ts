@@ -12,6 +12,13 @@ export function isAdminEmail(email?: string | null): boolean {
   return APP_ADMIN_EMAILS.some((adminEmail) => adminEmail === normalized);
 }
 
+/**
+ * Mirrors Worker `hasPremiumAiAccess` — ready for future VIP subscription check.
+ */
+export function hasPremiumAiAccess(email?: string | null): boolean {
+  return isAdminEmail(email);
+}
+
 export type AdminEditTargetType = 'quiz' | 'study_note' | 'course';
 
 export const DEFAULT_ADMIN_EDIT_NOTE =

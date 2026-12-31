@@ -1,5 +1,5 @@
 import { PUBLIC_CACHE_URL, supabase } from '../supabase';
-import { cfAiSettings, isCfPrimaryActive } from '../cfDataApi';
+import { cfAi, cfAiSettings, isCfPrimaryActive } from '../cfDataApi';
 import { stripCitationTags } from '../text';
 import {
   getTrueFalseSubLabel,
@@ -32,6 +32,60 @@ import {
 import { buildStudyNoteInstruction } from './summaryPrompts';
 
 const GEMINI_KEY_STORAGE = 'hnue-gemini-api-key';
+
+export type AiProviderMode = 'azure' | 'gemini';
+
+export const AZURE_DEFAULT_MODEL = 'gpt-5.4-nano';
+
+export interface AzureTextModelOption {
+  id: string;
+  label: string;
+  description: string;
+  tier: 'free' | 'vip';
+}
+
+export const AZURE_TEXT_MODEL_OPTIONS: readonly AzureTextModelOption[] = [
+  {
+    id: 'gpt-5.4-nano',
+    label: 'GPT-5.4 Nano',
+    description: 'Miễn phí • Nhanh & Tiết kiệm',
+    tier: 'free',
+  },
+  {
+    id: 'gpt-5.4-mini',
+    label: 'GPT-5.4 Mini',
+    description: 'Suy luận tốt cho đề dài/khó',
+    tier: 'vip',
+  },
+  {
+    id: 'gpt-5-mini',
+    label: 'GPT-5 Mini',
+    description: 'Cân bằng & ổn định',
+    tier: 'vip',
+  },
+  {
+    id: 'gpt-5.4',
+    label: 'GPT-5.4',
+    description: 'Chuyên sâu cao cấp',
+    tier: 'vip',
+  },
+] as const;
+
+export const GEMINI_TEXT_MODEL_OPTIONS = [
+  { id: 'auto', label: 'Tự động (Ưu tiên Flash mới nhất)' },
+  { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash' },
+  { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro' },
+  { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash' },
+  { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash' },
+] as const;
+
+export const AZURE_ADMIN_MODELS = [
+  { id: 'auto', label: 'Tự động (Mini cho tác vụ khó, fallback Nano)' },
+  { id: 'gpt-5.4-nano', label: 'GPT-5.4 Nano (Siêu nhanh & Siêu tiết kiệm)' },
+  { id: 'gpt-5.4-mini', label: 'GPT-5.4 Mini (Cân bằng — Admin)' },
+  { id: 'gpt-5-mini', label: 'GPT-5 Mini (Dự phòng — Admin)' },
+  { id: 'gpt-5.4', label: 'GPT-5.4 (Chuyên sâu — Admin)' },
+] as const;
 
 export const GEMINI_MODELS = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-2.5-flash'] as const;
 
@@ -974,6 +1028,7 @@ async function runPersonalGeminiJsonRequest(opts: {
   responseSchema: Record<string, unknown>;
   emptyResultError: string;
   maxOutputTokens?: number;
+  preferredModel?: string;
 }): Promise<{ text: string; model: string }> {
   const apiKey = sanitizeApiKey(opts.rawApiKey);
   if (!apiKey || !isLikelyValidGeminiKey(apiKey)) {
@@ -1015,7 +1070,12 @@ async function runPersonalGeminiJsonRequest(opts: {
 
   let lastError = 'Không thể kết nối tới Gemini API.';
 
-  for (const model of GEMINI_MODELS) {
+  const modelQueue =
+    opts.preferredModel && opts.preferredModel !== 'auto'
+      ? [opts.preferredModel, ...GEMINI_MODELS.filter((m) => m !== opts.preferredModel)]
+      : [...GEMINI_MODELS];
+
+  for (const model of modelQueue) {
     const urls = getGeminiGenerateContentUrls(apiKey, model);
     let modelInvalidKeyErrors = 0;
 
@@ -1221,31 +1281,89 @@ export async function generateQuizWithAI(
   options?: {
     onBatchProgress?: (info: { current: number; total: number; label: string }) => void;
   },
-): Promise<{ questions: DraftQuestion[]; source: 'personal-key' | 'shared-edge'; model?: string }> {
+): Promise<{
+  questions: DraftQuestion[];
+  source: 'personal-key' | 'shared-edge' | 'azure-server';
+  model?: string;
+}> {
   const personalKey = getPersonalGeminiKey();
+  const provider: AiProviderMode = params.aiProvider || (personalKey ? 'gemini' : 'azure');
   const batches = planQuizBatches(params);
 
   const runSingleBatch = async (
     batchParams: GenerateQuizParams,
-  ): Promise<{ questions: DraftQuestion[]; source: 'personal-key' | 'shared-edge'; model?: string }> => {
-    if (personalKey) {
-      const profile = detectPromptProfile(
-        batchParams.courseName || 'Học phần đại học',
-        batchParams.topic,
-        batchParams,
-      );
-      const resolvedCounts = resolveQuizFormatCounts({
-        quizFormat: batchParams.quizFormat,
-        questionCount: batchParams.questionCount,
-        mcqCount: batchParams.mcqCount,
-        trueFalseCount: batchParams.trueFalseCount,
-        shortAnswerCount: batchParams.shortAnswerCount,
-        isEnglish: profile === 'english',
-      });
-      const partsTotal = getEnglishPartsTotal(sanitizeEnglishParts(batchParams.englishParts));
-      const effectiveCount =
-        profile === 'english' && partsTotal > 0 ? partsTotal : resolvedCounts.totalCount;
+  ): Promise<{
+    questions: DraftQuestion[];
+    source: 'personal-key' | 'shared-edge' | 'azure-server';
+    model?: string;
+  }> => {
+    const profile = detectPromptProfile(
+      batchParams.courseName || 'Học phần đại học',
+      batchParams.topic,
+      batchParams,
+    );
+    const resolvedCounts = resolveQuizFormatCounts({
+      quizFormat: batchParams.quizFormat,
+      questionCount: batchParams.questionCount,
+      mcqCount: batchParams.mcqCount,
+      trueFalseCount: batchParams.trueFalseCount,
+      shortAnswerCount: batchParams.shortAnswerCount,
+      isEnglish: profile === 'english',
+    });
+    const partsTotal = getEnglishPartsTotal(sanitizeEnglishParts(batchParams.englishParts));
+    const effectiveCount =
+      profile === 'english' && partsTotal > 0 ? partsTotal : resolvedCounts.totalCount;
 
+    if (provider === 'azure') {
+      const hasBinaryFiles =
+        Boolean(batchParams.files?.length) ||
+        Boolean(batchParams.fileBase64 && batchParams.fileMimeType);
+      if (hasBinaryFiles) {
+        throw new Error(
+          'Azure AI Server hiện chỉ xử lý nội dung văn bản (DOCX, TXT/MD hoặc text dán trực tiếp). Để AI đọc trực tiếp tệp PDF/Ảnh, hãy chuyển sang nguồn Gemini API Key cá nhân hoặc dùng tab Copy Prompt.',
+        );
+      }
+
+      const systemInstruction = buildQuizSystemInstruction(batchParams);
+      const azureInstructions = [
+        systemInstruction,
+        'ĐỊNH DẠNG JSON ĐẦU RA (BẮT BUỘC — CHỈ TRẢ VỀ DUY NHẤT 1 OBJECT JSON HỢP LỆ, KHÔNG MARKDOWN FENCE):',
+        '{"questions":[{"question_type":"mcq|true_false|short_answer|multi_select|dropdown_match","passage":"(tùy chọn nếu đọc hiểu)","content":"...","options":["A","B","C","D"],"option_image_prompts":["(nếu có)"],"correct_index":0,"correct_indices":[0,1],"tf_answers":[true,false,true,false],"short_answers":["..."],"match_items":[{"label":"...","choices":["..."],"answer":"..."}],"explanation":"...","difficulty":"easy|medium|hard"}]}',
+      ].join('\n\n');
+      const azurePrompt = [
+        `Học phần: ${batchParams.courseName || 'Học phần đại học'}`,
+        `Chủ đề / Phạm vi: ${batchParams.topic || batchParams.courseName}`,
+        '',
+        'Tài liệu / Nội dung tham khảo:',
+        batchParams.textContent?.trim() ||
+          'Hãy biên soạn bộ câu hỏi bám sát chương trình và các quy tắc ở phần hướng dẫn.',
+      ].join('\n');
+
+      const taskType: 'fast' | 'complex' =
+        effectiveCount >= 18 ||
+        profile === 'chemistry' ||
+        profile === 'math_it' ||
+        profile === 'english'
+          ? 'complex'
+          : 'fast';
+
+      const res = await cfAi.generateText({
+        instructions: azureInstructions,
+        prompt: azurePrompt,
+        mode: batchParams.azureModel || 'auto',
+        taskType,
+        maxOutputTokens: Math.min(16000, Math.max(4096, effectiveCount * 540)),
+        jsonMode: true,
+      });
+
+      return {
+        questions: parseQuestionsFromRawJson(res.text),
+        source: 'azure-server',
+        model: res.modelUsed,
+      };
+    }
+
+    if (personalKey) {
       const { text, model } = await runPersonalGeminiJsonRequest({
         rawApiKey: personalKey,
         instruction: buildQuizSystemInstruction(batchParams),
@@ -1256,6 +1374,7 @@ export async function generateQuizWithAI(
         responseSchema: GEMINI_RESPONSE_SCHEMA,
         emptyResultError: 'Model {model} không trả về nội dung câu hỏi.',
         maxOutputTokens: effectiveCount >= 50 ? 65536 : 16384,
+        preferredModel: batchParams.geminiModel,
       });
       return { questions: parseQuestionsFromRawJson(text), source: 'personal-key', model };
     }
@@ -1275,7 +1394,8 @@ export async function generateQuizWithAI(
   }
 
   const allQuestions: DraftQuestion[] = [];
-  let lastSource: 'personal-key' | 'shared-edge' = personalKey ? 'personal-key' : 'shared-edge';
+  let lastSource: 'personal-key' | 'shared-edge' | 'azure-server' =
+    provider === 'azure' ? 'azure-server' : personalKey ? 'personal-key' : 'shared-edge';
   let lastModel: string | undefined;
 
   for (let i = 0; i < batches.length; i++) {
@@ -1301,8 +1421,50 @@ export async function generateQuizWithAI(
 
 export async function generateStudyNoteWithAI(
   params: GenerateStudyNoteParams,
-): Promise<{ note: GeneratedStudyNote; source: 'personal-key' | 'shared-edge'; model?: string }> {
+): Promise<{
+  note: GeneratedStudyNote;
+  source: 'personal-key' | 'shared-edge' | 'azure-server';
+  model?: string;
+}> {
   const personalKey = getPersonalGeminiKey();
+  const provider: AiProviderMode = params.aiProvider || (personalKey ? 'gemini' : 'azure');
+
+  if (provider === 'azure') {
+    if (params.files?.length) {
+      throw new Error(
+        'Azure AI Server hiện chỉ xử lý nội dung văn bản (DOCX, TXT/MD hoặc text dán trực tiếp). Để AI đọc trực tiếp tệp PDF/Ảnh, hãy chuyển sang nguồn Gemini API Key cá nhân hoặc dùng tab Copy Prompt.',
+      );
+    }
+
+    const azureInstructions = [
+      buildStudyNoteInstruction(params),
+      'ĐỊNH DẠNG JSON ĐẦU RA (BẮT BUỘC — CHỈ TRẢ VỀ DUY NHẤT 1 OBJECT JSON HỢP LỆ):',
+      '{"title":"Tiêu đề ngắn gọn","summary":"Tóm tắt 1-2 câu","content":"Nội dung Markdown đầy đủ..."}',
+    ].join('\n\n');
+    const azurePrompt = [
+      `Học phần: ${params.courseName || 'Học phần đại học'}`,
+      `Chủ đề: ${params.topic || params.courseName}`,
+      '',
+      'Tài liệu tham khảo:',
+      params.textContent?.trim() ||
+        'Hãy hệ thống hóa lý thuyết và công thức trọng tâm theo các quy tắc trên.',
+    ].join('\n');
+
+    const res = await cfAi.generateText({
+      instructions: azureInstructions,
+      prompt: azurePrompt,
+      mode: params.azureModel || 'auto',
+      taskType: 'complex',
+      maxOutputTokens: 10000,
+      jsonMode: true,
+    });
+    return {
+      note: parseStudyNoteFromRawJson(res.text),
+      source: 'azure-server',
+      model: res.modelUsed,
+    };
+  }
+
   if (personalKey) {
     const { text, model } = await runPersonalGeminiJsonRequest({
       rawApiKey: personalKey,
@@ -1311,6 +1473,7 @@ export async function generateStudyNoteWithAI(
       files: params.files,
       responseSchema: STUDY_NOTE_RESPONSE_SCHEMA,
       emptyResultError: 'Model {model} không trả về nội dung tóm tắt.',
+      preferredModel: params.geminiModel,
     });
     return { note: parseStudyNoteFromRawJson(text), source: 'personal-key', model };
   }

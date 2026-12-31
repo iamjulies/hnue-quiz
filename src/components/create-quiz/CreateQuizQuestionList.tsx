@@ -1,4 +1,5 @@
 import React from 'react';
+import type { AiImageEngine } from '../../lib/cfDataApi';
 import { getContiguousPassageBounds } from '../../lib/listeningAudio';
 import type { Course, DraftQuestion, QuestionType } from '../../types/database';
 import { JsonBatchModal } from './JsonBatchModal';
@@ -8,6 +9,9 @@ interface CreateQuizQuestionListProps {
   questions: DraftQuestion[];
   selectedCourse: Course | undefined;
   targetQuestionId: string | null;
+  imageEngine?: AiImageEngine;
+  onChangeImageEngine?: (engine: AiImageEngine) => void;
+  canUsePremiumAi?: boolean;
   previewIdx: Record<string, boolean>;
   setPreviewIdx: React.Dispatch<React.SetStateAction<Record<string, boolean>>>;
   collapsedIds: Record<string, boolean>;
@@ -53,6 +57,9 @@ export const CreateQuizQuestionList: React.FC<CreateQuizQuestionListProps> = ({
   questions,
   selectedCourse,
   targetQuestionId,
+  imageEngine,
+  onChangeImageEngine,
+  canUsePremiumAi,
   previewIdx,
   setPreviewIdx,
   collapsedIds,
@@ -131,6 +138,9 @@ export const CreateQuizQuestionList: React.FC<CreateQuizQuestionListProps> = ({
             prevPassage={qIdx > 0 ? questions[qIdx - 1]?.passage : undefined}
             courseCode={selectedCourse?.code}
             courseName={selectedCourse?.name}
+            imageEngine={imageEngine}
+            onChangeImageEngine={onChangeImageEngine}
+            canUsePremiumAi={canUsePremiumAi}
             isPreview={Boolean(previewIdx[q.tempId])}
             isCollapsed={Boolean(collapsedIds[q.tempId])}
             canMoveUp={qIdx > 0}

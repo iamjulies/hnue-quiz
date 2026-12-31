@@ -9,6 +9,7 @@ import {
   FolderInput,
   Headphones,
   Loader2,
+  Lock,
   Mic,
   Palette,
   Plus,
@@ -19,6 +20,7 @@ import {
   Undo2,
   X,
 } from 'lucide-react';
+import { AI_IMAGE_ENGINE_OPTIONS, type AiImageEngine } from '../../lib/cfDataApi';
 import type { ModerationIssue } from '../../lib/quizModeration';
 import type { DraftQuestion, QuestionType } from '../../types/database';
 import type { QuizQuestionSummary } from './quizTroubleshootHelpers';
@@ -65,6 +67,9 @@ interface QuizToolbarBarProps {
   generatingPart1ImagesBatch?: boolean;
   part1ImageBatchProgress?: string | null;
   onGenerateAllPart1Images?: () => void;
+  imageEngine?: AiImageEngine;
+  onChangeImageEngine?: (engine: AiImageEngine) => void;
+  canUsePremiumAi?: boolean;
 }
 
 export const QuizToolbarBar: React.FC<QuizToolbarBarProps> = ({
@@ -105,6 +110,9 @@ export const QuizToolbarBar: React.FC<QuizToolbarBarProps> = ({
   generatingPart1ImagesBatch = false,
   part1ImageBatchProgress = null,
   onGenerateAllPart1Images,
+  imageEngine = 'cf-workers-ai',
+  onChangeImageEngine,
+  canUsePremiumAi = false,
 }) => {
   const [batchAccent, setBatchAccent] = useState<'en-US' | 'en-GB'>('en-US');
   const scrollToQuestionNum = (num: number) => {
@@ -436,24 +444,70 @@ export const QuizToolbarBar: React.FC<QuizToolbarBarProps> = ({
               <Palette className="h-4 w-4 shrink-0 text-fuchsia-600 dark:text-fuchsia-400" />
               <span>
                 {part1ImageBatchProgress ||
-                  `Có ${pendingPart1ImageCount} câu PET Part 1 có mô tả tranh chưa vẽ bằng Workers AI`}
+                  `Có ${pendingPart1ImageCount} câu PET Part 1 có mô tả tranh chưa vẽ AI`}
               </span>
             </div>
-            <button
-              type="button"
-              disabled={generatingPart1ImagesBatch}
-              onClick={onGenerateAllPart1Images}
-              className="hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-fuchsia-600 to-indigo-600 px-3 py-1.5 text-[11px] font-extrabold text-white shadow-xs hover:from-fuchsia-700 hover:to-indigo-700 disabled:opacity-60"
-            >
-              {generatingPart1ImagesBatch ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Palette className="h-3.5 w-3.5" />
+            <div className="flex flex-wrap items-center gap-1.5">
+              {onChangeImageEngine && (
+                <div className="flex flex-wrap items-center gap-1 rounded-xl border border-fuchsia-200/80 bg-white/80 p-0.5 dark:border-fuchsia-800/60 dark:bg-slate-900/75">
+                  {AI_IMAGE_ENGINE_OPTIONS.map((opt) => {
+                    const isLocked = opt.tier === 'vip' && !canUsePremiumAi;
+                    const isSelected = imageEngine === opt.id && !isLocked;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        disabled={isLocked || generatingPart1ImagesBatch}
+                        onClick={() => {
+                          if (!isLocked) onChangeImageEngine(opt.id);
+                        }}
+                        title={
+                          isLocked
+                            ? `${opt.label} chỉ dành cho tài khoản VIP / Admin`
+                            : opt.label
+                        }
+                        className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-bold transition ${
+                          isLocked
+                            ? 'cursor-not-allowed text-slate-400 opacity-75 dark:text-slate-500'
+                            : isSelected
+                              ? 'bg-fuchsia-600 text-white shadow-2xs'
+                              : 'text-slate-700 hover:bg-fuchsia-50 dark:text-slate-200 dark:hover:bg-fuchsia-950/50'
+                        }`}
+                      >
+                        {isLocked && <Lock className="h-2.5 w-2.5 shrink-0" />}
+                        <span>{opt.label}</span>
+                        {opt.tier === 'vip' && (
+                          <span
+                            className={`rounded px-1 py-0.2 text-[9px] font-extrabold ${
+                              isSelected
+                                ? 'bg-white/20 text-white'
+                                : 'bg-amber-100 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300'
+                            }`}
+                          >
+                            VIP
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
               )}
-              {generatingPart1ImagesBatch
-                ? 'Đang vẽ tranh AI...'
-                : '🎨 Vẽ tất cả tranh Part 1'}
-            </button>
+              <button
+                type="button"
+                disabled={generatingPart1ImagesBatch}
+                onClick={onGenerateAllPart1Images}
+                className="hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-fuchsia-600 to-indigo-600 px-3 py-1.5 text-[11px] font-extrabold text-white shadow-xs hover:from-fuchsia-700 hover:to-indigo-700 disabled:opacity-60"
+              >
+                {generatingPart1ImagesBatch ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Palette className="h-3.5 w-3.5" />
+                )}
+                {generatingPart1ImagesBatch
+                  ? 'Đang vẽ tranh AI...'
+                  : '🎨 Vẽ tất cả tranh Part 1'}
+              </button>
+            </div>
           </div>
         )}
       </div>

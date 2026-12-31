@@ -13,6 +13,7 @@ import {
   Headphones,
   ImagePlus,
   Loader2,
+  Lock,
   Mic,
   Palette,
   Plus,
@@ -20,8 +21,13 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { hasPremiumAiAccess } from '../../lib/admin';
 import { useAuth } from '../../lib/auth';
-import { cfAiImage } from '../../lib/cfDataApi';
+import {
+  AI_IMAGE_ENGINE_OPTIONS,
+  cfAiImage,
+  type AiImageEngine,
+} from '../../lib/cfDataApi';
 import { uploadQuestionImage } from '../../lib/imageCompression';
 import {
   extractFirstAudioBlockFromPassage,
@@ -59,6 +65,9 @@ interface QuestionEditorCardProps {
   prevPassage?: string;
   courseCode?: string;
   courseName?: string;
+  imageEngine?: AiImageEngine;
+  onChangeImageEngine?: (engine: AiImageEngine) => void;
+  canUsePremiumAi?: boolean;
   isPreview: boolean;
   isCollapsed?: boolean;
   canMoveUp?: boolean;
@@ -117,6 +126,9 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
   prevPassage,
   courseCode,
   courseName,
+  imageEngine,
+  onChangeImageEngine,
+  canUsePremiumAi,
   isPreview,
   isCollapsed = false,
   canMoveUp = false,
@@ -149,6 +161,16 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
   onApplySingleJson,
 }) => {
   const { user } = useAuth();
+  const [localImageEngine, setLocalImageEngine] = useState<AiImageEngine>('cf-workers-ai');
+  const effectiveCanUsePremiumAi = canUsePremiumAi ?? hasPremiumAiAccess(user?.email);
+  const effectiveImageEngine = imageEngine ?? localImageEngine;
+  const handleSelectImageEngine = (next: AiImageEngine) => {
+    if (onChangeImageEngine) {
+      onChangeImageEngine(next);
+    } else {
+      setLocalImageEngine(next);
+    }
+  };
   const cardRef = useRef<HTMLDivElement | null>(null);
   const activeFieldRef = useRef<FocusedField | null>(null);
   const contentTextareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -214,7 +236,10 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
             : `Đang vẽ ${letter}...`,
         );
         try {
-          const res = await cfAiImage.generate({ prompt: promptText });
+          const res = await cfAiImage.generate({
+            prompt: promptText,
+            engine: effectiveImageEngine,
+          });
           workingImages[optIdx] = res.url;
           succeeded += 1;
           onUpdateQuestion(qIdx, { option_images: [...workingImages] });
@@ -1526,6 +1551,50 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
                       : `Trắc nghiệm ${q.options.length} lựa chọn (hỗ trợ 2–8 phương án)`}
                 </span>
                 <div className="flex flex-wrap items-center gap-1.5">
+                  {hasPromptedOptionImages && (
+                    <div className="flex flex-wrap items-center gap-1 rounded-lg border border-fuchsia-200/80 bg-white/80 p-0.5 dark:border-fuchsia-800/60 dark:bg-slate-900/75">
+                      {AI_IMAGE_ENGINE_OPTIONS.map((opt) => {
+                        const isLocked = opt.tier === 'vip' && !effectiveCanUsePremiumAi;
+                        const isSelected = effectiveImageEngine === opt.id && !isLocked;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            disabled={isLocked || drawingAiImages}
+                            onClick={() => {
+                              if (!isLocked) handleSelectImageEngine(opt.id);
+                            }}
+                            title={
+                              isLocked
+                                ? `${opt.label} chỉ dành cho tài khoản VIP / Admin`
+                                : opt.label
+                            }
+                            className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-bold transition ${
+                              isLocked
+                                ? 'cursor-not-allowed text-slate-400 opacity-75 dark:text-slate-500'
+                                : isSelected
+                                  ? 'bg-fuchsia-600 text-white shadow-2xs'
+                                  : 'text-slate-700 hover:bg-fuchsia-50 dark:text-slate-200 dark:hover:bg-fuchsia-950/50'
+                            }`}
+                          >
+                            {isLocked && <Lock className="h-2.5 w-2.5 shrink-0" />}
+                            <span>{opt.shortLabel}</span>
+                            {opt.tier === 'vip' && (
+                              <span
+                                className={`rounded px-1 text-[9px] font-extrabold ${
+                                  isSelected
+                                    ? 'bg-white/20 text-white'
+                                    : 'bg-amber-100 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300'
+                                }`}
+                              >
+                                VIP
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                   {hasPromptedOptionImages && (
                     <button
                       type="button"

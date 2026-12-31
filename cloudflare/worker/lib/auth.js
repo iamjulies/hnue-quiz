@@ -165,3 +165,9 @@ export async function verifySupabaseJwt(request, env) {
 export function isAdminUser(authUser) {
   return Boolean(authUser?.email && APP_ADMIN_EMAILS.has(authUser.email.trim().toLowerCase()));
 }
+
+export function hasPremiumAiAccess(authUser, _env) {
+  // Currently granted to Admin; ready to plug in D1 VIP/subscription lookup later.
+  if (isAdminUser(authUser)) return true;
+  return false;
+}
