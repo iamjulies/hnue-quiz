@@ -27,7 +27,9 @@ import {
   isShortAnswerQuestion,
   isTextShortAnswerQuestion,
   isTrueFalseQuestion,
+  isWritingQuestion,
 } from '../../lib/scoring';
+import { parseWritingTask } from '../../lib/writingTasks';
 import type { Question, Quiz } from '../../types/database';
 import { MathChemRenderer } from '../MathChemRenderer';
 import { OmrAnswerSheet } from '../OmrAnswerSheet';
@@ -296,6 +298,7 @@ export const PrintableExamSheet: React.FC<PrintableExamSheetProps> = ({
             const isShort = isShortAnswerQuestion(q);
             const isMulti = isMultiSelectQuestion(q);
             const isDropdown = isDropdownMatchQuestion(q);
+            const isWriting = isWritingQuestion(q);
             const prevQ = idx > 0 ? printOrderedQuestions[idx - 1] : null;
             const prevIsMcq = prevQ ? isMcqQuestion(prevQ) : false;
             const prevIsMulti = prevQ ? isMultiSelectQuestion(prevQ) : false;
@@ -322,7 +325,7 @@ export const PrintableExamSheet: React.FC<PrintableExamSheetProps> = ({
               isDropdown &&
               (idx === 0 || !prevIsDropdown);
 
-            const trimmedPassage = q.passage?.trim() || '';
+            const trimmedPassage = isWriting ? '' : q.passage?.trim() || '';
             const hasAudioPassage = hasAudioBlockInPassage(trimmedPassage);
             const printablePassage = stripAudioBlocksForPrint(trimmedPassage);
             const prevPassage =
@@ -674,7 +677,110 @@ export const PrintableExamSheet: React.FC<PrintableExamSheetProps> = ({
               <div className="print:break-inside-avoid">
                 {stemNode}
                 {imageNode}
-                {isDropdown && dropdownBank ? (
+                {isWriting ? (() => {
+                  const writingTask = parseWritingTask(q);
+                  return (
+                    <div className="mt-2 space-y-3 pl-2 text-[10.5pt]">
+                      {writingTask.kind === 'part1_email' && writingTask.email && (
+                        <div className="space-y-2 rounded border border-black p-3">
+                          <div className="border-b border-black/40 pb-1.5 text-[9.5pt]">
+                            <div>
+                              <strong>From:</strong> {writingTask.email.from}
+                            </div>
+                            {writingTask.email.subject && (
+                              <div>
+                                <strong>Subject:</strong> {writingTask.email.subject}
+                              </div>
+                            )}
+                          </div>
+                          <div className="whitespace-pre-line leading-snug">
+                            {writingTask.email.body}
+                          </div>
+                          {writingTask.email.notes.length > 0 && (
+                            <div className="border-t border-dashed border-black/50 pt-2">
+                              <div className="font-bold uppercase text-[9pt]">Notes:</div>
+                              <ul className="mt-1 grid grid-cols-2 gap-x-4 gap-y-0.5 pl-4 text-[9.5pt] list-decimal">
+                                {writingTask.email.notes.map((n, nIdx) => (
+                                  <li key={nIdx}>{n}</li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {writingTask.kind === 'part2_choice' && (
+                        <div className="grid gap-2.5 sm:grid-cols-2">
+                          {writingTask.article && (
+                            <div className="rounded border border-black p-2.5">
+                              <div className="mb-1 border-b border-black/30 pb-1 text-[9.5pt] font-bold uppercase">
+                                Option 1: Article — {writingTask.article.title}
+                              </div>
+                              <div className="whitespace-pre-line text-[9.5pt] leading-snug">
+                                {writingTask.article.noticeBody}
+                              </div>
+                            </div>
+                          )}
+                          {writingTask.story && (
+                            <div className="rounded border border-black p-2.5">
+                              <div className="mb-1 border-b border-black/30 pb-1 text-[9.5pt] font-bold uppercase">
+                                Option 2: Story
+                              </div>
+                              <p className="text-[9.5pt] leading-snug">
+                                {writingTask.story.instruction}
+                              </p>
+                              {writingTask.story.openingSentence && (
+                                <p className="mt-1.5 border-l-2 border-black pl-2 italic font-semibold text-[9.5pt]">
+                                  “{writingTask.story.openingSentence}”
+                                </p>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {writingTask.kind === 'part2_article' && writingTask.article && (
+                        <div className="rounded border border-black p-3">
+                          <div className="mb-1 border-b border-black/30 pb-1 text-[9.5pt] font-bold uppercase">
+                            {writingTask.article.announcementHeader}: {writingTask.article.title}
+                          </div>
+                          <div className="whitespace-pre-line leading-snug">
+                            {writingTask.article.noticeBody}
+                          </div>
+                        </div>
+                      )}
+
+                      {writingTask.kind === 'part2_story' && writingTask.story && (
+                        <div className="rounded border border-black p-3">
+                          <p className="leading-snug">{writingTask.story.instruction}</p>
+                          {writingTask.story.openingSentence && (
+                            <p className="mt-1.5 border-l-2 border-black pl-2.5 italic font-semibold">
+                              “{writingTask.story.openingSentence}”
+                            </p>
+                          )}
+                        </div>
+                      )}
+
+                      <div className="pt-1 print:break-inside-avoid">
+                        <div className="mb-1 flex items-center justify-between text-[9pt] font-semibold italic text-black/80">
+                          <span>Bài làm viết tay (~100 words):</span>
+                          {writingTask.kind === 'part2_choice' && (
+                            <span>Chọn: ☐ Article &nbsp; ☐ Story</span>
+                          )}
+                        </div>
+                        <div className="space-y-4 rounded border border-black/60 px-3 pt-4 pb-2.5">
+                          {Array.from({ length: 14 }, (_, lineIdx) => (
+                            <div
+                              key={lineIdx}
+                              aria-hidden="true"
+                              className="h-3 border-b border-dotted border-black/75"
+                            />
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })() : isDropdown && dropdownBank ? (
                   <div className="mt-1.5 space-y-2 pl-4 text-[10.5pt]">
                     <div className="space-y-1">
                       {getNormalizedMatchItems(q).map((mItem, mIdx) => (
@@ -891,8 +997,10 @@ export const PrintableExamSheet: React.FC<PrintableExamSheetProps> = ({
               {printOrderedQuestions.map((q, idx) => (
                 <div key={`key-${q.id}`}>
                   <strong>Câu {idx + 1}:</strong>{' '}
-                  {isTrueFalseQuestion(q)
-                    ? formatTrueFalseKeySummary(q, true)
+                  {isWritingQuestion(q)
+                    ? 'Tự luận (5đ)'
+                    : isTrueFalseQuestion(q)
+                      ? formatTrueFalseKeySummary(q, true)
                     : isShortAnswerQuestion(q)
                       ? formatShortAnswerKey(q, false)
                       : isMultiSelectQuestion(q)
@@ -912,24 +1020,28 @@ export const PrintableExamSheet: React.FC<PrintableExamSheetProps> = ({
                 const isShort = isShortAnswerQuestion(q);
                 const isMulti = isMultiSelectQuestion(q);
                 const isDropdown = isDropdownMatchQuestion(q);
+                const isWriting = isWritingQuestion(q);
                 return (
                   <div key={`exp-${q.id}`} className="print:break-inside-avoid">
                     <div>
                       <strong className="cambridge-label">
-                        Câu {idx + 1} — Đáp án đúng:{' '}
-                        {isTf
-                          ? formatTrueFalseKeySummary(q, false)
-                          : isShort
-                            ? formatShortAnswerKey(q, true)
-                            : isMulti
-                              ? getNormalizedCorrectIndices(q)
-                                  .map((i) => String.fromCharCode(65 + i))
-                                  .join(', ')
-                              : isDropdown
-                                ? ''
-                                : `${String.fromCharCode(65 + q.correct_index)}.`}
+                        Câu {idx + 1} —{' '}
+                        {isWriting ? 'Bài mẫu tham khảo (PET Writing):' : 'Đáp án đúng:'}{' '}
+                        {isWriting
+                          ? ''
+                          : isTf
+                            ? formatTrueFalseKeySummary(q, false)
+                            : isShort
+                              ? formatShortAnswerKey(q, true)
+                              : isMulti
+                                ? getNormalizedCorrectIndices(q)
+                                    .map((i) => String.fromCharCode(65 + i))
+                                    .join(', ')
+                                : isDropdown
+                                  ? ''
+                                  : `${String.fromCharCode(65 + q.correct_index)}.`}
                       </strong>{' '}
-                      {isDropdown ? (
+                      {isWriting ? null : isDropdown ? (
                         <div className="mt-1 space-y-0.5 pl-4">
                           {getNormalizedMatchItems(q).map((item, itemIdx) => (
                             <div
@@ -948,6 +1060,7 @@ export const PrintableExamSheet: React.FC<PrintableExamSheetProps> = ({
                           ))}
                         </div>
                       ) : (
+                        !isWriting &&
                         !isTf &&
                         !isShort &&
                         !isMulti && (

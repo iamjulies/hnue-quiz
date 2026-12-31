@@ -368,6 +368,15 @@ export const QuizToolbarBar: React.FC<QuizToolbarBarProps> = ({
           >
             <Plus className="h-3.5 w-3.5" /> Câu Dropdown
           </button>
+          {isEnglishCourse && (
+            <button
+              type="button"
+              onClick={() => onAddBlankQuestion('writing')}
+              className="inline-flex items-center gap-1 rounded-xl border border-teal-200 bg-teal-50 px-2.5 py-1 text-[11px] font-bold text-teal-700 hover:bg-teal-100 dark:border-teal-800 dark:bg-teal-950/50 dark:text-teal-300"
+            >
+              <Plus className="h-3.5 w-3.5" /> Bài Writing
+            </button>
+          )}
           <button
             type="button"
             onClick={onToggleBulkJsonEditor}

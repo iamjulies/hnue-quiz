@@ -746,7 +746,19 @@ export function lintQuizDraftDetailed(params: {
 
     // 7. Type-specific checks
 
-    if (qType === 'mcq' || qType === 'multi_select') {
+    if (qType === 'writing') {
+      if (!q.passage?.trim()) {
+        issues.push({
+          id: `${baseKey}-writing-empty-prompt`,
+          tempId: q.tempId,
+          qIndex: idx,
+          severity: 'warning',
+          kind: 'structure',
+          targetField: 'passage',
+          message: `Câu ${qNum} (Writing): Nên nhập đề bài / email / ghi chú / opening sentence vào khung Đề bài / Passage.`,
+        });
+      }
+    } else if (qType === 'mcq' || qType === 'multi_select') {
       // Option prefix "A.", "B)"
       q.options.forEach((opt, oIdx) => {
         if (MCQ_OPTION_PREFIX_RE.test(opt.trimStart())) {

@@ -126,6 +126,18 @@ function buildEnglishPartsSummary(parts: EnglishPartsSelection): string {
   if (parts.vstep_listening) {
     segments.push(`${parts.vstep_listening} câu VSTEP Listening (B1–C1)`);
   }
+  if (parts.pet_writing_part1) {
+    segments.push(`${parts.pet_writing_part1} bài PET Writing Part 1 (Email + 4 notes • question_type: writing)`);
+  }
+  if (parts.pet_writing_part2_choice) {
+    segments.push(`${parts.pet_writing_part2_choice} bài PET Writing Part 2 (Tự chọn Article hoặc Story • question_type: writing)`);
+  }
+  if (parts.pet_writing_part2_article) {
+    segments.push(`${parts.pet_writing_part2_article} bài PET Writing Part 2 — Article (question_type: writing)`);
+  }
+  if (parts.pet_writing_part2_story) {
+    segments.push(`${parts.pet_writing_part2_story} bài PET Writing Part 2 — Story (question_type: writing)`);
+  }
   if (parts.thpt_ad_cloze) {
     segments.push(`${parts.thpt_ad_cloze} câu Đọc điền Quảng cáo/Thông báo`);
   }
@@ -217,6 +229,10 @@ function getEnglishPartsPromptLines(parts: EnglishPartsSelection): string[] {
   if (!parts.pet_listening_part2) unselectedLabels.push('PET Listening Part 2');
   if (!parts.pet_listening_part3) unselectedLabels.push('PET Listening Part 3');
   if (!parts.pet_listening_part4) unselectedLabels.push('PET Listening Part 4');
+  if (!parts.pet_writing_part1) unselectedLabels.push('PET Writing Part 1');
+  if (!parts.pet_writing_part2_choice) unselectedLabels.push('PET Writing Part 2 (Choice)');
+  if (!parts.pet_writing_part2_article) unselectedLabels.push('PET Writing Article');
+  if (!parts.pet_writing_part2_story) unselectedLabels.push('PET Writing Story');
   if (!parts.vstep_listening) unselectedLabels.push('VSTEP Listening');
 
   const lines: string[] = [
@@ -339,6 +355,30 @@ function getEnglishPartsPromptLines(parts: EnglishPartsSelection): string[] {
         '    (hoặc `Speaker A:` / `Narrator:` cho bài nói đơn; hỏi detail, purpose, inference, speaker intention).',
     );
   }
+  if (parts.pet_writing_part1) {
+    lines.push(
+      `  ${idx++}) Cambridge B1 PET Writing Part 1 — Reply Email (${parts.pet_writing_part1} bài, BẮT BUỘC đặt "question_type": "writing", "options": [], "correct_index": 0): trong "passage" viết chuẩn cấu trúc sau:\n` +
+        '<!--PET_WRITING:{"part":"part1_email"}-->\nRead this email from your English-speaking friend [Name] and the notes you have made.\n\nFrom: [Name]\nSubject: [Topic]\n\nHi!\n[Nội dung email thân mật ~65–95 từ đặt 3–4 vấn đề thực tế để phản hồi]\n...\n\nNotes:\n1. [Ghi chú ngắn gọn #1, VD: Great!]\n2. [Ghi chú #2, VD: Say which day you prefer]\n3. [Ghi chú #3, VD: Suggest what to bring]\n4. [Ghi chú #4, VD: Ask about the time/price]\n' +
+        '    ("content" ghi ngắn: `Write an email to [Name] using all the notes (about 100 words).`; "explanation" viết 1 bài mẫu hoàn chỉnh ~95–115 từ tiếng Anh đạt mức B1+/Xuất sắc đáp ứng đủ 4/4 notes).',
+    );
+  }
+  if (parts.pet_writing_part2_choice) {
+    lines.push(
+      `  ${idx++}) Cambridge B1 PET Writing Part 2 — Tự chọn Article hoặc Story (${parts.pet_writing_part2_choice} bài, BẮT BUỘC đặt "question_type": "writing", "options": [], "correct_index": 0): trong "passage" cung cấp ĐỦ CẢ 2 LỰA CHỌN chuẩn sau để thí sinh tự chọn 1 trong 2 khi làm bài:\n` +
+        '<!--PET_WRITING:{"part":"part2_choice"}-->\n### Option 1: Article\n**Articles wanted!**\n*[Tiêu đề ngắn hấp dẫn]*\n[2–3 câu hỏi gợi mở kích thích chia sẻ quan điểm/kinh nghiệm cá nhân]\nWrite an article answering these questions and we will put it on our website!\n\n### Option 2: Story\nYour English teacher has asked you to write a story.\nYour story must begin with this sentence:\n> [1 câu mở đầu tiếng Anh B1 giàu tính gợi mở tình huống]\n' +
+        '    ("content" ghi: `Choose ONE of these questions (Option 1: Article or Option 2: Story). Write your answer in about 100 words.`; "explanation" viết 2 bài mẫu tham khảo ngắn gọn ~100 từ cho cả Option 1 Article & Option 2 Story).',
+    );
+  }
+  if (parts.pet_writing_part2_article) {
+    lines.push(
+      `  ${idx++}) Cambridge B1 PET Writing Part 2 — Luyện riêng Article (${parts.pet_writing_part2_article} bài, "question_type": "writing", "options": []): trong "passage" ghi \`<!--PET_WRITING:{"part":"part2_article"}-->\\n**Articles wanted!**\\n*[Tiêu đề]*\\n[2–3 câu hỏi gợi mở]\\nWrite an article answering these questions and we will publish the best ones!\`; "explanation" kèm 1 bài mẫu Article ~100 từ mức B1+.`,
+    );
+  }
+  if (parts.pet_writing_part2_story) {
+    lines.push(
+      `  ${idx++}) Cambridge B1 PET Writing Part 2 — Luyện riêng Story (${parts.pet_writing_part2_story} bài, "question_type": "writing", "options": []): trong "passage" ghi \`<!--PET_WRITING:{"part":"part2_story"}-->\\nYour English teacher has asked you to write a story.\\nYour story must begin with this sentence:\\n> [Opening sentence tiếng Anh B1 hấp dẫn]\`; "explanation" kèm 1 bài mẫu Story ~100 từ bắt đầu bằng đúng câu mở đầu đó.`,
+    );
+  }
   if (unselectedLabels.length > 0) {
     lines.push(`- CẤM tạo dạng không chọn: ${unselectedLabels.join(', ')}.`);
   }
@@ -424,9 +464,14 @@ function getProfilePromptSection(
         language === 'en'
           ? 'Tiếng Anh học thuật ngắn gọn (100% EN)'
           : 'Tiếng Việt ngắn gọn';
+      const hasPetWriting =
+        Number(englishParts?.pet_writing_part1) > 0 ||
+        Number(englishParts?.pet_writing_part2_choice) > 0 ||
+        Number(englishParts?.pet_writing_part2_article) > 0 ||
+        Number(englishParts?.pet_writing_part2_story) > 0;
       const optSpecDesc =
-        hasPet3Opt || hasPet8Opt || hasPetShortAns
-          ? '"options" chuẩn từng phần (3 lựa chọn A–C cho PET Part 1 / PET Listening Part 1,2,4; 8 lựa chọn A–H cho PET Part 2 & Part 4; "options": [] + "short_answers" cho PET Part 6 Open Cloze & PET Listening Part 3; 4 lựa chọn A–D cho các phần khác)'
+        hasPet3Opt || hasPet8Opt || hasPetShortAns || hasPetWriting
+          ? '"options" chuẩn từng phần (3 lựa chọn A–C cho PET Part 1 / PET Listening Part 1,2,4; 8 lựa chọn A–H cho PET Part 2 & Part 4; "options": [] + "short_answers" cho PET Part 6 Open Cloze & PET Listening Part 3; "question_type": "writing" + "options": [] cho PET Writing; 4 lựa chọn A–D cho các phần khác)'
           : '4 "options"';
       return [
         isThptEng
@@ -1234,6 +1279,12 @@ export function buildCopyPastePrompt(params: GenerateQuizParams): string {
     profile === 'english' && Number(engSanitizedParts.pet_part6) > 0;
   const hasEngListeningPart3 =
     profile === 'english' && Number(engSanitizedParts.pet_listening_part3) > 0;
+  const hasEngWriting =
+    profile === 'english' &&
+    (Number(engSanitizedParts.pet_writing_part1) > 0 ||
+      Number(engSanitizedParts.pet_writing_part2_choice) > 0 ||
+      Number(engSanitizedParts.pet_writing_part2_article) > 0 ||
+      Number(engSanitizedParts.pet_writing_part2_story) > 0);
   const hasEngShortAns = hasEngOpenCloze || hasEngListeningPart3;
   const hasOnly3OptEngMcq =
     hasEng3OptMcq &&
@@ -1444,6 +1495,17 @@ ${sampleOptsJson}
     "correct_index": 0,
     "short_answers": ["library"],
     "difficulty": "easy"
+  }`);
+  }
+  if (hasEngWriting) {
+    sampleBlocks.push(`  {
+    "question_type": "writing",
+    "passage": "<!--PET_WRITING:{\\"part\\":\\"part1_email\\"}-->\\nRead this email from your English-speaking friend Alex and the notes you have made.\\n\\nFrom: Alex\\nSubject: Weekend cycling trip\\n\\nHi!\\nI'm so excited about our cycling trip next weekend! Do you think we should go on Saturday or Sunday?\\nLet's meet outside the park at 9 a.m. What food or things should we bring?\\nAlso, would you like to invite anyone else from our class?\\nWrite back soon!\\nAlex\\n\\nNotes:\\n1. Great!\\n2. Say which day you prefer and why\\n3. Suggest what to bring\\n4. Say who to invite",
+    "content": "Write an email to Alex using all the notes (about 100 words).",
+    "options": [],
+    "explanation": "Hi Alex,\\nThat sounds great! I can't wait for our cycling trip next weekend... (Model B1+ ~100 words covering all 4 notes)",
+    "correct_index": 0,
+    "difficulty": "medium"
   }`);
   }
   if (resolvedFormat.dropdownMatchCount > 0) sampleBlocks.push(dropdownMatchSampleBlock);

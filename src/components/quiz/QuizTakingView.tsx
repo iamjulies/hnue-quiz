@@ -35,10 +35,12 @@ import {
   isMultiSelectQuestion,
   isShortAnswerQuestion,
   isTrueFalseQuestion,
+  isWritingQuestion,
   normalizeTrueFalseSelection,
   type computePartScalePoints,
   type summarizeSessionResults,
 } from '../../lib/scoring';
+import { parseWritingResponse } from '../../lib/writingTasks';
 import type { Quiz, QuizMode, TrueFalseSelectionTuple } from '../../types/database';
 import {
   HighlightableContent,
@@ -57,6 +59,7 @@ import {
 import { QuizQuestionCard } from './QuizQuestionCard';
 import { QuizReferenceNoteBanner } from './QuizReferenceNoteBanner';
 import { QuizSidebarNav } from './QuizSidebarNav';
+import { WritingTaskTakingCard } from './WritingTaskTakingCard';
 import { isEditableTarget } from './quizSubmitHelpers';
 import {
   formatDuration,
@@ -300,6 +303,9 @@ export const QuizTakingView: React.FC<QuizTakingViewProps> = ({
       const map = dropdownMatchAnswers[q.id] ?? {};
       return items.length > 0 && items.every((_, mIdx) => Boolean((map[String(mIdx)] ?? '').trim()));
     }
+    if (isWritingQuestion(q)) {
+      return Boolean(parseWritingResponse(shortAnswers[q.id]).text.trim());
+    }
     return answers[q.id] !== undefined;
   };
 
@@ -318,7 +324,8 @@ export const QuizTakingView: React.FC<QuizTakingViewProps> = ({
     }
   };
 
-  const activePassage = activeQ.passage?.trim() || '';
+  const activeIsWritingQ = isWritingQuestion(activeQ);
+  const activePassage = activeIsWritingQ ? '' : activeQ.passage?.trim() || '';
   const activePassageHasAudio = hasAudioBlockInPassage(activePassage);
   const activePassageRange = activePassage
     ? getPassageRangeAtIndex(sessionQuestions, currentIndex, activePassage)
@@ -365,8 +372,43 @@ export const QuizTakingView: React.FC<QuizTakingViewProps> = ({
     },
   ) => {
     const qItem = sessionQuestions[qIdx];
-    const st = evaluateAtQuestion(qItem);
     const itemMeta = englishLayout?.byIndex[qIdx] ?? null;
+    if (isWritingQuestion(qItem)) {
+      return (
+        <WritingTaskTakingCard
+          key={qItem.id}
+          question={qItem}
+          currentIndex={qIdx}
+          totalQuestions={sessionQuestions.length}
+          mode={mode}
+          englishPartBadge={
+            itemMeta ? `${itemMeta.partLabel} (${formatPoints(itemMeta.points)} điểm)` : null
+          }
+          value={shortAnswers[qItem.id] ?? ''}
+          onChange={(val) => onChangeShortAnswer(qItem.id, val)}
+          hideFooterNav={opts?.hideFooterNav}
+          cardId={opts?.cardId}
+          isHighlightedCard={opts?.isHighlightedCard}
+          onActivateCard={
+            opts?.hideFooterNav
+              ? () => {
+                  if (currentIndex !== qIdx) {
+                    onChangeIndex(qIdx);
+                  }
+                }
+              : undefined
+          }
+          isFlagged={Boolean(flagged[qItem.id])}
+          onToggleFlag={onToggleFlag}
+          isBookmarked={bookmarkedQuestionIds.has(qItem.id)}
+          onToggleBookmark={onToggleBookmarkQuestion}
+          onPrev={() => onChangeIndex((i) => Math.max(0, i - 1))}
+          onNext={() => onChangeIndex((i) => Math.min(sessionQuestions.length - 1, i + 1))}
+          onRequestSubmit={() => onChangeShowSubmitConfirm(true)}
+        />
+      );
+    }
+    const st = evaluateAtQuestion(qItem);
     return (
       <QuizQuestionCard
         key={qItem.id}
@@ -551,6 +593,17 @@ export const QuizTakingView: React.FC<QuizTakingViewProps> = ({
     let i = 0;
     while (i < sessionQuestions.length) {
       const q = sessionQuestions[i];
+      if (isWritingQuestion(q)) {
+        list.push({
+          kind: 'single',
+          idx: i,
+          passage: '',
+          hasAudio: false,
+          petPart1Variant: null,
+        });
+        i += 1;
+        continue;
+      }
       const trimmedP = q.passage?.trim() || '';
       const partAudioAtI = englishLayout?.partAudioByIndex[i] ?? null;
       let audioSpanEnd = i;

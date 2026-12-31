@@ -31,10 +31,12 @@ import {
   isMultiSelectQuestion,
   isShortAnswerQuestion,
   isTrueFalseQuestion,
+  isWritingQuestion,
   normalizeTrueFalseSelection,
   shouldLockOptionShuffle,
   type SessionScoreSummary,
 } from '../../lib/scoring';
+import { wrapWritingGradeForStorage, type WritingGradeResult } from '../../lib/writingTasks';
 import { hasAudioBlockInPassage } from '../../lib/listeningAudio';
 import type { Quiz, QuizMode, QuizRating, TrueFalseSelectionTuple } from '../../types/database';
 import { useAuth } from '../../lib/auth';
@@ -56,6 +58,7 @@ import {
 } from '../AppReviewsModal';
 import { QuizDiagnosticCard } from './QuizDiagnosticCard';
 import { QuestionReportModal } from './QuestionReportModal';
+import { WritingGradeResultCard } from './WritingGradeResultCard';
 import { SemanticRecommendPanel } from '../SemanticRecommendPanel';
 import {
   DifficultyBadge,
@@ -94,6 +97,10 @@ interface QuizResultViewProps {
   shortAnswers: Record<string, string>;
   multiSelectAnswers?: Record<string, number[]>;
   dropdownMatchAnswers?: Record<string, Record<string, string>>;
+  writingGrades?: Record<string, WritingGradeResult>;
+  writingGradeErrors?: Record<string, string>;
+  gradingWritingIds?: Record<string, boolean>;
+  onRetryWritingGrade?: (questionId: string) => void;
   reportingId: string | null;
   reportReason: string;
   reportSent: Record<string, boolean>;
@@ -132,6 +139,10 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
   shortAnswers,
   multiSelectAnswers = {},
   dropdownMatchAnswers = {},
+  writingGrades = {},
+  writingGradeErrors = {},
+  gradingWritingIds = {},
+  onRetryWritingGrade,
   reportingId,
   reportReason,
   reportSent,
@@ -183,6 +194,7 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
         shortAnswers,
         multiSelectAnswers,
         dropdownMatchAnswers,
+        writingGrades,
       }),
     [
       sessionQuestions,
@@ -193,6 +205,7 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
       shortAnswers,
       multiSelectAnswers,
       dropdownMatchAnswers,
+      writingGrades,
     ],
   );
   const unansweredIdSet = useMemo(
@@ -212,8 +225,9 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
               tfSelected: tfAnswers[q.id] ?? null,
               shortAnswerText: shortAnswers[q.id] ?? null,
               matchAnswers: dropdownMatchAnswers[q.id] ?? null,
+              writingGrade: writingGrades[q.id] ?? null,
             },
-            { isEducationPsych: isEducationPsychQuiz, shortAnswerWeight },
+            { isEducationPsych: isEducationPsychQuiz, shortAnswerWeight, writingGrades },
           ).isFullyCorrect,
       )
       .map((q) => q.id),
@@ -344,7 +358,11 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
         const selectedIndices = multiSelectAnswers[q.id] ?? null;
         const tfSelected = tfAnswers[q.id] ?? null;
         const shortAnswerText = shortAnswers[q.id] ?? null;
-        const matchAnswers = dropdownMatchAnswers[q.id] ?? null;
+        const writingGrade = writingGrades[q.id] ?? null;
+        const matchAnswers =
+          isWritingQuestion(q) && writingGrade
+            ? wrapWritingGradeForStorage(writingGrade)
+            : dropdownMatchAnswers[q.id] ?? null;
         return {
           question: q,
           questionNumber: idx + 1,
@@ -362,8 +380,9 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
               tfSelected,
               shortAnswerText,
               matchAnswers,
+              writingGrade,
             },
-            { isEducationPsych: isEducationPsychQuiz, shortAnswerWeight },
+            { isEducationPsych: isEducationPsychQuiz, shortAnswerWeight, writingGrades },
           ),
         };
       }),
@@ -374,6 +393,7 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
       tfAnswers,
       shortAnswers,
       dropdownMatchAnswers,
+      writingGrades,
       isEducationPsychQuiz,
       shortAnswerWeight,
     ],
@@ -599,6 +619,71 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
             )}
           </p>
         )}
+
+        {scoreSummary.hasWriting && (() => {
+          const writingTasksList = sessionQuestions.filter((q) => isWritingQuestion(q));
+          const gradedList = writingTasksList
+            .map((wq) => writingGrades[wq.id])
+            .filter((g): g is WritingGradeResult => Boolean(g));
+          const anyPending = writingTasksList.some((wq) => Boolean(gradingWritingIds[wq.id]));
+          const totalWritingOutOf10 = gradedList.reduce((sum, g) => sum + g.totalScore, 0);
+          const totalWritingPetScale = gradedList.reduce((sum, g) => sum + g.petScaleScore, 0);
+          const maxWritingOutOf10 = writingTasksList.length * 5;
+          const maxWritingPetScale = writingTasksList.length * 20;
+          return (
+            <div className="mx-auto mt-4 max-w-2xl rounded-2xl border border-teal-200/80 bg-gradient-to-br from-teal-50/85 to-emerald-50/65 p-4 text-left dark:border-teal-800/60 dark:from-teal-950/45 dark:to-emerald-950/30">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-extrabold text-teal-900 dark:text-teal-200">
+                <span>✍️ Kết quả Cambridge B1 PET Writing (AI Giám khảo Rubric)</span>
+                {anyPending ? (
+                  <span className="rounded-full bg-teal-600 px-2.5 py-0.5 text-[11px] font-bold text-white">
+                    Đang chấm bài AI...
+                  </span>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="rounded-full bg-teal-600 px-2.5 py-0.5 text-[11px] font-black text-white">
+                      {totalWritingOutOf10.toFixed(2)} / {maxWritingOutOf10.toFixed(2)}đ
+                    </span>
+                    <span className="rounded-full bg-indigo-600 px-2.5 py-0.5 text-[11px] font-black text-white">
+                      Thang PET: {totalWritingPetScale} / {maxWritingPetScale}
+                    </span>
+                  </div>
+                )}
+              </div>
+              {gradedList.length > 0 && (
+                <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
+                  {writingTasksList.map((wq, wIdx) => {
+                    const g = writingGrades[wq.id];
+                    return (
+                      <div
+                        key={wq.id}
+                        className="rounded-xl border border-white/80 bg-white/85 px-3 py-2 text-xs dark:border-slate-800 dark:bg-slate-900/80"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-slate-600 dark:text-slate-300">
+                            Part {wIdx + 1}{' '}
+                            {g?.taskKind === 'part1_email'
+                              ? '(Email)'
+                              : g?.chosenOption === 'story' || g?.taskKind === 'part2_story'
+                                ? '(Story)'
+                                : '(Article)'}
+                          </span>
+                          <span className="font-black text-teal-700 dark:text-teal-300">
+                            {g ? `${g.totalScore.toFixed(2)}/5.00 • ${g.petScaleScore}/20` : 'Chờ chấm'}
+                          </span>
+                        </div>
+                        {g && (
+                          <div className="mt-0.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                            {g.cefrBandLabel} • {g.wordCount} từ
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          );
+        })()}
 
         {isThptQuiz && (
           <div className="mx-auto mt-4 max-w-2xl rounded-2xl border border-indigo-200/80 bg-gradient-to-br from-indigo-50/80 to-sky-50/60 p-3.5 text-left dark:border-indigo-800/60 dark:from-indigo-950/45 dark:to-sky-950/30">
@@ -946,6 +1031,7 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
           const isShort = isShortAnswerQuestion(q);
           const isMulti = isMultiSelectQuestion(q);
           const isDropdown = isDropdownMatchQuestion(q);
+          const isWriting = isWritingQuestion(q);
           const selectedOrig = answers[q.id];
           const tfPicked = normalizeTrueFalseSelection(tfAnswers[q.id], q.options.length);
           const tfExpected = getNormalizedTrueFalseAnswers(q);
@@ -954,6 +1040,7 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
           const multiExpected = getNormalizedCorrectIndices(q);
           const dropdownPicked = dropdownMatchAnswers[q.id] ?? {};
           const dropdownItems = getNormalizedMatchItems(q);
+          const writingGrade = writingGrades[q.id] ?? null;
           const evalRes = evaluateQuestionResult(
             q,
             {
@@ -962,11 +1049,12 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
               tfSelected: tfPicked,
               shortAnswerText: shortEntered,
               matchAnswers: dropdownPicked,
+              writingGrade,
             },
-            { isEducationPsych: isEducationPsychQuiz },
+            { isEducationPsych: isEducationPsychQuiz, shortAnswerWeight, writingGrades },
           );
           const isCorrect = evalRes.isFullyCorrect;
-          const trimmedPassage = q.passage?.trim() || '';
+          const trimmedPassage = isWriting ? '' : q.passage?.trim() || '';
           const prevPassage =
             dispIdx > 0 ? displayedReviewItems[dispIdx - 1].q.passage?.trim() || '' : '';
           const showGroupPassage = Boolean(trimmedPassage) && trimmedPassage !== prevPassage;
@@ -1057,6 +1145,11 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
                         Dropdown ({dropdownItems.length} mục)
                       </span>
                     )}
+                    {isWriting && (
+                      <span className="rounded-lg bg-teal-50 px-2 py-0.5 text-[11px] font-bold text-teal-700 dark:bg-teal-950/50 dark:text-teal-300">
+                        Writing (5.00đ)
+                      </span>
+                    )}
                     <DifficultyBadge difficulty={q.difficulty} compact />
                   </div>
                   <div className="flex items-center gap-2">
@@ -1069,25 +1162,31 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
                             : 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
                       }`}
                     >
-                      {isTf
-                        ? `Đúng ${evalRes.matchedSubCount}/${evalRes.totalSubCount} ý • ${evalRes.earnedWeight}/${evalRes.maxWeight} trọng số (${Math.round(evalRes.earnedRatio * 100)}%)`
-                        : isCorrect
-                          ? 'Chính xác'
-                          : isShort
-                            ? shortEntered.trim()
-                              ? 'Chưa đúng'
-                              : 'Bỏ trống'
-                            : isMulti
-                              ? multiPicked.length > 0
+                      {isWriting
+                        ? writingGrade
+                          ? `${writingGrade.totalScore.toFixed(2)}/5.00đ • PET ${writingGrade.petScaleScore}/20`
+                          : gradingWritingIds[q.id]
+                            ? 'Đang chấm AI...'
+                            : 'Chưa chấm AI'
+                        : isTf
+                          ? `Đúng ${evalRes.matchedSubCount}/${evalRes.totalSubCount} ý • ${evalRes.earnedWeight}/${evalRes.maxWeight} trọng số (${Math.round(evalRes.earnedRatio * 100)}%)`
+                          : isCorrect
+                            ? 'Chính xác'
+                            : isShort
+                              ? shortEntered.trim()
                                 ? 'Chưa đúng'
                                 : 'Bỏ trống'
-                              : isDropdown
-                                ? evalRes.isAnsweredAny
-                                  ? `Đúng ${evalRes.matchedSubCount}/${evalRes.totalSubCount} mục`
+                              : isMulti
+                                ? multiPicked.length > 0
+                                  ? 'Chưa đúng'
                                   : 'Bỏ trống'
-                                : selectedOrig === undefined
-                                  ? 'Bỏ trống'
-                                  : 'Chưa đúng'}
+                                : isDropdown
+                                  ? evalRes.isAnsweredAny
+                                    ? `Đúng ${evalRes.matchedSubCount}/${evalRes.totalSubCount} mục`
+                                    : 'Bỏ trống'
+                                  : selectedOrig === undefined
+                                    ? 'Bỏ trống'
+                                    : 'Chưa đúng'}
                     </span>
                     {onToggleBookmarkQuestion && (() => {
                       const savedQ = Boolean(bookmarkedQuestionIds?.has(q.id));
@@ -1133,7 +1232,18 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
                   {q.image_url && <QuestionImageViewer src={q.image_url} className="mt-3" />}
                 </div>
 
-                {isDropdown ? (
+                {isWriting ? (
+                  <WritingGradeResultCard
+                    question={q}
+                    rawResponse={shortEntered}
+                    grade={writingGrade}
+                    grading={Boolean(gradingWritingIds[q.id])}
+                    gradeError={writingGradeErrors[q.id] ?? null}
+                    onRetryGrade={
+                      onRetryWritingGrade ? () => onRetryWritingGrade(q.id) : undefined
+                    }
+                  />
+                ) : isDropdown ? (
                   <div className="space-y-2">
                     {dropdownItems.map((item, mIdx) => {
                       const userChoice = (dropdownPicked[String(mIdx)] ?? '').trim();
@@ -1342,7 +1452,7 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
                   );
                 })()}
 
-                {q.explanation && (
+                {!isWriting && q.explanation && (
                   <div className="cambridge-explanation mt-3 rounded-xl bg-slate-50 p-4 text-sm leading-relaxed text-slate-700 dark:bg-slate-950 dark:text-slate-300">
                     <strong className="cambridge-label text-indigo-600 dark:text-indigo-400">
                       Giải thích:{' '}

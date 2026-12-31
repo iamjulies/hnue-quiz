@@ -45,6 +45,11 @@ import {
   TRUE_FALSE_MAX_SUB_ITEMS,
   TRUE_FALSE_MIN_SUB_ITEMS,
 } from '../../lib/scoring';
+import {
+  buildWritingPassageTemplate,
+  parseWritingTask,
+  type WritingTaskKind,
+} from '../../lib/writingTasks';
 import { CustomSelect } from '../CustomSelect';
 import type {
   Difficulty,
@@ -376,6 +381,7 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
   const isShort = q.question_type === 'short_answer';
   const isMulti = q.question_type === 'multi_select';
   const isDropdown = q.question_type === 'dropdown_match';
+  const isWriting = q.question_type === 'writing';
   const tfAns = getNormalizedTrueFalseAnswers({
     tf_answers: q.tf_answers,
     options: q.options,
@@ -406,15 +412,17 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
 
   const difficultyLabel =
     q.difficulty === 'easy' ? 'Dễ' : q.difficulty === 'hard' ? 'Khó' : 'TB';
-  const typeShortLabel = isTf
-    ? `Đúng/Sai ${q.options.length} ý`
-    : isShort
-      ? 'Trả lời ngắn'
-      : isMulti
-        ? `Chọn nhiều (${q.options.length})`
-        : isDropdown
-          ? `Dropdown (${matchItemsList.length} mục)`
-          : 'MCQ';
+  const typeShortLabel = isWriting
+    ? 'Writing (5×)'
+    : isTf
+      ? `Đúng/Sai ${q.options.length} ý`
+      : isShort
+        ? 'Trả lời ngắn'
+        : isMulti
+          ? `Chọn nhiều (${q.options.length})`
+          : isDropdown
+            ? `Dropdown (${matchItemsList.length} mục)`
+            : 'MCQ';
 
   const handleInsertSnippet = (insert: string, cursorOffset?: number) => {
     const target =
@@ -613,6 +621,17 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
             >
               Dropdown (1×)
             </button>
+            <button
+              type="button"
+              onClick={() => onSwitchType(qIdx, 'writing')}
+              className={`px-2 py-1 transition ${
+                isWriting
+                  ? 'bg-teal-600 text-white'
+                  : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+              }`}
+            >
+              Writing (5×)
+            </button>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -769,7 +788,70 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
             <MathChemRenderer content={q.content} />
           </div>
           {q.image_url && <QuestionImageViewer src={q.image_url} />}
-          {isDropdown ? (
+          {isWriting ? (() => {
+            const parsedWriting = parseWritingTask(q);
+            const applyWritingTemplate = (kind: WritingTaskKind) => {
+              const nextPassage = buildWritingPassageTemplate(kind);
+              const nextContent =
+                kind === 'part1_email'
+                  ? 'Write an email to Alex using all the notes (about 100 words).'
+                  : kind === 'part2_article'
+                    ? 'Write an article answering the questions (about 100 words).'
+                    : kind === 'part2_story'
+                      ? 'Your story must begin with the given sentence. Write about 100 words.'
+                      : 'Choose ONE of these questions (Option 1: Article or Option 2: Story). Write your answer in about 100 words.';
+              onUpdateQuestion(qIdx, { passage: nextPassage, content: nextContent });
+            };
+            return (
+              <div className="space-y-3 rounded-xl border border-teal-200/80 bg-teal-50/45 p-3.5 dark:border-teal-900/60 dark:bg-teal-950/20">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-extrabold text-teal-900 dark:text-teal-200">
+                    ✍️ Bài thi tự luận PET Writing (5.00 điểm • Chấm AI theo 4 tiêu chí Cambridge)
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {(
+                      [
+                        { id: 'part1_email', label: 'Mẫu Part 1: Email' },
+                        { id: 'part2_choice', label: 'Mẫu Part 2: Tự chọn' },
+                        { id: 'part2_article', label: 'Mẫu Article' },
+                        { id: 'part2_story', label: 'Mẫu Story' },
+                      ] as const
+                    ).map((tpl) => (
+                      <button
+                        key={tpl.id}
+                        type="button"
+                        onClick={() => applyWritingTemplate(tpl.id)}
+                        className={`rounded-lg border px-2 py-1 text-[11px] font-bold transition ${
+                          parsedWriting.kind === tpl.id
+                            ? 'border-teal-600 bg-teal-600 text-white'
+                            : 'border-teal-300 bg-white text-teal-800 hover:bg-teal-50 dark:border-teal-700 dark:bg-slate-900 dark:text-teal-200'
+                        }`}
+                      >
+                        {tpl.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-teal-200/70 bg-white/85 px-3 py-2 text-[11px] leading-relaxed text-slate-600 dark:border-teal-900/50 dark:bg-slate-900/75 dark:text-slate-300">
+                  <div>
+                    Nhận diện hiện tại:{' '}
+                    <strong className="text-teal-700 dark:text-teal-300">
+                      {parsedWriting.kind === 'part1_email'
+                        ? `Part 1 Email (${parsedWriting.email?.notes.length ?? 0}/4 notes)`
+                        : parsedWriting.kind === 'part2_choice'
+                          ? 'Part 2 Tự chọn (Option 1: Article & Option 2: Story)'
+                          : parsedWriting.kind === 'part2_article'
+                            ? 'Part 2 Article'
+                            : 'Part 2 Story'}
+                    </strong>
+                  </div>
+                  <div className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">
+                    Đặt nội dung email/notes hoặc thông báo Article &amp; câu mở đầu Story vào ô <strong>Đoạn văn / Ngữ liệu</strong> phía trên; ghi bài mẫu (~100 từ) vào ô <strong>Giải thích chi tiết</strong> bên dưới.
+                  </div>
+                </div>
+              </div>
+            );
+          })() : isDropdown ? (
             <div className="space-y-2 rounded-xl border border-violet-200 bg-violet-50/40 p-3 dark:border-violet-800/60 dark:bg-violet-950/20">
               <div className="text-xs font-bold text-violet-700 dark:text-violet-300">
                 Chọn đáp án từ Dropdown ({matchItemsList.length} mục):
@@ -1174,7 +1256,70 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
             )}
           </div>
 
-          {isDropdown ? (
+          {isWriting ? (() => {
+            const parsedWriting = parseWritingTask(q);
+            const applyWritingTemplate = (kind: WritingTaskKind) => {
+              const nextPassage = buildWritingPassageTemplate(kind);
+              const nextContent =
+                kind === 'part1_email'
+                  ? 'Write an email to Alex using all the notes (about 100 words).'
+                  : kind === 'part2_article'
+                    ? 'Write an article answering the questions (about 100 words).'
+                    : kind === 'part2_story'
+                      ? 'Your story must begin with the given sentence. Write about 100 words.'
+                      : 'Choose ONE of these questions (Option 1: Article or Option 2: Story). Write your answer in about 100 words.';
+              onUpdateQuestion(qIdx, { passage: nextPassage, content: nextContent });
+            };
+            return (
+              <div className="space-y-3 rounded-xl border border-teal-200/80 bg-teal-50/45 p-3.5 dark:border-teal-900/60 dark:bg-teal-950/20">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-extrabold text-teal-900 dark:text-teal-200">
+                    ✍️ Bài thi tự luận PET Writing (5.00 điểm • Chấm AI theo 4 tiêu chí Cambridge)
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {(
+                      [
+                        { id: 'part1_email', label: 'Mẫu Part 1: Email' },
+                        { id: 'part2_choice', label: 'Mẫu Part 2: Tự chọn' },
+                        { id: 'part2_article', label: 'Mẫu Article' },
+                        { id: 'part2_story', label: 'Mẫu Story' },
+                      ] as const
+                    ).map((tpl) => (
+                      <button
+                        key={tpl.id}
+                        type="button"
+                        onClick={() => applyWritingTemplate(tpl.id)}
+                        className={`rounded-lg border px-2 py-1 text-[11px] font-bold transition ${
+                          parsedWriting.kind === tpl.id
+                            ? 'border-teal-600 bg-teal-600 text-white'
+                            : 'border-teal-300 bg-white text-teal-800 hover:bg-teal-50 dark:border-teal-700 dark:bg-slate-900 dark:text-teal-200'
+                        }`}
+                      >
+                        {tpl.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-teal-200/70 bg-white/85 px-3 py-2 text-[11px] leading-relaxed text-slate-600 dark:border-teal-900/50 dark:bg-slate-900/75 dark:text-slate-300">
+                  <div>
+                    Nhận diện hiện tại:{' '}
+                    <strong className="text-teal-700 dark:text-teal-300">
+                      {parsedWriting.kind === 'part1_email'
+                        ? `Part 1 Email (${parsedWriting.email?.notes.length ?? 0}/4 notes)`
+                        : parsedWriting.kind === 'part2_choice'
+                          ? 'Part 2 Tự chọn (Option 1: Article & Option 2: Story)'
+                          : parsedWriting.kind === 'part2_article'
+                            ? 'Part 2 Article'
+                            : 'Part 2 Story'}
+                    </strong>
+                  </div>
+                  <div className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">
+                    Đặt nội dung email/notes hoặc thông báo Article &amp; câu mở đầu Story vào ô <strong>Đoạn văn / Ngữ liệu</strong> phía trên; ghi bài mẫu (~100 từ) vào ô <strong>Giải thích chi tiết</strong> bên dưới.
+                  </div>
+                </div>
+              </div>
+            );
+          })() : isDropdown ? (
             <div className="space-y-3 rounded-xl border border-violet-200/80 bg-violet-50/40 p-3 dark:border-violet-900/50 dark:bg-violet-950/20">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-bold text-violet-900 dark:text-violet-200">

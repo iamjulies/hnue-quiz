@@ -39,7 +39,7 @@ const PART_INFO: Record<
     partNumberLabel: string;
     description: string;
     singleTrackNote?: string;
-    skill: 'listening' | 'reading' | 'language';
+    skill: 'listening' | 'reading' | 'writing' | 'language';
   }
 > = {
   listening_part1: {
@@ -111,6 +111,18 @@ const PART_INFO: Record<
     description: 'Đọc đoạn văn và điền ĐÚNG 1 TỪ thích hợp vào mỗi chỗ trống (không dùng số).',
     skill: 'reading',
   },
+  writing_part1: {
+    shortTitle: 'Email (~100 từ)',
+    partNumberLabel: 'Part 1',
+    description: 'Đọc email và viết thư phản hồi khoảng 100 từ, trả lời đầy đủ cả 4 ghi chú (notes).',
+    skill: 'writing',
+  },
+  writing_part2: {
+    shortTitle: 'Article / Story (~100 từ)',
+    partNumberLabel: 'Part 2',
+    description: 'Chọn viết 1 bài báo (Article) hoặc 1 câu chuyện (Story) khoảng 100 từ.',
+    skill: 'writing',
+  },
 };
 
 export function buildEnglishExamPartLayout<T extends Question>(
@@ -152,7 +164,10 @@ export function buildEnglishExamPartLayout<T extends Question>(
 
   const hasListening = keys.some((k) => PART_INFO[k].skill === 'listening');
   const hasReading = keys.some((k) => PART_INFO[k].skill === 'reading');
-  const isCombined = hasListening && hasReading;
+  const hasWriting = keys.some((k) => PART_INFO[k].skill === 'writing');
+  const activeSkillsCount =
+    (hasListening ? 1 : 0) + (hasReading ? 1 : 0) + (hasWriting ? 1 : 0);
+  const isCombined = activeSkillsCount >= 2;
 
   const byIndex: EnglishPartDisplayMeta[] = new Array(questions.length);
   const isPartStart: boolean[] = new Array(questions.length).fill(false);
@@ -173,13 +188,16 @@ export function buildEnglishExamPartLayout<T extends Question>(
     const count = end - i + 1;
     const info = PART_INFO[key];
     const points = (count / questions.length) * 10;
-    const skillPrefix = isCombined
-      ? info.skill === 'listening'
-        ? 'LISTENING • '
-        : info.skill === 'reading'
-          ? 'READING • '
-          : ''
-      : '';
+    const skillPrefix =
+      isCombined || info.skill === 'writing'
+        ? info.skill === 'listening'
+          ? 'LISTENING • '
+          : info.skill === 'reading'
+            ? 'READING • '
+            : info.skill === 'writing'
+              ? 'WRITING • '
+              : ''
+        : '';
     const rangeLabel =
       startNum === endNum ? `Question ${startNum}` : `Questions ${startNum}–${endNum}`;
     const partLabel = `${skillPrefix}${info.partNumberLabel} • ${info.shortTitle}`;

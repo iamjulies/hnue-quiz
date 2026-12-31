@@ -5,12 +5,18 @@ import type {
   TrueFalseBooleanTuple,
   TrueFalseSelectionTuple,
 } from '../types/database';
+import {
+  extractStoredWritingGrade,
+  parseWritingResponse,
+  type WritingGradeResult,
+} from './writingTasks';
 
 export const MCQ_QUESTION_WEIGHT = 1;
 export const TRUE_FALSE_QUESTION_WEIGHT = 4;
 export const SHORT_ANSWER_QUESTION_WEIGHT = 1;
 export const MULTI_SELECT_QUESTION_WEIGHT = 1;
 export const DROPDOWN_MATCH_QUESTION_WEIGHT = 1;
+export const WRITING_QUESTION_WEIGHT = 5;
 export const TRUE_FALSE_MIN_SUB_ITEMS = 2;
 export const TRUE_FALSE_MAX_SUB_ITEMS = 10;
 export const TRUE_FALSE_SUB_LABELS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'] as const;
@@ -86,6 +92,7 @@ export function getQuestionType(question: Pick<Question, 'question_type'>): Ques
   if (question.question_type === 'short_answer') return 'short_answer';
   if (question.question_type === 'multi_select') return 'multi_select';
   if (question.question_type === 'dropdown_match') return 'dropdown_match';
+  if (question.question_type === 'writing') return 'writing';
   return 'mcq';
 }
 
@@ -109,12 +116,19 @@ export function isDropdownMatchQuestion(question: Pick<Question, 'question_type'
   return getQuestionType(question) === 'dropdown_match';
 }
 
+export function isWritingQuestion(question: Pick<Question, 'question_type'>): boolean {
+  return getQuestionType(question) === 'writing';
+}
+
 export function getQuestionMaxWeight(
   question: Pick<Question, 'question_type'> & {
     options?: string[] | null;
     tf_answers?: boolean[] | null;
   },
 ): number {
+  if (isWritingQuestion(question)) {
+    return WRITING_QUESTION_WEIGHT;
+  }
   if (isTrueFalseQuestion(question)) {
     return getTrueFalseSubCount(question);
   }
@@ -446,6 +460,8 @@ export interface ScoringEvaluationOptions {
     string,
     (string | null)[] | Record<string, string | null | undefined> | undefined
   >;
+  /** Optional map of AI-evaluated Writing rubric grades keyed by question id. */
+  writingGrades?: Record<string, WritingGradeResult | undefined>;
 }
 
 export interface QuestionEvaluationResult {
@@ -463,6 +479,7 @@ export interface QuestionEvaluationResult {
 
 export function evaluateQuestionResult(
   question: Pick<Question, 'question_type' | 'correct_index' | 'tf_answers'> & {
+    id?: string;
     options?: string[] | null;
     short_answers?: string[] | null;
     correct_indices?: number[] | null;
@@ -474,9 +491,32 @@ export function evaluateQuestionResult(
     tfSelected?: (boolean | null)[] | null;
     shortAnswerText?: string | null;
     matchAnswers?: (string | null)[] | Record<string, string | null | undefined> | null;
+    writingGrade?: WritingGradeResult | null;
   },
   options?: ScoringEvaluationOptions,
 ): QuestionEvaluationResult {
+  if (isWritingQuestion(question)) {
+    const parsedResp = parseWritingResponse(response.shortAnswerText);
+    const hasEntered = parsedResp.text.trim().length > 0;
+    const grade =
+      response.writingGrade ??
+      (question.id ? options?.writingGrades?.[question.id] : undefined) ??
+      extractStoredWritingGrade(response.matchAnswers);
+    const scoreOutOf5 = grade ? Math.min(5, Math.max(0, Number(grade.totalScore) || 0)) : 0;
+    const earnedRatio = Number((scoreOutOf5 / 5).toFixed(4));
+    return {
+      questionType: 'writing',
+      maxWeight: WRITING_QUESTION_WEIGHT,
+      matchedSubCount: grade ? Math.round(scoreOutOf5 * 4) : 0,
+      totalSubCount: 20,
+      earnedRatio,
+      earnedWeight: Number(scoreOutOf5.toFixed(2)),
+      isFullyCorrect: Boolean(grade && scoreOutOf5 >= 3.0),
+      isAnsweredAny: hasEntered,
+      isAnsweredComplete: hasEntered,
+    };
+  }
+
   if (isTrueFalseQuestion(question)) {
     const expected = getNormalizedTrueFalseAnswers(question);
     const totalSubCount = expected.length;
@@ -647,10 +687,13 @@ export interface SessionScoreSummary {
   multiSelectCorrectCount: number;
   dropdownMatchCount: number;
   dropdownMatchCorrectCount: number;
+  writingCount: number;
+  writingCorrectCount: number;
   hasTrueFalse: boolean;
   hasShortAnswer: boolean;
   hasMultiSelect: boolean;
   hasDropdownMatch: boolean;
+  hasWriting: boolean;
   usesLinearTrueFalse: boolean;
   part1EarnedWeight: number;
   part1MaxWeight: number;
@@ -697,10 +740,13 @@ export function summarizeSessionResults(
   let multiSelectCorrectCount = 0;
   let dropdownMatchCount = 0;
   let dropdownMatchCorrectCount = 0;
+  let writingCount = 0;
+  let writingCorrectCount = 0;
   let usesLinearTrueFalse = Boolean(options?.linearTrueFalse || options?.isEducationPsych);
   const shortAnswersMap = options?.shortAnswers ?? {};
   const multiSelectAnswersMap = options?.multiSelectAnswers ?? {};
   const dropdownMatchAnswersMap = options?.dropdownMatchAnswers ?? {};
+  const writingGradesMap = options?.writingGrades ?? {};
 
   for (const q of questions) {
     const res = evaluateQuestionResult(
@@ -711,6 +757,7 @@ export function summarizeSessionResults(
         tfSelected: tfAnswers[q.id] ?? null,
         shortAnswerText: shortAnswersMap[q.id] ?? null,
         matchAnswers: dropdownMatchAnswersMap[q.id] ?? null,
+        writingGrade: writingGradesMap[q.id] ?? null,
       },
       options,
     );
@@ -720,7 +767,12 @@ export function summarizeSessionResults(
       fullCorrectCount += 1;
     }
 
-    if (res.questionType === 'true_false') {
+    if (res.questionType === 'writing') {
+      writingCount += 1;
+      part3EarnedWeight += res.earnedWeight;
+      part3MaxWeight += res.maxWeight;
+      if (res.isFullyCorrect) writingCorrectCount += 1;
+    } else if (res.questionType === 'true_false') {
       tfCount += 1;
       part2EarnedWeight += res.earnedWeight;
       part2MaxWeight += res.maxWeight;
@@ -777,10 +829,13 @@ export function summarizeSessionResults(
     multiSelectCorrectCount,
     dropdownMatchCount,
     dropdownMatchCorrectCount,
+    writingCount,
+    writingCorrectCount,
     hasTrueFalse: tfCount > 0,
     hasShortAnswer: shortAnswerCount > 0,
     hasMultiSelect: multiSelectCount > 0,
     hasDropdownMatch: dropdownMatchCount > 0,
+    hasWriting: writingCount > 0,
     usesLinearTrueFalse,
     part1EarnedWeight: Number(part1EarnedWeight.toFixed(2)),
     part1MaxWeight,
@@ -876,7 +931,7 @@ export function computeFivePartScalePointsFromQuestions(
     if (isMultiSelectQuestion(q)) w2 += w;
     else if (isTrueFalseQuestion(q)) w3 += w;
     else if (isShortAnswerQuestion(q)) w4 += w;
-    else if (isDropdownMatchQuestion(q)) w5 += w;
+    else if (isDropdownMatchQuestion(q) || isWritingQuestion(q)) w5 += w;
     else w1 += w;
   }
   const total = w1 + w2 + w3 + w4 + w5;
@@ -997,7 +1052,9 @@ export type EnglishQuestionGroup =
   | 'reading_part3'
   | 'reading_part4'
   | 'reading_part5'
-  | 'reading_part6';
+  | 'reading_part6'
+  | 'writing_part1'
+  | 'writing_part2';
 
 function hasNumberedGapsInPassage(passage: string): boolean {
   if (!passage) return false;
@@ -1036,6 +1093,17 @@ export function classifyEnglishQuestionGroup(
   passageRefCount: number,
 ): EnglishQuestionGroup {
   const p = q.passage?.trim() || '';
+  if (isWritingQuestion(q)) {
+    const combined = `${p}\n${q.content || ''}`;
+    if (
+      /"part"\s*:\s*"part2_|Option\s*1\s*[:\-–]?\s*Article|Articles wanted|opening sentence|must begin with this sentence/i.test(
+        combined,
+      )
+    ) {
+      return 'writing_part2';
+    }
+    return 'writing_part1';
+  }
   const hasAudio = /```audio\s*\r?\n[\s\S]*?```/i.test(p);
 
   if (hasAudio) {
@@ -1116,6 +1184,8 @@ function orderEnglishExamPool<
     reading_part4: [],
     reading_part5: [],
     reading_part6: [],
+    writing_part1: [],
+    writing_part2: [],
   };
   const groupBlockMaps: Record<EnglishQuestionGroup, Map<string, T[]>> = {
     listening_part1: new Map(),
@@ -1129,6 +1199,8 @@ function orderEnglishExamPool<
     reading_part4: new Map(),
     reading_part5: new Map(),
     reading_part6: new Map(),
+    writing_part1: new Map(),
+    writing_part2: new Map(),
   };
 
   for (const q of subPool) {
@@ -1208,6 +1280,8 @@ function orderEnglishExamPool<
     ...orderGroup('reading_part4'),
     ...orderGroup('reading_part5'),
     ...orderGroup('reading_part6'),
+    ...orderGroup('writing_part1'),
+    ...orderGroup('writing_part2'),
   ];
 }
 
@@ -1230,7 +1304,9 @@ export function orderQuestionsByPartAndShuffle<
   const referencePool = options?.referencePool ?? pool;
 
   if (isEnglish) {
-    const corePool = pool.filter((q) => isMcqQuestion(q) || isShortAnswerQuestion(q));
+    const corePool = pool.filter(
+      (q) => isMcqQuestion(q) || isShortAnswerQuestion(q) || isWritingQuestion(q),
+    );
     const multiPool = pool.filter((q) => isMultiSelectQuestion(q));
     const tfPool = pool.filter((q) => isTrueFalseQuestion(q));
     const dropdownPool = pool.filter((q) => isDropdownMatchQuestion(q));
@@ -1250,6 +1326,7 @@ export function orderQuestionsByPartAndShuffle<
   const tfPool = pool.filter((q) => isTrueFalseQuestion(q));
   const shortPool = pool.filter((q) => isShortAnswerQuestion(q));
   const dropdownPool = pool.filter((q) => isDropdownMatchQuestion(q));
+  const writingPool = pool.filter((q) => isWritingQuestion(q));
 
   const orderPart = (subPool: T[]): T[] => {
     if (subPool.length === 0) return [];
@@ -1262,6 +1339,7 @@ export function orderQuestionsByPartAndShuffle<
     ...orderPart(tfPool),
     ...orderPart(shortPool),
     ...orderPart(dropdownPool),
+    ...orderPart(writingPool),
   ];
 }
 
@@ -1302,6 +1380,7 @@ const QUESTION_TYPE_LABELS: Record<QuestionType, string> = {
   true_false: 'Đúng / Sai 4 ý',
   short_answer: 'Trả lời ngắn',
   dropdown_match: 'Ghép nối Dropdown',
+  writing: 'Tự luận Writing (PET)',
 };
 
 const DIFFICULTY_LABELS: Record<'easy' | 'medium' | 'hard', string> = {
@@ -1375,6 +1454,8 @@ export function analyzeSessionDiagnostics(
       isAnswered = Boolean(
         matchPicked && Object.values(matchPicked).some((v) => typeof v === 'string' && v.trim().length > 0),
       );
+    } else if (qType === 'writing') {
+      isAnswered = Boolean(parseWritingResponse(shortText).text.trim().length > 0);
     }
 
     if (!isAnswered) {

@@ -43,12 +43,14 @@ import {
   shouldLockOptionShuffle,
   type QuestionEvaluationResult,
 } from '../lib/scoring';
+import { extractStoredWritingGrade } from '../lib/writingTasks';
 import type { Attempt, AttemptAnswer, Question } from '../types/database';
 import { MathChemRenderer } from './MathChemRenderer';
 import { OptionVisualContent } from './quiz/OptionVisualContent';
 import { QuizDifficultyBadge } from './QuizDifficultyBadge';
 import { printWithKatexReady, sanitizeFileTitle } from '../lib/print';
 import { PrintableResultSheet, type PrintableResultItem } from './quiz/PrintableResultSheet';
+import { WritingGradeResultCard } from './quiz/WritingGradeResultCard';
 
 type ReviewFilter = 'all' | 'wrong' | 'correct';
 
@@ -761,6 +763,10 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
                   const isShort = evaluation.questionType === 'short_answer';
                   const isMulti = evaluation.questionType === 'multi_select';
                   const isDropdown = evaluation.questionType === 'dropdown_match';
+                  const isWriting = evaluation.questionType === 'writing';
+                  const storedWritingGrade = isWriting
+                    ? extractStoredWritingGrade(matchAnswers)
+                    : null;
                   const isCorrect = evaluation.isFullyCorrect;
                   const tfPicked = normalizeTrueFalseSelection(tfSelected, question.options.length);
                   const tfExpected = getNormalizedTrueFalseAnswers(question);
@@ -771,7 +777,7 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
                   const dropdownItems = getNormalizedMatchItems(question);
                   const dropdownPicked = matchAnswers ?? {};
 
-                  const trimmedPassage = question.passage?.trim() || '';
+                  const trimmedPassage = isWriting ? '' : question.passage?.trim() || '';
                   const prevPassage =
                     visibleIdx > 0
                       ? filteredItems[visibleIdx - 1].question.passage?.trim() || ''
@@ -831,6 +837,11 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
                                 Dropdown ({dropdownItems.length} mục)
                               </span>
                             )}
+                            {isWriting && (
+                              <span className="rounded-lg bg-teal-50 px-2 py-0.5 text-[11px] font-bold text-teal-700 dark:bg-teal-950/50 dark:text-teal-300">
+                                Writing (5.00đ)
+                              </span>
+                            )}
                             <QuizDifficultyBadge difficulty={question.difficulty} compact />
                           </div>
 
@@ -865,17 +876,21 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
                                     : 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
                               }`}
                             >
-                              {isTf
-                                ? `Đúng ${evaluation.matchedSubCount}/${evaluation.totalSubCount} ý • ${formatPoints(evaluation.earnedWeight)}/${formatPoints(evaluation.maxWeight)} trọng số (${Math.round(evaluation.earnedRatio * 100)}%)`
-                                : isCorrect
-                                  ? 'Chính xác • 1/1'
-                                  : isShort
-                                    ? trimmedShortUser
-                                      ? 'Chưa đúng • 0/1'
-                                      : 'Bỏ trống • 0/1'
-                                    : selectedIndex === null
-                                      ? 'Bỏ trống • 0/1'
-                                      : 'Chưa đúng • 0/1'}
+                              {isWriting
+                                ? storedWritingGrade
+                                  ? `${storedWritingGrade.totalScore.toFixed(2)}/5.00đ • PET ${storedWritingGrade.petScaleScore}/20`
+                                  : 'Chưa chấm AI'
+                                : isTf
+                                  ? `Đúng ${evaluation.matchedSubCount}/${evaluation.totalSubCount} ý • ${formatPoints(evaluation.earnedWeight)}/${formatPoints(evaluation.maxWeight)} trọng số (${Math.round(evaluation.earnedRatio * 100)}%)`
+                                  : isCorrect
+                                    ? 'Chính xác • 1/1'
+                                    : isShort
+                                      ? trimmedShortUser
+                                        ? 'Chưa đúng • 0/1'
+                                        : 'Bỏ trống • 0/1'
+                                      : selectedIndex === null
+                                        ? 'Bỏ trống • 0/1'
+                                        : 'Chưa đúng • 0/1'}
                             </span>
                           </div>
                         </div>
@@ -884,7 +899,13 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
                           <MathChemRenderer content={question.content} />
                         </div>
 
-                        {isDropdown ? (
+                        {isWriting ? (
+                          <WritingGradeResultCard
+                            question={question}
+                            rawResponse={shortAnswerText}
+                            grade={storedWritingGrade}
+                          />
+                        ) : isDropdown ? (
                           <div className="space-y-2">
                             {dropdownItems.map((mItem, mIdx) => {
                               const userChoice = (dropdownPicked[String(mIdx)] ?? '').trim();
@@ -1104,7 +1125,7 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
                           );
                         })()}
 
-                        {question.explanation?.trim() && (
+                        {!isWriting && question.explanation?.trim() && (
                           <div className="mt-3 rounded-xl bg-indigo-50/60 p-3.5 text-sm leading-relaxed text-slate-700 dark:bg-indigo-950/30 dark:text-slate-300">
                             <strong className="text-indigo-700 dark:text-indigo-300">
                               Giải thích:{' '}

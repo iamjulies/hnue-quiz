@@ -16,6 +16,7 @@ export interface GuestAnswerEntry {
   selected_index: number | null;
   tf_selected?: (boolean | null)[] | null;
   short_answer_text?: string | null;
+  match_answers?: Record<string, string> | null;
   earned_ratio?: number;
   is_correct: boolean;
   is_answered?: boolean;

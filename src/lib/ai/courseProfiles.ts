@@ -24,6 +24,10 @@ export type EnglishPartKey =
   | 'pet_listening_part2'
   | 'pet_listening_part3'
   | 'pet_listening_part4'
+  | 'pet_writing_part1'
+  | 'pet_writing_part2_choice'
+  | 'pet_writing_part2_article'
+  | 'pet_writing_part2_story'
   | 'vstep_listening'
   | 'thpt_ad_cloze'
   | 'thpt_leaflet_cloze'
@@ -36,6 +40,7 @@ export type EnglishPartsSelection = Partial<Record<EnglishPartKey, number>>;
 export type EnglishCertGroup =
   | 'pet_reading'
   | 'pet_listening'
+  | 'pet_writing'
   | 'toeic_reading'
   | 'toeic_listening'
   | 'vstep_reading'
@@ -53,6 +58,7 @@ export const ENGLISH_CERT_FILTER_OPTIONS: Array<{
   { id: 'all', label: 'Tất cả' },
   { id: 'pet_reading', label: 'PET Reading' },
   { id: 'pet_listening', label: '🎧 PET Listening' },
+  { id: 'pet_writing', label: '✍️ PET Writing' },
   { id: 'toeic_reading', label: 'TOEIC Reading' },
   { id: 'toeic_listening', label: '🎧 TOEIC Listening' },
   { id: 'vstep_reading', label: 'VSTEP Reading' },
@@ -97,6 +103,11 @@ export const DEFAULT_PET_LISTENING_PARTS: EnglishPartsSelection = {
   pet_listening_part2: 6,
   pet_listening_part3: 6,
   pet_listening_part4: 6,
+};
+
+export const DEFAULT_PET_WRITING_PARTS: EnglishPartsSelection = {
+  pet_writing_part1: 1,
+  pet_writing_part2_choice: 1,
 };
 
 export const DEFAULT_VSTEP_LISTENING_PARTS: EnglishPartsSelection = {
@@ -332,6 +343,50 @@ export const ENGLISH_PART_CONFIGS: EnglishPartConfigItem[] = [
     certGroup: 'vstep_listening',
     certificate: 'vstep',
     skill: 'listening',
+  },
+  {
+    key: 'pet_writing_part1',
+    shortTitle: 'PET Writing Part 1 (Email)',
+    label: 'PET Writing Part 1 — Reply Email (Bắt buộc • 5.00đ)',
+    hint: '1 email ngắn (~100 từ) kèm 4 ghi chú gợi ý (notes) chuẩn Cambridge B1 Preliminary; thí sinh viết thư phản hồi đủ 4 ý.',
+    defaultCount: 1,
+    maxCount: 3,
+    certGroup: 'pet_writing',
+    certificate: 'pet',
+    skill: 'writing',
+  },
+  {
+    key: 'pet_writing_part2_choice',
+    shortTitle: 'PET Writing Part 2 (Tự chọn)',
+    label: 'PET Writing Part 2 — Article hoặc Story (5.00đ)',
+    hint: 'Cung cấp cả Option 1 (Article có thông báo & câu hỏi gợi mở) + Option 2 (Story có sẵn câu mở đầu) để thí sinh tự chọn 1 đề khi làm bài.',
+    defaultCount: 1,
+    maxCount: 2,
+    certGroup: 'pet_writing',
+    certificate: 'pet',
+    skill: 'writing',
+  },
+  {
+    key: 'pet_writing_part2_article',
+    shortTitle: 'PET Writing — Chỉ Article',
+    label: 'PET Writing Part 2 — Luyện riêng Article',
+    hint: 'Thông báo tạp chí/website (“Articles wanted!”) + tiêu đề & 2–3 câu hỏi gợi mở để viết bài báo ~100 từ.',
+    defaultCount: 1,
+    maxCount: 3,
+    certGroup: 'pet_writing',
+    certificate: 'pet',
+    skill: 'writing',
+  },
+  {
+    key: 'pet_writing_part2_story',
+    shortTitle: 'PET Writing — Chỉ Story',
+    label: 'PET Writing Part 2 — Luyện riêng Story',
+    hint: 'Đề viết truyện ngắn (~100 từ) kèm nguyên văn câu mở đầu (opening sentence) bắt buộc giữ nguyên.',
+    defaultCount: 1,
+    maxCount: 3,
+    certGroup: 'pet_writing',
+    certificate: 'pet',
+    skill: 'writing',
   },
 ];
 

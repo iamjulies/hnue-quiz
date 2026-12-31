@@ -19,6 +19,7 @@ import { invalidateCache, loadSWR } from '../../lib/cache';
 import { launchCelebrationFireworks } from '../../lib/celebration';
 import {
   beaconLeaveLiveQuiz,
+  cfAttempts,
   cfContent,
   cfReports,
   getOrCreateLiveQuizSessionId,
@@ -52,11 +53,14 @@ import {
   isMcqQuestion,
   isThptCourseContext,
   isThptMathCourseContext,
+  isWritingQuestion,
   normalizeTrueFalseSelection,
   shouldLockOptionShuffle,
   shuffleArray,
   summarizeSessionResults,
 } from '../../lib/scoring';
+import { gradeSingleWritingTask } from '../../lib/writingGrader';
+import { wrapWritingGradeForStorage, type WritingGradeResult } from '../../lib/writingTasks';
 import { playCelebration, playCorrect, playTap, playWrong } from '../../lib/sfx';
 import {
   getBrandConfig,
@@ -147,6 +151,10 @@ export function useQuizSessionController() {
     Record<string, Record<string, string>>
   >({});
   const [checkedDropdownMap, setCheckedDropdownMap] = useState<Record<string, boolean>>({});
+  const [writingGrades, setWritingGrades] = useState<Record<string, WritingGradeResult>>({});
+  const [writingGradeErrors, setWritingGradeErrors] = useState<Record<string, string>>({});
+  const [gradingWritingIds, setGradingWritingIds] = useState<Record<string, boolean>>({});
+  const lastSavedAttemptIdRef = useRef<string | null>(null);
   const [flagged, setFlagged] = useState<Record<string, boolean>>({});
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
@@ -797,6 +805,10 @@ export function useQuizSessionController() {
     setCheckedMultiMap({});
     setDropdownMatchAnswers({});
     setCheckedDropdownMap({});
+    setWritingGrades({});
+    setWritingGradeErrors({});
+    setGradingWritingIds({});
+    lastSavedAttemptIdRef.current = null;
     setFlagged({});
     setElapsedSeconds(0);
     setTabSwitchCount(0);
@@ -1106,6 +1118,7 @@ export function useQuizSessionController() {
         shortAnswers,
         multiSelectAnswers,
         dropdownMatchAnswers,
+        writingGrades,
       }),
     [
       sessionQuestions,
@@ -1114,6 +1127,7 @@ export function useQuizSessionController() {
       shortAnswers,
       multiSelectAnswers,
       dropdownMatchAnswers,
+      writingGrades,
       isEducationPsychQuiz,
       isMatrixTheoryQuiz,
       isThptMathQuiz,
@@ -1197,6 +1211,57 @@ export function useQuizSessionController() {
     setTabWarning(null);
 
     try {
+      let effectiveWritingGrades = { ...writingGrades };
+      const writingQs = sessionQuestions.filter((q) => isWritingQuestion(q));
+      if (writingQs.length > 0) {
+        const nextErrors: Record<string, string> = {};
+        const pendingMap: Record<string, boolean> = {};
+        for (const wq of writingQs) {
+          pendingMap[wq.id] = true;
+        }
+        setGradingWritingIds(pendingMap);
+
+        await Promise.all(
+          writingQs.map(async (wq) => {
+            try {
+              const graded = await gradeSingleWritingTask({
+                question: wq,
+                rawResponse: shortAnswers[wq.id] ?? '',
+                isLoggedIn: Boolean(user?.id),
+              });
+              effectiveWritingGrades = {
+                ...effectiveWritingGrades,
+                [wq.id]: graded,
+              };
+            } catch (err) {
+              nextErrors[wq.id] =
+                err instanceof Error ? err.message : 'Không thể chấm bài Writing lúc này.';
+            } finally {
+              setGradingWritingIds((prev) => ({ ...prev, [wq.id]: false }));
+            }
+          }),
+        );
+
+        setWritingGrades(effectiveWritingGrades);
+        setWritingGradeErrors(nextErrors);
+      }
+
+      const finalSummary =
+        writingQs.length > 0
+          ? summarizeSessionResults(sessionQuestions, answers, tfAnswers, {
+              isEducationPsych: isEducationPsychQuiz,
+              isMatrixTheory: isMatrixTheoryQuiz,
+              isThptMath: isThptMathQuiz,
+              shortAnswerWeight: activeShortAnswerWeight,
+              shortAnswers,
+              multiSelectAnswers,
+              dropdownMatchAnswers,
+              writingGrades: effectiveWritingGrades,
+            })
+          : scoreSummary;
+      const finalScoreOutOf10 = finalSummary.scoreOutOf10;
+      const finalCorrectCount = finalSummary.fullCorrectCount;
+
       const result = await persistQuizSubmission({
         quiz,
         userId: user?.id,
@@ -1208,8 +1273,9 @@ export function useQuizSessionController() {
         shortAnswers,
         multiSelectAnswers,
         dropdownMatchAnswers,
-        scoreOutOf10,
-        correctCount,
+        writingGrades: effectiveWritingGrades,
+        scoreOutOf10: finalScoreOutOf10,
+        correctCount: finalCorrectCount,
         elapsedSeconds,
         finalTabSwitches: mode === 'exam' ? tabSwitchCount : 0,
         isEducationPsychQuiz,
@@ -1231,14 +1297,17 @@ export function useQuizSessionController() {
           setHasUserAttempted(true);
           if (mode === 'exam' || mode === 'study') {
             setUserQuizProgress((prev) => ({
-              bestScore: prev ? Math.max(prev.bestScore, scoreOutOf10) : scoreOutOf10,
-              latestScore: scoreOutOf10,
+              bestScore: prev ? Math.max(prev.bestScore, finalScoreOutOf10) : finalScoreOutOf10,
+              latestScore: finalScoreOutOf10,
               userAttempts: (prev?.userAttempts ?? 0) + 1,
               latestAt: new Date().toISOString(),
             }));
           }
         },
       });
+      if (result.savedAttemptId) {
+        lastSavedAttemptIdRef.current = result.savedAttemptId;
+      }
       if (result.saveSyncWarning) {
         setSaveSyncWarning(result.saveSyncWarning);
       }
@@ -1247,6 +1316,100 @@ export function useQuizSessionController() {
       }
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleRetryWritingGrade = async (questionId: string) => {
+    const targetQ = sessionQuestions.find((item) => item.id === questionId);
+    if (!targetQ || !isWritingQuestion(targetQ)) return;
+    setGradingWritingIds((prev) => ({ ...prev, [questionId]: true }));
+    setWritingGradeErrors((prev) => {
+      const next = { ...prev };
+      delete next[questionId];
+      return next;
+    });
+    try {
+      const graded = await gradeSingleWritingTask({
+        question: targetQ,
+        rawResponse: shortAnswers[questionId] ?? '',
+        isLoggedIn: Boolean(user?.id),
+      });
+      const nextGrades = { ...writingGrades, [questionId]: graded };
+      setWritingGrades(nextGrades);
+
+      if (user?.id && lastSavedAttemptIdRef.current && isCfPrimaryActive()) {
+        const nextSummary = summarizeSessionResults(sessionQuestions, answers, tfAnswers, {
+          isEducationPsych: isEducationPsychQuiz,
+          isMatrixTheory: isMatrixTheoryQuiz,
+          isThptMath: isThptMathQuiz,
+          shortAnswerWeight: activeShortAnswerWeight,
+          shortAnswers,
+          multiSelectAnswers,
+          dropdownMatchAnswers,
+          writingGrades: nextGrades,
+        });
+        const nextAnswerPayloads = sessionQuestions.map((qItem) => {
+          const ev = evaluateQuestionResult(
+            qItem,
+            {
+              selectedIndex: answers[qItem.id] ?? null,
+              selectedIndices: multiSelectAnswers[qItem.id] ?? null,
+              tfSelected: tfAnswers[qItem.id] ?? null,
+              shortAnswerText: shortAnswers[qItem.id] ?? null,
+              matchAnswers: dropdownMatchAnswers[qItem.id] ?? null,
+              writingGrade: nextGrades[qItem.id] ?? null,
+            },
+            {
+              isEducationPsych: isEducationPsychQuiz,
+              isMatrixTheory: isMatrixTheoryQuiz,
+              isThptMath: isThptMathQuiz,
+              shortAnswerWeight: activeShortAnswerWeight,
+              writingGrades: nextGrades,
+            },
+          );
+          const isW = isWritingQuestion(qItem);
+          return {
+            question_id: qItem.id,
+            selected_index: ev.questionType === 'mcq' ? (answers[qItem.id] ?? null) : null,
+            selected_indices:
+              ev.questionType === 'multi_select' ? (multiSelectAnswers[qItem.id] ?? []) : null,
+            tf_selected:
+              ev.questionType === 'true_false'
+                ? normalizeTrueFalseSelection(tfAnswers[qItem.id], qItem.options.length)
+                : null,
+            short_answer_text: isW
+              ? (shortAnswers[qItem.id] ?? null)
+              : ev.questionType === 'short_answer'
+                ? (shortAnswers[qItem.id]?.trim() || null)
+                : null,
+            match_answers: isW
+              ? nextGrades[qItem.id]
+                ? wrapWritingGradeForStorage(nextGrades[qItem.id])
+                : null
+              : ev.questionType === 'dropdown_match'
+                ? (dropdownMatchAnswers[qItem.id] ?? {})
+                : null,
+            earned_ratio: ev.earnedRatio,
+            is_correct: ev.isFullyCorrect,
+          };
+        });
+        await cfAttempts
+          .update(lastSavedAttemptIdRef.current, {
+            score: nextSummary.scoreOutOf10,
+            correct_count: nextSummary.fullCorrectCount,
+            total_questions: sessionQuestions.length,
+            answers: nextAnswerPayloads,
+          })
+          .catch(() => {});
+      }
+    } catch (err) {
+      setWritingGradeErrors((prev) => ({
+        ...prev,
+        [questionId]:
+          err instanceof Error ? err.message : 'Không thể chấm bài Writing lúc này.',
+      }));
+    } finally {
+      setGradingWritingIds((prev) => ({ ...prev, [questionId]: false }));
     }
   };
 
@@ -1500,6 +1663,10 @@ export function useQuizSessionController() {
     checkedMultiMap,
     dropdownMatchAnswers,
     checkedDropdownMap,
+    writingGrades,
+    writingGradeErrors,
+    gradingWritingIds,
+    handleRetryWritingGrade,
     flagged,
     setFlagged,
     secondsLeft,

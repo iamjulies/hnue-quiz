@@ -13,10 +13,12 @@ import {
   isMultiSelectQuestion,
   isShortAnswerQuestion,
   isTrueFalseQuestion,
+  isWritingQuestion,
   normalizeTrueFalseSelection,
   shouldLockOptionShuffle,
   type QuestionEvaluationResult,
 } from '../../lib/scoring';
+import { extractStoredWritingGrade, parseWritingResponse } from '../../lib/writingTasks';
 import { getBrandConfig, resolveEffectiveStudyTrack } from '../../lib/studyTrack';
 import type { Question } from '../../types/database';
 import { MathChemRenderer } from '../MathChemRenderer';
@@ -60,6 +62,15 @@ function getStatusBadgeText(item: PrintableResultItem): {
     return {
       label: '[— Chưa trả lời]',
       cls: 'border-slate-500 text-slate-700 bg-slate-100',
+    };
+  }
+  if (evaluation.questionType === 'writing') {
+    return {
+      label: `[${formatPoints(evaluation.earnedWeight)}/${formatPoints(evaluation.maxWeight)}đ]`,
+      cls:
+        evaluation.earnedWeight >= 3.0
+          ? 'border-emerald-700 text-emerald-900 bg-emerald-50'
+          : 'border-amber-700 text-amber-900 bg-amber-50',
     };
   }
   if (evaluation.isFullyCorrect) {
@@ -189,6 +200,9 @@ export const PrintableResultSheet: React.FC<PrintableResultSheetProps> = ({
           const isShort = isShortAnswerQuestion(question);
           const isMulti = isMultiSelectQuestion(question);
           const isDropdown = isDropdownMatchQuestion(question);
+          const isWriting = isWritingQuestion(question);
+          const writingGrade = isWriting ? extractStoredWritingGrade(matchAnswers) : null;
+          const writingResp = isWriting ? parseWritingResponse(shortAnswerText) : null;
 
           const status = getStatusBadgeText(item);
           const trimmedPassage = question.passage?.trim() || '';
@@ -246,7 +260,35 @@ export const PrintableResultSheet: React.FC<PrintableResultSheetProps> = ({
                   </div>
                 )}
 
-                {isTf ? (
+                {isWriting ? (
+                  <div className="space-y-2 text-[10.5pt]">
+                    <div className="rounded border border-slate-400 bg-slate-50 px-3 py-2">
+                      <div className="mb-1 text-[9.5pt] font-bold uppercase text-slate-600">
+                        Bài viết của thí sinh ({writingGrade?.wordCount ?? 0} từ)
+                      </div>
+                      <div className="whitespace-pre-line leading-relaxed text-black">
+                        {writingResp?.text.trim() || '(Không có nội dung)'}
+                      </div>
+                    </div>
+                    {writingGrade && (
+                      <div className="rounded border border-emerald-700 bg-emerald-50/50 px-3 py-2 text-[10pt]">
+                        <div className="font-bold">
+                          Điểm PET Writing: {writingGrade.totalScore.toFixed(2)}/5.00 (PET:{' '}
+                          {writingGrade.petScaleScore}/20 • {writingGrade.cefrBandLabel})
+                        </div>
+                        <div className="mt-1 grid grid-cols-2 gap-1 sm:grid-cols-4">
+                          <span>Content: {writingGrade.criteria.content.score.toFixed(2)}/1.25</span>
+                          <span>CA: {writingGrade.criteria.communicativeAchievement.score.toFixed(2)}/1.25</span>
+                          <span>Org: {writingGrade.criteria.organisation.score.toFixed(2)}/1.25</span>
+                          <span>Lang: {writingGrade.criteria.language.score.toFixed(2)}/1.25</span>
+                        </div>
+                        {writingGrade.overallFeedbackVi && (
+                          <div className="mt-1 italic">{writingGrade.overallFeedbackVi}</div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                ) : isTf ? (
                   <table className="w-full border-collapse border border-slate-400 text-[10.5pt]">
                     <thead>
                       <tr className="bg-slate-100 text-left">

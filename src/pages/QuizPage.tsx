@@ -220,6 +220,10 @@ export const QuizPage: React.FC = () => {
         shortAnswers={c.shortAnswers}
         multiSelectAnswers={c.multiSelectAnswers}
         dropdownMatchAnswers={c.dropdownMatchAnswers}
+        writingGrades={c.writingGrades}
+        writingGradeErrors={c.writingGradeErrors}
+        gradingWritingIds={c.gradingWritingIds}
+        onRetryWritingGrade={c.handleRetryWritingGrade}
         reportingId={c.reportingId}
         reportReason={c.reportReason}
         reportSent={c.reportSent}

@@ -1852,6 +1852,7 @@ export const CreateQuizPage: React.FC = () => {
           onChangeEnglishPartCount={handleChangeEnglishPartCount}
           onApplyThptEnglishPreset={handleApplyThptEnglishPreset}
           onApplyPetReadingPreset={() => handleApplyEnglishCertPreset('pet')}
+          onApplyPetWritingPreset={() => handleApplyEnglishCertPreset('pet_writing')}
           quizFormat={quizFormat}
           setQuizFormat={setQuizFormat}
           questionCount={questionCount}

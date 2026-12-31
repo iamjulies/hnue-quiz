@@ -700,24 +700,26 @@ export function parseQuestionsFromRawJson(raw: string): DraftQuestion[] {
 
     const rawType = String(obj.question_type ?? obj.questionType ?? '').toLowerCase();
     const questionType: QuestionType =
-      rawType === 'dropdown_match' ||
-      rawType === 'dropdown' ||
-      rawType === 'match' ||
-      (rawMatchItems !== null && rawTf === null && rawShortRaw === null)
-        ? 'dropdown_match'
-        : rawType === 'multi_select' ||
-            rawType === 'multiselect' ||
-            rawType === 'multi' ||
-            (rawCorrectIndices !== null && rawTf === null && rawShortRaw === null)
-          ? 'multi_select'
-          : rawType === 'short_answer' ||
-              rawType === 'short' ||
-              rawType === 'sa' ||
-              (rawShortRaw !== null && rawTf === null)
-            ? 'short_answer'
-            : rawType === 'true_false' || rawType === 'tf' || rawTf !== null
-              ? 'true_false'
-              : 'mcq';
+      rawType === 'writing' || rawType === 'pet_writing' || rawType === 'essay'
+        ? 'writing'
+        : rawType === 'dropdown_match' ||
+            rawType === 'dropdown' ||
+            rawType === 'match' ||
+            (rawMatchItems !== null && rawTf === null && rawShortRaw === null)
+          ? 'dropdown_match'
+          : rawType === 'multi_select' ||
+              rawType === 'multiselect' ||
+              rawType === 'multi' ||
+              (rawCorrectIndices !== null && rawTf === null && rawShortRaw === null)
+            ? 'multi_select'
+            : rawType === 'short_answer' ||
+                rawType === 'short' ||
+                rawType === 'sa' ||
+                (rawShortRaw !== null && rawTf === null)
+              ? 'short_answer'
+              : rawType === 'true_false' || rawType === 'tf' || rawTf !== null
+                ? 'true_false'
+                : 'mcq';
 
     let options: string[];
     let tfAnswers: TrueFalseBooleanTuple | undefined;
@@ -725,7 +727,9 @@ export function parseQuestionsFromRawJson(raw: string): DraftQuestion[] {
     let correctIndices: number[] | undefined;
     let matchItems: DropdownMatchItem[] | undefined;
 
-    if (questionType === 'dropdown_match') {
+    if (questionType === 'writing') {
+      options = [];
+    } else if (questionType === 'dropdown_match') {
       options = [];
       const cleanedItems: DropdownMatchItem[] = (rawMatchItems ?? []).map((entry, mIdx) => {
         const mObj = (entry && typeof entry === 'object' ? entry : {}) as Record<string, unknown>;
@@ -862,7 +866,7 @@ const GEMINI_RESPONSE_SCHEMA = {
         properties: {
           question_type: {
             type: 'STRING',
-            enum: ['mcq', 'true_false', 'short_answer', 'multi_select', 'dropdown_match'],
+            enum: ['mcq', 'true_false', 'short_answer', 'multi_select', 'dropdown_match', 'writing'],
           },
           passage: { type: 'STRING' },
           content: { type: 'STRING' },
@@ -1026,7 +1030,7 @@ async function runPersonalGeminiJsonRequest(opts: {
   files?: AttachedBinaryFile[];
   legacyBase64?: string;
   legacyMimeType?: string;
-  responseSchema: Record<string, unknown>;
+  responseSchema?: Record<string, unknown>;
   emptyResultError: string;
   maxOutputTokens?: number;
   preferredModel?: string;
@@ -1091,7 +1095,7 @@ async function runPersonalGeminiJsonRequest(opts: {
               temperature: 0.35,
               maxOutputTokens: opts.maxOutputTokens ?? 16384,
               responseMimeType: 'application/json',
-              responseSchema: opts.responseSchema,
+              ...(opts.responseSchema ? { responseSchema: opts.responseSchema } : {}),
             },
           }),
         });
@@ -1332,7 +1336,7 @@ export async function generateQuizWithAI(
       const azureInstructions = [
         systemInstruction,
         'ĐỊNH DẠNG JSON ĐẦU RA (BẮT BUỘC — CHỈ TRẢ VỀ DUY NHẤT 1 OBJECT JSON HỢP LỆ, KHÔNG MARKDOWN FENCE):',
-        '{"questions":[{"question_type":"mcq|true_false|short_answer|multi_select|dropdown_match","passage":"(tùy chọn nếu đọc hiểu)","content":"...","options":["A","B","C","D"],"option_image_prompts":["(nếu có)"],"correct_index":0,"correct_indices":[0,1],"tf_answers":[true,false,true,false],"short_answers":["..."],"match_items":[{"label":"...","choices":["..."],"answer":"..."}],"explanation":"...","difficulty":"easy|medium|hard"}]}',
+        '{"questions":[{"question_type":"mcq|true_false|short_answer|multi_select|dropdown_match|writing","passage":"(tùy chọn nếu đọc hiểu/writing)","content":"...","options":["A","B","C","D"],"option_image_prompts":["(nếu có)"],"correct_index":0,"correct_indices":[0,1],"tf_answers":[true,false,true,false],"short_answers":["..."],"match_items":[{"label":"...","choices":["..."],"answer":"..."}],"explanation":"...","difficulty":"easy|medium|hard"}]}',
       ].join('\n\n');
       const azurePrompt = [
         `Học phần: ${batchParams.courseName || 'Học phần đại học'}`,
@@ -1487,4 +1491,69 @@ export async function generateStudyNoteWithAI(
     ...params,
   });
   return { note: parseStudyNoteFromRawJson(rawText), source: 'shared-edge', model };
+}
+
+export async function generateWritingEvaluationJson(params: {
+  instructions: string;
+  prompt: string;
+  isLoggedIn: boolean;
+  responseSchema?: Record<string, unknown>;
+  maxOutputTokens?: number;
+}): Promise<{ text: string; modelUsed: string; source: 'azure-server' | 'personal-key' }> {
+  const personalKey = getPersonalGeminiKey();
+
+  if (params.isLoggedIn) {
+    try {
+      const res = await cfAi.generateText({
+        instructions: params.instructions,
+        prompt: params.prompt,
+        mode: 'gpt-5.4-nano',
+        taskType: 'fast',
+        maxOutputTokens: params.maxOutputTokens ?? 2600,
+        jsonMode: true,
+      });
+      return {
+        text: res.text,
+        modelUsed: res.modelUsed || 'gpt-5.4-nano',
+        source: 'azure-server',
+      };
+    } catch (azureErr) {
+      if (!personalKey) {
+        throw azureErr;
+      }
+      const fallback = await runPersonalGeminiJsonRequest({
+        rawApiKey: personalKey,
+        instruction: params.instructions,
+        textContent: params.prompt,
+        responseSchema: params.responseSchema,
+        emptyResultError: 'Model {model} không trả về kết quả chấm bài.',
+        maxOutputTokens: params.maxOutputTokens ?? 3200,
+      });
+      return {
+        text: fallback.text,
+        modelUsed: fallback.model,
+        source: 'personal-key',
+      };
+    }
+  }
+
+  if (personalKey) {
+    const res = await runPersonalGeminiJsonRequest({
+      rawApiKey: personalKey,
+      instruction: params.instructions,
+      textContent: params.prompt,
+      responseSchema: params.responseSchema,
+      emptyResultError: 'Model {model} không trả về kết quả chấm bài.',
+      maxOutputTokens: params.maxOutputTokens ?? 3200,
+    });
+    return {
+      text: res.text,
+      modelUsed: res.model,
+      source: 'personal-key',
+    };
+  }
+
+  throw new Error(
+    'AUTH_OR_KEY_REQUIRED: Cần đăng nhập hoặc nhập Gemini API Key cá nhân trong Cài đặt để AI chấm bài Writing.',
+  );
 }

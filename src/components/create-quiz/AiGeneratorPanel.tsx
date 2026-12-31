@@ -22,6 +22,7 @@ import {
 import {
   AZURE_TEXT_MODEL_OPTIONS,
   DEFAULT_ENGLISH_PARTS,
+  DEFAULT_PET_WRITING_PARTS,
   DEFAULT_THPT_ENGLISH_PARTS,
   DIFFICULTY_OPTIONS,
   findMatchingCourseExamPreset,
@@ -82,6 +83,7 @@ interface AiGeneratorPanelProps {
   onChangeEnglishPartCount: (key: EnglishPartKey, rawValue: number) => void;
   onApplyThptEnglishPreset?: () => void;
   onApplyPetReadingPreset?: () => void;
+  onApplyPetWritingPreset?: () => void;
   quizFormat: QuizFormat;
   setQuizFormat: (fmt: QuizFormat) => void;
   questionCount: number;
@@ -174,6 +176,7 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
   onChangeEnglishPartCount,
   onApplyThptEnglishPreset,
   onApplyPetReadingPreset,
+  onApplyPetWritingPreset,
   quizFormat,
   setQuizFormat,
   questionCount: _questionCount,
@@ -253,7 +256,7 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
 
   const [enabledSkills, setEnabledSkills] = useState<EnglishSkillId[]>(() => {
     const configs = getEnglishCertificateConfigs(activeCertId);
-    const active = (['listening', 'reading'] as EnglishSkillId[]).filter((sk) =>
+    const active = (['listening', 'reading', 'writing'] as EnglishSkillId[]).filter((sk) =>
       configs.some((c) => c.skill === sk && Number(englishParts[c.key]) > 0),
     );
     return active.length > 0 ? active : ['reading'];
@@ -261,8 +264,8 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
 
   useEffect(() => {
     const configs = getEnglishCertificateConfigs(activeCertId);
-    const activeFromParts = (['listening', 'reading'] as EnglishSkillId[]).filter((sk) =>
-      configs.some((c) => c.skill === sk && Number(englishParts[c.key]) > 0),
+    const activeFromParts = (['listening', 'reading', 'writing'] as EnglishSkillId[]).filter(
+      (sk) => configs.some((c) => c.skill === sk && Number(englishParts[c.key]) > 0),
     );
     if (activeFromParts.length > 0) {
       setEnabledSkills(activeFromParts);
@@ -273,8 +276,8 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
 
   useEffect(() => {
     const configs = getEnglishCertificateConfigs(activeCertId);
-    const activeFromParts = (['listening', 'reading'] as EnglishSkillId[]).filter((sk) =>
-      configs.some((c) => c.skill === sk && Number(englishParts[c.key]) > 0),
+    const activeFromParts = (['listening', 'reading', 'writing'] as EnglishSkillId[]).filter(
+      (sk) => configs.some((c) => c.skill === sk && Number(englishParts[c.key]) > 0),
     );
     if (activeFromParts.length > 0) {
       setEnabledSkills((prev) => {
@@ -1296,8 +1299,14 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                 id: 'writing',
                 label: 'Writing',
                 icon: <PenLine className="h-3.5 w-3.5" />,
-                supported: false,
-                count: 0,
+                supported: certConfigs.some((c) => c.skill === 'writing'),
+                count: certConfigs.reduce(
+                  (sum, c) =>
+                    c.skill === 'writing' && Number(englishParts[c.key]) > 0
+                      ? sum + Math.round(Number(englishParts[c.key]))
+                      : sum,
+                  0,
+                ),
                 lockedNote: 'Sắp mở',
               },
               {
@@ -1446,7 +1455,7 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                   </div>
                 )}
 
-                {!useThptEnglishUi && activeCertId === 'pet' && onApplyPetReadingPreset && (() => {
+                {!useThptEnglishUi && activeCertId === 'pet' && (onApplyPetReadingPreset || onApplyPetWritingPreset) && (() => {
                   const isPet32Active =
                     timeLimit === 45 &&
                     Number(englishParts.pet_part1 || 0) === DEFAULT_ENGLISH_PARTS.pet_part1 &&
@@ -1458,23 +1467,50 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                     !englishParts.pet_listening_part1 &&
                     !englishParts.pet_listening_part2 &&
                     !englishParts.pet_listening_part3 &&
-                    !englishParts.pet_listening_part4;
+                    !englishParts.pet_listening_part4 &&
+                    !englishParts.pet_writing_part1 &&
+                    !englishParts.pet_writing_part2_choice;
+                  const isPetWritingActive =
+                    timeLimit === 45 &&
+                    Number(englishParts.pet_writing_part1 || 0) ===
+                      DEFAULT_PET_WRITING_PARTS.pet_writing_part1 &&
+                    Number(englishParts.pet_writing_part2_choice || 0) ===
+                      DEFAULT_PET_WRITING_PARTS.pet_writing_part2_choice &&
+                    !englishParts.pet_part1 &&
+                    !englishParts.pet_listening_part1;
                   return (
                     <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-teal-200/80 bg-white/75 px-3 py-2 dark:border-teal-800/60 dark:bg-slate-900/65">
                       <span className="text-[11px] font-bold text-teal-900 dark:text-teal-200">
-                        🎯 Mẫu đề chuẩn Cambridge B1 PET Reading:
+                        🎯 Mẫu đề chuẩn Cambridge B1 PET:
                       </span>
-                      <button
-                        type="button"
-                        onClick={onApplyPetReadingPreset}
-                        className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
-                          isPet32Active
-                            ? 'border-teal-600 bg-teal-600 text-white shadow-xs'
-                            : 'border-teal-300 bg-teal-50 text-teal-900 hover:bg-teal-100 dark:border-teal-700 dark:bg-slate-950 dark:text-teal-200'
-                        }`}
-                      >
-                        Chuẩn PET Reading (6 Part • 32 câu • 45p)
-                      </button>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {onApplyPetReadingPreset && (
+                          <button
+                            type="button"
+                            onClick={onApplyPetReadingPreset}
+                            className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                              isPet32Active
+                                ? 'border-teal-600 bg-teal-600 text-white shadow-xs'
+                                : 'border-teal-300 bg-teal-50 text-teal-900 hover:bg-teal-100 dark:border-teal-700 dark:bg-slate-950 dark:text-teal-200'
+                            }`}
+                          >
+                            PET Reading (6 Part • 32 câu • 45p)
+                          </button>
+                        )}
+                        {onApplyPetWritingPreset && (
+                          <button
+                            type="button"
+                            onClick={onApplyPetWritingPreset}
+                            className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                              isPetWritingActive
+                                ? 'border-emerald-600 bg-emerald-600 text-white shadow-xs'
+                                : 'border-emerald-300 bg-emerald-50 text-emerald-900 hover:bg-emerald-100 dark:border-emerald-700 dark:bg-slate-950 dark:text-emerald-200'
+                            }`}
+                          >
+                            ✍️ PET Writing (2 Part • 10đ • 45p)
+                          </button>
+                        )}
+                      </div>
                     </div>
                   );
                 })()}

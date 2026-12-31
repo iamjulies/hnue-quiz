@@ -25,6 +25,7 @@ export function prepareQuestionRowsForSave(questions: DraftQuestion[]): Prepared
     const isShort = q.question_type === 'short_answer';
     const isMulti = q.question_type === 'multi_select';
     const isDropdown = q.question_type === 'dropdown_match';
+    const isWriting = q.question_type === 'writing';
     const sanitizeImageUrl = (): string | null => {
       const trimmed = q.image_url?.trim() || null;
       if (trimmed && /^data:image\//i.test(trimmed)) {
@@ -34,6 +35,24 @@ export function prepareQuestionRowsForSave(questions: DraftQuestion[]): Prepared
       }
       return trimmed;
     };
+
+    if (isWriting) {
+      return {
+        question_type: 'writing',
+        passage: (q.passage?.trim() || '').normalize('NFC'),
+        content: (q.content.trim() || `Writing Task ${idx + 1}`).normalize('NFC'),
+        options: [],
+        correct_index: 0,
+        correct_indices: null,
+        tf_answers: null,
+        short_answers: null,
+        match_items: null,
+        explanation: q.explanation.trim().normalize('NFC'),
+        difficulty: q.difficulty,
+        image_url: sanitizeImageUrl(),
+        order_index: idx,
+      };
+    }
 
     if (isShort) {
       const cleanShorts = getNormalizedShortAnswers({ short_answers: q.short_answers });

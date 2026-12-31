@@ -4,6 +4,7 @@ import {
   TRUE_FALSE_MAX_SUB_ITEMS,
   TRUE_FALSE_MIN_SUB_ITEMS,
 } from '../../lib/scoring';
+import { buildWritingPassageTemplate } from '../../lib/writingTasks';
 import type {
   DraftQuestion,
   QuestionType,
@@ -17,7 +18,10 @@ export function buildBlankDraftQuestion(type: QuestionType = 'mcq'): DraftQuesti
     question_type: type,
     passage: '',
     content: '',
-    options: type === 'short_answer' || type === 'dropdown_match' ? [] : ['', '', '', ''],
+    options:
+      type === 'short_answer' || type === 'dropdown_match' || type === 'writing'
+        ? []
+        : ['', '', '', ''],
     correct_index: 0,
     ...(type === 'multi_select' ? { correct_indices: [0] } : {}),
     ...(type === 'true_false' ? { tf_answers: [true, false, true, false] } : {}),
@@ -116,6 +120,17 @@ export function mapSwitchQuestionType(
 ): DraftQuestion[] {
   return list.map((q, i) => {
     if (i !== qIdx) return q;
+    if (nextType === 'writing') {
+      return {
+        ...q,
+        question_type: 'writing',
+        passage: q.passage?.trim() ? q.passage : buildWritingPassageTemplate('part1_email'),
+        content:
+          q.content?.trim() || 'Write an email to Alex using all the notes (about 100 words).',
+        options: [],
+        correct_index: 0,
+      };
+    }
     if (nextType === 'dropdown_match') {
       const existingItems =
         Array.isArray(q.match_items) && q.match_items.length >= 2

@@ -10,6 +10,7 @@ import {
   DEFAULT_GRAMMAR_ENGLISH_PARTS,
   DEFAULT_IELTS_ENGLISH_PARTS,
   DEFAULT_PET_LISTENING_PARTS,
+  DEFAULT_PET_WRITING_PARTS,
   DEFAULT_THPT_ENGLISH_PARTS,
   DEFAULT_TOEIC_ENGLISH_PARTS,
   DEFAULT_TOEIC_LISTENING_PARTS,
@@ -325,6 +326,7 @@ export function useQuizAiAndPrompt(params: UseQuizAiAndPromptParams) {
       | 'grammar'
       | 'toeic_listening'
       | 'pet_listening'
+      | 'pet_writing'
       | 'vstep_listening',
   ) => {
     if (presetId === 'toeic') {
@@ -345,6 +347,9 @@ export function useQuizAiAndPrompt(params: UseQuizAiAndPromptParams) {
     } else if (presetId === 'pet_listening') {
       setEnglishParts({ ...DEFAULT_PET_LISTENING_PARTS });
       setTimeLimit(30);
+    } else if (presetId === 'pet_writing') {
+      setEnglishParts({ ...DEFAULT_PET_WRITING_PARTS });
+      setTimeLimit(45);
     } else if (presetId === 'vstep_listening') {
       setEnglishParts({ ...DEFAULT_VSTEP_LISTENING_PARTS });
       setTimeLimit(30);

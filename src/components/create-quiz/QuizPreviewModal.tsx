@@ -58,7 +58,8 @@ export const QuizPreviewModal: React.FC<QuizPreviewModalProps> = ({
           q.question_type !== 'multi_select' &&
           q.question_type !== 'true_false' &&
           q.question_type !== 'short_answer' &&
-          q.question_type !== 'dropdown_match',
+          q.question_type !== 'dropdown_match' &&
+          q.question_type !== 'writing',
       ),
     [orderedQuestions],
   );
@@ -78,6 +79,10 @@ export const QuizPreviewModal: React.FC<QuizPreviewModalProps> = ({
     () => orderedQuestions.filter((q) => q.question_type === 'dropdown_match'),
     [orderedQuestions],
   );
+  const writingQuestions = useMemo(
+    () => orderedQuestions.filter((q) => q.question_type === 'writing'),
+    [orderedQuestions],
+  );
 
   if (!open) return null;
 
@@ -88,6 +93,7 @@ export const QuizPreviewModal: React.FC<QuizPreviewModalProps> = ({
       const isShort = q.question_type === 'short_answer';
       const isMulti = q.question_type === 'multi_select';
       const isDropdown = q.question_type === 'dropdown_match';
+      const isWriting = q.question_type === 'writing';
       const tfAns = getNormalizedTrueFalseAnswers({
         tf_answers: q.tf_answers,
         options: q.options,
@@ -131,7 +137,11 @@ export const QuizPreviewModal: React.FC<QuizPreviewModalProps> = ({
             />
           )}
 
-          {isDropdown ? (
+          {isWriting ? (
+            <div className="rounded-xl border border-teal-200/80 bg-teal-50/40 px-3 py-2 text-xs font-semibold text-teal-900 dark:border-teal-900/50 dark:bg-teal-950/20 dark:text-teal-200">
+              ✍️ Bài tự luận PET Writing (5.00 điểm • Chấm AI khi nộp bài).
+            </div>
+          ) : isDropdown ? (
             <div className="space-y-2 rounded-xl border border-violet-200/80 bg-violet-50/40 p-3 dark:border-violet-900/50 dark:bg-violet-950/20">
               <div className="text-[11px] font-bold text-violet-700 dark:text-violet-300">
                 Chọn từ danh sách (đúng 100% tất cả mục mới được điểm):
@@ -407,6 +417,25 @@ export const QuizPreviewModal: React.FC<QuizPreviewModalProps> = ({
                         multiSelectQuestions.length +
                         tfQuestions.length +
                         shortQuestions.length +
+                        1,
+                    )}
+                  </div>
+                </section>
+              )}
+
+              {writingQuestions.length > 0 && (
+                <section className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-teal-50 px-3.5 py-2 text-xs font-extrabold text-teal-900 dark:bg-teal-950/50 dark:text-teal-200">
+                    <span>PHẦN TỰ LUẬN. PET Writing ({writingQuestions.length} bài)</span>
+                  </div>
+                  <div className="space-y-3">
+                    {renderQuestionList(
+                      writingQuestions,
+                      mcqQuestions.length +
+                        multiSelectQuestions.length +
+                        tfQuestions.length +
+                        shortQuestions.length +
+                        dropdownQuestions.length +
                         1,
                     )}
                   </div>

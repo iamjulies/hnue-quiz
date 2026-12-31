@@ -27,7 +27,7 @@ const AI_RESPONSE_SCHEMA = {
         properties: {
           question_type: {
             type: 'STRING',
-            enum: ['mcq', 'true_false', 'short_answer', 'multi_select', 'dropdown_match'],
+            enum: ['mcq', 'true_false', 'short_answer', 'multi_select', 'dropdown_match', 'writing'],
           },
           passage: { type: 'STRING' },
           content: { type: 'STRING' },

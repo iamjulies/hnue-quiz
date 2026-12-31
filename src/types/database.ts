@@ -5,7 +5,13 @@ export type QuizPurpose = 'learn_new' | 'exam';
 export type GradeLevel = '10' | '11' | '12' | 'thptqg';
 export type QuizMode = 'exam' | 'study' | 'mistakes';
 export type SourceType = 'ai' | 'prompt' | 'manual' | 'official';
-export type QuestionType = 'mcq' | 'true_false' | 'short_answer' | 'multi_select' | 'dropdown_match';
+export type QuestionType =
+  | 'mcq'
+  | 'true_false'
+  | 'short_answer'
+  | 'multi_select'
+  | 'dropdown_match'
+  | 'writing';
 export interface DropdownMatchItem {
   label: string;
   choices: string[];

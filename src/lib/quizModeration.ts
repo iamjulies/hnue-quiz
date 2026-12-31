@@ -154,7 +154,8 @@ export function moderateQuizForPublish(params: {
   const issues: ModerationIssue[] = [];
   const skipConversationalEn = isEnglishQuizContextForModeration(params);
 
-  if (visibility === 'public' && questions.length < 10) {
+  const hasWritingExam = questions.some((q) => q.question_type === 'writing');
+  if (visibility === 'public' && !hasWritingExam && questions.length < 10) {
     issues.push({
       scope: 'quiz',
       category: 'too_short',
@@ -188,6 +189,7 @@ export function moderateQuizForPublish(params: {
     const isShort = q.question_type === 'short_answer';
     const isDropdown = q.question_type === 'dropdown_match';
     const isMulti = q.question_type === 'multi_select';
+    const isWriting = q.question_type === 'writing';
 
     if (contentTrimmed.length < 8) {
       issues.push({
@@ -217,6 +219,16 @@ export function moderateQuizForPublish(params: {
           tempId: q.tempId,
           category: 'structure',
           message: `Câu ${questionNumber}: câu ghép Dropdown cần ít nhất 2 dòng hợp lệ (có nhãn, tối thiểu 2 lựa chọn và đáp án đúng nằm trong lựa chọn).`,
+        });
+      }
+    } else if (isWriting) {
+      if (!(q.passage || '').trim() && contentTrimmed.length < 12) {
+        issues.push({
+          scope: 'question',
+          questionNumber,
+          tempId: q.tempId,
+          category: 'structure',
+          message: `Câu ${questionNumber}: bài Writing cần có đề bài / hướng dẫn rõ ràng.`,
         });
       }
     } else if (!isTf && !isShort) {

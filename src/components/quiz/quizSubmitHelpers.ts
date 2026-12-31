@@ -22,9 +22,14 @@ import {
   isMultiSelectQuestion,
   isShortAnswerQuestion,
   isTrueFalseQuestion,
+  isWritingQuestion,
   normalizeTrueFalseSelection,
   orderQuestionsByPartAndShuffle,
 } from '../../lib/scoring';
+import {
+  wrapWritingGradeForStorage,
+  type WritingGradeResult,
+} from '../../lib/writingTasks';
 import {
   fetchFromR2Cdn,
   fetchPublicQuestionsFromWorkerFresh,
@@ -561,6 +566,7 @@ export async function persistQuizSubmission(params: {
   shortAnswers: Record<string, string>;
   multiSelectAnswers: Record<string, number[]>;
   dropdownMatchAnswers: Record<string, Record<string, string>>;
+  writingGrades?: Record<string, WritingGradeResult>;
   scoreOutOf10: number;
   correctCount: number;
   elapsedSeconds: number;
@@ -577,6 +583,7 @@ export async function persistQuizSubmission(params: {
 }): Promise<{
   saveSyncWarning: string | null;
   nextLeaderboard?: Attempt[];
+  savedAttemptId?: string;
 }> {
   const {
     quiz,
@@ -589,6 +596,7 @@ export async function persistQuizSubmission(params: {
     shortAnswers,
     multiSelectAnswers,
     dropdownMatchAnswers,
+    writingGrades = {},
     scoreOutOf10,
     correctCount,
     elapsedSeconds,
@@ -612,12 +620,14 @@ export async function persistQuizSubmission(params: {
         tfSelected: tfAnswers[q.id] ?? null,
         shortAnswerText: shortAnswers[q.id] ?? null,
         matchAnswers: dropdownMatchAnswers[q.id] ?? null,
+        writingGrade: writingGrades[q.id] ?? null,
       },
       {
         isEducationPsych: isEducationPsychQuiz,
         isMatrixTheory: isMatrixTheoryQuiz,
         isThptMath: isThptMathQuiz,
         shortAnswerWeight: activeShortAnswerWeight,
+        writingGrades,
       },
     ),
   }));
@@ -644,24 +654,38 @@ export async function persistQuizSubmission(params: {
       const isShort = isShortAnswerQuestion(q);
       const isMulti = isMultiSelectQuestion(q);
       const isDropdown = isDropdownMatchQuestion(q);
+      const isWriting = isWritingQuestion(q);
+      const wGrade = isWriting ? writingGrades[q.id] : undefined;
       return {
         question_id: q.id,
-        selected_index: isTf || isShort || isMulti || isDropdown ? null : (answers[q.id] ?? null),
+        selected_index:
+          isTf || isShort || isMulti || isDropdown || isWriting ? null : (answers[q.id] ?? null),
         selected_indices: isMulti ? (multiSelectAnswers[q.id] ?? []) : null,
         tf_selected: isTf
           ? normalizeTrueFalseSelection(tfAnswers[q.id], q.options.length)
           : null,
-        short_answer_text: isShort ? (shortAnswers[q.id]?.trim() || null) : null,
-        match_answers: isDropdown ? (dropdownMatchAnswers[q.id] ?? {}) : null,
+        short_answer_text: isWriting
+          ? (shortAnswers[q.id] ?? null)
+          : isShort
+            ? (shortAnswers[q.id]?.trim() || null)
+            : null,
+        match_answers: isWriting
+          ? wGrade
+            ? wrapWritingGradeForStorage(wGrade)
+            : null
+          : isDropdown
+            ? (dropdownMatchAnswers[q.id] ?? {})
+            : null,
         earned_ratio: evalRes.earnedRatio,
         is_correct: evalRes.isFullyCorrect,
       };
     });
 
     let answersSaveFailed = false;
+    let savedAttemptId: string | undefined;
     if (isCfPrimaryActive()) {
       try {
-        await cfAttempts.saveWithAnswers({
+        const cfSaved = await cfAttempts.saveWithAnswers({
           quiz_id: quiz.id,
           mode,
           score: scoreOutOf10,
@@ -671,6 +695,7 @@ export async function persistQuizSubmission(params: {
           tab_switch_count: finalTabSwitches,
           answers: answerPayloads,
         });
+        savedAttemptId = cfSaved?.id;
         onUserAttemptSaved();
       } catch {
         answersSaveFailed = true;
@@ -694,6 +719,7 @@ export async function persistQuizSubmission(params: {
       if (aErr || !attemptRow) {
         answersSaveFailed = true;
       } else {
+        savedAttemptId = attemptRow.id;
         onUserAttemptSaved();
         const answerRows = answerPayloads.map((row) => ({
           attempt_id: attemptRow.id,
@@ -744,7 +770,7 @@ export async function persistQuizSubmission(params: {
       true,
     ).catch(() => fallbackLeaderboard);
 
-    return { saveSyncWarning, nextLeaderboard: lbRows };
+    return { saveSyncWarning, nextLeaderboard: lbRows, savedAttemptId };
   }
 
   if (quiz) {
@@ -765,13 +791,20 @@ export async function persistQuizSubmission(params: {
         answers: evaluatedList.map(({ q, evalRes }) => {
           const isTf = isTrueFalseQuestion(q);
           const isShort = isShortAnswerQuestion(q);
+          const isWriting = isWritingQuestion(q);
+          const wGrade = isWriting ? writingGrades[q.id] : undefined;
           return {
             question_id: q.id,
-            selected_index: isTf || isShort ? null : (answers[q.id] ?? null),
+            selected_index: isTf || isShort || isWriting ? null : (answers[q.id] ?? null),
             tf_selected: isTf
               ? normalizeTrueFalseSelection(tfAnswers[q.id], q.options.length)
               : null,
-            short_answer_text: isShort ? (shortAnswers[q.id]?.trim() || null) : null,
+            short_answer_text: isWriting
+              ? (shortAnswers[q.id] ?? null)
+              : isShort
+                ? (shortAnswers[q.id]?.trim() || null)
+                : null,
+            match_answers: isWriting && wGrade ? wrapWritingGradeForStorage(wGrade) : null,
             earned_ratio: evalRes.earnedRatio,
             is_correct: evalRes.isFullyCorrect,
             is_answered: evalRes.isAnsweredAny,

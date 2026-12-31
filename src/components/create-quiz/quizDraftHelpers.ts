@@ -448,6 +448,19 @@ export function serializeDraftQuestionForJson(q: DraftQuestion) {
   const isShort = q.question_type === 'short_answer';
   const isMulti = q.question_type === 'multi_select';
   const isDropdown = q.question_type === 'dropdown_match';
+  const isWriting = q.question_type === 'writing';
+  if (isWriting) {
+    return {
+      question_type: 'writing' as const,
+      passage: q.passage?.trim() || '',
+      content: q.content,
+      options: [],
+      correct_index: 0,
+      explanation: q.explanation,
+      difficulty: q.difficulty,
+      ...(q.image_url ? { image_url: q.image_url } : {}),
+    };
+  }
   if (isShort) {
     const cleanShorts = getNormalizedShortAnswers({ short_answers: q.short_answers });
     return {
@@ -617,10 +630,13 @@ export function parseStrictEditableQuestionsJson(
       rawType !== 'multi' &&
       rawType !== 'dropdown_match' &&
       rawType !== 'dropdown' &&
-      rawType !== 'match'
+      rawType !== 'match' &&
+      rawType !== 'writing' &&
+      rawType !== 'pet_writing' &&
+      rawType !== 'essay'
     ) {
       throw new Error(
-        `${label}: "question_type" không hợp lệ ("${rawType}"), chỉ hỗ trợ "mcq", "true_false", "short_answer", "multi_select" hoặc "dropdown_match".`,
+        `${label}: "question_type" không hợp lệ ("${rawType}"), chỉ hỗ trợ "mcq", "true_false", "short_answer", "multi_select", "dropdown_match" hoặc "writing".`,
       );
     }
 
@@ -637,6 +653,8 @@ export function parseStrictEditableQuestionsJson(
           : typeof obj.correct_answer === 'string' || typeof obj.correct_answer === 'number'
             ? [String(obj.correct_answer)]
             : null;
+    const isWriting =
+      rawType === 'writing' || rawType === 'pet_writing' || rawType === 'essay';
     const isDropdown =
       rawType === 'dropdown_match' ||
       rawType === 'dropdown' ||
@@ -654,7 +672,11 @@ export function parseStrictEditableQuestionsJson(
       (!rawType && rawShortCandidates !== null && !hasTfAnswersField && !hasMatchItemsField);
     const isTf = rawType === 'true_false' || rawType === 'tf' || (!rawType && hasTfAnswersField);
 
-    if (isDropdown) {
+    if (isWriting) {
+      if (obj.options !== undefined && !Array.isArray(obj.options)) {
+        throw new Error(`${label}: nếu khai báo "options" trên câu Writing thì phải là mảng [].`);
+      }
+    } else if (isDropdown) {
       const rawItems = (Array.isArray(obj.match_items)
         ? obj.match_items
         : Array.isArray(obj.matchItems)
