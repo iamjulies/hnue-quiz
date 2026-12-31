@@ -1,12 +1,27 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import {
   AlertOctagon,
+  Check,
+  FileText,
   Mail,
   MessageSquare,
   StickyNote,
   Tag,
 } from 'lucide-react';
 import { hasAudioBlockInPassage } from '../../lib/listeningAudio';
+import type {
+  GapInlineSegment,
+  MergedShortAnswerBlock,
+  SharedEightSentenceBank,
+} from '../../lib/petParts';
+import {
+  evaluateQuestionResult,
+  formatShortAnswerKey,
+  isTextShortAnswerQuestion,
+  sanitizeShortAnswerInput,
+} from '../../lib/scoring';
+import type { QuizMode } from '../../types/database';
+import { MathChemRenderer } from '../MathChemRenderer';
 
 export type PetPart1CardVariant = 'email' | 'sms' | 'note' | 'label' | 'sign';
 
@@ -163,6 +178,288 @@ export const PetPart1CardFrame: React.FC<{
         </span>
       </div>
       <div className={meta.bodyClass}>{children}</div>
+    </div>
+  );
+};
+
+export const PetPart4SentenceBank: React.FC<{
+  bank: SharedEightSentenceBank;
+  printMode?: boolean;
+  usedOptionIndices?: Set<number>;
+  activeSelectedIndex?: number;
+}> = ({ bank, printMode = false, usedOptionIndices, activeSelectedIndex }) => {
+  if (printMode) {
+    return (
+      <div className="mt-3 rounded border border-black/60 bg-slate-50/70 p-2.5">
+        <div className="cambridge-label mb-1.5 text-[9.5pt] font-bold uppercase tracking-wide">
+          Sentences A–H (Chọn 1 câu phù hợp cho mỗi chỗ trống):
+        </div>
+        <div className="grid grid-cols-1 gap-x-4 gap-y-1 text-[10pt] leading-snug sm:grid-cols-2">
+          {bank.sentences.map((sentence, idx) => (
+            <div key={idx} className="cambridge-option flex items-start gap-1.5">
+              <strong className="shrink-0">{bank.letters[idx]}.</strong>
+              <span className="min-w-0 flex-1">
+                <MathChemRenderer content={sentence} inline />
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mt-4 rounded-2xl border border-indigo-200/80 bg-indigo-50/45 p-3.5 dark:border-indigo-900/60 dark:bg-indigo-950/25">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <span className="cambridge-label text-xs font-extrabold tracking-wide text-indigo-800 uppercase dark:text-indigo-200">
+          Sentences A–H (Bảng câu dùng chung)
+        </span>
+        <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+          Chọn chữ cái A–H ở câu hỏi bên dưới
+        </span>
+      </div>
+      <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+        {bank.sentences.map((sentence, idx) => {
+          const isCurrent = activeSelectedIndex === idx;
+          const isUsedElsewhere = !isCurrent && Boolean(usedOptionIndices?.has(idx));
+          return (
+            <div
+              key={idx}
+              className={`flex items-start gap-2 rounded-xl border px-3 py-2 text-xs leading-relaxed transition ${
+                isCurrent
+                  ? 'border-indigo-400 bg-indigo-100/75 text-indigo-950 dark:border-indigo-600 dark:bg-indigo-900/50 dark:text-indigo-100'
+                  : isUsedElsewhere
+                    ? 'border-slate-200/80 bg-slate-100/75 text-slate-500 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400'
+                    : 'border-slate-200/90 bg-white text-slate-800 dark:border-slate-800 dark:bg-slate-950/75 dark:text-slate-200'
+              }`}
+            >
+              <span
+                className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-[11px] font-extrabold ${
+                  isCurrent
+                    ? 'bg-indigo-600 text-white'
+                    : isUsedElsewhere
+                      ? 'bg-slate-300 text-slate-600 dark:bg-slate-700 dark:text-slate-300'
+                      : 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300'
+                }`}
+              >
+                {bank.letters[idx]}
+              </span>
+              <span className={`min-w-0 flex-1 ${isUsedElsewhere ? 'opacity-80' : ''}`}>
+                <MathChemRenderer content={sentence} inline />
+              </span>
+              {isUsedElsewhere && (
+                <span className="shrink-0 rounded bg-slate-200/90 px-1.5 py-0.5 text-[9px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                  Đã dùng
+                </span>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
+export const PetMergedGapFillPanel: React.FC<{
+  block: MergedShortAnswerBlock;
+  currentIndex: number;
+  mode: QuizMode;
+  isCambridgeExam?: boolean;
+  shortAnswers: Record<string, string>;
+  checkedShortMap: Record<string, boolean>;
+  onFocusQuestionIndex: (qIdx: number) => void;
+  onChangeShortAnswer: (questionId: string, val: string) => void;
+  onCheckShortAnswerQuestion?: (questionId: string) => void;
+}> = ({
+  block,
+  currentIndex,
+  mode,
+  isCambridgeExam = false,
+  shortAnswers,
+  checkedShortMap,
+  onFocusQuestionIndex,
+  onChangeShortAnswer,
+  onCheckShortAnswerQuestion,
+}) => {
+  const inputRefs = useRef<Record<number, HTMLInputElement | null>>({});
+
+  const orderedGaps = React.useMemo(() => {
+    const map = new Map<number, number>();
+    if (block.kind === 'passage_gaps' && block.paragraphs) {
+      for (const para of block.paragraphs) {
+        for (const seg of para) {
+          if (seg.type === 'gap') {
+            map.set(seg.qIdx, seg.displayNumber);
+          }
+        }
+      }
+    } else if (block.entries) {
+      for (const entry of block.entries) {
+        map.set(entry.qIdx, entry.displayNumber);
+      }
+    }
+    return Array.from(map.keys()).sort((a, b) => a - b);
+  }, [block]);
+
+  const renderInlineSegment = (seg: GapInlineSegment, key: string) => {
+    if (seg.type === 'text') {
+      return (
+        <span key={key} className="whitespace-pre-wrap">
+          {seg.text}
+        </span>
+      );
+    }
+
+    const q = seg.question;
+    const val = shortAnswers[q.id] ?? '';
+    const isActive = seg.qIdx === currentIndex;
+    const isTextShort = isCambridgeExam || isTextShortAnswerQuestion(q);
+    const isChecked = mode === 'study' && Boolean(checkedShortMap[q.id]);
+    const evalRes = isChecked
+      ? evaluateQuestionResult(q, { shortAnswerText: val })
+      : null;
+
+    const handleValChange = (raw: string) => {
+      const cleaned = isTextShort
+        ? raw.replace(/[\r\n]+/g, ' ').slice(0, 60)
+        : sanitizeShortAnswerInput(raw);
+      onChangeShortAnswer(q.id, cleaned);
+    };
+
+    return (
+      <span
+        key={key}
+        className="mx-1 my-0.5 inline-flex flex-wrap items-center gap-1 align-baseline"
+      >
+        <button
+          type="button"
+          onClick={() => {
+            onFocusQuestionIndex(seg.qIdx);
+            inputRefs.current[seg.qIdx]?.focus();
+          }}
+          className={`inline-flex h-5 min-w-[24px] items-center justify-center rounded-md px-1.5 font-mono text-[11px] font-extrabold transition ${
+            evalRes
+              ? evalRes.isFullyCorrect
+                ? 'bg-emerald-600 text-white'
+                : 'bg-rose-600 text-white'
+              : isActive
+                ? 'bg-indigo-600 text-white shadow-xs'
+                : val.trim()
+                  ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-200'
+                  : 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+          }`}
+          title={`Chuyển tới Câu ${seg.displayNumber}`}
+        >
+          {seg.displayNumber}
+        </button>
+        <input
+          ref={(el) => {
+            inputRefs.current[seg.qIdx] = el;
+          }}
+          type="text"
+          inputMode={isTextShort ? 'text' : 'decimal'}
+          maxLength={isTextShort ? 60 : 4}
+          disabled={isChecked}
+          value={val}
+          onFocus={() => {
+            if (currentIndex !== seg.qIdx) {
+              onFocusQuestionIndex(seg.qIdx);
+            }
+          }}
+          onChange={(e) => handleValChange(e.target.value)}
+          onPaste={(e) => {
+            e.preventDefault();
+            handleValChange(e.clipboardData.getData('text'));
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              if (mode === 'study' && !isChecked && val.trim() && onCheckShortAnswerQuestion) {
+                onCheckShortAnswerQuestion(q.id);
+                return;
+              }
+              const pos = orderedGaps.indexOf(seg.qIdx);
+              if (pos >= 0 && pos + 1 < orderedGaps.length) {
+                const nextIdx = orderedGaps[pos + 1];
+                onFocusQuestionIndex(nextIdx);
+                inputRefs.current[nextIdx]?.focus();
+              }
+            }
+          }}
+          placeholder="..."
+          aria-label={`Chỗ trống câu ${seg.displayNumber}`}
+          className={`w-28 rounded-lg border px-2 py-0.5 text-sm font-bold outline-none transition sm:w-36 ${
+            evalRes
+              ? evalRes.isFullyCorrect
+                ? 'border-emerald-500 bg-emerald-50 text-emerald-900 dark:border-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-100'
+                : 'border-rose-500 bg-rose-50 text-rose-900 dark:border-rose-600 dark:bg-rose-950/50 dark:text-rose-100'
+              : isActive
+                ? 'border-indigo-500 bg-white text-slate-900 ring-2 ring-indigo-500/25 dark:border-indigo-400 dark:bg-slate-900 dark:text-white'
+                : 'border-slate-300 bg-white text-slate-900 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-white'
+          }`}
+        />
+        {evalRes &&
+          (evalRes.isFullyCorrect ? (
+            <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+          ) : (
+            <span className="rounded bg-emerald-100 px-1.5 py-0.5 font-mono text-[11px] font-bold text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-200">
+              ✓ {formatShortAnswerKey(q, true)}
+            </span>
+          ))}
+      </span>
+    );
+  };
+
+  if (block.kind === 'passage_gaps' && block.paragraphs) {
+    return (
+      <div className="space-y-3 rounded-2xl border border-slate-200/90 bg-slate-50/75 p-4 text-sm leading-loose text-slate-800 dark:border-slate-800 dark:bg-slate-950/70 dark:text-slate-100">
+        {block.paragraphs.map((para, pIdx) => (
+          <p key={pIdx} className="leading-loose">
+            {para.map((seg, sIdx) => renderInlineSegment(seg, `p-${pIdx}-s-${sIdx}`))}
+          </p>
+        ))}
+      </div>
+    );
+  }
+
+  return (
+    <div className="overflow-hidden rounded-2xl border border-teal-200/80 bg-white shadow-2xs dark:border-teal-900/60 dark:bg-slate-950/80">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-teal-100 bg-teal-50/80 px-4 py-2.5 dark:border-teal-900/50 dark:bg-teal-950/45">
+        <span className="inline-flex items-center gap-2 text-xs font-extrabold text-teal-900 dark:text-teal-200">
+          <FileText className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" />
+          {block.formTitle || 'Notes / Information Sheet'}
+        </span>
+        <span className="text-[11px] font-medium text-teal-700/80 dark:text-teal-300/80">
+          Điền trực tiếp vào từng ô trống
+        </span>
+      </div>
+      <div className="space-y-2.5 p-4 text-sm leading-relaxed text-slate-800 dark:text-slate-100">
+        {(block.entries ?? []).map((entry) => {
+          const isActive = entry.qIdx === currentIndex;
+          return (
+            <div
+              key={entry.qIdx}
+              onClick={() => {
+                if (currentIndex !== entry.qIdx) {
+                  onFocusQuestionIndex(entry.qIdx);
+                }
+              }}
+              className={`flex items-start gap-2 rounded-xl px-2.5 py-1.5 transition ${
+                isActive
+                  ? 'bg-indigo-50/80 dark:bg-indigo-950/35'
+                  : 'hover:bg-slate-50 dark:hover:bg-slate-900/50'
+              }`}
+            >
+              <span className="mt-1 text-teal-600 dark:text-teal-400">•</span>
+              <div className="min-w-0 flex-1 leading-loose">
+                {entry.segments.map((seg, sIdx) =>
+                  renderInlineSegment(seg, `e-${entry.qIdx}-s-${sIdx}`),
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 };

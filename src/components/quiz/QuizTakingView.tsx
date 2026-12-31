@@ -12,9 +12,15 @@ import {
   X,
 } from 'lucide-react';
 import { hasAudioBlockInPassage } from '../../lib/listeningAudio';
+import {
+  buildEnglishExamPartLayout,
+  buildMergedShortAnswerGroup,
+  extractSharedEightSentenceBank,
+} from '../../lib/petParts';
 import { parseQuizDescription } from '../../lib/quizReferenceNote';
 import {
   evaluateQuestionResult,
+  formatPoints,
   getNormalizedCorrectIndices,
   getNormalizedMatchItems,
   getNormalizedTrueFalseAnswers,
@@ -35,7 +41,9 @@ import {
 import { ListeningPlaybackProvider } from './ListeningAudioPlayer';
 import {
   detectPetPart1CardVariant,
+  PetMergedGapFillPanel,
   PetPart1CardFrame,
+  PetPart4SentenceBank,
 } from './PetPassageShell';
 import { QuizQuestionCard } from './QuizQuestionCard';
 import { QuizReferenceNoteBanner } from './QuizReferenceNoteBanner';
@@ -264,6 +272,45 @@ export const QuizTakingView: React.FC<QuizTakingViewProps> = ({
   const activePassageRange = activePassage
     ? getPassageRangeAtIndex(sessionQuestions, currentIndex, activePassage)
     : null;
+  const activeBlockQuestions = activePassageRange
+    ? sessionQuestions.slice(activePassageRange.startNum - 1, activePassageRange.endNum)
+    : [];
+  const activePart4Bank =
+    activeBlockQuestions.length >= 2
+      ? extractSharedEightSentenceBank(activeBlockQuestions)
+      : null;
+  const activePart4UsedIndices = React.useMemo(() => {
+    const used = new Set<number>();
+    if (!activePart4Bank || !activePassageRange) return used;
+    const blockQs = sessionQuestions.slice(
+      activePassageRange.startNum - 1,
+      activePassageRange.endNum,
+    );
+    for (const qItem of blockQs) {
+      if (qItem.id === activeQ.id) continue;
+      const picked = answers[qItem.id];
+      if (typeof picked === 'number' && picked >= 0) {
+        used.add(picked);
+      }
+    }
+    return used;
+  }, [activePart4Bank, activePassageRange, sessionQuestions, activeQ.id, answers]);
+
+  const activeMergedShortBlock = React.useMemo(() => {
+    if (!activePassageRange) return null;
+    const startIdx = activePassageRange.startNum - 1;
+    const endIdx = activePassageRange.endNum - 1;
+    const blockQs = sessionQuestions.slice(startIdx, endIdx + 1);
+    if (!blockQs.every((item) => isShortAnswerQuestion(item))) return null;
+    return buildMergedShortAnswerGroup(sessionQuestions, startIdx, endIdx);
+  }, [activePassageRange, sessionQuestions]);
+
+  const englishLayout = React.useMemo(
+    () => (isCambridgeExam ? buildEnglishExamPartLayout(sessionQuestions) : null),
+    [isCambridgeExam, sessionQuestions],
+  );
+  const activeEnglishMeta = englishLayout?.byIndex[currentIndex] ?? null;
+
   const activePetPart1Variant = activePassageRange
     ? detectPetPart1CardVariant(activePassage, {
         isEnglish: isCambridgeExam,
@@ -277,6 +324,14 @@ export const QuizTakingView: React.FC<QuizTakingViewProps> = ({
       currentIndex={currentIndex}
       totalQuestions={sessionQuestions.length}
       mode={mode}
+      isCambridgeExam={isCambridgeExam}
+      englishPartBadge={
+        activeEnglishMeta
+          ? `${activeEnglishMeta.partLabel} (${formatPoints(activeEnglishMeta.points)} điểm)`
+          : null
+      }
+      compactBankLetters={Boolean(activePart4Bank)}
+      isMergedShortGap={Boolean(activeMergedShortBlock)}
       activeIsTf={activeIsTf}
       activeIsShort={activeIsShort}
       activeIsMulti={activeIsMulti}
@@ -496,6 +551,21 @@ export const QuizTakingView: React.FC<QuizTakingViewProps> = ({
 
       <div className="grid scroll-mt-24 items-start gap-6 lg:grid-cols-12">
         <div className="min-w-0 space-y-4 lg:col-span-8">
+          {activeEnglishMeta && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-teal-200/80 bg-teal-50/75 px-4 py-2.5 text-xs dark:border-teal-900/60 dark:bg-teal-950/35">
+              <div className="min-w-0">
+                <span className="font-extrabold tracking-wide text-teal-900 uppercase dark:text-teal-200">
+                  {activeEnglishMeta.partHeaderTitle}
+                </span>
+                <span className="ml-2 text-teal-800/85 dark:text-teal-300/85">
+                  — {activeEnglishMeta.description}
+                </span>
+              </div>
+              <span className="shrink-0 rounded-lg bg-white/85 px-2.5 py-0.5 font-bold text-teal-800 dark:bg-slate-900/80 dark:text-teal-200">
+                {formatPoints(activeEnglishMeta.points)} điểm
+              </span>
+            </div>
+          )}
           {referenceNote && (
             <QuizReferenceNoteBanner
               referenceNote={referenceNote}
@@ -516,7 +586,9 @@ export const QuizTakingView: React.FC<QuizTakingViewProps> = ({
                     ? 'Bài nghe Listening'
                     : activePetPart1Variant
                       ? 'Văn bản ngắn (PET Part 1)'
-                      : 'Đoạn văn đọc hiểu'}
+                      : activeMergedShortBlock?.kind === 'passage_gaps'
+                        ? 'Đoạn văn điền từ (Open Cloze)'
+                        : 'Đoạn văn đọc hiểu'}
                 </span>
                 {activePassageRange && (
                   <span className="cambridge-label rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
@@ -528,9 +600,12 @@ export const QuizTakingView: React.FC<QuizTakingViewProps> = ({
                   </span>
                 )}
               </div>
-              <div className="cambridge-reading max-h-[46vh] overflow-y-auto pr-1 text-sm leading-relaxed text-slate-800 dark:text-slate-200">
-                {(() => {
-                  const highlightableNode = (
+              {activeMergedShortBlock ? (
+                <div
+                  key={`merged-gap-${activeMergedShortBlock.startIdx}-${activeMergedShortBlock.endIdx}`}
+                  className="space-y-4"
+                >
+                  {activePassageHasAudio && (
                     <HighlightableContent
                       targetKey={`passage:${activePassage}`}
                       content={activePassage}
@@ -543,16 +618,53 @@ export const QuizTakingView: React.FC<QuizTakingViewProps> = ({
                       clearSelectionAfterHighlight={true}
                       cambridgeGaps={isCambridgeExam}
                     />
-                  );
-                  return activePetPart1Variant ? (
-                    <PetPart1CardFrame variant={activePetPart1Variant}>
-                      {highlightableNode}
-                    </PetPart1CardFrame>
-                  ) : (
-                    highlightableNode
-                  );
-                })()}
-              </div>
+                  )}
+                  <PetMergedGapFillPanel
+                    block={activeMergedShortBlock}
+                    currentIndex={currentIndex}
+                    mode={mode}
+                    isCambridgeExam={isCambridgeExam}
+                    shortAnswers={shortAnswers}
+                    checkedShortMap={checkedShortMap}
+                    onFocusQuestionIndex={(qIdx) => onChangeIndex(qIdx)}
+                    onChangeShortAnswer={onChangeShortAnswer}
+                    onCheckShortAnswerQuestion={onCheckShortAnswerQuestion}
+                  />
+                </div>
+              ) : (
+                <div className="cambridge-reading max-h-[54vh] overflow-y-auto pr-1 text-sm leading-relaxed text-slate-800 dark:text-slate-200">
+                  {(() => {
+                    const highlightableNode = (
+                      <HighlightableContent
+                        targetKey={`passage:${activePassage}`}
+                        content={activePassage}
+                        highlights={highlightsByKey[`passage:${activePassage}`] ?? []}
+                        activeColor={highlightColor}
+                        onAddHighlight={(hl) => onAddHighlight(`passage:${activePassage}`, hl)}
+                        onRequestRemove={(hlId) =>
+                          onRequestRemoveHighlight(`passage:${activePassage}`, hlId)
+                        }
+                        clearSelectionAfterHighlight={true}
+                        cambridgeGaps={isCambridgeExam}
+                      />
+                    );
+                    return activePetPart1Variant ? (
+                      <PetPart1CardFrame variant={activePetPart1Variant}>
+                        {highlightableNode}
+                      </PetPart1CardFrame>
+                    ) : (
+                      highlightableNode
+                    );
+                  })()}
+                  {activePart4Bank && (
+                    <PetPart4SentenceBank
+                      bank={activePart4Bank}
+                      usedOptionIndices={activePart4UsedIndices}
+                      activeSelectedIndex={selectedOrig}
+                    />
+                  )}
+                </div>
+              )}
             </div>
           )}
           {questionCard}

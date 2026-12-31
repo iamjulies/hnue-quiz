@@ -1,5 +1,13 @@
 import React from 'react';
-import { replaceAudioBlocksForPrint } from '../../lib/listeningAudio';
+import { hasAudioBlockInPassage, stripAudioBlocksForPrint } from '../../lib/listeningAudio';
+import {
+  buildEnglishExamPartLayout,
+  buildMergedShortAnswerGroup,
+  extractSharedEightSentenceBank,
+  type GapInlineSegment,
+  type MergedShortAnswerBlock,
+  type SharedEightSentenceBank,
+} from '../../lib/petParts';
 import { buildDropdownPrintBank, getPrintPartHeaderLabel } from '../../lib/print';
 import { parseQuizDescription } from '../../lib/quizReferenceNote';
 import {
@@ -17,6 +25,7 @@ import {
   isMcqQuestion,
   isMultiSelectQuestion,
   isShortAnswerQuestion,
+  isTextShortAnswerQuestion,
   isTrueFalseQuestion,
 } from '../../lib/scoring';
 import type { Question, Quiz } from '../../types/database';
@@ -26,6 +35,7 @@ import { OptionVisualContent } from './OptionVisualContent';
 import {
   detectPetPart1CardVariant,
   PetPart1CardFrame,
+  PetPart4SentenceBank,
 } from './PetPassageShell';
 import { formatPassageScope, getPassageRangeAtIndex, isShortOrMediumPassage } from './quizUtils';
 
@@ -123,7 +133,93 @@ export const PrintableExamSheet: React.FC<PrintableExamSheetProps> = ({
   omrMultiOptionCounts,
   omrTfStatementCounts,
   omrDropdownSpecs,
-}) => (
+}) => {
+  const englishLayout = React.useMemo(
+    () => (isCambridgeExam ? buildEnglishExamPartLayout(printOrderedQuestions) : null),
+    [isCambridgeExam, printOrderedQuestions],
+  );
+
+  const { part4BanksByPassageStart, mergedShortBlocksByStart, coveredShortIndices } =
+    React.useMemo(() => {
+      const bankMap = new Map<number, { bank: SharedEightSentenceBank; endIdx: number }>();
+      const shortMap = new Map<number, MergedShortAnswerBlock>();
+      const covered = new Set<number>();
+
+      let i = 0;
+      while (i < printOrderedQuestions.length) {
+        const q = printOrderedQuestions[i];
+        const trimmedP = q.passage?.trim() || '';
+
+        if (trimmedP) {
+          const range = getPassageRangeAtIndex(printOrderedQuestions, i, trimmedP);
+          const startIdx = range.startNum - 1;
+          const endIdx = range.endNum - 1;
+          const blockQs = printOrderedQuestions.slice(startIdx, endIdx + 1);
+
+          if (blockQs.every((item) => isShortAnswerQuestion(item))) {
+            const merged = buildMergedShortAnswerGroup(printOrderedQuestions, startIdx, endIdx);
+            if (merged) {
+              shortMap.set(startIdx, merged);
+              for (let k = startIdx + 1; k <= endIdx; k += 1) {
+                covered.add(k);
+              }
+              i = endIdx + 1;
+              continue;
+            }
+          }
+
+          if (blockQs.length >= 2) {
+            const bank = extractSharedEightSentenceBank(blockQs);
+            if (bank) {
+              bankMap.set(startIdx, { bank, endIdx });
+              i = endIdx + 1;
+              continue;
+            }
+          }
+
+          i = endIdx + 1;
+          continue;
+        }
+        i += 1;
+      }
+
+      return {
+        part4BanksByPassageStart: bankMap,
+        mergedShortBlocksByStart: shortMap,
+        coveredShortIndices: covered,
+      };
+    }, [printOrderedQuestions]);
+
+  const part4StartByIdx = React.useMemo(() => {
+    const m = new Map<number, number>();
+    for (const [startIdx, entry] of part4BanksByPassageStart.entries()) {
+      for (let k = startIdx; k <= entry.endIdx; k += 1) {
+        m.set(k, startIdx);
+      }
+    }
+    return m;
+  }, [part4BanksByPassageStart]);
+
+  const renderPrintInlineGapSegment = (seg: GapInlineSegment, key: string) => {
+    if (seg.type === 'text') {
+      return (
+        <span key={key} className="whitespace-pre-wrap">
+          {seg.text}
+        </span>
+      );
+    }
+    return (
+      <span key={key} className="mx-1 inline-flex items-baseline gap-1 font-semibold">
+        <strong className="cambridge-label">({seg.displayNumber})</strong>
+        <span
+          aria-hidden="true"
+          className="inline-block min-w-[96px] border-b border-dotted border-black pb-0.5"
+        />
+      </span>
+    );
+  };
+
+  return (
   <>
     {/* Dedicated Printable Exam Paper (off-screen preloaded while preparingPrint, visible on print) */}
     {!printOmrOnly && (
@@ -187,6 +283,15 @@ export const PrintableExamSheet: React.FC<PrintableExamSheetProps> = ({
 
         <div className="space-y-4">
           {printOrderedQuestions.map((q, idx) => {
+            if (coveredShortIndices.has(idx)) {
+              return null;
+            }
+
+            const englishPartMeta = englishLayout?.byIndex[idx] ?? null;
+            const showEnglishPartHeader = Boolean(
+              isCambridgeExam && englishPartMeta && englishLayout?.isPartStart[idx],
+            );
+
             const isTf = isTrueFalseQuestion(q);
             const isShort = isShortAnswerQuestion(q);
             const isMulti = isMultiSelectQuestion(q);
@@ -198,6 +303,7 @@ export const PrintableExamSheet: React.FC<PrintableExamSheetProps> = ({
             const prevIsShort = prevQ ? isShortAnswerQuestion(prevQ) : false;
             const prevIsDropdown = prevQ ? isDropdownMatchQuestion(prevQ) : false;
             const showPart1Header =
+              !isCambridgeExam &&
               isMixedPrintFormat &&
               !isMulti &&
               !isTf &&
@@ -205,15 +311,20 @@ export const PrintableExamSheet: React.FC<PrintableExamSheetProps> = ({
               !isDropdown &&
               (idx === 0 || !prevIsMcq);
             const showPart2MultiHeader =
-              hasMultiSelectQuestions && isMulti && (idx === 0 || !prevIsMulti);
-            const showPart3TfHeader = hasTrueFalseQuestions && isTf && (idx === 0 || !prevIsTf);
+              !isCambridgeExam && hasMultiSelectQuestions && isMulti && (idx === 0 || !prevIsMulti);
+            const showPart3TfHeader =
+              !isCambridgeExam && hasTrueFalseQuestions && isTf && (idx === 0 || !prevIsTf);
             const showPart4ShortHeader =
-              hasShortAnswerQuestions && isShort && (idx === 0 || !prevIsShort);
+              !isCambridgeExam && hasShortAnswerQuestions && isShort && (idx === 0 || !prevIsShort);
             const showPart5DropdownHeader =
-              hasDropdownQuestions && isDropdown && (idx === 0 || !prevIsDropdown);
+              !isCambridgeExam &&
+              hasDropdownQuestions &&
+              isDropdown &&
+              (idx === 0 || !prevIsDropdown);
 
             const trimmedPassage = q.passage?.trim() || '';
-            const printablePassage = replaceAudioBlocksForPrint(trimmedPassage);
+            const hasAudioPassage = hasAudioBlockInPassage(trimmedPassage);
+            const printablePassage = stripAudioBlocksForPrint(trimmedPassage);
             const prevPassage =
               idx > 0 ? printOrderedQuestions[idx - 1].passage?.trim() || '' : '';
             const showPassageHeader = Boolean(trimmedPassage) && trimmedPassage !== prevPassage;
@@ -226,14 +337,16 @@ export const PrintableExamSheet: React.FC<PrintableExamSheetProps> = ({
             const isSingleQuestionPassage = Boolean(
               showPassageHeader && passageRange && passageRange.startNum === passageRange.endNum,
             );
-            const singlePetPart1Variant = isSingleQuestionPassage
-              ? detectPetPart1CardVariant(trimmedPassage, {
-                  isEnglish: isCambridgeExam,
-                  isSingleQuestion: true,
-                })
-              : null;
+            const singlePetPart1Variant =
+              isSingleQuestionPassage && !hasAudioPassage && printablePassage
+                ? detectPetPart1CardVariant(printablePassage, {
+                    isEnglish: isCambridgeExam,
+                    isSingleQuestion: true,
+                  })
+                : null;
             const isLongPassage = showPassageHeader && !isShortOrMediumPassage(trimmedPassage);
             const hasPartHeader =
+              showEnglishPartHeader ||
               showPart1Header ||
               showPart2MultiHeader ||
               showPart3TfHeader ||
@@ -241,9 +354,26 @@ export const PrintableExamSheet: React.FC<PrintableExamSheetProps> = ({
               showPart5DropdownHeader;
             const { showNumberLabel, cleanContent } = formatPrintQuestionContent(q.content);
             const primaryShortPrintAns = isShort ? getNormalizedShortAnswers(q)[0] || '' : '';
+            const isTextShort = isCambridgeExam || isTextShortAnswerQuestion(q);
 
             const partHeaderNode = hasPartHeader ? (
               <>
+                {showEnglishPartHeader && englishPartMeta && (
+                  <div className="cambridge-title mt-3 border-b-2 border-black pb-1.5 print:break-after-avoid">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2 text-[11.5pt] font-bold uppercase">
+                      <span>{englishPartMeta.partHeaderTitle}</span>
+                      <span className="text-[10pt] font-semibold normal-case">
+                        ({formatPoints(englishPartMeta.points)} điểm)
+                      </span>
+                    </div>
+                    <div className="cambridge-label mt-0.5 text-[9.5pt] font-normal italic normal-case">
+                      {englishPartMeta.description}
+                      {englishPartMeta.singleTrackPerQuestionNote
+                        ? ` (🎧 ${englishPartMeta.singleTrackPerQuestionNote})`
+                        : ''}
+                    </div>
+                  </div>
+                )}
                 {showPart1Header && (
                   <div className="cambridge-title border-b border-black/40 pb-1 text-[11.5pt] font-bold uppercase print:break-after-avoid">
                     {getPrintPartHeaderLabel('mcq', {
@@ -293,6 +423,59 @@ export const PrintableExamSheet: React.FC<PrintableExamSheetProps> = ({
               </>
             ) : null;
 
+            const mergedShortBlock = mergedShortBlocksByStart.get(idx);
+            if (mergedShortBlock) {
+              return (
+                <div key={`merged-short-${idx}`} className="space-y-3 print:break-inside-avoid">
+                  {partHeaderNode}
+                  {hasAudioPassage && (
+                    <div className="cambridge-label rounded border border-black/50 bg-slate-50 px-3 py-1.5 text-[9.5pt] italic print:break-after-avoid">
+                      🎧{' '}
+                      <strong>
+                        Audio Track (Questions {mergedShortBlock.startIdx + 1}–
+                        {mergedShortBlock.endIdx + 1}):
+                      </strong>{' '}
+                      Thí sinh nghe đoạn ghi âm trên hệ thống và điền vào từng chỗ trống bên dưới.
+                    </div>
+                  )}
+                  <div className="rounded border border-black p-3.5 text-[10.5pt] leading-relaxed">
+                    {mergedShortBlock.formTitle && (
+                      <div className="cambridge-title mb-2.5 border-b border-black/30 pb-1 text-center text-[11pt] font-bold uppercase">
+                        {mergedShortBlock.formTitle}
+                      </div>
+                    )}
+                    {mergedShortBlock.kind === 'passage_gaps' && mergedShortBlock.paragraphs ? (
+                      <div className="cambridge-reading space-y-2.5 leading-loose">
+                        {mergedShortBlock.paragraphs.map((para, pIdx) => (
+                          <p key={pIdx}>
+                            {para.map((seg, sIdx) =>
+                              renderPrintInlineGapSegment(seg, `print-p-${pIdx}-s-${sIdx}`),
+                            )}
+                          </p>
+                        ))}
+                      </div>
+                    ) : (
+                      <ul className="space-y-2 leading-loose">
+                        {(mergedShortBlock.entries ?? []).map((entry) => (
+                          <li key={entry.qIdx} className="flex items-baseline gap-2">
+                            <span className="font-bold">•</span>
+                            <div className="min-w-0 flex-1">
+                              {entry.segments.map((seg, sIdx) =>
+                                renderPrintInlineGapSegment(seg, `print-e-${entry.qIdx}-s-${sIdx}`),
+                              )}
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                </div>
+              );
+            }
+
+            const part4BankEntry = part4BanksByPassageStart.get(idx);
+            const belongsToPart4Bank = part4StartByIdx.has(idx);
+
             const passageNode =
               isSharedPassage && passageRange ? (
                 <div
@@ -300,18 +483,41 @@ export const PrintableExamSheet: React.FC<PrintableExamSheetProps> = ({
                     !isLongPassage ? 'print:break-inside-avoid' : ''
                   }`}
                 >
-                  <div className="cambridge-label mb-1 font-bold">
-                    Đoạn văn / Dữ kiện tham khảo (
-                    {formatPassageScope(
-                      passageRange.startNum,
-                      passageRange.endNum,
-                      isCambridgeExam,
-                    )}
-                    ):
-                  </div>
-                  <div className="cambridge-reading">
-                    <MathChemRenderer content={printablePassage} cambridgeGaps={isCambridgeExam} />
-                  </div>
+                  {hasAudioPassage && (
+                    <div className="cambridge-label mb-1.5 text-[9.5pt] italic">
+                      🎧{' '}
+                      <strong>
+                        Audio Track (
+                        {formatPassageScope(
+                          passageRange.startNum,
+                          passageRange.endNum,
+                          isCambridgeExam,
+                        )}
+                        ):
+                      </strong>{' '}
+                      Nghe đoạn phỏng vấn / hội thoại dùng chung trên hệ thống để trả lời các câu
+                      hỏi bên dưới.
+                    </div>
+                  )}
+                  {!hasAudioPassage && (
+                    <div className="cambridge-label mb-1 font-bold">
+                      {isCambridgeExam ? 'Reading Passage' : 'Đoạn văn / Dữ kiện tham khảo'} (
+                      {formatPassageScope(
+                        passageRange.startNum,
+                        passageRange.endNum,
+                        isCambridgeExam,
+                      )}
+                      ):
+                    </div>
+                  )}
+                  {printablePassage && (
+                    <div className="cambridge-reading">
+                      <MathChemRenderer content={printablePassage} cambridgeGaps={isCambridgeExam} />
+                    </div>
+                  )}
+                  {part4BankEntry && (
+                    <PetPart4SentenceBank bank={part4BankEntry.bank} printMode />
+                  )}
                 </div>
               ) : null;
 
@@ -327,7 +533,10 @@ export const PrintableExamSheet: React.FC<PrintableExamSheetProps> = ({
               </div>
             ) : null;
 
-            const stemNode = isSingleQuestionPassage ? (
+            const showSinglePassageBox =
+              isSingleQuestionPassage && Boolean(printablePassage);
+
+            const stemNode = showSinglePassageBox ? (
               <div className="mb-1.5 print:break-inside-avoid print:break-after-avoid">
                 {showNumberLabel && (
                   <div className="mb-1 print:break-inside-avoid print:break-after-avoid">
@@ -365,6 +574,27 @@ export const PrintableExamSheet: React.FC<PrintableExamSheetProps> = ({
                   </div>
                 )}
               </div>
+            ) : belongsToPart4Bank ? (
+              <div className="mb-1 flex flex-wrap items-center gap-3 print:break-inside-avoid">
+                <strong className="cambridge-label shrink-0">Câu {idx + 1}:</strong>
+                <div className="flex flex-wrap items-center gap-3">
+                  {q.options.map((_, optIdx) => {
+                    const letter = String.fromCharCode(65 + optIdx);
+                    return (
+                      <span
+                        key={optIdx}
+                        className="cambridge-option inline-flex items-center gap-1 font-semibold"
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="inline-block h-3 w-3 shrink-0 rounded-full border border-black"
+                        />
+                        <strong>{letter}</strong>
+                      </span>
+                    );
+                  })}
+                </div>
+              </div>
             ) : (
               <div className="mb-1.5 print:break-inside-avoid print:break-after-avoid">
                 {showNumberLabel && (
@@ -377,6 +607,16 @@ export const PrintableExamSheet: React.FC<PrintableExamSheetProps> = ({
                 />
               </div>
             );
+
+            if (belongsToPart4Bank) {
+              return (
+                <React.Fragment key={q.id}>
+                  {partHeaderNode}
+                  {passageNode}
+                  {stemNode}
+                </React.Fragment>
+              );
+            }
 
             const renderTfOptionRow = (opt: string, optIdx: number) => (
               <div key={optIdx} className="flex items-start gap-2 print:break-inside-avoid">
@@ -477,23 +717,33 @@ export const PrintableExamSheet: React.FC<PrintableExamSheetProps> = ({
                     </div>
                   </div>
                 ) : isShort ? (
-                  <div className="mt-2 flex flex-wrap items-center gap-2 pl-4 text-[10.5pt]">
-                    <span className="cambridge-label font-bold">Đáp án:</span>
-                    <div className="inline-flex items-center gap-1" aria-hidden="true">
-                      {Array.from({ length: 4 }, (_, boxIdx) => (
-                        <span
-                          key={boxIdx}
-                          className="inline-block h-6 w-6 border border-black"
-                        />
-                      ))}
-                    </div>
-                    {primaryShortPrintAns.length > 4 && (
+                  isTextShort ? (
+                    <div className="mt-2 flex flex-wrap items-baseline gap-2 pl-4 text-[10.5pt]">
+                      <span className="cambridge-label font-bold">Answer:</span>
                       <span
                         aria-hidden="true"
-                        className="inline-block min-w-[72px] border-b border-dotted border-black pb-0.5"
+                        className="inline-block min-w-[160px] border-b border-dotted border-black pb-0.5"
                       />
-                    )}
-                  </div>
+                    </div>
+                  ) : (
+                    <div className="mt-2 flex flex-wrap items-center gap-2 pl-4 text-[10.5pt]">
+                      <span className="cambridge-label font-bold">Đáp án:</span>
+                      <div className="inline-flex items-center gap-1" aria-hidden="true">
+                        {Array.from({ length: 4 }, (_, boxIdx) => (
+                          <span
+                            key={boxIdx}
+                            className="inline-block h-6 w-6 border border-black"
+                          />
+                        ))}
+                      </div>
+                      {primaryShortPrintAns.length > 4 && (
+                        <span
+                          aria-hidden="true"
+                          className="inline-block min-w-[72px] border-b border-dotted border-black pb-0.5"
+                        />
+                      )}
+                    </div>
+                  )
                 ) : isTf ? (
                   <div className="mt-1.5 space-y-1.5 pl-4 text-[10.5pt]">
                     {q.options.map((opt, optIdx) => renderTfOptionRow(opt, optIdx))}
@@ -754,4 +1004,5 @@ export const PrintableExamSheet: React.FC<PrintableExamSheetProps> = ({
       </div>
     )}
   </>
-);
+  );
+};

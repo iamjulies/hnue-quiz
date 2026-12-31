@@ -216,6 +216,11 @@ export function removeAudioBlockFromPassage(
   return raw.replace(AUDIO_FENCE_GLOBAL_RE, '').replace(/\n{3,}/g, '\n\n').trim();
 }
 
+export function stripAudioBlocksForPrint(passage?: string | null): string {
+  if (!passage) return '';
+  return passage.replace(AUDIO_FENCE_GLOBAL_RE, '').replace(/\n{3,}/g, '\n\n').trim();
+}
+
 export function replaceAudioBlocksForPrint(passage?: string | null): string {
   if (!passage) return '';
   return passage.replace(AUDIO_FENCE_GLOBAL_RE, (_full, inner: string) => {

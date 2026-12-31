@@ -1,0 +1,521 @@
+import type { Question } from '../types/database';
+import { hasAudioBlockInPassage, stripAudioBlocksForPrint } from './listeningAudio';
+import {
+  classifyEnglishQuestionGroup,
+  extractClozeGapIndex,
+  isShortAnswerQuestion,
+  type EnglishQuestionGroup,
+} from './scoring';
+
+export interface EnglishPartDisplayMeta {
+  key: EnglishQuestionGroup;
+  partLabel: string;
+  partHeaderTitle: string;
+  description: string;
+  singleTrackPerQuestionNote?: string;
+  points: number;
+  startNum: number;
+  endNum: number;
+  questionCount: number;
+  hasAudio: boolean;
+}
+
+const PART_INFO: Record<
+  EnglishQuestionGroup,
+  {
+    shortTitle: string;
+    partNumberLabel: string;
+    description: string;
+    singleTrackNote?: string;
+    skill: 'listening' | 'reading' | 'language';
+  }
+> = {
+  listening_part1: {
+    shortTitle: 'Pictures (A–C)',
+    partNumberLabel: 'Part 1',
+    description: 'Nghe từng tình huống và chọn tranh đúng nhất (A, B hoặc C).',
+    singleTrackNote: 'Nghe đoạn âm thanh trên hệ thống cho từng câu.',
+    skill: 'listening',
+  },
+  listening_part2: {
+    shortTitle: 'Short Conversations',
+    partNumberLabel: 'Part 2',
+    description: 'Nghe các đoạn hội thoại / độc thoại ngắn và chọn đáp án đúng (A, B hoặc C).',
+    singleTrackNote: 'Nghe đoạn âm thanh trên hệ thống cho từng câu.',
+    skill: 'listening',
+  },
+  listening_part3: {
+    shortTitle: 'Gap Fill (Notes / Form)',
+    partNumberLabel: 'Part 3',
+    description:
+      'Nghe bài nói và điền 1–2 từ, con số, ngày tháng hoặc giờ thích hợp vào chỗ trống.',
+    skill: 'listening',
+  },
+  listening_part4: {
+    shortTitle: 'Long Interview',
+    partNumberLabel: 'Part 4',
+    description: 'Nghe bài phỏng vấn dài và chọn phương án đúng nhất (A, B hoặc C).',
+    skill: 'listening',
+  },
+  vocab_grammar: {
+    shortTitle: 'Vocabulary & Grammar',
+    partNumberLabel: 'Language Focus',
+    description: 'Từ vựng và Ngữ pháp trọng tâm theo ngữ cảnh.',
+    skill: 'language',
+  },
+  reading_part1: {
+    shortTitle: 'Short Texts',
+    partNumberLabel: 'Part 1',
+    description: 'Đọc biển báo, tin nhắn, email ngắn và chọn ý đúng nhất (A, B hoặc C).',
+    skill: 'reading',
+  },
+  reading_part2: {
+    shortTitle: 'Matching (A–H)',
+    partNumberLabel: 'Part 2',
+    description: 'Đọc 8 đoạn thông tin (A–H) và chọn chữ cái phù hợp nhất cho từng người.',
+    skill: 'reading',
+  },
+  reading_part3: {
+    shortTitle: 'Reading Comprehension',
+    partNumberLabel: 'Part 3',
+    description: 'Đọc kỹ bài văn và chọn đáp án đúng nhất (A, B, C hoặc D).',
+    skill: 'reading',
+  },
+  reading_part4: {
+    shortTitle: 'Gapped Text (A–H)',
+    partNumberLabel: 'Part 4',
+    description: 'Đọc bài văn và chọn câu phù hợp nhất từ A–H điền vào mỗi chỗ trống.',
+    skill: 'reading',
+  },
+  reading_part5: {
+    shortTitle: 'Multiple-Choice Cloze',
+    partNumberLabel: 'Part 5',
+    description: 'Đọc đoạn văn và chọn từ đúng nhất (A, B, C hoặc D) điền vào chỗ trống.',
+    skill: 'reading',
+  },
+  reading_part6: {
+    shortTitle: 'Open Cloze',
+    partNumberLabel: 'Part 6',
+    description: 'Đọc đoạn văn và điền ĐÚNG 1 TỪ thích hợp vào mỗi chỗ trống (không dùng số).',
+    skill: 'reading',
+  },
+};
+
+export function buildEnglishExamPartLayout<T extends Question>(
+  questions: ReadonlyArray<T>,
+): {
+  byIndex: EnglishPartDisplayMeta[];
+  isPartStart: boolean[];
+} {
+  if (questions.length === 0) {
+    return { byIndex: [], isPartStart: [] };
+  }
+
+  const passageCounts = new Map<string, number>();
+  for (const q of questions) {
+    const p = q.passage?.trim() || '';
+    if (p) {
+      passageCounts.set(p, (passageCounts.get(p) ?? 0) + 1);
+    }
+  }
+
+  const keys = questions.map((q) => {
+    const p = q.passage?.trim() || '';
+    const refCount = p ? Math.max(1, passageCounts.get(p) ?? 1) : 0;
+    return classifyEnglishQuestionGroup(q, refCount);
+  });
+
+  const hasListening = keys.some((k) => PART_INFO[k].skill === 'listening');
+  const hasReading = keys.some((k) => PART_INFO[k].skill === 'reading');
+  const isCombined = hasListening && hasReading;
+
+  const byIndex: EnglishPartDisplayMeta[] = new Array(questions.length);
+  const isPartStart: boolean[] = new Array(questions.length).fill(false);
+
+  let i = 0;
+  while (i < questions.length) {
+    const key = keys[i];
+    let end = i;
+    while (end + 1 < questions.length && keys[end + 1] === key) {
+      end += 1;
+    }
+
+    const startNum = i + 1;
+    const endNum = end + 1;
+    const count = end - i + 1;
+    const info = PART_INFO[key];
+    const points = (count / questions.length) * 10;
+    const skillPrefix = isCombined
+      ? info.skill === 'listening'
+        ? 'LISTENING • '
+        : info.skill === 'reading'
+          ? 'READING • '
+          : ''
+      : '';
+    const rangeLabel =
+      startNum === endNum ? `Question ${startNum}` : `Questions ${startNum}–${endNum}`;
+    const partLabel = `${skillPrefix}${info.partNumberLabel} • ${info.shortTitle}`;
+    const partHeaderTitle = `${skillPrefix}${info.partNumberLabel.toUpperCase()} — ${info.shortTitle} (${rangeLabel})`;
+
+    const meta: EnglishPartDisplayMeta = {
+      key,
+      partLabel,
+      partHeaderTitle,
+      description: info.description,
+      singleTrackPerQuestionNote: info.singleTrackNote,
+      points,
+      startNum,
+      endNum,
+      questionCount: count,
+      hasAudio: info.skill === 'listening',
+    };
+
+    isPartStart[i] = true;
+    for (let j = i; j <= end; j += 1) {
+      byIndex[j] = meta;
+    }
+    i = end + 1;
+  }
+
+  return { byIndex, isPartStart };
+}
+
+export interface SharedEightSentenceBank {
+  letters: string[];
+  sentences: string[];
+}
+
+export function cleanBankSentenceText(raw: string, optionIndex: number): string {
+  const letter = String.fromCharCode(65 + optionIndex);
+  const prefixRe = new RegExp(`^\\s*${letter}\\s*[.):\\-–]+\\s*`, 'i');
+  return raw.replace(prefixRe, '').trim();
+}
+
+/**
+ * Extracts a shared A–H sentence bank for PET Reading Part 4 (Gapped Text) when all
+ * questions in a passage block carry the same 7–8 sentence options.
+ */
+export function extractSharedEightSentenceBank(
+  blockQuestions: ReadonlyArray<Question>,
+): SharedEightSentenceBank | null {
+  if (blockQuestions.length === 0) return null;
+  const firstOpts = Array.isArray(blockQuestions[0].options) ? blockQuestions[0].options : [];
+  if (firstOpts.length < 7 || firstOpts.length > 8) return null;
+
+  const cleanedFirst = firstOpts.map((opt, idx) => cleanBankSentenceText(String(opt ?? ''), idx));
+  const hasSentenceText = cleanedFirst.some((s) => s.length > 12);
+  if (!hasSentenceText) return null;
+
+  const normalizedKey = cleanedFirst.map((s) => s.replace(/\s+/g, ' ').trim()).join('||');
+  for (let i = 1; i < blockQuestions.length; i += 1) {
+    const opts = Array.isArray(blockQuestions[i].options) ? blockQuestions[i].options : [];
+    if (opts.length !== firstOpts.length) return null;
+    const key = opts
+      .map((opt, idx) => cleanBankSentenceText(String(opt ?? ''), idx).replace(/\s+/g, ' ').trim())
+      .join('||');
+    if (key !== normalizedKey) return null;
+  }
+
+  return {
+    letters: cleanedFirst.map((_, idx) => String.fromCharCode(65 + idx)),
+    sentences: cleanedFirst,
+  };
+}
+
+export type GapInlineSegment =
+  | { type: 'text'; text: string }
+  | { type: 'gap'; displayNumber: number; question: Question; qIdx: number };
+
+export interface MergedShortAnswerEntry {
+  qIdx: number;
+  displayNumber: number;
+  question: Question;
+  segments: GapInlineSegment[];
+}
+
+export interface MergedShortAnswerBlock {
+  kind: 'passage_gaps' | 'merged_notes';
+  startIdx: number;
+  endIdx: number;
+  formTitle?: string;
+  paragraphs?: GapInlineSegment[][];
+  entries?: MergedShortAnswerEntry[];
+}
+
+const PASSAGE_GAP_RE =
+  /(?:_{2,}|…|\.{3,})\s*(?:\((\d{1,2})\)|\[(\d{1,2})\])|(?:\((\d{1,2})\)|\[(\d{1,2})\])\s*(?:_{2,}|…|\.{3,})|\[(\d{1,2})\]|\((\d{1,2})\)/g;
+
+const SINGLE_GAP_PLACEHOLDER_RE =
+  /(?:\(\s*\d{1,2}\s*\)|\[\s*\d{1,2}\s*\])\s*(?:_{2,}|…|\.{3,})?|(?:_{2,}|…|\.{3,})\s*(?:\(\s*\d{1,2}\s*\)|\[\s*\d{1,2}\s*\])?/;
+
+const QUESTION_PREFIX_RE =
+  /^\s*(?:\*{1,2}|_{1,2})?\s*(?:Question|Câu|Gap)\s*(?:\(\s*\d+\s*\)|#?\d+)\s*(?:[:.)\-–—]+\s*(?:\*{1,2}|_{1,2})?\s*|\s*$)/i;
+
+function normalizeHeadingKey(raw: string): string {
+  return raw
+    .replace(/^#+\s*/, '')
+    .replace(/[*_`]+/g, '')
+    .replace(/^[-•*]\s*/, '')
+    .replace(/[:\-–—]+\s*$/, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+function cleanDisplayHeading(raw: string): string {
+  return raw
+    .replace(/^#+\s*/, '')
+    .replace(/^[*_]+|[*_]+$/g, '')
+    .replace(/[:\-–—]+\s*$/, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function parseTextIntoSingleGapSegments(
+  rawText: string,
+  question: Question,
+  qIdx: number,
+  displayNumber: number,
+): GapInlineSegment[] {
+  const cleaned = rawText
+    .replace(/^\s*[-•*]\s+/, '')
+    .replace(/\s*Write ONE word.*$/i, '')
+    .trim();
+
+  if (!cleaned) {
+    return [{ type: 'gap', displayNumber, question, qIdx }];
+  }
+
+  const m = cleaned.match(SINGLE_GAP_PLACEHOLDER_RE);
+  if (m && typeof m.index === 'number') {
+    const segs: GapInlineSegment[] = [];
+    const before = cleaned.slice(0, m.index).replace(/\s+$/, '');
+    const after = cleaned.slice(m.index + m[0].length).replace(/^\s+/, '');
+    if (before) segs.push({ type: 'text', text: `${before} ` });
+    segs.push({ type: 'gap', displayNumber, question, qIdx });
+    if (after) segs.push({ type: 'text', text: ` ${after}` });
+    return segs;
+  }
+
+  return [
+    { type: 'text', text: `${cleaned.replace(/[:\s]+$/, '')}: ` },
+    { type: 'gap', displayNumber, question, qIdx },
+  ];
+}
+
+/**
+ * Builds a unified Reading Part 6 (Open Cloze passage) or Listening Part 3 (Notes/Form completion)
+ * representation for a contiguous range `[startIdx..endIdx]` of `short_answer` questions.
+ */
+export function buildMergedShortAnswerGroup<T extends Question>(
+  questions: ReadonlyArray<T>,
+  startIdx: number,
+  endIdx: number,
+): MergedShortAnswerBlock | null {
+  if (startIdx < 0 || endIdx < startIdx || endIdx >= questions.length) return null;
+  const blockQuestions = questions.slice(startIdx, endIdx + 1);
+  if (blockQuestions.length === 0 || !blockQuestions.every((q) => isShortAnswerQuestion(q))) {
+    return null;
+  }
+
+  const firstPassage = blockQuestions[0].passage?.trim() || '';
+  const hasAudio = hasAudioBlockInPassage(firstPassage);
+  const textPassage = hasAudio ? stripAudioBlocksForPrint(firstPassage) : firstPassage;
+
+  // Mode A: Reading Part 6 (or Open Cloze) where shared passage contains numbered gaps (1)..(N)
+  if (textPassage) {
+    const allowBareParen =
+      /\(\s*1\s*\)/.test(textPassage) && /\(\s*2\s*\)/.test(textPassage);
+    const hasUnderlinedNumberedGaps =
+      /(?:\(\s*\d+\s*\)|\[\s*\d+\s*\])\s*(?:_{2,}|…|\.{3,})|(?:_{2,}|…|\.{3,})\s*(?:\(\s*\d+\s*\)|\[\s*\d+\s*\])|\[\s*\d+\s*\]/.test(
+        textPassage,
+      );
+
+    if (allowBareParen || hasUnderlinedNumberedGaps) {
+      // Map local gap index or positional offset -> block item index
+      const gapToLocalIdx = new Map<number, number>();
+      blockQuestions.forEach((q, localIdx) => {
+        const extracted = extractClozeGapIndex(q.content || '');
+        if (extracted !== null && !gapToLocalIdx.has(extracted)) {
+          gapToLocalIdx.set(extracted, localIdx);
+        }
+      });
+
+      const paragraphsRaw = textPassage.split(/\n\s*\n/);
+      let sequentialFallback = 0;
+      let matchedAnyGap = false;
+      const paragraphs: GapInlineSegment[][] = paragraphsRaw.map((para) => {
+        const segs: GapInlineSegment[] = [];
+        PASSAGE_GAP_RE.lastIndex = 0;
+        let lastIndex = 0;
+        let match: RegExpExecArray | null;
+
+        while ((match = PASSAGE_GAP_RE.exec(para)) !== null) {
+          const isBareParen = match[6] !== undefined;
+          if (isBareParen && !allowBareParen) continue;
+
+          const numStr =
+            match[1] || match[2] || match[3] || match[4] || match[5] || match[6] || '';
+          const gapNum = Number(numStr);
+          if (!Number.isInteger(gapNum) || gapNum < 1 || gapNum > 60) continue;
+
+          const prevChar = match.index > 0 ? para[match.index - 1] : '';
+          if (prevChar && /[a-zA-Z0-9\\]/.test(prevChar)) continue;
+
+          let localIdx: number | undefined = gapToLocalIdx.get(gapNum);
+          if (localIdx === undefined) {
+            const globalOffset = gapNum - (startIdx + 1);
+            if (globalOffset >= 0 && globalOffset < blockQuestions.length) {
+              localIdx = globalOffset;
+            } else if (sequentialFallback < blockQuestions.length) {
+              localIdx = sequentialFallback;
+            }
+          }
+          if (localIdx === undefined || localIdx < 0 || localIdx >= blockQuestions.length) {
+            continue;
+          }
+
+          sequentialFallback = Math.max(sequentialFallback + 1, localIdx + 1);
+          matchedAnyGap = true;
+
+          if (match.index > lastIndex) {
+            segs.push({ type: 'text', text: para.slice(lastIndex, match.index) });
+          }
+          const matchedQ = blockQuestions[localIdx];
+          const globalIdx = startIdx + localIdx;
+          segs.push({
+            type: 'gap',
+            displayNumber: globalIdx + 1,
+            question: matchedQ,
+            qIdx: globalIdx,
+          });
+          lastIndex = match.index + match[0].length;
+        }
+
+        if (lastIndex < para.length) {
+          segs.push({ type: 'text', text: para.slice(lastIndex) });
+        }
+        return segs;
+      });
+
+      if (matchedAnyGap) {
+        return {
+          kind: 'passage_gaps',
+          startIdx,
+          endIdx,
+          paragraphs,
+        };
+      }
+    }
+  }
+
+  // Mode B: Listening Part 3 (or Notes/Form completion) — merge question lines & deduplicate heading
+  if (blockQuestions.length < 2 && !hasAudio) {
+    return null;
+  }
+
+  const perQuestionLines = blockQuestions.map((q) => {
+    const cleaned = q.content
+      .replace(/\r\n/g, '\n')
+      .replace(QUESTION_PREFIX_RE, '')
+      .trim();
+    return cleaned
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean);
+  });
+
+  // Detect repeated first heading line (e.g. "Repair and Share Morning")
+  let formTitle: string | undefined;
+  const headingCounts = new Map<string, { count: number; display: string }>();
+  for (const lines of perQuestionLines) {
+    if (lines.length >= 2) {
+      const first = lines[0];
+      if (first.length <= 90 && !SINGLE_GAP_PLACEHOLDER_RE.test(first)) {
+        const key = normalizeHeadingKey(first);
+        if (key) {
+          const prev = headingCounts.get(key);
+          headingCounts.set(key, {
+            count: (prev?.count ?? 0) + 1,
+            display: prev?.display || cleanDisplayHeading(first),
+          });
+        }
+      }
+    }
+  }
+
+  let bestHeadingKey = '';
+  let bestHeadingCount = 0;
+  for (const [k, info] of headingCounts.entries()) {
+    if (info.count > bestHeadingCount) {
+      bestHeadingCount = info.count;
+      bestHeadingKey = k;
+      formTitle = info.display;
+    }
+  }
+
+  if (bestHeadingCount < 2) {
+    formTitle = undefined;
+    bestHeadingKey = '';
+  }
+
+  // Also detect repeated inline prefix "<Title> — <Field>" if no multiline heading matched
+  let inlineTitlePrefix = '';
+  if (!formTitle && blockQuestions.length >= 2) {
+    const sepCounts = new Map<string, { count: number; display: string }>();
+    for (const lines of perQuestionLines) {
+      const joined = lines.join(' ');
+      const sepMatch = joined.match(/^([^:\n—–-]{3,65}?)\s*(?:—|–|\s-\s|:)\s+(.+)$/);
+      if (sepMatch && !SINGLE_GAP_PLACEHOLDER_RE.test(sepMatch[1])) {
+        const key = normalizeHeadingKey(sepMatch[1]);
+        if (key) {
+          const prev = sepCounts.get(key);
+          sepCounts.set(key, {
+            count: (prev?.count ?? 0) + 1,
+            display: prev?.display || cleanDisplayHeading(sepMatch[1]),
+          });
+        }
+      }
+    }
+    for (const [k, info] of sepCounts.entries()) {
+      if (info.count >= 2 && info.count >= Math.ceil(blockQuestions.length / 2)) {
+        formTitle = info.display;
+        inlineTitlePrefix = k;
+        break;
+      }
+    }
+  }
+
+  const entries: MergedShortAnswerEntry[] = blockQuestions.map((q, localIdx) => {
+    const globalIdx = startIdx + localIdx;
+    const displayNumber = globalIdx + 1;
+    let lines = [...perQuestionLines[localIdx]];
+
+    if (bestHeadingKey && lines.length >= 2 && normalizeHeadingKey(lines[0]) === bestHeadingKey) {
+      lines = lines.slice(1);
+    }
+
+    let bodyText = lines.join(' — ');
+    if (inlineTitlePrefix) {
+      const sepMatch = bodyText.match(/^([^:\n—–-]{3,65}?)\s*(?:—|–|\s-\s|:)\s+(.+)$/);
+      if (sepMatch && normalizeHeadingKey(sepMatch[1]) === inlineTitlePrefix) {
+        bodyText = sepMatch[2].trim();
+      }
+    }
+
+    return {
+      qIdx: globalIdx,
+      displayNumber,
+      question: q,
+      segments: parseTextIntoSingleGapSegments(bodyText, q, globalIdx, displayNumber),
+    };
+  });
+
+  return {
+    kind: 'merged_notes',
+    startIdx,
+    endIdx,
+    formTitle,
+    entries,
+  };
+}

@@ -986,13 +986,18 @@ export function shuffleRespectingPassages<
   return shuffleArray(blocks).flat();
 }
 
-type EnglishQuestionGroup =
+export type EnglishQuestionGroup =
+  | 'listening_part1'
+  | 'listening_part2'
+  | 'listening_part3'
+  | 'listening_part4'
   | 'vocab_grammar'
-  | 'pet_part1'
-  | 'pet_part2'
-  | 'pet_part3'
-  | 'pet_part4'
-  | 'pet_part5';
+  | 'reading_part1'
+  | 'reading_part2'
+  | 'reading_part3'
+  | 'reading_part4'
+  | 'reading_part5'
+  | 'reading_part6';
 
 function hasNumberedGapsInPassage(passage: string): boolean {
   if (!passage) return false;
@@ -1013,7 +1018,7 @@ function isClozePassageQuestion(q: Pick<Question, 'passage' | 'content'>): boole
   return /\b(?:best\s+fits|fits\s+gap|gap\s*\(?\s*\d+\s*\)?)\b/i.test(q.content || '');
 }
 
-function extractClozeGapIndex(content: string): number | null {
+export function extractClozeGapIndex(content: string): number | null {
   const m = content.match(
     /\b(?:gap|question)\s*\(?\s*(\d+)\s*\)?|\bchỗ\s*trống\s*\(?\s*(\d+)\s*\)?/i,
   );
@@ -1023,33 +1028,54 @@ function extractClozeGapIndex(content: string): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-function classifyEnglishQuestionGroup(
-  q: Pick<Question, 'passage' | 'content'> & { options?: ReadonlyArray<string> | null },
+export function classifyEnglishQuestionGroup(
+  q: Pick<Question, 'question_type' | 'passage' | 'content'> & {
+    options?: ReadonlyArray<string> | null;
+    option_images?: ReadonlyArray<string | null> | null;
+  },
   passageRefCount: number,
 ): EnglishQuestionGroup {
   const p = q.passage?.trim() || '';
+  const hasAudio = /```audio\s*\r?\n[\s\S]*?```/i.test(p);
+
+  if (hasAudio) {
+    if (isShortAnswerQuestion(q)) return 'listening_part3';
+    if (hasOptionImages(q.option_images) || hasSvgInQuestionOptions(q.options)) {
+      return 'listening_part1';
+    }
+    if (passageRefCount > 1) return 'listening_part4';
+    return 'listening_part2';
+  }
+
+  if (isShortAnswerQuestion(q)) return 'reading_part6';
   if (!p) return 'vocab_grammar';
   const optCount = Array.isArray(q.options) ? q.options.length : 0;
   const isClozeOrGapped = isClozePassageQuestion(q);
 
   if (optCount >= 7) {
-    return isClozeOrGapped ? 'pet_part4' : 'pet_part2';
+    return isClozeOrGapped ? 'reading_part4' : 'reading_part2';
   }
-  if (isClozeOrGapped) return 'pet_part5';
-  if (passageRefCount > 1) return 'pet_part3';
+  if (isClozeOrGapped) return 'reading_part5';
+  if (passageRefCount > 1) return 'reading_part3';
   const wordCount = p.split(/\s+/).filter(Boolean).length;
   const isBlockquoteNotice = /^\s*>/.test(p);
-  if (!isBlockquoteNotice && wordCount > 115) return 'pet_part3';
-  return 'pet_part1';
+  if (!isBlockquoteNotice && wordCount > 115) return 'reading_part3';
+  return 'reading_part1';
 }
 
-function orderEnglishSubPool<
-  T extends Pick<Question, 'passage' | 'content'> & { options?: ReadonlyArray<string> | null },
+function orderEnglishExamPool<
+  T extends Pick<Question, 'question_type' | 'passage' | 'content'> & {
+    options?: ReadonlyArray<string> | null;
+    option_images?: ReadonlyArray<string | null> | null;
+  },
 >(
   subPool: T[],
   shuffle: boolean,
   referencePool: ReadonlyArray<
-    Pick<Question, 'passage' | 'content'> & { options?: ReadonlyArray<string> | null }
+    Pick<Question, 'question_type' | 'passage' | 'content'> & {
+      options?: ReadonlyArray<string> | null;
+      option_images?: ReadonlyArray<string | null> | null;
+    }
   >,
 ): T[] {
   if (subPool.length === 0) return [];
@@ -1062,26 +1088,31 @@ function orderEnglishSubPool<
     }
   }
 
-  const vocabItems: T[] = [];
-  const part1Blocks: T[][] = [];
-  const part1Map = new Map<string, T[]>();
-  const part2Blocks: T[][] = [];
-  const part2Map = new Map<string, T[]>();
-  const part3Blocks: T[][] = [];
-  const part3Map = new Map<string, T[]>();
-  const part4Blocks: T[][] = [];
-  const part4Map = new Map<string, T[]>();
-  const part5Blocks: T[][] = [];
-  const part5Map = new Map<string, T[]>();
-
-  const pushToBlock = (blocks: T[][], map: Map<string, T[]>, key: string, item: T) => {
-    let block = map.get(key);
-    if (!block) {
-      block = [];
-      map.set(key, block);
-      blocks.push(block);
-    }
-    block.push(item);
+  const groupBuckets: Record<EnglishQuestionGroup, T[][]> = {
+    listening_part1: [],
+    listening_part2: [],
+    listening_part3: [],
+    listening_part4: [],
+    vocab_grammar: [],
+    reading_part1: [],
+    reading_part2: [],
+    reading_part3: [],
+    reading_part4: [],
+    reading_part5: [],
+    reading_part6: [],
+  };
+  const groupBlockMaps: Record<EnglishQuestionGroup, Map<string, T[]>> = {
+    listening_part1: new Map(),
+    listening_part2: new Map(),
+    listening_part3: new Map(),
+    listening_part4: new Map(),
+    vocab_grammar: new Map(),
+    reading_part1: new Map(),
+    reading_part2: new Map(),
+    reading_part3: new Map(),
+    reading_part4: new Map(),
+    reading_part5: new Map(),
+    reading_part6: new Map(),
   };
 
   for (const q of subPool) {
@@ -1089,19 +1120,19 @@ function orderEnglishSubPool<
     const refCount = p ? Math.max(1, passageCounts.get(p) ?? 1) : 0;
     const group = classifyEnglishQuestionGroup(q, refCount);
 
-    if (group === 'vocab_grammar') {
-      vocabItems.push(q);
-    } else if (group === 'pet_part1') {
-      pushToBlock(part1Blocks, part1Map, p, q);
-    } else if (group === 'pet_part2') {
-      pushToBlock(part2Blocks, part2Map, p, q);
-    } else if (group === 'pet_part3') {
-      pushToBlock(part3Blocks, part3Map, p, q);
-    } else if (group === 'pet_part4') {
-      pushToBlock(part4Blocks, part4Map, p, q);
-    } else {
-      pushToBlock(part5Blocks, part5Map, p, q);
+    if (group === 'vocab_grammar' || !p) {
+      groupBuckets[group].push([q]);
+      continue;
     }
+
+    const blockMap = groupBlockMaps[group];
+    let block = blockMap.get(p);
+    if (!block) {
+      block = [];
+      blockMap.set(p, block);
+      groupBuckets[group].push(block);
+    }
+    block.push(q);
   }
 
   const sortGapBlocks = (blocks: T[][]) => {
@@ -1117,36 +1148,56 @@ function orderEnglishSubPool<
     }
   };
 
-  sortGapBlocks(part4Blocks);
-  sortGapBlocks(part5Blocks);
+  sortGapBlocks(groupBuckets.reading_part4);
+  sortGapBlocks(groupBuckets.reading_part5);
+  sortGapBlocks(groupBuckets.reading_part6);
 
-  const orderedVocab = shuffle ? shuffleArray(vocabItems) : vocabItems;
-  const orderedPart1 = (shuffle ? shuffleArray(part1Blocks) : part1Blocks).flat();
-  const orderedPart2 = (shuffle ? shuffleArray(part2Blocks) : part2Blocks).flat();
-  const orderedPart3 = (shuffle ? shuffleArray(part3Blocks) : part3Blocks).flat();
-  const orderedPart4 = (shuffle ? shuffleArray(part4Blocks) : part4Blocks).flat();
-  const orderedPart5 = (shuffle ? shuffleArray(part5Blocks) : part5Blocks).flat();
+  // Only independent parts (Listening Part 1 & 2, Reading Part 1 & 2, Vocab) may shuffle when enabled.
+  // Long listening/reading blocks (Listening Part 3 & 4, Reading Part 3, 4, 5, 6) strictly preserve sequence.
+  const orderGroup = (group: EnglishQuestionGroup): T[] => {
+    const blocks = groupBuckets[group];
+    if (blocks.length === 0) return [];
+    if (!shuffle) {
+      return blocks.flat();
+    }
+    if (
+      group === 'listening_part1' ||
+      group === 'listening_part2' ||
+      group === 'vocab_grammar' ||
+      group === 'reading_part1'
+    ) {
+      return shuffleArray(blocks).flat();
+    }
+    if (group === 'reading_part2') {
+      return blocks.map((b) => shuffleArray(b)).flat();
+    }
+    return blocks.flat();
+  };
 
   return [
-    ...orderedVocab,
-    ...orderedPart1,
-    ...orderedPart2,
-    ...orderedPart3,
-    ...orderedPart4,
-    ...orderedPart5,
+    ...orderGroup('listening_part1'),
+    ...orderGroup('listening_part2'),
+    ...orderGroup('listening_part3'),
+    ...orderGroup('listening_part4'),
+    ...orderGroup('vocab_grammar'),
+    ...orderGroup('reading_part1'),
+    ...orderGroup('reading_part2'),
+    ...orderGroup('reading_part3'),
+    ...orderGroup('reading_part4'),
+    ...orderGroup('reading_part5'),
+    ...orderGroup('reading_part6'),
   ];
 }
 
 /**
  * Orders questions into Part I (MCQ) -> Part II (True/False) -> Part III (Short Answer), shuffling only within each part.
- * For English (Cambridge PET) quizzes, orders Part I into:
- * 1) Vocab & Grammar -> 2) PET Part 1 -> 3) PET Part 2 -> 4) PET Part 3 -> 5) PET Part 4 -> 6) PET Part 5,
- * and Part III holds PET Part 6 (Open Cloze) / Listening Part 3,
- * shuffling strictly within each group while keeping shared-passage blocks (and question sequence inside readings/gaps) intact.
+ * For English (Cambridge PET) quizzes, keeps the full authentic Part order intact (Part 1 -> Part 2 -> ... -> Part 6)
+ * without splitting MCQ vs Short Answer, and only shuffles independent parts (L1, L2, R1, R2, Vocab) when enabled.
  */
 export function orderQuestionsByPartAndShuffle<
   T extends Pick<Question, 'question_type' | 'passage' | 'content'> & {
     options?: ReadonlyArray<string> | null;
+    option_images?: ReadonlyArray<string | null> | null;
   },
 >(
   pool: T[],
@@ -1155,26 +1206,40 @@ export function orderQuestionsByPartAndShuffle<
 ): T[] {
   const isEnglish = Boolean(options?.isEnglish);
   const referencePool = options?.referencePool ?? pool;
+
+  if (isEnglish) {
+    const corePool = pool.filter((q) => isMcqQuestion(q) || isShortAnswerQuestion(q));
+    const multiPool = pool.filter((q) => isMultiSelectQuestion(q));
+    const tfPool = pool.filter((q) => isTrueFalseQuestion(q));
+    const dropdownPool = pool.filter((q) => isDropdownMatchQuestion(q));
+    const orderExtra = (subPool: T[]) =>
+      subPool.length === 0 ? [] : shuffle ? shuffleRespectingPassages(subPool) : [...subPool];
+
+    return [
+      ...orderEnglishExamPool(corePool, shuffle, referencePool),
+      ...orderExtra(multiPool),
+      ...orderExtra(tfPool),
+      ...orderExtra(dropdownPool),
+    ];
+  }
+
   const mcqPool = pool.filter((q) => isMcqQuestion(q));
   const multiPool = pool.filter((q) => isMultiSelectQuestion(q));
   const tfPool = pool.filter((q) => isTrueFalseQuestion(q));
   const shortPool = pool.filter((q) => isShortAnswerQuestion(q));
   const dropdownPool = pool.filter((q) => isDropdownMatchQuestion(q));
 
-  const orderPart = (subPool: T[], allowEnglishSort: boolean): T[] => {
+  const orderPart = (subPool: T[]): T[] => {
     if (subPool.length === 0) return [];
-    if (isEnglish && allowEnglishSort) {
-      return orderEnglishSubPool(subPool, shuffle, referencePool);
-    }
     return shuffle ? shuffleRespectingPassages(subPool) : [...subPool];
   };
 
   return [
-    ...orderPart(mcqPool, true),
-    ...orderPart(multiPool, true),
-    ...orderPart(tfPool, true),
-    ...orderPart(shortPool, false),
-    ...orderPart(dropdownPool, false),
+    ...orderPart(mcqPool),
+    ...orderPart(multiPool),
+    ...orderPart(tfPool),
+    ...orderPart(shortPool),
+    ...orderPart(dropdownPool),
   ];
 }
 

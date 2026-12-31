@@ -45,6 +45,10 @@ interface QuizQuestionCardProps {
   currentIndex: number;
   totalQuestions: number;
   mode: QuizMode;
+  isCambridgeExam?: boolean;
+  englishPartBadge?: string | null;
+  compactBankLetters?: boolean;
+  isMergedShortGap?: boolean;
   activeIsTf: boolean;
   activeIsShort: boolean;
   activeIsMulti?: boolean;
@@ -107,6 +111,10 @@ export const QuizQuestionCard: React.FC<QuizQuestionCardProps> = ({
   currentIndex,
   totalQuestions,
   mode,
+  isCambridgeExam = false,
+  englishPartBadge = null,
+  compactBankLetters = false,
+  isMergedShortGap = false,
   activeIsTf,
   activeIsShort,
   activeIsMulti = false,
@@ -172,7 +180,11 @@ export const QuizQuestionCard: React.FC<QuizQuestionCardProps> = ({
           <span className="cambridge-label rounded-lg bg-indigo-50 px-3 py-1 text-xs font-extrabold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
             Câu {currentIndex + 1} / {totalQuestions}
           </span>
-          {partCount >= 2 ? (
+          {englishPartBadge ? (
+            <span className="rounded-lg bg-teal-50 px-2.5 py-1 text-[11px] font-bold text-teal-800 dark:bg-teal-950/50 dark:text-teal-200">
+              {englishPartBadge}
+            </span>
+          ) : partCount >= 2 ? (
             activeIsTf ? (
               <span className="rounded-lg bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
                 Phần II ({formatPoints(sessionPartPoints.part2Points)} điểm • Đ/S {activeEval.totalSubCount} ý)
@@ -353,22 +365,31 @@ export const QuizQuestionCard: React.FC<QuizQuestionCardProps> = ({
       />
 
       <div className="cambridge-question-text mb-6 text-base font-medium text-slate-900 dark:text-slate-100">
-        <HighlightableContent
-          targetKey={`question:${activeQ.id}`}
-          content={activeQ.content}
-          highlights={highlights}
-          activeColor={activeHighlightColor}
-          onAddHighlight={(hl) => onAddHighlight(`question:${activeQ.id}`, hl)}
-          onRequestRemove={(hlId, x, y) =>
-            onRequestRemoveHighlight(`question:${activeQ.id}`, hlId, x, y)
-          }
-          clearSelectionAfterHighlight={true}
-        />
+        {isMergedShortGap ? (
+          <div className="rounded-2xl border border-teal-200/80 bg-teal-50/50 px-4 py-3 text-sm text-teal-950 dark:border-teal-900/50 dark:bg-teal-950/25 dark:text-teal-100">
+            <span className="font-extrabold">Chỗ trống ({currentIndex + 1}):</span>{' '}
+            <span className="text-slate-600 dark:text-slate-300">
+              Điền trực tiếp vào ô <strong>({currentIndex + 1})</strong> ở phiếu bên trên hoặc nhập đáp án đồng bộ ở ô dưới đây.
+            </span>
+          </div>
+        ) : (
+          <HighlightableContent
+            targetKey={`question:${activeQ.id}`}
+            content={activeQ.content}
+            highlights={highlights}
+            activeColor={activeHighlightColor}
+            onAddHighlight={(hl) => onAddHighlight(`question:${activeQ.id}`, hl)}
+            onRequestRemove={(hlId, x, y) =>
+              onRequestRemoveHighlight(`question:${activeQ.id}`, hlId, x, y)
+            }
+            clearSelectionAfterHighlight={true}
+          />
+        )}
         {activeQ.image_url && <QuestionImageViewer src={activeQ.image_url} className="mt-4" />}
       </div>
 
       {activeIsShort ? (() => {
-        const isTextShort = isTextShortAnswerQuestion(activeQ);
+        const isTextShort = isCambridgeExam || isTextShortAnswerQuestion(activeQ);
         const handleShortInputVal = (rawVal: string) =>
           isTextShort
             ? rawVal.replace(/[\r\n]+/g, ' ').slice(0, 60)
@@ -744,10 +765,12 @@ export const QuizQuestionCard: React.FC<QuizQuestionCardProps> = ({
         const optionsHaveVisual = hasVisualInQuestionOptions(activeQ);
         const optLen = activeQ.optionOrder.length;
         const isCompactLetterBank =
-          !optionsHaveVisual &&
-          optLen >= 7 &&
-          activeQ.optionOrder.every((oi) => (activeQ.options[oi] || '').trim().length <= 12);
-        const isWideSentenceBank = !optionsHaveVisual && optLen >= 7 && !isCompactLetterBank;
+          compactBankLetters ||
+          (!optionsHaveVisual &&
+            optLen >= 7 &&
+            activeQ.optionOrder.every((oi) => (activeQ.options[oi] || '').trim().length <= 12));
+        const isWideSentenceBank =
+          !compactBankLetters && !optionsHaveVisual && optLen >= 7 && !isCompactLetterBank;
         const useThreeColGrid =
           (optionsHaveVisual && optLen === 3) ||
           (shouldLockOptionShuffle(activeQ) && optLen === 3);
@@ -849,7 +872,7 @@ export const QuizQuestionCard: React.FC<QuizQuestionCardProps> = ({
             if (isCompactLetterBank) {
               const letter = String.fromCharCode(65 + dispIdx);
               const optTrim = (activeQ.options[origIdx] || '').trim();
-              const isPureLetter = optTrim.toUpperCase() === letter;
+              const isPureLetter = compactBankLetters || optTrim.toUpperCase() === letter;
               return (
                 <button
                   key={dispIdx}
